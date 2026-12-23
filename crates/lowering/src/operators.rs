@@ -4,8 +4,8 @@
 
 use crate::builder::Builder;
 use mir::{
-    BinaryOperator, Check, Constant, ConstantValue, MathFunction, Operand, Place, Projection,
-    Rvalue, TerminatorKind, UnaryOperator,
+    BinaryOperator, Check, Constant, ConstantValue, Operand, Place, Projection, Rvalue,
+    TerminatorKind, UnaryOperator,
 };
 use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Primitive, Type, TypeKind};
@@ -28,10 +28,10 @@ impl<'db> Builder<'db> {
         // others depend on whether the number is an integer: `//` and `%` check the divisor,
         // and `/` converts integers to `f64`. Under `Float` the instance is a float, so `/` is
         // its float division too.
-        // Under `Float`, `**` is the instance's `math.pow`, as on a float.
+        // Under `Float`, `**` is the instance's power, as on a float.
         if syntax == Operator::Power && self.is_float_parameter(ty) {
-            let operands = vec![self.operand_as(left, ty), self.operand_as(right, ty)];
-            return self.math_call(place, MathFunction::Power, operands, node);
+            let base = self.operand_as(left, ty);
+            return self.float_power(place, (base, right), ty, node);
         }
         let generic = matches!(ty.kind(self.db), TypeKind::Parameter { .. })
             && self.is_generic_operator(syntax, ty);
@@ -43,8 +43,8 @@ impl<'db> Builder<'db> {
             return self.unsupported(node, "operators on values other than numbers");
         }
         if syntax == Operator::Power && (self.is_float(ty) || self.is_complex(ty)) {
-            let operands = vec![self.operand_as(left, ty), self.operand_as(right, ty)];
-            return self.math_call(place, MathFunction::Power, operands, node);
+            let base = self.operand_as(left, ty);
+            return self.float_power(place, (base, right), ty, node);
         }
         if syntax == Operator::Power && self.is_integer(ty) {
             let operands = (self.operand_as(left, ty), self.operand_as(right, ty));

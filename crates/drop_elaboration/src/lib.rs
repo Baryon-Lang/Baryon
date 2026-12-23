@@ -16,6 +16,9 @@
 //! in the instance query, after type substitution and before array expansion, so field types are
 //! concrete.
 //!
+//! [`share_exits`] then runs last of all passes and joins the exits that end with the same drops,
+//! so a function with many ways out frees what it owns in one place (roadmap 2.12).
+//!
 //! It is one replaceable implementation (decision 0001): it reads and writes only `mir` types,
 //! and asks what a struct declares through a callback, as [`types::layout`] does.
 //!
@@ -80,9 +83,12 @@
 mod dataflow;
 mod paths;
 mod rewrite;
+mod sharing;
+mod values;
 
 use dataflow::block_entries;
 use paths::Paths;
+pub use sharing::share_exits;
 use types::{Declared, Nominal};
 
 /// Makes every drop in `body` unconditional: removes drops of values that are certainly moved
@@ -108,6 +114,7 @@ pub fn elaborate<'db>(
     for outlined in &mut body.outlined {
         elaborate(db, outlined, declared, destructor);
     }
+    sharing::gather_errors(db, body);
     let paths = Paths::collect(&body.blocks);
     if paths.is_empty() {
         return;

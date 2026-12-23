@@ -20,13 +20,13 @@
 use std::fmt::{Display, LowerExp};
 use std::str::FromStr;
 
-use crate::shortest::shortest;
+use crate::shortest::{Binary, shortest};
 
 /// The most digits a float shows after the point; `NumPy`'s default `precision`.
 const PRECISION: usize = 8;
 
 /// A float width an array can hold: `f32` or `f64`.
-pub(crate) trait Float: Copy + Display + LowerExp + PartialOrd + FromStr {
+pub(crate) trait Float: Copy + Display + LowerExp + PartialOrd + FromStr + Binary {
     /// The magnitude from which a positional array switches to scientific notation: 10 to the
     /// power of the type's decimal precision, at most 8.
     const SCIENTIFIC_FROM: f64;
@@ -176,14 +176,19 @@ impl FloatFormat {
         }
         let (pad_left, pad_right) = (self.pad_left, self.pad_right);
         if let Some(exponent_digits) = self.exponent_digits {
-            let digits = scientific_digits(value, self.sign);
+            let mut digits = scientific_digits(value, self.sign);
+            if digits.fraction.len() < self.precision {
+                // `NumPy` fills a shorter value with its exact digits, which are zeros except for
+                // one that few digits tell apart: `5e-324` beside `1.79769313e+308` is written
+                // `4.94065646e-324` (roadmap 1.9.1318).
+                digits = Digits::exact(value, self.precision, self.sign);
+            }
             let exponent_sign = if digits.exponent < 0 { '-' } else { '+' };
             return format!(
-                "{:>pad_left$}.{:0<precision$}e{exponent_sign}{:0>exponent_digits$}",
+                "{:>pad_left$}.{}e{exponent_sign}{:0>exponent_digits$}",
                 digits.whole,
                 digits.fraction,
                 digits.exponent.unsigned_abs(),
-                precision = self.precision,
             );
         }
         let digits = positional_digits(value, self.sign);
@@ -254,13 +259,30 @@ fn scientific_digits<T: Float>(value: T, sign: Sign) -> Digits {
     } else {
         format!("{value:.PRECISION$e}")
     };
-    let (mantissa, exponent) = split_exponent(&text);
-    let mantissa = mantissa.trim_start_matches('-');
-    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let digits = Digits::read(&text, sign_of(value, sign));
     Digits {
-        whole: format!("{}{whole}", sign_of(value, sign)),
-        fraction: fraction.trim_end_matches('0').to_owned(),
-        exponent,
+        fraction: digits.fraction.trim_end_matches('0').to_owned(),
+        ..digits
+    }
+}
+
+impl Digits {
+    /// `value` rounded to `precision` digits after the point of its scientific notation, zeros
+    /// at the end kept.
+    fn exact<T: Float>(value: T, precision: usize, sign: Sign) -> Self {
+        Self::read(&format!("{value:.precision$e}"), sign_of(value, sign))
+    }
+
+    /// The digits of a float's `{:e}` text, with `sign` in place of its own.
+    fn read(text: &str, sign: &str) -> Self {
+        let (mantissa, exponent) = split_exponent(text);
+        let mantissa = mantissa.trim_start_matches('-');
+        let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+        Self {
+            whole: format!("{sign}{whole}"),
+            fraction: fraction.to_owned(),
+            exponent,
+        }
     }
 }
 

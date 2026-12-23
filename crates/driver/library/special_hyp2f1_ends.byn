@@ -1,0 +1,170 @@
+"""Where the series of `special.hyp2f1` ends, the function at x = ±∞, a power times a value, and
+the ratio of two near gamma functions its series in 1 − x takes (roadmap 3.18.8).
+
+The compiler reads this file for `<std>/special_hyp2f1.byn`; a program cannot import it.
+"""
+
+from math import copysign, exp, f64x2, fabs, floor, fmod, inf, isinf, log, log1p, nan, pi, pow
+from math import sin
+from special_common import is_integer, is_odd
+from special_gamma import gammaln, gammasgn, polygamma
+
+_LATE: Final = 10000  # the most terms `past_pole` takes
+
+
+def is_whole(value: f64) -> bool:
+    """Whether `value` is a whole number, for any size."""
+    return not isinf(value) and is_integer(value)
+
+
+def stops(a: f64, c: f64) -> bool:
+    """Whether a is a whole number at most 0 that ends the series before c's pole, if any."""
+    return a <= 0.0 and is_whole(a) and (c > 0.0 or not is_whole(c) or a >= c)
+
+
+def infinite(a: f64, b: f64, c: f64, x: f64) -> f64:
+    """F at x = ±∞: for a polynomial, ∞ with the sign of (a)ₙ(b)ₙxⁿ/((c)ₙ n!), n = −a, from Γ's
+    signs (roadmap 1.9.421); else 0 at −∞ for a and b above 0, and NaN."""
+    n = 0.0
+    other = b
+    if stops(a, c) and (not stops(b, c) or a >= b):
+        n = -a
+    elif stops(b, c):
+        n = -b
+        other = a
+    else:
+        if x < 0.0 and a > 0.0 and b > 0.0:
+            return 0.0
+        return nan
+    sign = gammasgn(other + n) * gammasgn(other) * gammasgn(c + n) * gammasgn(c)
+    if is_odd(n) and x > 0.0:
+        sign = -sign
+    return copysign(inf, sign)
+
+
+def past_pole(a: f64, b: f64, c: f64, x: f64) -> tuple[f64, f64]:
+    """What Euler's series F(c − a, c − b; c; x), |x| < 1, leaves out where it stops at c − a,
+    for whole a and c with c ≤ a < 0, and the sum of its terms' sizes (roadmap 1.9.2103). As c
+    nears −N, the zero of (c − a)ₖ over that of (c)ₖ leaves a ratio, so that terms return from
+    k = N + 1 on: with p = a − c, (−1)ᵖ⁺ᴺ p! (k − p − 1)!/(N! (k − N − 1)!) (c − b)ₖ/k! xᵏ. NaN
+    where they have not ended after `_LATE` steps."""
+    n = -c
+    p = a - c
+    if b > 0.0:
+        rising = gammaln(b - c + 1.0) - gammaln(b)
+        sign = -1.0 if is_odd(n + 1.0) else 1.0
+    elif b < c:
+        rising = gammaln(1.0 - b) - gammaln(c - b)
+        sign = gammasgn(c - b)
+    elif n > 1.0e18:  # the ratios of Γ below are at most 1, and xⁿ⁺¹ is below 1e-48
+        return 0.0, 0.0
+    else:  # 1/Γ(c − b) by reflection, since c − b may round to a pole (roadmap 1.9.2107)
+        turn = sin(pi * fmod(b, 2.0))
+        rising = gammaln(1.0 - b) + gammaln(1.0 - c + b) + log(fabs(turn) / pi)
+        sign = copysign(1.0, turn if is_odd(n) else -turn)
+    if is_odd(p + n) != (x < 0.0 and is_odd(n + 1.0)):
+        sign = -sign
+    size = gammaln(p + 1.0) + gammaln(n - p + 1.0) - gammaln(n + 1.0) - gammaln(n + 2.0)
+    term = sign * exp(size + rising + (n + 1.0) * log(fabs(x)))
+    total = term
+    size = fabs(term)
+    for i in range(1, _LATE):
+        k = n + i
+        term *= (k - p) / i * (c - b + k) / (k + 1.0) * x
+        total += term
+        size += fabs(term)
+        if fabs(term) <= 1.0e-17 * size:
+            return total, size
+    return nan, inf
+
+
+def led(base: f64, power: f64, value: f64) -> f64:
+    """baseᵖᵒʷᵉʳ · value, in halves where the power alone is below every `f64` though the product
+    need not be: `hyp2f1(147.0, 9.5, 49.1, -164.4)`, 1e-26, came out as 0 (roadmap 1.9.2103).
+    An infinite value has lost its size, so beside such a power it gives NaN, for another form
+    to answer."""
+    lead = pow(base, power)
+    if lead >= 1.0e-290:
+        return lead * value
+    if isinf(value):
+        return nan
+    half = pow(base, 0.5 * power)
+    return half * value * half
+
+
+def gamma_ratio(p: f64x2, e: f64, top: f64x2) -> tuple[f64, f64, int, f64]:
+    """Γ(p + e)/Γ(p) for |e| below 0.5 and `top`, p + e exactly: ln of its size, less the factor
+    of the pole of Γ nearest p; its sign; the number of steps up that take p past that pole, 0
+    where p is above them all; and ln|1 + e/(p + i)|, the size of the pole's factor, to take from
+    the first. The logarithm is Σ ψ⁽ᵏ⁻¹⁾(y) eᵏ/k! at y = p + N, the first at least 10, less
+    ln|1 + e/(p + i)| for each step up; the sign is −1 where p and p + e lie on two sides of a
+    pole (roadmap 1.9.1384). Each p + i is formed from the exact sum, since next to a pole its
+    last digits are all it has, and so is p + i + e, of which `e`, rounded, leaves nothing where
+    it is tiny beside both (roadmap 1.9.2088). NaN where p + e is a pole."""
+    total = 0.0
+    sign = 1.0
+    pole = 0.0
+    passed = 0
+    if p.hi < 0.5:
+        passed = int(floor(0.5 - p.hi)) + 1
+    steps = 0
+    y = p.hi + p.lo
+    while y < 10.0:
+        part = e / y
+        size = 0.0
+        if part < -0.5:
+            share = ((top.hi + (steps + 0.0)) + top.lo) / y
+            if share == 0.0:
+                return nan, sign, passed, pole
+            if share < 0.0:
+                sign = -sign
+            size = log(fabs(share))
+        else:
+            size = log1p(part)
+        steps += 1
+        if steps == passed:
+            pole = size
+        else:
+            total -= size
+        y = (p.hi + steps) + p.lo
+    power = e
+    for k in range(1, 30):
+        piece = polygamma(k - 1, y) * power
+        total += piece
+        if fabs(piece) <= 1.0e-18 * fabs(total):
+            break
+        power *= e / (k + 1.0)
+    return total, sign, passed, pole
+
+
+def next_ratio(
+    p: f64x2, e: f64, top: f64x2, k: int, last: tuple[f64, f64, int, f64]
+) -> tuple[f64, f64, int, f64]:
+    """`gamma_ratio` at p + k from its values at p + k − 1, `last`, whose steps stay counted from
+    p: formed afresh just past the pole, where the sum of logarithms has lost its digits."""
+    if k == last[2]:
+        count = f64x2.of(k + 0.0)
+        value, sign, _, pole = gamma_ratio(p.add(count), e, top.add(count))
+        return value, sign, last[2], pole
+    return last[0] + log1p(e / ((p.hi + (k - 1.0)) + p.lo)), last[1], last[2], last[3]
+
+
+def joined_poles(
+    p: f64x2,
+    q: f64x2,
+    e: f64,
+    top: f64x2,
+    one: tuple[f64, f64, int, f64],
+    two: tuple[f64, f64, int, f64],
+) -> f64:
+    """The sum of the pole factors' logarithms of `one` and `two`, the `gamma_ratio` of p and q,
+    `top` being p + e. Where both lie next to a pole, at the distances u and v, the product of
+    the factors is 1 + e (u + v + e)/(u v), often so near 1 that the two logarithms would cancel
+    and leave e's digits only in part: 1e-11 off at an e of 1e-5 (roadmap 1.9.2088)."""
+    if one[2] > 0 and two[2] > 0:
+        u = (p.hi + (one[2] - 1.0)) + p.lo
+        v = (q.hi + (two[2] - 1.0)) + q.lo
+        part = (e / u) * (top.add(q).add(f64x2.of(one[2] + two[2] - 2.0)).hi / v)
+        if fabs(part) < 0.5:
+            return log1p(part)
+    return one[3] + two[3]

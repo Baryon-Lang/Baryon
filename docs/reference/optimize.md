@@ -114,15 +114,15 @@ def main() -> Raises[None, RuntimeError]:
 | `absolute_sigma` | `True` leaves `pcov` as it comes from `sigma`; `False` scales it by the reduced chi-square, the sum of squared residuals over `len(ydata) - len(p0)` | `False` |
 | `method` | Only `"lm"` is built | `"lm"` |
 | `ftol`, `xtol`, `gtol` | Stop when the sum of squares, the parameters or the gradient's cosine change by less than these | `1.49012e-8`, `1.49012e-8`, `0.0` |
-| `maxfev` | The most calls of `f`; 0 means `200 × (len(p0) + 1)` | `0` |
+| `maxfev` | The most calls of `f`; 0 or less means `200 × (len(p0) + 1)` | `0` |
 | `epsfcn`, `factor` | The relative step of the finite differences, and the first trust region's size | `2.220446049250313e-16`, `100.0` |
 
 `method` and the tolerances after it are keyword-only. A fit that stops before converging,
 because it ran out of calls or a tolerance is too small to reach, raises `RuntimeError` with
 SciPy's message, `Optimal parameters not found: ...`. A `pcov` that cannot be estimated, because
 the Jacobian is singular or there are no more points than parameters, is all infinities, as
-SciPy's is. A `sigma` whose length differs from `ydata`'s, or more parameters than points,
-panics with SciPy's message.
+SciPy's is. A `sigma` whose length differs from `ydata`'s, more parameters than points, or a NaN
+or infinite `xdata` or `ydata` panics with SciPy's message, so leave such points out first.
 
 `pcov` is SciPy's to the bit where OpenBLAS runs its SkylakeX kernel, as it does on a recent
 Intel or AMD processor: SciPy inverts the factor and multiplies it by its transpose in OpenBLAS,
@@ -193,7 +193,8 @@ and `success` false mean `max_nfev` ran out. Non-finite residuals at `x0` or an 
 convergence failure (such as a non-finite Jacobian) raise `ValueError`; invalid `bounds`
 (`lb >= ub`, shape mismatch, out-of-bounds or NaN `x0`), invalid `x_scale`, bad tolerances,
 `max_nfev` below 1, non-positive/non-finite `f_scale`, a wrong `jac` shape, or `m < n` under
-`"lm"` panic with SciPy's message.
+`"lm"` panic with SciPy's message, as does a `fun` whose residuals change length between calls.
+A fit of no parameters under `"lm"` gives `status` -1, MINPACK's "Improper input parameters".
 
 ## Newton's method and the secant method
 

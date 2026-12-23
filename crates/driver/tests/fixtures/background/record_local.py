@@ -1,6 +1,6 @@
 """Records Photutils 3.1.1's `LocalBackground` on random images for `local.byn`.
 
-Run it with Photutils 3.1.1, AstroPy 8.0.2 and NumPy 2.5.5 installed and NumPy's AVX-512 code
+Run it with Photutils 3.1.1, AstroPy 8.0.3 and NumPy 2.5.5 installed and NumPy's AVX-512 code
 turned off, as for `record.py`:
 
     NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR" python record_local.py

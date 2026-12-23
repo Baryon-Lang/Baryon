@@ -27,6 +27,7 @@ are copied into the image a row at a time. A program cannot import this file.
 """
 
 import gzip
+import os
 from fits_plio import plio_decoded
 from fits_quantize import dequantized, random_values
 from fits_rice import rice_decoded
@@ -34,31 +35,28 @@ from fits_tiles_header import Column, Tiled, damaged, tiled_header
 from math import nan
 
 
-def _little() -> bool:
-    """Whether this machine keeps the low byte of a number first."""
-    return Array([u16(1)]).tobytes()[0] == u8(1)
-
-
 def _big(data: Array[u8, 1], at: int, size: int) -> int:
     """The signed big-endian whole number of `size` bytes at `at` of `data`."""
-    number = 0
-    for index in range(size):
-        number = (number << 8) | int(data[at + index])
-    if size < 8 and number >= 1 << (8 * size - 1):
-        number -= 1 << (8 * size)
+    # The first byte holds the sign, so it is taken off there: shifted in with the others, the
+    # sign of 8 bytes passed an `int` (roadmap 1.9.1343, Neon's issue #1922).
+    first = int(data[at])
+    number = first - 256 if first >= 128 else first
+    for index in range(1, size):
+        number = number * 256 + int(data[at + index])
     return number
 
 
 def swapped(data: Array[u8, 1], size: int) -> Array[u8, 1]:
-    """The big-endian numbers of `size` bytes in `data` in this machine's byte order, or the
-    machine's numbers big-endian: the same swap either way."""
-    if size == 1 or not _little():
-        return data.copy()
-    turned = Array.fill((len(data),), u8(0))
-    for at in range(0, len(data) - len(data) % size, size):
-        for index in range(size):
-            turned[at + index] = data[at + size - 1 - index]
-    return turned
+    """The big-endian numbers of `size` bytes in `data`, a whole number of them, in this
+    machine's little-endian order, or the machine's numbers big-endian: the same swap either
+    way. Turned as unsigned numbers, so that every NaN keeps its bits."""
+    if size == 2:
+        return Array.frombuffer(data, u16, byteorder=">").tobytes()
+    if size == 4:
+        return Array.frombuffer(data, u32, byteorder=">").tobytes()
+    if size == 8:
+        return Array.frombuffer(data, u64, byteorder=">").tobytes()
+    return data.copy()
 
 
 def _heap(
@@ -72,41 +70,57 @@ def _heap(
     widths = {"B": 1, "I": 2, "J": 4, "K": 8, "E": 4, "D": 8}
     if column.element not in widths:
         raise damaged(path, f"a compressed image's column holds elements of type {column.element}")
-    start = tiled.heap + offset
-    end = start + count * widths[column.element]
-    if count < 0 or offset < 0 or end > len(data):
+    # Checked before adding or multiplying, so a crafted count or offset cannot overflow an
+    # `int` (roadmap 1.9.1218, Neon's issue #1737).
+    room = len(data) - tiled.heap
+    element = widths[column.element]
+    if count < 0 or offset < 0 or offset > room or count > (room - offset) // element:
         raise damaged(path, f"the descriptor of tile {row + 1} points past the heap")
-    return data[start:end].copy()
+    start = tiled.heap + offset
+    return data[start : start + count * element].copy()
 
 
-def _wholes(raw: Array[u8, 1], count: int) -> Array[i64, 1]:
+def _wholes(raw: Array[u8, 1], count: int, path: str) -> Raises[Array[i64, 1], OSError]:
     """The big-endian whole numbers of a gzipped or plain tile of `count` pixels, as wide as
-    the tile's bytes make them: 2, 4 or 8 bytes, else single unsigned bytes, as AstroPy reads
-    them."""
-    size = len(raw) // count if count > 0 else 1
+    the tile's bytes make them: 1, 2, 4 or 8 bytes, single bytes unsigned, as AstroPy reads
+    them. Raises `INVALID_DATA` for any other length."""
+    if len(raw) == count:
+        return raw.astype(i64)
     if len(raw) == 2 * count:
-        return Array.frombuffer(swapped(raw, 2).tobytes(), i16).astype(i64)
+        return Array.frombuffer(raw, i16, byteorder=">").astype(i64)
     if len(raw) == 4 * count:
-        return Array.frombuffer(swapped(raw, 4).tobytes(), i32).astype(i64)
+        return Array.frombuffer(raw, i32, byteorder=">").astype(i64)
     if len(raw) == 8 * count:
-        return Array.frombuffer(swapped(raw, 8).tobytes(), i64)
-    return raw.astype(i64)
+        return Array.frombuffer(raw, i64, byteorder=">")
+    raise _odd(raw, count, path)
 
 
-def _floats(raw: Array[u8, 1], count: int, bitpix: int) -> Array[u8, 1]:
+def _odd(raw: Array[u8, 1], count: int, path: str) -> OSError:
+    """The error for a tile whose `raw` bytes are no whole number of bytes for each of its
+    `count` pixels; such a tile once read as single bytes, garbage (roadmap 1.9.1226, Neon's
+    issue #1745)."""
+    size = len(raw)
+    return damaged(path, f"a tile of the compressed image holds {size} bytes for {count} pixels")
+
+
+def _floats(
+    raw: Array[u8, 1], count: int, bitpix: int, path: str
+) -> Raises[Array[u8, 1], OSError]:
     """The pixels of a tile of floats stored losslessly, `raw` big-endian, as the bytes of
-    `bitpix`'s type in this machine's order; a float of the image's own width keeps its bits."""
+    `bitpix`'s type in this machine's order; a float of the image's own width keeps its bits.
+    Single bytes read as whole numbers, as AstroPy reads them; any other length raises
+    `INVALID_DATA`."""
     if len(raw) == 4 * count:
-        native = swapped(raw, 4)
         if bitpix == -32:
-            return native
-        return Array.frombuffer(native.tobytes(), f32).astype(f64).tobytes()
+            return swapped(raw, 4)
+        return Array.frombuffer(raw, f32, byteorder=">").astype(f64).tobytes()
     if len(raw) == 8 * count:
-        native = swapped(raw, 8)
         if bitpix == -64:
-            return native
-        return Array.frombuffer(native.tobytes(), f64).astype(f32).tobytes()
-    return _image_bytes(Array.frombuffer(raw.tobytes(), u8).astype(i64), bitpix)
+            return swapped(raw, 8)
+        return Array.frombuffer(raw, f64, byteorder=">").astype(f32).tobytes()
+    if len(raw) != count:
+        raise _odd(raw, count, path)
+    return _image_bytes(raw.astype(i64), bitpix)
 
 
 def _image_bytes(values: Array[i64, 1], bitpix: int) -> Array[u8, 1]:
@@ -115,10 +129,13 @@ def _image_bytes(values: Array[i64, 1], bitpix: int) -> Array[u8, 1]:
     decodes to signed numbers, which an image of unsigned bytes keeps as their bits."""
     if bitpix == 8:
         return (values % 256).astype(u8).tobytes()
+    # Each value is wrapped before the shift, so the largest `i64` cannot overflow (roadmap
+    # 1.9.1224, Neon's issue #1743).
     if bitpix == 16:
-        return ((values + 32768) % 65536 - 32768).astype(i16).tobytes()
+        return ((values % 65536 + 32768) % 65536 - 32768).astype(i16).tobytes()
     if bitpix == 32:
-        return ((values + 2147483648) % 4294967296 - 2147483648).astype(i32).tobytes()
+        wrapped = values % 4294967296 + 2147483648
+        return (wrapped % 4294967296 - 2147483648).astype(i32).tobytes()
     if bitpix == 64:
         return values.tobytes()
     if bitpix == -32:
@@ -155,17 +172,17 @@ def _decoded(
     if codec == "GZIP_2":
         raw = _unshuffled(raw, count)
     if tiled.bitpix < 0 and tiled.scales.offset < 0:
-        return (Array.fill((0,), i64(0)), _floats(raw, count, tiled.bitpix), True)
-    return (_wholes(raw, count), nothing, False)
+        return (Array.fill((0,), i64(0)), _floats(raw, count, tiled.bitpix, path), True)
+    return (_wholes(raw, count, path), nothing, False)
 
 
 def _column_number(tiled: Tiled, data: Array[u8, 1], row: int, column: Column) -> float:
     """The `f64` the plain column `column` holds in row `row`: a `D`, `E`, `J` or `I`."""
     at = row * tiled.width + column.offset
     if column.code == "D":
-        return float(Array.frombuffer(swapped(data[at : at + 8].copy(), 8).tobytes(), f64)[0])
+        return float(Array.frombuffer(data[at : at + 8], f64, byteorder=">")[0])
     if column.code == "E":
-        return float(Array.frombuffer(swapped(data[at : at + 4].copy(), 4).tobytes(), f32)[0])
+        return float(Array.frombuffer(data[at : at + 4], f32, byteorder=">")[0])
     size = {"B": 1, "I": 2, "J": 4, "K": 8}[column.code]
     return float(_big(data, at, size))
 
@@ -187,9 +204,10 @@ def _tile(
     if len(coded) == 0:
         if tiled.gzipped.offset >= 0:
             raw = gzip.decompress(_heap(tiled, data, row, tiled.gzipped, path))
-            return _floats(raw, count, tiled.bitpix)
+            return _floats(raw, count, tiled.bitpix, path)
         if tiled.plain.offset >= 0:
-            return _floats(_heap(tiled, data, row, tiled.plain, path), count, tiled.bitpix)
+            stored = _heap(tiled, data, row, tiled.plain, path)
+            return _floats(stored, count, tiled.bitpix, path)
         raise damaged(path, f"tile {row + 1} of the compressed image holds no data")
     found = _decoded(tiled, coded, count, shape, path)
     if found[2]:
@@ -200,14 +218,18 @@ def _tile(
     blank = tiled.blank
     blanked = tiled.blanked
     if tiled.blanks.offset >= 0:
-        blank = int(_column_number(tiled, data, row, tiled.blanks))
-        blanked = True
+        number = _column_number(tiled, data, row, tiled.blanks)
+        # A NaN, an infinity or a number past an `i64` marks no pixel, as in AstroPy.
+        blanked = -9223372036854775808.0 <= number < 9223372036854775808.0
+        blank = int(number) if blanked else 0
     if tiled.scales.offset >= 0:
         scale = _column_number(tiled, data, row, tiled.scales)
         zero = _column_number(tiled, data, row, tiled.zeros) if tiled.zeros.offset >= 0 else 0.0
+        # The seed picks one of 10,000 random numbers, so it is brought in their range before
+        # the row is added, where a seed near the largest `i64` would overflow.
+        first = row + tiled.seed % 10000
         floats = dequantized(
-            values[:count].copy(), scale, zero, tiled.dither, row + tiled.seed, blank, blanked,
-            randoms,
+            values[:count].copy(), scale, zero, tiled.dither, first, blank, blanked, randoms
         )
         if tiled.bitpix == -32:
             return floats.astype(f32).tobytes()
@@ -223,7 +245,7 @@ def _tile(
 def tiles(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:
     """The image of the HDU `ext` of the FITS file `path`, decoded, when that HDU is a
     tile-compressed image: the numbers of its `ZBITPIX` type in this machine's byte order,
-    `ZNAXIS1` fastest. No bytes for any other HDU. An `ext` below 0 is AstroPy's choice.
+    `ZNAXIS1` fastest. No bytes for any other HDU. An `ext` below 0 counts from the end.
 
     Raises `OSError` with the kind `INVALID_DATA` when the table, a descriptor or a tile's
     bytes are damaged, and as the operating system does when the file cannot be read.
@@ -233,23 +255,34 @@ def tiles(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:
         return Array.fill((0,), u8(0))
     rank = len(tiled.axes)
     width = tiled.bitpix // 8 if tiled.bitpix > 0 else -tiled.bitpix // 8
-    pixels = 1 if rank > 0 else 0
+    empty = rank == 0
+    for length in tiled.axes:
+        empty = empty or length == 0
+    if empty:
+        return Array.fill((0,), u8(0))
+    if os.path.getsize(path) - tiled.start < tiled.size:
+        raise damaged(path, "the file ends inside the compressed image's table")
+    # No codec read here packs more than 2,048 pixels into a byte (`PLIO_1`'s 12-bit runs, 4,095
+    # to a 2-byte word, the most), so an image larger than that is damaged; it is refused before
+    # its memory is asked for (roadmap 1.9.1215, Neon's issue #1734).
+    most = 2048 * tiled.size
+    pixels = 1
     counts: list[int] = []
     for axis in range(rank):
+        if pixels > most // tiled.axes[axis]:
+            raise damaged(path, f"the compressed image is larger than its {tiled.size} bytes hold")
         pixels *= tiled.axes[axis]
-        counts.append((tiled.axes[axis] + tiled.tiles[axis] - 1) // tiled.tiles[axis])
-    image = Array.fill((pixels * width,), u8(0))
-    if pixels == 0:
-        return image
-    data = Array.fromfile(path, u8, count=tiled.size, offset=tiled.start)
-    if len(data) < tiled.size:
-        raise damaged(path, "the file ends inside the compressed image's table")
-    randoms = random_values() if tiled.scales.offset >= 0 and tiled.dither > 0 else Array.zeros(0)
+        counts.append((tiled.axes[axis] - 1) // tiled.tiles[axis] + 1)
     tile_count = 1
     for count in counts:
         tile_count *= count
     if tiled.rows < tile_count:
         raise damaged(path, f"the compressed image has {tiled.rows} tiles, not {tile_count}")
+    data = Array.fromfile(path, u8, count=tiled.size, offset=tiled.start)
+    if len(data) < tiled.size:
+        raise damaged(path, "the file ends inside the compressed image's table")
+    image = Array.fill((pixels * width,), u8(0))
+    randoms = random_values() if tiled.scales.offset >= 0 and tiled.dither > 0 else Array.zeros(0)
     for row in range(tile_count):
         # Which tile along each axis, `ZNAXIS1` fastest, and how long it is there.
         corner: list[int] = []

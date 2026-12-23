@@ -1,0 +1,28 @@
+"""Right ascension cells as people write them, each read by a `Catalog` in degrees and in hour
+angles (roadmap 1.9.1327). The build test expects what AstroPy 8.0.3's `Angle` reads, which
+`cells.txt` holds."""
+
+from astrobaryon.coordinates import Catalog, Catalogs, NameResolveError
+
+
+def read(cell: str, unit: str) -> Raises[str, NameResolveError | OSError]:
+    """The position the cell `cell` of a column in `unit` gives, in degrees, or `error`."""
+    with open("cells.tsv", "w") as file:
+        file.write(f"Name\tRA\tDec\nStar\t{cell}\t0.0\n")
+    try:
+        catalogs = Catalogs()
+        catalogs.add(Catalog("cells.tsv", ["Name"], "RA", "Dec", ra_unit=unit))
+        return f"{catalogs.lookup('Star').ra}"
+    except ValueError:
+        return "error"
+
+
+def main() -> Raises[None, NameResolveError | OSError]:
+    cells = [
+        "10d20s", "10h20s", "20m30s", "10h20m", "10d20m", "10d20m30s", "6h45m08.9s", "10h",
+        "10d", "10m", "10s", "-0d30m", "10 20 30", "10:20:30", "10 20", "+10 20.5",
+        "10 20 60.5", "10.5 30", "10 -20 30", "10 20 30 40", "20m30", "10deg", "10 20 30 S",
+        "1e1", "25 10 0",
+    ]
+    for cell in cells:
+        print(f"{cell} | {read(cell, 'deg')} | {read(cell, 'hourangle')}")

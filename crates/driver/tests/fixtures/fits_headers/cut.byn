@@ -1,0 +1,64 @@
+"""Takes the steps `record.py`'s `record_cut` takes with AstroPy, and prints what it prints:
+comments too long for their card, before and after a value that gives them room is set, in the
+header's text, in a `Card` and in a file, and the text of strings too long for their HIERARCH
+keyword's card."""
+
+import fits
+
+
+def repeated(text: str, count: int) -> str:
+    """`text`, `count` times over."""
+    out = ""
+    for _ in range(count):
+        out = out + text
+    return out
+
+
+def text_of(header: fits.Header) -> Raises[str, ValueError]:
+    """The header's text, a card a line."""
+    return header.tostring(sep="\n", endcard=False, padding=False)
+
+
+def main() -> Raises[
+    None, OSError | KeyError | IndexError | ValueError | fits.VerifyError
+]:
+    digits = "0123456789"
+    value = repeated("a", 80)
+    for length in [47, 48, 50, 80, 100]:
+        comment = repeated(digits, 10)[:length].copy()
+        header = fits.Header()
+        header.append(("SIZE", length))
+        header.append(("OBSID", False, comment.copy()))
+        header.insert(0, ("FIRST", 1.5, comment.copy()))
+        header["LATER"] = (2, comment)
+        header.append("", end=True)
+        header.add_history("made here")
+        print(text_of(header))
+        print(header.comments["OBSID"], header.comments[0], header.comments["LATER"])
+        header["OBSID"] = value
+        header.rename_keyword("FIRST", "RENAMED")
+        header.comments["LATER"] = header.comments["LATER"] + "!"
+        print(text_of(header))
+        header["OBSID"] = 3
+        header["LATER"] = "short"
+        header["RENAMED"] = value
+        print(text_of(header))
+        kept = fits.Header(header.cards)
+        kept["OBSID"] = value
+        print(text_of(kept))
+        card = fits.Card("ALONE", 7, comment)
+        print(card.image, card.comment)
+        card.verify("exception")
+        added = fits.Header()
+        added.append(card)
+        added["ALONE"] = value
+        print(text_of(added))
+        pixels: Array[i16, 1] = Array.zeros(2, i16)
+        fits.writeto("cut.fits", pixels, header, overwrite=True)
+        read = fits.getheader("cut.fits")
+        print(text_of(read))
+        print(header.comments["OBSID"], read.comments["OBSID"])
+    for length in range(56, 96):
+        for text in [repeated("x", 30), repeated("x y ", 20), repeated("it's ", 9)]:
+            print(fits.Card(repeated("A", length), text).image)
+            print(fits.Card(repeated("A", length), text, "a note").image)

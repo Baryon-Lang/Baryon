@@ -50,10 +50,13 @@ The chief designer accepted the points card 182 did not settle on 2026-12-14 at 
 
 The outline reads the decorator's arguments from the class's syntax. Lowering an annotation
 that names the class bare lowers them in the class's own file and builds the class with them. A
-function called through the class, and a constructor, are checked as before; where the
-arguments leave a type parameter open and the class has defaults, the call is checked again as
-if written `Class[defaults].function(...)`. The class's declaration reports a list of the
-wrong length; the syntax check reports the decorator on a class with no type parameters.
+function called through the class, and a constructor, first take the default of each type
+parameter that no given argument's declared type names, as no argument can fix it, and are
+checked as before for the others; where the arguments still leave one open, as `[]` does, the
+call is checked again as if written `Class[defaults].function(...)`. The type arguments the
+call's arguments fixed keep their bounds either way. The class's declaration reports a list of
+the wrong length and a default that breaks its parameter's bound; the syntax check reports the
+decorator on a class with no type parameters.
 Run-time cost: none.
 
 ## Alternatives considered

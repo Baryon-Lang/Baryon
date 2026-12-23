@@ -24,9 +24,11 @@ from fits_card_format import (
     card_lookup,
     card_printable,
     card_str_text,
+    py_repr,
 )
-from fits_card_parse import card_blanks, card_commentary, card_padded
+from fits_card_parse import card_blanks, card_commentary, card_lines, card_padded
 from fits_card_verify import card_checked
+from fits_card_warnings import warn_duplicate, warn_faults, warn_hierarch
 from fits_header_edit import (
     edit_append,
     edit_commentary,
@@ -101,11 +103,14 @@ def _sound_comment(comment: str):
 
 def _sound_keyword(keyword: str) -> tuple[str, bool]:
     """`keyword` as a new card holds it, and whether it needs `HIERARCH`; a keyword no card can
-    hold, `END` or one with `=` in it, panics with `AstroPy`'s message (card 207)."""
+    hold, `END` or one with `=` in it, panics with `AstroPy`'s message (card 207). One that
+    makes a HIERARCH card without asking for it gives a `VerifyWarning`."""
     name = keyword.rstrip()
     standard = card_keyword_standard(name)
     assert not standard or name.upper() != "END", "Keyword 'END' not allowed."
     assert standard or card_keyword_legal(name), f"Illegal keyword name: {name!r}."
+    if not standard and not name.upper().startswith("HIERARCH "):
+        warn_hierarch(py_repr(name))
     return card_keyword_made(name)
 
 
@@ -155,11 +160,32 @@ def op_insert(
 
 def op_insert_image(records: InOut[list[str]], at: int, image: str, flags: tuple[bool, bool]):
     """`header.insert(at, card, useblanks, after)` of a card already written, its text
-    `image`: before, or with `after` after, the card at the index `at`."""
+    `image`: before, or with `after` after, the card at the index `at`. A second card of a
+    keyword that is not commentary gives an `AstropyUserWarning`, except at the end."""
     place = at
     if flags[1]:
         place = len(edit_starts(records)) - 1 if at == -1 else at + 1
     edit_insert(records, place, image, flags[0])
+    _tell_duplicate(records, place)
+
+
+def _tell_duplicate(records: list[str], place: int):
+    """Warns when the card just inserted at `place`, counted from the end of the header before
+    when negative, has a keyword the header had already; the last card is an appended one."""
+    keywords = edit_keywords(records)
+    last = len(keywords) - 1
+    index = max(place + last, 0) if place < 0 else place
+    if index >= last:
+        return
+    keyword = card_lookup(keywords[index])
+    if card_commentary(keyword):
+        return
+    count = 0
+    for name in keywords:
+        if card_lookup(name) == keyword:
+            count += 1
+    if count > 1:
+        warn_duplicate(py_repr(keyword))
 
 
 def op_where(records: list[str], keyword: str) -> Raises[int, KeyError]:
@@ -291,8 +317,9 @@ def op_rename(
     kind = "str" if value[1] else "int"
     plain = parts.value.rstrip() if parts.kind == "str" else parts.value.copy()
     edit_remove_card(records, card)
-    made = new_image(new, (kind, plain, value[0].copy()), parts.comment)
+    made = new_image(after, (kind, plain, value[0].copy()), parts.comment)
     edit_insert(records, card, made[0], True)
+    _tell_duplicate(records, card)
 
 
 def op_text(
@@ -301,14 +328,16 @@ def op_text(
     """`header.tostring(sep, endcard, padding)`: each card's 80 characters joined by `sep`, then
     `END` when `endcard`, then spaces to a whole number of 2,880 characters when `padding`.
     Each card is first checked and its faults fixed, as `AstroPy` fixes a card it read before
-    writing its text (`<std>/fits_card_verify.byn`). A long string whose `CONTINUE` cards do not
+    writing its text (`<std>/fits_card_verify.byn`), with a `VerifyWarning` for each line of
+    its report. A long string whose `CONTINUE` cards do not
     hold strings raises `ValueError`."""
     lines: list[str] = []
     starts = edit_starts(records)
     for card in range(len(starts) - 1):
         checked = card_checked(edit_image(records, starts, card), True)
-        for start in range(0, len(checked.image), 80):
-            lines.append(checked.image[start : start + 80].copy())
+        warn_faults(checked.messages)
+        for line in card_lines(checked.image):
+            lines.append(line[: min(len(line), 80)].copy())
     text = sep.join(lines)
     if endcard:
         text = text + sep + card_padded("END")

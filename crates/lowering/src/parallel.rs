@@ -14,6 +14,9 @@
 //! loop bound first that this one assigns afresh, such as a second `for i in prange(n):` (the
 //! `parallel_private` module).
 //!
+//! A loop over device arrays runs on a GPU (decision 0099): it gets an error edge, as a call that
+//! can raise does, for the `DeviceError` it can fail with.
+//!
 //! The checker proved the body safe to run this way (its `parallel` module): shared arrays are
 //! written only at the loop variable's index, shared scalars only as reductions, and nothing leaves
 //! the loop early. Lowering relies on that and does not check it again. Which variables the body
@@ -209,6 +212,9 @@ impl<'db> Builder<'db> {
         };
         let position = u32::try_from(self.body.outlined.len()).unwrap_or(u32::MAX);
         self.body.outlined.push(body);
+        // The checker recorded an error for a loop that runs on a GPU, and only for one.
+        let errors = self.typed.errors(statement).to_vec();
+        let device = self.error_edge(&errors, statement);
         self.then(statement, |target| TerminatorKind::ParallelFor {
             body: position,
             count: Operand::Copy(Place::from(count)),
@@ -216,7 +222,14 @@ impl<'db> Builder<'db> {
             reductions,
             accumulations,
             target,
+            device: device.clone(),
         });
+        if let Some(edge) = device {
+            let finished = self.new_block();
+            self.terminate(TerminatorKind::Goto(finished), statement);
+            self.dispatch(&edge, &errors, statement);
+            self.start(finished);
+        }
     }
 
     /// The number of iterations of a loop from `start` to `bound` by the constant `step`, in a
@@ -229,7 +242,6 @@ impl<'db> Builder<'db> {
         let limit = self.temporary(ty, bound);
         self.write(Place::from(limit), ty, bound);
         self.range_length((start, limit), step, ty, node)
-            .unwrap_or(limit)
     }
 
     /// In an outlined body: sets the loop variable from the iteration number, `start +

@@ -2,24 +2,51 @@
 //! parameter copied into a local, and one passed on to another call, each resolved to the
 //! function the instance received.
 //!
-//! Substitution resolves a `Callable` type only when every parameter of that signature received
-//! the same function. When two did not, as in `both(square, cube)` with
-//! `def both(f: Callable[[f64], f64], g: Callable[[f64], f64])`, the type alone cannot say
-//! which function `f` holds, so these passes follow the values instead: each parameter's local
-//! already has its own function's type, and a copy gives the copy's local the same type, and
-//! a `prange` loop gives its outlined body's parameter the type of the local it passes.
+//! A `Callable` type alone cannot say which function a value holds: two parameters of one
+//! signature may receive different functions, and a local of that signature may hold a function
+//! no parameter received, as `h = square` in a function that received `cube` does. So these
+//! passes follow the values instead: each parameter's local already has its own function's
+//! type, a copy gives the copy's local the same type, and a `prange` loop gives its outlined
+//! body's parameter the type of the local it passes.
 
+use crate::substitution::Substitution;
 use mir::{
-    Argument, Body, Callee, LocalDeclaration, Operand, Place, Projection, Rvalue, StatementKind,
-    TerminatorKind,
+    Argument, Body, Callee, LocalDeclaration, LocalKind, Operand, Place, Projection, Rvalue,
+    StatementKind, TerminatorKind,
 };
 use types::{Item, Type, TypeKind};
 
-/// Gives each local of `body` that is assigned only copies of one function value, as in
-/// `h = g` where `g` holds `cube`, that function's own type, so a call of the local becomes a
-/// direct call. A local assigned two different functions, as in `h = f if flag else g` when
-/// `f` and `g` received different functions, keeps its `Callable` type: it would need a
-/// function value at run time, which version 0 does not have, and the backend refuses it.
+/// Gives each local of `body` that `generic` declares at a `Callable` type that type again,
+/// after `substitution` replaced it by the function a parameter of the signature received: the
+/// local may hold another function, which [`copied`] finds from its assignments (roadmap
+/// 1.9.491 and 1.9.492). The parameters of the instance itself, `outermost`, hold what they
+/// received and are left alone; those of an outlined `prange` body are found by [`shared`].
+///
+/// Cost: one look at each local of the generic body.
+pub(crate) fn reopen<'db>(
+    substitution: &Substitution<'_, 'db>,
+    generic: &Body<'db>,
+    body: &mut Body<'db>,
+    outermost: bool,
+) {
+    for (generic, outlined) in generic.outlined.iter().zip(&mut body.outlined) {
+        reopen(substitution, generic, outlined, false);
+    }
+    for (declared, local) in generic.locals.iter().zip(&mut body.locals) {
+        if matches!(declared.ty.kind(substitution.db), TypeKind::Callable { .. })
+            && !(outermost && matches!(local.kind, LocalKind::Parameter { .. }))
+        {
+            local.ty = substitution.signature(declared.ty);
+        }
+    }
+}
+
+/// Gives each local of `body` that is assigned only one function value, copied as in
+/// `h = g` where `g` holds `cube`, or named as in `h = cube`, that function's own type, so a
+/// call of the local becomes a direct call. A local assigned two different functions, as in
+/// `h = f if flag else g` when `f` and `g` received different functions, keeps its `Callable`
+/// type: it would need a function value at run time, which version 0 does not have, and the
+/// backend refuses it.
 ///
 /// Cost: one visit of the body's statements per local resolved, at most.
 pub(crate) fn copied<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
@@ -32,11 +59,7 @@ pub(crate) fn copied<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
         let mut found: Vec<Option<Option<Type<'db>>>> = vec![None; body.locals.len()];
         for block in &body.blocks {
             for statement in &block.statements {
-                let StatementKind::Assign(
-                    target,
-                    Rvalue::Use(Operand::Copy(source) | Operand::Move(source)),
-                ) = &statement.kind
-                else {
+                let StatementKind::Assign(target, Rvalue::Use(value)) = &statement.kind else {
                     continue;
                 };
                 let Some(target) = whole(target) else {
@@ -46,7 +69,7 @@ pub(crate) fn copied<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
                     continue;
                 }
                 // A copy of a local not resolved yet leaves the target open for this round.
-                let function = function_of(db, body, source);
+                let function = held(db, body, value);
                 found[target] = match (found[target], function) {
                     (None, Some(function)) => Some(Some(function)),
                     (Some(Some(earlier)), Some(function)) if earlier == function => {
@@ -66,6 +89,45 @@ pub(crate) fn copied<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
         if !changed {
             return;
         }
+    }
+}
+
+/// Gives each local of `body` that a tuple display fills the type of the functions its items
+/// are, run once [`copied`] has found what each local holds. An item that may be one of two
+/// functions, as `h` after `h = g` and `h = square`, stays a `Callable`, which the backend
+/// refuses, where substitution named the function a parameter received (roadmap 1.9.492).
+///
+/// Cost: one visit of the body's statements.
+pub(crate) fn displayed<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
+    for outlined in &mut body.outlined {
+        displayed(db, outlined);
+    }
+    let mut retyped = Vec::new();
+    for statement in body.blocks.iter().flat_map(|block| &block.statements) {
+        let StatementKind::Assign(target, Rvalue::Aggregate(_, operands)) = &statement.kind else {
+            continue;
+        };
+        let Some(target) = whole(target) else {
+            continue;
+        };
+        let TypeKind::Tuple(items) = body.locals[target].ty.kind(db) else {
+            continue;
+        };
+        let mut found = items.clone();
+        for (item, operand) in found.iter_mut().zip(operands) {
+            if let Operand::Copy(place) | Operand::Move(place) = operand
+                && matches!(item.kind(db), TypeKind::Function { .. })
+                && let Some(ty) = place_type(db, &body.locals, place)
+            {
+                *item = ty;
+            }
+        }
+        if found != *items {
+            retyped.push((target, Type::new(db, TypeKind::Tuple(found))));
+        }
+    }
+    for (local, ty) in retyped {
+        body.locals[local].ty = ty;
     }
 }
 
@@ -118,6 +180,7 @@ pub(crate) fn shared<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
     }
     for outlined in &mut body.outlined {
         copied(db, outlined);
+        shared(db, outlined);
     }
 }
 
@@ -165,7 +228,15 @@ pub fn forward_callables<'db>(
                     | Argument::InOut(place)
                     | Argument::Spread(place)
                     | Argument::Owned(Operand::Copy(place) | Operand::Move(place)),
-                ) => function_of(db, body, place),
+                ) => place_type(db, &body.locals, place).filter(|ty| {
+                    // A place that may hold two functions keeps its `Callable` type, so the
+                    // instance it is passed to is refused, not compiled at a function that
+                    // happens to share the signature (roadmap 1.9.492).
+                    matches!(
+                        ty.kind(db),
+                        TypeKind::Function { .. } | TypeKind::Callable { .. }
+                    )
+                }),
                 Some(Argument::Owned(Operand::Constant(constant))) => {
                     matches!(constant.ty.kind(db), TypeKind::Function { .. }).then_some(constant.ty)
                 }
@@ -233,13 +304,26 @@ fn argument_type<'db>(
         | Argument::Spread(place)
         | Argument::Owned(Operand::Copy(place) | Operand::Move(place)) => place,
     };
+    place_type(db, locals, place)
+}
+
+/// The type of the value at `place`, when it is a local, or is reached from one through fields of
+/// tuples and items of lists, as `h` in `for h, n in pairs` is (roadmap 1.9.1380). The type of a
+/// struct's field needs its declaration, which this crate does not see.
+pub(crate) fn place_type<'db>(
+    db: &'db dyn salsa::Database,
+    locals: &[LocalDeclaration<'db>],
+    place: &Place,
+) -> Option<Type<'db>> {
     let mut ty = locals.get(place.local.index())?.ty;
     for projection in &place.projections {
-        let (Projection::Field(position), TypeKind::Tuple(items)) = (projection, ty.kind(db))
-        else {
-            return None;
+        ty = match (projection, ty.kind(db)) {
+            (Projection::Field(position), TypeKind::Tuple(items)) => {
+                *items.get(*position as usize)?
+            }
+            (Projection::Index(_), TypeKind::List(item)) => *item,
+            _ => return None,
         };
-        ty = *items.get(*position as usize)?;
     }
     Some(ty)
 }
@@ -249,12 +333,28 @@ fn whole(place: &Place) -> Option<usize> {
     place.projections.is_empty().then_some(place.local.index())
 }
 
-/// The own type of the function `place` holds, when it is a whole local of such a type.
+/// The own type of the function `value` is: one named, or the one a local or a field of a tuple
+/// local holds.
+fn held<'db>(
+    db: &'db dyn salsa::Database,
+    body: &Body<'db>,
+    value: &Operand<'db>,
+) -> Option<Type<'db>> {
+    match value {
+        Operand::Constant(constant) => {
+            matches!(constant.ty.kind(db), TypeKind::Function { .. }).then_some(constant.ty)
+        }
+        Operand::Copy(place) | Operand::Move(place) => function_of(db, body, place),
+    }
+}
+
+/// The own type of the function `place` holds, when it is a local, or a field of a tuple
+/// local, of such a type.
 fn function_of<'db>(
     db: &'db dyn salsa::Database,
     body: &Body<'db>,
     place: &Place,
 ) -> Option<Type<'db>> {
-    let ty = body.locals[whole(place)?].ty;
+    let ty = place_type(db, &body.locals, place)?;
     matches!(ty.kind(db), TypeKind::Function { .. }).then_some(ty)
 }

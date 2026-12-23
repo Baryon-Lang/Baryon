@@ -211,7 +211,7 @@ impl<'db> Builder<'db> {
         if self.is_column(target) {
             return self.column_store(target, value);
         }
-        if self.calls_within(target) {
+        if self.value_before_target(target, value) {
             return self.store_value_first(target, value);
         }
         let Some((place, ty)) = self.target(target) else {
@@ -235,9 +235,11 @@ impl<'db> Builder<'db> {
 
     /// `target = value` where computing the target's place calls a function, as
     /// `xs[d.take()] = d.take()`: the value first, then the place, as Python computes them
-    /// (roadmap 1.9.169). A view is written in place (`view_value_first`).
+    /// (roadmap 1.9.169). A view is written in place (`view_value_first`). An array that is a
+    /// field or an element of a list, `rows[len(rows) - 1] = row()`, is no view: it owns its
+    /// memory, so the old array is dropped and the new one moves in.
     fn store_value_first(&mut self, target: NodeId, value: NodeId) {
-        if self.is_array(self.ty(target)) {
+        if self.is_view_target(target) {
             return self.view_value_first(target, value);
         }
         let ty = self.ty(target);
@@ -338,8 +340,8 @@ impl<'db> Builder<'db> {
             let Some(place) = self.place(target) else {
                 return;
             };
-            let operands = vec![Operand::Copy(place.clone()), self.operand_as(value, ty)];
-            return self.math_call(place, mir::MathFunction::Power, operands, statement);
+            let base = Operand::Copy(place.clone());
+            return self.float_power(place, (base, value), ty, statement);
         }
         if syntax == Operator::Power && self.is_integer(ty) {
             let Some(place) = self.place(target) else {

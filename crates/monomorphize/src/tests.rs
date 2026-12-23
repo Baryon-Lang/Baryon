@@ -3,6 +3,7 @@
 mod callables;
 mod copies;
 mod element_calls;
+mod optionals;
 mod states;
 
 use crate::instantiate;
@@ -267,6 +268,7 @@ fn outlined_bodies_are_substituted() {
             reductions: Vec::new(),
             accumulations: Vec::new(),
             target: BlockId::new(0),
+            device: None,
         },
         span: span(),
     });

@@ -12,15 +12,16 @@ Steed (Temme 1976, Barnett et al. 1974, as Numerical Recipes §6.7 sets it out):
    continued fraction (CF2) above it; the Wronskian then fixes the factor of step 2.
 4. The recurrence run up from μ to ν gives Y_ν (or K_ν), which grows in that direction.
 
-Every recurrence runs in the direction in which it is stable. Far beyond the order, where CF1
-would take about x steps, `bessel_jy` uses Hankel's asymptotic expansion instead.
+Every recurrence runs in the direction in which it is stable. Far beyond the order, `bessel_jy`
+uses Hankel's asymptotic expansion.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
 from math import cosh, exp, fabs, inf, isinf, log, pi, pow, sin, sinh, sqrt
-from special_bessel_far import far_order_ik, far_order_jy, hankel_ik, hankel_jy_slopes, hankel_up
-from special_common import EULER, MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, half_power
+from special_bessel_far import far_order_ik, far_order_jy, hankel_ik, hankel_jy_slopes
+from special_bessel_far import hankel_up, second_slope
+from special_common import EULER, MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, half_power, log_half
 from special_common import cospi, exp_minus, sinpi, times_power_of_two
 from special_gamma import rgamma, rgamma_near_one
 
@@ -49,8 +50,7 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
     Far beyond the order, from x = 30 and x above ν²/4, Hankel's expansion takes over, and
     between ν and ν²/4 Hankel's expansion at a small order and the recurrence up from it;
     below x² = 6(ν + 1) the power series gives J; anywhere else Temme and Steed's method, whose
-    CF1 takes about x + ν steps. J far above x underflows to 0 and Y overflows to −∞ as the true
-    values do; once Y_ν is −∞, Y′_ν is ∞."""
+    CF1 takes about x + ν steps. Far above x, J rounds to 0, Y to −∞ and Y′ to ∞."""
     if x >= 30.0 and x > nu * nu / 4.0:
         return hankel_jy_slopes(nu, x)
     if nu > MOST_STEPS:
@@ -63,7 +63,7 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
     elif nu - x + 1.5 > 0.0:
         whole = int(nu - x + 1.5)
     mu = nu - whole
-    inverse = 1.0 / x
+    inverse = min(1.0 / x, 1.7976931348623157e308)  # finite: 0 · ∞ made slopes NaN
     twice = 2.0 * inverse
     # CF1: J′_ν/J_ν = ν/x − J_{ν+1}/J_ν, by the modified Lentz method.
     sign = 1.0
@@ -86,7 +86,7 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
         ratio *= change
         if d < 0.0:
             sign = -sign
-        if fabs(change - 1.0) < _EPSILON:
+        if not fabs(change - 1.0) >= _EPSILON:  # NaN where 2/x overflows: `_series` has J
             break
     # Down from ν to μ, from J_ν = ±tiny: only the ratio of the ends matters.
     value = sign * _TINY
@@ -94,8 +94,7 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
     top_value = value
     top_slope = slope
     drops = 0
-    # Each factor (ν − l)/x is formed afresh: carried down by subtracting 1/x, its rounding
-    # would build up over the steps and cost about l²/2 ULP, 1,000 at ν = 116.
+    # Each factor (ν − l)/x is formed afresh: subtracting 1/x at each step would cost l²/2 ULP.
     for level in range(whole):
         following = (nu - level) / x * value + slope
         slope = (nu - level - 1.0) / x * following - value
@@ -125,17 +124,19 @@ def bessel_jy(nu: f64, x: f64) -> tuple[f64, f64, f64, f64]:
         y_slope = y_mu * (p + q / gamma)
         y_next = mu * inverse * y_mu - y_slope
     scale = j_mu / value
+    before = -inf
     for level in range(1, whole + 1):
         following = 2.0 * (mu + level) / x * y_next - y_mu
         if isinf(following) and level < whole:
             return _ends(top_value, scale, drops, 0), -inf, _ends(top_slope, scale, drops, 0), inf
+        before = y_mu
         y_mu = y_next
         y_next = following
     j = _ends(top_value, scale, drops, 0)
     j_slope = _ends(top_slope, scale, drops, 0)
     if _series_fits(nu, x, False):
         j, j_slope = _series(nu, x, -1.0)
-    return j, y_mu, j_slope, nu * inverse * y_mu - y_next
+    return j, y_mu, j_slope, second_slope(nu * inverse * y_mu, y_next, before)
 
 
 def _ends(top: f64, scale: f64, drops: int, power: int) -> f64:
@@ -217,7 +218,7 @@ def _temme_y(mu: f64, x: f64) -> tuple[f64, f64]:
     fact = 1.0
     if fabs(angle) >= _EPSILON:
         fact = angle / sin(angle)
-    d = -log(half)
+    d = -log_half(x)
     e = mu * d
     fact2 = 1.0
     if fabs(e) >= _EPSILON:
@@ -324,7 +325,7 @@ def bessel_ik_parts(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64, 
         return i, k, i_slope, k_slope, 0
     whole = int(nu + 0.5)
     mu = nu - whole
-    inverse = 1.0 / x
+    inverse = min(1.0 / x, 1.7976931348623157e308)  # finite: 0 · ∞ made slopes NaN
     twice = 2.0 * inverse
     ratio = nu * inverse
     if ratio < _TINY:
@@ -338,7 +339,7 @@ def bessel_ik_parts(nu: f64, x: f64, scaled: bool) -> tuple[f64, f64, f64, f64, 
         c = b + 1.0 / c
         change = c * d
         ratio *= change
-        if fabs(change - 1.0) < _EPSILON:
+        if not fabs(change - 1.0) >= _EPSILON:  # as in `bessel_jy`
             break
     value = _TINY
     slope = ratio * value
@@ -402,7 +403,7 @@ def _temme_k(mu: f64, x: f64) -> tuple[f64, f64]:
     fact = 1.0
     if fabs(angle) >= _EPSILON:
         fact = angle / sin(angle)
-    d = -log(half)
+    d = -log_half(x)
     e = mu * d
     fact2 = 1.0
     if fabs(e) >= _EPSILON:
@@ -462,29 +463,6 @@ def _steed_k(mu: f64, x: f64) -> tuple[f64, f64]:
     k_mu = sqrt(pi / (2.0 * x)) / s
     k_next = k_mu * (mu + x + 0.5 - a1 * h) * (1.0 / x)
     return k_mu, k_next
-
-
-def reflected_first_kind(ordinary: bool, v: f64, m: int, x: f64) -> f64:
-    """J (`ordinary`) or I of the order v − m below 0, for a whole `m` and `x` above 0, by the
-    reflection formulas J₋μ = cos(μπ) Jμ − sin(μπ) Yμ and I₋μ = Iμ + (2/π) sin(μπ) Kμ with
-    μ = m − v, whose sine and cosine are taken of `v` itself: sin(μπ) = −(−1)ᵐ sin(vπ). Formed
-    first, v − m rounds a small v away, by about m · 1e-16, and Y and K at an order of 20 to 30
-    are 1e10 to 1e30 times J and I, so the sums of `jvp` and `ivp` lost every digit at
-    v = 1e-15 (roadmap 1.9.298)."""
-    sign = -1.0 if m % 2 != 0 else 1.0
-    sine = -sign * sinpi(v)
-    cosine = sign * cospi(v)
-    if ordinary:
-        j, y, j_slope, y_slope = bessel_jy(float(m) - v, x)
-        if sine == 0.0:
-            return cosine * j
-        if cosine == 0.0:
-            return -sine * y
-        return cosine * j - sine * y
-    i, k, i_slope, k_slope = bessel_ik(float(m) - v, x, False)
-    if sine == 0.0:
-        return i
-    return i + 2.0 / pi * sine * k
 
 
 def scaled_reflected_i(mu: f64, x: f64) -> f64:

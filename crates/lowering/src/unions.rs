@@ -9,8 +9,7 @@
 //! each field it names, by position or by keyword, with the same tests as any other part.
 //!
 //! The first version leaves out what [`patterns`](crate::patterns) leaves out (captures of
-//! values that are not copy types, captures inside `a | b`), and class patterns on generic
-//! structs, whose field types would need the struct's type arguments.
+//! values that are not copy types, captures inside `a | b`).
 
 use crate::builder::Builder;
 use crate::frames::erase;
@@ -21,7 +20,7 @@ use mir::{
     TerminatorKind, UnaryOperator,
 };
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Item, Type, TypeKind};
+use types::{Declaration, Item, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// Ends the block with the call of `item` at `type_arguments`, with `call`'s arguments,
@@ -43,7 +42,7 @@ impl<'db> Builder<'db> {
             Some((function, class @ Some(_))) => {
                 let text = item.file(self.db).source(self.db).text();
                 !matches!(&self.db.declaration(item).declaration,
-                types::Declaration::Function(signature) if crate::initializers::is_initializer(
+                Declaration::Function(signature) if crate::initializers::is_initializer(
                     self.db, tree, text, (function, class), signature,
                 ))
             }
@@ -51,7 +50,15 @@ impl<'db> Builder<'db> {
         };
         let receiver = arguments.first().copied().flatten().filter(|_| is_method);
         if let Some(members) = receiver.and_then(|receiver| self.union_members(self.ty(receiver))) {
-            return self.member_calls(item, members, call, node);
+            // The type arguments after the first member's class's are the method's own, such
+            // as the function a `Callable` parameter is given; each member's method takes them
+            // after its own class's (roadmap 1.9.1210).
+            let class = match members.first().map(|first| first.kind(self.db)) {
+                Some(TypeKind::Struct(nominal)) => nominal.arguments.len(),
+                _ => 0,
+            };
+            let own = type_arguments.get(class..).unwrap_or_default();
+            return self.member_calls((item, own), members, call, node);
         }
         let (arguments, destination, target, error) = call;
         self.terminate(
@@ -160,19 +167,7 @@ impl<'db> Builder<'db> {
         captures: &mut Vec<Capture<'db>>,
     ) -> bool {
         let Some(position) = self.member_of(pattern, members) else {
-            // A class pattern naming one instantiation of a generic struct, through an alias
-            // such as `PS = Pair[str]`, meets the documented limit (roadmap 1.9.393).
-            let generic = self.tree.kind(pattern) == SyntaxKind::PatternClass
-                && members.iter().any(|member| {
-                    matches!(member.kind(self.db), TypeKind::Struct(nominal)
-                        if !nominal.arguments.is_empty())
-                });
-            let what = if generic {
-                "class patterns on generic structs"
-            } else {
-                "this pattern on a union"
-            };
-            self.unsupported(pattern, what);
+            self.unsupported(pattern, "this pattern on a union");
             return false;
         };
         let tag = self.temporary(self.int_type(), pattern);
@@ -229,14 +224,23 @@ impl<'db> Builder<'db> {
     }
 
     /// The position in `members` of the member `pattern` matches: the struct a class pattern
-    /// names, `None` for `case None:`, or the enum of an enum member.
+    /// names, `None` for `case None:`, or the enum of an enum member. `None` as well for a class
+    /// pattern without type arguments, `case Pair():`, on a union with two members of that
+    /// class, `Pair[i64] | Pair[str]`: an alias of one, `PS = Pair[str]`, picks it.
     fn member_of(&self, pattern: NodeId, members: &[Type<'db>]) -> Option<usize> {
         match self.tree.kind(pattern) {
             SyntaxKind::PatternClass => {
-                let class = self.pattern_class(pattern)?;
+                // An alias that writes the type arguments, `PS = Pair[str]`, names that member
+                // alone. The checker refuses a plain `Pair` on a union of two of them.
+                let (class, written) = self.pattern_class(pattern)?;
                 members.iter().position(|&member| {
-                    matches!(member.kind(self.db), TypeKind::Struct(nominal)
-                        if (nominal.file, nominal.name) == class)
+                    written.map_or_else(
+                        || {
+                            matches!(member.kind(self.db), TypeKind::Struct(nominal)
+                                if (nominal.file, nominal.name) == class)
+                        },
+                        |written| written == erase(self.db, member),
+                    )
                 })
             }
             SyntaxKind::PatternSingleton if self.text_of(pattern) == "None" => members
@@ -251,28 +255,40 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// The class a class pattern names, as the file and `Name` node that declare it.
-    fn pattern_class(&self, pattern: NodeId) -> Option<(database::File, NodeId)> {
+    /// The class a class pattern names, as the file and `Name` node that declare it, and the
+    /// struct as lowering stores it when the name is an alias that writes its type arguments,
+    /// `PS = Pair[str]`.
+    fn pattern_class(
+        &self,
+        pattern: NodeId,
+    ) -> Option<((database::File, NodeId), Option<Type<'db>>)> {
         let class = self.tree.child(pattern, Role::Class)?;
         let name = match self.tree.kind(class) {
             SyntaxKind::Attribute => self.tree.child(class, Role::Attribute)?,
             _ => class,
         };
-        match self.definition(name) {
-            Some(&Definition::Item(file, name)) => Some((file, name)),
-            _ => None,
+        let Some(&Definition::Item(file, name)) = self.definition(name) else {
+            return None;
+        };
+        let item = Item::new(self.db, self.package, file, name);
+        if let Declaration::Alias(ty) = &self.db.declaration(item).declaration
+            && let TypeKind::Struct(nominal) = ty.kind(self.db)
+        {
+            return Some(((nominal.file, nominal.name), Some(erase(self.db, *ty))));
         }
+        Some(((file, name), None))
     }
 
     /// Ends the current block with a call of the method `item`, the first member's method of
     /// its name, on a union receiver with the members `members`: a switch on the member the
     /// union holds, then in each branch a call of that member's own method of the same name,
-    /// the receiver read as the member. `call` is the arguments, receiver first, the result's
-    /// place, the block every call returns to, and the error edge they share. Returns `false`
-    /// after reporting what lowering does not handle.
+    /// the receiver read as the member, at the member's class's type arguments followed by
+    /// `own`, the method's own. `call` is the arguments, receiver first, the result's place,
+    /// the block every call returns to, and the error edge they share. Returns `false` after
+    /// reporting what lowering does not handle.
     pub(crate) fn member_calls(
         &mut self,
-        item: Item<'db>,
+        (item, own): (Item<'db>, &[Type<'db>]),
         members: &[Type<'db>],
         call: (Vec<Argument<'db>>, Place, BlockId, Option<mir::ErrorEdge>),
         node: NodeId,
@@ -320,7 +336,10 @@ impl<'db> Builder<'db> {
                 TerminatorKind::Call {
                     callee: mir::Callee::Function {
                         item: method,
-                        type_arguments,
+                        type_arguments: type_arguments
+                            .into_iter()
+                            .chain(own.iter().copied())
+                            .collect(),
                     },
                     arguments: passed,
                     destination: destination.clone(),
@@ -363,13 +382,13 @@ impl<'db> Builder<'db> {
             self.unsupported(pattern, "class patterns on values other than structs");
             return false;
         };
-        if !nominal.arguments.is_empty() {
-            self.unsupported(pattern, "class patterns on generic structs");
-            return false;
-        }
         let Some(fields) = self.fields((nominal.file, nominal.name)) else {
             return false;
         };
+        // The declared types with the struct's type arguments in them, `a: T` of a `Pair[str]`
+        // as `str` (roadmap 1.7.30).
+        let class = Item::new(self.db, self.package, nominal.file, nominal.name);
+        let types = self.field_types(class, ty);
         let items: Vec<NodeId> = self.tree.children_with(pattern, Role::Item).collect();
         let mut position = 0;
         for item in items {
@@ -389,11 +408,11 @@ impl<'db> Builder<'db> {
                 position += 1;
                 (position - 1, item)
             };
-            let (Some(field), Ok(step)) = (fields.get(index), u32::try_from(index)) else {
+            let (Some(&held), Ok(step)) = (types.get(index), u32::try_from(index)) else {
                 return false;
             };
             let part = place.clone().project(Projection::Field(step));
-            if !self.test(sub, part, field.ty, fail, captures) {
+            if !self.test(sub, part, held, fail, captures) {
                 return false;
             }
         }

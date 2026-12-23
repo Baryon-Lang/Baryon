@@ -5,8 +5,10 @@ real tridiagonal matrix first. `linalg` re-exports each (decision 0062); a progr
 this file.
 """
 
-from math import copysign, fabs, hypot, sqrt
-from linalg_common import LinAlgError, epsilon, scaling_power, split_exponent, times_power_of_two
+from math import copysign, fabs, hypot, isinf, sqrt
+from linalg_common import LinAlgError, epsilon, reflection_power, scaling_power, split_exponent
+from linalg_common import times_power_of_two
+from linalg_complex import complex_norm_from, complex_times_power_of_two
 
 
 def eigh[T: Float](a: Array[T, 2]) -> Raises[tuple[Array[T, 1], Array[T, 2]], LinAlgError]:
@@ -174,6 +176,11 @@ def _diagonalize[T: Float](
             g = d[l]
             p = (d[l + 1] - g) / (2.0 * e[l])
             r = copysign(hypot(p, 1.0), p)
+            if isinf(p + r):
+                # `e[l]` is below 1e-307 of the gap: it changes no eigenvalue, and the shift
+                # would be 0 · ∞ (roadmap 1.9.1409).
+                e[l] = 0.0
+                continue
             d[l] = e[l] / (p + r)
             d[l + 1] = e[l] * (p + r)
             next_diagonal = d[l + 1]
@@ -302,12 +309,17 @@ def _reduce_hermitian(
     reflector = Array.zeros(n, complex128)
     for k in range(n - 2):
         alpha = h[k + 1, k]
-        squares = 0.0
-        for row in range(k + 2, n):
-            squares += h[row, k].real * h[row, k].real + h[row, k].imag * h[row, k].imag
-        if squares == 0.0 and alpha.imag == 0.0:
+        below = complex_norm_from(h, k + 2, k)
+        if below == 0.0 and alpha.imag == 0.0:
             continue
-        beta = -copysign(hypot(hypot(alpha.real, alpha.imag), sqrt(squares)), alpha.real)
+        beta = -copysign(hypot(hypot(alpha.real, alpha.imag), below), alpha.real)
+        power = reflection_power(beta)
+        if power != 0:
+            for row in range(k + 1, n):
+                h[row, k] = complex_times_power_of_two(h[row, k], -power)
+            alpha = h[k + 1, k]
+            below = complex_norm_from(h, k + 2, k)
+            beta = -copysign(hypot(hypot(alpha.real, alpha.imag), below), alpha.real)
         tau = complex((beta - alpha.real) / beta, -alpha.imag / beta)
         scale = (1 + 0j) / (alpha - complex(beta, 0.0))
         reflector[k + 1] = 1 + 0j
@@ -320,6 +332,7 @@ def _reduce_hermitian(
             total *= tau.conjugate()
             for row in range(k + 1, n):
                 h[row, column] -= total * reflector[row]
+        h[k + 1, k] = complex_times_power_of_two(h[k + 1, k], power)
         _reflect_columns(h, reflector, tau, k + 1)
         _reflect_columns(u, reflector, tau, k + 1)
     phase = 1 + 0j
@@ -329,7 +342,9 @@ def _reduce_hermitian(
             size = abs(h[i, i - 1])
             e[i] = size
             if size > 0.0:
-                phase = phase * h[i, i - 1] / complex(size, 0.0)
+                # A subnormal entry's size has few digits: the phase comes from it scaled up.
+                entry = complex_times_power_of_two(h[i, i - 1], -reflection_power(size))
+                phase = phase * entry / complex(abs(entry), 0.0)
         for row in range(n):
             u[row, i] *= phase
     e[0] = 0.0
@@ -357,11 +372,14 @@ def _reflect_columns(
 
 def _hermitian_power(a: Array[complex128, 2]) -> int:
     """The power of two the complex `eigh` divides `a` by first: `scaling_power`'s rule with
-    the limit 2⁴⁵⁸, applied to the largest real or imaginary part.
+    the limit 2⁴⁵⁸, applied to the largest real or imaginary part of the entries `eigh` reads:
+    those below the diagonal and the diagonal's real parts. A large number `eigh` ignores must
+    not choose the power, which would flush the entries it reads to zero (roadmap 1.9.1378).
     """
     largest = 0.0
     for i in range(a.shape[0]):
-        for j in range(a.shape[1]):
+        largest = max(largest, fabs(a[i, i].real))
+        for j in range(i):
             largest = max(largest, max(fabs(a[i, j].real), fabs(a[i, j].imag)))
     if largest == 0.0:
         return 0

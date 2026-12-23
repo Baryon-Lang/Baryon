@@ -222,6 +222,9 @@ def owens_t(h: f64, a: f64) -> f64:
     tail = ndtr(-h)
     if isinf(a):
         return 0.5 * tail
+    if a * h > 40.0:
+        # Both terms at a h are 0, as above; its square overflowed from 1.34e154 (roadmap 1.9.1412).
+        return 0.5 * tail
     far = ndtr(-a * h)
     return 0.5 * (tail + far) - tail * far - _owen_small(a * h, 1.0 / a)
 

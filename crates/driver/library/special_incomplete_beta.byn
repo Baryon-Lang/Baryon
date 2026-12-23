@@ -8,6 +8,8 @@ from math import exp, expm1, fma, isfinite, isinf, isnan, log, log1p, nan, pi, p
 from special_gamma import gammaln, polygamma, psi, rgamma_near_one, rgamma_near_two, stirling
 from special_beta import log_gamma_ratio, beta, betaln
 from special_beta_large import beta_both_large
+from special_beta_tiny import TINY_SHAPES, tiny_beta_inverse
+from special_common import TWO_TO_600
 from special_ndtri import ndtri
 from special_incomplete_gamma import gamma_parts, log1pmx, log_minus_linear
 
@@ -289,6 +291,12 @@ def beta_parts(a: f64, b: f64, x: f64, y: f64) -> tuple[f64, f64]:
     1 − Iₓ(a, b); the other value is 1 minus the one computed. With both shapes from 100 up
     and `x` near the mean, `beta_both_large` gives the smaller of the two instead.
     """
+    if isinf(a + b) and not isinf(a) and not isinf(b):
+        # The variable is its mean to 1e-146, so only which side `x` is on counts; the halves'
+        # sum is finite (roadmap 1.9.1414). An infinite shape gives NaN below.
+        side = _margin(0.5 * a, 0.5 * b, x, y)
+        lower = 0.5 if side == 0.0 else (0.0 if side > 0.0 else 1.0)
+        return (lower, 1.0 - lower)
     if a >= _BOTH_LARGE and b >= _BOTH_LARGE:
         margin = _margin(a, b, x, y)
         if 0.0 <= margin <= _NEAR_MEAN * min(a, b):
@@ -407,6 +415,12 @@ def beta_inverse(a: f64, b: f64, lower: f64, upper: f64) -> f64:
     """
     if isinf(a) or isinf(b) or a <= 0.0 or b <= 0.0:
         return nan
+    if isinf(a + b):
+        # The variable is its mean, as in `beta_parts`.
+        return 1.0 / (1.0 + b / a)
+    if a <= TINY_SHAPES and b <= TINY_SHAPES:
+        lifted = _margin(b * TWO_TO_600, a * TWO_TO_600, lower, upper)
+        return tiny_beta_inverse(a, b, lower, -lifted)
     low = 0.0
     high = 1.0
     x = min(max(_beta_inverse_guess(a, b, lower, upper), 1.0e-300), 1.0 - 1.0e-16)

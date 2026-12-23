@@ -14,10 +14,10 @@ The rest of AstroPy's `astropy.stats` (roadmap 4.2.9.3), with AstroPy's names:
 - **confidence intervals for counts**: binomial, for k successes in n trials, and Poisson,
   for a number of events, frequentist or Bayesian above a known background.
 
-Angles are plain radians. Results computed by plain arithmetic are AstroPy 8.0.3's to the bit;
-the circular statistics, which call the C library's `sin`, `cos` and `atan2`, are too on Linux,
-and within 1e-14 elsewhere, where that library rounds a last bit differently; those that call a
-special function of SciPy can differ in their last bits (see
+Angles are plain radians. Results computed by plain arithmetic are AstroPy 8.0.3's to the bit; the
+circular statistics, which call `sin`, `cos` and `atan2`, are too when AstroPy runs on Baryon's
+[correctly rounded functions](array-functions.md#correct-rounding), checked within 1e-14 on macOS
+(roadmap 3.31.3); those that call a special function of SciPy can differ in their last bits (see
 [What differs from AstroPy](#what-differs-from-astropy)).
 
 ```python
@@ -116,6 +116,9 @@ This prints:
   Where AstroPy's formula gives a complex number, for an effective N below about 2 in
   `kuiper_two`, or raises `OverflowError`, for N above about 140 with D between 2/N and 3/N,
   Baryon gives NaN or the formula's floating-point value.
+- **Errors on empty and NaN data** have NumPy's messages, as in AstroPy, but are always
+  `ValueError`: AstroPy raises `IndexError` for an empty sample in `kuiper_two` and
+  `ZeroDivisionError` for an `N` of 0 in `kuiper_false_positive_probability`.
 - **The Kraft, Burrows and Nousek ends** follow AstroPy's search step by step, but SciPy's `brentq`
   stops within 2e-12 of the root, so a last-bit difference in `gammaln` can move an end by up to
   2e-12 relative (8.2e-13 seen over 30 cases). AstroPy fails with "math domain error" for no counts

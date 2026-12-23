@@ -81,7 +81,10 @@ def kraft_burrows_nousek(n: int, b: f64, confidence_level: f64) -> Raises[
     tuple[f64, f64], ValueError
 ]:
     """The (S_min, S_max) interval of the source rate after `n` counts over the background
-    `b`, holding `confidence_level` of the posterior. Raises `ValueError` from `brentq`."""
+    `b`, holding `confidence_level` of the posterior. Raises `ValueError` from `brentq`, and
+    Python's for a negative `n`, as AstroPy's logarithm does."""
+    if n < 0:
+        raise ValueError("math domain error")
     scale = _scale(n, b)
     count = f64(n)
     top = max(100.0, sqrt(count) * 10.0 + count)

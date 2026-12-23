@@ -107,6 +107,44 @@ same(
 with fits.open("departures.fits", logical_as_bytes=True) as hdus:
     assert list(hdus[1].data["SEEN"]) == [b"T", b"", b"F", b"T"]
 
+# A small or unsigned type that may be missing. AstroPy compares a column's `TNULL` with the
+# value `TZERO` shifted, so it finds no missing value in a shifted column: each is stored in the
+# next wider signed type, unshifted, but for the `u64`, which has none, and whose missing value
+# AstroPy reads as a number.
+shifted = fits.BinTableHDU.from_columns(
+    [
+        fits.Column(
+            name="I8", format="I", null=-32768, array=np.array([1, -32768, -128], np.int16)
+        ),
+        fits.Column(
+            name="U16", format="J", null=999999, array=np.array([50000, 999999, 0], np.int32)
+        ),
+        fits.Column(
+            name="U32",
+            format="K",
+            null=-(2**63),
+            array=np.array([2**32 - 1, -(2**63), 999999], np.int64),
+        ),
+        fits.Column(
+            name="U64",
+            format="K",
+            null=1000000,
+            bzero=2**63,
+            array=np.array([2**64 - 1, 2**63 + 1000000, 999999], np.uint64),
+        ),
+    ]
+)
+fits.HDUList([fits.PrimaryHDU(), shifted]).writeto("shifted.fits", overwrite=True)
+same(
+    "shifted.fits",
+    {
+        "I8": [1, None, -128],
+        "U16": [50000, None, 0],
+        "U32": [2**32 - 1, None, 999999],
+        "U64": [2**64 - 1, 2**63 + 1000000, 999999],
+    },
+)
+
 # A table with no rows.
 empty = Table()
 empty["ID"] = np.zeros(0, dtype=np.int32)

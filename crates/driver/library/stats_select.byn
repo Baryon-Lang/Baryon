@@ -1,0 +1,144 @@
+"""Selection and quantiles in place: the element an array would hold at a position once sorted,
+found without sorting it (decision 0042). `stats` and the interval limits of
+`astrobaryon.visualization` share it. A program cannot import this file.
+"""
+
+from math import exp, floor, log, sqrt
+
+
+def selected(values: InOut[Array[f64, 1]], k: int) -> f64:
+    """The `k`th smallest element of `values`, counting from 0, which holds no NaN.
+
+    Rearranges `values` so the element at `k` is in its sorted place, every element before it
+    is no larger and every element after it no smaller. Expected cost about `n + min(k, n - k)`
+    comparisons. The value found is the same whatever the algorithm, so only the time depends
+    on it, but for the sign of a zero where `-0.0` and `0.0`, which are equal, both stand.
+    """
+    _put(values, 0, len(values) - 1, k)
+    return values[k]
+
+
+def _put(values: InOut[Array[f64, 1]], first: int, last: int, k: int):
+    """Puts the `k`th smallest element in its sorted place among those from `first` to `last`,
+    as `selected` says: Hoare's selection.
+
+    The pivot of a short range is the median of its first, middle and last elements. A long
+    range takes it by Floyd and Rivest's method (Algorithm 489, Communications of the ACM 18,
+    1975): the element wanted is first selected from a small sample around `k`, moved a little
+    to the side with more elements. It then lies so near its final place that one pass leaves
+    few elements to look at (roadmap 4.2.10.2)."""
+    low = first
+    high = last
+    while low < high:
+        pivot = 0.0
+        if high - low > 600:
+            _put_in_sample(values, low, high, k)
+            pivot = values[k]
+        else:
+            pivot = _middle_of_three(values, low, high)
+        i = low
+        j = high
+        while i <= j:
+            while values[i] < pivot:
+                i += 1
+            while pivot < values[j]:
+                j -= 1
+            if i <= j:
+                swap = values[i]
+                values[i] = values[j]
+                values[j] = swap
+                i += 1
+                j -= 1
+        if k <= j:
+            high = j
+        elif k >= i:
+            low = i
+        else:
+            return
+
+
+def _put_in_sample(values: InOut[Array[f64, 1]], low: int, high: int, k: int):
+    """Selects position `k` among the elements around it, Floyd and Rivest's sample of the
+    elements from `low` to `high`, whose size grows as their count to the power 2/3."""
+    count = f64(high - low + 1)
+    before = f64(k - low + 1)
+    size = 0.5 * exp(2.0 * log(count) / 3.0)
+    spread = 0.5 * sqrt(log(count) * size * (count - size) / count)
+    if before < count / 2.0:
+        spread = -spread
+    start = max(low, floor(f64(k) - before * size / count + spread))
+    end = min(high, floor(f64(k) + (count - before) * size / count + spread))
+    # The sample must hold `k`, which rounding could leave out at either end of the range.
+    _put(values, min(start, k), max(end, k), k)
+
+
+def _middle_of_three(values: InOut[Array[f64, 1]], low: int, high: int) -> f64:
+    """The median of the first, middle and last elements from `low` to `high`, which it puts in
+    order."""
+    middle = low + (high - low) // 2
+    if values[middle] < values[low]:
+        swap = values[middle]
+        values[middle] = values[low]
+        values[low] = swap
+    if values[high] < values[low]:
+        swap = values[high]
+        values[high] = values[low]
+        values[low] = swap
+    if values[high] < values[middle]:
+        swap = values[high]
+        values[high] = values[middle]
+        values[middle] = swap
+    return values[middle]
+
+
+def smallest_after(values: Array[f64, 1], k: int) -> f64:
+    """The smallest element of `values` after position `k`, once `selected` has put the `k`th
+    smallest there: the `k + 1`th smallest."""
+    best = values[k + 1]
+    for i in range(k + 2, len(values)):
+        if values[i] < best:
+            best = values[i]
+    return best
+
+
+def median_of(values: InOut[Array[f64, 1]], count: int) -> f64:
+    """The median of the first `count` elements of `values`, at least one and none NaN, as
+    `stats.median` gives it. Rearranges them in place: the smaller half first, so the median of
+    most of them, found again after a few are taken out, costs about a third as much."""
+    half = count // 2
+    if count % 2 == 1:
+        _put(values, 0, count - 1, half)
+        return 0.0 + values[half]
+    _put(values, 0, count - 1, half - 1)
+    after = values[half]
+    for i in range(half + 1, count):
+        if values[i] < after:
+            after = values[i]
+    return (0.0 + (values[half - 1] + after)) / 2.0
+
+
+def quantile_of(values: InOut[Array[f64, 1]], q: f64) -> f64:
+    """The `q` quantile, `q` from 0 to 1, of `values`, which has an element and no NaN, as
+    `stats.quantile` gives it. Rearranges `values` in place, so several quantiles of one array
+    need one copy of it."""
+    n = len(values)
+    position = (n - 1) * q
+    # NumPy takes the last element for both neighbours at the end of the range, and keeps
+    # `position - (-1)` as the weight; the interpolation below then gives that element, or NaN
+    # when it is infinite, exactly as NumPy's does.
+    previous = 0.0
+    following = 0.0
+    gamma = 0.0
+    if position < n - 1:
+        below = floor(position)
+        gamma = position - below
+        previous = selected(values, below)
+        following = smallest_after(values, below)
+    else:
+        gamma = position + 1.0
+        previous = selected(values, n - 1)
+        following = previous
+    difference = following - previous
+    if gamma >= 0.5:
+        return following - difference * (1.0 - gamma)
+    return previous + difference * gamma

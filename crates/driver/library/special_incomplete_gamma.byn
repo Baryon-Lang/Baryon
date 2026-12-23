@@ -4,10 +4,12 @@
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, expm1, inf, isinf, isnan, log, log1p, nan, pi, pow, sqrt
+from math import exp, expm1, inf, isfinite, isinf, isnan, log, log1p, nan, pi, pow, sqrt
 from special_gamma import rgamma_near_one, rgamma_near_two, stirling, gamma, gammaln
 from special_error import erfc
 from special_ndtri import ndtri
+
+_EULER: Final = 0.5772156649015329  # Euler's constant γ
 
 
 def log1pmx(t: f64) -> f64:
@@ -66,7 +68,11 @@ def _gamma_lower_series(a: f64, x: f64) -> f64:
         total += term
         if term <= 1.0e-17 * total:
             break
-    return _gamma_prefix(a, x) / a * total
+    prefix = _gamma_prefix(a, x)
+    if prefix < 1.0e-290:
+        # Divided by a first, it could round to 0 or lose its digits as a subnormal number.
+        return prefix * (total / a)
+    return prefix / a * total
 
 
 def _gamma_upper_fraction(a: f64, x: f64) -> f64:
@@ -265,9 +271,16 @@ def gammaincc(a: f64, x: f64) -> f64:
 def _gamma_inverse_guess(a: f64, lower: f64, upper: f64) -> f64:
     """A first guess at the `x` with P(a, x) = lower and Q(a, x) = upper: in the far upper tail
     the fixed point of x = −log(Q Γ(a)) + (a − 1) log x, from Q's leading term
-    xᵃ⁻¹ e⁻ˣ / Γ(a); otherwise the Wilson–Hilferty cube of a normal quantile from a = 1 up,
-    and the leading term of P's series or of Q's asymptote below."""
-    if upper < 1.0e-10:
+    xᵃ⁻¹ e⁻ˣ / Γ(a), for `a` below 1,000, past which it is reached too slowly; otherwise the
+    Wilson–Hilferty cube of a normal quantile from a = 1 up, and the leading term of P's
+    series or of Q's asymptote below."""
+    if a < 0.05 and lower >= 0.8:
+        # P = xᵃ/Γ(a + 1) next to x = 0, with log Γ(a + 1) = −γa. Starting at 1e-3 instead, the
+        # steps ran out at 1e-203, though the answer can be e^(−1/a) (roadmap 1.9.2059).
+        x = exp(log1p(-upper) / a - _EULER)
+        if x < 1.0e-3:
+            return x
+    if upper < 1.0e-10 and a < 1000.0:
         start = -log(upper) - gammaln(a)
         x = max(max(start, a), 1.0)
         for _ in range(8):
@@ -294,35 +307,39 @@ def _gamma_inverse(a: f64, lower: f64, upper: f64) -> f64:
     log Q(a, x) = log upper, from `_gamma_inverse_guess`.
 
     Matching the smaller keeps a target near 1 from losing its digits, and the logarithm keeps
-    the steps well behaved far into either tail, where P or Q is below 1e-300. A step that
-    would leave x > 0 is shortened.
+    the steps well behaved far into either tail, where P or Q is below 1e-300. Each `x` tried
+    also bounds the answer from one side, and a step past a bound, or one that cannot be taken
+    because P, Q or their slope is 0, is replaced by one between the bounds. Without them the
+    answer could be a/2, where Q is 1 and flat (roadmap 1.9.2035). With a tiny `a` the
+    answer can be far below the smallest `f64`: the guess is then 0, and so is the answer.
     """
     x = _gamma_inverse_guess(a, lower, upper)
-    for _ in range(100):
+    if x == 0.0:
+        return 0.0
+    low = 0.0
+    high = inf
+    for _ in range(200):
         p, q = gamma_parts(a, x)
-        if lower <= upper:
-            value = p
-            target = lower
-            sign = 1.0
+        value = p if lower <= upper else q
+        target = lower if lower <= upper else upper
+        sign = 1.0 if lower <= upper else -1.0
+        if (value < target) == (sign > 0.0):
+            low = x
         else:
-            value = q
-            target = upper
-            sign = -1.0
-        if value == 0.0:
-            if sign > 0.0:
-                x *= 2.0
-            else:
-                x *= 0.5
-            continue
+            high = x
         slope = sign * _gamma_prefix(a, x) / (x * value)
-        if slope == 0.0 or isinf(slope) or isnan(slope):
-            break
-        step = log(value / target) / slope
-        following = x - step
-        if following <= 0.0:
-            following = 0.1 * x
+        following = x - log(value / target) / slope if value > 0.0 and slope != 0.0 else nan
         if abs(following - x) <= 4.0e-16 * x:
             return following
+        if not (low <= following and following <= high and isfinite(following)):
+            if isinf(high):
+                following = 2.0 * x
+            elif low == 0.0:
+                following = 0.1 * x
+            else:
+                following = 0.5 * low + 0.5 * high
+                if following == low or following == high:
+                    return following
         x = following
     return x
 
@@ -343,6 +360,10 @@ def gammaincinv(a: f64, y: f64) -> f64:
         return 0.0
     if y == 1.0:
         return inf
+    if a == 0.0 or isinf(a):
+        # P(0, x) is 0 at 0 and 1 above it, so no x reaches a y between; P(∞, x) is 0 at every
+        # finite x (roadmap 1.9.1366).
+        return nan
     return _gamma_inverse(a, y, 1.0 - y)
 
 
@@ -363,4 +384,8 @@ def gammainccinv(a: f64, y: f64) -> f64:
         return inf
     if y == 1.0:
         return 0.0
+    if a == 0.0 or isinf(a):
+        # Q(0, x) is 1 at 0 and 0 above it, so no x reaches a y between; Q(∞, x) is 1 at every
+        # finite x (roadmap 1.9.1366).
+        return nan
     return _gamma_inverse(a, 1.0 - y, y)

@@ -9,7 +9,7 @@ by the first axis's scale and the columns' by the second's, the reverse of the a
 the image; the same is done here, so the two agree on a system whose pixels are not square.
 """
 
-from math import floor, nan
+from math import floor, isfinite, isnan, nan
 
 from astrobaryon.units import deg as _deg
 from coordinates_sky import SkyCoord
@@ -21,6 +21,8 @@ from astrobaryon_wcs_scales import proj_plane_pixel_scales
 from astrobaryon_wcs_sip import Sip
 from astrobaryon_wcs_solve import NoConvergence
 from astrobaryon_wcs_wcs import WCS
+
+_MOST_PIXELS: Final = 9007199254740992.0  # 2**53, past which an `f64` skips whole numbers
 
 
 class Placed(Struct):
@@ -290,8 +292,16 @@ class Cutout2D(Struct):
         return (original_position[0] - float(origin[0]), original_position[1] - float(origin[1]))
 
 
-def pixels(side: f64) -> int:
-    """`side` rounded to whole pixels, half to even, as `int(np.round(side))`."""
+def pixels(side: f64) -> Raises[int, ValueError]:
+    """`side` rounded to whole pixels, half to even, as `int(np.round(side))`. Raises
+    `ValueError` with Python's message for NaN, and for a side that is infinite or past an
+    `int`, where Python raises `OverflowError`."""
+    if isnan(side):
+        raise ValueError("cannot convert float NaN to integer")
+    if not isfinite(side):
+        raise ValueError("cannot convert float infinity to integer")
+    if abs(side) >= _MOST_PIXELS:
+        raise ValueError(f"a side of {side} pixels is too large")
     low = floor(side)
     rest = side - low
     if rest > 0.5 or (rest == 0.5 and low - 2.0 * floor(low / 2.0) == 1.0):
@@ -362,6 +372,14 @@ def cut_wcs(
         return None
     x = float(placed.slices_original.column_start - placed.slices_cutout.column_start)
     y = float(placed.slices_original.row_start - placed.slices_cutout.row_start)
+    out = moved_wcs(wcs, x, y)
+    out.pixel_shape = (data.shape[1], data.shape[0])
+    return out
+
+
+def moved_wcs(wcs: WCS, x: f64, y: f64) -> Raises[WCS, ValueError]:
+    """A copy of `wcs` with its reference pixel, and the distortion's, moved back by `x` and
+    `y` pixels, and no `pixel_shape`: `moved_wcs(wcs, 0.0, 0.0)` is a plain copy."""
     out = WCS(naxis=wcs.wcs.naxis)
     out.wcs.crpix = wcs.wcs.crpix.copy()
     out.wcs.crpix[0] = out.wcs.crpix[0] - x
@@ -377,7 +395,6 @@ def cut_wcs(
     out.wcs.radesys = wcs.wcs.radesys.copy()
     out.wcs.equinox = wcs.wcs.equinox
     out.wcs.pv = wcs.wcs.pv.copy()
-    out.pixel_shape = (data.shape[1], data.shape[0])
     out.sip = moved_sip(wcs.sip, x, y)
     return out
 

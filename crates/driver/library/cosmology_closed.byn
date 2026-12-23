@@ -34,6 +34,14 @@ def _t_hypergeometric(x: f64) -> f64:
     return 2.0 * sqrt(x) * hyp2f1(1.0 / 6.0, 1.0 / 2.0, 7.0 / 6.0, -(x**3.0))
 
 
+def _t_recollapsing(x: f64) -> f64:
+    """`T` where dark energy is negative, `Om0 > 1`: AstroPy's complex `T` takes a cube root of
+    a negative number, and its real part is `2 √x ₂F₁(1/6, 1/2; 7/6; x³)` of the root's size.
+    `x` reaches 1 where the model stops growing, and AstroPy's real part stays there."""
+    size = min(x, 1.0)
+    return 2.0 * sqrt(size) * hyp2f1(1.0 / 6.0, 1.0 / 2.0, 7.0 / 6.0, size**3.0)
+
+
 def _phi_outside(model: FLRW, kappa: f64, y1: f64, root: f64, z: f64) -> f64:
     """The elliptic amplitude at `z` when the cubic has one real root, AstroPy's
     `phi_amplitude_b_outside`."""
@@ -96,6 +104,10 @@ def closed_comoving_distance(model: FLRW, dh: f64, z1: f64, z2: f64) -> f64 | No
         return dh * (z2 - z1)
     if Om0 == 1.0:
         return 2.0 * dh * ((z1 + 1.0) ** (-1.0 / 2.0) - (z2 + 1.0) ** (-1.0 / 2.0))
+    if Om0 > 1.0:
+        size = ((Om0 - 1.0) / Om0) ** (1.0 / 3.0)
+        scale = dh / sqrt(size * Om0)
+        return scale * (_t_recollapsing(size / (z1 + 1.0)) - _t_recollapsing(size / (z2 + 1.0)))
     s = ((1.0 - Om0) / Om0) ** (1.0 / 3.0)
     prefactor = dh / sqrt(s * Om0)
     return prefactor * (_t_hypergeometric(s / (z1 + 1.0)) - _t_hypergeometric(s / (z2 + 1.0)))
@@ -103,12 +115,13 @@ def closed_comoving_distance(model: FLRW, dh: f64, z1: f64, z2: f64) -> f64 | No
 
 def _flat_age(model: FLRW, ht: f64, z: f64) -> f64:
     """The flat model's age at `z` in Gyr, AstroPy's `_flat_age`: `asinh` for `Om0 < 1`, and
-    the real part AstroPy's complex form takes, `asin`, for `Om0 > 1`."""
+    the real part AstroPy's complex form takes, `asin`, for `Om0 > 1`: a quarter turn past the
+    redshift where the model stops growing."""
     Om0 = model.shape.Om0
     ratio = (1.0 / Om0 - 1.0) / (z + 1.0) ** 3.0
     if Om0 < 1.0:
         return 2.0 / 3.0 * ht / sqrt(1.0 - Om0) * asinh(sqrt(ratio))
-    return 2.0 / 3.0 * ht / sqrt(Om0 - 1.0) * asin(sqrt(-ratio))
+    return 2.0 / 3.0 * ht / sqrt(Om0 - 1.0) * asin(min(sqrt(-ratio), 1.0))
 
 
 def closed_age(model: FLRW, ht: f64, z: f64) -> f64 | None:

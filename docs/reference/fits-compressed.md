@@ -41,6 +41,13 @@ reads HDU 1, as AstroPy does.
   quantize well is kept gzipped as it is. A missing pixel, stored as `ZBLANK`, reads as NaN.
 - **Every pixel is AstroPy's**, to the last bit, for every codec read here, every pixel type,
   dithered and plain floats, and tiles cut short at the edges of the image.
+- **A damaged file raises `OSError`** with the kind `INVALID_DATA` before its sizes are trusted:
+  a table whose rows, columns or descriptors point outside its data, a `TFORMn` that names no
+  type, a tile whose bytes are no whole number for each of its pixels, a setting that is not a
+  whole number, and an image of more than 2,048 pixels for each byte of its table and heap, more
+  than any codec read here packs, which is refused before its memory is asked for. A header
+  byte past ASCII reads as `?`, as AstroPy reads it. Codes that no coder writes, a `PLIO_1`
+  instruction past 7 or a `RICE_1` split past 25, read as AstroPy reads them.
 - **Cost.** The table and its heap are read in one piece, and each tile is decoded once, in
   Baryon code of the standard library, before the pixels are converted as a plain image's are.
   A 2048 by 2048 image of `f32`s, dithered and `RICE_1`-coded, reads in 0.12 s where AstroPy
@@ -88,17 +95,20 @@ whole numbers in 32 bits, raising `ValueError` when one does not fit.
   the tile's smallest value moved to a whole number of steps, worked in the image's own float
   type as CFITSIO works it. Every pixel reads back within half a step. A tile of fewer than 9
   pixels or without noise is gzipped whole, as AstroPy does; a NaN is stored as `ZBLANK`.
+  A tile whose values are too many steps from zero to count in 32 bits, such as 1e20 in steps
+  of 1, is gzipped whole too, where AstroPy writes numbers that read back wrong.
 - **Not written yet:** `HCOMPRESS_1` (roadmap 4.2.5.4), images of more than three dimensions,
   `fits.open`'s HDU lists, headers of the image's own and heaps of more than 2 GiB, roadmap
   4.2.5's later work.
 - **Cost.** Each tile is cut from the image once and compressed once, and the file is built in
-  memory, then written in one call. A 2048 by 2048 image of `f32`s, dithered and `RICE_1`-coded,
-  writes in 0.31 s where AstroPy takes 0.33 s, the same bytes; one of `i16`s coded `RICE_1` in
-  0.11 s, AstroPy's 0.08 s, the same bytes; and coded `GZIP_2` in 1.9 s, AstroPy's 0.78 s, since
-  Baryon's gzip at level 9 is slower than the C library AstroPy calls.
+  memory, then written in one call. Tiles are compressed on every core. On four cores a 2048 by
+  2048 image of `i16`s writes in 0.06 s coded `RICE_1`, AstroPy's 0.07 s, the same bytes; in
+  0.38 s coded `GZIP_2`, AstroPy's 0.61 s; and in 0.23 s coded `GZIP_1`, AstroPy's 0.28 s.
+  AstroPy compresses on one core, where its C library is faster than Baryon's gzip at level 9.
 - **Refusals raise `ValueError`** where AstroPy warns and writes something else, or writes a
-  wrong file: an unknown codec, a tile or dither method AstroPy does not take, and floats kept
-  whole by `RICE_1` or `PLIO_1`, which AstroPy would cut to whole numbers.
+  wrong file: an unknown codec, a tile or dither method AstroPy does not take, floats kept
+  whole by `RICE_1` or `PLIO_1`, which AstroPy would cut to whole numbers, and a
+  `quantize_level` that is NaN or past the largest `f32`.
 
 ## Checksums
 

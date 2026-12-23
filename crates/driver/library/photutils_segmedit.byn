@@ -8,8 +8,18 @@ Internal to the standard library: `photutils_segmimage` uses it. Photutils is co
 `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from ndimage_morphology import grey_dilation
 from photutils_labels import LabelStats, index_of, label_stats, labels_where, list_text
+
+
+def warn_no_labels() -> None:
+    """Says that an image without labels has nothing to renumber, as Photutils does."""
+    warnings.warn(
+        "Cannot relabel a segmentation image with no nonzero labels", AstropyUserWarning,
+    )
 
 
 def _dilated(mask: Array[bool, 2], footprint: Array[bool, 2]) -> Array[bool, 2]:
@@ -163,8 +173,13 @@ def masked_labels(data: Array[int, 2], mask: Array[bool, 2], partial_overlap: bo
     return wholly
 
 
-def border(rows: int, columns: int, width: int) -> Array[bool, 2]:
-    """True on every pixel within `width` of the edge of a `rows` by `columns` image."""
+def border(rows: int, columns: int, width: int) -> Raises[Array[bool, 2], ValueError]:
+    """True on every pixel within `width` of the edge of a `rows` by `columns` image. Raises
+    Photutils' `ValueError` for a width below 1 or not smaller than half of either side."""
+    if width <= 0:
+        raise ValueError("border_width must be a positive integer")
+    if 2 * width >= min(rows, columns):
+        raise ValueError("border_width must be smaller than half the array size in any dimension")
     found: Array[bool, 2] = Array.zeros((rows, columns)) != 0.0
     for i in range(rows):
         for j in range(columns):

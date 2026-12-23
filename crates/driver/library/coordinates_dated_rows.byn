@@ -13,14 +13,15 @@ moved in parallel.
 
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
-from astrobaryon_frames_dated import instant
-from coordinates_dated import DatedFrame, frame_with, gcrs_frame
-from coordinates_dated_many import BETWEEN, FROM_ICRS, HeldMany
-from coordinates_dated_more import between_any
-from coordinates_dated_paths import Held
+from astrobaryon_ephemeris_earth import Ephemeris, configured_ephemeris, earth_values
+from astrobaryon_frames_dated import Instant, celestial_pole, instant_in, scales_in
+from coordinates_dated import DatedFrame, frame_with, gcrs_frame_in
+from coordinates_dated_many import BETWEEN, FROM_ICRS, TOWARD, HeldMany, held_at
+from coordinates_dated_more import between_any, to_icrs_toward
+from coordinates_dated_paths import Held, itrs_middle, position_vector
 from coordinates_dated_times import step, time_groups
 from coordinates_frames import GCRS_FRAME
-from erfa import ErfaError
+from erfa import PV, ErfaError, Vec3
 
 
 class Rows[V](Struct, Copy):
@@ -86,37 +87,91 @@ def table_rows(
 
 def _frame_of_row(
     frame: DatedFrame, obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]], row: int,
+    ephemeris: Ephemeris | None,
 ) -> Raises[DatedFrame, ValueError]:
-    """`frame` remade at time `row` of `obstime` from that row's values."""
+    """`frame` remade at time `row` of `obstime` from that row's values, the Earth's place
+    from `ephemeris`."""
     if frame.code == GCRS_FRAME:
-        return gcrs_frame(obstime.at(row))
+        return gcrs_frame_in(obstime.at(row), ephemeris)
     try:
-        when = instant(rows.utc1[row], rows.utc2[row], rows.dut1[row], rows.xp[row],
-                       rows.yp[row])
-        return frame_with(frame, obstime.at(row), when)
+        when = instant_in(rows.utc1[row], rows.utc2[row], rows.dut1[row], rows.xp[row],
+                          rows.yp[row], ephemeris)
+        return frame_with(frame, obstime.at(row), when, ephemeris)
     except ErfaError as error:
         raise ValueError(error.message)
+
+
+class _Instants(Struct):
+    """What the frames of the distinct times need, one entry per time."""
+
+    when: list[Instant]  # the time's scales, the pole on the Earth and the Earth's place
+    pole_x: Array[f64, 1]  # the pole in GCRS, x
+    pole_y: Array[f64, 1]  # the pole in GCRS, y
+    failed: Array[bool, 1]  # whether ERFA or the ephemeris refuses the time
+
+
+def _instants(
+    rows: Rows[Array[f64, 1]], first: list[int], ephemeris: Ephemeris | None,
+) -> _Instants:
+    """The instants of the rows `first`. Each of the three long series, for TDB, the Earth's
+    place and the pole, runs over every time before the next starts: a processor learns the
+    branches of one series' sines and forgets them when all three take turns, which costs a
+    sixth of the time of a frame."""
+    count = len(first)
+    blank = Instant(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, PV.zeros(), Vec3.zeros())
+    when = [blank for _ in range(count)]
+    pole_x = Array.zeros(count)
+    pole_y = Array.zeros(count)
+    failed: Array[bool, 1] = Array.zeros(count, bool)
+    for g in prange(count):
+        k = first[g]
+        try:
+            when[g] = scales_in(rows.utc1[k], rows.utc2[k], rows.dut1[k], rows.xp[k], rows.yp[k])
+        except ErfaError:
+            failed[g] = True
+    for g in prange(count):
+        try:
+            when[g].eb, when[g].eh = earth_values(ephemeris, when[g].tdb1, when[g].tdb2)
+        except ValueError:
+            failed[g] = True
+    for g in prange(count):
+        pole_x[g], pole_y[g] = celestial_pole(when[g].tt1, when[g].tt2)
+    return _Instants(when, pole_x, pole_y, failed)
 
 
 def row_frames(
     frame: DatedFrame, obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]],
 ) -> Raises[RowFrames, ValueError]:
     """`frame` remade at each distinct time of `obstime`, the frames in parallel. Raises the
-    `ValueError` of the first time ERFA refuses."""
+    `ValueError` of the first time ERFA or the configured ephemeris refuses; the ephemeris
+    the settings file names is read once, here."""
+    ephemeris = configured_ephemeris()
     groups = time_groups(rows.utc1, rows.utc2)
     count = len(groups.first)
     frames: list[DatedFrame] = []
     for g in range(count):
         frames.append(frame)
-    failed = Array.zeros(count).astype(i64)
-    for g in prange(count):
-        try:
-            frames[g] = _frame_of_row(frame, obstime, rows, groups.first[g])
-        except ValueError:
-            failed[g] = 1
+    failed: Array[bool, 1] = Array.zeros(count, bool)
+    if frame.code == GCRS_FRAME:
+        for g in prange(count):
+            try:
+                frames[g] = gcrs_frame_in(obstime.at(groups.first[g]), ephemeris)
+            except ValueError:
+                failed[g] = True
+    else:
+        instants = _instants(rows, groups.first, ephemeris)
+        for g in prange(count):
+            try:
+                frames[g] = frame_with(
+                    frame, obstime.at(groups.first[g]), instants.when[g], ephemeris,
+                    (instants.pole_x[g], instants.pole_y[g]),
+                )
+            except ValueError:
+                failed[g] = True
+        failed = failed | instants.failed
     for g in range(count):
-        if failed[g] == 1:
-            _frame_of_row(frame, obstime, rows, groups.first[g])
+        if failed[g]:
+            _frame_of_row(frame, obstime, rows, groups.first[g], ephemeris)
     return RowFrames(groups.group, frames)
 
 
@@ -127,17 +182,43 @@ def one_frame(frame: DatedFrame, n: int) -> RowFrames:
 
 def _row_step(
     h: HeldMany, i: int, kind: int, source: DatedFrame, target: DatedFrame,
+    middle: DatedFrame | None,
 ) -> Held[f64]:
-    """Position `i` of `h` moved by `kind` with its own frames, as one position moves."""
+    """Position `i` of `h` moved by `kind` with its own frames, as one position moves; `middle`
+    is their `itrs_middle` when every position has the same two."""
     if kind == BETWEEN:
-        return between_any(Held(h.lon[i], h.lat[i], h.unit_code, h.distance[i], h.in_au,
-                            h.is_vector, h.x[i], h.y[i], h.z[i]), source, target)
+        return between_any(held_at(h, i), source, target, middle)
+    if kind == TOWARD:
+        return to_icrs_toward(held_at(h, i), source, target, middle)
     return step(h, i, kind, target if kind == FROM_ICRS else source)
+
+
+def _hold_one_way(h: InOut[HeldMany], as_vector: Array[bool, 1]) -> None:
+    """Holds every position of `h` the same way, since `h.is_vector` says it once for all:
+    `as_vector` says which are held as vectors, and when only some are, the others get the
+    vector of their angles, the one the next step would make for one position. Without it the
+    first position's way was read for the rest, and one that only had angles pointed elsewhere
+    (roadmap 1.9.2113)."""
+    n = as_vector.shape[0]
+    given = 0
+    for i in range(n):
+        if as_vector[i]:
+            given += 1
+    if given > 0 and given < n:
+        for i in range(n):
+            if not as_vector[i]:
+                v = position_vector(held_at(h, i))
+                h.x[i] = v[0]
+                h.y[i] = v[1]
+                h.z[i] = v[2]
+    h.is_vector = given > 0
 
 
 def rows_moved(h: HeldMany, kind: int, source: RowFrames, target: RowFrames) -> HeldMany:
     """Every position of `h` moved by `kind`, `FROM_ICRS` into its `target` frame, `TO_ICRS`
-    out of its `source` frame, or `BETWEEN` the two, in parallel."""
+    out of its `source` frame, `BETWEEN` the two, or `TOWARD` FK4, out of its `source` frame
+    through the GCRS `target`, in parallel. Where some end held as vectors and others as angles,
+    as when only some are in the target's frame already, all are held as vectors."""
     n = h.lon.shape[0]
     out_lon = Array.zeros(n)
     out_lat = Array.zeros(n)
@@ -145,22 +226,28 @@ def rows_moved(h: HeldMany, kind: int, source: RowFrames, target: RowFrames) -> 
     out_x = Array.zeros(n)
     out_y = Array.zeros(n)
     out_z = Array.zeros(n)
+    as_vector = Array.zeros(n, dtype=bool)
+    middle: DatedFrame | None = None
+    if len(source.frames) == 1 and len(target.frames) == 1:
+        middle = itrs_middle(source.frames[0], target.frames[0])
     for i in prange(n):
         moved = _row_step(h, i, kind, source.frames[int(source.group[i])],
-                          target.frames[int(target.group[i])])
+                          target.frames[int(target.group[i])], middle)
         out_lon[i] = moved.lon
         out_lat[i] = moved.lat
         out_distance[i] = moved.distance
-        out_x[i] = moved.x
-        out_y[i] = moved.y
-        out_z[i] = moved.z
-    is_vector = False
+        if moved.is_vector:
+            out_x[i] = moved.x
+            out_y[i] = moved.y
+            out_z[i] = moved.z
+        as_vector[i] = moved.is_vector
     unit_code = h.unit_code
     if n > 0:
         first = _row_step(h, 0, kind, source.frames[int(source.group[0])],
-                          target.frames[int(target.group[0])])
-        is_vector = first.is_vector
+                          target.frames[int(target.group[0])], middle)
         unit_code = first.unit_code
-    return Held(
-        out_lon, out_lat, unit_code, out_distance, h.in_au, is_vector, out_x, out_y, out_z,
+    out = Held(
+        out_lon, out_lat, unit_code, out_distance, h.length_unit, False, out_x, out_y, out_z,
     )
+    _hold_one_way(out, as_vector)
+    return out

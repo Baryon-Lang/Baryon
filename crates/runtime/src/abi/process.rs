@@ -8,11 +8,25 @@
 //! `os.environ` cannot raise. Each call returns a new owned `str`, which compiled code frees as
 //! it frees any other.
 
+use std::ffi::OsString;
+use std::sync::OnceLock;
+
 use super::string_lists::{OwnedList, write_list};
 use super::text::{OwnedText, owned};
 use crate::location::Location;
 use crate::panic::{Failure, panic};
 use crate::print;
+
+/// The program's command-line arguments, read once: Rust's standard library builds a new list of
+/// all of them each time it is asked, and compiled code asks for them one at a time, so without
+/// this a read of `sys.argv` took time that grew with the square of their number. They never
+/// change while the program runs.
+static ARGUMENTS: OnceLock<Vec<OsString>> = OnceLock::new();
+
+/// The program's command-line arguments, the program itself first.
+fn arguments() -> &'static [OsString] {
+    ARGUMENTS.get_or_init(|| std::env::args_os().collect())
+}
 
 /// How many command-line arguments the program was started with, the program itself included:
 /// `len(sys.argv)`.
@@ -25,7 +39,7 @@ use crate::print;
 #[allow(unsafe_code, reason = "exported to compiled code")]
 #[unsafe(no_mangle)]
 pub extern "C" fn baryon_rt_argument_count() -> i64 {
-    i64::try_from(std::env::args_os().len()).unwrap_or(i64::MAX)
+    i64::try_from(arguments().len()).unwrap_or(i64::MAX)
 }
 
 /// Command-line argument `index` as a new owned `str`: `sys.argv[index]`. Argument 0 is the
@@ -47,9 +61,10 @@ pub extern "C" fn baryon_rt_argument_count() -> i64 {
 pub extern "C" fn baryon_rt_argument(index: i64) -> OwnedText {
     let argument = usize::try_from(index)
         .ok()
-        .and_then(|index| std::env::args_os().nth(index))
+        .and_then(|index| arguments().get(index))
+        .map(|argument| argument.to_string_lossy())
         .unwrap_or_default();
-    owned(&argument.to_string_lossy())
+    owned(&argument)
 }
 
 /// The value of the environment variable whose name is the `length` bytes at `name`, as a new
@@ -268,6 +283,14 @@ mod tests {
             assert!(!found, "{name:?}");
             assert_eq!(take(&value), "");
         }
+    }
+
+    /// The arguments are read once, so `sys.argv` costs one pass however many there are.
+    #[test]
+    fn reads_the_arguments_once() {
+        assert!(std::ptr::eq(arguments(), arguments()));
+        let expected: Vec<OsString> = std::env::args_os().collect();
+        assert_eq!(arguments(), expected);
     }
 
     #[test]

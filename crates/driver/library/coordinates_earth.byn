@@ -14,7 +14,8 @@ call, with the units and the ellipsoid settled once rather than for each place.
 
 from astrobaryon.units import deg as _deg, m as _m
 from coordinates_angle import Angle, Latitude, Longitude
-from coordinates_angles import angle_floor_division, angle_parse
+from coordinates_angle_text import angle_parse
+from coordinates_angles import angle_floor_division
 from coordinates_sites import site_key, site_rows
 from erfa import ErfaError, Vec3, eform, gc2gde, gd2gce
 from math import isnan, nan

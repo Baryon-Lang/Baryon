@@ -177,14 +177,16 @@ These differ from AstroPy, each a choice of the prototype that the chief designe
   `FLRW`.
 - **`z_at_value` names the method.** A bound method cannot be passed yet, so it is a method of
   the cosmology that takes the name of the method to invert. It gives a plain number where
-  AstroPy gives a redshift `Quantity`, and gives no warning when `fval` is not bracketed by the
-  values at `zmin` and `zmax`; AstroPy's `method`, `bracket` and `verbose` are not built.
+  AstroPy gives a redshift `Quantity`; AstroPy's `method`, `bracket` and `verbose` are not built.
 - **The redshift is a plain number**, as `u.redshift` is not in the units table yet.
 - **An integral that misses its tolerance raises** `IntegrationError`, where AstroPy warns.
 - **A curved model's `comoving_volume` is more accurate than AstroPy's.** AstroPy's closed form
   subtracts two nearly equal numbers wherever the curvature times the distance squared is
   small, and loses digits; Baryon sums the series of the same integral there, so the two
   differ by AstroPy's error ([Accuracy](#accuracy)).
+- **A flat model with `Om0` above 1 and no radiation gives real distances.** AstroPy's closed form
+  gives complex numbers there; Baryon gives their real part. Past the redshift where such a
+  model stops growing, below 0, both keep the distance and age of that moment.
 - **A per-species `m_nu` is named**, `m_nu=masses * u.eV`, as the overload that takes one mass
   for every species keeps the place after `Neff`.
 
@@ -197,8 +199,8 @@ every attribute and method above for the eight built-in sets and thirteen models
 class, with no radiation, massless, massive and no neutrinos, and open, closed and flat
 geometry, at seven redshifts from 0 to 1100: 4,893 values. About 95% match to the bit. The rest
 differ by at most 6e-14 relatively, where AstroPy's NumPy functions such as `sinh` round
-differently from the C library's, or where a closed form subtracts two close values of
-`hyp2f1` or `ellipkinc`.
+differently from Baryon's [correctly rounded functions](array-functions.md#correct-rounding), or
+where a closed form subtracts two close values of `hyp2f1` or `ellipkinc`.
 
 A curved model's `comoving_volume` is checked against a 50-digit reference instead,
 `4π d_H³ ∫₀ˣ t² / √(1 + Ωk t²) dt` with `x = d_M / d_H`, computed with mpmath from the

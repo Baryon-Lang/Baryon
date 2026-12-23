@@ -20,6 +20,8 @@ The lines, each a tag and fields separated by tabs, are these (the runtime write
 - `G`, a group's path, such as `/run1`, the root group `/` first;
 - `D`, a dataset's path, its type as NumPy names it (`<f4`) and its shape, the lengths
   separated by commas, empty for a scalar;
+- `H`, the path of a hard link to a group listed already and that group's path, which takes its
+  place when a path through it is looked up;
 - `S`, a soft link's path and the path it names, from the root, followed when a path through
   it is looked up (`resolved` in `<std>/h5by_lines.byn`);
 - `L`, an external link's path and h5py's reason it cannot be opened;
@@ -167,12 +169,12 @@ def _where(lines: list[str], path: str) -> str:
 
 def _members(lines: list[str], path: str) -> list[str]:
     """The names of the members of the group at `path`, in name order, as h5py lists them,
-    soft and external links (`S` and `L` lines) too: a file being written holds them in the
+    links (`H`, `S` and `L` lines) too: a file being written holds them in the
     order they were made."""
     group = _where(lines, path)
     names: list[str] = []
     for line in lines:
-        if line != "" and "GDSL".find(line[:1]) >= 0:
+        if line != "" and "GDHSL".find(line[:1]) >= 0:
             member = _field(line, 1)
             if member != "/" and _parent(member) == group:
                 names.append(member[_last_slash(member) + 1 :].copy())
@@ -205,7 +207,7 @@ def _has(lines: list[str], path: str) -> bool:
             group = _resolved(lines, _joined(group, part))
         except KeyError:
             return False
-    return _listed(lines, _joined(group, path[_last_slash(path) + 1 :].copy()), "GDSL")
+    return _listed(lines, _joined(group, path[_last_slash(path) + 1 :].copy()), "GDHSL")
 
 
 def _contains(file: File, name: str) -> bool:

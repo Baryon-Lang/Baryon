@@ -5,13 +5,24 @@
 //! module), or, where they leave one open, from the class's `@default_types` (decision 0091).
 
 use super::calls::Arguments;
+use super::default_calls::Settled;
+use super::flow::State;
 use super::members::Member;
 use super::{Body, relations};
-use crate::outline::{Kind, outline};
 use crate::properties::is_property;
 use database::File;
+use std::collections::BTreeMap;
 use syntax::NodeId;
-use types::{Callee, Declaration, Key, Nominal, Signature, Type, TypeKind};
+use types::{Callee, Declaration, Key, Nominal, Type, TypeKind, UnitStep};
+
+/// What a check of a call changes besides its errors and its own record, kept from before the
+/// check so it can be undone.
+pub(super) struct Entered<'db> {
+    /// Which variables are assigned, narrowed and moved.
+    state: State<'db>,
+    /// The conversions recorded for quantities.
+    units: BTreeMap<Key, UnitStep>,
+}
 
 impl<'db> Body<'db> {
     /// `Pair.both(1.5)`: a method of the generic struct `name`, declared in `file` with the
@@ -32,18 +43,7 @@ impl<'db> Body<'db> {
         attribute: NodeId,
         arguments: &Arguments,
     ) -> Type<'db> {
-        let class_parameters: Vec<Type<'db>> = parameters
-            .iter()
-            .map(|&parameter| {
-                Type::new(
-                    self.db,
-                    TypeKind::Parameter {
-                        file,
-                        name: parameter,
-                    },
-                )
-            })
-            .collect();
+        let class_parameters = self.type_parameters(file, parameters);
         let nominal = Nominal {
             file,
             name,
@@ -68,15 +68,29 @@ impl<'db> Body<'db> {
         let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
             return self.untyped(arguments);
         };
-        let signature = Signature {
-            type_parameters: class_parameters
-                .iter()
-                .chain(&signature.type_parameters)
-                .copied()
-                .collect(),
-            ..signature.clone()
-        };
+        let mut settled =
+            self.settled_arguments((file, name), &class_parameters, signature, arguments);
+        if let Some(defaults) = settled.complete() {
+            let nominal = Nominal {
+                file,
+                name,
+                arguments: defaults,
+            };
+            let ty = Type::new(self.db, TypeKind::Struct(nominal.clone()));
+            self.typed.expressions.insert(Key(value), ty);
+            return self.struct_function(node, (&nominal, ty), attribute, arguments);
+        }
+        if self.operator_methods(ty, &callee).len() > 1 {
+            // Another overload may fix what this one leaves open, so nothing is settled yet.
+            settled = Settled::open(parameters.len());
+        }
+        let signature =
+            settled.signature(self.db, (file, parameters), &class_parameters, signature);
         let before = self.lowerer.diagnostics.len();
+        let entered = self
+            .lowerer
+            .has_defaults(file, name)
+            .then(|| self.entered());
         let returns = self.check_call(
             node,
             &callee,
@@ -88,26 +102,25 @@ impl<'db> Body<'db> {
         let Some(call) = self.typed.calls.get_mut(&Key(node)) else {
             return returns;
         };
-        let own = call
-            .type_arguments
-            .split_off(parameters.len().min(call.type_arguments.len()));
-        let found = std::mem::replace(&mut call.type_arguments, own);
+        let found = settled.take(&mut call.type_arguments);
         let unfixed = parameters
             .iter()
             .zip(&found)
             .find(|(_, ty)| matches!(ty.kind(self.db), TypeKind::Unknown));
         if unfixed.is_some()
-            && let Some(Kind::Class(written)) = outline(self.db, file).get(name).map(|e| &e.kind)
-            && let Some(defaults) = self.lowerer.default_arguments(file, name, written)
+            && let Some(filled) = self.lowerer.filled_arguments((file, name), &found)
         {
             // The class's `@default_types` say what its arguments left open (decision 0091):
-            // the call is checked again as `Class[defaults].function(...)`.
-            self.lowerer.diagnostics.truncate(before);
-            self.typed.calls.remove(&Key(node));
+            // the call is checked again as `Class[filled].function(...)`, and
+            // the first check is undone, so an `Owned` argument moves once. What the arguments
+            // fixed is checked against its bounds here, as that error is undone too.
+            self.undo_call(node, before, entered);
+            self.lowerer
+                .written_bounds(node, &callee, file, parameters, &found);
             let nominal = Nominal {
                 file,
                 name,
-                arguments: defaults,
+                arguments: filled,
             };
             let ty = Type::new(self.db, TypeKind::Struct(nominal.clone()));
             self.typed.expressions.insert(Key(value), ty);
@@ -132,6 +145,31 @@ impl<'db> Body<'db> {
         let class = Type::new(self.db, TypeKind::Struct(class));
         self.typed.expressions.insert(Key(value), class);
         returns
+    }
+
+    /// What [`undo_call`](Self::undo_call) puts back, as it is before a call is checked.
+    pub(super) fn entered(&self) -> Entered<'db> {
+        Entered {
+            state: self.state.clone(),
+            units: self.typed.units.clone(),
+        }
+    }
+
+    /// Undoes a check of the call `node`, to check it again at other type arguments: the errors
+    /// after the first `reported` go, the variables it moved are as in `entered` again, and so
+    /// are the units its quantities convert to, or each would be converted twice.
+    pub(super) fn undo_call(
+        &mut self,
+        node: NodeId,
+        reported: usize,
+        entered: Option<Entered<'db>>,
+    ) {
+        self.lowerer.diagnostics.truncate(reported);
+        self.typed.calls.remove(&Key(node));
+        if let Some(entered) = entered {
+            self.state = entered.state;
+            self.typed.units = entered.units;
+        }
     }
 
     /// `Point.origin()` or `Point.at(2.5)`: a method of the struct `nominal`, of type `ty`,

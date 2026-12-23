@@ -17,7 +17,7 @@ use std::process::{Command, Output};
 /// # Errors
 ///
 /// Fails when the package cannot be written or the program cannot be run.
-fn run(name: &str, program: &str) -> io::Result<(Output, Scratch)> {
+pub(super) fn run(name: &str, program: &str) -> io::Result<(Output, Scratch)> {
     let fixtures = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/hdf5"));
     let directory = package(name, &[("main.byn", program)])?;
     for file in [
@@ -25,6 +25,7 @@ fn run(name: &str, program: &str) -> io::Result<(Output, Scratch)> {
         "latest.h5",
         "unsigned.h5",
         "links.h5",
+        "shared.h5",
         "chains.h5",
         "soft.h5",
         "paged.h5",

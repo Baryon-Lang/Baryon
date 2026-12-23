@@ -12,6 +12,35 @@ use syntax::NodeId;
 use types::{Type, TypeKind};
 
 impl<'db> Body<'db> {
+    /// Reports `found` where `expected` is needed, at `node`. `context` says where the expected
+    /// type comes from, such as "the function returns". Two types that print alike because they
+    /// hold two functions get a note that names them (roadmap 1.9.2076).
+    pub(super) fn expect(
+        &mut self,
+        node: NodeId,
+        expected: Type<'db>,
+        found: Type<'db>,
+        context: &str,
+    ) {
+        if self.unit_expected(node, expected, found) {
+            return;
+        }
+        if super::relations::compatible(self.db, expected, found)
+            || self.unchecked(node, expected, found)
+        {
+            return;
+        }
+        let message = format!(
+            "expected `{}`, found `{}`",
+            self.show(expected),
+            self.show(found)
+        );
+        let label = format!("{context} `{}`", self.show(expected));
+        let differing = self.function_note(expected, found);
+        self.lowerer
+            .error(node, &message, &label, differing.as_deref());
+    }
+
     /// The two types a mismatch found, as its message words them: "`A` and `B`", or, when
     /// both are functions, "the functions `sq` and `cube`", since their types print alike
     /// (roadmap 1.9.360).
@@ -103,12 +132,14 @@ impl<'db> Body<'db> {
     pub(super) fn shown(&mut self, node: NodeId, ty: Type<'db>) {
         self.shows_no_path(node, ty);
         self.shows_no_text_array(node, ty);
+        self.shows_no_device_array(node, ty);
         self.shows_no_function(node, ty);
     }
 
     /// `str(value)`, with `value` the node `node` of type `ty`: a `str`, after reporting a
     /// function, whose text is not built yet.
     pub(super) fn text_of(&mut self, node: NodeId, ty: Type<'db>) -> Type<'db> {
+        self.shows_no_device_array(node, ty);
         self.shows_no_function(node, ty);
         Type::new(self.db, TypeKind::Str)
     }

@@ -15,7 +15,7 @@ from math import isfinite, log10
 
 from ndimage_filters import convolve
 from photutils_daofind import (
-    Ranges, brightest, candidates, checked_ranges, checked_shape, in_range,
+    Ranges, brightest, candidates, checked_ranges, checked_shape, in_range, warn_none,
 )
 from photutils_irafstats import IRAFMeasures, iraf_measures
 from photutils_starkernel import Positions, StarKernel, cutout, star_kernel
@@ -108,7 +108,8 @@ class IRAFStarFinder(Struct):
         self, data: Array[f64, 2], mask: Array[bool, 2] | None = None,
     ) -> Raises[DataFrame[IRAFStar] | None, RuntimeError | ValueError]:
         """The stars of `data`, `mask` True where pixels are left out of the peak search, as
-        a frame with Photutils' columns, or `None` when none is found or passes the filters.
+        a frame with Photutils' columns, or `None`, with a `NoDetectionsWarning`, when none is
+        found or passes the filters.
         Cost: one convolution of the image with the kernel, then the moments of a cutout the
         kernel's size for each candidate."""
         convolved = convolve(data, self.kernel.data, "constant", 0.0)
@@ -117,6 +118,7 @@ class IRAFStarFinder(Struct):
             self.min_separation, mask, self.exclude_border,
         )
         if positions is None:
+            warn_none(0)
             return None
         return self._catalog(data, convolved, positions)
 
@@ -126,6 +128,18 @@ class IRAFStarFinder(Struct):
         """The stars of `data`, as `find_stars`."""
         return self.find_stars(data, mask)
 
+    def find_centroids(
+        self, data: Array[f64, 2], mask: Array[bool, 2] | None = None,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]] | None, RuntimeError | ValueError]:
+        """The columns `x_centroid` and `y_centroid` of `find_stars`, which every star finder
+        gives in the same form, for code that takes any of them, such as `PSFPhotometry`."""
+        stars = self.find_stars(data, mask)
+        if stars is None:
+            return None
+        x = Array([stars.x_centroid[i] for i in range(len(stars))])
+        y = Array([stars.y_centroid[i] for i in range(len(stars))])
+        return (x, y)
+
     def _catalog(
         self, data: Array[f64, 2], convolved: Array[f64, 2], positions: Positions,
     ) -> DataFrame[IRAFStar] | None:
@@ -133,6 +147,7 @@ class IRAFStarFinder(Struct):
         kept: list[IRAFMeasures] = []
         kept_x: list[int] = []
         kept_y: list[int] = []
+        found = 0
         rows = self.kernel.data.shape[0]
         columns = self.kernel.data.shape[1]
         for i in range(len(positions.x)):
@@ -142,11 +157,15 @@ class IRAFStarFinder(Struct):
                 cutout(data, x, y, rows, columns), cutout(convolved, x, y, rows, columns),
                 self.kernel,
             )
+            if not self._measurable(measures, x, y):
+                continue
+            found += 1
             if self._passes(measures, x, y, data.shape[0], data.shape[1]):
                 kept.append(measures)
                 kept_x.append(x)
                 kept_y.append(y)
         if len(kept) == 0:
+            warn_none(found)
             return None
         fluxes: list[f64] = []
         for measures in kept:
@@ -159,21 +178,24 @@ class IRAFStarFinder(Struct):
             )
         return DataFrame(stars)
 
-    def _passes(self, measures: IRAFMeasures, x: int, y: int, rows: int, columns: int) -> bool:
-        """Whether a star passes Photutils' filters: enough pixels above the sky, every
-        measure finite, the centroid on the image, the sharpness and roundness in their
-        ranges and the peak not above `peak_max`."""
+    def _measurable(self, measures: IRAFMeasures, x: int, y: int) -> bool:
+        """Whether a candidate has enough pixels above the sky and every measure finite,
+        Photutils' first filter."""
         if measures.n_pixels < self.min_n_pixels:
             return False
+        finite = isfinite(measures.x_offset + f64(x - self.kernel.x_radius))
+        finite = finite and isfinite(measures.y_offset + f64(y - self.kernel.y_radius))
+        finite = finite and isfinite(measures.fwhm / self.kernel.fwhm)
+        finite = finite and isfinite(measures.roundness) and isfinite(measures.orientation)
+        finite = finite and isfinite(measures.sky) and isfinite(measures.peak)
+        return finite and isfinite(measures.flux)
+
+    def _passes(self, measures: IRAFMeasures, x: int, y: int, rows: int, columns: int) -> bool:
+        """Whether a star passes the rest of Photutils' filters: the centroid on the image, the
+        sharpness and roundness in their ranges and the peak not above `peak_max`."""
         x_centroid = measures.x_offset + f64(x - self.kernel.x_radius)
         y_centroid = measures.y_offset + f64(y - self.kernel.y_radius)
         sharpness = measures.fwhm / self.kernel.fwhm
-        finite = isfinite(x_centroid) and isfinite(y_centroid) and isfinite(sharpness)
-        finite = finite and isfinite(measures.roundness) and isfinite(measures.orientation)
-        finite = finite and isfinite(measures.sky) and isfinite(measures.peak)
-        finite = finite and isfinite(measures.flux)
-        if not finite:
-            return False
         if x_centroid < -0.5 or x_centroid > f64(columns) - 0.5:
             return False
         if y_centroid < -0.5 or y_centroid > f64(rows) - 0.5:

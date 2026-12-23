@@ -13,8 +13,9 @@ The transforms take AstroPy 8's steps, so a result has AstroPy's bits:
 - ICRS to and from HCRS and the heliocentric ecliptics: AstroPy's `AffineTransform`, the
   vector turned by the ecliptic's matrix, then moved by the barycentre's offset from the Sun,
   turned too. The Sun is AstroPy's `get_body_barycentric("sun", obstime)`, ERFA's `epv00` in
-  TDB. A direction has no origin to move, so it stops the program where AstroPy raises
-  `UnitsError`, as reading x, y and z of a direction does (card 178).
+  TDB, or a JPL file's Sun, in km, when the settings file names one. A direction has no origin
+  to move, so it stops the program where AstroPy raises `UnitsError`, as reading x, y and z of
+  a direction does (card 178).
 - Between two frames of one of these kinds the two steps through ICRS are one, as AstroPy's
   merged loopback multiplies the matrices and adds the offsets before applying them.
 - GCRS to HCRS: AstroPy's direct `gcrs_to_hcrs`, ERFA's `aticq` with the GCRS frame's `apcs`,
@@ -28,6 +29,8 @@ The transforms take AstroPy 8's steps, so a result has AstroPy's bits:
   the offset turned back; between two Galactocentric frames AstroPy's merged loopback, one
   matrix and one offset. Only a position with a distance moves, as in AstroPy, which raises
   `ConvertError` for a direction.
+- From ITRS: the CIRS between is at the target's time and the ITRS's place, as AstroPy's path
+  fills it in.
 - Anything else goes through ICRS, as AstroPy's shortest path does, and a position moved into
   the frame it is in stays as it is.
 
@@ -41,18 +44,19 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon.time import Time
 from astrobaryon_frames import J2000_TT1, J2000_TT2, icrs_to_mean_ecliptic, matmul
 from astrobaryon_frames import wrap_longitude
-from astrobaryon_frames_bodies import aticq_near, body_barycentric
+from astrobaryon_ephemeris_earth import Ephemeris, configured_ephemeris
+from astrobaryon_frames_bodies import aticq_near, body_place
 from astrobaryon_frames_dated import aticq, plus, scaled
-from coordinates_dated import DatedFrame, gcrs_frame, same_frame
-from coordinates_dated_paths import Held, between, distance_in_au, from_icrs, held_angles
-from coordinates_dated_paths import held_at_vector, held_radians, in_unit_of, position_vector
-from coordinates_dated_paths import to_icrs
+from coordinates_dated import DatedFrame, gcrs_at_time_of, gcrs_frame_in, same_frame
+from coordinates_dated_paths import Held, between, cirs_at_time, distance_in_au, from_icrs
+from coordinates_dated_paths import held_angles, held_at_vector, held_radians, in_unit_of
+from coordinates_dated_paths import is_direction, position_vector, to_icrs
 from coordinates_frames import GALACTOCENTRIC_FRAME, GCRS_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME
-from coordinates_frames import HCRS_FRAME
+from coordinates_frames import HCRS_FRAME, ITRS_FRAME
 from coordinates_frames import HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, PRECESSED_FRAME
 from coordinates_frames import is_geocentric, is_heliocentric
 from coordinates_frames_more import icrs_to_true_ecliptic
-from coordinates_galactocentric import KPC_TO_AU, KPC_TO_PC
+from coordinates_lengths import LENGTH_AU, LENGTH_KM, LENGTH_KPC, length_factor
 from erfa import ErfaError, Mat3, Vec3, fw2m, ir, pfw06, rxp, s2p, tr, trxp
 from math import isnan, nan
 
@@ -80,14 +84,14 @@ def default_obstime() -> Time[f64]:
 
 def made_frame(
     code: int, equinox: tuple[f64, f64], obstime: Time[f64] | None,
-) -> DatedFrame | None:
+) -> Raises[DatedFrame | None, ValueError]:
     """The frame a new coordinate in the frame numbered `code` is in, at `equinox` and
-    `obstime` or the default: one of this module's, or none for any other frame."""
+    `obstime` or the default: one of this module's, or none for any other frame. Raises
+    `ValueError` as `configured_ephemeris` and `gcrs_frame_in` do."""
     if not is_dated_more(code):
         return None
-    if obstime is None:
-        return more_frame(code, equinox, default_obstime())
-    return more_frame(code, equinox, obstime)
+    seen = default_obstime() if obstime is None else obstime
+    return more_frame_in(code, equinox, seen, configured_ephemeris())
 
 
 def _rotation(code: int, equinox1: f64, equinox2: f64) -> Mat3:
@@ -106,11 +110,26 @@ def _rotation(code: int, equinox1: f64, equinox2: f64) -> Mat3:
 
 
 def more_frame(code: int, equinox: tuple[f64, f64], obstime: Time[f64]) -> DatedFrame:
+    """`more_frame_in` with the ephemeris the settings file names, for a transform, which
+    raises nothing: a file that cannot be read, or that does not cover `obstime`, stops the
+    program, as in `gcrs_of_transform`."""
+    made: DatedFrame | None = None
+    try:
+        made = more_frame_in(code, equinox, obstime, configured_ephemeris())
+    except ValueError:
+        made = None
+    assert made is not None, "the configured solar_system_ephemeris has no Sun at this obstime"
+    return made
+
+
+def more_frame_in(
+    code: int, equinox: tuple[f64, f64], obstime: Time[f64], ephemeris: Ephemeris | None,
+) -> Raises[DatedFrame, ValueError]:
     """The frame numbered `code`, one of this module's, at `equinox` and `obstime`: the GCRS at
     `obstime`, which a geocentric frame turns and which a path from a geocentric frame steps
     through, its turn, and for HCRS and the heliocentric ecliptics the Sun from the barycentre
-    at `obstime`'s TDB."""
-    out = gcrs_frame(obstime)
+    at `obstime`'s TDB, in au from `epv00` or in km from a JPL `ephemeris`."""
+    out = gcrs_frame_in(obstime, ephemeris)
     out.code = code
     out.turn = _rotation(code, equinox[0], equinox[1])
     if has_frame_equinox(code):
@@ -119,9 +138,10 @@ def more_frame(code: int, equinox: tuple[f64, f64], obstime: Time[f64]) -> Dated
     if is_heliocentric(code):
         tdb = obstime.tdb
         try:
-            out.offset = body_barycentric("sun", tdb.jd1, tdb.jd2)
+            out.offset = body_place("sun", tdb.jd1, tdb.jd2, ephemeris)
         except ErfaError as error:
-            assert False, error.message
+            raise ValueError(error.message)
+        out.offset_unit = LENGTH_AU if ephemeris is None else LENGTH_KM
     return out
 
 
@@ -133,6 +153,7 @@ def gcrs_part(frame: DatedFrame) -> DatedFrame:
     out.equinox1 = 0.0
     out.equinox2 = 0.0
     out.offset = Vec3.zeros()
+    out.offset_unit = LENGTH_AU
     return out
 
 
@@ -149,7 +170,7 @@ def _need_distance(h: Held[f64]) -> None:
     to or from the Sun's centre. AstroPy raises `UnitsError` there; a transform here raises
     nothing, so it stops, naming the fix, as reading x, y and z of a direction does (card
     178)."""
-    has_distance = not isnan(h.distance)
+    has_distance = not is_direction(h)
     assert has_distance, "a direction cannot move to or from the Sun's centre: give it a distance"
 
 
@@ -157,15 +178,8 @@ def _need_centre_distance(h: Held[f64]) -> None:
     """Stops the program for a direction, which has no place to move to or from the Galactic
     centre, where AstroPy raises `ConvertError`; as for the Sun's centre, a transform here
     raises nothing."""
-    known = not isnan(h.distance)
+    known = not is_direction(h)
     assert known, "a direction cannot move to or from the Galactic centre: give it a distance"
-
-
-def _from_kpc(v: Vec3, h: Held[f64]) -> Vec3:
-    """The vector `v`, in kpc, in the unit `h` holds its distance in, as AstroPy converts one
-    vector to the other's unit before adding them."""
-    factor = KPC_TO_AU if h.in_au else KPC_TO_PC
-    return Vec3(v[0] * factor, v[1] * factor, v[2] * factor)
 
 
 def _into_centre(h: Held[f64], frame: DatedFrame) -> Held[f64]:
@@ -173,7 +187,7 @@ def _into_centre(h: Held[f64], frame: DatedFrame) -> Held[f64]:
     turned by the frame's matrix, less the Sun's offset from the centre."""
     _need_centre_distance(h)
     p = rxp(frame.turn, position_vector(h))
-    return held_at_vector(plus(p, _from_kpc(scaled(-1.0, frame.offset), h)), h)
+    return held_at_vector(plus(p, in_unit_of(scaled(-1.0, frame.offset), LENGTH_KPC, h)), h)
 
 
 def _out_of_centre(h: Held[f64], frame: DatedFrame) -> Held[f64]:
@@ -183,7 +197,7 @@ def _out_of_centre(h: Held[f64], frame: DatedFrame) -> Held[f64]:
     _need_centre_distance(h)
     back = tr(frame.turn)
     p = rxp(back, position_vector(h))
-    return held_at_vector(plus(p, _from_kpc(rxp(back, frame.offset), h)), h)
+    return held_at_vector(plus(p, in_unit_of(rxp(back, frame.offset), LENGTH_KPC, h)), h)
 
 
 def _centre_shift(h: Held[f64], source: DatedFrame, target: DatedFrame) -> Held[f64]:
@@ -194,7 +208,8 @@ def _centre_shift(h: Held[f64], source: DatedFrame, target: DatedFrame) -> Held[
     back = tr(source.turn)
     matrix = matmul(target.turn, back)
     shift = plus(rxp(target.turn, rxp(back, source.offset)), scaled(-1.0, target.offset))
-    return held_at_vector(plus(rxp(matrix, position_vector(h)), _from_kpc(shift, h)), h)
+    moved = in_unit_of(shift, LENGTH_KPC, h)
+    return held_at_vector(plus(rxp(matrix, position_vector(h)), moved), h)
 
 
 def _turned(h: Held[f64], frame: DatedFrame) -> Held[f64]:
@@ -222,7 +237,7 @@ def from_icrs_any(h: Held[f64], frame: DatedFrame) -> Held[f64]:
         if frame.code != HCRS_FRAME:
             p = rxp(frame.turn, p)
             offset = rxp(frame.turn, offset)
-        return held_at_vector(plus(p, in_unit_of(offset, h)), h)
+        return held_at_vector(plus(p, in_unit_of(offset, frame.offset_unit, h)), h)
     if is_geocentric(frame.code):
         return _turned(from_icrs(h, gcrs_part(frame)), frame)
     return from_icrs(h, frame)
@@ -240,7 +255,7 @@ def to_icrs_any(h: Held[f64], frame: DatedFrame) -> Held[f64]:
         p = position_vector(h)
         if frame.code != HCRS_FRAME:
             p = trxp(frame.turn, p)
-        return held_at_vector(plus(p, in_unit_of(frame.offset, h)), h)
+        return held_at_vector(plus(p, in_unit_of(frame.offset, frame.offset_unit, h)), h)
     if is_geocentric(frame.code):
         return to_icrs(_unturned(h, frame), gcrs_part(frame))
     return to_icrs(h, frame)
@@ -263,22 +278,26 @@ def _gcrs_to_hcrs(h: Held[f64], source: DatedFrame, target: DatedFrame) -> Held[
     em = astrom.em
     eh = Vec3(astrom.eh[0] * em, astrom.eh[1] * em, astrom.eh[2] * em)
     position = s2p(wrap_longitude(ra), dec, here.distance)
-    return held_at_vector(plus(position, in_unit_of(eh, h)), h)
+    return held_at_vector(plus(position, in_unit_of(eh, LENGTH_AU, h)), h)
 
 
 def _merged_shift(h: Held[f64], source: DatedFrame, target: DatedFrame) -> Held[f64]:
     """The position `h` in `source` in `target`, two frames of one heliocentric kind, by
     AstroPy's merged loopback through ICRS: the two steps' matrices multiplied and their
-    offsets added, the first turned by the second's matrix, before either touches `h`."""
+    offsets added, the first turned by the second's matrix, before either touches `h`. Both
+    Suns are in the first's unit, one ephemeris's unless the settings file changed between."""
     _need_distance(h)
     p = position_vector(h)
+    unit = source.offset_unit
+    factor = length_factor(target.offset_unit, unit)
+    sun = scaled(factor, target.offset)
     if source.code == HCRS_FRAME:
-        shift = plus(source.offset, scaled(-1.0, target.offset))
-        return held_at_vector(plus(p, in_unit_of(shift, h)), h)
+        shift = plus(source.offset, scaled(-1.0, sun))
+        return held_at_vector(plus(p, in_unit_of(shift, unit, h)), h)
     matrix = matmul(target.turn, tr(source.turn))
-    back = rxp(target.turn, scaled(-1.0, target.offset))
+    back = rxp(target.turn, scaled(-1.0, sun))
     shift = plus(rxp(target.turn, source.offset), back)
-    return held_at_vector(plus(rxp(matrix, p), in_unit_of(shift, h)), h)
+    return held_at_vector(plus(rxp(matrix, p), in_unit_of(shift, unit, h)), h)
 
 
 def _gcrs_between(source: DatedFrame, target: DatedFrame) -> DatedFrame:
@@ -291,39 +310,55 @@ def _gcrs_between(source: DatedFrame, target: DatedFrame) -> DatedFrame:
         return gcrs_part(target)
     if _same_time(source, target):
         return gcrs_part(source)
-    return gcrs_frame(target.obstime)
+    return gcrs_at_time_of(target)
 
 
-def between_any(h: Held[f64], source: DatedFrame, target: DatedFrame) -> Held[f64]:
+def between_any(
+    h: Held[f64], source: DatedFrame, target: DatedFrame, middle: DatedFrame | None = None,
+) -> Held[f64]:
     """The position `h` in the dated frame `source` moved into the dated frame `target`, by
-    AstroPy's steps for this module's frames and `between` for the rest."""
+    AstroPy's steps for this module's frames and `between` for the rest. `middle` is
+    `itrs_middle` of the two when it is made already."""
     centred = source.code == GALACTOCENTRIC_FRAME or target.code == GALACTOCENTRIC_FRAME
     if not (is_dated_more(source.code) or is_dated_more(target.code) or centred):
-        return between(h, source, target)
+        return between(h, source, target, middle)
     if same_frame(source, target):
         return h
     if source.code == GALACTOCENTRIC_FRAME and target.code == GALACTOCENTRIC_FRAME:
         return _centre_shift(h, source, target)
     if source.code == GALACTOCENTRIC_FRAME or target.code == GALACTOCENTRIC_FRAME:
         return from_icrs_any(to_icrs_any(h, source), target)
+    if source.code == target.code and is_geocentric(source.code) and source.code != PRECESSED_FRAME:
+        return from_icrs_any(to_icrs_any(h, source), target)
     if is_geocentric(source.code):
-        middle = _gcrs_between(source, target)
-        here = between(_unturned(h, source), gcrs_part(source), middle)
-        return between_any(here, middle, target)
+        gcrs = _gcrs_between(source, target)
+        here = between(_unturned(h, source), gcrs_part(source), gcrs)
+        return between_any(here, gcrs, target)
     if is_geocentric(target.code):
-        return _turned(between_any(h, source, gcrs_part(target)), target)
+        return _turned(between_any(h, source, gcrs_part(target), middle), target)
     if source.code == GCRS_FRAME and target.code == HCRS_FRAME:
         return _gcrs_to_hcrs(h, source, target)
     if source.code == target.code:
         return _merged_shift(h, source, target)
+    if source.code == ITRS_FRAME:
+        cirs = middle if middle is not None else cirs_at_time(target, source)
+        return from_icrs_any(to_icrs(between(h, source, cirs), cirs), target)
     return from_icrs_any(to_icrs_any(h, source), target)
 
 
-def to_icrs_toward(h: Held[f64], frame: DatedFrame, obstime: Time[f64] | None) -> Held[f64]:
+def to_icrs_toward(
+    h: Held[f64], frame: DatedFrame, seen: DatedFrame | None, middle: DatedFrame | None = None,
+) -> Held[f64]:
     """The position `h` in the dated `frame` in ICRS on the way to FK4 or FK4NoETerms observed
-    at `obstime`: from a geocentric frame the GCRS between is at that time, as AstroPy fills it
-    in from the target; with no `obstime`, or from another frame, `to_icrs_any`."""
-    if obstime is None or not is_geocentric(frame.code):
+    at the time of the GCRS `seen`: from a geocentric frame the GCRS between is at that time, and
+    from ITRS the CIRS between, as AstroPy fills them in from the target; with no `seen`, or from
+    another frame, `to_icrs_any`. `middle` is `itrs_middle` of the two when it is made
+    already."""
+    if seen is None:
         return to_icrs_any(h, frame)
-    middle = gcrs_frame(obstime)
-    return to_icrs(between_any(h, frame, middle), middle)
+    if is_geocentric(frame.code):
+        return to_icrs(between_any(h, frame, seen), seen)
+    if frame.code == ITRS_FRAME:
+        cirs = middle if middle is not None else cirs_at_time(seen, frame)
+        return to_icrs(between(h, frame, cirs), cirs)
+    return to_icrs_any(h, frame)

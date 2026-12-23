@@ -28,7 +28,7 @@ the mapped columns.
 """
 
 from frame_csv import csv_cells
-from frame_fits import fits_codes, fits_table_plan
+from frame_fits import fits_codes, fits_first_table, fits_table_plan
 from frame_fits_columns import fits_table_optional_f64, fits_table_read
 from frame_fits_whole import fits_table_optional_i64, fits_table_optional_str
 from frame_parquet import parquet_plan
@@ -167,9 +167,8 @@ def _fixed(
         width = len(line)
         for column in range(len(names)):
             start = starts[places[column]]
-            end = ends[places[column]] + 1
-            if end > width:
-                end = width
+            last = ends[places[column]]
+            end = last + 1 if last < width else width
             cell = line[start:end].strip() if start < end else ""
             columns[column].append(cell)
     return [_text(texts.copy()) for texts in columns]
@@ -197,10 +196,13 @@ def _parquet(path: str, names: list[str]) -> Raises[list[CatalogColumn], OSError
 
 
 def _fits(
-    path: str, hdu: int, names: list[str]
+    path: str, hdu: int | None, names: list[str]
 ) -> Raises[list[CatalogColumn], OSError | ValueError]:
-    """The columns `names` of the binary table in the HDU `hdu` of the FITS file `path`."""
-    plan = fits_table_plan(path, hdu, names)
+    """The columns `names` of the binary table in the HDU `hdu` of the FITS file `path`, one below
+    0 counting from the last as `fits.getdata`'s does, or in the first HDU that is a table when
+    `hdu` is `None`, as AstroPy's `Table.read` chooses. A negative `hdu` stood for none
+    (roadmap 1.9.1371)."""
+    plan = fits_table_plan(path, fits_first_table(path) if hdu is None else hdu, names)
     read = fits_table_read(plan, path)
     columns: list[CatalogColumn] = []
     for column in range(len(names)):
@@ -254,7 +256,7 @@ def catalog_format(path: str, format: str, fixed: bool) -> Raises[str, ValueErro
 def catalog_columns(
     path: str,
     format: str,
-    hdu: int,
+    hdu: int | None,
     names: list[str],
     fixed: tuple[list[str], list[int], list[int]],
 ) -> Raises[list[CatalogColumn], OSError | ValueError]:

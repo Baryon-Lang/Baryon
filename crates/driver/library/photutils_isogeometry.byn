@@ -10,10 +10,12 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import acos, asin, cos, pi, sin, sqrt
+from math import acos, asin, cos, isfinite, isnan, pi, pow, sin, sqrt
 
 PHI_MIN: Final = 0.05  # the smallest angular width of a sector, radians
 PHI_MAX: Final = 0.2  # the largest angular width of a sector, radians
+LARGEST_SMA: Final = 1.0e5  # the largest semimajor axis sampled on any image, pixels
+_FAR: Final = 1.0e15  # past every pixel, and still held exactly by an int and a float
 
 
 def _area(sma: f64, eps: f64, phi: f64, r: f64) -> f64:
@@ -24,7 +26,7 @@ def _area(sma: f64, eps: f64, phi: f64, r: f64) -> f64:
     signal = aux / abs(aux)
     if abs(aux) >= 1.0:
         aux = signal
-    return abs(sma**2 * (1.0 - eps) / 2.0 * acos(aux))
+    return abs(pow(sma, 2.0) * (1.0 - eps) / 2.0 * acos(aux))
 
 
 class EllipseGeometry(Struct):
@@ -98,7 +100,7 @@ class EllipseGeometry(Struct):
         one = 1.0 - self.eps
         across = one * cos(angle)
         along = sin(angle)
-        return self.sma * one / sqrt(across**2 + along**2)
+        return self.sma * one / sqrt(pow(across, 2.0) + pow(along, 2.0))
 
     def radii(self, angles: Array[f64, 2]) -> Array[f64, 2]:
         """`radius` at each of `angles`, as Photutils' `radius` of an array."""
@@ -160,7 +162,7 @@ class EllipseGeometry(Struct):
         best, when above `threshold`, becomes the centre, at whole pixels. Sets
         `centerer_threshold`. `verbose` is Photutils' and logs nothing here. `ValueError` with
         NumPy's message where a window would leave the image, where Photutils raises
-        `MaskError`."""
+        `MaskError`, and with Python's for a centre of NaN."""
         self.centerer_threshold = threshold
         found, x, y = _centre(image, self.x0, self.y0, threshold)
         if found:
@@ -204,11 +206,56 @@ def _sma_dependent(
     return ((sma2 - sma1) * inner_sma, width, angle, radius)
 
 
+def usable(geometry: EllipseGeometry, area: bool) -> bool:
+    """Whether an ellipse can be sampled: finite, with an ellipticity of at most 1, or below 1
+    where `area` says an area integrator reads it, whose sectors have no width on a line. Past
+    1 the radius is negative and the walk round the ellipse goes backwards without end."""
+    if not (isfinite(geometry.x0) and isfinite(geometry.y0) and isfinite(geometry.pa)):
+        return False
+    if not isfinite(geometry.sma) or not isfinite(geometry.eps):
+        return False
+    return geometry.eps < 1.0 or (geometry.eps == 1.0 and not area)
+
+
+def check_usable(geometry: EllipseGeometry, area: bool) -> Raises[None, ValueError]:
+    """`ValueError` for an ellipse that is not `usable`, where Photutils raises
+    `ZeroDivisionError` or a conversion error while sampling, or never returns."""
+    if usable(geometry, area):
+        return
+    if isfinite(geometry.eps) and geometry.eps >= 1.0:
+        most = "at most 1"
+        if area:
+            most = "below 1 with integrmode 'mean' or 'median'"
+        raise ValueError(f"eps must be {most}, got {geometry.eps}")
+    raise ValueError("the ellipse's x0, y0, sma, eps and pa must be finite numbers")
+
+
+def misses(geometry: EllipseGeometry, image: Array[f64, 2]) -> bool:
+    """Whether an ellipse is so large that it is taken to miss `image` without a sample being
+    tried: its longest radius above `LARGEST_SMA` and ten times the image's rows and columns
+    together. That radius is the semimajor axis, or `sma * (1 - eps)` for an `eps` below 0. The
+    walk round an ellipse takes about `2 pi` times it in steps, and at 1e16 pixels a step no
+    longer changes the angle, so it would never end (roadmap 1.9.1287 and 1.9.1353)."""
+    size = f64(image.shape[0]) + f64(image.shape[1])
+    longest = geometry.sma * max(1.0, 1.0 - geometry.eps)
+    return longest > max(LARGEST_SMA, 10.0 * size)
+
+
+def whole(x: f64) -> int:
+    """`int(x)`, held to 1e15 either way so a coordinate far off any image does not overflow;
+    NaN gives -1e15, off the image too."""
+    if x >= _FAR:
+        return int(_FAR)
+    if not x > -_FAR:
+        return -int(_FAR)
+    return int(x)
+
+
 def _norm(one: f64, phi: f64) -> f64:
     """`sqrt((one cos phi)**2 + (sin phi)**2)`."""
     across = one * cos(phi)
     along = sin(phi)
-    return sqrt(across**2 + along**2)
+    return sqrt(pow(across, 2.0) + pow(along, 2.0))
 
 
 def array_radius(geometry: EllipseGeometry, angle: f64) -> f64:
@@ -232,7 +279,7 @@ def _polar(x1: f64, y1: f64, pa: f64, scalar: bool) -> tuple[f64, f64]:
     `scalar` point, as Python floats take them, else products, as NumPy's arrays do."""
     radius = x1 * x1 + y1 * y1
     if scalar:
-        radius = x1**2 + y1**2
+        radius = pow(x1, 2.0) + pow(y1, 2.0)
     angle = 1.0
     if radius > 0.0:
         radius = sqrt(radius)
@@ -278,6 +325,8 @@ def _centre(
     """Whether `find_center` moves the centre, and where to."""
     rows = image.shape[0]
     columns = image.shape[1]
+    if isnan(x0) or isnan(y0):
+        raise ValueError("cannot convert float NaN to integer")
     cx = x0
     cy = y0
     if x0 < 0.0 or x0 >= f64(columns) or y0 < 0.0 or y0 >= f64(rows):
@@ -299,7 +348,7 @@ def _centre(
                 )
             inner_mean, inner_std = _window_stats(image, j1, i1, True)
             outer_mean, outer_std = _window_stats(image, j1, i1, False)
-            merit = (inner_mean - outer_mean) / sqrt(inner_std**2 + outer_std**2)
+            merit = (inner_mean - outer_mean) / sqrt(pow(inner_std, 2.0) + pow(outer_std, 2.0))
             if merit > best:
                 best = merit
                 best_i = i

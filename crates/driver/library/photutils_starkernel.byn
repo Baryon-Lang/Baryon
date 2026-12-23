@@ -12,10 +12,16 @@ Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-claus
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import ceil, cos, exp, floor, pi, sin, sqrt
+import warnings
+
+from math import ceil, cos, exp, floor, inf, pi, sin, sqrt
 
 from astrobaryon.stats import gaussian_fwhm_to_sigma
+from photutils_exceptions import NoDetectionsWarning
 from photutils_peaks import Search, find
+
+# The half-size a kernel stays below, 2**29 pixels: its pixels pass the largest array near there.
+_MAX_REACH: Final = 536870912.0
 
 
 class StarKernel(Struct):
@@ -50,7 +56,8 @@ def star_kernel(
 ) -> Raises[StarKernel, ValueError]:
     """The kernel of a Gaussian of `fwhm`, `ratio` and `theta`, cut at `sigma_radius` sigmas,
     shifted to sum to zero with `zero_sum` and left as the cut Gaussian without. Raises
-    Photutils' `ValueError` for `fwhm` or `sigma_radius` not above 0 or `ratio` outside (0, 1]."""
+    Photutils' `ValueError` for `fwhm` or `sigma_radius` not above 0 or `ratio` outside (0, 1],
+    and NumPy's for a kernel too large for any array."""
     if not fwhm > 0.0:
         raise ValueError("fwhm must be positive")
     if ratio <= 0.0 or ratio > 1.0:
@@ -70,8 +77,13 @@ def star_kernel(
     c = sint * sint / (2.0 * x_sigma2) + cost * cost / (2.0 * y_sigma2)
     f = sigma_radius * sigma_radius / 2.0
     determinant = a * c - b * b
-    columns = 2 * int(max(2.0, sqrt(c * f / determinant))) + 1
-    rows = 2 * int(max(2.0, sqrt(a * f / determinant))) + 1
+    across = max(2.0, sqrt(c * f / determinant))
+    down = max(2.0, sqrt(a * f / determinant))
+    if not (across < _MAX_REACH and down < _MAX_REACH and x_sigma2 < inf):
+        # Past any array, or a width whose square is past `f64` (roadmap 1.9.1389).
+        raise ValueError("Maximum allowed dimension exceeded")
+    columns = 2 * int(across) + 1
+    rows = 2 * int(down) + 1
     x_radius = columns // 2
     y_radius = rows // 2
     mask: Array[f64, 2] = Array.zeros((rows, columns))
@@ -169,7 +181,9 @@ def footprint_peaks(
     search = Search(
         box_size=(3, 3), border_width=border, n_peaks=None, min_separation=min_separation,
     )
-    table = find(convolved, threshold, thresholds, shape, mask, search)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", NoDetectionsWarning)
+        table = find(convolved, threshold, thresholds, shape, mask, search)
     if table is None:
         return None
     positions = Positions(x=[], y=[])

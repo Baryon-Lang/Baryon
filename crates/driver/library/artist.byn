@@ -10,7 +10,8 @@ figure is drawn, a `View` maps data to points on the page, and the `legend` modu
 artists to draw a legend.
 """
 
-from math import isfinite, log10, nan
+from cm import Colormap
+from math import inf, isfinite, log10, nan
 
 
 class Kind(Enum):
@@ -59,11 +60,28 @@ class Image(Struct):
     """
 
     data: Array[f64, 2]  # the values, rows by columns
-    cmap: str  # the colormap's name, as `cm.get_cmap` takes it
+    cmap: Colormap  # the colors
     vmin: f64  # the value drawn in the colormap's first color
     vmax: f64  # the value drawn in its last color
     extent: tuple[f64, f64, f64, f64]  # left, right, bottom and top, in data coordinates
     upper: bool  # row 0 at the top edge, matplotlib's default `origin="upper"`; else the bottom
+    alpha: f64  # the opacity each color's own is multiplied by, from 0 to 1
+
+
+class Colorbar(Struct):
+    """The bar beside an axes that shows the colors of its last image, as `byplot`'s
+    `Axes.colorbar` asks for it."""
+
+    label: str  # written beside the ticks; "" for none
+    ticks: Array[f64, 1]  # where the ticks are; empty for `ticker`'s choice
+    ticklabels: list[str]  # each tick's text; empty for the numbers `ticker` writes
+
+
+class Ticks(Struct):
+    """The ticks `byplot`'s `Axes.set_xticks` and `set_yticks` fix on an axis."""
+
+    at: Array[f64, 1]  # where they are; empty for no ticks
+    labels: list[str]  # each one's text; empty for the numbers `ticker` writes
 
 
 class Text(Struct):
@@ -78,6 +96,7 @@ class Text(Struct):
     size: f64  # its font size, in points
     ha: str  # `"left"`, `"center"` or `"right"`: which of its sides is at `x`
     va: str  # `"baseline"`, `"bottom"`, `"center"` or `"top"`: what is at `y`
+    color: str  # its color, as `"#rrggbb"`
 
 
 class View(Struct):
@@ -126,6 +145,14 @@ def _log10(values: Array[f64, 1]) -> Array[f64, 1]:
     return logs
 
 
+def drawn_size(size: f64) -> f64:
+    """`size`, a marker's, a cap's or a line's in points, as it is drawn: 0, for nothing, when it
+    is negative, NaN or infinite, as matplotlib's PNG leaves such marks out; written to an SVG
+    or a PDF it broke the file (roadmap 1.9.2027). At most 1e150, far past any page, so nothing
+    worked out from it overflows."""
+    return min(size, 1e150) if size > 0.0 and size < inf else 0.0
+
+
 def dashes(style: str, linewidth: f64) -> list[f64]:
     """The on and off lengths, in points, of a matplotlib line style: its pattern for a line
     one point wide, scaled by `linewidth`. Empty for a solid line. Panics on an unknown style."""
@@ -159,7 +186,7 @@ def error_bars(
         ends_y[3 * i + 1] = y[i] if across else y[i] + error[i]
     cap = "|" if across else "_"
     hue = color.copy()
-    size = 2.0 * capsize
+    size = drawn_size(2.0 * drawn_size(capsize))
     return Artist(Kind.ERRORS, ends_x, ends_y, Array.zeros(0), hue, 1.5, [], cap, size, "", 1.0)
 
 

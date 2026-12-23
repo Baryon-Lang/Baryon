@@ -62,13 +62,18 @@
 //!   in [`vectorized`](mir::Body::vectorized) carries `llvm.loop.vectorize.enable` metadata,
 //!   which overrides LLVM's cost model. A loop LLVM still declines, such as one whose bounds
 //!   checks it cannot hoist, runs unvectorized for now; reporting it is roadmap 3.7.
+//! - **A function that can call itself is `weak_odr hidden`**, directly or through others, so LLVM
+//!   does not work out what memory it touches, which `clang` 15 to 17 get wrong (the `cycles`
+//!   module, roadmap 1.9.1437).
 //! - **`print` calls the runtime once per argument**, which writes the value as Python does.
 //!   Lowering passes the space between arguments and the line end as `str` constants, which
 //!   become byte constants. A tuple or a struct is taken apart into those calls when the program
 //!   is compiled; a list or a dict is a loop over its elements that makes them as it runs.
-//! - **Math functions are LLVM intrinsics.** A [`Builtin::Math`](mir::Builtin::Math) call, such
-//!   as `x ** y` on floats, becomes `llvm.pow.f64`, which LLVM folds, turns into one instruction
-//!   where the target has one, or calls the C math library for.
+//! - **Math functions are calls of the runtime, instructions, or calls of the C library.** A
+//!   [`Builtin::Math`](mir::Builtin::Math) call such as `math.exp(x)` becomes one of
+//!   `baryon_rt_exp_f64`, which rounds correctly and so gives the same bits in every build and on
+//!   every platform. `math.sqrt(x)` is one instruction, and the rarer functions, such as
+//!   `math.erf(x)`, are the C math library's (the `math` module).
 //! - **Complex numbers are a pair of floats.** A `complex128` is `{ double, double }`, the real
 //!   part then the imaginary part. `+`, `-`, `*`, `/` and `==` work on the parts inline, with
 //!   CPython's formulas, so results have Python's bits; `**` and `print` call the runtime (the
@@ -157,12 +162,17 @@ mod chain_steps;
 mod chain_worklist;
 mod chains;
 mod complex;
+mod constant_lists;
 mod constants;
 mod convert;
 mod copies;
+mod cycles;
 mod debug;
 mod destructors;
+mod device;
+mod device_loop;
 mod dict;
+mod eight_lanes;
 mod entry;
 mod errors;
 mod files;
@@ -183,6 +193,7 @@ mod print_array;
 mod print_collections;
 mod process;
 mod random;
+mod rounded;
 mod rvalue;
 mod sort;
 mod split;
@@ -195,11 +206,14 @@ mod text_arrays;
 mod ty;
 mod unions;
 mod view;
+mod warnings;
 mod written;
 
+use source::Span;
 use std::fmt;
 use types::Type;
 
+pub use device_loop::{CompileKernel, DeviceCheck, DeviceFailure, DeviceKernel, KernelError};
 pub use module::Module;
 pub use written::Written;
 
@@ -241,17 +255,44 @@ pub struct Destructor<'db> {
 pub struct Unsupported {
     /// What is not supported, as a phrase: "values of type `Array[f64, 1]`".
     what: String,
+    /// Whether `what` is a whole sentence already, as a [`KernelError`] holds one.
+    whole: bool,
+    /// The statement at fault, when it is known.
+    span: Option<Span>,
 }
 
 impl Unsupported {
     /// The error for `what`.
     fn new(what: impl Into<String>) -> Self {
-        Self { what: what.into() }
+        Self {
+            what: what.into(),
+            whole: false,
+            span: None,
+        }
+    }
+
+    /// The error of a loop that cannot run on a device.
+    fn kernel(error: KernelError) -> Self {
+        Self {
+            what: error.message,
+            whole: true,
+            span: error.span,
+        }
+    }
+
+    /// The statement at fault, when it is known: one of a loop that cannot run on a device
+    /// (decision 0093).
+    #[must_use]
+    pub fn span(&self) -> Option<Span> {
+        self.span
     }
 }
 
 impl fmt::Display for Unsupported {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.whole {
+            return formatter.write_str(&self.what);
+        }
         write!(
             formatter,
             "the LLVM backend does not compile {} yet",

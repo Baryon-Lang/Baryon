@@ -307,6 +307,7 @@ impl<'a, 'b, 'db> Expander<'a, 'b, 'db> {
                     // `/` of integers gives a float, as in Python and `NumPy` (roadmap 1.9.38).
                     ty = Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)));
                 }
+                let exponent = power::written(&right);
                 let left = self.convert(left, left_type, ty);
                 let right = self.convert(right, right_type, ty);
                 let divides = matches!(
@@ -320,7 +321,7 @@ impl<'a, 'b, 'db> Expander<'a, 'b, 'db> {
                     self.floor_division_overflow((&left, &right), ty);
                 }
                 if *operator == BinaryOperator::Power {
-                    return (self.power((left, right), ty), ty);
+                    return (self.power((left, right), exponent, ty), ty);
                 }
                 let overflows = matches!(
                     operator,

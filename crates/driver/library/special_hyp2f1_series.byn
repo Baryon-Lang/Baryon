@@ -1,0 +1,161 @@
+"""The series of `special.hyp2f1`, in `f64` and in double-double, and its parameters as exact sums
+of two `f64`s (roadmap 3.18.8).
+
+The compiler reads this file for `<std>/special_hyp2f1.byn`; a program cannot import it.
+"""
+
+from math import f64x2, fabs, floor, inf, isinf, isnan, nan
+from special_common import is_odd, series_tail, series_tail_wide
+from special_gamma import factorial, gamma, psi, rgamma
+from special_hyp2f1_ends import is_whole
+
+EPSILON: Final = 1.0e-17  # where an `f64` series stops
+_WIDE_EPSILON: Final = 1.0e-33  # where a double-double series stops
+CLEAN: Final = 2.0  # an `f64` series whose terms sum to at most this over its value is kept
+WIDE: Final = 1.0e14  # a double-double series whose terms sum to less than this is kept
+ZERO: Final = 0.99e14  # just below `WIDE`: any other form that holds goes first
+_MODERATE: Final = 1.0e4  # terms that sum to at most this in size leave `_NOTHING` at a zero
+_NOTHING: Final = 1.0e-27  # what double-double's rounding leaves of `_MODERATE` terms
+TERMS: Final = 20000  # the most terms a series takes: enough for x up to about 0.998
+
+
+def exact_of(value: f64) -> f64x2:
+    """`value` as a parameter."""
+    return f64x2.of(value)
+
+
+def shifted(first: f64x2, second: f64x2, whole: f64) -> f64x2:
+    """first + second + whole, exact to about 32 digits."""
+    return first.add(second).add(f64x2.of(whole))
+
+
+def step(p: f64x2, k: f64) -> f64:
+    """p + k as an `f64`, rounded once: `p.hi + k` is exact wherever the sum is near 0."""
+    return (p.hi + k) + p.lo
+
+
+def _beside_pole(p: f64x2) -> f64:
+    """How far `p.hi` lies from the pole of Γ at the whole number −n next to it, or 0 where none
+    lies within 0.01."""
+    if p.hi > 0.01:
+        return 0.0
+    apart = p.hi - floor(p.hi + 0.5)
+    return apart if fabs(apart) < 0.01 else 0.0
+
+
+def gamma_at(p: f64x2) -> f64:
+    """Γ(p) to first order in `p.lo`: Γ(hi) (1 + ψ(hi) lo). Beside a pole, where Γ is as
+    1/distance and `p.lo` may be a good part of that distance, by the whole ratio of the two
+    distances, and ψ without its own pole for the rest (roadmap 1.9.2108)."""
+    apart = _beside_pole(p)
+    if apart != 0.0:
+        rest = 1.0 + (psi(p.hi) + 1.0 / apart) * p.lo
+        return gamma(p.hi) * rest * (apart / (apart + p.lo))
+    return gamma(p.hi) * (1.0 + psi(p.hi) * p.lo)
+
+
+def rgamma_at(p: f64x2) -> f64:
+    """1/Γ(p) to first order in `p.lo`; at a pole of Γ, hi = −n, it is (−1)ⁿ n! lo."""
+    if p.hi <= 0.0 and is_whole(p.hi):
+        value = factorial(-p.hi) * p.lo
+        if is_odd(p.hi):
+            return -value
+        return value
+    apart = _beside_pole(p)
+    if apart != 0.0:
+        rest = 1.0 - (psi(p.hi) + 1.0 / apart) * p.lo
+        return rgamma(p.hi) * rest * ((apart + p.lo) / apart)
+    return rgamma(p.hi) * (1.0 - psi(p.hi) * p.lo)
+
+
+def _settled(a: f64x2, b: f64x2, c: f64x2, x: f64, k: int) -> bool:
+    """Whether the series' terms only fall after term k + 1: a + k, b + k and c + k are past 0,
+    so no factor changes sign again, and the next ratio is below 1 in size."""
+    if step(a, k + 0.0) <= 0.0 or step(b, k + 0.0) <= 0.0 or step(c, k + 0.0) <= 0.0:
+        return False
+    upper = step(a, k + 1.0) * step(b, k + 1.0) * x
+    return fabs(upper) < fabs(step(c, k + 1.0) * (k + 2.0))
+
+
+def series(a: f64x2, b: f64x2, c: f64x2, x: f64) -> tuple[f64, f64]:
+    """F(a, b; c; x) by its series, and the sum of its terms' sizes; NaN, with an infinite size,
+    where it has not converged after `TERMS` terms. A polynomial stops at its last term."""
+    term = 1.0
+    total = 1.0
+    size = 1.0
+    asked = False
+    for k in range(TERMS):
+        first = step(a, k + 0.0)
+        second = step(b, k + 0.0)
+        if first == 0.0 or second == 0.0:
+            return total, size
+        term *= first * second * x / (step(c, k + 0.0) * (k + 1.0))
+        total += term
+        size += fabs(term)
+        if fabs(term) <= EPSILON * fabs(total):
+            if _settled(a, b, c, x, k):
+                return total, size
+            if not asked:
+                # As in `hyp0f1`'s series (roadmap 1.9.231).
+                asked = True
+                top = (a.hi, b.hi, 2)
+                limit = EPSILON * fabs(total)
+                tail, spread = series_tail(top, c.hi, x, k + 1.0, term, limit)
+                if not isnan(tail):
+                    return total + tail, size + spread
+    return nan, inf
+
+
+def _series_wide(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:
+    """F(a, b; c; x) by its series in double-double arithmetic, rounded to `f64`, NaN where it
+    has not converged; a c below 0's late terms come from `series_tail_wide` (1.9.288)."""
+    point = f64x2.of(x)
+    term = f64x2.of(1.0)
+    total = f64x2.of(1.0)
+    for k in range(TERMS):
+        count = f64x2.of(k + 0.0)
+        first = a.add(count)
+        second = b.add(count)
+        if first.hi == 0.0 or second.hi == 0.0:
+            return total.hi
+        lower = c.add(count).mul(f64x2.of(k + 1.0))
+        term = term.mul(first.mul(second).mul(point)).div(lower)
+        total = total.add(term)
+        if fabs(term.hi) <= _WIDE_EPSILON * fabs(total.hi):
+            if _settled(a, b, c, x, k):
+                return total.hi
+            limit = _WIDE_EPSILON * fabs(total.hi)
+            late = series_tail_wide((a.hi, b.hi, 2), c.hi, x, k + 1.0, (term.hi, term.lo), limit)
+            total = total.add(f64x2.of(late[0])).add(f64x2.of(late[1]))
+            return total.hi
+    return nan
+
+
+def cancellation(total: f64, size: f64) -> f64:
+    """How much a sum's terms cancel: their sizes' sum over its value, ∞ if not finite. For a sum
+    of 0 it is `ZERO`, so that double-double says whether it is one (roadmap 1.9.1321)."""
+    if isnan(total) or isinf(total) or isinf(size):
+        return inf
+    return size / fabs(total) if total != 0.0 else ZERO
+
+
+def finish(a: f64x2, b: f64x2, c: f64x2, x: f64, total: f64, cancelled: f64) -> f64:
+    """`total` where it barely cancels, else the double-double series below `WIDE`. Past that, 0
+    where terms of moderate size cancel to the last digit of double-double, since the function is
+    0 there (roadmap 1.9.1321), and NaN elsewhere."""
+    if cancelled <= CLEAN:
+        return total
+    if cancelled < WIDE:
+        return _series_wide(a, b, c, x)
+    if cancelled * fabs(total) <= _MODERATE and fabs(_series_wide(a, b, c, x)) <= _NOTHING:
+        return 0.0
+    return nan
+
+
+def summed(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:
+    """F(a, b; c; x) by its series in `f64` or double-double, or NaN where neither holds."""
+    total, size = series(a, b, c, x)
+    if isinf(total):
+        # Late terms past the largest `f64`, all of one sign (roadmap 1.9.259).
+        return total
+    return finish(a, b, c, x, total, cancellation(total, size))

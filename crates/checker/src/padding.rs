@@ -25,12 +25,14 @@
 //! It checks every struct and error type that has no type parameters. A generic struct has no
 //! layout until it is instantiated; its fields are checked wherever a non-generic struct holds an
 //! instance, through that struct's own size. A struct whose layout cannot be computed, because a
-//! field's type is unknown from an earlier error or the struct contains itself, gets no warning:
-//! that error is reported elsewhere.
+//! field's type is unknown from an earlier error, the struct contains itself or it holds ever
+//! larger instances of a generic one (the [`growth`](crate::growth) module), gets no warning: that
+//! error is reported elsewhere.
 //!
 //! A struct decorated `@layout("C")` gets no warning: its author has said the order is fixed on
 //! purpose, to match a file format or a C library (decision 0017).
 
+use crate::growth::{Growth, growth};
 use crate::outline::{Kind, outline};
 use database::{File, Package};
 use diagnostics::Diagnostic;
@@ -59,6 +61,15 @@ pub(crate) fn padding(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diag
             let Declaration::Struct { fields, .. } = &db.declaration(item).declaration else {
                 return None;
             };
+            // A struct that reaches ever larger ones has no layout to look for.
+            let ty = Nominal {
+                file,
+                name: entry.name,
+                arguments: Vec::new(),
+            };
+            if growth(db, package, &ty) != Growth::None {
+                return None;
+            }
             let types: Vec<Type<'_>> = fields.iter().map(|field| field.ty).collect();
             let names: Vec<&str> = fields.iter().map(|field| field.name.as_str()).collect();
             let saving = Saving::find(db, package, &types)?;
@@ -207,10 +218,14 @@ impl<'db> Substitution<'_, 'db> {
                 key: self.apply(db, *key),
                 value: self.apply(db, *value),
             },
-            TypeKind::Optional(value) => TypeKind::Optional(self.apply(db, *value)),
+            TypeKind::Optional(value) => return types::optional(db, self.apply(db, *value)),
             // Rebuilt through `types::union`, since two members may become one type.
             TypeKind::Union(members) => return types::union(db, all(members)),
             TypeKind::Array { element, rank } => TypeKind::Array {
+                element: self.apply(db, *element),
+                rank: *rank,
+            },
+            TypeKind::DeviceArray { element, rank } => TypeKind::DeviceArray {
                 element: self.apply(db, *element),
                 rank: *rank,
             },

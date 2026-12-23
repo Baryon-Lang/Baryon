@@ -1,0 +1,278 @@
+"""Photutils-Baryon's Moffat models of a star (roadmap 4.7.11): `MoffatPSF`, the value at a
+point, and `MoffatPRF`, averaged over each pixel.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import pow, sqrt
+
+from astrobaryon_models_fittable import copied, holding
+from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter
+from photutils_psf_profile import (
+    BoundingRectangle, PixelNodes, PSFModel, at_point, on_grid, pixel_nodes, pixel_slopes,
+    pixel_values, point_slopes, point_values, square,
+)
+from photutils_psf_shapes import JUST_ABOVE_ONE, MoffatProfile
+
+
+class MoffatPSF(Struct, PSFModel):
+    """A Moffat profile of total flux `flux`, as Photutils' `MoffatPSF`: a star seen through the
+    atmosphere, with more light in its wings than a Gaussian,
+    `flux * (beta - 1) / (pi * alpha**2) * (1 + r**2 / alpha**2)**(-beta)`. It is the value at a
+    point; `MoffatPRF` averages it over a pixel. A fitter keeps `beta` above 1, below which the
+    flux is infinite; `alpha` and `beta` are `fixed` until a program frees them.
+
+    ```
+    from photutils.psf import MoffatPSF
+
+    star = MoffatPSF(flux=100.0, x_0=5.0, y_0=4.0, alpha=3.0, beta=2.5)
+    print(star(5.0, 4.0), star.fwhm)
+    ```
+    """
+
+    flux: Parameter  # the total flux, the model summed over the whole plane
+    x_0: Parameter  # the x of the centre
+    y_0: Parameter  # the y of the centre
+    alpha: Parameter  # the radius that sets the width of the core
+    beta: Parameter  # how fast the wings fall, above 1
+    bbox_factor: f64  # the half-width of `bounding_box`, in full widths at half maximum
+
+    def __init__(
+        self, *,
+        flux: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, alpha: f64 = 1.0, beta: f64 = 2.0,
+        bbox_factor: f64 = 10.0,
+    ):
+        """A Moffat profile with Photutils' defaults: flux 1 at the origin, `alpha` 1, `beta` 2."""
+        self.flux = Parameter("flux", flux)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.alpha = Parameter("alpha", alpha, fixed=True, min=FLOAT_EPSILON)
+        self.beta = Parameter("beta", beta, fixed=True, min=JUST_ABOVE_ONE)
+        self.bbox_factor = bbox_factor
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in Photutils' order."""
+        return ["flux", "x_0", "y_0", "alpha", "beta"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([
+            self.flux.value, self.x_0.value, self.y_0.value, self.alpha.value, self.beta.value,
+        ])
+
+    @property
+    def fwhm(self) -> f64:
+        """The full width at half maximum."""
+        return _fwhm(self.alpha.value, self.beta.value)
+
+    @property
+    def bounding_box(self) -> BoundingRectangle:
+        """The rectangle outside which the model is taken as 0, `((y_low, y_high), (x_low,
+        x_high))`: `bbox_factor` full widths at half maximum to each side."""
+        return self.fit_bounding_box(self.parameters)
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The model at `(x, y)`."""
+        return at_point(self, x, y)
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The model at each point `(x[k], y[k])`."""
+        return self.fit_evaluate(x, y, self.parameters)
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The model at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        return on_grid(self, x, y)
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, alpha: f64,
+        beta: f64,
+    ) -> Array[f64, 1]:
+        """The model of the parameters given, not the model's own, at each point, as
+        Photutils' `evaluate`."""
+        return point_values(MoffatProfile(flux, alpha, beta), x, y, x_0, y_0)
+
+    def fit_deriv(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, alpha: f64,
+        beta: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the model of the parameters given with respect to each
+        parameter, one row per parameter in the order of `param_names`, one column per point,
+        as Photutils' `fit_deriv`."""
+        return point_slopes(MoffatProfile(flux, alpha, beta), x, y, x_0, y_0)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [
+            copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.alpha),
+            copied(self.beta),
+        ]
+
+    def with_parameters(self, values: Array[f64, 1]) -> MoffatPSF:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = MoffatPSF(bbox_factor=self.bbox_factor)
+        model.flux = holding(self.flux, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.y_0 = holding(self.y_0, values[2])
+        model.alpha = holding(self.alpha, values[3])
+        model.beta = holding(self.beta, values[4])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3], values[4])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, y, values[0], values[1], values[2], values[3], values[4])
+
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
+        width = _fwhm(values[3], values[4])
+        return square(values[1], values[2], self.bbox_factor * width)
+
+
+class MoffatPRF(Struct, PSFModel):
+    """`MoffatPSF` averaged over each pixel, as Photutils' `MoffatPRF`: the flux that falls in the
+    pixel, one unit on a side, whose centre is `(x, y)`. The average is a
+    Gauss-Legendre sum of `n_nodes` points along each side of the pixel, 9 as in Photutils.
+
+    ```
+    from photutils.psf import MoffatPRF
+
+    star = MoffatPRF(flux=100.0, x_0=5.0, y_0=4.0, alpha=3.0, beta=2.5)
+    print(star(5.0, 4.0), star.n_nodes)
+    ```
+    """
+
+    flux: Parameter  # the total flux, the model summed over the whole plane
+    x_0: Parameter  # the x of the centre
+    y_0: Parameter  # the y of the centre
+    alpha: Parameter  # the radius that sets the width of the core
+    beta: Parameter  # how fast the wings fall, above 1
+    bbox_factor: f64  # the half-width of `bounding_box`, in full widths at half maximum
+    _nodes: PixelNodes  # the quadrature points of a pixel
+
+    def __init__(
+        self, *,
+        flux: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, alpha: f64 = 1.0, beta: f64 = 2.0,
+        bbox_factor: f64 = 10.0, n_nodes: int = 9,
+    ):
+        """A Moffat profile with Photutils' defaults: flux 1 at the origin, `alpha` 1, `beta` 2.
+        Panics when `n_nodes` is below 1, where Photutils raises `ValueError`."""
+        self.flux = Parameter("flux", flux)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.alpha = Parameter("alpha", alpha, fixed=True, min=FLOAT_EPSILON)
+        self.beta = Parameter("beta", beta, fixed=True, min=JUST_ABOVE_ONE)
+        self.bbox_factor = bbox_factor
+        self._nodes = pixel_nodes(n_nodes)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in Photutils' order."""
+        return ["flux", "x_0", "y_0", "alpha", "beta"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([
+            self.flux.value, self.x_0.value, self.y_0.value, self.alpha.value, self.beta.value,
+        ])
+
+    @property
+    def fwhm(self) -> f64:
+        """The full width at half maximum."""
+        return _fwhm(self.alpha.value, self.beta.value)
+
+    @property
+    def n_nodes(self) -> int:
+        """The number of quadrature points along each side of a pixel."""
+        return len(self._nodes.offsets)
+
+    @property
+    def bounding_box(self) -> BoundingRectangle:
+        """The rectangle outside which the model is taken as 0, `((y_low, y_high), (x_low,
+        x_high))`: `bbox_factor` full widths at half maximum to each side."""
+        return self.fit_bounding_box(self.parameters)
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The model at `(x, y)`."""
+        return at_point(self, x, y)
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The model at each point `(x[k], y[k])`."""
+        return self.fit_evaluate(x, y, self.parameters)
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The model at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        return on_grid(self, x, y)
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, alpha: f64,
+        beta: f64,
+    ) -> Array[f64, 1]:
+        """The model of the parameters given, not the model's own, at each point, as
+        Photutils' `evaluate`."""
+        return pixel_values(MoffatProfile(flux, alpha, beta), x, y, x_0, y_0, self._nodes)
+
+    def fit_deriv(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, alpha: f64,
+        beta: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the model of the parameters given with respect to each
+        parameter, one row per parameter in the order of `param_names`, one column per point,
+        as Photutils' `fit_deriv`."""
+        return pixel_slopes(MoffatProfile(flux, alpha, beta), x, y, x_0, y_0, self._nodes)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [
+            copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.alpha),
+            copied(self.beta),
+        ]
+
+    def with_parameters(self, values: Array[f64, 1]) -> MoffatPRF:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = MoffatPRF(bbox_factor=self.bbox_factor, n_nodes=self.n_nodes)
+        model.flux = holding(self.flux, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.y_0 = holding(self.y_0, values[2])
+        model.alpha = holding(self.alpha, values[3])
+        model.beta = holding(self.beta, values[4])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3], values[4])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, y, values[0], values[1], values[2], values[3], values[4])
+
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
+        width = _fwhm(values[3], values[4])
+        return square(values[1], values[2], self.bbox_factor * width)
+
+
+def _fwhm(alpha: f64, beta: f64) -> f64:
+    """The full width at half maximum of a Moffat profile."""
+    return 2.0 * alpha * sqrt(pow(2.0, 1.0 / beta) - 1.0)

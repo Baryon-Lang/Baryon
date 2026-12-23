@@ -8,12 +8,16 @@ rule searches the number of bins with SciPy's `fmin`, the Nelder-Mead `minimize`
 `<std>/optimize_minimize.byn`, from the Freedman and Diaconis number.
 """
 
-from math import ceil, inf, isfinite, isnan, log
+from math import ceil, inf, isfinite, isnan, log, nan
 from optimize_minimize import minimize
 from special_gamma import gammaln
 from stats import percentile
 
 from astrobaryon_stats_blocks import bayesian_blocks
+
+# The most elements an array of `f64` can have: 2**60, as NumPy's arrays, whose size in bytes
+# must fit in an `i64`.
+_MOST_BINS: Final = 1152921504606846976
 
 
 def _sorted(data: Array[f64, 1]) -> Array[f64, 1]:
@@ -48,7 +52,7 @@ def _counts(ordered: Array[f64, 1], edges: Array[f64, 1]) -> Array[int, 1]:
     """`numpy.histogram(data, bins=edges)` for an array of edges, of `data` rising without its
     NaNs: how many elements lie in each bin, each bin holding its left edge and the last its
     right edge too, as NumPy's search of the sorted data counts them."""
-    bins = len(edges) - 1
+    bins = max(len(edges) - 1, 0)
     counts = Array.zeros(bins, dtype=int)
     for k in range(bins):
         counts[k] = _below(ordered, edges[k + 1], k == bins - 1) - _below(ordered, edges[k], False)
@@ -57,14 +61,23 @@ def _counts(ordered: Array[f64, 1], edges: Array[f64, 1]) -> Array[int, 1]:
 
 def _uniform(
     data: Array[f64, 1], bins: int, first: f64, last: f64
-) -> tuple[Array[int, 1], Array[f64, 1]]:
+) -> Raises[tuple[Array[int, 1], Array[f64, 1]], ValueError]:
     """`numpy.histogram(data, bins, range=(first, last))` for `bins` equal bins: NumPy's edges,
     `linspace(first, last, bins + 1)`, and its counts, each element placed by NumPy's
     arithmetic then moved by a bin where the edges say so; elements outside the range are not
-    counted."""
+    counted. Raises NumPy's `ValueError` when the bins cannot all be finite and of some width:
+    when an edge is not finite, two edges meet, or the range's width overflows (NumPy fails
+    there with an `IndexError` for one bin)."""
     edges = Array.linspace(first, last, bins + 1)
-    counts = Array.zeros(bins, dtype=int)
     span = last - first
+    finite = isfinite(span)
+    for k in range(bins + 1):
+        if not isfinite(edges[k]) or (k > 0 and not edges[k - 1] < edges[k]):
+            finite = False
+    if not finite:
+        message = f"Too many bins for data range. Cannot create {bins} finite-sized bins."
+        raise ValueError(message)
+    counts = Array.zeros(bins, dtype=int)
     for i in range(len(data)):
         value = data[i]
         if value >= first and value <= last:
@@ -171,9 +184,9 @@ def _knuth_fitness(number: Array[f64, 1], data: Array[f64, 1]) -> f64:
 
 def knuth_bin_width(data: Array[f64, 1]) -> Raises[f64, ValueError]:
     """Knuth's bin width, as AstroPy's `knuth_bin_width`: equal bins whose number maximises
-    the Bayesian posterior of a piecewise-constant density (Knuth 2006). Raises AstroPy's
-    `ValueError` for fewer than four elements. Cost: a Nelder-Mead search, each step counting
-    the data into the bins."""
+    the Bayesian posterior of a piecewise-constant density (Knuth 2006); NaN for data with a
+    NaN. Raises AstroPy's `ValueError` for fewer than four elements. Cost: a Nelder-Mead
+    search, each step counting the data into the bins."""
     dx, _ = knuth_bin_width(data, True)
     return dx
 
@@ -184,6 +197,10 @@ def knuth_bin_width(
     """Knuth's width and its bin edges, from the smallest to the largest element."""
     _, start = freedman_bin_width(data, True)
     ordered = _sorted(data)
+    if len(ordered) < len(data):
+        # A NaN: AstroPy's search keeps its start, one more edge than the Freedman bins, and
+        # every edge and the width are NaN.
+        return (nan, Array.fill(len(start) + 1, nan))
     found = minimize(
         _knuth_fitness, Array([f64(len(start))]), (ordered.copy(),), method="Nelder-Mead"
     )
@@ -233,6 +250,13 @@ def calculate_bin_edges(
     return edges
 
 
+def _rising(edges: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Raises NumPy's `ValueError` when an edge is below the one before it."""
+    for k in range(len(edges) - 1):
+        if edges[k] > edges[k + 1]:
+            raise ValueError("`bins` must increase monotonically, when an array")
+
+
 def histogram(
     a: Array[f64, 1], bins: int = 10, range: tuple[f64, f64] | None = None
 ) -> Raises[tuple[Array[int, 1], Array[f64, 1]], ValueError]:
@@ -248,10 +272,14 @@ def histogram(
     print(histogram(data, "blocks"))
     ```
 
-    Raises NumPy's `ValueError`s for fewer than one bin, a range whose end is below its start
-    or that is not finite, and data with NaN or infinite elements and no range."""
+    Raises NumPy's `ValueError`s for fewer than one bin or more than an array holds, a range
+    whose end is below its start or that is not finite, and data with NaN or infinite elements
+    and no range."""
     if bins < 1:
         raise ValueError("`bins` must be positive, when an integer")
+    # The `bins + 1` edges must be countable (roadmap 1.9.1396).
+    if bins > _MOST_BINS:
+        raise ValueError("Maximum allowed dimension exceeded")
     first = 0.0
     last = 1.0
     match range:
@@ -279,11 +307,7 @@ def histogram(
 ) -> Raises[tuple[Array[int, 1], Array[f64, 1]], ValueError]:
     """The counts of `a` in the bins between the edges `bins`, as NumPy's `histogram` with an
     array of edges, which ignores `range`. Raises NumPy's `ValueError` when the edges fall."""
-    k = 0
-    while k + 1 < len(bins):
-        if bins[k] > bins[k + 1]:
-            raise ValueError("`bins` must increase monotonically, when an array")
-        k += 1
+    _rising(bins)
     return (_counts(_sorted(a), bins), bins.copy())
 
 
@@ -292,6 +316,8 @@ def histogram(
 ) -> Raises[tuple[Array[int, 1], Array[f64, 1]], ValueError]:
     """The counts of `a` in the bins the rule `bins` fits, `"blocks"`, `"knuth"`, `"scott"`
     or `"freedman"`, fitted to the elements inside `range` when it is given, and the bins'
-    edges, as AstroPy's `histogram`. Raises AstroPy's `ValueError` for another rule."""
+    edges, as AstroPy's `histogram`. Raises AstroPy's `ValueError` for another rule, and
+    NumPy's when the edges the rule finds fall, as when the elements' range overflows."""
     edges = calculate_bin_edges(a, bins, range)
+    _rising(edges)
     return (_counts(_sorted(a), edges), edges)

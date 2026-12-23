@@ -10,6 +10,7 @@ lays it out from the axes' artists and draws it.
 
 from artist import Artist, Kind, View
 from backend_bases import RendererBase
+from math import isfinite
 
 FONT_SIZE: Final = 10.0  # the labels, in points
 
@@ -86,14 +87,17 @@ def draw_legend[R: RendererBase](
                 width = artist.linewidth
                 cap = "projecting" if len(artist.dashes) == 0 else "butt"
                 renderer.draw_path(across, level, artist.color, width, artist.dashes, cap, False)
-            if artist.marker != "":
+            if artist.marker != "" and artist.markersize > 0.0:
                 edge = 1.5 if artist.kind == Kind.MARKERS else 1.0
                 at = Array([start + 10.0])
                 level = Array([middle])
                 size = artist.markersize
                 renderer.draw_markers(at, level, artist.marker, size, artist.color, edge, False)
             baseline = middle + 0.5 * row - descent
-            renderer.draw_text(start + 28.0, baseline, artist.label, FONT_SIZE, "start", False)
+            text_left = start + 28.0
+            renderer.draw_text(
+                text_left, baseline, artist.label, FONT_SIZE, "start", False, "#000000",
+            )
             k += 1
 
 
@@ -163,6 +167,8 @@ def _best(artists: list[Artist], view: View, width: f64, height: f64) -> int:
                     base = view.to_y(Array([0.0]))[0]
                     xscale = (view.right - view.left) / (view.x1 - view.x0)
                     across = px[i] + artist.widths[i] * xscale
+                    if not (isfinite(px[i]) and isfinite(across) and isfinite(py[i])):
+                        continue  # not drawn
                     apart_x = min(px[i], across) >= right or max(px[i], across) <= left
                     apart_y = min(py[i], base) >= bottom or max(py[i], base) <= top
                     if not apart_x and not apart_y:

@@ -56,14 +56,14 @@ def scale_name(code: int) -> str:
 
 
 def scale_code(name: str) -> Raises[int, ValueError]:
-    """The number of the scale `name`. Raises `ValueError` with AstroPy's message for a scale
-    it does not know."""
+    """The number of the scale `name`. Raises `ValueError` for a scale it does not know, with
+    AstroPy's message but for `local`, which AstroPy lists and Baryon does not have."""
     for code in range(7):
         if scale_name(code) == name:
             return code
     raise ValueError(
-        f"Scale '{name}' is not in the allowed scales ['local', 'tai', 'tcb', 'tcg', 'tdb', "
-        + "'tt', 'ut1', 'utc']"
+        f"Scale '{name}' is not in the allowed scales ['tai', 'tcb', 'tcg', 'tdb', 'tt', "
+        + "'ut1', 'utc']"
     )
 
 
@@ -192,8 +192,8 @@ def delta_scale_code(scale: str | None) -> Raises[int, ValueError]:
         return NO_SCALE
     if scale == "utc" or scale == "local":
         raise ValueError(
-            f"Scale '{scale}' is not in the allowed scales ['local', 'tai', 'tcb', 'tcg', "
-            + "'tdb', 'tt', 'ut1']"
+            f"Scale '{scale}' is not in the allowed scales ['tai', 'tcb', 'tcg', 'tdb', "
+            + "'tt', 'ut1']"
         )
     return scale_code(scale)
 

@@ -3,7 +3,7 @@
 
 use crate::{
     Argument, BasicBlock, BlockId, Callee, Elementwise, Local, Operand, Piece, Place, Projection,
-    Rvalue, SliceIndex, StatementKind, TerminatorKind,
+    Rvalue, SliceIndex, StatementKind, TerminatorKind, Type,
 };
 
 impl StatementKind<'_> {
@@ -53,7 +53,7 @@ impl TerminatorKind<'_> {
 /// What one block mentions: the locals and blocks it names, and whether it holds a whole-array
 /// expression.
 #[derive(Default)]
-pub(crate) struct Uses {
+pub(crate) struct Uses<'db> {
     /// Every local named, in order, with repeats.
     pub(crate) locals: Vec<Local>,
     /// Every block named, in order, with repeats.
@@ -64,14 +64,17 @@ pub(crate) struct Uses {
     pub(crate) elementwise: bool,
     /// Whether a view is used as a whole value.
     pub(crate) whole_view: bool,
+    /// The type of every [`Rvalue::Aggregate`] whose one operand copies a view. Only a `T | None`
+    /// may hold one, so [`Body::validate`](crate::Body::validate) checks the types.
+    pub(crate) view_holders: Vec<Type<'db>>,
     /// Whether a [`BinaryOperator::Power`](crate::BinaryOperator::Power) appears outside an
     /// [`Rvalue::Elementwise`].
     pub(crate) scalar_power: bool,
 }
 
-impl Uses {
+impl<'db> Uses<'db> {
     /// Records everything `block` names.
-    pub(crate) fn block(&mut self, block: &BasicBlock<'_>) {
+    pub(crate) fn block(&mut self, block: &BasicBlock<'db>) {
         for statement in &block.statements {
             self.statement(&statement.kind);
         }
@@ -79,7 +82,7 @@ impl Uses {
     }
 
     /// Records everything `statement` names.
-    fn statement(&mut self, statement: &StatementKind<'_>) {
+    fn statement(&mut self, statement: &StatementKind<'db>) {
         match statement {
             StatementKind::Assign(place, rvalue) => {
                 self.whole_view |= place.is_view() && !matches!(rvalue, Rvalue::Elementwise(_));
@@ -96,7 +99,7 @@ impl Uses {
     }
 
     /// Records everything `terminator` names.
-    fn terminator(&mut self, terminator: &TerminatorKind<'_>) {
+    fn terminator(&mut self, terminator: &TerminatorKind<'db>) {
         match terminator {
             TerminatorKind::Goto(target) => self.blocks.push(*target),
             TerminatorKind::Branch {
@@ -153,6 +156,7 @@ impl Uses {
                 reductions,
                 accumulations,
                 target,
+                device,
                 ..
             } => {
                 self.operand(count);
@@ -164,12 +168,16 @@ impl Uses {
                     self.value(accumulation);
                 }
                 self.blocks.push(*target);
+                if let Some(edge) = device {
+                    self.locals.push(edge.error);
+                    self.blocks.push(edge.target);
+                }
             }
         }
     }
 
     /// Records the locals call arguments name.
-    fn arguments(&mut self, arguments: &[Argument<'_>]) {
+    fn arguments(&mut self, arguments: &[Argument<'db>]) {
         for argument in arguments {
             match argument {
                 Argument::Borrow(place) | Argument::InOut(place) | Argument::Spread(place) => {
@@ -209,7 +217,7 @@ impl Uses {
     }
 
     /// Records the locals `operand` names. Its value is read whole, which a view's cannot be.
-    fn operand(&mut self, operand: &Operand<'_>) {
+    fn operand(&mut self, operand: &Operand<'db>) {
         match operand {
             Operand::Copy(place) | Operand::Move(place) => self.value(place),
             Operand::Constant(_) => {}
@@ -217,7 +225,7 @@ impl Uses {
     }
 
     /// Records the locals `rvalue` names, and whether it is a whole-array expression.
-    fn rvalue(&mut self, rvalue: &Rvalue<'_>) {
+    fn rvalue(&mut self, rvalue: &Rvalue<'db>) {
         match rvalue {
             Rvalue::Use(operand) | Rvalue::Unary(_, operand) | Rvalue::Convert(operand, _) => {
                 self.operand(operand);
@@ -227,6 +235,13 @@ impl Uses {
                 self.scalar_power |= *operator == crate::BinaryOperator::Power;
                 self.operand(left);
                 self.operand(right);
+            }
+            Rvalue::Aggregate(ty, operands)
+                if let [Operand::Copy(view)] = operands.as_slice()
+                    && view.is_view() =>
+            {
+                self.view_holders.push(*ty);
+                self.place(view);
             }
             Rvalue::Aggregate(_, operands) | Rvalue::NewArray(_, operands) => {
                 for operand in operands {
@@ -255,7 +270,7 @@ impl Uses {
     }
 
     /// Records the locals the leaves of a whole-array expression name.
-    fn elementwise(&mut self, tree: &Elementwise<'_>) {
+    fn elementwise(&mut self, tree: &Elementwise<'db>) {
         match tree {
             // A leaf is read one element at a time, so it may be a view; moving one may not.
             Elementwise::Leaf(Operand::Copy(place)) => self.place(place),

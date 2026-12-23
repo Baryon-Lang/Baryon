@@ -3,6 +3,7 @@
 printed is what `pyerfa` 2.0.1.5 gives for the same call: its message, or its result."""
 
 from erfa import ErfaError, cal2jd, dat, dtf2d, jd2cal, utctai
+from math import nan
 
 
 def main():
@@ -28,6 +29,10 @@ def main():
         print(error.message)
     try:
         print(dtf2d("UTC", 1994, 6, 30, 24, 0, 0.0))
+    except ErfaError as error:
+        print(error.message)
+    try:
+        print(dtf2d("UTC", 2024, 1, 1, 0, 0, nan))
     except ErfaError as error:
         print(error.message)
     try:

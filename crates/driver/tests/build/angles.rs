@@ -91,6 +91,99 @@ fn height_position(words: &[&str]) -> Option<usize> {
     }
 }
 
+/// `Angle` reads 200 texts, by hand and at random from the tokens of `AstroPy`'s grammar, as
+/// `AstroPy` does, and refuses the rest with its messages (roadmap 1.9.1271). The fixture is
+/// written by `tests/fixtures/angle_text/generate.py`.
+#[test]
+fn angle_text_matches_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/angle_text/main.byn");
+    let directory = package("angle-text", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(run.status.success(), "{run:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        include_str!("../fixtures/angle_text/expected.txt")
+    );
+    Ok(())
+}
+
+/// Text that ends in a side of the sky the angle does not have, `N` or `S` for a longitude and
+/// `E` or `W` for a latitude, is refused with `AstroPy`'s message before it is read, in a
+/// `SkyCoord` too (issue #2086, roadmap 1.9.2093).
+#[test]
+fn a_side_of_the_other_kind_of_angle_is_refused() -> io::Result<()> {
+    let program = r#"
+from astrobaryon.coordinates import Latitude, Longitude, SkyCoord
+
+
+def main():
+    for text in ["10N", "10dS", "10dW", "xN"]:
+        try:
+            print(Longitude(text, "deg").degree)
+        except ValueError as error:
+            print(error.message)
+    for text in ["10E", "10dW", "10dS"]:
+        try:
+            print(Latitude(text, "deg").degree)
+        except ValueError as error:
+            print(error.message)
+    for lon, lat in [("10dE", "20dS"), ("10dN", "20dN"), ("10dE", "20dE")]:
+        try:
+            place = SkyCoord(lon, lat)
+            print(place.ra.degree, place.dec.degree)
+        except ValueError as error:
+            print(error.message)
+"#;
+    let directory = package("angle-sides", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable).output()?;
+    assert!(run.status.success(), "{run:?}");
+    let longitude = "A Longitude angle cannot be created from a Latitude angle.";
+    let latitude = "A Latitude angle cannot be created from a Longitude angle";
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        format!(
+            "{longitude}\n{longitude}\n350.0\n{longitude}\n{latitude}\n{latitude}\n-10.0\n\
+             10.0 -20.0\n{longitude}\n{latitude}\n"
+        )
+    );
+    Ok(())
+}
+
+/// An array of latitudes out of range, some NaN, is refused with `AstroPy`'s message, whose
+/// smallest and largest are NaN too, and an array wrapped at NaN or holding -0.0 comes out as
+/// `AstroPy` 8.0.3's does (roadmap 1.9.1270).
+#[test]
+fn nan_and_negative_zero_in_angle_arrays_match_astropy() -> io::Result<()> {
+    let program = r#"
+from astrobaryon.coordinates import Angle, Latitude, Longitude
+from math import nan
+
+
+def main() -> Raises[None, ValueError]:
+    try:
+        Latitude(Array([nan, nan, nan, nan, 91.0]), "deg")
+    except ValueError as error:
+        print(error.message)
+    print(Longitude(Array([-10.0, 10.0, 350.0]), "deg", wrap_angle=Angle(nan, "deg")).degree)
+    print(Longitude(Array([-0.0, 370.0]), "deg").degree)
+"#;
+    let directory = package("angle-arrays-nan", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable).output()?;
+    assert!(run.status.success(), "{run:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got nan deg <= angle <= \
+         nan deg\n[-10.  10. 350.]\n[ 0. 10.]\n"
+    );
+    Ok(())
+}
+
 /// A unit that is not an angle unit is refused when the angle is made. `AstroPy` raises a
 /// `UnitsError` for a unit it cannot parse and a `UnitTypeError` for a length; Baryon raises
 /// `ValueError` with one message for both.

@@ -20,8 +20,12 @@ def rk4_step[S: VectorSpace](derivative: Callable[[f64, S], S], t: f64, state: S
 ```
 
 Generics are compiled once per set of type arguments used (monomorphized), as in Rust and C++, so
-they cost nothing at run time. A type argument is never written at the call; the compiler infers it
-from the arguments:
+they cost nothing at run time. A generic function that calls itself with a larger type each time, as
+`nested((x, k), k - 1)` does inside `nested[T: Copy](x: T, k: i64)`, would need a new instance for
+ever, so the build stops with an error at the call: "`nested` is called with ever larger types".
+The limit is a type argument nested more than 64 levels deep, or made of more than 16,384 types.
+
+A type argument is never written at the call; the compiler infers it from the arguments:
 
 - **The first argument that fixes a type parameter decides it**, reading left to right and number
   literals last, so `largest(x, 0)` with `x: f32` makes the `0` an `f32`. Every other argument
@@ -51,20 +55,21 @@ from the arguments:
   its parameter's type ([Values and references](values-and-references.md)): for
   `def reset[T](value: Owned[T], target: InOut[T])`, `reset(pet, cat)` with `pet: Cat | Dog`
   fixes `T` to `Cat | Dog`, and a `Cat` variable cannot hold every value the call may store.
-- **`T | None` with `T` an optional is not built yet.** A call such as `some(n)` with
-  `n: i64 | None`, for `def some[T](x: Owned[T]) -> T | None`, would hold two levels of
-  `None`, so the build reports it at each function that holds one (issues #973 and #1012;
-  roadmap 1.7.20 flattens it). A union with `None` among its members, `Wall | Side | None`,
-  counts as an optional here. A parameter written `x: T | None` takes the type inside as `T`, so
-  `is_missing(n)` for `def is_missing[T](x: T | None) -> bool` builds. A union with `None`
-  passed for `x: T | None` is not accepted yet: `unwrap_or(pet, Cat("a"))` with
-  `pet: Cat | Dog | None`, for `def unwrap_or[T](x: Owned[T | None], d: Owned[T]) -> T`, is an
-  error at the argument, since the instance would hold the union differently from the caller.
-- **`T | None` with `T` a union is held apart from the union with `None`.** The field
-  `v: T | None` of a `Box[Cat | Dog]`, or the result of `def opt[T](v: Owned[T]) -> T | None`
-  called with a `Cat | Dog`, takes `None`, a `Cat | Dog` or a member such as a `Cat`, and a
-  `None` check narrows it, but it is not accepted where a `Cat | Dog | None` is expected yet,
-  nor the reverse; roadmap 1.7.29 makes them one type. Messages show it as `(Cat | Dog) | None`.
+- **`T | None` with `T` an optional is that optional**, as Python's `Optional[Optional[int]]` is
+  `Optional[int]`: there is one `None`. `some(n)` with `n: i64 | None`, for
+  `def some[T](x: Owned[T]) -> T | None`, gives an `i64 | None`, and `some(n) is None` is true
+  when `n` is `None`. A union with `None` among its members, `Wall | Side | None`, counts as an
+  optional here. So a function that returns `None` for "nothing found" cannot tell a caller
+  whether it found a `None`, as in Python.
+- **A parameter written `x: T | None` takes the type inside as `T`:** `is_missing(n)` for
+  `def is_missing[T](x: T | None) -> bool` has `T` an `i64`, and `unwrap_or(pet, Cat("a"))` with
+  `pet: Cat | Dog | None`, for `def unwrap_or[T](x: Owned[T | None], d: Owned[T]) -> T`, has `T` a
+  `Cat | Dog`.
+- **`T | None` with `T` a union is the union with `None`.** The field `v: T | None` of a
+  `Box[Cat | Dog]` is a `Cat | Dog | None`, and so is the result of
+  `def opt[T](v: Owned[T]) -> T | None` called with a `Cat | Dog`. A union of 256 members is the
+  exception: with `None` its tag would need a wider number, so it stays a type of its own, which
+  messages show as `(A | B) | None`.
 
 A generic function's body is compiled once for all its type arguments, so for now it cannot
 show four kinds of value whose text the library writes: a frame, an array with missing values,
@@ -131,10 +136,14 @@ def main():
 - **Where the default applies.** A bare class name in an annotation means the class with its
   defaults, and a function or constructor called through the class takes the default for each
   type parameter its arguments leave open. Arguments that fix a parameter decide it, as
-  without a default.
+  without a default, and must satisfy its bound: on `class Two[A: Copy, B]`, `Two(words)` with
+  a `list[str]` is an error whatever `B` takes.
 - **What a default may be.** Any type that names no type parameter: `f64`, `Array[f64, 1]`, a
   struct. The decorator stands outside the class, so the class's own parameters are undefined
-  names there. A list of the wrong length is an error on the class, and no default applies.
+  names there. It may not need its own class's default, as `Slot` or `list[Slot]` on `Slot`
+  would. It must satisfy its parameter's bound: `@default_types(list[str])` on
+  `class Z[A: Copy]` is an error on the class. A list of the wrong length is one too, and no
+  default applies.
 - **Written arguments.** A class written with arguments, `Slot[i64]`, takes exactly those. A
   partial list is an error, as for a class without defaults.
 
@@ -224,7 +233,8 @@ with its own type parameters, `next: Node[T] | None`, with concrete ones, `Node[
 its parameters in another order. It cannot hold itself with a type argument built from its
 parameters, as `next: Node[list[T]] | None`: a `Node[i64]` would hold a `Node[list[i64]]`, which
 holds a `Node[list[list[i64]]]`, a new type at every step that the compiler would lay out for
-ever. The error is at the class, and through another struct too:
+ever. The error is at the class, and through another struct too, however many structs it holds. A
+struct that only holds such a `Node` gets no error of its own:
 
 ```text
 error: `Node` holds itself with a larger type argument, which would make a new type at every step

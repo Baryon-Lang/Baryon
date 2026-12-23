@@ -11,7 +11,7 @@ interval follows SciPy's `quad` and `brentq` step by step in
 `astrobaryon_stats_bayesian_counts.byn`.
 """
 
-from math import sqrt
+from math import pow, sqrt
 from special_error import erfinv, ndtr
 from special_distributions import chdtri
 from special_incomplete_beta import betaincinv
@@ -30,9 +30,10 @@ def _binomial(k: int, n: int, confidence_level: f64, interval: str) -> tuple[f64
         if interval == "wald":
             halflength = kappa * sqrt(p * (1.0 - p) / trials)
             return (p - halflength, p + halflength)
-        midpoint = (f64(k) + kappa**2.0 / 2.0) / (trials + kappa**2.0)
-        spread = sqrt(p * (1.0 - p) + kappa**2.0 / (4.0 * trials))
-        halflength = (kappa * sqrt(trials)) / (trials + kappa**2.0) * spread
+        square = pow(kappa, 2.0)  # `kappa * kappa` to the last bit
+        midpoint = (f64(k) + square / 2.0) / (trials + square)
+        spread = sqrt(p * (1.0 - p) + square / (4.0 * trials))
+        halflength = (kappa * sqrt(trials)) / (trials + square) * spread
         lower = min(max(midpoint - halflength, 0.0), 1.0)
         return (lower, min(max(midpoint + halflength, 0.0), 1.0))
     shift = 0.5 if interval == "jeffreys" else 1.0

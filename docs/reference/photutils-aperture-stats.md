@@ -48,7 +48,8 @@ positions.
 - `error` is each pixel's 1-sigma error, for `sum_err`.
 - `mask` marks pixels to leave out. NaN and infinite data pixels are always left out.
 - `sigma_clip` is an [AstroBaryon `SigmaClip`](astrobaryon-stats.md) that clips each aperture's
-  values before they are measured.
+  values before they are measured. A negative `maxiters` clips until nothing changes, as Photutils
+  reads it.
 - `sum_method` and `subpixels` weight the pixels of `sum`, `sum_err` and `sum_aper_area` by the
   fraction of each inside the aperture, as `aperture_photometry`'s `method` does.
 - `ddof` is the delta degrees of freedom of `var` and `std`.
@@ -129,14 +130,15 @@ what Baryon has for it.
 ## Validation
 
 `crates/driver/tests/build/photutils.rs` checks the port against 56 calls Photutils 3.1.1 made,
-which `tests/fixtures/photutils/record.py` recorded: eight for each aperture shape, five
-positions each, some partly or wholly off the image, on an image with NaN and infinite pixels,
-with and without an error image with NaN errors, a mask, sigma clipping by the median or the
-mean and the standard deviation or `mad_std`, `ddof` and a local background. Every one of the
-66 statistics of each position, its bounding box and its flags must agree to the last bit on
-Linux, and to 1e-14 of the value, or of 1 when it is smaller, where the C library rounds `sin`
-and `asin` differently. The test also checks the seven error messages, and the clipping and
-centroid flags in small cases the recorded calls do not reach.
+which `tests/fixtures/photutils/record.py` recorded: eight for each aperture shape, five positions
+each, some partly or wholly off the image, on an image with NaN and infinite pixels, with and
+without an error image with NaN errors, a mask, sigma clipping by the median or the mean and the
+standard deviation or `mad_std`, `ddof` and a local background. Every one of the 66 statistics of
+each position, its bounding box and its flags must agree to the last bit on Linux, and on macOS
+still to 1e-14 of the value, or of 1 when it is smaller (roadmap 3.31.3), with Photutils recorded
+on Baryon's [correctly rounded functions](array-functions.md#correct-rounding). The test also
+checks the seven error messages, and the clipping and centroid flags in small cases the recorded
+calls do not reach.
 
 With a sky aperture and `wcs=`, `crates/driver/tests/build/sky_apertures.rs` checks the sums,
 centroids, sky centroids and sky orientations on 20 systems against Photutils within the bounds

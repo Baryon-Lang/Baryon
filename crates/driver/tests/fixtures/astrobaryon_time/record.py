@@ -84,6 +84,12 @@ def quoted(value):
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
 
 
+def without_local(message):
+    """AstroPy's `message` with the scale `local` left out of the scales it allows: Baryon has no
+    local scale, so its messages do not offer one (issue #1784)."""
+    return message.replace("allowed scales ['local', ", "allowed scales [")
+
+
 def split(arguments):
     """Splits a call's argument text at its top-level commas, outside strings."""
     parts, depth, start, inside = [], 0, 0, False

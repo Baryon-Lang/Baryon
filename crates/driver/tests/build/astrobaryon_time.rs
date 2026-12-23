@@ -9,7 +9,7 @@
 //! cosmology core's tests do. `tests/fixtures/astrobaryon_time/record.py` wrote the programs;
 //! the `README.md` beside it says how.
 
-use super::erfa::passes_with;
+use super::erfa::{INTERNAL, passes_with};
 
 /// The engine's files, each the name a program imports it by and the text the library holds.
 const ENGINE: [(&str, &str); 4] = [
@@ -31,20 +31,25 @@ const ENGINE: [(&str, &str); 4] = [
     ),
 ];
 
+/// [`ENGINE`] with the stand-ins for the files of `erfa` it uses.
+fn engine() -> Vec<(&'static str, &'static str)> {
+    [&ENGINE[..], &INTERNAL].concat()
+}
+
 /// ISO and ISOT text, in the fast parser's fixed widths and the slow parser's looser ones, JD
 /// and MJD numbers, and `day_frac` with a factor, a divisor and ties, as `AstroPy` reads them;
 /// and text `AstroPy` refuses, with its messages.
 #[test]
 fn reading_dates_matches_astropy() {
     let program = include_str!("../fixtures/astrobaryon_time/parsing.byn");
-    passes_with("astrobaryon-time-parsing", program, &ENGINE).unwrap();
+    passes_with("astrobaryon-time-parsing", program, &engine()).unwrap();
 }
 
 /// ISO and ISOT text at every precision from 0 to 9, leap seconds included, and JD and MJD.
 #[test]
 fn writing_dates_matches_astropy() {
     let program = include_str!("../fixtures/astrobaryon_time/printing.byn");
-    passes_with("astrobaryon-time-printing", program, &ENGINE).unwrap();
+    passes_with("astrobaryon-time-printing", program, &engine()).unwrap();
 }
 
 /// Every one of the 42 ordered pairs of the seven scales, at a random date and place, with a
@@ -52,7 +57,7 @@ fn writing_dates_matches_astropy() {
 #[test]
 fn changing_scales_matches_astropy() {
     let program = include_str!("../fixtures/astrobaryon_time/scales.byn");
-    passes_with("astrobaryon-time-scales", program, &ENGINE).unwrap();
+    passes_with("astrobaryon-time-scales", program, &engine()).unwrap();
 }
 
 /// Differences in days and seconds, `Time + TimeDelta` and `Time - TimeDelta` in every scale but
@@ -60,7 +65,7 @@ fn changing_scales_matches_astropy() {
 #[test]
 fn time_differences_match_astropy() {
     let program = include_str!("../fixtures/astrobaryon_time/deltas.byn");
-    passes_with("astrobaryon-time-deltas", program, &ENGINE).unwrap();
+    passes_with("astrobaryon-time-deltas", program, &engine()).unwrap();
 }
 
 /// `convert_many`, which converts its dates in parallel, gives each date the bits `convert`
@@ -98,7 +103,7 @@ def main() -> Raises[None, ErfaError]:
             print(f"want {want} got {error.message}")
     print("done")
 "#;
-    passes_with("astrobaryon-time-many", program, &ENGINE).unwrap();
+    passes_with("astrobaryon-time-many", program, &engine()).unwrap();
 }
 
 /// `astrobaryon.time`'s `Time` and `TimeDelta`, as a program imports them: times from ISO, ISOT,
@@ -137,4 +142,23 @@ fn many_times_match_single_times_to_the_bit() {
 fn many_times_in_every_format_match_single_times() {
     let program = include_str!("../fixtures/astrobaryon_time/many_formats.byn");
     passes_with("astrobaryon-time-many-formats", program, &[]).unwrap();
+}
+
+/// Values at the edge of what a `Time` holds raise `AstroPy` 8.0.3's messages, where each used to
+/// panic: text with letters past ASCII before its last dot (issue #1776), a decimal year no date
+/// reaches (issue #1777), and one time of many that ERFA refuses in UT1 (issue #1778). The
+/// messages that list the allowed scales leave out `local`, which Baryon has not (issue #1784).
+#[test]
+fn times_at_the_edges_raise_astropy_s_errors() {
+    let program = include_str!("../fixtures/astrobaryon_time/edges.byn");
+    passes_with("astrobaryon-time-edges", program, &[]).unwrap();
+}
+
+/// A date past `erfa`'s leap seconds, or before UTC began, warns in every operation that warns
+/// in `AstroPy` 8.0.3, with its text: one warning for each `erfa` routine, which counts the
+/// dates of an array.
+#[test]
+fn dubious_dates_warn_as_astropy_does() {
+    let program = include_str!("../fixtures/astrobaryon_time/warnings.byn");
+    passes_with("astrobaryon-time-warnings", program, &[]).unwrap();
 }

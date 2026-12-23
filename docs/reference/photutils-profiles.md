@@ -4,8 +4,7 @@
 (roadmap 4.7.14): `RadialProfile`, the mean value in circular annuli about a centre, and three
 curves of growth, the flux inside circles (`CurveOfGrowth`), ellipses
 (`EllipticalCurveOfGrowth`) and squares (`EnsquaredCurveOfGrowth`) of growing size. This page
-describes each, what it costs, and what differs from Photutils. What is not yet built is listed
-under [Not built yet](#not-built-yet).
+describes each, what it costs, and what differs from Photutils.
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
 what Baryon has for it.
 
@@ -59,8 +58,9 @@ aperture off the image measures NaN.
 
 `normalize(method="max")` divides `profile` and `profile_error` by their largest value, or by
 their sum with `method="sum"`, NaN values ignored; `normalization_value` holds what it divided
-by. When that is not finite or not above 0 the profile is left as it is, where Photutils also
-warns. `unnormalize()` undoes it. `profile_error` is empty when no error image was given.
+by. When that is not finite or not above 0 the profile is left as it is, with an
+`AstropyUserWarning`. `unnormalize()` undoes it. `profile_error` is empty when no error image was
+given.
 
 ## `RadialProfile`
 
@@ -71,6 +71,51 @@ radius less that of its inner radius; a first radius of 0 makes the first annulu
 error is the square root of the difference of the circles' squared errors, over the area.
 `data_radius` and `data_profile` are the distance from the centre and the value of every
 unmasked pixel between the smallest and largest radius, row by row: the profile's raw points.
+
+### Fitting a star's width
+
+Two shapes centred on the source are fitted to the profile's finite values, as Photutils does
+with AstroPy's `TRFLSQFitter`:
+
+| Gaussian | Moffat | What it is |
+| --- | --- | --- |
+| `gaussian_fit` | `moffat_fit` | The fitted model, a [`Gaussian1D` or `Moffat1D`](astrobaryon-modeling.md), its amplitude on the scale `normalize` set |
+| `gaussian_profile` | `moffat_profile` | The model at each `radius` |
+| `gaussian_fwhm` | `moffat_fwhm` | Its full width at half maximum, in pixels |
+
+A Moffat has broader wings, which a star seen through the atmosphere has too; its power `alpha`
+is held from 1 to 25. Each of the six is `None` when the profile has no finite value or the fit
+fails, so check it before use:
+
+```python
+from math import exp
+
+from photutils.profiles import RadialProfile
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((31, 31))
+    for i in range(31):
+        for j in range(31):
+            r2 = (f64(j) - 15.3) ** 2 + (f64(i) - 14.8) ** 2
+            image[i, j] = 100.0 * exp(-r2 / 8.0)
+    profile = RadialProfile(image, (15.3, 14.8), Array([f64(k) for k in range(11)]))
+    fit = profile.gaussian_fit
+    if fit is not None:
+        print(f"peak {fit.amplitude.value:.3f}, sigma {fit.stddev.value:.3f} px")
+    width = profile.moffat_fwhm
+    if width is not None:
+        print(f"Moffat FWHM {width:.3f} px")
+```
+
+```text
+peak 94.859, sigma 2.044 px
+Moffat FWHM 4.773 px
+```
+
+The star's own sigma is 2 pixels: averaging over pixels and rings widens the profile a little.
+A read of any of the six fits again, about 16 microseconds for a Gaussian and 120 for a Moffat with
+25 rings, so keep the model in a variable to use it more than once.
 
 ## The curves of growth
 
@@ -88,10 +133,32 @@ size at which the curve reaches each value: in the first interval whose ends bra
 an end equal to it, else where that interval's cubic equals it; NaN where the curve never
 reaches it. Both raise `ValueError` when fewer than two values of the curve are finite.
 
-SciPy finds that size as an eigenvalue of the cubic's companion matrix, through LAPACK. Baryon
-finds it by bisection of the interval's monotone cubic to the last bit, so the sizes agree with
-Photutils' within 1e-14 relative (2.2e-15 seen), the bound the chief designer approved
-(2026-12-20); every other value has Photutils' bits.
+## Apertures and plots
+
+`apertures` is the list of apertures a profile measured: `CircularAperture`, `EllipticalAperture`
+or `RectangularAperture` for the curves of growth, and `CircularAnnulus` for `RadialProfile`,
+whose first is a `CircularAperture` when the first radius is 0.
+
+`plot(ax)` draws the profile on [`byplot`](plotting.md) axes and names them, and `plot_error(ax)`
+fills the band one `profile_error` either side of it in a clear gray, or draws nothing without an
+error image:
+
+```python
+fig = plt.subplots()
+profile.plot(fig.axes[0], color="C1", marker="o", label="star")
+profile.plot_error(fig.axes[0])
+fig.savefig("profile.png")
+```
+
+`plot` takes `color`, `linewidth`, `linestyle`, `marker` and `label`, and `plot_error` `color`,
+`alpha` and `label`, each as `Axes.plot` and `Axes.fill_between` do.
+
+## How sizes are found
+
+SciPy finds the size at an enclosed flux as an eigenvalue of the cubic's companion matrix, through
+LAPACK. Baryon finds it by bisection of the interval's monotone cubic to the last bit, so the sizes
+agree with Photutils' within 1e-14 relative (2.2e-15 seen), the bound the chief designer approved
+(2026-12-20); every other value but a fit has Photutils' bits.
 
 ## For Photutils users
 
@@ -104,26 +171,23 @@ Photutils' within 1e-14 relative (2.2e-15 seen), the bound the chief designer ap
 | A centre that is not finite | `ValueError` when the profile is made | Photutils raises when the profile is first read |
 | `rp.data_profile` when the radii's box misses the image | Empty arrays | Photutils raises NumPy's error |
 | `theta` as an angle `Quantity` | Radians | No units |
-| Photutils' warnings (masked non-finite pixels, a profile that cannot be normalized) | None | Baryon has no run-time warnings ([decision 0065](../decisions/0065-integrate-api.md)) |
+| Photutils' warnings (masked non-finite pixels, a profile that cannot be normalized or fitted) | The same | None |
+| `rp.gaussian_fit` and the five like it | The same, or `None` | `None` too when the fit fails; fitted at each read, where Photutils keeps the fit |
+| `profile.plot(ax)`, `profile.plot_error(ax)` | The same | `ax` is needed, and they return nothing |
 | `print(profile)` | The fields | Not Photutils' short form |
 
 ## Validation
 
 `crates/driver/tests/build/photutils_profiles.rs` checks these against 140 cases that
-`tests/fixtures/profiles/record.py` recorded with Photutils 3.1.1: 50 radial profiles and 90
-curves of growth of circles, ellipses and squares, of noisy sources centred on and off the image,
-with NaN and infinite pixels, error images, masks, every method, a first radius of 0, either
-normalization, and the curves read at sizes and enclosed fluxes in and out of range. Every value
-has Photutils' bits on Linux, but the sizes found from an enclosed flux, which agree to 1e-14
-relative; elsewhere the C library's `asin` and `sin` can round a last bit differently, so the
-test allows 1e-14 of the value there.
-Photutils' error messages are checked too, and the page's example runs and prints what the page
-shows.
-
-## Not built yet
-
-- `RadialProfile`'s Gaussian and Moffat fits (`gaussian_fit`, `gaussian_profile`,
-  `gaussian_fwhm`, `moffat_fit`, `moffat_profile`, `moffat_fwhm`) wait for the 2-D model
-  fitters of roadmap 4.2.7.1.
-- `apertures`, each profile's list of aperture objects.
-- `plot` and `plot_error`.
+`tests/fixtures/profiles/record.py` recorded with Photutils 3.1.1: 50 radial profiles and 90 curves
+of growth of circles, ellipses and squares, of noisy sources centred on and off the image, with NaN
+and infinite pixels, error images, masks, every method, a first radius of 0, either normalization,
+and the curves read at sizes and enclosed fluxes in and out of range. Every value has the bits of
+Photutils on Baryon's [correctly rounded functions](array-functions.md#correct-rounding), but the
+sizes found from an enclosed flux, which agree to 1e-14 relative; on macOS the test still allows
+1e-14 of every value (roadmap 3.31.3). Another 40 radial profiles of Gaussian and Moffat stars,
+noisy, masked in the middle or wholly blank, check the two fits: every parameter, width and fitted
+value agrees with Photutils' to 1e-12 relative (8e-14 seen). In random cases of other seeds a few
+fits that their noise barely held strayed further, by 7e-7 at most; Photutils' own answer to that
+one moves by 3e-6 when its image changes by 1e-15 relative. Photutils' error messages are checked
+too, and the page's examples run and print what the page shows.

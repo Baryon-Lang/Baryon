@@ -1,0 +1,236 @@
+"""A unit read from text as named units with powers, and AstroPy's products of them (roadmap
+4.2.15.1 and 1.9.2054): `astrobaryon_units_text.byn` reads the text, and this file puts what it
+read together. A program cannot import this file.
+
+AstroPy multiplies and divides units two at a time, and gives the other unit back when one of
+the two is the plain number 1 once written in its irreducible units: `s.Hz` is `Hz s`, but
+`beam.s.Hz` is `beam`, since `s.Hz` is 1. `product` and `quotient` do the same, with
+AstroPy's own floats, so a product a rounding away from 1 stays, as it does there.
+
+Cost: each product looks each of its units up in a table of about 3,000 characters.
+"""
+
+from astrobaryon_units_names import unit_prefixes, unit_sizes
+
+# The largest numerator or denominator of a unit's power, 2³¹ − 1: the product of two is within
+# an `i64`, and so is the sum of two such products, so no step of adding or comparing powers
+# overflows.
+LARGEST: Final = 2147483647
+
+
+class UnitParts(Struct):
+    """A unit read from text: its number and each named unit to a power `top / bottom`, in the
+    order they were read, the same name possibly more than once."""
+
+    scale: float  # the number in front, 1 when there is none
+    names: list[str]  # each unit's name, as AstroPy writes it
+    tops: list[int]  # each power's numerator, negative for a unit divided by
+    bottoms: list[int]  # each power's denominator, always 1 or more
+
+
+def unit_ending() -> str:
+    """The sentence AstroPy ends every message about unreadable unit text with."""
+    ending = " If this is meant to be a custom unit, define it with 'u.def_unit'. To have it "
+    ending = ending + "recognized inside a file reader or other code, enable it with "
+    ending = ending + "'u.add_enabled_units'. For details, see "
+    return ending + "https://docs.astropy.org/en/latest/units/combining_and_defining.html"
+
+
+def no_scale(text: str) -> ValueError:
+    """AstroPy's error for a unit whose number is 0."""
+    message = f"'{text}' did not parse as unit: cannot create a unit with a scale of 0."
+    return ValueError(message + unit_ending())
+
+
+def too_large(text: str) -> ValueError:
+    """The error for a power past `LARGEST`. AstroPy has whole numbers of any size."""
+    message = f"'{text}' did not parse as unit: a power's numerator and denominator can be at most"
+    return ValueError(f"{message} {LARGEST}." + unit_ending())
+
+
+def is_one(value: float) -> bool:
+    """Whether `value` is 1 to within AstroPy's 4 units in the last place."""
+    return abs(value - 1.0) <= 8.881784197001252e-16
+
+
+def _divisor(first: int, second: int) -> int:
+    """The greatest common divisor of `first` and `second`, at least 1."""
+    first = abs(first)
+    second = abs(second)
+    while second != 0:
+        first, second = second, first % second
+    return max(first, 1)
+
+
+def gathered(parts: UnitParts, text: str) -> Raises[UnitParts, ValueError]:
+    """`parts`, read from `text`, with each name once, its powers added, the names whose powers
+    cancel left out, and the rest in AstroPy's order: the higher power first, then by name. Raises
+    `ValueError` for a number of 0, with AstroPy's message, and for a power past `LARGEST`."""
+    if parts.scale == 0.0:
+        raise no_scale(text)
+    out = UnitParts(parts.scale, [], [], [])
+    for index in range(len(parts.names)):
+        found = -1
+        for place in range(len(out.names)):
+            if out.names[place] == parts.names[index]:
+                found = place
+        if found < 0:
+            out.names.append(parts.names[index].copy())
+            out.tops.append(parts.tops[index])
+            out.bottoms.append(parts.bottoms[index])
+        else:
+            # Each factor is at most `LARGEST`, so neither the products nor their sum is
+            # past an `i64`.
+            top = out.tops[found] * parts.bottoms[index] + parts.tops[index] * out.bottoms[found]
+            bottom = out.bottoms[found] * parts.bottoms[index]
+            shared = _divisor(top, bottom)
+            if abs(top // shared) > LARGEST or bottom // shared > LARGEST:
+                raise too_large(text)
+            out.tops[found] = top // shared
+            out.bottoms[found] = bottom // shared
+    for index in range(len(out.names)):
+        shared = _divisor(out.tops[index], out.bottoms[index])
+        out.tops[index] = out.tops[index] // shared
+        out.bottoms[index] = out.bottoms[index] // shared
+    ordered = UnitParts(parts.scale, [], [], [])
+    taken: list[bool] = []
+    for index in range(len(out.names)):
+        taken.append(out.tops[index] == 0)
+    for _ in range(len(out.names)):
+        best = -1
+        for index in range(len(out.names)):
+            if not taken[index] and (best < 0 or _before(out, index, best)):
+                best = index
+        if best < 0:
+            break
+        taken[best] = True
+        ordered.names.append(out.names[best].copy())
+        ordered.tops.append(out.tops[best])
+        ordered.bottoms.append(out.bottoms[best])
+    return ordered
+
+
+def _before(parts: UnitParts, first: int, second: int) -> bool:
+    """Whether part `first` of `parts` goes before part `second` in AstroPy's order: the higher
+    power first, then the name first in code-point order, where AstroPy knows `%` as `percent`."""
+    left = parts.tops[first] * parts.bottoms[second]
+    right = parts.tops[second] * parts.bottoms[first]
+    if left != right:
+        return left > right
+    return _sorted_as(parts.names[first]) < _sorted_as(parts.names[second])
+
+
+def _sorted_as(name: str) -> str:
+    """The name AstroPy sorts the unit written `name` by."""
+    return "percent" if name == "%" else name.copy()
+
+
+def product(left: UnitParts, right: UnitParts, text: str) -> Raises[UnitParts, ValueError]:
+    """`left` times `right`, both gathered parts of the unit `text`, as AstroPy multiplies them:
+    one of them as it is when the other is 1. Raises `ValueError` for a power past `LARGEST`."""
+    if _is_unity(right):
+        return _copied(left)
+    if _is_unity(left):
+        return _copied(right)
+    return _joined(left, right, 1, text)
+
+
+def quotient(left: UnitParts, right: UnitParts, text: str) -> Raises[UnitParts, ValueError]:
+    """`left` over `right`, as `product`; AstroPy keeps a `left` of 1, which `right` then
+    divides."""
+    if _is_unity(right):
+        return _copied(left)
+    return _joined(left, right, -1, text)
+
+
+def _joined(
+    left: UnitParts, right: UnitParts, sign: int, text: str,
+) -> Raises[UnitParts, ValueError]:
+    """`left` times `right` to the power `sign`, 1 or -1, gathered."""
+    both = _copied(left)
+    for index in range(len(right.names)):
+        both.names.append(right.names[index].copy())
+        both.tops.append(sign * right.tops[index])
+        both.bottoms.append(right.bottoms[index])
+    return gathered(both, text)
+
+
+def _copied(parts: UnitParts) -> UnitParts:
+    """`parts` again, with lists of its own."""
+    return UnitParts(parts.scale, parts.names.copy(), parts.tops.copy(), parts.bottoms.copy())
+
+
+def _entry(table: str, name: str) -> list[str]:
+    """The words after `name` in the entry `| name word word|` of `table`, or none when no entry
+    has that name."""
+    at = table.find("| " + name + " ")
+    if at < 0:
+        return []
+    start = at + len(name) + 3
+    return table[start : start + table[start:].find("|")].split(" ")
+
+
+def _size(name: str) -> Raises[tuple[float, list[str]], ValueError]:
+    """The unit `name` in AstroPy's irreducible units: its number, then each irreducible unit and
+    its power by turns. A name `unit_sizes` lacks is a prefix, of one letter if that leaves a
+    unit it has and else of two, and that unit."""
+    sizes = unit_sizes()
+    words = _entry(sizes, name)
+    scale = 1.0
+    for length in range(1, min(len(name), 3)):
+        if len(words) == 0:
+            prefix = _entry(unit_prefixes(), name[:length])
+            words = _entry(sizes, name[length:])
+            if len(prefix) == 0:
+                words = []
+            elif len(words) > 0:
+                scale = float(prefix[0])
+    if len(words) == 0:
+        raise ValueError(f"the unit {name} has no size in the table")
+    return (scale * float(words[0]), words[1:])
+
+
+def _is_unity(parts: UnitParts) -> Raises[bool, ValueError]:
+    """Whether `parts`, already gathered, are the plain number 1 in AstroPy's irreducible units:
+    their numbers multiplied in order, as AstroPy does, and every irreducible unit cancelled.
+    `False` when a power passes `LARGEST` on the way."""
+    if len(parts.names) == 1:
+        return False  # no unit AstroPy names is 1, and neither is a power of one
+    scale = parts.scale
+    names: list[str] = []
+    tops: list[int] = []
+    bottoms: list[int] = []
+    for index in range(len(parts.names)):
+        size, bases = _size(parts.names[index])
+        scale = scale * size ** (float(parts.tops[index]) / float(parts.bottoms[index]))
+        for at in range(0, len(bases), 2):
+            power = bases[at + 1].split("/")
+            top = int(power[0]) * parts.tops[index]
+            bottom = parts.bottoms[index]
+            if len(power) == 2:
+                bottom = bottom * int(power[1])
+            found = -1
+            for place in range(len(names)):
+                if names[place] == bases[at]:
+                    found = place
+            if found < 0:
+                names.append(bases[at].copy())
+                tops.append(0)
+                bottoms.append(1)
+                found = len(names) - 1
+            shared = _divisor(top, bottom)
+            top = top // shared
+            bottom = bottom // shared
+            if abs(top) > LARGEST or bottom > LARGEST:
+                return False
+            top = top * bottoms[found] + tops[found] * bottom
+            bottom = bottom * bottoms[found]
+            shared = _divisor(top, bottom)
+            if abs(top // shared) > LARGEST or bottom // shared > LARGEST:
+                return False
+            tops[found] = top // shared
+            bottoms[found] = bottom // shared
+    for top in tops:
+        if top != 0:
+            return False
+    return is_one(scale)

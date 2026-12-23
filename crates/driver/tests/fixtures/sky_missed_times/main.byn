@@ -1,0 +1,34 @@
+"""Prints positions with a time each that go into a frame at one time which only some of them
+share, and then on to another, for `sky_many.rs`."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import AltAz, CIRS, EarthLocation, GCRS, ITRS, SkyCoord
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def show(name: str, c: SkyCoord[Array[f64, 1]]) -> None:
+    """Prints each position's right ascension and declination in degrees."""
+    for i in range(3):
+        print(name, c.ra.degree[i], c.dec.degree[i])
+
+
+def main() -> Raises[None, ValueError | IERSRangeError]:
+    table = IERS_A.open()
+    one = Time("2020-01-01")
+    times = Time(["2020-01-01", "2020-04-01", "2020-01-01"])
+    ras = Array([10.0, 20.0, 30.0]) * u.deg
+    decs = Array([5.0, 15.0, 25.0]) * u.deg
+    site = EarthLocation(-110.0, 30.0, 2000.0)
+    far = SkyCoord(ra=ras, dec=decs, distance=Array([10.0, 20.0, 30.0]) * u.pc)
+    for c in [SkyCoord(ra=ras, dec=decs), far]:
+        each = c.transform_to(ITRS(obstime=times, table=table))
+        same = c.transform_to(ITRS(obstime=one, table=table))
+        there = each.transform_to(CIRS(obstime=one, table=table))
+        show("into one", there.transform_to(GCRS(obstime=one)))
+        apart = same.transform_to(CIRS(obstime=times, table=table))
+        show("into each", apart.transform_to(GCRS(obstime=one)))
+        seen = same.transform_to(AltAz(obstime=one, location=site, table=table))
+        again = seen.transform_to(AltAz(obstime=times, location=site, table=table))
+        down = again.transform_to(ITRS(obstime=one, table=table))
+        show("altaz", down.transform_to(GCRS(obstime=one)))

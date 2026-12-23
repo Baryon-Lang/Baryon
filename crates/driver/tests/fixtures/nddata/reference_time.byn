@@ -1,0 +1,65 @@
+"""`CCDData.read` and `write` keep the reference time of an image with a world coordinate system,
+its `MJDREF`, `MJDREFI`, `MJDREFF` and `DATEREF` cards (issues #2030 and #2081)."""
+
+import fits
+
+from astrobaryon.nddata import CCDData
+
+
+def shown(name: str, given: fits.Header) -> Raises[None, OSError | ValueError | KeyError]:
+    """Writes an image with a TAN system and the cards of `given`, reads it, writes that, and
+    prints the cards about the reference time in `meta` and in the second file."""
+    meta = fits.Header(given.cards)
+    meta["CTYPE1"] = "RA---TAN"
+    meta["CTYPE2"] = "DEC--TAN"
+    meta["CRVAL1"] = 10.0
+    meta["CRVAL2"] = 20.0
+    image: Array[f64, 2] = Array.ones((2, 3))
+    CCDData(image, meta=meta, unit="adu").write(f"{name}.fits", overwrite=True)
+    read = CCDData.read(f"{name}.fits")
+    read.write(f"{name}_again.fits", overwrite=True)
+    print(name, read.wcs is None)
+    references("  meta", read.meta)
+    references("  file", fits.getheader(f"{name}_again.fits"))
+
+
+def references(label: str, header: fits.Header) -> None:
+    """Prints the cards of `header` about the reference time, without their comments."""
+    line = label + ":"
+    for card in header.cards:
+        if "REF" in card.keyword:
+            line = line + " " + " ".join(card.image[:30].split())
+    print(line)
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    none = fits.Header()
+    shown("none", none)
+    zero = fits.Header()
+    zero["MJDREF"] = 0.0
+    shown("zero", zero)
+    half = fits.Header()
+    half["MJDREF"] = 51544.5
+    shown("half", half)
+    whole = fits.Header()
+    whole["MJDREF"] = 51544.0
+    shown("whole", whole)
+    integer = fits.Header()
+    integer["MJDREF"] = 51544
+    shown("integer", integer)
+    parts = fits.Header()
+    parts["MJDREFI"] = 51544
+    parts["MJDREFF"] = 0.5
+    shown("parts", parts)
+    date = fits.Header()
+    date["DATEREF"] = "2000-01-01"
+    shown("date", date)
+    beside_date = fits.Header()
+    beside_date["MJDREF"] = 0.0
+    beside_date["DATEREF"] = "2000-01-01"
+    shown("beside_date", beside_date)
+    beside_parts = fits.Header()
+    beside_parts["MJDREF"] = 0.0
+    beside_parts["MJDREFI"] = 51544
+    beside_parts["MJDREFF"] = 0.5
+    shown("beside_parts", beside_parts)

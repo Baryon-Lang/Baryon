@@ -180,3 +180,26 @@ def main():
         "panic: integer overflow in `+`\n  --> main.byn:6:13\n"
     );
 }
+
+/// A `prange` inside a counted loop is in both copies of the loop that hoisting makes, and
+/// each wrote the same chunk function, which clang refused (roadmap 1.9.1398, Neon's issue
+/// #2041).
+#[test]
+fn a_parallel_loop_inside_a_copied_loop_builds() {
+    let program = "\
+def main():
+    a = Array([1.0, 2.0, 3.0, 4.0])
+    s: Array[f64, 1] = Array.zeros(4)
+    for size in range(1, 5):
+        r: Array[f64, 1] = Array.zeros(size)
+        total = 0.0
+        for i in prange(size):
+            r[i] = 2.0 * a[i]
+            total += a[i]
+        s[size - 1] = r[size - 1] + total
+    print(s)
+";
+    let (code, stdout, report) = run("hoisting-parallel-inside", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(stdout, "[ 3.  7. 12. 18.]\n");
+}

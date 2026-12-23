@@ -190,7 +190,7 @@ fn hermite_interpolators_give_scipys_bits() {
 
 /// Input that does not fit panics with `SciPy`'s message, where `SciPy` raises `ValueError`:
 /// each line is a statement of `main` and the report it stops with.
-const BAD_INPUT: [(&str, &str); 9] = [
+const BAD_INPUT: [(&str, &str); 13] = [
     (
         "print(CubicSpline(Array([0.0, 1.0]), Array([1.0, 2.0]), bc_type=\"cubic\")(0.5))",
         "panic: assertion failed: known or periodic, f\"bc_type={bc_type} is not allowed.\"\n  \
@@ -238,15 +238,38 @@ const BAD_INPUT: [(&str, &str); 9] = [
         "panic: assertion failed: known, f\"`method`={method} is unsupported.\"\n  \
          --> <std>/interpolate_hermite.byn:82:9\n",
     ),
+    // Finite points whose slopes overflow, which gave NaN (roadmap 1.9.1393, issue #2036).
+    (
+        "print(CubicSpline(Array([0.0, 1.0, 2.0]), Array([0.0, 1e308, -1e308]))(0.5))",
+        NOT_FINITE,
+    ),
+    (
+        "print(PchipInterpolator(Array([0.0, 1.0, 2.0]), Array([0.0, 1e308, -1e308]))(0.5))",
+        NOT_FINITE,
+    ),
+    (
+        "print(Akima1DInterpolator(Array([0.0, 1.0, 2.0]), Array([0.0, 1e308, -1e308]))(0.5))",
+        NOT_FINITE,
+    ),
+    (
+        "y = Array([0.0, 1e308, -1e308])\n    \
+         print(Akima1DInterpolator(Array([0.0, 1.0, 2.0]), y, method=\"makima\")(0.5))",
+        NOT_FINITE,
+    ),
 ];
+
+/// The panic of an interpolator one of whose slopes is not finite, with `SciPy`'s message.
+const NOT_FINITE: &str = "panic: assertion failed: isfinite(slopes).all(), \"`dydx` must contain \
+     only finite values.\"\n  --> <std>/interpolate_cubic.byn:282:5\n";
 
 /// Each line of [`BAD_INPUT`] stops its program with status 101 and its report.
 #[test]
 fn input_that_does_not_fit_panics() {
     for (index, (statement, report)) in BAD_INPUT.iter().enumerate() {
         let program = format!(
-            "from math import nan\nfrom interpolate import Akima1DInterpolator, CubicSpline, PPoly\n\n\ndef main():\n    \
-             {statement}\n"
+            "from math import nan\n\
+             from interpolate import Akima1DInterpolator, CubicSpline, PPoly\n\
+             from interpolate import PchipInterpolator\n\n\ndef main():\n    {statement}\n"
         );
         let name = format!("interpolate-panic-{index}");
         let directory = package(&name, &[("main.byn", &program)]).unwrap();

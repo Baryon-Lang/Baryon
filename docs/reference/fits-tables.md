@@ -59,9 +59,9 @@ These are the values `Table.read("stars.fits")` of AstroPy gives, its masked val
 - **Columns are matched by name**, the `TTYPE` of each column: the one with the field's name,
   else the one with that name in any case, as AstroPy finds a column, so a field `ra` reads the
   column `RA`. A column the schema does not name is never decoded.
-- **The HDU is `ext`, as in AstroPy.** `fits.getdata(path, 2)` or `ext=2` reads HDU 2. With no
-  `ext`, it reads the primary HDU, or HDU 1 when the primary HDU has no data, which is where a
-  catalogue file keeps its table, as AstroPy chooses.
+- **The HDU is `ext`, as in AstroPy.** `fits.getdata(path, 2)` or `ext=2` reads HDU 2, and
+  `ext=-1` the last HDU. With no `ext`, it reads the primary HDU, or HDU 1 when the primary HDU
+  has no data, which is where a catalogue file keeps its table, as AstroPy chooses.
 
 ## Column types
 
@@ -78,7 +78,8 @@ checks the code before it reads a value:
 | `bool` | logical values (`L`), or one bit (`X`) |
 | `str` | text (`A`) of any width |
 
-- **Scaling is AstroPy's.** A column with `TSCAL` and `TZERO` holds `TZERO + TSCAL * stored`.
+- **Scaling is AstroPy's.** A column with `TSCAL` and `TZERO` holds `TZERO + TSCAL * stored`,
+  and a stored 0 with a negative `TSCAL` and no `TZERO` reads as -0.
   Read as floats, every column is scaled, in `f64`. Read as whole numbers, a column scaled by
   anything but a whole `TZERO` is a `ValueError`, since its values need not be whole; a whole
   `TZERO` is how a table stores unsigned numbers, `I` with `TZERO = 32768` for a `u16`, `J`
@@ -139,7 +140,7 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 The file is the one AstroPy 8's `Table.write` writes for the same columns, byte for byte,
-except for the three columns AstroPy gets wrong, below. Each column is stored as AstroPy stores
+except for the columns AstroPy gets wrong, below. Each column is stored as AstroPy stores
 it:
 
 | Field | `TFORM` | Stored |
@@ -149,6 +150,7 @@ it:
 | `u8` | `B` | as they are |
 | `u16`, `u32`, `u64` | `I`, `J`, `K` | shifted by `TZERO = 32768`, `2147483648` or `9223372036854775808`, as the standard stores unsigned numbers |
 | `i8` | `B` | shifted by `TZERO = -128`, the standard's signed bytes |
+| `i8 \| None`, `u16 \| None`, `u32 \| None` | `I`, `J`, `K` | as they are, in the next wider signed type, so that AstroPy finds the missing ones: see [Differences from AstroPy](#differences-from-astropy) |
 | `bool` | `L` | `T` or `F` |
 | `str` | `nA` | each text in `n` bytes, `n` the longest text's length and at least 1, followed by 0 bytes |
 
@@ -156,7 +158,8 @@ it:
   logical column, all 0 bytes in a text column, and the column's `TNULL` in a whole-number
   column. That `TNULL` is 999999, AstroPy's, when the stored type holds it and no value in the
   column is stored as 999999; otherwise it is the smallest stored value no value uses, such as
-  -32768 in an `I` column. A column of 8-bit numbers whose values use all 256 stored values has
+  -32768 in an `I` column. A `u64 | None` column's is 999999 or the next number no value is or is
+  stored as. A column of 8-bit numbers whose values use all 256 stored values has
   no number left for `TNULL`, and is a `ValueError`.
 - **Text must be ASCII**, all the standard allows in a table. Text that is not raises
   `ValueError` with Python's message, as AstroPy does: `'ascii' codec can't encode character
@@ -237,8 +240,8 @@ AstroPy version in [Star catalogs](catalogs.md#side-by-side-with-astropy).
 
 `tests/build/fits_tables_write.rs` writes frames of every column type, with and without
 `None`, at their extreme values, and a table of no rows, and expects the files AstroPy 8.0.3
-wrote for the same columns (`tests/fixtures/fits_tables_write/`) byte for byte; for the three
-departures above, the files the FITS standard describes, which the fixtures' script checks
+wrote for the same columns (`tests/fixtures/fits_tables_write/`) byte for byte; for the
+departures below, the files the FITS standard describes, which the fixtures' script checks
 AstroPy reads back with the values written.
 
 `tests/build/fits_tables.rs` reads tables that AstroPy 8.0.2 wrote
@@ -250,11 +253,17 @@ file. The columns a frame does not hold yet are checked for the error that names
 
 ## Differences from AstroPy
 
-- **Three columns are written as the FITS standard stores them**, where AstroPy 8.0.3 writes
+- **Four kinds of column are written as the FITS standard stores them**, where AstroPy 8.0.3 writes
   a file that does not read back as the values written:
   - an `i8` column is `B` with `TZERO = -128`, which AstroPy reads back with the right values,
     as floats; AstroPy writes it as a logical column, `L`, so every value but 0 reads back
     `True`;
+  - an `i8`, `u16` or `u32` that may be `None` is written in the next wider signed type, with
+    no `TZERO`. AstroPy compares `TNULL` with the shifted value rather than the stored one, so
+    in a shifted column it finds no missing value, and it cannot read an unsigned column whose
+    `TNULL` is below 0. A frame reads the wider column back as the field's own type. No type is
+    wider than a `u64`, so AstroPy reads a missing `u64` as a number, 2^63 + `TNULL`; Baryon
+    and other readers of the standard find it;
   - a missing `bool` is the byte 0, the standard's null; AstroPy writes the value under its
     mask;
   - a missing whole number is marked by a `TNULL` no value in the column uses, 999999 where it

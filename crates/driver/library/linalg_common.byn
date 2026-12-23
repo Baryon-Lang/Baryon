@@ -77,6 +77,18 @@ def times_power_of_two[T: Float](x: T, e: int) -> T:
     return result
 
 
+def reflection_power[T: Float](length: T) -> int:
+    """The power of two to divide a column by before a Householder reflection is made of it, given
+    the column's `length`: 0 from 2⁻⁹⁶⁹ up (2⁻¹⁰² in `f32`), below which 1 / (α − β) overflows or
+    the length is subnormal and has lost digits, and otherwise the length's own power, which
+    brings it to [1, 2). LAPACK's `larfg` rescales at the same bound (roadmap 1.9.1408)."""
+    _, power = split_exponent(length)
+    bound = -969
+    if epsilon(length) > 1e-10:
+        bound = -102
+    return power if power < bound else 0
+
+
 def scaling_power[T: Float](a: Array[T, 2], limit: int, narrow_limit: int) -> int:
     """The power of two to divide `a` by before an iteration whose products would overflow or
     underflow, as LAPACK's drivers scale: 0 while `a`'s largest entry lies between 2⁻ˡⁱᵐⁱᵗ and

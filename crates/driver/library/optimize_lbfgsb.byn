@@ -200,7 +200,7 @@ def lbfgsb_fd[*Ts](
         prepare_step(state, x, g, lower, upper, bound_kinds)
         ls_outcome = start_line_search(state, x, f, g, lower, upper, bound_kinds)
         while ls_outcome[0] == 3:
-            ls_outcome = nan_outcome(0.0, x, n_sub)
+            ls_outcome = nan_outcome(x, n_sub)
             if ls_outcome[0] == 9:
                 break
             if not arrays_equal(x, x_cached):
@@ -224,17 +224,12 @@ def lbfgsb_fd[*Ts](
                 x_cached = x.copy()
             f = f_cached
             vector_copy(g_cached, g, n_sub)
-            ls_outcome = nan_outcome(f, x, n_sub)
-            if ls_outcome[0] == 9:
-                break
             ls_outcome = step_line_search(state, x, f, g, lower, upper, bound_kinds, maxls)
         if ls_outcome[0] == 9:
-            # A NaN step or trial point goes back to the line search's start; a NaN value is
-            # reported where it was met.
-            if ls_outcome[1] != 901:
-                f = state.fold
-                vector_copy(state.t, x, n_sub)
-                vector_copy(state.r, g, n_sub)
+            # A NaN step or trial point goes back to the line search's start.
+            f = state.fold
+            vector_copy(state.t, x, n_sub)
+            vector_copy(state.r, g, n_sub)
             outcome = ls_outcome
             break
         if ls_outcome[0] == 7 or ls_outcome[0] == 8:
@@ -242,7 +237,18 @@ def lbfgsb_fd[*Ts](
                 f = state.fold
                 reset_history(state)
                 continue
+            if f != f:
+                f = state.fold  # `x` is back at the start of the line search
             outcome = ls_outcome
+            break
+        if f != f:
+            # The line search steps back from a NaN trial value, as SciPy's does. SciPy may call
+            # an accepted one converged; here it fails, back at the last finite point (roadmap
+            # 1.9.2036).
+            f = state.fold
+            vector_copy(state.t, x, n_sub)
+            vector_copy(state.r, g, n_sub)
+            outcome = (9, 901)
             break
         outcome = check_new_x(
             state, x, f, g, lower, upper, bound_kinds, eff_gtol, nfev, maxiter, maxfun
@@ -342,7 +348,7 @@ def lbfgsb_jac[*Ts](
         prepare_step(state, x, g, prep.lower, prep.upper, prep.bound_kinds)
         ls_outcome = start_line_search(state, x, f, g, prep.lower, prep.upper, prep.bound_kinds)
         while ls_outcome[0] == 3:
-            ls_outcome = nan_outcome(0.0, x, n)
+            ls_outcome = nan_outcome(x, n)
             if ls_outcome[0] == 9:
                 break
             if not arrays_equal(x, x_cached):
@@ -356,19 +362,14 @@ def lbfgsb_jac[*Ts](
                 x_cached = x.copy()
             f = f_cached
             vector_copy(g_cached, g, n)
-            ls_outcome = nan_outcome(f, x, n)
-            if ls_outcome[0] == 9:
-                break
             ls_outcome = step_line_search(
                 state, x, f, g, prep.lower, prep.upper, prep.bound_kinds, maxls
             )
         if ls_outcome[0] == 9:
-            # A NaN step or trial point goes back to the line search's start; a NaN value is
-            # reported where it was met.
-            if ls_outcome[1] != 901:
-                f = state.fold
-                vector_copy(state.t, x, n)
-                vector_copy(state.r, g, n)
+            # A NaN step or trial point goes back to the line search's start.
+            f = state.fold
+            vector_copy(state.t, x, n)
+            vector_copy(state.r, g, n)
             outcome = ls_outcome
             break
         if ls_outcome[0] == 7 or ls_outcome[0] == 8:
@@ -376,7 +377,18 @@ def lbfgsb_jac[*Ts](
                 f = state.fold
                 reset_history(state)
                 continue
+            if f != f:
+                f = state.fold  # `x` is back at the start of the line search
             outcome = ls_outcome
+            break
+        if f != f:
+            # The line search steps back from a NaN trial value, as SciPy's does. SciPy may call
+            # an accepted one converged; here it fails, back at the last finite point (roadmap
+            # 1.9.2036).
+            f = state.fold
+            vector_copy(state.t, x, n)
+            vector_copy(state.r, g, n)
+            outcome = (9, 901)
             break
         outcome = check_new_x(
             state,

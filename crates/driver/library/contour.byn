@@ -15,7 +15,7 @@ band's outlines, so the band is one path with no seams inside it, as matplotlib'
 is a few operations a cell for each level.
 """
 
-from artist import Artist, Kind, dashes
+from artist import Artist, Kind, dashes, drawn_size
 from cm import get_cmap
 from image import normalize
 from math import inf, isfinite, nan
@@ -74,16 +74,17 @@ def contour_set(
                 Artist(Kind.FILLED, across, up, box.copy(), hue, 0.0, [], "", 0.0, "", alpha)
             )
         return
+    width = drawn_size(linewidth)
     for level in chosen:
         hue = colors.copy()
         pattern: list[f64] = []
         if colors == "":
             hue = colormap.to_hex(normalize(level, first, last))
         elif level < 0.0:
-            pattern = dashes("dashed", linewidth)
+            pattern = dashes("dashed", width)
         across, up = contour_lines(x, y, z, level)
         artists.append(
-            Artist(Kind.CONTOUR, across, up, box.copy(), hue, linewidth, pattern, "", 0.0, "", 1.0)
+            Artist(Kind.CONTOUR, across, up, box.copy(), hue, width, pattern, "", 0.0, "", 1.0)
         )
 
 

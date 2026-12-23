@@ -37,6 +37,8 @@ pub(crate) struct Lowerer<'db> {
     /// Whether each written type argument of a class is checked against its parameter's bound
     /// as it is lowered, and where the errors go (the `written_bounds` module).
     pub(crate) bounds: Bounds,
+    /// The classes whose `@default_types` are being lowered (the `default_types` module).
+    pub(crate) defaulting: Vec<(File, NodeId)>,
 }
 
 /// The builtin types that take arguments, each with an example of how to write it.
@@ -113,6 +115,7 @@ impl<'db> Lowerer<'db> {
             type_parameters,
             diagnostics: Vec::new(),
             bounds: Bounds::Unchecked,
+            defaulting: Vec::new(),
         }
     }
 
@@ -287,7 +290,7 @@ impl<'db> Lowerer<'db> {
                 "Number" | "Float" | "VectorSpace" | "Copy" => {
                     "a trait bounds a type parameter: `def f[T: Number](x: T)`"
                 }
-                "Struct" | "Enum" | "Exception" | "Protocol" => {
+                "Struct" | "Enum" | "Exception" | "Warning" | "Protocol" => {
                     "it is a base of a class, not a type"
                 }
                 "Embed" => {
@@ -362,10 +365,9 @@ impl<'db> Lowerer<'db> {
             Kind::Class(class) => {
                 let expected = class.type_parameters.len();
                 if subscript.is_none()
-                    && expected > 0
-                    && let Some(defaults) = self.default_arguments(file, name, class)
+                    && let Some(ty) = self.defaulted(node, written, (file, name), class)
                 {
-                    return self.built(file, name, class.base, defaults);
+                    return ty;
                 }
                 let arguments = subscript.map(|subscript| self.arguments(subscript));
                 let found = arguments.as_ref().map_or(0, Vec::len);
@@ -403,21 +405,6 @@ impl<'db> Lowerer<'db> {
             }
             Kind::Unsupported => self.unknown(),
         }
-    }
-
-    /// The class `name` of `file`, with the base `base`, given `arguments`.
-    fn built(&self, file: File, name: NodeId, base: Base, arguments: Vec<Type<'db>>) -> Type<'db> {
-        let nominal = Nominal {
-            file,
-            name,
-            arguments,
-        };
-        let kind = if base == Base::Enum {
-            TypeKind::Enum(nominal)
-        } else {
-            TypeKind::Struct(nominal)
-        };
-        Type::new(self.db, kind)
     }
 
     /// The type arguments of a subscript: the items of `X[A, B]`, or the one index of `X[A]`.

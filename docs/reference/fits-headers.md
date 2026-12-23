@@ -63,7 +63,10 @@ header does not grow into another 2,880-byte block, as in AstroPy.
   `len(header.keys())` counts such a card once.
 - **Commentary cards**, `COMMENT`, `HISTORY` and the blank keyword, hold text, not a value.
   `header["COMMENT"] = "text"` adds one, as in AstroPy.
-- **A card that is too long** has its comment cut at 80 characters.
+- **A card that is too long** has its comment cut at 80 characters where it is written, in
+  `tostring`, a file or `card.image`. The header keeps the whole comment, as AstroPy's does:
+  `header.comments[key]` gives it, and a longer string set later, which goes on over `CONTINUE`
+  cards, writes it in full. A header read from a file has what the file holds.
 
 ## Index access, comments and cards
 
@@ -95,15 +98,22 @@ def main() -> Raises[None, KeyError | IndexError | ValueError]:
   and setting it replaces its text.
 - **`header.comments[key]`** reads or sets a card's comment, `key` a keyword or an index. A
   commentary card has no comment: it reads as `""`, and setting one leaves the card as it is.
+- **A header held elsewhere** works as one in a variable does: `ccd.meta["EXPTIME"] = 30.0`,
+  `"FILTER" in ccd.meta`, `frames[i].meta.comments["EXPTIME"] = "seconds"` and, for a header in
+  a dict or a tuple, `named["dark"]["EXPTIME"] = 30.0` and `"FILTER" in pair[0]`. `in` tests the
+  header a call returns too: `"BITPIX" in fits.getheader("m31.fits")`.
 - **`fits.Card(keyword)`**, **`fits.Card(keyword, value, comment="")`** make a card, the value a
   `str`, `int`, `float` or `bool`, written as a header writes it. `card.keyword`,
   `card.comment` and `card.image`, its 80 characters, read it; **`card.value`** takes its type
   from where it goes, as `header[key]` does, and raises `KeyError` for a card of another type.
 - **`card.verify(option="warn")`** checks the card against the standard, as AstroPy does for
   the options `"ignore"`, `"warn"`, `"exception"`, `"fix"` and `"silentfix"`, and `"fix"` or
-  `"silentfix"` joined to `"+ignore"`, `"+warn"` or `"+exception"`. A fault it can fix is fixed
-  in the card; one it cannot, or any fault under `"exception"`, raises `fits.VerifyError` with
-  AstroPy's report. Any other option raises `ValueError`, `Option 'bad' not recognized.`
+  `"silentfix"` joined to `"+ignore"`, `"+warn"` or `"+exception"`. `"warn"` gives AstroPy's
+  report of the faults as `fits.VerifyWarning`s, one a line. The `"fix"` options fix in the card
+  what they can and warn that they did, `"silentfix"` without the warning; a fault they cannot
+  fix, or any fault under `"exception"`, raises `fits.VerifyError` with the report, warns under
+  `"+warn"` and is passed over under `"+ignore"`. Any other option raises
+  `ValueError`, `Option 'bad' not recognized.`
 
 ## Reading cards that bend the standard
 
@@ -115,7 +125,8 @@ follows no convention AstroPy knows reads as a string, its text after column 8.
 
 `header.tostring()` and `totextfile` write each such card fixed, as AstroPy fixes a card it read
 before writing it: the keyword upper case, `=` in column 9, a number's exponent letter upper
-case with no spaces, and a value that matched nothing written as a string.
+case with no spaces, and a value that matched nothing written as a string. A
+`fits.VerifyWarning` for each line of AstroPy's report says what was fixed.
 
 ## Errors
 
@@ -147,6 +158,17 @@ raised, as in AstroPy:
 | `ValueError` | `rename_keyword` between commentary and other keywords, or to `CONTINUE` | AstroPy's message |
 | `OSError` | `totextfile` of a file that is there, without `overwrite` | AstroPy's message |
 
+## Warnings
+
+Where AstroPy warns, so does Baryon, with the same text ([Warnings](warnings.md)):
+
+| Category | Given when |
+| --- | --- |
+| `fits.VerifyWarning` | A new card's keyword is longer than 8 characters, or has a character the standard does not allow, so it becomes a HIERARCH card; write `HIERARCH ` before the keyword to ask for one |
+| `fits.VerifyWarning` | A card is too long, and its comment is cut |
+| `fits.VerifyWarning` | `card.verify`, `tostring` or `totextfile` finds a fault |
+| `AstropyUserWarning` | `insert`, or `rename_keyword` with `force=True`, gives the header a second card of a keyword that is not commentary |
+
 ## Cost
 
 A header keeps its cards as their text, as the file holds them, and each method walks them:
@@ -158,15 +180,19 @@ has tens or hundreds of cards, so each call takes microseconds.
 - **A changed card's float keeps its text.** Setting a card's comment, `header[key] = (value,
   comment)` with the value it has, keeps the number as the card writes it, as AstroPy does for
   a card it read. AstroPy writes a float it set itself, in the same session, afresh.
-- **No warnings.** Where AstroPy warns, making a HIERARCH card for a long keyword, inserting a
-  duplicate keyword or fixing a card, Baryon says nothing; Baryon has no warnings yet (roadmap
-  1.7.23).
+- **`fits.VerifyWarning`** is `astropy.io.fits.verify.VerifyWarning`.
+- **A cut comment warns when the card is made**, and a faulty card each time the header is
+  written; AstroPy warns when a cut card is first written, and once of a faulty one.
+- **`"fix"` raises for every fault it cannot fix.** AstroPy only warns when one it could fix
+  comes after it in the report, as the last line decides.
 - **`card.image`** is the card's text as it was made or read; AstroPy fixes a card it read
   when its image is read, and Baryon only when `verify` fixes it or the header is written.
-- **`"warn"` reports nothing.** `card.verify("warn")` and the `+warn` options fix as AstroPy
-  does but say nothing until Baryon has warnings (roadmap 1.7.23).
 - **A record-valued keyword card**, such as `DP1 = 'AXIS.1: 1'`, reads as a string card;
   AstroPy reads it as a keyword `DP1.AXIS.1` holding a number.
+
+One thing AstroPy does that a program should avoid is the same here: a string too long for its
+card after a HIERARCH keyword of more than 65 characters makes a card that no reader reads back,
+because the keyword leaves no room for the string's opening quote and `&` in 80 characters.
 
 ## Not built yet
 

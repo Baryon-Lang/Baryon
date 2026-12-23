@@ -14,10 +14,14 @@ Internal to the standard library: `astrobaryon.modeling.fitting` re-exports the 
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from linalg import LinAlgError, svd
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_fitting import Limits, limits_of
 from astrobaryon_models_fittable import Linear1DModel, Linear2DModel
+from astrobaryon_models_parameter import Parameter
 
 # NumPy's machine epsilon for `f64`, `numpy.finfo(float).eps`, which scales `lstsq`'s cutoff.
 EPSILON: Final = 2.220446049250313e-16
@@ -59,7 +63,9 @@ def solved(
     out: Array[f64, 1] = Array.zeros(unknowns)
     rank = 0
     for k in range(s.shape[0]):
-        if s[k] > cutoff:
+        # LAPACK drops a singular value only when it is at most the cutoff, so a NaN `rcond`
+        # drops none, as NumPy's `lstsq` keeps them (roadmap 1.9.1201).
+        if not (s[k] <= cutoff):
             rank += 1
             projection = 0.0
             for i in range(rows):
@@ -130,10 +136,33 @@ def linear_fit(
 
 
 def unbounded(limits: Limits) -> Raises[None, ValueError]:
-    """Nothing where no parameter has a bound; `AstroPy`'s `UnsupportedConstraintError`, a
-    `ValueError`, otherwise, since `LinearLSQFitter` holds parameters only `fixed`."""
+    """Nothing where no parameter is tied or has a bound; `AstroPy`'s
+    `UnsupportedConstraintError`, a `ValueError`, otherwise, since `LinearLSQFitter` holds
+    parameters only `fixed`."""
+    if limits.has_tied:
+        raise ValueError("Optimizer cannot handle tied parameter constraints.")
     if limits.has_bounds:
         raise ValueError("Optimizer cannot handle bound parameter constraints.")
+
+
+def shaped(
+    length: i64, others: list[i64], weights: Array[f64, 1] | None, message: str,
+) -> Raises[None, ValueError]:
+    """Nothing where every input and the `weights` hold `length` values; `AstroPy`'s shape
+    `ValueError` otherwise. `LinearLSQFitter` broadcasts no weight, not even a single one."""
+    for other in others:
+        if other != length:
+            raise ValueError(message.copy())
+    if weights is not None and weights.shape[0] != length:
+        raise ValueError(message.copy())
+
+
+def _warn_poorly_conditioned(parameters: list[Parameter], rank: int, limits: Limits) -> None:
+    """`AstroPy`'s warning of a polynomial whose free coefficients the points do not settle, their
+    equations' `rank` being lower than their number. `AstroPy` warns for its polynomials alone,
+    whose parameters are the coefficients `c0`, `c1` and on, or `c0_0` and on."""
+    if parameters[0].name.startswith("c0") and rank < len(limits.free):
+        warnings.warn("The fit may be poorly conditioned\n", AstropyUserWarning)
 
 
 def linear_1d[M: Linear1DModel](
@@ -141,7 +170,7 @@ def linear_1d[M: Linear1DModel](
     rcond: f64 | None,
 ) -> Raises[tuple[M, LinearFitInfo], ValueError | LinAlgError]:
     """`LinearLSQFitter`'s fit of the one-input `model` to the values `y` at `x`."""
-    assert x.shape[0] == y.shape[0], "x and y should have the same shape"
+    shaped(x.shape[0], [y.shape[0]], weights, "x and y should have the same shape")
     domained = model.fit_domain(x)
     limits = limits_of(domained.fit_parameters(), False)
     unbounded(limits)
@@ -149,6 +178,7 @@ def linear_1d[M: Linear1DModel](
     if found is None:
         raise ValueError("Model has no fit_deriv, so it cannot be fitted linearly.")
     values, info = linear_fit(found, y, weights, limits, rcond)
+    _warn_poorly_conditioned(domained.fit_parameters(), info.rank, limits)
     return (domained.with_parameters(values), info)
 
 
@@ -157,9 +187,7 @@ def linear_2d[M: Linear2DModel](
     weights: Array[f64, 1] | None, rcond: f64 | None,
 ) -> Raises[tuple[M, LinearFitInfo], ValueError | LinAlgError]:
     """`LinearLSQFitter`'s fit of the two-input `model` to the values `z` at `(x, y)`."""
-    assert x.shape[0] == z.shape[0] and y.shape[0] == z.shape[0], (
-        "x, y and z should have the same shape"
-    )
+    shaped(z.shape[0], [x.shape[0], y.shape[0]], weights, "x, y and z should have the same shape")
     domained = model.fit_domain(x, y)
     limits = limits_of(domained.fit_parameters(), False)
     unbounded(limits)
@@ -168,4 +196,5 @@ def linear_2d[M: Linear2DModel](
     if found is None:
         raise ValueError("Model has no fit_deriv, so it cannot be fitted linearly.")
     values, info = linear_fit(found, z, weights, limits, rcond)
+    _warn_poorly_conditioned(domained.fit_parameters(), info.rank, limits)
     return (domained.with_parameters(values), info)

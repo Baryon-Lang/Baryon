@@ -2,64 +2,58 @@
 
 `NDData` and `CCDData` hold their unit as text in AstroPy's spelling, as the chief designer chose
 on card 204, and a FITS file's `BUNIT` is text too. These functions read such text as AstroPy's
-`Unit(text)` does and give back what AstroPy's `str(unit)` writes, so `erg/s/cm2` and
-`erg s-1 cm-2` both become `erg / (s cm2)`; two units are the same when their texts are. A
-program cannot import this file.
+`Unit(text)` does and give back what AstroPy's `str(unit)` writes, so `erg/s/cm2` and `erg s-1 cm-2`
+both become `erg / (s cm2)`; two units are the same when their texts are. Internal to AstroBaryon.
 
 What is read: the names in `astrobaryon_units_names.byn`, AstroPy's whole registry; products
 written with spaces, `*` or `.`; divisions, `km/s/Mpc` dividing by both; powers written `m2`,
-`s-1`, `m**2`, `m^2`, `m(-1)` or `m(1/2)`; parentheses around a product; and a number in front,
-`2`, `1.5e-3`, `10**-17`, `10^3` or `10-17`. The same unit twice adds its powers, `m m` is `m2`,
-and a unit divided by itself cancels. The text written has the number first, AstroPy's
-six-digit `g` form, then the units in AstroPy's order: the higher power first, then by name.
+`s-1`, `m**2`, `m^2`, `m(-1)`, `m(1/2)` or `m(0.5)`; parentheses around a product, which take no
+power; and a number in front, `2`, `.5`, `1.5e-3`, `10**-17`, `10^3`, `10-17` or `3 10**8`.
+The same unit twice adds its powers, `m m` is `m2`, and a unit divided by itself cancels; a
+product that is exactly 1 leaves what it multiplies as it is, so `beam.s.Hz` is `beam`
+(`astrobaryon_units_parts.byn`).
+The text written has the number first, AstroPy's six-digit `g` form, then the units in AstroPy's
+order: the higher power first, then by name.
 
-Not read, as AstroPy reads them: functions such as `sqrt(m)` and AstroPy's logarithmic units of
-other units, `mag(AB)`; each raises `ValueError`. AstroPy suggests a near name when a name is
-unknown ("Did you mean adu?"); these functions never do.
+Not read, though AstroPy reads them: functions such as `sqrt(m)`, AstroPy's logarithmic units of
+other units, `mag(AB)`, structured units, `m, s`, superscripts and symbols such as `m²` and `°`,
+a decimal power that is no simple fraction, and a power past 2147483647; each raises `ValueError`.
+AstroPy suggests a near name when a name is unknown ("Did you mean adu?"); these never do.
 
 Cost: the name table is about 36,000 characters, searched once for each name in the text.
 """
 
+from math import isinf
+
 from astrobaryon_units_names import unit_names
+from astrobaryon_units_parts import LARGEST, UnitParts, gathered, is_one, no_scale, product
+from astrobaryon_units_parts import quotient, too_large, unit_ending
 
-
-class _Parts(Struct):
-    """A unit read from text: its number and each named unit to a power `top / bottom`, in the
-    order they were read, the same name possibly more than once."""
-
-    scale: float  # the number in front, 1 when there is none
-    names: list[str]  # each unit's name, as AstroPy writes it
-    tops: list[int]  # each power's numerator, negative for a unit divided by
-    bottoms: list[int]  # each power's denominator, always 1 or more
-
-
-def _ending() -> str:
-    """The sentence AstroPy ends every message about unreadable unit text with."""
-    ending = " If this is meant to be a custom unit, define it with 'u.def_unit'. To have it "
-    ending = ending + "recognized inside a file reader or other code, enable it with "
-    ending = ending + "'u.add_enabled_units'. For details, see "
-    return ending + "https://docs.astropy.org/en/latest/units/combining_and_defining.html"
+# What a unit's text is made of besides its units, in the list of its pieces `_multiplied` reads.
+_OPEN: Final = -1  # `(`
+_CLOSE: Final = -2  # `)`
+_OVER: Final = -3  # `/`
 
 
 def _syntax(text: str) -> ValueError:
     """AstroPy's error for text it cannot read as a unit."""
     message = f"'{text}' did not parse as unit: Syntax error parsing unit '{text}'"
-    return ValueError(message + _ending())
+    return ValueError(message + unit_ending())
 
 
 def _unknown(text: str, name: str, column: int) -> ValueError:
     """AstroPy's error for the name `name` at `column`, which is no unit's: AstroPy puts a
     suggestion between its two sentences, and this leaves the space for it empty."""
     message = f"'{text}' did not parse as unit: At col {column}, {name} is not a valid unit. "
-    return ValueError(message + _ending())
+    return ValueError(message + unit_ending())
 
 
 def _is_name(letter: str) -> bool:
-    """Whether `letter` can be part of a unit's name: an ASCII letter, `_`, or one of the five
-    other letters AstroPy's names use."""
+    """Whether `letter` can be part of a unit's name: an ASCII letter, `_`, `%`, or one of the
+    five other letters AstroPy's names use."""
     if ("a" <= letter and letter <= "z") or ("A" <= letter and letter <= "Z"):
         return True
-    return letter == "_" or "µÅΩμℓ".find(letter) >= 0
+    return letter == "_" or "%µÅΩμℓ".find(letter) >= 0
 
 
 def _is_digit(letter: str) -> bool:
@@ -67,32 +61,50 @@ def _is_digit(letter: str) -> bool:
     return "0" <= letter and letter <= "9"
 
 
-def _number_end(text: str, start: int) -> int:
-    """Where the number that starts at `start` of `text` ends: digits, then a point and digits
-    when a digit follows the point, as `m2.s` is `m2` times `s`, then an exponent, `e` with a
-    sign or not and digits, when one follows."""
+def _digits_end(text: str, start: int) -> int:
+    """Where the digits that start at `start` of `text` end, `start` itself when there are none."""
     end = start
     while end < len(text) and _is_digit(text[end]):
         end += 1
-    if end + 1 < len(text) and text[end] == "." and _is_digit(text[end + 1]):
-        end += 1
-        while end < len(text) and _is_digit(text[end]):
-            end += 1
+    return end
+
+
+def _number_end(text: str, start: int) -> int:
+    """Where the number that starts at `start` of `text` ends: digits with a point after or among
+    them, or a point and digits, then an exponent, `e` with a sign or not and digits, when one
+    follows. `start` itself when no number starts there, as at a point without digits."""
+    whole = _digits_end(text, start)
+    end = whole
+    if end < len(text) and text[end] == ".":
+        end = _digits_end(text, end + 1)
+    if end == start or (whole == start and end == start + 1):
+        return start
     if end < len(text) and (text[end] == "e" or text[end] == "E"):
         after = end + 1
         if after < len(text) and (text[after] == "+" or text[after] == "-"):
             after += 1
-        if after < len(text) and _is_digit(text[after]):
-            end = after
-            while end < len(text) and _is_digit(text[end]):
-                end += 1
+        last = _digits_end(text, after)
+        if last > after:
+            end = last
     return end
 
 
+def _is_function(text: str, start: int, end: int) -> bool:
+    """Whether the name from `start` to `end` of `text` is one of AstroPy's functions with its
+    parenthesis after it, such as `sqrt(` or `mag (`."""
+    after = end
+    while after < len(text) and text[after] == " ":
+        after += 1
+    if after >= len(text) or text[after] != "(":
+        return False
+    return "|sqrt|ln|exp|log|mag|dB|dex|".find("|" + text[start:end] + "|") >= 0
+
+
 def _tokens(text: str) -> Raises[tuple[list[str], list[str], list[int]], ValueError]:
-    """The pieces of `text`: each piece's kind (`name`, `number`, or the operator itself), its
-    text and its column. Spaces only separate pieces. Raises `ValueError` with AstroPy's message
-    at a character no unit's text has."""
+    """The pieces of `text`: each piece's kind (`name`, `function`, `whole` or `decimal` for a
+    number, `sign`, `*` for either sign of a product, or the operator itself), its text and its
+    column. Spaces only separate pieces, and a sign has a digit after it. Raises `ValueError`
+    with AstroPy's message at a character no unit's text has."""
     kinds: list[str] = []
     texts: list[str] = []
     columns: list[int] = []
@@ -101,21 +113,29 @@ def _tokens(text: str) -> Raises[tuple[list[str], list[str], list[int]], ValueEr
         letter = text[at].copy()
         end = at + 1
         kind = letter.copy()
-        if _is_name(letter):
+        number = _number_end(text, at)
+        if number > at:
+            end = number
+            written = text[at:end]
+            pointed = written.find(".") == len(written) - 1
+            whole = _digits_end(written, 0) == len(written) or pointed
+            kind = "whole" if whole else "decimal"
+        elif _is_name(letter):
             while end < len(text) and _is_name(text[end]):
                 end += 1
-            kind = "name"
-        elif _is_digit(letter):
-            end = _number_end(text, at)
-            kind = "number"
+            kind = "function" if _is_function(text, at, end) else "name"
         elif letter == "*" and end < len(text) and text[end] == "*":
             end += 1
             kind = "**"
-        elif letter == "%":
-            kind = "name"
-        elif "^*./()+-".find(letter) < 0 and letter != " ":
+        elif letter == "^":
+            kind = "**"
+        elif letter == ".":
+            kind = "*"
+        elif (letter == "+" or letter == "-") and _digits_end(text, end) > end:
+            kind = "sign"
+        elif "*/() ".find(letter) < 0:
             message = f"'{text}' did not parse as unit: Invalid character at col {at}"
-            raise ValueError(message + _ending())
+            raise ValueError(message + unit_ending())
         if letter != " ":
             kinds.append(kind)
             texts.append(text[at:end])
@@ -124,89 +144,124 @@ def _tokens(text: str) -> Raises[tuple[list[str], list[str], list[int]], ValueEr
     return (kinds, texts, columns)
 
 
-def _whole(text: str) -> bool:
-    """Whether `text` is a whole number written in digits alone."""
-    if text == "":
-        return False
-    for letter in text:
-        if not _is_digit(letter):
-            return False
-    return True
+def _whole(text: str, kinds: list[str], texts: list[str], at: int) -> Raises[int, ValueError]:
+    """The whole number at piece `at`. Raises `ValueError` with AstroPy's message when there is
+    none, and for one past `LARGEST`."""
+    if at >= len(kinds) or kinds[at] != "whole":
+        raise _syntax(text)
+    digits = texts[at][: _digits_end(texts[at], 0)]
+    if len(digits.lstrip("0")) > 10:
+        raise too_large(text)
+    value = int(digits)
+    if value > LARGEST:
+        raise too_large(text)
+    return value
 
 
 def _signed(
     text: str, kinds: list[str], texts: list[str], at: int
 ) -> Raises[tuple[int, int], ValueError]:
-    """The whole number at piece `at`, with a `+` or `-` before it or not, and the piece after
-    it. Raises `ValueError` with AstroPy's message when there is none."""
-    sign = 1
-    if at < len(kinds) and (kinds[at] == "+" or kinds[at] == "-"):
-        sign = -1 if kinds[at] == "-" else 1
-        at += 1
-    if at >= len(kinds) or kinds[at] != "number" or not _whole(texts[at]):
-        raise _syntax(text)
-    return (sign * int(texts[at]), at + 1)
+    """The whole number at piece `at`, with a sign before it or not, and the piece after it."""
+    if at < len(kinds) and kinds[at] == "sign":
+        value = _whole(text, kinds, texts, at + 1)
+        return (-value if texts[at] == "-" else value, at + 2)
+    return (_whole(text, kinds, texts, at), at + 1)
 
 
-def _bracketed(
-    text: str, kinds: list[str], texts: list[str], at: int
-) -> Raises[tuple[int, int, int], ValueError]:
-    """The power in parentheses that opens at piece `at`, `(-1)` or `(1/2)`, as its numerator
-    and denominator, and the piece after the closing parenthesis."""
-    top, at = _signed(text, kinds, texts, at + 1)
-    bottom = 1
-    if at < len(kinds) and kinds[at] == "/":
-        bottom, at = _signed(text, kinds, texts, at + 1)
-    if at >= len(kinds) or kinds[at] != ")" or bottom <= 0:
-        raise _syntax(text)
-    return (top, bottom, at + 1)
+def _fraction(text: str, power: float) -> Raises[tuple[int, int], ValueError]:
+    """The power `power` as the fraction with a denominator up to 100 that is it to within
+    AstroPy's 4 units in the last place, `0.5` as `1 / 2`. AstroPy keeps any other as a decimal;
+    this raises `ValueError`."""
+    if power == 0.0:
+        return (0, 1)
+    if abs(power) > float(LARGEST) / 100.0:
+        raise too_large(text)
+    for bottom in range(1, 101):
+        top = round(power * float(bottom))
+        if is_one(float(top) / (float(bottom) * power)):
+            return (top, bottom)
+    message = f"'{text}' did not parse as unit: the power {power} is not a fraction with a "
+    raise ValueError(message + "denominator up to 100." + unit_ending())
 
 
 def _power(
     text: str, kinds: list[str], texts: list[str], at: int
 ) -> Raises[tuple[int, int, int], ValueError]:
-    """The power written after a unit or a closing parenthesis at piece `at`, as its numerator
-    and denominator, and the piece after it: `1 / 1` and `at` itself when none is written."""
-    if at >= len(kinds):
-        return (1, 1, at)
-    kind = kinds[at].copy()
-    opens = at + 1 < len(kinds) and kinds[at] == "("
-    if opens and (kinds[at + 1] == "number" or kinds[at + 1] == "+" or kinds[at + 1] == "-"):
-        return _bracketed(text, kinds, texts, at)
-    if kind == "**" or kind == "^":
-        if at + 1 < len(kinds) and kinds[at + 1] == "(":
-            return _bracketed(text, kinds, texts, at + 1)
-        top, after = _signed(text, kinds, texts, at + 1)
-        return (top, 1, after)
-    if kind == "number" or kind == "+" or kind == "-":
+    """The power at piece `at`, `2`, `-1`, `(-1)`, `(1/2)` or `(0.5)`, as its numerator and its
+    denominator, 1 or more, and the piece after it."""
+    if at >= len(kinds) or kinds[at] != "(":
         top, after = _signed(text, kinds, texts, at)
         return (top, 1, after)
-    return (1, 1, at)
+    at += 1
+    number = at + 1 if at < len(kinds) and kinds[at] == "sign" else at
+    bottom = 1
+    if number < len(kinds) and kinds[number] == "decimal":
+        value = float(texts[number])
+        top, bottom = _fraction(text, -value if texts[at] == "-" else value)
+        at = number + 1
+    else:
+        top, at = _signed(text, kinds, texts, at)
+        if at < len(kinds) and kinds[at] == "/":
+            bottom, at = _signed(text, kinds, texts, at + 1)
+    if at >= len(kinds) or kinds[at] != ")" or bottom == 0:
+        raise _syntax(text)
+    if bottom < 0:
+        return (-top, -bottom, at + 1)
+    return (top, bottom, at + 1)
 
 
 def _factor(
     text: str, kinds: list[str], texts: list[str]
 ) -> Raises[tuple[float, int], ValueError]:
-    """The number the text starts with, `2`, `1.5e-3`, `10**-17`, `10^3` or `10-17`, and the
-    piece after it: `1` and piece 0 when it starts with a unit."""
-    if len(kinds) == 0 or kinds[0] != "number":
+    """The number the text starts with, `2`, `-1.5e-3`, `10**-17`, `10^3`, `10-17`, `10(-17)` or
+    `3 10**8`, and the piece after it: `1` and piece 0 when it starts with a unit. A power
+    written straight after the first number needs that number to be 10, as in AstroPy."""
+    first = 1 if len(kinds) > 0 and kinds[0] == "sign" else 0
+    if first >= len(kinds) or (kinds[first] != "whole" and kinds[first] != "decimal"):
         return (1.0, 0)
-    value = float(texts[0])
-    at = 1
-    if at < len(kinds) and (kinds[at] == "**" or kinds[at] == "^"):
-        top = 0
-        bottom = 1
-        if at + 1 < len(kinds) and kinds[at + 1] == "(":
-            top, bottom, at = _bracketed(text, kinds, texts, at + 1)
-        else:
+    value = float(texts[first])
+    if first == 1 and texts[0] == "-":
+        value = -value
+    at = first + 1
+    top = 0
+    bottom = 1
+    if at < len(kinds) and kinds[at] == "whole":
+        base = float(texts[at])
+        if at + 1 < len(kinds) and kinds[at + 1] == "**":
+            top, bottom, at = _power(text, kinds, texts, at + 2)
+        elif at + 1 < len(kinds) and kinds[at + 1] == "sign":
             top, at = _signed(text, kinds, texts, at + 1)
-        value = value ** (float(top) / float(bottom))
-    elif texts[0] == "10" and at < len(kinds) and (kinds[at] == "+" or kinds[at] == "-"):
-        top, at = _signed(text, kinds, texts, at)
-        value = value ** float(top)
+        else:
+            raise _syntax(text)
+        if base == 0.0 and top < 0:
+            raise no_scale(text)
+        value = value * base ** (float(top) / float(bottom))
+    elif at < len(kinds) and first == 0 and kinds[0] == "whole":
+        kind = kinds[at].copy()
+        if kind == "sign":
+            top, at = _signed(text, kinds, texts, at)
+        elif kind == "**" or kind == "(":
+            if kind == "(" and kinds[min(at + 1, len(kinds) - 1)] != "sign":
+                raise _syntax(text)
+            # `10**(0.5)` may have any number in front, `2**(0.5)`; `10**(3)` may not.
+            power = at + 2
+            if power < len(kinds) and kinds[power] == "sign":
+                power += 1
+            decimal = kind == "**" and power < len(kinds) and kinds[power] == "decimal"
+            top, bottom, at = _power(text, kinds, texts, at + 1 if kind == "**" else at)
+            if decimal:
+                value = value ** (float(top) / float(bottom))
+                kind = "done"
+        if kind == "sign" or kind == "**" or kind == "(":
+            if value != 10.0 or bottom != 1:
+                raise _syntax(text)
+            value = value ** float(top)
+    if top != 0 and isinf(value):
+        message = f"'{text}' did not parse as unit: int too large to convert to float"
+        raise ValueError(message + unit_ending())
     if at < len(kinds) and kinds[at] == "*":
         at += 1
-        if at >= len(kinds) or (kinds[at] != "name" and kinds[at] != "("):
+        if at >= len(kinds):
             raise _syntax(text)
     return (value, at)
 
@@ -224,119 +279,103 @@ def _found(name: str) -> str:
         return ""
     groups = table[max(at - 100, 0) : at].split("|")
     words = groups[len(groups) - 1].split(" ")
-    if len(words) < 2:
-        return name.copy()
-    return words[1].copy()
+    return name.copy() if len(words) < 2 else words[1].copy()
 
 
-def _parsed(text: str) -> Raises[_Parts, ValueError]:
-    """The parts of the unit written `text`, as AstroPy reads it: a product, each `/` dividing by
-    everything after it in its own parentheses. Raises `ValueError` with AstroPy's message for
-    text that is not a unit."""
+def _parsed(text: str) -> Raises[UnitParts, ValueError]:
+    """The parts of the unit written `text`, as AstroPy's grammar reads it: a number or none, then
+    products divided by one another, `m / s / kg`, or one unit under a `/`. Parentheses hold a
+    product, with no number or `/` in them and no power after them. Raises `ValueError` with
+    AstroPy's message for text that is not a unit."""
     kinds, texts, columns = _tokens(text)
     scale, at = _factor(text, kinds, texts)
-    parts = _Parts(scale, [], [], [])
-    starts: list[int] = [0]
-    signs: list[int] = [1]
-    last = "start" if at == 0 else "number"
+    parts = UnitParts(1.0, [], [], [])
+    if at == len(kinds):
+        parts.scale = scale
+        return parts
+    inverse = kinds[at] == "/"  # `/ s`: one unit or one pair of parentheses, and no more
+    if inverse:
+        at += 1
+    pieces: list[int] = []  # the place in `parts` of each unit, or one of the signs above
+    depth = 0
+    last = "open"
     while at < len(kinds):
+        if inverse and last == "unit" and depth == 0:
+            raise _syntax(text)
         kind = kinds[at].copy()
-        if kind == "name" or (kind == ")" and last == "unit" and len(starts) > 1):
-            name = ""
-            if kind == "name":
-                name = _found(texts[at])
-                if name == "":
-                    raise _unknown(text, texts[at], columns[at])
-            top, bottom, at = _power(text, kinds, texts, at + 1)
-            if kind == "name":
-                parts.names.append(name)
-                parts.tops.append(signs[len(signs) - 1] * top)
-                parts.bottoms.append(bottom)
-            else:
-                start = starts.pop()
-                signs.pop()
-                for place in range(start, len(parts.names)):
-                    parts.tops[place] = parts.tops[place] * top * signs[len(signs) - 1]
-                    parts.bottoms[place] = parts.bottoms[place] * bottom
+        at += 1
+        if kind == "name":
+            name = _found(texts[at - 1])
+            if name == "":
+                raise _unknown(text, texts[at - 1], columns[at - 1])
+            top = 1
+            bottom = 1
+            if at < len(kinds) and kinds[at] == "**":
+                top, bottom, at = _power(text, kinds, texts, at + 1)
+            elif at < len(kinds) and "|whole|sign|(|".find("|" + kinds[at] + "|") >= 0:
+                top, bottom, at = _power(text, kinds, texts, at)
+            pieces.append(len(parts.names))
+            parts.names.append(name)
+            parts.tops.append(top)
+            parts.bottoms.append(bottom)
             last = "unit"
-        elif kind == "(" and last != "unit":
-            starts.append(len(parts.names))
-            signs.append(1)
-            at += 1
+        elif kind == "(":
+            depth += 1
+            pieces.append(_OPEN)
             last = "open"
-        elif kind == "/" and (last == "unit" or last == "number"):
-            signs[len(signs) - 1] = -1
-            at += 1
-            last = "divide"
-        elif (kind == "*" or kind == ".") and last == "unit":
-            at += 1
+        elif kind == ")" and depth > 0 and last == "unit":
+            depth -= 1
+            pieces.append(_CLOSE)
+        elif kind == "*" and last == "unit":
             last = "times"
+        elif kind == "/" and last == "unit" and depth == 0:
+            pieces.append(_OVER)
+            last = "divide"
         else:
             raise _syntax(text)
-    if len(starts) > 1 or last == "divide" or last == "times" or last == "open":
+    if depth > 0 or last != "unit":
         raise _syntax(text)
-    return parts
+    if scale == 0.0:
+        raise no_scale(text)
+    out, at = _multiplied(parts, pieces, 0, text)
+    while at < len(pieces):
+        under, after = _multiplied(parts, pieces, at + 1, text)
+        out = quotient(out, under, text)
+        at = after
+    if inverse:
+        for index in range(len(out.tops)):
+            out.tops[index] = -out.tops[index]
+    out.scale = scale
+    return out
 
 
-def _divisor(first: int, second: int) -> int:
-    """The greatest common divisor of `first` and `second`, at least 1."""
-    first = abs(first)
-    second = abs(second)
-    while second != 0:
-        first, second = second, first % second
-    return max(first, 1)
-
-
-def _gathered(parts: _Parts) -> _Parts:
-    """`parts` with each name once, its powers added, the names whose powers cancel left out,
-    and the rest in AstroPy's order: the higher power first, then by name."""
-    out = _Parts(parts.scale, [], [], [])
-    for index in range(len(parts.names)):
-        found = -1
-        for place in range(len(out.names)):
-            if out.names[place] == parts.names[index]:
-                found = place
-        if found < 0:
-            out.names.append(parts.names[index].copy())
-            out.tops.append(parts.tops[index])
-            out.bottoms.append(parts.bottoms[index])
+def _multiplied(
+    parts: UnitParts, pieces: list[int], start: int, text: str,
+) -> Raises[tuple[UnitParts, int], ValueError]:
+    """The product that starts at piece `start` of `text`, and the piece that ends it, a `)`, a
+    `/` or the end. AstroPy multiplies from the right, `m.(s.Hz)` for `m.s.Hz`, which decides
+    what a product of 1 leaves out."""
+    factors: list[UnitParts] = []
+    at = start
+    while at < len(pieces) and pieces[at] != _CLOSE and pieces[at] != _OVER:
+        unit = pieces[at]
+        at += 1
+        if unit == _OPEN:
+            inner, after = _multiplied(parts, pieces, at, text)
+            factors.append(inner)
+            at = after + 1
         else:
-            top = out.tops[found] * parts.bottoms[index] + parts.tops[index] * out.bottoms[found]
-            out.tops[found] = top
-            out.bottoms[found] = out.bottoms[found] * parts.bottoms[index]
-    for index in range(len(out.names)):
-        shared = _divisor(out.tops[index], out.bottoms[index])
-        out.tops[index] = out.tops[index] // shared
-        out.bottoms[index] = out.bottoms[index] // shared
-    ordered = _Parts(parts.scale, [], [], [])
-    taken: list[bool] = []
-    for index in range(len(out.names)):
-        taken.append(out.tops[index] == 0)
-    for _ in range(len(out.names)):
-        best = -1
-        for index in range(len(out.names)):
-            if not taken[index] and (best < 0 or _before(out, index, best)):
-                best = index
-        if best < 0:
-            break
-        taken[best] = True
-        ordered.names.append(out.names[best].copy())
-        ordered.tops.append(out.tops[best])
-        ordered.bottoms.append(out.bottoms[best])
-    return ordered
+            one = UnitParts(
+                1.0, [parts.names[unit].copy()], [parts.tops[unit]], [parts.bottoms[unit]],
+            )
+            factors.append(gathered(one, text))
+    out = factors.pop()
+    for index in range(len(factors) - 1, -1, -1):
+        out = product(factors[index], out, text)
+    return (out, at)
 
 
-def _before(parts: _Parts, first: int, second: int) -> bool:
-    """Whether part `first` of `parts` goes before part `second` in AstroPy's order: the higher
-    power first, then the name first in code-point order."""
-    left = parts.tops[first] * parts.bottoms[second]
-    right = parts.tops[second] * parts.bottoms[first]
-    if left != right:
-        return left > right
-    return parts.names[first] < parts.names[second]
-
-
-def _listed(parts: _Parts, sign: int) -> str:
+def _listed(parts: UnitParts, sign: int) -> str:
     """The units of `parts` whose powers have the sign `sign`, as AstroPy lists them: `m2 kg`,
     each power without its sign, a fraction in parentheses, `m(1/2)`."""
     words: list[str] = []
@@ -354,10 +393,10 @@ def _listed(parts: _Parts, sign: int) -> str:
     return " ".join(words)
 
 
-def _written(parts: _Parts) -> str:
+def _written(parts: UnitParts) -> str:
     """What AstroPy's `str(unit)` writes for `parts`, already gathered: the number unless it is
     1, then the units, with those divided by after ` / `, in parentheses when there are two."""
-    scale = "" if parts.scale == 1.0 else f"{parts.scale:g}"
+    scale = "" if is_one(parts.scale) else f"{parts.scale:g}"
     if len(parts.names) == 0:
         return scale
     if scale != "":
@@ -380,16 +419,20 @@ def unit_text(text: str) -> Raises[str, ValueError]:
     and empty text, the plain number, gives empty text.
 
     Raises `ValueError` with AstroPy's message when `text` is not a unit."""
-    return _written(_gathered(_parsed(text.strip())))
+    return _written(gathered(_parsed(text.strip()), text))
 
 
-def unit_raised(text: str, power: int) -> Raises[str, ValueError]:
-    """What AstroPy writes for the unit `Unit(text) ** power`: `unit_raised("km / s", 2)` gives
-    `km2 / s2`, and a power of -2 gives `s2 / km2`.
-
-    Raises `ValueError` with AstroPy's message when `text` is not a unit."""
-    parts = _gathered(_parsed(text.strip()))
-    for index in range(len(parts.tops)):
-        parts.tops[index] = parts.tops[index] * power
-    parts.scale = parts.scale ** float(power)
-    return _written(_gathered(parts))
+def unit_product(first: str, second: str, power: int) -> Raises[str, ValueError]:
+    """What AstroPy writes for `Unit(first) * Unit(second) ** power`: `m`, `km / s` and 2 give
+    `km2 m / s2`. Raises `ValueError` with AstroPy's message when a text is not a unit."""
+    parts = gathered(_parsed(first.strip()), first)
+    raised = gathered(_parsed(second.strip()), second)
+    for index in range(len(raised.names)):
+        top = raised.tops[index] * power  # `power` is −2 to 2, so far from an `i64`'s ends
+        if abs(top) > LARGEST:
+            raise too_large(second)
+        parts.names.append(raised.names[index].copy())
+        parts.tops.append(top)
+        parts.bottoms.append(raised.bottoms[index])
+    parts.scale = parts.scale * raised.scale ** float(power)
+    return _written(gathered(parts, second))

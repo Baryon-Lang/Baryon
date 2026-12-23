@@ -1,8 +1,8 @@
 //! Programs Neon found that built and ran with a wrong result, now built right: each prints
 //! what Python prints, or panics as Python raises (Neon's issues #1242, #1253, #1273, #1311,
-//! #1319, #1329, #1342, #1351 and #1388). Last, two forms a type parameter's instance reaches
-//! that wait for checking per instance stop the build with an error naming that roadmap item
-//! (Neon's issue #1211).
+//! #1319, #1329, #1342, #1351, #1388 and #1730, and issue #1774). Last, two forms a type
+//! parameter's instance reaches that wait for checking per instance stop the build with an
+//! error naming that roadmap item (Neon's issue #1211).
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;
 use std::process::Command;
@@ -54,6 +54,171 @@ def main() -> None:
     assert_eq!(
         printed("wrong-ranges", program).unwrap(),
         "9223372036854775806\n-128 0\n-28 1\n72 2\n0 26 0.0 404.0 2\n"
+    );
+}
+
+/// `reversed`, `enumerate` and `zip` over a long range of a signed type narrower than `i64`
+/// give every number (roadmap 1.9.490, issue #1774): the position in the range, which passes
+/// the type's largest value after 128 numbers of `i8`, was converted to the range's type before
+/// the element was computed, and the conversion panicked.
+#[test]
+fn long_narrow_signed_ranges_walk_every_number() {
+    let program = "\
+def main() -> None:
+    count = 0
+    for k in reversed(range(i8(-100), i8(100))):
+        count += 1
+    last = i8(0)
+    for i, j in enumerate(range(i8(-128), i8(127))):
+        last = j
+    pairs = 0
+    for a, b in zip(range(i8(-128), i8(127)), range(129)):
+        pairs += 1
+    total = 0
+    for m in reversed(range(i16(-30000), i16(30000), 7)):
+        total += int(m)
+    for n in reversed(range(i32(-5), i32(2147483647))):
+        print(n)
+        break
+    print(count, last, pairs, total)
+";
+    assert_eq!(
+        printed("wrong-narrow-ranges", program).unwrap(),
+        "2147483646\n200 126 129 -12858\n"
+    );
+}
+
+/// The count of a range is right to the ends of `i64`: a step of the smallest `i64` ran none
+/// (roadmap 1.9.1268, Neon's issue #1794), and a range of more numbers than an `int` counts
+/// panics in every build, where `--release` ran none (roadmap 1.9.1269, Neon's issue #1795).
+#[test]
+fn ranges_to_the_ends_of_i64_count_or_panic() {
+    let program = "\
+def main() -> None:
+    low = -9223372036854775808
+    top = 9223372036854775807
+    for i in reversed(range(top, low, -9223372036854775808)):
+        print(i)
+    parallel = 0
+    for j in prange(top, low, -9223372036854775808):
+        parallel += 1
+    lanes = 0.0
+    for m in simd(range(top, low, -9223372036854775808)):
+        lanes += 1.0
+    print(parallel, lanes)
+    for k in reversed(range(low, top, 3)):
+        print(k)
+        break
+    for n in reversed(range(low + 1, 0)):
+        print(n)
+        break
+";
+    assert_eq!(
+        printed("wrong-i64-ranges", program).unwrap(),
+        "-1\n9223372036854775807\n2 2.0\n9223372036854775804\n-1\n"
+    );
+    let program = "\
+def main() -> None:
+    for i in reversed(range(-9223372036854775808, 0)):
+        print(i)
+        break
+";
+    let directory = package("wrong-i64-count", &[("main.byn", program)]).unwrap();
+    for release in [false, true] {
+        let mut build = Command::new(env!("CARGO_BIN_EXE_baryon"));
+        build.arg("run").args(release.then_some("--release"));
+        let ran = build.arg(directory.join("package")).output().unwrap();
+        assert!(!ran.status.success());
+        let report = stderr(&ran);
+        assert!(
+            report.contains("panic: the value does not fit in `i64`"),
+            "{report}"
+        );
+    }
+}
+
+/// A call through a class with `@default_types` keeps the type arguments its arguments fix and
+/// takes the defaults for the rest (roadmap 1.9.494, issue #1799): every default replaced them,
+/// so an `int` became an `f64`. An `Owned` variable passed so is moved once, not twice.
+#[test]
+fn default_types_fill_only_the_open_parameters() {
+    let program = r#"@default_types(f64, str)
+class Two[A, B](Struct):
+    a: A
+    b: B | None
+
+    def make(a: Owned[A]) -> Two[A, B]:
+        return Two[A, B](a, None)
+
+
+@default_types(f64, str)
+class Started[A, B](Struct):
+    a: A
+    b: B | None
+
+    def __init__(self, a: Owned[A]):
+        self.a = a
+        self.b = None
+
+
+def through[T](x: Owned[T]) -> Two[T, str]:
+    return Two.make(x)
+
+
+def main() -> None:
+    made = Two.make(9007199254740993)
+    print(made.a)
+    words: list[str] = ["a", "b"]
+    listed = Two.make(words)
+    print(len(listed.a))
+    passed = through(7)
+    print(passed.a)
+    built = Started(9007199254740993)
+    print(built.a)
+    more: list[int] = [1, 2, 3]
+    kept = Started(more)
+    print(len(kept.a))
+"#;
+    assert_eq!(
+        printed("wrong-default-types", program).unwrap(),
+        "9007199254740993\n2\n7\n9007199254740993\n3\n"
+    );
+}
+
+/// A promoted property of an embedded generic struct takes the embedded field's type arguments
+/// as a promoted method does (roadmap 1.9.1211, Neon's issue #1730): reading `w.count` on a
+/// `Wrap[str]` that embeds a `Box[str]` passed the checker, and lowering refused it.
+#[test]
+fn promoted_properties_of_embedded_generic_structs_build() {
+    let program = r#"class Box[T](Struct):
+    items: list[T]
+
+    @property
+    def count(self) -> int:
+        return len(self.items)
+
+    @property
+    def first(self) -> T:
+        return self.items[0].copy()
+
+
+class Wrap[T](Struct):
+    box: Embed[Box[T]]
+
+
+class Outer[T](Struct):
+    wrap: Embed[Wrap[T]]
+
+
+def main() -> None:
+    w = Wrap[str](Box[str](["alpha", "beta"]))
+    print(w.count, w.first, w.box.count)
+    o = Outer[f64](Wrap[f64](Box[f64]([1.5, 2.5])))
+    print(o.count, o.first)
+"#;
+    assert_eq!(
+        printed("wrong-promoted-properties", program).unwrap(),
+        "2 alpha 2\n2 1.5\n"
     );
 }
 

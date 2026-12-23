@@ -8,7 +8,8 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import cos, sin
 
-from photutils_isogeometry import EllipseGeometry, duplicate
+from photutils_isogeometry import EllipseGeometry, check_usable, duplicate
+from photutils_isointegrate import is_area
 from photutils_isosample import Sampling, extract, fresh, sampling, update
 
 
@@ -39,9 +40,12 @@ class EllipseSample(Struct):
         that axis when given, else the ellipse about (`x0`, `y0`), the image's centre when
         either is missing or 0 as in Photutils, of ellipticity `eps` and position angle
         `position_angle` radians. `mask` marks pixels to leave out, as a masked array's mask
-        does in Photutils. `ValueError` for an unknown `integrmode` or a mask of another
-        shape."""
+        does in Photutils. `ValueError` for an unknown `integrmode`, a mask of another shape,
+        a `sma` that is not above 0, or an ellipse that cannot be sampled: one whose numbers
+        are not finite, or whose `eps` is above 1, or 1 with an area integrator."""
         _check(image, integrmode, mask)
+        if not sma > 0.0:
+            raise ValueError(f"sma must be above 0, got {sma}")
         self.image = image.copy()
         self.mask = Array.zeros((image.shape[0], image.shape[1])) != 0.0
         self.masked = False
@@ -64,6 +68,7 @@ class EllipseSample(Struct):
                 cx, cy, sma, eps, position_angle, astep, linear_growth, sclip, n_clip,
                 integrmode,
             )
+        check_usable(self.state.geometry, is_area(integrmode))
 
     def extract(self: InOut[Self]) -> Array[f64, 2]:
         """The samples, taken once: three rows, the polar angles from the major axis in

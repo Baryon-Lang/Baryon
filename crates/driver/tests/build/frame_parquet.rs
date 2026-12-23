@@ -438,7 +438,7 @@ fn special_values_are_written() {
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
         "[             nan              inf             -inf -0.00000000e+000\n  \
-         5.00000000e-324  1.79769313e+308]\n\
+         4.94065646e-324  1.79769313e+308]\n\
          [None nan 1.5 None None -2.5]\n\
          ['' None '日本語' 'a\\nb' None 'x']\n\
          [True None False None None True]\n\

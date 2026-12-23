@@ -18,9 +18,13 @@ Cost: `fast` takes n additions to bin each period, then `period / bin` steps per
 `slow` takes n operations for each phase of each duration of each period.
 """
 
-from math import inf, nan, sqrt
+from math import inf, isfinite, nan, sqrt
 
 DBL_EPSILON: Final = 2.220446049250313e-16  # C's `DBL_EPSILON`, the gap above 1
+
+# The most elements an array of `f64` can have: 2**60, as NumPy's arrays, whose size in bytes
+# must fit in an `i64`.
+_MOST_BINS: Final = 1152921504606846976
 
 
 class Search(Struct):
@@ -66,7 +70,10 @@ def _ceiling(x: f64) -> int:
 
 
 def _floor(x: f64) -> f64:
-    """C's `floor`."""
+    """C's `floor`. A value that is not finite, or from 2**52 on, where every `f64` is whole,
+    is its own floor."""
+    if not isfinite(x) or abs(x) >= 4503599627370496.0:
+        return x
     whole = f64(int(x))
     if whole > x:
         return whole - 1.0
@@ -84,7 +91,8 @@ def bls_fast(
 ) -> Raises[Search, ValueError]:
     """AstroPy's `run_bls`: the best box at each period by binning. Raises AstroPy's
     `ValueError` for a period or duration below machine epsilon, or a duration longer than
-    the shortest period."""
+    the shortest period, and one for a period of more bins than an array holds, such as an
+    infinite one, where AstroPy raises `MemoryError` (roadmap 1.9.1392)."""
     min_period = period.min()
     max_duration = duration.max()
     min_duration = duration.min()
@@ -101,12 +109,18 @@ def bls_fast(
     found = _search(len(period))
     for p in range(len(period)):
         this = period[p]
-        n_bins = _ceiling(this / bin_duration) + oversample
+        ratio = this / bin_duration
+        if not (ratio + f64(oversample) < f64(_MOST_BINS)):
+            raise ValueError(f"a period of {this} has more bins than an array holds")
+        n_bins = _ceiling(ratio) + oversample
         mean_y = Array.zeros(n_bins + 1)
         mean_ivar = Array.zeros(n_bins + 1)
         for n in range(len(t)):
             x = t[n] - min_t
             wrapped = x - this * _floor(x / this)
+            # Rounding can leave the folded time a hair outside one period when `x / this` is
+            # huge, where AstroPy's C writes outside its bins; keep it inside.
+            wrapped = min(max(wrapped, 0.0), this)
             place = int(wrapped / bin_duration) + 1
             mean_y[place] += y[n] * ivar[n]
             mean_ivar[place] += ivar[n]
@@ -180,9 +194,10 @@ def bls_slow(
     duration: Array[f64, 1],
     oversample: int,
     use_likelihood: bool,
-) -> Search:
+) -> Raises[Search, ValueError]:
     """AstroPy's `bls_slow`: the best box at each period, trying phases `duration /
-    oversample` apart and summing each side with NumPy's pairwise sums."""
+    oversample` apart and summing each side with NumPy's pairwise sums. Raises NumPy's
+    `ValueError` when the phases cannot be counted, as for a duration of 0."""
     found = _search(len(period))
     min_t = t.min()
     n = len(t)
@@ -191,7 +206,10 @@ def bls_slow(
         hp = 0.5 * this
         for dur in duration:
             step = dur / f64(oversample)
-            phases = _ceiling((this + step) / step)
+            ratio = (this + step) / step
+            if not (ratio < 4503599627370496.0):
+                raise ValueError("Maximum allowed size exceeded")
+            phases = _ceiling(ratio)
             for i in range(phases):
                 t0 = f64(i) * step
                 inside = Array.zeros(n, dtype=bool)

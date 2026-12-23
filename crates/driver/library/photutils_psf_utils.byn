@@ -1,0 +1,171 @@
+"""Photutils-Baryon's `fit_2dgaussian` and `fit_fwhm` (roadmap 4.7.11): a Gaussian fitted to one
+star or several, for their places, fluxes and widths.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+
+from math import isfinite
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from astrobaryon_fitting import NonFiniteValueError
+from photutils_centroids import centroid_com
+from photutils_psf_engine import ceil_of
+from photutils_psf_gaussian_prf import CircularGaussianPRF
+from photutils_psf_photometry import PSFPhotometry, masked_pixels
+from photutils_psf_start import PSFInitParams
+
+
+def fit_2dgaussian(
+    data: Array[f64, 2], *, xypos: Array[f64, 2] | None = None, fwhm: f64 | None = None,
+    fix_fwhm: bool = True, fit_shape: tuple[int, int] | None = None,
+    mask: Array[bool, 2] | None = None, error: Array[f64, 2] | None = None,
+) -> Raises[
+    PSFPhotometry[CircularGaussianPRF], RuntimeError | ValueError | NonFiniteValueError
+]:
+    """Fits a round Gaussian, `CircularGaussianPRF`, to each star, as Photutils' `fit_2dgaussian`,
+    and gives the `PSFPhotometry` that did, whose `results` is the table. `xypos` holds a row
+    `(x, y)` for each star; without it the image is taken for a cutout of one star, near its
+    centre of mass. `fwhm` is the Gaussian's width in pixels, held unless `fix_fwhm` is False;
+    without it, half the mean side of `fit_shape`. `fit_shape` is the box fitted, `(rows,
+    columns)`, both odd, and may be left out for one star, when it is the whole image.
+
+    ```
+    from astrobaryon.modeling.fitting import NonFiniteValueError
+    from photutils.psf import CircularGaussianPRF, fit_2dgaussian
+
+
+    def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+        star = CircularGaussianPRF(flux=9.7, x_0=22.2, y_0=28.9, fwhm=3.1)
+        image: Array[f64, 2] = Array.zeros((51, 41))
+        for i in range(51):
+            for j in range(41):
+                image[i, j] = star(f64(j), f64(i))
+        fit = fit_2dgaussian(image, fix_fwhm=False, fit_shape=(7, 7))
+        print(fit.param_fit("x_0"), fit.param_fit("fwhm"))
+    ```
+
+    Gives an `AstropyUserWarning` when `fit_shape` is not given, and as `PSFPhotometry` does.
+    Raises `ValueError` with Photutils' message for several stars without a `fit_shape`, and as
+    `PSFPhotometry` does."""
+    fit = _fitted(data, xypos, fwhm, fix_fwhm, fit_shape, mask, error)
+    if fit._unconverged():
+        warnings.warn(
+            'One or more fit(s) may not have converged. Please check the "flags" column in the '
+            + "output table.", AstropyUserWarning,
+        )
+    return fit
+
+
+def _fitted(
+    data: Array[f64, 2], xypos: Array[f64, 2] | None, fwhm: f64 | None, fix_fwhm: bool,
+    fit_shape: tuple[int, int] | None, mask: Array[bool, 2] | None, error: Array[f64, 2] | None,
+) -> Raises[
+    PSFPhotometry[CircularGaussianPRF], RuntimeError | ValueError | NonFiniteValueError
+]:
+    """`fit_2dgaussian`'s fit, without its warning of a fit that may not have converged."""
+    rows, columns = data.shape
+    masked = masked_pixels(data, mask)
+    places: Array[f64, 2] = Array.zeros((1, 2))
+    if xypos is None:
+        centre = centroid_com(data, masked)
+        places[0, :] = centre
+    else:
+        places = xypos.copy()
+    if places.shape[1] != 2:
+        raise ValueError("xypos must have a row (x, y) for each source")
+    box = (rows - 1 + rows % 2, columns - 1 + columns % 2)
+    if fit_shape is not None:
+        box = fit_shape
+    elif places.shape[0] > 1:
+        raise ValueError(
+            "fit_shape is required when fitting multiple sources. If fit_shape is not provided, "
+            + "then the fit may not converge or may give poor results. For multiple sources, you "
+            + "should provide a fit_shape value that is appropriate for the size of the sources "
+            + "in your image."
+        )
+    else:
+        warnings.warn(
+            "fit_shape is None, so the input data array is assumed to be a cutout image "
+            + "containing only one source. If your input data is not a cutout image, then the fit "
+            + "may not converge or may give poor results. For noncutout input data, you should "
+            + "provide a fit_shape value that is appropriate for the size of the sources in your "
+            + f"image. Using fit_shape={box}.", AstropyUserWarning,
+        )
+    width = f64(box[0] + box[1]) / 2.0 / 2.0
+    if fwhm is not None:
+        width = fwhm
+    model = CircularGaussianPRF(fwhm=width)
+    model.fwhm.min = 0.0
+    model.fwhm.fixed = fix_fwhm
+    photometry = PSFPhotometry(model, box)
+    start = PSFInitParams(
+        places[:, 0].copy(), places[:, 1].copy(), flux=_box_sums(data, masked, places, box)
+    )
+    found = photometry._fitted(data, masked, error, start)
+    if found is None:
+        raise ValueError("xypos must not be empty")
+    return photometry
+
+
+def fit_fwhm(
+    data: Array[f64, 2], *, xypos: Array[f64, 2] | None = None, fwhm: f64 | None = None,
+    fit_shape: tuple[int, int] | None = None, mask: Array[bool, 2] | None = None,
+    error: Array[f64, 2] | None = None,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError | NonFiniteValueError]:
+    """The full width at half maximum of each star, in pixels, as Photutils' `fit_fwhm`: that of
+    the Gaussian `fit_2dgaussian` fits with its width free, starting from `fwhm`. Its arguments,
+    warnings and errors are `fit_2dgaussian`'s. The width is the Gaussian's before it is summed
+    over the pixels, so a little below that of the image.
+
+    ```
+    from astrobaryon.modeling.fitting import NonFiniteValueError
+    from photutils.psf import CircularGaussianPRF, fit_fwhm
+
+
+    def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+        star = CircularGaussianPRF(flux=9.7, x_0=22.2, y_0=28.9, fwhm=3.1)
+        image: Array[f64, 2] = Array.zeros((51, 41))
+        for i in range(51):
+            for j in range(41):
+                image[i, j] = star(f64(j), f64(i))
+        print(fit_fwhm(image, fit_shape=(7, 7)))  # [3.1]
+    ```
+    """
+    fit = _fitted(data, xypos, fwhm, False, fit_shape, mask, error)
+    if fit._unconverged():
+        warnings.warn(
+            "One or more fit(s) may not have converged. Please carefully check your results. You "
+            + 'may need to change the input "xypos" and "fit_shape" parameters.',
+            AstropyUserWarning,
+        )
+    return fit.param_fit("fwhm")
+
+
+def _box_sums(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, places: Array[f64, 2], box: tuple[int, int]
+) -> Array[f64, 1]:
+    """The sum of the finite unmasked pixels of the box around each place, 0 for a box off the
+    image."""
+    n = places.shape[0]
+    sums: Array[f64, 1] = Array.zeros(n)
+    for k in range(n):
+        if not (isfinite(places[k, 0]) and isfinite(places[k, 1])):
+            continue
+        x_low = ceil_of(places[k, 0] - f64(box[1]) / 2.0)
+        y_low = ceil_of(places[k, 1] - f64(box[0]) / 2.0)
+        x_stop = min(x_low + f64(box[1]), f64(data.shape[1]))
+        y_stop = min(y_low + f64(box[0]), f64(data.shape[0]))
+        if x_stop <= 0.0 or y_stop <= 0.0 or x_low >= x_stop or y_low >= y_stop:
+            continue
+        pixels: list[f64] = []
+        for i in range(int(max(y_low, 0.0)), int(y_stop)):
+            for j in range(int(max(x_low, 0.0)), int(x_stop)):
+                if isfinite(data[i, j]) and not (mask is not None and mask[i, j]):
+                    pixels.append(data[i, j])
+        if len(pixels) > 0:
+            sums[k] = Array(pixels).sum()
+    return sums

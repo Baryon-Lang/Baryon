@@ -9,7 +9,7 @@ a circle alike. The statistics follow AstroPy's arithmetic to the bit; the proba
 SciPy's `factorial` and `comb`, whose last bit can differ from SciPy's for large samples.
 """
 
-from math import ceil, exp, floor, inf, isnan, sqrt
+from math import ceil, exp, floor, inf, isnan, pow, sqrt
 from special_gamma import factorial
 from special_helpers import comb
 
@@ -23,11 +23,23 @@ def _sorted(data: Array[f64, 1]) -> Array[f64, 1]:
     return ordered
 
 
-def _between(d: f64, n: f64) -> f64:
+def _sized(terms: f64) -> Raises[f64, ValueError]:
+    """`terms`, how many terms a sum has before rounding, or -1 for any number below it. Raises
+    NumPy's `ValueError`s, as its `arange` does, for a number that is NaN or infinite, and for
+    more terms than memory can address."""
+    if isnan(terms) or terms == inf:
+        raise ValueError("arange: cannot compute length")
+    if terms >= 2.0**60.0:
+        raise ValueError("Maximum allowed size exceeded")
+    return max(terms, -1.0)
+
+
+def _between(d: f64, n: f64) -> Raises[f64, ValueError]:
     """The probability for 3/N ≤ D, from the sum over t of Stephens's terms, or from the
-    asymptotic series for large N, as AstroPy computes them."""
+    asymptotic series for large N, as AstroPy computes them. A NaN or a negative N ends up
+    here, and raises `ValueError` as `_sized` does."""
     if (d > 0.5 and n % 2.0 == 0.0) or (d > (n - 1.0) / (2.0 * n) and n % 2.0 == 1.0):
-        count = max(0, int(floor(n * (1.0 - d))) + 1)
+        count = max(0, int(floor(_sized(n * (1.0 - d)))) + 1)
         terms = Array.zeros(count)
         for k in range(count):
             t = f64(k)
@@ -36,7 +48,7 @@ def _between(d: f64, n: f64) -> f64:
                 y**3.0 * n
                 - y**2.0 * t * (3.0 - 2.0 / n)
                 + y * t * (t - 1.0) * (3.0 - 2.0 / n) / n
-                - t * (t - 1.0) * (t - 2.0) / n**2.0
+                - t * (t - 1.0) * (t - 2.0) / pow(n, 2.0)
             )
             first = comb(n, t)
             second = (1.0 - d - t / n) ** (n - t - 1.0)
@@ -45,14 +57,16 @@ def _between(d: f64, n: f64) -> f64:
             terms[k] = tt * first * second
         return terms.sum()
     z = d * sqrt(n)
-    count = max(0, int(ceil(18.82 / z - 1.0)))
+    # A correctly rounded square, `z * z` to the last bit.
+    squared = pow(z, 2.0)
+    count = max(0, int(ceil(_sized(18.82 / z - 1.0))))
     s1 = Array.zeros(count)
     s2 = Array.zeros(count)
     for k in range(count):
         m = f64(k + 1)
-        e = exp(-2.0 * m**2.0 * z**2.0)
-        s1[k] = 2.0 * (4.0 * m**2.0 * z**2.0 - 1.0) * e
-        s2[k] = m**2.0 * (4.0 * m**2.0 * z**2.0 - 3.0) * e
+        e = exp(-2.0 * m**2.0 * squared)
+        s1[k] = 2.0 * (4.0 * m**2.0 * squared - 1.0) * e
+        s2[k] = m**2.0 * (4.0 * m**2.0 * squared - 3.0) * e
     return s1.sum() - 8.0 * d / 3.0 * s2.sum()
 
 
@@ -61,7 +75,8 @@ def kuiper_false_positive_probability(D: f64, N: f64) -> Raises[f64, ValueError]
     of the distribution tested, as AstroPy's `kuiper_false_positive_probability`: Stephens's
     exact formulas for small `D` and for large `D`, and the asymptotic series between. `N`
     need not be whole, as `kuiper_two`'s effective number is not. Raises AstroPy's
-    `ValueError` for `D` outside 0 to 2.
+    `ValueError` for `D` outside 0 to 2, and `ValueError` for NaN, a negative `N` and an `N` of
+    0, for which AstroPy raises `ZeroDivisionError`.
 
     ```
     from astrobaryon.stats import kuiper_false_positive_probability
@@ -73,11 +88,13 @@ def kuiper_false_positive_probability(D: f64, N: f64) -> Raises[f64, ValueError]
     """
     if D < 0.0 or D > 2.0:
         raise ValueError("Must have 0<=D<=2 by definition of the Kuiper test")
+    if N == 0.0:
+        raise ValueError("float division by zero")
     if D < 2.0 / N:
         return 1.0 - factorial(N) * (D - 1.0 / N) ** (N - 1.0)
     if D < 3.0 / N:
         k = -(N * D - 1.0) / 2.0
-        r = sqrt(k**2.0 - (N * D - 2.0) ** 2.0 / 2.0)
+        r = sqrt(pow(k, 2.0) - pow(N * D - 2.0, 2.0) / 2.0)
         a = -k + r
         b = -k - r
         spread = b ** (N - 1.0) * (1.0 - a) - a ** (N - 1.0) * (1.0 - b)
@@ -85,9 +102,14 @@ def kuiper_false_positive_probability(D: f64, N: f64) -> Raises[f64, ValueError]
     return _between(D, N)
 
 
-def _statistic(cdfv: Array[f64, 1]) -> f64:
-    """Kuiper's D of a sorted sample whose distribution function values are `cdfv`."""
+def _statistic(cdfv: Array[f64, 1]) -> Raises[f64, ValueError]:
+    """Kuiper's D of a sorted sample whose distribution function values are `cdfv`. Raises
+    NumPy's `ValueError` when there are none."""
     n = len(cdfv)
+    if n == 0:
+        raise ValueError(
+            "zero-size array to reduction operation maximum which has no identity"
+        )
     above = Array.zeros(n)
     below = Array.zeros(n)
     for i in range(n):
@@ -99,7 +121,7 @@ def _statistic(cdfv: Array[f64, 1]) -> f64:
 def kuiper(data: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
     """Kuiper's test of the sample `data` against the uniform distribution on 0 to 1, as
     AstroPy's `kuiper` with its default distribution: the statistic D and its false positive
-    probability. Raises `ValueError` when D is out of range, as for NaN data.
+    probability. Raises `ValueError` for no data, for NaN data and when D is out of range.
 
     ```
     from astrobaryon.stats import kuiper
@@ -131,11 +153,15 @@ def kuiper_two(data1: Array[f64, 1], data2: Array[f64, 1]) -> Raises[
     """Kuiper's test that the samples `data1` and `data2` come from one distribution, as
     AstroPy's `kuiper_two`: the statistic D, the sum of the largest distances each way between
     their empirical distribution functions, and its false positive probability for the
-    effective number n₁n₂/(n₁ + n₂). Raises AstroPy's `ValueError` for NaN data."""
+    effective number n₁n₂/(n₁ + n₂). Raises AstroPy's `ValueError` for NaN data, and
+    `ValueError` with NumPy's message for an empty sample, for which AstroPy lets NumPy's
+    `IndexError` through."""
     first = _sorted(data1)
     second = _sorted(data2)
     n1 = len(first)
     n2 = len(second)
+    if n1 == 0 or n2 == 0:
+        raise ValueError("index -1 is out of bounds for axis 0 with size 0")
     if isnan(first[n1 - 1]) or isnan(second[n2 - 1]):
         raise ValueError("kuiper_two only accepts non-nan inputs")
     i = 0

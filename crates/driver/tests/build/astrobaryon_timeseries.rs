@@ -83,8 +83,9 @@ fn time_bins_match_astropy() -> io::Result<()> {
     matches_astropy("astrobaryon-timeseries-bins", program, "bins.txt", true)
 }
 
-/// 40 folds into seconds, 20 into phases, 40 binnings by a size and 30 by starts, through the
-/// public `fold` and `aggregate_downsample`, give `AstroPy`'s values, and its `IndexError` where
+/// 40 folds into seconds, 20 into phases, 40 binnings by a size and 30 by starts, and as many
+/// binnings of times out of order (issue #1826), through the public `fold` and
+/// `aggregate_downsample`, give `AstroPy`'s values, and its `IndexError` where
 /// it indexes past the kept rows.
 #[test]
 fn public_functions_match_astropy() -> io::Result<()> {
@@ -210,6 +211,85 @@ fn errors_are_astropys() -> io::Result<()> {
     Ok(())
 }
 
+/// Bin sizes that make no bins `AstroPy` can hold, each case of roadmap 1.9.1231 to 1.9.1233: a
+/// size that is not finite or that rounds to no count raises Python's `ValueError` where
+/// `AstroPy`'s `int` of the count fails, or `IndexError` where it indexes no bins, and a count
+/// past any memory raises where `AstroPy` raises `MemoryError`. A size of 0 with a count of
+/// bins gives `AstroPy`'s three empty-width bins.
+const BIN_SIZES: &str = r#"
+from math import inf, nan
+
+from astrobaryon import units as u
+from astrobaryon.time import Time
+from astrobaryon.timeseries import aggregate_downsample
+
+
+def tried(t: Time[Array[f64, 1]], size: f64, n_bins: int | None) -> None:
+    values = Array([1.0, 2.0])
+    try:
+        binned = aggregate_downsample(t, values, time_bin_size=size * u.s, n_bins=n_bins)
+        print(binned.values)
+    except ValueError as error:
+        print(error.message)
+    except IndexError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, ValueError]:
+    t = Time(Array([2459000.5, 2459001.5]), format="jd", scale="tdb")
+    tried(t, nan, 3)
+    tried(t, inf, 3)
+    tried(t, 0.0, None)
+    tried(t, nan, None)
+    tried(t, inf, None)
+    tried(t, -1.0, None)
+    tried(t, 1e-10, None)
+    tried(t, 0.0, 3)
+    try:
+        starts = Time(Array([2459000.5, 2459001.0]), format="jd", scale="tdb")
+        sizes = Array([nan, 1000.0]) * u.s
+        aggregate_downsample(t, Array([1.0, 2.0]), time_bin_start=starts, time_bin_size=sizes)
+    except ValueError as error:
+        print(error.message)
+    except IndexError as error:
+        print(error.message)
+"#;
+
+/// The bin sizes of [`BIN_SIZES`] raise where `AstroPy` fails and never stop the program.
+#[test]
+fn bin_sizes_no_bins_hold_raise() -> io::Result<()> {
+    let directory = package(
+        "astrobaryon-timeseries-bin-sizes",
+        &[("main.byn", BIN_SIZES)],
+    )?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let not_finite = |size: &str| {
+        format!(
+            "time_bin_size must be finite, not {size} s: AstroPy makes bins that start at no \
+             time, and a Baryon Time holds no NaN\n"
+        )
+    };
+    let expected = [
+        not_finite("nan"),
+        not_finite("inf"),
+        "cannot convert float infinity to integer\n".to_owned(),
+        "cannot convert float NaN to integer\n".to_owned(),
+        "index 0 is out of bounds for axis 0 with size 0\n".to_owned(),
+        "negative dimensions are not allowed\n".to_owned(),
+        "time_bin_size gives 864000000000000 bins, more than the 4294967296 a program can hold; \
+         AstroPy raises MemoryError\n"
+            .to_owned(),
+        "[nan nan  1.]\n".to_owned(),
+        not_finite("nan"),
+    ]
+    .concat();
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
+    Ok(())
+}
+
 /// The time series page's example, read from the page itself, prints what the page shows.
 #[test]
 fn the_reference_s_time_series_example_runs() -> io::Result<()> {
@@ -219,4 +299,97 @@ fn the_reference_s_time_series_example_runs() -> io::Result<()> {
     let shown = page.split("```text\n").nth(1).unwrap_or_default();
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("astrobaryon-timeseries-page", program, shown)
+}
+
+/// An infinite `TIME`, where `AstroPy` makes a time that is NaN, raises `ValueError` naming its
+/// row (roadmap 1.9.1336, issue #1898): it stopped the program.
+#[test]
+fn an_infinite_time_in_a_light_curve_raises() -> io::Result<()> {
+    let program = LIGHT_CURVE.replace(
+        "    curve = light_curve_times(\"light_curve.fits\")\n    print(",
+        "    try:\n        light_curve_times(\"infinite.fits\")\n    except ValueError as error:\n        \
+         print(error.message)\n    curve = light_curve_times(\"light_curve.fits\")\n    print(",
+    );
+    let directory = package("astrobaryon-timeseries-infinite", &[("main.byn", &program)])?;
+    let fixtures =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astrobaryon_timeseries");
+    let mut curve = fs::read(fixtures.join("light_curve.fits"))?;
+    fs::write(directory.join("light_curve.fits"), &curve)?;
+    // The table is the last block, and its rows of 12 bytes start with TIME.
+    let second = curve.len() - 2880 + 12;
+    curve[second..second + 8].copy_from_slice(&f64::INFINITY.to_be_bytes());
+    fs::write(directory.join("infinite.fits"), &curve)?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let printed = String::from_utf8_lossy(&ran.stdout);
+    assert_eq!(
+        printed.lines().next(),
+        Some(
+            "TIME must be a number of days, not inf in row 1: AstroPy makes a time that is NaN, \
+             and a Baryon Time holds no NaN"
+        )
+    );
+    Ok(())
+}
+
+/// A negative count of bins raises `NumPy`'s message, as in `AstroPy`, with a size or without one
+/// (roadmap 1.9.1337, issue #1899): it counted as no count at all.
+#[test]
+fn a_negative_count_of_bins_raises() {
+    prints(
+        "astrobaryon-timeseries-negative-count",
+        r#"from astrobaryon import units as u
+from astrobaryon.time import Time
+from astrobaryon.timeseries import aggregate_downsample
+
+
+def tried(days: Array[f64, 1], size: Quantity[u.s] | None, n_bins: int) -> Raises[None, IndexError]:
+    try:
+        t = Time(days, format="jd", scale="tdb")
+        binned = aggregate_downsample(t, days, time_bin_size=size, n_bins=n_bins)
+        print(binned.values)
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, IndexError]:
+    several = Array([2458000.0, 2458000.5, 2458003.5])
+    tried(several, 86400.0 * u.s, -1)
+    tried(several, 86400.0 * u.s, -2)
+    tried(several, None, -1)
+    tried(Array([2458000.0]), None, -1)
+"#,
+        &"negative dimensions are not allowed\n".repeat(4),
+    )
+    .unwrap();
+}
+
+/// Two rows of one time, on the edge of two touching bins of a series out of order, go to the
+/// bins `AstroPy` 8.0.3 gives them (roadmap 1.9.2066, issue #2008): the bins of the rows were
+/// read as rising, and the first two values changed places.
+#[test]
+fn tied_times_on_the_edge_of_two_bins_match_astropy() {
+    let program = "\
+from astrobaryon.time import Time
+from astrobaryon.timeseries import aggregate_downsample
+
+
+def main() -> Raises[None, ValueError | IndexError]:
+    values = Array([5.0, 41.0, 3.0, 42.0, 45.0])
+    days = Array([4.5, 3.5, 2.5, 3.5, 4.0])
+    t = Time(Array.fill(5, 2459000.5), days, format=\"jd\", scale=\"tdb\")
+    bins = Array([3.1, 3.5, 3.7])
+    starts = Time(Array.fill(3, 2459000.5), bins, format=\"jd\", scale=\"tdb\")
+    for name in [\"sum\", \"min\", \"max\", \"mean\"]:
+        r = aggregate_downsample(t, values, time_bin_start=starts, aggregate_func=name)
+        print(name, r.values)
+";
+    prints(
+        "astrobaryon-timeseries-tied-times",
+        program,
+        "sum [41. 42. 50.]\nmin [41. 42.  5.]\nmax [41. 42. 45.]\nmean [41. 42. 25.]\n",
+    )
+    .unwrap();
 }

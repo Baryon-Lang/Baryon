@@ -61,7 +61,10 @@ impl<'db> Body<'db> {
             }
             let held = self.expression(target, None);
             self.change(target);
-            if self.array_element_unassignable(target) || self.frame_attribute_assigned(target) {
+            if self.array_element_unassignable(target)
+                || self.frame_attribute_assigned(target)
+                || self.device_slice_assigned(target, held)
+            {
                 self.expression(value, None);
                 return;
             }
@@ -211,11 +214,11 @@ impl<'db> Body<'db> {
 
     /// `name: annotation = value`: the annotation fixes the variable's type.
     pub(super) fn annotated(&mut self, statement: NodeId) {
+        let value = self.tree.child(statement, Role::Value);
         let ty = match self.tree.child(statement, Role::Annotation) {
-            Some(annotation) => self.lowerer.lower(annotation),
+            Some(annotation) => self.lowerer.local_annotation(annotation, value.is_some()),
             None => self.lowerer.unknown(),
         };
-        let value = self.tree.child(statement, Role::Value);
         if let (Some(target), Some(value)) = (self.tree.child(statement, Role::Target), value)
             && matches!(ty.kind(self.db), TypeKind::Callable { .. })
         {
@@ -476,9 +479,8 @@ impl<'db> Body<'db> {
     }
 
     /// Binds `ty`, the value `value` when there is one, to the field or element `target` of a
-    /// tuple of targets or a loop. Typed first, so `change` can tell a frame's column,
-    /// `df["price"]`, from an index (roadmap 1.9.109). The targets an assignment refuses are
-    /// refused here too (roadmap 1.9.882).
+    /// tuple of targets or a loop. Typed first, so `change` can tell a frame's column from an
+    /// index (roadmap 1.9.109). Refuses the targets an assignment does (roadmap 1.9.882).
     fn bind_part(&mut self, target: NodeId, ty: Type<'db>, value: Option<NodeId>) {
         let held = self.expression(target, None);
         if self.unit_part_changed(target, held) || self.shared_part_target(target) {
@@ -487,13 +489,16 @@ impl<'db> Body<'db> {
         self.change(target);
         if self.array_element_unassignable(target)
             || self.frame_attribute_assigned(target)
+            || self.device_slice_assigned(target, held)
             || self.path_part_changed(target)
             || self.property_changed(target)
+            || (value.is_none() && self.other_unit_unpacked(target, held, ty))
         {
             return;
         }
         self.assigned_complex_part(target);
         self.assigned_state_element(target);
-        self.expect(value.unwrap_or(target), held, ty, "the target holds");
+        let found = value.map_or_else(|| self.respelled(held, ty), |_| ty);
+        self.expect(value.unwrap_or(target), held, found, "the target holds");
     }
 }

@@ -74,8 +74,7 @@ def kron(
         circ_radius = kron_params[2]
     numerator: Array[f64, 1] = Array.zeros(count) + nan
     denominator: Array[f64, 1] = Array.zeros(count) + nan
-    masked = inputs.plane != 0
-    for k in range(count):
+    for k in prange(count):
         a = ellipses.a[k] * _KRON_SCALE
         b = ellipses.b[k] * _KRON_SCALE
         skip = ellipses.all_masked[k] or not isfinite(ellipses.xcen[k])
@@ -83,7 +82,7 @@ def kron(
         if skip or not isfinite(ellipses.theta[k]):
             continue
         numerator[k], denominator[k] = _kron_sums(
-            inputs, masked, ellipses, k, a, b, circ_radius, method,
+            inputs, ellipses, k, a, b, circ_radius, method,
         )
     measured = numerator / denominator
     radius: Array[f64, 1] = Array.zeros(count)
@@ -116,12 +115,10 @@ def kron_radius(measured: f64, a: f64, b: f64, kron_params: Array[f64, 1]) -> f6
 
 
 def _kron_sums(
-    inputs: Inputs, masked: Array[bool, 2], ellipses: Ellipses, k: int, a: f64, b: f64,
-    circ_radius: f64, method: int,
+    inputs: Inputs, ellipses: Ellipses, k: int, a: f64, b: f64, circ_radius: f64, method: int,
 ) -> tuple[f64, f64]:
     """Source `k`'s sums of value times ellipse radius and of value inside 6 ellipse radii, as
-    Photutils' `_kron_radius_source`; NaN for a box too large or off the image. `masked` marks
-    the pixels of the image to leave out."""
+    Photutils' `_kron_radius_source`; NaN for a box too large or off the image."""
     xc = ellipses.xcen[k]
     yc = ellipses.ycen[k]
     circular = a == 0.0 and b == 0.0
@@ -170,13 +167,13 @@ def _kron_sums(
                     continue
             elif rr > _KRON_SCALE:
                 continue
-            if masked[iy, ix]:
+            if inputs.plane[iy, ix] != 0:
                 continue
             sx = ix
             sy = iy
             if method != NONE:
                 outcome, sx, sy = classify(
-                    inputs.segm, masked, method, label, ix, iy, (x0, x1, y0, y1), ccx, ccy,
+                    inputs.segm, inputs.masked, method, label, ix, iy, (x0, x1, y0, y1), ccx, ccy,
                 )
                 if outcome != SOURCE and outcome != CORRECTED:
                     continue
@@ -246,8 +243,7 @@ def kron_photometry(
             circular[k] = True
             sizes[k, 0] = 0.0
     counts = catalog_sums(
-        inputs.data, inputs.error, inputs.plane, inputs.segm, method, inputs.labels, positions,
-        sizes, circular, local, True, 1,
+        inputs, method, positions, sizes, circular, local, True, 1,
     )
     flux: Array[f64, 1] = Array.zeros(count) + nan
     flux_err: Array[f64, 1] = Array.zeros(count) + nan

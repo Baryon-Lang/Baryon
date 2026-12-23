@@ -16,11 +16,16 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 import fits
 from astrobaryon import units as u
 from astrobaryon.time import Time, TimeDelta
+from astrobaryon_time_arithmetic import two_sum
 from astrobaryon_timeseries_bins import bin_rows, reduced
 from astrobaryon_timeseries_steps import folded_seconds, light_curve_parts, seconds_after
 from astrobaryon_timeseries_steps import seconds_held
 from astrobaryon_timeseries_steps import timed_rows
-from math import ceil, nan
+from math import ceil, isfinite, isinf, isnan, nan
+
+# The most bins `aggregate_downsample` makes: past it each column's array alone would take
+# more than 32 GiB, and AstroPy raises `MemoryError` long before (roadmap 1.9.1233).
+_MOST_BINS: Final = 4294967296
 
 
 class Downsampled(Struct):
@@ -52,14 +57,29 @@ class LightCurveTimes(Struct):
 
 
 def _plus(times: Time[Array[f64, 1]], seconds: Array[f64, 1]) -> Time[Array[f64, 1]]:
-    """Each time moved by its number of `seconds`, as AstroPy's `Time + Quantity` moves it."""
+    """Each time moved by its number of `seconds`, as AstroPy's `Time + Quantity` moves it, for
+    bins `aggregate_downsample` has already made, whose ends are times."""
+    moved: Time[Array[f64, 1]] | None = None
+    try:
+        moved = _moved(times, seconds)
+    except ValueError as error:
+        assert False, error.message
+    assert moved is not None
+    return moved
+
+
+def _moved(
+    times: Time[Array[f64, 1]], seconds: Array[f64, 1],
+) -> Raises[Time[Array[f64, 1]], ValueError]:
+    """Each time moved by its number of `seconds`. Raises `Time`'s `ValueError` where a moved
+    time is no time, such as one moved by NaN seconds or past any date."""
     jd1 = Array.zeros(len(seconds))
     jd2 = Array.zeros(len(seconds))
     for i in range(len(seconds)):
         moved = times.at(i) + seconds[i] * u.s
         jd1[i] = moved.jd1
         jd2[i] = moved.jd2
-    return _made(jd1, jd2, times.scale)
+    return Time(jd1, jd2, format="jd", scale=times.scale)
 
 
 def _made(jd1: Array[f64, 1], jd2: Array[f64, 1], scale: str) -> Time[Array[f64, 1]]:
@@ -136,33 +156,86 @@ def fold(
     return out
 
 
+def _rising(
+    time: Time[Array[f64, 1]], values: Array[f64, 1],
+) -> Raises[tuple[Time[Array[f64, 1]], Array[f64, 1]], ValueError]:
+    """`time` in rising order and `values` in that same order, equal times in the order they
+    stand in, as AstroPy sorts a series before it bins it. Raises `ValueError` for `values` of
+    another length. Times already in order cost one pass over them; others, two sorts."""
+    count = len(time.jd1)
+    if len(values) != count:
+        raise ValueError(
+            f"values has {len(values)} elements, but time has {count}; give one value per time"
+        )
+    # Each date exactly, as `two_sum`'s rounded sum and what rounding left: comparing the
+    # sums, then the rests, compares the dates.
+    sums = Array.zeros(count)
+    rests = Array.zeros(count)
+    in_order = True
+    for i in range(count):
+        high, low = two_sum(time.jd1[i], time.jd2[i])
+        sums[i] = high
+        rests[i] = low
+        if i > 0 and (high < sums[i - 1] or (high == sums[i - 1] and low < rests[i - 1])):
+            in_order = False
+    if in_order:
+        return (time.copy(), values.copy())
+    order = rests.argsort()
+    order = order[sums[order].argsort()]
+    return (_made(time.jd1[order], time.jd2[order], time.scale), values[order])
+
+
 def _downsampled(
     time: Time[Array[f64, 1]], values: Array[f64, 1], starts: Time[Array[f64, 1]],
     sizes: Array[f64, 1], aggregate_func: str,
 ) -> Raises[Downsampled, IndexError | ValueError]:
     """`values` reduced over the bins that start at `starts` and last `sizes` seconds, as
-    `aggregate_downsample` reduces a column once its bins are made."""
-    if len(values) != len(time.jd1):
-        raise ValueError(
-            f"values has {len(values)} elements, but time has {len(time.jd1)}; give one value "
-            + "per time"
-        )
+    `aggregate_downsample` reduces a column once its bins are made. `time` is in rising order,
+    with one value each, as `_rising` gives them."""
     if len(time.jd1) == 0:
         raise IndexError("index 0 is out of bounds for axis 0 with size 0")
+    for size in sizes:
+        if not isfinite(size):
+            raise ValueError(
+                f"time_bin_size must be finite, not {size} s: AstroPy makes bins that start at "
+                + "no time, and a Baryon Time holds no NaN"
+            )
     base = time.at(0)
-    ends = _plus(starts, sizes)
+    ends = _moved(starts, sizes)
     rows = bin_rows(seconds_held(time, base), seconds_held(starts, base), seconds_held(ends, base))
     binned = reduced(values[rows.kept], rows, len(sizes), aggregate_func)
     return Downsampled(starts.copy(), sizes * u.s, binned)
 
 
-def _counted(time: Time[Array[f64, 1]], start: Time[f64], n_bins: int, size: f64) -> int:
+def _too_many(bins: f64) -> str:
+    """The message for a count of bins no memory holds."""
+    return (
+        f"time_bin_size gives {bins:.0f} bins, more than the {_MOST_BINS} a program can hold; "
+        + "AstroPy raises MemoryError"
+    )
+
+
+def _counted(
+    time: Time[Array[f64, 1]], start: Time[f64], n_bins: int | None, size: f64,
+) -> Raises[int, ValueError]:
     """`n_bins`, or the bins of `size` seconds that reach the last time from `start`, as
-    `aggregate_downsample` counts them when no count is given."""
-    if n_bins >= 0:
+    `aggregate_downsample` counts them when no count is given. Raises `ValueError` with
+    Python's message where AstroPy's `int` of the count fails, for a size of 0 or NaN, and
+    for more than `_MOST_BINS` bins, where AstroPy runs out of memory."""
+    if n_bins is not None:
         return n_bins
     duration = (time.at(len(time.jd1) - 1) - start).sec
-    return int(ceil(duration / size))
+    bins = duration / size
+    # Python's `int` of the count refuses NaN and infinity, as AstroPy's does.
+    if isnan(bins):
+        raise ValueError("cannot convert float NaN to integer")
+    if isinf(bins):
+        raise ValueError("cannot convert float infinity to integer")
+    if bins > f64(_MOST_BINS):
+        raise ValueError(_too_many(bins))
+    if bins <= -1.0:
+        raise ValueError("negative dimensions are not allowed")
+    return ceil(bins)
 
 
 def aggregate_downsample(
@@ -170,31 +243,41 @@ def aggregate_downsample(
     time_bin_size: Quantity[u.s] | None = None, time_bin_start: Time[f64] | None = None,
     n_bins: int | None = None, aggregate_func: str = "nanmean",
 ) -> Raises[Downsampled, IndexError | ValueError]:
-    """`values`, one per time of `time` in order, reduced over bins of equal size, as AstroPy's
-    `aggregate_downsample` reduces a column: the bins start at `time_bin_start`, the first
-    time unless given, and last `time_bin_size`, or the time to the last time split into
+    """`values`, one per time of `time`, in any order, reduced over bins of equal size, as
+    AstroPy's `aggregate_downsample` reduces a column: the bins start at `time_bin_start`, the
+    earliest time unless given, and last `time_bin_size`, or the time to the last time split into
     `n_bins`; their count is `n_bins`, or as many as reach the last time. `aggregate_func`
     names the reduction: `"nanmean"`, AstroPy's default, `"mean"`, `"median"`, `"nanmedian"`,
     `"sum"`, `"nansum"`, `"min"`, `"max"`, `"nanmin"`, `"nanmax"`, `"std"` or `"nanstd"`.
-    Raises `ValueError` with AstroPy's message for neither a size nor a count, an unknown
-    function or values of another length, and NumPy's `IndexError` where AstroPy indexes an
+    Raises `ValueError` with AstroPy's message for neither a size nor a count, a negative count, an
+    unknown function or values of another length, and NumPy's `IndexError` where AstroPy indexes an
     empty array."""
     if len(time.jd1) == 0:
         raise IndexError("index -1 is out of bounds for axis 0 with size 0")
-    start = time.at(0) if time_bin_start is None else time_bin_start
+    times, column = _rising(time, values)
+    start = times.at(0) if time_bin_start is None else time_bin_start
     size = 0.0
     if time_bin_size is not None:
         size = time_bin_size.value
     elif n_bins is not None:
-        size = (time.at(len(time.jd1) - 1) - start).sec / n_bins
+        size = (times.at(len(times.jd1) - 1) - start).sec / n_bins
     else:
         raise ValueError(
             "With single 'time_bin_start' either 'n_bins', 'time_bin_size' or time_bin_end' "
             + "must be provided"
         )
-    count = _counted(time, start, -1 if n_bins is None else n_bins, size)
-    if count <= 0:
-        raise IndexError(f"index 0 is out of bounds for axis 0 with size {max(count, 0)}")
+    count = _counted(times, start, n_bins, size)
+    if count > 0 and not isfinite(size):
+        raise ValueError(
+            f"time_bin_size must be finite, not {size} s: AstroPy makes bins that start at no "
+            + "time, and a Baryon Time holds no NaN"
+        )
+    if count > _MOST_BINS:
+        raise ValueError(_too_many(f64(count)))
+    if count < 0:
+        raise ValueError("negative dimensions are not allowed")
+    if count == 0:
+        raise IndexError("index 0 is out of bounds for axis 0 with size 0")
     sizes = Array.fill(count, size)
     offsets = Array.zeros(count)
     total = 0.0
@@ -202,7 +285,7 @@ def aggregate_downsample(
         total += size
         offsets[k + 1] = total
     starts = _made(Array.fill(count, start.jd1), Array.fill(count, start.jd2), start.scale)
-    return _downsampled(time, values, _plus(starts, offsets), sizes, aggregate_func)
+    return _downsampled(times, column, _moved(starts, offsets), sizes, aggregate_func)
 
 
 def aggregate_downsample(
@@ -219,6 +302,7 @@ def aggregate_downsample(
     count = len(time_bin_start.jd1)
     if count == 0:
         raise IndexError("index -1 is out of bounds for axis 0 with size 0")
+    times, column = _rising(time, values)
     sizes = Array.zeros(count)
     if time_bin_size is not None:
         if len(time_bin_size) != count:
@@ -228,14 +312,14 @@ def aggregate_downsample(
             )
         sizes = time_bin_size.value
     else:
-        last = time.at(len(time.jd1) - 1) if len(time.jd1) > 0 else time_bin_start.at(count - 1)
+        last = times.at(len(times.jd1) - 1) if len(times.jd1) > 0 else time_bin_start.at(count - 1)
         end = last if time_bin_start.at(count - 1) < last else time_bin_start.at(count - 1)
         if time_bin_end is not None:
             end = time_bin_end
         for k in range(count):
             following = end if k == count - 1 else time_bin_start.at(k + 1)
             sizes[k] = (following - time_bin_start.at(k)).sec
-    return _downsampled(time, values, time_bin_start.copy(), sizes, aggregate_func)
+    return _downsampled(times, column, time_bin_start.copy(), sizes, aggregate_func)
 
 
 def _header_text(header: fits.Header, key: str) -> Raises[str, KeyError]:
@@ -253,8 +337,9 @@ def light_curve_times(
     `timed` says which rows those are, to pick the same rows of the other columns. Raises
     `RuntimeError` with AstroPy's message where it raises `NotImplementedError`: a telescope
     other than Kepler or TESS, a file of `EXTVER` above 1, or times not in TDB; `KeyError` for a
-    missing keyword; `ValueError` for a table without a `TIME` column of numbers; and `OSError`
-    for a file that cannot be read."""
+    missing keyword; `ValueError` for a table without a `TIME` column of numbers or with an
+    infinite `TIME`, which AstroPy reads as a time that is NaN; and `OSError` for a file that
+    cannot be read."""
     primary = fits.getheader(filename)
     telescope = _header_text(primary, "TELESCOP")
     if telescope.lower() != "tess" and telescope.lower() != "kepler":
@@ -278,6 +363,12 @@ def light_curve_times(
     fraction: float = table["BJDREFF"]
     rows: DataFrame[_TimeColumn] = fits.getdata(filename, 1)
     timed = timed_rows(rows.TIME)
+    for row in range(len(rows.TIME)):
+        if isinf(rows.TIME[row]):
+            raise ValueError(
+                f"TIME must be a number of days, not {rows.TIME[row]} in row {row}: AstroPy makes "
+                + "a time that is NaN, and a Baryon Time holds no NaN"
+            )
     jd1, jd2 = light_curve_parts(rows.TIME[timed], whole, fraction)
     return LightCurveTimes(_tdb(jd1, jd2), timed)
 

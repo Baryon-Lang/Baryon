@@ -25,11 +25,20 @@ The codecs are the library's own: Snappy and LZ4 raw blocks (`<std>/parquet_snap
 are not read yet.
 
 Cost: each page is decompressed into a new array and its values copied once more into the
-column's bytes, so reading holds the file, one page and the column at the same time.
+column's bytes, so reading holds the file, one page and the column at the same time. Room for
+the column is asked for as `<std>/frame_parquet_backing.byn` describes, so a file cannot claim
+memory its bytes do not back.
 """
 
 from compression import zstd
 from frame_parquet import parquet_load, thrift_field, thrift_skip, thrift_zigzag
+from frame_parquet_backing import (
+    parquet_backed,
+    parquet_runs_hold,
+    parquet_start,
+    parquet_widen,
+    parquet_widen_ends,
+)
 from frame_parquet_delta import (
     parquet_copy,
     parquet_delta,
@@ -41,6 +50,7 @@ from frame_parquet_delta import (
     parquet_reserve,
     parquet_width,
 )
+import os
 from parquet_lz4 import lz4_decompress
 from parquet_snappy import snappy_decompress
 import zlib
@@ -245,9 +255,10 @@ def parquet_column(
     damaged = f"{path}: the pages of the column '{name}' are damaged"
     if not parquet_counts_agree(plan, column, width):
         raise ValueError(damaged)
-    valid = Array.zeros((rows + 7) // 8, u8)
-    raw = Array.zeros(rows * width, u8)
-    ends = Array.zeros(rows + 1 if width == 0 else 0, i64)
+    room = parquet_start(rows, os.path.getsize(path))
+    valid = Array.zeros((room + 7) // 8, u8)
+    raw = Array.zeros(room * width, u8)
+    ends = Array.zeros(room + 1 if width == 0 else 0, i64)
     present = 0
     used = 0
     row = 0
@@ -321,6 +332,9 @@ def parquet_column(
                     length = parquet_load(page, 0)
                     if 4 + length > len(page):
                         raise ValueError(damaged)
+                    if not parquet_runs_hold(page, 4, 4 + length, 1, values):
+                        raise ValueError(damaged)
+                    parquet_widen(valid, (row + values + 7) // 8, (rows + 7) // 8)
                     there = _present(page, 4, 4 + length, valid, row, values)
                     if there < 0:
                         raise ValueError(damaged)
@@ -332,6 +346,9 @@ def parquet_column(
                 if head[6] < 0 or levels < 0 or head[6] + levels > packed:
                     raise ValueError(damaged)
                 if optional:
+                    if not parquet_runs_hold(data, first, first + levels, 1, values):
+                        raise ValueError(damaged)
+                    parquet_widen(valid, (row + values + 7) // 8, (rows + 7) // 8)
                     there = _present(data, first, first + levels, valid, row, values)
                     if there < 0:
                         raise ValueError(damaged)
@@ -340,9 +357,15 @@ def parquet_column(
                     page = _inflate(data[first:at], codec, size - (first - body), path)
                 else:
                     page = data[first:at].copy()
-            if not optional:
-                _mark_run(valid, row, values)
             stop = len(page)
+            if not parquet_backed(page, spot, stop, there, width, encoding, physical):
+                raise ValueError(damaged)
+            parquet_widen(raw, (present + there) * width, rows * width)
+            if width == 0:
+                parquet_widen_ends(ends, present + there + 1, rows + 1)
+            if not optional:
+                parquet_widen(valid, (row + values + 7) // 8, (rows + 7) // 8)
+                _mark_run(valid, row, values)
             if encoding == 0 and width == 0:
                 # The texts of the page take what its lengths, four bytes each, leave.
                 if spot + 4 * there > stop:
@@ -353,7 +376,8 @@ def parquet_column(
                         raise ValueError(damaged)
                     length = parquet_load(page, spot)
                     spot += 4
-                    if spot + length > stop:
+                    # A text may not reach into the four bytes each text after it needs.
+                    if spot + length + 4 * (there - k - 1) > stop:
                         raise ValueError(damaged)
                     parquet_copy(raw, used, page, spot, length)
                     spot += length
@@ -430,4 +454,6 @@ def parquet_column(
             raise ValueError(damaged)
     if row != rows:
         raise ValueError(damaged)
+    # The types that keep NaN for a missing value spread the numbers over room for every row.
+    parquet_widen(raw, rows * width, rows * width)
     return Column(raw, ends, valid, present)

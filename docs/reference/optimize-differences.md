@@ -14,6 +14,8 @@ Signature, error-handling, and measured numerical accuracy differences between B
 - `curve_fit` takes `xdata`, `ydata` and `sigma` as one-dimensional `f64` arrays: no
   two-dimensional `xdata`, covariance matrix `sigma` or scalar `sigma`. It has no `bounds`,
   `jac`, `check_finite`, `nan_policy`, `full_output` or `diag`, and `method` is `"lm"` only.
+  A NaN or infinite `xdata` or `ydata` panics with the message of the `ValueError` SciPy raises
+  with its default `check_finite=True`.
 - `curve_fit` gives a `pcov` of infinities without SciPy's `OptimizeWarning`.
 - `least_squares` supports `method="trf"` (default) and `method="lm"`; `"dogbox"`, finite-difference
   `jac` strings (`"2-point"`, `"3-point"`), `x_scale="jac"`, `tr_solver="lsmr"`, `jac_sparsity`,
@@ -27,7 +29,9 @@ Signature, error-handling, and measured numerical accuracy differences between B
   SciPy's midpoint `0.5 * (lb + ub)` or its shift off a bound overflows to an infinity, the
   midpoint is taken as `0.5 * lb + 0.5 * ub`, or the start stays on its bound.
   A singular value past about 5.6e51 no longer stalls: where `denom ** 3` in Moré's secular
-  derivative overflows, the same term is formed as `(suf / denom) ** 2 / denom`. A scaled
+  derivative overflows, the same term is formed without the cube, and the fit can end elsewhere:
+  for residuals `x0 - 1`, `1e62 * (x1 - 2)` and `x0 + x1` under `loss="cauchy"`, Baryon reaches
+  a cost of 1.0986 where SciPy reports success at its start, with a cost of 143.45. A scaled
   Jacobian whose singular value squared overflows `f64`, as with `x_scale=[1e300, 1e-300]`,
   still stalls at the start, as in SciPy.
   A robust loss that is not finite for finite residuals, from an `f_scale` whose square
@@ -95,15 +99,26 @@ Signature, error-handling, and measured numerical accuracy differences between B
   raise `ValueError` in `"L-BFGS-B"`, which also raises it for a lower bound of `inf` or an
   upper bound of `-inf`, where SciPy fails with a `KeyError`, and for an `eps` that is NaN or
   infinite, where SciPy takes a NaN step and reports success at `x0`.
-- `"L-BFGS-B"` reports failure on NaN, where SciPy reports success: status 3, which SciPy
-  does not use, and `success=False`. A NaN objective, at `x0` or at a trial point, gives
-  `ABNORMAL: THE FUNCTION VALUE IS NaN` with that point and its NaN `fun`. A line-search step
-  that comes out NaN, as an infinite trial value makes it, gives
-  `ABNORMAL: THE LINE SEARCH STEP IS NaN`, and a trial point holding a NaN gives
-  `ABNORMAL: A TRIAL POINT IS NaN`; both report the point the line search started from. An
-  objective that truly falls to `-inf`, such as `-exp(x)`, still ends as in SciPy: status 0,
-  `success=True` and `fun` of `-inf`, under `CONVERGENCE: RELATIVE REDUCTION OF F <=
-  FACTR*EPSMCH`. Check `fun` as well as `success`.
+- `"L-BFGS-B"` reports failure on NaN, where SciPy may report success: status 3, which SciPy
+  does not use, and `success=False`. From a trial point where the objective is NaN, such as one
+  outside a logarithm's domain, the line search steps back as SciPy's does, and a run that then
+  converges succeeds. From a point where the objective is finite but its slope infinite, such as a
+  bound at the end of a square root's domain, it halves the interval it searches and goes on to the
+  minimum, where SciPy may stop at that point and report success. It fails in four cases:
+
+  | Case | `message` |
+  | --- | --- |
+  | The objective is NaN at `x0` | `ABNORMAL: THE FUNCTION VALUE IS NaN` |
+  | The line search accepts a point where it is NaN | `ABNORMAL: THE FUNCTION VALUE IS NaN` |
+  | A line-search step comes out NaN, as an infinite trial value makes it | `ABNORMAL: THE LINE SEARCH STEP IS NaN` |
+  | A trial point holds a NaN, as a NaN gradient makes it | `ABNORMAL: A TRIAL POINT IS NaN` |
+
+  A failed run gives the last finite point in `x`, with its value in `fun`; only a NaN at `x0`
+  leaves `fun` NaN. SciPy may give the point where the objective was NaN. Where the search cannot
+  step back, it ends with status 2 as in SciPy, whose `fun` is NaN there. An objective that truly
+  falls to `-inf`, such as `-exp(x)`, still ends as in SciPy: status 0, `success=True` and `fun`
+  of `-inf`, under `CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH`. Check `fun` as well as
+  `success`.
 - `"Nelder-Mead"` splits `final_simplex` into two fields, `final_simplex` and `final_values`,
   where SciPy's is a pair. Equal-valued simplex points preserve their order when sorted, where
   NumPy's `argsort` may swap them, so a function with simplex ties can take a different path.

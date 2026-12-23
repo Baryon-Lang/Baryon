@@ -34,10 +34,13 @@ def pairs(times):
     return line(np.ravel(np.column_stack([np.atleast_1d(times.jd1), np.atleast_1d(times.jd2)])))
 
 
-def series(rng):
-    """Random TDB times in order and a column with some NaNs."""
+def series(rng, shuffled=False):
+    """Random TDB times and a column with some NaNs: the times in order, or `shuffled` and
+    rounded to a thousandth of their span, so that some are equal."""
     count = int(rng.integers(2, 50))
     days = np.sort(rng.uniform(0.0, rng.choice([1.0, 27.4]), count))
+    if shuffled:
+        days = rng.permutation(np.round(days / days[-1], 3) * days[-1])
     times = Time(2459000.0 + rng.uniform(0.0, 900.0), days, format="jd", scale="tdb")
     column = rng.normal(size=count)
     column[rng.uniform(size=count) < 0.1] = np.nan
@@ -93,8 +96,8 @@ def binned_or_error(times, column, kwargs):
         return f"error IndexError: {error}"
 
 
-def bins_case(rng):
-    times, column = series(rng)
+def bins_case(rng, shuffled=False):
+    times, column = series(rng, shuffled)
     name = list(FUNCTIONS)[rng.integers(len(FUNCTIONS))]
     size = float(rng.choice([600.0, 3600.0, 21600.0, rng.uniform(100.0, 90000.0)]))
     count = int(rng.integers(1, 12)) if rng.uniform() < 0.4 else None
@@ -112,15 +115,15 @@ def bins_case(rng):
     print(result)
 
 
-def starts_case(rng):
-    times, column = series(rng)
+def starts_case(rng, shuffled=False):
+    times, column = series(rng, shuffled)
     name = list(FUNCTIONS)[rng.integers(len(FUNCTIONS))]
-    span = times[-1] - times[0]
-    offsets = np.sort(rng.uniform(-0.1, 1.0, int(rng.integers(1, 8)))) * span.jd
-    starts = times[0] + TimeDelta(offsets, format="jd")
+    first, last = times.min(), times.max()
+    offsets = np.sort(rng.uniform(-0.1, 1.0, int(rng.integers(1, 8)))) * (last - first).jd
+    starts = first + TimeDelta(offsets, format="jd")
     end = None
     if rng.uniform() < 0.5:
-        end = times[-1] + TimeDelta(rng.uniform(-0.1, 0.3), format="jd")
+        end = last + TimeDelta(rng.uniform(-0.1, 0.3), format="jd")
     kwargs = {"time_bin_start": starts, "aggregate_func": FUNCTIONS[name]}
     if end is not None:
         kwargs["time_bin_end"] = end
@@ -161,6 +164,10 @@ def main():
         bins_case(rng)
     for _ in range(30):
         starts_case(rng)
+    for _ in range(40):
+        bins_case(rng, shuffled=True)
+    for _ in range(30):
+        starts_case(rng, shuffled=True)
     light_curve()
 
 

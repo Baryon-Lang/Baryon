@@ -63,8 +63,7 @@ def circular_photometry(
             positions[k, 0] = xcen[k]
             positions[k, 1] = ycen[k]
     counts = catalog_sums(
-        inputs.data, inputs.error, inputs.plane, inputs.segm, method, inputs.labels, positions,
-        sizes, circular, local, True, 1,
+        inputs, method, positions, sizes, circular, local, True, 1,
     )
     flux: Array[f64, 1] = Array.zeros(count) + nan
     flux_err: Array[f64, 1] = Array.zeros(count) + nan
@@ -83,19 +82,19 @@ def flux_radius(
     ten partial circle sums per root search."""
     count = xcen.shape[0]
     found: Array[f64, 1] = Array.zeros(count) + nan
-    masked = inputs.plane != 0
-    for k in range(count):
+    for k in prange(count):
         skip = not isfinite(xcen[k]) or not isfinite(ycen[k]) or not isfinite(kron_flux[k])
         if skip or not isfinite(max_radius[k]) or kron_flux[k] == 0.0:
             continue
-        found[k] = _solved(inputs, masked, k, fraction, xcen[k], ycen[k], local[k],
-                           kron_flux[k], max_radius[k], method)
+        found[k] = _solved(
+            inputs, k, fraction, xcen[k], ycen[k], local[k], kron_flux[k], max_radius[k], method,
+        )
     return found
 
 
 def _solved(
-    inputs: Inputs, masked: Array[bool, 2], k: int, fraction: f64, xc: f64, yc: f64, local: f64,
-    kron_flux: f64, max_radius: f64, method: int,
+    inputs: Inputs, k: int, fraction: f64, xc: f64, yc: f64, local: f64, kron_flux: f64,
+    max_radius: f64, method: int,
 ) -> f64:
     """Source `k`'s flux radius, as one source of Photutils' `batch_flux_radius_solve`."""
     rows = inputs.data.shape[0]
@@ -118,7 +117,7 @@ def _solved(
     yoff = yc - float(y0)
     ccx = int(xoff + 0.5) + x0
     ccy = int(yoff + 0.5) + y0
-    values = _cutout(inputs, masked, k, (x0, x1, y0, y1), ccx, ccy, local, method)
+    values = _cutout(inputs, k, (x0, x1, y0, y1), ccx, ccy, local, method)
     xmin_e = -0.5 - xoff
     xmax_e = (float(nx) - 0.5) - xoff
     ymin_e = -0.5 - yoff
@@ -151,8 +150,8 @@ def _solved(
 
 
 def _cutout(
-    inputs: Inputs, masked: Array[bool, 2], k: int, box: tuple[int, int, int, int], ccx: int,
-    ccy: int, local: f64, method: int,
+    inputs: Inputs, k: int, box: tuple[int, int, int, int], ccx: int, ccy: int, local: f64,
+    method: int,
 ) -> Array[f64, 1]:
     """The values of the box `(x0, x1, y0, y1)` less the local background in row order, 0 for
     a masked pixel or one the segmentation masking leaves out, as Photutils'
@@ -161,13 +160,13 @@ def _cutout(
     values: Array[f64, 1] = Array.zeros(nx * (box[3] - box[2]))
     for iy in range(box[2], box[3]):
         for ix in range(box[0], box[1]):
-            if masked[iy, ix]:
+            if inputs.plane[iy, ix] != 0:
                 continue
             sx = ix
             sy = iy
             if method != NONE:
                 outcome, sx, sy = classify(
-                    inputs.segm, masked, method, inputs.labels[k], ix, iy, box, ccx, ccy,
+                    inputs.segm, inputs.masked, method, inputs.labels[k], ix, iy, box, ccx, ccy,
                 )
                 if outcome != SOURCE and outcome != CORRECTED:
                     continue

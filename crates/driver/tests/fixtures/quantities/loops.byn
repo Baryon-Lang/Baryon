@@ -1,0 +1,110 @@
+"""Conversions of quantities inside loops whose bodies the checker checks more than once: those
+over text or structs, and those that move a value (issue #2088)."""
+
+import astrobaryon.units as u
+
+
+class Star(Struct):
+    name: str
+    size: Quantity[u.deg]
+
+
+class Size(Struct):
+    held: f64
+
+    def __init__(self, size: Quantity[u.deg]):
+        self.held = size.value
+
+    def __init__(self, text: str):
+        self.held = -1.0
+
+    def with_size(self, size: Quantity[u.deg]) -> f64:
+        return size.value
+
+
+def degrees(size: Quantity[u.deg]) -> f64:
+    return size.value
+
+
+def first(names: list[str]) -> Quantity[u.deg]:
+    for name in names:
+        return 60.0 * u.arcmin
+    return 0.0 * u.deg
+
+
+def eaten(names: Owned[list[str]]):
+    """Takes the list, so a loop that calls this moves a value."""
+    assert len(names) == 1, "one name"
+
+
+def total[T](items: list[T]) -> f64:
+    """Twice as many degrees as there are items."""
+    angle = 0.0 * u.deg
+    for item in items:
+        angle += 60.0 * u.arcmin
+        angle = angle + 60.0 * u.arcmin
+    return angle.value
+
+
+def turned(minutes: f64) -> Quantity[u.deg]:
+    for name in ["a"]:
+        return minutes * u.arcmin
+    return 0.0 * u.deg
+
+
+def applied(f: Callable[[f64], Quantity[u.deg]]) -> f64:
+    return f(60.0).value
+
+
+def main():
+    names = ["a"]
+    degree = 60.0 * u.arcmin
+    for outer in names:
+        for middle in ["b", "c"]:
+            for inner in names:
+                x: Quantity[u.deg] = 60.0 * u.arcmin
+                y: Quantity[u.deg] = degree
+                z: Quantity[u.deg] = (3600.0 * u.arcsec).to(u.arcmin)
+                print("nested", x.value, y.value, z.value)
+    for name in names:
+        size = Size(degree)
+        star = Star(name.copy(), degree)
+        print("calls", degrees(degree), degrees(60.0 * u.arcmin), size.held,
+              size.with_size(degree), star.size.value)
+        print("two degrees", (1.0 * u.deg + degree).value, (3.0 * u.deg - degree).value,
+              0.5 * u.deg < degree < 2.0 * u.deg)
+        star.size = 120.0 * u.arcmin
+        star.size += degree
+        print("changed", star.size.value)
+        many: Quantity[Array[f64, 1], u.deg] = Array([60.0, 120.0]) * u.arcmin
+        print("array", many.value)
+        maybe: Quantity[u.arcmin] | None = degree
+        assert maybe is not None
+        kept: Quantity[u.deg] | None = 60.0 * u.arcmin
+        assert kept is not None
+        print("optional", degrees(maybe), kept.value)
+        either: Star | Size = Size("text")
+        match either:
+            case Size():
+                print("match", degrees(degree))
+            case _:
+                print("no match")
+    count = 0
+    while count < 1:
+        text = "x"
+        moved = text
+        x: Quantity[u.deg] = 60.0 * u.arcmin
+        print("while", x.value, degrees(degree))
+        count += 1
+    for i in range(1):
+        eaten(names.copy())
+        text = "x"
+        moved = text
+        x: Quantity[u.deg] = 60.0 * u.arcmin
+        print("range", x.value, degrees(degree), degree == 1.0 * u.deg)
+    print("generic", total(names), total([1]))
+    print("returned", first(names).value)
+    for name in names:
+        print("callable", applied(turned))
+    print("comprehension", [degrees(60.0 * u.arcmin) for name in names],
+          [degrees(degree) for name in names if degrees(degree) == 1.0])

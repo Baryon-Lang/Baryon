@@ -232,8 +232,8 @@ error. A marked function takes numbers as plain parameters with no default, retu
 `bool`, cannot raise, and is not a method or a generic function. An array of `int`s does not convert
 to a marked function's `f64` parameter yet: write `a * 1.0` or `a.astype(f64)`.
 
-They and float `**` follow IEEE 754 and the C math library, as NumPy does, never raising and never
-returning a complex number. This is the rule [float division by zero](types.md#numbers) already
+They and float `**` follow IEEE 754, as NumPy does, never raising and never returning a complex
+number. This is the rule [float division by zero](types.md#numbers) already
 follows:
 
 | Expression | Python | Here |
@@ -247,8 +247,83 @@ follows:
 | `(-8.0) ** 3.0` | `-512.0` | `-512.0` |
 | `0.0 ** -1.0` | `ZeroDivisionError` | `inf` |
 
-A negative base with a whole-number exponent gives a real result, as in Python. `x ** y` on
-floats is C's `pow(x, y)`. `**` on integers needs a non-negative exponent; a negative one panics.
+A negative base with a whole-number exponent gives a real result, as in Python. `x ** y` and
+`pow(x, y)` on floats are the same function, and `a ** y` on an array gives each element what
+`a[i] ** y` gives it. `**` with an exponent written as 2, 0.5 or -1 is computed as `x * x`, the
+square root or `1 / x`: faster, and the same digits. `**` on integers needs a non-negative exponent;
+a negative one panics.
+
+### Correct rounding
+
+The exact value of `sin(x)` almost never fits a float, so every library rounds it. These functions,
+for `f64` and `f32`, always give the float nearest the exact value:
+
+`sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `exp`, `log` (of one
+argument), `log2`, `log10`, `cbrt`, `hypot`, `pow` and `**`. So does `sqrt`, here as everywhere.
+
+There is only one nearest float, so a program prints the same digits on Linux and on macOS, on
+every processor, and in a debug and a release build. The rarer functions, `exp2`, `expm1`, `log1p`,
+`asinh`, `acosh`, `atanh`, `erf`, `erfc`, `gamma` and `lgamma`, are the system's C math library's,
+whose last digit can differ between platforms (roadmap I.96). So is a power of floats in a `Final`
+constant, `SCALE: Final = 2.5 ** 1.3`, which the compiler computes: about one in a thousand differs
+in its last digit from the same power computed by the program (roadmap I.98).
+
+**Python's last digit can differ.** Python calls the C math library, whose functions miss the
+nearest float now and then. Of 4,001 random arguments, this many gave another last digit in Python
+on Linux:
+
+| Function | Differ from Python on Linux |
+| --- | --- |
+| `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `log`, `log2`, `pow`, `**` | under 0.4% |
+| `log10`, `tanh` | 5 to 7% |
+| `sinh`, `cosh` | 23 to 26% |
+| `cbrt` | 46% |
+| `hypot` | none: Python rounds it correctly too |
+
+For example, `228.3 ** 3` is `11899199.187` here, which is exact, and `11899199.187000003` in
+Python. NumPy uses functions of its own on many processors, which differ more often. To check a
+program against Python to the last digit, compare it with Python
+[running on these functions](../../crates/driver/tests/fixtures/rounded/README.md), as this
+repository's own tests do.
+
+**Cost.** On one 2.1 GHz x86-64 core a call takes 6 to 17 ns. That is between a third of and twice
+the time of the C library's, which is fastest when arguments rise smoothly, as a time series does,
+and slowest when they come in random order. A processor without fused multiply-add, an x86-64 one
+from before about 2013, takes up to twice as long again. The algorithms and every measurement are in
+the [study](../design/correctly-rounded-maths-study.md).
+
+### In loops
+
+A loop that takes `exp`, `sin` or `cos` of an `f64`, and calls nothing but mathematical functions,
+runs eight iterations at a time in a release build (`baryon build --release`):
+
+```python
+import math
+
+
+def gaussian(x: Array[f64, 1], center: f64, width: f64) -> Array[f64, 1]:
+    y = Array.zeros(len(x), f64)
+    for i in range(len(x)):
+        z = (x[i] - center) / width
+        y[i] = math.exp(-0.5 * z * z)
+    return y
+```
+
+Nothing needs to be asked for, `simd` included, and no result shows it: the eight results have the
+bits of eight calls, and a sum still adds in the order of the loop. On one core of a 2.3 GHz Xeon
+an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a `sin` or a `cos` 2.5 and 7.4.
+On an x86-64 processor without AVX2 and fused multiply-add, those from before 2013, the loop takes
+as long as the calls.
+
+A loop that makes such a call only behind a test, `if r < cutoff: total += math.exp(-r)`, makes it
+only for the elements that pass, one at a time.
+
+LLVM, the compiler behind Baryon, runs a loop that way when each iteration does not need the one
+before it. One that ends early, with `break` or a `raise`, is run one iteration at a time. When only
+the mathematics matters, move it to a loop of its own that writes to an array, and read the array
+in the loop that ends early. The same holds for a check that an index is in bounds or a divisor is
+not zero: `for i in range(...)` makes its index checks once, before the loop, and a `while` loop
+makes them each time round, so write such a loop with `for`.
 
 ### Exact sums
 

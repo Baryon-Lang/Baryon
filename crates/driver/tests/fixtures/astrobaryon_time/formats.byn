@@ -3916,7 +3916,7 @@ def main() -> Raises[None, ValueError]:
     )
     text_refused(
         "2000-01-01T00:00:00(XX)", "fits", None,
-        "Input values did not match the format class fits:\nValueError: Scale 'xx' is not in the allowed scales ['local', 'tai', 'tcb', 'tcg', 'tdb', 'tt', 'ut1', 'utc']",
+        "Input values did not match the format class fits:\nValueError: Scale 'xx' is not in the allowed scales ['tai', 'tcb', 'tcg', 'tdb', 'tt', 'ut1', 'utc']",
     )
     text_refused(
         "2000-01-01T00:00:00(TT)", "fits", "utc",

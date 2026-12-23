@@ -11,7 +11,7 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import cos, inf, isnan, pi, sin
+from math import cos, inf, isnan, pi, pow, sin
 
 from photutils_isoharmonics import (
     first_and_second_harmonic_function, fit_first_and_second_harmonics,
@@ -157,7 +157,7 @@ def _corrected(sample: Sampling, image: Array[f64, 2], index: int, harmonic: f64
         y0 = y0 + aux * sin(pa)
     elif index == 2:
         one = 1.0 - eps
-        correction = harmonic * 2.0 * one / sma / gradient / (one**2 - 1.0)
+        correction = harmonic * 2.0 * one / sma / gradient / (pow(one, 2.0) - 1.0)
         pa = (pa + correction) % pi
     else:
         correction = harmonic * 2.0 * (1.0 - eps) / sma / gradient

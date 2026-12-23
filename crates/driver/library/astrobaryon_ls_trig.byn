@@ -14,13 +14,23 @@ Cost: for n times and N frequencies, an FFT of about max(N, n) points (5 N for `
 K times, plus n K squared multiplications.
 """
 
-from math import cos, exp, floor, pi, sin
+from math import cos, exp, floor, isfinite, pi, sin
 
 from fft_engine import transform
 
 
+# The most points a grid of `complex128` can have: 2**58, as NumPy's arrays, whose size in bytes
+# must fit in an `i64`.
+_MOST_POINTS: Final = 288230376151711744
+
+
+def _too_far(time: f64, first: f64) -> str:
+    """The message for a time whose place on the FFT's grid is past the largest `f64`."""
+    return f"the fast methods cannot place t = {time} on their grid, counted from {first}"
+
+
 def bitceil(n: int) -> int:
-    """The smallest power of two no smaller than `n`, as AstroPy's `bitceil`."""
+    """The smallest power of two no smaller than `n`, up to 2**62, as AstroPy's `bitceil`."""
     power = 1
     while power < n:
         power *= 2
@@ -43,7 +53,10 @@ def next_fast_len(n: int) -> int:
 
 
 def rint(x: f64) -> f64:
-    """NumPy's `rint`: the nearest whole number, halves to even."""
+    """NumPy's `rint`: the nearest whole number, halves to even. A value that is not finite,
+    or from 2**52 on, where every `f64` is whole, is its own nearest."""
+    if not isfinite(x) or abs(x) >= 4503599627370496.0:
+        return x
     below = f64(floor(x))
     difference = x - below
     if difference > 0.5 or (difference == 0.5 and below % 2.0 != 0.0):
@@ -211,7 +224,11 @@ def trig_sum(
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
     """AstroPy's `trig_sum`: `(S, C)` at the `n` frequencies `freq_factor (f0 + df k)`.
     Any algorithm but `"lra"` is `"fasper"`, as in AstroPy's code. Raises AstroPy's
-    `ValueError` for a step that is not positive."""
+    `ValueError` for a step that is not positive, and for the fast sums a `ValueError` for no
+    times, a time that is not finite or whose place on the grid is not (roadmap 1.9.1354), and
+    `"fasper"` settings it cannot spread with: fewer than
+    one grid point per frequency, or `mfft` below 1, above the grid or from 171 on, where its
+    factorial overflows (AstroPy raises `IndexError` or `OverflowError` for some of these)."""
     if df <= 0.0:
         raise ValueError("df must be positive")
     step = df * freq_factor
@@ -226,6 +243,11 @@ def trig_sum(
                 sums_c[k] = sums_c[k] + h[j] * cos(angle)
                 sums_s[k] = sums_s[k] + h[j] * sin(angle)
         return (sums_s, sums_c)
+    if len(t) == 0:
+        raise ValueError("zero-size array to reduction operation minimum which has no identity")
+    for j in range(len(t)):
+        if not isfinite(t[j]):
+            raise ValueError(f"the fast methods need finite times; t has {t[j]}")
     t0 = t.min()
     weighted = Array.zeros(len(t), complex128)
     grid = Array.zeros(0, complex128)
@@ -238,9 +260,19 @@ def trig_sum(
         places = Array.zeros(len(t))
         for j in range(len(t)):
             places[j] = (t[j] - t0) * step
+            if not isfinite(places[j] * f64(n) * 5.0):
+                raise ValueError(_too_far(t[j], t0))
         grid = nufft_lra(places, weighted, n, settings.eps)
     else:
-        nfft = bitceil(int(f64(n) * f64(settings.oversampling)))
+        if settings.oversampling < 1:
+            raise ValueError(f"oversampling must be at least 1, not {settings.oversampling}")
+        points = f64(n) * f64(settings.oversampling)
+        if points > f64(_MOST_POINTS):
+            raise ValueError("Maximum allowed dimension exceeded")
+        nfft = bitceil(int(points))
+        if settings.mfft < 1 or settings.mfft > nfft or settings.mfft > 170:
+            message = f"mfft must be from 1 to {min(nfft, 170)} for a grid of {nfft} points"
+            raise ValueError(message + f", not {settings.mfft}")
         places = Array.zeros(len(t))
         for j in range(len(t)):
             weighted[j] = complex(h[j], 0.0)
@@ -248,6 +280,8 @@ def trig_sum(
                 angle = 2.0 * pi * start * (t[j] - t0)
                 weighted[j] = weighted[j] * complex(cos(angle), sin(angle))
             value = (t[j] - t0) * f64(nfft) * step
+            if not isfinite(value):
+                raise ValueError(_too_far(t[j], t0))
             places[j] = value % f64(nfft)
         spread = extirpolate(places, weighted, nfft, settings.mfft)
         turned = transform(spread, 1.0)

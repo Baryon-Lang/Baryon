@@ -1,0 +1,99 @@
+"""Checks Photutils-Baryon's nine PSF and PRF models against the values, derivatives and bounding
+boxes Photutils 3.1.1 recorded in `models.txt` (see `record.py`), each value to 1e-13 of the
+largest of its row. The point calls and the grid calls must give the same numbers as the array
+calls. Prints how many cases it checked, or each that differs."""
+
+from photutils.psf import (
+    AiryDiskPRF, AiryDiskPSF, CircularGaussianPRF, CircularGaussianPSF, CircularGaussianSigmaPRF,
+    GaussianPRF, GaussianPSF, MoffatPRF, MoffatPSF, PSFModel,
+)
+
+BOUND: Final = 1e-13  # how far a value may stray, over the largest of its row
+
+
+def floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The numbers of one line."""
+    return Array([float(word) for word in line.split()])
+
+
+def near(ours: Array[f64, 1], theirs: Array[f64, 1]) -> bool:
+    """Whether every value is within `BOUND` of the largest of its row."""
+    largest = 0.0
+    for value in theirs:
+        largest = max(largest, abs(value))
+    for k in range(len(theirs)):
+        if not abs(ours[k] - theirs[k]) <= BOUND * largest:
+            print(f"{ours[k]} for {theirs[k]}, {abs(ours[k] - theirs[k]) / largest}")
+            return False
+    return True
+
+
+def agrees[M: PSFModel](star: M, case: list[str]) -> Raises[bool, ValueError]:
+    """Whether `star`, holding the recorded parameters, gives the recorded box and rows."""
+    values = floats(case[1])
+    model = star.with_parameters(values)
+    y_limits, x_limits = model.fit_bounding_box(values)
+    box = Array([y_limits[0], y_limits[1], x_limits[0], x_limits[1]])
+    agree = near(box, Array([float(word) for word in case[0].split()[1:]]))
+    x = floats(case[2])
+    y = floats(case[3])
+    recorded = floats(case[4])
+    count = len(x)
+    agree = near(model.fit_evaluate(x, y, values), recorded[:count].copy()) and agree
+    slopes = model.fit_derivatives(x, y, values)
+    if slopes is None:
+        return False
+    for row in range(len(values)):
+        first = (row + 1) * count
+        agree = near(slopes[row, :].copy(), recorded[first:first + count].copy()) and agree
+    return agree
+
+
+def checked(case: list[str]) -> Raises[bool, ValueError]:
+    """Whether the case's model agrees with its record."""
+    name = case[0].split()[0].copy()
+    if name == "GaussianPSF":
+        return agrees(GaussianPSF(), case)
+    if name == "GaussianPRF":
+        return agrees(GaussianPRF(), case)
+    if name == "CircularGaussianPSF":
+        return agrees(CircularGaussianPSF(), case)
+    if name == "CircularGaussianPRF":
+        return agrees(CircularGaussianPRF(), case)
+    if name == "CircularGaussianSigmaPRF":
+        return agrees(CircularGaussianSigmaPRF(), case)
+    if name == "MoffatPSF":
+        return agrees(MoffatPSF(), case)
+    if name == "MoffatPRF":
+        return agrees(MoffatPRF(), case)
+    if name == "AiryDiskPSF":
+        return agrees(AiryDiskPSF(), case)
+    return agrees(AiryDiskPRF(), case)
+
+
+def calls_agree() -> bool:
+    """Whether a point, an array and a grid give one model's same values."""
+    star = GaussianPRF(flux=50.0, x_0=2.0, y_0=1.0, x_fwhm=3.0, y_fwhm=2.0, theta=20.0)
+    x = Array([[0.0, 1.0, 2.0], [0.0, 1.0, 2.0]])
+    y = Array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]])
+    grid = star(x, y)
+    for i in range(2):
+        row = star(x[i, :].copy(), y[i, :].copy())
+        for j in range(3):
+            if grid[i, j] != row[j] or star(x[i, j], y[i, j]) != row[j]:
+                return False
+    return True
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    lines: list[str] = []
+    with open("models.txt") as file:
+        for line in file:
+            lines.append(line.strip().copy())
+    cases = 0
+    for start in range(0, len(lines), 5):
+        case = [lines[start + k].copy() for k in range(5)]
+        if not checked(case):
+            print(f"{case[0]} differs")
+        cases += 1
+    print(cases, calls_agree())

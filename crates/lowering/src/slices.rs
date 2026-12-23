@@ -28,7 +28,7 @@ use mir::{
     SliceIndex, TerminatorKind,
 };
 use syntax::{NodeId, Role, SyntaxKind};
-use types::Type;
+use types::{Type, TypeKind};
 
 /// The bounds of a range the program wrote, each an `i64` operand; `None` for one it left out.
 struct Given<'db> {
@@ -63,7 +63,8 @@ impl<'db> Builder<'db> {
         indices: &[NodeId],
     ) -> Option<Place> {
         let ty = self.ty(value);
-        if !self.is_array(ty) {
+        let device = matches!(ty.kind(self.db), TypeKind::DeviceArray { .. });
+        if !device && !self.is_array(ty) {
             self.unsupported(node, "slices of lists and strings");
             return None;
         }
@@ -436,6 +437,23 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// Whether the assignment target `target` is part of an array's memory, `a[1:]`, `a[i, :]`
+    /// or `a.T`, rather than a whole array that a variable, a field, or an element of a list
+    /// or a dict owns.
+    pub(crate) fn is_view_target(&self, target: NodeId) -> bool {
+        if !self.is_array(self.ty(target)) {
+            return false;
+        }
+        match self.tree.kind(target) {
+            SyntaxKind::Subscript => self
+                .tree
+                .child(target, Role::Value)
+                .map(|value| self.unchecked_base(value).unwrap_or(value))
+                .is_some_and(|array| self.is_array(self.ty(array))),
+            _ => self.is_array_view(target),
+        }
+    }
+
     /// `target = value` where `target` is a view whose bounds or indices call a function,
     /// `a[start():stop()] = value()`. The value is built in place, element by element, so the
     /// parts of it that run code are computed first, as Python computes the value before the
@@ -457,7 +475,7 @@ impl<'db> Builder<'db> {
         value: NodeId,
         node: NodeId,
     ) {
-        if let Some(right) = self.tree_of(value, self.element(ty)) {
+        if let Some(right) = self.right_tree(operator, value, self.element(ty)) {
             self.update_view(view, operator, right, node);
         }
     }

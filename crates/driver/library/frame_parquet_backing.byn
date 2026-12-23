@@ -1,0 +1,110 @@
+"""Parquet files: how many values the bytes of a page can hold, and room for a column that grows
+with the pages read (roadmap 1.9.1261). Internal to `frame_parquet_pages.byn`.
+
+A damaged or crafted file can claim any number of rows. `parquet_column` therefore asks for memory
+for a column in proportion to the file's size, and past that only once a page's own bytes hold the
+values its header claims. A true file is hardly ever past the first request: it would hold more
+than 64 rows for each of its bytes. Runs of one value do that, and are true, so the room then
+grows to four times what it was each time.
+"""
+
+
+def parquet_start(rows: int, size: int) -> int:
+    """How many of the `rows` rows a file of `size` bytes claims to make room for before any page
+    is read: all, up to about a million and 64 for each byte of the file."""
+    return min(rows, 1048576 + 64 * size)
+
+
+def parquet_widen(raw: InOut[Array[u8, 1]], need: int, most: int) -> None:
+    """Makes `raw` at least `need` bytes long, or four times as long as it was, up to the `most`
+    bytes the whole column takes; the bytes it has are kept."""
+    if need <= len(raw):
+        return
+    longer = Array.zeros(max(need, min(most, 4 * len(raw))), u8)
+    longer[0 : len(raw)] = raw
+    raw = longer
+
+
+def parquet_widen_ends(ends: InOut[Array[i64, 1]], need: int, most: int) -> None:
+    """Makes `ends` at least `need` long as `parquet_widen` does its bytes."""
+    if need <= len(ends):
+        return
+    longer = Array.zeros(max(need, min(most, 4 * len(ends))), i64)
+    longer[0 : len(ends)] = ends
+    ends = longer
+
+
+def _number(page: Array[u8, 1], cur: InOut[list[int]], stop: int) -> int:
+    """The varint of up to five bytes at `cur[0]` in `page`, which ends at `stop`; `cur[0]` moves
+    past it. -1 when the page ends first or the varint is longer."""
+    value = 0
+    shift = 0
+    while cur[0] < stop and shift <= 28:
+        byte = int(page[cur[0]])
+        cur[0] = cur[0] + 1
+        value = value | ((byte & 127) << shift)
+        if byte < 128:
+            return value
+        shift += 7
+    return -1
+
+
+def parquet_runs_hold(page: Array[u8, 1], start: int, stop: int, width: int, count: int) -> bool:
+    """Whether the bytes of `page` from `start` to `stop` hold `count` numbers of `width` bits, in
+    Parquet's mix of runs and packed groups. Reads each run's header alone."""
+    cur = [start]
+    held = 0
+    while held < count:
+        head = _number(page, cur, stop)
+        if head < 0:
+            return False
+        if head & 1 == 1:
+            # The last group may be cut short, to the bytes its numbers take.
+            packed = min((head >> 1) * 8, count - held)
+            if cur[0] + (packed * width + 7) // 8 > stop:
+                return False
+            cur[0] = cur[0] + (head >> 1) * width
+            held += packed
+        else:
+            cur[0] = cur[0] + (width + 7) // 8
+            if cur[0] > stop:
+                return False
+            held += head >> 1
+    return True
+
+
+def _delta_holds(page: Array[u8, 1], start: int, stop: int, count: int) -> bool:
+    """Whether the bytes of `page` from `start` to `stop` can hold `count` numbers in
+    `DELTA_BINARY_PACKED`: the header, then for each block of numbers past the first a byte or
+    more, and one for each of its parts."""
+    cur = [start]
+    block = _number(page, cur, stop)
+    parts = _number(page, cur, stop)
+    if block <= 0 or parts <= 0:
+        return False
+    return count <= 1 or (count - 2) // block + 1 <= (stop - start) // (1 + parts)
+
+
+def parquet_backed(
+    page: Array[u8, 1], start: int, stop: int, count: int, width: int, encoding: int, physical: int
+) -> bool:
+    """Whether the bytes of `page` from `start` to `stop` can hold `count` values, `width` bytes
+    each or 0 for a text, of the type `physical` in `encoding`, as Parquet numbers both. True for
+    an encoding that is not read, which its reader then reports."""
+    if count == 0:
+        return True
+    if encoding == 0:
+        if physical == 0:
+            return count <= 8 * (stop - start)
+        return count <= (stop - start) // (width if width > 0 else 4)
+    if encoding == 3 and physical == 0:
+        return parquet_runs_hold(page, start + 4, stop, 1, count)
+    if encoding == 8 and physical != 0:
+        if start >= stop or int(page[start]) > 32:
+            return False
+        return parquet_runs_hold(page, start + 1, stop, int(page[start]), count)
+    if encoding == 5 and width >= 4 or (encoding == 6 or encoding == 7) and width == 0:
+        return _delta_holds(page, start, stop, count)
+    if encoding == 9:
+        return count <= (stop - start) // max(width, 1)
+    return True

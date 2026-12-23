@@ -11,11 +11,15 @@ Internal to the standard library: `astrobaryon.modeling.models` re-exports the p
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
+from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
+from astrobaryon_models_compound_leaves import Operand1D
+from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Linear2DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
 from astrobaryon_models_series_terms import (
     chebyshev_rows, chebyshev_terms, legendre_rows, legendre_terms, series_steps, series_sum,
 )
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_windows import (
     low_high, mapped_all, named_coefficients, raveled, turned, window_of,
 )
@@ -132,6 +136,31 @@ class Chebyshev2D(Struct, Linear2DModel):
             model.coefficients.append(holding(self.coefficients[i], values[i]))
         return model
 
+    def __add__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined_2d(self, other, ADD)
+
+    def __sub__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined_2d(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined_2d(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined_2d(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined_2d(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel2D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped_2d(self, other)
+
     def fit_parameters(self) -> list[Parameter]:
         """The coefficients, with their values and constraints, for a fitter."""
         out: list[Parameter] = []
@@ -151,7 +180,7 @@ class Chebyshev2D(Struct, Linear2DModel):
         """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
         return turned(self.fit_deriv(x, y))
 
-    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Chebyshev2D:
+    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Raises[Chebyshev2D, ValueError]:
         """A copy with the range of `x` and of `y` as its domains where it has none, as
         `LinearLSQFitter` sets them."""
         model = self.with_parameters(self.parameters)
@@ -282,6 +311,31 @@ class Legendre2D(Struct, Linear2DModel):
             model.coefficients.append(holding(self.coefficients[i], values[i]))
         return model
 
+    def __add__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined_2d(self, other, ADD)
+
+    def __sub__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined_2d(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined_2d(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined_2d(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined_2d(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel2D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped_2d(self, other)
+
     def fit_parameters(self) -> list[Parameter]:
         """The coefficients, with their values and constraints, for a fitter."""
         out: list[Parameter] = []
@@ -301,7 +355,7 @@ class Legendre2D(Struct, Linear2DModel):
         """`fit_deriv` turned to one row per coefficient, as a fitter takes it."""
         return turned(self.fit_deriv(x, y))
 
-    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Legendre2D:
+    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Raises[Legendre2D, ValueError]:
         """A copy with the range of `x` and of `y` as its domains where it has none, as
         `LinearLSQFitter` sets them."""
         model = self.with_parameters(self.parameters)

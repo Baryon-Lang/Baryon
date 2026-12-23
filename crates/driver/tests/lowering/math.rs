@@ -10,7 +10,7 @@ fn float_powers_call_pow() {
     let program = "\
         def cube(x: f64) -> f64:\n\
         \x20   y = x ** 3\n\
-        \x20   y **= 0.5\n\
+        \x20   y **= 1.5\n\
         \x20   return y\n";
     assert_eq!(
         lower(program, "cube"),
@@ -25,11 +25,72 @@ fn(_1: f64) -> f64 {
     }
 
     bb1: {
-        _2 = call math.pow(owned copy _2, owned 0.5_f64) -> [return: bb2];
+        _2 = call math.pow(owned copy _2, owned 1.5_f64) -> [return: bb2];
     }
 
     bb2: {
         _0 = copy _2;
+        return;
+    }
+}
+"
+    );
+}
+
+/// `**` with an exponent written as 2, -1 or 0.5 is a product, a quotient and a square root, which
+/// gives infinity for minus infinity as `pow` does, whatever the build (roadmap 1.9.2045);
+/// `math.pow` with the same exponent stays a call of `pow`.
+#[test]
+fn short_powers_are_one_operation() {
+    let program = "\
+        import math\n\
+        \n\
+        \n\
+        def short(x: f64) -> f64:\n\
+        \x20   y = x ** 2\n\
+        \x20   y **= -1\n\
+        \x20   y = math.pow(y, 2)\n\
+        \x20   return y ** 0.5\n";
+    assert_eq!(
+        lower(program, "short"),
+        "\
+fn(_1: f64) -> f64 {
+    let _0: f64; // return
+    let _1: f64; // parameter x
+    let _2: f64; // y
+    let _3: f64;
+    let _4: f64;
+    let _5: f64;
+    let _6: bool;
+
+    bb0: {
+        _3 = copy _1;
+        _2 = Multiply(copy _3, copy _3);
+        _2 = Divide(1.0_f64, copy _2);
+        _2 = call math.pow(owned copy _2, owned 2.0_f64) -> [return: bb1];
+    }
+
+    bb1: {
+        _4 = copy _2;
+        _5 = call math.sqrt(owned copy _4) -> [return: bb2];
+    }
+
+    bb2: {
+        _5 = call math.fabs(owned copy _5) -> [return: bb3];
+    }
+
+    bb3: {
+        _6 = Equal(copy _4, -inf_f64);
+        branch copy _6 -> [true: bb4, false: bb5];
+    }
+
+    bb4: {
+        _5 = inf_f64;
+        goto -> bb5;
+    }
+
+    bb5: {
+        _0 = copy _5;
         return;
     }
 }
@@ -139,9 +200,9 @@ fn(_1: i64, _2: f32) -> f32 {
     );
 }
 
-/// `abs` of a float negates at zero too, so `abs(-0.0)` is `0.0`, and keeps everything else;
-/// `abs` of an integer negates only below zero, checked for overflow as `-x` is, since the
-/// absolute value of the type's minimum does not fit (decision 0030).
+/// `abs` of a float is a call of `fabs`, so `abs(-0.0)` is `0.0` (roadmap 1.9.2123). `abs` of an
+/// integer negates below zero, checked for overflow as `-x` is, since the absolute value of the
+/// type's minimum does not fit (decision 0030).
 #[test]
 fn abs_negates_below_zero() {
     let program = "\
@@ -155,57 +216,43 @@ fn(_1: f64, _2: i32) -> f64 {
     let _1: f64; // parameter x
     let _2: i32; // parameter n
     let _3: f64;
-    let _4: f64;
-    let _5: bool;
-    let _6: i32;
-    let _7: i32;
+    let _4: i32;
+    let _5: i32;
+    let _6: bool;
+    let _7: tuple[i32, bool];
     let _8: bool;
-    let _9: tuple[i32, bool];
-    let _10: bool;
-    let _11: f64;
+    let _9: f64;
 
     bb0: {
-        _4 = copy _1;
-        _5 = LessEqual(copy _4, 0.0_f64);
-        branch copy _5 -> [true: bb1, false: bb2];
+        _3 = call math.fabs(owned copy _1) -> [return: bb1];
     }
 
     bb1: {
-        _3 = Subtract(0.0_f64, copy _4);
-        goto -> bb3;
+        _5 = copy _2;
+        _6 = Less(copy _5, 0_i32);
+        branch copy _6 -> [true: bb2, false: bb3];
     }
 
     bb2: {
-        _3 = copy _4;
-        goto -> bb3;
+        _7 = CheckedSubtract(0_i32, copy _5);
+        _8 = Not(copy _7.1);
+        assert(copy _8, no overflow: Subtract) -> bb5;
     }
 
     bb3: {
-        _7 = copy _2;
-        _8 = Less(copy _7, 0_i32);
-        branch copy _8 -> [true: bb4, false: bb5];
+        _4 = copy _5;
+        goto -> bb4;
     }
 
     bb4: {
-        _9 = CheckedSubtract(0_i32, copy _7);
-        _10 = Not(copy _9.1);
-        assert(copy _10, no overflow: Subtract) -> bb7;
-    }
-
-    bb5: {
-        _6 = copy _7;
-        goto -> bb6;
-    }
-
-    bb6: {
-        _11 = f64(copy _6);
-        _0 = Add(copy _3, copy _11);
+        _9 = f64(copy _4);
+        _0 = Add(copy _3, copy _9);
         return;
     }
 
-    bb7: {
-        _6 = copy _9.0;
-        goto -> bb6;
+    bb5: {
+        _4 = copy _7.0;
+        goto -> bb4;
     }
 }
 "

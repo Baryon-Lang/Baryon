@@ -11,7 +11,7 @@ use crate::properties::is_property;
 use crate::traits::{self, Trait, UserTrait};
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Callee, Declaration, Key, Mode, Parameter, Signature, Type, TypeKind};
+use types::{Callee, Declaration, Key, Mode, Parameter, Primitive, Signature, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// Whether the container method `callee` on a value of type `base` changes that value:
@@ -26,7 +26,7 @@ impl<'db> Body<'db> {
 
     /// `value.method(arguments)` when `value`, of type `base`, is of a class of the standard
     /// library whose methods the checker types itself: a `Path`'s, a FITS `Header`'s `get`, or
-    /// a `NetCDF` or HDF5 file's. `None` for any other call.
+    /// a `NetCDF` or HDF5 file's; or is a `DeviceArray`. `None` for any other call.
     fn library_class_method(
         &mut self,
         node: NodeId,
@@ -43,7 +43,8 @@ impl<'db> Body<'db> {
         if self.is_header(base) && callee == "get" {
             return Some(self.header_get(node, value, base, arguments));
         }
-        self.netcdf_method(node, (value, base), callee, arguments, expected)
+        self.device_method(node, (value, base), callee, arguments)
+            .or_else(|| self.netcdf_method(node, (value, base), callee, arguments, expected))
             .or_else(|| self.h5by_method(node, (value, base), callee, arguments))
     }
 
@@ -122,7 +123,7 @@ impl<'db> Body<'db> {
         }
         let nominal = match base.kind(self.db) {
             TypeKind::Union(_) => return self.union_method(node, function, value, base, arguments),
-            TypeKind::Primitive(types::Primitive::Complex(_)) => {
+            TypeKind::Primitive(Primitive::Complex(_)) => {
                 return self.complex_method(node, function, receiver, &callee, arguments);
             }
             TypeKind::Str => {
@@ -250,11 +251,11 @@ impl<'db> Body<'db> {
         )
     }
     /// `Class.function(arguments)`, where `value` names a class rather than a value:
-    /// `Array.zeros(n)` or `Array[f64, 1].zeros(n)`, `Vec3.zeros()` on an alias of a `Fixed` type,
-    /// or a method of a struct called through its class, `Point.origin()` (the `struct_function`
-    /// method), a generic struct's with its type arguments written, `Pair[f64].both(1.5)`, or found
-    /// from the arguments, `Pair.both(1.5)` (the `generic_struct_function` method). Returns `None`
-    /// when `value` is not a class.
+    /// `Array.zeros(n)` or `Array[f64, 1].zeros(n)`, `Fixed[f64, (3,)].zeros()` or `Vec3.zeros()`
+    /// on an alias of a `Fixed` type, or a method of a struct called through its class,
+    /// `Point.origin()` (the `struct_function` method), a generic struct's with its type arguments
+    /// written, `Pair[f64].both(1.5)`, or found from the arguments, `Pair.both(1.5)` (the
+    /// `generic_struct_function` method). Returns `None` when `value` is not a class.
     fn class_function(
         &mut self,
         node: NodeId,
@@ -276,8 +277,27 @@ impl<'db> Body<'db> {
             Some(Definition::Builtin("Array")) if matches!(callee, "zeros" | "ones" | "fill") => {
                 Some(self.typed_array_function(node, value, callee, arguments))
             }
+            Some(Definition::Builtin("Fixed")) if subscript => {
+                let fixed = self.lowerer.lower(value);
+                Some(self.fixed_function(node, fixed, callee, arguments))
+            }
             Some(Definition::Builtin("DataFrame")) if !subscript => {
                 Some(self.frame_function(node, callee, arguments, expected))
+            }
+            Some(&Definition::Builtin(owner))
+                if matches!(owner, "Array" | "Fixed" | "list" | "dict" | "tuple" | "str")
+                    || Primitive::from_name(owner).is_some() =>
+            {
+                Some(self.no_class_function(node, owner, callee, arguments))
+            }
+            Some(&Definition::Local(binding))
+                if !subscript && self.lowerer.is_type_parameter(binding) =>
+            {
+                let base = self.lowerer.lower(value);
+                let Some(Trait::User(bound)) = self.trait_of(base) else {
+                    return None;
+                };
+                Some(self.trait_class_function(node, attribute, base, bound, arguments))
             }
             Some(&Definition::Item(file, name)) => {
                 let parameters = match outline(self.db, file).get(name).map(|entry| &entry.kind) {

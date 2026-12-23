@@ -69,8 +69,8 @@ def main():
   ```
 
   A default that does not fit the `Callable` is a compile error at the default.
-- Struct fields have no defaults: a struct is built with every field, so its layout and value are
-  always written out where it is made.
+- A struct's fields may have defaults too, under these same rules: see
+  [Field defaults](field-defaults.md).
 
 A default is evaluated at each call that leaves the argument out, so every such call gets a value
 of its own ([decision 0027](../decisions/0027-default-parameter-evaluation.md)). Python instead
@@ -94,10 +94,31 @@ and the call costs nothing ([decision 0026](../decisions/0026-functions-as-argum
 - **A local may hold a module-level function too**, `f = sq`, with or without an annotation:
   `f: Callable[[f64], f64] = sq` checks `sq`'s signature, and `f` is still `sq`, so `f(2.0)` is
   a direct call of `sq`, and a function that raises raises through it.
-- **Which function a name holds must be known when compiling**, so a local that holds one of
-  two different functions depending on a branch is reported when building, and so is any
-  assignment to a `Callable` parameter, `f = g`: the parameter holds the function passed for
-  the whole call.
+- **Which function a name holds must be known when compiling.** A conditional expression that
+  chooses between two, `applied(sq if k > 0 else cube)`, is an error; call each in its own branch,
+  `applied(sq) if k > 0 else applied(cube)`. So is a variable declared `f: Callable[...]` without
+  its function. A variable, a tuple or a struct given one `Callable` parameter and then another, in
+  an `if` statement or by a second assignment, is reported when building, and so is any assignment
+  to a `Callable` parameter, `f = g`: the parameter holds the function passed for the whole call.
+  That report comes from the backend, which "does not compile" a `Callable` value yet.
+- **In a tuple**, a function keeps its own type, so `t = (sq, 2.0)` and then `t[0](t[1])` is a
+  direct call of `sq`. A list may hold such tuples when they all hold one function, and so may a
+  struct's generic field: with `b = Box((sq, 2.0))`, `b.value[0](3.0)` calls `sq`. A `Callable`
+  parameter in a list's tuples can be called too, `xs = [(f, 1)]` and then `xs[0][0](3.0)` or
+  `for h, n in xs`. Read straight out of a struct, `b.value[0](3.0)`, it is an error: write
+  `t = b.value` and then `t[0](3.0)`. So is one that a loop, a comprehension or a `match` unpacks
+  straight from a struct and then uses, `for h, n in b.items`: write `items = b.items` and then
+  `for h, n in items`. So is `(f, 1) if k > 0 else (g, 1)`, or both tuples in one list, for two
+  parameters. Two `Callable`
+  parameters of one signature that receive different functions are reported when building if either
+  is put in a tuple, `t = (f, 1)` or `t = (f, g)`, even one that is never put in a list or a struct;
+  call each by its own name instead. A list or a `dict` of functions themselves, `[sq]`, a `dict` of
+  such tuples, and an annotation such as `list[Callable[[f64], f64]]` or
+  `Callable[[f64], f64] | None` are errors
+  ([decision 0095](../decisions/0095-functions-handed-on-to-function-values.md)).
+- **A plain type parameter takes no function**: for `def first[T](x: T, y: T) -> T`, `first(sq, sq)`
+  is an error, and so is `Box(sq)` for a struct with a field `value: T`. Declare the parameter as a
+  `Callable` instead.
 - **In a `prange` loop**, a `Callable` parameter or such a local may be called; each iteration
   calls the function directly.
 
@@ -121,6 +142,10 @@ def centroid(data: Array[f64, 1], func: Callable[[Array[f64, 1]], f64]) -> f64:
 
 print(centroid(Array([1.0, 2.0, 3.0]), com))   # 6.0
 ```
+
+A left-out parameter that is itself a `Callable` passes the function it defaults to. A local
+that holds a function keeps its defaults too: after `f = com`, whether or not `f` is annotated
+with such a `Callable`, the call `f(a)` is `com(a)`.
 
 The parameters left out must not be `InOut`, since the caller could never see the change, and the
 function must not raise; a generic function passed with its type arguments written (decision

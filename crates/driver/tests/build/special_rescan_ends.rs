@@ -236,3 +236,51 @@ def main():
         ],
     )
 }
+
+/// The spherical Bessel functions of order 0 below 8.7e-309, where √(π/(2x)) overflows (roadmap
+/// 1.9.1407, issue #2055): j₀ and i₀ gave ∞, and y₀ gave −∞ where it is finite.
+#[test]
+fn spherical_bessel_functions_at_a_subnormal_x() -> io::Result<()> {
+    let program = "\
+from special import spherical_in, spherical_jn, spherical_yn
+
+
+def main():
+    print(spherical_jn(0, 5e-324))
+    print(spherical_jn(0, -1e-309))
+    print(spherical_in(0, 5e-324))
+    print(spherical_in(0, 1e-309))
+    print(spherical_jn(1, 6e-309))
+    print(spherical_yn(0, 6e-309))
+    print(spherical_yn(0, 1e-309))
+";
+    let one = (1.0, 0.0);
+    let expected = [
+        one,
+        one,
+        one,
+        one,
+        (2e-309, 1e-15),
+        (-1.666_666_666_666_666_4e308, 1e-15),
+        (f64::NEG_INFINITY, 0.0),
+    ];
+    matches("special-rescan-spherical", program, &expected)
+}
+
+/// The spheroidal eigenvalue at m = n = c = 0 is exactly 0, and gave 2e-300, the stand-in for a
+/// pivot of 0 (roadmap 1.9.1416, issue #2064). One that is as small and not 0 is kept.
+#[test]
+fn a_spheroidal_eigenvalue_of_zero_is_zero() -> io::Result<()> {
+    let program = "\
+from special import obl_cv, pro_cv
+
+
+def main():
+    print(pro_cv(0.0, 0.0, 0.0))
+    print(obl_cv(0.0, 0.0, 0.0))
+    print(pro_cv(0.0, 0.0, 1e-150))
+";
+    let zero = (0.0, 0.0);
+    let expected = [zero, zero, (1.0e-300 / 3.0, 1e-14)];
+    matches("special-rescan-spheroidal-zero", program, &expected)
+}

@@ -194,3 +194,31 @@ fn a_shape_numpy_cannot_hold_is_refused_even_with_no_element() {
     assert_eq!(element_count(&[3, 4], 8), Ok(12));
     assert_eq!(element_count(&[], 8), Ok(1));
 }
+
+/// The dictionary is Python source: spaces may stand before a colon, and names and text may be
+/// in double quotes. `NumPy` 2.5.5 reads both headers (roadmap 1.9.1400, Neon's issue #2043).
+#[test]
+fn a_header_is_read_however_its_dictionary_is_spaced() {
+    let cases = [
+        "{'descr' : '<f8', 'fortran_order'\t: False, 'shape'  :(2,), }",
+        "{\"descr\": \"<f8\", \"fortran_order\" : False, \"shape\": ( 2 , ) }",
+    ];
+    for (index, dictionary) in cases.iter().enumerate() {
+        let mut bytes = b"\x93NUMPY\x01\x00\x76\x00".to_vec();
+        bytes.extend(format!("{dictionary:<117}\n").into_bytes());
+        let path = file(&format!("spaced-{index}"));
+        fs::write(&path, &bytes).unwrap();
+        let read = read_header(path.to_str().unwrap()).unwrap();
+        fs::remove_file(path).unwrap();
+        assert_eq!(
+            read,
+            Header {
+                descr: "<f8".to_owned(),
+                fortran_order: false,
+                shape: vec![2],
+                offset: 128,
+            },
+            "{dictionary}"
+        );
+    }
+}

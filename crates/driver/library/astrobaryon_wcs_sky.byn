@@ -8,6 +8,7 @@ them. Internal to `astrobaryon.wcs`; `WCS.pixel_to_world` and `WCS.world_to_pixe
 from astrobaryon import units as u
 from coordinates_frames import FK5, Galactic, ICRS
 from coordinates_sky import SkyCoord
+from coordinates_sky_many import many_latitudes, many_longitudes
 from coordinates_sky_parts import held_latitude, held_longitude
 from math import isnan
 
@@ -24,10 +25,10 @@ class CelestialFrame(Struct):
 
 def celestial_frame(prm: Wcsprm) -> Raises[CelestialFrame, ValueError]:
     """The frame `prm`'s celestial axes are in, as AstroPy's `wcs_to_celestial_frame` finds
-    it after wcslib has filled in `RADESYS`: `RADESYS` first, which equatorial and ecliptic
-    axes (`RA`, `ELON`, `HLON`) take by paper I's rule when it is not given, ICRS without an
-    `EQUINOX`, FK4 with one before 1984 and FK5 from then on; then Galactic for `GLON` and
-    `GLAT`. Ecliptic axes so take an equatorial frame, as they do in AstroPy. Raises
+    it: Galactic for `GLON` and `GLAT`, whatever `RADESYS` says (roadmap 1.9.1294); then
+    `RADESYS` for equatorial and ecliptic axes (`RA`, `ELON`, `HLON`), by paper I's rule when it
+    is not given, ICRS without an `EQUINOX`, FK4 with one before 1984 and FK5 from then on.
+    Ecliptic axes so take an equatorial frame, as they do in AstroPy. Raises
     `ValueError` for a system without celestial axes, FK4 (not built), and axes AstroPy finds
     no frame for, such as `SLON` and `SLAT`."""
     ready = setup(prm)
@@ -37,7 +38,13 @@ def celestial_frame(prm: Wcsprm) -> Raises[CelestialFrame, ValueError]:
     lat = prm.ctype[ready.lat].copy()
     system = prm.radesys.copy()
     equatorial = lng.startswith("RA--") or lng.startswith("ELON") or lng.startswith("HLON")
-    if system == "" and equatorial:
+    if lng.startswith("GLON") and lat.startswith("GLAT"):
+        return CelestialFrame(name="galactic", equinox=None)
+    if not equatorial:
+        raise ValueError(
+            "Could not determine celestial frame corresponding to the specified WCS object"
+        )
+    if system == "":
         system = "ICRS"
         if not isnan(prm.equinox):
             system = "FK4" if prm.equinox < 1984.0 else "FK5"
@@ -50,8 +57,6 @@ def celestial_frame(prm: Wcsprm) -> Raises[CelestialFrame, ValueError]:
         return CelestialFrame(name="fk5", equinox=equinox)
     if system == "ICRS":
         return CelestialFrame(name="icrs", equinox=None)
-    if lng.startswith("GLON") and lat.startswith("GLAT"):
-        return CelestialFrame(name="galactic", equinox=None)
     raise ValueError(
         "Could not determine celestial frame corresponding to the specified WCS object"
     )
@@ -82,6 +87,24 @@ def _moved(frame: CelestialFrame, coordinate: SkyCoord) -> Raises[SkyCoord, Valu
     if frame.name == "galactic":
         return coordinate.transform_to(Galactic())
     return coordinate.transform_to(ICRS())
+
+
+def framed_many(
+    frame: CelestialFrame, ready: Setup, coordinates: SkyCoord[Array[f64, 1]],
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """`coordinates` transformed to `frame` together, on every core, their angles in degrees and
+    in the system's axis order."""
+    if frame.name == "fk5":
+        moved = coordinates.transform_to(FK5(equinox=frame.equinox))
+    elif frame.name == "galactic":
+        moved = coordinates.transform_to(Galactic())
+    else:
+        moved = coordinates.transform_to(ICRS())
+    lon = many_longitudes(moved.position)
+    lat = many_latitudes(moved.position)
+    if ready.lng == 1:
+        return (lat.degree, lon.degree)
+    return (lon.degree, lat.degree)
 
 
 def axis_order(ready: Setup, lon: f64, lat: f64) -> tuple[f64, f64]:

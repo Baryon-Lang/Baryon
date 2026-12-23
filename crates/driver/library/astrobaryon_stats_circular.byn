@@ -9,7 +9,7 @@ to the bit; `vtest` calls the normal distribution's `ndtr`, whose last bit can d
 SciPy's.
 """
 
-from math import atan2, cos, exp, hypot, log, pi, sin, sqrt
+from math import atan2, cos, exp, hypot, isnan, log, pi, pow, sin, sqrt
 from special_error import ndtr
 
 
@@ -179,7 +179,7 @@ def _rayleigh(n: int, length: f64) -> f64:
     correction = 1.0
     if n < 50:
         first = (2.0 * z - z * z) / (4.0 * f64(n))
-        cubic = 24.0 * z - 132.0 * z**2.0 + 76.0 * z**3.0 - 9.0 * z**4.0
+        cubic = 24.0 * z - 132.0 * pow(z, 2.0) + 76.0 * z**3.0 - 9.0 * z**4.0
         correction = 1.0 + first - cubic / (288.0 * f64(n) * f64(n))
     return exp(-z) * correction
 
@@ -226,7 +226,10 @@ def vtest(data: Array[f64, 1], mu: f64 = 0.0, *, weights: Array[f64, 1]) -> Rais
 
 def _a1inv(x: f64) -> f64:
     """AstroPy's `_A1inv`: the concentration κ of the von Mises distribution whose mean
-    resultant length is `x`, the inverse of I₁(κ)/I₀(κ) approximated in three pieces."""
+    resultant length is `x`, the inverse of I₁(κ)/I₀(κ) approximated in three pieces, and 0
+    for NaN, which is in none of them."""
+    if isnan(x):
+        return 0.0
     if 0.0 <= x and x < 0.53:
         return 2.0 * x + x * x * x + (5.0 * x**5) / 6.0
     if 0.53 <= x and x < 0.85:
@@ -236,7 +239,7 @@ def _a1inv(x: f64) -> f64:
 
 def vonmisesmle(data: Array[f64, 1]) -> tuple[f64, f64]:
     """The von Mises distribution fitted to the angles `data`, its mean direction and
-    concentration κ, as AstroPy's `vonmisesmle`."""
+    concentration κ, as AstroPy's `vonmisesmle`: NaN and 0 for no angles, or when one is NaN."""
     spread = Array.ones(len(data))
     return (_angle(data, 1.0, 0.0, spread), _a1inv(_length(data, 1.0, 0.0, spread)))
 

@@ -75,7 +75,8 @@ is wanted, take `.value` or `.to_value(...)`.
 Where the program names a unit in a type, a quantity of the same kind is converted to it
 (decision 0078, point 4):
 
-- a parameter: `travel_time(d, v)` above converts `d` from kiloparsecs to parsecs;
+- a parameter: `travel_time(d, v)` above converts `d` from kiloparsecs to parsecs, and so does a
+  generic function's parameter whose type names a unit;
 - a return type: `return distance / speed` converts to `Myr`;
 - a struct's field: `Star(8.2 * u.kpc)` with `distance: Quantity[u.pc]` stores `8200.0`;
 - an annotation: `span: Quantity[u.m] = 3.0 * u.km` stores `3000.0`.
@@ -98,6 +99,12 @@ its parameter in the unit it names.
 
 A variable without an annotation keeps the unit it first held. `d = 2.0 * u.km` then
 `d = 500.0 * u.m` is a compile error; write `d = (500.0 * u.m).to(u.km)`.
+
+Unpacking and a loop's target do not convert either. With `distance: Quantity[u.km]`,
+`star.distance = 3000.0 * u.m` stores 3 km, but `star.distance, star.count = 3000.0 * u.m, 7` and
+`for star.distance in [3000.0 * u.m]:` are compile errors, and so are list items, array elements
+and dictionary values given that way. Convert the value first, `(3000.0 * u.m).to(u.km)`. A value in
+the same unit spelled another way, such as `u.N * u.m` for `u.J`, needs no conversion.
 
 ## Members of a quantity
 

@@ -49,10 +49,8 @@ def main():
 
 **Stars 90° or more from the tangent point.** ERFA's `eraTpxes` and `eraTpxev` return a status for a
 star too far from the tangent point to project soundly. `pyerfa` turns it into a warning and returns
-ξ and η alone. So do these, without the warning for now: a status that `pyerfa` turns into a warning
-gives its result silently in `erfa`, and the reference says when it happens. Once Python's
-`warnings` module is built, `erfa` will warn as `pyerfa` does, with the same results (the chief
-designer, 2026-12-09). ξ and η are still ERFA's numbers: computed with the distance to the plane
+ξ and η alone, and so do these, with the same `ErfaWarning`
+([Errors and warnings](erfa.md#errors-and-warnings)). ξ and η are still ERFA's numbers: computed with the distance to the plane
 clamped to ±1e-6 near 90°, and at the mirrored point for a star on the far side.
 
 **Solutions that are not useful are NaN.** Finding the tangent point has two solutions, one or
@@ -264,7 +262,7 @@ UT1 − UTC in seconds. An observed place is azimuth `aob` (north through east),
 `zob`, hour angle `hob`, declination `dob` and CIO-based right ascension `rob`; `type` is `"R"`,
 `"H"` or `"A"` for which pair `ob1`, `ob2` is. **A UTC date the leap-second table cannot take**
 raises `ErfaError` naming the routine called, as `pyerfa` does; a dubious year gives the result
-without a warning for now. `pyerfa`'s `aper` changes `astrom` in place; this one returns the
+with an `ErfaWarning`. `pyerfa`'s `aper` changes `astrom` in place; this one returns the
 changed copy, since an `Astrom` is a value.
 
 ```python
@@ -364,7 +362,7 @@ not for pointing a telescope. ERFA's notes give the largest error in heliocentri
 against JPL's DE200 from 1800 to 2100 as 7″ for Mercury and Venus, 9″ for the Earth-Moon
 barycentre, 26″ for Mars and up to 87″ for the giant planets, and at most 1.5 times that from
 1000 to 3000. A date further than that, or Kepler's equation not converging, still gives the
-result, where `pyerfa` warns; an `np` outside 1 to 8 raises `ErfaError` with `pyerfa`'s message.
+result, with an `ErfaWarning`; an `np` outside 1 to 8 raises `ErfaError` with `pyerfa`'s message.
 The Earth's own ephemeris `epv00` and the Moon's `moon98` are in [Fundamental astronomy](erfa.md).
 
 ```python
@@ -382,7 +380,7 @@ def main() -> Raises[None, ErfaError]:
 `jdcalf(ndp, dj1, dj2)` (`eraJdcalf`) rounds it to `ndp` decimal places first and lets the
 rounding carry into the date, so 1996 February 10 at 0.99999 of a day, rounded to three places,
 is February 11 and not February 10 at 1.000. It returns `(iy, im, id, f)`, with `f` in units of
-10^−`ndp` day. An `ndp` outside 0 to 9 counts as 0, where `pyerfa` warns, and a date outside
+10^−`ndp` day. An `ndp` outside 0 to 9 counts as 0, with an `ErfaWarning`, and a date outside
 `jd2cal`'s range raises `ErfaError` with `pyerfa`'s message.
 
 ```python
@@ -435,8 +433,7 @@ the parts, as text, so −0° 30′ keeps it; tranche 1's `d2tf` does the same f
 minute, 10 minutes, an hour or 10 hours (−1 to −5). Degrees and hours are not reduced: 2π gives
 360° or 24 hours. Going the other way, the sign `s` is negative only when it is `"-"`, and the
 signs of the parts are ignored. **Parts out of range,** such as 70 arcminutes, give the angle
-they add up to without complaint: ERFA returns a status that `pyerfa` turns into a warning, and
-`erfa` will warn the same way once Baryon has a `warnings` module.
+they add up to, with an `ErfaWarning` that names the first part out of range, as `pyerfa` does.
 
 ```python
 from erfa import a2tf, af2a

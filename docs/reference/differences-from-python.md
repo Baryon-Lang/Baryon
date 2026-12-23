@@ -39,6 +39,7 @@ library modules that keep a Python module's name.
 | `x == None` is `False` for any `x` that is not `None` | `x == None` on a value whose type cannot hold `None`, such as an `f64` or a variable a check has narrowed to one, is a compile error, as `==` on an `f64` and a `str` is; `x is None` works on any value | `==` compares values of one type; the identity test `is` is the one that takes any value. A current limit (roadmap 1.9.331). [Optional values](collection-types.md#optional-values) |
 | `None in [1, 2]` is `False`, and `None` passes to any function, failing only inside it | A value that may be `None` given to `len`, `min`, a number conversion, a loop, a format specification or `in` text, or a container that may be `None` on the right of `in`, is a compile error until checked; `==`, `in` a list, dict or array, `print` and `str` take it as Python's do | Each of these needs a value; the check names the variable before the program runs. [Optional values](collection-types.md#optional-values) |
 | `Color.RED == 1` and `"1" in [1, 2]` are `False` | Comparing values that can never be equal, an enum member with anything but a member of its own enum, a number with a `str`, a list with a `dict`, is a compile error, as is `"1" in [1, 2]`; `2.5 in [1, 2, 3]` compares in `f64`, as `==` does, and is `False` | A comparison that can only be `False` is a mistake, and the check finds it before the program runs. [Enums](structs.md#enums), [Lists](collection-types.md#lists) |
+| Two enum members with one value, `RED = 1` and `CRIMSON = 1`, are one member with two names | A compile error for now | The compiler keeps an enum member's position, not its value, so the two would compare unequal. [Enums](structs.md#enums) |
 
 ### Indexing, lists and dictionaries
 
@@ -60,6 +61,8 @@ library modules that keep a Python module's name.
 | `except E as x:` rebinds an existing `x`, then deletes it when the block ends, so a later read of `x` raises `NameError` | The name belongs to its `except` block; an `x` outside the block keeps its value | A variable keeps one type for its whole scope, so the caught error cannot go in it. [Errors](errors.md) |
 | `assert` is removed by `python -O` | `assert` is checked in every build | [Syntax](syntax.md#statements) |
 | `sys.exit` raises `SystemExit`, which a `try` can catch | `sys.exit` ends the program at once; nothing catches it | It is not an error a caller can handle, and errors are values here. [Exit status](files-and-processes.md#exit-status) |
+| The `"error"` warnings filter raises the warning as an exception | It panics | A filter set at run time cannot add a type to a checked `Raises`. [Warnings](warnings.md#differences-from-python) |
+| Warning categories are subclasses, and a filter matches a category's subclasses | Categories are flat, and `message` and `module` filters are plain text matched at the start, not regular expressions | No class inheritance (decision 0015). [Warnings](warnings.md#differences-from-python) |
 
 ### Classes
 
@@ -131,10 +134,10 @@ other than `del d[k]`, `*args` in a definition, `*` on anything but a tuple in a
 star assignment, `:=`, `set` displays, `set` comprehensions, generator expressions, `try` with
 `finally` or `else`, `raise ... from`, `for` and `while` with `else`, `with` other than `with
 unsafe:`, files and [context managers](syntax.md#with-and-context-managers), decorators other than
-`@test`, `@bench`, `@layout("C")` and [`@property`](properties.md), and the `type`
-statement. The compiler rejects each with a message; none is silently ignored. Some will come
-later; the [Syntax](syntax.md) chapter lists what is accepted. Class inheritance will not come: it
-is left out by design (see the table above).
+`@test`, `@bench`, `@layout("C")`, [`@deprecated`](warnings.md#deprecations) and
+[`@property`](properties.md), and the `type` statement. The compiler rejects each with a message;
+none is silently ignored. Some will come later; the [Syntax](syntax.md) chapter lists what is
+accepted. Class inheritance will not come: it is left out by design (see the table above).
 
 ## Names that look like Python's modules
 

@@ -1,12 +1,13 @@
 """AstroBaryon's world coordinate systems (roadmap 3.32.1): trigonometry in degrees, the units of
 the FITS WCS standard. Angles that are whole multiples of 90 degrees give exact sines and
 cosines, so a pole or the reference point maps to exactly 90 or 0 rather than to a value a
-rounding error away. Internal to `astrobaryon.wcs`.
+rounding error away. Degrees turn to radians as wcslib turns them, `angle * pi / 180.0` with two
+roundings, so that both choose the same pole between two that are equally near. Internal to
+`astrobaryon.wcs`.
 """
 
-from math import acos, asin, atan, atan2, cos, sin, tan
+from math import acos, asin, atan, atan2, cos, fmod, pi, sin, tan
 
-D2R: Final = 0.017453292519943295  # degrees to radians, pi / 180 rounded once
 R2D: Final = 57.29577951308232  # radians to degrees, 180 / pi rounded once
 
 
@@ -15,7 +16,7 @@ def _quarter(angle: f64) -> int:
     3; -1 when it is not."""
     if angle % 90.0 != 0.0:
         return -1
-    turns = int(angle / 90.0) % 4
+    turns = int(fmod(angle, 360.0) / 90.0)
     if turns < 0:
         turns += 4
     return turns
@@ -30,7 +31,7 @@ def sind(angle: f64) -> f64:
         return 1.0
     if turns == 3:
         return -1.0
-    return sin(angle * D2R)
+    return sin(angle * pi / 180.0)
 
 
 def cosd(angle: f64) -> f64:
@@ -42,14 +43,14 @@ def cosd(angle: f64) -> f64:
         return 1.0
     if turns == 2:
         return -1.0
-    return cos(angle * D2R)
+    return cos(angle * pi / 180.0)
 
 
 def tand(angle: f64) -> f64:
     """The tangent of `angle` degrees; exact 0 at multiples of 180."""
     if angle % 180.0 == 0.0:
         return 0.0
-    return tan(angle * D2R)
+    return tan(angle * pi / 180.0)
 
 
 def asind(value: f64) -> f64:
@@ -60,7 +61,7 @@ def asind(value: f64) -> f64:
         return -90.0
     if value == 0.0:
         return 0.0
-    return asin(value) * R2D
+    return asin(value) * 180.0 / pi
 
 
 def acosd(value: f64) -> f64:
@@ -71,12 +72,12 @@ def acosd(value: f64) -> f64:
         return 180.0
     if value == 0.0:
         return 90.0
-    return acos(value) * R2D
+    return acos(value) * 180.0 / pi
 
 
 def atand(value: f64) -> f64:
     """The arctangent of `value` in degrees."""
-    return atan(value) * R2D
+    return atan(value) * 180.0 / pi
 
 
 def atan2d(y: f64, x: f64) -> f64:
@@ -89,4 +90,4 @@ def atan2d(y: f64, x: f64) -> f64:
         if y > 0.0:
             return 90.0
         return -90.0
-    return atan2(y, x) * R2D
+    return atan2(y, x) * 180.0 / pi

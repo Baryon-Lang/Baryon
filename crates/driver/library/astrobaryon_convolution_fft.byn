@@ -13,8 +13,11 @@ Internal to the standard library: `astrobaryon.convolution` re-exports `convolve
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import ceil, floor, isfinite, isinf, isnan, log, nan, pow
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from fft import fftn, ifftn
 
 MAX_NORMALIZATION: Final = 100.0  # `AstroPy`'s bound: a kernel summing below 1/100 is refused
@@ -48,15 +51,27 @@ def fft_settings(
     `psf_pad` by boundary: both on for `"fill"` and None, both off for `"wrap"`, where the
     data repeat as the transform repeats them. Raises `ValueError` with `AstroPy`'s messages
     for an unknown NaN treatment, padding asked for with `"wrap"`, and `"extend"`, which has
-    no transform form, and for an unknown boundary, which `AstroPy` takes as no padding."""
+    no transform form, and for an unknown boundary, which `AstroPy` takes as no padding.
+    Gives `AstroPy`'s warning for None, and for `"fill"` without `psf_pad`."""
     if nan_treatment != "interpolate" and nan_treatment != "fill":
         raise ValueError("nan_treatment must be one of 'interpolate','fill'")
     fill = fill_value
     psf = False
     fast = False
+    if boundary is None:
+        warnings.warn(
+            "The convolve_fft version of boundary=None is equivalent to the convolve "
+            + "boundary='fill'.  There is no FFT equivalent to convolve's "
+            + "zero-if-kernel-leaves-boundary", AstropyUserWarning,
+        )
     if boundary is None or boundary == "fill":
         psf = psf_pad is None or psf_pad
         fast = fft_pad is None or fft_pad
+        if boundary is not None and not psf:
+            warnings.warn(
+                "psf_pad was set to False, which overrides the boundary='fill' setting.",
+                AstropyUserWarning,
+            )
     elif boundary == "wrap":
         if psf_pad is not None and psf_pad:
             raise ValueError("With boundary='wrap', psf_pad cannot be enabled.")
@@ -218,22 +233,13 @@ def divided(value: complex128, divisor: f64) -> complex128:
     return complex(real, (value.imag - value.real * ratio) * scale)
 
 
-def _filled(rows: int, columns: int, value: f64) -> Array[complex128, 2]:
-    """A complex array of `rows` by `columns` with every element `value`."""
-    out = Array.zeros((rows, columns), complex128)
-    for i in range(rows):
-        for j in range(columns):
-            out[i, j] = complex(value, 0.0)
-    return out
-
-
 def shifted(values: Array[complex128, 2]) -> Array[complex128, 2]:
     """NumPy's `ifftshift`: each axis rolled back by half its length, so the kernel's centre
     moves to index 0."""
     rows = values.shape[0]
     columns = values.shape[1]
     out = Array.zeros((rows, columns), complex128)
-    for i in range(rows):
+    for i in prange(rows):
         for j in range(columns):
             out[i, j] = values[(i + rows // 2) % rows, (j + columns // 2) % columns]
     return out
@@ -263,18 +269,23 @@ def convolved(
     if isfinite(settings.fill_value):
         weight_outside = 1.0
     missing: Array[bool, 2] = Array.zeros((data.shape[0], data.shape[1]), bool)
-    big = _filled(rows, columns, outside)
-    weights = _filled(rows, columns, weight_outside)
-    for i in range(data.shape[0]):
+    for i in prange(data.shape[0]):
         for j in range(data.shape[1]):
-            value = data[i, j]
-            if isnan(value) or isinf(value):
-                missing[i, j] = True
-                value = 0.0
-                if not settings.interpolate:
-                    value = settings.nan_fill
-            big[top + i, left + j] = complex(value, 0.0)
-            weights[top + i, left + j] = complex(0.0 if missing[i, j] else 1.0, 0.0)
+            missing[i, j] = isnan(data[i, j]) or isinf(data[i, j])
+    big = Array.zeros((rows, columns), complex128)
+    weights = Array.zeros((rows, columns), complex128)
+    for i in prange(rows):
+        for j in range(columns):
+            big[i, j] = complex(outside, 0.0)
+            weights[i, j] = complex(weight_outside, 0.0)
+        if i < top or i >= top + data.shape[0]:
+            continue
+        for j in range(data.shape[1]):
+            value = data[i - top, j]
+            if missing[i - top, j]:
+                value = 0.0 if settings.interpolate else settings.nan_fill
+            big[i, left + j] = complex(value, 0.0)
+            weights[i, left + j] = complex(0.0 if missing[i - top, j] else 1.0, 0.0)
     placed = Array.zeros((rows, columns), complex128)
     for i in range(kernel.shape[0]):
         for j in range(kernel.shape[1]):
@@ -284,28 +295,31 @@ def convolved(
             placed[ktop + i, kleft + j] = divided(complex(weight, 0.0), scale)
     kernel_fft = fftn(shifted(placed))
     product = fftn(big)
-    for i in range(rows):
+    nans = 0
+    for i in prange(rows):
         for j in range(columns):
             product[i, j] = product[i, j] * kernel_fft[i, j]
             if isnan(product[i, j].real) or isnan(product[i, j].imag):
-                raise ValueError("Encountered NaNs in convolve.  This is disallowed.")
+                nans += 1
+    if nans > 0:
+        raise ValueError("Encountered NaNs in convolve.  This is disallowed.")
     if not settings.normalize_kernel:
-        for i in range(rows):
+        for i in prange(rows):
             for j in range(columns):
                 product[i, j] = product[i, j] * complex(scale, 0.0)
     result = ifftn(product)
     if settings.interpolate:
         smoothed = fftn(weights)
-        for i in range(rows):
+        for i in prange(rows):
             for j in range(columns):
                 smoothed[i, j] = smoothed[i, j] * kernel_fft[i, j]
         spread = ifftn(smoothed)
-        for i in range(data.shape[0]):
-            for j in range(data.shape[1]):
-                weights[top + i, left + j] = complex(spread[top + i, left + j].real, 0.0)
-        for i in range(rows):
+        for i in prange(rows):
+            inside = i >= top and i < top + data.shape[0]
             for j in range(columns):
                 weight = weights[i, j].real
+                if inside and j >= left and j < left + data.shape[1]:
+                    weight = spread[i, j].real
                 result[i, j] = divided(result[i, j], weight)
                 if settings.min_wt > 0.0:
                     if weight < settings.min_wt:
@@ -319,12 +333,12 @@ def convolved(
                     result[top + i, left + j] = complex(nan, nan)
     if not settings.crop:
         out: Array[f64, 2] = Array.zeros((rows, columns))
-        for i in range(rows):
+        for i in prange(rows):
             for j in range(columns):
                 out[i, j] = result[i, j].real
         return out
     cropped: Array[f64, 2] = Array.zeros((data.shape[0], data.shape[1]))
-    for i in range(data.shape[0]):
+    for i in prange(data.shape[0]):
         for j in range(data.shape[1]):
             cropped[i, j] = result[top + i, left + j].real
     return cropped

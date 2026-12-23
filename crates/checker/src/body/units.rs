@@ -304,9 +304,9 @@ impl<'db> Body<'db> {
             self.different_kinds(node, unit, target);
             return false;
         };
-        // A value that already has a step, such as `a.to(u.km)` given where metres are named,
-        // keeps what it reads and multiplies the two factors, so it is still read once
-        // (roadmap 1.9.452).
+        // A value that already has a step from this check, such as `a.to(u.km)` given where
+        // metres are named, keeps what it reads and multiplies the two factors, so it is still
+        // read once (roadmap 1.9.452).
         let before = self.typed.units.get(&Key(from.0)).copied();
         let factor = before
             .and_then(|step| step.factor)

@@ -98,16 +98,52 @@ class Setup(Struct):
 
 
 def _axis_kind(ctype: str) -> int:
-    """1 for a longitude axis type (`RA`, `GLON`, `ELON` and the like), 2 for a latitude, 0
-    for a linear axis."""
-    if len(ctype) < 4:
+    """1 for a longitude axis type with a projection (`RA---TAN`, `GLON-CAR`, `HPLN-TAN` and the
+    like), 2 for a latitude, 0 for any other axis, `RA` and `GLON` with no projection among
+    them."""
+    if len(ctype) < 8 or ctype[4] != "-":
         return 0
     head = ctype[:4]
-    if head == "RA--" or head.endswith("LON"):
+    if head == "RA--" or head.endswith("LON") or head.endswith("LN"):
         return 1
-    if head == "DEC-" or head.endswith("LAT"):
+    if head == "DEC-" or head.endswith("LAT") or head.endswith("LT"):
         return 2
     return 0
+
+
+def latitude_axis(prm: Wcsprm) -> int:
+    """The latitude axis of `prm`, 0 or 1, or -1 when its axes are not a longitude and a latitude
+    under a projection."""
+    if prm.naxis != 2:
+        return -1
+    first = _axis_kind(prm.ctype[0])
+    second = _axis_kind(prm.ctype[1])
+    if first == 1 and second == 2:
+        return 1
+    if first == 2 and second == 1:
+        return 0
+    return -1
+
+
+def _check_linear(ctype: str, axis: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` for the type of an axis, numbered from 1, that names a projection or an
+    algorithm but no celestial axis, with wcslib's message where wcslib raises: `"ra---tan"`,
+    whose case matters, `"XXXX-TAN"`, or `"WAVE-LOG"`, which is not built. The old `"FREQ-LSR"`
+    and `"VELO-HEL"`, which name an observer's frame, are linear."""
+    if len(ctype) < 8 or ctype[4] != "-":
+        return
+    code = ctype[5:8]
+    if code in ["LSR", "HEL", "OBS"] and ctype[:4] in ["FREQ", "VELO"]:
+        return
+    spectral = [
+        "FREQ", "AFRQ", "ENER", "WAVN", "VRAD", "WAVE", "VOPT", "ZOPT", "AWAV", "VELO", "BETA",
+    ]
+    grism = code in ["GRA", "GRI"] and ctype[:4] in spectral
+    if grism or code == "LOG" or code == "TAB" or code[1:2] == "2":
+        raise ValueError(f"the axis type {ctype} is not built yet")
+    if projection_code(code) != 0:
+        raise ValueError(f"Unrecognized celestial type ({ctype} in CTYPE{axis}).")
+    raise ValueError(f"Unrecognized projection code ({code} in CTYPE{axis}).")
 
 
 def projection_of(ctype: str) -> str:
@@ -116,6 +152,40 @@ def projection_of(ctype: str) -> str:
     if len(ctype) < 8 or ctype[4] != "-":
         return ""
     return ctype[5:8]
+
+
+def takes_frame(prm: Wcsprm) -> bool:
+    """Whether an axis of `prm` is a right ascension or an ecliptic or helioecliptic longitude,
+    with a projection or without, whose positions need a reference frame and an equinox. AstroPy
+    drops `RADESYS` and `EQUINOX` for any other axes, galactic and solar ones among them."""
+    for ctype in prm.ctype:
+        if ctype == "RA" or ctype == "ELON" or ctype == "HLON":
+            return True
+        if ctype.startswith("RA--") or ctype.startswith("ELON-") or ctype.startswith("HLON-"):
+            return True
+    return False
+
+
+def reference_frame(prm: Wcsprm) -> tuple[str, f64]:
+    """`RADESYS` and `EQUINOX` as `prm`'s axes use them: the given ones, or paper II's
+    defaults; NaN for no equinox, as for ICRS, which has none."""
+    system = prm.radesys.copy()
+    equinox = prm.equinox
+    if system == "":
+        if equinox != equinox:
+            system = "ICRS"
+        elif equinox < 1984.0:
+            system = "FK4"
+        else:
+            system = "FK5"
+    if equinox != equinox:
+        if system == "FK4" or system == "FK4-NO-E":
+            equinox = 1950.0
+        elif system == "FK5":
+            equinox = 2000.0
+    if system == "ICRS":
+        equinox = nan
+    return (system.copy(), equinox)
 
 
 def _partner(ctype: str) -> str:
@@ -129,19 +199,82 @@ def _partner(ctype: str) -> str:
         return "RA--" + rest
     if head.endswith("LON"):
         return head[:1] + "LAT" + rest
-    return head[:1] + "LON" + rest
+    if head.endswith("LAT"):
+        return head[:1] + "LON" + rest
+    if head.endswith("LN"):
+        return head[:2] + "LT" + rest
+    return head[:2] + "LN" + rest
+
+
+def has_scamp(prm: Wcsprm) -> bool:
+    """Whether `prm` is a TAN projection with SCAMP's distortion: a `PVi_m` with `m` from 5 up,
+    which makes wcslib read every `PVi_m` as a coefficient of the TPV polynomial. With `m` up to
+    4 they are the projection's own parameters."""
+    for axis, number, _ in prm.pv:
+        if number >= 5 and projection_of(prm.ctype[axis - 1]) == "TAN":
+            return True
+    return False
+
+
+def _check_parameters(prm: Wcsprm) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a `PVi_m` no projection takes, as wcslib does: `m` of 40 or more
+    of a TAN axis, whose polynomial has 40 coefficients, and `m` of 5 or more of the longitude of
+    any other projection. wcslib ignores one of a latitude or a linear axis."""
+    for axis, number, _ in prm.pv:
+        name = projection_of(prm.ctype[axis - 1])
+        if name == "TAN":
+            if number >= 40:
+                raise ValueError(f"Invalid parameter number ({number}) for TPV on axis {axis}.")
+        elif number >= 5 and _axis_kind(prm.ctype[axis - 1]) == 1:
+            message = "Unrecognized coordinate transformation parameter."
+            raise ValueError(f"PV{axis}_{number}: {message}")
+
+
+def is_celestial(prm: Wcsprm) -> bool:
+    """Whether `prm`'s axes are a longitude and a latitude that can be set up, whether or not
+    its matrix has an inverse, as AstroPy finds it (roadmap 1.9.1295, Neon's issue #1833). A row
+    of zeros leaves an axis without a scale, and gives False where AstroPy raises."""
+    if prm.naxis != 2:
+        return False
+    matrix = linear_matrix(prm)
+    for row in range(2):
+        if matrix[row, 0] == 0.0 and matrix[row, 1] == 0.0:
+            return False
+    try:
+        ready = _set_up(prm, Array([[1.0, 0.0], [0.0, 1.0]]))
+        return ready.celestial
+    except ValueError:
+        return False
 
 
 def setup(prm: Wcsprm) -> Raises[Setup, ValueError]:
-    """`prm` made ready for transforming points. Raises `ValueError` for anything but two
-    axes, axes that are not a longitude and a latitude of one projection or both linear, a
-    projection not built yet, a singular matrix, units other than degrees or a pole that does
-    not fit."""
+    """`prm` made ready for transforming points. Raises `ValueError` as `_set_up` does, for
+    SCAMP's distortion (`has_scamp`) and for a projection whose reference point is not its own.
+    Those two still have celestial axes, as `is_celestial` says."""
+    if prm.naxis != 2:
+        raise ValueError("only two-axis world coordinate systems are built yet")
+    _check_parameters(prm)
+    if has_scamp(prm):
+        raise ValueError("the TPV distortion of a TAN projection, PVi_5 and up, is not built yet")
+    ready = _set_up(prm, linear_matrix(prm))
+    if ready.celestial:
+        axis = ready.lng + 1
+        theta0 = 90.0 if is_zenithal(ready.code) else 0.0
+        if _parameter(prm, axis, 1, 0.0) != 0.0 or _parameter(prm, axis, 2, theta0) != theta0:
+            message = "a projection's own reference point, PVi_1 and PVi_2 of the longitude, "
+            raise ValueError(message + "is not built yet")
+    return ready
+
+
+def _set_up(prm: Wcsprm, matrix: Owned[Array[f64, 2]]) -> Raises[Setup, ValueError]:
+    """`prm` made ready for transforming points, with the linear matrix `matrix`. Raises
+    `ValueError` for anything but two axes, axes that are not a longitude and a latitude of one
+    projection or both linear, a projection not built yet, a singular matrix, units other than
+    degrees or a pole that does not fit."""
     if prm.naxis != 2:
         raise ValueError("only two-axis world coordinate systems are built yet")
     first = _axis_kind(prm.ctype[0])
     second = _axis_kind(prm.ctype[1])
-    matrix = linear_matrix(prm)
     det = matrix[0, 0] * matrix[1, 1] - matrix[0, 1] * matrix[1, 0]
     if det == 0.0 or not isfinite(det):
         raise ValueError("PCi_ja matrix is singular.")
@@ -151,6 +284,10 @@ def setup(prm: Wcsprm) -> Raises[Setup, ValueError]:
     inverse[1, 0] = -matrix[1, 0] / det
     inverse[1, 1] = matrix[0, 0] / det
     rotation = Pole(alpha=0.0, delta=90.0, phi=0.0)
+    if first == 0:
+        _check_linear(prm.ctype[0], 1)
+    if second == 0:
+        _check_linear(prm.ctype[1], 2)
     if first == 0 and second == 0:
         return Setup(
             celestial=False, lng=0, lat=1, code=0, lam=1.0, matrix=matrix, inverse=inverse,
@@ -158,8 +295,8 @@ def setup(prm: Wcsprm) -> Raises[Setup, ValueError]:
         )
     if first == 0 or second == 0:
         raise ValueError("Unmatched celestial axes.")
-    expected = _partner(prm.ctype[0])
-    if expected != prm.ctype[1]:
+    expected = _partner(prm.ctype[0][:8])
+    if expected != prm.ctype[1][:8]:  # as wcslib, which leaves out a suffix such as -SIP
         raise ValueError(
             f"Inconsistent projection types (expected {expected}, got {prm.ctype[1]} in CTYPE2)."
         )
@@ -184,7 +321,11 @@ def setup(prm: Wcsprm) -> Raises[Setup, ValueError]:
     theta0 = 0.0
     if is_zenithal(code):
         theta0 = 90.0
-    rotation = pole((prm.crval[lng], prm.crval[lat]), theta0, prm.lonpole, prm.latpole)
+    lonpole = _parameter(prm, lng + 1, 3, prm.lonpole)
+    if lonpole == 999.0:  # as wcslib, the default (roadmap 1.9.2021)
+        lonpole = nan
+    latpole = _parameter(prm, lng + 1, 4, prm.latpole)
+    rotation = pole((prm.crval[lng], prm.crval[lat]), theta0, lonpole, latpole)
     return Setup(
         celestial=True, lng=lng, lat=lat, code=code, lam=lam, matrix=matrix, inverse=inverse,
         crpix=prm.crpix.copy(), crval=prm.crval.copy(), rotation=rotation,

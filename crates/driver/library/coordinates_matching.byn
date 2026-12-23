@@ -1,0 +1,51 @@
+"""AstroPy's module-level matching functions, `match_coordinates_sky` and `search_around_sky`
+(roadmap 4.2.4.5), for programs that call them rather than `SkyCoord`'s methods. Each is the
+method it names, with AstroPy's argument order.
+
+Internal to the standard library: `astrobaryon.coordinates` re-exports them.
+"""
+
+from astrobaryon import units as u
+from coordinates_angle import Angle
+from coordinates_sky import SkyCoord
+
+
+def match_coordinates_sky(
+    matchcoord: SkyCoord[Array[f64, 1]], catalogcoord: SkyCoord[Array[f64, 1]],
+    nthneighbor: int = 1,
+) -> Raises[
+    tuple[Array[int, 1], Angle[Array[f64, 1]], Quantity[Array[f64, 1], u.pc]],
+    ValueError | IndexError,
+]:
+    """`matchcoord.match_to_catalog_sky(catalogcoord, nthneighbor)`, as AstroPy defines it."""
+    return matchcoord.match_to_catalog_sky(catalogcoord, nthneighbor)
+
+
+def match_coordinates_sky(
+    matchcoord: SkyCoord[f64], catalogcoord: SkyCoord[Array[f64, 1]], nthneighbor: int = 1,
+) -> Raises[tuple[int, Angle[f64], Quantity[u.pc]], ValueError | IndexError]:
+    """The same for one position."""
+    return matchcoord.match_to_catalog_sky(catalogcoord, nthneighbor)
+
+
+def search_around_sky(
+    coords1: SkyCoord[Array[f64, 1]], coords2: SkyCoord[Array[f64, 1]],
+    seplimit: Quantity[u.deg],
+) -> Raises[
+    tuple[Array[int, 1], Array[int, 1], Angle[Array[f64, 1]], Quantity[Array[f64, 1], u.pc]],
+    ValueError,
+]:
+    """`coords2.search_around_sky(coords1, seplimit)`, as AstroPy defines it: the first
+    indices are `coords1`'s."""
+    return coords2.search_around_sky(coords1, seplimit)
+
+
+def search_around_sky(
+    coords1: SkyCoord[Array[f64, 1]], coords2: SkyCoord[Array[f64, 1]],
+    seplimit: Quantity[Array[f64, 1], u.deg],
+) -> Raises[
+    tuple[Array[int, 1], Array[int, 1], Angle[Array[f64, 1]], Quantity[Array[f64, 1], u.pc]],
+    ValueError,
+]:
+    """The same with a limit for each position of `coords1`."""
+    return coords2.search_around_sky(coords1, seplimit)

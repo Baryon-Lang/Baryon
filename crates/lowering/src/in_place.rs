@@ -22,7 +22,7 @@ impl<'db> Builder<'db> {
         value: NodeId,
         node: NodeId,
     ) {
-        let Some(mut right) = self.tree_of(value, self.element(ty)) else {
+        let Some(mut right) = self.right_tree(operator, value, self.element(ty)) else {
             return;
         };
         let through_fields = place

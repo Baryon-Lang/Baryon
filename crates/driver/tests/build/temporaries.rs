@@ -1,5 +1,6 @@
 //! Changing calls on temporaries, built and run (roadmap 1.9.24): `numbers(3).pop()` changes
-//! the new list and discards it, as Python does.
+//! the new list and discards it, as Python does. A field read straight off a call,
+//! `fitted().slope` (roadmap 1.7.43), reads the call's temporary.
 
 use super::{baryon_build, package, stderr};
 use std::io;
@@ -75,6 +76,81 @@ def main():
         output("changing-temporaries", program).unwrap(),
         "20\nv1\n2\n4\n0.0\n[1, 2, 3]\n"
     );
+}
+
+/// A field read straight off a call's result is what it is after the result has a name: lent to
+/// a call, moved into a variable, a field of a field, an element, a loop's list, a method's
+/// receiver, a field of a conditional expression, and one in a condition that runs again on each
+/// pass. A store into one changes a value nothing keeps, the value computed before the target,
+/// as in Python; an error out of the call leaves nothing behind. Python prints the same lines.
+#[test]
+fn a_field_reads_straight_off_a_call() {
+    let program = "\
+class Line(Struct):
+    slope: f64
+    names: list[str]
+
+
+class Fit(Struct):
+    line: Line
+    steps: int
+
+
+def fitted(k: int) -> Fit:
+    print(\"fit\", k)
+    return Fit(Line(f64(k) / 2.0, [f\"a{k}\", f\"b{k}\"]), k)
+
+
+def checked(k: int) -> Raises[Fit, ValueError]:
+    if k > 1:
+        raise ValueError(\"too many\")
+    return fitted(k)
+
+
+def main():
+    print(fitted(1).steps, fitted(2).line.slope)
+    names = fitted(3).line.names
+    names.append(\"kept\")
+    print(names)
+    print(fitted(4).line.names[1].upper())
+    for name in fitted(5).line.names:
+        print(name)
+    print((fitted(6) if len(names) > 2 else fitted(7)).steps)
+    count = 0
+    while fitted(count).steps < 2:
+        count += 1
+    fitted(8).steps = fitted(9).steps
+    fitted(10).line.names.append(\"lost\")
+    for k in range(1, 3):
+        try:
+            print(checked(k).line.names)
+        except ValueError as error:
+            print(error.message)
+";
+    let printed = "\
+fit 1
+fit 2
+1 1.0
+fit 3
+['a3', 'b3', 'kept']
+fit 4
+B4
+fit 5
+a5
+b5
+fit 6
+6
+fit 0
+fit 1
+fit 2
+fit 9
+fit 8
+fit 10
+fit 1
+['a1', 'b1']
+too many
+";
+    assert_eq!(output("call-fields", program).unwrap(), printed);
 }
 
 /// Changing a conditional expression would change the variable its branch names, which

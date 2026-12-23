@@ -92,7 +92,9 @@ with a `Raise` terminator, which returns one error value of one error type.
   there", because a value moved out on one branch is gone on the other. A drop-elaboration pass
   removes the drops of values that are certainly moved and guards the rest with flags held in
   ordinary `bool` locals. After it, every `Drop` is unconditional. A body records which of these
-  *phases* it is in, so a backend refuses a body it cannot trust.
+  *phases* it is in, so a backend refuses a body it cannot trust. *Since roadmap 2.12 the same
+  crate also joins the exits of a function that end with the same drops, after every other pass:
+  a drop at every exit was over 40% of the code `clang` got for a FITS program.*
 - **Bounds checks are `Assert` terminators.** An `Index` projection itself is unchecked. Lowering
   puts an `Assert` that the index is below the length before every index, as decision 0010
   requires, and leaves it out only for `a.unchecked[i]`. Bounds-check hoisting (3.2) is then a

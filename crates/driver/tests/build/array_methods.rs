@@ -3,6 +3,7 @@
 //! and vectors, and the panics for an empty array and for lengths that do not match; and
 //! `a.unique()` and `a.nunique()` of rank-1 arrays (roadmap 3.13.9).
 
+use super::examples::prints;
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;
 use std::process::Command;
@@ -324,4 +325,24 @@ def main() -> None:
     let (printed, status, report) = run("typed-array-class", program).unwrap();
     assert_eq!(report, "");
     assert_eq!((printed.as_str(), status), ("2.0 6.0 12.0 7\n", Some(0)));
+}
+
+/// `zeros`, `ones` and `fill` called on a `Fixed` type written out, without an alias, also in a
+/// generic function; it passed the checker as an unknown type and failed to build (issue #1992).
+#[test]
+fn a_fixed_type_written_out_creates_arrays() {
+    let program = "\
+def pair[T: Number](a: T):
+    print(Fixed[T, (2,)].fill(a))
+
+
+def main():
+    v = Fixed[f32, (2,)].fill(1.5)
+    v[0] += 1.0
+    print(v, v.dot(v), Fixed[f64, (2, 2)].ones().sum(), Fixed[i64, (3,)].zeros())
+    pair(2)
+    pair(0.5)
+";
+    let expected = "[2.5 1.5] 8.5 4.0 [0 0 0]\n[2 2]\n[0.5 0.5]\n";
+    prints("fixed_type_written_out", program, expected).unwrap();
 }

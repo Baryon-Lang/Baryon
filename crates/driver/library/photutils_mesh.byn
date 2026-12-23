@@ -18,6 +18,8 @@ from photutils_estimators import (
 )
 from photutils_idw import filled_mesh
 
+_RUN: Final = 8  # the values sorted by insertion before any are merged
+
 
 class Mesh(Struct):
     """The background and RMS of each box, and how many good pixels each kept."""
@@ -42,15 +44,53 @@ def _sorted_values(
     """The pixels of `region`, NaN where `bad`, sorted with NaN last, as Photutils hands a box
     to the batch."""
     count = (region.bottom - region.top) * (region.right - region.left)
-    values: Array[f64, 1] = Array.zeros(count)
-    k = 0
+    values = Array.fill((count,), nan)
+    good = 0
     for i in range(region.top, region.bottom):
         for j in range(region.left, region.right):
-            values[k] = data[i, j]
-            if bad[i, j]:
-                values[k] = nan
-            k += 1
-    return values[values.argsort()]
+            if not bad[i, j]:
+                values[good] = data[i, j]
+                good += 1
+    _sort(values, good)
+    return values
+
+
+def _sort(values: InOut[Array[f64, 1]], count: int) -> None:
+    """Sorts the first `count` of `values`, none of them NaN, rising: runs of `_RUN` by insertion,
+    then merges of two runs at a time. A box's pixels are noise, whose order no processor can
+    guess, so the merge picks each value without a branch, which makes it several times faster
+    than `argsort`."""
+    for low in range(0, count, _RUN):
+        for at in range(low + 1, min(low + _RUN, count)):
+            value = values[at]
+            place = at
+            while place > low and values[place - 1] > value:
+                values[place] = values[place - 1]
+                place -= 1
+            values[place] = value
+    width = _RUN
+    while width < count:
+        merged = values.copy()
+        for low in range(0, count, 2 * width):
+            left = low
+            middle = min(low + width, count)
+            right = middle
+            stop = min(low + 2 * width, count)
+            at = low
+            while left < middle and right < stop:
+                first = values[left]
+                second = values[right]
+                later = second < first
+                merged[at] = second if later else first
+                left += 0 if later else 1
+                right += 1 if later else 0
+                at += 1
+            while left < middle:
+                merged[at] = values[left]
+                left += 1
+                at += 1
+        values = merged
+        width *= 2
 
 
 def background_of(
@@ -74,7 +114,8 @@ def box_mesh(
 ) -> Mesh:
     """Each box's background, RMS and count, the boxes cut from the top left, with a last row
     and column of smaller boxes where the image does not divide evenly, as `_calculate_stats`
-    cuts them. A box that kept fewer than `threshold` pixels, or none, is NaN."""
+    cuts them. A box that kept fewer than `threshold` pixels, or none, is NaN. The rows of boxes
+    are shared among every core."""
     rows = data.shape[0] // box[0]
     columns = data.shape[1] // box[1]
     height = rows
@@ -86,7 +127,7 @@ def box_mesh(
     background: Array[f64, 2] = Array.zeros((height, width))
     rms: Array[f64, 2] = Array.zeros((height, width))
     counts: Array[int, 2] = Array.zeros((height, width), dtype=int)
-    for i in range(height):
+    for i in prange(height):
         for j in range(width):
             region = Region(
                 top=i * box[0], bottom=min((i + 1) * box[0], data.shape[0]),
@@ -212,7 +253,7 @@ def resampled(
                 result[i, j] = lowest
         return result
     zoomed = _zoomed(mesh, box)
-    for i in range(shape[0]):
+    for i in prange(shape[0]):
         for j in range(shape[1]):
             value = zoomed[i, j]
             if value < lowest:
@@ -226,7 +267,7 @@ def resampled(
 def finite_mask(data: Array[f64, 2]) -> Array[bool, 2]:
     """True where `data` is NaN or infinite."""
     bad: Array[bool, 2] = Array.zeros((data.shape[0], data.shape[1])) != 0.0
-    for i in range(data.shape[0]):
+    for i in prange(data.shape[0]):
         for j in range(data.shape[1]):
             bad[i, j] = not isfinite(data[i, j])
     return bad

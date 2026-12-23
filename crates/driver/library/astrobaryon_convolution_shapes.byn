@@ -29,10 +29,13 @@ def Ring2DKernel(
 ) -> Raises[Kernel2D, ValueError]:
     """A ring from `radius_in` to `radius_in + width` pixels, normalized, as `AstroPy`'s
     `Ring2DKernel`, which suits a local background: by default as wide as the outer diameter
-    rounded up to odd. Raises `ValueError` for a ring of no area."""
+    rounded up to odd. Raises `ValueError` for a ring of no area, then, with the message of
+    `AstroPy`'s `InputParameterError`, for a negative `radius_in` or `width`."""
     outer = radius_in + width
     area = pi * (outer * outer - radius_in * radius_in)
     nonzero_width("the ring's area", area)
+    if radius_in < 0.0 or width < 0.0:
+        raise ValueError(f"r_in={radius_in} and width={width} must both be >=0")
     model = Model(kind=RING, amplitude=1.0 / area, a=radius_in, b=width, theta=0.0)
     return image_kernel(model, 2.0 * outer, (x_size, y_size), mode, factor, (False, True))
 

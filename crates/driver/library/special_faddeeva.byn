@@ -20,7 +20,7 @@ package is within 62; the two agree to about 3e-14 of |w| and give different bit
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import cos, exp, pi, sin, sqrt
+from math import copysign, cos, exp, inf, isinf, isnan, nan, pi, sin, sqrt
 from special_error import dawsn
 
 FAR: Final = 8.0  # from this |z| the continued fraction converges to f64 in 80 levels
@@ -62,17 +62,52 @@ def wofz(z: complex128) -> complex128:
 def faddeeva(z: complex128, coefficients: Array[f64, 1]) -> complex128:
     """`wofz` with Weideman's coefficients made once by the caller, for a loop over many
     points."""
-    if z.imag < 0.0:
-        minus = complex(-z.real, -z.imag)
-        return 2.0 * _exp_minus_square(z) - _upper(minus, coefficients)
+    x = z.real
+    y = z.imag
+    if x == 0.0:
+        # On the imaginary axis w is real, e^(y²) erfc(y), its imaginary part x's own zero.
+        return complex(_on_the_axis(y, coefficients), x)
+    if isnan(x) or isnan(y) or (y == -inf):
+        return complex(nan, nan)
+    if isinf(x) or isinf(y):
+        return complex(0.0, 0.0 if isinf(y) else copysign(0.0, x))
+    if y < 0.0:
+        minus = _upper(complex(-x, -y), coefficients)
+        twice = _twice_exp_minus_square(x, y)
+        return complex(twice.real - minus.real, twice.imag - minus.imag)
     return _upper(z, coefficients)
 
 
-def _exp_minus_square(z: complex128) -> complex128:
-    """e^(−z²)."""
-    square = z * z
-    scale = exp(-square.real)
-    return complex(scale * cos(-square.imag), scale * sin(-square.imag))
+def _on_the_axis(y: f64, coefficients: Array[f64, 1]) -> f64:
+    """w(iy), a real number: NaN for NaN, 0 at infinity, and infinity from about y = -26.6
+    down, where 2 e^(y²) passes the largest `f64`."""
+    if isnan(y):
+        return nan
+    if isinf(y):
+        return 0.0 if y > 0.0 else inf
+    if y < 0.0:
+        return 2.0 * exp(y * y) - _upper(complex(0.0, -y), coefficients).real
+    return _upper(complex(0.0, y), coefficients).real
+
+
+def _twice_exp_minus_square(x: f64, y: f64) -> complex128:
+    """2 e^(−z²) for finite z = x + iy off the axes, each part on its own: a complex product
+    makes NaN of infinity times 0 (roadmap 1.9.1280). Past an exponent of 700 the size is
+    taken in two factors, so a part whose cosine or sine brings it back under the largest
+    `f64` is that finite number, and any other is infinite with its sign, as SciPy's."""
+    square = complex(x, y) * complex(x, y)
+    if square.real > -700.0:
+        scale = exp(-square.real)
+        if scale == 0.0:
+            return complex(0.0, 0.0)  # the angle can be infinite (roadmap 1.9.2040)
+        return complex(
+            2.0 * (scale * cos(-square.imag)), 2.0 * (scale * sin(-square.imag))
+        )
+    root = exp((y - x) * (y + x) / 2.0)
+    if root == 0.0:
+        return complex(0.0, 0.0)
+    angle = -2.0 * x * y
+    return complex(root * cos(angle) * 2.0 * root, root * sin(angle) * 2.0 * root)
 
 
 def _upper(z: complex128, coefficients: Array[f64, 1]) -> complex128:

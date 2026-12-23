@@ -120,10 +120,10 @@ of another shape than the segmentation image, a segmentation image with no label
 `n_levels` below 1, a `contrast` outside 0 to 1, an unknown `contrast_method` or `mode`, and a
 label the image lacks.
 
-Where Photutils warns that a source fell back to another mode, Baryon falls back the same way
-without the warning: the exponential mode on a source with a value of 0 or below takes the
-hyperbolic sine, and a source cut into more than 200 markers by the exponential or hyperbolic-sine
-mode is cut again linearly.
+Some sources fall back to another mode, as in Photutils, and one `DeblendWarning`, from
+`photutils.utils`, says so for all of them: the exponential mode on a source with a
+value of 0 or below takes the hyperbolic sine, and a source cut into more than 200
+markers by the exponential or hyperbolic-sine mode is cut again linearly.
 
 ### The deblending record
 
@@ -340,8 +340,16 @@ and `scale`, which place a vertex `v` at `scale * (v + 0.5) - 0.5 - origin`, for
 `make_cmap(background_color="#000000ff", seed=None)` gives a table of `max_label + 1` random
 colours, rows of red, green, blue and alpha, so that label `n` is shown in row `n`; the first
 row, the background's, is `background_color`, or the random colour with None. `cmap` is
-`make_cmap(seed=0)`. Both are None for an image with no labels. `make_cmap` raises `ValueError`
+`make_cmap(seed=0)`, until `reset_cmap(seed=None)` draws other colours, which it keeps until the
+labels are edited. All are None for an image with no labels. `make_cmap` raises `ValueError`
 with matplotlib's message for a colour that is not one.
+
+`imshow(ax, cmap=None, alpha=1.0)` draws the labels on `ax` with row 0 at the bottom, each in its
+row of `cmap`: the image's own colours, another table, or the name of a `byplot` colormap.
+`imshow_map(ax, cmap=None, alpha=1.0, max_labels=25)` suits a few labels with numbers far apart.
+It numbers the values 0, 1, 2 and on, draws those, and adds a colorbar that names each label. It
+gives the colorbar's ticks and labels, or None when there are more than `max_labels` labels or
+none at all, which get no colorbar.
 
 ```python
 import byplot as plt
@@ -355,26 +363,30 @@ def main() -> Raises[None, OSError | ValueError]:
             labels[i, j] = 1 + (i // 3) * 2 + j // 3
     segm = SegmentationImage(labels)
     ax = plt.axes()
-    ax.imshow(segm.data * 1.0, cmap="viridis")
+    bar = segm.imshow_map(ax)
+    if bar is not None:
+        print(bar[1])
     drawn = segm.plot_patches(ax, edgecolor="w", lw=2.0)
     ax.savefig("segments.png")
     print(len(drawn), drawn[0].x)
 ```
 
 ```text
+[1 2 3 4]
 4 [-0.5 -0.5  2.5  2.5 -0.5]
 ```
 
 ### Cost
 
 `detect_threshold` sorts the image's finite pixels once per clipping pass when it measures the
-median. `detect_sources` reads the image once to mark the pixels, once to label them and once to
-measure the labels. Each `SegmentationImage` edit reads and rewrites the whole image once, and
-measures it once more: labels no larger than the image's pixel count are counted in a table
-indexed by label, larger ones by sorting the labelled pixels. `make_source_mask` with a box or
-a footprint costs the footprint's size per pixel.
+median. `detect_sources` reads the image once to mark the pixels, on every core, and once to gather
+them into sources, measuring each as it grows. Each `SegmentationImage` edit rewrites the image in
+place, on every core, and measures it once more: labels no larger than the image's pixel count are
+counted in a table indexed by label, larger ones by sorting the labelled pixels. `make_source_mask`
+with a box or a footprint costs the footprint's size per pixel.
 
-`deblend_sources` works on each source's bounding box alone. Cutting a source of `n` pixels
+`deblend_sources` works on each source's bounding box alone, several sources at once on as many
+cores. Cutting a source of `n` pixels
 into levels costs a binary search per pixel; building its tree of parts adds the pixels one
 level at a time with a union-find, nearly `n` steps in all; and each watershed pass keeps the
 pixels in a binary heap, `n log n`. The basin method runs the watershed once more for each marker
@@ -403,9 +415,10 @@ it drops.
 | `segment.make_cutout(data)` | The same | A copy, where Photutils gives a view |
 | `segm.plot_patches(ax=ax, edgecolor="white", lw=2)` | `segm.plot_patches(ax, edgecolor="w", lw=2.0)` | `ax` is needed, as `byplot` has no current axes; the patch takes `edgecolor`, `facecolor`, `lw` and `alpha`, colours by `byplot`'s names |
 | `segm.to_patches()`, `segm.get_patch(1)` | `byplot` patches | The same vertices; the rings of a label in several pieces in the order of their first pixel |
-| `segm.cmap`, `segm.make_cmap(seed=0)` | A table of RGBA rows | Baryon has no `ListedColormap`; the random colours are drawn with Philox, so a seed gives other colours than Photutils' |
-| `segm[0]`, `segm.to_regions()`, `segm.imshow()`, `segm.imshow_map()`, `segm.reset_cmap()` | Not built yet | See below |
-| `NoDetectionsWarning`, `AstropyUserWarning`, `DeblendWarning` | None | Baryon has no warnings yet: `detect_sources` returns None, a negative threshold is used as given, `relabel_consecutive` of an image with no labels leaves it as it is, and `deblend_sources` falls back silently |
+| `segm.imshow(ax=ax)`, `im, cbar_info = segm.imshow_map(ax=ax)` | `segm.imshow(ax)`, `bar = segm.imshow_map(ax)` | `ax` is needed; `bar` is the ticks and labels alone, as `byplot` has no image or colorbar objects; no `cbar_labelsize`, `figsize` or `dpi`, and one `alpha` for the whole image |
+| `segm.cmap`, `segm.make_cmap(seed=0)` | A table of RGBA rows | `byplot`'s `imshow` takes the table as `cmap`; the random colours are drawn with Philox, so a seed gives other colours than Photutils' |
+| `segm[0]`, `segm.to_regions()` | Not built yet | See below |
+| `NoDetectionsWarning`, `AstropyUserWarning`, `DeblendWarning` | The same | Given as in Photutils: no source found, a negative threshold, `relabel_consecutive` of an image with no labels, a deblending mode that fell back |
 | `Quantity` data | Not taken | Plain numbers |
 
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
@@ -440,13 +453,13 @@ the page's four examples run and print what the page shows. `tests/build/segment
 at a corner and labels in many pieces, drawn rectangles and rings with islands in their holes,
 and labels up to 100000. Every area, box and cutout is Photutils', and every ring of
 `get_polygon` and of `polygons` is vertex for vertex, and every patch's vertices are Photutils'
-to the last bit; only the order of a label's pieces is sorted.
+to the last bit; only the order of a label's pieces is sorted. `tests/build/segment_images.rs`
+checks `imshow` and `imshow_map` against 36 drawings Photutils 3.1.1 made with matplotlib 3.11.2,
+in tables of colours and a named colormap at six opacities: every pixel has matplotlib's bytes,
+and every colorbar has Photutils' ticks and labels.
 
 ## Not built yet
 
-- `imshow`, `imshow_map` and `reset_cmap`: `byplot`'s `imshow` takes a colormap by name, not
-  a table of colours, so the label image cannot yet be shown in `cmap`'s colours (roadmap
-  4.7.19).
 - `to_regions`, `get_region` and `get_regions`: Baryon has no `regions` package.
 - Indexing a segmentation image, `segm[0]` for a segment and `segm[10:50, 10:50]` for a slice,
   waits on class `__getitem__`.

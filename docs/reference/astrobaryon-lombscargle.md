@@ -100,6 +100,11 @@ of about max(n, N) points, and `"fastchi2"` 3 `nterms` of them. A bootstrap comp
 | Bootstrap resampling by NumPy's PCG64 | Baryon's `Philox`, seeded by `random_seed`: the resamplings differ from AstroPy's, so the estimates differ by the bootstrap's own spread |
 | `power` of a multidimensional frequency array | One-dimensional arrays and single numbers only |
 | An empty frequency grid with a fast method | `ValueError`; AstroPy raises `IndexError` |
+| A negative `nterms` | `ValueError`; AstroPy gives a power of 0 |
+| A fast method's `mfft` outside 1 to the grid's size or 170, or `oversampling` below 1 | `ValueError` with AstroBaryon's message; AstroPy raises `IndexError`, `ValueError` or `OverflowError` from inside its sums |
+| An `oversampling` whose grid no array can hold | `ValueError` with NumPy's message, `Maximum allowed dimension exceeded`, as AstroPy |
+| Finite times near 1e308 with a fast method, whose place on the grid is infinite | `ValueError` with AstroBaryon's message; AstroPy gives NaN, or a `ValueError` from inside NumPy |
+| NaN or infinite times with a fast method | `ValueError` with AstroBaryon's message, where AstroPy's comes from inside NumPy |
 
 ## Validation
 
@@ -124,15 +129,14 @@ number is infinite, such as a single frequency of 0, must raise the same error a
 give NaN where AstroPy does, and give finite values where AstroPy's are finite; its digits are
 rounding noise in both libraries and are not compared.
 
-AstroPy adds with NumPy's `dot` and solves with LAPACK, whose order of addition depends on
-the machine, so no other library can match it to the bit; AstroBaryon adds in order. Both
-lose accuracy where the fit is ill-conditioned, such as several harmonics at the lowest
-frequencies of a grid, and the bound scales with that. Checked against 40-digit `mpmath`
-sums on every case of 40 frequencies or fewer, AstroBaryon's largest error and AstroPy's are
-the same size for every method: about 1e-9 of the peak for `"slow"`, `"cython"` and `"chi2"`,
-4e-10 for `"fast"` with `"lra"`, 2e-2 for `"fasper"`, the error of the extirpolation itself,
-and 4e-3 for `"fastchi2"` with `"lra"` on an ill-conditioned fit of three harmonics.
-The false-alarm probabilities differ in the last bits because
-`special.gammaln` and SciPy's can differ by one unit in the last place at large arguments.
-`errors.byn` checks the message of each error AstroPy raises. The recorder runs NumPy with
-its own vector code off, so NumPy's `sin`, `cos` and `log` are glibc's.
+AstroPy adds with NumPy's `dot` and solves with LAPACK, whose order of addition depends on the
+machine, so no other library can match it to the bit; AstroBaryon adds in order. Both lose accuracy
+where the fit is ill-conditioned, such as several harmonics at the lowest frequencies of a grid,
+and the bound scales with that. Checked against 40-digit `mpmath` sums on every case of 40
+frequencies or fewer, AstroBaryon's largest error and AstroPy's are the same size for every method:
+about 1e-9 of the peak for `"slow"`, `"cython"` and `"chi2"`, 4e-10 for `"fast"` with `"lra"`, 2e-2
+for `"fasper"`, the error of the extirpolation itself, and 4e-3 for `"fastchi2"` with `"lra"` on an
+ill-conditioned fit of three harmonics. The false-alarm probabilities differ in the last bits
+because `special.gammaln` and SciPy's can differ by one unit in the last place at large arguments.
+`errors.byn` checks the message of each error AstroPy raises. The recorder runs NumPy on Baryon's
+[correctly rounded functions](array-functions.md#correct-rounding).

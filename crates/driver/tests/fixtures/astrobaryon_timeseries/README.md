@@ -12,7 +12,7 @@ with those files beside it, copies its data file in, and expects it to print onl
 | `bins.byn` | The rows each time bin takes and one column reduced over each bin by each of the twelve functions `aggregate_downsample` is given by name, and AstroPy's `IndexError` where it indexes past the kept rows |
 | `bins.txt` | AstroPy's values for `bins.byn`: 197 binnings |
 | `public.byn` | The public `fold`, into seconds and into phases, and `aggregate_downsample`, by a bin size and by bin starts |
-| `public.txt` | AstroPy's values for `public.byn`: 40 and 20 folds, and 40 and 30 binnings |
+| `public.txt` | AstroPy's values for `public.byn`: 40 and 20 folds, 40 and 30 binnings, and as many of times out of order, some of them equal |
 | `light_curve.fits` | A TESS light curve of four rows, one without a time, that AstroPy's reader reads |
 | `other.fits` | The same table from a telescope AstroPy's reader refuses |
 | `record.py` | The script that writes `steps.txt` |

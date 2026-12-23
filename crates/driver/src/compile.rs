@@ -12,7 +12,9 @@
 //! A function lowering or the backend cannot handle yet is reported once, at its name.
 
 pub(crate) mod functions;
+mod growing;
 mod instances;
+mod kernels;
 mod queries;
 
 use crate::{Database, Profile, Session};
@@ -407,7 +409,7 @@ fn define<'db>(
         let wanted = queries::Wanted::new(db, instance.item, instance.arguments);
         match queries::ready_body(db, settings, wanted) {
             queries::Ready::Body(body) => {
-                instances.follow(body);
+                instances.follow(db, body, &mut errors);
                 instances.follow_drops(db, body, &declared, &destructor);
                 match queries::written(db, settings, wanted) {
                     Some(Ok(written)) => module.absorb(written),

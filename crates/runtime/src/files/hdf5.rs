@@ -242,7 +242,7 @@ pub(crate) struct Object {
 /// An HDF5 file's objects, the root first and each group's members after it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Hdf5 {
-    /// The objects, one for each path a link gives one.
+    /// The objects, a dataset for each path a hard link gives it and a group once.
     pub(crate) objects: Vec<Object>,
     /// The external links, which lead to nothing the reader opens: each one's path, and
     /// h5py's reason it cannot be opened.
@@ -250,6 +250,8 @@ pub(crate) struct Hdf5 {
     /// The soft links: each one's path and the path it names, from the root. They are
     /// followed when a path is looked up, as [`walk::resolved`] describes.
     pub(crate) soft: Vec<(String, String)>,
+    /// The hard links to a group listed already: each one's path and the group's in `objects`.
+    pub(crate) aliases: Vec<(String, String)>,
     /// The size of an address in bytes.
     offsets: u8,
     /// The size of a length in bytes.
@@ -259,10 +261,10 @@ pub(crate) struct Hdf5 {
 }
 
 impl Hdf5 {
-    /// The object at `path`, with or without its leading `/`, through the soft links on the
-    /// way to it; `None` when nothing is there or more than 16 soft links are on the way.
+    /// The object at `path`, with or without its leading `/`, through the links on the way
+    /// to it; `None` when nothing is there or more than 16 soft links are on the way.
     pub(crate) fn find(&self, path: &str) -> Option<&Object> {
-        let path = walk::resolved(path, &self.soft)?;
+        let path = walk::resolved(path, &self.soft, &self.aliases)?;
         self.objects.iter().find(|object| object.path == path)
     }
 
@@ -277,9 +279,10 @@ impl Hdf5 {
 }
 
 /// Reads every group, dataset and attribute of the HDF5 file at `path`. A group's members and
-/// an object's attributes are listed in name order, as h5py lists them. An object is listed
-/// under every path a hard link gives it, a soft link with the path it names, and an external
-/// link as dangling, as [`walk`] describes.
+/// an object's attributes are listed in name order, as h5py lists them. A dataset is listed
+/// under every path a hard link gives it, a group under the first and each other link to it as
+/// an alias, a soft link with the path it names, and an external link as dangling, as [`walk`]
+/// describes.
 ///
 /// # Errors
 ///
@@ -297,6 +300,7 @@ pub(crate) fn read_file(path: &str) -> Result<Hdf5, OsFailure> {
         objects: walk.objects,
         dangling: walk.dangling,
         soft: walk.soft,
+        aliases: walk.aliases,
         offsets: source.offsets,
         lengths: source.lengths,
         base: source.base,
@@ -391,7 +395,7 @@ fn whole(source: &Source, dataset: &Dataset) -> Result<(), Failure> {
             if needed > size
                 || address
                     .checked_add(size)
-                    .is_none_or(|end| end > source.size())
+                    .is_none_or(|end| end > source.end())
             {
                 return Err(
                     "the dataset needs more bytes than the file holds for it, so the file is \
@@ -432,6 +436,8 @@ fn whole(source: &Source, dataset: &Dataset) -> Result<(), Failure> {
 /// - `G`, the group's path;
 /// - `D`, the dataset's path, its `NumPy` type string and its shape, lengths separated by commas
 ///   and empty for a scalar;
+/// - `H`, the path of a hard link to a group listed already and that group's path, which the
+///   standard library puts in its place when it looks a path up;
 /// - `S`, the path of a soft link and the path it names, from the root, which the standard
 ///   library follows when it looks a path up;
 /// - `L`, the path of an external link, which h5py lists among its group's keys and finds with
@@ -456,11 +462,13 @@ pub(crate) fn describe(file: &Hdf5) -> Vec<String> {
             lines.push(attributes::line(&object.path, attribute));
         }
     }
-    lines.extend(
-        file.soft
-            .iter()
-            .map(|(path, target)| format!("S\t{}\t{}", escaped(path), escaped(target))),
-    );
+    for (tag, links) in [("H", &file.aliases), ("S", &file.soft)] {
+        lines.extend(
+            links
+                .iter()
+                .map(|(path, target)| format!("{tag}\t{}\t{}", escaped(path), escaped(target))),
+        );
+    }
     lines.extend(
         file.dangling
             .iter()

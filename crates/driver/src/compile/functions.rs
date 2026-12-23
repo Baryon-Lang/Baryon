@@ -58,12 +58,12 @@ pub(crate) fn is_test(tree: &SyntaxTree, text: &str, statement: NodeId) -> bool 
 }
 
 impl Session {
-    /// Every function and method of the package, with its symbol, in file and source order:
-    /// the standard library's files first, then the package's in the order they were added.
+    /// Every function and method of the files added to the session, with its symbol, in file and
+    /// source order. The standard library's are left out: a call finds the one it names, and
+    /// listing them would parse all 300 of its files for every build (roadmap 2.12).
     pub(super) fn functions(&self) -> Vec<Function<'_>> {
         let database: &dyn TypeDb = &self.database;
-        self.package
-            .files(database)
+        self.files
             .iter()
             .flat_map(|&file| file_functions(database, self.package, file).iter().cloned())
             .collect()
@@ -159,6 +159,22 @@ pub(super) fn file_functions(
                             count => format!("{module}.{own}.{written}#{count}"),
                         };
                         push(method, method_name, symbol, false, true);
+                    }
+                }
+                // Each field default is a function of its own (decision 0097), named as a
+                // parameter's is, with the field's name after a colon: `main.Options:radius`.
+                for field in tree.children_with(statement, Role::Body) {
+                    let target = tree
+                        .child(field, Role::Target)
+                        .filter(|&target| tree.kind(target) == SyntaxKind::Name);
+                    if tree.kind(field) != SyntaxKind::AnnotatedAssign
+                        || tree.child(field, Role::Value).is_none()
+                    {
+                        continue;
+                    }
+                    if let Some(target) = target {
+                        let symbol = format!("{module}.{own}:{}", tree.text(target, text));
+                        push(field, target, symbol, false, true);
                     }
                 }
             }

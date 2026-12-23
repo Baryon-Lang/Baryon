@@ -17,7 +17,7 @@ clock without one.
 from random import Philox
 from time import time
 
-from stats import percentile
+from stats_select import quantile_of
 
 from astrobaryon_viz_steps import finite_values, flat, image_scaled, largest, limits_scaled
 from astrobaryon_viz_steps import smallest
@@ -313,9 +313,10 @@ def percentile_limits(
 ) -> Raises[tuple[f64, f64], ValueError]:
     """The values at percentiles `lower` and `upper` of the finite `values`, as `np.percentile`,
     or of `n_samples` of them drawn with replacement when there are more. Raises AstroPy's
-    `ValueError` for a percentile outside 0 to 100, and NumPy's `IndexError` message for no
+    `ValueError` for a percentile outside 0 to 100 or NaN, and NumPy's `IndexError` message for no
     finite value."""
-    if lower < 0.0 or lower > 100.0 or upper < 0.0 or upper > 100.0:
+    # Written so that a NaN, which compares false with everything, is outside too.
+    if not (0.0 <= lower and lower <= 100.0 and 0.0 <= upper and upper <= 100.0):
         raise ValueError("Percentiles must be in the range [0, 100]")
     finite = finite_values(values)
     count = n_samples
@@ -328,4 +329,6 @@ def percentile_limits(
         finite = sample
     if len(finite) == 0:
         raise ValueError("index -1 is out of bounds for axis 0 with size 0")
-    return (percentile(finite, lower), percentile(finite, upper))
+    # Both are selected in the one copy `finite` is.
+    low = quantile_of(finite, lower / 100.0)
+    return (low, quantile_of(finite, upper / 100.0))

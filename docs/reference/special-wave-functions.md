@@ -122,13 +122,15 @@ it is summed from cancel by up to 64 times. Outside the tested ranges these can 
   for b below 1 and ∞ from 1 up, as SciPy gives, except for a whole a at most 0, where U is a
   polynomial and this gives its value: `hyperu(-2.0, 3.0, 0.0)` is 12, where SciPy gives ∞. At
   x = ∞ this gives the limit, 0 for a above 0 and ∞ below, where SciPy gives NaN.
-- F: past x = 1 it is complex unless a or b is a whole number at most 0, where it is a
-  polynomial and this gives its value, as SciPy gives; elsewhere this gives NaN, where SciPy
-  gives ∞. At x = 1 it is Γ(c)Γ(c − a − b)/(Γ(c − a)Γ(c − b)) for c − a − b above 0 and ∞
+- F: past x = 1 this gives the value where F is real, as SciPy gives: where a or b is a whole
+  number at most 0, a polynomial, and where c − a or c − b is one and c − a − b is whole, as
+  `hyp2f1(1.0, -3.5, -3.5, 1.5)`, which is 1/(1 − x), −2. Elsewhere F is complex there, and this
+  gives NaN where SciPy gives ±∞. At x = 1 it is Γ(c)Γ(c − a − b)/(Γ(c − a)Γ(c − b)) for
+  c − a − b above 0 and ∞
   otherwise, as SciPy gives. A c of 0 or a negative whole number is ∞ unless a or b ends the
   series first, as SciPy gives. An infinite c gives 1, and an infinite a or b NaN. At x = ±∞ a
   polynomial gives ∞ with the sign of its last term, and F gives 0 at −∞ for a and b above 0,
-  where SciPy gives NaN.
+  where SciPy gives NaN. Where F is exactly 0, as `hyp2f1(-0.5, 1.5, 0.5, 0.5)`, it is 0.0.
 
 ## Parabolic cylinder functions
 

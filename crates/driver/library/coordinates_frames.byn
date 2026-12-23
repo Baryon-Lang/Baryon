@@ -16,6 +16,7 @@ from astrobaryon_frames import J2000_TT1, J2000_TT2
 from coordinates_frames_more import B1950_TT1, B1950_TT2
 from astrobaryon_time_arithmetic import day_frac
 from erfa import epb2jd, epj2jd
+from math import isfinite
 
 ICRS_FRAME: Final = 0  # the International Celestial Reference System
 FK5_FRAME: Final = 1  # the fifth Fundamental Katalog, at an equinox
@@ -61,6 +62,13 @@ def _named_codes() -> list[int]:
 def frame_code(name: str) -> Raises[int, ValueError]:
     """The code of the frame AstroPy calls `name`, case ignored, or `ValueError` naming the
     frames built."""
+    # Most coordinates name one of these three as written here, and need no lists of names.
+    if name == "icrs":
+        return ICRS_FRAME
+    if name == "fk5":
+        return FK5_FRAME
+    if name == "galactic":
+        return GALACTIC_FRAME
     names = frame_names()
     codes = _named_codes()
     wanted = name.lower()
@@ -123,10 +131,18 @@ def default_equinox(code: int) -> tuple[f64, f64]:
     return (J2000_TT1, J2000_TT2)
 
 
+def _finite_date(date: tuple[f64, f64], text: str) -> Raises[tuple[f64, f64], ValueError]:
+    """The two-part date `date` of the epoch `text`, or `ValueError` when it is not finite."""
+    if not isfinite(date[0] + date[1]):
+        raise ValueError(f"Equinox '{text}' is not a finite date")
+    return date
+
+
 def equinox_parts(text: str) -> Raises[tuple[f64, f64], ValueError]:
     """The two-part TT Julian date of the epoch `text`, Julian as `"J2000"` or `"J2025.5"`, or
     Besselian as `"B1950"`, as AstroPy's `Time(text)` reads it in a frame's `equinox`. Raises
-    `ValueError` for text that is not `J` or `B` and a year."""
+    `ValueError` for text that is not `J` or `B` and a year, and for a year that is NaN or gives
+    no finite date, as `Time` does, where AstroPy goes on to a position of NaN."""
     message = f"Equinox '{text}' is not an epoch such as \"J2000\" or \"B1950\""
     if not (text.startswith("J") or text.startswith("B")) or len(text) < 2:
         raise ValueError(message)
@@ -137,9 +153,9 @@ def equinox_parts(text: str) -> Raises[tuple[f64, f64], ValueError]:
         raise ValueError(message)
     if text.startswith("B"):
         besselian1, besselian2 = epb2jd(year)
-        return day_frac(besselian1, besselian2)
+        return _finite_date(day_frac(besselian1, besselian2), text)
     epoch1, epoch2 = epj2jd(year)
-    return day_frac(epoch1, epoch2)
+    return _finite_date(day_frac(epoch1, epoch2), text)
 
 
 class ICRS(Struct, Copy):

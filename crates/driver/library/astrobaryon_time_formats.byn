@@ -168,20 +168,23 @@ def _slow(text: str, separator: str, fraction: f64, has_fraction: bool) -> Field
 def calendar_date(fields: Fields, scale: str) -> Raises[tuple[f64, f64], ErfaError]:
     """`erfa`'s date of `fields` in `scale`, split by `day_frac`; raises `ErfaError` for fields
     `erfa` refuses, such as a 13th month."""
+    # `erfa` asks of a scale only whether it is UTC, whose days may hold a leap second.
     d1, d2 = dtf2d(
-        scale.upper(), fields.year, fields.month, fields.day, fields.hour, fields.minute,
-        fields.second,
+        "UTC" if scale == "utc" else "TAI",
+        fields.year, fields.month, fields.day, fields.hour, fields.minute, fields.second,
     )
     return day_frac(d1, d2)
 
 
 def last_dot(text: str) -> int:
-    """Where the last `.` of `text` is, or −1."""
-    data = text.encode()
-    index = len(data) - 1
-    while index >= 0 and int(data[index]) != 46:
-        index -= 1
-    return index
+    """Where the last `.` of `text` is, counted in characters as a slice counts, or −1."""
+    last = -1
+    index = 0
+    for letter in text:
+        if letter == ".":
+            last = index
+        index += 1
+    return last
 
 
 def refused(name: str, kind: str, message: str) -> ValueError:

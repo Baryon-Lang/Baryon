@@ -18,7 +18,8 @@
 //!   statement, `from m import *`, bare `except:`, `except*`, `try` with `else` or `finally`,
 //!   `raise ... from`, and `with` other than `with unsafe:`.
 //! - Expressions: `lambda`, `await`, `yield`, set literals and comprehensions,
-//!   generator expressions, `:=`, `*` and `**` unpacking, and `is` with anything but `None`.
+//!   generator expressions, `:=`, `*` and `**` unpacking, `is` with anything but `None`, and a
+//!   keyword given twice in one call.
 //! - Definitions: `*args` and `**kwargs` parameters, function decorators other than `@test`
 //!   and `@bench`, class decorators other than `@layout("C")` on a struct and
 //!   `@default_types(...)` on a generic class, class bases that combine `Struct`, `Copy`,

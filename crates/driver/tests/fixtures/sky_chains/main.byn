@@ -1,0 +1,526 @@
+"""Written by generate.py: chains of transforms compared with AstroPy 8.0.3."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import (
+    AltAz, CIRS, EarthLocation, FK4, FK5, GCRS, Galactocentric, GeocentricMeanEcliptic,
+    GeocentricTrueEcliptic, HCRS, HeliocentricMeanEcliptic, HeliocentricTrueEcliptic, ITRS,
+    PrecessedGeocentric, SkyCoord,
+)
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    table = IERS_A.open()
+    site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
+    t0 = Time("2025-03-01 03:00:00")
+    t1 = Time("2025-09-15 18:30:00")
+    t2 = Time("2010-06-21 12:00:00")
+    many = Time(Array([2460700.5, 2460701.5]), format="jd", scale="utc")
+    c0 = SkyCoord(
+        ra=285.60243015419866 * u.deg,
+        dec=-2.54411325173929 * u.deg,
+        distance=1e-07 * u.pc,
+    )
+    c0_0 = c0.transform_to(
+        CIRS(obstime=t2, table=table)
+    )
+    print("0.0", c0_0.ra.degree)
+    print(c0_0.dec.degree, c0_0.distance.value)
+    c0_0_1 = c0_0.transform_to(
+        FK4()
+    )
+    print("0.1", c0_0_1.ra.degree)
+    print(c0_0_1.dec.degree, c0_0_1.distance.value)
+    c1 = SkyCoord(
+        ra=Array([114.97884062864138, 7.880328134978614]) * u.deg,
+        dec=Array([-1.8969838594970696, -51.321823566628844]) * u.deg,
+        distance=Array([0.0001, 0.0002]) * u.pc,
+    )
+    c1_0 = c1.transform_to(
+        FK5()
+    )
+    print("1.0", c1_0.ra.degree[0])
+    print(c1_0.dec.degree[0], c1_0.distance.value[0])
+    print("1.0", c1_0.ra.degree[1])
+    print(c1_0.dec.degree[1], c1_0.distance.value[1])
+    c1_0_1 = c1_0.transform_to(
+        GeocentricMeanEcliptic(equinox="B1950")
+    )
+    print("1.1", c1_0_1.lon.degree[0])
+    print(c1_0_1.lat.degree[0], c1_0_1.distance.value[0])
+    print("1.1", c1_0_1.lon.degree[1])
+    print(c1_0_1.lat.degree[1], c1_0_1.distance.value[1])
+    c1_0_1_2 = c1_0_1.transform_to(
+        GCRS(obstime=t1)
+    )
+    print("1.2", c1_0_1_2.ra.degree[0])
+    print(c1_0_1_2.dec.degree[0], c1_0_1_2.distance.value[0])
+    print("1.2", c1_0_1_2.ra.degree[1])
+    print(c1_0_1_2.dec.degree[1], c1_0_1_2.distance.value[1])
+    c2 = SkyCoord(
+        ra=120.80952641729316 * u.deg,
+        dec=51.04806236692241 * u.deg,
+        distance=0.0001 * u.pc,
+    )
+    c2_0 = c2.transform_to(
+        HeliocentricMeanEcliptic()
+    )
+    print("2.0", c2_0.lon.degree)
+    print(c2_0.lat.degree, c2_0.distance.value)
+    c2_0_1 = c2_0.transform_to(
+        AltAz(obstime=t1, location=site, table=table)
+    )
+    print("2.1", c2_0_1.az.degree)
+    print(c2_0_1.alt.degree, c2_0_1.distance.value)
+    c2_0_1_2 = c2_0_1.transform_to(
+        HeliocentricMeanEcliptic(obstime=t0)
+    )
+    print("2.2", c2_0_1_2.lon.degree)
+    print(c2_0_1_2.lat.degree, c2_0_1_2.distance.value)
+    c3 = SkyCoord(
+        ra=Array([298.0455091293561, 328.56330163580657]) * u.deg,
+        dec=Array([-2.260648246367836, 56.56292747420744]) * u.deg,
+        distance=Array([1e-07, 2e-07]) * u.pc,
+    )
+    c3_0 = c3.transform_to(
+        GCRS(obstime=t2)
+    )
+    print("3.0", c3_0.ra.degree[0])
+    print(c3_0.dec.degree[0], c3_0.distance.value[0])
+    print("3.0", c3_0.ra.degree[1])
+    print(c3_0.dec.degree[1], c3_0.distance.value[1])
+    c3_0_1 = c3_0.transform_to(
+        "icrs"
+    )
+    print("3.1", c3_0_1.ra.degree[0])
+    print(c3_0_1.dec.degree[0], c3_0_1.distance.value[0])
+    print("3.1", c3_0_1.ra.degree[1])
+    print(c3_0_1.dec.degree[1], c3_0_1.distance.value[1])
+    c3_0_1_2 = c3_0_1.transform_to(
+        CIRS(obstime=many, table=table)
+    )
+    print("3.2", c3_0_1_2.ra.degree[0])
+    print(c3_0_1_2.dec.degree[0], c3_0_1_2.distance.value[0])
+    print("3.2", c3_0_1_2.ra.degree[1])
+    print(c3_0_1_2.dec.degree[1], c3_0_1_2.distance.value[1])
+    c4 = SkyCoord(
+        ra=216.6290065250389 * u.deg,
+        dec=15.156645851801287 * u.deg,
+        distance=2.64 * u.pc,
+    )
+    c4_0 = c4.transform_to(
+        GeocentricMeanEcliptic(equinox="B1950", obstime=t0)
+    )
+    print("4.0", c4_0.lon.degree)
+    print(c4_0.lat.degree, c4_0.distance.value)
+    c4_0_1 = c4_0.transform_to(
+        FK4(equinox="J2020", obstime=t2)
+    )
+    print("4.1", c4_0_1.ra.degree)
+    print(c4_0_1.dec.degree, c4_0_1.distance.value)
+    c4_0_1_2 = c4_0_1.transform_to(
+        FK5(equinox="J2020")
+    )
+    print("4.2", c4_0_1_2.ra.degree)
+    print(c4_0_1_2.dec.degree, c4_0_1_2.distance.value)
+    c5 = SkyCoord(
+        ra=Array([6.141149947608953, 119.84834224573133]) * u.deg,
+        dec=Array([68.75443491436928, 20.445093774535636]) * u.deg,
+        distance=Array([0.0001, 0.0002]) * u.pc,
+    )
+    c5_0 = c5.transform_to(
+        FK4(equinox="B1950", obstime=t1)
+    )
+    print("5.0", c5_0.ra.degree[0])
+    print(c5_0.dec.degree[0], c5_0.distance.value[0])
+    print("5.0", c5_0.ra.degree[1])
+    print(c5_0.dec.degree[1], c5_0.distance.value[1])
+    c5_0_1 = c5_0.transform_to(
+        HCRS(obstime=t2)
+    )
+    print("5.1", c5_0_1.ra.degree[0])
+    print(c5_0_1.dec.degree[0], c5_0_1.distance.value[0])
+    print("5.1", c5_0_1.ra.degree[1])
+    print(c5_0_1.dec.degree[1], c5_0_1.distance.value[1])
+    c5_0_1_2 = c5_0_1.transform_to(
+        ITRS(obstime=t0, table=table)
+    )
+    print("5.2", c5_0_1_2.x.value[0])
+    print(c5_0_1_2.y.value[0], c5_0_1_2.z.value[0])
+    print("5.2", c5_0_1_2.x.value[1])
+    print(c5_0_1_2.y.value[1], c5_0_1_2.z.value[1])
+    c6 = SkyCoord(
+        ra=353.15047084429267 * u.deg,
+        dec=81.47352587535758 * u.deg,
+        distance=2.64 * u.pc,
+    )
+    c6_0 = c6.transform_to(
+        FK4(obstime=t0)
+    )
+    print("6.0", c6_0.ra.degree)
+    print(c6_0.dec.degree, c6_0.distance.value)
+    c6_0_1 = c6_0.transform_to(
+        FK5(equinox="B1950")
+    )
+    print("6.1", c6_0_1.ra.degree)
+    print(c6_0_1.dec.degree, c6_0_1.distance.value)
+    c6_0_1_2 = c6_0_1.transform_to(
+        ITRS(obstime=t1, table=table)
+    )
+    print("6.2", c6_0_1_2.x.value)
+    print(c6_0_1_2.y.value, c6_0_1_2.z.value)
+    c7 = SkyCoord(
+        ra=Array([338.66105609338814, 69.17233786542504]) * u.deg,
+        dec=Array([30.630550646702588, -8.269110598393695]) * u.deg,
+        distance=Array([2.64, 5.28]) * u.pc,
+    )
+    c7_0 = c7.transform_to(
+        HCRS(obstime=t0)
+    )
+    print("7.0", c7_0.ra.degree[0])
+    print(c7_0.dec.degree[0], c7_0.distance.value[0])
+    print("7.0", c7_0.ra.degree[1])
+    print(c7_0.dec.degree[1], c7_0.distance.value[1])
+    c7_0_1 = c7_0.transform_to(
+        GeocentricTrueEcliptic(equinox="B1950", obstime=t2)
+    )
+    print("7.1", c7_0_1.lon.degree[0])
+    print(c7_0_1.lat.degree[0], c7_0_1.distance.value[0])
+    print("7.1", c7_0_1.lon.degree[1])
+    print(c7_0_1.lat.degree[1], c7_0_1.distance.value[1])
+    c8 = SkyCoord(
+        ra=162.5519683852676 * u.deg,
+        dec=-41.690221675743096 * u.deg,
+        distance=0.0001 * u.pc,
+    )
+    c8_0 = c8.transform_to(
+        FK4(equinox="J2050")
+    )
+    print("8.0", c8_0.ra.degree)
+    print(c8_0.dec.degree, c8_0.distance.value)
+    c8_0_1 = c8_0.transform_to(
+        FK4(equinox="J2050", obstime=t2)
+    )
+    print("8.1", c8_0_1.ra.degree)
+    print(c8_0_1.dec.degree, c8_0_1.distance.value)
+    c8_0_1_2 = c8_0_1.transform_to(
+        AltAz(obstime=t1, location=site, table=table)
+    )
+    print("8.2", c8_0_1_2.az.degree)
+    print(c8_0_1_2.alt.degree, c8_0_1_2.distance.value)
+    c9 = SkyCoord(
+        ra=Array([116.42048934051189, 237.32753499367226]) * u.deg,
+        dec=Array([80.03023389895785, 71.92332420725577]) * u.deg,
+        distance=Array([0.0001, 0.0002]) * u.pc,
+    )
+    c9_0 = c9.transform_to(
+        GCRS(obstime=many)
+    )
+    print("9.0", c9_0.ra.degree[0])
+    print(c9_0.dec.degree[0], c9_0.distance.value[0])
+    print("9.0", c9_0.ra.degree[1])
+    print(c9_0.dec.degree[1], c9_0.distance.value[1])
+    c9_0_1 = c9_0.transform_to(
+        CIRS(obstime=many, table=table)
+    )
+    print("9.1", c9_0_1.ra.degree[0])
+    print(c9_0_1.dec.degree[0], c9_0_1.distance.value[0])
+    print("9.1", c9_0_1.ra.degree[1])
+    print(c9_0_1.dec.degree[1], c9_0_1.distance.value[1])
+    c9_0_1_2 = c9_0_1.transform_to(
+        FK4(obstime=t1)
+    )
+    print("9.2", c9_0_1_2.ra.degree[0])
+    print(c9_0_1_2.dec.degree[0], c9_0_1_2.distance.value[0])
+    print("9.2", c9_0_1_2.ra.degree[1])
+    print(c9_0_1_2.dec.degree[1], c9_0_1_2.distance.value[1])
+    c10 = SkyCoord(
+        ra=201.549409048477 * u.deg,
+        dec=78.99152055165064 * u.deg,
+        distance=2.64 * u.pc,
+    )
+    c10_0 = c10.transform_to(
+        HeliocentricMeanEcliptic(obstime=t1)
+    )
+    print("10.0", c10_0.lon.degree)
+    print(c10_0.lat.degree, c10_0.distance.value)
+    c10_0_1 = c10_0.transform_to(
+        Galactocentric()
+    )
+    print("10.1", c10_0_1.x.value)
+    print(c10_0_1.y.value, c10_0_1.z.value)
+    c10_0_1_2 = c10_0_1.transform_to(
+        GCRS(obstime=t0)
+    )
+    print("10.2", c10_0_1_2.ra.degree)
+    print(c10_0_1_2.dec.degree, c10_0_1_2.distance.value)
+    c11 = SkyCoord(
+        ra=Array([330.9385099213376, 55.579796292341506]) * u.deg,
+        dec=Array([-39.22694985357289, -82.47998102188876]) * u.deg,
+        distance=Array([2.64, 5.28]) * u.pc,
+    )
+    c11_0 = c11.transform_to(
+        HeliocentricMeanEcliptic(equinox="J2000", obstime=t0)
+    )
+    print("11.0", c11_0.lon.degree[0])
+    print(c11_0.lat.degree[0], c11_0.distance.value[0])
+    print("11.0", c11_0.lon.degree[1])
+    print(c11_0.lat.degree[1], c11_0.distance.value[1])
+    c11_0_1 = c11_0.transform_to(
+        CIRS(obstime=t2, table=table)
+    )
+    print("11.1", c11_0_1.ra.degree[0])
+    print(c11_0_1.dec.degree[0], c11_0_1.distance.value[0])
+    print("11.1", c11_0_1.ra.degree[1])
+    print(c11_0_1.dec.degree[1], c11_0_1.distance.value[1])
+    c11_0_1_2 = c11_0_1.transform_to(
+        PrecessedGeocentric(equinox="J2000")
+    )
+    print("11.2", c11_0_1_2.ra.degree[0])
+    print(c11_0_1_2.dec.degree[0], c11_0_1_2.distance.value[0])
+    print("11.2", c11_0_1_2.ra.degree[1])
+    print(c11_0_1_2.dec.degree[1], c11_0_1_2.distance.value[1])
+    c12 = SkyCoord(
+        ra=16.295470240751335 * u.deg,
+        dec=38.0961286494845 * u.deg,
+        distance=1e-07 * u.pc,
+    )
+    c12_0 = c12.transform_to(
+        FK5(equinox="J2000")
+    )
+    print("12.0", c12_0.ra.degree)
+    print(c12_0.dec.degree, c12_0.distance.value)
+    c12_0_1 = c12_0.transform_to(
+        HeliocentricTrueEcliptic()
+    )
+    print("12.1", c12_0_1.lon.degree)
+    print(c12_0_1.lat.degree, c12_0_1.distance.value)
+    c12_0_1_2 = c12_0_1.transform_to(
+        "barycentricmeanecliptic"
+    )
+    print("12.2", c12_0_1_2.lon.degree)
+    print(c12_0_1_2.lat.degree, c12_0_1_2.distance.value)
+    c13 = SkyCoord(
+        ra=Array([179.88928027278288, 7.301881647703712]) * u.deg,
+        dec=Array([23.366370076702836, 54.102340417938734]) * u.deg,
+        distance=Array([1e-07, 2e-07]) * u.pc,
+    )
+    c13_0 = c13.transform_to(
+        FK4(obstime=t1)
+    )
+    print("13.0", c13_0.ra.degree[0])
+    print(c13_0.dec.degree[0], c13_0.distance.value[0])
+    print("13.0", c13_0.ra.degree[1])
+    print(c13_0.dec.degree[1], c13_0.distance.value[1])
+    c13_0_1 = c13_0.transform_to(
+        FK4(obstime=t1)
+    )
+    print("13.1", c13_0_1.ra.degree[0])
+    print(c13_0_1.dec.degree[0], c13_0_1.distance.value[0])
+    print("13.1", c13_0_1.ra.degree[1])
+    print(c13_0_1.dec.degree[1], c13_0_1.distance.value[1])
+    c13_0_1_2 = c13_0_1.transform_to(
+        PrecessedGeocentric(equinox="J2000", obstime=t1)
+    )
+    print("13.2", c13_0_1_2.ra.degree[0])
+    print(c13_0_1_2.dec.degree[0], c13_0_1_2.distance.value[0])
+    print("13.2", c13_0_1_2.ra.degree[1])
+    print(c13_0_1_2.dec.degree[1], c13_0_1_2.distance.value[1])
+    c14 = SkyCoord(
+        ra=100.73085113377377 * u.deg,
+        dec=-11.781558576825418 * u.deg,
+        distance=1e-07 * u.pc,
+    )
+    c14_0 = c14.transform_to(
+        HeliocentricMeanEcliptic(equinox="J2020", obstime=t0)
+    )
+    print("14.0", c14_0.lon.degree)
+    print(c14_0.lat.degree, c14_0.distance.value)
+    c14_0_1 = c14_0.transform_to(
+        ITRS(obstime=t0, table=table)
+    )
+    print("14.1", c14_0_1.x.value)
+    print(c14_0_1.y.value, c14_0_1.z.value)
+    c14_0_1_2 = c14_0_1.transform_to(
+        PrecessedGeocentric(equinox="J2000")
+    )
+    print("14.2", c14_0_1_2.ra.degree)
+    print(c14_0_1_2.dec.degree, c14_0_1_2.distance.value)
+    c15 = SkyCoord(
+        ra=Array([266.34491827689993, 270.44348971491235]) * u.deg,
+        dec=Array([-49.4395528054488, -11.384306487506052]) * u.deg,
+        distance=Array([1e-07, 2e-07]) * u.pc,
+    )
+    c15_0 = c15.transform_to(
+        ITRS(obstime=t1, table=table)
+    )
+    print("15.0", c15_0.x.value[0])
+    print(c15_0.y.value[0], c15_0.z.value[0])
+    print("15.0", c15_0.x.value[1])
+    print(c15_0.y.value[1], c15_0.z.value[1])
+    c15_0_1 = c15_0.transform_to(
+        FK5(equinox="J2050")
+    )
+    print("15.1", c15_0_1.ra.degree[0])
+    print(c15_0_1.dec.degree[0], c15_0_1.distance.value[0])
+    print("15.1", c15_0_1.ra.degree[1])
+    print(c15_0_1.dec.degree[1], c15_0_1.distance.value[1])
+    c16 = SkyCoord(
+        ra=230.18519034285356 * u.deg,
+        dec=-25.431701552529944 * u.deg,
+        distance=1e-07 * u.pc,
+    )
+    c16_0 = c16.transform_to(
+        ITRS(obstime=t0, table=table)
+    )
+    print("16.0", c16_0.x.value)
+    print(c16_0.y.value, c16_0.z.value)
+    c16_0_1 = c16_0.transform_to(
+        HeliocentricTrueEcliptic(equinox="J2020", obstime=t1)
+    )
+    print("16.1", c16_0_1.lon.degree)
+    print(c16_0_1.lat.degree, c16_0_1.distance.value)
+    c16_0_1_2 = c16_0_1.transform_to(
+        AltAz(obstime=t0, location=site, table=table)
+    )
+    print("16.2", c16_0_1_2.az.degree)
+    print(c16_0_1_2.alt.degree, c16_0_1_2.distance.value)
+    c17 = SkyCoord(
+        ra=Array([340.228351650942, 250.4036993016346]) * u.deg,
+        dec=Array([36.58675338922936, -63.605180373398326]) * u.deg,
+        distance=Array([2.64, 5.28]) * u.pc,
+    )
+    c17_0 = c17.transform_to(
+        AltAz(obstime=many, location=site, table=table)
+    )
+    print("17.0", c17_0.az.degree[0])
+    print(c17_0.alt.degree[0], c17_0.distance.value[0])
+    print("17.0", c17_0.az.degree[1])
+    print(c17_0.alt.degree[1], c17_0.distance.value[1])
+    c17_0_1 = c17_0.transform_to(
+        GeocentricMeanEcliptic(equinox="J2000", obstime=t2)
+    )
+    print("17.1", c17_0_1.lon.degree[0])
+    print(c17_0_1.lat.degree[0], c17_0_1.distance.value[0])
+    print("17.1", c17_0_1.lon.degree[1])
+    print(c17_0_1.lat.degree[1], c17_0_1.distance.value[1])
+    c18 = SkyCoord(
+        ra=139.20676639476895 * u.deg,
+        dec=60.33990766691994 * u.deg,
+        distance=1e-07 * u.pc,
+    )
+    c18_0 = c18.transform_to(
+        "galactic"
+    )
+    print("18.0", c18_0.l.degree)
+    print(c18_0.b.degree, c18_0.distance.value)
+    c18_0_1 = c18_0.transform_to(
+        ITRS(obstime=t0, table=table)
+    )
+    print("18.1", c18_0_1.x.value)
+    print(c18_0_1.y.value, c18_0_1.z.value)
+    c18_0_1_2 = c18_0_1.transform_to(
+        CIRS(obstime=t2, table=table)
+    )
+    print("18.2", c18_0_1_2.ra.degree)
+    print(c18_0_1_2.dec.degree, c18_0_1_2.distance.value)
+    c19 = SkyCoord(
+        ra=Array([289.8928224104375, 134.00065793010475]) * u.deg,
+        dec=Array([28.315087791349114, 80.33907022624979]) * u.deg,
+        distance=Array([1e-07, 2e-07]) * u.pc,
+    )
+    c19_0 = c19.transform_to(
+        CIRS(obstime=many, table=table)
+    )
+    print("19.0", c19_0.ra.degree[0])
+    print(c19_0.dec.degree[0], c19_0.distance.value[0])
+    print("19.0", c19_0.ra.degree[1])
+    print(c19_0.dec.degree[1], c19_0.distance.value[1])
+    c19_0_1 = c19_0.transform_to(
+        HeliocentricMeanEcliptic(equinox="J2000", obstime=t1)
+    )
+    print("19.1", c19_0_1.lon.degree[0])
+    print(c19_0_1.lat.degree[0], c19_0_1.distance.value[0])
+    print("19.1", c19_0_1.lon.degree[1])
+    print(c19_0_1.lat.degree[1], c19_0_1.distance.value[1])
+    c19_0_1_2 = c19_0_1.transform_to(
+        AltAz(obstime=many, location=site, table=table)
+    )
+    print("19.2", c19_0_1_2.az.degree[0])
+    print(c19_0_1_2.alt.degree[0], c19_0_1_2.distance.value[0])
+    print("19.2", c19_0_1_2.az.degree[1])
+    print(c19_0_1_2.alt.degree[1], c19_0_1_2.distance.value[1])
+    c20 = SkyCoord(
+        ra=234.31235802155845 * u.deg,
+        dec=29.534224737395462 * u.deg,
+        distance=1e-07 * u.pc,
+    )
+    c20_0 = c20.transform_to(
+        GeocentricMeanEcliptic(obstime=t2)
+    )
+    print("20.0", c20_0.lon.degree)
+    print(c20_0.lat.degree, c20_0.distance.value)
+    c20_0_1 = c20_0.transform_to(
+        ITRS(obstime=t1, table=table)
+    )
+    print("20.1", c20_0_1.x.value)
+    print(c20_0_1.y.value, c20_0_1.z.value)
+    c20_0_1_2 = c20_0_1.transform_to(
+        HeliocentricMeanEcliptic(equinox="J2000", obstime=t2)
+    )
+    print("20.2", c20_0_1_2.lon.degree)
+    print(c20_0_1_2.lat.degree, c20_0_1_2.distance.value)
+    c21 = SkyCoord(
+        ra=Array([157.6567647101061, 344.9013093143739]) * u.deg,
+        dec=Array([34.33203046882363, -54.773655470444446]) * u.deg,
+        distance=Array([2.64, 5.28]) * u.pc,
+    )
+    c21_0 = c21.transform_to(
+        AltAz(obstime=t2, location=site, table=table)
+    )
+    print("21.0", c21_0.az.degree[0])
+    print(c21_0.alt.degree[0], c21_0.distance.value[0])
+    print("21.0", c21_0.az.degree[1])
+    print(c21_0.alt.degree[1], c21_0.distance.value[1])
+    c21_0_1 = c21_0.transform_to(
+        FK4(obstime=t1)
+    )
+    print("21.1", c21_0_1.ra.degree[0])
+    print(c21_0_1.dec.degree[0], c21_0_1.distance.value[0])
+    print("21.1", c21_0_1.ra.degree[1])
+    print(c21_0_1.dec.degree[1], c21_0_1.distance.value[1])
+    c22 = SkyCoord(
+        ra=83.500018363975 * u.deg,
+        dec=26.22754895983536 * u.deg,
+        distance=2.64 * u.pc,
+    )
+    c22_0 = c22.transform_to(
+        GeocentricTrueEcliptic(equinox="B1950", obstime=t2)
+    )
+    print("22.0", c22_0.lon.degree)
+    print(c22_0.lat.degree, c22_0.distance.value)
+    c22_0_1 = c22_0.transform_to(
+        ITRS(obstime=t2, table=table)
+    )
+    print("22.1", c22_0_1.x.value)
+    print(c22_0_1.y.value, c22_0_1.z.value)
+    c23 = SkyCoord(
+        ra=Array([313.6941120490422, 119.15175974164733]) * u.deg,
+        dec=Array([2.9605441236898997, 14.42927681812614]) * u.deg,
+        distance=Array([2.64, 5.28]) * u.pc,
+    )
+    c23_0 = c23.transform_to(
+        PrecessedGeocentric(equinox="J2000", obstime=t0)
+    )
+    print("23.0", c23_0.ra.degree[0])
+    print(c23_0.dec.degree[0], c23_0.distance.value[0])
+    print("23.0", c23_0.ra.degree[1])
+    print(c23_0.dec.degree[1], c23_0.distance.value[1])
+    c23_0_1 = c23_0.transform_to(
+        PrecessedGeocentric()
+    )
+    print("23.1", c23_0_1.ra.degree[0])
+    print(c23_0_1.dec.degree[0], c23_0_1.distance.value[0])
+    print("23.1", c23_0_1.ra.degree[1])
+    print(c23_0_1.dec.degree[1], c23_0_1.distance.value[1])

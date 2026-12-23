@@ -1,0 +1,71 @@
+"""Prints what AstroBaryon's `LombScargle` gives for inputs it once panicked on (issues #1753
+to #1759, and #1961): negative `nterms`, `"fasper"` settings it cannot spread with or whose grid
+no array can hold, times too large for an `i64`, NaN times, no bootstrap resamplings, no times,
+times all at one moment and `samples_per_peak` 0. Each raises a catchable `ValueError` or gives
+AstroPy's numbers."""
+
+from linalg import LinAlgError
+from math import nan
+
+from astrobaryon.timeseries import LombScargle
+
+
+def fasper(mfft: int, oversampling: int) -> Raises[None, ValueError]:
+    """Prints the message the `"fasper"` sums raise for `mfft` and `oversampling`."""
+    ls = LombScargle(Array([0.0, 0.5, 1.3, 2.1, 3.4]), Array([1.0, 2.0, 1.0, 2.0, 1.5]))
+    try:
+        found = ls.power(
+            Array([0.1, 0.2, 0.3]),
+            method="fast",
+            algorithm="fasper",
+            mfft=mfft,
+            oversampling=oversampling,
+        )
+        print(found)
+    except ValueError as error:
+        print(error.message)
+    except LinAlgError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, ValueError | RuntimeError | LinAlgError]:
+    steps = Array([0.0, 1.0, 2.0, 3.0])
+    values = Array([1.0, 2.0, 1.0, 2.0])
+    try:
+        print(LombScargle(steps, values, nterms=-1).power(Array([0.3]), method="chi2"))
+    except ValueError as error:
+        print(error.message)
+    fasper(100, 5)
+    fasper(0, 5)
+    fasper(175, 5)
+    fasper(4, 0)
+    fasper(4, 1152921504606846976)
+    fasper(4, 9223372036854775807)
+    huge = LombScargle(Array([0.0, 1e20, 1e20 + 1.0, 1e20 + 2.0]), values)
+    print(huge.power(Array([0.1, 0.2]), method="fast"))
+    try:
+        missing = LombScargle(Array([0.0, nan, 1.0, 2.0]), values)
+        print(missing.power(Array([0.1, 0.2]), method="fast", algorithm="fasper"))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(LombScargle(steps, values).false_alarm_level(0.05, "bootstrap", n_bootstraps=0))
+    except ValueError as error:
+        print(error.message)
+    empty = LombScargle(Array.zeros(0), Array.zeros(0))
+    try:
+        print(empty.autofrequency())
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(empty.power(Array([0.1]), method="fast"))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(LombScargle(Array([1.0, 1.0, 1.0]), Array([1.0, 2.0, 3.0])).autofrequency())
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(LombScargle(steps, values).autofrequency(samples_per_peak=0.0))
+    except ValueError as error:
+        print(error.message)

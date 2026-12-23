@@ -1,0 +1,96 @@
+"""The reader behind `Array.loadtxt` (decision 0043): a text file's numbers, row by row, as
+`numpy.loadtxt` reads them. `arrays.byn` makes the arrays. A program cannot import this file.
+"""
+
+
+class Table(Struct):
+    """The numbers of a text table, read row by row, before they become an array."""
+
+    values: list[f64]  # every number, row after row
+    rows: int  # how many rows were read
+    columns: int  # how many numbers each row holds; 0 until the first row is read
+
+
+def _number(field: str, row: int, column: int) -> Raises[f64, ValueError]:
+    """The number `field` holds, read as NumPy reads a `float64`, at the 0-based data row `row`
+    and the 1-based `column`, which only the message names.
+
+    `float(text)` reads it (decision 0037). NumPy refuses the underscores between digits that
+    Python's `float` accepts, so a field with one is refused here too.
+    """
+    if "_" in field:
+        raise _not_a_number(field, row, column)
+    try:
+        return float(field)
+    except ValueError:
+        raise _not_a_number(field, row, column)
+
+
+def _not_a_number(field: str, row: int, column: int) -> ValueError:
+    """NumPy's error for the text `field`, which it quotes as Python's `repr` does, a tab as `\\t`:
+    the way a list writes the text it holds."""
+    listed = f"{[field.copy()]}"
+    quoted = listed[1 : len(listed) - 1]
+    return ValueError(
+        f"could not convert string {quoted} to float64 at row {row}, column {column}."
+    )
+
+
+def _line_break(name: str) -> ValueError:
+    """NumPy's error, a `TypeError` there, for a line break given as `name`."""
+    return ValueError(f"control character '{name}' cannot be a newline (`\\r` or `\\n`).")
+
+
+def read_table(
+    fname: str, comments: str, delimiter: str, skiprows: int, max_rows: int | None
+) -> Raises[Table, OSError | ValueError]:
+    """The numbers of the text file `fname`, read as `numpy.loadtxt` reads them.
+
+    The first `skiprows` lines are skipped. On every other line the text from `comments` on is
+    dropped, unless `comments` is empty. An empty `delimiter` splits on runs of whitespace and
+    skips a line of whitespace alone; any other splits at every one of it, a tab or space at
+    either end included, and skips only an empty line. Reading stops after `max_rows` rows,
+    unless it is `None`. A negative count and a line break as `comments` or in `delimiter` are
+    refused. Every row must have as many numbers as the first.
+
+    Reads one line at a time, so the cost is the numbers kept plus the longest line.
+    """
+    if skiprows < 0 or (max_rows is not None and max_rows < 0):
+        raise ValueError("argument must be nonnegative")
+    if "\n" in delimiter or "\r" in delimiter:
+        raise _line_break("delimiter")
+    if comments == "\n" or comments == "\r":
+        raise _line_break("comment")
+    table = Table([], 0, 0)
+    skipped = 0
+    with open(fname) as source:
+        for line in source:
+            if skipped < skiprows:
+                skipped += 1
+                continue
+            if max_rows is not None and table.rows >= max_rows:
+                break
+            text = line.rstrip("\n")
+            if comments != "":
+                found = text.find(comments)
+                if found >= 0:
+                    text = text[:found].copy()
+            if delimiter == "":
+                text = text.strip()
+            if text == "":
+                continue
+            fields = text.split() if delimiter == "" else text.split(delimiter)
+            if table.rows == 0:
+                table.columns = len(fields)
+            elif len(fields) != table.columns:
+                raise ValueError(
+                    f"the number of columns changed from {table.columns} to {len(fields)} "
+                    f"at row {table.rows + 1}; use `usecols` to select a subset and avoid this "
+                    "error"
+                )
+            column = 0
+            for field in fields:
+                column += 1
+                table.values.append(_number(field, table.rows, column))
+            table.rows += 1
+    return table

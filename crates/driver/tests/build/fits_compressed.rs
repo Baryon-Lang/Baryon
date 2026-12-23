@@ -130,7 +130,9 @@ fn compressed_images_are_written_as_astropy_writes_them() -> io::Result<()> {
 
 /// `CompImageHDU.writeto` raises `ValueError` for what `AstroPy` refuses, what it writes wrongly
 /// and what is not written yet, and `OSError` for a file that is there, with the messages
-/// below; and the same seed gives the same file twice.
+/// below; and the same seed gives the same file twice, and another seed another file. Each row of
+/// that image is noisy enough to be quantized: a row that is not is kept with gzip, which records
+/// the second it is written in, so two files would now and then differ.
 #[test]
 fn compressed_writes_refuse_what_they_cannot_write() -> io::Result<()> {
     let program = r#"
@@ -168,14 +170,18 @@ def main() -> Raises[None, OSError | ValueError]:
     noisy = Array.zeros((6, 30))
     for row in range(6):
         for column in range(30):
-            noisy[row, column] = float((row * 7919 + column * 104729) % 101) / 10.0
+            noisy[row, column] = float((row * 7919 + column * column * 31) % 101) / 10.0
     first = fits.CompImageHDU(noisy, quantize_method=2, dither_seed=42)
     first.writeto("first.fits")
     second = fits.CompImageHDU(noisy, quantize_method=2, dither_seed=42)
     second.writeto("second.fits")
+    other = fits.CompImageHDU(noisy, quantize_method=2, dither_seed=43)
+    other.writeto("other.fits")
     first_bytes = Array.fromfile("first.fits", u8)
     second_bytes = Array.fromfile("second.fits", u8)
+    other_bytes = Array.fromfile("other.fits", u8)
     print(zlib.crc32(first_bytes) == zlib.crc32(second_bytes), len(first_bytes))
+    print(zlib.crc32(first_bytes) == zlib.crc32(other_bytes))
 "#;
     let (ran, _directory) = run("fits-compressed-refusals", program)?;
     assert!(ran.status.success(), "{}", stderr(&ran));
@@ -196,7 +202,93 @@ def main() -> Raises[None, OSError | ValueError]:
          first image tile (got 10001)\n\
          File out.fits already exists. If you mean to replace it then use the argument \
          \"overwrite=True\".\n\
-         True 11520\n"
+         True 11520\n\
+         False\n"
+    );
+    Ok(())
+}
+
+/// Every file of `tests/fixtures/fits_damaged/`, crafted to break a reader (Neon's issues
+/// #1733 to #1745), raises `OSError` with the kind `INVALID_DATA` before any memory is asked
+/// for or any loop runs on its sizes, or reads as `AstroPy` 8.0.3 reads it: a header byte past
+/// ASCII as `?`, and the largest `i64` in a 16-bit image wrapped as `NumPy`'s cast wraps it.
+#[test]
+fn damaged_compressed_images_raise_before_reading() -> io::Result<()> {
+    let program = r#"
+import fits
+
+
+def bytes_1(path: str) -> None:
+    try:
+        a: Array[u8, 1] = fits.getdata(path, checksum=True)
+        print(a)
+    except OSError as error:
+        print(error.kind, error.strerror)
+
+
+def shorts_1(path: str) -> None:
+    try:
+        a: Array[i16, 1] = fits.getdata(path, ext=1)
+        print(a)
+    except OSError as error:
+        print(error.kind, error.strerror)
+
+
+def main() -> None:
+    bytes_1("slash_in_extname.fits")
+    try:
+        a: Array[i16, 2] = fits.getdata("too_many_pixels.fits", ext=1)
+        print(a.shape)
+    except OSError as error:
+        print(error.kind, error.strerror)
+    try:
+        b: Array[u8, 1] = fits.getdata("too_many_axes.fits", ext=1)
+        print(b)
+    except OSError as error:
+        print(error.kind, error.strerror)
+    shorts_1("short_row.fits")
+    shorts_1("huge_descriptor.fits")
+    bytes_1("overflowing_axes.fits")
+    shorts_1("plio_before_first.fits")
+    bytes_1("non_ascii_header.fits")
+    try:
+        c: Array[f32, 1] = fits.getdata("text_zscale.fits", ext=1)
+        print(c)
+    except OSError as error:
+        print(error.kind, error.strerror)
+    shorts_1("missing_tform.fits")
+    shorts_1("largest_i64.fits")
+    shorts_1("infinite_setting.fits")
+    try:
+        d: Array[f32, 2] = fits.getdata("odd_tile_length.fits", ext=1)
+        print(d)
+    except OSError as error:
+        print(error.kind, error.strerror)
+"#;
+    let (ran, _directory) = run_in("fits_damaged", "fits-damaged", program)?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "ErrorKind.INVALID_DATA Checksum verification failed for HDU ('A/B', 1).\n\
+         ErrorKind.INVALID_DATA too_many_pixels.fits: the compressed image is larger than its 8 \
+         bytes hold\n\
+         ErrorKind.INVALID_DATA too_many_axes.fits: the FITS header has NAXIS = 999999999\n\
+         ErrorKind.INVALID_DATA short_row.fits: the compressed image's column COMPRESSED_DATA \
+         ends past its row\n\
+         ErrorKind.INVALID_DATA huge_descriptor.fits: the descriptor of tile 1 points past the \
+         heap\n\
+         ErrorKind.INVALID_DATA the FITS header describes more data than a file can hold\n\
+         ErrorKind.INVALID_DATA plio_before_first.fits: a PLIO_1 tile sets a pixel before its \
+         first\n\
+         [1 2 3 4]\n\
+         ErrorKind.INVALID_DATA text_zscale.fits: the compressed image's column ZSCALE holds \
+         type A\n\
+         ErrorKind.INVALID_DATA missing_tform.fits: the card TFORM1 names no type\n\
+         [-1  0]\n\
+         ErrorKind.INVALID_DATA infinite_setting.fits: the card ZVAL1 does not hold a whole \
+         number\n\
+         ErrorKind.INVALID_DATA odd_tile_length.fits: a tile of the compressed image holds 10 \
+         bytes for 4 pixels\n"
     );
     Ok(())
 }

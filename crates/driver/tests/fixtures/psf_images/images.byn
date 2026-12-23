@@ -1,0 +1,143 @@
+"""Checks Photutils-Baryon's `ImagePSF`, `GriddedPSFModel`, `stdpsf_reader` and `webbpsf_reader`
+against what Photutils 3.1.1 recorded in `images.txt` (see `record.py`): places, bounding boxes,
+values and derivatives, each to 1e-13 of the largest of its row. Prints how many cases it checked,
+or each that differs."""
+
+from math import isnan
+from photutils.psf import GriddedPSFModel, ImagePSF, PSFModel, stdpsf_reader, webbpsf_reader
+
+BOUND: Final = 1e-13  # how far a value may stray, over the largest of its row
+
+
+def floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The numbers of one line."""
+    return Array([float(word) for word in line.split()])
+
+
+def near(ours: Array[f64, 1], theirs: Array[f64, 1]) -> bool:
+    """Whether every value is within `BOUND` of the largest of its row, NaN where NaN is."""
+    largest = 0.0
+    for value in theirs:
+        if not isnan(value):
+            largest = max(largest, abs(value))
+    if len(ours) != len(theirs):
+        return False
+    for k in range(len(theirs)):
+        if isnan(theirs[k]) and isnan(ours[k]):
+            continue
+        if not abs(ours[k] - theirs[k]) <= BOUND * largest:
+            print(f"{ours[k]} for {theirs[k]}, {abs(ours[k] - theirs[k]) / largest}")
+            return False
+    return True
+
+
+def agrees[M: PSFModel](start: M, case: list[str]) -> Raises[bool, ValueError]:
+    """Whether `start`, holding the recorded parameters, gives the recorded box and rows."""
+    values = floats(case[3])
+    model = start.with_parameters(values)
+    points = floats(case[4])
+    count = len(points) // 2
+    x = points[:count].copy()
+    y = points[count:].copy()
+    y_limits, x_limits = model.fit_bounding_box(values)
+    box = Array([y_limits[0], y_limits[1], x_limits[0], x_limits[1]])
+    agree = near(box, floats(case[5]))
+    recorded = floats(case[6])
+    agree = near(model.fit_evaluate(x, y, values), recorded[:count].copy()) and agree
+    slopes = model.fit_derivatives(x, y, values)
+    if slopes is None:
+        return False
+    for row in range(len(values)):
+        first = (row + 1) * count
+        agree = near(slopes[row, :].copy(), recorded[first:first + count].copy()) and agree
+    return agree
+
+
+def places_agree(star: GriddedPSFModel, line: str) -> Raises[bool, ValueError]:
+    """Whether the grid of `star` holds the recorded places, in the same order."""
+    recorded = floats(line)
+    places = star.grid_xypos
+    if len(recorded) != 2 * places.shape[0]:
+        return False
+    for k in range(places.shape[0]):
+        if places[k, 0] != recorded[2 * k] or places[k, 1] != recorded[2 * k + 1]:
+            return False
+    return True
+
+
+def image_agrees(case: list[str]) -> Raises[bool, ValueError]:
+    """Whether an `ImagePSF` agrees with its record."""
+    words = case[0].split()
+    rows = int(words[1])
+    columns = int(words[2])
+    pixels = floats(case[1])
+    data: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            data[i, j] = pixels[i * columns + j]
+    fill: f64 | None = None if words[5] == "None" else float(words[5])
+    middle = floats(case[2])
+    star = ImagePSF(
+        data, origin=(middle[0], middle[1]), oversampling=(int(words[3]), int(words[4])),
+        fill_value=fill,
+    )
+    return agrees(star, case)
+
+
+def grid_agrees(case: list[str]) -> Raises[bool, ValueError]:
+    """Whether a `GriddedPSFModel` agrees with its record, its places given in any order."""
+    words = case[0].split()
+    rows = int(words[1])
+    columns = int(words[2])
+    listed = floats(case[2])
+    count = len(listed) // 2
+    pixels = floats(case[1])
+    images: Array[f64, 3] = Array.zeros((count, rows, columns))
+    places: Array[f64, 2] = Array.zeros((count, 2))
+    for k in range(count):
+        places[k, 0] = listed[2 * k]
+        places[k, 1] = listed[2 * k + 1]
+        for i in range(rows):
+            for j in range(columns):
+                images[k, i, j] = pixels[(k * rows + i) * columns + j]
+    fill: f64 | None = None if words[5] == "None" else float(words[5])
+    star = GriddedPSFModel(
+        images, places, oversampling=(int(words[3]), int(words[4])), fill_value=fill,
+    )
+    return agrees(star, case)
+
+
+def file_agrees(case: list[str]) -> Raises[bool, OSError | ValueError]:
+    """Whether a file's model agrees with its record."""
+    words = case[0].split()
+    if words[1].startswith("STDPSF"):
+        chip: int | None = None if words[2] == "None" else int(words[2])
+        star = stdpsf_reader(words[1], detector_id=chip)
+        named = star.meta["detector"] == words[3] and star.meta["filter"] == words[4]
+        return named and places_agree(star, case[2]) and agrees(star, case)
+    star = webbpsf_reader(words[1])
+    named = star.meta["detector"] == words[3] and star.meta["filter"] == words[4]
+    return named and places_agree(star, case[2]) and agrees(star, case)
+
+
+def checked(case: list[str]) -> Raises[bool, OSError | ValueError]:
+    """Whether the case's model agrees with its record."""
+    if case[0].startswith("image"):
+        return image_agrees(case)
+    if case[0].startswith("grid"):
+        return grid_agrees(case)
+    return file_agrees(case)
+
+
+def main() -> Raises[None, ValueError | OSError]:
+    lines: list[str] = []
+    with open("images.txt") as file:
+        for line in file:
+            lines.append(line.strip().copy())
+    cases = 0
+    for start in range(0, len(lines), 7):
+        case = [lines[start + k].copy() for k in range(7)]
+        if not checked(case):
+            print(f"{case[0]} differs")
+        cases += 1
+    print(cases)

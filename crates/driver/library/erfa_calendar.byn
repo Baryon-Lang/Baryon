@@ -6,7 +6,7 @@ A Julian date is held in two parts, `d1 + d2`, as all of ERFA holds it, so that 
 the 0.1 ns resolution of a day's fraction that one `f64` near 2.4 million cannot. Each routine
 with a status in ERFA has a `_status` twin here that returns ERFA's status with the results, as
 ERFA does, for the other routines of `erfa`; the public routine raises `ErfaError` for a negative
-status, as `pyerfa` does, and returns its results for any other.
+status and issues an `ErfaWarning` for a positive one, as `pyerfa` does.
 
 The leap-second table is ERFA 2.0.1's, whose last entry is 2017 January 1 (37 s) and which
 ERFA treats as valid until 2028. ERFA's `eraSetLeapSeconds`, which replaces the table for the
@@ -21,7 +21,8 @@ The full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import fabs
 
-from erfa_common import DAYSEC, DJ00, DJM0, DJM00, DJY, DTY, ErfaError, dnint, failure, quotient
+from erfa_common import DAYSEC, DJ00, DJM0, DJM00, DJY, DTY, ErfaError, dnint, failure, notice
+from erfa_common import quotient
 from erfa_vector import d2tf
 
 _EPSILON: Final = 2.220446049250313e-16  # C's `DBL_EPSILON`, 2^(−52)
@@ -69,8 +70,8 @@ def cal2jd(iy: int, im: int, id: int) -> Raises[tuple[f64, f64], ErfaError]:
     # Errors
 
     `ErfaError` for a year before −4799 or a month out of range, as `pyerfa`. A day out of
-    range, such as February 30, still gives the date it counts to, March 2, where `pyerfa`
-    warns "bad day", as it turns that one of ERFA's errors into a warning.
+    range, such as February 30, still gives the date it counts to, March 2, with an
+    `ErfaWarning`, as `pyerfa` turns that one of ERFA's errors into a warning.
 
     ```python
     from erfa import cal2jd
@@ -84,6 +85,8 @@ def cal2jd(iy: int, im: int, id: int) -> Raises[tuple[f64, f64], ErfaError]:
         raise failure("cal2jd", "bad year   (Note 3: JD not computed)")
     if status == -2:
         raise failure("cal2jd", "bad month  (JD not computed)")
+    if status != 0:
+        notice("cal2jd", "bad day    (JD computed)")
     return (djm0, djm)
 
 
@@ -257,9 +260,9 @@ def dat(iy: int, im: int, id: int, fd: f64) -> Raises[f64, ErfaError]:
     """TAI − UTC, in seconds, at fraction `fd` of the UTC date `iy`-`im`-`id`, as `eraDat`.
 
     From 1972 it is a whole number of seconds, the leap seconds so far; from 1960 to 1972 it
-    drifted, so `fd` matters only then. Before 1960 there was no UTC: the result is 0.0, where
-    `pyerfa` warns "dubious year". After 2028 the table's last value is used, where `pyerfa`
-    also warns; a newer table comes with roadmap 4.2.2.1.
+    drifted, so `fd` matters only then. Before 1960 there was no UTC: the result is 0.0, with
+    an `ErfaWarning`, "dubious year". After 2028 the table's last value is used, with the same
+    warning; a newer table comes with roadmap 4.2.2.1.
 
     # Errors
 
@@ -282,6 +285,8 @@ def dat(iy: int, im: int, id: int, fd: f64) -> Raises[f64, ErfaError]:
         raise failure("dat", "bad fraction (Note 4)")
     if status == -5:
         raise failure("dat", "internal error (Note 5)")
+    if status > 0:
+        notice("dat", "dubious year (Note 1)")
     return deltat
 
 
@@ -376,6 +381,8 @@ def d2dtf(
     status, iy, im, id, ihmsf = d2dtf_status(scale, ndp, d1, d2)
     if status < 0:
         raise failure("d2dtf", "unacceptable date (Note 6)")
+    if status > 0:
+        notice("d2dtf", "dubious year (Note 5)")
     return (iy, im, id, ihmsf)
 
 
@@ -384,7 +391,7 @@ def dtf2d_status(
 ) -> tuple[int, f64, f64]:
     """`eraDtf2d` with its status: `(status, d1, d2)`. The status is 0; 1 for a "dubious" year;
     2 for a time past the end of the day, which is still converted; 3 for both; or −1 to −6 for
-    a bad year, month, day, hour, minute or (negative) second."""
+    a bad year, month, day, hour, minute or second (negative or NaN)."""
     js, dj, w = cal2jd_status(iy, im, id)
     if js != 0:
         return (js, 0.0, 0.0)
@@ -412,12 +419,21 @@ def dtf2d_status(
         return (-4, 0.0, 0.0)
     if imn < 0 or imn > 59:
         return (-5, 0.0, 0.0)
-    if sec < 0.0:
+    if not (sec >= 0.0):  # NaN too, as ERFA
         return (-6, 0.0, 0.0)
     if sec >= seclim:
         js += 2
     time = (60.0 * float(60 * ihr + imn) + sec) / day
     return (js, dj, time)
+
+
+def dtf2d_warning(status: int) -> str:
+    """`pyerfa`'s text for the positive `status` of `dtf2d_status`."""
+    if status == 1:
+        return "dubious year (Note 6)"
+    if status == 2:
+        return "time is after end of day (Note 5)"
+    return "both of next two"
 
 
 def dtf2d(
@@ -426,13 +442,13 @@ def dtf2d(
     """The two-part Julian date of a calendar date and time of day in the time scale `scale`,
     as `eraDtf2d`: `(d1, d2)`, the Julian date of 0 h and the fraction of the day. The inverse
     of `d2dtf`, with the same handling of `"UTC"`: on a leap-second day, 23:59:60.5 is a valid
-    time, and the day is 86401 s long. A time past the end of the day is still converted, where
-    `pyerfa` warns.
+    time, and the day is 86401 s long. A time past the end of the day is still converted, with
+    an `ErfaWarning`, as is a "dubious" year, as `dat` has it.
 
     # Errors
 
     `ErfaError` for a bad year, month or day, as `cal2jd`, an hour outside 0 to 23, a minute
-    outside 0 to 59 or a negative second.
+    outside 0 to 59 or a second that is negative or NaN.
 
     ```python
     from erfa import dtf2d
@@ -453,4 +469,6 @@ def dtf2d(
         raise failure("dtf2d", "bad minute")
     if status == -6:
         raise failure("dtf2d", "bad second (<0)")
+    if status > 0:
+        notice("dtf2d", dtf2d_warning(status))
     return (d1, d2)

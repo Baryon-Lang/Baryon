@@ -94,8 +94,8 @@ impl<'db> Body<'db> {
 
     /// The rank at which each of `given`, the call's arguments in order, fits its parameter of
     /// `parameters`, the parameters of the method `item` after its first `skip`, or `None`
-    /// when one does not fit, a keyword names no parameter, or a parameter without a default
-    /// is left out.
+    /// when one does not fit, a keyword names no parameter, more are given in order than stand
+    /// before `*`, or a parameter without a default is left out.
     fn method_ranks(
         &self,
         (item, skip): (Item<'db>, usize),
@@ -103,7 +103,8 @@ impl<'db> Body<'db> {
         given: &[(Option<String>, Given<'db>)],
         arguments: &Arguments,
     ) -> Option<Vec<u8>> {
-        if arguments.positional.len() > parameters.len() {
+        let count = skip + parameters.len();
+        if skip + arguments.positional.len() > self.positional_method_parameters(item, count) {
             return None;
         }
         let mut filled = vec![false; parameters.len()];
@@ -195,9 +196,10 @@ impl<'db> Body<'db> {
     /// such elements, and any other shape is left to the call's own check.
     fn takes_generic(&self, parameter: Type<'db>, argument: Type<'db>) -> bool {
         match parameter.kind(self.db) {
-            TypeKind::Parameter { .. } | TypeKind::Array { .. } | TypeKind::List(_) => {
-                self.unifies(parameter, argument)
-            }
+            TypeKind::Parameter { .. }
+            | TypeKind::Array { .. }
+            | TypeKind::DeviceArray { .. }
+            | TypeKind::List(_) => self.unifies(parameter, argument),
             _ => true,
         }
     }

@@ -48,9 +48,17 @@ fn card(keyword: &str, value: &str, comment: &str) -> String {
     format!("{text:<80}")
 }
 
-/// Whether `card`'s keyword is one [`mandatory`] writes, which a program's own header cannot
-/// replace: `AstroPy` drops them from a header it writes with data too.
-pub(super) fn is_mandatory(card: &str) -> bool {
+/// Whether the program's `card` stays out of the header of an image of `pixel`s: one whose
+/// keyword [`mandatory`] writes, which a program's own header cannot replace, and which
+/// `AstroPy` drops too; and `BLANK`, the stored number of a missing pixel, in an image of
+/// floats, where the FITS standard forbids it (section 4.4.2.5), since a missing float is NaN.
+fn is_left_out(card: &str, pixel: Pixel) -> bool {
+    let is_blank = card.get(..8).unwrap_or(card).trim_end() == "BLANK";
+    is_mandatory(card) || (is_blank && pixel.stored().0 < 0)
+}
+
+/// Whether `card`'s keyword is one [`mandatory`] writes.
+fn is_mandatory(card: &str) -> bool {
     let keyword = card.get(..8).unwrap_or(card).trim_end();
     matches!(
         keyword,
@@ -58,6 +66,16 @@ pub(super) fn is_mandatory(card: &str) -> bool {
     ) || keyword
         .strip_prefix("NAXIS")
         .is_some_and(|axis| !axis.is_empty() && axis.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+/// The card a program's header holds as `card`, as a file holds it: its first 80 characters when
+/// a line feed follows them, which marks a card that does not hold its whole comment, kept after
+/// it (`<std>/fits_card_parse.byn`'s `card_marked`; roadmap 1.9.496); any other as it is.
+fn card_text(card: &str) -> &str {
+    match card.as_bytes().get(CARD) {
+        Some(b'\n') => card.get(..CARD).unwrap_or(card),
+        _ => card,
+    }
 }
 
 /// Writes a FITS file of one image to `path` as `AstroPy`'s `writeto` does: `SIMPLE`, `BITPIX`,
@@ -85,7 +103,11 @@ pub(crate) fn write(
     emit: impl FnOnce(&mut dyn Write) -> io::Result<u64>,
 ) -> Result<(), OsFailure> {
     let failed = |error: io::Error| OsFailure::from_io(&error, path);
-    let given = cards.unwrap_or_default();
+    let given: Vec<&str> = cards
+        .unwrap_or_default()
+        .iter()
+        .map(|card| card_text(card))
+        .collect();
     if let Some(card) = given
         .iter()
         .find(|card| card.len() > CARD || !card.is_ascii())
@@ -113,8 +135,8 @@ pub(crate) fn write(
     };
     let program: Vec<&str> = given
         .iter()
-        .filter(|card| !is_mandatory(card))
-        .map(String::as_str)
+        .copied()
+        .filter(|card| !is_left_out(card, pixel))
         .collect();
     let scaling: Vec<&str> = scaling.iter().map(String::as_str).collect();
     let cards: Vec<String> = leading

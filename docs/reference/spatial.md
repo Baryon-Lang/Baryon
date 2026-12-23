@@ -62,7 +62,8 @@ fast it is found.
 
 `KDTree` raises `ValueError` with SciPy's message for a NaN or infinite coordinate or a
 `leafsize` below 1. A query raises it for a point of the wrong length or not finite, a `p`
-below 1, a `k` below 1, or, in `query_pairs`, a `p` so large that a distance overflows.
+below 1, a `k` below 1, an empty list `k`, or, in `query_pairs`, a `p` so large that a distance
+overflows.
 
 ## Cost
 
@@ -81,7 +82,7 @@ measuring them, so their cost grows with how many they find.
 | `from scipy.spatial import KDTree` | `from spatial import KDTree` | A top-level module, as the standard library names SciPy's subpackages ([decision 0054](../decisions/0054-scipy-module-names.md)) |
 | `tree.query(x, k=3, p=1.0, eps=0.5)` | The same | None, to the last bit |
 | `d, i = tree.query(x)` giving a number and an index | An array of one distance and one of one index | `k=1` keeps its axis: `d[0]` and `i[0]` are SciPy's |
-| `tree.query(x, k=[1, 0])` | `ValueError`, "k must be at least 1" | SciPy 1.18.1 returns a NaN distance and a stray index for a 0 in the list, and crashes for `k=[0]`; `k=0` raises NumPy's message in both |
+| `tree.query(x, k=[1, 0])` | `ValueError`, "k must be at least 1" | SciPy 1.18.1 returns a NaN distance and a stray index for a 0 in the list, and crashes for `k=[0]`; `k=0` and an empty list raise NumPy's message in both |
 | `tree.query_ball_point(x, r)` | Always sorted | SciPy leaves a single point's list unsorted unless `return_sorted=True` |
 | `tree.query_pairs(r)` giving a set | A sorted list of tuples | `output_type="ndarray"` is not needed: the list is in rising order |
 | Equal distances | The same distances | Points at exactly the same distance may come in another order: inside a leaf SciPy keeps the order its C++ library's partition left, which Baryon does not copy (the chief designer, 2026-12-14) |
@@ -103,6 +104,6 @@ distance and no point is named twice.
 
 The tree is split where SciPy's is, its boxes are searched in SciPy's order and each distance is
 summed in SciPy's order, so the distances are SciPy's on every processor, and so is every neighbour
-but the order of tied ones. For `p` 3.5 the distances go through the C library's `pow`: on Linux it
-is glibc's, and they match to the last bit; on macOS the test allows 1e-14 relative, the bound the
-chief designer approved for the platform's maths library.
+but the order of tied ones. For `p` 3.5 the distances go through `pow`, so SciPy's were recorded
+with Baryon's [correctly rounded functions](array-functions.md#correct-rounding), and they match to
+the last bit; on macOS the test still allows 1e-14 relative (roadmap 3.31.3).

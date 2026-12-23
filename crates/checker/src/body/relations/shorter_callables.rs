@@ -24,6 +24,33 @@ pub(crate) fn shown<'db>(
     }
 }
 
+/// Which parameters of the function `item` a call through a value holding it may leave out:
+/// those with a default, under the conditions [`fitting`] cuts a signature by, so a call
+/// `f(5)` of a local `f = target` passes `target`'s defaults as `target(5)` does (roadmap
+/// 1.9.1212), and monomorphization adds them as it does for a shorter `Callable`. None for a
+/// generic function's instance or one that can raise.
+pub(crate) fn defaulted<'db>(
+    db: &'db dyn TypeDb,
+    (item, type_arguments, callable): (Item<'db>, &[Type<'db>], Type<'db>),
+) -> Option<Vec<bool>> {
+    let TypeKind::Callable { returns, .. } = callable.kind(db) else {
+        return None;
+    };
+    if !type_arguments.is_empty() || matches!(returns.kind(db), TypeKind::Fallible { .. }) {
+        return None;
+    }
+    let Declaration::Function(signature) = &db.declaration(item).declaration else {
+        return None;
+    };
+    Some(
+        signature
+            .parameters
+            .iter()
+            .map(|parameter| parameter.default && parameter.mode != Mode::InOut)
+            .collect(),
+    )
+}
+
 /// The signature a function's own type shows where `expected` is wanted: its whole signature,
 /// `callable`, or, when `expected` is a `Callable` that takes fewer parameters and every
 /// parameter of `item` past them has a default, the signature cut to the `Callable`'s length.

@@ -57,7 +57,7 @@
 //!
 //! A versioned loop is in the program twice, and a loop nested `d` deep in versioned loops up
 //! to `2^d` times. The analysis of one loop walks its blocks and the definitions its indices
-//! are computed through, and finds the body's dominators in `blocks²` bits.
+//! are computed through, and the body once for each definition found in another block.
 //!
 //! # Example
 //!

@@ -1,11 +1,12 @@
-//! Mathematical functions of floats: the `math` functions the checker types, `x ** y` and
-//! `x **= y` on floats and complex numbers, the built-in `round(x)`, and `round` of the elements of a `Fixed` array,
-//! each a call of a [`Builtin::Math`] function that a backend writes itself; `floor`, `ceil` and
-//! `trunc`, such a call and a conversion to `int`; `isnan`, `isinf` and `isfinite`, comparisons;
-//! `degrees`, `radians` and `log(x, base)`, arithmetic; and the built-in `abs(x)`, a comparison
-//! and a subtraction.
+//! Mathematical functions of floats: the `math` functions the checker types, the built-in
+//! `round(x)`, and `round` of the elements of a `Fixed` array, each a call of a
+//! [`Builtin::Math`] function that a backend writes itself; `floor`, `ceil` and `trunc`, such a
+//! call and a conversion to `int`; `isnan`, `isinf` and `isfinite`, comparisons; `degrees`,
+//! `radians` and `log(x, base)`, arithmetic; and the built-in `abs(x)`, a comparison and a
+//! subtraction.
 //! The operands convert to the result's float type first, as number mixing says (decision 0014),
-//! so `x ** 3` on an `f64` is `pow(x, 3.0)` and `sqrt(n)` on an integer is `sqrt(f64(n))`.
+//! so `pow(x, 3)` on an `f64` is `pow(x, 3.0)` and `sqrt(n)` on an integer is `sqrt(f64(n))`.
+//! `x ** y` on floats is in the `float_powers` module.
 //!
 //! `x ** n` and `x **= n` on integers are repeated squaring in the IR, with a panic on a negative
 //! exponent, as the reference's errors chapter says, and each multiplication checked for
@@ -233,10 +234,12 @@ impl<'db> Builder<'db> {
         self.assign(place, Rvalue::Use(result), node);
     }
 
-    /// `abs(x)` of an integer or a float, into `place`: `0 - x` when `x` is below zero, else
-    /// `x`. A float takes `0.0 - x` at zero too, so `abs(-0.0)` is `0.0` as in Python, and a
-    /// `nan` stays `nan`. The absolute value of the most negative integer does not fit, so
-    /// the integer `0 - x` is checked as `-x` is: a debug build panics with
+    /// `abs(x)` of an integer or a float, into `place`. A float is a call of `fabs`, which clears
+    /// the sign, so `abs(-0.0)` is `0.0` as in Python and a `nan` stays `nan`; `0.0 - x` would
+    /// give `-0.0` for `0.0` on a GPU driver that drops additions of a constant zero (roadmap
+    /// 1.9.2123). An integer is `0 - x` when `x` is below zero, else `x`. The absolute value of
+    /// the most negative integer does not fit, so `0 - x` is checked as `-x` is: a debug build
+    /// panics with
     /// ``integer overflow in `-` `` and a release build wraps it around to itself (decision
     /// 0030). A complex number's `abs` is its modulus, a call of `hypot` (the `complex`
     /// module).
@@ -245,13 +248,13 @@ impl<'db> Builder<'db> {
             return self.complex_absolute(place, argument, node);
         }
         let ty = self.ty(node);
-        let below = if self.is_float(ty) {
-            BinaryOperator::LessEqual
-        } else if self.is_integer(ty) {
-            BinaryOperator::Less
-        } else {
+        if self.is_float(ty) {
+            let operand = self.operand_as(argument, ty);
+            return self.math_call(place, MathFunction::Fabs, vec![operand], node);
+        }
+        if !self.is_integer(ty) {
             return self.unsupported(node, "`abs` of this type");
-        };
+        }
         let value = self.temporary(ty, argument);
         let operand = self.operand_as(argument, ty);
         self.assign(Place::from(value), Rvalue::Use(operand), argument);
@@ -259,7 +262,11 @@ impl<'db> Builder<'db> {
         let negative = self.temporary(self.boolean_type(), node);
         self.assign(
             Place::from(negative),
-            Rvalue::Binary(below, Operand::Copy(Place::from(value)), zero.clone()),
+            Rvalue::Binary(
+                BinaryOperator::Less,
+                Operand::Copy(Place::from(value)),
+                zero.clone(),
+            ),
             node,
         );
         let (negate, keep, join) = (self.new_block(), self.new_block(), self.new_block());

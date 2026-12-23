@@ -131,6 +131,7 @@ pub(super) fn header(path: &str) -> Result<Header, OsFailure> {
         dimensions,
         attributes,
         variables,
+        end: 0,
         netcdf4: Some(Box::new(Netcdf4 { file, lengths })),
     })
 }

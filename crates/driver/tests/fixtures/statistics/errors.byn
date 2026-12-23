@@ -1,5 +1,6 @@
 """AstroPy's errors from AstroBaryon's circular statistics, Kuiper tests, resampling and
-confidence intervals: each bad call prints the message AstroPy 8.0.3 raises for it."""
+confidence intervals: each bad call prints the message AstroPy 8.0.3 raises for it, NumPy's
+and Python's among them."""
 
 from math import nan
 
@@ -10,9 +11,11 @@ from astrobaryon.stats import (
     circmean,
     jackknife_resampling,
     jackknife_stats,
+    kuiper,
     kuiper_false_positive_probability,
     kuiper_two,
     poisson_conf_interval,
+    vonmisesmle,
 )
 
 
@@ -109,6 +112,45 @@ def poisson_errors() -> None:
         print(error.message)
 
 
+def edges() -> None:
+    """Empty and NaN data, NaN and negative numbers of points, and negative counts (roadmap
+    1.9.1302 to 1.9.1306)."""
+    empty: Array[f64, 1] = Array.zeros(0)
+    print(vonmisesmle(empty), vonmisesmle(Array([0.1, nan, 0.3])))
+    for data in [Array([0.1, nan, 0.3]), empty.copy()]:
+        try:
+            print(kuiper(data))
+        except ValueError as error:
+            print(error.message)
+    for d, n in [(nan, 10.0), (0.5, -2.0), (0.5, nan), (0.6, 1.0e20), (0.5, 0.0)]:
+        try:
+            print(kuiper_false_positive_probability(d, n))
+        except ValueError as error:
+            print(error.message)
+    try:
+        print(kuiper_two(empty, Array([0.5])))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(kuiper_two(Array([0.5]), empty))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(bootstrap(empty, 2, 3))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(bootstrap(empty, 2, 3, bootfunc=mean))
+    except ValueError as error:
+        print(error.message)
+    for count in [-2, -1]:
+        kind = "kraft-burrows-nousek"
+        try:
+            print(poisson_conf_interval(count, kind, background=1.0, confidence_level=0.9))
+        except ValueError as error:
+            print(error.message)
+
+
 def main() -> None:
     data = Array([0.1, 0.2, 0.7])
     circular_errors(data)
@@ -116,3 +158,4 @@ def main() -> None:
     resampling_errors(data)
     binomial_errors()
     poisson_errors()
+    edges()

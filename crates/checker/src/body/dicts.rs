@@ -98,7 +98,22 @@ impl<'db> Body<'db> {
             let at = self.tree.child(first, Role::Key).unwrap_or(first);
             return self.lowerer.error(at, &message, label, Some(&hint));
         }
+        if expected.is_none() && relations::holds_function(self.db, value) {
+            self.function_in_dict(node);
+        }
         Type::new(self.db, TypeKind::Dict { key, value })
+    }
+
+    /// Reports the dict `node`, whose values are functions or hold them, which version 0 does
+    /// not build (decisions 0026 and 0095): a function's type says which one it is, so a
+    /// lookup had nothing to read and a missing key raised nothing (roadmap 1.9.495).
+    fn function_in_dict(&mut self, node: NodeId) {
+        self.lowerer.error(
+            node,
+            "a dict cannot hold a function in version 0",
+            "its values are functions",
+            Some("choose the function with `if` or `match` where it is called (decision 0026)"),
+        );
     }
 
     /// `{k: v for ...}`: a `dict` whose key and value types come from the context or from the
@@ -143,6 +158,9 @@ impl<'db> Body<'db> {
             && let Some(at) = self.tree.child(node, Role::Key)
         {
             return self.lowerer.error(at, &message, label, Some(&hint));
+        }
+        if expected.is_none() && relations::holds_function(self.db, value_type) {
+            self.function_in_dict(node);
         }
         Type::new(
             self.db,
@@ -288,7 +306,7 @@ impl<'db> Body<'db> {
                 if let Some(error) = self.copied_out(node, "`get` with no default", value) {
                     return error;
                 }
-                Type::new(self.db, TypeKind::Optional(value))
+                types::optional(self.db, value)
             }
             ("get", [k, fallback]) => {
                 key_and_default(self, *k, *fallback);
@@ -381,7 +399,10 @@ impl<'db> Body<'db> {
         }
         let function = self.tree.child(iterator, Role::Function)?;
         if self.tree.kind(function) != SyntaxKind::Attribute
-            || !self.arguments(iterator).positional.is_empty()
+            || self
+                .tree
+                .child(iterator, Role::Arguments)
+                .is_some_and(|list| self.tree.children_with(list, Role::Item).next().is_some())
         {
             return None;
         }

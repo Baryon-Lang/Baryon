@@ -2,8 +2,10 @@
 //! statements and terminator, and a block of its own for each check that can fail.
 
 use crate::Unsupported;
+use crate::constant_lists;
 use crate::constants::Constants;
 use crate::debug::UNWIND_TABLE;
+use crate::eight_lanes::Lanes;
 use crate::literal::wrap;
 use crate::ty::{Repr, Types};
 use mir::{BlockId, Body, LocalKind, Statement, StatementKind, Terminator, TerminatorKind};
@@ -73,8 +75,12 @@ pub(crate) struct Function<'f, 'a, 'db> {
     pub(crate) slots: String,
     /// Which locals are registers instead of stack slots, and their values (roadmap 2.7).
     ssa: ssa::Ssa,
+    /// Which locals are lists [read in place](constant_lists) from constant data, by local.
+    in_place: Vec<bool>,
     /// The block being written, whose arrays of unit stride `Body::unit_strides` lists.
-    block: BlockId,
+    pub(crate) block: BlockId,
+    /// The loops whose calls LLVM could compute eight at a time.
+    pub(crate) lanes: Lanes,
 }
 
 impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
@@ -108,7 +114,9 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             outlined: Vec::new(),
             slots: String::new(),
             ssa: ssa::Ssa::default(),
+            in_place: Vec::new(),
             block: BlockId::new(0),
+            lanes: Lanes::new(body),
         }
     }
 
@@ -173,6 +181,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
         let body = self.body;
         name.clone_into(&mut self.name);
         self.scope = self.constants.subprogram(name, body.span);
+        self.in_place = constant_lists::read_in_place(self.types.db, body);
         let (mut signature, entry) = self.prologue(name)?;
         self.ssa.enter();
         if internal {
@@ -181,9 +190,10 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
         if let Some(scope) = &self.scope {
             let _ = write!(signature, " {UNWIND_TABLE} !dbg {scope}");
         }
-        // The loop metadata of each `simd` loop, by its header block, made at its first
-        // back edge.
-        let mut loops: BTreeMap<BlockId, String> = BTreeMap::new();
+        // Each jump to an earlier block, with where its line ends in the text, where a loop's
+        // metadata goes once every block is written.
+        let mut headers = Vec::new();
+        let mut ends = Vec::new();
         for (index, block) in body.blocks.iter().enumerate() {
             let id = BlockId::new(index);
             self.block = id;
@@ -197,23 +207,16 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             }
             self.span = block.terminator.span;
             match block.terminator.kind {
-                // A jump back to a `simd` loop's header, from a block after it, is the loop's
-                // back edge, where LLVM reads the request to vectorize.
-                TerminatorKind::Goto(header)
-                    if header <= id && body.vectorized.contains(&header) =>
-                {
-                    let metadata = loops
-                        .entry(header)
-                        .or_insert_with(|| self.constants.vectorize());
-                    let metadata = metadata.clone();
-                    self.line(&format!(
-                        "br label %{}, !llvm.loop {metadata}",
-                        block_label(header)
-                    ));
+                TerminatorKind::Goto(header) if header <= id => {
+                    let jump = format!("br label %{}", block_label(header));
+                    headers.push(header);
+                    ends.push(self.code.len() + "  ".len() + jump.len());
+                    self.line(&jump);
                 }
                 _ => self.terminator(&block.terminator)?,
             }
         }
+        self.mark_loops(&headers, &ends);
         // The failure blocks pass values to the panic they report, so they are rewritten too.
         self.code.push_str(&self.failures);
         let code = self.ssa.finish(&self.code);
@@ -223,6 +226,29 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             text.push_str(helper);
         }
         Ok(text)
+    }
+
+    /// Writes the loop metadata of the loops that have a request for LLVM: to vectorize a `simd`
+    /// loop, or to run a loop eight iterations to a step (the `eight_lanes` module). LLVM reads it
+    /// on a back edge, a jump to the loop's first block. `headers` holds the block each jump to an
+    /// earlier block goes to, and `ends`, at the same index, where that jump's line ends in the
+    /// text. Each loop has one node, whatever the number of its back edges.
+    fn mark_loops(&mut self, headers: &[BlockId], ends: &[usize]) {
+        let mut nodes: BTreeMap<BlockId, String> = BTreeMap::new();
+        for &header in headers {
+            let simd = self.body.vectorized.contains(&header);
+            let eight = self.lanes.wanted.contains(&header);
+            if simd || eight {
+                nodes
+                    .entry(header)
+                    .or_insert_with(|| self.constants.vectorize(simd, eight));
+            }
+        }
+        for (header, &end) in headers.iter().zip(ends).rev() {
+            if let Some(node) = nodes.get(header) {
+                self.code.insert_str(end, &format!(", !llvm.loop {node}"));
+            }
+        }
     }
 
     /// Writes one statement.
@@ -249,12 +275,21 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                 let Repr::Value(llvm) = self.types.repr(ty)? else {
                     return Ok(());
                 };
+                if let mir::Rvalue::Aggregate(_, elements) = rvalue
+                    && self.in_place[place.local.index()]
+                {
+                    let value = self.list_in_place(ty, elements)?;
+                    self.line(&format!("store {llvm} {value}, ptr {address}"));
+                    return Ok(());
+                }
                 if let Some(value) = self.rvalue(rvalue, ty)? {
                     self.line(&format!("store {llvm} {value}, ptr {address}"));
                     self.zero_padding(&address, ty)?;
                 }
                 Ok(())
             }
+            // A list read in place owns nothing: its elements are constant data.
+            StatementKind::Drop(place) if self.in_place[place.local.index()] => Ok(()),
             StatementKind::Drop(place) => self.drop_place(place),
             StatementKind::Accumulate {
                 place,
@@ -341,6 +376,18 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                 reductions,
                 accumulations,
                 target,
+                device: Some(edge),
+            } if accumulations.is_empty() => {
+                self.device_loop(*body, count, arguments, reductions, (*target, edge))?;
+            }
+            TerminatorKind::ParallelFor {
+                body,
+                count,
+                arguments,
+                reductions,
+                accumulations,
+                target,
+                device: _,
             } => self.parallel_for(*body, count, arguments, reductions, accumulations, *target)?,
         }
         Ok(())

@@ -6,10 +6,14 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import pi
+import warnings
 
+from math import inf, isnan, pi
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from photutils_isofit import Settings, fit, fit_central
-from photutils_isogeometry import EllipseGeometry, duplicate
+from photutils_isogeometry import EllipseGeometry, check_usable, duplicate
+from photutils_isointegrate import is_area
 from photutils_isolist import IsophoteList, isophote_copy
 from photutils_isoresult import Isophote, measure
 from photutils_isosample import sampling, update
@@ -38,7 +42,8 @@ class Ellipse(Struct):
         threshold: f64 = 0.1, mask: Array[bool, 2] | None = None,
     ) -> Raises[None, ValueError]:
         """The fit of `image` from `geometry`, whose centring threshold becomes `threshold`.
-        `ValueError` for a mask of another shape than the image."""
+        `ValueError` for a mask of another shape than the image, or a `geometry` whose numbers
+        are not finite or whose `eps` is above 1."""
         if mask is not None:
             if mask.shape[0] != image.shape[0] or mask.shape[1] != image.shape[1]:
                 raise ValueError("mask must have the same shape as the image")
@@ -55,6 +60,7 @@ class Ellipse(Struct):
                 f64(image.shape[1]) / 2.0, f64(image.shape[0]) / 2.0, 10.0, 0.2, pi / 2.0,
             )
         self.geometry.centerer_threshold = threshold
+        check_usable(self.geometry, False)
 
     def set_threshold(self: InOut[Self], threshold: f64) -> None:
         """Sets the centring threshold."""
@@ -93,9 +99,15 @@ class Ellipse(Struct):
         """The isophotes of the image sorted by semimajor axis, as Photutils' `fit_image`:
         outward from `sma0` (the ellipse's own when None or 0) by `step`, a fraction of the
         axis or pixels when `linear`, until two isophotes in a row fail or `maxsma`; then
-        inward to `minsma`, and the central pixel when `minsma` is 0. With everything fixed, or
-        no meaningful first fit, the list is empty, where Photutils also warns. `ValueError` for
-        an unknown `integrmode` or `maxit` below 1; `IndexError` where the first isophote cannot
+        inward to `minsma`, and the central pixel when `minsma` is 0. An isophote with too few
+        samples to be kept ends the way out, and so does one measured past `maxrit` that no
+        longer meets the image when `maxsma` is None or infinite; Photutils never returns from
+        either. With everything fixed, or no meaningful first fit, the list is empty, with an
+        `AstropyUserWarning`.
+
+        `ValueError` for an unknown `integrmode`, `maxit` below 1, a first axis below 0, a `step`
+        that does not take it outward (0, negative or NaN), an `eps` of 1 with an area
+        integrator, or a `minsma` of NaN; `IndexError` where the first isophote cannot
         be fitted or the central pixel is masked or off the image, as in Photutils."""
         _check(integrmode, maxit)
         found: list[Isophote] = []
@@ -108,7 +120,16 @@ class Ellipse(Struct):
             self.geometry.linear_growth = linear
             growth = linear
         if fix_center and fix_pa and fix_eps:
+            warnings.warn(": Everything is fixed. Fit not possible.", AstropyUserWarning)
             return IsophoteList(isophotes=found)
+        next_sma = sma + step if growth else sma * (1.0 + step)
+        if not next_sma > sma:
+            raise ValueError(f"step must take sma, {sma}, outward, got {step}")
+        if sma < 0.0:
+            raise ValueError(f"the first sma must not be negative, got {sma}")
+        if isnan(minsma):
+            raise ValueError("minsma must not be NaN")
+        check_usable(self.geometry, is_area(integrmode))
         if fix_center or fix_pa or fix_eps:
             self.geometry.fix = [fix_center, fix_center, fix_pa, fix_eps]
         outer = _settings(conver, minit, maxit, fflag, maxgerr, False)
@@ -124,6 +145,7 @@ class Ellipse(Struct):
             )
             if iso.stop_code < 0 or iso.stop_code == 1:
                 if len(found) == 1:
+                    warnings.warn("No meaningful fit was possible.", AstropyUserWarning)
                     return IsophoteList(isophotes=[])
                 _fix_last(self, found, -1)
                 count = len(found)
@@ -135,6 +157,9 @@ class Ellipse(Struct):
                         break
             if len(found) == 0:
                 raise IndexError("list index out of range")
+            missed = iso.stop_code == 4 and iso.n_data == 0
+            if not iso.valid or (missed and not _bounded(maxsma)):
+                break
             sma = found[len(found) - 1].state.geometry.update_sma(step)
             if _positive(maxsma) and not _above(maxsma, sma):
                 break
@@ -188,6 +213,13 @@ def _positive(value: f64 | None) -> bool:
     if value is None:
         return False
     return value != 0.0
+
+
+def _bounded(limit: f64 | None) -> bool:
+    """Whether `limit` is given, not 0 and below infinity."""
+    if limit is None:
+        return False
+    return limit != 0.0 and limit < inf
 
 
 def _above(limit: f64 | None, value: f64) -> bool:

@@ -150,6 +150,9 @@ def _data_bytes(cards: list[str], primary: bool, path: str) -> Raises[int, OSErr
     if count == 0 and elements == 0:
         return 0
     bits = _whole(cards, "BITPIX", 8, path)
+    # The one number whose sign cannot be turned (roadmap 1.9.1339, Neon's issue #1907).
+    if bits < -LARGEST_COUNT:
+        raise _damaged(path, f"BITPIX = {bits}, which the standard does not allow")
     width = bits // 8 if bits > 0 else -bits // 8
     return _times(_times(width, _whole(cards, "GCOUNT", 1, path), path), elements, path)
 
@@ -169,7 +172,8 @@ def _width(code: str, repeat: int) -> int:
     """The bytes a column of the type `code` and the count `repeat` takes in a row, or -1 for
     a code the FITS standard does not define."""
     if code == "X":
-        return (repeat + 7) // 8
+        # Not `(repeat + 7) // 8`, which passes an `int` for the largest counts.
+        return repeat // 8 + (1 if repeat % 8 > 0 else 0)
     sizes = {"L": 1, "B": 1, "A": 1, "I": 2, "J": 4, "K": 8, "E": 4, "D": 8, "C": 8, "M": 16}
     if code == "P":
         sizes[code] = 8
@@ -265,7 +269,7 @@ def _scaling(
         kind = 0
     elif scale == 1.0 and code == "K" and zero == 9223372036854775808.0:
         kind = 2
-    elif scale == 1.0 and zero == float(int(zero)) and zero > -4.0e18 and zero < 4.0e18:
+    elif scale == 1.0 and -4.0e18 < zero < 4.0e18 and zero == float(int(zero)):
         kind = 1
         offset = int(zero)
     plan.append(kind)
@@ -274,14 +278,57 @@ def _scaling(
     plan.append(_bits(zero))
 
 
+def fits_table_hdu(path: str) -> Raises[int, OSError]:
+    """The HDU AstroPy reads a table from when a program names none: the primary HDU, 0, or HDU
+    1 when the primary HDU has no data. The compiler calls it for a `fits.getdata` without an
+    `ext`; a number that stood for none was also one a program could give (roadmap 1.9.1344,
+    Neon's issue #1923).
+
+    Raises `OSError` when the file cannot be read or is not FITS."""
+    size = os.path.getsize(path)
+    if size < 2880:
+        raise _damaged(path, "the file is too short to be FITS")
+    found = _header(path, 0, size)
+    if len(found[0]) == 0 or _plain(_value(found[0], "SIMPLE")) != "T":
+        raise _damaged(path, "the file is not FITS: it does not start with SIMPLE = T")
+    return 1 if _data_bytes(found[0], True, path) == 0 else 0
+
+
+def fits_first_table(path: str) -> Raises[int, OSError | ValueError]:
+    """The first HDU of the FITS file `path` that is a binary table, which AstroPy's `Table.read`
+    reads when a program names none (roadmap 1.9.1371, Neon's issue #1996). A `fits.getdata`
+    chooses otherwise, as `fits_table_hdu` says.
+
+    Raises `OSError` when the file cannot be read or is not FITS, and `ValueError`, with
+    AstroPy's words, when it has no table."""
+    size = os.path.getsize(path)
+    fits_table_hdu(path)  # raises when the file is not FITS
+    at = 0
+    index = 0
+    while at < size:
+        found = _header(path, at, size)
+        extension = _text(_value(found[0], "XTENSION"))
+        if index > 0 and (extension == "BINTABLE" or extension == "A3DTABLE"):
+            return index
+        at = _next_hdu(at + found[1], _data_bytes(found[0], index == 0, path), size)
+        index += 1
+    raise ValueError(f"{path}: No table found")
+
+
+def _next_hdu(start: int, data: int, size: int) -> int:
+    """The byte after the HDU whose data starts at the byte `start` and takes `data` bytes, in a
+    file of `size` bytes. Data past the end of the file is the last there is; rounding a size near
+    2**63 up to a block would pass an `int`."""
+    return size if data > size - start else start + (data + 2879) // 2880 * 2880
+
+
 def fits_table_plan(
     path: str, ext: int, names: list[str]
 ) -> Raises[list[int], OSError | ValueError]:
     """Reads the headers of the FITS file `path` and plans the reading of the columns `names`
     of its binary table in the HDU `ext`: gives the plan this file's documentation lays out.
-    An `ext` below 0 is AstroPy's choice when none is given: the primary HDU, or HDU 1 when
-    the primary HDU has no data. A column is found by its name, in any case when no column
-    has the exact name.
+    An `ext` below 0 counts from the last HDU, -1, as AstroPy's does. A column is found by its
+    name, in any case when no column has the exact name.
 
     Raises `OSError` when the file cannot be read, is not FITS, is cut short, or has a header
     that does not say what the standard requires, and `ValueError` when the HDU is not a
@@ -296,6 +343,8 @@ def fits_table_plan(
     index = 0
     wanted = ext
     while True:
+        if at >= size and wanted < 0 and wanted + index >= 0:
+            return fits_table_plan(path, wanted + index, names)
         if at >= size:
             raise _damaged(path, f"the file has no HDU {wanted}")
         found = _header(path, at, size)
@@ -303,8 +352,6 @@ def fits_table_plan(
         if index == 0 and (len(cards) == 0 or _plain(_value(cards, "SIMPLE")) != "T"):
             raise _damaged(path, "the file is not FITS: it does not start with SIMPLE = T")
         data = _data_bytes(cards, index == 0, path)
-        if index == 0 and wanted < 0:
-            wanted = 1 if data == 0 else 0
         start = at + found[1]
         if index == wanted:
             extension = _text(_value(cards, "XTENSION"))
@@ -312,7 +359,7 @@ def fits_table_plan(
                 what = _kind(cards, path)
                 raise ValueError(f"{path}: HDU {wanted} is {what}, not a binary table")
             return _columns(cards, path, start, size, names)
-        at = start + (data + 2879) // 2880 * 2880
+        at = _next_hdu(start, data, size)
         index += 1
 
 
@@ -326,6 +373,8 @@ def _columns(
     fields = _whole(cards, "TFIELDS", -1, path)
     if row < 0 or rows < 0 or fields < 0 or _whole(cards, "BITPIX", 0, path) != 8:
         raise _damaged(path, "the table's header lacks BITPIX = 8, NAXIS1, NAXIS2 or TFIELDS")
+    if fields > 999:
+        raise _damaged(path, "the card TFIELDS must be between 0 and 999")
     if rows == LARGEST_COUNT:
         raise _damaged(path, "the card NAXIS2 must be below 2**63 - 1, to count a frame's rows")
     if row > 0 and rows > (size - start) // row:

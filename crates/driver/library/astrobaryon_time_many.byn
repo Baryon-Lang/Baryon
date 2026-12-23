@@ -22,7 +22,7 @@ from astrobaryon_time_counts import to_count, to_decimal_year, to_epoch_text, to
 from astrobaryon_time_formats import to_iso, to_jd, to_mjd
 from astrobaryon_time_rules import (
     BYEAR, DATETIME, DECIMALYEAR, FITS, ISO, ISOT, JD, JYEAR, MJD, TDB_TT, TT_TDB, YDAY,
-    bad_format, format_code, known_formats, scale_code, scale_name,
+    bad_format, format_code, known_formats, scale_code, scale_name, with_table,
 )
 from astrobaryon_time_scales import along, passes_ut1, steps, steps_to_utc
 from astrobaryon_time_texts import fits_fields, to_datetime, to_fits, to_yday
@@ -55,21 +55,21 @@ def _all_in(
     jd1: Array[f64, 1] = Array.zeros(n)
     jd2: Array[f64, 1] = Array.zeros(n)
     refused = n
+    # Every text is read in one scale, which each finds: a second reading of one text for it
+    # would warn of that text twice.
+    code = -1
     for i in prange(n):
         try:
             read = text_in(values[i], format, named)
             jd1[i] = read.jd1
             jd2[i] = read.jd2
+            code = max(code, read.scale)
         except ValueError:
             refused = min(refused, i)
     if refused < n:
         text_in(values[refused], format, named)
-    code = 6
-    if n > 0:
-        first = text_in(values[0], format, named)
-        code = first.scale
-    elif named is not None:
-        code = scale_code(named)
+    if n == 0:
+        code = scale_code(named) if named is not None else 6
     return (jd1, jd2, code)
 
 
@@ -122,20 +122,27 @@ def numbers_in(
                 "Input val and val2 have inconsistent shape; they cannot be broadcast together."
             )
         second = val2.copy()
-    probe = read_number(val[0] if n > 0 else 2000.0, second[0] if n > 0 else 0.0, format, scale)
     jd1: Array[f64, 1] = Array.zeros(n)
     jd2: Array[f64, 1] = Array.zeros(n)
     refused = n
+    # Every number is read in one scale and format, which each reading gives.
+    scale_read = -1
+    format_read = -1
     for i in prange(n):
         try:
             read = read_number(val[i], second[i], format, scale)
             jd1[i] = read.jd1
             jd2[i] = read.jd2
+            scale_read = max(scale_read, read.scale)
+            format_read = max(format_read, read.format)
         except ValueError:
             refused = min(refused, i)
     if refused < n:
         read_number(val[refused], second[refused], format, scale)
-    return (jd1, jd2, probe.scale, probe.format)
+    if n == 0:
+        read = read_number(2000.0, 0.0, format, scale)
+        return (jd1, jd2, read.scale, read.format)
+    return (jd1, jd2, scale_read, format_read)
 
 
 def _number_of(jd1: f64, jd2: f64, scale: int, format: int) -> f64:
@@ -189,9 +196,10 @@ def texts_written(
     """The dates `jd1 + jd2` in scale `scale` written in the text format `format`, each as one
     time writes it."""
     name = scale_name(scale)
-    texts: list[str] = []
-    for i in range(jd1.shape[0]):
-        texts.append(_text_of(jd1[i], jd2[i], name, precision, format))
+    n = jd1.shape[0]
+    texts = ["" for _ in range(n)]
+    for i in prange(n):
+        texts[i] = _text_of(jd1[i], jd2[i], name, precision, format)
     return Array(texts)
 
 
@@ -201,20 +209,28 @@ def datetimes(
     """`datetime` text of each date, as `to_datetime` writes one. Raises its `ValueError` for
     the first date that raises."""
     name = scale_name(scale)
-    texts: list[str] = []
-    for i in range(jd1.shape[0]):
-        texts.append(to_datetime(jd1[i], jd2[i], name, leap_second_strict))
+    n = jd1.shape[0]
+    texts = ["" for _ in range(n)]
+    refused = n
+    for i in prange(n):
+        try:
+            texts[i] = to_datetime(jd1[i], jd2[i], name, leap_second_strict)
+        except ValueError:
+            refused = min(refused, i)
+    if refused < n:
+        to_datetime(jd1[refused], jd2[refused], name, leap_second_strict)
     return Array(texts)
 
 
 def moved_many(
     jd1: Array[f64, 1], jd2: Array[f64, 1], source: int, target: int,
     orientation: IERS_A | None,
-) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], IERSRangeError]:
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], IERSRangeError | ValueError]:
     """The dates `jd1 + jd2` in scale `source` as the same instants in `target`, at the
     geocentre, each as `with_table` moves one, with UT1 − UTC from `orientation`: the path and
-    `dtdb`'s table found once for them all. Raises `IERSRangeError` for the first date past
-    the table's end."""
+    `dtdb`'s table found once for them all. Raises what
+    `with_table` raises for the first date it refuses: `IERSRangeError` past the table's end,
+    and `ValueError` with ERFA's message for a date ERFA refuses."""
     n = jd1.shape[0]
     if source == target:
         return (jd1.copy(), jd2.copy())
@@ -225,10 +241,13 @@ def moved_many(
     table: Array[f64, 1] = Array.zeros(0)
     if TDB_TT in codes or TT_TDB in codes or TDB_TT in to_utc or TT_TDB in to_utc:
         table = fairhead()
-    out1: Array[f64, 1] = Array.zeros(n)
-    out2: Array[f64, 1] = Array.zeros(n)
+    head = run_heads(jd1, jd2)
+    once1: Array[f64, 1] = Array.zeros(n)
+    once2: Array[f64, 1] = Array.zeros(n)
     first = n
     for i in prange(n):
+        if head[i] != i:
+            continue
         try:
             dut1 = 0.0
             if orientation is not None:
@@ -236,23 +255,35 @@ def moved_many(
                     orientation, table, jd1[i], jd2[i], first_name, last_name, 0.0, 0.0, 0.0,
                 )
             a, b = along(table, codes, jd1[i], jd2[i], dut1, 0.0, 0.0, 0.0)
-            out1[i] = a
-            out2[i] = b
+            once1[i] = a
+            once2[i] = b
         except IERSRangeError:
             first = min(first, i)
         except ErfaError:
             first = min(first, i)
     if first < n:
-        try:
-            if orientation is not None:
-                dut1_for(
-                    orientation, table, jd1[first], jd2[first], first_name, last_name, 0.0,
-                    0.0, 0.0,
-                )
-            along(table, codes, jd1[first], jd2[first], 0.0, 0.0, 0.0, 0.0)
-        except ErfaError as error:
-            assert False, error.message
+        with_table(jd1[first], jd2[first], source, target, orientation)
+    out1: Array[f64, 1] = Array.zeros(n)
+    out2: Array[f64, 1] = Array.zeros(n)
+    for i in prange(n):
+        out1[i] = once1[head[i]]
+        out2[i] = once2[head[i]]
     return (out1, out2)
+
+
+def run_heads(jd1: Array[f64, 1], jd2: Array[f64, 1]) -> Array[int, 1]:
+    """For each date, the first row of the run of equal dates it belongs to: itself, or the
+    row of the same two parts just before it. A time series written one row per source and
+    exposure repeats each exposure's time in a run, and a conversion is deterministic, so
+    converting each run's first date once and copying it gives every row the bits its own
+    conversion would, for one conversion per exposure."""
+    n = jd1.shape[0]
+    head: Array[int, 1] = Array.zeros(n, dtype=int)
+    for i in range(n):
+        head[i] = i
+        if i > 0 and jd1[i] == jd1[i - 1] and jd2[i] == jd2[i - 1]:
+            head[i] = head[i - 1]
+    return head
 
 
 def at_geocentre_many(

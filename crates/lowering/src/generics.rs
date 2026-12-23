@@ -42,11 +42,11 @@ impl<'db> Builder<'db> {
     /// generic body, which monomorphization replaces. They come from the value before the dot,
     /// which for a call through the class, `Pair.both(1.5)` or `Pair[f64].both(1.5)`, the
     /// checker types as the class with its type arguments, or else from the receiver, the
-    /// first of `arguments`. A call of the class that runs its `__init__`, `Grid(xs)`, has
-    /// neither: they come from the struct the call gives. Empty for a function and for a
-    /// method of a class with no type parameters. `None` when the class has type parameters
-    /// but neither is a struct of that class, such as a method an embedded generic struct
-    /// provides (decision 0031), which is not built yet.
+    /// first of `arguments`. A union stands for its first member, whose method `item` is. A call
+    /// of the class that runs its `__init__`, `Grid(xs)`, has neither: they come from the struct
+    /// the call gives. Empty for a function and for a method of a class with no type parameters.
+    /// `None` when the class has type parameters but neither is a struct of that class, such as a
+    /// method an embedded generic struct provides (decision 0031), which is not built yet.
     pub(crate) fn class_arguments(
         &self,
         item: Item<'db>,
@@ -73,15 +73,25 @@ impl<'db> Builder<'db> {
             arguments.first().copied().flatten()
         };
         // A method promoted from an embedded struct (decision 0031) takes the type arguments
-        // of the embedded field, not of the struct written before the dot (roadmap 1.9.858).
-        let promotion = self
-            .tree
-            .child(node, Role::Function)
+        // of the embedded field, not of the struct written before the dot (roadmap 1.9.858). A
+        // property read, `w.count`, is recorded as a call on the attribute itself, and its path
+        // there too (roadmap 1.9.1211, Neon's issue #1730).
+        let function = if self.tree.kind(node) == SyntaxKind::Attribute {
+            Some(node)
+        } else {
+            self.tree.child(node, Role::Function)
+        };
+        let promotion = function
             .map(|function| self.typed.promotion(function).to_vec())
             .unwrap_or_default();
         before_dot.into_iter().chain(receiver).find_map(|value| {
             let ty = self.ty(value);
             let ty = self.through_promotion(ty, &promotion).unwrap_or(ty);
+            // A call on a union is recorded as its first member's method (decision 0032).
+            let ty = match ty.kind(self.db) {
+                TypeKind::Union(members) => members.first().copied().unwrap_or(ty),
+                _ => ty,
+            };
             match ty.kind(self.db) {
                 TypeKind::Struct(nominal)
                     if nominal.file == item.file(self.db)
@@ -215,12 +225,13 @@ impl<'db> Builder<'db> {
                 key: map(*key),
                 value: map(*value),
             },
-            // `T | None` with `T` the type `None` is `None`: a union's repeats do not matter.
-            TypeKind::Optional(value) => match map(*value) {
-                none if matches!(none.kind(self.db), TypeKind::None) => return none,
-                value => TypeKind::Optional(value),
-            },
+            // `T | None` with a `T` that admits `None` is `T`: a union's repeats do not matter.
+            TypeKind::Optional(value) => return types::optional(self.db, map(*value)),
             TypeKind::Array { element, rank } => TypeKind::Array {
+                element: map(*element),
+                rank: *rank,
+            },
+            TypeKind::DeviceArray { element, rank } => TypeKind::DeviceArray {
                 element: map(*element),
                 rank: *rank,
             },

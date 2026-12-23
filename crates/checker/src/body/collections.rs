@@ -6,6 +6,10 @@ use super::{Body, relations};
 use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
+/// What to write where a built-in does not walk a `dict` yet.
+pub(super) const LIST_FIRST: &str = "put its keys in a list first: `[key.copy() for key in d]`, or \
+     `[key for key in d]` where the keys are numbers";
+
 impl<'db> Body<'db> {
     /// `[a, b, c]`: a list whose items share one type. An empty list takes its type from the
     /// context, and is an error without one.
@@ -81,6 +85,48 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// The type of each element of `sequence`, an argument of `enumerate`, `zip` or `reversed`,
+    /// the built-in `name`. They read a sequence by position, so what a plain loop walks in
+    /// another way is an error here: a `dict` or one of its views, a file, an iterator class and,
+    /// backward, a `str`. The check let them through, and the build stopped (roadmap 1.9.2074).
+    pub(super) fn by_position(&mut self, name: &str, sequence: NodeId) -> Type<'db> {
+        let element = self.iteration(sequence);
+        if self.dict_view_receiver(sequence).is_some() {
+            return self.not_walked(name, sequence, "a `dict`", LIST_FIRST);
+        }
+        let Some(ty) = self.typed.expression(sequence) else {
+            return element;
+        };
+        let count = "loop over it alone, and count in a variable: `i += 1`";
+        match ty.kind(self.db) {
+            TypeKind::Dict { .. } => self.not_walked(name, sequence, "a `dict`", LIST_FIRST),
+            TypeKind::Standard(types::StandardType::File) => {
+                self.not_walked(name, sequence, "a file", count)
+            }
+            TypeKind::Str if name == "reversed" => {
+                self.not_walked(name, sequence, "a `str`", "reverse the text: `text[::-1]`")
+            }
+            _ if self.iterator_class(ty) => {
+                self.not_walked(name, sequence, "an iterator class", count)
+            }
+            _ => element,
+        }
+    }
+
+    /// Reports `node`, `what` given to the built-in `name`, which does not walk it yet; `hint`
+    /// says what to write.
+    pub(super) fn not_walked(
+        &mut self,
+        name: &str,
+        node: NodeId,
+        what: &str,
+        hint: &str,
+    ) -> Type<'db> {
+        let message = format!("`{name}` of {what} is not built yet");
+        self.lowerer
+            .error(node, &message, "not built yet", Some(hint))
+    }
+
     /// The type of each element a `for` loop over `iterator` sees.
     pub(super) fn iteration(&mut self, iterator: NodeId) -> Type<'db> {
         let view = self.dict_iteration(iterator);
@@ -115,6 +161,7 @@ impl<'db> Body<'db> {
         match ty.kind(self.db) {
             TypeKind::List(item) | TypeKind::Dict { key: item, .. } => *item,
             TypeKind::Str => ty,
+            TypeKind::DeviceArray { .. } => self.not_on_host(iterator, "a `for` loop over it"),
             TypeKind::Array { element, rank: 1 } => *element,
             TypeKind::Fixed { element, shape } if shape.rank() == 1 => *element,
             TypeKind::Tuple(items) if items.windows(2).all(|pair| pair[0] == pair[1]) => {
@@ -132,6 +179,13 @@ impl<'db> Body<'db> {
                 "a loop over a frame is not built yet",
                 "a frame",
                 Some("loop over `df.itertuples()` for its rows, or `df.columns` for its names"),
+            ),
+            // Python gives each row; the check let it through and the build stopped (1.9.1420).
+            TypeKind::Array { rank: 2.., .. } | TypeKind::Fixed { .. } => self.lowerer.error(
+                iterator,
+                "a loop over an array of rank 2 or more is not built yet",
+                "its rows",
+                Some("count the rows: `for i in range(a.shape[0])`, and read `a[i, :]`"),
             ),
             // Each pass reads the next element of an array with missing values, or `None`.
             TypeKind::OptionalArray(element) => Type::new(self.db, TypeKind::Optional(*element)),

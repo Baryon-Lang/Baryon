@@ -107,17 +107,18 @@ error: `o` may be `None`
    |               ^ has type `i64 | None`
    = note: check it first: `if o is not None:`"#;
 
-/// `print`, `str`, `==` and a checked value take an optional.
+/// `print`, an f-string, `==` and a checked value take an optional. (`str` of one was here too;
+/// no stage builds it, and it is now an error at the check, roadmap 1.9.1420.)
 #[test]
 fn builtins_that_show_none_check_clean() {
     let program = r#"
 def main():
     o: i64 | None = None
     print(o)
-    shown = str(o)
+    shown = f"{o}"
     same = o == 1
     if o is not None:
-        print(len(str(o)), abs(o), f"{o:5d}")
+        print(len(f"{o}"), abs(o), f"{o:5d}")
 "#;
     assert_eq!(check_one(program), "");
 }

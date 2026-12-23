@@ -10,17 +10,23 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from byplot import Axes
+from cm import get_cmap
 from ndimage_measure import ObjectSlice
 from patches import Patch
-from photutils_labels import LabelStats, index_of, label_stats, relabelled
-from photutils_masks import BoundingBox
+from photutils_labels import (
+    LabelStats, apply_numbers, copied_stats, index_of, label_stats, missing_numbers,
+)
+from photutils_masks import BoundingBox, boxes_of
 from photutils_outline import Outline, outline
 from photutils_segmedit import (
     border, checked_stats, consecutive_numbers, grown_mask, labels_outside, masked_labels,
-    refuse_missing, runs_from,
+    refuse_missing, runs_from, warn_no_labels,
 )
 from photutils_segment import Segment, make_segment
-from photutils_segmplot import segment_cmap, segment_patch
+from photutils_segmplot import (
+    copied_table, draw_labels, draw_mapped, label_colors, rows_of, segment_cmap, segment_patch,
+    shown_values,
+)
 from photutils_segmrecord import (
     DeblendRecord, copied_record, deblended_labels, empty_record, label_flags, label_to_parent,
     parent_to_labels, record_info, remapped,
@@ -42,6 +48,7 @@ class SegmentationImage(Struct):
     _data: Array[int, 2]  # the labels of every pixel, 0 for the background
     _stats: LabelStats  # the sorted labels, their areas and bounds
     _record: DeblendRecord  # what deblending did, empty for any other image
+    _cmap: Array[f64, 2] | None  # the colours `reset_cmap` drew, None until it is called
 
     def __init__(self, data: Array[int, 2]) -> Raises[None, ValueError]:
         """The segmentation image `data`, which is copied. Raises Photutils' `ValueError` when a
@@ -49,6 +56,7 @@ class SegmentationImage(Struct):
         self._stats = checked_stats(data)
         self._data = data.copy()
         self._record = empty_record()
+        self._cmap = None
 
     def __init__(self, data: Owned[Array[int, 2]], stats: Owned[LabelStats]) -> None:
         """The segmentation image `data` with its measurements `stats`, already checked: how
@@ -56,6 +64,7 @@ class SegmentationImage(Struct):
         self._stats = stats
         self._data = data
         self._record = empty_record()
+        self._cmap = None
 
     def __init__(
         self, data: Owned[Array[int, 2]], stats: Owned[LabelStats], record: Owned[DeblendRecord],
@@ -65,6 +74,7 @@ class SegmentationImage(Struct):
         self._stats = stats
         self._data = data
         self._record = record
+        self._cmap = None
 
     @property
     def data(self) -> Array[int, 2]:
@@ -147,17 +157,7 @@ class SegmentationImage(Struct):
     @property
     def bbox(self) -> list[BoundingBox]:
         """The bounding box of each label, in the order of `labels`."""
-        found: list[BoundingBox] = []
-        for k in range(len(self._stats.labels)):
-            try:
-                box = BoundingBox(
-                    ixmin=self._stats.bounds[k, 2], ixmax=self._stats.bounds[k, 3],
-                    iymin=self._stats.bounds[k, 0], iymax=self._stats.bounds[k, 1],
-                )
-                found.append(box)
-            except ValueError:
-                pass
-        return found
+        return boxes_of(self._stats.bounds)
 
     @property
     def segments(self) -> list[Segment]:
@@ -219,11 +219,54 @@ class SegmentationImage(Struct):
 
     @property
     def cmap(self) -> Array[f64, 2] | None:
-        """`make_cmap(seed=0)`: black background, random colours for the labels."""
+        """The colours `imshow` shows the labels in, a black background and random colours:
+        those `reset_cmap` drew last, or `make_cmap(seed=0)`; an edit of the labels returns to
+        those. None for an image with no labels."""
+        drawn = copied_table(self._cmap)
+        if drawn is not None:
+            return drawn
         try:
             return self.make_cmap(seed=0)
         except ValueError:
             return None
+
+    def reset_cmap(self: InOut[Self], seed: int | None = None) -> None:
+        """Draws new random colours for `cmap`, from the system's entropy without a `seed`."""
+        try:
+            self._cmap = self.make_cmap(seed=seed)
+        except ValueError:
+            self._cmap = None
+
+    def imshow(
+        self, ax: InOut[Axes], *, cmap: Array[f64, 2] | None = None, alpha: f64 = 1.0,
+    ) -> None:
+        """Draws the labels on `ax`, row 0 at the bottom, label `n` in row `n` of the table of
+        colours `cmap`, or of the image's own `cmap` when None, at opacity `alpha`."""
+        draw_labels(self._data, self.max_label, label_colors(cmap, self.cmap), alpha, ax)
+
+    def imshow(self, ax: InOut[Axes], *, cmap: str, alpha: f64 = 1.0) -> None:
+        """Draws the labels on `ax` in the `byplot` colormap named `cmap`."""
+        draw_labels(self._data, self.max_label, get_cmap(cmap), alpha, ax)
+
+    def imshow_map(
+        self, ax: InOut[Axes], *, cmap: Array[f64, 2] | None = None, alpha: f64 = 1.0,
+        max_labels: int = 25,
+    ) -> tuple[Array[f64, 1], Array[int, 1]] | None:
+        """Draws the image as `imshow` does with its distinct values numbered 0, 1, 2 and on,
+        so that a few labels far apart are told apart, beside a colorbar that names each. Gives
+        the colorbar's ticks and labels, or None when there are no labels or more than
+        `max_labels`, which get no colorbar."""
+        values = shown_values(self._data, self._stats.labels)
+        colors = label_colors(cmap, rows_of(self.cmap, values))
+        return draw_mapped(self._data, values, self.n_labels, colors, alpha, max_labels, ax)
+
+    def imshow_map(
+        self, ax: InOut[Axes], *, cmap: str, alpha: f64 = 1.0, max_labels: int = 25,
+    ) -> tuple[Array[f64, 1], Array[int, 1]] | None:
+        """`imshow_map` in the `byplot` colormap named `cmap`."""
+        values = shown_values(self._data, self._stats.labels)
+        colors = get_cmap(cmap)
+        return draw_mapped(self._data, values, self.n_labels, colors, alpha, max_labels, ax)
 
     def to_patches(
         self, *, origin: tuple[f64, f64] = (0.0, 0.0), scale: f64 = 1.0, edgecolor: str = "w",
@@ -264,12 +307,7 @@ class SegmentationImage(Struct):
     ) -> Raises[list[Patch], ValueError]:
         """Draws the patch of each of `labels`, or of every label, on `ax` and gives them.
         Raises `ValueError` for a label the image lacks."""
-        chosen: list[int] = []
-        if labels is None:
-            for k in range(len(self._stats.labels)):
-                chosen.append(self._stats.labels[k])
-        else:
-            chosen = labels.copy()
+        chosen = [label for label in self._stats.labels] if labels is None else labels.copy()
         drawn: list[Patch] = []
         for shape in self.get_polygons(chosen):
             ax.add_patch(segment_patch(shape, origin, scale, edgecolor, facecolor, lw, alpha))
@@ -291,31 +329,15 @@ class SegmentationImage(Struct):
     @property
     def missing_labels(self) -> Array[int, 1]:
         """The numbers from 1 to `max_label` that are not labels, in increasing order."""
-        n = len(self._stats.labels)
-        if n == 0:
-            return Array.zeros(0, dtype=int)
-        largest = self._stats.labels[n - 1]
-        missing: Array[int, 1] = Array.zeros(largest - n, dtype=int)
-        place = 0
-        k = 0
-        for value in range(1, largest + 1):
-            if k < n and self._stats.labels[k] == value:
-                k += 1
-            else:
-                missing[place] = value
-                place += 1
-        return missing
+        return missing_numbers(self._stats.labels)
 
     def copy(self) -> SegmentationImage:
         """An independent copy of the image."""
-        return SegmentationImage(
-            self._data.copy(),
-            LabelStats(
-                labels=self._stats.labels.copy(), areas=self._stats.areas.copy(),
-                bounds=self._stats.bounds.copy(),
-            ),
-            copied_record(self._record),
+        made = SegmentationImage(
+            self._data.copy(), copied_stats(self._stats), copied_record(self._record),
         )
+        made._cmap = copied_table(self._cmap)
+        return made
 
     def check_label(self, label: int) -> Raises[None, ValueError]:
         """Raises Photutils' `ValueError` unless `label` is a label of the image."""
@@ -335,10 +357,7 @@ class SegmentationImage(Struct):
         """Where each of `labels` sits in `labels`. Raises `ValueError` for any the image
         lacks."""
         refuse_missing(self._stats, labels)
-        places: Array[int, 1] = Array.zeros(len(labels), dtype=int)
-        for k in range(len(labels)):
-            places[k] = index_of(self._stats.labels, labels[k])
-        return places
+        return Array([index_of(self._stats.labels, label) for label in labels])
 
     def get_area(self, label: int) -> Raises[int, ValueError]:
         """How many pixels hold `label`. Raises `ValueError` for a label the image lacks."""
@@ -349,25 +368,24 @@ class SegmentationImage(Struct):
         """How many pixels hold each of `labels`. Raises `ValueError` for any the image
         lacks."""
         refuse_missing(self._stats, labels)
-        found: Array[int, 1] = Array.zeros(len(labels), dtype=int)
-        for k in range(len(labels)):
-            found[k] = self._stats.areas[index_of(self._stats.labels, labels[k])]
-        return found
+        places = self.get_indices(labels)
+        return Array([self._stats.areas[place] for place in places])
 
     def _renumber(self: InOut[Self], numbers: Array[int, 1]) -> None:
         """Gives each label the matching one of `numbers`, 0 for background, measures the
         labels again and renumbers the deblending record to match."""
         self._record = remapped(self._record, self._stats.labels, numbers)
-        data = relabelled(self._data, self._stats.labels, numbers)
-        self._stats = label_stats(data)
-        self._data = data
+        apply_numbers(self._data, self._stats.labels, numbers)
+        self._stats = label_stats(self._data)
+        self._cmap = None
 
     def relabel_consecutive(self: InOut[Self], start_label: int = 1) -> Raises[None, ValueError]:
         """Renumbers the labels `start_label`, `start_label + 1` and on, keeping their order.
-        An image with no labels is left as it is, silently. Raises Photutils' `ValueError` for
-        a `start_label` below 1."""
+        An image with no labels is left as it is, with Photutils' warning. Raises Photutils'
+        `ValueError` for a `start_label` below 1."""
         n = len(self._stats.labels)
         if n == 0:
+            warn_no_labels()
             return
         if start_label <= 0:
             raise ValueError("start_label must be > 0")
@@ -453,15 +471,8 @@ class SegmentationImage(Struct):
         `partial_overlap` False only those wholly inside that border, as
         `remove_masked_labels`. Raises Photutils' `ValueError` for a width below 1 or not
         smaller than half the image along either axis."""
-        rows = self._data.shape[0]
-        columns = self._data.shape[1]
-        if border_width <= 0:
-            raise ValueError("border_width must be a positive integer")
-        if 2 * border_width >= min(rows, columns):
-            raise ValueError(
-                "border_width must be smaller than half the array size in any dimension"
-            )
-        self.remove_masked_labels(border(rows, columns, border_width), partial_overlap, relabel)
+        mask = border(self._data.shape[0], self._data.shape[1], border_width)
+        self.remove_masked_labels(mask, partial_overlap, relabel)
 
     def make_source_mask(self) -> Array[bool, 2]:
         """True at every labelled pixel."""

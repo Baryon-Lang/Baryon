@@ -15,6 +15,7 @@ start with `_` are the compiler's; no program can import them.
 from fits_card_class import Card as Card
 from fits_card_class import VerifyError as VerifyError
 from fits_card_class import card_from_image, card_records
+from fits_card_warnings import VerifyWarning as VerifyWarning
 from fits_compimage import CompImageHDU as CompImageHDU
 from fits_header_edit import edit_append, edit_image, edit_keywords, edit_starts
 from fits_header_ops import (
@@ -36,6 +37,7 @@ from fits_header_ops import (
     op_where,
 )
 from fits_tiles import tiles as _decoded
+from fits_tiles_header import first_image
 
 
 class Header(Struct):
@@ -53,7 +55,9 @@ class Header(Struct):
     in AstroPy (`<std>/fits_card_format.byn`).
     """
 
-    _cards: list[str]  # every card before `END`, each at most 80 characters, in order
+    # Every card before `END`, in order, each at most 80 characters, or 80 and then the whole
+    # comment it does not hold (`<std>/fits_card_parse.byn`'s `card_marked`).
+    _cards: list[str]
 
     def __init__(self, cards: list[str] = []):
         """A header of the card images `cards`, each at most 80 characters, as a FITS file holds
@@ -180,21 +184,21 @@ class Header(Struct):
         end: bool = False,
     ):
         """Appends a copy of the card `card`, as `append` of a keyword places it."""
-        edit_append(self._cards, card.image, card.keyword, (useblanks, bottom, end))
+        edit_append(self._cards, card._image, card.keyword, (useblanks, bottom, end))
 
     def insert(
         self: InOut[Self], key: int, card: Card, useblanks: bool = True, after: bool = False
     ):
         """Inserts a copy of the card `card` before the card at the index `key`, or after it
         with `after`."""
-        op_insert_image(self._cards, key, card.image, (useblanks, after))
+        op_insert_image(self._cards, key, card._image, (useblanks, after))
 
     def insert(
         self: InOut[Self], key: str, card: Card, useblanks: bool = True, after: bool = False
     ) -> Raises[None, KeyError]:
         """Inserts a copy of the card `card` before the first card `key`, or after it with
         `after`."""
-        op_insert_image(self._cards, op_where(self._cards, key), card.image, (useblanks, after))
+        op_insert_image(self._cards, op_where(self._cards, key), card._image, (useblanks, after))
 
     def insert(
         self: InOut[Self], key: int, card: str, useblanks: bool = True, after: bool = False
@@ -443,3 +447,9 @@ def _tiles(path: str, ext: int) -> Raises[Array[u8, 1], OSError]:
     """The compiler's call before `fits.getdata(path, ext)` reads an image: the decoded pixels
     when the HDU is a tile-compressed image, else no bytes (`<std>/fits_tiles.byn`)."""
     return _decoded(path, ext)
+
+
+def _first_image(path: str) -> Raises[int, OSError]:
+    """The compiler's call for a `fits.getdata(path)` that names no HDU: the primary HDU, or HDU 1
+    when the primary HDU has no axes, as AstroPy chooses."""
+    return first_image(path)

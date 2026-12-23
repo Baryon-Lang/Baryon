@@ -62,18 +62,12 @@ impl<'db> Body<'db> {
         for &(name, value) in &arguments.keywords {
             let written = self.tree.text(name, self.text).to_owned();
             match OPTIONS.iter().position(|&option| option == written) {
-                Some(slot) if given[slot].is_none() => {
+                Some(slot) => {
                     sound &= self.option(&written, value);
                     // `None` written out means what leaving the keyword out means.
                     if self.tree.kind(value) != SyntaxKind::None {
                         given[slot] = Some(value);
                     }
-                }
-                Some(_) => {
-                    self.expression(value, None);
-                    let message = format!("`{written}=` is given twice");
-                    self.lowerer.error(name, &message, "given already", None);
-                    sound = false;
                 }
                 None => sound &= self.fixed_keyword(name, &written, value),
             }

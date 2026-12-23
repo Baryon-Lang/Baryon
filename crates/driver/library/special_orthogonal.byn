@@ -436,8 +436,8 @@ def sph_harm_y(n: int, m: int, theta: f64, phi: f64) -> complex128:
     Condon–Shortley phase. Yₙ^(−m) = (−1)ᵐ conj(Yₙᵐ), and |m| above n gives 0.
 
     The normalized functions are carried through their own recurrence, from
-    P̄ₘᵐ = (−1)ᵐ √((2m + 1)!!/((2m)!! 4π)) sinᵐθ, so no factorial is ever formed and a degree of
-    several thousand neither overflows nor underflows before the value does.
+    P̄ₘᵐ = (−1)ᵐ √((2m + 1)!!/((2m)!! 4π)) sinᵐθ, with a power of 2 beside them, so no factorial is
+    ever formed, and at a degree of many thousand none leaves the `f64` range before the value.
 
     ```python
     from special import sph_harm_y
@@ -466,17 +466,23 @@ def sph_harm_y(n: int, m: int, theta: f64, phi: f64) -> complex128:
 
 def _normalized_legendre(m: int, degree: int, theta: f64) -> f64:
     """√((2l + 1)/(4π) (l − m)!/(l + m)!) Pₗᵐ(cos θ) for whole 0 ≤ m ≤ l = `degree`, by
-    P̄ₗ = aₗ (cos θ P̄ₗ₋₁ − P̄ₗ₋₂ / aₗ₋₁) with aₗ = √((4l² − 1)/(l² − m²))."""
+    P̄ₗ = aₗ (cos θ P̄ₗ₋₁ − P̄ₗ₋₂ / aₗ₋₁) with aₗ = √((4l² − 1)/(l² − m²)). The start holds sinᵐθ,
+    which underflows where P̄ₗ can grow back to about 1 up the degree and was then 0, so the
+    pair is carried under 2^(600k) (roadmap 1.9.2152)."""
     sine = sin(theta)
     cosine = cos(theta)
     current = sqrt(0.25 / pi)
+    shift = 0
     # The loops count from below their first k, so that neither bound is l + 1 or m + 1, which
     # overflow at the largest `int`; so do k + m and k − m in `int` (roadmap 1.9.265).
     for j in range(m):
         k = j + 1.0
         current *= -sqrt((2.0 * k + 1.0) / (2.0 * k)) * sine
+        if abs(current) < 1.0e-150 and current != 0.0:
+            current *= TWO_TO_600
+            shift -= 1
     if degree == m:
-        return current
+        return times_power_of_two(current, 600 * shift)
     previous = current
     factor = sqrt(2.0 * m + 3.0)
     current = factor * cosine * previous
@@ -484,10 +490,10 @@ def _normalized_legendre(m: int, degree: int, theta: f64) -> f64:
         k = j + 1.0
         following_factor = sqrt((4.0 * k * k - 1.0) / ((k - float(m)) * (k + float(m))))
         following = following_factor * (cosine * current - previous / factor)
-        previous = current
-        current = following
+        previous, current, up = scaled_pair(current, following)
+        shift += up
         factor = following_factor
-    return current
+    return times_power_of_two(current, 600 * shift)
 
 
 def _infinite(n: int, x: f64) -> f64:

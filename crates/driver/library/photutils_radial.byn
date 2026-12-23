@@ -7,8 +7,13 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import floor, hypot, sqrt
 
+from astrobaryon.modeling.models import Gaussian1D, Moffat1D
+from byplot import Axes
+from photutils.aperture import CircularAnnulus, CircularAperture
 from photutils_photometry import Shape, circle_shape
 from photutils_profile import Measured, checked_setup, measured, normalization
+from photutils_profile_plots import draw_errors, draw_profile
+from photutils_radial_fits import fitted_gaussian, fitted_moffat
 from photutils_shapes import positive_size
 
 
@@ -19,8 +24,8 @@ class RadialProfile(Struct):
     annulus a circle.
 
     Pixels that are NaN or infinite in the data or the error, or marked in `mask`, are left
-    out. The whole profile is measured when it is made. The Gaussian and Moffat fits wait for
-    the 2-D model fitters (roadmap 4.2.7.1).
+    out. The whole profile is measured when it is made; the Gaussian and Moffat fits are made
+    each time they are read.
 
     ```
     from photutils.profiles import RadialProfile
@@ -110,9 +115,105 @@ class RadialProfile(Struct):
         raw points, unbinned."""
         return self._values / self.normalization_value
 
+    @property
+    def apertures(self) -> list[CircularAperture | CircularAnnulus]:
+        """The aperture of each annulus, a `CircularAperture` for a first radius of 0."""
+        found: list[CircularAperture | CircularAnnulus] = []
+        try:
+            for k in range(self.radii.shape[0] - 1):
+                if self.radii[k] > 0.0:
+                    found.append(CircularAnnulus(self.xycen, self.radii[k], self.radii[k + 1]))
+                else:
+                    found.append(CircularAperture(self.xycen, self.radii[k + 1]))
+        except ValueError:
+            return found  # never: `__init__` checked the centre and every radius
+        return found
+
+    @property
+    def gaussian_fit(self) -> Gaussian1D | None:
+        """The Gaussian centred on the source that fits the profile best, its amplitude over
+        `normalization_value`; None when the profile has no finite value or the fit fails. Each
+        read fits again: keep the model to use it twice."""
+        fit = fitted_gaussian(self.radius, self._raw())
+        if fit is None:
+            return None
+        model = fit
+        model.amplitude.value = model.amplitude.value / self.normalization_value
+        return model
+
+    @property
+    def gaussian_profile(self) -> Array[f64, 1] | None:
+        """`gaussian_fit` at each `radius`, or None. Fits as it does."""
+        fit = fitted_gaussian(self.radius, self._raw())
+        if fit is None:
+            return None
+        return fit(self.radius) / self.normalization_value
+
+    @property
+    def gaussian_fwhm(self) -> f64 | None:
+        """The full width at half maximum of `gaussian_fit` in pixels, or None. Fits as it
+        does."""
+        fit = fitted_gaussian(self.radius, self._raw())
+        if fit is None:
+            return None
+        return fit.fwhm
+
+    @property
+    def moffat_fit(self) -> Moffat1D | None:
+        """The Moffat profile centred on the source that fits the profile best, its `alpha` from
+        1 to 25 and its amplitude over `normalization_value`; None when the profile has no
+        finite value or the fit fails. Each read fits again: keep the model to use it twice."""
+        fit = fitted_moffat(self.radius, self._raw())
+        if fit is None:
+            return None
+        model = fit
+        model.amplitude.value = model.amplitude.value / self.normalization_value
+        return model
+
+    @property
+    def moffat_profile(self) -> Array[f64, 1] | None:
+        """`moffat_fit` at each `radius`, or None. Fits as it does."""
+        fit = fitted_moffat(self.radius, self._raw())
+        if fit is None:
+            return None
+        return fit(self.radius) / self.normalization_value
+
+    @property
+    def moffat_fwhm(self) -> f64 | None:
+        """The full width at half maximum of `moffat_fit` in pixels, or None. Fits as it
+        does."""
+        fit = fitted_moffat(self.radius, self._raw())
+        if fit is None:
+            return None
+        return fit.fwhm
+
+    def plot(
+        self, ax: InOut[Axes], *, color: str = "", linewidth: f64 = 1.5, linestyle: str = "-",
+        marker: str = "", label: str = "",
+    ) -> None:
+        """Draws the profile on `ax` and names the axes, as Photutils' `plot`. The style is
+        `Axes.plot`'s."""
+        names = ("Radius (pixels)", "Radial Profile")
+        draw_profile(
+            ax, self.radius, self.profile, names, color, linewidth, linestyle, marker, label,
+        )
+
+    def plot_error(
+        self, ax: InOut[Axes], *, color: str = "#808080", alpha: f64 = 0.3, label: str = "",
+    ) -> None:
+        """Fills the band one `profile_error` either side of the profile on `ax`, in a clear
+        gray unless told otherwise, as Photutils' `plot_error`. Draws nothing without an error
+        image, and gives an `AstropyUserWarning`."""
+        draw_errors(ax, self.radius, self.profile, self.profile_error, color, alpha, label)
+
+    def _raw(self) -> Array[f64, 1]:
+        """The profile before `normalize`."""
+        return self._flux / self.area
+
     def normalize(self: InOut[Self], method: str = "max") -> Raises[None, ValueError]:
         """Divides the profile by its largest value (`"max"`) or its sum (`"sum"`), NaN values
-        ignored. Leaves it as it is when that is not finite and above 0, where Photutils warns.
+        ignored. Leaves it as it is, with an `AstropyUserWarning`, when that is not finite and
+        above 0.
         Raises `ValueError` with Photutils' message for another method."""
         self.normalization_value = normalization(
             self._flux / self.area, method, self.normalization_value,

@@ -22,7 +22,7 @@ import numpy
 from astropy.time import Time, TimeDelta
 from astropy.utils import iers
 
-from record import number, quoted, wrap
+from record import number, quoted, without_local, wrap
 
 SCALES = ["tai", "tcb", "tcg", "tdb", "tt", "utc"]
 """The scales `astrobaryon.time` has: AstroPy's, less UT1, which waits for row 4.2.2.1."""
@@ -312,7 +312,7 @@ def refused():
             Time(value, format=name, scale=scale, precision=precision)
             raise AssertionError(value)
         except Exception as error:  # AstroPy's ScaleValueError is not a ValueError
-            message = str(error)
+            message = without_local(str(error))
         if name is None and precision == 12:
             message = "precision attribute must be an int between 0 and 9"
         if name == "abc":  # AstroPy also lists formats this module does not read
@@ -327,7 +327,7 @@ def refused():
         try:
             TimeDelta(value, format=name, scale=scale)
         except Exception as error:  # AstroPy's ScaleValueError is not a ValueError
-            message = str(error)
+            message = without_local(str(error))
         if name == "mjd":
             message = "Format 'mjd' is not one of the allowed formats ['jd', 'sec']"
         lines.append(f"delta_refused({number(value)}, {quoted(name)}, {scale_text(scale)}, "

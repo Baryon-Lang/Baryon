@@ -23,6 +23,9 @@ def schur[T: Float](
     size = h.shape[0]
     n = size - 1
     machine_epsilon = epsilon(h[0, 0])
+    least: T = 1.0e-292  # below this the squares of a block's entries lose digits
+    if machine_epsilon > 1.0e-10:
+        least = 1.0e-31
     shift: T = 0.0
     p: T = 0.0
     q: T = 0.0
@@ -56,6 +59,9 @@ def schur[T: Float](
             p = (h[n - 1, n - 1] - h[n, n]) / 2.0
             q = p * p + w
             z = sqrt(fabs(q))
+            tiny = p * p + fabs(w) < least
+            if tiny:
+                q, z = _tiny_gap(p, h[n, n - 1], h[n - 1, n])
             h[n, n] += shift
             h[n - 1, n - 1] += shift
             x = h[n, n]
@@ -64,7 +70,7 @@ def schur[T: Float](
                 real[n - 1] = x + z
                 real[n] = real[n - 1]
                 if z != 0.0:
-                    real[n] = x - w / z
+                    real[n] = x - (_tiny_product(h[n, n - 1], h[n - 1, n], z) if tiny else w / z)
                 imaginary[n - 1] = 0.0
                 imaginary[n] = 0.0
                 x = h[n, n - 1]
@@ -208,6 +214,28 @@ def schur[T: Float](
             v[i, j] = total
 
 
+def _tiny_gap[T: Float](p: T, b: T, c: T) -> tuple[T, T]:
+    """p² + bc, divided by a square so that only its sign and whether it is 0 count, and
+    √|p² + bc|, for a block of the Schur form whose squares are too small for `T`: at p of 1e-163
+    and b of 0 the root came out 0, and the eigenvalue half-way to the other (roadmap 1.9.1423).
+    """
+    middle = sqrt(fabs(b)) * sqrt(fabs(c))
+    scale = max(fabs(p), middle)
+    if scale == 0.0:
+        return scale, scale
+    first = p / scale
+    second = middle / scale
+    square = first * first + copysign(second * second, b) * copysign(1.0, c)
+    return square, scale * sqrt(fabs(square))
+
+
+def _tiny_product[T: Float](b: T, c: T, z: T) -> T:
+    """b c / z for a |z| of at least √|b c|, without the product, which can be too small for `T`."""
+    if fabs(b) < fabs(c):
+        return b / z * c
+    return c / z * b
+
+
 def _back_substitute[T: Float](
     h: InOut[Array[T, 2]], real: Array[T, 1], imaginary: Array[T, 1], norm: T
 ):
@@ -247,7 +275,11 @@ def _back_substitute[T: Float](
                     q = (real[i] - p) * (real[i] - p) + imaginary[i] * imaginary[i]
                     t = (x * s - z * r) / q
                     h[i, n] = t
-                    if fabs(x) > fabs(z):
+                    if q == 0.0:
+                        h[i, n], h[i + 1, n] = _solve_tiny(
+                            w, x, y, z, r, s, machine_epsilon * norm
+                        )
+                    elif fabs(x) > fabs(z):
                         h[i + 1, n] = (-r - w * t) / x
                     else:
                         h[i + 1, n] = (-s - y * t) / z
@@ -303,6 +335,28 @@ def _back_substitute[T: Float](
                     for j in range(i, n + 1):
                         h[j, n - 1] /= t
                         h[j, n] /= t
+
+
+def _solve_tiny[T: Float](w: T, x: T, y: T, z: T, r: T, s: T, least: T) -> tuple[T, T]:
+    """The t and u with w t + x u = −r and y t + z u = −s, for a 2 × 2 block of complex
+    eigenvalues so near the eigenvalue of the vector that its determinant is below every `T`, so
+    that x or y is its largest entry. By elimination from that entry, where a pivot below `least`,
+    the rounding of the whole matrix, counts as `least`, as in LAPACK's `dlaln2`: the vector then
+    belongs to a matrix that differs by no more than that (roadmap 1.9.2116).
+    """
+    if max(fabs(x), fabs(y)) < least:
+        return -r / least, -s / least
+    if fabs(x) >= fabs(y):
+        pivot = y - z * (w / x)
+        if fabs(pivot) < least:
+            pivot = least
+        t = (z * (r / x) - s) / pivot
+        return t, (-r - w * t) / x
+    pivot = x - w * (z / y)
+    if fabs(pivot) < least:
+        pivot = least
+    u = (w * (s / y) - r) / pivot
+    return (-s - z * u) / y, u
 
 
 def _divide[T: Float](a_real: T, a_imaginary: T, b_real: T, b_imaginary: T) -> tuple[T, T]:

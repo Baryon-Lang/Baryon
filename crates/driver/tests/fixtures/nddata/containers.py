@@ -7,15 +7,18 @@ It writes:
 
 - `units.txt`, one unit text per line, a tab, then what AstroPy's `str(Unit(text))` writes or
   `!! ` and the message of the `ValueError` it raises: a list of hand-picked texts, every name
-  in AstroPy's unit registry, and 400 products, quotients and powers of random names drawn
-  from a fixed seed, each in one of the forms AstroPy reads;
+  in AstroPy's unit registry, 400 products, quotients and powers of random names drawn
+  from a fixed seed, each in one of the forms AstroPy reads, then 400 products that hold units
+  whose own product is 1 or near it, such as `s.Hz` (roadmap 1.9.2054);
 - `uncertainties.txt`, one case per line, `parent|kind|unit|answer`: an image's unit, the
   uncertainty's kind (`std`, `var` or `ivar`), its unit or `-` for none, and the unit it ends
   up with or `!! ` and AstroPy's message;
 - `written_N.fits`, files `CCDData.write` writes for the cases in `CASES`, which `ccd.byn`
   writes again and the test compares byte for byte;
-- `read_N.fits` and `read.txt`, files `ccd.byn` reads with `CCDData.read`, the last with its
-  image in an extension after an empty primary HDU, and what AstroPy reads from each: unit, the
+- `read_N.fits` and `read.txt`, files `ccd.byn` reads with `CCDData.read`, the sixth with its
+  image in an extension after an empty primary HDU, the next two with a mask of 16-bit
+  numbers and one of floats, and the ninth with a blank `BUNIT` and two extensions of each
+  name (roadmap 1.9.2032 and 1.9.2033), and what AstroPy reads from each: unit, the
   keywords of `meta`, whether it has a world coordinate system and its `CRVAL`, the
   uncertainty's kind and unit and sum, and how many pixels are masked, or `!! ` and the message
   of the `ValueError`.
@@ -44,7 +47,25 @@ PICKED = [
     "m^-1", "m-2", "m+2", "m(2)", "erg/cm2/s/Hz", "m2 / m", "", "  adu  ", "foo", "km/foo",
     "m s foo2", "counts", "electrons", "m*2", "m)", "m//s", "m/s/", "m/", "m**", "m.",
     "m2.5", "m**0.5", "10**3**2", "dimensionless", "u.m", "solMass/yr",
+    ".5 m", "2. m", "2 . m", "(m) (s)", "(m)(s)", "(m / s)", "((m)) s", "0 m", "1e-400 m",
+    "-2 m", "2.5e-3 m**(1/2) / (s kg)", "%%", "%m", "% m", "mag(1/2)", "dB(1/2)", "dex(1/2)",
+    "d %", "erg-1 W %", "km %", "% electron", "m2147483647",
 ]
+
+CANCELLING = [
+    "s.Hz", "beam.s.Hz", "s.Hz.beam", "beam.Hz.s", "m.(s.Hz)", "(s.Hz).m", "m/(s.Hz)",
+    "(s.Hz)/m", "m.s.Hz.kg", "kg.m.s.Hz", "m.(m/m)", "m.Bq.s", "m.s.Bq", "beam.(cm/m).(m/cm)",
+    "m.lyr.lyr-1", "adu.s.Hz/barn", "m.J.erg-1", "s.Hz.s.Hz", "m2.s.Hz", "m.s2.Hz2",
+    "m / (Hz s)", "m.s-1.Hz-1", "m.1", "m.N.s2.kg-1.m-1", "m %", "m.S.Ohm", "m.Ohm.S",
+    "m S Ohm / s", "m.V.A.W-1", "min.Hz", "m.min.Hz",
+]
+
+PLANTED = [
+    ["s", "Hz"], ["S", "Ohm"], ["V", "A", "W-1"], ["min", "mHz"], ["km", "mm"], ["ms", "kHz"],
+    ["C", "A-1", "s-1"], ["J", "N-1", "m-1"], ["l", "m-3"], ["lm", "lx-1", "m-2"],
+    ["Fr2", "dyn-1", "cm-2"], ["kohm", "mS"], ["%", "%-1"], ["F", "V", "C-1"], ["d", "d-1"],
+]
+"""Units whose product is 1, or in some cases a number that is not 1."""
 
 
 def answer(text):
@@ -69,6 +90,22 @@ def composed(draw, names):
     return "".join(parts)
 
 
+def cancelling(draw, names):
+    """A random unit text with one of the products in `PLANTED` among other units, some of it in
+    parentheses, and one or two units under a `/` at times."""
+    parts = draw.choice(PLANTED) + [
+        draw.choice(names) + draw.choice(["", "", "2", "-1", "(1/2)"])
+        for _ in range(draw.randint(1, 3))
+    ]
+    draw.shuffle(parts)
+    first = draw.randint(0, len(parts) - 1)
+    last = draw.randint(first, len(parts))
+    if last - first > 1:
+        parts[first:last] = ["(" + ".".join(parts[first:last]) + ")"]
+    under = draw.choice(["", "", "/s", "/(Hz s)", "/m/s"])
+    return ".".join(parts) + under
+
+
 def write_units():
     """Writes `units.txt`."""
     names = sorted(u.get_current_unit_registry().registry)
@@ -76,6 +113,12 @@ def write_units():
     texts = PICKED + names
     while len(texts) < len(PICKED) + len(names) + 400:
         text = composed(draw, names)
+        if not answer(text).startswith("!!"):
+            texts.append(text)
+    texts += CANCELLING
+    usual = ["m", "s", "Hz", "kg", "beam", "adu", "Jy", "km", "erg", "cm", "Ohm", "W", "Angstrom"]
+    while len(texts) < len(PICKED) + len(names) + len(CANCELLING) + 800:
+        text = cancelling(draw, usual)
         if not answer(text).startswith("!!"):
             texts.append(text)
     lines = []
@@ -172,8 +215,23 @@ def write_reads():
     fits.HDUList([fits.PrimaryHDU(header=empty), fits.ImageHDU(image(3, 2, 9), extension)]).writeto(
         HERE / "read_6.fits", overwrite=True
     )
+    first = fits.PrimaryHDU(image(2, 3, 10), fits.Header([("BUNIT", "adu")]))
+    whole = np.array([[0, 2, -1], [256, 0, 0]], dtype=np.int16)
+    fits.HDUList([first, fits.ImageHDU(whole, name="MASK")]).writeto(
+        HERE / "read_7.fits", overwrite=True
+    )
+    parts = np.array([[0.0, 0.5, np.nan], [-0.0, 1e-300, 0.0]])
+    fits.HDUList([first, fits.ImageHDU(parts, name="MASK")]).writeto(
+        HERE / "read_8.fits", overwrite=True
+    )
+    hdus = [fits.PrimaryHDU(image(2, 3, 11), fits.Header([("BUNIT", "")]))]
+    for value in (1, 2):
+        kind = fits.Header([("UTYPE", "StdDevUncertainty" if value == 1 else "InverseVariance")])
+        hdus.append(fits.ImageHDU(np.full((2, 3), float(value)), kind, name="UNCERT"))
+        hdus.append(fits.ImageHDU((whole >= value).astype(np.uint8), name="MASK"))
+    fits.HDUList(hdus).writeto(HERE / "read_9.fits", overwrite=True)
     lines = []
-    for number in range(1, 7):
+    for number in range(1, 10):
         try:
             read = CCDData.read(HERE / f"read_{number}.fits")
             line = f"{read.unit} | {' '.join(read.meta.keys())} | "

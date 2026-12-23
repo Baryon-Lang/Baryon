@@ -52,6 +52,11 @@ pub enum Invalid {
     /// a whole value: moves or copies it, drops it, or assigns it anything but a whole-array
     /// expression. A view is a borrow and owns no memory, so any of these would store a borrow
     /// or free memory it does not own.
+    ///
+    /// One use is allowed: copying the view as the value of a `T | None`
+    /// ([`Rvalue::Aggregate`](crate::Rvalue::Aggregate)). That is how lowering lends `a[1:3]` to
+    /// a parameter `Array[f64, 1] | None`. The wrapper holds the borrow, so the body never drops
+    /// it and never moves it.
     WholeView(BlockId),
     /// A block holds [`Power`](crate::BinaryOperator::Power) outside a whole-array expression.
     /// `**` on two numbers is a call, and array expansion makes one per element, so `Power`
@@ -264,7 +269,11 @@ impl Body<'_> {
             if self.phase == Phase::Ready && uses.elementwise {
                 problems.push(Invalid::NotExpanded(id));
             }
-            if uses.whole_view {
+            let held_elsewhere = uses
+                .view_holders
+                .iter()
+                .any(|ty| !matches!(ty.kind(db), TypeKind::Optional(_)));
+            if uses.whole_view || held_elsewhere {
                 problems.push(Invalid::WholeView(id));
             }
             if uses.scalar_power {
@@ -367,9 +376,9 @@ fn has_parameter(db: &dyn Db, ty: Type<'_>) -> bool {
             has_parameter(db, *item)
         }
         TypeKind::Dict { key, value } => has_parameter(db, *key) || has_parameter(db, *value),
-        TypeKind::Array { element, .. } | TypeKind::Fixed { element, .. } => {
-            has_parameter(db, *element)
-        }
+        TypeKind::Array { element, .. }
+        | TypeKind::DeviceArray { element, .. }
+        | TypeKind::Fixed { element, .. } => has_parameter(db, *element),
         TypeKind::DataFrame { columns, row } => {
             columns
                 .iter()

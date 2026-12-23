@@ -89,13 +89,17 @@ two negative entries do too, though their product is positive.
 
 The element type, when the expression does not fix it, is decided in this order:
 
-1. the type the context needs, such as a parameter's or an annotated variable's type:
-   `masses: Array[f32, 1] = Array.zeros(n)`;
+1. the optional argument after the shape, or after `fill`'s value, as in NumPy's
+   `zeros(shape, dtype)`: `Array.zeros((n,), Vec3)` or `Array.zeros((n,), dtype=Vec3)`. `dtype`
+   is the only keyword they take, and `Array(values)` takes none: write
+   `Array(values).astype(f32)`;
 2. otherwise the element type written on the class, `Array[f32, 1].zeros(n)` or
    `Array[f32].zeros((n,))`, where a rank written there must match the shape's;
-3. otherwise the optional second argument, as in NumPy's `zeros(shape, dtype)`:
-   `Array.zeros((n,), Vec3)` or `Array.zeros((n,), dtype=Vec3)`;
+3. otherwise the type the context needs, such as a parameter's or an annotated variable's type:
+   `masses: Array[f32, 1] = Array.zeros(n)`;
 4. otherwise `f64`, as NumPy's default is `float64`.
+
+Two of them that disagree are an error, such as `Array[f64, 1].zeros(n, dtype=f32)`.
 
 In a generic function the element type may be the function's type parameter, when the parameter
 is bounded by `Number` or `Float`. The array is then built at the type of each call:
@@ -183,6 +187,8 @@ origin = Vec3.zeros()
 up = Vec3(0.0, 0.0, 1.0)
 identity = Mat3((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 ```
+
+The type may also be written out: `Fixed[f64, (3,)].zeros()`.
 
 A rank-1 `Fixed` array unpacks like a tuple of its elements: `x, y, z = up`.
 

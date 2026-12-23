@@ -164,9 +164,105 @@ fn integers_read_as_stored_or_shifted_and_floats_scale_as_astropy_does() {
     fs::remove_file(path).unwrap();
 }
 
+/// `AstroPy` reads an unsigned image as whole numbers, so 1 and 5 stay 1 and 5 as floats; adding
+/// `BZERO` as a float gave 0 for both (issue #2052).
+#[test]
+fn small_unsigned_numbers_keep_their_digits_as_floats() {
+    let path = file("unsigned");
+    let cases = [
+        (
+            "BITPIX  =                   32",
+            "BZERO   =           2147483648",
+            4,
+        ),
+        (
+            "BITPIX  =                   64",
+            "BZERO   =  9223372036854775808",
+            8,
+        ),
+    ];
+    for (bitpix, bzero, width) in cases {
+        let mut bytes = block(&[
+            "SIMPLE  =                    T",
+            bitpix,
+            "NAXIS   =                    1",
+            "NAXIS1  =                    3",
+            bzero,
+        ]);
+        // 0, 1 and 5 less half the unsigned range: the top bit set, and the number below it.
+        let mut stored = vec![0_u8; 3 * width];
+        for (place, number) in [0_u8, 1, 5].into_iter().enumerate() {
+            stored[place * width] = 0x80;
+            stored[place * width + width - 1] = number;
+        }
+        bytes.extend(data(&stored));
+        fs::write(&path, &bytes).unwrap();
+        let hdu = read_hdu(&path, 0).unwrap();
+        let mut doubles = [0_u8; 24];
+        read_image(&path, &hdu, Pixel::F64, &mut doubles).unwrap();
+        assert_eq!(
+            doubles[..],
+            [0.0_f64, 1.0, 5.0].map(f64::to_ne_bytes).concat()
+        );
+        let mut singles = [0_u8; 12];
+        read_image(&path, &hdu, Pixel::F32, &mut singles).unwrap();
+        assert_eq!(
+            singles[..],
+            [0.0_f32, 1.0, 5.0].map(f32::to_ne_bytes).concat()
+        );
+    }
+    fs::remove_file(path).unwrap();
+}
+
+/// A pixel stored as `BLANK` is missing: NaN as a float, whatever the scaling, and its stored
+/// number as an integer. A `BLANK` that is not a whole number is passed over, as `AstroPy` does.
+#[test]
+fn a_missing_pixel_reads_as_nan() {
+    let path = file("blank");
+    let cases = [
+        (
+            "BLANK   =               -32768",
+            "BSCALE  =                  1.0",
+            [1.0, f64::NAN],
+        ),
+        (
+            "BLANK   =               -32768",
+            "BSCALE  =                  2.0",
+            [2.0, f64::NAN],
+        ),
+        (
+            "BLANK   =             -32768.0",
+            "BSCALE  =                  1.0",
+            [1.0, -32768.0],
+        ),
+    ];
+    for (blank, bscale, wanted) in cases {
+        let mut bytes = block(&[
+            "SIMPLE  =                    T",
+            "BITPIX  =                   16",
+            "NAXIS   =                    1",
+            "NAXIS1  =                    2",
+            blank,
+            bscale,
+        ]);
+        bytes.extend(data(&[0, 1, 0x80, 0]));
+        fs::write(&path, &bytes).unwrap();
+        let hdu = read_hdu(&path, 0).unwrap();
+        let mut floats = [0_u8; 16];
+        read_image(&path, &hdu, Pixel::F64, &mut floats).unwrap();
+        assert_eq!(floats[..], wanted.map(f64::to_ne_bytes).concat());
+        if bscale.ends_with("1.0") {
+            let mut whole = [0_u8; 4];
+            read_image(&path, &hdu, Pixel::I16, &mut whole).unwrap();
+            assert_eq!(whole[..], [1_i16, -32768].map(i16::to_ne_bytes).concat());
+        }
+    }
+    fs::remove_file(path).unwrap();
+}
+
 #[test]
 fn what_is_not_fits_is_invalid_data() {
-    let cases: [(&str, Vec<u8>, &str); 7] = [
+    let cases: [(&str, Vec<u8>, &str); 9] = [
         (
             "text",
             b"1.5 2.5\n".to_vec(),
@@ -221,6 +317,27 @@ fn what_is_not_fits_is_invalid_data() {
                 "PCOUNT  =  9223372036854775807",
             ]),
             "the FITS header describes more data than a file can hold",
+        ),
+        // No FITS number is a word; `AstroPy` 8.0.3 refuses both files (roadmap 1.9.1405).
+        (
+            "scale",
+            block(&[
+                "SIMPLE  =                    T",
+                "BITPIX  =                  -64",
+                "NAXIS   =                    0",
+                "BSCALE  =                  nan",
+            ]),
+            "the FITS keyword BSCALE is not a number: nan",
+        ),
+        (
+            "zero",
+            block(&[
+                "SIMPLE  =                    T",
+                "BITPIX  =                  -64",
+                "NAXIS   =                    0",
+                "BZERO   =                 -INF",
+            ]),
+            "the FITS keyword BZERO is not a number: -INF",
         ),
     ];
     for (name, bytes, message) in cases {
@@ -345,4 +462,21 @@ fn an_image_larger_than_its_file_is_refused_before_memory_is_asked_for() {
         );
     }
     fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn a_string_value_keeps_the_slashes_inside_its_quotes() {
+    let cards: Vec<String> = [
+        "EXTNAME = 'A/B'              / the name",
+        "OBJECT  = 'it''s / here'",
+        "NAXIS   =                    2 / axes",
+        "OPEN    = 'never closed / at all",
+    ]
+    .iter()
+    .map(|card| (*card).to_owned())
+    .collect();
+    assert_eq!(value(&cards, "EXTNAME"), Some("'A/B'"));
+    assert_eq!(value(&cards, "OBJECT"), Some("'it''s / here'"));
+    assert_eq!(value(&cards, "NAXIS"), Some("2"));
+    assert_eq!(value(&cards, "OPEN"), Some("'never closed / at all"));
 }

@@ -7,9 +7,9 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import cos, nan, sin, sqrt
+from math import cos, nan, pow, sin, sqrt
 
-from photutils_isogeometry import EllipseGeometry, array_polar, array_radius, duplicate
+from photutils_isogeometry import EllipseGeometry, array_polar, array_radius, duplicate, whole
 from photutils_isoharmonics import (
     HarmonicFit, first_and_second_harmonic_function, fit_first_and_second_harmonics,
     fit_upper_harmonic,
@@ -253,10 +253,10 @@ def _fluxes(
     pixels read as 0, as NumPy's masked `sum` does, and NaN where a masked image counts none;
     0 for a box one pixel wide or less. The radii are NumPy's array arithmetic."""
     sma = geometry.sma
-    imin = max(0, int(geometry.x0 - sma - 0.5) - 1)
-    jmin = max(0, int(geometry.y0 - sma - 0.5) - 1)
-    imax = min(image.shape[1], int(geometry.x0 + sma + 0.5) + 1)
-    jmax = min(image.shape[0], int(geometry.y0 + sma + 0.5) + 1)
+    imin = max(0, whole(geometry.x0 - sma - 0.5) - 1)
+    jmin = max(0, whole(geometry.y0 - sma - 0.5) - 1)
+    imax = min(image.shape[1], whole(geometry.x0 + sma + 0.5) + 1)
+    jmax = min(image.shape[0], whole(geometry.y0 + sma + 0.5) + 1)
     if jmax - jmin <= 1 or imax - imin <= 1:
         return _Fluxes(tflux_e=0.0, tflux_c=0.0, npix_e=0, npix_c=0)
     circle: list[f64] = []
@@ -313,7 +313,7 @@ def _errors(state: Sampling, phi: Array[f64, 1], intensities: Array[f64, 1]) -> 
         return zeros
     model = first_and_second_harmonic_function(phi, coefficients)
     spread = array_std(intensities - model, 5)
-    variance = spread**2
+    variance = pow(spread, 2.0)
     errors = _diagonal_roots(covariance, variance)
     eps = state.geometry.eps
     pa = state.geometry.pa
@@ -326,14 +326,14 @@ def _errors(state: Sampling, phi: Array[f64, 1], intensities: Array[f64, 1]) -> 
     pa_err = 0.0
     if abs(eps) > _RESOLUTION:
         one = 1.0 - eps
-        pa_err = abs(2.0 * errors[3] * one / sma / gradient / (1.0 - one**2))
+        pa_err = abs(2.0 * errors[3] * one / sma / gradient / (1.0 - pow(one, 2.0)))
     return [x0_err, y0_err, pa_err, ellip_err]
 
 
 def _hypot_squares(a: f64, b: f64) -> f64:
     """`sqrt(a**2 + b**2)` as Photutils computes it for NumPy floats: powers, and no
     `hypot` scaling."""
-    return sqrt(a**2 + b**2)
+    return sqrt(pow(a, 2.0) + pow(b, 2.0))
 
 
 def _diagonal_roots(covariance: Array[f64, 2], variance: f64) -> Array[f64, 1]:
@@ -378,15 +378,15 @@ def _deviations(
     b = c[2] / sma / abs(gradient)
     residual = _upper_model(phi, c, order) - intensities
     spread = array_std(residual, 3)
-    errors = _diagonal_roots(covariance, spread**2)
+    errors = _diagonal_roots(covariance, pow(spread, 2.0))
     gre = 0.8
     relative = state.gradient_rel_err
     if relative is not None:
         gre = relative
     ratio_a = errors[1] / c[1]
     ratio_b = errors[2] / c[2]
-    a_err = abs(a) * sqrt(ratio_a**2 + gre**2)
-    b_err = abs(b) * sqrt(ratio_b**2 + gre**2)
+    a_err = abs(a) * sqrt(pow(ratio_a, 2.0) + pow(gre, 2.0))
+    b_err = abs(b) * sqrt(pow(ratio_b, 2.0) + pow(gre, 2.0))
     return _Deviation(a=a, b=b, a_err=a_err, b_err=b_err)
 
 

@@ -59,6 +59,9 @@ AstroPy's choices carry over, and can surprise:
   `SkyCoord(..., frame="fk5", equinox="J1975.5").fk4` is FK4 at J1975.5, not B1950.
 - A transform into FK4 sets the coordinate's equinox and `obstime`, so `m31.fk4.fk5` is FK5
   at B1950, and later transforms into FK4NoETerms use the `obstime` the first one set.
+- An `equinox` that is no finite date, `"Jnan"` or `"Binf"`, raises `ValueError`, `Equinox
+  'Jnan' is not a finite date`, in every frame that takes one, as `Time` refuses such a date.
+  AstroPy takes it and gives a position of NaN.
 - FK4's `obstime` defaults to the equinox the frame was made with, not the one it takes from
   the coordinate.
 
@@ -71,7 +74,8 @@ carries one, as AstroPy's `SkyCoord` merges them:
 - **`HCRS(obstime=None)`**, ICRS's axes with the origin at the Sun's centre, with `ra` and
   `dec`. **`HeliocentricMeanEcliptic`** and **`HeliocentricTrueEcliptic`**`(equinox, obstime)`
   are the same turned onto the ecliptic of the equinox, with `lon` and `lat`, the true one with
-  nutation. The Sun's place is AstroPy's built-in ephemeris, ERFA's `epv00`.
+  nutation. The Sun's place is AstroPy's built-in ephemeris, ERFA's `epv00`, or the
+  [JPL file](jpl-ephemeris.md) the settings file names.
 - **`GeocentricMeanEcliptic`** and **`GeocentricTrueEcliptic`**`(equinox, obstime)`, the GCRS at
   `obstime`, seen from the Earth's centre, turned onto the ecliptic, with `lon` and `lat`.
 - **`PrecessedGeocentric(equinox, obstime)`**, the GCRS turned onto the mean equator of the
@@ -107,18 +111,18 @@ bit:
 ```
 
 The heliocentric frames move the origin, so only a position with a distance can reach or leave
-them; a direction stops the program with `a direction cannot move to or from the Sun's
-centre: give it a distance`, where AstroPy raises `UnitsError`. GCRS and the geocentric frames
-reach HCRS directly, as AstroPy's do, so a direction can go that way. The steps are
-AstroPy's: ICRS to a heliocentric frame turns the vector and then adds the barycentre's offset
-from the Sun, turned too; two frames of one heliocentric kind combine their two steps through
-ICRS into one before touching the position; a geocentric frame is the GCRS at its time,
-turned. Along a path, the frames between take the target's time of observation and, when it
-has one, its equinox, so a coordinate in FK4 sent to a geocentric ecliptic goes through FK5 at
-that ecliptic's equinox, and one leaving a geocentric frame for a frame at another time goes
-through the GCRS at that time. A position with a distance travels as its cartesian vector,
-which a transform keeps as AstroPy's frames do, so a chain of transforms rounds where
-AstroPy's rounds.
+them; a direction stops the program with `a direction cannot move to or from the Sun's centre:
+give it a distance`, where AstroPy raises `UnitsError`. GCRS and the geocentric frames reach
+HCRS directly, as AstroPy's do, so a direction can go that way. The steps are AstroPy's: ICRS
+to a heliocentric frame turns the vector and then adds the barycentre's offset from the Sun,
+turned too; two frames of one heliocentric kind combine their two steps through ICRS into one
+before touching the position; a geocentric frame is the GCRS at its time, turned. Along a path,
+the frames between take the target's time of observation and, when it has one, its equinox, so
+a coordinate in FK4 sent to a geocentric ecliptic goes through FK5 at that ecliptic's equinox,
+one leaving a geocentric frame for a frame at another time goes through the GCRS at that time,
+and one leaving ITRS goes through the CIRS at that time. A position with a distance travels as
+its cartesian vector, which a transform keeps as AstroPy's frames do, so a chain of transforms
+rounds where AstroPy's rounds.
 
 ## The Galactocentric frame
 
@@ -173,7 +177,8 @@ from the centre taken away; the way out turns back and adds the offset turned ba
 two Galactocentric frames the two steps through ICRS become one matrix and one offset. The
 frame moves the origin, so only a position with a distance can reach or leave it: a direction
 stops the program with `a direction cannot move to or from the Galactic centre: give it a
-distance`, where AstroPy raises `ConvertError`.
+distance`, where AstroPy raises `ConvertError`. A `galcen_distance` below `z_sun`, zero
+included, has no tilt, so x and z are NaN and y is not, as in AstroPy.
 
 ## Validation
 
@@ -195,6 +200,12 @@ and `AltAz`; transforms by name, the properties, and chains that carry the equin
 of observation between frames; the Sun from `get_sun`, held in au (in the frames centred on
 the Sun only its distance is checked to be under 1e-15 pc, since its direction there is rounding
 noise); and arrays. That is 541 lines, and a test that a direction stops at a move of origin.
+
+`tests/build/sky_chains.rs` does the same for chains of two or three transforms with
+`tests/fixtures/sky_chains/generate.py`: 24 chains between every kind of frame, each frame's
+attributes given or left out at random, for one position, for two, and for two at a time each,
+some near the Earth, where a time or a place left behind on the way shows in the first digits.
+Another 240 chains from other seeds matched when the test was written.
 
 `tests/build/sky_centre.rs` does the same for Galactocentric with
 `tests/fixtures/sky_centre/generate.py`: three positions made in six frames (ICRS, FK5,

@@ -42,6 +42,10 @@ impl<'db> Types<'_, 'db> {
                     | TypeKind::Fixed { element, .. }
                     | TypeKind::List(element),
                 ) => *element,
+                // An entry of a dict is its key and its value (roadmap 1.9.2070).
+                (Projection::Index(_), TypeKind::Dict { key, value }) => {
+                    Type::new(self.db, TypeKind::Tuple(vec![*key, *value]))
+                }
                 (
                     Projection::Slice(dimensions),
                     TypeKind::Array { element, .. } | TypeKind::Fixed { element, .. },

@@ -28,15 +28,18 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon import units as u
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from astrobaryon_ephemeris_earth import Ephemeris, configured_ephemeris, earth_values
 from astrobaryon_frames import DEG_TO_RAD, matmul, rotation_matrix_radians
-from astrobaryon_frames_bodies import gcrs_astrom_at
-from astrobaryon_frames_dated import Instant, Site, gcrs_astrom, geocentre, instant
-from astrobaryon_frames_dated import cirs_to_itrs, geodetic_degrees, observer_astrom, refraction
+from astrobaryon_frames_bodies import gcrs_astrom_at, observer_posvel
+from astrobaryon_frames_dated import Instant, Site, geocentre, instant_in
+from astrobaryon_frames_dated import celestial_pole, cirs_to_itrs, geodetic_degrees
+from astrobaryon_frames_dated import observer_astrom, refraction
 from astrobaryon_frames_dated import site_at
 from coordinates_earth import EarthLocation
 from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GALACTOCENTRIC_FRAME, GCRS_FRAME
 from coordinates_frames import ITRS_FRAME
-from erfa import Astrom, ErfaError, Mat3, PV, Vec3, anpm, apio, c2i06a, era00, ir, sp00
+from coordinates_lengths import LENGTH_AU
+from erfa import Astrom, ErfaError, Mat3, PV, Vec3, anpm, apio, c2ixys, era00, ir, s06, sp00
 from math import atan2, cos, sin, sqrt
 
 
@@ -69,12 +72,13 @@ class DatedFrame(Struct, Copy):
     place: Site  # the observer: the Earth's centre for GCRS and CIRS
     astrom: Astrom  # `apcs` for GCRS, `apco` for CIRS and AltAz, refraction included
     paired: Astrom  # AltAz's `apio`, for CIRS; CIRS's GCRS `apcs` at its time; GCRS's `astrom`
-    c2i: Mat3  # GCRS to CIRS at the frame's time, `c2i06a`, for CIRS and ITRS
+    c2i: Mat3  # GCRS to CIRS at the frame's time, ERFA's `c2i06a`, for CIRS and ITRS
     turn: Mat3  # CIRS to ITRS for ITRS, ITRS to AltAz for AltAz, ICRS axes to an ecliptic's
     air: Air  # the air for AltAz, none given for the others
     equinox1: f64  # the equinox of an ecliptic or `PrecessedGeocentric`, two-part TT; else 0
     equinox2: f64
-    offset: Vec3  # the Sun from the barycentre, au, for HCRS and the heliocentric ecliptics
+    offset: Vec3  # the Sun from the barycentre, or from the Galactic centre, for frames there
+    offset_unit: int  # the length unit `offset` is in, numbered as in `coordinates_lengths`
 
 
 def same_frame(a: DatedFrame, b: DatedFrame) -> bool:
@@ -131,27 +135,45 @@ def seen_from(frame: DatedFrame, observer: PV) -> DatedFrame:
     return frame
 
 
-def instant_of(obstime: Time[f64], table: IERS_A) -> Raises[Instant, ValueError | IERSRangeError]:
+def instant_of(
+    obstime: Time[f64], table: IERS_A, ephemeris: Ephemeris | None,
+) -> Raises[Instant, ValueError | IERSRangeError]:
     """`obstime` in the scales the frames need, with UT1 − UTC and polar motion from `table`,
-    from its UTC as AstroPy's `erfa_astrom` gathers them; a time in UT1 reaches UTC through
-    `table` too."""
+    from its UTC as AstroPy's `erfa_astrom` gathers them, and the Earth's place from
+    `ephemeris`; a time in UT1 reaches UTC through `table` too."""
     utc = obstime.to_scale("utc", table)
     dut1 = table.ut1_utc(utc.jd1, utc.jd2)
     xp, yp = table.pm_xy(utc.jd1, utc.jd2)
     try:
-        return instant(utc.jd1, utc.jd2, dut1, xp, yp)
+        return instant_in(utc.jd1, utc.jd2, dut1, xp, yp, ephemeris)
     except ErfaError as error:
         raise ValueError(error.message)
 
 
-def gcrs_frame(obstime: Time[f64]) -> DatedFrame:
+def gcrs_frame(obstime: Time[f64]) -> Raises[DatedFrame, ValueError]:
+    """The GCRS frame at `obstime`, at the Earth's centre, with the Earth's place from the
+    ephemeris the settings file names (`configured_ephemeris`)."""
+    return gcrs_frame_in(obstime, configured_ephemeris())
+
+
+def gcrs_frame_in(
+    obstime: Time[f64], ephemeris: Ephemeris | None,
+) -> Raises[DatedFrame, ValueError]:
     """The GCRS frame at `obstime`, at the Earth's centre: AstroPy's `apcs` from the time's TT
-    and TDB, which need no Earth orientation table."""
+    and TDB, which need no Earth orientation table, and the Earth's place from `ephemeris`."""
+    tdb = obstime.tdb
+    eb, eh = earth_values(ephemeris, tdb.jd1, tdb.jd2)
+    return _gcrs_placed(obstime, eb, eh)
+
+
+def _gcrs_placed(obstime: Time[f64], eb: PV, eh: Vec3) -> DatedFrame:
+    """The GCRS frame at `obstime` with the Earth at `eb` from the barycentre, au and au a day,
+    and at `eh` from the Sun, au, as `earth_values` gives them."""
     tt = obstime.tt
     tdb = obstime.tdb
     utc = obstime.utc
-    when = Instant(tt.jd1, tt.jd2, utc.jd1, utc.jd2, tdb.jd1, tdb.jd2, 0.0, 0.0)
-    astrom = gcrs_astrom(tt.jd1, tt.jd2, tdb.jd1, tdb.jd2)
+    when = Instant(tt.jd1, tt.jd2, utc.jd1, utc.jd2, tdb.jd1, tdb.jd2, 0.0, 0.0, eb, eh)
+    astrom = gcrs_astrom_at(when, PV.zeros())
     place: Site | None = None
     try:
         place = geocentre()
@@ -159,7 +181,31 @@ def gcrs_frame(obstime: Time[f64]) -> DatedFrame:
         assert False, error.message
     assert place is not None
     return DatedFrame(GCRS_FRAME, obstime, when, place, astrom, astrom, ir(), ir(),
-                      Air(0.0, 0.0, 0.0, 0.0, 0), 0.0, 0.0, Vec3.zeros())
+                      Air(0.0, 0.0, 0.0, 0.0, 0), 0.0, 0.0, Vec3.zeros(), LENGTH_AU)
+
+
+def gcrs_of_transform(obstime: Time[f64]) -> DatedFrame:
+    """`gcrs_frame` for a transform, which raises nothing: a JPL file the settings file names
+    that cannot be read, or that does not cover `obstime`, stops the program, where a frame a
+    program makes itself, `GCRS(obstime=t)`, raises `ValueError` with the reason."""
+    made: DatedFrame | None = None
+    try:
+        made = gcrs_frame(obstime)
+    except ValueError:
+        made = None
+    assert made is not None, "the configured solar_system_ephemeris has no Earth at this obstime"
+    return made
+
+
+def gcrs_at_time_of(frame: DatedFrame) -> DatedFrame:
+    """The GCRS at the time of `frame`, at the Earth's centre, for a transform that steps
+    through it. The Earth's place `frame` holds is used when it was made for the same TDB, which
+    is always so for a UTC time, so that moving many positions reads no file and sums no series
+    for each."""
+    tdb = frame.obstime.tdb
+    if tdb.jd1 != frame.when.tdb1 or tdb.jd2 != frame.when.tdb2:
+        return gcrs_of_transform(frame.obstime)
+    return _gcrs_placed(frame.obstime, frame.when.eb, frame.when.eh)
 
 
 def cirs_frame(
@@ -167,26 +213,42 @@ def cirs_frame(
 ) -> Raises[DatedFrame, ValueError | IERSRangeError]:
     """The CIRS frame at `obstime`, or with `code` ITRS_FRAME the ITRS frame, at the Earth's
     centre, AstroPy's default `location`, with UT1 − UTC and polar motion from `table`."""
-    return cirs_frame_at(obstime, instant_of(obstime, table), code)
+    return cirs_frame_at(obstime, instant_of(obstime, table, configured_ephemeris()), code)
 
 
-def cirs_frame_at(obstime: Time[f64], when: Instant, code: int) -> Raises[DatedFrame, ValueError]:
+def cirs_frame_at(
+    obstime: Time[f64], when: Instant, code: int, pole: tuple[f64, f64] | None = None,
+) -> Raises[DatedFrame, ValueError]:
     """The CIRS frame, or with `code` ITRS_FRAME the ITRS frame, at `obstime`, whose scales
     `when` holds, at the Earth's centre: its `apco` without refraction, the GCRS at its time,
     the matrix from GCRS to CIRS and, for ITRS, from CIRS to ITRS, AstroPy's
     `cirs_to_itrs_mat`."""
     try:
         place = geocentre()
-        astrom = observer_astrom(when, place, 0.0, 0.0)
-        gcrs = gcrs_astrom(when.tt1, when.tt2, when.tdb1, when.tdb2)
-        c2i = c2i06a(when.tt1, when.tt2)
+        x, y = celestial_pole(when.tt1, when.tt2) if pole is None else pole
+        astrom = observer_astrom(when, place, 0.0, 0.0, (x, y))
+        gcrs = gcrs_astrom_at(when, PV.zeros())
+        c2i = c2ixys(x, y, s06(when.tt1, when.tt2, x, y))
         turn = ir()
         if code == ITRS_FRAME:
             turn = cirs_to_itrs(when)
         return DatedFrame(code, obstime, when, place, astrom, gcrs, c2i, turn,
-                          Air(0.0, 0.0, 0.0, 0.0, 0), 0.0, 0.0, Vec3.zeros())
+                          Air(0.0, 0.0, 0.0, 0.0, 0), 0.0, 0.0, Vec3.zeros(), LENGTH_AU)
     except ErfaError as error:
         raise ValueError(error.message)
+
+
+def placed_at(
+    frame: DatedFrame, place: Site, pole: tuple[f64, f64] | None = None,
+) -> DatedFrame:
+    """The CIRS or ITRS `frame` with its observer at `place` rather than the Earth's centre:
+    its `apco` there, and its GCRS with the place's position and velocity, as AstroPy's
+    `get_location_gcrs` gives them."""
+    out = frame
+    out.place = place
+    out.astrom = observer_astrom(frame.when, place, 0.0, 0.0, pole)
+    out.paired = gcrs_astrom_at(frame.when, observer_posvel(frame.when, place))
+    return out
 
 
 def _itrs_to_altaz(lon: f64, lat: f64) -> Mat3:
@@ -243,7 +305,7 @@ def altaz_frame(
     relative `humidity` and the light's `wavelength`, AstroPy's defaults, 0 hPa, 0 °C, 0 and
     1 µm, for any not given: `apco` for ICRS and AstroPy's own `apio` for CIRS, as AstroPy's
     `erfa_astrom` makes them."""
-    when = instant_of(obstime, table)
+    when = instant_of(obstime, table, configured_ephemeris())
     given = 0
     hpa = 0.0
     if pressure is not None:
@@ -270,40 +332,49 @@ def altaz_frame(
 
 def _altaz_at(
     obstime: Time[f64], when: Instant, place: Site, air: Air,
+    pole: tuple[f64, f64] | None = None,
 ) -> Raises[DatedFrame, ErfaError]:
     """The AltAz frame at `obstime`, whose scales `when` holds, at `place`, seeing through
     `air`."""
     refa, refb = refraction(air.pressure, air.temperature, air.humidity, air.wavelength)
-    astrom = observer_astrom(when, place, refa, refb)
+    astrom = observer_astrom(when, place, refa, refb, pole)
     terrestrial = _astropy_apio(when, place, refa, refb)
     lon, lat, height = geodetic_degrees(place.x, place.y, place.z)
     return DatedFrame(ALTAZ_FRAME, obstime, when, place, astrom, terrestrial, ir(),
-                      _itrs_to_altaz(lon, lat), air, 0.0, 0.0, Vec3.zeros())
+                      _itrs_to_altaz(lon, lat), air, 0.0, 0.0, Vec3.zeros(), LENGTH_AU)
 
 
 def frame_at(
-    frame: DatedFrame, obstime: Time[f64], table: IERS_A,
+    frame: DatedFrame, obstime: Time[f64], table: IERS_A, ephemeris: Ephemeris | None,
 ) -> Raises[DatedFrame, ValueError | IERSRangeError]:
     """The frame of `frame`'s kind, place and air at `obstime` instead, with UT1 − UTC and
-    polar motion from `table`: the same frame `gcrs_frame`, `cirs_frame` or `altaz_frame` makes
-    at that time, for arrays of positions with a time each (roadmap 4.2.17). A GCRS frame
-    seen from an observer other than the Earth's centre is made at the centre."""
+    polar motion from `table` and the Earth's place from `ephemeris`: the same frame
+    `gcrs_frame`, `cirs_frame` or `altaz_frame` makes at that time, for arrays of positions
+    with a time each (roadmap 4.2.17). A GCRS frame seen from an observer other than the
+    Earth's centre is made at the centre."""
     if frame.code == GCRS_FRAME:
-        return gcrs_frame(obstime)
-    return frame_with(frame, obstime, instant_of(obstime, table))
+        return gcrs_frame_in(obstime, ephemeris)
+    return frame_with(frame, obstime, instant_of(obstime, table, ephemeris), ephemeris)
 
 
 def frame_with(
-    frame: DatedFrame, obstime: Time[f64], when: Instant,
+    frame: DatedFrame, obstime: Time[f64], when: Instant, ephemeris: Ephemeris | None,
+    pole: tuple[f64, f64] | None = None,
 ) -> Raises[DatedFrame, ValueError]:
-    """`frame_at` with `obstime`'s scales and the pole already in `when`, as `instant_of`
-    gives them, for frames of many times, which hold their Earth orientation values
-(`coordinates_dated_frames`)."""
+    """`frame_at` with `obstime`'s scales, the pole and the Earth's place already in `when`,
+    as `instant_of` gives them, for frames of many times, which hold their Earth orientation
+    values (`coordinates_dated_frames`); `ephemeris` is for a GCRS frame, which takes its
+    scales from `obstime` alone, and `pole` is `celestial_pole` at `when` where the caller has
+    it."""
     if frame.code == GCRS_FRAME:
-        return gcrs_frame(obstime)
+        return gcrs_frame_in(obstime, ephemeris)
     if frame.code != ALTAZ_FRAME:
-        return cirs_frame_at(obstime, when, frame.code)
+        found = celestial_pole(when.tt1, when.tt2) if pole is None else pole
+        centred = cirs_frame_at(obstime, when, frame.code, found)
+        if _same_place(frame, centred):
+            return centred
+        return placed_at(centred, frame.place, found)
     try:
-        return _altaz_at(obstime, when, frame.place, frame.air)
+        return _altaz_at(obstime, when, frame.place, frame.air, pole)
     except ErfaError as error:
         raise ValueError(error.message)

@@ -31,10 +31,10 @@ fn run(name: &str, program: &str) -> io::Result<(Output, Scratch)> {
     let directory = package(name, &[("main.byn", program)])?;
     for entry in fs::read_dir(fixtures())? {
         let path = entry?.path();
-        if let Some(file) = path
-            .file_name()
-            .filter(|file| file.as_encoded_bytes().starts_with(b"bright."))
-        {
+        if let Some(file) = path.file_name().filter(|file| {
+            let name = file.as_encoded_bytes();
+            name.starts_with(b"bright.") || name.ends_with(b".fits")
+        }) {
             fs::copy(&path, directory.join(file))?;
         }
     }
@@ -179,4 +179,108 @@ fn names_are_found_in_every_format() {
         'votable' is not one of ascii.csv, ascii.tab, ascii.ecsv, ascii.fixed_width_no_header, \
         parquet, fits\n"
     );
+}
+
+/// A position's marks say what each part is, as `AstroPy`'s `Angle` reads them: `10h20m` is in
+/// hours in a column of degrees, `10d20s` and `20m30s` skip a part and are errors, where they
+/// were read as `10d20m` and `20d30m` (roadmap 1.9.1327, issue #1887).
+#[test]
+fn marks_name_the_parts_of_a_position() -> io::Result<()> {
+    let (output, _) = run(
+        "catalog-cells",
+        include_str!("../fixtures/catalogs/cells.byn"),
+    )?;
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        include_str!("../fixtures/catalogs/cells.txt")
+    );
+    Ok(())
+}
+
+/// A program that reads the last column of a fixed-width file to the end of the line, given as
+/// the largest whole number.
+const OPEN_ENDED: &str = r#"
+from astrobaryon.coordinates import Catalog, Catalogs, NameResolveError
+
+
+def main() -> Raises[None, NameResolveError | OSError | ValueError]:
+    with open("fixed.txt", "w") as file:
+        file.write("Star1 10.00 -20.00\n")
+    catalogs = Catalogs()
+    catalogs.add(
+        Catalog(
+            "fixed.txt",
+            names=["name"],
+            ra="ra",
+            dec="dec",
+            col_names=["name", "ra", "dec"],
+            col_starts=[0, 6, 12],
+            col_ends=[4, 10, 9223372036854775807],
+        ),
+    )
+    star = catalogs.lookup("Star1")
+    print(star.name, star.ra, star.dec)
+"#;
+
+/// A column's end past every line is the line's end, however large, where adding 1 to the
+/// largest whole number overflowed (roadmap 1.9.1328, issue #1888).
+#[test]
+fn a_column_may_end_past_every_line() -> io::Result<()> {
+    let (output, _) = run("catalog-open-ended", OPEN_ENDED)?;
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "Star1 10.0 -20.0\n"
+    );
+    Ok(())
+}
+
+/// A program that names a table of a FITS file by its HDU, from the first and from the last, or
+/// names none.
+const HDUS: &str = r#"
+from astrobaryon.coordinates import Catalog, Catalogs, NameResolveError
+
+
+def star(path: str, name: str, hdu: int | None):
+    catalogs = Catalogs()
+    catalogs.add(Catalog(path, names=["Name"], ra="RAdeg", dec="DEdeg", hdu=hdu))
+    try:
+        found = catalogs.lookup(name)
+        print(hdu, found.name, f"{found.ra:.3f}")
+    except NameResolveError as error:
+        print(hdu, error.message)
+    except ValueError as error:
+        print(hdu, error.message)
+    except OSError as error:
+        print(hdu, error.strerror)
+
+
+def main():
+    star("hdus.fits", "Sirius", None)
+    star("hdus.fits", "Vega", None)
+    star("hdus.fits", "Sirius", 2)
+    star("hdus.fits", "Sirius", -2)
+    star("hdus.fits", "Vega", 3)
+    star("hdus.fits", "Vega", -1)
+    star("hdus.fits", "Vega", -3)
+    star("hdus.fits", "Vega", -5)
+    star("image.fits", "Vega", None)
+"#;
+
+/// A negative `hdu` counts from the last HDU, as `fits.getdata`'s does, where every one stood for
+/// none; with none, the first table is read as `Table.read` reads it, also after an image (roadmap
+/// 1.9.1371, issue #1996).
+#[test]
+fn an_hdu_counts_from_either_end() -> io::Result<()> {
+    let (output, _) = run("catalog-hdus", HDUS)?;
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "None Sirius 101.287\nNone Unable to find coordinates for name 'Vega' in hdus.fits\n\
+         2 Sirius 101.287\n-2 Sirius 101.287\n3 Vega 279.235\n-1 Vega 279.235\n\
+         -3 hdus.fits: HDU 1 is an image, not a binary table\n\
+         -5 hdus.fits: the file has no HDU -5\nNone image.fits: No table found\n"
+    );
+    Ok(())
 }

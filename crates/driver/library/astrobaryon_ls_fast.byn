@@ -157,6 +157,8 @@ def lombscargle_fastchi2(
     `f0 + df k`, with every sum of the normal equations taken from `trig_sum`. Raises
     AstroPy's `ValueError` for `nterms` 0 without `fit_mean`, a bad grid or an unknown
     normalization, and `LinAlgError` for a singular system."""
+    if nterms < 0:
+        raise ValueError(f"nterms must be 0 or more, not {nterms}")
     if nterms == 0 and not fit_mean:
         raise ValueError("Cannot have nterms = 0 without fitting bias")
     _grid_checked(f0, df, nf)

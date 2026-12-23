@@ -7,6 +7,7 @@
 //! one. A write may go past the last record: its positions along the unlimited dimension are
 //! not bounded, and a slice there with no end takes as many records as the array has rows.
 
+use crate::files::npy::fits_memory;
 use crate::files::{ErrorKind, OsFailure};
 use slices::{count, indices, resolve};
 
@@ -126,8 +127,9 @@ pub(crate) fn is_whole(items: &[Item]) -> bool {
 /// The positions along one axis of a variable that a subscript picks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Axis {
-    /// The positions, in the order the values are read or written. A read that picks no value
-    /// at all lists none on any axis, since it reads nothing (roadmap 1.9.906 and 1.9.868).
+    /// The positions, in the order the values are read or written. A
+    /// subscript that picks no value at all lists none on any axis, since nothing is read or
+    /// written (roadmap 1.9.906, 1.9.868 and 1.9.1247).
     pub(crate) positions: Vec<u64>,
     /// How many positions the subscript picks along the axis, listed or not.
     pub(crate) picked: usize,
@@ -323,14 +325,13 @@ pub(crate) fn select(
                     Positions::Listed((0..count).map(|row| start + row * stride).collect())
                 } else {
                     // A write's explicit stop may pass the records written, up to the most a
-                    // file holds.
-                    let length = match (unbounded, stop) {
-                        (true, Some(stop)) if stop.unsigned_abs() > MOST_RECORDS => {
-                            return Err(too_many_records(name));
-                        }
-                        (true, Some(stop)) => length.max(stop.unsigned_abs()),
-                        _ => length,
-                    };
+                    // file holds. A negative one counts back from them, so it passes nothing.
+                    let last = stop.filter(|_| unbounded);
+                    let last = last.map_or(0, |stop| u64::try_from(stop).unwrap_or(0));
+                    if last > MOST_RECORDS {
+                        return Err(too_many_records(name));
+                    }
+                    let length = length.max(last);
                     // A write picks as many positions as its array has rows. Past the records
                     // written, more is an error the shape check would report, found here
                     // before they are listed; elsewhere the file's own length bounds them.
@@ -355,23 +356,28 @@ pub(crate) fn select(
         kept += usize::from(is_kept);
         picks.push((positions, is_kept));
     }
-    listed(name, picks, writing.is_none())
+    listed(name, picks)
 }
 
 /// The selection of `picks`, each item's positions and whether the result keeps its axis,
 /// in a subscript of the variable `name`, with the positions listed.
 ///
-/// A read, as `reading` says, that picks nothing lists nothing: `v[:]` of a variable of shape
+/// A subscript that picks nothing lists nothing: `v[:]` of a variable of shape
 /// (0, 2 * 10**9) listed two billion positions along the second axis, and took gigabytes,
-/// before it read no value (roadmap 1.9.906 and 1.9.868, Neon's issues #1250 and #1321).
+/// before it read no value (roadmap 1.9.906 and 1.9.868, Neon's issues #1250 and #1321), and
+/// `v[0:0, :] = empty` did before it wrote none (roadmap 1.9.1247, Neon's issue #1768). A write
+/// that picks nothing adds no record, wherever its slice of records lies, as in `netCDF4`.
 ///
 /// # Errors
 ///
-/// A [`Refusal`] when the values picked are more than an `i64` counts, found before any
-/// position is listed.
-fn listed(name: &str, picks: Vec<(Positions, bool)>, reading: bool) -> Result<Selection, Refusal> {
-    let empty = reading && picks.iter().any(|(positions, _)| positions.count() == 0);
-    if !countable(picks.iter().map(|(positions, _)| positions.count())) {
+/// A [`Refusal`] when the values picked are more than memory holds, as [`fits_memory`] counts
+/// them, found before any position is listed.
+fn listed(name: &str, picks: Vec<(Positions, bool)>) -> Result<Selection, Refusal> {
+    let empty = picks.iter().any(|(positions, _)| positions.count() == 0);
+    // A product that wrapped would size the result's memory far smaller than the shape it is given
+    // with, and compiled code reads by the shape (roadmap 1.9.114, Neon's 1.9.965). A value takes
+    // at most 8 bytes.
+    if !fits_memory(picks.iter().map(|(positions, _)| positions.count()), 8) {
         return Err(Refusal::Data(format!(
             "the values picked of the NetCDF variable {name} are more than an array can hold"
         )));
@@ -393,20 +399,6 @@ fn listed(name: &str, picks: Vec<(Positions, bool)>, reading: bool) -> Result<Se
         })
         .collect();
     Ok(Selection { axes })
-}
-
-/// Whether the number of values picked, `counts` positions along the axes, fits in an `i64`,
-/// as an array's length must: a product that wrapped would size the result's memory far
-/// smaller than the shape it is given with, and compiled code reads by the shape (roadmap
-/// 1.9.114, Neon's 1.9.965). Checked before any position is listed.
-fn countable(mut counts: impl Iterator<Item = u64>) -> bool {
-    counts
-        .try_fold(1_i64, |count, length| {
-            i64::try_from(length)
-                .ok()
-                .and_then(|length| count.checked_mul(length))
-        })
-        .is_some()
 }
 
 /// The positions an item picks along one axis, before [`select`] lists them.

@@ -33,10 +33,18 @@ def main() -> Raises[None, ValueError]:
   `Angle(2.5 * u.hourangle)`, and keeps its unit ([Units of measure](units.md)).
 - **`Angle(text, unit="")`** reads the text AstroPy's `Angle(text)` reads: a number, or degrees
   or hours with their minutes and seconds, written `10d41m05.25s`, `0h42m44.35s`, `10:41:05.25`
-  or `10 41 05.25`, with an optional sign. A `d` or an `h` names the unit; otherwise `unit`
-  does, and text with neither is the `ValueError` "No unit specified". Minutes and seconds past
-  60, and hours past 24, are `ValueError`s with AstroPy's messages, and so are `"nan"` and
-  `"inf"`, which are not angles.
+  or `10 41 05.25`, with an optional sign and, as the last character, an optional side of the
+  sky, `E`, `W`, `N` or `S`, of which `W` and `S` are negative. A mark names the unit, `d`,
+  `deg`, `degrees` or `°`, `h`, `hr`, `hours` or `ʰ`, and so does `rad`; otherwise `unit` does,
+  and text with neither is the `ValueError` "No unit specified". Minutes or seconds alone,
+  `5m`, `5'` or `5 arcmin`, `5s` or `5 arcsec`, and `mas` and `uas` are read into `unit`, which
+  they need, as an angle is not held in them; AstroPy holds them. Text that is no angle raises
+  AstroPy's message, `Invalid character at col 2 parsing angle '10_20'` or `syntax error parsing
+  angle '10d20h30s'`, `"nan"`, `"inf"` and a whole number with an exponent, `"1e3"`, among them;
+  so do minutes and seconds past 60, and hours past 24 with minutes after them. Just 60 or 24 is
+  read as written, with AstroPy's `IllegalMinuteWarning`, `IllegalSecondWarning` or
+  `IllegalHourWarning`, all three in `astrobaryon.coordinates`. Units with other
+  prefixes, `mrad` or `harcsec`, are not read.
 - **`degree`, `hour`, `hourangle` and `radian`** are properties, with AstroPy's short names
   `deg` and `rad` for the first and last: the angle in each unit,
   computed as AstroPy converts. An hour is 14.999999999999998 degrees in AstroPy's unit system,
@@ -56,11 +64,12 @@ def main() -> Raises[None, ValueError]:
   leaves the angle as it is.
 - **`Longitude`** is an angle kept wrapped at `wrap_angle`, 360° by default, made from the same
   arguments as an `Angle` and then `wrap_angle`: `Longitude(-10.0 * u.deg)` is 350°,
-  `Longitude("-1h", "", Angle(180.0, "deg"))` is −1 hour.
+  `Longitude("-1h", "", Angle(180.0, "deg"))` is −1 hour. Text that ends in `N` or `S` is the
+  `ValueError` "A Longitude angle cannot be created from a Latitude angle."
 - **`Latitude`** is an angle from −90° to 90°, made from a number and its unit, text, or a
   quantity in degrees. One past either pole is a `ValueError` with AstroPy's message,
   `Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 91.0 deg`. NaN is allowed,
-  as in AstroPy.
+  as in AstroPy. Text that ends in `E` or `W` is a `ValueError` too.
 
 ### Many angles
 
@@ -167,6 +176,7 @@ ellipsoid height at these sites; AstroPy's list takes such heights the same way.
 | `Angle(10.5, u.deg)`, `Angle(10.5 * u.deg)` | `Angle(10.5, "deg")`, `Angle(10.5 * u.deg)` | Degrees, hour angle and radians; convert other units first |
 | `a.degree`, `a.hour`, `a.radian`, `a.to_string(...)`, `a.wrap_at(...)` | The same | None, to the last digit |
 | `Longitude(-10 * u.deg)`, `Latitude(91 * u.deg)` | The same | `Latitude` takes degrees as a quantity |
+| `Longitude("10N", "deg")`, `Latitude("10E", "deg")` | `ValueError`, with AstroPy's message | AstroPy raises `TypeError` |
 | `Angle(1.0, unit="m")` | `ValueError` | AstroPy raises `UnitTypeError` or `UnitsError` |
 | `EarthLocation.from_geodetic(lon, lat, height)` | The same, one place | Arrays go through `earth_geocentric_many` |
 | `EarthLocation(x, y, z)`, `loc.x`, `loc.lon`, `loc.lat`, `loc.height` | The same | `x`, `y`, `z` are kept in metres, where AstroPy keeps the unit given; `loc.lat` is an `Angle` |
@@ -220,12 +230,12 @@ numbers, and the ten observatories from their published coordinates.
 numbers and from quantities in each unit, read back in each unit, `Longitude` wrapping arrays
 with and without an element out of range, and `Latitude` raising for arrays of each size.
 
-That digit-for-digit check holds on Linux, where Baryon and AstroPy call the same maths library,
-glibc. On macOS, Apple's `sin`, `cos` and `atan2` can round a last bit differently, so there each
-number may differ from AstroPy's by up to 1e-14 of itself or of 1, whichever is larger, as with
-[ERFA](erfa.md#accuracy). A height is the exception: it comes out of geocentric coordinates near
-6,000 km and carries their last-bit error, so its bound is 1e-14 of the Earth's equatorial
-radius, 64 nanometres.
+That digit-for-digit check holds when AstroPy runs on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding); an ordinary AstroPy's `sin`, `cos` and `atan2` can
+round a last bit differently. On macOS the test still allows 1e-14 of each number or of 1,
+whichever is larger, as with [ERFA](erfa.md#accuracy) (roadmap 3.31.3). A height is the exception:
+it comes out of geocentric coordinates near 6,000 km and carries their last-bit error, so its bound
+is 1e-14 of the Earth's equatorial radius, 64 nanometres.
 
 ## Not built yet
 

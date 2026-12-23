@@ -91,6 +91,7 @@
 mod callables;
 mod copies;
 mod defaults;
+mod optionals;
 mod overflow;
 mod spread;
 mod states;
@@ -105,6 +106,7 @@ use mir::{
     Body, Callee, Elementwise, LocalKind, Operand, Projection, Rvalue, StatementKind,
     TerminatorKind,
 };
+pub use optionals::flatten_optionals;
 use overflow::checked_arithmetic;
 pub use states::read_states;
 use substitution::Substitution;
@@ -180,6 +182,7 @@ pub fn instantiate<'db>(
     checked_arithmetic(db, &mut body, &integers);
     units::unit_texts(db, &mut body, &listed, &replacing);
     substitution.body(&mut body);
+    callables::reopen(&substitution, generic, &mut body, true);
     spread::expand(db, &mut body);
     let received = parameters
         .iter()
@@ -189,6 +192,7 @@ pub fn instantiate<'db>(
     callable_parameters(db, &mut body, received);
     callables::copied(db, &mut body);
     callables::shared(db, &mut body);
+    callables::displayed(db, &mut body);
     direct_calls(db, &mut body);
     whole_array_arithmetic(db, &mut body);
     body
@@ -266,9 +270,9 @@ pub fn trait_calls<'db>(
         };
         let own = own.to_vec();
         if let TypeKind::Union(members) = receiver_type.kind(db) {
-            if own.is_empty() {
-                unions::member_calls(db, body, index, (item, members), implementation);
-            }
+            // Each member's method takes the method's own type arguments after its class's,
+            // as a call on one struct does (roadmap 1.9.1210).
+            unions::member_calls(db, body, index, (item, members, &own), implementation);
             continue;
         }
         let Some((method, path, method_arguments)) = implementation(item, *receiver_type) else {
@@ -365,10 +369,11 @@ pub fn direct_calls<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
             continue;
         };
         let ty = match callee {
-            Callee::Value(Operand::Copy(place) | Operand::Move(place))
-                if place.projections.is_empty() =>
-            {
-                body.locals[place.local.index()].ty
+            Callee::Value(Operand::Copy(place) | Operand::Move(place)) => {
+                match callables::place_type(db, &body.locals, place) {
+                    Some(ty) => ty,
+                    None => continue,
+                }
             }
             // A local that holds a function reads as the function itself, a constant of its
             // type that takes no bytes.

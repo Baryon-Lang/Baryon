@@ -64,8 +64,8 @@ def _fits(val: str, scale: str | None) -> Raises[Reading, ValueError]:
             named = scale_code(read.scale)
         except ValueError:
             message = (
-                f"Scale '{read.scale}' is not in the allowed scales ['local', 'tai', 'tcb', "
-                + "'tcg', 'tdb', 'tt', 'ut1', 'utc']"
+                f"Scale '{read.scale}' is not in the allowed scales ['tai', 'tcb', 'tcg', "
+                + "'tdb', 'tt', 'ut1', 'utc']"
             )
             raise refused("fits", "ValueError", message)
         if scale is None:
@@ -147,6 +147,20 @@ def guess_end() -> str:
     )
 
 
+def _likely_format(val: str) -> int:
+    """The code of the only one of ISO, ISOT and day-of-year that can read `val`, from the bytes
+    those formats fix: a year of four digits, then `-` or `:`, and a `T` after the date for ISOT.
+    −1 when none of the three can."""
+    data = val.encode()
+    if len(data) < 5:
+        return -1
+    if int(data[4]) == 58:
+        return YDAY
+    if int(data[4]) != 45:
+        return -1
+    return ISOT if len(data) > 10 and int(data[10]) == 84 else ISO
+
+
 def read_text(val: str, format: str | None, scale: str | None) -> Raises[Reading, ValueError]:
     """`val` read as text in the format named or, with none named, in the first of ISO, ISOT,
     day-of-year, FITS, Besselian and Julian year text that reads it, as AstroPy guesses.
@@ -159,6 +173,13 @@ def read_text(val: str, format: str | None, scale: str | None) -> Raises[Reading
         if code < 0:
             raise bad_format(format, known_formats())
         return text_in(val, code, scale)
+    # The formats before the likely one would refuse the text, each with a message to write.
+    likely = _likely_format(val)
+    if likely >= 0:
+        try:
+            return text_in(val, likely, scale)
+        except ValueError:
+            pass
     lines = guess_start()
     for code in guessed_formats():
         if code < 0:

@@ -17,7 +17,9 @@ card 203).
 
 import fits
 
-from astrobaryon_wcs_prm import Wcsprm, linear_matrix, projection_of, setup
+from astrobaryon_wcs_prm import (
+    Wcsprm, linear_matrix, projection_of, reference_frame, setup, takes_frame,
+)
 from astrobaryon_wcs_sip import Sip
 
 
@@ -28,44 +30,17 @@ def _axis_name(ctype: str) -> str:
         return "Right ascension"
     if head == "DEC-":
         return "Declination"
-    names = ["Galactic", "Ecliptic", "Helioecliptic", "Supergalactic"]
-    letters = ["G", "E", "H", "S"]
+    names = [
+        "Galactic", "Ecliptic", "Helioecliptic", "Supergalactic", "Helioprojective", "Heliographic",
+    ]
+    prefixes = ["GL", "EL", "HL", "SL", "HP", "HG"]
     family = ""
-    for index in range(len(letters)):
-        if head[:1] == letters[index]:
+    for index in range(len(prefixes)):
+        if head[:2] == prefixes[index]:
             family = names[index] + " "
-    if head.endswith("LON"):
+    if head.endswith("LON") or head.endswith("LN"):
         return family + "longitude"
     return family + "latitude"
-
-
-def _equatorial(ctype: str) -> bool:
-    """Whether the axis `ctype` is equatorial or ecliptic, whose positions need a reference
-    frame and an equinox."""
-    head = ctype[:4]
-    return head == "RA--" or head == "DEC-" or head[1:] == "LON" and head[:1] in "EH" or (
-        head[1:] == "LAT" and head[:1] in "EH"
-    )
-
-
-def _frame(prm: Wcsprm) -> tuple[str, f64]:
-    """`RADESYS` and `EQUINOX` as written: the given ones, or paper II's defaults; NaN for no
-    equinox."""
-    system = prm.radesys.copy()
-    equinox = prm.equinox
-    if system == "":
-        if equinox != equinox:
-            system = "ICRS"
-        elif equinox < 1984.0:
-            system = "FK4"
-        else:
-            system = "FK5"
-    if equinox != equinox:
-        if system == "FK4" or system == "FK4-NO-E":
-            equinox = 1950.0
-        elif system == "FK5":
-            equinox = 2000.0
-    return (system.copy(), equinox)
 
 
 def _unit_note(unit: str, words: str) -> str:
@@ -134,15 +109,21 @@ def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header,
         header[f"CRVAL{i + 1}"] = (prm.crval[i], note)
     for axis, number, value in prm.pv:
         name = projection_of(prm.ctype[axis - 1])
-        header[f"PV{axis}_{number}"] = (value, f"Parameter {number} of the {name} projection")
+        written = value
+        if ready.celestial and axis == ready.lng + 1:
+            if number == 3:  # the pole the transformation uses, as `LONPOLE` and `LATPOLE`
+                written = ready.rotation.phi
+            elif number == 4:
+                written = ready.rotation.delta
+        header[f"PV{axis}_{number}"] = (written, f"Parameter {number} of the {name} projection")
     latpole = prm.latpole
     if ready.celestial:
         header["LONPOLE"] = (ready.rotation.phi, "[deg] Native longitude of the celestial pole")
         latpole = ready.rotation.delta
     header["LATPOLE"] = (latpole, "[deg] Celestial latitude of the native pole")
     header["MJDREF"] = (0.0, "[d] Reference time, MJD")
-    if ready.celestial and _equatorial(prm.ctype[0]):
-        system, equinox = _frame(prm)
+    if takes_frame(prm):
+        system, equinox = reference_frame(prm)
         header["RADESYS"] = (system.copy(), "Reference frame of the coordinates")
         if equinox == equinox:
             header["EQUINOX"] = (equinox, "[yr] Equinox of the coordinates")

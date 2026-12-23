@@ -1,6 +1,6 @@
-"""The engine under AstroBaryon's angles (roadmap 4.2.4.1): AstroPy's angle text read and
+"""The engine under AstroBaryon's angles (roadmap 4.2.4.1): AstroPy's angle text
 written, angles wrapped into a range, and latitudes checked, each as AstroPy 8 does it, digit
-for digit.
+for digit; `coordinates_angle_text` reads it.
 
 An angle here is a value and its unit, `"deg"`, `"hourangle"` or `"rad"`, as an AstroPy `Angle`
 keeps the unit it was made in: converting only when asked keeps every digit AstroPy prints.
@@ -8,12 +8,11 @@ keeps the unit it was made in: converting only when asked keeps every digit Astr
 `@property` (roadmap 3.34) build; until then the `astrobaryon.coordinates` module is their only
 caller.
 
-    angle_parse("10d41m05.25s", "")  # (10.684791666666667, "deg")
     angle_string(10.684791666666667, "deg", "", False, "fromunit", -1, False, False, 3)
     # "10d41m05.25s"
 """
 
-from math import copysign, floor, fmod, isfinite, isnan, nan
+from math import copysign, floor, fmod, isnan
 
 
 def angle_units() -> list[str]:
@@ -48,95 +47,10 @@ def angle_unit(unit: str) -> Raises[str, ValueError]:
         return "deg"
     if unit == "radian":
         return "rad"
-    if unit not in angle_units():
+    if unit not in ["deg", "hourangle", "rad"]:
         known = ", ".join(angle_units())
         raise ValueError(f"'{unit}' is not an angle unit; the units are {known}")
     return unit.copy()
-
-
-def _marked(text: str) -> tuple[str, str]:
-    """`text` with its unit marks replaced by spaces, and the unit its first mark names:
-    `"hourangle"` for `h`, `"deg"` for `d` or `°`, `""` when it has none."""
-    unit = ""
-    spaced = ""
-    for c in text:
-        if c == "h" or c == "ʰ":
-            unit = "hourangle" if unit == "" else unit
-            spaced = spaced + " "
-        elif c == "d" or c == "°":
-            unit = "deg" if unit == "" else unit
-            spaced = spaced + " "
-        elif c == ":" or c == "m" or c == "s" or c == "'" or c == '"' or c == "′" or c == "″":
-            spaced = spaced + " "
-        elif c == "ᵐ" or c == "ˢ":
-            spaced = spaced + " "
-        else:
-            spaced = spaced + c
-    return (spaced, unit)
-
-
-def _part(text: str, whole: str) -> Raises[f64, ValueError]:
-    """The number the part `text` of the angle text `whole` holds. `"nan"` and `"inf"` are not
-    angles, as AstroPy's parser takes digits only, though `float` reads them."""
-    number = nan
-    try:
-        number = float(text)
-    except ValueError:
-        raise ValueError(f"Cannot parse '{whole}' as an angle")
-    if not isfinite(number):
-        raise ValueError(f"Cannot parse '{whole}' as an angle")
-    return number
-
-
-def angle_parse(text: str, unit: str) -> Raises[tuple[f64, str], ValueError]:
-    """The angle the text `text` writes, as `(value, unit)`, the way AstroPy's `Angle(text,
-    unit=unit)` reads it: a number, `"-10.5"`, or sexagesimal text, `"10 41 05.25"`,
-    `"10:41:05.25"`, `"10d41m05.25s"` or `"0h42m44.35s"`, with an optional sign. A mark in the
-    text, `h` or `d`, names its unit; `unit`, `""` for none, names it otherwise, and when both
-    are given the value is converted to `unit`.
-
-    Raises `ValueError` for text that is not an angle, for no unit at all ("No unit
-    specified"), and, with AstroPy's messages, for minutes or seconds outside [0, 60) or hours
-    outside (-24, 24); 60 minutes or seconds and 24 hours are read as written, where AstroPy
-    also warns.
-    """
-    whole = text.strip()
-    negative = whole.startswith("-")
-    body = whole[1:].copy() if negative or whole.startswith("+") else whole.copy()
-    marked = _marked(body)
-    parts = marked[0].split()
-    if len(parts) < 1 or len(parts) > 3:
-        raise ValueError(f"Cannot parse '{whole}' as an angle")
-    written = marked[1].copy()
-    wanted = angle_unit(unit) if unit != "" else ""
-    if written == "":
-        written = wanted.copy()
-    if written == "":
-        raise ValueError("No unit specified")
-    value = 0.0
-    scale = 1.0
-    at = 0
-    for part in parts:
-        number = _part(part, whole)
-        if at == 0 and len(parts) > 1 and written == "hourangle" and not (-24.0 <= number <= 24.0):
-            raise ValueError(
-                f"An invalid value for 'hours' was found ('{number}'); must be in the range "
-                + "[0,24)."
-            )
-        if at > 0 and not (0.0 <= number <= 60.0):
-            field = "minute" if at == 1 else "second"
-            raise ValueError(
-                f"An invalid value for '{field}' was found ('{part}'); should be in the "
-                + "range [0,60)."
-            )
-        value += number / scale
-        scale *= 60.0
-        at += 1
-    if negative:
-        value = -value
-    if wanted != "" and wanted != written:
-        return (angle_to(value, written, wanted), wanted)
-    return (value, written)
 
 
 def _missing_precision() -> ValueError:

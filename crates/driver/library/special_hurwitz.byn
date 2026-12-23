@@ -50,11 +50,12 @@ def hurwitz_zeta(s: f64, q: f64) -> f64:
     3.18.17). A `q` at
     0 or a negative whole number is a pole: infinity. Below −1e6 `q` is NaN: the direct sum
     would take a step for each whole number up to 0, and past 2^53 adding one to `a` leaves it
-    unchanged, so the sum never ended (roadmap 1.9.940).
+    unchanged, so the sum never ended (roadmap 1.9.940). A `q` below 0 with an `s` that is not
+    whole is NaN at once, as its first term is: the sum took `s` steps to say so (roadmap 1.9.2135).
     """
     if q <= 0.0 and is_integer(q):
         return inf
-    if q < -1.0e6:
+    if q < -1.0e6 or q < 0.0 and not is_integer(s):
         return nan
     a = q
     total = 0.0
@@ -141,7 +142,12 @@ def far_polygamma(n: int, x: f64, log_factorial: f64) -> f64:
             elif fabs(product.hi) < _TWO_TO_MINUS_300:
                 product = product.mul(f64x2.of(TWO_TO_600))
                 power -= 600
-        value = times_power_of_two(product.hi * scaled_hurwitz_zeta(s, x), power)
+        zeta = scaled_hurwitz_zeta(s, x)
+        if zeta > TWO_TO_600:
+            # About x/n: with a product of up to 2³⁰⁰ it overflowed (roadmap 1.9.1411).
+            zeta *= TWO_TO_MINUS_600
+            power += 600
+        value = times_power_of_two(product.hi * zeta, power)
     else:
         value = exp(log_factorial - s * log(x) + log(scaled_hurwitz_zeta(s, x)))
     if n % 2 == 0:

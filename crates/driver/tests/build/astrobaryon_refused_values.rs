@@ -75,9 +75,9 @@ def main() -> Raises[None, OSError | ValueError | NameResolveError]:
 
 /// What [`PROGRAM`] prints.
 const PRINTED: &str = "\
-Cannot parse 'nan' as an angle
-Cannot parse 'inf' as an angle
-Cannot parse '-inf' as an angle
+Invalid character at col 0 parsing angle 'nan'
+Invalid character at col 0 parsing angle 'inf'
+Invalid character at col 1 parsing angle '-inf'
 10.5
 Input values did not match the format class jd:
 TypeError: Input values for jd class must be finite doubles

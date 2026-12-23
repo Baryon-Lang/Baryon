@@ -1,0 +1,438 @@
+"""The command-line parser of `argparse`: it reads a program's arguments against a list of
+`Argument`s and gives each argument's texts, or the error Python's `argparse` reports, with
+Python 3.13's words (roadmap 1.13.27, decision 0096).
+
+The parser follows `ArgumentParser._parse_known_args` step for step, so a command line reads
+the same in Baryon as in Python: options may come before, between or after positional
+arguments; `--name=value` gives an option its value in the same string; a long option may be
+shortened to any prefix that names only one option; `--` makes every later string a value;
+and a string such as `-3` or `-.5` is a value, not an option. Positional arguments take their
+values as Python's regular expressions do, each as many as it can while the rest still fit.
+
+Each value is checked against the field's type when the parser takes it, so a bad value is
+reported where Python reports it: before a missing argument, and before `--help` written
+later on the line. Converting the checked texts to the field's type is `from_texts`'s work.
+"""
+
+from argparse_arguments import Argument, Count, is_positional, name, options
+from argparse_text import quoted
+
+
+class Parsed(Struct):
+    """What a command line asked for: each argument's texts, by field name, or help."""
+
+    values: dict[str, list[str]]
+    """The texts given for each argument that appeared, by its field name. A flag holds its
+    `flag_value`; an argument left out has no key."""
+    help: bool
+    """Whether `-h` or `--help` came before any error, so the program prints its help and
+    exits instead of running."""
+
+
+class _Match(Struct):
+    """One argument an option string on the command line may name, as a tuple of Python's
+    `_parse_optional` does."""
+
+    argument: int
+    """The argument's position in the list, or -1 for an option no argument has."""
+    option: str
+    """The option string matched, `--radius` for the written `--rad`."""
+    explicit: str
+    """The value given in the same string, `2.5` in `--radius=2.5`."""
+    has_explicit: bool
+    """Whether the string held a value, `--radius=` included."""
+    separator: bool
+    """Whether that value followed an `=`, rather than a short option's letter."""
+
+
+class _Kind(Enum):
+    """What one string of the command line is, which decides who may take it. Python writes
+    these as the letters of a string and matches it with regular expressions; a list is read
+    at any position in constant time, so a command line of thousands of files, as a shell
+    writes for `*.fits`, is read in one pass."""
+
+    VALUE = 0
+    """A value, `A` in Python's pattern."""
+    OPTION = 1
+    """An option string, `O` in Python's pattern."""
+    DASHES = 2
+    """The first `--`, `-` in Python's pattern, after which every string is a value."""
+
+
+def _owner(arguments: list[Argument], option: str) -> int:
+    """The position of the argument with the option string `option`, or -1."""
+    for i in range(len(arguments)):
+        for string in options(arguments[i]):
+            if string == option:
+                return i
+    return -1
+
+
+def _is_digits(text: str) -> bool:
+    """Whether `text` is one or more ASCII digits."""
+    if text == "":
+        return False
+    for character in text:
+        if character < "0" or character > "9":
+            return False
+    return True
+
+
+def _looks_negative(text: str) -> bool:
+    """Whether `text` reads as a negative number to Python's `argparse`, which matches
+    `^-\\d+$|^-\\d*\\.\\d+$`: `-3` and `-.5` do, `-3.` and `-1e5` do not."""
+    if not text.startswith("-"):
+        return False
+    body = text[1:]
+    point = body.find(".")
+    if point < 0:
+        return _is_digits(body)
+    return (point == 0 or _is_digits(body[:point])) and _is_digits(body[point + 1:])
+
+
+def _matches(arguments: list[Argument], text: str) -> list[_Match] | None:
+    """The arguments the command-line string `text` may name, as Python's `_parse_optional`
+    finds them, or `None` when `text` is a value. A string that looks like an option but
+    names none gives one match with argument -1; more than one match is ambiguous."""
+    if text == "" or not text.startswith("-"):
+        return None
+    exact = _owner(arguments, text)
+    if exact >= 0:
+        return [_Match(exact, text.copy(), "", False, False)]
+    if len(text) == 1:
+        return None
+    equals = text.find("=")
+    if equals >= 0:
+        owner = _owner(arguments, text[:equals])
+        if owner >= 0:
+            option = text[:equals]
+            explicit = text[equals + 1:]
+            return [_Match(owner, option, explicit, True, True)]
+    found = _prefixed(arguments, text)
+    if len(found) > 0:
+        return found
+    if _looks_negative(text) or text.find(" ") >= 0:
+        return None
+    return [_Match(-1, text.copy(), "", False, False)]
+
+
+def _prefixed(arguments: list[Argument], text: str) -> list[_Match]:
+    """The option strings `text` shortens, as Python's `_get_option_tuples` finds them: a
+    long option's prefix before any `=`, or for one leading `-`, a short option followed by
+    its value in the same string, `-r5`."""
+    found: list[_Match] = []
+    equals = text.find("=")
+    prefix = text.copy() if equals < 0 else text[:equals]
+    explicit = "" if equals < 0 else text[equals + 1:]
+    for i in range(len(arguments)):
+        for option in options(arguments[i]):
+            if text[1] != "-" and option == text[:2]:
+                found.append(_Match(i, option.copy(), text[2:], True, False))
+            elif option.startswith(prefix):
+                found.append(_Match(i, option.copy(), explicit.copy(), equals >= 0, True))
+    return found
+
+
+class _State(Struct):
+    """What the parser has taken so far, which every step reads and changes."""
+
+    values: dict[str, list[str]]
+    """The texts taken for each argument, by field name."""
+    seen: list[bool]
+    """Whether each argument, by position, has been taken."""
+    extras: list[str]
+    """The strings no argument took, which Python reports as unrecognized."""
+    positional: int
+    """How many positional arguments have taken their values, in order."""
+    help: bool
+    """Whether `--help` has been taken, which ends the parse."""
+
+
+def _is_integer(type_name: str) -> bool:
+    """Whether `type_name` is an integer type, whose values are checked as `int(text)`
+    checks them."""
+    return type_name == "int" or (
+        len(type_name) > 1 and (type_name[0] == "i" or type_name[0] == "u")
+        and _is_digits(type_name[1:])
+    )
+
+
+def _is_float(type_name: str) -> bool:
+    """Whether `type_name` is a floating-point type, whose values are checked as
+    `float(text)` checks them."""
+    return type_name == "float" or type_name == "f32" or type_name == "f64"
+
+
+def _checked(argument: Argument, text: str) -> Raises[None, ValueError]:
+    """Raises Python's error for a value `text` that does not read as `argument`'s type:
+    `argument --radius: invalid f64 value: 'abc'`. Python names the type as its `type=`
+    callable is named; Baryon names it as the field writes it."""
+    try:
+        if _is_integer(argument.type_name):
+            int(text)
+        elif _is_float(argument.type_name):
+            float(text)
+    except ValueError:
+        message = "invalid " + argument.type_name + " value: " + quoted(text)
+        raise ValueError("argument " + name(argument) + ": " + message)
+
+
+def _take(
+    arguments: list[Argument], state: InOut[_State], position: int, texts: list[str]
+) -> Raises[None, ValueError]:
+    """Takes `texts` as the values of the argument at `position`, as Python's `take_action`
+    does: each is checked against the argument's type, and a flag stores its
+    `flag_value`. Taking `--help` marks the parse as ended."""
+    state.seen[position] = True
+    if arguments[position].dest == "help" and arguments[position].short == "-h":
+        state.help = True
+        return
+    for text in texts:
+        _checked(arguments[position], text)
+    dest = arguments[position].dest.copy()
+    if arguments[position].count == Count.FLAG:
+        state.values[dest] = [arguments[position].flag_value.copy()]
+    else:
+        state.values[dest] = texts.copy()
+
+
+def _group(
+    counts: list[Count], pattern: list[_Kind], group: int, position: int
+) -> list[int] | None:
+    """How many strings each positional argument from `group` on takes from `pattern` at
+    `position`, as Python's regular expression `-*A-*` for one value and `-*A[A-]*` for one
+    or more matches them: each as many as it can while the later ones still match, or
+    `None` when they cannot all match."""
+    if group == len(counts):
+        return []
+    start = position
+    while start < len(pattern) and pattern[start] == _Kind.DASHES:
+        start += 1
+    if start >= len(pattern) or pattern[start] != _Kind.VALUE:
+        return None
+    start += 1
+    longest = start
+    while longest < len(pattern) and (
+        pattern[longest] == _Kind.DASHES
+        or (counts[group] == Count.ONE_OR_MORE and pattern[longest] == _Kind.VALUE)
+    ):
+        longest += 1
+    for end in range(longest, start - 1, -1):
+        rest = _group(counts, pattern, group + 1, end)
+        if rest is not None:
+            taken = [end - position]
+            for count in rest:
+                taken.append(count)
+            return taken
+    return None
+
+
+def _partial(counts: list[Count], pattern: list[_Kind], start: int) -> list[int]:
+    """How many strings each of the first positional arguments takes from `pattern` at
+    `start`, as Python's `_match_arguments_partial` finds them: as many arguments as can
+    match, dropping the last ones until the rest do."""
+    for i in range(len(counts), 0, -1):
+        taken = _group(counts[:i], pattern, 0, start)
+        if taken is not None:
+            return taken
+    return []
+
+
+def _positionals(
+    arguments: list[Argument],
+    texts: list[str],
+    pattern: list[_Kind],
+    start: int,
+    state: InOut[_State],
+) -> Raises[int, ValueError]:
+    """Gives the positional arguments still waiting the strings from `start` that they
+    match, as Python's `consume_positionals` does, dropping a `--` from among them. Gives
+    the position after the last string taken."""
+    waiting: list[int] = []
+    counts: list[Count] = []
+    for i in range(len(arguments)):
+        if is_positional(arguments[i]):
+            waiting.append(i)
+            counts.append(arguments[i].count)
+    for count in _partial(counts[state.positional:], pattern, start):
+        taken: list[str] = []
+        dashes = False
+        for i in range(start, start + count):
+            if pattern[i] == _Kind.DASHES and not dashes:
+                dashes = True
+            else:
+                taken.append(texts[i].copy())
+        _take(arguments, state, waiting[state.positional], taken)
+        state.positional += 1
+        start += count
+        if state.help:
+            return start
+    return start
+
+
+def _option_count(
+    argument: Argument, pattern: list[_Kind], start: int
+) -> Raises[int, ValueError]:
+    """How many of the strings from `start`, whose kinds `pattern` gives, an option takes:
+    Python's `_match_argument` for an option, which takes no `--` and stops at the next
+    option. Raises Python's error when too few values follow."""
+    if argument.count == Count.FLAG:
+        return 0
+    values = 0
+    while start + values < len(pattern) and pattern[start + values] == _Kind.VALUE:
+        values += 1
+    if argument.count == Count.ONE:
+        if values == 0:
+            raise ValueError("argument " + name(argument) + ": expected one argument")
+        return 1
+    if argument.count == Count.ONE_OR_MORE and values == 0:
+        raise ValueError("argument " + name(argument) + ": expected at least one argument")
+    return values
+
+
+def _ignored(argument: Argument, explicit: str) -> ValueError:
+    """Python's error for a value given in the same string as a flag, `--verbose=yes`."""
+    return ValueError(
+        "argument " + name(argument) + ": ignored explicit argument " + quoted(explicit)
+    )
+
+
+def _optional(
+    arguments: list[Argument],
+    texts: list[str],
+    pattern: list[_Kind],
+    found: list[list[_Match]],
+    start: int,
+    state: InOut[_State],
+) -> Raises[int, ValueError]:
+    """Takes the option at `start` and its values, as Python's `consume_optional` does,
+    single-dash flags joined in one string included (`-hv`). Gives the position after the
+    last string taken."""
+    if len(found[start]) > 1:
+        names: list[str] = []
+        for candidate in found[start]:
+            names.append(candidate.option.copy())
+        raise ValueError(
+            "ambiguous option: " + texts[start] + " could match " + ", ".join(names)
+        )
+    owner = found[start][0].argument
+    option = found[start][0].option.copy()
+    explicit = found[start][0].explicit.copy()
+    has_explicit = found[start][0].has_explicit
+    separator = found[start][0].separator
+    taken: list[int] = []
+    values: list[list[str]] = []
+    stop = start + 1
+    while True:
+        if owner < 0:
+            state.extras.append(texts[start].copy())
+            return start + 1
+        if not has_explicit:
+            count = _option_count(arguments[owner], pattern, start + 1)
+            stop = start + 1 + count
+            taken.append(owner)
+            values.append(texts[start + 1:stop])
+            break
+        if arguments[owner].count != Count.FLAG:
+            taken.append(owner)
+            values.append([explicit.copy()])
+            break
+        if option[1] == "-" or explicit == "" or separator or explicit[0] == "-":
+            raise _ignored(arguments[owner], explicit)
+        taken.append(owner)
+        values.append([])
+        option = "-" + explicit[0]
+        owner = _owner(arguments, option)
+        if owner < 0:
+            state.extras.append("-" + explicit)
+            break
+        explicit = explicit[1:]
+        separator = explicit.startswith("=")
+        if separator:
+            explicit = explicit[1:]
+        has_explicit = separator or explicit != ""
+    for i in range(len(taken)):
+        _take(arguments, state, taken[i], values[i])
+        if state.help:
+            break
+    return stop
+
+
+def parse(arguments: list[Argument], texts: list[str]) -> Raises[Parsed, ValueError]:
+    """Reads the command-line strings `texts`, the program's arguments after its name,
+    against `arguments`, as Python's `parse_args` does.
+
+    Gives each argument's texts by field name, or `help` set when `-h` or `--help` came
+    before any error. Raises `ValueError` with Python's message, without the program's name
+    or usage, for the first error found: an ambiguous or unknown option, a missing or bad
+    value, a required argument left out, or strings no argument takes. Every value is a
+    text here; the caller converts them. Costs one pass over `texts` for each option on the
+    line that follows a positional argument, and one more.
+    """
+    found: list[list[_Match]] = []
+    pattern: list[_Kind] = []
+    rest_are_values = False
+    for text in texts:
+        if rest_are_values:
+            pattern.append(_Kind.VALUE)
+            found.append([])
+            continue
+        if text == "--":
+            pattern.append(_Kind.DASHES)
+            rest_are_values = True
+            found.append([])
+            continue
+        matches = _matches(arguments, text)
+        if matches is None:
+            pattern.append(_Kind.VALUE)
+            found.append([])
+        else:
+            pattern.append(_Kind.OPTION)
+            found.append(matches)
+    seen: list[bool] = []
+    for _ in arguments:
+        seen.append(False)
+    state = _State({}, seen, [], 0, False)
+    last_option = -1
+    for i in range(len(pattern)):
+        if pattern[i] == _Kind.OPTION:
+            last_option = i
+    start = 0
+    while start <= last_option:
+        next_option = start
+        while pattern[next_option] != _Kind.OPTION:
+            next_option += 1
+        if start != next_option:
+            end = _positionals(arguments, texts, pattern, start, state)
+            if state.help:
+                return Parsed({}, True)
+            if end > start:
+                start = end
+                continue
+        if pattern[start] != _Kind.OPTION:
+            for i in range(start, next_option):
+                state.extras.append(texts[i].copy())
+            start = next_option
+        start = _optional(arguments, texts, pattern, found, start, state)
+        if state.help:
+            return Parsed({}, True)
+    end = _positionals(arguments, texts, pattern, start, state)
+    if state.help:
+        return Parsed({}, True)
+    for i in range(end, len(texts)):
+        state.extras.append(texts[i].copy())
+    _check_complete(arguments, state)
+    return Parsed(state.values, False)
+
+
+def _check_complete(arguments: list[Argument], state: _State) -> Raises[None, ValueError]:
+    """Raises Python's error for required arguments left out, naming them all, or else for
+    strings no argument took."""
+    missing: list[str] = []
+    for i in range(len(arguments)):
+        if arguments[i].required and not state.seen[i]:
+            missing.append(name(arguments[i]))
+    if len(missing) > 0:
+        raise ValueError("the following arguments are required: " + ", ".join(missing))
+    if len(state.extras) > 0:
+        raise ValueError("unrecognized arguments: " + " ".join(state.extras))

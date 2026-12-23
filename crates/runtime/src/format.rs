@@ -8,7 +8,7 @@
 //! fours for binary, octal and hexadecimal), and `g` drops trailing zeros. A value with the empty
 //! specification is written as `print` writes it, so `f"{x}"` and `print(x)` agree.
 
-use crate::shortest::shortest;
+use crate::shortest::{shortest, shortest_with};
 use crate::{complex, print};
 
 /// A format specification's parts, laid out for C: the form the compiler passes them in, as a
@@ -106,6 +106,14 @@ pub(crate) fn boolean(value: bool, spec: &FormatSpec) -> String {
 
 /// An integer, negative when `negative`, of magnitude `magnitude`, formatted with `spec`.
 fn integer(negative: bool, magnitude: u64, spec: &FormatSpec) -> String {
+    if spec.is_default() {
+        // As `print` writes it, with no padding or grouping to apply.
+        return if negative {
+            format!("-{magnitude}")
+        } else {
+            magnitude.to_string()
+        };
+    }
     let (digits, prefix, group) = match spec.presentation {
         b'b' => (format!("{magnitude:b}"), "0b", 4),
         b'o' => (format!("{magnitude:o}"), "0o", 4),
@@ -130,8 +138,32 @@ fn integer(negative: bool, magnitude: u64, spec: &FormatSpec) -> String {
 /// `value` formatted with `spec`. `single` says the value is an `f32`, whose empty
 /// specification writes its own shortest digits, as `print` does.
 pub(crate) fn float(value: f64, single: bool, spec: &FormatSpec) -> String {
-    let sign = sign(value.is_sign_negative() && !value.is_nan(), spec);
     let magnitude = value.abs();
+    if magnitude.is_finite() && spec.is_default() {
+        // The empty specification, as `print` writes the value, without the general path's
+        // padding and grouping: the cost of every float written to a CSV file or an f-string.
+        let mut text = String::with_capacity(26);
+        if value.is_sign_negative() {
+            text.push('-');
+        }
+        if single {
+            #[allow(
+                clippy::cast_possible_truncation,
+                reason = "an `f32` value widened to `f64` narrows back exactly"
+            )]
+            let value = magnitude as f32;
+            let scientific = print::float32_is_scientific(value);
+            shortest_with(value, |digits| {
+                print::place_into(&mut text, digits, |_| scientific);
+            });
+        } else {
+            shortest_with(magnitude, |digits| {
+                print::place_into(&mut text, digits, |exponent| !(-4..16).contains(&exponent));
+            });
+        }
+        return text;
+    }
+    let sign = sign(value.is_sign_negative() && !value.is_nan(), spec);
     let upper = spec.presentation.is_ascii_uppercase();
     if !magnitude.is_finite() {
         let word = if magnitude.is_nan() { "nan" } else { "inf" };
@@ -269,15 +301,16 @@ fn zeros_after(mut text: String, count: usize) -> String {
 }
 
 /// `value`, not negative, in fixed point with `precision` digits after the point; a point with
-/// no digits after it when `alternate` and the precision is 0.
+/// no digits after it when `alternate` and the precision is 0. `inf`, which `%` makes of a value
+/// past 1.8e306, gets no point (roadmap 1.9.1317).
 fn fixed(value: f64, precision: usize, alternate: bool) -> String {
     let shown = precision.min(EXACT_DIGITS);
     let mut text = format!("{value:.shown$}");
     if value.is_finite() {
         text = zeros_after(text, precision - shown);
-    }
-    if alternate && precision == 0 {
-        text.push('.');
+        if alternate && precision == 0 {
+            text.push('.');
+        }
     }
     text
 }

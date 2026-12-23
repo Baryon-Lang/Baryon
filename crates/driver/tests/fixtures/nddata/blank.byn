@@ -1,0 +1,31 @@
+"""`BLANK`, the stored number of a missing pixel, is written with whole numbers only, by
+`CCDData.write` and `fits.writeto` (issue #2084)."""
+
+import fits
+
+from astrobaryon.nddata import CCDData
+
+
+def shown(name: str) -> Raises[None, OSError | KeyError]:
+    """Prints whether the header of the file `name` has `BLANK`, and the image it holds."""
+    image: Array[f64, 2] = fits.getdata(name)
+    print(name, "BLANK" in fits.getheader(name), image[0, :])
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    header = fits.Header()
+    header["BLANK"] = -32768
+    header["BUNIT"] = "adu"
+    whole: Array[i16, 2] = Array([[-32768, 2]])
+    fits.writeto("whole.fits", whole, header, overwrite=True)
+    shown("whole.fits")
+    single: Array[f32, 2] = Array([[-32768.0, 2.0]])
+    fits.writeto("single.fits", single, header, overwrite=True)
+    shown("single.fits")
+    double: Array[f64, 2] = Array([[-32768.0, 2.0]])
+    fits.writeto("double.fits", double, header, overwrite=True)
+    shown("double.fits")
+    ccd = CCDData.read("whole.fits")
+    print("BLANK" in ccd.meta)
+    ccd.write("ccd.fits", overwrite=True)
+    shown("ccd.fits")

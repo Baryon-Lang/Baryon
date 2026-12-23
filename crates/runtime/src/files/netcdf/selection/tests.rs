@@ -208,3 +208,21 @@ fn a_read_that_picks_nothing_lists_no_position() {
     );
     assert_eq!(picked.unwrap().shape(), [2, 0]);
 }
+
+/// `v[start:stop] = nothing`, with a negative stop, along the unlimited dimension of two records:
+/// it counts back from them, however far, where its distance from zero was taken for a count of
+/// records to write (roadmap 1.9.1356, issue #1967).
+#[test]
+fn a_negative_stop_never_passes_the_records() {
+    let written = |start: i64, stop: i64, rows: usize| {
+        let items = [slice(Some(start), Some(stop), None)];
+        let selection = select("v", &items, (&["t"], &[2]), true, Some(&[rows])).unwrap();
+        selection.axes[0].positions.clone()
+    };
+    for stop in [-2, -5, -4_294_967_295, i64::MIN + 1] {
+        assert_eq!(written(0, stop, 0), Vec::<u64>::new());
+    }
+    assert_eq!(written(0, -1, 1), [0]);
+    // `v[-5:-1]` starts before the first record, which is the first picked.
+    assert_eq!(written(-5, -1, 1), [0]);
+}

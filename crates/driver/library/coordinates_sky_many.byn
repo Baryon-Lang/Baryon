@@ -3,30 +3,42 @@
 frame and the ecliptic, and the angles and distances read back.
 
 Each position runs the scalar step whole in a `prange` loop, so every element holds exactly the
-bits a one-position `SkyCoord` gets, at any thread count.
+bits a one-position `SkyCoord` gets, at any thread count. The one difference is an array of which
+only some positions have a proper motion: all are turned as ones that have it, as in AstroPy, so
+the others can differ in the last digit from the same position alone.
 """
 
 from astrobaryon import units as u
 from coordinates_angle import Latitude, Longitude
-from coordinates_angle_many import angles_wrap, latitudes_check
-from coordinates_angles import angle_to
+from coordinates_angle_many import angles_to, angles_wrap, latitudes_check
+from coordinates_angles import angle_factor, angle_to
 from astrobaryon.time import Time
 from coordinates_dated import DatedFrame
 from coordinates_dated_many import HeldMany, held_at
 from coordinates_dated_rows import RowFrames, Rows, one_frame, row_frames
-from coordinates_dated_paths import OBSTIME, Held
-from coordinates_frame_paths import FrameStep
-from coordinates_sky_parts import held_length, held_parsecs, turned, unit_name
-from math import isnan, nan
+from coordinates_dated_paths import OBSTIME, Held, negative_distance
+from coordinates_frames import ICRS_FRAME
+from coordinates_lengths import LENGTH_PC
+from coordinates_sky_parts import equinox_time, has_rates, held_length, held_parsecs, moved_place
+from coordinates_sky_parts import turned, unit_name
+from coordinates_sky_paths import ManyPaths
+from astrobaryon_frames import space_motion_full
+from erfa import ErfaError
+from math import isnan, nan, sin
+
+NO_FAILURE: Final = 9223372036854775807  # the `min` reduction's start: no position failed
 
 
 def turned_many(
-    h: HeldMany, paths: list[list[FrameStep]], has_motion: Array[bool, 1],
+    h: HeldMany, paths: ManyPaths, part_velocity: bool,
 ) -> HeldMany:
     """Every position of `h` carried through the steps of a path by `turned`, in parallel,
-    held in radians after: the one path of `paths` for all, or each position's own;
-    `has_motion` says, for each, whether it has a proper motion. Each keeps the vector its
-    turn ends with, as one position does."""
+    held in radians after, each by its path of `paths`;
+    `part_velocity` says whether they have part of a velocity (`turned`). It goes for all of
+    them, as for an array in AstroPy, since they are held one way, as angles or as vectors:
+    with one answer for each, the first position's way was read for the rest, and one that
+    only had angles pointed elsewhere (roadmap 1.9.2112). Each keeps the vector its turn
+    ends with, as one position does."""
     n = h.lon.shape[0]
     out_lon = Array.zeros(n)
     out_lat = Array.zeros(n)
@@ -34,20 +46,24 @@ def turned_many(
     out_x = Array.zeros(n)
     out_y = Array.zeros(n)
     out_z = Array.zeros(n)
-    each = len(paths) > 1
     for i in prange(n):
-        moved = turned(held_at(h, i), paths[i if each else 0], has_motion[i])
+        moved = turned(held_at(h, i), paths.first, part_velocity) if not paths.each else (
+            turned(held_at(h, i), paths.at(i), part_velocity)
+        )
         out_lon[i] = moved.lon
         out_lat[i] = moved.lat
         out_distance[i] = moved.distance
-        out_x[i] = moved.x
-        out_y[i] = moved.y
-        out_z[i] = moved.z
+        if moved.is_vector:
+            out_x[i] = moved.x
+            out_y[i] = moved.y
+            out_z[i] = moved.z
     is_vector = False
     if n > 0:
-        first = turned(held_at(h, 0), paths[0], has_motion[0])
+        first = turned(held_at(h, 0), paths.first, part_velocity)
         is_vector = first.is_vector
-    return Held(out_lon, out_lat, 2, out_distance, h.in_au, is_vector, out_x, out_y, out_z)
+    return Held(
+        out_lon, out_lat, 2, out_distance, h.length_unit, is_vector, out_x, out_y, out_z,
+    )
 
 
 def fk4_times(
@@ -59,19 +75,26 @@ def fk4_times(
     as AstroPy's `SkyCoord` fills in the attribute."""
     if obstime is None and own is not None and given & OBSTIME != 0:
         return own.copy()
-    first = Array.zeros(n) + equinox[0]
-    second = Array.zeros(n) + equinox[1]
-    scale = "tt"
     if obstime is not None:
-        first = Array.zeros(n) + obstime.jd1
-        second = Array.zeros(n) + obstime.jd2
-        scale = obstime.scale
+        return times_filled(obstime, n)
+    return times_filled(equinox_time(equinox[0], equinox[1]), n)
+
+
+def times_filled(time: Time[f64], n: int) -> Time[Array[f64, 1]]:
+    """`time` for each of `n` positions, which hold a time each: its two parts as they are, so
+    a frame at one of them is at `time` to the last bit, and its scale, format and precision.
+    Only one element is read as a date; the arrays of parts are then filled."""
     times: Time[Array[f64, 1]] | None = None
     try:
-        times = Time(first, second, format="jd", scale=scale)
+        times = Time(Array.fill(1, time.jd1), Array.fill(1, time.jd2), format="jd",
+                     scale=time.scale)
     except ValueError as error:
         assert False, error.message
     assert times is not None
+    times.jd1 = Array.fill(n, time.jd1)
+    times.jd2 = Array.fill(n, time.jd2)
+    times.format_code = time.format_code
+    times.precision = time.precision
     return times
 
 
@@ -89,9 +112,17 @@ def degrees_many(values: Array[f64, 1], unit_code: int) -> Array[f64, 1]:
 def held_copy(h: HeldMany) -> HeldMany:
     """A copy of the positions `h`, every array copied."""
     return Held(
-        h.lon.copy(), h.lat.copy(), h.unit_code, h.distance.copy(), h.in_au, h.is_vector,
-        h.x.copy(), h.y.copy(), h.z.copy(),
+        h.lon.copy(), h.lat.copy(), h.unit_code, h.distance.copy(), h.length_unit, h.is_vector,
+        _vector_copy(h, h.x), _vector_copy(h, h.y), _vector_copy(h, h.z),
     )
+
+
+def _vector_copy(h: HeldMany, part: Array[f64, 1]) -> Array[f64, 1]:
+    """A copy of one component of the vectors of `h`, or zeros when it holds angles, whose
+    vectors are not read: a new array of zeros costs nothing until something writes to it."""
+    if h.is_vector:
+        return part.copy()
+    return Array.zeros(part.shape[0])
 
 
 def many_held(
@@ -100,8 +131,8 @@ def many_held(
     """New positions at `lon` and `lat` in degrees and `distance`, as AstroPy's `SkyCoord`
     makes them from arrays: the latitudes checked, then the lengths, then the longitudes
     wrapped into 0 to 360° as an array is wrapped. Raises `ValueError` with AstroPy's messages
-    for a latitude past ±90° and for arrays of different lengths; AstroPy would also broadcast
-    an array of length 1, which is not built."""
+    for a latitude past ±90°, arrays of different lengths and a negative distance; AstroPy
+    would also broadcast an array of length 1, which is not built."""
     latitudes_check(lat, "deg")
     n = lon.shape[0]
     if lat.shape[0] != n:
@@ -110,9 +141,12 @@ def many_held(
     if distance is not None:
         if distance.value.shape[0] != n:
             raise ValueError("Input parameters lon, lat, and distance cannot be broadcast")
+        for value in distance.value:
+            if value < 0.0:
+                raise negative_distance()
         far = distance.value.copy()
     return Held(
-        angles_wrap(lon, "deg", 360.0), lat.copy(), 0, far, False, False, Array.zeros(n),
+        angles_wrap(lon, "deg", 360.0), lat.copy(), 0, far, LENGTH_PC, False, Array.zeros(n),
         Array.zeros(n), Array.zeros(n),
     )
 
@@ -138,15 +172,6 @@ def many_motions(
             + f"(({count},) vs ({n},))"
         )
     return (along.value.copy(), across.value.copy())
-
-
-def moving(motion: Array[f64, 1]) -> Array[bool, 1]:
-    """For each position, whether it has a proper motion."""
-    n = motion.shape[0]
-    out = Array.zeros(n, dtype=bool)
-    for i in range(n):
-        out[i] = not isnan(motion[i])
-    return out
 
 
 def any_given(values: Array[f64, 1]) -> bool:
@@ -216,6 +241,35 @@ def many_angles(
     return first.copy() if first is not None else None
 
 
+def longitudes_given(
+    first: Longitude[Array[f64, 1]] | None, second: Longitude[Array[f64, 1]] | None,
+    third: Longitude[Array[f64, 1]] | None, fourth: Longitude[Array[f64, 1]] | None,
+) -> Quantity[Array[f64, 1], u.deg] | None:
+    """The last of the longitudes given by keyword, `ra`, `l`, `lon` and `sgl`, in degrees, or
+    `None` when none is given."""
+    if fourth is not None:
+        return fourth.degree * u.deg
+    if third is not None:
+        return third.degree * u.deg
+    if second is not None:
+        return second.degree * u.deg
+    return first.degree * u.deg if first is not None else None
+
+
+def latitudes_given(
+    first: Latitude[Array[f64, 1]] | None, second: Latitude[Array[f64, 1]] | None,
+    third: Latitude[Array[f64, 1]] | None, fourth: Latitude[Array[f64, 1]] | None,
+) -> Quantity[Array[f64, 1], u.deg] | None:
+    """The last of the latitudes `dec`, `b`, `lat` and `sgb`, as `longitudes_given`."""
+    if fourth is not None:
+        return fourth.degree * u.deg
+    if third is not None:
+        return third.degree * u.deg
+    if second is not None:
+        return second.degree * u.deg
+    return first.degree * u.deg if first is not None else None
+
+
 def many_rates(
     first: Quantity[Array[f64, 1], u.mas / u.yr] | None,
     second: Quantity[Array[f64, 1], u.mas / u.yr] | None,
@@ -253,6 +307,26 @@ def times_copy(obstime: Time[Array[f64, 1]] | None) -> Time[Array[f64, 1]] | Non
     if obstime is None:
         return None
     return obstime.copy()
+
+
+def many_times(
+    obstime: Time[Array[f64, 1]] | None, n: int,
+) -> Raises[Time[Array[f64, 1]] | None, ValueError]:
+    """The times of observation of `n` new positions, one each: `obstime`'s, its one time for
+    every position when it holds one, as AstroPy broadcasts it, or `None`. Raises `ValueError`
+    with NumPy's message for another count, which AstroPy raises here for a frame at a time and
+    in the first transform that reads the times for any other."""
+    if obstime is None:
+        return None
+    count = obstime.jd1.shape[0]
+    if count == n:
+        return obstime.copy()
+    if count == 1:
+        return times_filled(obstime.at(0), n)
+    raise ValueError(
+        "shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between "
+        + f"arg 0 with shape ({count},) and arg 1 with shape ({n},)."
+    )
 
 
 def rows_copy(rows: Rows[Array[f64, 1]] | None) -> Rows[Array[f64, 1]] | None:
@@ -309,3 +383,94 @@ def many_made(
     motions = many_motions(along, across, n)
     velocities = many_velocities(radial_velocity, n)
     return (position, motions[0].copy(), motions[1].copy(), velocities)
+
+
+def moved_many(
+    h: HeldMany, pm_lon_coslat: Array[f64, 1], pm_lat: Array[f64, 1],
+    radial_velocity_km_s: Array[f64, 1], start: Time[Array[f64, 1]] | None, end: Time[f64],
+    moved: bool, code: int,
+) -> Raises[tuple[HeldMany, Array[f64, 1], Array[f64, 1], Array[f64, 1]], ValueError]:
+    """Every position of `h` moved by its own proper motion, radial velocity and distance from
+    its own time in `start` to `end`, with each motion at `end`, as AstroPy's
+    `apply_space_motion` moves an array of them: each element has the bits `moved_place` gives
+    one position. The times go to TDB once, as arrays, so each position costs one `pmsafe`.
+
+    Raises the `ValueError` one position raises: for no `start`, a transform that `moved` the
+    positions, a frame other than ICRS, and the first position with no proper motion or whose
+    `pmsafe` fails."""
+    if start is None or moved or code != ICRS_FRAME:
+        moved_place(0.0, 0.0, 0.0, 0.0, nan, nan, None if start is None else start.at(0), end,
+                    moved, code)
+    assert start is not None
+    n = h.lon.shape[0]
+    first = _tdb_once(start)
+    last = end.tdb
+    lon = degrees_many(h.lon, h.unit_code)
+    lat = degrees_many(h.lat, h.unit_code)
+    distance = many_parsecs(h)
+    out_lon = Array.zeros(n)
+    out_lat = Array.zeros(n)
+    out_distance = Array.fill(n, nan)
+    out_across = Array.zeros(n)
+    out_up = Array.zeros(n)
+    out_velocity = Array.fill(n, nan)
+    failed = NO_FAILURE
+    for i in prange(n):
+        if not has_rates(pm_lon_coslat[i], pm_lat[i]):
+            failed = min(failed, i)
+        else:
+            far = distance[i]
+            velocity = radial_velocity_km_s[i]
+            try:
+                place = space_motion_full(
+                    lon[i], lat[i], (pm_lon_coslat[i], pm_lat[i]), 0.0 if isnan(far) else far,
+                    not isnan(far), 0.0 if isnan(velocity) else velocity, not isnan(velocity),
+                    (first.jd1[i], first.jd2[i], last.jd1, last.jd2),
+                )
+                out_lon[i] = place[0]
+                out_lat[i] = place[1]
+                if not isnan(far):
+                    out_distance[i] = place[2]
+                out_across[i] = place[3]
+                out_up[i] = place[4]
+                out_velocity[i] = place[5]
+            except ErfaError:
+                failed = min(failed, i)
+    if failed != NO_FAILURE:
+        moved_place(lon[failed], lat[failed], pm_lon_coslat[failed], pm_lat[failed],
+                    distance[failed], radial_velocity_km_s[failed], start.at(failed), end, moved,
+                    code)
+    held = Held(out_lon, out_lat, 2, out_distance, LENGTH_PC, False, Array.zeros(n),
+                Array.zeros(n), Array.zeros(n))
+    return (held, out_across, out_up, out_velocity)
+
+
+def secz_many(h: HeldMany) -> Array[f64, 1]:
+    """The secant of each held position's zenith angle, as the scalar `secz` gives it: the
+    altitude through degrees first, as AstroPy reads it."""
+    degrees = angles_to(h.lat, unit_name(h.unit_code), "deg")
+    factor = angle_factor("deg", "rad")
+    n = h.lat.shape[0]
+    out = Array.zeros(n)
+    for i in prange(n):
+        out[i] = 1.0 / sin(degrees[i] * factor)
+    return out
+
+
+def _tdb_once(times: Time[Array[f64, 1]]) -> Time[Array[f64, 1]]:
+    """`times` in TDB, converted once when every element is one time, as a catalog's single
+    epoch is: the conversion is deterministic, so the copies hold the bits each element's own
+    conversion gives, and a million positions at one epoch cost one conversion, not a
+    million."""
+    n = times.jd1.shape[0]
+    if n == 0:
+        return times.tdb
+    jd1 = times.jd1[0]
+    jd2 = times.jd2[0]
+    others = 0
+    for i in prange(n):
+        if times.jd1[i] != jd1 or times.jd2[i] != jd2:
+            others += 1
+    if others > 0:
+        return times.tdb
+    return times_filled(times.at(0).tdb, n)

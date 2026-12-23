@@ -12,7 +12,7 @@ end are used up. A program cannot import this file; `<std>/fits.byn`'s `Header` 
 
 from fits_card_format import card_float_text, card_image, card_lookup, card_str_value
 from fits_card_parse import CardParts as CardParts
-from fits_card_parse import card_commentary, card_keyword, card_padded, card_parts
+from fits_card_parse import card_commentary, card_keyword, card_lines, card_padded, card_parts
 from fits_card_match import match_value, number_text
 
 
@@ -47,7 +47,7 @@ def edit_keywords(records: list[str]) -> list[str]:
     parts = CardParts("", False, False, "", "", "", "")
     for index in range(len(records)):
         if index == 0 or not records[index].startswith("CONTINUE"):
-            card_keyword(card_padded(records[index]), parts)
+            card_keyword(card_padded(records[index])[:80], parts)
             keywords.append(parts.keyword.copy())
     return keywords
 
@@ -66,7 +66,7 @@ def edit_find(records: list[str], keyword: str) -> int:
         start = card_padded(records[index])[:8].strip().upper()
         if start != "HIERARCH" and not start.startswith(wanted):
             continue
-        card_keyword(card_padded(records[index]), parts)
+        card_keyword(card_padded(records[index])[:80], parts)
         if card_lookup(parts.keyword) == wanted:
             return card
     return -1
@@ -100,14 +100,15 @@ def edit_remove_card(records: InOut[list[str]], card: int):
 def _put(records: InOut[list[str]], at: int, image: str):
     """Puts the cards of `image` among `records`, from the record `at`, moving the records from
     `at` on after them."""
-    count = len(image) // 80
+    lines = card_lines(image)
+    count = len(lines)
     old = len(records)
     for _ in range(count):
         records.append("")
     for place in range(old - 1, at - 1, -1):
         records[place + count] = records[place].copy()
     for index in range(count):
-        records[at + index] = image[index * 80 : index * 80 + 80].copy()
+        records[at + index] = lines[index].copy()
 
 
 def _use_blanks(records: InOut[list[str]], count: int):
@@ -122,9 +123,17 @@ def _use_blanks(records: InOut[list[str]], count: int):
 
 
 def _blanks_at_end(records: list[str]) -> bool:
-    """Whether the last card is blank."""
+    """Whether the header ends in blank cards, as `AstroPy`'s `_countblanks` counts them: it
+    never looks at the first card, so a header of one card and then only blank ones counts none,
+    and an appended card uses none up."""
     starts = edit_starts(records)
-    return len(starts) > 1 and _blank(records, starts, len(starts) - 2)
+    last = len(starts) - 2
+    if last < 1 or not _blank(records, starts, last):
+        return False
+    for card in range(1, last):
+        if not _blank(records, starts, card):
+            return True
+    return False
 
 
 def edit_append(
@@ -148,13 +157,13 @@ def edit_append(
     if not bottom and not card_commentary(keyword):
         parts = CardParts("", False, False, "", "", "", "")
         while card >= 0:
-            card_keyword(card_padded(records[starts[card]]), parts)
+            card_keyword(card_padded(records[starts[card]])[:80], parts)
             if not card_commentary(parts.keyword):
                 break
             card -= 1
     _put(records, starts[card + 1], image)
     if useblanks and _blanks_at_end(records):
-        _use_blanks(records, len(image) // 80)
+        _use_blanks(records, len(card_lines(image)))
 
 
 def edit_insert(records: InOut[list[str]], card: int, image: str, useblanks: bool):
@@ -171,7 +180,7 @@ def edit_insert(records: InOut[list[str]], card: int, image: str, useblanks: boo
         return
     _put(records, starts[place], image)
     if useblanks:
-        _use_blanks(records, len(image) // 80)
+        _use_blanks(records, len(card_lines(image)))
 
 
 def edit_commentary(records: InOut[list[str]], keyword: str, text: str):

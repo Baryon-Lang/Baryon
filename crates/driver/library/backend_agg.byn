@@ -91,6 +91,8 @@ class RendererAgg(Struct, RendererBase):
             shape_x.append(outline_x[k])
             shape_y.append(outline_y[k])
         x0, x1, y0, y1 = bounds(shape_x, shape_y)
+        if x0 > x1:
+            return  # no finite corner: a size of NaN or infinity (roadmap 1.9.1260)
         red, green, blue = to_rgb(color)
         reach = whole_pixel(max(max(-x0, x1), max(-y0, y1))) + 2
         if reach > self.pixels.shape[0] + self.pixels.shape[1]:
@@ -182,24 +184,25 @@ class RendererAgg(Struct, RendererBase):
                 self._blend(cover, column, row, 1, 1, red, green, blue, alpha, clip)
 
     def draw_text(
-        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, anchor: str, rotate: bool,
+        color: str,
     ) -> None:
-        """Draws `text` in black from DejaVu Sans's outlines, as `RendererSVG.draw_text`
+        """Draws `text` in `color` from DejaVu Sans's outlines, as `RendererSVG.draw_text`
         describes; a mathtext label from `LogFormatterSciNotation` is laid out as
         `font.math_layout` places it."""
         if is_math_label(text):
             coefficient, exponent, at_ten, at_exponent, width = math_layout(text, size)
             left = x - _shift(anchor, width)
             if coefficient != "":
-                self._glyphs(left, y, coefficient + "×", size, False)
-            self._glyphs(left + at_ten, y, "10", size, False)
-            self._glyphs(left + at_exponent, y - 0.413 * size, exponent, 0.7 * size, False)
+                self._glyphs(left, y, coefficient + "×", size, False, color)
+            self._glyphs(left + at_ten, y, "10", size, False, color)
+            self._glyphs(left + at_exponent, y - 0.413 * size, exponent, 0.7 * size, False, color)
             return
         shift = _shift(anchor, self.font.width(text) / 2048.0 * size)
         if rotate:
-            self._glyphs(x, y + shift, text, size, True)
+            self._glyphs(x, y + shift, text, size, True, color)
         else:
-            self._glyphs(x - shift, y, text, size, False)
+            self._glyphs(x - shift, y, text, size, False, color)
 
     def get_text_width_height_descent(self: Self, text: str, size: f64) -> tuple[f64, f64, f64]:
         """How wide `text` is in DejaVu Sans at `size` points, from the font's own advances and
@@ -278,10 +281,12 @@ class RendererAgg(Struct, RendererBase):
         red, green, blue = to_rgb(color)
         self._blend(cover, left, top, across, down, red, green, blue, opacity, clip)
 
-    def _glyphs(self: InOut[Self], x: f64, y: f64, text: str, size: f64, rotate: bool) -> None:
-        """Fills `text`'s outline in black, its baseline starting at `(x, y)` in points."""
+    def _glyphs(
+        self: InOut[Self], x: f64, y: f64, text: str, size: f64, rotate: bool, color: str
+    ) -> None:
+        """Fills `text`'s outline in `color`, its baseline starting at `(x, y)` in points."""
         xs, ys = self.font.outline(text, size * self.scale, x * self.scale, y * self.scale, rotate)
-        self._fill(xs, ys, "#000000", 1.0, False, False)
+        self._fill(xs, ys, color, 1.0, False, False)
 
     def _box(
         self: Self, left: int, top: int, right: int, bottom: int, clip: bool

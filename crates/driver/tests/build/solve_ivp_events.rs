@@ -249,6 +249,113 @@ def main() -> Raises[None, ValueError]:
     agree(SCIPY, &String::from_utf8_lossy(&ran.stdout), 1e-9);
 }
 
+/// A run toward an infinite time is allowed when a terminal event can stop it, `SciPy`'s way to
+/// write "run until the event" (issue #2089): forward and backward, with both methods, with one
+/// event or a vector of them, and with `t_eval=`, `first_step=` and `max_step=`. `SciPy` 1.18.1
+/// gives the numbers below for `(0, np.inf)` and `(0, -np.inf)`.
+#[test]
+fn a_terminal_event_ends_a_run_toward_infinity() {
+    let program = "\
+from math import inf
+from integrate import OdeResult, solve_ivp
+
+Vec2 = Fixed[f64, (2,)]
+
+
+def fall(t: f64, y: Vec2) -> Vec2:
+    return Vec2(y[1], -9.81)
+
+
+def ground(t: f64, y: Vec2) -> f64:
+    return y[0]
+
+
+def marks(t: f64, y: Vec2) -> Vec2:
+    return Vec2(y[1], y[0])
+
+
+def show(r: OdeResult):
+    print(r.status, r.nfev, len(r.t), r.t[len(r.t) - 1])
+
+
+def main():
+    y0 = Vec2(10.0, 5.0)
+    show(solve_ivp(fall, (0.0, inf), y0, events=ground, terminal=True))
+    show(solve_ivp(fall, (0.0, -inf), y0, events=ground, terminal=True))
+    show(solve_ivp(fall, (0.0, inf), y0, method=\"DOP853\", events=marks, terminal=[0, 1]))
+    show(solve_ivp(fall, (0.0, -inf), y0, method=\"DOP853\", events=ground, terminal=True))
+    times = Array([0.0, 0.5, 1.0, 5.0])
+    show(solve_ivp(fall, (0.0, inf), y0, events=ground, terminal=True, t_eval=times))
+    show(solve_ivp(fall, (0.0, inf), y0, events=ground, terminal=True, max_step=0.5))
+    show(solve_ivp(fall, (0.0, inf), y0, events=ground, terminal=True, first_step=0.25))
+";
+    let directory = package("solve-ivp-events-infinite", &[("main.byn", program)]).unwrap();
+    let (output, program) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&program).output().unwrap();
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    agree(
+        "\
+1 20 4 2.02576900653033
+1 14 3 -1.006401014685277
+1 29 3 2.0257690065303318
+1 29 3 -1.0064010146852769
+1 20 3 1.0
+1 32 6 2.0257690065303326
+1 13 3 2.0257690065303335
+",
+        &String::from_utf8_lossy(&ran.stdout),
+        1e-9,
+    );
+}
+
+/// An infinite end time without a terminal event, an infinite start and a NaN time still panic
+/// in both methods, where `SciPy`'s run never ends (issues #1263 and #2089).
+#[test]
+fn an_infinite_time_no_event_ends_panics() {
+    for (index, call) in [
+        "(0.0, inf), 1.0",
+        "(0.0, inf), 1.0, events=half",
+        "(0.0, -inf), 1.0, method=\"DOP853\", events=half, terminal=False",
+        "(inf, 0.0), 1.0, events=half, terminal=True",
+        "(inf, inf), 1.0, method=\"DOP853\", events=half, terminal=True",
+        "(0.0, nan), 1.0, events=half, terminal=True",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let program = format!(
+            "\
+from math import inf, nan
+from integrate import solve_ivp
+
+
+def decay(t: f64, y: f64) -> f64:
+    return -y
+
+
+def half(t: f64, y: f64) -> f64:
+    return y - 0.5
+
+
+def main():
+    result = solve_ivp(decay, {call})
+    print(inf, nan, result.status)
+"
+        );
+        let name = format!("solve-ivp-events-endless-{index}");
+        let directory = package(&name, &[("main.byn", &program)]).unwrap();
+        let (output, program) = baryon_build(&directory).unwrap();
+        assert!(output.status.success(), "{}", stderr(&output));
+        let ran = Command::new(&program).output().unwrap();
+        assert_eq!(ran.status.code(), Some(101), "{call}: {ran:?}");
+        assert!(
+            stderr(&ran).contains("`t_span` must hold finite times."),
+            "{call}: {ran:?}"
+        );
+    }
+}
+
 /// A `terminal=` without one entry for each event is a mistake in the program and panics, where
 /// `SciPy`, which reads each event's own attribute, has no such list (card 73).
 #[test]

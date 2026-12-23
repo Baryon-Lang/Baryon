@@ -1,16 +1,26 @@
 """Photutils-Baryon's isophote integrators (roadmap 4.7.13), as Photutils 3.1.1's
 `isophote/integrator.py`: how one sample along an ellipse reads the image, at the point by its
 nearest pixel or by bilinear interpolation, or over the sector of the ring about the point by
-the mean or the median of its pixels: the modes `"nearest_neighbor"`, `"bilinear"`, `"mean"`
-and `"median"`. Internal to `photutils.isophote`.
+the mean or the median of its pixels, and the names of those four modes. Internal to the standard
+library: `photutils.isophote` re-exports the names.
 
 Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import cos, sin, sqrt
+from math import cos, pow, sin, sqrt
 
-from photutils_isogeometry import EllipseGeometry
+from photutils_isogeometry import EllipseGeometry, whole
+
+NEAREST_NEIGHBOR: Final = "nearest_neighbor"
+"""The integrator that reads the pixel a point falls in."""
+BILINEAR: Final = "bilinear"
+"""The integrator that interpolates between the four pixels about a point."""
+MEAN: Final = "mean"
+"""The integrator that takes the mean of a sector's pixels."""
+MEDIAN: Final = "median"
+"""The integrator that takes their median."""
+
 
 class Points(Struct):
     """The samples taken along one ellipse: each one's polar angle from the major axis, its
@@ -28,7 +38,7 @@ def no_points() -> Points:
 
 def is_area(mode: str) -> bool:
     """Whether `mode` reads a sector of pixels rather than a point."""
-    return mode == "mean" or mode == "median"
+    return mode == MEAN or mode == MEDIAN
 
 
 def integrate(
@@ -39,13 +49,13 @@ def integrate(
     sample to `points` unless it falls off the image or on a masked pixel, and gives the step to
     the next polar angle and the area one sample stands for, as Photutils' integrators'
     `integrate`, `get_polar_angle_step` and `get_sector_area`."""
-    if mode == "nearest_neighbor":
+    if mode == NEAREST_NEIGHBOR:
         _nearest(image, mask, geometry, radius, phi, points)
         return (1.0 / radius, 1.0)
-    if mode == "bilinear":
+    if mode == BILINEAR:
         _bilinear(image, mask, geometry, radius, phi, points)
         return (1.0 / radius, 2.0)
-    return _sector(mode == "median", image, mask, geometry, radius, phi, points)
+    return _sector(mode == MEDIAN, image, mask, geometry, radius, phi, points)
 
 
 def _inside(i: int, j: int, image: Array[f64, 2]) -> bool:
@@ -65,8 +75,8 @@ def _nearest(
     phi: f64, points: InOut[Points],
 ) -> None:
     """The pixel the point falls in, truncating toward zero as Python's `int` does."""
-    i = int(radius * cos(phi + geometry.pa) + geometry.x0)
-    j = int(radius * sin(phi + geometry.pa) + geometry.y0)
+    i = whole(radius * cos(phi + geometry.pa) + geometry.x0)
+    j = whole(radius * sin(phi + geometry.pa) + geometry.y0)
     if _inside(i, j, image) and not _masked(mask, j, i):
         _store(points, phi, radius, image[j, i])
 
@@ -78,8 +88,8 @@ def _bilinear(
     """The bilinear interpolation of the four pixels about the point, when none is masked."""
     x = radius * cos(phi + geometry.pa) + geometry.x0
     y = radius * sin(phi + geometry.pa) + geometry.y0
-    i = int(x)
-    j = int(y)
+    i = whole(x)
+    j = whole(y)
     fx = x - f64(i)
     fy = y - f64(j)
     if not _inside(i, j, image):
@@ -107,10 +117,10 @@ def _sector(
     xs, ys = geometry.initialize_sector_geometry(phi)
     area = geometry.sector_area
     step = geometry.sector_angular_width
-    i1 = int(min(min(xs[0], xs[1]), min(xs[2], xs[3]))) - 1
-    j1 = int(min(min(ys[0], ys[1]), min(ys[2], ys[3]))) - 1
-    i2 = int(max(max(xs[0], xs[1]), max(xs[2], xs[3]))) + 1
-    j2 = int(max(max(ys[0], ys[1]), max(ys[2], ys[3]))) + 1
+    i1 = whole(min(min(xs[0], xs[1]), min(xs[2], xs[3]))) - 1
+    j1 = whole(min(min(ys[0], ys[1]), min(ys[2], ys[3]))) - 1
+    i2 = whole(max(max(xs[0], xs[1]), max(xs[2], xs[3]))) + 1
+    j2 = whole(max(max(ys[0], ys[1]), max(ys[2], ys[3]))) + 1
     phi1, phi2 = geometry.polar_angle_sector_limits()
     if _inside(i1, j1, image) and _inside(i2, j2, image):
         values: list[f64] = []
@@ -123,7 +133,7 @@ def _sector(
                 if phip < phi2 and phip >= phi1:
                     across = one * cos(phip)
                     along = sin(phip)
-                    aux = one / sqrt(across**2 + along**2)
+                    aux = one / sqrt(pow(across, 2.0) + pow(along, 2.0))
                     if rp < sma2 * aux and rp >= sma1 * aux and not _masked(mask, j, i):
                         total += image[j, i]
                         values.append(image[j, i])

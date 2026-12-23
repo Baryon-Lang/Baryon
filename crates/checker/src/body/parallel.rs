@@ -225,6 +225,9 @@ impl Body<'_> {
         let accesses = self.accumulated(&parallel, accesses);
         let elements = self.elements(&parallel, &accesses);
         self.reductions(&parallel, &accesses, &elements);
+        if parallel.kind == Kind::Parallel {
+            self.device_loop(statement, &parallel);
+        }
     }
 
     /// Whether `binding` is a variable a `prange` loop being checked shares: its body is

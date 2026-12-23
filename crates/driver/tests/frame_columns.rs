@@ -364,22 +364,23 @@ fn a_column_given_twice_to_assign_is_reported() {
 def main():
     df = DataFrame({"a": Array([1, 2])})
     df2 = df.assign(x="hello", x=Array([5, 6]))
-    df3 = df.assign(y=Array([3, 4]), y=Array([5, 6]))
+    other = DataFrame({"a": Array([1, 2])})
+    df3 = other.assign(y=Array([3, 4]), y=Array([5, 6]))
 "#;
     let expected = [
-        "error: the column `x` is given twice\n",
+        "error: `x=` is given twice\n",
         " --> main.byn:3:32\n",
         "  |\n",
         "3 |     df2 = df.assign(x=\"hello\", x=Array([5, 6]))\n",
-        "  |                                ^ already given\n",
-        "  = note: give each column once\n",
+        "  |                                ^ given again here\n",
+        "  = note: a call takes each keyword once\n",
         "\n",
-        "error: the column `y` is given twice\n",
-        " --> main.byn:4:38\n",
+        "error: `y=` is given twice\n",
+        " --> main.byn:5:41\n",
         "  |\n",
-        "4 |     df3 = df.assign(y=Array([3, 4]), y=Array([5, 6]))\n",
-        "  |                                      ^ already given\n",
-        "  = note: give each column once",
+        "5 |     df3 = other.assign(y=Array([3, 4]), y=Array([5, 6]))\n",
+        "  |                                         ^ given again here\n",
+        "  = note: a call takes each keyword once",
     ];
     assert_eq!(check_one(program), expected.concat());
 }

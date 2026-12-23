@@ -3,7 +3,9 @@
 //! and `end=` keywords (roadmap 1.10.12, 1.13.11, 1.10.15).
 
 use super::{baryon_build, package, stderr};
+use std::fs;
 use std::io;
+use std::path::Path;
 use std::process::Command;
 
 /// Builds `program` as `main.byn` of a package named `name`, runs it, and returns what it
@@ -173,7 +175,7 @@ def main():
     big[39, 39] = -100
     print(big)
     print(Mat2((1, -20), (3, 4)), (Array([True, False]), 1))
-    print(Grid(Array.ones(2, dtype=f32)))
+    print(Grid(Array.ones(2)))
     print(Array([1 + 2j, -0.5j]), Array.zeros((2, 0)))
 ";
     assert_eq!(
@@ -197,4 +199,26 @@ Grid(cells=[1. 1.])
 [ 1.+2.j  -0.-0.5j] []
 "
     );
+}
+
+/// Python's and `NumPy`'s text of 4,075 floats, recorded in `tests/fixtures/float_text/`, read and
+/// printed again comes back the same, and as an f-string writes it: random bits, subnormals,
+/// powers of two and their neighbours, the largest values and exact ties, in `f64` and `f32`
+/// (roadmap 1.13.23).
+#[test]
+fn floats_are_written_as_python_writes_them() -> io::Result<()> {
+    let program = include_str!("../fixtures/float_text/float_text.byn");
+    let directory = package("float-text", &[("main.byn", program)])?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/float_text");
+    let mut expected = String::new();
+    for name in ["f64.txt", "f32.txt"] {
+        fs::copy(fixtures.join(name), directory.join(name))?;
+        expected.push_str(&fs::read_to_string(fixtures.join(name))?);
+    }
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&program).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), expected);
+    Ok(())
 }

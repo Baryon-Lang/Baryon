@@ -17,7 +17,7 @@ The full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import cos, fabs, sin, sqrt
 
 from erfa_common import AULT, DAS2R, DAU, DAYSEC, DC, DJM, DJY, DR2AS, ErfaError, PV, Vec3
-from erfa_common import failure
+from erfa_common import failure, notice
 from erfa_vector import anp, pdp, pm, pmp, pn, ppp, pv2s, pv_from, pv_position, pv_velocity
 from erfa_vector import pvu, s2pv, seps, sxp, zp
 
@@ -84,7 +84,7 @@ def starpv_status(ra: f64, dec: f64, pmr: f64, pmd: f64, px: f64, rv: f64) -> tu
 def starpv(ra: f64, dec: f64, pmr: f64, pmd: f64, px: f64, rv: f64) -> PV:
     """A star's position and velocity as a pv-vector, in au and au a day, from its catalog
     coordinates, as `eraStarpv`. A parallax under 10⁻⁷ arcsecond is taken as 10⁻⁷, and a speed
-    over half that of light as zero, where `pyerfa` warns.
+    over half that of light as zero, each with an `ErfaWarning`.
 
     ```python
     from erfa import starpv
@@ -93,8 +93,31 @@ def starpv(ra: f64, dec: f64, pmr: f64, pmd: f64, px: f64, rv: f64) -> PV:
     print(pv[0, 0])  # 126668.59127..., au
     ```
     """
-    _, pv = starpv_status(ra, dec, pmr, pmd, px, rv)
+    status, pv = starpv_status(ra, dec, pmr, pmd, px, rv)
+    if status > 0:
+        notice("starpv", _starpv_warning(status))
     return pv
+
+
+def _starpv_warning(status: int) -> str:
+    """`pyerfa`'s text for the positive `status` of `starpv_status` from `starpv`, whose words
+    differ from those `starpm_warning` gives for the same status."""
+    if status == 2:
+        return "excessive speed (Note 7)"
+    if status == 1 or status == 4:
+        return starpm_warning(status)
+    return "binary logical OR of the above"
+
+
+def starpm_warning(status: int) -> str:
+    """`pyerfa`'s text for the positive `status` of `_starpm`, from `starpm` or `pmsafe`."""
+    if status == 1:
+        return "distance overridden (Note 6)"
+    if status == 2:
+        return "excessive velocity (Note 7)"
+    if status == 4:
+        return "solution didn't converge (Note 8)"
+    return "binary logical OR of the above warnings"
 
 
 def pvstar_status(pv: PV) -> tuple[int, f64, f64, f64, f64, f64, f64]:
@@ -167,7 +190,7 @@ def starpm(
 ) -> Raises[tuple[f64, f64, f64, f64, f64, f64], ErfaError]:
     """A star's catalog coordinates moved from the TDB epoch `ep1a + ep1b` to `ep2a + ep2b`,
     two-part Julian dates, as `eraStarpm`: `(ra2, dec2, pmr2, pmd2, px2, rv2)`, in straight-line
-    motion with the light time taken into account. The warnings of `starpv` are not reported.
+    motion with the light time taken into account. It issues an `ErfaWarning` where `starpv` does.
 
     # Errors
 
@@ -178,6 +201,8 @@ def starpm(
     )
     if status < 0:
         raise failure("starpm", "system error (should not occur)")
+    if status > 0:
+        notice("starpm", starpm_warning(status))
     return (ra2, dec2, pmr2, pmd2, px2, rv2)
 
 
@@ -188,24 +213,44 @@ def pmsafe(
     """`starpm` made safe for stars with a small or missing parallax, as `eraPmsafe`: the
     parallax is raised to at least 326 times the proper motion in one year, and to at least
     5 × 10⁻⁷ arcsecond, so the space motion stays below 1% of the speed of light. AstroPy's
-    `SkyCoord.apply_space_motion` calls this.
+    `SkyCoord.apply_space_motion` calls this. A raised parallax issues an `ErfaWarning`, as does
+    a star `starpv` warns of.
 
     # Errors
 
     `ErfaError` when the motion cannot be applied, which ERFA calls a system error.
     """
+    status, ra2, dec2, pmr2, pmd2, px2, rv2 = pmsafe_status(
+        ra1, dec1, pmr1, pmd1, px1, rv1, ep1a, ep1b, ep2a, ep2b
+    )
+    if status < 0:
+        raise failure("pmsafe", "system error (should not occur)")
+    if status > 0:
+        notice("pmsafe", starpm_warning(status))
+    return (ra2, dec2, pmr2, pmd2, px2, rv2)
+
+
+def pmsafe_status(
+    ra1: f64, dec1: f64, pmr1: f64, pmd1: f64, px1: f64, rv1: f64,
+    ep1a: f64, ep1b: f64, ep2a: f64, ep2b: f64,
+) -> tuple[int, f64, f64, f64, f64, f64, f64]:
+    """`eraPmsafe` with its status: `(status, ra2, dec2, pmr2, pmd2, px2, rv2)`, the status as
+    `_starpm`'s, whose 1 also stands for a parallax raised here."""
     proper = seps(ra1, dec1, ra1 + pmr1, dec1 + pmd1) * 326.0
+    raised = False
     px1a = px1
     if px1a < proper:
+        raised = True
         px1a = proper
     if px1a < 5e-7:
+        raised = True
         px1a = 5e-7
     status, ra2, dec2, pmr2, pmd2, px2, rv2 = _starpm(
         ra1, dec1, pmr1, pmd1, px1a, rv1, ep1a, ep1b, ep2a, ep2b
     )
-    if status < 0:
-        raise failure("pmsafe", "system error (should not occur)")
-    return (ra2, dec2, pmr2, pmd2, px2, rv2)
+    if raised and status >= 0 and status % 2 == 0:
+        status += 1
+    return (status, ra2, dec2, pmr2, pmd2, px2, rv2)
 
 
 def pmpx(

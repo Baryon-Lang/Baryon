@@ -12,18 +12,15 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import exp, inf, isinf, isnan, nan, pi
-from special_bessel_hankel import (
-    bessel_i_complex,
-    bessel_j_complex,
-    bessel_k_complex,
-    bessel_y_complex,
-)
-from special_bessel_far import at_zero, first_term, leading_terms, second_overflows
-from special_bessel_far import series_factor
-from special_bessel_steed import bessel_ik, bessel_jy, reflected_first_kind, scaled_reflected_i
-from special_common import TWO_TO_600, TWO_TO_MINUS_600, cospi, half_power, is_integer, is_odd
-from special_common import sinpi, times_power_of_two
-from special_gamma import gamma
+from special_bessel_hankel import bessel_i_complex, bessel_j_complex, bessel_k_complex
+from special_bessel_hankel import bessel_y_complex
+from special_bessel_far import at_zero, first_slope, first_term, leading_ik, leading_jy
+from special_bessel_far import leading_terms, second_overflows, series_factor, small_derivative
+from special_bessel_far import small_slopes
+from special_bessel_reflected import reflected_first_kind, reflects
+from special_bessel_steed import bessel_ik, bessel_jy, scaled_reflected_i
+from special_common import TWO_TO_600, TWO_TO_MINUS_600, cospi, is_integer, is_odd, sinpi
+from special_common import times_power_of_two
 
 
 def _jy(v: f64, x: f64, derivative: bool) -> tuple[f64, f64]:
@@ -35,18 +32,17 @@ def _jy(v: f64, x: f64, derivative: bool) -> tuple[f64, f64]:
     if abs(v) < 1.0e-300:
         v = 0.0
     mu = abs(v)
-    if leading_terms(mu, x) and not derivative:
-        # The leading terms, whose next is (x/2)^{2μ} of them: at the least subnormal x, x/2
-        # rounds to 0 inside Temme's series, which gave NaN (roadmap 1.9.242), and at a
-        # negative order the reflection met a NaN from 1e-50 (roadmap 1.9.370).
-        j = first_term(mu, x) * series_factor(mu, x, -1.0)
-        y = -gamma(mu) / pi / half_power(x, mu)
+    if derivative and x < 1.0e-100:
+        j, y = small_slopes(mu, x, -1.0)
+    elif leading_terms(mu, x):
+        j, y = leading_jy(mu, x)
     else:
         j, y, j_slope, y_slope = bessel_jy(mu, x)
+        overflows = second_overflows(mu, x, 690.0)
         if derivative:
-            j = j_slope
+            j = first_slope(mu, x, -1.0) if mu > 1.0 and overflows else j_slope
             y = y_slope
-        elif second_overflows(mu, x, 690.0):
+        elif overflows:
             # As in `jv`: Steed's Jᵥ is 0 · ∞ where Yᵥ passes e⁶⁹⁰.
             j = first_term(mu, x) * series_factor(mu, x, -1.0)
     if v >= 0.0:
@@ -57,6 +53,8 @@ def _jy(v: f64, x: f64, derivative: bool) -> tuple[f64, f64]:
         return c * j, c * y
     if c == 0.0:
         return -s * y, s * j
+    if isinf(j):
+        j = 0.0  # a slope next to 0, where Y's is larger, and infinite too (roadmap 1.9.1413)
     return c * j - s * y, s * j + c * y
 
 
@@ -157,20 +155,22 @@ def _ik(v: f64, x: f64, scaled: bool, derivative: bool) -> tuple[f64, f64]:
     if abs(v) < 1.0e-300:
         v = 0.0
     mu = abs(v)
-    if leading_terms(mu, x) and not derivative:
-        # As in `_jy`; e^{∓x} is 1 here, so the scaled forms are the same.
-        i = first_term(mu, x) * series_factor(mu, x, 1.0)
-        k = 0.5 * gamma(mu) / half_power(x, mu)
+    if derivative and x < 1.0e-100:
+        i, k = small_slopes(mu, x, 1.0)
+    elif leading_terms(mu, x):
+        i, k = leading_ik(mu, x)
     else:
         i, k, i_slope, k_slope = bessel_ik(mu, x, scaled)
+        overflows = second_overflows(mu, x, 690.0)
         if derivative:
-            i = i_slope
+            i = first_slope(mu, x, 1.0) if mu > 1.0 and overflows else i_slope
             k = k_slope
-        elif second_overflows(mu, x, 690.0):
+        elif overflows:
             i = first_term(mu, x) * series_factor(mu, x, 1.0) * (exp(-x) if scaled else 1.0)
     s = sinpi(-v)
     if v >= 0.0 or s == 0.0:
         return i, k
+    i = 0.0 if isinf(k) else i  # next to 0, where K is the larger
     if scaled:
         return i + 2.0 / pi * s * k * exp(-2.0 * x), k
     return i + 2.0 / pi * s * k, k
@@ -306,29 +306,28 @@ def _derivative(kind: int, v: f64, x: f64, n: int) -> f64:
     I (2) and K (3, then times (−1)ⁿ). C(n, k) overflows from n = 1,030 and, times a large
     term, from about 180, so the weight starts at 2⁻ⁿ, or 2⁻¹⁰⁰⁰ past n = 1,000, with the rest of
     2⁻ⁿ applied last, and the weight and the sum are scaled down by 2⁻⁶⁰⁰ whenever the weight
-    passes 2⁶⁰⁰ (roadmap 1.9.265, 1.9.266). NaN past n = 10,000, where the sum's time, which
-    grows as n², would pass a second; at 1e6 it took an hour (roadmap 1.9.382)."""
+    passes 2⁶⁰⁰ (roadmap 1.9.265, 1.9.266). NaN past n = 10,000: the time grows as n² (1.9.382)."""
     if n > 10000:
         return nan
-    first = min(n, 1000)
     total = 0.0
-    weight = times_power_of_two(1.0, -first)
-    shift = first
-    turned = kind % 2 == 0 and x >= 1.0e-300 and not isinf(x) and not isinf(v) and not isnan(v)
+    shift = min(n, 1000)
+    weight = times_power_of_two(1.0, -shift)
+    turned = kind % 2 == 0 and x > 0.0 and not isinf(x) and not isinf(v) and not isnan(v)
     for k in range(n):
-        if turned and v - n + 2.0 * k < 0.0:
-            # The order v − m is below 0: its reflection takes the sine of v itself.
-            total += weight * reflected_first_kind(kind == 0, v, n - 2 * k, x)
+        if turned and reflects(v, n - 2 * k, x):
+            total += reflected_first_kind(kind == 0, v, n - 2 * k, x, weight)
+            if isinf(total) and x * x < n:  # the first order is the largest
+                return total
         else:
             total += weight * _term(kind, v - n + 2.0 * k, x)
-        weight *= (n - k) / (k + 1.0)
-        if kind < 2:
-            weight = -weight
+        weight *= (n - k) / (k + 1.0) * (-1.0 if kind < 2 else 1.0)
         if abs(weight) > TWO_TO_600:
             weight *= TWO_TO_MINUS_600
             total *= TWO_TO_MINUS_600
             shift += 600
     total += weight * _term(kind, v - n + 2.0 * n, x)
+    if isnan(total) and kind < 2 and 0.0 < x < 1.0e-8 and n <= 1000 and not isinf(v):
+        return small_derivative(kind == 0, v, x, n)
     if kind == 3 and n % 2 == 1:
         total = -total
     return times_power_of_two(total, shift - n)

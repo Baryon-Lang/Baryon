@@ -15,6 +15,7 @@ names where AstroPy has the setting (the chief designer, 2026-12-08):
 
     [coordinates]
     openngc = /data/catalogs/openngc.csv
+    solar_system_ephemeris = /data/jpl/de440.bsp
 
     [coordinates.catalogs.hipparcos]
     path = /data/catalogs/hip_main.fits
@@ -182,7 +183,7 @@ def _check_key(section: ConfigSection, number: int, key: str) -> Raises[None, Va
     if section.name == iers_section():
         known = _iers_keys()
     elif section.name == coordinates_section():
-        known = ["openngc"]
+        known = ["openngc", "solar_system_ephemeris"]
     if key not in known:
         raise ValueError(
             f"{section.path}, line {number}: [{section.name}] has no setting `{key}`; its"
@@ -257,8 +258,8 @@ def config_float(section: ConfigSection, key: str) -> Raises[f64 | None, ValueEr
     return None
 
 
-def config_int(section: ConfigSection, key: str, default: int) -> Raises[int, ValueError]:
-    """The value of `key` in `section` as a whole number, or `default` when it is not set or
+def config_int(section: ConfigSection, key: str) -> Raises[int | None, ValueError]:
+    """The value of `key` in `section` as a whole number, or `None` when it is not set or
     set to nothing. Raises `ValueError` naming the file, line and key when it is not one."""
     for i in range(len(section.keys)):
         if section.keys[i] == key and section.values[i] != "":
@@ -266,7 +267,7 @@ def config_int(section: ConfigSection, key: str, default: int) -> Raises[int, Va
                 return int(section.values[i])
             except ValueError:
                 raise _not_a(section, i, "a whole number")
-    return default
+    return None
 
 
 def config_ints(section: ConfigSection, key: str) -> Raises[list[int], ValueError]:

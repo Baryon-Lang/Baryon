@@ -3,10 +3,10 @@
 `astropy.visualization` has them. Internal to `astrobaryon.visualization`, which re-exports the
 public ones.
 
-Each formula takes AstroPy's order of operations, but the C library's `log`, `exp`, `pow`,
-`asinh` and `sinh`, where NumPy may use its own vector routines (on processors with AVX-512),
-which round differently in the last bit or two: a stretched value agrees with AstroPy's within
-a few units in the last place, not always to the bit.
+Each formula takes AstroPy's order of operations, but Baryon's correctly rounded `log`, `exp`,
+`pow` and `sinh`, and the platform's `asinh`, where NumPy's may round differently in the last bit
+or two: a stretched value agrees with AstroPy's within a few units in the last place, not always to
+the bit.
 """
 
 from math import asinh, exp, log, sinh
@@ -254,8 +254,11 @@ class AsinhStretch(Struct):
 
     @property
     def inverse(self) -> SinhStretch:
-        """The stretch that undoes this one."""
-        return SinhStretch(Positive(value=1.0 / asinh(1.0 / self.a)))
+        """The stretch that undoes this one. Panics with AstroPy's message, which raises, when
+        `a` is so small, below about 6e-309, that the inverse's is 0: a property cannot raise."""
+        undone = 1.0 / asinh(1.0 / self.a)
+        assert undone > 0.0, "a must be > 0"
+        return SinhStretch(Positive(value=undone))
 
     def __call__(self, values: Array[f64, 2], clip: bool = True) -> Array[f64, 2]:
         """The stretched image."""
@@ -308,8 +311,11 @@ class SinhStretch(Struct):
 
     @property
     def inverse(self) -> AsinhStretch:
-        """The stretch that undoes this one."""
-        return AsinhStretch(Positive(value=1.0 / sinh(1.0 / self.a)))
+        """The stretch that undoes this one. Panics with AstroPy's message, which raises, when
+        `a` is so small, below about 0.0014, that the inverse's is 0: a property cannot raise."""
+        undone = 1.0 / sinh(1.0 / self.a)
+        assert undone > 0.0, "a must be > 0"
+        return AsinhStretch(Positive(value=undone))
 
     def __call__(self, values: Array[f64, 2], clip: bool = True) -> Array[f64, 2]:
         """The stretched image."""

@@ -1,17 +1,23 @@
 """Checks the array forms of `SkyCoord`'s fixed rotations and angle readings against the scalar
-ones: 2,000 positions, every other one with a distance and every third with a proper motion,
-from ICRS into the galactic frame, FK5 at J2025.5, the ecliptic at J2000, FK4 at B1950 with its
-E-terms, the supergalactic frame and the true ecliptic at J2010, and their angles in degrees. Each array element must hold the bits the one-position step gives. Prints `done`,
-or how many values differ."""
+ones: 2,000 positions, every other one with a distance, first without and then with proper
+motions, from ICRS into the galactic frame, FK5 at J2025.5, the ecliptic at J2000, FK4 at B1950
+with its E-terms, the supergalactic frame and the true ecliptic at J2010, and their angles in
+degrees; then with a time of observation for each position, which sets its own turn into FK4. Each
+array element must hold the bits the one-position step gives. Prints `done`, or how many values
+differ."""
 
+from astrobaryon.time import Time
 from astrobaryon_frames import J2000_TT1, J2000_TT2
 from coordinates_angles import angle_to
-from coordinates_dated_many import held_at, held_many
-from coordinates_frame_paths import FrameStep, PathEnds, frame_path
+from coordinates_dated_many import HeldMany, held_at, held_many
+from coordinates_dated_paths import OBSTIME
+from coordinates_frame_paths import PathEnds
 from coordinates_frames import ECLIPTIC_FRAME, FK4_FRAME, FK5_FRAME, GALACTIC_FRAME, ICRS_FRAME
 from coordinates_frames import SUPERGALACTIC_FRAME, TRUE_ECLIPTIC_FRAME, equinox_parts
+from coordinates_lengths import LENGTH_PC
 from coordinates_sky_many import degrees_many, turned_many
 from coordinates_sky_parts import turned
+from coordinates_sky_paths import fixed_path, many_paths
 from math import isnan, nan
 
 
@@ -20,10 +26,29 @@ def same(a: f64, b: f64) -> bool:
     return a == b or (isnan(a) and isnan(b))
 
 
-def from_icrs(code: int, equinox: tuple[f64, f64]) -> list[FrameStep]:
-    """The steps from ICRS at J2000 to the frame numbered `code` at `equinox`."""
-    ends = PathEnds(ICRS_FRAME, J2000_TT1, J2000_TT2, code, equinox[0], equinox[1])
-    return frame_path(ends, False, (nan, nan), (J2000_TT1, J2000_TT2))
+def from_icrs(code: int, equinox: tuple[f64, f64]) -> PathEnds:
+    """A path's ends: ICRS at J2000 and the frame numbered `code` at `equinox`."""
+    return PathEnds(ICRS_FRAME, J2000_TT1, J2000_TT2, code, equinox[0], equinox[1])
+
+
+def times_wrong(ends: PathEnds, start: HeldMany) -> Raises[int, ValueError]:
+    """How many positions, observed five days after each other, differ from the same position
+    turned by the path of its own time."""
+    n = start.lon.shape[0]
+    days = Array.zeros(n)
+    for i in range(n):
+        days[i] = 2430000.5 + 5.0 * i
+    times = Time(days, format="jd")
+    many = turned_many(start, many_paths(ends, OBSTIME, times.copy(), None, None, None, n), False)
+    wrong = 0
+    for i in range(n):
+        path = fixed_path(ends.source, (ends.source1, ends.source2), OBSTIME, times.at(i),
+                          ends.target, (ends.target1, ends.target2), None)
+        one = turned(held_at(start, i), path, False)
+        if not (same(many.lon[i], one.lon) and same(many.lat[i], one.lat)
+                and same(many.distance[i], one.distance)):
+            wrong += 1
+    return wrong
 
 
 def main() -> Raises[None, ValueError]:
@@ -32,16 +57,14 @@ def main() -> Raises[None, ValueError]:
     lon = Array.zeros(n)
     lat = Array.zeros(n)
     distance = Array.zeros(n)
-    moving = Array.zeros(n, dtype=bool)
     for i in range(n):
         lon[i] = (i * 137.50776405003785) % 360.0
         lat[i] = ((i * 0.6180339887498949) % 1.0) * 180.0 - 90.0
         distance[i] = 1.0 + ((i * 0.7548776662466927) % 1.0) * 5000.0 if i % 2 == 0 else nan
-        moving[i] = i % 3 == 0
-    start = held_many(lon, lat, 0, distance, False)
+    start = held_many(lon, lat, 0, distance, LENGTH_PC)
     later = equinox_parts("J2025.5")
     start_equinox = (J2000_TT1, J2000_TT2)
-    paths = [
+    routes = [
         from_icrs(GALACTIC_FRAME, start_equinox),
         from_icrs(FK5_FRAME, later),
         from_icrs(ECLIPTIC_FRAME, start_equinox),
@@ -50,17 +73,23 @@ def main() -> Raises[None, ValueError]:
         from_icrs(TRUE_ECLIPTIC_FRAME, equinox_parts("J2010")),
     ]
     wrong = 0
-    for path in paths:
-        many = turned_many(start, [path.copy()], moving)
-        for i in range(n):
-            one = turned(held_at(start, i), path, moving[i])
-            if not (same(many.lon[i], one.lon) and same(many.lat[i], one.lat)
-                    and same(many.distance[i], one.distance) and many.unit_code == one.unit_code):
-                wrong += 1
-        degrees = degrees_many(many.lon, many.unit_code)
-        for i in range(n):
-            if not same(degrees[i], angle_to(many.lon[i], "rad", "deg")):
-                wrong += 1
+    for moving in [False, True]:
+        for ends in routes:
+            path = fixed_path(ends.source, (ends.source1, ends.source2), 0, None, ends.target,
+                              (ends.target1, ends.target2), None)
+            many = turned_many(start, many_paths(ends, 0, None, None, None, None, n), moving)
+            for i in range(n):
+                one = turned(held_at(start, i), path, moving)
+                if not (same(many.lon[i], one.lon) and same(many.lat[i], one.lat)
+                        and same(many.distance[i], one.distance)
+                        and many.unit_code == one.unit_code):
+                    wrong += 1
+            degrees = degrees_many(many.lon, many.unit_code)
+            for i in range(n):
+                if not same(degrees[i], angle_to(many.lon[i], "rad", "deg")):
+                    wrong += 1
+    for ends in routes:
+        wrong += times_wrong(ends, start)
     if wrong == 0:
         print("done")
     else:

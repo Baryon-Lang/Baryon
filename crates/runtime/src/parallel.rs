@@ -19,6 +19,7 @@
 //! `parallel/pthread.rs` instead, so that the nightly race check's Helgrind can follow each
 //! hand-off (roadmap 1.18.5).
 
+use crate::warnings::LoopWarnings;
 #[cfg(feature = "race-check")]
 use pthread::{Condvar, Mutex, MutexGuard};
 use std::cell::Cell;
@@ -120,17 +121,21 @@ struct Job {
     finished: Mutex<i64>,
     /// Signalled when `finished` reaches `chunks`.
     all_finished: Condvar,
+    /// The warnings its chunks hold for the loop's thread; `None` for a loop that a chunk runs
+    /// alone, whose warnings that chunk holds.
+    warnings: Option<LoopWarnings>,
 }
 
 impl Job {
-    /// A job for `task`, with no chunk taken yet.
-    fn new(task: Task) -> Self {
+    /// A job for `task`, with no chunk taken yet, `pooled` when several threads run its chunks.
+    fn new(task: Task, chunks: i64, pooled: bool) -> Self {
         Self {
             task,
-            chunks: chunk_count(task.iterations),
+            chunks,
             next: AtomicI64::new(0),
             finished: Mutex::new(0),
             all_finished: Condvar::new(),
+            warnings: LoopWarnings::new(pooled),
         }
     }
 
@@ -143,6 +148,11 @@ impl Job {
     #[allow(unsafe_code, reason = "calls the compiled loop body")]
     unsafe fn work(&self) {
         let mut ran = 0;
+        // Read once, so a chunk touches nothing beside the counter that other threads change.
+        let warnings = self.warnings.as_ref();
+        // The outer chunk to go back to, once this thread has a chunk to run. A thread that comes
+        // too late for one must not touch the loop's start, which `replay` takes back.
+        let mut outer = None;
         loop {
             // `Relaxed` is enough: the counter only hands out distinct indices. Writes the
             // body makes are published by the `finished` mutex below.
@@ -151,12 +161,21 @@ impl Job {
                 break;
             }
             let Chunk { start, end, .. } = chunk(self.task.iterations, index);
+            if let Some(warnings) = warnings {
+                if ran == 0 {
+                    outer = warnings.enter();
+                }
+                warnings.chunk(index);
+            }
             // SAFETY: `index` is a chunk of this task that no other thread took, and the caller
             // guarantees the body may run it here.
             unsafe { (self.task.body)(self.task.context, index, start, end) };
             ran += 1;
         }
         if ran > 0 {
+            if let Some(warnings) = warnings {
+                warnings.leave(outer);
+            }
             let mut finished = lock(&self.finished);
             *finished += ran;
             if *finished == self.chunks {
@@ -232,6 +251,11 @@ impl Pool {
     /// Starts one worker per core but one. Returns `None` on a single core, or when the system
     /// refuses every thread, since the caller then runs every chunk anyway.
     fn start() -> Option<Self> {
+        // The standard library asks the processor what it can do once and keeps the answer in
+        // atomic values, which Helgrind does not follow. A race-check build asks before there
+        // is a second thread, so that no worker writes them (issue #2281).
+        #[cfg(all(feature = "race-check", target_arch = "x86_64"))]
+        let _ = std::arch::is_x86_feature_detected!("fma");
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         let shared = Arc::new(Shared {
             board: Mutex::new(Board {
@@ -328,12 +352,13 @@ unsafe fn run_chunks(job: &Job) {
 /// chunks running at the same time, is sound.
 #[allow(unsafe_code, reason = "runs the compiled loop body")]
 pub(crate) unsafe fn parallel_for(task: Task) {
-    let job = Arc::new(Job::new(task));
-    let pool = if job.chunks > 1 && !IN_CHUNK.get() {
+    let chunks = chunk_count(task.iterations);
+    let pool = if chunks > 1 && !IN_CHUNK.get() {
         POOL.get_or_init(Pool::start).as_ref()
     } else {
         None
     };
+    let job = Arc::new(Job::new(task, chunks, pool.is_some()));
     let outer = IN_LOOP.replace(true);
     match pool {
         // SAFETY: the caller's promise, passed on.
@@ -342,6 +367,9 @@ pub(crate) unsafe fn parallel_for(task: Task) {
         None => unsafe { job.work() },
     }
     IN_LOOP.set(outer);
+    if let Some(warnings) = &job.warnings {
+        warnings.replay();
+    }
 }
 
 /// Locks `mutex`, ignoring poisoning: a thread can only panic while holding one of the pool's

@@ -1,0 +1,274 @@
+"""The plots of `photutils.psf` (roadmap 4.7.15): the groups of a `SourceGrouper`, the images of a
+`GriddedPSFModel` and the passes of an `EPSFBuilder`, as Photutils 3.1.1's `SourceGroups.plot`,
+`plot_grid` and `EPSFBuildResults.plot_iterations` draw them with matplotlib.
+
+A logarithmic image is drawn from 0 to 1 of its normalization, and its colorbar is ticked where
+the powers of ten fall, so it reads as matplotlib's colorbar with a logarithmic axis does.
+
+Internal to the standard library: the classes of `photutils.psf` call these functions. Photutils
+is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import byplot as plt
+from byplot import Axes, Figure
+from cm import get_cmap, listed
+from math import floor, log10
+
+from astrobaryon.visualization import ImageNormalize, simple_norm
+from photutils.aperture import CircularAperture
+from photutils_colormap import make_random_cmap
+from ticker import LogFormatterSciNotation
+
+LOG_RANGE: Final = 1.0e4  # the brightest pixel of a grid over the faintest one told apart
+DELTA_SCALE: Final = 0.03  # the share of the largest difference the colors reach by default
+ROW_HEIGHT: Final = 3.4  # a pass's row of images, in inches
+PLOT_WIDTH: Final = 8.0  # the figure of the passes, in inches
+
+
+def plot_groups(
+    ax: InOut[Axes], x: Array[f64, 1], y: Array[f64, 1], groups: Array[int, 1],
+    ids: list[int], centres: dict[int, tuple[f64, f64]], radius: f64, cmap: str, seed: int,
+    label_groups: bool, label_offset: tuple[f64, f64], color: str, lw: f64,
+) -> Raises[None, ValueError]:
+    """Draws a circle of `radius` about each star, in its group's color, and with
+    `label_groups` the group's number at its centre, moved by `label_offset`."""
+    n = len(ids)
+    colors = listed(make_random_cmap(n, seed)) if cmap == "" else get_cmap(cmap)
+    for k in range(n):
+        hue = color.copy()
+        if color == "":
+            hue = colors.to_hex(float(k) / float(max(n - 1, 1)))
+        for i in range(len(groups)):
+            if groups[i] == ids[k]:
+                CircularAperture((x[i], y[i]), radius).plot(ax, color=hue, lw=lw)
+        if label_groups:
+            centre_x, centre_y = centres.get(ids[k], (0.0, 0.0))
+            at_x = centre_x + label_offset[0]
+            at_y = centre_y + label_offset[1]
+            ax.text(at_x, at_y, f"{ids[k]}", ha="center", va="center", color=hue)
+
+
+def plot_grid(
+    data: Array[f64, 3], x: Array[f64, 1], y: Array[f64, 1], meta: dict[str, str],
+    ax: InOut[Axes], vmax_scale: f64 | None, peak_norm: bool, deltas: bool, cmap: str,
+    dividers: bool, divider_color: str, divider_ls: str,
+) -> Raises[None, ValueError]:
+    """Draws the images `data`, made for the detector columns `x` and rows `y`, side by side at
+    their places in the grid, or with `deltas` their differences from the mean image."""
+    rows = len(y)
+    columns = len(x)
+    shown = _side_by_side(data, columns)
+    peak = shown.max()
+    if deltas:
+        peak = _differ(shown, data.shape, columns)
+    if peak_norm and peak != 0.0:
+        shown = shown / peak
+    extent = (-0.5, float(columns) - 0.5, -0.5, float(rows) - 0.5)
+    label = "Scale relative to ePSF peak pixel" if peak_norm else "ePSF flux per pixel"
+    if deltas:
+        label = "Difference relative to average ePSF values"
+        if peak_norm:
+            label = "Difference relative to average ePSF peak"
+        top = shown.max() * (DELTA_SCALE if vmax_scale is None else vmax_scale)
+        ax.imshow(shown, cmap, -top, top, "lower", extent=extent)
+        ax.colorbar(label)
+    else:
+        top = shown.max() * (1.0 if vmax_scale is None else vmax_scale)
+        norm = simple_norm(shown, "log", vmin=top / LOG_RANGE, vmax=top, log_a=LOG_RANGE)
+        ax.imshow(norm(shown), cmap, 0.0, 1.0, "lower", extent=extent)
+        _log_colorbar(ax, norm, label)
+    _name_places(x, y, meta, ax)
+    ax.set_xlim(extent[0], extent[1])
+    ax.set_ylim(extent[2], extent[3])
+    if dividers:
+        for column in range(columns - 1):
+            _across(ax, float(column) + 0.5, extent, True, divider_color, divider_ls)
+        for row in range(rows - 1):
+            _across(ax, float(row) + 0.5, extent, False, divider_color, divider_ls)
+    ax.set_title(_title(meta, deltas))
+    if meta.get("detector", "") == "NRCSW":
+        _name_chips(ax, float(rows), float(columns), extent)
+
+
+def _side_by_side(data: Array[f64, 3], columns: int) -> Array[f64, 2]:
+    """The images `data` as one image, those of the lowest `y` in its first rows."""
+    count, high, wide = data.shape
+    shown: Array[f64, 2] = Array.zeros((count // columns * high, columns * wide))
+    for k in range(count):
+        for i in range(high):
+            for j in range(wide):
+                shown[k // columns * high + i, k % columns * wide + j] = data[k, i, j]
+    return shown
+
+
+def _differ(
+    shown: InOut[Array[f64, 2]], shape: tuple[int, int, int], columns: int
+) -> Raises[f64, ValueError]:
+    """Takes the mean image off each image in `shown`, which holds as many as `shape` says of its
+    size, blank ones left out of the mean and left at 0, and returns the mean's peak. Raises
+    Photutils' `ValueError` when every image is blank."""
+    count, high, wide = shape
+    used: list[int] = []
+    for k in range(count):
+        top = k // columns * high
+        left = k % columns * wide
+        blank = True
+        for i in range(high):
+            for j in range(wide):
+                blank = blank and shown[top + i, left + j] == 0.0
+        if not blank:
+            used.append(k)
+    if len(used) == 0:
+        raise ValueError(
+            "deltas cannot be computed because all ePSFs in the grid are blank "
+            + "(all pixels are zero)"
+        )
+    peak = 0.0
+    for i in range(high):
+        for j in range(wide):
+            total = 0.0
+            for k in used:
+                total += shown[k // columns * high + i, k % columns * wide + j]
+            mean = total / float(len(used))
+            peak = mean if i == 0 and j == 0 else max(peak, mean)
+            for k in used:
+                shown[k // columns * high + i, k % columns * wide + j] -= mean
+    return peak
+
+
+def _log_colorbar(
+    ax: InOut[Axes], norm: InOut[ImageNormalize], label: str
+) -> Raises[None, ValueError]:
+    """A colorbar of the image `norm` normalized, ticked at the powers of ten it holds."""
+    low = _set(norm.vmin)
+    high = _set(norm.vmax)
+    values: list[f64] = []
+    if low > 0.0 and high > low:
+        for power in range(floor(log10(low)), floor(log10(high)) + 1):
+            value = 10.0 ** float(power)
+            if low <= value * (1.0 + 1e-9) and value <= high * (1.0 + 1e-9):
+                values.append(value)
+    if len(values) < 2:
+        ax.colorbar(label)
+        return
+    names = LogFormatterSciNotation(low, high).format_ticks(values)
+    ax.colorbar(label, norm(Array(values)), names)
+
+
+def _set(limit: f64 | None) -> f64:
+    """A limit the normalization has set, as a number."""
+    return 0.0 if limit is None else limit
+
+
+def _name_places(
+    x: Array[f64, 1], y: Array[f64, 1], meta: dict[str, str], ax: InOut[Axes]
+) -> None:
+    """Ticks each image's column and row and names them by their detector pixels."""
+    # NIRCam's file runs four chips of five places across and two up, named by the first's.
+    chips = meta.get("detector", "") == "NRCSW"
+    ax.set_xticks(_whole_numbers(len(x)), _pixels(x, chips))
+    ax.set_yticks(_whole_numbers(len(y)), _pixels(y, chips))
+    ax.set_xlabel("ePSF location in detector X pixels")
+    ax.set_ylabel("ePSF location in detector Y pixels")
+
+
+def _whole_numbers(count: int) -> Array[f64, 1]:
+    """The numbers from 0 to `count - 1`."""
+    found: Array[f64, 1] = Array.zeros(count)
+    for k in range(count):
+        found[k] = float(k)
+    return found
+
+
+def _pixels(places: Array[f64, 1], chips: bool) -> list[str]:
+    """Each place as a whole number, or with `chips` the first five over and over."""
+    return [f"{int(places[k % 5 if chips else k])}" for k in range(len(places))]
+
+
+def _across(
+    ax: InOut[Axes], at: f64, extent: tuple[f64, f64, f64, f64], upright: bool, color: str,
+    style: str,
+) -> None:
+    """A line across the whole grid, `upright` at x = `at` or level at y = `at`."""
+    along = Array([at, at])
+    if upright:
+        ax.plot(along, Array([extent[2], extent[3]]), color=color, linestyle=style)
+    else:
+        ax.plot(Array([extent[0], extent[1]]), along, color=color, linestyle=style)
+
+
+def _title(meta: dict[str, str], deltas: bool) -> str:
+    """The instrument, detector and filter a file named, then what is drawn."""
+    title = ""
+    maker = "instrument" if meta.get("instrument", "") != "" else "instrume"  # as STPSF writes it
+    for key in [maker, "detector", "filter"]:
+        value = meta.get(key, "")
+        if value != "":
+            title += value + " "
+    return title + ("(ePSFs \u2212 <ePSF>)" if deltas else "ePSFs")
+
+
+def _name_chips(
+    ax: InOut[Axes], rows: f64, columns: f64, extent: tuple[f64, f64, f64, f64]
+) -> None:
+    """Orange lines between NIRCam's eight short-wave chips, and their names."""
+    orange = "#ffa500"
+    _across(ax, 0.5 * rows - 0.5, extent, False, orange, "-")
+    for chip in range(1, 4):
+        _across(ax, 0.25 * columns * float(chip) - 0.5, extent, True, orange, "-")
+    names = ["A1", "A3", "B4", "B2", "A2", "A4", "B3", "B1"]
+    for k in range(8):
+        x = 0.25 * columns * float(k % 4) - 0.45
+        y = 0.5 * rows * float(k // 4 + 1) - 0.55
+        ax.text(x, y, names[k], fontsize=12.0, va="top", color=orange)
+
+
+def passes_shown(
+    iterations: list[int] | None, total: int
+) -> Raises[list[int], ValueError]:
+    """The passes to draw, all `total` for None. Raises Photutils' `ValueError` for no passes and
+    for one that was not made."""
+    if total == 0:
+        raise ValueError("There is no per-iteration history to plot")
+    if iterations is None:
+        return [k + 1 for k in range(total)]
+    if len(iterations) == 0:
+        raise ValueError("iterations must be an integer or a nonempty 1D array of integers")
+    for iteration in iterations:
+        if iteration < 1 or iteration > total:
+            raise ValueError(f"iterations must be between 1 and {total}")
+    return iterations.copy()
+
+
+def iterations_figure(rows: int, figsize: tuple[f64, f64] | None) -> Figure:
+    """The empty figure of `rows` rows of two images, 8 by 3.4 inches a row unless `figsize`
+    says otherwise."""
+    if figsize is not None:
+        return plt.subplots(rows, 2, figsize=figsize)
+    return plt.subplots(rows, 2, figsize=(PLOT_WIDTH, ROW_HEIGHT * float(rows)))
+
+
+def draw_pass(
+    fig: InOut[Figure], row: int, image: Array[f64, 2], previous: Array[f64, 2],
+    final: Array[f64, 2], title: str, cmap: str, diff_cmap: str,
+) -> Raises[None, ValueError]:
+    """Draws a pass in one `row` of `fig`: its `image`, on the logarithmic scale of the `final`
+    one, and its change from the `previous` one as a share of the final peak."""
+    norm = simple_norm(final, "log", percent=99.0)
+    left = 2 * row
+    fig.axes[left].imshow(norm(image), cmap, 0.0, 1.0, "lower")
+    # The limits are percentiles, often below 0, so the ticks are even steps of color instead.
+    ticks = Array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+    names = [f"{value:.2g}" for value in norm.inverse(ticks)]
+    fig.axes[left].colorbar("", ticks, names)
+    fig.axes[left].set_title(title, fontsize=10.0)
+    change = (image - previous) / final.max()
+    limit = abs(change).max()
+    if limit == 0.0:
+        limit = 1.0
+    fig.axes[left + 1].imshow(change, diff_cmap, -limit, limit, "lower")
+    fig.axes[left + 1].colorbar()
+    # Its rows are the left image's, whose colorbar needs the room.
+    fig.axes[left + 1].set_yticks(Array.zeros(0))
+    fig.axes[left + 1].set_title(f"change / peak (max {limit:.2g})", fontsize=9.0)

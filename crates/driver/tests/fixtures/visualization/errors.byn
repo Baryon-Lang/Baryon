@@ -80,6 +80,14 @@ def main():
     except ValueError as error:
         print(error.message)
     try:
+        PercentileInterval(nan).get_limits(Array.linspace(0.0, 2.0, 3))
+    except ValueError as error:
+        print(error.message)
+    try:
+        AsymmetricPercentileInterval(5.0, nan).get_limits(Array.linspace(0.0, 2.0, 3))
+    except ValueError as error:
+        print(error.message)
+    try:
         ZScaleInterval().get_limits(Array([inf]))
     except ValueError as error:
         print(error.message)

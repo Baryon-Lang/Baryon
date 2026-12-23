@@ -32,6 +32,9 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
         expected: Option<Type<'db>>,
     ) -> Type<'db> {
+        if let Some(refused) = self.keyword_builtin(node, "Array", arguments) {
+            return refused;
+        }
         let wanted = match expected.map(|ty| ty.kind(self.db)) {
             Some(TypeKind::Array { element, rank: 1 }) => {
                 Some(Type::new(self.db, TypeKind::List(*element)))

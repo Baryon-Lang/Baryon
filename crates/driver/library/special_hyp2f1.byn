@@ -11,165 +11,55 @@ double-double. Near x = 1, and far below 0 by way of Pfaff's form, the series be
 (DLMF 15.8.2). A polynomial, a or b a whole number at most 0, is summed in x, 1 − x or 1/x
 (DLMF 15.8.6 and 15.8.7), or by Euler's form, whichever cancels least.
 
-Each new parameter, such as a − b + 1, is carried as an exact sum of two `f64`s (`math.f64x2`),
-and each factor (p + k) of a series and each gamma function of one is formed from that sum: a
-parameter rounded near a negative whole number −k would lose its digits in p + k, which can
-cost 10,000 ULP.
+Each new parameter, such as a − b + 1, is an exact sum of two `f64`s (`math.f64x2`), and each
+factor (p + k) of a series and each gamma function of one is formed from that sum: a parameter
+rounded near a negative whole number −k would lose its digits in p + k, up to 10,000 ULP.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import copysign, exp, expm1, f64x2, fabs, floor, inf, isinf, isnan, log, log1p, nan
-from math import pi, pow, sin
+from math import copysign, exp, expm1, f64x2, fabs, floor, inf, isinf, isnan, log, log1p, nan, pi
+from math import pow, sin
 from special_beta import poch
-from special_common import MOST_STEPS, is_integer, is_odd, series_tail, series_tail_wide
-from special_gamma import factorial, gamma, gammasgn, log_gamma_step, psi, rgamma
+from special_common import MOST_STEPS
+from special_gamma import gamma, gammasgn, psi, rgamma
+from special_hyp2f1_ends import gamma_ratio, infinite, is_whole, joined_poles, led, next_ratio
+from special_hyp2f1_ends import past_pole, stops
+from special_hyp2f1_series import CLEAN, EPSILON, TERMS, WIDE, ZERO, cancellation, exact_of, finish
+from special_hyp2f1_series import gamma_at, rgamma_at, series, shifted, step, summed
 
-_EPSILON: Final = 1.0e-17  # where an `f64` series stops
-_WIDE_EPSILON: Final = 1.0e-33  # where a double-double series stops
-_CLEAN: Final = 2.0  # an `f64` series whose terms sum to at most this over its value is kept
-_WIDE: Final = 1.0e14  # a double-double series whose terms sum to less than this is kept
-_TERMS: Final = 20000  # the most terms a series takes: enough for x up to about 0.998
+_SMALL: Final = 1.0e-30  # a or b below this is taken from its value here (roadmap 1.9.2103)
 _NEAR: Final = 0.9  # past this, x goes to 1 − x
+_JOINED: Final = 1.0e3  # past this cancelling `_near_whole` is weighed against `_near_one`
+_LITTLE: Final = 1.0e4  # how far a series in 1 − x may cancel before the other forms are asked
+_LOST: Final = 1.0e13  # past this cancelling a series in 1 − x has no digit worth giving
 _CLEAR: Final = 0.05  # how far c − a − b must be from a whole number for DLMF 15.8.4 as it is
 
 
-def _whole(value: f64) -> bool:
-    """Whether `value` is a whole number, for any size."""
-    return not isinf(value) and is_integer(value)
-
-
-def _exact(value: f64) -> f64x2:
-    """`value` as a parameter."""
-    return f64x2.of(value)
-
-
-def _sum(first: f64x2, second: f64x2, whole: f64) -> f64x2:
-    """first + second + whole, exact to about 32 digits."""
-    return first.add(second).add(f64x2.of(whole))
-
-
-def _step(p: f64x2, k: f64) -> f64:
-    """p + k as an `f64`, rounded once: `p.hi + k` is exact wherever the sum is near 0."""
-    return (p.hi + k) + p.lo
-
-
-def _gamma(p: f64x2) -> f64:
-    """Γ(p) to first order in `p.lo`: Γ(hi) (1 + ψ(hi) lo)."""
-    return gamma(p.hi) * (1.0 + psi(p.hi) * p.lo)
-
-
-def _rgamma(p: f64x2) -> f64:
-    """1/Γ(p) to first order in `p.lo`; at a pole of Γ, hi = −n, it is (−1)ⁿ n! lo."""
-    if p.hi <= 0.0 and _whole(p.hi):
-        value = factorial(-p.hi) * p.lo
-        if is_odd(p.hi):
-            return -value
-        return value
-    return rgamma(p.hi) * (1.0 - psi(p.hi) * p.lo)
-
-
-def _settled(a: f64x2, b: f64x2, c: f64x2, x: f64, k: int) -> bool:
-    """Whether the series' terms only fall after term k + 1: a + k, b + k and c + k are past 0,
-    so no factor changes sign again, and the next ratio is below 1 in size."""
-    if _step(a, k + 0.0) <= 0.0 or _step(b, k + 0.0) <= 0.0 or _step(c, k + 0.0) <= 0.0:
-        return False
-    upper = _step(a, k + 1.0) * _step(b, k + 1.0) * x
-    return fabs(upper) < fabs(_step(c, k + 1.0) * (k + 2.0))
-
-
-def _series(a: f64x2, b: f64x2, c: f64x2, x: f64) -> tuple[f64, f64]:
-    """F(a, b; c; x) by its series, and the sum of its terms' sizes; NaN, with an infinite size,
-    where it has not converged after `_TERMS` terms. A polynomial stops at its last term."""
-    term = 1.0
-    total = 1.0
-    size = 1.0
-    asked = False
-    for k in range(_TERMS):
-        first = _step(a, k + 0.0)
-        second = _step(b, k + 0.0)
-        if first == 0.0 or second == 0.0:
-            return total, size
-        term *= first * second * x / (_step(c, k + 0.0) * (k + 1.0))
-        total += term
-        size += fabs(term)
-        if fabs(term) <= _EPSILON * fabs(total):
-            if _settled(a, b, c, x, k):
-                return total, size
-            if not asked:
-                # As in `hyp0f1`'s series (roadmap 1.9.231).
-                asked = True
-                top = (a.hi, b.hi, 2)
-                limit = _EPSILON * fabs(total)
-                tail, spread = series_tail(top, c.hi, x, k + 1.0, term, limit)
-                if not isnan(tail):
-                    return total + tail, size + spread
-    return nan, inf
-
-
-def _series_wide(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:
-    """F(a, b; c; x) by its series in double-double arithmetic, rounded to `f64`, NaN where it
-    has not converged; a c below 0's late terms come from `series_tail_wide` (1.9.288)."""
-    point = f64x2.of(x)
-    term = f64x2.of(1.0)
-    total = f64x2.of(1.0)
-    for k in range(_TERMS):
-        count = f64x2.of(k + 0.0)
-        first = a.add(count)
-        second = b.add(count)
-        if first.hi == 0.0 or second.hi == 0.0:
-            return total.hi
-        lower = c.add(count).mul(f64x2.of(k + 1.0))
-        term = term.mul(first.mul(second).mul(point)).div(lower)
-        total = total.add(term)
-        if fabs(term.hi) <= _WIDE_EPSILON * fabs(total.hi):
-            if _settled(a, b, c, x, k):
-                return total.hi
-            limit = _WIDE_EPSILON * fabs(total.hi)
-            late = series_tail_wide((a.hi, b.hi, 2), c.hi, x, k + 1.0, (term.hi, term.lo), limit)
-            total = total.add(f64x2.of(late[0])).add(f64x2.of(late[1]))
-            return total.hi
-    return nan
-
-
-def _cancellation(total: f64, size: f64) -> f64:
-    """How much a sum's terms cancel: their sizes' sum over its value; ∞ if not finite or 0."""
-    if isnan(total) or isinf(total) or isinf(size) or total == 0.0:
-        return inf
-    return size / fabs(total)
-
-
-def _finish(a: f64x2, b: f64x2, c: f64x2, x: f64, total: f64, cancelled: f64) -> f64:
-    """`total`, the `f64` series, where it barely cancels; the double-double series where it
-    cancels by less than `_WIDE`; NaN beyond."""
-    if cancelled <= _CLEAN:
-        return total
-    if cancelled < _WIDE:
-        return _series_wide(a, b, c, x)
-    return nan
-
-
-def _summed(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:
-    """F(a, b; c; x) by its series in `f64` or double-double, or NaN where neither holds."""
-    total, size = _series(a, b, c, x)
-    if isinf(total):
-        # Late terms past the largest `f64`, all of one sign (roadmap 1.9.259).
-        return total
-    return _finish(a, b, c, x, total, _cancellation(total, size))
-
-
-def _near_one(a: f64x2, b: f64x2, c: f64x2, w: f64) -> f64:
+def _near_one(a: f64x2, b: f64x2, c: f64x2, w: f64) -> tuple[f64, f64]:
     """F at x = 1 − w by the series in w (DLMF 15.8.4), for s = c − a − b not whole:
     Γ(c)Γ(s)/(Γ(c−a)Γ(c−b)) F(a, b; 1 − s; w) + w^s Γ(c)Γ(−s)/(Γ(a)Γ(b)) F(c−a, c−b; 1 + s; w).
-    Its two parts grow as 1/|s − m| near a whole m, where `_near_whole` joins them."""
-    s = _sum(c, a.neg().sub(b), 0.0)
-    left = _sum(c, a.neg(), 0.0)
-    right = _sum(c, b.neg(), 0.0)
-    first = _gamma(c) * _gamma(s) * _rgamma(left) * _rgamma(right)
-    first *= _summed(a, b, _sum(s.neg(), _exact(0.0), 1.0), w)
-    second = pow(w, s.hi) * _gamma(c) * _gamma(s.neg()) * _rgamma(a) * _rgamma(b)
-    second *= _summed(left, right, _sum(s, _exact(0.0), 1.0), w)
-    return first + second
+    Its two parts grow as 1/|s − m| near a whole m, where `_near_whole` joins them. The second
+    value is how much the two cancel."""
+    s = shifted(c, a.neg().sub(b), 0.0)
+    left = shifted(c, a.neg(), 0.0)
+    right = shifted(c, b.neg(), 0.0)
+    first = gamma_at(c) * gamma_at(s) * rgamma_at(left) * rgamma_at(right)
+    if isinf(first):  # each Γ beside a 1/Γ, where the first two pass the largest `f64`
+        first = (gamma_at(c) * rgamma_at(left)) * (gamma_at(s) * rgamma_at(right))
+    first *= summed(a, b, shifted(s.neg(), exact_of(0.0), 1.0), w)
+    second = pow(w, s.hi) * gamma_at(c) * gamma_at(s.neg()) * rgamma_at(a) * rgamma_at(b)
+    least = min(fabs(rgamma_at(a)), fabs(rgamma_at(b)))
+    if isinf(second) and fabs(first) < inf and least > 1.0e-290:
+        # In halves around paired Γ, a product in range does not pass it (roadmap 1.9.2041).
+        half = pow(w, 0.5 * s.hi)
+        paired = half * (gamma_at(c) * rgamma_at(a))
+        if fabs(gamma_at(c) * rgamma_at(a)) < 1.0e-290:  # that pair alone may be 0 (1.9.2063)
+            paired = half * gamma_at(c) * rgamma_at(a)
+        halved = paired * (gamma_at(s.neg()) * rgamma_at(b)) * half
+        second = second if isnan(halved) else halved
+    second *= summed(left, right, shifted(s, exact_of(0.0), 1.0), w)
+    return first + second, cancellation(first + second, fabs(first) + fabs(second))
 
 
 def _near_one_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int) -> f64:
@@ -177,27 +67,27 @@ def _near_one_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int) -> f64:
     logarithm (DLMF 15.8.10): Γ(m)Γ(c)/(Γ(a+m)Γ(b+m)) Σₖ₍ₖ₌₀..ₘ₋₁₎ (a)ₖ(b)ₖ/(k!(1−m)ₖ) wᵏ
     − (−w)ᵐ Γ(c)/(Γ(a)Γ(b)) Σₖ (a+m)ₖ(b+m)ₖ/(k!(k+m)!) wᵏ
     (ln w − ψ(k+1) − ψ(k+m+1) + ψ(a+k+m) + ψ(b+k+m))."""
-    first = _sum(a, _exact(0.0), m + 0.0)
-    second = _sum(b, _exact(0.0), m + 0.0)
+    first = shifted(a, exact_of(0.0), m + 0.0)
+    second = shifted(b, exact_of(0.0), m + 0.0)
     finite = 0.0
     if m > 0:
-        term = gamma(m + 0.0) * _gamma(c) * _rgamma(first) * _rgamma(second)
+        term = gamma(m + 0.0) * gamma_at(c) * rgamma_at(first) * rgamma_at(second)
         finite = term
         for k in range(1, m):
-            term *= _step(a, k - 1.0) * _step(b, k - 1.0) * w / (k * (k - m + 0.0))
+            term *= step(a, k - 1.0) * step(b, k - 1.0) * w / (k * (k - m + 0.0))
             finite += term
-    lead = _gamma(c) * _rgamma(a) * _rgamma(b) * rgamma(m + 1.0)
+    lead = gamma_at(c) * rgamma_at(a) * rgamma_at(b) * rgamma(m + 1.0)
     total = 0.0
     term = 1.0
     logarithm = log(w)
-    for k in range(_TERMS):
+    for k in range(TERMS):
         if k > 0:
-            term *= _step(first, k - 1.0) * _step(second, k - 1.0) * w / (k * (k + m + 0.0))
+            term *= step(first, k - 1.0) * step(second, k - 1.0) * w / (k * (k + m + 0.0))
         bracket = logarithm - psi(k + 1.0) - psi(k + m + 1.0)
-        bracket += psi(_step(first, k + 0.0)) + psi(_step(second, k + 0.0))
+        bracket += psi(step(first, k + 0.0)) + psi(step(second, k + 0.0))
         piece = term * bracket
         total += piece
-        if fabs(piece) <= _EPSILON * fabs(total) and k > 2:
+        if fabs(piece) <= EPSILON * fabs(total) and k > 2:
             break
     value = lead * pow(w, m + 0.0) * total
     if m % 2 == 1:
@@ -205,77 +95,95 @@ def _near_one_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int) -> f64:
     return finite - value
 
 
-def _near_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int, e: f64) -> f64:
+def _near_whole(a: f64x2, b: f64x2, c: f64x2, w: f64, m: int, e: f64) -> tuple[f64, f64]:
     """F at x = 1 − w for c = a + b + m + e, m a whole number from 0 and e small but not 0:
     DLMF 15.8.4 with the terms of its two parts, which grow as 1/e, joined in pairs. Past the
     first m, the k-th pair is −P Q wᵐ⁺ᵏ Γ(a+m)Γ(b+m)/(Γ(a+m+e)Γ(b+m+e)) hₖ expm1(Dₖ)/e, with
     P = (−1)ᵐ Γ(c)/(Γ(a)Γ(b)), Q = πe/sin(πe), hₖ = (a+m)ₖ (b+m)ₖ/(Γ(m+k+1)Γ(k+1−e)) and
     Dₖ = e ln w + Δ(a+m+k) + Δ(b+m+k) − Δ(m+k+1) − Δ(k+1−e), Δ(y) = ln Γ(y+e) − ln Γ(y),
-    each carried from k to k + 1 by log1p. NaN where a Δ would cross a pole."""
+    each carried from k to k + 1 by `next_ratio`. Where a pole lies between y and y + e, Δ is of
+    |Γ| and expm1(Dₖ) −exp(Dₖ) − 1 until k passes it (roadmap 1.9.1384). The second value is
+    how much the terms cancel."""
     s = m + e
-    shift = _exact(m + e)
     finite = 0.0
+    finite_size = 0.0
+    upper = shifted(c, a.neg(), 0.0)  # not b + (m + e): that sum rounds, and where this is a
+    lower = shifted(c, b.neg(), 0.0)  # tiny parameter it kept no digit (roadmap 1.9.2060)
     if m > 0:
-        upper = _sum(b, shift, 0.0)
-        lower = _sum(a, shift, 0.0)
-        term = _gamma(c) * gamma(s) * _rgamma(upper) * _rgamma(lower)
+        term = gamma_at(c) * gamma(s) * rgamma_at(upper) * rgamma_at(lower)
         finite = term
+        finite_size = fabs(term)
         for k in range(m - 1):
-            term *= _step(a, k + 0.0) * _step(b, k + 0.0) * w / ((1.0 - s + k) * (k + 1.0))
+            term *= step(a, k + 0.0) * step(b, k + 0.0) * w / ((1.0 - s + k) * (k + 1.0))
             finite += term
-    first = _step(a, m + 0.0)
-    second = _step(b, m + 0.0)
-    step_first = log_gamma_step(first, e)
-    step_second = log_gamma_step(second, e)
-    step_count = log_gamma_step(m + 1.0, e)
-    step_rest = log_gamma_step(1.0 - e, e)
-    lead = _gamma(c) * _rgamma(a) * _rgamma(b) * (pi * e / sin(pi * e))
-    lead *= exp(-step_first - step_second) * pow(w, m + 0.0)
+            finite_size += fabs(term)
+    first = shifted(a, exact_of(0.0), m + 0.0)
+    second = shifted(b, exact_of(0.0), m + 0.0)
+    one = gamma_ratio(first, e, lower)
+    two = gamma_ratio(second, e, upper)
+    step_count = gamma_ratio(exact_of(m + 1.0), e, exact_of(m + 1.0 + e))[0]
+    step_rest = gamma_ratio(exact_of(1.0 - e), e, exact_of(1.0))[0]
+    lead = gamma_at(c) * rgamma_at(a) * rgamma_at(b) * (pi * e / sin(pi * e))
+    pole = joined_poles(first, second, e, lower, one, two)
+    lead *= one[1] * two[1] * exp(pole - one[0] - two[0]) * pow(w, m + 0.0)
     if m % 2 == 1:
         lead = -lead
     logarithm = log(w)
     h = rgamma(m + 1.0) * rgamma(1.0 - e)
     total = 0.0
-    for k in range(_TERMS):
+    size = 0.0
+    for k in range(TERMS):
         if k > 0:
-            h *= (first + k - 1.0) * (second + k - 1.0) * w / ((m + k + 0.0) * (k - e))
-            step_first += log1p(e / (first + k - 1.0))
-            step_second += log1p(e / (second + k - 1.0))
+            h *= step(first, k - 1.0) * step(second, k - 1.0) * w / ((m + k + 0.0) * (k - e))
+            one = next_ratio(first, e, lower, k, one)
+            two = next_ratio(second, e, upper, k, two)
+            pole = one[3] + two[3] if k == one[2] or k == two[2] else pole
             step_count += log1p(e / (m + k + 0.0))
             step_rest += log1p(e / (k - e))
-        exponent = e * logarithm + step_first + step_second - step_count - step_rest
-        piece = h * expm1(exponent) / e
+        exponent = e * logarithm + one[0] + two[0] - pole - step_count - step_rest
+        piece = h * (expm1(exponent) if one[1] * two[1] > 0.0 else -exp(exponent) - 1.0) / e
         total += piece
-        if fabs(piece) <= _EPSILON * fabs(total) and k > 2:
+        size += fabs(piece)
+        if fabs(piece) <= EPSILON * fabs(total) and k > max(2, one[2], two[2]):
             break
-    return finite - lead * total
+    value = finite - lead * total
+    return value, cancellation(value, finite_size + fabs(lead) * size)
 
 
-def _transformed(a: f64x2, b: f64x2, c: f64x2, w: f64) -> f64:
+def _transformed(a: f64x2, b: f64x2, c: f64x2, w: f64, most: f64) -> f64:
     """F at x = 1 − w by its series in w: DLMF 15.8.10 for a whole s = c − a − b, 15.8.4 for s
     `_CLEAR` from a whole number, and `_near_whole` between, after Euler's transformation
-    (1 − x)^s F(c − a, c − b; c; x) where s is below 0."""
-    s = _sum(c, a.neg().sub(b), 0.0)
-    left = _sum(c, a.neg(), 0.0)
-    right = _sum(c, b.neg(), 0.0)
+    (1 − x)^s F(c − a, c − b; c; x) where s is below 0. NaN where the parts cancel by more than
+    `most`, so that no value without a right digit passes for one (roadmap 1.9.2108)."""
+    s = shifted(c, a.neg().sub(b), 0.0)
+    left = shifted(c, a.neg(), 0.0)
+    right = shifted(c, b.neg(), 0.0)
     if fabs(s.hi) > MOST_STEPS:  # every path below sums about |s| terms (roadmap 1.9.180)
         return nan
     m = floor(s.hi + 0.5)
-    e = _step(s, 0.0 - m)
+    e = step(s, 0.0 - m)
     if e == 0.0:
         if m >= 0.0:
             return _near_one_whole(a, b, c, w, int(m))
         return pow(w, m) * _near_one_whole(left, right, c, w, int(-m))
     if fabs(e) >= _CLEAR:
-        return _near_one(a, b, c, w)
-    value = nan
+        value, lost = _near_one(a, b, c, w)
+        return value if lost <= most or value == 0.0 or isinf(value) else nan
     if m >= 0.0:
-        value = _near_whole(a, b, c, w, int(m), e)
+        value, lost = _near_whole(a, b, c, w, int(m), e)
     else:
-        value = pow(w, s.hi) * _near_whole(left, right, c, w, int(-m), -e)
+        value, lost = _near_whole(left, right, c, w, int(-m), -e)
+        value *= pow(w, s.hi)
     if isnan(value) or isinf(value):
-        return _near_one(a, b, c, w)
-    return value
+        return _near_one(a, b, c, w)[0]
+    # `_near_one` sums in double-double, and can keep more (roadmap 1.9.2103), next to the pole
+    # too, since its Γ(s) and Γ(−s) keep e (roadmap 1.9.2108).
+    if lost > _JOINED:
+        apart, least = _near_one(a, b, c, w)
+        if least < lost:
+            value = apart
+            lost = least
+    return value if lost <= most or value == 0.0 else nan
 
 
 def _reflected(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:
@@ -283,22 +191,23 @@ def _reflected(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:
     Γ(c)Γ(b−a)/(Γ(b)Γ(c−a)) (−x)⁻ᵃ F(a, a−c+1; a−b+1; 1/x) and the same with a and b swapped,
     or NaN where a series or the two parts cancel too far."""
     t = 1.0 / x
-    first_upper = _sum(a, c.neg(), 1.0)
-    first_lower = _sum(a, b.neg(), 1.0)
-    second_upper = _sum(b, c.neg(), 1.0)
-    second_lower = _sum(b, a.neg(), 1.0)
-    first, first_size = _series(a, first_upper, first_lower, t)
-    second, second_size = _series(b, second_upper, second_lower, t)
-    first_cancelled = _cancellation(first, first_size)
-    second_cancelled = _cancellation(second, second_size)
-    if first_cancelled >= _WIDE or second_cancelled >= _WIDE:
+    first_upper = shifted(a, c.neg(), 1.0)
+    first_lower = shifted(a, b.neg(), 1.0)
+    second_upper = shifted(b, c.neg(), 1.0)
+    second_lower = shifted(b, a.neg(), 1.0)
+    first, first_size = series(a, first_upper, first_lower, t)
+    second, second_size = series(b, second_upper, second_lower, t)
+    first_cancelled = cancellation(first, first_size)
+    second_cancelled = cancellation(second, second_size)
+    if first_cancelled >= WIDE or second_cancelled >= WIDE:
         return nan
-    first = _finish(a, first_upper, first_lower, t, first, first_cancelled)
-    second = _finish(b, second_upper, second_lower, t, second, second_cancelled)
-    difference = _sum(b, a.neg(), 0.0)
-    one = _gamma(c) * _gamma(difference) * _rgamma(b) * _rgamma(_sum(c, a.neg(), 0.0))
+    first = finish(a, first_upper, first_lower, t, first, first_cancelled)
+    second = finish(b, second_upper, second_lower, t, second, second_cancelled)
+    difference = shifted(b, a.neg(), 0.0)
+    one = gamma_at(c) * gamma_at(difference) * rgamma_at(b) * rgamma_at(shifted(c, a.neg(), 0.0))
     one *= pow(-x, -a.hi) * first
-    two = _gamma(c) * _gamma(difference.neg()) * _rgamma(a) * _rgamma(_sum(c, b.neg(), 0.0))
+    two = gamma_at(c) * gamma_at(difference.neg()) * rgamma_at(a)
+    two *= rgamma_at(shifted(c, b.neg(), 0.0))
     two *= pow(-x, -b.hi) * second
     total = one + two
     if isnan(total) or isinf(total) or total == 0.0:
@@ -314,54 +223,62 @@ def _polynomial(n: f64, b: f64, c: f64, x: f64) -> f64:
     (DLMF 15.4.24)."""
     if x == 1.0:
         return poch(c - b, -n) / poch(c, -n)
-    whole = _exact(n)
-    other = _exact(b)
-    base = _exact(c)
-    total, size = _series(whole, other, base, x)
-    best = _cancellation(total, size)
-    if best <= _CLEAN:
+    whole = exact_of(n)
+    other = exact_of(b)
+    base = exact_of(c)
+    total, size = series(whole, other, base, x)
+    best = cancellation(total, size)
+    if best <= CLEAN:
         return total
-    near = _sum(other, base.neg(), 1.0 + n)
-    euler = _sum(base, whole.neg(), 0.0)
-    right = _sum(base, other.neg(), 0.0)
-    inverse_upper = _sum(base.neg(), _exact(0.0), 1.0 + n)
-    inverse_lower = _sum(other.neg(), _exact(0.0), 1.0 + n)
+    near = shifted(other, base.neg(), 1.0 + n)
+    euler = shifted(base, whole.neg(), 0.0)
+    right = shifted(base, other.neg(), 0.0)
+    inverse_upper = shifted(base.neg(), exact_of(0.0), 1.0 + n)
+    inverse_lower = shifted(other.neg(), exact_of(0.0), 1.0 + n)
     choice = 0
     kept = total
     if x > 0.0:
-        here, here_size = _series(whole, other, near, 1.0 - x)
-        cancelled = _cancellation(here, here_size)
+        here, here_size = series(whole, other, near, 1.0 - x)
+        cancelled = cancellation(here, here_size)
         if cancelled < best:
             best = cancelled
             kept = here
             choice = 1
-    if fabs(x) < 1.0:
-        here, here_size = _series(euler, right, base, x)
-        cancelled = _cancellation(here, here_size)
-        if cancelled < best:
-            best = cancelled
+    # Euler's form is a polynomial, at any x, where b too ends its series before c's pole
+    # (roadmap 1.9.2098); elsewhere it is a series for |x| < 1, with terms past c's pole.
+    pole = c <= 0.0 and is_whole(c)
+    late = 0.0
+    if (pole and stops(b, c)) or fabs(x) < 1.0:
+        here, here_size = series(euler, right, base, x)
+        late_size = 0.0
+        if pole and not stops(b, c):
+            late, late_size = past_pole(n, b, c, x)
+        cancelled = cancellation(here + late, here_size + late_size)
+        counts = fabs(late) > EPSILON * fabs(here)  # `late` has fewer digits than the sum in x
+        if cancelled < best and not (counts and best < WIDE):
+            best = cancellation(here, here_size)
             kept = here
             choice = 2
-    if x < -1.0:
-        here, here_size = _series(whole, inverse_upper, inverse_lower, 1.0 / x)
-        cancelled = _cancellation(here, here_size)
+    if x < -1.0 or (x > 1.0 and isinf(best)):  # past 1 where x's powers overflow (1.9.2041)
+        here, here_size = series(whole, inverse_upper, inverse_lower, 1.0 / x)
+        cancelled = cancellation(here, here_size)
         if cancelled < best:
             best = cancelled
             kept = here
             choice = 3
-    value = nan
     if choice == 1:
         lead = 1.0
         for k in range(int(-n)):  # c − b exact: a factor near 0 kept c's digits (1.9.408)
-            lead *= _step(right, k + 0.0) / _step(base, k + 0.0)
-        value = lead * _finish(whole, other, near, 1.0 - x, kept, best)
+            lead *= step(right, k + 0.0) / step(base, k + 0.0)
+        value = lead * finish(whole, other, near, 1.0 - x, kept, best)
     elif choice == 2:
-        value = pow(1.0 - x, c - n - b) * _finish(euler, right, base, x, kept, best)
+        power = shifted(right, whole.neg(), 0.0)  # c − n − b would lose n where b nears c
+        value = pow(1.0 - x, power.hi) * (finish(euler, right, base, x, kept, best) + late)
     elif choice == 3:
         lead = poch(b, -n) / poch(c, -n) * pow(-x, -n)
-        value = lead * _finish(whole, inverse_upper, inverse_lower, 1.0 / x, kept, best)
+        value = lead * finish(whole, inverse_upper, inverse_lower, 1.0 / x, kept, best)
     else:
-        value = _finish(whole, other, base, x, total, best)
+        value = finish(whole, other, base, x, total, best)
     if isnan(value):
         return total
     return value
@@ -372,20 +289,31 @@ def _general(a: f64, b: f64, c: f64, x: f64) -> f64:
     the series in 1 − x near 1 or, after Pfaff's form, far below 0; the series in 1/x below
     −1; the least cancelling of the four series in x and x/(x − 1); and the series in 1 − x
     or 1/(1 − x) again."""
-    first = _exact(a)
-    second = _exact(b)
-    base = _exact(c)
-    left = _sum(base, first.neg(), 0.0)
-    right = _sum(base, second.neg(), 0.0)
-    if x > _NEAR:
-        value = _transformed(first, second, base, 1.0 - x)
+    if min(fabs(a), fabs(b)) < _SMALL:  # F − 1 is in proportion to so small an a or b
+        tiny = a if fabs(a) < fabs(b) else b
+        value = _general(copysign(_SMALL, tiny), b if fabs(a) < fabs(b) else a, c, x)
+        value = 1.0 + (value - 1.0) * fabs(tiny / _SMALL)
+        if fabs(value) > 0.5 and not isinf(value):  # else a c as small took the 1 away
+            return value
+    first = exact_of(a)
+    second = exact_of(b)
+    base = exact_of(c)
+    left = shifted(base, first.neg(), 0.0)
+    right = shifted(base, second.neg(), 0.0)
+    # Where Γ(c) is so small that its products with others leave the range of an `f64`, the forms
+    # that take it lose digits, or give 0 or ∞, so the series are asked first, and these when
+    # none of them holds (roadmap 1.9.2064).
+    least = fabs(gamma(c)) if c < 0.0 else 1.0
+    faint = least < 1.0e-250
+    if x > _NEAR and not faint:
+        value = _transformed(first, second, base, 1.0 - x, _LITTLE)
         if not isnan(value):
             return value
-    if x < 1.0 - 1.0 / (1.0 - _NEAR):
-        value = pow(1.0 - x, -a) * _transformed(first, right, base, 1.0 / (1.0 - x))
+    if x < 1.0 - 1.0 / (1.0 - _NEAR) and not faint:
+        value = led(1.0 - x, -a, _transformed(first, right, base, 1.0 / (1.0 - x), _LITTLE))
         if not isnan(value):
             return value
-    if x < -1.0 and not _whole(b - a):
+    if x < -1.0 and not is_whole(b - a) and not faint:
         value = _reflected(first, second, base, x)
         if not isnan(value):
             return value
@@ -400,64 +328,70 @@ def _general(a: f64, b: f64, c: f64, x: f64) -> f64:
     choice = -1
     total = nan
     for k in range(4):
-        if best <= _CLEAN:
+        if best <= CLEAN:
             break
         candidate = (start + k) % 4
         here = nan
         size = inf
         if candidate == 0 and fabs(x) < 1.0:
-            here, size = _series(first, second, base, x)
+            here, size = series(first, second, base, x)
         elif candidate == 1 and fabs(x) < 1.0:
-            here, size = _series(left, right, base, x)
+            here, size = series(left, right, base, x)
         elif candidate == 2 and fabs(z) < 1.0:
-            here, size = _series(first, right, base, z)
+            here, size = series(first, right, base, z)
         elif candidate == 3 and fabs(z) < 1.0:
-            here, size = _series(second, left, base, z)
+            here, size = series(second, left, base, z)
         # A sum past the largest `f64`, of late terms all of one sign, is kept (1.9.259).
-        cancelled = 0.0 if isinf(here) else _cancellation(here, size)
-        if cancelled < best:
+        cancelled = 0.0 if isinf(here) else cancellation(here, size)
+        exact = candidate < 2 and ZERO <= cancelled < inf  # x is exact, where z is rounded
+        if cancelled < best or (exact and best >= ZERO):
             best = cancelled
             total = here
             choice = candidate
     value = nan
     if choice == 0:
-        value = _finish(first, second, base, x, total, best)
+        value = finish(first, second, base, x, total, best)
     elif choice == 1:
-        value = pow(1.0 - x, c - a - b) * _finish(left, right, base, x, total, best)
+        value = pow(1.0 - x, c - a - b) * finish(left, right, base, x, total, best)
     elif choice == 2:
-        value = pow(1.0 - x, -a) * _finish(first, right, base, z, total, best)
+        value = led(1.0 - x, -a, finish(first, right, base, z, total, best))
     elif choice == 3:
-        value = pow(1.0 - x, -b) * _finish(second, left, base, z, total, best)
+        value = led(1.0 - x, -b, finish(second, left, base, z, total, best))
     if not isnan(value):
         return value
-    if x > 0.0:
-        return _transformed(first, second, base, 1.0 - x)
-    return pow(1.0 - x, -a) * _transformed(first, right, base, 1.0 / (1.0 - x))
-
-
-def _stops(a: f64, c: f64) -> bool:
-    """Whether a is a whole number at most 0 that ends the series before c's pole, if any."""
-    return a <= 0.0 and _whole(a) and (c > 0.0 or not _whole(c) or a >= c)
-
-
-def _infinite(a: f64, b: f64, c: f64, x: f64) -> f64:
-    """F at x = ±∞: for a polynomial, ∞ with the sign of (a)ₙ(b)ₙxⁿ/((c)ₙ n!), n = −a, from Γ's
-    signs (roadmap 1.9.421); else 0 at −∞ for a and b above 0, and NaN."""
-    n = 0.0
-    other = b
-    if _stops(a, c) and (not _stops(b, c) or a >= b):
-        n = -a
-    elif _stops(b, c):
-        n = -b
-        other = a
-    else:
-        if x < 0.0 and a > 0.0 and b > 0.0:
-            return 0.0
+    if least < 1.0e-300:  # what is left has too few digits of Γ(c), or none
         return nan
-    sign = gammasgn(other + n) * gammasgn(other) * gammasgn(c + n) * gammasgn(c)
-    if is_odd(n) and x > 0.0:
-        sign = -sign
-    return copysign(inf, sign)
+    if x > 0.0:
+        value = _transformed(first, second, base, 1.0 - x, _LOST)
+        return nan if faint and (value == 0.0 or isinf(value)) else value
+    if faint and x < -1.0 and not is_whole(b - a):
+        value = _reflected(first, second, base, x)
+        if not isnan(value) and not isinf(value):
+            return value
+    last = _transformed(first, right, base, 1.0 / (1.0 - x), _LOST)
+    value = led(1.0 - x, -a, last)
+    if faint and (value == 0.0 or isinf(value)):
+        return nan
+    if isnan(value) and isinf(total):  # no form keeps the size, so ∞ where the power is above 0
+        return pow(1.0 - x, -b if choice == 3 else -a) * total
+    if isnan(value):
+        return pow(1.0 - x, -a) * last
+    return value
+
+
+def _past_one(a: f64, b: f64, c: f64, x: f64) -> f64:
+    """F for a finite x above 1, neither a nor b a whole number at most 0: real, and given by
+    Euler's (1 − x)^(c−a−b) F(c − a, c − b; c; x), only where c − a or c − b is a whole number at
+    most 0 and c − a − b is whole; NaN elsewhere, where F is complex (roadmap 1.9.2010)."""
+    left = shifted(exact_of(c), exact_of(-a), 0.0)
+    right = shifted(exact_of(c), exact_of(-b), 0.0)
+    first = left.lo == 0.0 and left.hi <= 0.0 and is_whole(left.hi) and is_whole(b)
+    second = right.lo == 0.0 and right.hi <= 0.0 and is_whole(right.hi) and is_whole(a)
+    if first and (not second or left.hi >= right.hi):
+        return pow(1.0 - x, left.hi - b) * _polynomial(left.hi, right.hi, c, x)
+    if second:
+        return pow(1.0 - x, right.hi - a) * _polynomial(right.hi, left.hi, c, x)
+    return nan
 
 
 def hyp2f1(a: f64, b: f64, c: f64, x: f64) -> f64:
@@ -465,12 +399,13 @@ def hyp2f1(a: f64, b: f64, c: f64, x: f64) -> f64:
     `scipy.special.hyp2f1` for real arguments: the solution of
     x(1 − x) w″ + (c − (a + b + 1)x) w′ − ab w = 0 that is 1 at x = 0.
 
-    Past x = 1 the function is complex unless a or b is a whole number at most 0, where it is a
-    polynomial: there this gives its value, and elsewhere NaN, where `SciPy` gives ∞. At x = 1
-    it is Γ(c)Γ(c − a − b)/(Γ(c − a)Γ(c − b)) where c − a − b is above 0, and otherwise ∞ with
-    the sign of Γ(c)Γ(a + b − c)/(Γ(a)Γ(b)), as `SciPy` gives (roadmap 1.9.408). A c of 0 or
-    a negative whole number is a pole, ∞, unless a or b ends the series first. An infinite c
-    gives 1 and an infinite a or b NaN. At x = ±∞ a polynomial gives ∞ with its sign, and the
+    Past x = 1 this gives the value where it is real: where a or b is a whole number at most 0,
+    a polynomial, and where c − a or c − b is one and c − a − b is whole. Elsewhere the function
+    is complex and this gives NaN, where `SciPy` gives ±∞. At x = 1 it is
+    Γ(c)Γ(c − a − b)/(Γ(c − a)Γ(c − b)) where c − a − b is above 0, and otherwise ∞ with the sign
+    of Γ(c)Γ(a + b − c)/(Γ(a)Γ(b)), as `SciPy` gives (roadmap 1.9.408). A c of 0 or a negative
+    whole number is a pole, ∞, unless a or b ends the series first. An infinite c gives 1 and an
+    infinite a or b NaN. At x = ±∞ a polynomial gives ∞ with its sign, and the
     function 0 at −∞ for a and b above 0, where `SciPy` gives NaN; otherwise NaN.
 
     ```python
@@ -483,16 +418,16 @@ def hyp2f1(a: f64, b: f64, c: f64, x: f64) -> f64:
         return nan
     if a == 0.0 or b == 0.0 or x == 0.0 or isinf(c):
         return 1.0
-    if c <= 0.0 and _whole(c) and not _stops(a, c) and not _stops(b, c):
+    if c <= 0.0 and is_whole(c) and not stops(a, c) and not stops(b, c):
         return inf
     if isinf(x):
-        return _infinite(a, b, c, x)
-    if _stops(a, c) and (not _stops(b, c) or a >= b):
+        return infinite(a, b, c, x)
+    if stops(a, c) and (not stops(b, c) or a >= b):
         return _polynomial(a, b, c, x)
-    if _stops(b, c):
+    if stops(b, c):
         return _polynomial(b, a, c, x)
     if x > 1.0:
-        return nan
+        return _past_one(a, b, c, x)
     if x == 1.0:
         if c - a - b > 0.0:
             return gamma(c) * gamma(c - a - b) * rgamma(c - a) * rgamma(c - b)

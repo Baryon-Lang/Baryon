@@ -65,7 +65,14 @@ def mistakes(a: Array[f64, 2], m: Fixed[f64, (2, 2)], keep: bool):
 ";
     assert_eq!(
         check_one(mistakes),
-        r"error: `keepdims` must be written `True` or `False`
+        r"error: `keepdims=` is given twice
+ --> main.byn:7:30
+  |
+7 |     g = a.sum(keepdims=True, keepdims=False)
+  |                              ^^^^^^^^ given again here
+  = note: a call takes each keyword once
+
+error: `keepdims` must be written `True` or `False`
  --> main.byn:2:32
   |
 2 |     b = a.sum(axis=0, keepdims=keep)
@@ -98,13 +105,6 @@ error: `min` takes no arguments or one axis
   |
 6 |     f = a.min(initial=1.0)
   |         ^^^^^^^^^^^^^^^^^^ wrong arguments
-  = note: the axis is a constant whole number, such as `a.sum(axis=0)` or `a.max(axis=-1)` for the last
-
-error: `sum` takes no arguments or one axis
- --> main.byn:7:9
-  |
-7 |     g = a.sum(keepdims=True, keepdims=False)
-  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
   = note: the axis is a constant whole number, such as `a.sum(axis=0)` or `a.max(axis=-1)` for the last
 
 error: expected `Array[f64, 1]`, found `Array[f64, 2]`

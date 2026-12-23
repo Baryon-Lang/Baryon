@@ -225,6 +225,67 @@ impl<'db> Body<'db> {
         true
     }
 
+    /// Reports, at the field or element `target`, which holds `held`, a quantity `found` in
+    /// another unit that has no node of its own, one part of an unpacked value or a loop's
+    /// next one, and returns whether it was that. A conversion is recorded on the value's node,
+    /// so there is nowhere to record this one: it was recorded on the target, which kept its
+    /// old value (issue #2093, roadmap 1.9.2100).
+    pub(super) fn other_unit_unpacked(
+        &mut self,
+        target: NodeId,
+        held: Type<'db>,
+        found: Type<'db>,
+    ) -> bool {
+        let held = match held.kind(self.db) {
+            TypeKind::Optional(inner) => *inner,
+            _ => held,
+        };
+        let (Some((_, unit)), Some((_, other))) =
+            (self.quantity_parts(held), self.quantity_parts(found))
+        else {
+            return false;
+        };
+        // Two spellings of one unit, `u.Hz` and `1.0 / u.s`, need no conversion, and two kinds
+        // of unit are another error.
+        let same = 1.0_f64.to_bits();
+        if other
+            .conversion_factor(&unit)
+            .map_or(true, |factor| factor.to_bits() == same)
+        {
+            return false;
+        }
+        let message = format!("this target is in `{unit}`, so it cannot take a value in `{other}`");
+        let label = format!("given a value in `{other}`");
+        let hint = format!(
+            "unpacking and a loop's target do not convert a unit: convert the value first with \
+             `.to(...)`, or give it a name and assign that to this target on its own line, which \
+             converts it to `{unit}`"
+        );
+        self.lowerer.error(target, &message, &label, Some(&hint));
+        true
+    }
+
+    /// `found`, the type of a value with no node of its own, in the spelling of the unit of
+    /// `held`, its target's type, when both spell one unit, such as `u.N * u.m` and `u.J`;
+    /// any other type as it is. The number is the same, but changing the unit is recorded on
+    /// the value's node, here the target, and gave a target that may be `None` the type of one
+    /// that may not, which did not compile (issue #2095, roadmap 1.9.2101).
+    pub(super) fn respelled(&self, held: Type<'db>, found: Type<'db>) -> Type<'db> {
+        let held = match held.kind(self.db) {
+            TypeKind::Optional(inner) => *inner,
+            _ => held,
+        };
+        let (Some((_, unit)), Some((value, other))) =
+            (self.quantity_parts(held), self.quantity_parts(found))
+        else {
+            return found;
+        };
+        match other.conversion_factor(&unit) {
+            Ok(factor) if factor.to_bits() == 1.0_f64.to_bits() => self.quantity(value, unit),
+            _ => found,
+        }
+    }
+
     /// The type of `value.name` at `node` when `value` is a quantity: `value`, its number in
     /// its own unit, or `unit`. `None` for any other name.
     pub(super) fn quantity_attribute(

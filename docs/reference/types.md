@@ -48,13 +48,16 @@ These rules apply to `+ - * / // % **` and to comparisons.
    widths, or a signed integer with an unsigned one. The message suggests a conversion.
 
 `x in xs` and `x not in xs` on a list or an array are the exception: they compare by value, as
-Python and NumPy do, so numbers of any two types may meet there. A number literal on the left
-takes the elements' type when it fits, as with `==`, so `0.1 in ys` finds `f32(0.1)` in a
-`list[f32]`; a whole number that does not fit, `300 in xs` for a `list[u8]`, is not found. Any
-other value compares in a type that holds both: two floats in the wider one, an integer and a
-float as a float, a `bool` as 0 or 1. A value that no element's type can hold is simply not
-found: `-1` is in no `list[u64]` or `u8` array, and 2**64 - 1 in no `list[i64]`, with no
-overflow and no panic (roadmap 1.9.435).
+Python and NumPy do, so numbers of any two types may meet there. A number literal on the left takes
+the elements' type when it fits, as with `==`, so `0.1 in ys` finds `f32(0.1)` in a `list[f32]`; a
+whole number that does not fit, `300 in xs` for a `list[u8]`, is not found. A list of number
+literals after `in` takes the type of a float on the left, so `f32(0.1) in [0.1, 0.2]` is `True`
+(roadmap 1.9.2144), unless every literal is a whole number: `f32(16777216.0) in [16777217, 1]` is
+`False`, though beside a `0.5` the `16777217` is an `f32` too and rounds to 16777216. Any other
+value compares in a type that holds both: two floats in the wider one, an integer and a float as a
+float, a `bool` as 0 or 1. A value that no element's type can hold is simply not found: `-1` is in
+no `list[u64]` or `u8` array, and 2**64 - 1 in no `list[i64]`, with no overflow and no panic
+(roadmap 1.9.435).
 
 `//` rounds toward negative infinity and `%` takes the sign of the divisor, as in Python, so
 `-7 // 2` is `-4` and `-7 % 2` is `1`. This costs one or two instructions over C's truncating
@@ -256,13 +259,14 @@ def symbols(line: str) -> list[str]:
     return [entry.strip().upper() for entry in line.split(",")]
 ```
 
-`int(text)` and `float(text)` read a number from text as Python's do: whitespace around it, a
-sign, and underscores between digits, as in `" -1_024\n"`, and for `float` an exponent and
-`inf`, `infinity` and `nan` in any case. Text that is not a number raises
+`int(text)` and `float(text)` read a number from text as Python's do: whitespace around it (but
+not the separators `"\x1c"` to `"\x1f"`, which count as whitespace only in `strip` and `split`), a
+sign, and underscores between digits, as in `" -1_024\n"`, and for `float` an exponent and `inf`,
+`infinity` and `nan` in any case. Text that is not a number raises
 [`ValueError`](errors.md#error-types-the-language-provides) with Python's message, such as
 `invalid literal for int() with base 10: '12a'`, so a function that reads numbers handles it or
-lists it in its `Raises` ([decision 0037](../decisions/0037-reading-numbers-from-text.md)).
-Only `int` and `float` read text; `f32(text)` is an error.
+lists it in its `Raises` ([decision 0037](../decisions/0037-reading-numbers-from-text.md)). Only
+`int` and `float` read text; `f32(text)` is an error.
 
 ```python
 def total(line: str) -> Raises[float, ValueError]:
@@ -384,12 +388,19 @@ needs no `return` after it.
 N: Final = 64
 ALPHA: Final = 0.1
 DT: Final[f32] = 0.005
+METHOD: Final = "median"
+VERBOSE: Final = False
 ```
 
 A module-level name annotated `Final` is a constant. Its value is computed by the compiler, so it
 must be built from literals, other constants, arithmetic and the `math` functions. Its type is the
 literal's default (`int`, `float`) unless written as `Final[T]`. Constants can be used where the
 compiler needs a compile-time value, such as the shape of a `Fixed` array.
+
+A constant of text or of a truth value is one literal: `"median"`, `True` or `False`. It is read as
+that literal would be, so a function that changes its text changes a copy. An argument that must be
+written as a literal, such as `minimize`'s `method=`, does not take a constant, and the error says
+so.
 
 `Final` is Python's own `typing.Final`, so type checkers and editors already understand it.
 

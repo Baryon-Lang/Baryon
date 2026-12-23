@@ -16,9 +16,10 @@
 //! keyword cannot fit an overload without it, so each call fits one of them.
 
 use super::Body;
+use crate::outline::outline;
 use database::File;
 use syntax::{NodeId, Role};
-use types::Signature;
+use types::{Item, Signature};
 
 impl Body<'_> {
     /// The names of the required keyword parameters of the function whose name is `overload` in
@@ -38,6 +39,21 @@ impl Body<'_> {
         signature: &Signature<'_>,
     ) -> usize {
         signature.parameters.len() - self.keyword_only(file, overload, false).len()
+    }
+
+    /// How many parameters of the method `item`, `self` among them, can be passed by position:
+    /// those written before `*`, of the `count` it has, as [`Self::positional_parameters`]
+    /// counts a function's. The outline finds the definition, which stands inside its class.
+    pub(super) fn positional_method_parameters(&self, item: Item<'_>, count: usize) -> usize {
+        let file = item.file(self.db);
+        let tree = self.db.parse(file).tree();
+        let named = outline(self.db, file)
+            .get(item.name(self.db))
+            .and_then(|entry| tree.child(entry.statement, Role::Parameters))
+            .into_iter()
+            .flat_map(|parameters| tree.children_with(parameters, Role::KeywordOnly))
+            .count();
+        count - named
     }
 
     /// The names of the keyword-only parameters of the function whose name is `overload` in

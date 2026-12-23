@@ -186,23 +186,27 @@ def _phi_and_deriv(
     """Evaluates Moré's secular function `||p(alpha)|| - delta` and its derivative."""
     k = len(s)
     vals = Array.zeros(k)
+    for i in range(k):
+        vals[i] = suf[i] / (s[i] * s[i] + alpha)
+    p_norm = norm2(vals)
+    phi = p_norm - delta
+    if p_norm == 0.0:
+        return (phi, 0.0)
     denom_sum = 0.0
+    large_sum = 0.0
     for i in range(k):
         denom = s[i] * s[i] + alpha
-        vals[i] = suf[i] / denom
         num = suf[i] * suf[i]
         cube = denom * denom * denom
         if cube == math.inf and denom < math.inf:
             # `denom ** 3` overflows once a singular value passes about 5.6e51, which made
-            # `phi_prime` 0 and the radius NaN, as in SciPy (roadmap 1.9.1115); the same term
-            # as `vals[i] ** 2 / denom` does not overflow.
-            denom_sum += vals[i] * vals[i] / denom
+            # `phi_prime` 0 and the radius NaN, as in SciPy (roadmap 1.9.1115). The same term
+            # over `p_norm`, as `(vals[i] / p_norm) * (vals[i] / denom)`, does not overflow, nor
+            # underflow as `vals[i] ** 2` does past about 1e62 (roadmap 1.9.1314).
+            large_sum += (vals[i] / p_norm) * (vals[i] / denom)
         else:
             denom_sum += num / cube
-    p_norm = norm2(vals)
-    phi = p_norm - delta
-    phi_prime = -denom_sum / p_norm if p_norm != 0.0 else 0.0
-    return (phi, phi_prime)
+    return (phi, -denom_sum / p_norm - large_sum)
 
 
 def solve_lsq_trust_region(
@@ -253,7 +257,11 @@ def solve_lsq_trust_region(
     if not full_rank and initial_alpha == 0.0:
         alpha = max(0.001 * alpha_upper, math.sqrt(alpha_lower * alpha_upper))
 
-    for _ in range(10):
+    # Within so small a radius the secular derivative underflows and Newton's step is NaN, but
+    # the upper bound is then the answer to working precision (roadmap 1.9.1314).
+    if delta < 1e-150:
+        alpha = alpha_upper
+    for _ in range(10 if delta >= 1e-150 else 0):
         if alpha < alpha_lower or alpha > alpha_upper:
             alpha = max(0.001 * alpha_upper, math.sqrt(alpha_lower * alpha_upper))
         phi, phi_prime = _phi_and_deriv(alpha, suf, s, delta)

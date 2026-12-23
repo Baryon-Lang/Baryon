@@ -6,10 +6,12 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import ceil, cos, pi, sin, sqrt
+from math import ceil, cos, isnan, pi, sin, sqrt
 
 from interpolate import LSQUnivariateSpline
 from photutils_isolist import IsophoteList
+
+_MOST: Final = 1.152921504606847e18  # 2**60, the floats past which an array's bytes overflow
 
 
 def build_ellipse_model(
@@ -24,10 +26,10 @@ def build_ellipse_model(
     weight. `high_harmonics` adds the third and fourth harmonic deviations. Pixels no ellipse
     reaches are `fill`.
 
-    `ValueError` for an empty list. Panics with SciPy's message where the isophotes are too
-    few or too close for the splines, where SciPy raises `ValueError`. Costs about the
-    pixels inside the largest ellipse times its semimajor axis over `sma_interval`, over
-    `0.75 * pi`.
+    `ValueError` for an empty list, a negative number of rows or columns, or an `sma_interval` of
+    0, NaN or too small to count the ellipses. Panics with SciPy's message where the isophotes are
+    too few or too close for the splines, where SciPy raises `ValueError`. Costs about the pixels
+    inside the largest ellipse times its semimajor axis over `sma_interval`, over `0.75 * pi`.
 
     ```
     model = build_ellipse_model((100, 100), isolist)
@@ -37,6 +39,8 @@ def build_ellipse_model(
     count = len(isolist.isophotes)
     if count == 0:
         raise ValueError("isolist must not be empty")
+    if shape[0] < 0 or shape[1] < 0:
+        raise ValueError(f"shape must not be negative, got ({shape[0]}, {shape[1]})")
     sma = isolist.sma
     smas = _arange(sma[0], sma[count - 1], sma_interval)
     nodes: Array[f64, 1] = Array.zeros(count - 4 if count > 4 else 0)
@@ -83,20 +87,28 @@ def build_ellipse_model(
     return result
 
 
-def _arange(start: f64, stop: f64, step: f64) -> Array[f64, 1]:
+def _arange(start: f64, stop: f64, step: f64) -> Raises[Array[f64, 1], ValueError]:
     """NumPy's `arange(start, stop, step)` of floats: `ceil((stop - start) / step)` values, the
     `i`-th `start + i * delta` with `delta` the difference of the first two, as NumPy fills
-    them."""
+    them. `ValueError` for a step of 0, where Python raises `ZeroDivisionError`, and with
+    NumPy's messages for a step of NaN and for more values than an array holds."""
     length = 0
-    span = ceil((stop - start) / step)
+    if step == 0.0:
+        raise ValueError("sma_interval must not be 0")
+    span = (stop - start) / step
+    if isnan(span):
+        raise ValueError("arange: cannot compute length")
+    if span >= _MOST:
+        raise ValueError("Maximum allowed size exceeded")
     if span > 0.0:
-        length = int(span)
+        length = ceil(span)
     out: Array[f64, 1] = Array.zeros(length)
     if length == 0:
         return out
     out[0] = start
-    if length > 1:
-        out[1] = start + step
+    if length == 1:
+        return out
+    out[1] = start + step
     delta = out[1] - start
     for i in range(2, length):
         out[i] = start + f64(i) * delta

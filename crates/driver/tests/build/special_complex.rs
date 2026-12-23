@@ -110,3 +110,38 @@ def main() -> Raises[None, OSError | ValueError]:
 fn faddeeva_function_matches_the_recorded_values() {
     check("special-faddeeva", FADDEEVA, "faddeeva.txt").unwrap();
 }
+
+/// `wofz` where its value or its argument is not finite (roadmap 1.9.1280, Neon's issue
+/// #1816): on the negative imaginary axis and off it past the overflow of e^(−z²), each part
+/// infinite or finite on its own, at infinity and at NaN. The output is `SciPy` 1.18.1's, signs
+/// of zero included; the one finite part is held to 1e-12 of `SciPy`'s.
+#[test]
+fn faddeeva_function_overflows_and_ends_as_scipy_s_does() -> std::io::Result<()> {
+    super::examples::prints(
+        "special-faddeeva-ends",
+        "\
+from math import inf, nan
+from special import wofz
+
+
+def main() -> None:
+    for x in [0.0, -0.0, 1.0, -1.0, inf, -inf, nan]:
+        w = wofz(complex(x, -30.0))
+        print(w, wofz(complex(x, inf)), wofz(complex(x, nan)), wofz(complex(x, -inf)))
+    print(wofz(complex(0.0, -26.7)), wofz(complex(0.0, -1.0e200)), wofz(complex(1.0, -1.0e200)))
+    part = wofz(complex(0.5, -26.7))
+    print(abs(part.real / 2.2148888514909026e+307 - 1.0) < 1.0e-12, part.imag)
+    print(wofz(complex(inf, 1.0)), wofz(complex(-inf, 1.0)), wofz(complex(1.0e200, -26.0)).imag)
+",
+        "(inf+0j) 0j (nan+0j) (inf+0j)\n\
+         (inf-0j) -0j (nan-0j) (inf-0j)\n\
+         (-inf-infj) 0j (nan+nanj) (nan+nanj)\n\
+         (-inf+infj) 0j (nan+nanj) (nan+nanj)\n\
+         0j 0j (nan+nanj) (nan+nanj)\n\
+         -0j 0j (nan+nanj) (nan+nanj)\n\
+         (nan+nanj) (nan+nanj) (nan+nanj) (nan+nanj)\n\
+         (inf+0j) (inf+0j) (inf-infj)\n\
+         True inf\n\
+         0j -0j 5.641895835477563e-201\n",
+    )
+}

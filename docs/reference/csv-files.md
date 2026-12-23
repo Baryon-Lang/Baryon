@@ -188,7 +188,8 @@ def main() -> Raises[None, OSError | ValueError]:
 
 - **`skiprows` counts lines from the top of the file.** The header is the first line that
   is not blank after them. Every line counts, a blank one too, and a quoted cell that
-  holds a line end does not end its line, as in pandas. A negative count skips nothing.
+  holds a line end does not end its line, as in pandas. A quote inside a cell, as in
+  `24" monitor`, is a character like any other. A negative count skips nothing.
   pandas also takes a list of line numbers and a function, which are compile errors here.
 - **`nrows` stops the reading.** At most that many rows after the header are read, and the
   rest of the file is not looked at, so a row that would be an error there is none. `0`

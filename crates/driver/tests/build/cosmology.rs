@@ -200,7 +200,7 @@ fn the_public_module_finds_redshifts_and_runs_arrays() {
     let printed = String::from_utf8_lossy(&ran.stdout);
     let redshifts: [f64; 7] = [
         3.191_303_928_287_439,
-        1.716_331_297_686_079_6,
+        1.716_331_297_686_079_4,
         0.904_256_952_614_803_1,
         0.942_001_948_820_337_5,
         0.680_444_522_033_171_4,
@@ -404,5 +404,39 @@ def main() -> Raises[None, ValueError]:
          the requested tolerance from being achieved.  The error may be \n  \
          underestimated.\n"
     );
+    Ok(())
+}
+
+/// A flat model with `Om0` above 1 and no radiation gives the real part of `AstroPy`'s complex
+/// distances, and its age past the redshift where it stops growing (roadmap 1.9.1385, issue
+/// #2021): each was NaN. The numbers are `AstroPy` 8.0.3's.
+#[test]
+fn a_flat_model_that_stops_growing_has_distances() -> io::Result<()> {
+    let program = "\
+from astrobaryon import units as u
+from astrobaryon.cosmology import FlatLambdaCDM
+from integrate import IntegrationError
+
+
+def near(found: f64, expected: f64) -> bool:
+    return abs(found - expected) <= 1e-14 * abs(expected)
+
+
+def main() -> Raises[None, ValueError | IntegrationError]:
+    model = FlatLambdaCDM(H0=70.0, Om0=1.5, Tcmb0=0.0 * u.K)
+    redshifts = [0.5, 1.0, 2.0, 1000.0, -0.3, -0.31, -0.5]
+    distances = [
+        1435.8252823056378, 2227.881142445912, 3146.7526080594857, 6967.0962964134,
+        -2537.227376902194, -3010.964311357314, -3010.9643113573193,
+    ]
+    ages = [
+        4.2101503473944435, 2.70725867929888, 1.466315584431306, 0.00024008251578692199,
+        18.46535403908075, 20.68674466080733, 20.68674466080733,
+    ]
+    for k, z in enumerate(redshifts):
+        distance = model.comoving_distance(z).value
+        print(near(distance, distances[k]), near(model.age(z).value, ages[k]))
+";
+    super::examples::prints("cosmology-recollapsing", program, &"True True\n".repeat(7))?;
     Ok(())
 }

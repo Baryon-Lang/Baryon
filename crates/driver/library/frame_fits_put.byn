@@ -14,11 +14,16 @@ the table stores it, a pair of
 Then `fits_table_write` of `<std>/frame_fits_write.byn` writes the file from them.
 
 The types are AstroPy's (`D`, `E`, `K`, `J`, `I`, `B`, `L`, `nA`), the unsigned ones stored
-shifted by `TZERO` as the FITS standard says, with three differences, where AstroPy's own
+shifted by `TZERO` as the FITS standard says, with four differences, where AstroPy's own
 file would not read back as the values written:
 
 - an `i8` is `B` with `TZERO = -128`, which AstroPy reads as `int8`; AstroPy writes it as a
   logical column, so every value but 0 reads back `True`;
+- an `i8 | None`, `u16 | None` or `u32 | None` is the next wider signed type, with no `TZERO`:
+  AstroPy compares `TNULL` with the shifted value rather than the stored one, so it finds no
+  missing value in a shifted column, and refuses a `TNULL` below 0 in an unsigned one (roadmap
+  1.9.1291, Neon's issue #1829). No type is wider than a `u64`, so one that is missing reads
+  in AstroPy as a number;
 - a missing `bool` is the byte 0, the standard's null; AstroPy writes the value hidden under
   the mask;
 - a missing whole number is `TNULL = 999999` when the stored type holds it and no value in
@@ -46,6 +51,26 @@ def _native(stored: Array[i64, 1], width: int) -> Array[u8, 1]:
     return stored.tobytes()
 
 
+def _first_free(stored: Array[i64, 1], bits: Array[u8, 1], start: int, other: int) -> int:
+    """The least `start + k`, `k` from 0 up, such that no row `bits` marks as there is stored as
+    `start + k` or as `other + k`. Each row takes at most two values of `k`, so one is free
+    among the first `2 * rows + 1`, which one pass over the rows marks. Cost: a byte for each."""
+    count = 2 * len(stored) + 1
+    taken = Array.zeros(count, bool)
+    for row in range(len(stored)):
+        if not _there(bits, row):
+            continue
+        value = stored[row]
+        if value >= start and value < start + count:
+            taken[value - start] = True
+        if value >= other and value < other + count:
+            taken[value - other] = True
+    k = 0
+    while taken[k]:
+        k += 1
+    return start + k
+
+
 def _null(
     stored: Array[i64, 1], bits: Array[u8, 1], low: int, high: int
 ) -> Raises[int, ValueError]:
@@ -54,19 +79,18 @@ def _null(
     stored as it, else the smallest stored value no value there uses.
 
     Raises `ValueError` when the values there use every stored value."""
-    rows = len(stored)
-    candidate = 999999 if low <= 999999 and 999999 <= high else low
-    while True:
+    if low <= 999999 and 999999 <= high:
         taken = False
-        for row in range(rows):
-            if _there(bits, row) and stored[row] == candidate:
+        for row in range(len(stored)):
+            if stored[row] == 999999 and _there(bits, row):
                 taken = True
                 break
         if not taken:
-            return candidate
-        candidate = low if candidate == 999999 else candidate + 1
-        if candidate > high:
-            raise ValueError("a FITS column whose values use every stored number has no TNULL left")
+            return 999999
+    null = _first_free(stored, bits, low, low)
+    if null > high:
+        raise ValueError("a FITS column whose values use every stored number has no TNULL left")
+    return null
 
 
 def _put(stored: Array[i64, 1], width: int, form: str, zero: str) -> tuple[Array[u8, 1], list[str]]:
@@ -161,8 +185,8 @@ def fits_put_i8(
 def fits_put_optional_i8(
     values: Array[i8, 1], bits: Array[u8, 1]
 ) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
-    """A column of `i8 | None`, `B`, `TZERO = -128`, a missing value stored as the `TNULL`."""
-    return _put_optional(_shifted(values.astype(i64), -128), bits, 1, "B", "-128")
+    """A column of `i8 | None`, `I`, a missing value stored as the `TNULL`."""
+    return _put_optional(values.astype(i64), bits, 2, "I", "")
 
 def fits_put_u8(
     values: Array[u8, 1]
@@ -200,8 +224,8 @@ def fits_put_u16(
 def fits_put_optional_u16(
     values: Array[u16, 1], bits: Array[u8, 1]
 ) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
-    """A column of `u16 | None`, `I`, `TZERO = 32768`, a missing value stored as the `TNULL`."""
-    return _put_optional(_shifted(values.astype(i64), 32768), bits, 2, "I", "32768")
+    """A column of `u16 | None`, `J`, a missing value stored as the `TNULL`."""
+    return _put_optional(values.astype(i64), bits, 4, "J", "")
 
 def fits_put_i32(
     values: Array[i32, 1]
@@ -226,9 +250,8 @@ def fits_put_u32(
 def fits_put_optional_u32(
     values: Array[u32, 1], bits: Array[u8, 1]
 ) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
-    """A column of `u32 | None`, `J`, `TZERO = 2147483648`, a missing value stored as the
-    `TNULL`."""
-    return _put_optional(_shifted(values.astype(i64), 2147483648), bits, 4, "J", "2147483648")
+    """A column of `u32 | None`, `K`, a missing value stored as the `TNULL`."""
+    return _put_optional(values.astype(i64), bits, 8, "K", "")
 
 def fits_put_i64(
     values: Array[i64, 1]
@@ -254,8 +277,15 @@ def fits_put_optional_u64(
     values: Array[u64, 1], bits: Array[u8, 1]
 ) -> Raises[tuple[Array[u8, 1], list[str]], OSError | ValueError]:
     """A column of `u64 | None`, `K` with `TZERO = 9223372036854775808`, a missing value
-    stored as the `TNULL`."""
-    return _put_optional(_u64_stored(values), bits, 8, "K", "9223372036854775808")
+    stored as the `TNULL`: 999999, or the next number that no value there is or is stored as."""
+    stored = _u64_stored(values)
+    # AstroPy compares `TNULL` with the value, the stored number and 2**63, so a value equal to it
+    # would read as missing there: neither number may be used.
+    null = _first_free(stored, bits, 999999, 999999 - 9223372036854775807 - 1)
+    for index in range(len(stored)):
+        if not _there(bits, index):
+            stored[index] = null
+    return (_native(stored, 8), ["K", f"{null}", "9223372036854775808", "8"])
 
 
 def _logicals(values: Array[bool, 1], bits: Array[u8, 1], optional: bool) -> Array[u8, 1]:

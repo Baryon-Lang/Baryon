@@ -9,15 +9,17 @@ this file solves it with Baryon's own singular value decomposition and the same 
 singular values, so the coefficients agree with NumPy's to a few units in the last place rather
 than bit for bit, and the centroid to about 1e-14 of the image's size.
 
-Photutils warns and returns NaN, or the peak's pixel, where it cannot fit; Baryon has no
-warnings yet, so the same values come back without one.
+Where it cannot fit, it returns NaN or the peak's pixel and gives Photutils' warning.
 
 Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import ceil, isfinite, isnan, nan
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from linalg import LinAlgError, svd
 
 # NumPy's machine epsilon for `f64`, `numpy.finfo(float).eps`, which scales `lstsq`'s cutoff.
@@ -53,23 +55,45 @@ def filled(
     data: Array[f64, 2], mask: Array[bool, 2] | None, fill: f64,
 ) -> Raises[Array[f64, 2], ValueError]:
     """A copy of `data` with each masked or nonfinite value replaced by `fill`, as Photutils'
-    `_process_data_mask`. Raises its `ValueError` for a mask of another shape."""
+    `_process_data_mask`, with its warning when an unmasked value is not finite. Raises its
+    `ValueError` for a mask of another shape."""
     rows = data.shape[0]
     columns = data.shape[1]
     out: Array[f64, 2] = Array.zeros((rows, columns))
     if mask is not None:
         if mask.shape[0] != rows or mask.shape[1] != columns:
             raise ValueError("data and mask must have the same shape")
+    nonfinite = False
     for i in range(rows):
         for j in range(columns):
             value = data[i, j]
-            if not isfinite(value):
-                value = fill
+            masked = False
             if mask is not None:
-                if mask[i, j]:
-                    value = fill
+                masked = mask[i, j]
+            if masked:
+                value = fill
+            elif not isfinite(value):
+                nonfinite = True
+                value = fill
             out[i, j] = value
+    if nonfinite:
+        warn_nonfinite()
     return out
+
+
+def warn_nonfinite() -> None:
+    """The warning of Photutils' centroids for an image with an unmasked value that is not
+    finite."""
+    warnings.warn(
+        "Input data contains nonfinite values (e.g., NaN or inf) that were automatically masked.",
+        AstropyUserWarning,
+    )
+
+
+def _no_centroid(why: str) -> Array[f64, 1]:
+    """NaN for both coordinates, with the warning `why`."""
+    warnings.warn(why.copy(), AstropyUserWarning)
+    return Array([nan, nan])
 
 
 def centroid_com(
@@ -86,7 +110,8 @@ def centroid_com(
     print(xy[0], xy[1])
     ```
 
-    Raises `ValueError` for a mask of another shape than the image.
+    Gives an `AstropyUserWarning` when an unmasked value is not finite. Raises `ValueError` for a
+    mask of another shape than the image.
     """
     values = filled(data, mask, 0.0)
     rows = values.shape[0]
@@ -110,8 +135,8 @@ def box_sides(
 ) -> Raises[tuple[int, int], ValueError]:
     """`side` for both axes, checked and cut to the image as Photutils' `as_pair` does with
     `check_odd`: odd, above 0, and no larger than the image along each axis, an even image side
-    giving the odd side below it. Raises Photutils' `ValueError` for an even side or one not
-    above 0."""
+    giving the odd side below it, with Photutils' warning of the side taken. Raises Photutils'
+    `ValueError` for an even side or one not above 0."""
     if side % 2 != 1:
         raise ValueError(f"{name} must have an odd value for both axes")
     if side <= 0:
@@ -119,10 +144,17 @@ def box_sides(
     box_rows = min(side, rows)
     box_columns = min(side, columns)
     if side > rows or side > columns:
+        cut = box_rows % 2 == 0 or box_columns % 2 == 0
         if box_rows % 2 == 0:
             box_rows -= 1
         if box_columns % 2 == 0:
             box_columns -= 1
+        text = f"'{name}' was clamped to the upper bound"
+        if cut:
+            text += f" and reduced to {(box_rows, box_columns)} to keep odd values for both axes"
+        else:
+            text += f" {(box_rows, box_columns)}"
+        warnings.warn(text, AstropyUserWarning)
     return (box_rows, box_columns)
 
 
@@ -191,7 +223,8 @@ def centroid_quadratic(
 
     It gives the peak's own pixel when the peak is on the image's edge, and NaN for both when
     fewer than 6 values are left to fit, the polynomial has no maximum, or the maximum lies
-    outside the image, where Photutils warns.
+    outside the image, each with an `AstropyUserWarning`, as is a box cut to the image or an
+    unmasked value that is not finite.
 
     ```
     from photutils.centroids import centroid_quadratic
@@ -217,6 +250,10 @@ def centroid_quadratic(
     y_peak = peak[0]
     x_peak = peak[1]
     if x_peak == 0 or x_peak == columns - 1 or y_peak == 0 or y_peak == rows - 1:
+        warnings.warn(
+            "maximum value is at the edge of the data and its position was returned. No quadratic "
+            + "fit was performed", AstropyUserWarning,
+        )
         return Array([f64(x_peak), f64(y_peak)])
     y_span = _span(y_peak, sides[0], rows)
     x_span = _span(x_peak, sides[1], columns)
@@ -226,7 +263,9 @@ def centroid_quadratic(
             if not isnan(values[i, j]):
                 used += 1
     if used < 6:
-        return Array([nan, nan])
+        return _no_centroid(
+            "at least 6 unmasked data points are required to perform a 2D quadratic fit"
+        )
     return _quadratic_peak(values, y_span, x_span, used, y_peak, x_peak)
 
 
@@ -235,7 +274,8 @@ def _quadratic_peak(
     y_peak: int, x_peak: int,
 ) -> Array[f64, 1]:
     """The maximum of the quadratic fitted to the `used` values that are not NaN in the box
-    `y_span` by `x_span`, in the image's pixels, or NaN for both where there is none inside."""
+    `y_span` by `x_span`, in the image's pixels, or NaN for both, with a warning, where there is
+    none inside."""
     design: Array[f64, 2] = Array.zeros((used, 6))
     target: Array[f64, 1] = Array.zeros(used)
     row = 0
@@ -255,13 +295,13 @@ def _quadratic_peak(
     try:
         c = least_squares(design, target)
     except LinAlgError:
-        return Array([nan, nan])
+        return _no_centroid("quadratic fit failed")
     determinant = 4.0 * c[4] * c[5] - c[3] * c[3]
     if determinant <= 0.0 or c[4] > 0.0:
-        return Array([nan, nan])
+        return _no_centroid("quadratic fit does not have a maximum")
     xm = (c[2] * c[3] - 2.0 * c[5] * c[1]) / determinant + f64(x_peak)
     ym = (c[1] * c[3] - 2.0 * c[4] * c[2]) / determinant + f64(y_peak)
     inside_x = 0.0 < xm and xm < f64(values.shape[1]) - 1.0
     if inside_x and 0.0 < ym and ym < f64(values.shape[0]) - 1.0:
         return Array([xm, ym])
-    return Array([nan, nan])
+    return _no_centroid("quadratic polynomial maximum value falls outside of the image")

@@ -1,0 +1,78 @@
+"""Times at the edge of what a `Time` holds, each with the error AstroPy 8.0.3 raises for it, but
+for two deliberate differences: a decimal year no date reaches raises in every scale, where AstroPy
+gives a date of no meaning outside UTC, and the allowed scales leave out `local`, which Baryon has
+not. A check that fails prints a line; `main` prints `done` at the end.
+"""
+
+from astrobaryon.time import Time, TimeDelta
+from astrobaryon.utils.iers import IERS_A, IERSRangeError
+
+
+def not_allowed(scales: str) -> str:
+    """The message for the scale `local`, where `scales` are the allowed ones."""
+    return f"Scale 'local' is not in the allowed scales [{scales}]"
+
+
+def same(got: str, want: str, what: str):
+    """Checks a piece of text."""
+    if got != want:
+        print(f"{what}: want {want} got {got}")
+
+
+def refused_text(text: str, format: str, want: str):
+    """Checks that `text` read as `format` raises a message ending in `want`."""
+    try:
+        same(Time(text, format=format).iso, "an error", text)
+    except ValueError as error:
+        same(error.message.split("ValueError: ")[-1], want, text)
+
+
+def refused_year(year: f64, scale: str, want: str):
+    """Checks that the decimal year `year` in `scale` raises a message ending in `want`."""
+    try:
+        same(Time(year, format="decimalyear", scale=scale).iso, "an error", f"{year} {scale}")
+    except ValueError as error:
+        same(error.message.split("ErfaError: ")[-1], want, f"{year} {scale}")
+
+
+def refused_ut1(days: Array[f64, 1], table: IERS_A, want: str) -> Raises[None, IERSRangeError]:
+    """Checks that the UTC Julian dates `days` moved to UT1 raise `want`."""
+    try:
+        moved = Time(days, format="jd", scale="utc").to_scale("ut1", table)
+        same(moved.iso[0], "an error", "UT1")
+    except ValueError as error:
+        same(error.message, want, "UT1")
+
+
+def main() -> Raises[None, ValueError | IERSRangeError]:
+    """Runs every check."""
+    for format in ["iso", "isot", "yday"]:
+        refused_text("éééé.5", format, f"Time éééé does not match {format} format")
+        refused_text("2020-01-01é.5", format, f"Time 2020-01-01é does not match {format} format")
+        refused_text("é.5a", format, "could not convert string to float: '.5a'")
+    same(Time("2020-1-1 1:2:3.25", format="iso").iso, "2020-01-01 01:02:03.250", "ASCII")
+
+    unacceptable = "ERFA function \"taiutc\" yielded 1 of \"unacceptable date\""
+    bad_year = "ERFA function \"dtf2d\" yielded 1 of \"bad year\""
+    for year in [1e20, -1e20, 9223372036854775807.0]:
+        refused_year(year, "utc", unacceptable)
+        refused_year(year, "tai", bad_year)
+    same(f"{Time(1000000.5, format="decimalyear").jd}", "366963742.5", "a far year")
+
+    table = IERS_A.open()
+    table.iers_degraded_accuracy = "ignore"
+    want = "ERFA function \"utcut1\" yielded 1 of \"unacceptable date\""
+    refused_ut1(Array([2451545.0, -1e10]), table, want)
+
+    intervals = "'tai', 'tcb', 'tcg', 'tdb', 'tt', 'ut1'"
+    times = intervals + ", 'utc'"
+    try:
+        same(Time("2020-01-01", scale="local").iso, "an error", "a local time")
+    except ValueError as error:
+        same(error.message, not_allowed(times), "Time")
+    try:
+        same(f"{TimeDelta(1.0, scale="local").jd}", "an error", "a local interval")
+    except ValueError as error:
+        same(error.message, not_allowed(intervals), "TimeDelta")
+    refused_text("2000-01-01T00:00:00(LOCAL)", "fits", not_allowed(times))
+    print("done")

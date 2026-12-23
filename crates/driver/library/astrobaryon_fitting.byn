@@ -42,7 +42,8 @@ class Limits(Struct):
     upper: Array[f64, 1]  # each parameter's upper bound, `inf` for none
     has_lower: list[bool]  # whether each parameter has a lower bound
     has_upper: list[bool]  # whether each parameter has an upper bound
-    has_fixed: bool  # whether any parameter is fixed
+    has_fixed: bool  # whether any parameter is fixed or tied, so the fit moves fewer
+    has_tied: bool  # whether any parameter is tied, so the fit's tie function sets it
     has_bounds: bool  # whether any parameter has a bound
     clip: bool  # whether the residuals clip the parameters to their bounds, as `LevMar` does
 
@@ -84,7 +85,8 @@ class TRFFitInfo(Struct):
 
 def limits_of(parameters: list[Parameter], clip: bool) -> Limits:
     """The constraints of a model whose parameters are `parameters`, as `model_to_fit_params`
-    reads them; `clip` for a fitter that keeps parameters within their bounds by clipping."""
+    reads them: a fixed or tied parameter is not moved by the fit. `clip` for a fitter that
+    keeps parameters within their bounds by clipping."""
     n = len(parameters)
     start: Array[f64, 1] = Array.zeros(n)
     lower: Array[f64, 1] = Array.zeros(n)
@@ -93,6 +95,7 @@ def limits_of(parameters: list[Parameter], clip: bool) -> Limits:
     has_lower: list[bool] = []
     has_upper: list[bool] = []
     has_fixed = False
+    has_tied = False
     has_bounds = False
     for i in range(n):
         start[i] = parameters[i].value
@@ -108,12 +111,14 @@ def limits_of(parameters: list[Parameter], clip: bool) -> Limits:
         if high is not None:
             upper[i] = high
             has_bounds = True
-        if parameters[i].fixed:
+        if parameters[i].tied:
+            has_tied = True
+        if parameters[i].fixed or parameters[i].tied:
             has_fixed = True
         else:
             free.append(i)
     return Limits(
-        start, free, lower, upper, has_lower, has_upper, has_fixed, has_bounds,
+        start, free, lower, upper, has_lower, has_upper, has_fixed, has_tied, has_bounds,
         clip and has_bounds,
     )
 
@@ -217,8 +222,9 @@ def _weighted_rows(
 
 
 def derivative_values(free: Array[f64, 1], limits: Limits) -> Array[f64, 1]:
-    """The parameter values `_wrap_deriv` takes the model's derivatives at: with a fixed
-    parameter, every value clipped to its bounds; without one, the free values as given."""
+    """The parameter values `_wrap_deriv` takes the model's derivatives at: with a fixed or
+    tied parameter, every value clipped to its bounds; without one, the free values as given.
+    A tied fit then applies its tie to them."""
     if limits.has_fixed:
         return full_values(free, limits, limits.has_bounds)
     return free.copy()
@@ -249,12 +255,22 @@ def checked(values: Owned[Array[f64, 1]]) -> Raises[Array[f64, 1], NonFiniteValu
     return values
 
 
-def _improper(n: int, m: int):
-    """Panics with `leastsq`'s message when there are fewer residuals than parameters."""
-    assert n <= m, (
-        f"Improper input: func input vector length N={n} must not exceed func output vector "
-        + f"length M={m}"
-    )
+def _improper(n: int, m: int) -> Raises[None, ValueError]:
+    """`leastsq`'s error when there are fewer residuals than parameters: its message, as a
+    `ValueError` where SciPy raises `TypeError`, which Baryon does not have (roadmap
+    1.9.1199)."""
+    if n > m:
+        raise ValueError(
+            f"Improper input: func input vector length N={n} must not exceed func output vector "
+            + f"length M={m}"
+        )
+
+
+def _filled(state: InOut[Trust], rows: Array[f64, 2]):
+    """`state`'s Jacobian set to `rows`, one row per residual."""
+    for i in range(rows.shape[0]):
+        for j in range(rows.shape[1]):
+            state.fjac[i, j] = rows[i, j]
 
 
 def levmar_jac[*Ts](
@@ -263,7 +279,7 @@ def levmar_jac[*Ts](
     x0: Array[f64, 1],
     settings: tuple[int, f64],
     args: tuple[*Ts],
-) -> Raises[tuple[Trust, int, int], NonFiniteValueError]:
+) -> Raises[tuple[Trust, int, int], NonFiniteValueError | ValueError]:
     """MINPACK's `lmder` as `leastsq` runs it with `Dfun`, from `x0`, with `settings`
     (`maxfev`, `xtol`), `ftol` 1.49012e-08, `gtol` 0 and `factor` 100: the Jacobian from `jac`
     each iteration. Gives the final state, MINPACK's `info` and the calls of `jac`."""
@@ -272,12 +288,15 @@ def levmar_jac[*Ts](
     m = len(state.fvec)
     _improper(len(x0), m)
     njev = 0
+    if xtol < 0.0:
+        # MINPACK refuses a negative tolerance before its first step, with `info` 0 and no
+        # call counted; `leastsq` has already called `fun` and `jac` once (roadmap 1.9.1203).
+        _filled(state, jac(x0, *args))
+        state.nfev = 0
+        return (state, 0, 0)
     while True:
-        rows = jac(state.x, *args)
+        _filled(state, jac(state.x, *args))
         njev += 1
-        for i in range(m):
-            for j in range(len(x0)):
-                state.fjac[i, j] = rows[i, j]
         if factored(state, 100.0) <= 0.0:
             return (state, 4, njev)
         ratio = 0.0
@@ -298,7 +317,7 @@ def levmar_fd[*Ts](
     x0: Array[f64, 1],
     settings: tuple[int, f64, f64],
     args: tuple[*Ts],
-) -> Raises[tuple[Trust, int], NonFiniteValueError]:
+) -> Raises[tuple[Trust, int], NonFiniteValueError | ValueError]:
     """MINPACK's `lmdif` as `leastsq` runs it without `Dfun`, from `x0`, with `settings`
     (`maxfev`, `xtol`, `epsfcn`), `ftol` 1.49012e-08, `gtol` 0 and `factor` 100: the Jacobian
     by forward differences, `n` calls of `fun`, each iteration. Gives the final state and
@@ -308,6 +327,10 @@ def levmar_fd[*Ts](
     state = trust(x0, checked(fun(x0, *args)))
     m = len(state.fvec)
     _improper(n, m)
+    if xtol < 0.0:
+        # MINPACK refuses a negative tolerance before its first step (roadmap 1.9.1203).
+        state.nfev = 0
+        return (state, 0)
     eps = math.sqrt(larger(epsfcn, EPSILON))
     while True:
         for j in range(n):
@@ -376,9 +399,19 @@ def scaled_cov(
 
 
 def trf_cov(jac: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+    """The covariance `AstroPy` forms after a `least_squares` fit, as `trf_cov_and_loose`."""
+    covariance, _ = trf_cov_and_loose(jac)
+    return covariance
+
+
+def trf_cov_and_loose(
+    jac: Array[f64, 2]
+) -> Raises[tuple[Array[f64, 2], Array[f64, 1]], ValueError]:
     """The covariance `AstroPy` forms after a `least_squares` fit: the Moore-Penrose inverse of
     Jᵀ J from the singular value decomposition of the Jacobian `jac`, dropping the singular
-    values at most ε × max(m, n) × the largest."""
+    values at most ε × max(m, n) × the largest. With it, how loose each parameter is, from 0 to
+    1: the share of it that lies along the dropped directions, which the data say nothing about
+    and which the covariance counts as 0. It is 0 to rounding for a parameter the data fix."""
     try:
         _, s, vt = svd(jac, False)
     except LinAlgError as error:
@@ -397,7 +430,11 @@ def trf_cov(jac: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
             for k in range(kept):
                 total += (vt[k, i] / (s[k] * s[k])) * vt[k, j]
             out[i, j] = total
-    return out
+    loose: Array[f64, 1] = Array.zeros(n) + 1.0
+    for i in range(n):
+        for k in range(kept):
+            loose[i] -= vt[k, i] * vt[k, i]
+    return (out, loose)
 
 
 def trf_run_jac[*Ts](
@@ -441,7 +478,10 @@ def trf_run_fd[*Ts](
             fun, x0, bounds=bounds, xtol=xtol, diff_step=step, max_nfev=maxiter, args=args
         )
     except ValueError as error:
-        if error.message == "Residuals are not finite in the initial point.":
+        # A Jacobian that is not finite comes from residuals at a step that are not, which
+        # `AstroPy` reports as it does those at the start (roadmap 1.9.1395).
+        start = error.message == "Residuals are not finite in the initial point."
+        if start or error.message == "array must not contain infs or NaNs":
             raise non_finite()
         raise error
     if fit.status == -3:

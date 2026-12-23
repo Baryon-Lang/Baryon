@@ -28,7 +28,7 @@ use types::{Float, Mode, Parameter, Primitive, Signature, Type, TypeKind, Value}
 impl<'db> Body<'db> {
     /// Whether `ty` is a tuple that unpacks a pack of type parameters, as `tuple[*Ts]`: the
     /// only parameter type a left-out argument fixes, as the empty tuple.
-    fn is_pack(&self, ty: Type<'db>) -> bool {
+    pub(super) fn is_pack(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
             TypeKind::Tuple(items) => items
                 .iter()
@@ -86,7 +86,15 @@ impl<'db> Body<'db> {
                     continue;
                 }
                 let declared = parameters[index].ty;
-                let expected = self.instantiate(declared, &names, &bindings, false);
+                // A class named for `kind: type[S]` is what fixes `S`, so it is checked
+                // against `type[...]` with `S` still open (record 0096).
+                let expected = self
+                    .instantiate(declared, &names, &bindings, false)
+                    .or_else(|| {
+                        crate::fields::is_class_type(self.db, declared)
+                            .then(|| self.instantiate(declared, &names, &bindings, true))
+                            .flatten()
+                    });
                 let ty = self.expression(argument, expected);
                 self.unify(declared, ty, &names, &mut bindings);
                 found[slot] = Some(ty);
@@ -165,8 +173,13 @@ impl<'db> Body<'db> {
         unfixed: bool,
         ty: Type<'db>,
     ) {
-        if !relations::compatible(self.db, expected, ty)
-            || (unfixed && !self.fits(parameter.ty, ty))
+        // A quantity in another unit is converted to a parameter's own type, as a plain call
+        // converts it (decision 0078 point 4); a type parameter takes the type it is given.
+        let converted = !relations::is_open(self.db, parameter.ty)
+            && self.unit_expected(argument, expected, ty);
+        if !converted
+            && (!relations::compatible(self.db, expected, ty)
+                || (unfixed && !self.fits(parameter.ty, ty)))
         {
             let shown = if unfixed { parameter.ty } else { expected };
             let message = format!(

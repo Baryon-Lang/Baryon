@@ -19,6 +19,8 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 | `backend_agg`, `raster`, `font`, `dejavu_sans`, `png` | Draw the PNG image: `raster` turns shapes into pixels, `font` reads DejaVu Sans's outlines from `dejavu_sans`, and `png` writes the file |
 | `backend_pdf`, `pdf_file` | Draw a PDF page and write it |
 
+[The files under `byplot`](plotting-internals.md) lists what each of them holds.
+
 This chapter covers what builds today, roadmap 3.15.1 to 3.15.8: line plots, scatter plots,
 bars, histograms, error bars, filled areas, text, markers, legends, grid lines, images and
 colorbars, contour plots, titles, axis labels, axis ranges, logarithmic axes, grids of plots, and
@@ -68,6 +70,7 @@ A matplotlib script changes in two places:
 | `fig.savefig("p.svg")` | `ax.savefig("p.svg")` | The axes are saved in a figure of their own |
 | `fig, axs = plt.subplots(2, 2)`, `axs[1, 0].plot(t, x)` | `fig = plt.subplots(2, 2)`, `fig.axes[2].plot(t, x)` | The figure owns its axes, so they are reached through it, row by row, as matplotlib's `fig.axes` lists them |
 | `ax.errorbar(x, y, yerr=None)`, `ax.fill_between(x, y1, 0.5)` | leave `yerr` out; `ax.fill_between(x, y1, Array.fill(len(x), 0.5))` | An array argument that may be absent is an empty array by default, and the curves are arrays |
+| `ax.imshow(z, cmap=ListedColormap(table))` | `ax.imshow(z, cmap=table)` | The table of colors is the colormap |
 | `im = ax.imshow(z)`, `fig.colorbar(im)` | `ax.imshow(z)`, `ax.colorbar()` | The colorbar belongs to the axes and shows its last image, as there is no `fig` to ask |
 | `plt.plot(t, x)`, `plt.savefig(...)` | not provided | These draw on a hidden current figure, a module-level variable, and Baryon has none: a parallel loop would race on it |
 
@@ -85,17 +88,18 @@ moved script is never drawn wrong in silence.
 | `counts, edges = ax.hist(x, bins=10, color="", label="")` | Draws the histogram of `x` in `bins` equal bins and returns the counts and the `bins + 1` edges | `Axes.hist`, which also returns the bars |
 | `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", color="", capsize=0.0, label="")` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars | `Axes.errorbar`, with errors of the data's length |
 | `ax.fill_between(x, y1, y2=Array.zeros(0), color="", alpha=1.0, label="")` | Fills the area between the curves `y1` and `y2`, or down to 0 when `y2` is left out | `Axes.fill_between` |
-| `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline")` | Writes `s` at the data point `(x, y)` | `Axes.text` |
+| `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline", color="k")` | Writes `s` at the data point `(x, y)`; a size below 1 is drawn at 1 | `Axes.text` |
 | `ax.add_patch(p)` | Draws the [patch](#patches) `p` in data coordinates | `Axes.add_patch` |
 | `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5)` | Draws the lines where the `Array[f64, 2]` `Z` crosses each level | `Axes.contour(x, y, Z, ...)` |
 | `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0)` | Fills the bands between neighbouring levels of `Z` | `Axes.contourf(x, y, Z, ...)` |
 | `ax.legend(loc="best")` | Draws a legend of every labelled line, set of markers, set of bars, set of error bars and filled area | `Axes.legend` |
 | `ax.grid(visible=True)` | Draws light gray lines across the axes at every tick, or stops drawing them | `Axes.grid` |
-| `ax.imshow(X, cmap="viridis", vmin=None, vmax=None, origin="upper", aspect="equal", extent=None)` | Draws the `Array[f64, 2]` `X` as an image, one colored cell per element | `Axes.imshow` |
-| `ax.colorbar(label="")` | Draws a colorbar of the last image on the right of the axes | `Figure.colorbar(im, ax=ax, label=...)` |
-| `ax.set_title(label)` | Sets the title, centred above the axes, at 12 points | `Axes.set_title` |
+| `ax.imshow(X, cmap="viridis", vmin=None, vmax=None, origin="upper", aspect="equal", extent=None, alpha=1.0)` | Draws the `Array[f64, 2]` `X` as an image, one colored cell per element; `cmap` is a name or a table of colors | `Axes.imshow` |
+| `ax.colorbar(label="", ticks=Array.zeros(0), ticklabels=[])` | Draws a colorbar of the last image on the right of the axes, with ticks at `ticks` named by `ticklabels` when they are given | `Figure.colorbar(im, ax=ax, label=..., ticks=...)`, then `cbar.ax.set_yticklabels` |
+| `ax.set_title(label, fontsize=12.0)` | Sets the title, centred above the axes | `Axes.set_title` |
 | `ax.set_xlabel(xlabel)`, `ax.set_ylabel(ylabel)` | Sets the label under the x axis, or left of the y axis | `Axes.set_xlabel`, `Axes.set_ylabel` |
 | `ax.set_xlim(left, right)`, `ax.set_ylim(bottom, top)` | Fixes the range shown; a first value larger than the second turns the axis around | `Axes.set_xlim`, `Axes.set_ylim` |
+| `ax.set_xticks(ticks, labels=[])`, `ax.set_yticks(ticks, labels=[])` | Puts an axis's ticks at the given values, none for an empty array, named by `labels` or by their numbers; the range widens to hold them | `Axes.set_xticks`, `Axes.set_yticks` |
 | `ax.set_xscale(value)`, `ax.set_yscale(value)` | Lays an axis out evenly, `"linear"`, or by the logarithm of the value, `"log"` | `Axes.set_xscale`, `Axes.set_yscale` |
 | `ax.savefig(fname)` | Writes a figure holding the axes; the extension picks the format, `.svg`, [`.png`](plot-files.md#png-files) or [`.pdf`](plot-files.md#pdf-files) | `Figure.savefig` |
 
@@ -103,6 +107,7 @@ moved script is never drawn wrong in silence.
 afterwards. Lists and integer arrays come with generic functions over the element type: until
 then, `Array([1.0, 2.0])` makes an array of a list.
 
+A bar or a text whose place, height or width is NaN or infinite is left out, as matplotlib does.
 A point with a NaN or infinite coordinate is left out and breaks the line there, as matplotlib
 breaks it, so missing measurements show as gaps; `scatter` leaves such a point out.
 
@@ -142,8 +147,30 @@ same colors reversed. Each is matplotlib's table of 256 colors, and a value pick
 matplotlib picks it, so an image's pixels are matplotlib's bytes; the tests check every map
 against colors recorded from matplotlib.
 
+`cmap` can also be your own table of colors, an `Array[f64, 2]` with one row a color: red, green,
+blue and, if you like, alpha, each from 0 to 1. It is matplotlib's `ListedColormap(table)`: `n`
+rows split the range from `vmin` to `vmax` into `n` equal parts. For whole numbers 0 to `n - 1`,
+`vmin=-0.5` and `vmax=n - 0.5` give each number its own row. `alpha` fades the whole image, from
+1, opaque, to 0.
+
 `colorbar` takes 20% of the axes' width on the right, as matplotlib's default does, and draws
-the colormap from `vmin` to `vmax` with ticks placed and labelled by `ticker`.
+the colormap from `vmin` to `vmax` with ticks placed and labelled by `ticker`. `ticks` places
+them yourself, and `ticklabels` names each one, which suits an image of classes:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    land = Array([[0.0, 0.0, 1.0], [0.0, 2.0, 1.0], [2.0, 2.0, 1.0]])
+    colors = Array([[0.1, 0.3, 0.7], [0.8, 0.7, 0.5], [0.2, 0.5, 0.2]])
+    ax = plt.axes()
+    ax.imshow(land, cmap=colors, vmin=-0.5, vmax=2.5)
+    ax.colorbar(ticks=Array([0.0, 1.0, 2.0]), ticklabels=["sea", "sand", "forest"])
+    ax.savefig("land.svg")
+```
+
+A map of numbers over a grid is drawn the same way with a named colormap:
 
 ```python
 import byplot as plt
@@ -257,12 +284,11 @@ coordinates, as `matplotlib.patches` does, and `ax.add_patch` draws them.
 
 ### Grids of plots
 
-`plt.subplots(nrows, ncols)` makes a `Figure` holding a grid of empty axes, laid out with
-matplotlib's default subplot parameters: the grid fills the same box one axes fills, with gaps of
-a fifth of an axes between them. `fig.axes` lists them row by row, so in a 2 by 3 grid
-`fig.axes[0]` is the top left one and `fig.axes[3]` the first of the second row. Each is an
-ordinary `Axes`, with its own color cycles, ranges and legend, and `fig.savefig` writes them all
-in one file.
+`plt.subplots(nrows, ncols, figsize=(6.4, 4.8))` makes a `Figure` holding a grid of empty axes, laid
+out with matplotlib's default subplot parameters: the grid fills the same box one axes fills, with
+gaps of a fifth of an axes between them. `fig.axes` lists them row by row, so in a 2 by 3 grid
+`fig.axes[0]` is the top left one and `fig.axes[3]` the first of the second row. Each is an ordinary
+`Axes`, with its own color cycles, ranges and legend, and `fig.savefig` writes them all in one file.
 
 ```python
 import byplot as plt
@@ -282,8 +308,31 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 Labels and titles of neighbouring axes can overlap when the grid is dense, as they do in
-matplotlib without `constrained_layout`, which is not offered yet. `subplots` panics when either
-count is below 1, where matplotlib raises `ValueError`.
+matplotlib without `constrained_layout`, which is not offered yet; a larger `figsize`, the
+figure's width and height in inches, makes room. `subplots` panics when either count is below 1 or
+either size is not a positive number, where matplotlib raises `ValueError`.
+
+### Ticks you choose
+
+An axis picks its own ticks. `set_xticks` and `set_yticks` put them where you say, and a second
+argument names them, which suits categories:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    bands = Array([0.0, 1.0, 2.0, 3.0])
+    ax.bar(bands, Array([18.2, 17.1, 16.6, 16.4]))
+    ax.set_xticks(bands, ["g", "r", "i", "z"])
+    ax.set_yticks(Array([0.0, 10.0, 20.0]))
+    ax.set_ylabel("magnitude")
+    ax.savefig("bands.svg")
+```
+
+An empty array takes an axis's ticks away. The range shown widens to hold every tick, as
+matplotlib's does. Grid lines follow the ticks, and a logarithmic axis keeps its minor ones.
 
 ### Markers
 
@@ -293,6 +342,11 @@ and `"|"` short lines across and up. In
 `plot` it is `markersize` points across; a `linestyle` of `""` or `"None"` leaves the line out,
 so only the markers show. Each marker is written once in the file and placed at every point, so
 a point costs about 60 bytes.
+
+A marker, line, error bar cap or patch outline whose size is 0, negative, NaN or infinite draws
+nothing. matplotlib agrees, but for a negative line width, which its PNG draws at the width
+without its sign; a line width of NaN or infinity, which it writes into an SVG file as `nan` or
+`inf` and which stops its PDF; and `scatter`'s `s`, for which it raises `ValueError`.
 
 ### Legends
 
@@ -334,7 +388,8 @@ Each axis shows the finite data with a margin of 5% of its spread on each side, 
 default, until `set_xlim` or `set_ylim` fixes it. With no data an axis shows 0 to 1, and a line
 whose values are all equal is widened by 5% of its value. Fixed limits too close to tell apart
 are widened by 5% each way, as matplotlib widens them, and a NaN or infinite limit panics with
-matplotlib's message, `Axis limits cannot be NaN or Inf`.
+matplotlib's message, `Axis limits cannot be NaN or Inf`. An axis can reach the largest `f64`,
+about 1.8e308, where matplotlib fails with `OverflowError`; a range wider than that panics.
 
 Ticks fall at multiples of a step of 1, 2, 2.5 or 5 times a power of ten, chosen so at most 9
 intervals fit, which is what matplotlib's `AutoLocator` chooses at the default figure size. Their
@@ -405,60 +460,12 @@ On a logarithmic axis, `LogLocator` ticks every power of ten, or every second or
 than `numticks` decades show, and puts minor ticks at 2 to 9 times each power when fewer than ten
 do. `LogFormatterSciNotation` labels only the powers when the axis spans more than one decade,
 adds 2, 3, 4 and 6 times a power when it spans more than 0.4 of one, and labels every minor tick
-in a narrower range, as matplotlib does. The tests compare both with matplotlib 3.11 for 176
+in a narrower range, as matplotlib does. A range that starts at or below 0 labels only the powers,
+and a negative tick is labelled with a `-`; `LogLocator` panics on such a range, or an infinite
+one, where matplotlib raises. The tests compare both with matplotlib 3.11 for 176
 ranges, from a tenth of a decade to sixty decades. A tick can differ from matplotlib's in its last
 bit: NumPy raises 10 to a power with a vectorized `pow` on some processors that is not always
 correctly rounded, so matplotlib's own ticks differ between machines. Only base 10 is offered.
-
-## The files under `byplot`
-
-`byplot` draws through these internal files of the standard library. A program cannot import
-them; this table is for those working on the library, and on the PNG and PDF backends to come.
-
-| Item | Does | matplotlib |
-| --- | --- | --- |
-| `XAxis(vmin, vmax, left, right, bottom, log)` | The axis along the bottom of an axes, laid from `left` to `right` points at `bottom`, by the logarithm of the value when `log` is set | `axis.XAxis` |
-| `YAxis(vmin, vmax, bottom, top, left, log)` | The axis along the left of an axes | `axis.YAxis` |
-| `axis.get_majorticklocs()`, `axis.get_minorticklocs()` | The tick positions, with as many intervals as fit the axis's length; minor ticks only on a logarithmic axis | `Axis.get_majorticklocs`, `Axis.get_minorticklocs` |
-| `axis.draw(renderer)` | Draws the ticks, minor ticks shorter and thinner, their labels and the offset text; returns where the axis label goes | `Axis.draw` |
-| `RendererBase` | The trait every renderer has: the drawing calls below and `get_text_width_height_descent`. The drawing functions are generic over it, `[R: RendererBase]`, so `byplot` lays a figure out once for every format | `backend_bases.RendererBase` |
-| `RendererSVG(width, height, [], 0)` | An empty SVG drawing, sizes in points, with no clip rectangle yet; `renderer.set_clip(x, y, width, height)` sets the next, one for each axes | `backend_svg.RendererSVG` |
-| `renderer.draw_path`, `draw_markers`, `draw_rectangle`, `draw_polygon`, `draw_text` | Draw lines, markers, rectangles, filled polygons and text, in points from the top left corner; `draw_text` draws a `LogFormatterSciNotation` label with its exponent raised | The renderer methods of the same names, `draw_path_collection` for polygons |
-| `renderer.get_text_width_height_descent(text, size)` | About how wide a text is, and the height and depth of its line | `RendererBase.get_text_width_height_descent` |
-| `renderer.tostring()` | The SVG file's text | What `savefig` writes |
-| `Artist(kind, x, y, widths, color, linewidth, dashes, marker, markersize, label, alpha)` | One line, set of markers, set of bars, set of error bars, filled area or patch edge, as an axes keeps it; `kind` is `Kind.LINE`, `Kind.MARKERS`, `Kind.BARS`, `Kind.ERRORS`, `Kind.FILL`, `Kind.CONTOUR`, `Kind.FILLED` or `Kind.PATCH` | `Line2D`, `PathCollection`, `BarContainer`, `LineCollection`, `FillBetweenPolyCollection` |
-| `error_bars(x, y, error, across, color, capsize)`, `filled(x, y1, y2, color, alpha)`, `dashes(style, linewidth)` | Build `errorbar`'s and `fill_between`'s artists; a line style's dash lengths | `Axes.errorbar`, `Axes.fill_between`, `Line2D.set_linestyle` |
-| `Patch(x, y, facecolor, edgecolor, linewidth, alpha)`, `outline_patch(x, y, fill, color, edgecolor, facecolor, linewidth, alpha)`, `add_patch_artists(artists, patch)` | A patch as its outline, closed loops with NaN between them; the patch of any outline, with matplotlib's default colors; the fill and edge artists `add_patch` draws | `patches.Patch`, `patches.PathPatch` |
-| `Text(x, y, text, size, ha, va)` | A piece of text as an axes keeps it | `text.Text` |
-| `contour_set(x, y, z, levels, filled, colors, cmap, linewidth, alpha, artists)`, `contour_levels(z)`, `contour_lines(x, y, z, level)`, `contour_bands(x, y, z, lower, upper, lowest)` | Build `contour`'s and `contourf`'s artists; matplotlib's levels; one level's lines; one band's polygons | `ContourSet`, `ContourSet._autolev`, `contourpy`'s `mpl2014` |
-| `cmap.to_hex(x)` | The color of `x` as `#rrggbb`, each channel rounded to the nearest byte | `colors.to_hex(cmap(x))` |
-| `View(left, top, right, bottom, x0, x1, y0, y1, log_x, log_y)` | Where an axes sits, in points, the data range it shows and which axes are logarithmic; `view.to_x(x)` and `view.to_y(y)` map data to points | `Axes.transData` |
-| `Figure(axes, nrows, ncols)`, `fig.savefig(fname)` | A grid of axes, as `subplots` makes it, and its file | `figure.Figure` |
-| `subplot_box(row, column, nrows, ncols)` | The box, in points, of one cell of a grid in the default figure | `GridSpec.get_grid_positions` |
-| `draw_axes(ax, cell, renderer)` | Finds an axes' ranges, places its box in its cell and draws all of it | `Figure.draw`, `Axes.draw` |
-| `check_format(fname)` | The format the file's extension names, `"svg"`, `"png"` or `"pdf"`; raises `savefig`'s `ValueError` for any other | `FigureCanvasBase.savefig`'s check |
-| `save_axes(ax, fname)` | Writes a figure of one axes in the format the name picks | `Axes.savefig` |
-| `renderer_pdf(width, height)` | An empty page `width` by `height` points, which takes the same calls as `RendererSVG`; `renderer.print_pdf()` gives its PDF file | `backend_pdf.RendererPdf` |
-| `write_pdf(width, height, operators, images, smooth, opacities, font)`, `code(place)`, `text_string(letter, value)`, `number(value)` | A one-page PDF file of drawing operators, images and the font; a character's code in the font; a character inside a PDF string; a number as PDF writes it | `backend_pdf.PdfFile` |
-| `curves(glyph)` | A glyph's outline as lines and quadratic curves, for the PNG and PDF renderers | `ft2font`'s outline decomposition |
-| `to_rgb(c)` | A color's red, green and blue, each from 0 to 1 | `colors.to_rgb` |
-| `draw_legend(artists, loc, view, renderer)` | Draws a legend of the labelled artists at `loc`, `"best"` included | `legend.Legend` |
-| `location_code(loc)` | matplotlib's number for a legend place: 0 for `"best"`, 1 to 10, or -1 | `Legend.codes` |
-| `Image(data, cmap, vmin, vmax, extent, upper)` | An image as an axes keeps it | `image.AxesImage` |
-| `draw_image(image, view, renderer)`, `normalize(value, vmin, vmax)` | Draws an image where a view puts it; maps a value to 0 to 1 | `AxesImage.draw`, `colors.Normalize` |
-| `draw_colorbar(image, left, top, width, height, label, renderer)` | Draws an image's colorbar in a rectangle | `colorbar.Colorbar` |
-| `get_cmap(name)`, `cmap.to_rgba_bytes(x)` | A colormap by name; the color of `x` as four bytes | `colormaps[name]`, `cmap(x, bytes=True)` |
-| `renderer.draw_image(x, y, width, height, pixels, smooth, clip)` | Draws an `Array[u8, 3]` of RGBA pixels stretched over a rectangle | `RendererSVG.draw_image` |
-| `encode(pixels)` | The bytes of a PNG file of an `Array[u8, 3]` of RGBA pixels, its data uncompressed, as an SVG file embeds it | `_png.write_png` |
-| `write_png(pixels)` | The same PNG, its data compressed with `zlib`, as `savefig` writes it | `_png.write_png` |
-| `renderer_agg(width, height, dpi)` | A white image `width` by `height` points at `dpi` dots an inch, which takes the same calls as `RendererSVG`; `renderer.print_png()` gives its PNG file | `backend_agg.RendererAgg` |
-| `coverage(x, y, left, top, width, height)`, `stroke(x, y, width, dashes, projecting)`, `circle(cx, cy, radius, xs, ys)`, `bounds(x, y)` | How much of each pixel of a box polygons cover, exactly; the pieces that cover a line; a circle as a polygon; the box around points | The Anti-Grain Geometry rasterizer and its `vcgen_stroke` |
-| `load()`, `font.width(text)`, `font.outline(text, size, x, y, rotate)` | DejaVu Sans read from `dejavu_sans`; how wide a text is, with kerning; its outline as polygons | `ft2font.FT2Font`, `set_text`, `draw_glyphs_to_bitmap` |
-| `approximate_width(text)`, `math_layout(text, size)` | A text's width without reading the font, as the SVG renderer lays text out; where the pieces of a `LogFormatterSciNotation` label go | `mathtext` |
-| `nonsingular(low, high, expander, tiny)`, `fixed_limits(first, second)`, `autoscale(artists, images, along_x, log)` | Widen a range too narrow to show; keep limits as `set_xlim` does; the range data needs | `transforms.nonsingular`, `Axes.set_xlim`, `Axes.autoscale_view` |
-
-Coordinates are in points from the figure's top left corner, y growing downwards, as SVG has
-them, and every renderer takes the same calls.
 
 ## Output files
 
@@ -470,9 +477,11 @@ text and images are stored, and how large a file gets.
 `savefig` raises `ValueError` for any extension but `.svg`, `.png` and `.pdf`, with matplotlib's
 message, such as `Format 'jpg' is not supported (supported formats: pdf, png, svg)`, and `OSError`
 when the file cannot be written. `plot`, `scatter`, `bar`, `errorbar` or `fill_between` with arrays
-of different lengths, an unknown color, line style, legend place, colormap, `errorbar` format or
-`text` alignment, an `imshow` `origin` or `aspect` it does not know, an `alpha` outside 0 to 1,
-contour levels that do not rise or a grid that does not match its `x` and `y`, a `hist` with fewer
-than one bin, a `subplots` grid with no rows or columns, or a `colorbar` before any image panics,
-and so does `savefig` on an unknown marker, where matplotlib raises `ValueError` or `RuntimeError`:
-each is a mistake in the program, not in its data ([decision 0046](../decisions/0046-plotting.md)).
+of different lengths, an unknown color, line style, legend place, colormap or table of colors,
+`errorbar` format or `text` alignment, a NaN or infinite `fontsize`, an `imshow` `origin` or
+`aspect` it does not know, an `alpha` outside 0 to 1, contour levels that do not rise or a grid that
+does not match its `x` and `y`, a `hist` with fewer than one bin, a `subplots` grid with no rows or
+columns or a size that is not positive, tick labels that do not match their ticks, a tick that is
+not finite, or a `colorbar` before any image panics, and so does `savefig` on an unknown marker,
+where matplotlib raises `ValueError` or `RuntimeError`: each is a mistake in the program, not in its
+data ([decision 0046](../decisions/0046-plotting.md)).

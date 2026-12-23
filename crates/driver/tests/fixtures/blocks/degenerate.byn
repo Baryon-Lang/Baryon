@@ -1,0 +1,28 @@
+"""Prints what AstroBaryon's histograms give for inputs they once panicked on or answered
+wrongly (issues #1746 to #1749): bins wider than the largest `f64` allows, data that is all
+NaN by Knuth's rule, and no bin edges. Each raises NumPy's catchable `ValueError` or gives
+AstroPy's numbers."""
+
+from math import nan
+
+from astrobaryon.stats import histogram, knuth_bin_width
+
+
+def main() -> Raises[None, ValueError]:
+    try:
+        print(histogram(Array([-1e308, 1e308]), 4))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(histogram(Array([1.0, 2.0]), 4, (-1e308, 1e308)))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(histogram(Array([1.0, 2.0]), 1, (-1e308, 1e308)))
+    except ValueError as error:
+        print(error.message)
+    nans = Array([nan, nan, nan, nan])
+    print(knuth_bin_width(nans))
+    print(knuth_bin_width(nans, True))
+    print(histogram(nans, "knuth"))
+    print(histogram(Array([1.0, 2.0]), Array.zeros(0)))

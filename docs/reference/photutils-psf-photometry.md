@@ -1,0 +1,286 @@
+# Photutils' PSF photometry
+
+PSF photometry measures stars by fitting a model of a star's image, its point spread function
+(PSF), to the pixels around each. It separates stars whose light overlaps, where an aperture would
+take in both. `photutils.psf` is Photutils-Baryon's port of Photutils 3.1.1's (roadmap 4.7.11);
+this page describes `PSFPhotometry`, which fits every star of an image, `IterativePSFPhotometry`,
+which subtracts them and looks for more, `SourceGrouper`, which says which must be fitted
+together, and `fit_2dgaussian` and `fit_fwhm`, for one star or a few. The models themselves have
+[their own page](photutils-psf.md).
+
+```python
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from photutils.background import LocalBackground
+from photutils.detection import DAOStarFinder
+from photutils.psf import CircularGaussianPRF, IterativePSFPhotometry, PSFPhotometry
+from photutils.psf import SourceGrouper
+
+
+def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+    # A bright star, a faint one 3 pixels away, and one by itself, on a sky of 20.
+    stars = [(15.2, 16.4, 5000.0), (18.0, 15.5, 700.0), (34.7, 12.1, 2000.0)]
+    image: Array[f64, 2] = Array.zeros((32, 48))
+    for i in range(32):
+        for j in range(48):
+            image[i, j] = 20.0 + 0.5 * f64((7 * i + 3 * j) % 5 - 2)  # a ripple for noise
+            for x, y, flux in stars:
+                star = CircularGaussianPRF(flux=flux, x_0=x, y_0=y, fwhm=2.7)
+                image[i, j] += star(f64(j), f64(i))
+    error = (image / 2.0 + 1.0) ** 0.5  # a gain of 2 electrons and a read noise of 1
+
+    model = CircularGaussianPRF(fwhm=2.7)
+    photometry = PSFPhotometry(
+        model, (5, 5), finder=DAOStarFinder(6.0, 2.7), aperture_radius=4.0,
+        local_bkg_estimator=LocalBackground(8.0, 12.0),
+    )
+    found = photometry(image - 20.0, error=error)
+    if found is not None:
+        for row in found.itertuples():
+            print(f"{row.id}: ({row.x_fit:.3f}, {row.y_fit:.3f}) flux {row.flux_fit:.1f}")
+    left = photometry.make_residual_image(image - 20.0)
+    print(f"brightest pixel left {left.max():.1f}")
+
+    again = IterativePSFPhotometry(
+        model, (5, 5), DAOStarFinder(6.0, 2.7), grouper=SourceGrouper(8.0), mode="all",
+        aperture_radius=4.0, local_bkg_estimator=LocalBackground(8.0, 12.0),
+    )
+    table = again(image - 20.0, error=error)
+    if table is not None:
+        for seen in table.itertuples():
+            place = f"({seen.x_fit:.3f}, {seen.y_fit:.3f})"
+            light = f"flux {seen.flux_fit:.1f} +/- {seen.flux_err:.1f}"
+            print(f"{seen.id}: {place} {light}, pass {seen.iter_detected}")
+    left = again.make_residual_image(image - 20.0)
+    print(f"brightest pixel left {left.max():.1f}")
+```
+
+It prints, as Photutils does:
+
+```text
+1: (34.700, 12.100) flux 1999.6
+2: (15.275, 16.368) flux 5201.3
+brightest pixel left 69.6
+1: (34.700, 12.100) flux 1999.6 +/- 36.5, pass 1
+2: (15.198, 16.400) flux 4996.1 +/- 55.1, pass 1
+3: (17.991, 15.505) flux 704.1 +/- 36.5, pass 2
+brightest pixel left 1.2
+```
+
+The finder sees two stars, since the faint one hides in the bright one's wing, and the bright one's
+place and flux come out wrong. With those two subtracted the faint star stands out, and a second
+pass fits it together with its neighbour. The same program with Photutils:
+
+```python
+import numpy as np
+from photutils.background import LocalBackground
+from photutils.detection import DAOStarFinder
+from photutils.psf import CircularGaussianPRF, IterativePSFPhotometry, PSFPhotometry
+from photutils.psf import SourceGrouper
+
+# A bright star, a faint one 3 pixels away, and one by itself, on a sky of 20.
+stars = [(15.2, 16.4, 5000.0), (18.0, 15.5, 700.0), (34.7, 12.1, 2000.0)]
+i, j = np.mgrid[:32, :48]
+image = 20.0 + 0.5 * ((7 * i + 3 * j) % 5 - 2)  # a ripple for noise
+for x, y, flux in stars:
+    image += CircularGaussianPRF(flux=flux, x_0=x, y_0=y, fwhm=2.7)(j, i)
+error = np.sqrt(image / 2.0 + 1.0)  # a gain of 2 electrons and a read noise of 1
+
+model = CircularGaussianPRF(fwhm=2.7)
+photometry = PSFPhotometry(
+    model, (5, 5), finder=DAOStarFinder(6.0, 2.7), aperture_radius=4.0,
+    local_bkg_estimator=LocalBackground(8.0, 12.0),
+)
+for star in photometry(image - 20.0, error=error):
+    print(f"{star['id']}: ({star['x_fit']:.3f}, {star['y_fit']:.3f}) flux {star['flux_fit']:.1f}")
+left = photometry.make_residual_image(image - 20.0)
+print(f"brightest pixel left {left.max():.1f}")
+
+again = IterativePSFPhotometry(
+    model, (5, 5), DAOStarFinder(6.0, 2.7), grouper=SourceGrouper(8.0), mode="all",
+    aperture_radius=4.0, local_bkg_estimator=LocalBackground(8.0, 12.0),
+)
+for star in again(image - 20.0, error=error):
+    place = f"({star['x_fit']:.3f}, {star['y_fit']:.3f})"
+    light = f"flux {star['flux_fit']:.1f} +/- {star['flux_err']:.1f}"
+    print(f"{star['id']}: {place} {light}, pass {star['iter_detected']}")
+left = again.make_residual_image(image - 20.0)
+print(f"brightest pixel left {left.max():.1f}")
+```
+
+## Fitting the stars of an image
+
+`PSFPhotometry(psf_model, fit_shape, ...)` holds the settings; calling it on an image fits.
+
+| Argument | What it is |
+| --- | --- |
+| `psf_model` | Any of the [models](photutils-psf.md), or a struct of your own with the trait `PSFModel`. Its free parameters are fitted: `x_0`, `y_0` and `flux`, and the width if you free it |
+| `fit_shape` | The box of pixels fitted around each star, `(rows, columns)`, both odd. The core is enough: 5 by 5 suits a star some 3 pixels wide |
+| `finder` | A `DAOStarFinder`, `IRAFStarFinder` or `StarFinder` that finds the stars when no places are given. It moves into the photometry |
+| `grouper` | A `SourceGrouper`; without one each star is fitted alone |
+| `fitter_maxiters` | The most evaluations of a fit, 100 |
+| `xy_bounds` | How far a star may move from its start along `x` and `y`, in pixels, each a number or `None` |
+| `aperture_radius` | The circle the first fluxes are measured in, in pixels |
+| `group_warning_threshold` | A group of more stars than this gives an `AstropyUserWarning`, as its fit is slow and unsure; 25 |
+| `local_bkg_estimator` | A `LocalBackground`, which measures the sky in a ring around each star and subtracts it. It moves into the photometry |
+
+`photometry(data, mask=..., error=..., init_params=...)` returns the table, or `None` when the
+finder finds nothing. `data` should have its sky taken away, unless `local_bkg_estimator` does it.
+Masked pixels, and any that are not finite, are left out. `error` holds each pixel's 1-sigma error;
+the fit weights by it, and the table then has `reduced_chi2`. Without it the errors of the results
+are scaled by how far the pixels scatter about the fit.
+
+`init_params=PSFInitParams(x, y, ...)` gives the stars' first places, and if you have them their
+`flux`, `id`, `group_id`, `local_bkg` and, in `extra`, other free parameters by name, as
+`extra={"fwhm": widths}`. A place within a pixel or so of the star is close enough.
+
+## The table
+
+| Column | What it holds |
+| --- | --- |
+| `id`, `group_id`, `group_size` | The star, the group it was fitted in and that group's size |
+| `local_bkg` | The sky subtracted from its pixels |
+| `x_init`, `y_init`, `flux_init` | Where the fit started |
+| `x_fit`, `y_fit`, `flux_fit` | Where it ended, NaN for a star that could not be fitted |
+| `x_err`, `y_err`, `flux_err` | The 1-sigma errors, NaN for a fixed parameter and for a star flagged 16 |
+| `n_pixels_fit` | The unmasked pixels fitted |
+| `qfit` | The sum of the residuals' sizes over the flux; near 0 for a good fit |
+| `cfit` | The central pixel's residual over the flux: well above 0 for something sharper than a star, such as a cosmic ray, and below 0 for something wider, such as a galaxy |
+| `reduced_chi2` | The reduced chi-squared of its pixels, NaN without `error` |
+| `flags` | What went wrong, bits added together; 0 for a clean fit |
+
+`IterativePSFPhotometry`'s table adds `iter_detected`, the pass that found the star, from 1.
+
+`photometry.results` is the last table again. `param_init(name)`, `param_fit(name)` and
+`param_err(name)` give any parameter's first value, fitted value and error for each star, which is
+how to read a width: `photometry.param_fit("fwhm")`. `results_to_init_params()` gives the results as
+the start of another run, and `fit_info` says how each fit ended, with its covariance.
+
+`photometry.decode_flags()` names each star's flags by its `id`, and `decode_psf_flags(flags)` does
+it for one value or an array:
+
+| Bit | Name | Meaning |
+| --- | --- | --- |
+| 1 | `n_pixels_fit_partial` | Some of the box was masked or off the image |
+| 2 | `position_outside_image` | The fitted place is off the image |
+| 4 | `non_positive_flux` | The fitted flux is 0 or less |
+| 8 | `no_convergence` | The fit ran out of evaluations |
+| 16 | `no_covariance` | No covariance is known, so no errors: no more pixels than free parameters, or [pixels that do not measure the star](#stars-the-pixels-do-not-measure) |
+| 32 | `parameter_near_bound` | A free parameter ended within 0.01 of a bound |
+| 64 | `no_overlap` | The box is off the image; not fitted |
+| 128 | `fully_masked` | Every pixel of the box is masked; not fitted |
+| 256 | `too_few_pixels` | Fewer pixels than free parameters; not fitted |
+| 512 | `non_finite_position` | The fitted place is not finite |
+| 1024 | `non_finite_flux` | The fitted flux is not finite |
+| 2048 | `non_finite_local_bkg` | The local background is not finite, so none was subtracted |
+| 4096 | `position_outside_fit_region` | The star moved out of the box it was fitted in |
+
+## Stars that overlap
+
+`SourceGrouper(min_separation)` links any two stars at most `min_separation` pixels apart, and
+those linked to them, into one group, which is fitted at the same time. About 2.5 times the
+star's width at half maximum is a good distance. Called on `x` and `y` it gives each star's group,
+numbered from 1; `SourceGroups(x, y, groups)` then has the groups' number, sizes, centres and
+members. In a dense field groups grow long chains, and a fit's cost rises steeply with its group:
+keep `min_separation` as small as the field allows. `groups.plot(ax, radius)` on a `SourceGroups`
+draws a circle about each star on a [`byplot`](plotting.md) axes, one color to a group, and with
+`label_groups=True` each group's number.
+
+`IterativePSFPhotometry(psf_model, fit_shape, finder, aperture_radius=..., ...)` takes the same
+arguments, with `maxiters` passes, 3 unless given, and `sub_shape`, the box each star is subtracted
+over. It stops early when the finder finds nothing more. `mode` chooses what a pass fits:
+
+- `"new"` fits the new stars alone, in the image less those before. It is fast, but the first
+  stars keep the errors their hidden neighbours gave them.
+- `"all"` fits every star again in the original image, those found before starting from where they
+  ended. It needs a grouper, costs more and suits crowded fields.
+
+## Stars the pixels do not measure
+
+A fit can end where its pixels say nothing about one of a star's parameters: the star ran off the
+image, say, so that moving it further changes no pixel of its box. No error is then known. Such a
+star has NaN for every error, no `param_cov` in its fit's record, and flag 16, `no_covariance`,
+usually with flags 2 and 4096 for its place. The rest of its group keep their errors.
+
+A star that is only measured badly, such as one far below the noise, keeps its errors, however
+large they are.
+
+The test uses the singular values of the fit's Jacobian, the derivatives of every pixel by every
+free parameter. Photutils drops the smallest of them, those at most 2.2e-16 times the largest and
+the number of pixels, before it forms the errors, and so counts the directions they stand for as
+known exactly: a star that ran off the image has errors of 0, or of a number like 1e40, and no
+flag for it. Baryon gives a star no errors when more than 1e-8 of any of its parameters lies along
+those directions. For a star that is measured that share is 0 to rounding.
+
+## Images of the fit
+
+`photometry.make_model_image(shape, psf_shape=..., include_local_bkg=...)` draws the fitted stars,
+each on a box of `psf_shape` or, without it, of its model's bounding box, and
+`make_residual_image(data, ...)` gives `data` less that image. What stands out in the residuals is
+what the fit did not explain: a missed star, a galaxy, or a model of the wrong width.
+
+## One star, or its width
+
+`fit_2dgaussian(data, xypos=..., fwhm=..., fix_fwhm=True, fit_shape=..., mask=..., error=...)` fits
+a round Gaussian and returns the `PSFPhotometry` that did it. `xypos` has a row `(x, y)` for each
+star; without it the image is taken for a cutout of one star, near its centre of mass.
+`fit_fwhm(...)` takes the same arguments but `fix_fwhm`, and gives each star's full width at half
+maximum, which is the width to give a model for the rest of the image.
+
+## Cost
+
+Each group's fit evaluates the model and its derivatives over the pixels of every star's box about
+ten times, so the cost grows with the stars, the box and, for groups, about the square of the
+group's size. The groups are fitted on every core.
+
+5,000 stars in an image of 1000 by 1000 pixels, boxes of 5 by 5, release build, four cores, Linux.
+Photutils 3.1.1 took as long with `n_threads=4` as without:
+
+| Step | Photutils | Photutils-Baryon | On one core |
+| --- | --- | --- | --- |
+| Each star alone | 13.0 to 14.0 s | 0.07 to 0.11 s | 0.20 to 0.31 s |
+| In groups 10 pixels apart, up to 20 stars | 19 to 20 s | 0.42 to 0.55 s | 1.4 to 1.9 s |
+| The model image | 0.8 to 1.1 s | 0.02 to 0.03 s | 0.06 s |
+
+## For Photutils users
+
+| Photutils | Photutils-Baryon | Differences |
+| --- | --- | --- |
+| `from photutils.psf import PSFPhotometry` | The same | None |
+| `init_params=QTable({"x": x, "y": y})` | `init_params=PSFInitParams(x, y)` | A struct, not a table whose columns may be named in several ways |
+| `table["fwhm_fit"]` | `photometry.param_fit("fwhm")` | A table's columns are fixed when a program compiles, so other free parameters are read by name |
+| `init_params["fwhm_init"]` | `PSFInitParams(x, y, extra={"fwhm": widths})` | The same values |
+| `fitter=` | Not taken | Always `TRFLSQFitter`, Photutils' default |
+| A PSF model with a `tied` parameter | `ValueError` | [Ties](astrobaryon-fitting.md#tied-parameters) are the fitters' own, and are not taken here yet |
+| A group's fit | The same method with exact derivatives | Photutils' model of a group has none, so its fitter estimates them. Places and fluxes agree to 1e-6 of their value; a star with no useful pixels can differ more |
+| `finder=` any function | One of the three star finders | A function of your own is not taken: find the stars and pass `init_params` |
+| `xy_bounds=0.5` | `xy_bounds=(0.5, 0.5)` | Always a pair, as is `fit_shape` |
+| `x_err` of a star its pixels do not measure: 0, or a number of no meaning | NaN, and flag 16 | [No error is known](#stars-the-pixels-do-not-measure) |
+| `PSF_FLAGS.NO_CONVERGENCE` | The bits in the table above | `decode_psf_flags` names them |
+| `make_model_image`, `make_residual_image` | The same | None |
+| `results_to_init_params(remove_invalid=, reset_ids=)` | `results_to_init_params()` | Stars without a finite fit are left out, and numbered from 1 |
+| `results_to_model_params` | `param_fit(name)` | The same values |
+| `IterativePSFPhotometry.fit_results` | `photometry`, the last pass | Earlier passes are in the table, by `iter_detected` |
+| `groups.plot(5.0, ax=ax)` | `groups.plot(ax, 5.0)` | `ax` is needed; the seeded colors are [Baryon's](photutils-utils.md); `cmap` is a colormap's name; no `label_kwargs`; nothing is returned |
+| `make_psf_model` | Not provided | Deprecated in Photutils 3.1 |
+| Images with units, or an `NDData` | Plain arrays | Not built |
+| Photutils' warnings | The same | The flags say the same, star by star |
+| `n_threads`, `progress_bar` | Not taken | Every core is used |
+
+## Validation
+
+`crates/driver/tests/build/photutils_psf.rs` checks 35 cases that
+`tests/fixtures/psf_photometry/record.py` recorded with Photutils 3.1.1: single stars and groups,
+with and without errors, a sky, bounds, a free width, masked and missing pixels, stars off the edge,
+fits stopped early, Gaussian and Moffat stars, a field of 150 stars from a finder, both modes of
+`IterativePSFPhotometry`, model and residual images, `fit_2dgaussian` and `fit_fwhm`. For them the
+script gives Photutils' groups the exact derivatives Baryon uses, so that both take the same steps:
+every column then agrees to 1e-9, and on Linux to 1e-11, but for the error of one width that its
+pixels hardly constrain, and the errors and flag of the four [stars their pixels do not
+measure](#stars-the-pixels-do-not-measure). Against Photutils as it is, every column agrees to 1e-6
+but the errors of one star with no light in its box, which differ by 1e-3. In 264 other random cases
+every fitted star agreed to 3e-9; `fit_2dgaussian` with a free width, given a place with no star,
+twice settled on another width than Photutils did. In 1,600 more random fields, 6,748 fits of a star
+chosen to go badly, 971 stars had no known error, and 1,866 with an error above a pixel kept it.
+Where both programs ended a fit at the same place, the stars without errors were those that
+Photutils' own Jacobian says are not measured. The error messages are Photutils' own, and the
+example above prints what Photutils prints.

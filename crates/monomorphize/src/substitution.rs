@@ -44,6 +44,27 @@ pub(crate) struct Substitution<'a, 'db> {
 }
 
 impl<'db> Substitution<'_, 'db> {
+    /// The `Callable` type `callable` with the types in its signature replaced, but not the
+    /// whole of it, which may be a `Callable` parameter's type and so stand for a function.
+    pub(crate) fn signature(&self, callable: Type<'db>) -> Type<'db> {
+        let TypeKind::Callable {
+            parameters,
+            modes,
+            returns,
+        } = callable.kind(self.db)
+        else {
+            return callable;
+        };
+        Type::new(
+            self.db,
+            TypeKind::Callable {
+                parameters: parameters.iter().map(|&ty| self.ty(ty)).collect(),
+                modes: modes.clone(),
+                returns: self.ty(*returns),
+            },
+        )
+    }
+
     /// `ty` with every parameter replaced, interned.
     fn ty(&self, ty: Type<'db>) -> Type<'db> {
         let list = |types: &[Type<'db>]| types.iter().map(|&ty| self.ty(ty)).collect::<Vec<_>>();
@@ -78,12 +99,14 @@ impl<'db> Substitution<'_, 'db> {
                 key: self.ty(*key),
                 value: self.ty(*value),
             },
-            // `T | None` with `T` the type `None` is `None`: a union's repeats do not matter.
-            TypeKind::Optional(value) => match self.ty(*value) {
-                none if matches!(none.kind(self.db), TypeKind::None) => return none,
-                value => TypeKind::Optional(value),
-            },
+            // `T | None` with a `T` that admits `None` is `T`: a union's repeats do not matter.
+            // The `optionals` module has taken the second level out of the body's values.
+            TypeKind::Optional(value) => return types::optional(self.db, self.ty(*value)),
             TypeKind::Array { element, rank } => TypeKind::Array {
+                element: self.ty(*element),
+                rank: *rank,
+            },
+            TypeKind::DeviceArray { element, rank } => TypeKind::DeviceArray {
                 element: self.ty(*element),
                 rank: *rank,
             },

@@ -94,7 +94,7 @@ fn the_settings_file_sets_the_default_table() {
     );
     assert_eq!(
         printed(&program, &directory, &[("HOME", &home_text)]).unwrap(),
-        "bundled ignore -0.2877445\n"
+        "bundled ignore -0.2992836\n"
     );
     assert_eq!(
         printed(
@@ -103,7 +103,7 @@ fn the_settings_file_sets_the_default_table() {
             &[("HOME", &home_text), ("XDG_CONFIG_HOME", &xdg_text)]
         )
         .unwrap(),
-        "range the time MJD 70000.0 is outside the Earth or\n"
+        "bundled warn -0.2992836\n"
     );
     assert_eq!(
         printed(

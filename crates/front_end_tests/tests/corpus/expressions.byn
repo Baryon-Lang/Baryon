@@ -14,3 +14,6 @@ def expressions(items: list[int], a: int, b: int):
     same = a is b
     different = a is not b < 3
     values = [x async for x in stream()]
+    print(a, b, sep=":", end="!", sep="-")
+    for i in prange(3, accumulate=joined, accumulate=values):
+        sorted(items, reverse=True, key=show, reverse=False)

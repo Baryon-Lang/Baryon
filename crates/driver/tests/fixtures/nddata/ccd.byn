@@ -62,5 +62,5 @@ def shown(name: str) -> Raises[str, OSError | KeyError]:
 
 def main() -> Raises[None, OSError | ValueError | KeyError]:
     write()
-    for number in range(1, 7):
+    for number in range(1, 10):
         print(shown(f"read_{number}.fits"))

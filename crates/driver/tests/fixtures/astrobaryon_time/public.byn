@@ -5279,7 +5279,7 @@ def main() -> Raises[None, ValueError | IERSRangeError]:
     )
     text_refused(
         "2020-01-01", None, "xyz", 3,
-        "Scale 'xyz' is not in the allowed scales ['local', 'tai', 'tcb', 'tcg', 'tdb', 'tt', 'ut1', 'utc']",
+        "Scale 'xyz' is not in the allowed scales ['tai', 'tcb', 'tcg', 'tdb', 'tt', 'ut1', 'utc']",
     )
     text_refused(
         "2020-01-01", "abc", "utc", 3,
@@ -5307,7 +5307,7 @@ def main() -> Raises[None, ValueError | IERSRangeError]:
     delta_refused(1.0, "mjd", None, "Format 'mjd' is not one of the allowed formats ['jd', 'sec']")
     delta_refused(
         1.0, "jd", "utc",
-        "Scale 'utc' is not in the allowed scales ['local', 'tai', 'tcb', 'tcg', 'tdb', 'tt', 'ut1']",
+        "Scale 'utc' is not in the allowed scales ['tai', 'tcb', 'tcg', 'tdb', 'tt', 'ut1']",
     )
     sum_refused(
         TimeDelta(1.0, format="jd", scale="tt"), TimeDelta(1.0, format="jd", scale="tdb"),

@@ -23,7 +23,7 @@ import numpy
 from astropy.time import Time
 from astropy.utils import iers
 
-from record import number, quoted, wrap
+from record import number, quoted, without_local, wrap
 
 SCALES = ["tai", "tcb", "tcg", "tdb", "tt", "utc"]
 """The scales checked: AstroPy's less UT1, whose table the public checks cover."""
@@ -268,7 +268,7 @@ def refused():
                 Time(value, format=format, scale=scale)
             raise AssertionError(value)
         except ValueError as error:
-            message = str(error)
+            message = without_local(str(error))
         if format == "nonsense":  # AstroPy also lists formats this module does not read
             message = message[: message.index("[")] + (
                 "['byear', 'byear_str', 'cxcsec', 'datetime', 'decimalyear', 'fits', 'gps', "

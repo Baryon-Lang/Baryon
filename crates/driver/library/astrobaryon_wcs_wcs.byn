@@ -12,9 +12,11 @@ from coordinates_sky import SkyCoord
 from math import isfinite
 
 from astrobaryon_wcs_header import header_wcsprm
-from astrobaryon_wcs_prm import Setup, Wcsprm, linear_matrix, setup, to_offsets, to_world
+from astrobaryon_wcs_prm import Setup, Wcsprm, has_scamp, is_celestial, linear_matrix, setup
+from astrobaryon_wcs_prm import to_offsets, to_world
 from astrobaryon_wcs_sip import Sip, distorted, header_sip, inverse_pixels, relative_focal
-from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, sky_position
+from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, framed_many
+from astrobaryon_wcs_sky import sky_position
 from astrobaryon_wcs_solve import NoConvergence, Solution, failure, focal, focal_second, solve
 from astrobaryon_wcs_write import wcs_header
 
@@ -46,6 +48,10 @@ class WCS(Struct):
         but two axes."""
         self.wcs = header_wcsprm(header)
         self.sip = header_sip(header, self.wcs)
+        named = self.wcs.ctype[0].endswith("-SIP") and self.wcs.ctype[1].endswith("-SIP")
+        if self.sip is not None and named and has_scamp(self.wcs):
+            # SIP is SCAMP's distortion written again: AstroPy keeps SIP alone.
+            self.wcs.pv = []
         self.pixel_shape = None
         if "NAXIS1" in header and "NAXIS2" in header:
             self.pixel_shape = (header["NAXIS1"], header["NAXIS2"])
@@ -64,12 +70,9 @@ class WCS(Struct):
 
     @property
     def has_celestial(self) -> bool:
-        """Whether the axes are a celestial longitude and latitude."""
-        try:
-            ready = setup(self.wcs)
-            return ready.celestial
-        except ValueError:
-            return False
+        """Whether the axes are a celestial longitude and latitude, whether or not the matrix has
+        an inverse."""
+        return is_celestial(self.wcs)
 
     @property
     def has_distortion(self) -> bool:
@@ -249,6 +252,14 @@ class WCS(Struct):
         for k in range(len(coordinates)):
             lon, lat = framed_degrees(frame, coordinates[k])
             first[k], second[k] = axis_order(ready, lon, lat)
+        return self.world_to_pixel_values(first, second)
+
+    def world_to_pixel(
+        self, coordinates: SkyCoord[Array[f64, 1]],
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+        """The 0-based pixels of the positions one `SkyCoord` holds, as `world_to_pixel` gives
+        one."""
+        first, second = framed_many(celestial_frame(self.wcs), setup(self.wcs), coordinates)
         return self.world_to_pixel_values(first, second)
 
     def _quiet_pixels(

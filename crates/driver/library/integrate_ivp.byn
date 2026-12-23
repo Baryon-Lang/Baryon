@@ -21,7 +21,7 @@ The compiler reads this file for `<std>/integrate.byn`, which re-exports `solve_
 """
 
 from math import fabs, inf, isfinite, sqrt
-from integrate_events import active_events, event_values, record_events, start_events
+from integrate_events import active_events, can_end, event_values, record_events, start_events
 from integrate_solution import RK45_INTERPOLANT, OdeResult, OdeSolution, ode_result, ode_solution
 from integrate_solution import rk45_coefficients, step_state
 
@@ -301,8 +301,9 @@ def _rk45[S: VectorSpace, E: VectorSpace, *Ts](
     max_step, rtol, atol = controls
     assert max_step > 0.0, "`max_step` must be positive."
     # SciPy never ends a run toward or from an infinite or NaN time (roadmap 1.9.918, Neon's
-    # issue #1263).
-    assert isfinite(t0) and isfinite(t_bound), "`t_span` must hold finite times."
+    # issue #1263), but a run toward an infinite one that a terminal event can stop.
+    if not (watching and can_end(terminal) and isfinite(t0) and fabs(t_bound) == inf):
+        assert isfinite(t0) and isfinite(t_bound), "`t_span` must hold finite times."
     assert atol >= 0.0, "`atol` must be positive."
     tolerances = (max(rtol, 100.0 * _EPSILON), atol)
     direction = 1.0

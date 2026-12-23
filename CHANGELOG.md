@@ -1,493 +1,1634 @@
 # Release notes
 
 What each release of Baryon holds, newest first. A release is a tag on `main`; nothing is
-published to a package registry yet. Releases are cut from what `main` holds every two weeks.
-0.5.0, the AstroBaryon prototype, ships when that prototype is usable; until then each release is
-a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12-08).
+published to a package registry yet. Releases are cut from what `main` holds every two weeks, and
+each may carry new features as well as fixes.
 [`ROADMAP.md`](ROADMAP.md#releases) tracks the steps of the release in progress.
 
 ## Unreleased
 
-Changes merged since 0.4.1. They become the notes of the next release.
+Changes merged since 0.5.0. They become the notes of the next release.
 
-### Added
+### Changed
 
-- `astrobaryon.convolution` gains AstroPy's `convolve_fft`, with its boundaries, NaN
-  treatment, normalization, padding, `crop` and `min_wt`, within about 1e-15 of AstroPy's largest
-  value since the transforms are Baryon's own; `interpolate_replace_nans`; the `Ring2DKernel`,
-  `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel`,
-  `RickerWavelet2DKernel`, `AiryDisk2DKernel` and `Moffat2DKernel` kernels, AstroPy's to the
-  last bit but for the Airy kernel; `Model1DKernel` and `Model2DKernel`, which sample any
-  fittable model, a program's own included; and `+`, `-` and `*` of kernels
-  ([Convolution](docs/reference/astrobaryon-convolution.md), roadmap 4.2.9.4).
-- A guide page, [Measuring with AstroBaryon](docs/guide/astronomy-measurements.md), finds,
-  centres and measures the stars in an image with Photutils-Baryon and fits one with
-  `LevMarLSQFitter`, then writes many times in the new formats and a spectral line through unit
-  equivalencies; every program runs in CI and prints what AstroPy 8.0.3 and Photutils 3.1.1 do
-  (roadmap 4.2.12.2).
-- Added: [Measuring with AstroBaryon](docs/guide/astronomy-measurements.md) sees a star from the
-  Sun, the Earth and the centre of the Galaxy, in HCRS, the true ecliptic of date, FK4,
-  supergalactic coordinates and Galactocentric x, y and z (roadmap 4.2.12.2).
-- Added: a tuple may hold a module-level function, `args=(scale, tie)`, called directly through
-  an index or a spread `fun(x, *args)`, and a function passed as a value may take a `Callable`
-  itself, compiled once per function its call passes, so a function one call receives reaches a
-  callback a solver calls with extra arguments
-  ([A function in the extra arguments](docs/reference/function-types.md#a-function-in-the-extra-arguments),
-  decision 0095, roadmap 1.7.39).
-- `SkyCoord` has four more of AstroPy's frames: `FK4` and `FK4NoETerms` at a Besselian or
-  Julian equinox and a time of observation, `Supergalactic` with `sgl` and `sgb`, and
+- Faster work on large arrays and FITS headers, with the same results. On Linux an array of 4 MiB
+  or more asks for 2 MiB memory pages, as NumPy's do. On a 2048 by 2048 image `SqrtStretch` takes
+  28 ms instead of 45 ms, `centroid_com` 42 ms instead of 64 ms and `detect_sources` 53 ms instead
+  of 65 ms. Setting 1,000 keywords of a FITS header takes 0.22 s instead of 1.06 s (roadmap
+  4.2.14.10).
+
+## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
+
+Everything merged since 0.4.2. AstroBaryon and Photutils-Baryon, previews until now, become
+prototypes you can build on: a program that reduces images, matches catalogs, measures stars or
+folds a time series can be written with AstroPy's and Photutils' names, and its results are checked
+against theirs. [Coming from AstroPy](docs/reference/astropy-transition.md) and [what of Photutils
+is built](docs/reference/photutils-coverage.md) say what is there and what differs. The release also
+brings Python's warnings, `argparse`, `hashlib`, XML, mathematical functions that are correctly
+rounded and the same on every platform, and a first preview of loops on a GPU. Please [open an
+issue](https://github.com/Baryon-Lang/Baryon/issues) for anything wrong, unclear or missing, with
+what `baryon --version` prints.
+
+**On a Mac, move from 0.4.0, 0.4.1 or 0.4.2 to this release.** Their debug builds, which `baryon
+build` and `baryon run` make unless given `--release`, can give wrong values or crash in a function
+with a `prange` loop, with no error first
+([#2169](https://github.com/Baryon-Lang/Baryon/issues/2169), under Fixed). Linux is not affected.
+
+### Platforms and install
+
+As in 0.4.2: Linux on x86_64 with glibc 2.35 or newer and `clang` 15 or newer, and macOS 13.5 or
+newer on Apple silicon. Download `baryon-0.5.0-x86_64-unknown-linux-gnu.tar.gz` or
+`baryon-0.5.0-aarch64-apple-darwin.tar.gz` as [Install Baryon](docs/guide/install.md) shows, or
+build from source with `cargo`. The VS Code extension, `baryon-0.5.0.vsix`, is attached to the
+release beside them. The Earth orientation table the release carries is made from the IERS data of
+2026-12-21 ([Earth orientation data](docs/reference/earth-orientation.md)).
+
+### What may need a change in your program
+
+Each of these compiled or ran in 0.4.2. The entries below say more.
+
+- A file of your own named `argparse.byn`, `bytest.byn`, `gpu.byn`, `hashlib.byn` or `warnings.byn`
+  has the name of a new standard module, and importing it is a compile error. Rename the file.
+- `GCRS(obstime=t)` and `get_sun(t)` can raise `ValueError`, so a function that calls one catches
+  the error or declares it, as in `Raises[None, ValueError]`.
+- `d[n.tag] = (n, other.tag)`, where `tag` is a property and `n` was checked for `None`, is a
+  compile error when both sides read a property or a struct's operator. Read the key first, `key =
+  n.tag`.
+- In `xs[a.index] = b.value`, a property or a struct's operator in the target runs after the value.
+  It ran before, which shows only when both print or panic.
+- Two members of an `Enum` with one value, `RED = 1` and `CRIMSON = 1`, are a compile error. They
+  were two members that compare unequal, where Python makes them one. Give each its own value.
+- A conditional whose branch reads a part of a new value, and which goes straight to a function,
+  `print(sys.argv[1] if ok else "none")`, is a compile error, since it freed the text twice. Write
+  `sys.argv[1].copy()`, or an `if` statement.
+- `None in xs` on a list of a union with `None`, such as `list[Cat | Dog | None]`, is a compile
+  error until it is built. 0.4.2 always gave `False`.
+- A class's name where a value belongs, `gate = Gate` for `gate = Gate()`, is an error of
+  `baryon check`, which let it pass.
+- The last digit of `sin`, `exp`, `log`, `**` and the other mathematical functions may differ from
+  0.4.2's and from Python's. A test that compares every digit needs its values recorded again.
+- `erfa`, AstroBaryon and Photutils-Baryon now write warnings to the standard error, where AstroPy
+  and Photutils write them. `-W ignore` or `BARYON_WARNINGS=ignore` hides them.
+- A program whose settings say `iers_degraded_accuracy = "warn"` gets the Earth orientation table's
+  end values and a warning for a time past the table; 0.4.2 raised.
+- `special.hyp2f1` gives NaN where every form of it cancels, also at a few points with a c near -170
+  where 0.4.2 happened to be right.
+
+### Fixed
+
+Each entry ends with the issues it closes and who found them.
+
+#### Memory safety
+
+- A conditional expression no longer frees a value twice. When a branch read a part of a new value
+  and the conditional went straight to a function, as in `print(sys.argv[1] if len(sys.argv) > 1
+  else "none")` or `show(names()[0] if ok else "")`, the program stopped with `double free` or read
+  freed memory, in 0.4.2 too. `baryon check` now refuses it, as it does for a variable, and says
+  what to write: a copy, `sys.argv[1].copy()`, or an `if` statement. A part of a list of literals,
+  `["a", "b"][0] if ok else ""`, ran before and is refused too (#2283; found by Neon).
+- On Apple silicon a debug build could give a function with a `prange` loop wrong values for its
+  parameters, with no error: the small ones of a tuple, a struct or an optional, such as
+  `tuple[bool, bool]`, and those after them, when eight others came first. It could also crash.
+  `--release` was right. 0.4.0 to 0.4.2 have it; there, build with `--release` (#2169; found by
+  Claude).
+
+#### Wrong results
+
+- With `--release` and `clang` 15, 16 or 17, a recursive function could give the answer from before
+  a change: one that counts the nodes of a tree, called again after a branch was replaced, gave the
+  old count. Those versions take the calls of a function to itself to read no other memory than its
+  arguments; Baryon now writes such functions so that `clang` draws no such conclusion. `clang` 18
+  was right, and so was Apple's 17.0.0, the only one of Apple's tested. 0.4.2 has the fault (#2319;
+  found by Neon).
+- Two members of an `Enum` with one value, `RED = 1` and `CRIMSON = 1`, are a compile error that
+  names both. They compared unequal with no error, where Python makes them one member (#2314; found
+  by Claude).
+- `None in t` on a tuple is `True` when an item is `None`; it was always `False`, and `not in`
+  always `True`. `None in xs` on a list of a union with `None`, `list[Cat | Dog | None]`, gave
+  `False` too, and is a compile error until it is built (#2260; found by Claude).
+- `x in [0.1, 0.2]` finds an `f32` or a `complex64` that is 0.1, as `x == 0.1` does; it was always
+  `False` for a literal that `f32` rounds (#2261; found by Claude).
+- A position at latitude 90 or -90 keeps its longitude on a map that draws the pole as a line, such
+  as an all-sky `CAR` or `CEA`. `WCS.world_to_pixel_values` gave every such position the pixel of
+  longitude 0, with no error (#2236; found by Claude).
+- `special.hyp2f1` with a b or c next to a negative whole number was up to 1% off, or 0 or an
+  infinity for an ordinary value, at some arguments with another parameter tiny. Where every form
+  cancels it now gives NaN, also at a few points near c = -170 where 0.4.2 happened to be right
+  (#2105, #2123; found by Claude).
+- `special.ivp` and `special.jvp` with `n` of 2 or more at an order such as 1e-10 and a small `x`
+  give their value, where they were infinite, NaN or the value at order 0 (#2104; found by Neon).
+- `linalg.eig` gives accurate eigenvectors again for a matrix with subnormal entries beside entries
+  near 1; one could be 33% off (#2124; found by Claude).
+- `linalg.eig` and `eigvals` keep an entry near 1e-298 beside one near 1e298. The eigenvalues of
+  `[[2, 1e-298], [1e298, 1]]` are 2.618 and 0.382, where they were 2 and 1, as NumPy still gives
+  (#2107; found by Claude).
+- A `SkyCoord` whose `pm_ra_cosdec` is NaN and whose `pm_dec` is a number has a proper motion, as in
+  AstroPy. It counted as having none, so `.galactic.pm_b` gave the old `pm_dec` and
+  `apply_space_motion` raised, where it now gives NaN; `pm_b` stops the program, as it does for
+  every motion after a change of frame (#2114; found by Neon).
+- A `SkyCoord` with a distance and a radial velocity gives AstroPy's last bit after a transform
+  between frames without a time (#2110; found by Claude).
+- An interval made from a negative number of seconds held `0.0` where AstroPy holds `-0.0` in its
+  first part, as NumPy's rounding keeps the sign of zero.
+- `xs[a.index] = b.value` runs a property or a struct's operator in the target after the value when
+  the value holds a call, a property or an operator too, as Python does and as a call written there
+  did; it ran before the value, which showed when the two print or panic (#2096; found by Claude).
+- `special.sph_harm_y` gave 0 at some large degrees, those with values near 1 from about 1,950, as
+  `sph_harm_y(2400, 600, 0.25, 0.0)`, which is 0.43. It is now right to degrees in the thousands
+  (#2322; found by Claude).
+- `Const2D(-0.0)` called with arrays gives `-0.0` (#2238; found by Claude).
+- Renaming a FITS header's card to a long lower-case keyword writes it upper case, as AstroPy does
+  (#2157; found by Claude).
+
+#### Crashes and long waits
+
+- Inputs that stopped the program or never ended now raise a `ValueError`, or Photutils'
+  `IndexError`: an isophote with a negative `sma` or an ellipticity such as -1e100, `LombScargle`'s
+  fast methods with times near 1e308, `BoxLeastSquares` with an infinite period or times 9e18
+  periods apart, `aggregate_downsample` with a `time_bin_size` just below zero, and
+  `astrobaryon.stats.histogram` with the largest `i64` as its number of bins (#1964, #1965, #1985,
+  #2027, #2028, #2039; found by Neon).
+- A plot with a line or a shape that leaves the axes through the pixel at their upper left corner
+  saves its picture. It could stop the program with `index -1 is out of range` (#2338; found by
+  Claude).
+- `special.zeta(s, q)` with `q` below 0 and an `s` that is not whole gives its NaN at once, not
+  after `s` steps (#2226; found by Claude).
+- Checking a `match` on a union of structs no longer takes time that multiplies with every optional
+  field inside them: one on four structs of eight parameters each took 24 seconds, and one on
+  AstroBaryon's 29 models nearly five minutes (#2113; found by Claude).
+- `baryon check` takes one pass over calls nested in an argument beside `[]` or `None`, where each
+  level doubled the time (#1960; found by Claude).
+
+#### Programs refused
+
+- Two parts of one value, each indexed by an array or sliced from a list, go into one call after a
+  check for `None`: `S(x.a[p], x.b[p])` was refused as moving `x`, though each makes a new value
+  (#2109; found by Claude).
+- Storing a slice of a field back into it, `self.names = self.names[1:3]`, builds; it was refused as
+  moving a value into itself (#2146; found by Claude).
+- A comprehension in a parameter's default builds, `xs: list[int] = [i for i in range(3)]`, where
+  the build stopped (#2215; found by Claude).
+- A class's name where a value belongs, `gate = Gate` for `gate = Gate()`, is an error of `baryon
+  check` that says to call it. It passed the check and stopped the build (#2217; found by Claude).
+
+#### New code and tools
+
+- Found and fixed in code new since 0.4.2, before any release had it: `CCDData.multiply` and
+  `divide` gave a NaN uncertainty at a NaN pixel when only one image had one (#2147; found by
+  Claude); a `BlackBody` at a NaN temperature stopped the program (#2167; found by Neon);
+  `match_to_catalog_sky` and `search_around_sky` gave no distance in space to any pair when the
+  first position had none (#2175; found by Neon); and a damaged ephemeris file could stop the
+  program where it now raises an error (#2174; found by Neon).
+- Found and fixed in the new modules before any release had them: `abs(0.0)` in a loop on a GPU gave
+  `-0.0` (#2212); `findtext` with a path such as `.//name` found nothing, with no error (#2213);
+  `catch_warnings(record=True)` missed a warning already shown (#2214), a filter added again moved
+  to the end (#2216), a filter's `module` did not match the start of a name (#2218) and an entry of
+  `BARYON_WARNINGS` that cannot be read was skipped in silence (#2220); an `argparse` field `flag:
+  bool | None = None` stopped the program at every start (#2219); some malformed XML documents gave
+  another message than Python's (#2221); and a generic struct's field with the default `None` did
+  not build (#2209). `x ** -x` just below 1 (#2225), some powers with an exponent near 1e-17 (#2253)
+  and `exp` of 2 to the power -53 (#2233) were one step from the nearest float, as in 0.4.2, which
+  did not promise it. All found by Claude.
+- Found and fixed in the new `warnings` module before any release had it: in a `prange` loop, the
+  records of a `catch_warnings(record=True)` block around the loop read as nothing, or as those of a
+  block inside it (#2284; found by Neon); a loop in a function that a one-step loop calls ignored
+  the program's filters (#2302; found by Claude); and a negative `lineno`, or one past every file,
+  matched every line (#2285; found by Neon). The XML page says what
+  `ET.tostring(default_namespace=...)` accepts (#2289; found by Neon), and the GPU page names two
+  more forms that can keep the minus sign of a zero (#2313; found by Claude).
+- Fixed between the freeze and the release: `x in [16777217, 1]` was `True` for an `f32` of 16777216
+  (#2301; found by Claude), and `Polynomial1D`, `Chebyshev1D` and `Legendre1D` had lost
+  `param_names` (#2312; found by Neon). A loop that calls `exp`, `sin` or `cos` behind a test, `if r
+  < cutoff:`, makes the call only for the elements that pass, as in 0.4.2; it had made it for every
+  element, up to ten times slower. Where most elements pass, such a loop takes up to 1.4 times as
+  long as in 0.4.2 for `exp`, and 1.8 for a sine with a cosine (#2358; found by Claude). The nightly
+  race check follows the warnings that a loop holds, where it reported races that were not there
+  (#2281; found by Claude).
+- The reference pages now say that `TRFLSQFitter` takes a shorter step where one makes the model NaN
+  and AstroPy raises (#2237), that `CCDData.read` keeps the scaling cards of a signed-byte image, as
+  they are in the file (#2239), and four statements on effective PSFs, warnings and profiles are
+  corrected (#2240; all found by Claude).
+- A debug build of the compiler itself stopped on a view passed to a parameter that may be `None`;
+  releases were right (#2092; found by Claude). The release's own test gives the example
+  `moon_from_jpl` the file it reads (#2222; found by Claude). The tests no longer leave a picture in
+  `crates/driver` (#2145; found by Claude).
+
+### Bugs fixed
+
+This release fixes 63 bugs, each named with who found it at the end of its entry under Fixed: memory
+safety 2; wrong results 32; crashes, hangs and leaks 14; compile errors and messages 6;
+documentation 5; tests and tools 4. Found by Claude 46, Neon 17.
+
+### Language
+
+- A struct field may have a default, as a Python dataclass field does: `radius: f64 = 3.0` lets the
+  struct be built without it, and each struct built gets a fresh value (decision 0097). Error types,
+  `Copy` structs and generic structs take defaults too; a struct that defines `__init__` cannot yet.
+- A struct's `@property` may raise: declare `-> Raises[f64, ValueError]`, and the function that
+  reads `star.distance` catches the error or declares it, as for a call ([Properties that
+  raise](docs/reference/properties.md#properties-that-raise), [decision
+  0098](docs/decisions/0098-properties-that-raise.md), roadmap 1.7.42).
+- A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
+  where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
+- Class patterns on generic structs: `case Pair(a=x):` on a `Pair[i64]`, and on a union a pattern
+  through an alias of one instantiation, `PS = Pair[str]` then `case PS(a=x):`. On a union of two of
+  them the plain name is a compile error that says to write the alias (roadmap 1.7.30).
+- `match` takes a generic struct apart alone too, not only as a member of a union. A method called
+  on a union with a generic member builds in every order of the members' names
+  ([Unions](docs/reference/structs.md#unions-of-structs), roadmap 4.2.7.6).
+- `T | None` in a generic function or class where `T` is itself an optional, as `first(xs)` with
+  `xs: list[int | None]`, builds, and holds one `None` as in Python (roadmap 1.7.20).
+- `T | None` in a generic where `T` is a union is the union with `None`: `opt(pet)` gives a `Cat |
+  Dog | None`, and one can be passed for a `T | None`. They were two types that did not convert
+  (roadmap 1.7.29, #1046; found by Claude).
+- `with Gate() as g:` binds a `g` declared before with a wider type, `g: Gate | None = None` or a
+  union, for context managers and files (roadmap 1.7.31).
+- `Final` constants of text and of truth values, `METHOD: Final = "median"`, where the build stopped
+  before ([Constants](docs/reference/types.md#constants), roadmap 1.9.3).
+- `d[n.tag] = (n, other.tag)`, where `tag` is a property, `n` was checked for `None` and both sides
+  read a property or a struct's operator, is a compile error: the value now runs first, and moves
+  `n` before the key reads it. Read the key first, `key = n.tag` (roadmap 1.9.2102).
+
+### Warnings
+
+- **Warnings.** The [`warnings`](docs/reference/warnings.md) module has Python's names: `warn` with
+  a category and `stacklevel=2`, `simplefilter`, `filterwarnings`, `catch_warnings(record=True)`,
+  and `-W` and `BARYON_WARNINGS` when a program runs. A category is a class with the base `Warning`.
+  In a `prange` loop warnings are shown after it, in iteration order. `@deprecated` makes each call
+  of a function a compiler warning, an error under `baryon build -W error`, and
+  [`bytest.warns`](docs/reference/tests.md#checking-a-warning) checks a warning in a test (roadmap
+  1.7.22 to 1.7.25).
+- **`erfa` warns as `pyerfa` does.** A routine whose status says its result is doubtful, such as
+  `dat` of a year past the leap-second table, gives an `ErfaWarning` with `pyerfa`'s text, and a
+  `prange` loop gives one with the number of values. `Time`'s conversions give theirs too. The
+  results are the same; `-W ignore::ErfaWarning` hides them (roadmap 1.7.26).
+- **AstroBaryon and Photutils-Baryon warn as AstroPy and Photutils do**, with the same text and
+  values, for data with NaN, fits that may have failed, searches that find nothing, FITS cards that
+  bend the standard and the rest ([Warnings of the
+  libraries](docs/reference/warnings.md#warnings-of-the-libraries)). A table with
+  `iers_degraded_accuracy = "warn"` now gives its end values where it raised. `PSFPhotometry` takes
+  `group_warning_threshold`. (Roadmap 1.7.26.)
+
+### Standard library
+
+- `argparse.parse_args(Options)` reads a tool's command line into an options struct, a struct that
+  names the new trait `Fields`: fields with no default are positional arguments, the rest options
+  and flags, as Typer maps them, with the help screen and errors Python's `argparse` prints, word
+  for word ([Command-line tools](docs/reference/command-line-tools.md), decision 0096). Such a
+  struct gets the class functions `fields()`, `from_texts()` and `docstring()`.
+- **[`hashlib`](docs/reference/hashlib.md)**: `sha1`, `sha256` and `sha512`, with Python's names and
+  digests, on byte arrays (roadmap 1.13.22).
+- **[`xml.etree.ElementTree`](docs/reference/xml.md)**: `fromstring`, `parse`, `tostring` and
+  `iterparse` read and write XML with namespaces, with Python's names and messages. No document type
+  declarations, so a crafted file cannot expand entities (roadmap 3.28.1).
+- **[`RBFInterpolator`](docs/reference/scattered-interpolation.md)** in `interpolate`: SciPy's
+  interpolation of scattered points in any number of dimensions, with its eight kernels,
+  `smoothing=`, `epsilon=` and `degree=` (roadmap 3.21.8).
+- `byplot`: `set_xticks` and `set_yticks` put an axis's ticks where you say and name them,
+  `subplots` takes `figsize`, `text` a `color` and `set_title` a `fontsize`
+  ([Plotting](docs/reference/plotting.md#ticks-you-choose), roadmap 4.7.15).
+
+### Loops on a GPU, a preview
+
+- **The `gpu` module** (roadmap 4.5.2), a preview for Linux with a Vulkan driver. `gpu.to_device(a)`
+  copies an array to a graphics card and gives a `DeviceArray`, `d.to_host()` copies it back, and a
+  `prange` loop over device arrays runs on the card. The loop follows the rules of every `prange`
+  loop, reductions, bounds checks and panics at the right line included. A device that is missing,
+  full or lost raises `DeviceError`. A driver that computes on the processor is used only when a
+  program or the environment variable `BARYON_GPU` names it. It has been tested on Mesa's software
+  driver, not yet on a card. [Arrays and loops on a GPU](docs/reference/gpu.md) has the rules, and
+  [What builds today](docs/reference/status.md#arrays-and-loops-on-a-gpu) says what is left out.
+- **`//`, `%`, `math.fmod` and `math.copysign` of floats in a loop on a GPU**, with the bits the
+  processor gives (roadmap 4.5.2).
+- **Slices of device arrays** (roadmap 4.5.2): `d[:, 0].to_host()`, `gpu.copy_into(d[0, :], a)` and
+  a slice passed to a function copy or read only that part of the array.
+
+### AstroBaryon
+
+- `SkyCoord(c.ra, c.dec)` and `SkyCoord(ra=c.ra, dec=c.dec)` make a position from the angles of
+  another, one or many, and two arrays of `Angle` make many positions, as in AstroPy ([Making a
+  position](docs/reference/sky-coordinates.md#making-a-position), roadmap 4.2.4.14).
+- One `SkyCoord` holding many positions goes straight to pixels: `WCS.world_to_pixel`,
+  `skycoord_to_pixel` and every sky aperture of `photutils.aperture` take it, and `at` and `each`
+  take single positions out of it ([Many positions on the
+  sky](docs/reference/sky-coordinate-arrays.md), roadmap 4.2.4.12).
+- `match_to_catalog_sky` and `search_around_sky` on `SkyCoord` arrays, and AstroPy's
+  `match_coordinates_sky` and `search_around_sky` functions: each position's nearest catalog
+  position, or every pair closer than a limit, on the `spatial` module's k-d tree queried in
+  parallel, every index and angle AstroPy 8.0.3's to the bit; the distance in space is in parsecs,
+  NaN where a side has no distance ([Matching catalogs](docs/reference/sky-matching.md), roadmap
+  4.2.4.5).
+- `Time.light_travel_time(skycoord, location=site)`, the barycentric light travel time from a site
+  toward one position or many, from one time or a time each, for BJD_TDB; intervals of many
+  (`TimeDelta` arrays) added to one time or to as many; `apply_space_motion` and `secz` on
+  `SkyCoord` arrays. Every value is AstroPy 8.0.3's to the bit when AstroPy's `Time` carries no site
+  ([Light travel time](docs/reference/astrobaryon-time.md#light-travel-time), roadmap 4.2.14.2).
+- `transform_to(frame, erfa_astrom=ErfaAstromInterpolator(300 * u.s))`: into and out of `GCRS`,
+  `CIRS`, `ITRS` and `AltAz` about 45 times faster when every position has its own time, as
+  AstroPy's interpolator is, for a largest change of 0.06 microarcseconds in a star. Leave it out
+  for satellites, which can move by arcseconds ([Faster transforms at many
+  times](docs/reference/sky-interpolation.md), roadmap 4.2.4.6).
+- `get_body_barycentric` and `get_body_barycentric_posvel`: where the Sun, the Moon and the planets
+  are from the solar system's barycentre, and how fast they move, always in au and au a day, where
+  AstroPy gives km from a JPL file ([Where a body
+  is](docs/reference/sky-bodies.md#where-a-body-is-from-the-barycentre), roadmap 4.2.4.10).
+- JPL ephemeris files: `solar_system_ephemeris = path` in `[coordinates]` of the settings file makes
+  every `SkyCoord` frame seen from the Earth or the Sun take their places from that SPK file, and
+  `get_body` the Sun, the Moon and the planets, as AstroPy's `solar_system_ephemeris.set(path)`
+  does; `get_body(..., ephemeris=)` names a file, or `"builtin"`, for one call. Every value is
+  AstroPy 8.0.3's with `jplephem`, to the last bit, and ERFA's built-in series stays the default
+  ([JPL ephemeris files](docs/reference/jpl-ephemeris.md), roadmap 4.2.4.7).
+- `GCRS(obstime=t)` and `get_sun(t)` can raise `ValueError`, when the settings file names an
+  ephemeris file that cannot be read or does not cover `t` (roadmap 4.2.4.7).
+- `astrobaryon.modeling.models` builds compound models, as AstroPy does: `+`, `-`, `*`, `/` and `**`
+  join models of one input into a `CompoundModel1D` and models of two into a `CompoundModel2D`, `|`
+  calls one model on another's values, and `astrobaryon.modeling.fix_inputs` holds one input of a
+  two-input model. A compound grows in a loop, names its parameters as AstroPy does (`amplitude_1`),
+  reads and sets them by name, gives AstroPy 8.0.3's values and derivatives to the last bit, and is
+  fitted by the fitters, stars that touch included. With it come `Shift`, `Scale` and `Multiply`
+  ([Compound models](docs/reference/astrobaryon-modeling.md#compound-models), roadmap 4.2.7.5).
+- A compound model holds models a program writes itself: `CompoundModel1D(MyModel(...))` puts one
+  in, `CompoundModel2D` one of two inputs, and the operators join it to AstroBaryon's models on
+  either side, with AstroPy's parameter names, values, derivatives and fits. A `BlackBody` joins a
+  compound the same way ([Models of your
+  own](docs/reference/astrobaryon-modeling.md#models-of-your-own-in-a-compound), roadmap 4.2.7.6).
+- Tied parameters in `LevMarLSQFitter` and `TRFLSQFitter`: flag a parameter `tied = True` and pass
+  the function that sets the tied values as `tied=`, as AstroPy's `tied`; the function runs on every
+  call of the model and its derivatives, and `CompoundModel1D.value` and `set_value` read and set
+  parameters by name inside it. 48 recorded AstroPy fits match, `LevMarLSQFitter`'s to the last bit
+  ([Tied parameters](docs/reference/astrobaryon-fitting.md#tied-parameters), roadmap 4.2.7.2).
+- `astrobaryon.modeling.models` holds AstroPy's `BlackBody`, the Planck function of a temperature in
+  kelvins, per unit frequency or, given a `scale` in `erg / (cm2 AA s sr)`, per unit wavelength,
+  called on frequencies, wavelengths or photon energies, with `bolometric_flux`, `lambda_max` and
+  `nu_max`, and fitted by the fitters. Values are AstroPy 8.0.3's to the last bit for the units it
+  converts as AstroPy does ([Black bodies](docs/reference/astrobaryon-modeling.md#black-bodies),
+  roadmap 4.2.7.4).
+- `CCDData` gains AstroPy's `add`, `subtract`, `multiply` and `divide`, with another image, an array
+  or a number: the unit, the mask and the uncertainty, a standard deviation, a variance or an
+  inverse variance, with a correlation or without, are carried with the pixels, to AstroPy 8.0.3's
+  last bit ([Arithmetic](docs/reference/astrobaryon-nddata.md#arithmetic), roadmap 4.2.15.5).
+- `astrobaryon.visualization.wcsaxes`: `WCSAxes` draws an image with right ascension and
+  declination, or any two celestial coordinates, along its edges and their grid over it, with
+  AstroPy's ticks and labels, and marks `SkyCoord` positions on it ([Plots with sky
+  axes](docs/reference/astrobaryon-sky-axes.md), roadmap 4.2.10.3).
+- A guide page, [Calibrated frames, crowded stars and spectra](docs/guide/astronomy-calibration.md):
+  CCD arithmetic with errors, PSF photometry, compound models with tied parameters and a finding
+  chart with sky axes, each program beside its AstroPy and Photutils version (roadmap 4.2.12.3).
+
+### Photutils-Baryon
+
+- PSF photometry in `photutils.psf`: `PSFPhotometry` fits a model to every star of an image, from
+  given places or a finder, with groups of overlapping stars fitted together; it takes masks,
+  errors, bounds and a local background, and draws model and residual images.
+  `IterativePSFPhotometry` subtracts the stars and looks for those they hid, and `fit_2dgaussian`
+  and `fit_fwhm` measure one star. Results match Photutils 3.1.1 to 1e-9 given exact slopes for its
+  groups ([Photutils' PSF photometry](docs/reference/photutils-psf-photometry.md), roadmap 4.7.11).
+  A star whose pixels do not measure it, as one whose fit ran off the image, has NaN errors and flag
+  16, where Photutils gives errors of 0 or a number of no meaning ([Stars the pixels do not
+  measure](docs/reference/photutils-psf-photometry.md#stars-the-pixels-do-not-measure), roadmap
+  4.7.23).
+- `photutils.psf`: Photutils' models of a star's image. `GaussianPSF`, `CircularGaussianPSF`,
+  `MoffatPSF` and `AiryDiskPSF` give the light at a point, their `...PRF` forms the light in a whole
+  pixel, `ImagePSF` takes its shape from an image and `GriddedPSFModel` from a grid of them across
+  the detector, which `stdpsf_reader` and `webbpsf_reader` read from STScI's files for Hubble and
+  Webb. AstroBaryon's fitters take every one, and values and derivatives match Photutils 3.1.1 to
+  1e-13 ([Photutils' PSF models](docs/reference/photutils-psf.md), roadmap 4.7.11).
+- Effective PSFs in `photutils.psf`: `extract_stars` cuts stars out of an image, or the same stars
+  out of several through their world coordinates, and `EPSFBuilder` makes from them a model of a
+  star's image finer than the pixels, for `PSFPhotometry` to measure with. `make_epsf_from_psf`
+  makes one from a finely drawn PSF. Given the same filling of gaps, models match Photutils 3.1.1 to
+  1e-8 of their peak ([Photutils' effective PSFs](docs/reference/photutils-epsf.md), roadmap
+  4.7.12).
+- Simulated images in `photutils.datasets`: `make_model_image` draws any 2-D model once for each row
+  of a table of its parameters, at the centres of the pixels or averaged over them, and
+  `make_model_params`, `make_random_models_table` and `params_table_to_models` make and use such
+  tables. `photutils.psf` gains `make_psf_model_image`, an image of stars at random places with the
+  truth beside it. Images match Photutils 3.1.1 to 1e-14 ([Photutils' example images and
+  noise](docs/reference/photutils-datasets.md#simulated-images), roadmap 4.7.2 and 4.7.15).
+- `photutils.centroids` gains Photutils' `centroid_1dg` and `centroid_2dg`, which fit Gaussians to a
+  star with its errors and mask, within 1e-12 pixels of Photutils 3.1.1 on Linux; `centroid_sources`
+  takes `error=`, and `centroid_com` where no `centroid_func` is given ([Photutils'
+  centroids](docs/reference/photutils-centroids.md), roadmap 4.7.7).
+- `RadialProfile` fits a Gaussian and a Moffat to a star's profile: `gaussian_fit`, `gaussian_fwhm`,
+  `moffat_fit`, `moffat_fwhm` and the fitted values, to 1e-12 of Photutils'. Every profile and curve
+  of growth has its `apertures`, `plot` and `plot_error` ([Radial
+  profiles](docs/reference/photutils-profiles.md#fitting-a-stars-width), roadmap 4.7.14).
+- `SourceCatalog.select_label` and `select_labels` make a catalog of some of the sources, in any
+  order, with nothing measured again ([Choosing
+  sources](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.20).
+- `SegmentationImage` draws itself: `imshow`, `imshow_map` with a colorbar that names each label,
+  and `reset_cmap`, with matplotlib's pixels to the byte. `byplot`'s `imshow` takes a table of
+  colours as `cmap`, as matplotlib's `ListedColormap`, and `alpha`, and `colorbar` takes `ticks` and
+  `ticklabels` ([Photutils' segmentation](docs/reference/photutils-segmentation.md),
+  [Plotting](docs/reference/plotting.md), roadmap 4.7.19).
+- Plots in `photutils.psf`: `GriddedPSFModel.plot_grid` and `STDPSFGrid`, which reads every image of
+  an STScI `STDPSF` file, draw a grid of star images, `SourceGroups.plot` the groups of overlapping
+  stars and `EPSFBuildResults.plot_iterations` how an effective PSF settled ([Photutils' PSF
+  models](docs/reference/photutils-psf.md#looking-at-a-grid-of-models), roadmap 4.7.15).
+- `photutils.isophote`'s integrator names `BILINEAR`, `MEAN`, `MEDIAN` and `NEAREST_NEIGHBOR`, and
+  `IsophoteList.get_names` ([Isophotes](docs/reference/photutils-isophote.md), roadmap 4.7.17).
+- [Photometry with Photutils-Baryon](docs/guide/astronomy-photometry.md), a guide page: take away an
+  uneven sky and measure every source, measure stars given by their place on the sky, follow a
+  star's light outward and fit ellipses to a galaxy, each program beside its Photutils version. [A
+  benchmark](bench/photutils/README.md) times those steps against Photutils 3.1.1 on a large image
+  (roadmap 4.7.15).
+
+### Mathematical functions
+
+- The last digit of some results changes: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`,
+  `exp`, `log`, `log2`, `log10`, `sinh`, `cosh`, `tanh`, `cbrt`, `hypot`, `math.pow` and `**` of
+  floats are now correctly rounded, for `f64` and `f32`. Each gives the float nearest the exact
+  value, the same on Linux and macOS, in a debug and a release build, on a processor with or without
+  fused multiply-add. The platform's maths library, called until now, misses that float now and
+  then, and so do Python and NumPy: against glibc 2.39, `log10` and `tanh` of a random number change
+  in 5 to 7% of cases, `sinh` and `cosh` in 23 to 26%, `cbrt` in 46%, `hypot` in 0.6%, and the
+  others in under 0.4%. A program compared digit for digit with an earlier version's output, or with
+  Python's, can differ there ([Correct
+  rounding](docs/reference/array-functions.md#correct-rounding),
+  [study](docs/design/correctly-rounded-maths-study.md), roadmap 1.13.25).
+- A loop that takes `exp`, `sin` or `cos` of `f64`s and calls only mathematical functions runs eight
+  iterations at once in a release build, with the same bits and with sums still added in order. On
+  x86-64 with fused multiply-add a loop that does little but `exp` takes 0.4 times as long as in
+  0.4.2, and one of sines about half. Taking a time series from UTC to TDB and folding it takes 0.76
+  times as long on one core and 0.79 times on four ([In
+  loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.26).
+- A loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index checks
+  once before it starts, as other loops do (roadmap 1.13.26).
+- Slower where those functions are called one at a time, for the same bits on every platform: moving
+  stars between sky frames takes 1.10 to 1.18 times as long. A survey catalog's pipeline takes the
+  same time, and the larger ERFA routines 0.82 to 1.04 times. On a processor without fused
+  multiply-add, made before about 2013, the time series takes 1.71 times as long (roadmap 1.13.25).
+
+### Faster programs
+
+- A list literal of constants that its function only reads is read in place, with no allocation and
+  no copy, so a table of coefficients inside a function costs nothing to make. ERFA's routines use
+  it: `erfa.nut00a` takes 33 µs where it took 59, `epv00` 23 where it took 34 and `dtdb` 3.9 where
+  it took 9.6, with the new functions and loops of rows 1.13.25 and 1.13.26 (row 2.10).
+- `sorted` of many floats in no order takes about half the time, and `median`, `quantile` and
+  `percentile` of long arrays less than half, with the same results: for a 2048 by 2048 image
+  `HistEqStretch` takes 0.25 s, where it took 0.39 s, and the percentile limits 0.06 s, where they
+  took 0.15 s (roadmap 4.2.10.2).
+- `convolve` runs on every core and several values at a time, with the same bits: on 4 cores a 2048
+  by 2048 image takes 0.07 s with 9 by 9 weights, where it took 0.53 s, and 0.28 s with 25 by 25,
+  where it took 4.3 s. `sigma_clip` of such an image takes 0.29 s, where it took 0.42 s, and along
+  its columns 0.05 s, where it took 0.22 s (roadmap 4.7.22).
+- `fft2`, `ifft2`, `rfft2`, `irfft2` and `convolve_fft` run on every core and compute their tables
+  once, with the same digits: on 4 cores `convolve_fft` of a 2048 by 2048 image takes 1.0 s, where
+  it took 2.9 s, and `fft2` of 1024 by 1024 values a quarter of the time (roadmap 4.2.9.5).
+- `spatial.KDTree` builds about four times faster and its nearest-neighbour queries allocate less;
+  every result is the same (roadmap 4.2.4.5).
+- Writing a number as text is about 4 times faster, with the same digits: `to_csv` writes a million
+  rows of six `f64` columns in 1.3 s, where it took 5.4 s, and a million f-strings of one float take
+  0.15 s, where they took 0.6 s (roadmap 1.13.23).
+- `x in [a, b, c]` with the list written out there compares `x` with each item and makes no list,
+  for numbers, `bool`s, enum members and text literals (roadmap 4.2.4.15).
+- A `SkyCoord` of many positions transforms faster, with the same digits: on 4 cores a million
+  positions with distances take 0.05 s into `HCRS`, where they took 0.09 s, and 100,000 with a time
+  each take 0.05 s into `FK4`, where they took 0.15 s (roadmap 4.2.4.16).
+- Exact transforms into `AltAz`, `CIRS` and `ITRS` are faster when every row has its own time, with
+  the same digits: on one core a row takes 64 µs into `AltAz`, where it took 81, and 66 µs into
+  `CIRS`, where it took 103 (roadmap 4.2.4.13).
+- A `Time` of many changes scale once per run of equal times, and reading the Earth orientation
+  table takes 10 ms, from 130.
+- An `Angle` read from text, 300,000 in 0.19 seconds where 0.4.2 took 2.4, and a `Time`
+  read from text, 0.07 seconds where it took 0.22. Both read the text's bytes once instead of
+  cutting it into pieces, with the same values and messages (roadmap 4.2.4.15).
+- `CCDData.write` takes about half the time and half the memory, with the same file: a 2048 by 2048
+  image with an uncertainty and a mask writes in 0.11 s, where it took 0.20 s (roadmap 4.2.15.4).
+- `fits.CompImageHDU` compresses its tiles on every core and `zlib.compress` finds its matches
+  sooner, with the same bytes: on 4 cores a 2048 by 2048 image of `i16`s coded `GZIP_2` writes in
+  0.38 s, where it took 1.3 s, and coded `GZIP_1` in 0.23 s, where it took 0.60 s (roadmap 4.2.5.6).
+- Photutils-Baryon uses every core to find what is in an image: `Background2D`, the star finders,
+  `find_peaks`, `detect_sources` and `deblend_sources` take a third to a fifth of the time they took
+  on 4 cores, with the same results to the last bit. So do `ndimage`'s `correlate`, `convolve`,
+  `maximum_filter`, `minimum_filter` and `zoom` ([ndimage's cost](docs/reference/ndimage.md#cost),
+  roadmap 4.7.15).
+- `SourceCatalog` measures its sources on every core, with the same digits: 18,000 sources take 0.34
+  s on 4 cores and 0.8 s on one, where they took 1.2 s (roadmap 4.7.21).
+- Photutils-Baryon's `SourceCatalog` and AstroBaryon's `aggregate_downsample` no longer read the
+  whole input again for each source or each gap between bins: 1,600 sources on a 2000 by 2000 image
+  take 0.61 s instead of 5.4 s, and 500,000 rows into 9,600 bins 0.11 s instead of 4.9 s, with the
+  same results (roadmap 4.2.15.3; #1854).
+- The AstroBaryon pipeline benchmark, a survey catalog, a cross-match with cosmology and a time
+  series, stage by stage against AstroPy 8.0.3 on one core and four
+  ([`bench/astrobaryon/pipelines/`](bench/astrobaryon/pipelines/README.md)); the performance target
+  now gives its measured figures.
+
+### Faster builds
+
+- Faster builds: `baryon build`, `run`, `test` and `check` read only the standard-library files a
+  program uses, where they checked all 160,000 lines each time. That took 0.6 seconds of every build
+  (roadmap 2.12).
+- Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3
+  seconds instead of 6.5. The pass that moves bounds checks out of loops asks which blocks come
+  before others only where it needs to know (roadmap 2.11).
+- Faster builds of functions with many ways out, a `raise` or a call that can fail: the code that
+  frees what a function owns is written once and shared, not repeated at each exit. `clang` takes a
+  third less time over a program that reads a FITS file (roadmap 2.12).
+
+### Known issues
+
+None of these is a memory-safety bug, and none gives a wrong result in ordinary code.
+
+- [#2171](https://github.com/Baryon-Lang/Baryon/issues/2171) An eigenvector of `linalg.eig` can be
+  wrong, by 12% in the case found, for a matrix that mixes entries near 1 with ones near 1e-160 and
+  smaller. NumPy is right for that matrix, and loses digits for others like it about as often.
+  Ordinary matrices are not affected. 0.4.2 has it too (found by Neon).
+- `d.get(key)` is refused for a dictionary whose values may be `None`, such as
+  `dict[str, int | None]`, although those values copy. Test `if key in d:` and read `d[key]`
+  ([#2287](https://github.com/Baryon-Lang/Baryon/issues/2287), found by Neon).
+- Three mistakes pass `baryon check` and stop `baryon build` with a message that does not name
+  them, as in 0.4.2: a `list[None]` ([#2286](https://github.com/Baryon-Lang/Baryon/issues/2286),
+  found by Neon); a type or a module used as a value, `half(int)`
+  ([#2295](https://github.com/Baryon-Lang/Baryon/issues/2295), found by Claude); and an attribute
+  that a list or a dictionary does not have, `xs.shape`
+  ([#2337](https://github.com/Baryon-Lang/Baryon/issues/2337), found by Neon).
+- Two functions of a class that take no `self`, have one name and differ in their first parameter
+  alone, are refused as defined twice. Give them two names, as in 0.4.2
+  ([#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), found by Claude).
+- `special.struve(v, x)` gives 0 or NaN for some `x` below `v` from about order 700 up, past the
+  orders its page says are tested. 0.4.2 does the same
+  ([#2315](https://github.com/Baryon-Lang/Baryon/issues/2315), found by Claude).
+- A warning that an `error` filter should raise is lost when the filter is set in the body of a
+  `prange` loop, that loop is in a function called from a `prange` loop of one step, and the same
+  line has given the same warning before
+  ([#2350](https://github.com/Baryon-Lang/Baryon/issues/2350), found by Claude).
+- Two members of an `Enum` with one value are not reported when a shift, a bit operator or a tuple
+  makes it, as in `X = 4` and `Y = 1 << 2`. They compare unequal, where Python makes them one
+  member. 0.4.2 does the same ([#2356](https://github.com/Baryon-Lang/Baryon/issues/2356), found by
+  Claude).
+- A power of floats in a `Final` constant, `SCALE: Final = 1.7 ** 0.3`, is worked out by the maths
+  library of the machine that builds the program, so its last digit can differ from the same power
+  in a function (idea I.98).
+- Loops on a GPU have been tested on Mesa's software driver only, not yet on a graphics card.
+
+### Known limits
+
+- [What builds today](docs/reference/status.md) lists what is not built yet.
+
+## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
+
+Everything merged since 0.4.1. Most of it is fixes: every real bug that 0.4.1 listed as known, and
+those that Claude threads and Neon, a Gemini agent working beside them, found since. One was a
+memory-safety bug, and it is fixed. What was found late and left is listed under Known issues.
+Beside the fixes, 0.4.2 carries the work toward 0.5.0: `SkyCoord` and `Time` that hold arrays, more
+sky frames, world coordinate systems, models and their fitters, periodograms, convolution, images
+with units and uncertainties, compressed FITS images, and Photutils' detection, segmentation,
+catalogs, centroids, isophotes, profiles and sky apertures. Those are previews: they work and are
+tested, but they may change before 0.5.0. Please
+[open an issue](https://github.com/Baryon-Lang/Baryon/issues) for anything wrong, unclear or
+missing, with what `baryon --version` prints.
+
+### Platforms and install
+
+As in 0.4.1: Linux on x86_64 with glibc 2.35 or newer and `clang` 15 or newer, and macOS 13.5 or
+newer on Apple silicon. Download `baryon-0.4.2-x86_64-unknown-linux-gnu.tar.gz` or
+`baryon-0.4.2-aarch64-apple-darwin.tar.gz` as [Install Baryon](docs/guide/install.md) shows, or
+build from source with `cargo`. The VS Code extension, `baryon-0.4.2.vsix`, is attached to the
+release beside them. The Earth orientation table the release carries is refreshed from the IERS data
+of 2026-12-21 ([Earth orientation data](docs/reference/earth-orientation.md)).
+
+### What may need a change in your program
+
+Each of these compiled or ran in 0.4.1. The entries below say more.
+
+- A call may not name a keyword the built-in does not take, name one twice, or pass an argument
+  past the last. `range(1, 5, foo=2)`, `min(1, 2, default=0)`, `print(x, sep="", sep=" ")` and
+  `Array.zeros(3, f64, 7)` are compile errors. 0.4.1 ignored what it did not know.
+- A `dtype=` that disagrees with the type written on the class or the annotation is a compile
+  error, as in `a: Array[f64, 1] = Array.zeros(4, dtype=i32)`.
+- `Array.loadtxt(max_rows=-1)` raises `ValueError`. Leave `max_rows` out, or pass `None`, to read
+  every row.
+- `fits.getdata(path, ext=-1)` and `Catalog(path, hdu=-1)` read the last HDU. In 0.4.1 a negative
+  number stood for no choice.
+- `fits.getdata` of an integer image into floats gives NaN for the pixels its header marks as
+  `BLANK`; it gave the stored number.
+- `fits.Header([])` is a compile error, because a header now takes texts or `Card`s and an empty
+  list says neither. Write `fits.Header()`.
+- `SkyCoord(x, dec=y)`, one angle in order and one by name, is a compile error; AstroPy raises
+  there. Name both, or neither.
+- `ndimage.zoom` can raise `ValueError` as well as `RuntimeError`, so a function that calls it must
+  catch both or name both in its return type, as in `Raises[None, ValueError | RuntimeError]`.
+- A quantity in another unit that is one of several values unpacked into fields, items or elements,
+  or that a loop gives to one, is a compile error. Convert it first with `.to(u.km)`. 0.4.1 did not
+  store it, or stored it without converting.
+- `list(x)`, `tuple(x)`, `dict(x)` and `str(x)` of a type that no stage builds yet are compile
+  errors in a generic function too, also when nothing calls it. 0.4.1 passed over the body.
+- `h5by` refuses an HDF5 file that is cut short, damaged at its start or still open for writing, as
+  h5py does.
+- `curve_fit` panics on a NaN or infinite `xdata` or `ydata`; it gave `p0` back.
+- `x ** 2`, `x ** 0.5` and `x ** -1` are computed as `x * x`, a square root and `1 / x` in every
+  build, so a last digit may differ from 0.4.1's debug builds and from CPython's.
+- `2.0 ** x` takes longer in a release build. `math.exp2(x)` is the fast form.
+- Building takes longer: about 0.3 seconds more for every program, since the library grew by 40%,
+  and 2 to 4 seconds more with `--release` for one that reads a FITS image or uses `SkyCoord`.
+  Reading a `Time` or an `Angle` from text takes about 3 times as long as in 0.4.1, now 3 and 6
+  microseconds each.
+
+### Fixed
+
+Each entry ends with the issues it closes and who found them.
+
+#### Memory safety and leaks
+
+- A call that `@default_types` completes checks the type arguments its arguments fix against their
+  bounds, and a default against its own: `Two(words)` with a `list[str]`, on `class Two[A: Copy,
+  B]`, was built, copied the list bit for bit and freed it twice. Such calls nested in one
+  another's arguments are checked once each, not 2, 4, 8 times. A generic call converts a quantity
+  to the unit its parameter names, as a plain call does (#1905, #1906; found by Claude).
+- A value returned from inside a `with` block, or a nested list stored into a mask or position
+  selection, leaked what it held when building it raised part way (#1371, #1475; found by Neon).
+- A `netCDF4.Dataset` or an `h5by.File` that nothing keeps no longer leaks its description (#1848;
+  found by Neon).
+- A `fits.getheader` that nothing keeps no longer leaks its cards (#1828; found by Neon).
+- `rows[len(rows) - 1] = row()` on a list of arrays, `stars[last()].flux = row()` and any other
+  store of a whole array whose target calls a function frees the array it replaces; each one
+  leaked it (#2083; found by Claude).
+- A `DataFrame.assign` with several columns, a frame filled from another, and a variance along an
+  axis with a computed `ddof` leaked what they had built when a later part of the expression
+  raised (#1315, #1482, #1508; found by Neon).
+
+#### Language and compiler
+
+- A keyword that a built-in does not take is a compile error. Two kinds of call used to compile
+  and are now refused: `min` or `max` of several values with a keyword, `min(1, 2, default=0)`,
+  which compared the keyword's value too and gave 0; and `Array.zeros`, `Array.ones` or
+  `Array.fill`, `Array[f64, 1].zeros` and its kin included, with a keyword other than `dtype=`,
+  such as a misspelled `dtyp=f32`, which was dropped. `Array([1.0], dtype=f32)`, and any keyword
+  of `Fixed`, `list`, `dict`, `tuple`, `str` or `Exception`, passed `baryon check` and then failed
+  to build; write `Array(values).astype(f32)` (#1875; found by Claude).
+- A `dtype` given to `Array.zeros`, `Array.ones` or `Array.fill` decides the element type, so
+  `Array[f64, 1].zeros(4, dtype=i32)` and `a: Array[f64, 1] = Array.zeros(4, dtype=i32)` are
+  errors, where the other type won without a word (#1900; found by Neon).
+- An argument after the `dtype` of `Array.zeros`, `ones` and `fill` is an error; it was dropped
+  without a word (#1958; found by Claude).
+- `baryon check` refuses the arguments that `range`, `prange`, `zip`, loops over a `dict` and the
+  methods of lists and arrays do not take. `range(1, 5, foo=2)` dropped the keyword without a
+  word, and the others failed to build. So does a function that a built-in class does not have,
+  such as `list.fromkeys`; `Fixed[f64, (3,)].zeros()`, without an alias, now builds (#1990, #1991,
+  #1992; found by Neon).
+- A keyword given twice in one call is an error in every call, as in Python. `print`, `sorted`,
+  `prange`, `open` and others took the last or read both (#1998, #1999, #2000; found by Neon).
+- `baryon check` refuses the functions kept as values that the build cannot compile: given to a
+  plain type parameter, in a list, in an annotated container or optional, and chosen by a
+  conditional expression (#1951, #1952, #1959; found by Neon and Claude).
+- `Array[f64, 1].zeros(n)` and `Array[f64].zeros((n,))`, the element type written on the class,
+  build the array `Array.zeros(n, dtype=f64)` builds; they passed the checker and then failed to
+  build (#1668; found by Claude).
+- A function whose left-out parameter is a `Callable` with a default compiles when passed as a
+  shorter `Callable`; a trait method that takes a `Callable` compiles on a union receiver; and a
+  call through a local that holds a function may leave out the function's defaults (#1728, #1729,
+  #1731; found by Neon).
+- A default function brings its own default functions along, so a left-out `Callable` parameter
+  whose default itself leaves one out compiles (#1847; found by Neon).
+- A function that received a function no longer runs it in place of a named one of the same
+  signature: a left-out `Callable` argument runs its default, and a name, argument or tuple item
+  that may be either function is reported when building; an expression whose value is a function
+  is computed, so its side effects and errors happen; a function in a dict is refused; and
+  `t[0](x)` calls a received function held in a tuple (#1796, #1797, #1800, #1803; found by
+  Claude).
+- A target of unpacking or of a `for` loop gets an assignment's checks, so an element of a text
+  array, a property and a frame's `shape` are refused instead of losing the write, and a dict's
+  entry stored while the dict is held, `d["b"] = len([d])`, is refused instead of leaking its
+  table (#1339, #1343; found by Neon).
+- Compiler forms that gave a wrong result now build right or are refused: `range`, `prange` and
+  `simd` loops count without wrapping, a negative index into a tuple with an unpacked part, a
+  property called through its class or a union and a call of a value that may be `None` are check
+  errors, floor division over integer arrays panics at the smallest value by -1, embedded and
+  promoted generic methods and trait calls with their own type arguments take the right instance,
+  a chained struct comparison with `None` builds, and an `unchecked` view takes slices (#1242,
+  #1253, #1272, #1273, #1311, #1319, #1329, #1330, #1341, #1342, #1351, #1353, #1354, #1388; found
+  by Neon).
+- `reversed`, `enumerate` and `zip` walk a long range of `i8`, `i16` or `i32` instead of
+  panicking, and a step of the smallest `i64`; a range of more numbers than an `int` counts panics
+  in `--release` too; `@default_types` fills only the type arguments a call leaves open, and one
+  that names its own class is refused; the compiler no longer hangs on generic structs that hold
+  each other with ever larger type arguments; a property promoted from an embedded generic struct
+  builds; and `zeros` of `Array[str, 1]` or `Array[int | None, 1]` is refused with a clear message
+  (#1727, #1730, #1732, #1774, #1794, #1795, #1798, #1799; found by Neon and Claude).
+- A `range` whose next value would pass the largest `int`, as with a huge step, wrapped around and
+  looped for ever; it stops (#1254; found by Neon).
+- The count of `enumerate` past the largest `int` panics in a debug build instead of wrapping, and
+  `interpolate.BSpline` and `stats.histogram` name the mistake when `k` or `bins` is the largest
+  `int` (#2001, #2002, #2003; found by Neon).
+- A type parameter's instance that Python refuses with `TypeError`, a complex value converted to a
+  real type or a width on a list, stops the build with an error naming roadmap item 1.7.32 (#1211;
+  found by Claude).
+- Programs that clang refused, or that hung `baryon build`, now build or get a clear error: a
+  generic constructor storing a `T` in a `T | None` field, a union member unpacked into a `T |
+  None` of the union, an `InOut[T | None]` argument with `T` fixed to `None`, an error left
+  unhandled by `main` or a test that holds an array, a generic struct holding a frame or text
+  array as a union member, a method defined once per signature called through an embedded field,
+  and a generic struct holding itself with a larger type argument, which is now an error (#1238,
+  #1318, #1338, #1345, #1346, #1498, #1499; found by Neon).
+- A struct that reaches a generic one holding ever larger instances of itself no longer hangs
+  `check` and `build`, and a generic struct with more than sixteen instances of another is checked
+  to the end (#1950, #1954; found by Neon).
+- A method of a generic struct that builds the same struct at other type arguments, `Sum(self,
+  other)` inside `Sum[A, B].plus[C]`, is a `Sum[Sum[A, B], C]`; it was refused as a `Sum[Sum[A,
+  C], C]` (#1697; found by Claude).
+- `x ** 2`, `x ** 0.5`, `x ** -1`, powers of 2, 4, 8 and so on, and `math.exp2` of a constant give
+  the same last digit in a debug and a release build. `**` with an exponent written as 2, 0.5 or
+  -1 is `x * x`, a square root or `1 / x`; every other power, and `math.pow`, is C's `pow`, so
+  `2.0 ** x` takes longer in a release build than it did, and `math.exp2(x)` is the fast form.
+  Library functions whose Python original squares a number with C's `pow`, such as
+  `photutils.isophote`'s fits, call `math.pow`, so release builds now give the original's last
+  digit too (#1946; found by Claude).
+- A `math` function of an `f32` constant gives the same last digit in both builds; a release build
+  worked it out in `f64` (#1957; found by Claude).
+- Units convert once and everywhere: a conditional `Owned` argument, a `Final` default in another
+  unit, an optional array quantity and an overloaded call's argument; `q.value += x` is refused
+  like `q.value = x`; `(u.mag / u.mmag) ** 0.5` is a unit; and a note for a method of other
+  receiver types names each type once (#1229, #1356, #1360, #1361, #1362, #1379, #1531; found by
+  Neon).
+- A `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or `None`, in `print`
+  and in an f-string, as `AstroPy` prints it (#1658; found by Claude).
+- A unit in degrees Celsius is named a temperature, or a heat capacity, in the message for units
+  that do not convert, and a `Quantity` of `f32` numbers converted with `equivalencies=` is a
+  compile error, since the conversions work in `f64` (#1770, #1782; found by Neon).
+- A program reads `sys.argv` in one pass, however many arguments it is given; the time grew with
+  the square of their number, 6 s for 16,000 file names and now 0.013 s (#1876; found by Claude).
+- A power over an array or in a loop, such as `8.0 ** a`, gives the same digits in a release build
+  as in a debug build. A power of 8 is slower for it, as fast as any other power (#2009; found by
+  Claude).
+- A program that uses `**` with a value known only when it runs builds with clang 15 again, the
+  oldest `baryon build` takes and the one Ubuntu 22.04 installs (#2115; found by Claude).
+- A generic function that calls itself with a larger type each time, as in `nested((x, k), k -
+  1)`, is an error at the call; the build ran until memory was gone (#2011; found by Claude).
+- `a ** N` on an array, with `N: Final = 2`, gives the digits of `a[i] ** N`; the last digit could
+  differ (#2012; found by Claude).
+- A module-level function in a tuple in a generic struct's field can be called from there,
+  `Box((sq, 1)).value[0](2.0)`, and a `Callable` parameter in a list of tuples can too, `for h, n
+  in [(f, 1)]`. One read straight out of a struct, or chosen with its tuple, `(f, 1) if c else (g,
+  1)`, is an error of `baryon check`, where only the build stopped (#2014, #2015; found by Neon).
+- `m[:, 0] = d["a"]`, an array in a dict stored into a slice, builds; clang refused it (#2018;
+  found by Claude).
+- A generic function that calls itself twice with larger types, as in `grow((x, 1), k - 1) +
+  grow((x, 1.0), k - 1)`, is an error; the build ran without end (#2032; found by Claude).
+- `enumerate`, `zip` and `reversed` of a `dict`, its views, a file or an iterator class,
+  `reversed` of a `str`, and `list`, `min` and `max` of a `dict` are errors of `baryon check` that
+  say what to write; only the build stopped (#2033; found by Claude).
+- Appending or storing a tuple that holds another function names the two functions, since their
+  types print alike, and the function types page says that such a tuple of two `Callable`
+  parameters does not build (#2034, #2035; found by Claude).
+- A `Callable` parameter unpacked straight from a struct's list or tuple and then used, as in `for
+  g, n in jobs.items: g(n)`, a comprehension or a `match`, is an error of `baryon check` that says
+  to put the list or tuple in a variable first; only the build stopped (#2047, #2066; found by
+  Claude).
+- A `prange` inside a counted loop builds; clang refused it (#2041; found by Neon).
+- `int(text)` and `float(text)` refuse the separators `"\x1c"` to `"\x1f"` around a number, as
+  Python does (#2044; found by Neon).
+- A quantity is converted once inside a loop over text or structs, or one that moves a value; `x:
+  Quantity[u.deg] = 60.0 * u.arcmin` there gave 1/60 of a degree without a word, and so did an
+  argument in another unit. Programs that convert units in such a loop printed wrong numbers in
+  0.4.1 (#2088; found by Claude).
+- A quantity in another unit unpacked into a field, a list item, an array element or a dictionary
+  value, `star.distance, star.count = 3000.0 * u.m, 7` with a field in km, is a compile error; the
+  target kept its old value without a word, and a dictionary took 3000 as km. So is one a loop
+  gives, `for star.distance in [...]`. Convert it first with `.to(u.km)` (#2093; found by Claude).
+- A program builds to the same bytes every time. The flags that say which values are still to be
+  freed were numbered in an order that changed from run to run (#2099; found by Claude).
+- A quantity whose unit is the target's spelled another way, `spring.energy, spring.count = 3.0 *
+  u.N * u.m, 7` with `energy: Quantity[u.J] | None`, compiles; clang refused the program (#2095;
+  found by Claude).
+- Built-in calls that no stage builds yet are errors of `baryon check` that say what to write:
+  `list(x)`, `tuple(x)` and `dict(x)`; `str(x)` of anything but text, a path or an array of text;
+  `bool(x)` of anything but a `bool`; `len` of a tuple; `min` and `max` of a file or a frame; and
+  a loop over the rows of a grid. Only the build stopped (#2071; found by Neon).
+- A comprehension over an iterator class inside a loop's iterator, `for x in [y for y in
+  Countdown(3)]`, is an error of `baryon check`, and an iterator class whose arguments hold a list
+  comprehension can be looped over (#2070; found by Claude).
+
+#### Numerics and arrays
+
+- `linalg`'s `svd` finishes on every ordinary matrix with many rows. It raised "SVD did not
+  converge" on a few of full rank, and so did fits with `TRFLSQFitter` (#1988; found by Claude).
+- `linalg.svd` keeps a singular value whose square underflows, and gives its vector unit length
+  (#1944; found by Claude).
+- Complex `linalg.eigh` no longer lets huge numbers in the entries it ignores turn the eigenvalues
+  into zeros (#2004; found by Neon).
+- `least_squares`, `svd`, `make_interp_spline` and `ndimage` at their edges, as in SciPy.
+  `method="lm"` stops when `fun`'s residuals change length, where it cut a longer array short and
+  reported success, and gives status -1 for no parameters; `method="trf"` fits under bounds up to
+  1e308 and at singular values of 1e62; `linalg.svd` converges for columns of very different
+  lengths; `gaussian_filter1d` raises for a `sigma` of 0, where it gave NaN; an image with no
+  pixels reads `cval` in every mode; and a spline of points without values panics with SciPy's
+  message (#1862, #1863, #1864, #1865, #1866, #1867, #1868; found by Neon).
+- `least_squares(method="trf")` stalled at the start when a singular value passed about 5.6e51, as
+  SciPy does; it converges (#1533; found by Neon).
+- `least_squares(method="trf")` with a start on bounds near the largest `f64` answered at an
+  infinity, as SciPy does; it stays finite and inside the bounds (#1532; found by Neon).
+- `curve_fit` panics with SciPy's message on a NaN or infinite `xdata` or `ydata`, where it gave
+  `p0` back as if it were the fit (#1938; found by Claude).
+- `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in OpenBLAS's
+  order; it differed in the last bit or two (#1689; found by Claude).
+- `special.gammainccinv`, `chdtri` and `pdtri` find their answer at a shape from 1e5 and a small
+  probability, where they gave about half of it: `gammainccinv(1e8, 1e-20)` was 5.03e7 for
+  1.0009e8 (#1936; found by Claude).
+- `special`'s `gammaincinv`, `gammainccinv` and `chdtri` give the right tiny number, or 0, at a
+  tiny shape, not about 1e-203, and NaN at an infinite one, not ∞ (#1984, #1987; found by Neon and
+  Claude).
+- `special` at the ends of the number range: `hyp1f1` at a large b, which stopped the program or
+  gave ∞ or a wrong number; `wofz` far out below the real axis, NaN for a value near 0; `hyp2f1`
+  where only a factor overflows, −∞ for −3.7e286, and polynomials past the largest `f64`, NaN for
+  ±∞; and `kv`, `kve` and `yv` of a tiny order at x below 1.1e-308, 5e9 for 713.9 (#1939, #1940,
+  #1941, #1942, #1943; found by Claude).
+- `special.hyp2f1` is the polynomial's value for a negative whole c below a whole a, where it
+  could have the wrong size or sign, 0 where the function is 0, not NaN, and past x = 1 the value
+  where it is real, as `hyp2f1(1.0, -3.5, -3.5, 1.5)`, not NaN. For negative whole a, b and c it
+  keeps its digits just past 1, where it and SciPy could lose them all: 0.8% at `hyp2f1(-18.0,
+  -18.0, -26.0, 1.1532411012589847)`. `special.beta` is 0 or -0 when a + b is a whole number at
+  most 0, not NaN, and `hyp1f1(-2.0, -2.0, 0.0)` is 1. A NaN in the imaginary part of `irfft`'s
+  last entry for an even length is ignored, as in NumPy (#1877, #1878, #1879, #1880, #1881, #1882,
+  #1885, #2079, #2091, #2097, #2103, #2106; found by Neon and Claude).
+- `special`'s `hyp2f1` near x = 1 keeps the digits of a tiny parameter where c − a − b is near a
+  whole number; it could be 4% off or worse. Nor does it lose them where a parameter lies past a
+  pole of the gamma function from its pair, 0.007% off or worse, nor where a, b and c are all tiny
+  (#1994, #2020, #2080; found by Neon and Claude).
+- `special`'s `hyp1f1` keeps its digits at a negative x and a b next to a negative whole number,
+  where it could be 0.6% off, or next to 0 with a whole a, where it could lose all of them, and
+  where b − a is next to a negative whole number, as at a b just below 1, where it could be 1%
+  off. With b next to 0 and a from 171 on, and at a huge negative x, it gives 0 where the value is
+  below every `f64` (#1995, #2010, #2040, #2042, #2090, #2098; found by Neon and Claude).
+- `special`'s `hyperu` keeps its digits at a whole a below 0 with b a whole number at most 0, or
+  next to one, where it could lose all of them or give ∞ (#1986, #2100; found by Claude).
+- `special`'s `yvp`, and `jvp` at a negative order, give ±∞ where the next order overflows, not
+  NaN (#1968; found by Claude).
+- `special.wofz` gives SciPy's infinities where it overflows below the real axis, from about Im z
+  = −26.7, and SciPy's values at infinity, where it gave NaN (#1816; found by Neon).
+- Library calls given arguments at the edge of their type hung or crashed on an overflow:
+  `Array.round` with huge `decimals`, `zlib` with the smallest `wbits`, `a85encode` with a huge
+  `wrapcol`, `perm` past 2^53, `zeta` far below zero, `quad` with an infinite or huge frequency or
+  `maxp1`, and spheroidal and complex Bessel functions far out; they answer as NumPy, Python and
+  SciPy do, or give NaN (#1293, #1294, #1295, #1296, #1327, #1459, #1460, #1479, #1496; found by
+  Neon).
+- `os.makedirs` of a path ending in `/.`, `subprocess.run` with a timeout of zero,
+  `special.betainc` and `betaincinv` with large parameters, radial Mathieu functions that
+  overflow, and a patch `alpha` outside 0 to 1 behave as Python, SciPy and matplotlib do (#1261,
+  #1268, #1298, #1303, #1304, #1403; found by Neon).
+- A number printed beside a longer one in an array is filled with its exact digits, as in NumPy:
+  `Array([5e-324, 1.7976931348623157e308])` prints `[4.94065646e-324 1.79769313e+308]`, not
+  `5.00000000e-324`. `f"{1e307:#.0%}"` is `inf%`, not `inf.%`. An empty array whose other axes
+  multiply past memory raises `OSError` when read from a FITS, NetCDF or HDF5 file, where copying
+  it never ended (#1871, #1872, #1873; found by Neon).
+- `minimize` with `method="L-BFGS-B"` goes on from a point where the slope is infinite, such as a
+  bound at 0 under a square root, instead of failing (#2019; found by Neon).
+- A huge `radius`, `sigma` or `origin` in `ndimage`, and a huge `fwhm` or `sigma_radius` of
+  `DAOStarFinder` and `IRAFStarFinder`, raise an error instead of overflowing, and a huge
+  `min_separation` keeps the brightest peak (#2022, #2023, #2024, #2025; found by Neon).
+- `spherical_yn` of order 0 has its finite value at an x near 6e-309, and `pro_cv` and `obl_cv`
+  give 0 at m = n = c = 0, not 2e-300 (#2055, #2064; found by Neon).
+- `CubicSpline`, `PchipInterpolator` and `Akima1DInterpolator` panic with SciPy's message where
+  finite points have slopes that overflow, instead of giving NaN (#2036; found by Neon).
+- A negative `maxfev` of `curve_fit` means the default, as in SciPy (#2037; found by Neon).
+- `least_squares` with a Jacobian that is not finite raises SciPy's "array must not contain infs
+  or NaNs", and `TRFLSQFitter` AstroPy's `NonFiniteValueError`; both said that the SVD did not
+  converge (#2038; found by Neon).
+- `solve_ivp` runs toward an infinite time again when a terminal event can stop it, as
+  `solve_ivp(fall, (0.0, inf), y0, events=ground, terminal=True)` does in SciPy and did in 0.4.1.
+  An infinite end without a terminal event, an infinite start and a NaN time still panic (#2089;
+  found by Claude).
+- `KDTree.query` raises SciPy's `ValueError` for an empty list `k` instead of panicking (#2072;
+  found by Neon).
+- `linalg.qr` of a matrix with a column shorter than about 2e-292 (2e-31 in `f32`), and
+  `linalg.eigh` of one with entries off the diagonal below about 1e-154, give NumPy's answers;
+  they gave infinities, NaN or, for a complex `eigh`, eigenvalues off by 2e-5 (#2056, #2057; found
+  by Neon).
+- `linalg.eig` gives finite eigenvectors for a matrix whose balancing scales are more than about
+  1e154 apart; they were NaN (#2058; found by Neon).
+- `linalg.eig` gives finite eigenvectors where entries below the diagonal are subnormal, and
+  solves matrices with entries over a range of 1e200 or more, where it raised "Eigenvalues did not
+  converge" or gave wrong eigenvalues (#2073, #2074; found by Claude).
+- `linalg.eig` keeps the small entries of the eigenvectors where one entry beside the diagonal is
+  tiny and the one across it is not, as in `[[2, 1e-30], [1e-3, 1]]`; they came out 0. The last
+  digits of other results can change (#2087; found by Claude).
+- `polygamma` is 0 near the largest x, not ±∞, and `owens_t` has its value at a huge `a`, not NaN
+  (#2059, #2060; found by Neon).
+- `jvp`, `yvp`, `ivp` and `kvp` have their values at tiny and subnormal x, not NaN. `jvp` and
+  `yvp` of the second derivative and up have their limits below x = 1e-8 (#2061, #2075; found by
+  Neon and Claude).
+- `hyp1f1` has its value at a large `a` and an x far below 0, as at `hyp1f1(135.0, 137.0,
+  -250.0)`, which gave 0 (#2068; found by Neon).
+- The derivatives of `spherical_jn` and `spherical_in` are right at a small x, where they were up
+  to 2.5 times off, infinite or NaN (#2069; found by Neon).
+- `mathieu_a` of order 0 is 0 at a tiny q, not 2e-300, and `mathieu_cem` is 1/√2 there, not 0
+  (#2082; found by Claude).
+- `linalg.eig` gives the eigenvalues of a matrix with an entry past about 1e162, or 1e25 in `f32`,
+  as `[[2, 0], [1e162, 1]]`: 2 came out 1.5, and an eigenvector could be NaN (#2102; found by
+  Neon).
+- `betainc`, `betaincc` and their inverses have their values where `a + b` is past the largest
+  `f64`, not NaN, and the inverses are right at shapes below 3e-6, where a shape near 1e-15 or
+  less gave any number from 0 to 1 (#2062, #2063; found by Neon).
+
+#### Files, frames and plots
+
+- A FITS header with a number near the ends of an `int`, in `BITPIX`, `NAXISn`, `PCOUNT`,
+  `TFIELDS`, `TFORMn`, `TZEROn` or a compressed tile's descriptor, is refused or read instead of
+  overflowing; and `fits.getdata` with `ext=-9223372036854775807` no longer reads the first image
+  (#1907, #1908, #1921, #1922, #1923; found by Neon).
+- Crafted FITS files raise `OSError` with the kind `INVALID_DATA` where they hung, overflowed,
+  asked for terabytes or read garbage: compressed images whose sizes, columns, descriptors,
+  settings or tiles do not hang together, `PLIO_1` tiles that start before their first pixel, and
+  a `NAXIS` past 999; a header byte past ASCII reads as `?` and a quoted `/` stays in the checksum
+  error's HDU name, as AstroPy reads them (#1733, #1734, #1735, #1736, #1737, #1738, #1739, #1740,
+  #1741, #1742, #1743, #1744, #1745; found by Neon).
+- Compressed FITS images at the edges of the format. Codes no coder writes, a `ZBLANK` of NaN and
+  the largest `ZDITHER0` read as AstroPy reads them; a `PLIO_1` tile kept whole can be read; a
+  tile that cannot be quantized is kept whole; and a long string after a HIERARCH keyword of 67
+  characters or more no longer stops the program (#1790, #1791, #1792, #1793, #1830, #1838, #1839;
+  found by Neon).
+- `fits.getdata(path)` of a primary image with an axis of length 0 reads that image, as in AstroPy
+  and 0.4.1, and no longer looks for one in HDU 1 (#1849; found by Neon).
+- A stored 0 in FITS data with a negative scale and no offset reads as -0.0, and appending to a
+  `fits.Header` keeps the blank card after its only other card, both as in AstroPy; the NDData
+  page names the cards padded unlike AstroPy's (#1902, #1903, #1904; found by Claude).
+- A FITS card keeps the whole of a comment too long for it, and writes it once a longer string
+  gives it a card of its own (#1801; found by Claude).
+- `in`, a new card and `comments` work on a `fits.Header` held in a struct field or a list
+  element, as in `ccd.meta["EXPTIME"] = 30.0`, which did not compile (#1935; found by Claude).
+- `in`, a new card and a comment work on a `fits.Header` in a dict or a tuple, and `in` on one a
+  call returns (#1972; found by Claude).
+- `fits.writeto` of a frame with a column name past 68 characters ran until memory ran out or
+  wrote a corrupt file, and one with a name that is not ASCII wrote a corrupt file; both raise
+  `ValueError` (#1529, #1530; found by Neon).
+- An HDF5 file that nests groups more than 512 deep raises `OSError` instead of crashing, and a
+  write to a NetCDF file whose variables overlap is refused, one that adds no record included
+  (#1909, #1924; found by Neon).
+- Compressed and scientific files at the edge of their formats read as Python and their libraries
+  read them: `gzip.open` refuses zeros before the first member and reads headers longer than a
+  block, gzip and lzma text files refuse reads once closed, Zstandard frames past the format's
+  block, window, stream and content-size limits are refused, `zlib.decompress` refuses a negative
+  `bufsize`, and HDF5 attribute shapes, wide number fields and shuffle sizes that overflow are
+  refused or read as the HDF5 library reads them (#1241, #1243, #1244, #1245, #1259, #1260, #1270,
+  #1271, #1283, #1299, #1300, #1301, #1302; found by Neon).
+- Damaged or hostile files hung or ended the program instead of raising an error: HDF5 headers and
+  B-trees that loop or share nodes, an HDF5 compact dataset shorter than its shape, FITS images
+  larger than their file, NetCDF headers and records that claim gigabytes, Parquet footers and
+  dictionary pages that cannot be true, Zstandard sequences past their bit stream, and `.npy`
+  headers with a shape `NumPy` refuses or a type that starts with a letter of two bytes; each now
+  raises `OSError` or `ValueError` (#1236, #1247, #1248, #1249, #1250, #1251, #1264, #1265, #1292,
+  #1316, #1321, #1322, #1477, #1478; found by Neon).
+- Writing to a NetCDF file whose damaged header places its variables over the header or over each
+  other raises `OSError` and leaves the file as it was, where it destroyed the header; a write
+  that picks no values costs nothing however long the other dimensions are; and an HDF5 or
+  NetCDF-4 file whose groups are linked many times over by hard links opens at once, where it
+  hung. A path below a hard link that loops back to a group above it is found, as in h5py (#1767,
+  #1768, #1769; found by Neon).
+- The least `i64` as the start, stop or step of a NetCDF or HDF5 slice was read as a part left
+  out, so a write could replace and add records it did not name, and a very negative stop of a
+  NetCDF write is no longer refused (#1966, #1967; found by Neon).
+- `DataFrame.read_parquet` asks for memory in proportion to the file, and past that only for pages
+  whose bytes hold the values they claim, so a small damaged file raises `ValueError` and no
+  longer fills gigabytes; a text longer than its page allows no longer stops the program (#1787,
+  #1856; found by Neon and Claude).
+- A Zstandard frame cut short no longer asks for the memory its header claims (#1788; found by
+  Neon).
+- `Array.loadtxt` reads a delimiter of spaces or tabs at the ends of a line as NumPy does and
+  raises `ValueError` for a negative `skiprows`; `interpolate.splrep` refuses `task=1` when knots
+  are given too (#1894, #1895, #1896; found by Neon).
+- `Array.loadtxt`'s error quotes a field that is not a number as NumPy's does, a tab as `\t`
+  (#1973; found by Claude).
+- Plots, frames, printing and formatting given inputs at the edge finish instead of hanging or
+  stopping: an empty array with a long dimension prints `[]`, frame keys at plus or minus 2**62 or
+  a tiny float spread sort and group, a hair-thin dashed line, a huge marker and points at 1e20 or
+  NaN draw in PNG output, a mathtext-like title that is not a power of ten is drawn as written, a
+  format precision past 65535 and a huge zero-padded width are written as Python writes them, and
+  Nelder-Mead with an empty `x0` and a `Polygon` without two columns panic with their library's
+  message (#1235, #1237, #1246, #1255, #1256, #1257, #1262, #1266, #1267, #1402, #1497; found by
+  Neon).
+- `Axes.errorbar` draws with its default `fmt=""`, a line through the points, where it always
+  stopped the program (#1886; found by Neon).
+- A `byplot` axis that reaches 1e308 draws and is labelled, where it stopped the program with "the
+  value does not fit in `i64`"; matplotlib fails there too (#1890; found by Neon).
+- A `byplot` marker, line, cap or outline whose size is NaN, infinite or negative draws nothing,
+  as in matplotlib, where the SVG and PDF files held `inf` or `nan` and the PNG writer stopped the
+  program (#1926; found by Claude).
+- A `byplot` marker of NaN or infinite size is left out of a PNG, where it stopped the program
+  (#1786; found by Neon).
+- `Axes.contourf` panics on an `alpha` outside 0 to 1, and `Axes.text` on a NaN or infinite
+  `fontsize`, where they stopped inside the PNG writer or wrote `nan` and `inf` into a PDF file; a
+  `fontsize` below 1 is drawn at 1, as matplotlib draws it (#1891; found by Neon).
+- `Axes.imshow` of an array with no rows or no columns draws no image, as in matplotlib, where it
+  wrote an image of size 0 that no viewer can read (#1892; found by Neon).
+- A `byplot` bar or text at a NaN or infinite place, or a bar of such a height or width, draws
+  nothing; the SVG and PDF files held `nan` and `inf`. A logarithmic axis draws data at the least
+  and largest `f64`, and `LogFormatterSciNotation` labels negative ticks and ranges from 0 as
+  matplotlib does (#1975, #1976, #1977; found by Neon).
+- `fits.getdata` of an unsigned 64-bit image into floats, and of a 32-bit one into `f32`s, gives
+  small numbers as they are; 1 and 5 came out as 0. `CCDData.read` too (#2052; found by Claude).
+- A float array of an integer FITS image has NaN where the pixel is the header's `BLANK`, as
+  AstroPy's has, instead of that number. `CCDData.read` too (#2054; found by Claude).
+- `h5by` reads compressed datasets of a file with a user block, as MATLAB 7.3's `.mat` files have,
+  instead of raising `OSError` (#2065; found by Claude).
+- `Array.load` reads a `.npy` header with spaces before its colons or names in double quotes
+  (#2043; found by Neon).
+- `h5by` refuses an HDF5 file whose superblock is damaged, that is shorter than its superblock
+  says or that is still open for writing, and reads one whose stored base address is wrong, as
+  h5py does (#2045; found by Neon).
+- `netCDF4` refuses a file with a variable whose second or later dimension is unlimited (#2046;
+  found by Neon).
+- `read_csv` with `skiprows=` counts a line whose cell holds a quote inside it, such as `24"
+  monitor`, as one line, and so does the row in the error for a quote never closed (#2050; found
+  by Neon).
+- `fits.getdata` refuses an image whose `BSCALE` or `BZERO` is `nan` or `inf`, as AstroPy does
+  (#2048; found by Neon).
+- `CCDData.write` and `fits.writeto` leave `BLANK` out of an image of floats, where the FITS
+  standard forbids it (#2084; found by Neon).
+- `h5by` reads files whose addresses and lengths differ in size, and text in files with lengths of
+  2 or 4 bytes, as h5py can write (#2067; found by Neon).
+
+#### AstroBaryon and Photutils-Baryon
+
+- Arrays of `SkyCoord` positions carry their time of observation and their observer's place from
+  frame to frame as one position does, by AstroPy's steps; they lost them in a chain of transforms
+  and came out up to 19 arcseconds off, or stopped the program. An array refuses another frame's
+  keywords, a negative distance and an `obstime` of another length, and every frame an equinox
+  that is no date (#1806, #1807, #1808, #1809, #1810, #1811, #1812, #1813; found by Neon).
+- `Angle` reads text by AstroPy's grammar: `"10_20"` and `"10d20h30s"` are refused with its
+  messages, `"5m"` in degrees is 5′, and `"10d5mS"` is negative (#1805; found by Neon).
+- A catalog's position in text is read by its marks, as AstroPy's `Angle`: `10d20s` was read as
+  `10d20m` and is refused, and `10h20m` in a column of degrees is 155 degrees, where it was 10.33;
+  a fixed-width column's `col_ends` may be any size; and `erfa.dtf2d` refuses a NaN second (#1887,
+  #1888, #1889; found by Neon).
+- A negative `hdu` of a `Catalog` counts from the last HDU, where each stood for no `hdu`, and
+  with no `hdu` the first table is read, also after an image extension, as AstroPy's `Table.read`
+  does (#1996; found by Neon).
+- `Time` raises `ValueError`, as AstroPy does, instead of stopping the program: for text with
+  letters past ASCII before its last dot, for a decimal year no date reaches, and from
+  `to_scale("ut1", table)` of many times when ERFA refuses one. A scale that is not allowed is no
+  longer told that `local` is (#1776, #1777, #1778, #1784; found by Neon).
+- `IERS_A.read` keeps a day whose UT1-UTC flag is blank in step with its flag, so `predictive_mjd`
+  gives AstroPy's day, and raises `ValueError` for a day or a measurement no table can hold
+  (#1780, #1781; found by Neon).
+- A unit's text is read by AstroPy's grammar in `NDData`, `CCDData` and `BUNIT`: `.5 m`, `2. m`
+  and `(m) (s)` are read; `0 m`, `1e400 m`, `%%`, `(m / s)` and `1/m/s` raise `ValueError`; `%`
+  sorts by its name, `d %`; and a power past 2,147,483,647 raises `ValueError` instead of leaving
+  a wrong unit (#1779, #1783, #1802; found by Neon and Claude).
+- The text of a unit in `NDData` and `CCDData` leaves out a product that is exactly 1, as
+  AstroPy's does: `beam.s.Hz` is `beam` (#1971; found by Claude).
+- `astrobaryon.wcs` reads older and unusual FITS headers as AstroPy does: `CROTAi` of either axis,
+  `PC001001` and `CD001001`, a `CD` matrix without cards for one axis, `RADECSYS`, `LONPOLE` and
+  `LATPOLE` in `PVi_3` and `PVi_4`, a `LONPOLE` of 999 or, on the equator, 90, a `LATPOLE` as near
+  to both poles, `degrees` in `CUNITi`, solar axes (`HPLN`, `HPLT`), and `GLON` and `GLAT` with no
+  projection. What it does not build now raises `ValueError` where it gave a wrong position
+  without a word: SCAMP's distortion of a TAN image (`PVi_5` and higher), a projection's moved
+  reference point, spectral axes such as `WAVE-LOG`, and misspelled types such as `ra---tan`.
+  `to_header` writes no `EQUINOX` for ICRS (#1910, #1911, #1912, #1913, #1914, #1915, #1916,
+  #1917, #1918, #1919, #1920, #1927, #1928, #1929, #1930; found by Claude).
+- `astrobaryon.wcs` reads a `RADECSYS` after a blank `RADESYS`, refuses a `PVi_m` no projection
+  takes (`PV1_40`), holds no `RADESYS` for galactic, solar and linear axes, names `HPLN` and
+  `HPLT` helioprojective, and says that `WAVE-GRA` and `WAVE-GRI` are not built yet (#1980, #1981,
+  #1982, #1983; found by Neon).
+- In `astrobaryon.wcs`, the poles and the antimeridian of the ARC, ZEA, AIT, CAR, CEA and MER maps
+  come back from their own pixels, not as NaN; Galactic axes give Galactic positions whatever
+  `RADESYS` says; and a matrix without an inverse has a pixel area of 0 (#1831, #1832, #1833;
+  found by Neon).
+- `astrobaryon.wcs` maps in CAR, CEA, MER or AIT centred next to a celestial pole have the right
+  longitudes, which were 180 degrees out within 1e-7 degrees of it, and a NaN pixel of an AIT map
+  has a NaN declination (#1949, #1955; found by Claude).
+- `astrobaryon.wcs` raises for a reference latitude past 90 or -90 under TAN, SIN, ARC, ZEA and
+  STG, as AstroPy; it mapped pixels anyway (#1970; found by Claude).
+- `Cutout2D` raises `ValueError` for a size that is NaN, infinite or too large and gives a
+  negative side no pixels; an all-sky `WCS` keeps the right ascension of a reference pixel at 0,
+  where it gave 360, and a header's huge or infinite `CRVAL` or `LONPOLE` no longer hangs or stops
+  the program; `LocalBackground` with a biweight location about its own centre `M` is NaN for a
+  ring with no pixels, and `biweight_location` with `M` for data with a NaN, as AstroPy 8.0.3;
+  `histogram` raises when a rule's edges fall; and the `inverse` of a `LinearStretch` of slope 0
+  stops the program, where it gave NaN (#1857, #1858, #1859, #1861, #1869; found by Claude).
+- `CCDData.read` takes a blank `BUNIT` as a plain number and the first of two extensions with one
+  name, and the NDData page names the cards that `meta` keeps (#1931, #1932, #1974, #2026, #2031,
+  #2049; found by Neon and Claude).
+- `CCDData.read` reads a mask stored as any type of number, not bytes alone, and counts a file's
+  extensions once (#1835; found by Neon).
+- AstroBaryon's fitters raise AstroPy's or SciPy's `ValueError` where they panicked or fitted the
+  wrong data: with every parameter fixed, on no data, on weights or grids of the wrong shape, with
+  equal or crossed bounds, a `maxiter` of 0 or a start outside the bounds; `LevMarLSQFitter` takes
+  MINPACK's default count of evaluations at a `maxiter` of 0 and stops at the start for a negative
+  `acc`; a NaN `rcond` keeps every singular value; the singular value decomposition converges on
+  columns of extreme scale; `Ring2DKernel` refuses a negative radius or width; and `gammaincinv`
+  and `gammainccinv` are NaN at a shape of 0, so a Sersic profile of index 0 is NaN (#1715, #1716,
+  #1717, #1718, #1719, #1720, #1721, #1722, #1723, #1724; found by Neon).
+- Preview features give the reference library's result: a Poisson mean below zero, `sigma_clip`
+  clipping every value, an affine transform at NaN, an ECSV delimiter other than a space or a
+  comma, `apply_space_motion` keeping the new motion and taking a distance of zero, and `SkyCoord`
+  refusing a negative distance and names its frame does not use (#1358, #1359, #1363, #1364,
+  #1405, #1441, #1450, #1541; found by Neon).
+- Preview features stop with an error instead of crashing or hanging at the edge of their inputs:
+  ERFA dates, intervals and years past an `int`, `Time` scales ERFA refuses, a NaN time in the
+  Earth orientation table, Photutils apertures, boxes, datasets and star finders, convolution
+  kernels, cosmology `Neff` and `z_at_value` bounds, `ndimage` radii, sizes and empty axes, FITS
+  table headers whose sizes overflow, `RectBivariateSpline` degrees, catalog column bounds and
+  numeric names, and interpolated frames at a bad resolution or with rows and times of different
+  counts (#1382, #1383, #1398, #1399, #1400, #1404, #1439, #1440, #1442, #1447, #1448, #1451,
+  #1452, #1453, #1463, #1464, #1465, #1466, #1467, #1470, #1487, #1528, #1538, #1539, #1647; found
+  by Neon).
+- `aggregate_downsample` sorts times that are out of order before it bins them, as AstroPy does;
+  it gave wrong bins, or a `ValueError` about shapes (#1826; found by Claude).
+- `aggregate_downsample` raises `ValueError` for a bin size of 0, NaN, infinity or below 0 and for
+  more bins than memory can hold, with Python's message where AstroPy fails, where it stopped the
+  program (#1750, #1751, #1752; found by Neon).
+- `light_curve_times` raises `ValueError` for an infinite `TIME` instead of stopping the program,
+  and `aggregate_downsample` for a negative `n_bins`, which it ignored (#1898, #1899; found by
+  Neon).
+- AstroBaryon's histograms and periodograms raise a catchable `ValueError` with NumPy's or
+  AstroPy's message, or give AstroPy's answer, where crafted inputs ended the program: bins that
+  overflow or collapse, all-NaN Knuth data, empty edges, negative `nterms`, fast-method `mfft` and
+  `oversampling` out of range, NaN or huge times, no bootstraps, no times, and a box search
+  folding onto the end of its period or too fine to count (#1746, #1747, #1748, #1749, #1753,
+  #1754, #1755, #1756, #1757, #1758, #1759, #1760, #1761, #1762, #1763, #1764; found by Neon).
+- Three calls of `astrobaryon` with input out of range raise `ValueError`. `LombScargle`'s
+  `"fasper"` method with a huge `oversampling` ran forever, a unit such as `10**400 m` was read as
+  `inf m`, and `BoxLeastSquares.power` with a NaN or infinite time stopped the program (#1961,
+  #1962, #1963; found by Neon).
+- `astrobaryon.stats` on empty, NaN and negative input, as in AstroPy. `vonmisesmle` gives a
+  concentration of 0 for no angles or a NaN one, and `kuiper`, `kuiper_two`,
+  `kuiper_false_positive_probability`, `bootstrap` and `poisson_conf_interval` raise `ValueError`
+  where they stopped the program (#1842, #1843, #1844, #1845, #1846; found by Neon).
+- `knuth_bin_width` and `histogram(..., "knuth")` of data with a NaN give NaN, as AstroPy; the NaN
+  was left out (#1945; found by Claude).
+- `maxiters=-1` of a `SigmaClip` clips along an axis until nothing changes, as in AstroPy, and a
+  negative one does in `ApertureStats`, as in Photutils (#2005; found by Neon).
+- A convolution kernel sampled at one oversampled point was NaN; it is `[1.]`, as in AstroPy
+  (#1536; found by Neon).
+- In `astrobaryon.visualization`, a `HistEqStretch` of a constant image gives NaN, and a
+  percentile of NaN raises `ValueError`; both stopped the program. The inverse of a `SinhStretch`
+  too steep to undo stops the program with AstroPy's message, where it gave NaN for every value
+  (#1834, #1836, #1837; found by Neon).
+- `photutils.isophote` returns or raises where it hung or stopped the program: an outer isophote
+  with too few samples ends the way out, where Photutils fits it again for ever; a `step` that
+  does not grow the ellipse, an ellipticity past 1, an empty `IsophoteList`, a centre of NaN and
+  harmonic fits of arrays of two lengths raise; a semimajor axis far larger than the image costs
+  nothing; and `build_ellipse_model` takes any `sma_interval` above 0 (#1817, #1818, #1819, #1820,
+  #1821, #1822, #1823, #1824, #1825; found by Neon).
+- `Background2D` with a huge odd `filter_size` gives Photutils' result instead of panicking out of
+  memory: the median filter's footprint is cut to the mesh, past whose edges every box is left out
+  anyway (#1480; found by Neon).
+- `aggregate_downsample` no longer swaps the values of two bins when two rows of one time lie on
+  the edge between them (#2008; found by Claude).
+- `astrobaryon.wcs` raises `ValueError` for a NaN `CRVAL2` under TAN, SIN, ARC, ZEA and STG, as
+  AstroPy does, instead of giving NaN (#2016; found by Neon).
+- `FlatLambdaCDM` with `Om0` above 1 and `Tcmb0` 0 gives distances, and ages past the redshift
+  where it stops growing, instead of NaN (#2021; found by Neon).
+- `CCDData.read` keeps an `MJDREF` card other than 0 in `meta`, and `write` no longer writes an
+  `MJDREF` of 0 over it or beside `MJDREFI`, `MJDREFF` or `DATEREF`; an image lost its reference
+  time. An `MJDREF` of 0 beside one of those cards stays too (#2030, #2081; found by Claude).
+- `SkyCoord(120.0 * u.deg, 10.0 * u.deg, frame="galactic")`, the two angles in order, works in
+  every frame again, one position or many, as in 0.4.1 and AstroPy; a method's definition with
+  parameters after `*` no longer competes for a call that gives them in order (#2085; found by
+  Claude).
+- `Longitude("10N", "deg")` and `Latitude("10E", "deg")` raise `ValueError` with AstroPy's
+  message, and so does a `SkyCoord` made from such text (#2086; found by Claude).
+- An array of `SkyCoord` positions with distances of which the first lacks a proper motion (NaN)
+  and a later one has it keeps every place through two transforms, such as Galactic and then
+  `GCRS`: the later star came out in another part of the sky (#2111; found by Claude).
+- An array of `SkyCoord` positions with a time each, `ITRS(obstime=times)`, keeps every place
+  through `CIRS` or `AltAz` at a time only some of them share, and on to a third frame: the others
+  came out in another part of the sky (#2112; found by Claude).
+
+### Changed
+
+- `fits.CompImageHDU` quantizes floats with CFITSIO's quantizer, ported, so a quantized float
+  image written with `RICE_1`, `PLIO_1` or `NOCOMPRESS` matches AstroPy 8.0.3's file byte for
+  byte, where its steps came from Baryon's own noise estimate (the chief designer, card 205;
+  [compressed images](docs/reference/fits-compressed.md#compressed-images)).
+- `fits.getheader` reads a header with a long string on `CONTINUE` cards, joining the string as
+  AstroPy does, where it raised `OSError`; `header[key] = value` writes a long string over
+  `CONTINUE` cards and a keyword longer than 8 characters as a HIERARCH card, as AstroPy does,
+  where it wrote a card the FITS standard does not allow (roadmap 4.2.5.5).
+- `header[key] = value` of a float that is not a number or is infinite, of text or a comment that
+  is not printable ASCII, or with a keyword that has `=` in it or is `END` stops the program with
+  AstroPy's message, where it wrote a card no FITS reader accepts; `append`, `insert`,
+  `add_comment`, `add_history` and `add_blank` do the same, where AstroPy raises `ValueError` (the
+  chief designer, card 207; [FITS headers](docs/reference/fits-headers.md#errors)).
+- `fits.getdata(path)` with no `ext` reads HDU 1 when the primary HDU holds no data, as AstroPy
+  chooses, where it raised `OSError`; a compressed image always sits there. A plain image reads in
+  about 60% of the time it took, converted a chunk at a time.
+- `Array.loadtxt` refuses a negative `max_rows` and a line break as `delimiter` or `comments`, as
+  NumPy does. `max_rows=None`, the new default, reads every row, which `-1` did (#1978, #1979;
+  found by Neon).
+- `CCDData.read` of an image whose world coordinate system is not built yet, such as a TPV one,
+  gives a `wcs` of None and leaves the system's cards in `meta`, where it raised; AstroPy builds
+  the system.
+- `ext=-1` of `fits.getdata` and `fits.getheader` is the file's last HDU, as in AstroPy. `getdata`
+  took any negative `ext` for one left out, and `getheader` refused it (#1771; found by Neon).
+- `fits.writeto` stores an `i8 | None`, `u16 | None` or `u32 | None` column in the next wider
+  signed type. AstroPy could not read an unsigned column with a missing value (#1829; found by
+  Neon).
+- `solve_ivp` with an infinite or NaN time, a plot whose data is wider than the largest `f64`, a
+  spline of the largest degree and a derivative of the smallest or largest order panic with a
+  message, where they hung, crashed or overflowed (#1258, #1263, #1468, #1469; found by Neon).
+- `minimize(method="L-BFGS-B")` reports failure, status 3, where the run starts or ends on a NaN
+  objective, a line-search step comes out NaN, or a trial point holds a NaN; SciPy may report
+  success. The result then holds the last finite point. From any other trial point where the
+  objective is NaN it steps back, as SciPy does, and an objective that falls to `-inf` ends as in
+  SciPy. `least_squares(method="trf")` stops with status -3 when residuals that are not finite
+  shrink its step to nothing, or when a trial point holding a NaN gives finite residuals, where
+  SciPy may report success (#1526, #1534, #1937; found by Neon and Claude).
+- `least_squares(method="trf")` raises `ValueError` when a robust loss overflows for finite
+  residuals, where it returned a status computed from a NaN or infinite cost (#1535; found by
+  Neon).
+- `minimize(method="L-BFGS-B")` raises `ValueError` for an `eps` that is NaN or infinite; SciPy
+  reports a false success at `x0` (#1527; found by Neon).
+- `minimize(method="L-BFGS-B")` raises `ValueError` for a lower bound of `inf` or an upper bound
+  of `-inf`; before, the finite-difference path moved a fixed coordinate off its bound (#1525;
+  found by Neon).
+- `Angle("nan", "deg")` and `Angle("inf", "deg")`, a `Time` of a NaN or infinite Julian date, and
+  a catalog cell with minutes or seconds outside [0, 60] raise `ValueError`, as AstroPy does; they
+  were read as NaN, infinity or carried minutes (#1540, #1542, #1543; found by Neon).
+- A convolution kernel of width, standard deviation or radius 0 raises `ValueError` instead of
+  giving weights of NaN or 0 (#1537; found by Neon).
+
+### Added, as previews
+
+New since 0.4.1. The AstroBaryon and Photutils-Baryon parts are tested and documented, and may still
+change before 0.5.0.
+
+#### Language
+
+- A tuple may hold a module-level function, `args=(scale, tie)`, called directly through an index
+  or a spread `fun(x, *args)`, and a function passed as a value may take a `Callable` itself,
+  compiled once per function its call passes, so a function one call receives reaches a callback a
+  solver calls with extra arguments ([A function in the extra
+  arguments](docs/reference/function-types.md#a-function-in-the-extra-arguments), decision 0095,
+  roadmap 1.7.39).
+- A `Callable` parameter may default to a named module-level function, `func: Centroid = com`; a
+  call that leaves the argument out passes that function, called directly (decision 0026 amendment
+  of 2026-12-20, roadmap 1.7.36).
+- A function whose parameters past a `Callable`'s all have defaults fits that shorter `Callable`,
+  as in Python: a call through it passes the defaults it leaves out, called directly (decision
+  0026 amendment of 2026-12-20, roadmap 1.7.36).
+- The standard library may pass a generic function as a value with its type arguments written,
+  `residuals[M]`, where a `Callable` is expected: one instance per set of type arguments, called
+  directly, so a model fitter can take a model a program writes. A program's own file gets an
+  error for the form ([decision 0092](docs/decisions/0092-generic-functions-as-values.md), roadmap
+  1.7.38).
+- `@default_types(f64)` on a generic class names the type argument each type parameter takes where
+  nothing else says, so a bare `SkyCoord` in an annotation is `SkyCoord[f64]` and
+  `SkyCoord.from_name("M31")` needs no type argument, as the chief designer chose (card 182)
+  ([Generics](docs/reference/generics.md#default-type-arguments), decision 0091, roadmap 1.7.35).
+- A property of an embedded struct is read through the outer struct, `outer.double` for
+  `outer.inner.double`, as its fields and methods are (roadmap 1.7.37, card 202).
+
+#### Files and numerics
+
+- `fits.getdata` reads tile-compressed images, the binary tables with `ZIMAGE = T` that AstroPy's
+  `CompImageHDU` writes, coded as `RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1` or `NOCOMPRESS`, with
+  quantized floats dithered or not, `ZBLANK` and `BLANK`, matching AstroPy 8.0.3 to the last bit
+  ([compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.3).
+  `HCOMPRESS_1` raises `OSError` for now (roadmap 4.2.5.4).
+- `fits.CompImageHDU(data, compression_type, tile_shape, quantize_level, quantize_method,
+  dither_seed)` and its `writeto(filename, overwrite)` write an image of one, two or three
+  dimensions and any number type tile-compressed, with the same codecs; whole numbers come out
+  byte for byte as AstroPy 8.0.3 writes them, and quantized floats read back within half a step
+  ([compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.3).
+- The rest of `fits.Header` (roadmap 4.2.5.5): `fits.Header()`, `append`, `insert`, `remove`,
+  `rename_keyword`, `count`, `index`, `keys`, `add_comment`, `add_history`, `add_blank`,
+  `tostring` and `totextfile`, with long strings over `CONTINUE` cards and HIERARCH keywords,
+  every card read, placed, written and fixed as AstroPy 8.0.3 does it, to the character ([FITS
+  headers](docs/reference/fits-headers.md)).
+- `header[index]` and `header.comments[key]` read and set, by keyword or by index counted from the
+  end when negative, `header.cards`, and `fits.Card` made of any card value, appended, inserted
+  and read, its `value` typed by the context as `header[key]` is, and its `verify(option)` fixing
+  a card or raising `fits.VerifyError` with AstroPy's report (the chief designer, card 206; [FITS
+  headers](docs/reference/fits-headers.md#index-access-comments-and-cards)).
+- `checksum=True` on `fits.writeto` and `CompImageHDU.writeto` writes AstroPy's `CHECKSUM` and
+  `DATASUM` cards, placed as AstroPy places them, and on `fits.getdata` checks every HDU's sums
+  first, raising `OSError` with AstroPy's words where AstroPy warns
+  ([checksums](docs/reference/fits-compressed.md#checksums), roadmap 4.2.5.5).
+- `special.wofz`, the Faddeeva function of a complex argument, within 16 ULP of |w(z)| of mpmath's
+  values where SciPy's is within 62 ([Gamma and error
+  functions](docs/reference/special-gamma-functions.md), roadmap 4.2.7.3).
+
+#### AstroBaryon
+
+- `SkyCoord`, `Angle`, `Longitude` and `Latitude` hold arrays as well as one value:
+  `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)` holds one position per element, transforms into
+  every frame one position does, in parallel, and gives each element the bits one position gets;
+  AstroPy's messages for out-of-range latitudes and arrays of different lengths ([Many positions
+  on the sky](docs/reference/sky-coordinate-arrays.md), roadmap 4.2.16).
+- `SkyCoord` has four more of AstroPy's frames: `FK4` and `FK4NoETerms` at a Besselian or Julian
+  equinox and a time of observation, `Supergalactic` with `sgl` and `sgb`, and
   `BarycentricTrueEcliptic`, each by class or by name, as a property, and for many positions.
-  Every transform takes AstroPy's path and attributes and gives AstroPy 8.0.3's values to the
-  last bit ([More sky frames](docs/reference/sky-frames.md), roadmap 4.2.4.9).
+  Every transform takes AstroPy's path and attributes and gives AstroPy 8.0.3's values to the last
+  bit ([More sky frames](docs/reference/sky-frames.md), roadmap 4.2.4.9).
 - `SkyCoord` has six frames centred on the Sun or the Earth: `HCRS`, `HeliocentricMeanEcliptic`
   and `HeliocentricTrueEcliptic`, `GeocentricMeanEcliptic` and `GeocentricTrueEcliptic`, and
-  `PrecessedGeocentric`, each with a time of observation and all but HCRS an equinox, by class
-  or by name, as a property, and for many positions, AstroPy 8.0.3's values to the last bit
-  ([More sky frames](docs/reference/sky-frames.md#frames-centred-on-the-sun-or-the-earth)).
+  `PrecessedGeocentric`, each with a time of observation and all but HCRS an equinox, by class or
+  by name, as a property, and for many positions, AstroPy 8.0.3's values to the last bit ([More
+  sky frames](docs/reference/sky-frames.md#frames-centred-on-the-sun-or-the-earth)).
 - `SkyCoord` has AstroPy's `Galactocentric` frame, x, y and z from the centre of the Milky Way
   with AstroPy 8's default centre, distance and height of the Sun or ones given, by class or by
-  name, as a property, and for many positions, which also gain `x`, `y` and `z` in ITRS,
-  AstroPy 8.0.3's values to the last bit
-  ([More sky frames](docs/reference/sky-frames.md#the-galactocentric-frame)).
+  name, as a property, and for many positions, which also gain `x`, `y` and `z` in ITRS, AstroPy
+  8.0.3's values to the last bit ([More sky
+  frames](docs/reference/sky-frames.md#the-galactocentric-frame)).
+- `GCRS`, `CIRS`, `ITRS` and `AltAz` take a `Time` of many times, one per position of a `SkyCoord`
+  array: `stars.transform_to(AltAz(obstime=times, location=site, table=table))` gives each
+  position the bits a frame at its own time gives it ([Many positions on the
+  sky](docs/reference/sky-coordinate-arrays.md), roadmap 4.2.16).
+- A `Time` holds many times, `Time(["2025-01-01 00:00:00", ...])` or `Time(array, format="unix")`,
+  in every format one time reads: every format and scale, and `to_scale`, give arrays, each
+  element with one time's bits, texts with no format named are guessed over the whole array as
+  AstroPy guesses, and `t.at(i)` gives one time
+  ([Times](docs/reference/astrobaryon-time.md#many-times-at-once), roadmaps 4.2.2.2 and 4.2.2.3).
+- `astrobaryon.time`'s `Time` reads and writes AstroPy's other formats: `unix`, `unix_tai`, `gps`,
+  `cxcsec`, `decimalyear`, `jyear`, `byear`, `jyear_str`, `byear_str`, `yday`, `fits` and
+  `datetime` as text, as `Time(value, format=...)` and as properties such as `t.unix` and
+  `t.yday`, with each format's own default scale. Text with no format named is read by the first
+  of ISO, ISOT, day-of-year, FITS and epoch-year text that reads it, as AstroPy guesses. An
+  unknown format's error lists the sixteen formats `Time` reads. About 4,400 checks match AstroPy
+  8.0.3 to the last bit (roadmap 4.2.2.3).
+- `q.to(unit, equivalencies=e)` and `q.to_value(unit, equivalencies=e)` convert between units of
+  different kinds through AstroPy's equivalencies, which `astrobaryon.units` names:
+  `u.spectral()`, `u.doppler_radio(rest)`, `u.parallax()`, `u.spectral_density(wav)`,
+  `u.brightness_temperature(frequency)` and the rest, joined with `+`. Any target unit compiles;
+  the first pair that joins the units converts the value with AstroPy's arithmetic, and units no
+  pair joins raise `u.UnitConversionError` with AstroPy's message. Single values and arrays match
+  AstroPy 8.0.3 to the last bit
+  ([Equivalencies](docs/reference/astrobaryon-units.md#equivalencies), decision 0094, roadmap
+  4.2.3.4).
+- `astrobaryon.wcs`, celestial world coordinate systems: `WCS` from a FITS header's cards or
+  filled in by hand, the TAN, SIN, ARC, ZEA, STG, CAR, CEA, MER and AIT projections,
+  `pixel_to_world_values` and `world_to_pixel_values` on numbers and arrays, and
+  `proj_plane_pixel_scales` and `proj_plane_pixel_area` in `astrobaryon.wcs.utils`, written from
+  the FITS WCS papers and within 1e-11 degrees and 1e-9 pixels of AstroPy 8.0.3 ([World coordinate
+  systems](docs/reference/astrobaryon-wcs.md), roadmap 3.32.1).
+- The SIP distortion in `astrobaryon.wcs`: `WCS(header)` reads the `A`, `B`, `AP` and `BP`
+  polynomials into `w.sip`, `pix2foc`, `sip_pix2foc` and `sip_foc2pix` give AstroPy 8.0.3's
+  results to the bit, and `all_pix2world` and `all_world2pix` map through the distortion, the
+  inverse by AstroPy's iteration, raising `NoConvergence` for the same points
+  ([Distortion](docs/reference/astrobaryon-wcs.md#distortion), roadmap 3.32.1).
+- `SkyCoord` results in `astrobaryon.wcs`: `w.pixel_to_world` and `w.world_to_pixel` in the frame
+  the header names, ICRS, FK5 or Galactic, and `pixel_to_skycoord` and `skycoord_to_pixel` in
+  `astrobaryon.wcs.utils`, as AstroPy 8.0.3 gives them ([Positions on the
+  sky](docs/reference/astrobaryon-wcs.md#positions-on-the-sky), roadmap 3.32.1).
+- `WCS.to_header(relax=False)` writes a system's FITS cards, the ones AstroPy 8.0.3 writes, in its
+  order, with values written whole and Baryon's own comments, and the SIP cards with `relax=True`
+  (the chief designer, card 203; [writing a
+  header](docs/reference/astrobaryon-wcs.md#writing-a-header)).
+- `astrobaryon.nddata`'s `NDData` and `CCDData` with `StdDevUncertainty`, `VarianceUncertainty`
+  and `InverseVariance` (roadmap 4.2.15.1, card 204): units held as text in AstroPy's spelling and
+  kept as AstroPy writes them, every name of its unit registry read, an uncertainty's unit checked
+  against the image's, and `CCDData.write` and `CCDData.read` writing AstroPy 8.0.3's files byte
+  for byte and reading them as it does.
+- `astrobaryon.nddata`'s `Cutout2D`, `extract_array` and `overlap_slices` (roadmap 4.2.15.1):
+  cutouts placed by pixel or `SkyCoord` and sized in pixels or angles, in the trim, partial and
+  strict modes, with the cut world coordinate system, matching AstroPy 8.0.3 exactly.
+- `astrobaryon.modeling.models`, AstroPy's `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`
+  with named parameters that a fitter can hold `fixed` or keep within bounds, called on a point, a
+  line of points or a grid, with `evaluate` and the analytic `fit_deriv`, matching AstroPy 8.0.3
+  to the last bit ([Models](docs/reference/astrobaryon-modeling.md), roadmap 4.2.7.1).
 - `astrobaryon.modeling.models` holds AstroPy's functional models: `Lorentz1D`, `Moffat1D`,
   `Voigt1D`, `Const1D`, `Linear1D`, `PowerLaw1D`, `BrokenPowerLaw1D`,
   `ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box1D`, `Trapezoid1D`, `Box2D`, `Planar2D`,
   `AiryDisk2D`, `Sersic1D`, `Sersic2D`, and `Polynomial1D`, `Chebyshev1D`, `Legendre1D`,
   `Polynomial2D`, `Chebyshev2D` and `Legendre2D`, whose coefficients are a list of parameters.
-  Values and derivatives are AstroPy 8.0.3's to the last bit, but for `AiryDisk2D` and the
-  Sersic profiles, within 1e-13, and `Voigt1D`, within 1e-12, since their special functions are
-  Baryon's own. `astrobaryon.modeling.fitting` gains `LinearLSQFitter`, which solves the
-  polynomials, `Const1D`, `Linear1D` and `Planar2D` in one step, within 1e-11 of AstroPy
+  Values and derivatives are AstroPy 8.0.3's to the last bit, but for `AiryDisk2D` and the Sersic
+  profiles, within 1e-13, and `Voigt1D`, within 1e-12, since their special functions are Baryon's
+  own. `astrobaryon.modeling.fitting` gains `LinearLSQFitter`, which solves the polynomials,
+  `Const1D`, `Linear1D` and `Planar2D` in one step, within 1e-11 of AstroPy
   ([Models](docs/reference/astrobaryon-modeling.md), roadmap 4.2.7.3; `BlackBody` is roadmap
   4.2.7.4).
-- `special.wofz`, the Faddeeva function of a complex argument, within 16 ULP of |w(z)| of
-  mpmath's values where SciPy's is within 62
-  ([Gamma and error functions](docs/reference/special-gamma-functions.md), roadmap 4.2.7.3).
-- Added: `astrobaryon.timeseries`'s `fold`, `aggregate_downsample` and `light_curve_times`,
-  AstroPy's time series operations as functions on a `Time` of many times and plain arrays,
-  each value AstroPy 8.0.3's to the last bit; the `TimeSeries` container waits for a later
-  choice (card 221)
-  ([Time series](docs/reference/astrobaryon-timeseries.md), roadmap 4.2.15.2).
 - `astrobaryon.modeling.fitting` holds AstroPy's `LevMarLSQFitter` and `TRFLSQFitter`, which fit
-  `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D` or a program's own model, through the new traits
-  `Fittable1DModel` and `Fittable2DModel`, to data on lines of points or grids, with `fixed` and
-  bounded parameters, weights, `estimate_jacobian` and `filter_non_finite`. `LevMarLSQFitter` gives
-  AstroPy 8.0.3's fits to the last bit, `param_cov` included, and `TRFLSQFitter` agrees within 1e-12
-  with the model's derivatives ([Fitting](docs/reference/astrobaryon-fitting.md), roadmap 4.2.7.1;
-  `tied` parameters are roadmap 4.2.7.2).
-- Added: `q.to(unit, equivalencies=e)` and `q.to_value(unit, equivalencies=e)` convert between
-  units of different kinds through AstroPy's equivalencies, which `astrobaryon.units` names:
-  `u.spectral()`, `u.doppler_radio(rest)`, `u.parallax()`, `u.spectral_density(wav)`,
-  `u.brightness_temperature(frequency)` and the rest, joined with `+`. Any target unit
-  compiles; the first pair that joins the units converts the value with AstroPy's arithmetic,
-  and units no pair joins raise `u.UnitConversionError` with AstroPy's message. Single values
-  and arrays match AstroPy 8.0.3 to the last bit
-  ([Equivalencies](docs/reference/astrobaryon-units.md#equivalencies), decision 0094, roadmap
-  4.2.3.4).
-- `@default_types(f64)` on a generic class names the type argument each type parameter takes
-  where nothing else says, so a bare `SkyCoord` in an annotation is `SkyCoord[f64]` and
-  `SkyCoord.from_name("M31")` needs no type argument, as the chief designer chose (card 182)
-  ([Generics](docs/reference/generics.md#default-type-arguments), decision 0091, roadmap
-  1.7.35).
-- `SkyCoord`, `Angle`, `Longitude` and `Latitude` hold arrays as well as one value:
-  `SkyCoord(ra=ras * u.deg, dec=decs * u.deg)` holds one position per element, transforms into
-  every frame one position does, in parallel, and gives each element the bits one position
-  gets; AstroPy's messages for out-of-range latitudes and arrays of different lengths
-  ([Many positions on the sky](docs/reference/sky-coordinate-arrays.md),
-  roadmap 4.2.16).
-- Added: a `Time` holds many times, `Time(["2025-01-01 00:00:00", ...])` or
-  `Time(array, format="unix")`, in every format one time reads: every format and scale, and
-  `to_scale`, give arrays, each element with one time's bits, texts with no format named are
-  guessed over the whole array as AstroPy guesses, and `t.at(i)` gives one time
-  ([Times](docs/reference/astrobaryon-time.md#many-times-at-once), roadmaps 4.2.2.2 and
-  4.2.2.3).
-- Added: `GCRS`, `CIRS`, `ITRS` and `AltAz` take a `Time` of many times, one per position of a
-  `SkyCoord` array: `stars.transform_to(AltAz(obstime=times, location=site, table=table))`
-  gives each position the bits a frame at its own time gives it
-  ([Many positions on the sky](docs/reference/sky-coordinate-arrays.md),
-  roadmap 4.2.16).
-- `astrobaryon.time`'s `Time` reads and writes AstroPy's other formats: `unix`, `unix_tai`,
-  `gps`, `cxcsec`, `decimalyear`, `jyear`, `byear`, `jyear_str`, `byear_str`, `yday`, `fits`
-  and `datetime` as text, as `Time(value, format=...)` and as properties such as `t.unix` and
-  `t.yday`, with each format's own default scale. Text with no format named is read by the
-  first of ISO, ISOT, day-of-year, FITS and epoch-year text that reads it, as AstroPy guesses.
-  An unknown format's error lists the sixteen formats `Time` reads. About 4,400 checks match
-  AstroPy 8.0.3 to the last bit (roadmap 4.2.2.3).
-- Added: a property of an embedded struct is read through the outer struct, `outer.double` for
-  `outer.inner.double`, as its fields and methods are (roadmap 1.7.37, card 202).
-- Added: `photutils.aperture`'s six sky apertures from Photutils, `SkyCircularAperture`,
-  `SkyCircularAnnulus`, `SkyEllipticalAperture`, `SkyEllipticalAnnulus`,
-  `SkyRectangularAperture` and `SkyRectangularAnnulus`, placed at `SkyCoord` positions and
-  sized in angles, with `to_pixel(wcs)`, and `to_sky(wcs)` on the six pixel shapes, through an
-  `astrobaryon.wcs.WCS`, within 1e-11 degrees, 1e-8 pixels, 1e-8 of each size and 1e-6 degrees
-  of each angle of Photutils 3.1.1. `aperture_photometry`, `AperturePhotometry` and
-  `ApertureStats` take them with `wcs=`, and give `sky_center`, `sky_centroid`,
-  `sky_centroid_icrs` and `sky_orientation`; `SourceCatalog` takes `wcs=` and gives the sky
-  centroids, their errors, the bounding-box corners and the orientation on the sky; and
-  `photutils.utils` gains `compute_pixel_areas` and `compute_pixel_area_map` (roadmap 4.7.6).
-- Added: the transition guide from AstroPy,
-  [Moving from AstroPy](docs/reference/astropy-transition.md), with the ten changes every
-  AstroPy user meets and a coverage list of AstroPy 8.0.3's 738 public names in the
-  subpackages AstroBaryon has started, checked by a test (roadmap 4.2.11).
-- Added: `photutils.datasets.make_wcs`, Photutils' simple celestial world coordinate system
-  for its examples (roadmap 4.7.2).
-- Added: `astrobaryon.visualization`, AstroPy's image stretches, intervals and normalizations
-  (roadmap 4.2.10.1): ten stretches with their inverses, chained by `+`, the min-max, manual,
-  percentile, symmetric and zscale intervals, `ImageNormalize`, `simple_norm` and `imshow_norm`
-  drawn with `byplot`, with AstroPy 8.0.3's values to the bit on Linux but zscale's limits, within
-  1e-14.
-- Added: `astrobaryon.timeseries`'s `BoxLeastSquares` (roadmap 4.2.9.2): the box least-squares
-  transit search by the fast and slow methods and the likelihood and signal-to-noise objectives,
+  `Gaussian1D`, `Gaussian2D`, `Moffat2D`, `Const2D` or a program's own model, through the new
+  traits `Fittable1DModel` and `Fittable2DModel`, to data on lines of points or grids, with
+  `fixed` and bounded parameters, weights, `estimate_jacobian` and `filter_non_finite`.
+  `LevMarLSQFitter` gives AstroPy 8.0.3's fits to the last bit, `param_cov` included, and
+  `TRFLSQFitter` agrees within 1e-12 with the model's derivatives
+  ([Fitting](docs/reference/astrobaryon-fitting.md), roadmap 4.2.7.1; `tied` parameters are
+  roadmap 4.2.7.2).
+- `astrobaryon.convolution` gains AstroPy's `convolve_fft`, with its boundaries, NaN treatment,
+  normalization, padding, `crop` and `min_wt`, within about 1e-15 of AstroPy's largest value since
+  the transforms are Baryon's own; `interpolate_replace_nans`; the `Ring2DKernel`,
+  `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel`, `RickerWavelet2DKernel`,
+  `AiryDisk2DKernel` and `Moffat2DKernel` kernels, AstroPy's to the last bit but for the Airy
+  kernel; `Model1DKernel` and `Model2DKernel`, which sample any fittable model, a program's own
+  included; and `+`, `-` and `*` of kernels
+  ([Convolution](docs/reference/astrobaryon-convolution.md), roadmap 4.2.9.4).
+- `astrobaryon.visualization`, AstroPy's image stretches, intervals and normalizations (roadmap
+  4.2.10.1): ten stretches with their inverses, chained by `+`, the min-max, manual, percentile,
+  symmetric and zscale intervals, `ImageNormalize`, `simple_norm` and `imshow_norm` drawn with
+  `byplot`, with AstroPy 8.0.3's values to the bit on Linux but zscale's limits, within 1e-14.
+- `astrobaryon.timeseries`'s `LombScargle` (roadmap 4.2.9.2): the periodogram by all of AstroPy's
+  methods, `slow`, `cython`, `scipy`, `chi2`, `fast` and `fastchi2`, with every normalization,
+  several harmonics, `autofrequency`, the best-fit model, and the false-alarm probability and
+  level by the Baluev, Davies, naive, single and bootstrap methods, matching AstroPy 8.0.3 within
+  1e-14 times the fit's condition number.
+- `astrobaryon.timeseries`'s `BoxLeastSquares` (roadmap 4.2.9.2): the box least-squares transit
+  search by the fast and slow methods and the likelihood and signal-to-noise objectives,
   `autoperiod`, `model`, `transit_mask` and `compute_stats`, matching AstroPy 8.0.3 to the bit.
-- Added: `astrobaryon.timeseries`'s `LombScargle` (roadmap 4.2.9.2): the periodogram by all of
-  AstroPy's methods, `slow`, `cython`, `scipy`, `chi2`, `fast` and `fastchi2`, with every
-  normalization, several harmonics, `autofrequency`, the best-fit model, and the false-alarm
-  probability and level by the Baluev, Davies, naive, single and bootstrap methods, matching
-  AstroPy 8.0.3 within 1e-14 times the fit's condition number.
-- Added: `astrobaryon.stats`'s `bayesian_blocks` and fitted histograms (roadmap 4.2.9.2):
-  Bayesian blocks of events, regular events and point measures, and `histogram` with bins by
-  blocks or Knuth's, Scott's or Freedman and Diaconis's rule, matching AstroPy 8.0.3 to the bit.
-- Added: `astrobaryon.nddata`'s `Cutout2D`, `extract_array` and `overlap_slices` (roadmap
-  4.2.15.1): cutouts placed by pixel or `SkyCoord` and sized in pixels or angles, in the trim,
-  partial and strict modes, with the cut world coordinate system, matching AstroPy 8.0.3 exactly.
-- Added: `astrobaryon.nddata`'s `NDData` and `CCDData` with `StdDevUncertainty`,
-  `VarianceUncertainty` and `InverseVariance` (roadmap 4.2.15.1, card 204): units held as text in
-  AstroPy's spelling and kept as AstroPy writes them, every name of its unit registry read, an
-  uncertainty's unit checked against the image's, and `CCDData.write` and `CCDData.read` writing
-  AstroPy 8.0.3's files byte for byte and reading them as it does.
-- Added: `photutils.aperture`'s seven sky apertures from Photutils, `SkyCircularAperture`,
-  `SkyCircularAnnulus`, `SkyEllipticalAperture`, `SkyEllipticalAnnulus`, `SkyRectangularAperture`,
-  `SkyRectangularAnnulus` and `SkyPolygonAperture`, placed at `SkyCoord` positions and sized in
-  angles, with `to_pixel(wcs)`, and `to_sky(wcs)` on the seven pixel shapes, circles and rings also
-  `as_ellipse=True`, through an `astrobaryon.wcs.WCS`, within 1e-11 degrees, 1e-8 pixels, 1e-8 of
-  each size and 1e-6 degrees of each angle of Photutils 3.1.1 (but the meaningless angle of a nearly
-  round image). `aperture_photometry`, `AperturePhotometry` and `ApertureStats` take them with
-  `wcs=`, and give `sky_center`, `sky_centroid`, `sky_centroid_icrs` and `sky_orientation`;
-  `SourceCatalog` takes `wcs=` and gives the sky centroids, their errors, the bounding-box corners
-  and the orientation on the sky; and `photutils.utils` gains `compute_pixel_areas` and
-  `compute_pixel_area_map`, and `data_properties` takes `wcs=` (roadmap 4.7.6).
-- Added: `astrobaryon.wcs`, celestial world coordinate systems: `WCS` from a FITS header's cards
-  or filled in by hand, the TAN, SIN, ARC, ZEA, STG, CAR, CEA, MER and AIT projections,
-  `pixel_to_world_values` and `world_to_pixel_values` on numbers and arrays, and
-  `proj_plane_pixel_scales` and `proj_plane_pixel_area` in `astrobaryon.wcs.utils`, written from
-  the FITS WCS papers and within 1e-11 degrees and 1e-9 pixels of AstroPy 8.0.3
-  ([World coordinate systems](docs/reference/astrobaryon-wcs.md), roadmap 3.32.1).
-- Added: the SIP distortion in `astrobaryon.wcs`: `WCS(header)` reads the `A`, `B`, `AP` and
-  `BP` polynomials into `w.sip`, `pix2foc`, `sip_pix2foc` and `sip_foc2pix` give AstroPy
-  8.0.3's results to the bit, and `all_pix2world` and `all_world2pix` map through the
-  distortion, the inverse by AstroPy's iteration, raising `NoConvergence` for the same points
-  ([Distortion](docs/reference/astrobaryon-wcs.md#distortion), roadmap 3.32.1).
-- Added: `SkyCoord` results in `astrobaryon.wcs`: `w.pixel_to_world` and `w.world_to_pixel`
-  in the frame the header names, ICRS, FK5 or Galactic, and `pixel_to_skycoord` and
-  `skycoord_to_pixel` in `astrobaryon.wcs.utils`, as AstroPy 8.0.3 gives them
-  ([Positions on the sky](docs/reference/astrobaryon-wcs.md#positions-on-the-sky), roadmap
-  3.32.1).
-- Added: the deblending record of `photutils.segmentation`: the image `deblend_sources` returns
-  now carries Photutils' `deblended_labels`, `parent_to_deblended_labels`,
+- `astrobaryon.timeseries`'s `fold`, `aggregate_downsample` and `light_curve_times`, AstroPy's
+  time series operations as functions on a `Time` of many times and plain arrays, each value
+  AstroPy 8.0.3's to the last bit; the `TimeSeries` container waits for a later choice (card 221)
+  ([Time series](docs/reference/astrobaryon-timeseries.md), roadmap 4.2.15.2).
+- `astrobaryon.stats`'s `bayesian_blocks` and fitted histograms (roadmap 4.2.9.2): Bayesian blocks
+  of events, regular events and point measures, and `histogram` with bins by blocks or Knuth's,
+  Scott's or Freedman and Diaconis's rule, matching AstroPy 8.0.3 to the bit.
+- The rest of `astropy.stats` in `astrobaryon.stats`: the circular statistics `circmean`,
+  `circvar`, `circstd`, `circmoment`, `circcorrcoef`, `rayleightest`, `vtest` and `vonmisesmle`;
+  `kuiper`, `kuiper_two` and `kuiper_false_positive_probability`; `bootstrap`,
+  `jackknife_resampling` and `jackknife_stats`; and `binom_conf_interval` and
+  `poisson_conf_interval` with every interval, AstroPy 8.0.3's results (roadmap 4.2.9.3).
+
+#### Photutils-Baryon
+
+- `photutils.segmentation`, Photutils' `detect_threshold`, `detect_sources`, `deblend_sources`,
+  `SourceFinder`, `make_2dgaussian_kernel` and `SegmentationImage`: a detection threshold from the
+  sigma-clipped background and noise, every connected group of pixels above it labelled, blended
+  sources split by multi-thresholding and a watershed, both in one call, a kernel to smooth with
+  first, and the labels measured and edited, matching Photutils 3.1.1 to the last bit ([Photutils'
+  segmentation](docs/reference/photutils-segmentation.md), roadmap 4.7.9).
+- `SourceCatalog` in `photutils.segmentation`, Photutils' catalog of the sources of a segmentation
+  image: centroids, windowed and quadratic centroids, moments, the shape of the light, fluxes and
+  their errors, Kron radii and fluxes, the local background, circular photometry, flux radii,
+  Photutils' quality flags and `decode_segmentation_flags`, and a table of the default columns,
+  matching Photutils 3.1.1 to the last bit ([Photutils' source
+  catalog](docs/reference/photutils-catalog.md), roadmap 4.7.10).
+- `SourceCatalog`'s `detection_catalog` in `photutils.segmentation`: an image measured at the
+  centroids, shapes and Kron apertures of another catalog of the same sources, as Photutils 3.1.1
+  does for photometry in one band at another band's sources ([measuring at another catalog's
+  sources](docs/reference/photutils-catalog.md#measuring-at-another-catalogs-sources), roadmap
+  4.7.18).
+- `SourceCatalog`'s cutouts in `photutils.segmentation`: `segment_cutout`, `data_cutout`,
+  `conv_data_cutout`, `error_cutout` and `background_cutout`, each source's bounding box of each
+  image, `cutout_mask`, the mask of Photutils' masked cutouts, and `make_cutouts`, a `CutoutImage`
+  about each centroid, all as Photutils 3.1.1 gives them
+  ([cutouts](docs/reference/photutils-catalog.md#cutouts), roadmap 4.7.18).
+- `Segment` and outlines in `photutils.segmentation`: `SegmentationImage.segments`, `get_segment`
+  and `get_segments` give each label's region with its box, area, cutouts and mask, and
+  `polygons`, `get_polygon` and `get_polygons` its outline, the rings Photutils 3.1.1 takes from
+  GDAL, vertex for vertex ([segments and
+  outlines](docs/reference/photutils-segmentation.md#segments-and-outlines), roadmap 4.7.16).
+- Drawing segments in `photutils.segmentation`: `SegmentationImage.to_patches`, `get_patch`,
+  `get_patches` and `plot_patches` give each label's outline as a `byplot` patch, vertex for
+  vertex as Photutils draws it, and `cmap` and `make_cmap` give a table of random colours with the
+  background colour first ([drawing
+  segments](docs/reference/photutils-segmentation.md#drawing-segments), roadmap 4.7.16).
+- The deblending record of `photutils.segmentation`: the image `deblend_sources` returns now
+  carries Photutils' `deblended_labels`, `parent_to_deblended_labels`,
   `deblended_label_to_parent`, `flags` and `info`, kept up to date through later edits, and
   `SourceCatalog` sets the `deblended` and deblending-fallback flags from it, matching Photutils
-  3.1.1 exactly
-  ([the deblending record](docs/reference/photutils-segmentation.md#the-deblending-record),
-  roadmap 4.7.16).
-- Added: `Segment` and outlines in `photutils.segmentation`: `SegmentationImage.segments`,
-  `get_segment` and `get_segments` give each label's region with its box, area, cutouts and
-  mask, and `polygons`, `get_polygon` and `get_polygons` its outline, the rings Photutils 3.1.1
-  takes from GDAL, vertex for vertex
-  ([segments and outlines](docs/reference/photutils-segmentation.md#segments-and-outlines),
-  roadmap 4.7.16).
-- Added: `SourceCatalog`'s `detection_catalog` in `photutils.segmentation`: an image measured
-  at the centroids, shapes and Kron apertures of another catalog of the same sources, as
-  Photutils 3.1.1 does for photometry in one band at another band's sources
-  ([measuring at another catalog's sources](docs/reference/photutils-catalog.md#measuring-at-another-catalogs-sources),
-  roadmap 4.7.18).
-- Added: `SourceCatalog`'s cutouts in `photutils.segmentation`: `segment_cutout`,
-  `data_cutout`, `conv_data_cutout`, `error_cutout` and `background_cutout`, each source's
-  bounding box of each image, `cutout_mask`, the mask of Photutils' masked cutouts, and
-  `make_cutouts`, a `CutoutImage` about each centroid, all as Photutils 3.1.1 gives them
-  ([cutouts](docs/reference/photutils-catalog.md#cutouts), roadmap 4.7.18).
-- Added: drawing segments in `photutils.segmentation`: `SegmentationImage.to_patches`,
-  `get_patch`, `get_patches` and `plot_patches` give each label's outline as a `byplot` patch,
-  vertex for vertex as Photutils draws it, and `cmap` and `make_cmap` give a table of random
-  colours with the background colour first
-  ([drawing segments](docs/reference/photutils-segmentation.md#drawing-segments),
-  roadmap 4.7.16).
-- Added: `ApertureStats` in `photutils.aperture`, Photutils' statistics of the pixels in each
-  aperture of every shape: the sum, its error and area, the minimum, maximum, mean, median,
-  mode, standard deviation, `mad_std`, biweight and Gini statistics, the centroid, the image
-  moments, and the covariance, axes, orientation and ellipse of the light, with an error image,
-  a mask, sigma clipping, `ddof`, a local background and Photutils' quality flags, matching
-  Photutils 3.1.1 to the last bit
-  ([Photutils' aperture statistics](docs/reference/photutils-aperture-stats.md), roadmap 4.7.5).
-- A `Callable` parameter may default to a named module-level function, `func: Centroid =
-  com`; a call that leaves the argument out passes that function, called directly (decision 0026
-  amendment of 2026-12-20, roadmap 1.7.36).
-- Added: `photutils.isophote`, Photutils' elliptical isophote fitting: `Ellipse.fit_image` and
-  `fit_isophote` with `Isophote` and `IsophoteList` and their tables, isophotes fitted outward
-  and inward with their intensities, geometry errors, harmonic deviations and fluxes;
-  `build_ellipse_model`; `EllipseGeometry.find_center`; and the pieces they are built from,
-  `EllipseGeometry`, `EllipseSample` with any of the four integrators, and the harmonic fits
-  with `leastsq`'s covariance, all matching Photutils 3.1.1 to the last bit on Linux
-  ([Photutils' isophotes](docs/reference/photutils-isophote.md), roadmap 4.7.13).
-- Added: `astrobaryon.modeling.models`, AstroPy's `Gaussian1D`, `Gaussian2D`, `Moffat2D` and
-  `Const2D` with named parameters that a fitter can hold `fixed` or keep within bounds, called
-  on a point, a line of points or a grid, with `evaluate` and the analytic `fit_deriv`, matching
-  AstroPy 8.0.3 to the last bit ([Models](docs/reference/astrobaryon-modeling.md), roadmap
-  4.2.7.1).
-- Added: `photutils.centroids`, Photutils' `centroid_com`, `centroid_quadratic`,
-  `CentroidQuadratic`, `centroid_symmetry` and `centroid_sources`, the centre of a source in an
-  image or of many sources at once, with masks, footprints and Photutils' errors; the centres of
-  mass and of symmetry match Photutils 3.1.1 to the last bit on Linux and the quadratic
-  centroids to 1e-13 pixels
-  ([Photutils' centroids](docs/reference/photutils-centroids.md), roadmap 4.7.7).
-- Added: `photutils.segmentation`, Photutils' `detect_threshold`, `detect_sources`,
-  `deblend_sources`, `SourceFinder`, `make_2dgaussian_kernel` and `SegmentationImage`: a
-  detection threshold from the sigma-clipped background and noise, every connected group of
-  pixels above it labelled, blended sources split by multi-thresholding and a watershed, both in
-  one call, a kernel to smooth with first, and the labels measured and edited, matching
-  Photutils 3.1.1 to the last bit
-  ([Photutils' segmentation](docs/reference/photutils-segmentation.md), roadmap 4.7.9).
-- Added: `SourceCatalog` in `photutils.segmentation`, Photutils' catalog of the sources of a
-  segmentation image: centroids, windowed and quadratic centroids, moments, the shape of the
-  light, fluxes and their errors, Kron radii and fluxes, the local background, circular
-  photometry, flux radii, Photutils' quality flags and `decode_segmentation_flags`, and a table
-  of the default columns, matching Photutils 3.1.1 to the last bit
-  ([Photutils' source catalog](docs/reference/photutils-catalog.md), roadmap 4.7.10).
-- Added: Photutils' `ImageDepth` and `make_random_cmap` in `photutils.utils`: an image's
-  limiting flux and magnitude from random apertures on its blank sky, and a table of random
-  colours for labels, matching Photutils 3.1.1 to the last bit from the same random draws, which
-  come from Baryon's `Philox` generator rather than NumPy's PCG64
-  ([Photutils' morphology and utilities](docs/reference/photutils-utils.md), roadmap 4.7.14).
-- Added: `photutils.psf_matching`, Photutils' `make_kernel`, `make_wiener_kernel`,
-  `create_matching_kernel`, `resize_psf` and the split cosine bell, Hann, Tukey, cosine bell and
-  top-hat windows: the kernel that gives an image another image's point spread function,
-  tapered by a window, and a PSF resampled to another pixel scale, matching Photutils 3.1.1 to
-  the last bit, the kernels to about 1e-12
-  ([Photutils' PSF matching](docs/reference/photutils-psf-matching.md), roadmap 4.7.14).
-- Added: `photutils.profiles`, Photutils' `RadialProfile`, `CurveOfGrowth`,
-  `EllipticalCurveOfGrowth` and `EnsquaredCurveOfGrowth`: the mean value in annuli about a
-  source and the flux inside circles, ellipses and squares of growing size, normalized, read at
-  a size or turned into the size enclosing a flux, matching Photutils 3.1.1 to the last bit, the
-  sizes from an enclosed flux to 1e-12
-  ([Photutils' radial profiles and curves of growth](docs/reference/photutils-profiles.md),
-  roadmap 4.7.14).
-- Added: `photutils.morphology` and `photutils.utils`, Photutils' `gini`, `data_properties`,
-  `calc_total_error`, `circular_footprint`, `CutoutImage` and `ShepardIDWInterpolator`: how
-  unevenly a source's light is spread, an image measured as one source, each pixel's total
-  error, a round footprint, a cutout of an image in any mode, and weighted inverse-distance
-  interpolation, matching Photutils 3.1.1 to the last bit
-  ([Photutils' morphology and utilities](docs/reference/photutils-utils.md), roadmap 4.7.14).
-- Added: `AperturePhotometry`'s `segmentation_image=`, `labels=` and `mask_method=`, which keep
+  3.1.1 exactly ([the deblending
+  record](docs/reference/photutils-segmentation.md#the-deblending-record), roadmap 4.7.16).
+- `photutils.centroids`, Photutils' `centroid_com`, `centroid_quadratic`, `CentroidQuadratic`,
+  `centroid_symmetry` and `centroid_sources`, the centre of a source in an image or of many
+  sources at once, with masks, footprints and Photutils' errors; the centres of mass and of
+  symmetry match Photutils 3.1.1 to the last bit on Linux and the quadratic centroids to 1e-13
+  pixels ([Photutils' centroids](docs/reference/photutils-centroids.md), roadmap 4.7.7).
+- `photutils.aperture`'s seven sky apertures from Photutils, `SkyCircularAperture`,
+  `SkyCircularAnnulus`, `SkyEllipticalAperture`, `SkyEllipticalAnnulus`, `SkyRectangularAperture`,
+  `SkyRectangularAnnulus` and `SkyPolygonAperture`, placed at `SkyCoord` positions and sized in
+  angles, with `to_pixel(wcs)`, and `to_sky(wcs)` on the seven pixel shapes, circles and rings
+  also `as_ellipse=True`, through an `astrobaryon.wcs.WCS`, within 1e-11 degrees, 1e-8 pixels,
+  1e-8 of each size and 1e-6 degrees of each angle of Photutils 3.1.1 (but the meaningless angle
+  of a nearly round image). `aperture_photometry`, `AperturePhotometry` and `ApertureStats` take
+  them with `wcs=`, and give `sky_center`, `sky_centroid`, `sky_centroid_icrs` and
+  `sky_orientation`; `SourceCatalog` takes `wcs=` and gives the sky centroids, their errors, the
+  bounding-box corners and the orientation on the sky; and `photutils.utils` gains
+  `compute_pixel_areas` and `compute_pixel_area_map`, and `data_properties` takes `wcs=` (roadmap
+  4.7.6).
+- `AperturePhotometry`'s `segmentation_image=`, `labels=` and `mask_method=`, which keep
   neighbouring sources' light out of an aperture by leaving their pixels out, keeping only the
   source's or the sky's, or reading each from its mirror across the centre, with the
   `neighbor_pixels` and `uncorrected_pixels` flags, matching Photutils 3.1.1 to the last bit
-  ([masking neighbouring sources](docs/reference/photutils-aperture.md#masking-neighbouring-sources),
-  roadmap 4.7.9).
-- A function whose parameters past a `Callable`'s all have defaults fits that shorter
-  `Callable`, as in Python: a call through it passes the defaults it leaves out, called directly
-  (decision 0026 amendment of 2026-12-20, roadmap 1.7.36).
-- The standard library may pass a generic function as a value with its type arguments
-  written, `residuals[M]`, where a `Callable` is expected: one instance per set of type
-  arguments, called directly, so a model fitter can take a model a program writes. A program's
-  own file gets an error for the form
-  ([decision 0092](docs/decisions/0092-generic-functions-as-values.md), roadmap 1.7.38).
+  ([masking neighbouring
+  sources](docs/reference/photutils-aperture.md#masking-neighbouring-sources), roadmap 4.7.9).
+- `ApertureStats` in `photutils.aperture`, Photutils' statistics of the pixels in each aperture of
+  every shape: the sum, its error and area, the minimum, maximum, mean, median, mode, standard
+  deviation, `mad_std`, biweight and Gini statistics, the centroid, the image moments, and the
+  covariance, axes, orientation and ellipse of the light, with an error image, a mask, sigma
+  clipping, `ddof`, a local background and Photutils' quality flags, matching Photutils 3.1.1 to
+  the last bit ([Photutils' aperture statistics](docs/reference/photutils-aperture-stats.md),
+  roadmap 4.7.5).
+- `photutils.isophote`, Photutils' elliptical isophote fitting: `Ellipse.fit_image` and
+  `fit_isophote` with `Isophote` and `IsophoteList` and their tables, isophotes fitted outward and
+  inward with their intensities, geometry errors, harmonic deviations and fluxes;
+  `build_ellipse_model`; `EllipseGeometry.find_center`; and the pieces they are built from,
+  `EllipseGeometry`, `EllipseSample` with any of the four integrators, and the harmonic fits with
+  `leastsq`'s covariance, all matching Photutils 3.1.1 to the last bit on Linux ([Photutils'
+  isophotes](docs/reference/photutils-isophote.md), roadmap 4.7.13).
+- `photutils.profiles`, Photutils' `RadialProfile`, `CurveOfGrowth`, `EllipticalCurveOfGrowth` and
+  `EnsquaredCurveOfGrowth`: the mean value in annuli about a source and the flux inside circles,
+  ellipses and squares of growing size, normalized, read at a size or turned into the size
+  enclosing a flux, matching Photutils 3.1.1 to the last bit, the sizes from an enclosed flux to
+  1e-12 ([Photutils' radial profiles and curves of growth](docs/reference/photutils-profiles.md),
+  roadmap 4.7.14).
+- `photutils.psf_matching`, Photutils' `make_kernel`, `make_wiener_kernel`,
+  `create_matching_kernel`, `resize_psf` and the split cosine bell, Hann, Tukey, cosine bell and
+  top-hat windows: the kernel that gives an image another image's point spread function, tapered
+  by a window, and a PSF resampled to another pixel scale, matching Photutils 3.1.1 to the last
+  bit, the kernels to about 1e-12 ([Photutils' PSF
+  matching](docs/reference/photutils-psf-matching.md), roadmap 4.7.14).
+- `photutils.morphology` and `photutils.utils`, Photutils' `gini`, `data_properties`,
+  `calc_total_error`, `circular_footprint`, `CutoutImage` and `ShepardIDWInterpolator`: how
+  unevenly a source's light is spread, an image measured as one source, each pixel's total error,
+  a round footprint, a cutout of an image in any mode, and weighted inverse-distance
+  interpolation, matching Photutils 3.1.1 to the last bit ([Photutils' morphology and
+  utilities](docs/reference/photutils-utils.md), roadmap 4.7.14).
+- Photutils' `ImageDepth` and `make_random_cmap` in `photutils.utils`: an image's limiting flux
+  and magnitude from random apertures on its blank sky, and a table of random colours for labels,
+  matching Photutils 3.1.1 to the last bit from the same random draws, which come from Baryon's
+  `Philox` generator rather than NumPy's PCG64 ([Photutils' morphology and
+  utilities](docs/reference/photutils-utils.md), roadmap 4.7.14).
+- `photutils.datasets.make_wcs`, Photutils' simple celestial world coordinate system for its
+  examples (roadmap 4.7.2).
+
+#### Guides
+
+- A guide page, [Measuring with AstroBaryon](docs/guide/astronomy-measurements.md), finds, centres
+  and measures the stars in an image with Photutils-Baryon and fits one with `LevMarLSQFitter`,
+  then writes many times in the new formats and a spectral line through unit equivalencies; every
+  program runs in CI and prints what AstroPy 8.0.3 and Photutils 3.1.1 do (roadmap 4.2.12.2).
+- [Measuring with AstroBaryon](docs/guide/astronomy-measurements.md) sees a star from the Sun, the
+  Earth and the centre of the Galaxy, in HCRS, the true ecliptic of date, FK4, supergalactic
+  coordinates and Galactocentric x, y and z (roadmap 4.2.12.2).
+- The transition guide from AstroPy, [Moving from AstroPy](docs/reference/astropy-transition.md),
+  with the ten changes every AstroPy user meets and a coverage list of AstroPy 8.0.3's 738 public
+  names in the subpackages AstroBaryon has started, checked by a test (roadmap 4.2.11).
 
 ### Tests and tools
 
 - Release notes name each fix once, from 0.4.2 on: an entry under Fixed ends with the bug issues
   it closes and who found them, and `cargo xtask bug-notes` prints "Bugs fixed" as counts by kind
-  and by finder; `--list` prints the full list by kind with labels, the form up to 0.4.1
-  (roadmap 0.11.8).
-- Added: `fits.getdata` reads tile-compressed images, the binary tables with `ZIMAGE = T` that
-  AstroPy's `CompImageHDU` writes, coded as `RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1` or
-  `NOCOMPRESS`, with quantized floats dithered or not, `ZBLANK` and `BLANK`, matching
-  AstroPy 8.0.3 to the last bit
-  ([compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.3).
-  `HCOMPRESS_1` raises `OSError` for now (roadmap 4.2.5.4).
-- Added: `fits.CompImageHDU(data, compression_type, tile_shape, quantize_level,
-  quantize_method, dither_seed)` and its `writeto(filename, overwrite)` write an image of
-  one, two or three dimensions and any number type tile-compressed, with the same codecs;
-  whole numbers come out byte for byte as AstroPy 8.0.3 writes them, and quantized floats
-  read back within half a step
-  ([compressed images](docs/reference/fits-compressed.md#compressed-images), roadmap 4.2.5.3).
-- Changed: `fits.CompImageHDU` quantizes floats with CFITSIO's quantizer, ported, so a
-  quantized float image written with `RICE_1`, `PLIO_1` or `NOCOMPRESS` matches AstroPy 8.0.3's
-  file byte for byte, where its steps came from Baryon's own noise estimate (the chief
-  designer, card 205; [compressed images](docs/reference/fits-compressed.md#compressed-images)).
-- Added: `WCS.to_header(relax=False)` writes a system's FITS cards, the ones AstroPy 8.0.3
-  writes, in its order, with values written whole and Baryon's own comments, and the SIP cards
-  with `relax=True` (the chief designer, card 203;
-  [writing a header](docs/reference/astrobaryon-wcs.md#writing-a-header)).
-- Added: the rest of `fits.Header` (roadmap 4.2.5.5): `fits.Header()`, `append`, `insert`,
-  `remove`, `rename_keyword`, `count`, `index`, `keys`, `add_comment`, `add_history`,
-  `add_blank`, `tostring` and `totextfile`, with long strings over `CONTINUE` cards and
-  HIERARCH keywords, every card read, placed, written and fixed as AstroPy 8.0.3 does it, to
-  the character ([FITS headers](docs/reference/fits-headers.md)).
-- Added: `header[index]` and `header.comments[key]` read and set, by keyword or by index
-  counted from the end when negative, `header.cards`, and `fits.Card` made of any card value,
-  appended, inserted and read, its `value` typed by the context as `header[key]` is, and its
-  `verify(option)` fixing a card or raising `fits.VerifyError` with AstroPy's report (the
-  chief designer, card 206;
-  [FITS headers](docs/reference/fits-headers.md#index-access-comments-and-cards)).
-- Added: `checksum=True` on `fits.writeto` and `CompImageHDU.writeto` writes AstroPy's
-  `CHECKSUM` and `DATASUM` cards, placed as AstroPy places them, and on `fits.getdata` checks
-  every HDU's sums first, raising `OSError` with AstroPy's words where AstroPy warns
-  ([checksums](docs/reference/fits-compressed.md#checksums), roadmap 4.2.5.5).
-- Added: the rest of `astropy.stats` in `astrobaryon.stats`: the circular statistics
-  `circmean`, `circvar`, `circstd`, `circmoment`, `circcorrcoef`, `rayleightest`, `vtest` and
-  `vonmisesmle`; `kuiper`, `kuiper_two` and `kuiper_false_positive_probability`; `bootstrap`,
-  `jackknife_resampling` and `jackknife_stats`; and `binom_conf_interval` and
-  `poisson_conf_interval` with every interval, AstroPy 8.0.3's results (roadmap 4.2.9.3).
+  and by finder; `--list` prints the full list by kind with labels, the form up to 0.4.1 (roadmap
+  0.11.8).
+- The nightly race check no longer reports a thread cut off inside a file's write when another
+  thread ends the program with `sys.exit` (#1651; found by Claude).
+- The nightly race check no longer reports glibc passing a wake-up on from inside
+  `pthread_cond_wait` without the lock, which its suppression meant to hide but named under the
+  wrong kind (#1709; found by Claude).
 
-### Changed
+### Bugs fixed
 
-- Changed: `fits.getheader` reads a header with a long string on `CONTINUE` cards, joining the
-  string as AstroPy does, where it raised `OSError`; `header[key] = value` writes a long string
-  over `CONTINUE` cards and a keyword longer than 8 characters as a HIERARCH card, as AstroPy
-  does, where it wrote a card the FITS standard does not allow (roadmap 4.2.5.5).
-- Changed: `header[key] = value` of a float that is not a number or is infinite, of text or a
-  comment that is not printable ASCII, or with a keyword that has `=` in it or is `END` stops
-  the program with AstroPy's message, where it wrote a card no FITS reader accepts; `append`,
-  `insert`, `add_comment`, `add_history` and `add_blank` do the same, where AstroPy raises
-  `ValueError` (the chief designer, card 207;
-  [FITS headers](docs/reference/fits-headers.md#errors)).
-- Changed: `fits.getdata(path)` with no `ext` reads HDU 1 when the primary HDU holds no data, as
-  AstroPy chooses, where it raised `OSError`; a compressed image always sits there. A plain
-  image reads in about 60% of the time it took, converted a chunk at a time.
+This release fixes 480 bugs, each named with who found it at the end of its entry under Fixed:
+memory safety 1; wrong results 274; crashes, hangs and leaks 162; compile errors and messages 31;
+documentation 9; tests and tools 3. Found by Claude 122, Neon 358.
 
-### Fixed
+### Known issues
 
-- Fixed: `curve_fit`'s `pcov` is SciPy's to the bit, its sums now fused multiply-adds in
-  OpenBLAS's order; it differed in the last bit or two (roadmap 1.9.487, #1689).
-- Fixed: a `Quantity[unit] | None` that is not narrowed prints its unit, `1.5 pc`, or
-  `None`, in `print` and in an f-string, as `AstroPy` prints it (roadmap 1.9.484).
-- Fixed: the nightly race check no longer reports a thread cut off inside a file's write
-  when another thread ends the program with `sys.exit` (roadmap 1.9.483).
-- Fixed: the nightly race check no longer reports glibc passing a wake-up on from inside
-  `pthread_cond_wait` without the lock, which its suppression meant to hide but named under
-  the wrong kind (roadmap 1.9.489).
-- Fixed: preview features stop with an error instead of crashing or hanging at the edge of
-  their inputs: ERFA dates, intervals and years past an `int`, `Time` scales ERFA refuses, a
-  NaN time in the Earth orientation table, Photutils apertures, boxes, datasets and star
-  finders, convolution kernels, cosmology `Neff` and `z_at_value` bounds, `ndimage` radii,
-  sizes and empty axes, FITS table headers whose sizes overflow, `RectBivariateSpline`
-  degrees, catalog column bounds and numeric names, and interpolated frames at a bad
-  resolution or with rows and times of different counts (roadmap 1.9.1010, 1.9.1011,
-  1.9.1065 to 1.9.1067, 1.9.1070, 1.9.1017 to 1.9.1019, 1.9.1023, 1.9.1194, 1.9.1041,
-  1.9.1042, 1.9.1044, 1.9.1084, 1.9.1048, 1.9.1049, 1.9.1052 to 1.9.1054, 1.9.1110,
-  1.9.1120, 1.9.1121, 1.9.1063, 1.9.1064).
-- Fixed: preview features give the reference library's result: a Poisson mean below zero,
-  `sigma_clip` clipping every value, an affine transform at NaN, an ECSV delimiter other than
-  a space or a comma, `apply_space_motion` keeping the new motion and taking a distance of
-  zero, and `SkyCoord` refusing a negative distance and names its frame does not use
-  (roadmap 1.9.1024, 1.9.1043, 1.9.1051, 1.9.1123, 1.9.459, 1.9.460, 1.9.464, 1.9.465).
-- Fixed: units convert once and everywhere: a conditional `Owned` argument, a `Final`
-  default in another unit, an optional array quantity and an overloaded call's argument;
-  `q.value += x` is refused like `q.value = x`; `(u.mag / u.mmag) ** 0.5` is a unit; and a
-  note for a method of other receiver types names each type once (roadmap 1.9.461 to
-  1.9.463, 1.9.984, 1.9.1008, 1.9.1113, 1.9.898).
-- Fixed: compiler forms that gave a wrong result now build right or are refused: `range`,
-  `prange` and `simd` loops count without wrapping, a negative index into a tuple with an
-  unpacked part, a property called through its class or a union and a call of a value that
-  may be `None` are check errors, floor division over integer arrays panics at the smallest
-  value by -1, embedded and promoted generic methods and trait calls with their own type
-  arguments take the right instance, a chained struct comparison with `None` builds, and an
-  `unchecked` view takes slices (roadmap 1.9.885, 1.9.908, 1.9.884, 1.9.895, 1.9.896,
-  1.9.927, 1.9.928, 1.9.858, 1.9.866, 1.9.893, 1.9.877, 1.9.1015, 1.9.876, 1.9.992).
-- Fixed: `os.makedirs` of a path ending in `/.`, `subprocess.run` with a timeout of zero,
-  `special.betainc` and `betaincinv` with large parameters, radial Mathieu functions that
-  overflow, and a patch `alpha` outside 0 to 1 behave as Python, SciPy and matplotlib do
-  (roadmap 1.9.916, 1.9.923, 1.9.942, 1.9.947, 1.9.1022, 1.9.948).
-- Fixed: a type parameter's instance that Python refuses with `TypeError`, a complex value
-  converted to a real type or a width on a list, stops the build with an error naming roadmap
-  item 1.7.32 (roadmap 1.9.450).
-- Fixed: compressed and scientific files at the edge of their formats read as Python and
-  their libraries read them: `gzip.open` refuses zeros before the first member and reads
-  headers longer than a block, gzip and lzma text files refuse reads once closed, Zstandard
-  frames past the format's block, window, stream and content-size limits are refused,
-  `zlib.decompress` refuses a negative `bufsize`, and HDF5 attribute shapes, wide number
-  fields and shuffle sizes that overflow are refused or read as the HDF5 library reads them
-  (roadmap 1.9.925, 1.9.926, 1.9.930, 1.9.943, 1.9.944, 1.9.945, 1.9.946, 1.9.991,
-  1.9.993, 1.9.994, 1.9.914, 1.9.915).
-- Fixed: plots, frames, printing and formatting given inputs at the edge finish instead of
-  hanging or stopping: an empty array with a long dimension prints `[]`, frame keys at
-  plus or minus 2**62 or a tiny float spread sort and group, a hair-thin dashed line, a huge
-  marker and points at 1e20 or NaN draw in PNG output, a mathtext-like title that is not a
-  power of ten is drawn as written, a format precision past 65535 and a huge zero-padded
-  width are written as Python writes them, and Nelder-Mead with an empty `x0` and a
-  `Polygon` without two columns panic with their library's message (roadmap 1.9.985,
-  1.9.987, 1.9.996, 1.9.910, 1.9.911, 1.9.912, 1.9.1088, 1.9.921, 1.9.922, 1.9.917,
-  1.9.1021).
-- Fixed: programs that clang refused, or that hung `baryon build`, now build or get a clear
-  error: a generic constructor storing a `T` in a `T | None` field, a union member unpacked
-  into a `T | None` of the union, an `InOut[T | None]` argument with `T` fixed to `None`, an
-  error left unhandled by `main` or a test that holds an array, a generic struct holding a
-  frame or text array as a union member, a method defined once per signature called through
-  an embedded field, and a generic struct holding itself with a larger type argument, which
-  is now an error (roadmap 1.9.865, 1.9.881, 1.9.889, 1.9.1089, 1.9.1090, 1.9.988, 1.9.888).
-- Fixed: a target of unpacking or of a `for` loop gets an assignment's checks, so an element
-  of a text array, a property and a frame's `shape` are refused instead of losing the write,
-  and a dict's entry stored while the dict is held, `d["b"] = len([d])`, is refused instead
-  of leaking its table (roadmap 1.9.882, 1.9.886).
-- Fixed: damaged or hostile files hung or ended the program instead of raising an error: HDF5
-  headers and B-trees that loop or share nodes, an HDF5 compact dataset shorter than its
-  shape, FITS images larger than their file, NetCDF headers and records that claim gigabytes,
-  Parquet footers and dictionary pages that cannot be true, Zstandard sequences past their bit
-  stream, and `.npy` headers with a shape `NumPy` refuses or a type that starts with a letter
-  of two bytes; each now raises `OSError` or `ValueError` (roadmap 1.9.997, 1.9.998, 1.9.919,
-  1.9.869, 1.9.999, 1.9.906, 1.9.868, 1.9.1074, 1.9.1075, 1.9.907, 1.9.920, 1.9.936,
-  1.9.986, 1.9.863).
-- Fixed: a value returned from inside a `with` block, or a nested list stored into a mask or
-  position selection, leaked what it held when building it raised part way (roadmap 1.9.1001,
-  1.9.1073).
-- Fixed: a `range` whose next value would pass the largest `int`, as with a huge step, wrapped
-  around and looped for ever; it stops (roadmap 1.9.909).
-- Fixed: library calls given arguments at the edge of their type hung or crashed on an
-  overflow: `Array.round` with huge `decimals`, `zlib` with the smallest `wbits`, `a85encode`
-  with a huge `wrapcol`, `perm` past 2^53, `zeta` far below zero, `quad` with an infinite or
-  huge frequency or `maxp1`, and spheroidal and complex Bessel functions far out; they answer
-  as NumPy, Python and SciPy do, or give NaN (roadmap 1.9.874, 1.9.1076, 1.9.1087, 1.9.939,
-  1.9.940, 1.9.1059, 1.9.1060, 1.9.937, 1.9.938).
-- Changed: `solve_ivp` with an infinite or NaN time, a plot whose data is wider than the largest
-  `f64`, a spline of the largest degree and a derivative of the smallest or largest order
-  panic with a message, where they hung, crashed or overflowed (roadmap 1.9.918, 1.9.913,
-  1.9.1069, 1.9.1068).
-- Changed: `minimize(method="L-BFGS-B")` reports failure, status 3, on a NaN objective, a NaN
-  line-search step or a NaN trial point, where SciPy reports success; an objective that falls
-  to `-inf` ends as in SciPy. `least_squares(method="trf")` stops with status -3 when residuals
-  that are not finite shrink its step to nothing, or when a trial point holding a NaN gives
-  finite residuals, where SciPy may report success (roadmap 1.9.1108, 1.9.1116).
-- Changed: `least_squares(method="trf")` raises `ValueError` when a robust loss overflows for
-  finite residuals, where it returned a status computed from a NaN or infinite cost (roadmap
-  1.9.1117).
-- Changed: `minimize(method="L-BFGS-B")` raises `ValueError` for an `eps` that is NaN or
-  infinite; SciPy reports a false success at `x0` (roadmap 1.9.1109).
-- Fixed: `least_squares(method="trf")` stalled at the start when a singular value passed about
-  5.6e51, as SciPy does; it converges (roadmap 1.9.1115).
-- Fixed: `least_squares(method="trf")` with a start on bounds near the largest `f64` answered at
-  an infinity, as SciPy does; it stays finite and inside the bounds (roadmap 1.9.1114).
-- Changed: `minimize(method="L-BFGS-B")` raises `ValueError` for a lower bound of `inf` or an
-  upper bound of `-inf`; before, the finite-difference path moved a fixed coordinate off its
-  bound (roadmap 1.9.1107).
-- Fixed: `fits.writeto` of a frame with a column name past 68 characters ran until memory ran
-  out or wrote a corrupt file, and one with a name that is not ASCII wrote a corrupt file; both
-  raise `ValueError` (roadmap 1.9.1111, 1.9.1112).
-- Changed: `Angle("nan", "deg")` and `Angle("inf", "deg")`, a `Time` of a NaN or infinite
-  Julian date, and a catalog cell with minutes or seconds outside [0, 60] raise `ValueError`,
-  as AstroPy does; they were read as NaN, infinity or carried minutes (roadmap 1.9.1122,
-  1.9.1124, 1.9.1125).
-- Fixed: a convolution kernel sampled at one oversampled point was NaN; it is `[1.]`, as in
-  AstroPy (roadmap 1.9.1118).
-- Changed: a convolution kernel of width, standard deviation or radius 0 raises `ValueError`
-  instead of giving weights of NaN or 0 (roadmap 1.9.1119).
-- Fixed: `Array[f64, 1].zeros(n)` and `Array[f64].zeros((n,))`, the element type written on
-  the class, build the array `Array.zeros(n, dtype=f64)` builds; they passed the checker and
-  then failed to build (roadmap 1.9.486; #1668; found by Claude).
-- Fixed: `Background2D` with a huge odd `filter_size` gives Photutils' result instead of
-  panicking out of memory: the median filter's footprint is cut to the mesh, past whose edges
-  every box is left out anyway (roadmap 1.9.1077; #1480; found by Neon).
-- Fixed: a method of a generic struct that builds the same struct at other type arguments,
-  `Sum(self, other)` inside `Sum[A, B].plus[C]`, is a `Sum[Sum[A, B], C]`; it was refused as a
-  `Sum[Sum[A, C], C]` (roadmap 1.9.488; #1697; found by Claude).
+Found after the fixes for this release closed on 2026-12-22 at 02:00 UTC, in code new since 0.4.1.
+Each needs input that is absurd or crafted, none is a memory-safety bug, and each is labelled
+`release: after-tag` for the next release. #2105 gives a wrong value; the others stop the program,
+hang or take long.
+
+- [#1960](https://github.com/Baryon-Lang/Baryon/issues/1960) Calls nested many levels deep in an
+  argument beside an empty list make `baryon check` take twice as long for each level.
+- [#1964](https://github.com/Baryon-Lang/Baryon/issues/1964) `photutils.isophote` hangs for a
+  negative `sma` with a negative `step`, or for an ellipticity such as -1e100.
+- [#1965](https://github.com/Baryon-Lang/Baryon/issues/1965) `LombScargle` stops the program for
+  times near 1e308 with the fast methods.
+- [#1985](https://github.com/Baryon-Lang/Baryon/issues/1985) `aggregate_downsample` stops the
+  program for a `time_bin_size` below zero and next to it, such as -1e-20 seconds.
+- [#2027](https://github.com/Baryon-Lang/Baryon/issues/2027) `BoxLeastSquares.compute_stats` stops
+  the program for times that lie more than 9e18 periods apart.
+- [#2028](https://github.com/Baryon-Lang/Baryon/issues/2028) `BoxLeastSquares.power` stops the
+  program for an infinite period.
+- [#2039](https://github.com/Baryon-Lang/Baryon/issues/2039) `astrobaryon.stats.histogram` stops
+  the program when asked for the largest `i64` as its number of bins.
+- [#2105](https://github.com/Baryon-Lang/Baryon/issues/2105) `special.hyp2f1` is up to 1% off
+  for a b within 1e-12 of a negative whole number together with a c of 1e-10 or smaller. It can also
+  be 0 or 0.1% off, with no error, for a c within 1e-7 of a negative whole number, such as
+  -172.00000005, together with an a or b of 1e-18 or smaller. 0.4.1 is right for both.
+
+These are in 0.4.1 too, and wait for the next release. A first fix of #2096 was not safe:
+
+- [#2096](https://github.com/Baryon-Lang/Baryon/issues/2096) In `xs[a.index] = b.value`, a property
+  in the target runs before the value, where Python runs the value first. It shows only when both
+  print or panic; what is stored is right.
+- [#2104](https://github.com/Baryon-Lang/Baryon/issues/2104) `special.ivp` and `special.jvp` with
+  `n` of 2 or more are infinite or drop a term for an order such as 1e-10 that is not 0 and a small
+  `x`. SciPy's are often infinite there too.
+- [#2107](https://github.com/Baryon-Lang/Baryon/issues/2107) `linalg.eig` takes an entry near
+  1e-298 for 0 beside one near 1e298, as NumPy does.
+- [#2109](https://github.com/Baryon-Lang/Baryon/issues/2109) `S(x.a[p], x.b[p])`, with `x` checked
+  for `None` and `p` an array, is refused as if `x` were moved. Write `x.a[p].copy()`.
+- [#2110](https://github.com/Baryon-Lang/Baryon/issues/2110) A `SkyCoord` with a radial velocity can
+  differ from AstroPy in the last digit after `.galactic`.
+- [#2113](https://github.com/Baryon-Lang/Baryon/issues/2113) `baryon check` takes long for a `match`
+  on a union of several structs with many optional fields: 24 seconds for four structs of eight.
+- [#2114](https://github.com/Baryon-Lang/Baryon/issues/2114) A `SkyCoord` whose `pm_ra_cosdec` is
+  NaN and whose `pm_dec` is a number keeps `pm_dec` as it was after a change of frame, where AstroPy
+  gives NaN. Leave both out, or give both.
+
+0.4.1's own list of known issues named seven that 0.4.1 had fixed already:
+[#1357](https://github.com/Baryon-Lang/Baryon/issues/1357),
+[#1408](https://github.com/Baryon-Lang/Baryon/issues/1408),
+[#1409](https://github.com/Baryon-Lang/Baryon/issues/1409),
+[#1410](https://github.com/Baryon-Lang/Baryon/issues/1410),
+[#1411](https://github.com/Baryon-Lang/Baryon/issues/1411),
+[#1412](https://github.com/Baryon-Lang/Baryon/issues/1412) and
+[#1458](https://github.com/Baryon-Lang/Baryon/issues/1458).
+Six more turned out to match SciPy and Photutils, as their issues show:
+[#1297](https://github.com/Baryon-Lang/Baryon/issues/1297),
+[#1401](https://github.com/Baryon-Lang/Baryon/issues/1401),
+[#1445](https://github.com/Baryon-Lang/Baryon/issues/1445),
+[#1446](https://github.com/Baryon-Lang/Baryon/issues/1446),
+[#1449](https://github.com/Baryon-Lang/Baryon/issues/1449) and
+[#1481](https://github.com/Baryon-Lang/Baryon/issues/1481).
+
+### Known limits
+
+- [What builds today](docs/reference/status.md) lists what is not built yet.
 
 ## 0.4.1: memory safety, and AstroBaryon and Photutils-Baryon as previews
 
@@ -1094,7 +2235,7 @@ New since 0.4.0. Each is tested and documented, and each may still change before
   centre or from an `EarthLocation`, with light travel time, deflection and aberration, the
   distance held in au and the observer carried into later GCRS frames, each matching AstroPy
   8.0.2 to the last bit through every frame
-  ([The Sun, the Moon and the planets](docs/reference/sky-coordinates.md#the-sun-the-moon-and-the-planets),
+  ([The Sun, the Moon and the planets](docs/reference/sky-bodies.md),
   roadmap 4.2.4.2).
 - Added: the `ITRS` frame in `astrobaryon.coordinates`, axes fixed to the turning Earth:
   `ITRS(obstime=t)` takes any `SkyCoord` in, read as `x`, `y` and `z` in parsecs or as a

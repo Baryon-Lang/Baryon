@@ -10,7 +10,7 @@ use mir::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
-use types::{Item, Signature, Type, TypeDb, TypeKind, TypedBody};
+use types::{Integer, Item, Mode, Primitive, Signature, Type, TypeDb, TypeKind, TypedBody};
 
 mod temporaries;
 
@@ -87,6 +87,9 @@ pub(crate) struct Builder<'db> {
     /// The parts of a built-in's arguments computed before it, in source order, and where each
     /// is now (the `evaluation_order` module).
     pub(crate) evaluated: BTreeMap<NodeId, crate::evaluation_order::Evaluated>,
+    /// The hidden last parameter that holds the caller's place in the source, as an `i64`,
+    /// in a function that warns with `stacklevel=2` (decision 0082, rule 2); `None` elsewhere.
+    pub(crate) caller: Option<Local>,
 }
 
 /// One `try` statement whose body is being lowered.
@@ -166,6 +169,16 @@ impl<'db> Builder<'db> {
             let local = body.push_local(erase(db, parameter.ty), kind, tree.span(name));
             variables.insert(name, local);
         }
+        // After the written parameters, so every call passes them as written and the place of
+        // the call last; the name cannot be written, so nothing in the body can read it.
+        let caller = typed.caller_location.then(|| {
+            let kind = LocalKind::Parameter {
+                name: "caller location".to_owned(),
+                mode: Mode::Owned,
+            };
+            let int = Type::new(db, TypeKind::Primitive(Primitive::Integer(Integer::I64)));
+            body.push_local(int, kind, tree.span(function))
+        });
         for (key, &ty) in &typed.locals {
             if let std::collections::btree_map::Entry::Vacant(entry) = variables.entry(key.0) {
                 let name = tree.text(key.0, text).to_owned();
@@ -179,6 +192,7 @@ impl<'db> Builder<'db> {
             span,
         });
         let mut builder = Self {
+            caller,
             db,
             package,
             file,
@@ -237,6 +251,8 @@ impl<'db> Builder<'db> {
         };
         let mut builder = Self::new(db, item, &signature, typed, function, class);
         builder.body.locals.truncate(1);
+        builder.body.parameter_count = 0;
+        builder.caller = None;
         builder.variables.clear();
         builder
     }
@@ -308,6 +324,7 @@ impl<'db> Builder<'db> {
             converting: None,
             substituted: None,
             evaluated: BTreeMap::new(),
+            caller: None,
         }
     }
 

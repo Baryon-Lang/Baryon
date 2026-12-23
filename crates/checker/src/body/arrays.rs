@@ -20,8 +20,10 @@ mod joining;
 mod numpy_methods;
 mod order;
 mod ranges;
+mod typed;
 mod views;
 
+use super::builtin_keywords::creation_dtype;
 use super::calls::Arguments;
 use super::{Body, relations};
 use crate::forms::is_copy;
@@ -74,30 +76,23 @@ impl<'db> Body<'db> {
                 Some("arrays are created with `Array.zeros`, `Array.ones`, `Array.fill`, `Array(values)`, `Array.fromfile`, `Array.loadtxt` or `Array.load`"),
             );
         }
+        if let Some(refused) = self.creation_keyword(name, arguments) {
+            return refused;
+        }
         let mut positional = arguments.positional.iter().copied();
         let Some(shape) = positional.next() else {
             let message = format!("`Array.{name}` needs a shape, such as `(nx, ny)`");
             return self.lowerer.error(node, &message, "no shape", None);
         };
         let rank = self.shape(shape);
-        let fill_value = if name == "fill" {
-            positional.next()
-        } else {
-            None
-        };
-        let dtype = positional.next().or_else(|| {
-            arguments
-                .keywords
-                .iter()
-                .find(|&&(keyword, _)| self.tree.text(keyword, self.text) == "dtype")
-                .map(|&(_, value)| value)
-        });
+        let fill_value = positional.next().filter(|_| name == "fill");
+        let dtype = creation_dtype(name, arguments).map(|dtype| self.lowerer.lower(dtype));
         let context = match expected.map(|ty| ty.kind(self.db)) {
             Some(TypeKind::Array { element, .. }) => Some(*element),
             _ => None,
         };
-        let dtype = dtype.map(|dtype| self.lowerer.lower(dtype));
-        let element = match (fill_value, context.or(dtype)) {
+        // A `dtype` decides, so that one the context disagrees with is a mismatch there (#1900).
+        let element = match (fill_value, dtype.or(context)) {
             (Some(value), wanted) => {
                 let found = self.expression(value, wanted);
                 if let Some(wanted) = wanted {
@@ -150,48 +145,9 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// `Array[f64, 1].zeros(n)`, `Array[f64].zeros((n,))`, or the same with `ones` or `fill`:
-    /// the element type written on the class instead of as `dtype`. `class` is the subscript.
-    /// The array is the one `Array.zeros(n, dtype=f64)` makes, so lowering builds it the same
-    /// way; a rank written on the class must match the shape's.
-    pub(super) fn typed_array_function(
-        &mut self,
-        node: NodeId,
-        class: NodeId,
-        name: &str,
-        arguments: &Arguments,
-    ) -> Type<'db> {
-        let written = self.lowerer.arguments(class);
-        let written = match written.as_slice() {
-            &[element] => {
-                let element = self.lowerer.lower(element);
-                Type::new(self.db, TypeKind::Array { element, rank: 1 })
-            }
-            _ => self.lowerer.lower(class),
-        };
-        let &TypeKind::Array {
-            rank: written_rank, ..
-        } = written.kind(self.db)
-        else {
-            self.untyped(arguments);
-            return written;
-        };
-        let ty = self.array_function(node, name, arguments, Some(written));
-        let ranked = self.lowerer.arguments(class).len() == 2;
-        match ty.kind(self.db) {
-            &TypeKind::Array { rank, .. } if ranked && rank != written_rank => {
-                let message = format!(
-                    "the shape gives {rank} dimension(s), but the class says {written_rank}"
-                );
-                self.lowerer.error(node, &message, "ranks differ", None)
-            }
-            _ => ty,
-        }
-    }
-
     /// The rank a shape argument gives: the length of a tuple written out, or 1 for a single
     /// integer. Reports a shape that is neither, and an entry that is not an integer.
-    fn shape(&mut self, shape: NodeId) -> Option<u32> {
+    pub(super) fn shape(&mut self, shape: NodeId) -> Option<u32> {
         let entries: Vec<NodeId> = if self.tree.kind(shape) == SyntaxKind::Tuple {
             self.tree.children_with(shape, Role::Item).collect()
         } else {
@@ -245,8 +201,13 @@ impl<'db> Body<'db> {
             return self.untyped(arguments);
         };
         let element = *element;
+        if matches!(name, "zeros" | "ones" | "fill")
+            && let Some(refused) = self.no_keywords(&format!("Fixed.{name}"), arguments)
+        {
+            return refused;
+        }
         match (name, arguments.positional.as_slice()) {
-            ("zeros" | "ones", []) if arguments.keywords.is_empty() => fixed,
+            ("zeros" | "ones", []) => fixed,
             ("fill", [value]) => {
                 let found = self.expression(*value, Some(element));
                 self.expect(*value, element, found, "the array's elements are");
@@ -316,6 +277,11 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         let nothing = Type::new(self.db, TypeKind::None);
+        if matches!(name, "append" | "pop" | "copy")
+            && let Some(refused) = self.no_keywords(&format!("list.{name}"), arguments)
+        {
+            return refused;
+        }
         match (name, arguments.positional.as_slice()) {
             ("append", [value]) => {
                 let found = self.expression(*value, Some(item));
@@ -383,6 +349,12 @@ impl<'db> Body<'db> {
         }
         if matches!(name, "mean" | "var" | "std" | "any" | "all") {
             return Some(self.summary(node, (base, element), name, arguments));
+        }
+        let class = if is_array { "Array" } else { "Fixed" };
+        if matches!(name, "copy" | "round" | "dot" | "fill")
+            && let Some(refused) = self.no_keywords(&format!("{class}.{name}"), arguments)
+        {
+            return Some(refused);
         }
         let reduced = if matches!(name, "sum" | "prod") {
             self.summed(element)

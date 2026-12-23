@@ -22,10 +22,9 @@
 //! exclusivity: no argument refers to a value its call changes or moves, and a read-only
 //! parameter is never changed (1.8.3, the `exclusive` module); and loops over collections:
 //! the body changes neither the collection nor the element it borrows (1.8.4, the `loops`
-//! module); and parallel loops: a `prange` body writes shared arrays only at the loop
-//! variable's index and shared scalars only as reductions, never ends early, and only adds
-//! into the arrays it lists in `accumulate=`, and a `simd(range(...))` body follows the same
-//! rules (1.8.5, 1.8.1 and 1.9.7, the `parallel`, `shared` and `accumulate` modules).
+//! module); and parallel loops: a `prange` or `simd(range(...))` body writes shared arrays only
+//! at the loop variable's index, or adds into one listed in `accumulate=`, writes shared scalars
+//! only as reductions, and never ends early (the `parallel`, `shared` and `accumulate` modules).
 
 mod accumulate;
 mod array_bytes;
@@ -37,6 +36,7 @@ mod binding;
 mod builtin_keywords;
 mod builtin_kinds;
 mod builtins;
+mod bytest;
 mod calls;
 mod captures;
 mod class_functions;
@@ -47,6 +47,9 @@ mod collections;
 mod comparable;
 mod complex;
 mod conditionals;
+mod default_calls;
+mod device;
+mod device_loops;
 mod dicts;
 mod early_moves;
 mod elementwise;
@@ -55,6 +58,7 @@ mod exact_sums;
 mod exclusive;
 mod exhaustive;
 mod expressions;
+pub(crate) mod field_defaults;
 mod files;
 mod fits;
 mod fits_header;
@@ -102,6 +106,7 @@ mod managers;
 mod math;
 mod members;
 mod methods;
+mod module_calls;
 mod moved_fields;
 mod moves;
 mod netcdf;
@@ -121,6 +126,7 @@ mod parameter_conversions;
 mod parameter_copies;
 mod paths;
 mod patterns;
+mod private_warnings;
 mod process;
 mod properties;
 mod quantities;
@@ -132,16 +138,19 @@ mod shared;
 mod shown_parameters;
 mod source_order;
 mod spread_calls;
+mod start;
 mod statement_exclusive;
 mod statements;
 mod states;
 mod statistics;
+mod stored_functions;
 mod streams;
 mod struct_operators;
 mod subprocess;
 mod text;
 mod text_arrays;
 mod text_tables;
+mod unbuilt_builtins;
 mod union_methods;
 mod units;
 mod unrelated;
@@ -149,6 +158,7 @@ mod untyped_calls;
 mod user_iterators;
 mod value_calls;
 mod value_receivers;
+mod warnings;
 mod written_constructors;
 
 use crate::lower::Lowerer;
@@ -172,53 +182,7 @@ pub(crate) fn check<'db>(
     let Declaration::Function(signature) = &db.declaration(item).declaration else {
         return TypedBody::default();
     };
-    let mut lowerer = Lowerer::new(db, package, file, entry.class, entry.statement);
-    lowerer.bounds = crate::written_bounds::Bounds::Reported;
-    let mut body = Body {
-        db,
-        tree: lowerer.tree,
-        text: lowerer.text,
-        lowerer,
-        signature: signature.clone(),
-        function: entry.statement,
-        locals: BTreeMap::new(),
-        state: flow::State::default(),
-        handled: Vec::new(),
-        raised: Vec::new(),
-        try_loops: Vec::new(),
-        jumps: Vec::new(),
-        caught: Vec::new(),
-        mixed_errors: BTreeSet::new(),
-        bound: BTreeSet::new(),
-        modes: BTreeMap::new(),
-        subject: None,
-        captures: BTreeMap::new(),
-        case: None,
-        capture_cases: Vec::new(),
-        stored_capture_cases: Vec::new(),
-        mistyped_captures: BTreeSet::new(),
-        loops: Vec::new(),
-        loop_ends: BTreeSet::new(),
-        held: Vec::new(),
-        block_ends: Vec::new(),
-        unsafe_blocks: 0,
-        with_ends: BTreeSet::new(),
-        iterating: None,
-        user_loops: BTreeSet::new(),
-        fetch_errors: BTreeMap::new(),
-        raising: None,
-        parallel: Vec::new(),
-        accumulate: Vec::new(),
-        claimed: Vec::new(),
-        read_held: Vec::new(),
-        passed_arguments: Vec::new(),
-        conditionals: BTreeSet::new(),
-        kept: BTreeSet::new(),
-        typed: TypedBody::default(),
-        in_message: false,
-        initializer: None,
-        checked_early: BTreeMap::new(),
-    };
+    let mut body = Body::start(db, (package, file), entry.class, entry.statement, signature);
     let mut bound = BTreeSet::new();
     body.statement_bindings(entry.statement, &mut bound);
     body.bound = bound;
@@ -235,6 +199,7 @@ pub(crate) fn check<'db>(
         }
     }
     body.lent_conditionals();
+    body.stored_functions();
     body.captures_outside_cases();
     if entry.class.is_none() {
         body.overlapping_overloads(entry.name);
@@ -433,25 +398,6 @@ impl<'db> Body<'db> {
             }
             _ => None,
         }
-    }
-
-    /// Reports `found` where `expected` is needed, at `node`. `context` says where the expected
-    /// type comes from, such as "the function returns".
-    fn expect(&mut self, node: NodeId, expected: Type<'db>, found: Type<'db>, context: &str) {
-        if self.unit_expected(node, expected, found) {
-            return;
-        }
-        if relations::compatible(self.db, expected, found) || self.unchecked(node, expected, found)
-        {
-            return;
-        }
-        let message = format!(
-            "expected `{}`, found `{}`",
-            self.show(expected),
-            self.show(found)
-        );
-        let label = format!("{context} `{}`", self.show(expected));
-        self.lowerer.error(node, &message, &label, None);
     }
 
     /// The type a number literal on the other side of an operator should take: the other

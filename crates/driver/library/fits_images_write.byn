@@ -9,8 +9,10 @@ images follow; an extension's starts with `XTENSION`, `BITPIX`, `NAXIS`, `NAXIS1
 ones these replace, as AstroPy drops them. Each header ends with `END` and blank cards to a
 whole block of 2,880 bytes, and each image with 0 bytes to one.
 
-Cost: the file is built in memory once, the size of its images, then written in one call; each
-pixel's bytes are copied once, turned around to big-endian.
+Writing goes in three steps, so that the pixels are never copied whole: `laid_out` makes the
+file in memory with its headers and room for each image, `place` puts one image's pixels in
+their room, and `save` writes the file in one call. Cost: memory the size of the file; each
+pixel's bytes are copied once, turned around to big-endian (roadmap 4.2.15.4).
 """
 
 from os import ErrorKind
@@ -18,25 +20,54 @@ from pathlib import Path
 
 
 class Image(Struct):
-    """One image of the file, as `fits_images_write` takes it."""
+    """What the header of one image says, as `laid_out` takes it."""
 
-    raw: Array[u8, 1]  # the pixels' bytes in memory's order, row after row
-    bitpix: int  # -64 for `f64` pixels, 8 for `u8`
+    bitpix: int  # -64 for `f64` pixels, 8 for flags, written as `u8`
     shape: tuple[int, int]  # `(rows, columns)`: `NAXIS2` and `NAXIS1`
     cards: list[str]  # the program's own cards, each 80 characters
 
 
-def image_f64(pixels: Array[f64, 2], cards: Owned[list[str]]) -> Image:
-    """The image of the `f64` pixels `pixels`, with the cards `cards`."""
-    rows, columns = pixels.shape
-    return Image(pixels.tobytes(), -64, (rows, columns), cards)
+class Layout(Struct):
+    """A FITS file in memory: its headers, and each image's room, 0 until `place` fills it."""
 
+    out: Array[u8, 1]  # the file's bytes
+    starts: list[int]  # where the pixels of each image begin in `out`
 
-def image_bool(pixels: Array[bool, 2], cards: Owned[list[str]]) -> Image:
-    """The image of the flags `pixels` as AstroPy writes a mask, 1 for true and 0 for false,
-    one byte each, with the cards `cards`."""
-    rows, columns = pixels.shape
-    return Image(pixels.astype(u8).tobytes(), 8, (rows, columns), cards)
+    def place(self: InOut[Layout], index: int, pixels: Array[f64, 2]):
+        """Puts `pixels` in the room of image `index`, laid out with `BITPIX` -64 and the shape
+        of `pixels`, turned around from this machine's byte order to FITS's big-endian one.
+
+        Values are turned as `u64`, not `f64`, so that every NaN keeps its bits, and in groups
+        of rows of about 32 KiB, which stay in the processor's cache from one copy to the
+        next."""
+        rows, columns = pixels.shape
+        group = max(1, 4096 // max(1, columns))
+        at = self.starts[index]
+        for first in range(0, rows, group):
+            raw = pixels[first : min(rows, first + group), :].tobytes()
+            turned = Array.frombuffer(raw, u64, byteorder=">").tobytes()
+            count = len(turned)
+            self.out[at : at + count] = turned
+            at += count
+
+    def place(self: InOut[Layout], index: int, pixels: Array[bool, 2]):
+        """Puts the flags `pixels` in the room of image `index`, laid out with `BITPIX` 8 and
+        the shape of `pixels`, as AstroPy writes a mask: one byte each, 1 for true and 0 for
+        false."""
+        raw = pixels.tobytes()
+        at = self.starts[index]
+        self.out[at : at + len(raw)] = raw
+
+    def save(self, path: str, overwrite: bool) -> Raises[None, OSError]:
+        """Writes the file `path`, replacing one that is there already when `overwrite`.
+
+        Raises `OSError` with AstroPy's message when the file is there and `overwrite` is
+        false, and as the operating system does when the file cannot be written."""
+        if not overwrite and Path(path).exists():
+            message = f"File {path} already exists. If you mean to replace it then use the "
+            message = message + 'argument "overwrite=True".'
+            raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
+        self.out.tofile(path)
 
 
 def _card(key: str, value: str, comment: str) -> str:
@@ -48,11 +79,15 @@ def _card(key: str, value: str, comment: str) -> str:
     return f"{card:<80}"
 
 
-def _replaced(card: str) -> bool:
-    """Whether AstroPy drops the program's `card` because the header's first cards replace it:
-    `SIMPLE`, `XTENSION`, `BITPIX`, `NAXIS` and each `NAXISn`, `EXTEND`, `PCOUNT`, `GCOUNT`,
-    `BSCALE`, `BZERO` and `END`."""
+def _replaced(card: str, bitpix: int) -> bool:
+    """Whether the program's `card` is left out of an image of `bitpix` bits a pixel. AstroPy
+    drops those the header's first cards replace: `SIMPLE`, `XTENSION`, `BITPIX`, `NAXIS` and
+    each `NAXISn`, `EXTEND`, `PCOUNT`, `GCOUNT`, `BSCALE`, `BZERO` and `END`. `BLANK`, the
+    stored number of a missing pixel, is dropped from floats, `bitpix` below 0, where the FITS
+    standard forbids it (section 4.4.2.5): a missing float is NaN (roadmap 1.9.1422)."""
     key = card[:8].rstrip()
+    if key == "BLANK" and bitpix < 0:
+        return True
     fixed = ["SIMPLE", "XTENSION", "BITPIX", "NAXIS", "EXTEND", "PCOUNT", "GCOUNT", "BSCALE"]
     if key in fixed or key == "BZERO" or key == "END":
         return True
@@ -90,7 +125,7 @@ def _header(image: Image, primary: bool, extended: bool) -> str:
     whole block."""
     text = "".join(_first(image, primary, extended))
     for card in image.cards:
-        if not _replaced(card):
+        if not _replaced(card, image.bitpix):
             text = text + card
     text = text + f"{'END':<80}"
     while len(text) % 2880 != 0:
@@ -98,43 +133,25 @@ def _header(image: Image, primary: bool, extended: bool) -> str:
     return text
 
 
-def _place(out: InOut[Array[u8, 1]], raw: Array[u8, 1], at: int, width: int):
-    """Copies the pixels' bytes `raw` into `out` from `at`, each value's `width` bytes turned
-    around, memory's little-endian order to FITS's big-endian one."""
-    if width == 1:
-        out[at : at + len(raw)] = raw
-        return
-    for start in range(0, len(raw), width):
-        for part in range(width):
-            out[at + start + part] = raw[start + width - 1 - part]
+def _room(image: Image) -> int:
+    """The bytes the pixels of `image` take in the file: whole blocks of 2,880."""
+    rows, columns = image.shape
+    return (rows * columns * (abs(image.bitpix) // 8) + 2879) // 2880 * 2880
 
 
-def fits_images_write(
-    path: str, images: list[Image], overwrite: bool
-) -> Raises[None, OSError]:
-    """Writes the FITS file `path` of `images`, the first as the primary image and the rest as
-    image extensions, replacing a file that is there already when `overwrite`.
-
-    Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false,
-    and as the operating system does when the file cannot be written."""
-    if not overwrite and Path(path).exists():
-        message = f"File {path} already exists. If you mean to replace it then use the "
-        message = message + 'argument "overwrite=True".'
-        raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
+def laid_out(images: list[Image]) -> Layout:
+    """The FITS file of `images` in memory, the first as the primary image and the rest as image
+    extensions, with every header written and every pixel 0."""
     extended = len(images) > 1
     heads: list[Array[u8, 1]] = []
+    starts: list[int] = []
     total = 0
     for index in range(len(images)):
         head = _header(images[index], index == 0, extended).encode()
-        total += len(head) + (len(images[index].raw) + 2879) // 2880 * 2880
+        starts.append(total + len(head))
+        total += len(head) + _room(images[index])
         heads.append(head)
     out = Array.zeros(total, u8)
-    at = 0
-    for index in range(len(images)):
-        for place in range(len(heads[index])):
-            out[at + place] = heads[index][place]
-        at += len(heads[index])
-        width = 8 if images[index].bitpix == -64 else 1
-        _place(out, images[index].raw, at, width)
-        at += (len(images[index].raw) + 2879) // 2880 * 2880
-    out.tofile(path)
+    for index in range(len(heads)):
+        out[starts[index] - len(heads[index]) : starts[index]] = heads[index]
+    return Layout(out, starts)

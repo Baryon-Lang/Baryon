@@ -1,14 +1,17 @@
-//! Mathematical functions: a call of [`Builtin::Math`](mir::Builtin::Math) becomes a call of the
-//! LLVM intrinsic for the function, such as `llvm.sqrt.f64`, or, for a function LLVM 18 has no
-//! intrinsic for, such as `tan`, of the C math library's own `tan` or `tanf`, with the result
-//! stored at the destination.
+//! Mathematical functions: a call of [`Builtin::Math`](mir::Builtin::Math) becomes a call of one
+//! of three things, and the result is stored at the destination:
 //!
-//! The intrinsics are LLVM's own names for the C library's functions: LLVM turns `llvm.sqrt` into
-//! one square-root instruction, folds them on constants, and calls `libm` for the rest, which the
-//! driver links with `-lm` (decision 0020). Either way the result is the C library's, so it can
-//! differ in the last bit between platforms, as `NumPy`'s does. Since none of them can fail, the call needs no error
-//! edge and no check. Every operand and the result share one float type, as `mir` requires,
-//! except `**` on complex numbers, which calls the runtime (the `complex` module).
+//! - **the runtime's correctly rounded function**, such as `baryon_rt_sin_f64` (the `rounded`
+//!   module), for the common functions: the same bits on every platform;
+//! - **the LLVM intrinsic**, such as `llvm.sqrt.f64`, where the answer is exact or correctly
+//!   rounded already: LLVM turns it into one instruction and folds it on constants;
+//! - **the C math library's function**, such as `expm1` or `erff`, for the rest, which the driver
+//!   links with `-lm` (decision 0020). Its result can differ in the last bit between platforms, as
+//!   `NumPy`'s does.
+//!
+//! Since none of them can fail, the call needs no error edge and no check. Every operand and the
+//! result share one float type, as `mir` requires, except `**` on complex numbers, which calls the
+//! runtime (the `complex` module).
 //!
 //! A [`Builtin::Sum`](mir::Builtin::Sum) of floats calls the runtime's pairwise sum, and a
 //! [`Builtin::Dot`](mir::Builtin::Dot) its pairwise dot product. A `Fixed` array is one
@@ -76,7 +79,7 @@ impl<'db> Function<'_, '_, 'db> {
             .map(|value| format!("{llvm} {value}"))
             .collect();
         let result = match routine(function) {
-            Routine::Intrinsic(name) => {
+            Routine::Intrinsic(name) if !must_stay(name, suffix) => {
                 let intrinsic = format!("llvm.{name}.{suffix}");
                 let parameters = vec![llvm; function.arity()].join(", ");
                 self.declare(
@@ -85,6 +88,24 @@ impl<'db> Function<'_, '_, 'db> {
                 );
                 self.emit(&format!("call {llvm} @{intrinsic}({})", values.join(", ")))
             }
+            // A call that must stay is one of the C function, since the loop vectorizer drops
+            // the attribute of an intrinsic's call (`must_stay`). `readnone` lets LLVM move and
+            // merge it as it does the intrinsic: no program reads C's `errno`. LLVM 16 and newer
+            // read it as `memory(none)`, a spelling that clang 15, the oldest `baryon build`
+            // takes (decision 0020), refuses.
+            Routine::Intrinsic(name) => {
+                let symbol = library_symbol(name, suffix);
+                let parameters = vec![llvm; function.arity()].join(", ");
+                self.declare(
+                    &symbol,
+                    &format!("declare {llvm} @{symbol}({parameters}) nounwind willreturn readnone"),
+                );
+                self.emit(&format!(
+                    "call {llvm} @{symbol}({}) nobuiltin",
+                    values.join(", ")
+                ))
+            }
+            Routine::Rounded(name) => self.rounded(name, suffix, llvm, arguments, &values),
             Routine::Library(name) => {
                 let symbol = library_symbol(name, suffix);
                 let parameters = vec![llvm; function.arity()].join(", ");
@@ -92,7 +113,15 @@ impl<'db> Function<'_, '_, 'db> {
                     &symbol,
                     &format!("declare {llvm} @{symbol}({parameters}) nounwind"),
                 );
-                self.emit(&format!("call {llvm} @{symbol}({})", values.join(", ")))
+                let attribute = if must_stay(name, suffix) {
+                    " nobuiltin"
+                } else {
+                    ""
+                };
+                self.emit(&format!(
+                    "call {llvm} @{symbol}({}){attribute}",
+                    values.join(", ")
+                ))
             }
             Routine::LogGamma => {
                 // `lgamma_r` writes the sign of gamma through its pointer instead of into C's
@@ -347,6 +376,8 @@ enum Routine {
     /// A function of the C math library, named by its `f64` form: `tan`, whose `f32` form is
     /// `tanf`.
     Library(&'static str),
+    /// The runtime's correctly rounded function.
+    Rounded(&'static str),
     /// `lgamma_r` or `lgammaf_r`, which take a pointer for the sign of gamma.
     LogGamma,
 }
@@ -356,14 +387,14 @@ enum Routine {
 fn routine(function: MathFunction) -> Routine {
     match function {
         MathFunction::Sqrt => Routine::Intrinsic("sqrt"),
-        MathFunction::Exp => Routine::Intrinsic("exp"),
+        MathFunction::Exp => Routine::Rounded("exp"),
         MathFunction::Exp2 => Routine::Intrinsic("exp2"),
-        MathFunction::Log => Routine::Intrinsic("log"),
-        MathFunction::Log2 => Routine::Intrinsic("log2"),
-        MathFunction::Log10 => Routine::Intrinsic("log10"),
-        MathFunction::Sin => Routine::Intrinsic("sin"),
-        MathFunction::Cos => Routine::Intrinsic("cos"),
-        MathFunction::Power => Routine::Intrinsic("pow"),
+        MathFunction::Log => Routine::Rounded("log"),
+        MathFunction::Log2 => Routine::Rounded("log2"),
+        MathFunction::Log10 => Routine::Rounded("log10"),
+        MathFunction::Sin => Routine::Rounded("sin"),
+        MathFunction::Cos => Routine::Rounded("cos"),
+        MathFunction::Power => Routine::Rounded("pow"),
         MathFunction::Fabs => Routine::Intrinsic("fabs"),
         MathFunction::CopySign => Routine::Intrinsic("copysign"),
         MathFunction::FusedMultiplyAdd => Routine::Intrinsic("fma"),
@@ -371,27 +402,57 @@ fn routine(function: MathFunction) -> Routine {
         MathFunction::Ceil => Routine::Intrinsic("ceil"),
         MathFunction::Truncate => Routine::Intrinsic("trunc"),
         MathFunction::RoundEven => Routine::Intrinsic("roundeven"),
-        MathFunction::Cbrt => Routine::Library("cbrt"),
+        MathFunction::Cbrt => Routine::Rounded("cbrt"),
         MathFunction::ExpMinusOne => Routine::Library("expm1"),
         MathFunction::LogOnePlus => Routine::Library("log1p"),
-        MathFunction::Tan => Routine::Library("tan"),
-        MathFunction::Asin => Routine::Library("asin"),
-        MathFunction::Acos => Routine::Library("acos"),
-        MathFunction::Atan => Routine::Library("atan"),
-        MathFunction::Atan2 => Routine::Library("atan2"),
-        MathFunction::Sinh => Routine::Library("sinh"),
-        MathFunction::Cosh => Routine::Library("cosh"),
-        MathFunction::Tanh => Routine::Library("tanh"),
+        MathFunction::Tan => Routine::Rounded("tan"),
+        MathFunction::Asin => Routine::Rounded("asin"),
+        MathFunction::Acos => Routine::Rounded("acos"),
+        MathFunction::Atan => Routine::Rounded("atan"),
+        MathFunction::Atan2 => Routine::Rounded("atan2"),
+        MathFunction::Sinh => Routine::Rounded("sinh"),
+        MathFunction::Cosh => Routine::Rounded("cosh"),
+        MathFunction::Tanh => Routine::Rounded("tanh"),
         MathFunction::Asinh => Routine::Library("asinh"),
         MathFunction::Acosh => Routine::Library("acosh"),
         MathFunction::Atanh => Routine::Library("atanh"),
         MathFunction::Erf => Routine::Library("erf"),
         MathFunction::Erfc => Routine::Library("erfc"),
         MathFunction::Gamma => Routine::Library("tgamma"),
-        MathFunction::Hypot => Routine::Library("hypot"),
+        MathFunction::Hypot => Routine::Rounded("hypot"),
         MathFunction::TruncatedRemainder => Routine::Library("fmod"),
         MathFunction::LogGamma => Routine::LogGamma,
     }
+}
+
+/// Whether LLVM must not replace a call of the function `name` at the float type `suffix`.
+///
+/// `nobuiltin` keeps LLVM from replacing the call. At `-O2` it does so in two ways that change
+/// the last digit, where `-O0` calls the C library and both builds must agree (decision 0048):
+///
+/// - It computes `exp2` of a constant as `pow(2, x)`.
+/// - It computes an `f32` function of a constant with the `f64` one, `asinhf(x)` as `asinh(x)`
+///   rounded (roadmap 1.9.2048). The functions with one exact or correctly rounded answer, such as
+///   `sqrt` and `floor`, are the same either way, and stay one instruction.
+///
+/// The call must be one of the C function, `exp2` and not `llvm.exp2.f64`. In a loop it
+/// vectorizes, LLVM replaces an intrinsic's call with one on several numbers and drops
+/// `nobuiltin`, then may rewrite that (roadmap 1.9.2067). The runtime's functions need none of
+/// this, since LLVM does not know them.
+fn must_stay(name: &str, suffix: &str) -> bool {
+    let exact = [
+        "sqrt",
+        "fabs",
+        "copysign",
+        "fma",
+        "floor",
+        "ceil",
+        "trunc",
+        "roundeven",
+        "fmod",
+    ]
+    .contains(&name);
+    name == "exp2" || (suffix == "f32" && !exact)
 }
 
 /// The C library's name for `name` at the float type `suffix`: `name` itself for `f64`, and

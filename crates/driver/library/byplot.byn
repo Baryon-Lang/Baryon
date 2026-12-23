@@ -20,13 +20,20 @@ points, colors from the `tab10` cycle, and ticks placed and labelled by `ticker`
 `MaxNLocator` and `ScalarFormatter`, as matplotlib's are.
 """
 
-from artist import Artist, Image, Kind, Text, dashes, error_bars, filled
+from artist import (
+    Artist, Colorbar, Image, Kind, Text, Ticks, dashes, drawn_size, error_bars, filled,
+)
+from axis import make_ticks
+from cm import get_cmap, listed
+from colorbar import make_colorbar
 from colors import to_hex
 from contour import contour_set
-from figure import Figure, save_axes
-from image import make_image
+from figure import Figure as Figure
+from figure import is_log, save_axes
+from figure import subplots as subplots
+from image import equal_aspect, make_image
 from legend import location_code
-from math import isfinite
+from math import inf, isfinite
 from patches import Circle as Circle
 from patches import Ellipse as Ellipse
 from patches import Patch as Patch
@@ -35,7 +42,6 @@ from patches import Rectangle as Rectangle
 from patches import add_patch_artists
 from transforms import fixed_limits
 from stats import histogram
-
 
 
 class Axes(Struct):
@@ -49,6 +55,7 @@ class Axes(Struct):
 
     artists: list[Artist]  # every line, set of markers and set of bars, in the order drawn
     title: str  # above the axes; "" for none
+    title_size: f64  # its font size, in points
     xlabel: str  # under the x axis; "" for none
     ylabel: str  # left of the y axis; "" for none
     xlim: tuple[f64, f64] | None  # the x range shown when fixed, `None` to follow the data
@@ -58,12 +65,13 @@ class Axes(Struct):
     legend_loc: str  # where the legend goes, as `legend`'s `loc`; "" for no legend
     images: list[Image]  # every image, in the order drawn
     texts: list[Text]  # every piece of text, in the order written
-    colorbar_label: str  # the colorbar's label; "" for none
+    colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn, for the last image
     grid_on: bool  # whether grid lines are drawn at the ticks
     aspect_equal: bool  # whether a unit of x and of y are the same length, as for images
-    colorbar_on: bool  # whether a colorbar of the last image is drawn beside the axes
     xlog: bool  # whether the x axis is logarithmic, as `set_xscale("log")` makes it
     ylog: bool  # whether the y axis is logarithmic
+    xticks: Ticks | None  # the x axis's ticks when `set_xticks` fixes them
+    yticks: Ticks | None  # the y axis's ticks when `set_yticks` fixes them
 
     def plot(
         self: InOut[Self],
@@ -85,17 +93,18 @@ class Axes(Struct):
         that grow with `linewidth` as matplotlib's do, or `""` or `"None"` for no line.
         `marker` puts a marker `markersize` points across at each point: `"o"`, `"."`, `"s"`,
         `"^"`, `"v"`, `"D"`, `"+"`, `"x"`, `"_"` or `"|"`. A point with a NaN or infinite
-        coordinate breaks the line there. Copies `x` and `y`, so they can change afterwards.
+        coordinate breaks the line there, and a size or width that is negative, NaN or infinite
+        draws nothing. Copies `x` and `y`, so they can change afterwards.
 
         Panics when `x` and `y` differ in length, or `color` or `linestyle` is not one of
         those, and `savefig` panics on a `marker` that is not, where matplotlib raises
         `ValueError`: a mistake in the program, not its data.
         """
         assert len(x) == len(y), "plot needs x and y of the same length"
-        width = 0.0 if linestyle == "" or linestyle == "None" else linewidth
+        width = 0.0 if linestyle == "" or linestyle == "None" else drawn_size(linewidth)
         pattern: list[f64] = []
         if width > 0.0:
-            pattern = dashes(linestyle, linewidth)
+            pattern = dashes(linestyle, width)
         self.artists.append(
             Artist(
                 Kind.LINE,
@@ -106,7 +115,7 @@ class Axes(Struct):
                 width,
                 pattern,
                 marker.copy(),
-                markersize,
+                drawn_size(markersize),
                 label.copy(),
                 1.0,
             )
@@ -123,7 +132,8 @@ class Axes(Struct):
     ) -> None:
         """Draws a marker at each point `(x[i], y[i])`, as matplotlib's `scatter`: `s` is the
         marker's area in points squared, so `s=36.0` is 6 points across, and `color` and
-        `marker` are `plot`'s. Copies `x` and `y`. Panics as `plot` does."""
+        `marker` are `plot`'s. An `s` that is negative, NaN or infinite draws nothing, where
+        matplotlib raises. Copies `x` and `y`. Panics as `plot` does."""
         assert len(x) == len(y), "scatter needs x and y of the same length"
         self.artists.append(
             Artist(
@@ -135,7 +145,7 @@ class Axes(Struct):
                 0.0,
                 [],
                 marker.copy(),
-                s**0.5,
+                drawn_size(s) ** 0.5,
                 label.copy(),
                 1.0,
             )
@@ -150,7 +160,8 @@ class Axes(Struct):
         label: str = "",
     ) -> None:
         """Draws a bar from 0 to `height[i]` centred on each `x[i]`, `width` wide, as
-        matplotlib's `bar`; a negative height hangs below 0. Copies its arguments. Panics when
+        matplotlib's `bar`; a negative height hangs below 0. A bar whose place, height or width
+        is NaN or infinite draws nothing, as in matplotlib. Copies its arguments. Panics when
         `x` and `height` differ in length, or `color` is not a color."""
         assert len(x) == len(height), "bar needs x and height of the same length"
         self.artists.append(
@@ -225,7 +236,7 @@ class Axes(Struct):
         """
         assert len(x) == len(y), "errorbar needs x and y of the same length"
         line = fmt == "" or fmt.endswith("-")
-        known = fmt == "none" or len(fmt) == 1 or (len(fmt) == 2 and line)
+        known = fmt == "" or fmt == "none" or len(fmt) == 1 or (len(fmt) == 2 and line)
         assert known, f"{fmt!r} is not a format: use '', '-', 'none', a marker or 'o-'"
         hue = self._color(color, True)
         if len(xerr) > 0:
@@ -274,23 +285,23 @@ class Axes(Struct):
         add_patch_artists(self.artists, p)
 
     def text(
-        self: InOut[Self],
-        x: f64,
-        y: f64,
-        s: str,
-        fontsize: f64 = 10.0,
-        ha: str = "left",
-        va: str = "baseline",
+        self: InOut[Self], x: f64, y: f64, s: str, fontsize: f64 = 10.0, ha: str = "left",
+        va: str = "baseline", color: str = "k",
     ) -> None:
         """Writes `s` at the data point `(x, y)`, `fontsize` points tall, as matplotlib's `text`:
         `ha` puts its `"left"`, `"center"` or `"right"` side at `x`, and `va` puts its
         `"baseline"`, `"bottom"`, `"center"` or `"top"` at `y`. The text is not clipped to the
-        axes and leaves the range shown alone. Panics on any other `ha` or `va`."""
+        axes and leaves the range shown alone. It is black unless `color` says otherwise. A size
+        below 1 is drawn at 1, as matplotlib draws it. Text at a NaN or infinite `x` or `y`
+        draws nothing, as in matplotlib. Panics on any other `ha` or `va`, or a NaN or infinite
+        `fontsize`."""
         across = ha == "left" or ha == "center" or ha == "right"
         assert across, f"{ha!r} is not a horizontal alignment: use 'left', 'center' or 'right'"
+        assert fontsize < inf, f"fontsize ({fontsize}) is not a size"
         up = va == "baseline" or va == "bottom" or va == "center" or va == "top"
         assert up, f"{va!r} is not a vertical alignment: 'baseline', 'bottom', 'center' or 'top'"
-        self.texts.append(Text(x, y, s.copy(), fontsize, ha.copy(), va.copy()))
+        size = max(fontsize, 1.0)
+        self.texts.append(Text(x, y, s.copy(), size, ha.copy(), va.copy(), to_hex(color)))
 
     def contour(
         self: InOut[Self],
@@ -326,44 +337,51 @@ class Axes(Struct):
         """Fills the bands between neighbouring `levels` of `Z`, as matplotlib's
         `contourf(x, y, Z)`: each band in `cmap`'s color at its middle value, at opacity `alpha`,
         with no edge; a band holds its top level, and the lowest its bottom level too. Picks the
-        levels and panics as `contour` does, and also with fewer than 2 levels."""
+        levels and panics as `contour` does, and also with fewer than 2 levels or an `alpha`
+        outside 0 to 1."""
+        assert 0.0 <= alpha and alpha <= 1.0, f"alpha ({alpha}) is outside 0-1 range"
         contour_set(x, y, Z, levels, True, "", cmap, 0.0, alpha, self.artists)
 
     def imshow(
-        self: InOut[Self],
-        X: Array[f64, 2],
-        cmap: str = "viridis",
-        vmin: f64 | None = None,
-        vmax: f64 | None = None,
-        origin: str = "upper",
-        aspect: str = "equal",
-        extent: tuple[f64, f64, f64, f64] | None = None,
+        self: InOut[Self], X: Array[f64, 2], cmap: str = "viridis", vmin: f64 | None = None,
+        vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
     ) -> None:
         """Draws `X` as an image, as matplotlib's `imshow`: element `X[i, j]` is a cell centred
         on x = `j` and y = `i`, colored by the colormap `cmap`, a name `cm.get_cmap` knows,
-        from `vmin` to `vmax`, which default to the smallest and largest finite element. A NaN
-        element is left transparent. `origin="upper"` puts row 0 at the top, as matplotlib
-        does, and `"lower"` at the bottom. `extent=(left, right, bottom, top)` stretches the
-        image over that rectangle of data coordinates instead. `aspect="equal"` keeps a unit of
-        x and of y the same length by narrowing the axes, and `"auto"` lets the image fill the
-        axes. Copies `X`.
+        from `vmin` to `vmax`, which default to the smallest and largest finite element, at
+        opacity `alpha`. A NaN element is left transparent. `origin="upper"` puts row 0 at the
+        top, as matplotlib does, and `"lower"` at the bottom. `extent=(left, right, bottom,
+        top)` stretches the image over that rectangle of data coordinates instead.
+        `aspect="equal"` keeps a unit of x and of y the same length by narrowing the axes, and
+        `"auto"` lets the image fill the axes. An `X` with no rows or no columns draws no image.
+        Copies `X`. Panics on a `cmap`, `origin`, `aspect` or `alpha` matplotlib raises
+        `ValueError` for."""
+        self.images.append(make_image(X, get_cmap(cmap), vmin, vmax, origin, extent, alpha))
+        self.aspect_equal = equal_aspect(aspect)
 
-        Panics on an unknown `cmap`, `origin` or `aspect`, where matplotlib raises
-        `ValueError`.
-        """
-        assert origin == "upper" or origin == "lower", "imshow's origin is 'upper' or 'lower'"
-        assert aspect == "equal" or aspect == "auto", "imshow's aspect is 'equal' or 'auto'"
-        self.images.append(make_image(X, cmap, vmin, vmax, origin == "upper", extent))
-        self.aspect_equal = aspect == "equal"
+    def imshow(
+        self: InOut[Self], X: Array[f64, 2], cmap: Array[f64, 2], vmin: f64 | None = None,
+        vmax: f64 | None = None, origin: str = "upper", aspect: str = "equal",
+        extent: tuple[f64, f64, f64, f64] | None = None, alpha: f64 = 1.0,
+    ) -> None:
+        """`imshow` colored by the rows of `cmap`, red, green, blue and perhaps alpha from 0 to
+        1, as matplotlib draws with `ListedColormap(cmap)`: the first at `vmin`, the last at
+        `vmax`, each over an equal part of the range between."""
+        self.images.append(make_image(X, listed(cmap), vmin, vmax, origin, extent, alpha))
+        self.aspect_equal = equal_aspect(aspect)
 
-    def colorbar(self: InOut[Self], label: str = "") -> None:
+    def colorbar(
+        self: InOut[Self], label: str = "", ticks: Array[f64, 1] = Array.zeros(0),
+        ticklabels: list[str] = [],
+    ) -> None:
         """Draws a colorbar of the last image beside the axes, as matplotlib's
         `Figure.colorbar(im, ax=ax)`: it takes 15% of the axes' width on the right, after a
-        gap of 5%, and `label` is written beside its ticks. Panics when there is no image yet,
-        where matplotlib raises `RuntimeError`."""
+        gap of 5%, and `label` is written beside its ticks. `ticks` places the ticks and
+        `ticklabels` names each, as `set_yticklabels` does. Panics when there is no image yet
+        or `ticklabels` is not one per tick, where matplotlib raises."""
         assert len(self.images) > 0, "colorbar needs an image: call imshow first"
-        self.colorbar_on = True
-        self.colorbar_label = label.copy()
+        self.colorbars.append(make_colorbar(label, ticks, ticklabels))
 
     def _color(self: InOut[Self], color: str, line: bool) -> str:
         """The SVG color of `color`, or when it is `""` the next color of the cycle: the lines'
@@ -377,9 +395,10 @@ class Axes(Struct):
         self.patch_colors += 1
         return to_hex(f"C{(self.patch_colors - 1) % 10}")
 
-    def set_title(self: InOut[Self], label: str) -> None:
-        """Sets the title, centred above the axes."""
+    def set_title(self: InOut[Self], label: str, fontsize: f64 = 12.0) -> None:
+        """Sets the title, centred above the axes, `fontsize` points tall."""
         self.title = label.copy()
+        self.title_size = fontsize
 
     def set_xlabel(self: InOut[Self], xlabel: str) -> None:
         """Sets the label centred under the x axis."""
@@ -409,15 +428,21 @@ class Axes(Struct):
         matplotlib's `set_xscale`. A log axis is ticked at powers of ten labelled `10³`, with
         minor ticks between, and leaves out points at or below 0. Panics on any other scale,
         where matplotlib raises `ValueError`."""
-        known = value == "linear" or value == "log"
-        assert known, f"{value!r} is not a scale: use 'linear' or 'log'"
-        self.xlog = value == "log"
+        self.xlog = is_log(value)
 
     def set_yscale(self: InOut[Self], value: str) -> None:
         """Lays the y axis out evenly or by the logarithm of y, as `set_xscale` does x."""
-        known = value == "linear" or value == "log"
-        assert known, f"{value!r} is not a scale: use 'linear' or 'log'"
-        self.ylog = value == "log"
+        self.ylog = is_log(value)
+
+    def set_xticks(self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = []) -> None:
+        """Puts the x axis's ticks at `ticks`, none when it is empty, as matplotlib's
+        `set_xticks`: named by `labels`, or by their numbers when it is empty. The range shown
+        widens to hold them. Panics when `labels` is not one per tick or a tick is not finite."""
+        self.xticks = make_ticks(ticks, labels)
+
+    def set_yticks(self: InOut[Self], ticks: Array[f64, 1], labels: list[str] = []) -> None:
+        """Puts the y axis's ticks at `ticks`, as `set_xticks` does the x axis's."""
+        self.yticks = make_ticks(ticks, labels)
 
     def legend(self: InOut[Self], loc: str = "best") -> None:
         """Shows a legend of every artist with a label, as matplotlib's `legend`: a sample of
@@ -464,28 +489,7 @@ def axes() -> Axes:
         ax.set_title("empty")
     ```
     """
-    return Axes([], "", "", "", None, None, 0, 0, "", [], [], "", False, False, False, False, False)
-
-
-def subplots(nrows: int = 1, ncols: int = 1) -> Figure:
-    """A new figure with a grid of `nrows` by `ncols` empty axes, as matplotlib's
-    `pyplot.subplots`, which returns the figure and the axes; here the axes are `fig.axes`
-    (decision 0046). The grid fills matplotlib's default space, with gaps of a fifth of an axes
-    between them. Panics when either count is below 1, where matplotlib raises `ValueError`.
-
-    ```python
-    import byplot as plt
-
-    def main() -> Raises[None, OSError | ValueError]:
-        fig = plt.subplots(2, 1)
-        fig.axes[0].plot(Array([0.0, 1.0]), Array([0.0, 1.0]))
-        fig.axes[1].set_title("below")
-        fig.savefig("two.svg")
-    ```
-    """
-    assert nrows >= 1, f"Number of rows must be a positive integer, not {nrows}"
-    assert ncols >= 1, f"Number of columns must be a positive integer, not {ncols}"
-    grid: list[Axes] = []
-    for _ in range(nrows * ncols):
-        grid.append(axes())
-    return Figure(grid, nrows, ncols)
+    return Axes(
+        [], "", 12.0, "", "", None, None, 0, 0, "", [], [], [], False, False, False, False, None,
+        None,
+    )

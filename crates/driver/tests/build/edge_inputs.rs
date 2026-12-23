@@ -67,7 +67,8 @@ def main():
 /// Plots whose lines, markers, bars, images and labels reach past what a pixel position holds
 /// are drawn and saved as PNG, SVG and PDF: a dashed line a hair wide (roadmap 1.9.910), a
 /// marker 1e12 points across (1.9.911), a line, a scatter and an image reaching 1e20 and a bar
-/// of NaN height (1.9.912), and a title `$\mathdefault{}$` (1.9.1088).
+/// of NaN height (1.9.912), markers of NaN and infinite size (1.9.1260), and a title
+/// `$\mathdefault{}$` (1.9.1088).
 #[test]
 fn plots_at_the_edge_are_saved() {
     let directory = package("edge-plots", &[("main.byn", PLOTS)]).unwrap();
@@ -95,6 +96,8 @@ def main() -> Raises[None, OSError | ValueError]:
         ax.plot(Array([0.0, 1.0]), Array([1.0, 0.0]), marker="o", markersize=1e12)
         ax.plot(Array([0.0, 1e20]), Array([0.0, 1e20]))
         ax.scatter(Array([0.5, 1e20]), Array([0.5, 1e20]))
+        ax.scatter(Array([0.5]), Array([0.5]), s=0.0 / 0.0)
+        ax.scatter(Array([0.5]), Array([0.5]), s=1.0 / 0.0)
         ax.bar(Array([0.2, 0.8]), Array([0.5, 0.0 / 0.0]))
         ax.imshow(Array.ones((4, 4)), extent=(0.0, 1e20, 0.0, 1.0), aspect="auto")
         ax.set_xlim(0.0, 1.0)

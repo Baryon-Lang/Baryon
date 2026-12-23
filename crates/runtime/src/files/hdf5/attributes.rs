@@ -159,11 +159,14 @@ fn heap_object(source: &mut Source, element: &[u8]) -> Result<Vec<u8>, Failure> 
     let size = cursor.length()?;
     let bytes = source.bytes(collection, size)?;
     let mut cursor = source.cursor(&bytes);
+    // Both headers end on a multiple of 8 bytes, whatever the size of lengths (roadmap 1.9.1417).
     cursor.skip(head.len())?;
-    while cursor.rest().len() >= 8 + usize::from(source.lengths) {
+    cursor.align(8)?;
+    while cursor.rest().len() >= 16 {
         let at = cursor.u16()?;
         cursor.skip(6)?;
         let size = cursor.length()?;
+        cursor.align(8)?;
         if at == 0 {
             break;
         }

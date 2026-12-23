@@ -73,7 +73,7 @@ class Linear1DModel(Fittable1DModel, Protocol):
     them. A model with a domain, as the polynomials have, maps the points from it to its window
     first."""
 
-    def fit_domain(self, x: Array[f64, 1]) -> Self:
+    def fit_domain(self, x: Array[f64, 1]) -> Raises[Self, ValueError]:
         """A copy of the model with the domain the fitter gives it: where it has none, the
         range of `x`, as `LinearLSQFitter` sets it, and otherwise its own."""
         ...
@@ -87,7 +87,7 @@ class Linear1DModel(Fittable1DModel, Protocol):
 class Linear2DModel(Fittable2DModel, Protocol):
     """A model of two inputs that is linear in its parameters, as `Linear1DModel` is of one."""
 
-    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Self:
+    def fit_domain(self, x: Array[f64, 1], y: Array[f64, 1]) -> Raises[Self, ValueError]:
         """A copy of the model with the domains the fitter gives it: where it has none, the
         range of `x` and of `y`, as `LinearLSQFitter` sets them, and otherwise its own."""
         ...
@@ -102,7 +102,9 @@ class Linear2DModel(Fittable2DModel, Protocol):
 
 def holding(parameter: Parameter, value: f64) -> Parameter:
     """A copy of `parameter` holding `value`, with its name and constraints."""
-    return Parameter(parameter.name, value, parameter.fixed, parameter.min, parameter.max)
+    return Parameter(
+        parameter.name, value, parameter.fixed, parameter.min, parameter.max, parameter.tied,
+    )
 
 
 def copied(parameter: Parameter) -> Parameter:

@@ -70,6 +70,7 @@ fn total(database: &Database) -> Body<'_> {
         }],
         accumulations: Vec::new(),
         target: BlockId::new(1),
+        device: None,
     }));
     body.blocks[first.index()].statements = vec![assign(
         sum,
@@ -311,6 +312,7 @@ fn a_min_reduction_starts_at_infinity() {
         }],
         accumulations: Vec::new(),
         target: BlockId::new(1),
+        device: None,
     }));
     body.blocks[first.index()].statements =
         vec![assign(low, Rvalue::Use(Operand::Copy(start.into())))];

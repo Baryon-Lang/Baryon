@@ -8,9 +8,12 @@ Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-claus
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import isnan, nan
 
 from astrobaryon.stats import SigmaClip
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from photutils_estimators import BackgroundEstimator, RMSEstimator, box_spec, default_clip
 from photutils_idw import filled_mesh
 from photutils_mesh import box_mesh, filtered_mesh, finite_mask, resampled
@@ -70,19 +73,31 @@ def _masked(
     data: Array[f64, 2], mask: Array[bool, 2] | None, coverage: Array[bool, 2] | None,
 ) -> Raises[Array[bool, 2], ValueError]:
     """Every pixel left out: not finite, masked or outside the coverage, as `_combine_all_masks`
-    joins them. Raises `ValueError` when every pixel is left out."""
+    joins them, with its warning when a pixel is left out only for not being finite. Raises
+    `ValueError` when every pixel is left out."""
     bad = finite_mask(data)
     left = 0
-    for i in range(data.shape[0]):
+    nonfinite = 0
+    for i in prange(data.shape[0]):
         for j in range(data.shape[1]):
+            unasked = bad[i, j]
             if mask is not None:
                 if mask[i, j]:
                     bad[i, j] = True
+                    unasked = False
             if coverage is not None:
                 if coverage[i, j]:
                     bad[i, j] = True
+                    unasked = False
+            if unasked:
+                nonfinite += 1
             if not bad[i, j]:
                 left += 1
+    if nonfinite > 0:
+        warnings.warn(
+            "Input data contains nonfinite (NaN or infinity) values, which were automatically "
+            + "masked.", AstropyUserWarning,
+        )
     if left == 0:
         raise ValueError("All input pixels are masked. Cannot compute a background.")
     return bad
@@ -96,7 +111,7 @@ def estimate(
 ) -> Raises[State, ValueError]:
     """Everything `Background2D.__init__` computes, in its order, with its errors."""
     finite = 0
-    for i in range(data.shape[0]):
+    for i in prange(data.shape[0]):
         for j in range(data.shape[1]):
             if data[i, j] - data[i, j] == 0.0:
                 finite += 1
@@ -167,7 +182,7 @@ def counts_map(
     """Each pixel's box count, `n_pixels_map`: the mesh repeated over its boxes, cut to the
     image."""
     result: Array[int, 2] = Array.zeros((shape[0], shape[1]), dtype=int)
-    for i in range(shape[0]):
+    for i in prange(shape[0]):
         for j in range(shape[1]):
             result[i, j] = counts[i // box[0], j // box[1]]
     return result

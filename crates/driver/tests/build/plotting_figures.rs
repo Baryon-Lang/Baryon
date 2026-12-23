@@ -75,15 +75,72 @@ def main() -> Raises[None, OSError | ValueError]:
     );
 }
 
-/// A grid of no rows, an `errorbar` format that is not one, and a `text` alignment that is not
-/// one each panic at the call, where matplotlib raises `ValueError`.
+/// Fixed ticks drawn as the stored reference file, in a figure 8 inches by 6: named and numbered
+/// ones, none at all, ones past the data that widen the range either way round, ones on a
+/// logarithmic axis, which keeps its minor ticks, a small title and red text.
 #[test]
-fn wrong_grids_formats_and_alignments_panic() {
+fn fixed_ticks_are_drawn_as_the_reference_file() {
+    let program = "\
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    fig = plt.subplots(2, 2, figsize=(8.0, 6.0))
+    x = Array([1.0, 2.0, 3.0, 4.0])
+    fig.axes[0].bar(x, Array([2.0, 3.5, 3.0, 5.0]))
+    fig.axes[0].set_xticks(x, [\"g\", \"r\", \"i\", \"z\"])
+    fig.axes[0].set_yticks(Array([0.0, 2.5, 5.0, 7.5]))
+    fig.axes[1].plot(x, x * x)
+    fig.axes[1].set_xticks(Array.zeros(0))
+    fig.axes[1].set_yticks(Array([-5.0, 10.0]), [\"low\", \"high\"])
+    fig.axes[1].grid()
+    fig.axes[2].plot(x, 10.0 ** x)
+    fig.axes[2].set_yscale(\"log\")
+    fig.axes[2].set_yticks(Array([20.0, 500.0]), [\"20\", \"500\"])
+    fig.axes[3].plot(x, x)
+    fig.axes[3].set_xlim(4.0, 2.0)
+    fig.axes[3].set_xticks(Array([2.0, 3.0, 5.0]))
+    fig.axes[3].set_title(\"small\", fontsize=8.0)
+    fig.axes[3].text(3.0, 2.0, \"red\", color=\"r\")
+    fig.savefig(\"ticks.svg\")
+";
+    let (ran, directory) = run("plotting-fixed-ticks", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    let drawn = fs::read_to_string(directory.join("ticks.svg")).unwrap();
+    let reference = fs::read_to_string(fixtures().join("ticks.svg")).unwrap();
+    assert_eq!(
+        drawn, reference,
+        "ticks.svg differs from the reference file"
+    );
+}
+
+/// A grid of no rows, a figure of no height, tick labels that do not match, a tick at NaN, an
+/// `errorbar` format that is not one, a `text` alignment or size that is
+/// not one, and a `contourf` opacity that is not a number each panic at the call, where
+/// matplotlib raises `ValueError`.
+#[test]
+fn wrong_grids_formats_sizes_and_opacities_panic() {
     let cases = [
         (
             "plotting-grid",
             "fig = plt.subplots(0, 2)",
             "panic: assertion failed: nrows >= 1, f\"Number of rows must be a positive integer",
+        ),
+        (
+            "plotting-figure-size",
+            "fig = plt.subplots(1, 1, figsize=(6.0, 0.0))",
+            "panic: assertion failed: sized, f\"figure size must be positive finite not",
+        ),
+        (
+            "plotting-tick-labels",
+            "plt.axes().set_xticks(Array([1.0, 2.0]), [\"one\"])",
+            "panic: assertion failed: matched, f\"there are {len(ticks)} ticks but",
+        ),
+        (
+            "plotting-tick-nan",
+            "plt.axes().set_yticks(Array([nan]))",
+            "panic: assertion failed: isfinite(tick), f\"a tick at {tick} is nowhere",
         ),
         (
             "plotting-format",
@@ -95,9 +152,21 @@ fn wrong_grids_formats_and_alignments_panic() {
             "plt.axes().text(0.0, 0.0, \"x\", ha=\"middle\")",
             "panic: assertion failed: across, f\"{ha!r} is not a horizontal alignment",
         ),
+        (
+            "plotting-font-size",
+            "plt.axes().text(0.0, 0.0, \"x\", fontsize=nan)",
+            "panic: assertion failed: fontsize < inf, f\"fontsize ({fontsize}) is not a size",
+        ),
+        (
+            "plotting-opacity",
+            "plt.axes().contourf(Array.zeros(2), Array.zeros(2), Array.zeros((2, 2)), \
+             alpha=nan)",
+            "panic: assertion failed: 0.0 <= alpha and alpha <= 1.0, f\"alpha ({alpha}) is",
+        ),
     ];
     for (name, call, report) in cases {
-        let program = format!("import byplot as plt\n\n\ndef main():\n    {call}\n");
+        let program =
+            format!("import byplot as plt\nfrom math import nan\n\n\ndef main():\n    {call}\n");
         let (ran, _directory) = run(name, &program).unwrap();
         assert_eq!(ran.status.code(), Some(101), "{name}");
         assert!(

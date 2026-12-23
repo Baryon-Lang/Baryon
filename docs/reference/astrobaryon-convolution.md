@@ -156,12 +156,14 @@ NaN values, and arrays past a gigabyte without `allow_huge=True`.
 One multiply and one add per data value and kernel weight, in AstroPy's order, and a copy of the
 data padded by half the kernel each way: a 2000 by 2000 image with a 9 by 9 kernel is about 324
 million multiply-adds. Sampling a kernel evaluates its model once per pixel, four times with
-`"linear_interp"`, or `factor` squared times with `"oversample"`.
+`"linear_interp"`, or `factor` squared times with `"oversample"`. The rows of an image, and the
+pieces of a line longer than 4096 values, run on every core.
 
 `convolve_fft` takes three transforms of the padded size n, five with NaN values to
-interpolate over, each about 5 n log₂ n operations, and holds five complex arrays of n: a 2000
-by 2000 image with a 101 by 101 kernel pads to 2112 by 2112 and costs about 0.5 billion
-operations per transform, where `convolve` would take 41 billion multiply-adds.
+interpolate over, each about 5 n log₂ n operations, and holds five complex arrays of n, with two
+more during a transform. The transforms run on every core. A 2000 by 2000 image with a 101 by
+101 kernel pads to 2112 by 2112 and costs about 0.5 billion operations per transform, where
+`convolve` would take 41 billion multiply-adds.
 
 ## For AstroPy users
 
@@ -177,13 +179,14 @@ operations per transform, where `convolve` would take 41 billion multiply-adds.
 | `kernel1 * kernel2` | Does not compile | AstroPy raises `KernelArithmeticError` |
 | `Model1DKernel(Gaussian1D(1, 0, 2), x_size=9)`, `Model2DKernel(model, x_size=9)` | `Model1DKernel(Gaussian1D(1.0, 0.0, 2.0), 9)` | None, to the last bit where the model's values are AstroPy's; `x_size` must be given, where AstroPy raises `AttributeError` without it; a polynomial makes a kernel, where AstroPy raises `TypeError` since its polynomials are not `Fittable1DModel`s |
 | `convolve(kernel1, kernel2)`, `discretize_model` with your own model | Not yet | Convolve their `array`s; sample a model through `Model1DKernel` |
-| `convolve_fft(data, kernel, ...)` | The same | Within about 1e-15 of the largest value, not to the bit; no warnings, so `boundary=None` and `boundary="fill", psf_pad=False` run without AstroPy's; an unknown boundary raises `ValueError`, where AstroPy runs it without padding; `"extend"` raises `ValueError`, not `NotImplementedError` |
+| `convolve_fft(data, kernel, ...)` | The same | Within about 1e-15 of the largest value, not to the bit; an unknown boundary raises `ValueError`, where AstroPy runs it without padding; `"extend"` raises `ValueError`, not `NotImplementedError` |
 | `convolve_fft(..., return_fft=True)`, `fftn=`, `ifftn=`, `complex_dtype=`, `normalize_kernel=my_function` | Not yet | The result in real space only |
 | `interpolate_replace_nans(data, kernel, convolve=convolve_fft)` | `interpolate_replace_nans(data, kernel, fft=True)` | A switch, not a function |
 | `Gaussian2DKernel(0.0)`, or any kernel of width, standard deviation or radius 0 | Raises `ValueError` | `AstroPy` divides by the width and raises `ZeroDivisionError`, which Baryon does not have |
 | `Box1DKernel(3, mode="center")` | `Box1DKernel(3.0)` | AstroPy ignores `mode` for box kernels; AstroBaryon does not take it |
-| `AiryDisk2DKernel`, `Moffat2DKernel`, `Ring2DKernel`, `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel` and `RickerWavelet2DKernel` | The same | None, to the last bit, but for `AiryDisk2DKernel`: within 1e-15 of its largest weight, through Baryon's `j1`; a slope, width or ring area of 0 raises `ValueError` where AstroPy raises `ZeroDivisionError` |
+| `AiryDisk2DKernel`, `Moffat2DKernel`, `Ring2DKernel`, `Trapezoid1DKernel`, `TrapezoidDisk2DKernel`, `RickerWavelet1DKernel` and `RickerWavelet2DKernel` | The same | None, to the last bit, but for `AiryDisk2DKernel`: within 1e-15 of its largest weight, through Baryon's `j1`; a slope, width or ring area of 0 raises `ValueError` where AstroPy raises `ZeroDivisionError`, and a negative ring radius or width raises `ValueError` where AstroPy raises its `InputParameterError`, a `ValueError` too |
 | `CustomKernel([1, 2, 1])` | `CustomKernel(Array([1.0, 2.0, 1.0]))` | An array of floats |
+| `custom + kernel`, `custom - kernel`, `custom * 2.0` with a `CustomKernel` | The same | They work: a `CustomKernel` is a `Kernel1D` or `Kernel2D`. AstroPy raises `KernelArithmeticError` for any of them, since its `CustomKernel` is neither class |
 
 ## Validation
 
@@ -196,11 +199,9 @@ same kernels and convolutions and compares every value bit for bit, then checks 
 the kernels' properties.
 
 The convolution is sums of products, the same bits on every processor. The Gaussian kernels go
-through the C library's `exp`, `sin` and `cos`: on Linux they are glibc's, as NumPy's are on a
-processor without AVX-512, and the weights match to the last bit; `record.py` turns NumPy's
-AVX-512 code off to record them, since its own vector code can differ in the last bit. On macOS
-the test allows 1e-14 relative, the bound the chief designer approved for the platform's maths
-library.
+through `exp`, `sin` and `cos`: the recorder runs NumPy on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding), and the weights match to the last bit. On macOS
+the test still allows 1e-14 relative (roadmap 3.31.3).
 
 [`record.py`](../../crates/driver/tests/fixtures/astrobaryon_convolution/record.py) of roadmap
 4.2.9.4 runs AstroPy 8.0.3 and writes 140 of the other kernels, 80 cases of kernel arithmetic,

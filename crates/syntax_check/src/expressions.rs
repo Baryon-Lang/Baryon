@@ -53,9 +53,38 @@ impl Checker<'_> {
                 );
             }
             SyntaxKind::Compare => self.identity(id),
+            SyntaxKind::Arguments => self.repeated_keywords(id),
             _ => {}
         }
         true
+    }
+
+    /// Reports each keyword a call's `arguments` give a second time, as Python's own syntax does.
+    ///
+    /// Checked here, for every call at once, because a call whose checker did not look let the
+    /// last value win, as `print(1, 2, sep="a", sep="b")` did (roadmap 1.9.1372).
+    fn repeated_keywords(&mut self, arguments: NodeId) {
+        let tree = self.tree;
+        let mut given: Vec<&str> = Vec::new();
+        for item in tree.children(arguments) {
+            if tree.kind(item) != SyntaxKind::Keyword {
+                continue;
+            }
+            let Some(name) = tree.child(item, Role::Name) else {
+                continue;
+            };
+            let text = self.text(name);
+            if given.contains(&text) {
+                self.error(
+                    format!("`{text}=` is given twice"),
+                    tree.span(name),
+                    "given again here",
+                    &["a call takes each keyword once"],
+                );
+            } else {
+                given.push(text);
+            }
+        }
     }
 
     /// Whether every node of this kind is rejected, wherever it appears.

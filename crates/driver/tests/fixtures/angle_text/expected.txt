@@ -1,0 +1,239 @@
+Invalid character at col 2 parsing angle '10_20'
+syntax error parsing angle '10d20h30s'
+syntax error parsing angle ''
+syntax error parsing angle '  '
+syntax error parsing angle '-'
+syntax error parsing angle '--1'
+Invalid character at col 1 parsing angle '1e3'
+1500.0 deg
+0.0015 deg
+-10.0 deg
+syntax error parsing angle '10 20 30 40'
+syntax error parsing angle '1:2 3'
+syntax error parsing angle '1h2 3'
+1.0341666666666667 hourangle
+syntax error parsing angle '+1.5h2m'
+syntax error parsing angle '1d2s'
+1.0341666666666667 deg
+syntax error parsing angle '1d2\'3""'
+5.0 hourangle
+5.0 deg
+Invalid character at col 2 parsing angle '5de'
+Invalid character at col 2 parsing angle '10\t20'
+Invalid character at col 0 parsing angle 'nan'
+Invalid character at col 0 parsing angle 'inf'
+572.9577951308232 deg
+Invalid character at col 6 parsing angle '10 radian'
+0.16666666666666666 deg
+0.0001851851851851852 hourangle
+0.001454441043328608 rad
+0.001388888888888889 deg
+1.388888888888889e-06 deg
+Invalid character at col 2 parsing angle '5 µas'
+2.42406840554768e-11 rad
+-10.0 deg
+Invalid character at col 3 parsing angle '10dW '
+1.0169444444444444 hourangle
+syntax error parsing angle '1h1m1sN'
+10.0 deg
+An invalid value for 'hours' was found ('-25.0'); must be in the range [0,24).
+25.0 hourangle
+24.0 hourangle
+An invalid value for 'minute' was found ('70'); should be in the range [0,60).
+An invalid value for 'minute' was found ('70.5'); should be in the range [0,60).
+An invalid value for 'second' was found ('61'); should be in the range [0,60).
+-0.5 deg
+-0.0 deg
+No unit specified
+15.512499999999998 deg
+inf deg
+22.499999999999996 deg
+2.0 rad
+syntax error parsing angle ':07 1.5 .5'
+105.25833333333333 deg
+syntax error parsing angle '59.9d60'
+syntax error parsing angle '.5 .5 1.5'
+syntax error parsing angle ' 2.d07'
+syntax error parsing angle '1  .5 .5'
+syntax error parsing angle '2.d60\'07\'"'
+syntax error parsing angle '1.5d1.5\'1"'
+syntax error parsing angle '.5:59.9E:1.5'
+syntax error parsing angle '59.2.9h'
+syntax error parsing angle '2.  07 1.5'
+syntax error parsing angle '1.5 .5 1'
+syntax error parsing angle '1 59.9 h1'
+syntax error parsing angle '1.5 .5 2.'
+syntax error parsing angle '2.:60:1.5'
+syntax error parsing angle '59.9d07'
+syntax error parsing angle '59.9d07mS'
+1.0083333333333333 deg
+syntax error parsing angle 'mas07 1.5 1.5'
+syntax error parsing angle '60 59.1.59 59.9'
+syntax error parsing angle '6°0:60:60'
+0.5235987755982988 rad
+syntax error parsing angle '.5mh'
+899.9999999999999 deg
+syntax error parsing angle '60:2.:07'
+syntax error parsing angle '2.d1m'
+2.0005555555555556 rad
+syntax error parsing angle "1d1m'"
+syntax error parsing angle '59.9:59.9:59.9'
+2.908882086657216e-07 rad
+syntax error parsing angle '59.9d60'
+syntax error parsing angle '59.9d1.5m'
+syntax error parsing angle '.5h60m1.5srad'
+Invalid character at col 0 parsing angle '_1.5h'
+syntax error parsing angle '1.5:.5:60'
+syntax error parsing angle '59.2.9h'
+4.002222222222223 hourangle
+syntax error parsing angle '1.075d2.\'1.5"'
+syntax error parsing angle '159.9 1 60'
+syntax error parsing angle '1s.5 07 60'
+Invalid character at col 9 parsing angle '07h07m1.5Es'
+7.0 deg
+syntax error parsing angle '2.1d07'
+Invalid character at col 0 parsing angle '.s5:60:1.5'
+0.51 deg
+0.12260937995260165 rad
+syntax error parsing angle '1.5d2.\'.5"'
+syntax error parsing angle '2.d2.\'.5"'
+syntax error parsing angle '2.h59.9m1.5s'
+0.0011111111111111113 hourangle
+syntax error parsing angle '60d-1.5'
+syntax error parsing angle '59.9d60'
+15.681783329169049 rad
+syntax error parsing angle '60:2.:59.9'
+syntax error parsing angle '059.97 .5 .5'
+syntax error parsing angle '2.d2.m'
+7.0 rad
+syntax error parsing angle '"2.h'
+0.5 hourangle
+1.9983333333333333 hourangle
+syntax error parsing angle '59.9 2." 1'
+Invalid character at col 2 parsing angle '2m.'
+syntax error parsing angle '1d-1'
+syntax error parsing angle '1mas.5h'
+syntax error parsing angle '07h.5m60s'
+syntax error parsing angle '"1d1.5\'07"'
+60.03330555555556 rad
+0.5 hourangle
+syntax error parsing angle '2.d.5m'
+1.5 rad
+60.11666666666667 deg
+7.0 hourangle
+syntax error parsing angle '59.9 d1'
+0.5332222222222223 hourangle
+syntax error parsing angle 'm1.5'
+61.016666666666666 deg
+syntax error parsing angle '60d1.h5\'.5"'
+syntax error parsing angle '.5d07\'1.5"'
+syntax error parsing angle '2.59.9'
+syntax error parsing angle '.5h1.5m.5s'
+syntax error parsing angle "07'd1"
+syntax error parsing angle '1rad.5h'
+syntax error parsing angle '1.5d1.5'
+601.5 rad
+syntax error parsing angle '601.5:07:07'
+syntax error parsing angle '2.:60_:1'
+syntax error parsing angle '59.d9h'
+0.39269908169872414 rad
+syntax error parsing angle '60d1mm'
+7.008333333333334 deg
+syntax error parsing angle '1.5mash'
+syntax error parsing angle '60h59.9m.5s'
+0.13334259259259262 hourangle
+syntax error parsing angle '1.5:59.9:602.'
+syntax error parsing angle '2. 59S.9 07'
+syntax error parsing angle 'mas07'
+syntax error parsing angle '12. 1.5 07'
+syntax error parsing angle '1d1radm'
+syntax error parsing angle '.5d6_0'
+syntax error parsing angle '59.9h.5m59.9s'
+syntax error parsing angle '.5d1m'
+syntax error parsing angle '60h1.5m1.51.5s'
+syntax error parsing angle '2.:1.5:60'
+14.999999999999998 deg
+60.0 rad
+syntax error parsing angle '1.5d.5'
+syntax error parsing angle '1.51.5h1m1s'
+syntax error parsing angle '1d1.-5m'
+1.1169444444444445 hourangle
+syntax error parsing angle '1.5d07m'
+2.000277777777778 rad
+60.11666666666667 deg
+1.5 deg
+syntax error parsing angle "60h1.5'm59.9s"
+syntax error parsing angle '59.9 1 .5'
+syntax error parsing angle '1 .5 .5'
+syntax error parsing angle '1.5d1\'1.5"'
+syntax error parsing angle '.5h.5m1s'
+syntax error parsing angle '59.9d60'
+syntax error parsing angle '.5 5907.9 60'
+syntax error parsing angle '.5:07:1.5'
+0.13322222222222224 hourangle
+syntax error parsing angle 's60h'
+syntax error parsing angle '.5d59.9m'
+syntax error parsing angle '59.9:1:59.9'
+syntax error parsing angle '07h59.9sm60s'
+syntax error parsing angle '.5:1.5:59.9'
+syntax error parsing angle '1.5h1m2.s"'
+syntax error parsing angle '2.d1.5\'.2.5"'
+-0.5 deg
+syntax error parsing angle '2.d1.5m'
+syntax error parsing angle '2. 2. 1'
+syntax error parsing angle '60d1.51\'1.5"'
+syntax error parsing angle '59.9d-2.m'
+syntax error parsing angle "60:0'7:60"
+syntax error parsing angle '.5 59.92. .5'
+syntax error parsing angle '.5d2.\'1.5"'
+60.11666666666667 deg
+syntax error parsing angle '.5h591.5.9m.5s'
+syntax error parsing angle '.5:2S.:1.5'
+syntax error parsing angle '59.9 1 6007'
+syntax error parsing angle '.5h1.5'
+syntax error parsing angle '.5:1.5:1S.5'
+Invalid character at col 0 parsing angle '.h5h'
+59.9 hourangle
+An invalid value for 'hours' was found ('60.0'); must be in the range [0,24).
+syntax error parsing angle '1.5.5h.5m1s'
+2.0166666666666666 rad
+syntax error parsing angle '1.5:59.°9:.5'
+12.3456789012345 deg
+12.345678901234567 deg
+0.1234567890123456 rad
+9007199254740992.0 deg
+1.23456e-24 deg
+1.7976931348623157 deg
+12.5 deg
+1.25e-22 deg
+1.25e+23 rad
+435.0 deg
+1.05 deg
+12.582256515774722 hourangle
+41.26916666666666 deg
+12.582416666666667 hourangle
+12.582416666666667 deg
+5.0 hourangle
+5.0 hourangle
+5.0 hourangle
+5.0 deg
+5.0 deg
+5.0 rad
+Invalid character at col 4 parsing angle '5radian'
+0.025 deg
+0.008333333333333333 deg
+0.08333333333333333 deg
+0.001388888888888889 deg
+12.582222222222223 hourangle
+12.0 hourangle
+12.566666666666666 deg
+12.566666666666666 hourangle
+-12.582222222222223 deg
+Invalid character at col 9 parsing angle '12h34m56s日'
+Invalid character at col 0 parsing angle '日'
+syntax error parsing angle '1..2'
+syntax error parsing angle '1 -2 3'
+2.0 deg
+2.0 deg
+An invalid value for 'minute' was found ('61'); should be in the range [0,60).
+Invalid character at col 2 parsing angle '5 parsec'

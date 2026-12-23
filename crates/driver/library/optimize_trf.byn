@@ -79,7 +79,11 @@ def _check_cost(cost: f64) -> Raises[None, ValueError]:
 def _svd_factor(
     matrix: Array[f64, 2]
 ) -> Raises[tuple[Array[f64, 2], Array[f64, 1], Array[f64, 2]], ValueError]:
-    """Economy SVD `u, s, vt = svd(matrix, False)`, mapping `LinAlgError` to `ValueError`."""
+    """Economy SVD `u, s, vt = svd(matrix, False)`, mapping `LinAlgError` to `ValueError`. A
+    matrix that is not finite raises SciPy's `ValueError`, not one about convergence (roadmap
+    1.9.1395)."""
+    if not math.isfinite(matrix).all():
+        raise ValueError("array must not contain infs or NaNs")
     try:
         return svd(matrix, False)
     except LinAlgError as error:
@@ -293,7 +297,10 @@ def _trf_step_to_next_jac[*Ts](
                 continue
 
             cost_new = loss_cost(f_new, state.loss, state.f_scale)
-            _check_cost(cost_new)
+            # A cost that overflows at a trial point is only a worse one: the step is refused
+            # and the radius shrinks, as in SciPy (roadmap 1.9.1313).
+            if cost_new != math.inf:
+                _check_cost(cost_new)
             actual_reduction = state.cost - cost_new
             delta_new, ratio = update_tr_radius(
                 state.delta,

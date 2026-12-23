@@ -1,0 +1,477 @@
+FIRST   =                  1.5 / 01234567890123456789012345678901234567890123456
+SIZE    =                   47                                                  
+OBSID   =                    F / 01234567890123456789012345678901234567890123456
+LATER   =                    2 / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+01234567890123456789012345678901234567890123456 01234567890123456789012345678901234567890123456 01234567890123456789012345678901234567890123456
+RENAMED =                  1.5 / 01234567890123456789012345678901234567890123456
+SIZE    =                   47                                                  
+OBSID   = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 01234567890123456789012345678901234567890123456                  
+LATER   =                    2 / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+RENAMED = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 01234567890123456789012345678901234567890123456                  
+SIZE    =                   47                                                  
+OBSID   =                    3 / 01234567890123456789012345678901234567890123456
+LATER   = 'short   '           / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+RENAMED = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 01234567890123456789012345678901234567890123456                  
+SIZE    =                   47                                                  
+OBSID   = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 01234567890123456789012345678901234567890123456                  
+LATER   = 'short   '           / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+ALONE   =                    7 / 01234567890123456789012345678901234567890123456 01234567890123456789012345678901234567890123456
+ALONE   = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 01234567890123456789012345678901234567890123456                  
+SIMPLE  =                    T / conforms to FITS standard                      
+BITPIX  =                   16 / array data type                                
+NAXIS   =                    1 / number of array dimensions                     
+NAXIS1  =                    2                                                  
+RENAMED = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 01234567890123456789012345678901234567890123456                  
+SIZE    =                   47                                                  
+OBSID   =                    3 / 01234567890123456789012345678901234567890123456
+LATER   = 'short   '           / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+01234567890123456789012345678901234567890123456 01234567890123456789012345678901234567890123456
+FIRST   =                  1.5 / 01234567890123456789012345678901234567890123456
+SIZE    =                   48                                                  
+OBSID   =                    F / 01234567890123456789012345678901234567890123456
+LATER   =                    2 / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+012345678901234567890123456789012345678901234567 012345678901234567890123456789012345678901234567 012345678901234567890123456789012345678901234567
+RENAMED =                  1.5 / 01234567890123456789012345678901234567890123456
+SIZE    =                   48                                                  
+OBSID   = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 012345678901234567890123456789012345678901234567                 
+LATER   =                    2 / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+RENAMED = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 012345678901234567890123456789012345678901234567                 
+SIZE    =                   48                                                  
+OBSID   =                    3 / 01234567890123456789012345678901234567890123456
+LATER   = 'short   '           / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+RENAMED = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 012345678901234567890123456789012345678901234567                 
+SIZE    =                   48                                                  
+OBSID   = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 012345678901234567890123456789012345678901234567                 
+LATER   = 'short   '           / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+ALONE   =                    7 / 01234567890123456789012345678901234567890123456 012345678901234567890123456789012345678901234567
+ALONE   = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 012345678901234567890123456789012345678901234567                 
+SIMPLE  =                    T / conforms to FITS standard                      
+BITPIX  =                   16 / array data type                                
+NAXIS   =                    1 / number of array dimensions                     
+NAXIS1  =                    2                                                  
+RENAMED = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 012345678901234567890123456789012345678901234567                 
+SIZE    =                   48                                                  
+OBSID   =                    3 / 01234567890123456789012345678901234567890123456
+LATER   = 'short   '           / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+012345678901234567890123456789012345678901234567 01234567890123456789012345678901234567890123456
+FIRST   =                  1.5 / 01234567890123456789012345678901234567890123456
+SIZE    =                   50                                                  
+OBSID   =                    F / 01234567890123456789012345678901234567890123456
+LATER   =                    2 / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+01234567890123456789012345678901234567890123456789 01234567890123456789012345678901234567890123456789 01234567890123456789012345678901234567890123456789
+RENAMED =                  1.5 / 01234567890123456789012345678901234567890123456
+SIZE    =                   50                                                  
+OBSID   = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 01234567890123456789012345678901234567890123456789               
+LATER   =                    2 / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+RENAMED = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 01234567890123456789012345678901234567890123456789               
+SIZE    =                   50                                                  
+OBSID   =                    3 / 01234567890123456789012345678901234567890123456
+LATER   = 'short   '           / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+RENAMED = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 01234567890123456789012345678901234567890123456789               
+SIZE    =                   50                                                  
+OBSID   = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 01234567890123456789012345678901234567890123456789               
+LATER   = 'short   '           / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+ALONE   =                    7 / 01234567890123456789012345678901234567890123456 01234567890123456789012345678901234567890123456789
+ALONE   = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 01234567890123456789012345678901234567890123456789               
+SIMPLE  =                    T / conforms to FITS standard                      
+BITPIX  =                   16 / array data type                                
+NAXIS   =                    1 / number of array dimensions                     
+NAXIS1  =                    2                                                  
+RENAMED = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '' / 01234567890123456789012345678901234567890123456789               
+SIZE    =                   50                                                  
+OBSID   =                    3 / 01234567890123456789012345678901234567890123456
+LATER   = 'short   '           / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+01234567890123456789012345678901234567890123456789 01234567890123456789012345678901234567890123456
+FIRST   =                  1.5 / 01234567890123456789012345678901234567890123456
+SIZE    =                   80                                                  
+OBSID   =                    F / 01234567890123456789012345678901234567890123456
+LATER   =                    2 / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+01234567890123456789012345678901234567890123456789012345678901234567890123456789 01234567890123456789012345678901234567890123456789012345678901234567890123456789 01234567890123456789012345678901234567890123456789012345678901234567890123456789
+RENAMED =                  1.5 / 01234567890123456789012345678901234567890123456
+SIZE    =                   80                                                  
+OBSID   = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '&' / 0123456789012345678901234567890123456789012345678901234567890123
+CONTINUE  '' / 4567890123456789                                                 
+LATER   =                    2 / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+RENAMED = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '&' / 0123456789012345678901234567890123456789012345678901234567890123
+CONTINUE  '' / 4567890123456789                                                 
+SIZE    =                   80                                                  
+OBSID   =                    3 / 01234567890123456789012345678901234567890123456
+LATER   = 'short   '           / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+RENAMED = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '&' / 0123456789012345678901234567890123456789012345678901234567890123
+CONTINUE  '' / 4567890123456789                                                 
+SIZE    =                   80                                                  
+OBSID   = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '&' / 0123456789012345678901234567890123456789012345678901234567890123
+CONTINUE  '' / 4567890123456789                                                 
+LATER   = 'short   '           / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+ALONE   =                    7 / 01234567890123456789012345678901234567890123456 01234567890123456789012345678901234567890123456789012345678901234567890123456789
+ALONE   = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '&' / 0123456789012345678901234567890123456789012345678901234567890123
+CONTINUE  '' / 4567890123456789                                                 
+SIMPLE  =                    T / conforms to FITS standard                      
+BITPIX  =                   16 / array data type                                
+NAXIS   =                    1 / number of array dimensions                     
+NAXIS1  =                    2                                                  
+RENAMED = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '&' / 0123456789012345678901234567890123456789012345678901234567890123
+CONTINUE  '' / 4567890123456789                                                 
+SIZE    =                   80                                                  
+OBSID   =                    3 / 01234567890123456789012345678901234567890123456
+LATER   = 'short   '           / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+01234567890123456789012345678901234567890123456789012345678901234567890123456789 01234567890123456789012345678901234567890123456
+FIRST   =                  1.5 / 01234567890123456789012345678901234567890123456
+SIZE    =                  100                                                  
+OBSID   =                    F / 01234567890123456789012345678901234567890123456
+LATER   =                    2 / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+RENAMED =                  1.5 / 01234567890123456789012345678901234567890123456
+SIZE    =                  100                                                  
+OBSID   = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '&' / 0123456789012345678901234567890123456789012345678901234567890123
+CONTINUE  '' / 456789012345678901234567890123456789                             
+LATER   =                    2 / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+RENAMED = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '&' / 0123456789012345678901234567890123456789012345678901234567890123
+CONTINUE  '' / 456789012345678901234567890123456789                             
+SIZE    =                  100                                                  
+OBSID   =                    3 / 01234567890123456789012345678901234567890123456
+LATER   = 'short   '           / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+RENAMED = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '&' / 0123456789012345678901234567890123456789012345678901234567890123
+CONTINUE  '' / 456789012345678901234567890123456789                             
+SIZE    =                  100                                                  
+OBSID   = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '&' / 0123456789012345678901234567890123456789012345678901234567890123
+CONTINUE  '' / 456789012345678901234567890123456789                             
+LATER   = 'short   '           / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+ALONE   =                    7 / 01234567890123456789012345678901234567890123456 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789
+ALONE   = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '&' / 0123456789012345678901234567890123456789012345678901234567890123
+CONTINUE  '' / 456789012345678901234567890123456789                             
+SIMPLE  =                    T / conforms to FITS standard                      
+BITPIX  =                   16 / array data type                                
+NAXIS   =                    1 / number of array dimensions                     
+NAXIS1  =                    2                                                  
+RENAMED = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&'
+CONTINUE  'aaaaaaaaaaaaa&'                                                      
+CONTINUE  '&' / 0123456789012345678901234567890123456789012345678901234567890123
+CONTINUE  '' / 456789012345678901234567890123456789                             
+SIZE    =                  100                                                  
+OBSID   =                    3 / 01234567890123456789012345678901234567890123456
+LATER   = 'short   '           / 01234567890123456789012345678901234567890123456
+HISTORY made here                                                               
+0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789 01234567890123456789012345678901234567890123456
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxx'                                               
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxx&'                                              CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y &' CONTINUE  'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &' CONTINUE  'y x y '                                                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y &' CONTINUE  'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &' CONTINUE  'y x y &'                                                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s &'   CONTINUE  'it''s it''s it''s it''s it''s it''s it''s it''s '                    
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s &'   CONTINUE  'it''s it''s it''s it''s it''s it''s it''s it''s &'                   CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxx'                                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxx&'                                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y &'CONTINUE  'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &' CONTINUE  'y x y '                                                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y &'CONTINUE  'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &' CONTINUE  'y x y &'                                                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s &'  CONTINUE  'it''s it''s it''s it''s it''s it''s it''s it''s '                    
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s &'  CONTINUE  'it''s it''s it''s it''s it''s it''s it''s it''s &'                   CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxx'                                             
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxx&'                                            CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x &' CONTINUE  'y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &' CONTINUE  'x y x y '                                                            
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x &' CONTINUE  'y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &' CONTINUE  'x y x y &'                                                           CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s &' CONTINUE  'it''s it''s it''s it''s it''s it''s it''s it''s '                    
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s &' CONTINUE  'it''s it''s it''s it''s it''s it''s it''s it''s &'                   CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxx'                                            
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxx&'                                           CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x &'CONTINUE  'y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &' CONTINUE  'x y x y '                                                            
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x &'CONTINUE  'y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &' CONTINUE  'x y x y &'                                                           CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s &'CONTINUE  'it''s it''s it''s it''s it''s it''s it''s it''s '                    
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s &'CONTINUE  'it''s it''s it''s it''s it''s it''s it''s it''s &'                   CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxx'                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxx&'                                          CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y &' CONTINUE  'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &' CONTINUE  'y x y x y '                                                          
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y &' CONTINUE  'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &' CONTINUE  'y x y x y &'                                                         CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s&'CONTINUE  ' it''s it''s it''s it''s it''s it''s it''s it''s '                   
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s&'CONTINUE  ' it''s it''s it''s it''s it''s it''s it''s it''s &'                  CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxx'                                          
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxx&'                                         CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y &'CONTINUE  'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &' CONTINUE  'y x y x y '                                                          
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y &'CONTINUE  'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &' CONTINUE  'y x y x y &'                                                         CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''&'CONTINUE  's it''s it''s it''s it''s it''s it''s it''s it''s '                  
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''&'CONTINUE  's it''s it''s it''s it''s it''s it''s it''s it''s &'                 CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxx'                                         
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxx&'                                        CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x &' CONTINUE  'y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &' CONTINUE  'x y x y x y '                                                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x &' CONTINUE  'y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &' CONTINUE  'x y x y x y &'                                                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it'&'CONTINUE  ''s it''s it''s it''s it''s it''s it''s it''s it''s '                 
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it'&'CONTINUE  ''s it''s it''s it''s it''s it''s it''s it''s it''s &'                CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxxx'                                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxxx&'                                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x &'CONTINUE  'y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &' CONTINUE  'x y x y x y '                                                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x &'CONTINUE  'y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &' CONTINUE  'x y x y x y &'                                                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it&'CONTINUE  '''s it''s it''s it''s it''s it''s it''s it''s it''s '                
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it&'CONTINUE  '''s it''s it''s it''s it''s it''s it''s it''s it''s &'               CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxx'                                       
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxx&'                                      CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x&'CONTINUE  ' y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  'x y x y x y '                                                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x&'CONTINUE  ' y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  'x y x y x y &'                                                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'i&'CONTINUE  't''s it''s it''s it''s it''s it''s it''s it''s it''s '               
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'i&'CONTINUE  't''s it''s it''s it''s it''s it''s it''s it''s it''s &'              CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = '&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'                                      
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = '&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&'                                     CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = '&'CONTINUE  'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &' CONTINUE  'y x y x y x y '                                                      
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = '&'CONTINUE  'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &' CONTINUE  'y x y x y x y &'                                                     CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = '&'CONTINUE  'it''s it''s it''s it''s it''s it''s it''s it''s it''s '              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = '&'CONTINUE  'it''s it''s it''s it''s it''s it''s it''s it''s it''s &'             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'x'                                                                   
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'x&'                                                                  CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y '                                                      
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y &'                                                     CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''s it''s&'CONTINUE  ' '                                                                   
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''s it''s&'CONTINUE  ' &'                                                                  CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xx'                                                                  
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xx&'                                                                 CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y '                                                    
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y &'                                                   CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''s it''&'CONTINUE  's '                                                                  
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''s it''&'CONTINUE  's &'                                                                 CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxx'                                                                 
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxx&'                                                                CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x&'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y '                                                    
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x&'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y &'                                                   CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''s it'&'CONTINUE  ''s '                                                                 
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''s it'&'CONTINUE  ''s &'                                                                CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxx'                                                                
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxx&'                                                               CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y '                                                  
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y &'                                                 CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''s it&'CONTINUE  '''s '                                                                
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''s it&'CONTINUE  '''s &'                                                               CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxx'                                                               
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxx&'                                                              CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y '                                                  
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y &'                                                 CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''s i&'CONTINUE  't''s '                                                               
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''s i&'CONTINUE  't''s &'                                                              CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxx'                                                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxx&'                                                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y '                                                
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y &'                                               CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''s &'CONTINUE  'it''s '                                                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''s &'CONTINUE  'it''s &'                                                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxx'                                                             
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxx&'                                                            CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x&'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y '                                                
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x&'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y &'                                               CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''s&'CONTINUE  ' it''s '                                                             
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''s&'CONTINUE  ' it''s &'                                                            CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxx'                                                            
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxx&'                                                           CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y '                                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y &'                                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''&'CONTINUE  's it''s '                                                            
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it''&'CONTINUE  's it''s &'                                                           CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxx'                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxx&'                                                          CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y '                                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y &'                                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it'&'CONTINUE  ''s it''s '                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it'&'CONTINUE  ''s it''s &'                                                          CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxx'                                                          
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxx&'                                                         CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y '                                            
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y &'                                           CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it&'CONTINUE  '''s it''s '                                                          
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s it&'CONTINUE  '''s it''s &'                                                         CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxx'                                                         
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxx&'                                                        CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x&'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y '                                            
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x&'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y &'                                           CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s i&'CONTINUE  't''s it''s '                                                         
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s i&'CONTINUE  't''s it''s &'                                                        CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxx'                                                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxx&'                                                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y '                                          
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y &'                                         CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s &'CONTINUE  'it''s it''s '                                                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s &'CONTINUE  'it''s it''s &'                                                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxx'                                                       
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxx&'                                                      CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y '                                          
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y &'                                         CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s&'CONTINUE  ' it''s it''s '                                                       
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''s&'CONTINUE  ' it''s it''s &'                                                      CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxx'                                                      
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxx&'                                                     CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y '                                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y &'                                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''&'CONTINUE  's it''s &'                                                           CONTINUE  'it''s '                                                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it''&'CONTINUE  's it''s &'                                                           CONTINUE  'it''s &'                                                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxx'                                                     
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxx&'                                                    CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x&'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y '                                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x&'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y &'                                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it'&'CONTINUE  ''s it''s &'                                                          CONTINUE  'it''s '                                                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it'&'CONTINUE  ''s it''s &'                                                          CONTINUE  'it''s &'                                                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxx'                                                    
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxx&'                                                   CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y '                                      
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y &'                                     CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it&'CONTINUE  '''s it''s &'                                                         CONTINUE  'it''s '                                                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s it&'CONTINUE  '''s it''s &'                                                         CONTINUE  'it''s &'                                                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxx'                                                   
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxx&'                                                  CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y '                                      
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y &'                                     CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s i&'CONTINUE  't''s it''s &'                                                        CONTINUE  'it''s '                                                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s i&'CONTINUE  't''s it''s &'                                                        CONTINUE  'it''s &'                                                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxx'                                                  
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxx&'                                                 CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y x y '                                    
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y x y &'                                   CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s &'CONTINUE  'it''s it''s &'                                                       CONTINUE  'it''s '                                                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s &'CONTINUE  'it''s it''s &'                                                       CONTINUE  'it''s &'                                                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxx'                                                 
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxx&'                                                CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x&'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y x y '                                    
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y x&'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y x y &'                                   CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s&'CONTINUE  ' it''s it''s &'                                                      CONTINUE  'it''s '                                                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''s&'CONTINUE  ' it''s it''s &'                                                      CONTINUE  'it''s &'                                                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxx'                                                
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxx&'                                               CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y x y '                                  
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y x y &'                                 CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''&'CONTINUE  's it''s &'                                                           CONTINUE  'it''s it''s '                                                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it''&'CONTINUE  's it''s &'                                                           CONTINUE  'it''s it''s &'                                                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxx'                                               
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxx&'                                              CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y x y '                                  
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y x y &'                                 CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it'&'CONTINUE  ''s it''s &'                                                          CONTINUE  'it''s it''s '                                                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it'&'CONTINUE  ''s it''s &'                                                          CONTINUE  'it''s it''s &'                                                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxx'                                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxx&'                                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y x y x y '                                
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y x y x y &'                               CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it&'CONTINUE  '''s it''s &'                                                         CONTINUE  'it''s it''s '                                                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s it&'CONTINUE  '''s it''s &'                                                         CONTINUE  'it''s it''s &'                                                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxx'                                             
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxx&'                                            CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x&'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y x y x y '                                
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y x&'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y x y x y &'                               CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s i&'CONTINUE  't''s it''s &'                                                        CONTINUE  'it''s it''s '                                                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s i&'CONTINUE  't''s it''s &'                                                        CONTINUE  'it''s it''s &'                                                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxx'                                            
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxx&'                                           CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y x y x y '                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y x y x y &'                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s &'CONTINUE  'it''s it''s &'                                                       CONTINUE  'it''s it''s '                                                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s &'CONTINUE  'it''s it''s &'                                                       CONTINUE  'it''s it''s &'                                                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxx'                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxx&'                                          CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y x y x y '                              
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y x y x y &'                             CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s&'CONTINUE  ' it''s it''s &'                                                      CONTINUE  'it''s it''s '                                                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''s&'CONTINUE  ' it''s it''s &'                                                      CONTINUE  'it''s it''s &'                                                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxx'                                          
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxx&'                                         CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y x y x y x y '                            
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y x y x y x y &'                           CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''&'CONTINUE  's it''s &'                                                           CONTINUE  'it''s it''s it''s '                                                  
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it''&'CONTINUE  's it''s &'                                                           CONTINUE  'it''s it''s it''s &'                                                 CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxx'                                         
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xxx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxx&'                                        CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x&'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y x y x y x y '                            
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y x&'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y x y x y x y &'                           CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it'&'CONTINUE  ''s it''s &'                                                          CONTINUE  'it''s it''s it''s '                                                  
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it'&'CONTINUE  ''s it''s &'                                                          CONTINUE  'it''s it''s it''s &'                                                 CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxxx'                                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'xx&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxxx&'                                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y x y x y x y '                          
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y &'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y x y x y x y &'                         CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it&'CONTINUE  '''s it''s &'                                                         CONTINUE  'it''s it''s it''s '                                                  
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s it&'CONTINUE  '''s it''s &'                                                         CONTINUE  'it''s it''s it''s &'                                                 CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxx'                                       
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxx&'                                      CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y x y x y x y '                          
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x y&'CONTINUE  '&'                                                                   CONTINUE  'y x y x y x y x y x y x y x y x y x y x y &'                         CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s i&'CONTINUE  't''s it''s &'                                                        CONTINUE  'it''s it''s it''s '                                                  
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s i&'CONTINUE  't''s it''s &'                                                        CONTINUE  'it''s it''s it''s &'                                                 CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = '&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'                                      
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = '&'CONTINUE  'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&'                                     CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y x y x y x y x y '                        
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'x y x y x y x y x y x y x y x y x y x y x y x y x &'CONTINUE  '&'                                                                   CONTINUE  'x y x y x y x y x y x y x y x y x y x y x y &'                       CONTINUE  '' / a note                                                           
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s &'CONTINUE  'it''s it''s &'                                                       CONTINUE  'it''s it''s it''s '                                                  
+HIERARCH AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA = 'it''s it''s it''s it''s &'CONTINUE  'it''s it''s &'                                                       CONTINUE  'it''s it''s it''s &'                                                 CONTINUE  '' / a note                                                           

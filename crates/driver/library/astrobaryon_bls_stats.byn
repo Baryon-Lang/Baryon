@@ -13,6 +13,10 @@ from math import cos, inf, isfinite, pi, sin, sqrt
 
 from astrobaryon_ls_trig import rint
 
+# The most elements an array of `f64` can have: 2**60, as NumPy's arrays, whose size in bytes
+# must fit in an `i64`.
+_MOST_TRANSITS: Final = 1152921504606846976
+
 
 class BoxLeastSquaresStats(Struct):
     """AstroPy's `compute_stats` dictionary, read by attribute: each depth is a pair, the
@@ -120,7 +124,8 @@ def transit_stats(
     transit_time: f64,
 ) -> Raises[BoxLeastSquaresStats, ValueError | LinAlgError]:
     """AstroPy's `compute_stats` for the box of `period`, `duration` and `transit_time`.
-    Raises NumPy's `ValueError` when no observation falls in transit."""
+    Raises NumPy's `ValueError` when no observation falls in transit, and when the data span more
+    transits than an array holds (roadmap 1.9.1391)."""
     hp = 0.5 * period
     half = 0.5 * duration
     m_in = Array.zeros(len(t), dtype=bool)
@@ -156,7 +161,10 @@ def transit_stats(
     ids: list[int] = []
     for j in range(len(t)):
         if m_in[j]:
-            ids.append(int(rint((t[j] - transit_time) / period)))
+            transit = rint((t[j] - transit_time) / period)
+            if not (abs(transit) < 9.2e18):
+                raise ValueError(f"cannot number transit {transit} as an integer")
+            ids.append(int(transit))
     if len(ids) == 0:
         raise ValueError("zero-size array to reduction operation minimum which has no identity")
     first = ids[0]
@@ -164,6 +172,8 @@ def transit_stats(
     for i in ids:
         first = min(first, i)
         last = max(last, i)
+    if f64(last) - f64(first) >= f64(_MOST_TRANSITS):
+        raise ValueError("array is too big; the data span more transits than an array holds")
     transit_times = Array.zeros(last - first + 1)
     counts = Array.zeros(last - first + 1, dtype=int)
     for k in range(last - first + 1):

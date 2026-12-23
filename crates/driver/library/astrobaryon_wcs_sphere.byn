@@ -9,7 +9,7 @@ native pole from the reference point `CRVAL` and the projection's reference poin
 theta0)`; where two poles fit, `LATPOLE` picks the nearer.
 """
 
-from math import hypot, isnan, sqrt
+from math import fmod, hypot, isfinite, isnan, nan, sqrt
 
 from astrobaryon_wcs_trig import acosd, atan2d, cosd, sind
 
@@ -35,21 +35,37 @@ def pole(
 ) -> Raises[Pole, ValueError]:
     """The native pole of a projection whose reference point `(0, theta0)` is at the celestial
     `crval`, with `LONPOLE` `lonpole`, its default where NaN, and `LATPOLE` `latpole`
-    choosing between two solutions. The pole's longitude takes the sign of `crval`'s, and the
-    celestial longitudes follow it. Raises `ValueError` when no pole fits, as wcslib reports an
-    ill-conditioned transformation."""
+    choosing between two solutions, the second, as wcslib, where both are as near. The pole's
+    longitude takes the sign of `crval`'s, and the celestial longitudes follow it. Raises
+    `ValueError` when no pole fits, as wcslib reports an ill-conditioned transformation."""
     alpha0, delta0 = crval
     phi_p = lonpole
     if isnan(phi_p):
         phi_p = default_lonpole(delta0, theta0)
     if theta0 == 90.0:
+        # The reference point is the native pole. A latitude past 90, to within wcslib's 1e-10,
+        # is no place on the sky, and neither is NaN, which compares false (issue #2016).
+        if not (abs(delta0) <= 90.0 + 1e-10):
+            raise ValueError("Ill-conditioned coordinate transformation parameters")
         return Pole(alpha=alpha0, delta=delta0, phi=phi_p)
     across = sind(phi_p) * cosd(theta0)
     reach = sqrt(1.0 - across * across)
-    if reach == 0.0 or abs(sind(delta0) / reach) > 1.0:
-        raise ValueError("Ill-conditioned coordinate transformation parameters")
-    base = atan2d(sind(theta0), cosd(theta0) * cosd(phi_p))
-    spread = acosd(sind(delta0) / reach)
+    base = 0.0
+    spread = 90.0
+    if reach == 0.0:
+        # LONPOLE is 90 or -90 about the equator: only a reference point on it fits, and then
+        # either celestial pole does.
+        if delta0 != 0.0:
+            raise ValueError("Ill-conditioned coordinate transformation parameters")
+    else:
+        if abs(sind(delta0) / reach) > 1.0:
+            raise ValueError("Ill-conditioned coordinate transformation parameters")
+        base = atan2d(sind(theta0), cosd(theta0) * cosd(phi_p))
+        spread = acosd(sind(delta0) / reach)
+        if reach == 1.0 and abs(delta0) > 89.0:
+            # The same angle without the digits an arccosine loses near 0 and 180: within 1e-7
+            # degrees of a celestial pole it lost all of them, and each longitude was 180 out.
+            spread = 90.0 - delta0
     first = _wrapped(base + spread)
     second = _wrapped(base - spread)
     first_fits = first >= -90.0 and first <= 90.0
@@ -57,7 +73,7 @@ def pole(
     if not first_fits and not second_fits:
         raise ValueError("Ill-conditioned coordinate transformation parameters")
     delta_p = first
-    if not first_fits or (second_fits and abs(second - latpole) < abs(first - latpole)):
+    if not first_fits or (second_fits and abs(second - latpole) <= abs(first - latpole)):
         delta_p = second
     alpha_p = alpha0
     if delta_p == 90.0:
@@ -81,20 +97,33 @@ def pole(
 
 
 def celestial(rotation: Pole, phi: f64, theta: f64) -> tuple[f64, f64]:
-    """The celestial `(lng, lat)` of the native `(phi, theta)`. The latitude comes from its
-    sine and cosine together, so it keeps its precision near the poles. The longitude follows the
+    """The celestial `(lng, lat)` of the native `(phi, theta)`. Where the native pole is a
+    celestial pole the longitudes differ by a constant, added as it is so that the reference
+    point keeps its own. Elsewhere the sphere is turned, and the latitude comes from its sine
+    and cosine together, so it keeps its precision near the poles. The longitude follows the
     native pole's: when `alpha` is at least 0 it is 0 to 360, else -360 to 0, as wcslib
     gives it."""
-    turn = phi - rotation.phi
-    sin_theta = sind(theta)
-    cos_theta = cosd(theta)
-    sin_delta = sind(rotation.delta)
-    cos_delta = cosd(rotation.delta)
-    cos_turn = cosd(turn)
-    rise = -cos_theta * sind(turn)
-    run = sin_theta * cos_delta - cos_theta * sin_delta * cos_turn
-    lng = rotation.alpha + atan2d(rise, run)
-    lat = atan2d(sin_theta * sin_delta + cos_theta * cos_delta * cos_turn, hypot(rise, run))
+    lng = 0.0
+    lat = 0.0
+    if abs(rotation.delta) == 90.0:
+        north = rotation.delta > 0.0
+        offset = rotation.alpha + 180.0 - rotation.phi if north else rotation.alpha + rotation.phi
+        offset = _within_turn(offset)
+        lng = offset + phi if north else offset - phi
+        lat = theta if north else -theta
+    else:
+        turn = phi - rotation.phi
+        sin_theta = sind(theta)
+        cos_theta = cosd(theta)
+        sin_delta = sind(rotation.delta)
+        cos_delta = cosd(rotation.delta)
+        cos_turn = cosd(turn)
+        rise = -cos_theta * sind(turn)
+        run = sin_theta * cos_delta - cos_theta * sin_delta * cos_turn
+        lng = rotation.alpha + atan2d(rise, run)
+        lat = atan2d(
+            sin_theta * sin_delta + cos_theta * cos_delta * cos_turn, hypot(rise, run),
+        )
     if rotation.alpha >= 0.0:
         if lng < 0.0:
             lng += 360.0
@@ -108,7 +137,16 @@ def celestial(rotation: Pole, phi: f64, theta: f64) -> tuple[f64, f64]:
 
 
 def native_of(rotation: Pole, lng: f64, lat: f64) -> tuple[f64, f64]:
-    """The native `(phi, theta)` of the celestial `(lng, lat)`, `phi` from -180 to 180."""
+    """The native `(phi, theta)` of the celestial `(lng, lat)`, `phi` from -180 to 180. Where the
+    native pole is a celestial pole the longitudes differ by a constant, as in `celestial`, so a
+    position at latitude 90 or -90 keeps its longitude: turning the sphere loses it there, and a
+    map such as `CAR` draws the pole as a line (issue #2236)."""
+    if abs(rotation.delta) == 90.0:
+        if rotation.delta > 0.0:
+            shift = _within_turn(rotation.phi - 180.0 - rotation.alpha)
+            return (_wrapped(_within_turn(lng + shift)), lat)
+        shift = _within_turn(rotation.phi + rotation.alpha)
+        return (_wrapped(_within_turn(shift - lng)), -lat)
     turn = lng - rotation.alpha
     sin_lat = sind(lat)
     cos_lat = cosd(lat)
@@ -117,13 +155,17 @@ def native_of(rotation: Pole, lng: f64, lat: f64) -> tuple[f64, f64]:
     cos_turn = cosd(turn)
     rise = -cos_lat * sind(turn)
     run = sin_lat * cos_delta - cos_lat * sin_delta * cos_turn
-    phi = rotation.phi + atan2d(rise, run)
+    phi = _within_turn(rotation.phi + atan2d(rise, run))
     theta = atan2d(sin_lat * sin_delta + cos_lat * cos_delta * cos_turn, hypot(rise, run))
-    while phi > 180.0:
-        phi -= 360.0
-    while phi < -180.0:
-        phi += 360.0
-    return (phi, theta)
+    return (_wrapped(phi), theta)
+
+
+def _within_turn(angle: f64) -> f64:
+    """`angle` less its whole turns, between -360 and 360 with its sign kept; NaN when it is not
+    finite. One step however large the angle, since a damaged header can hold any number."""
+    if not isfinite(angle):
+        return nan
+    return fmod(angle, 360.0)
 
 
 def _wrapped(angle: f64) -> f64:

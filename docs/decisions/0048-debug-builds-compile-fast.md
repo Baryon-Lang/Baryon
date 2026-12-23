@@ -54,6 +54,9 @@ The chief designer chose this on 2026-11-12.
 - **A debug build is for the edit-run loop and is not optimized.** `baryon build`, `run` and
   `test` without `--release` compile at `clang -O0` (roadmap 2.5). A release build stays at
   `-O2`. This replaces one point of 0030, "both are optimized"; its overflow rules are unchanged.
+  Since 2026-12-23 `-fno-global-isel` goes with `-O0`: on an Arm CPU it keeps `clang` from
+  compiling some functions by one path and some by another, which on macOS disagree on where small
+  parameters are (roadmap 1.9.2120).
 - **A debug build's run time is won back in the backend, not in `clang`.** The LLVM backend
   writing scalar locals as registers instead of stack slots should give `-O0` much of what `sroa` gave
   the second row above, with no extra tool; it is part of roadmap 2.3.
@@ -93,3 +96,13 @@ The chief designer chose this on 2026-11-12.
   Cranelift prototype can pass the twice test above. Roadmap 2.1 stays planned for its other
   role, the REPL's JIT (3.11, decision 0020). The chief designer chose the same day to drop
   Cranelift as the debug backend; the design plan names it only as the REPL's JIT.
+- 2026-12-22, roadmap 1.9.2045: powers broke the rule that both builds give the same bits. LLVM
+  rewrites `llvm.pow` at `-O2` and not at `-O0`, so `x ** 2`, `x ** 0.5`, `x ** -1` and a power
+  whose base is a power of 2 differed in the last digit. Lowering now writes the first three as
+  `x * x`, a square root and `1 / x`, and LLVM may not rewrite any other call of `pow`.
+- 2026-12-22, roadmap 1.9.2048: `math` functions of an `f32` constant broke it too, `sinh(f32(c))`
+  among them. At `-O2` LLVM computes one with the `f64` function and rounds; it may no longer.
+- 2026-12-23, roadmap 1.13.25: the maths functions a program calls most, powers included, are now
+  the runtime's correctly rounded ones, so both builds call the same code and LLVM has no name it
+  knows to rewrite. `x ** 2` and `x * x` are one float, as each is the float nearest the exact
+  square. The chief designer chose correct rounding on every platform (2026-12-10, card 160).
