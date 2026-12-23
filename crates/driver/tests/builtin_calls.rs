@@ -112,6 +112,7 @@ error: expected `f64`, found `i64`
   |
 8 |     g: f64 = math.floor(b)
   |              ^^^^^^^^^^^^^ the annotation says `f64`
+  = note: convert it: `f64(math.floor(b))`
 
 error: expected `i64`, found `bool`
  --> main.byn:9:14

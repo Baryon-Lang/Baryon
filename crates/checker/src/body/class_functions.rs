@@ -186,7 +186,7 @@ impl<'db> Body<'db> {
         reported: usize,
         entered: Option<Entered<'db>>,
     ) {
-        self.lowerer.diagnostics.truncate(reported);
+        self.forget_errors(reported);
         self.typed.calls.remove(&Key(node));
         if let Some(entered) = entered {
             self.state = entered.state;
