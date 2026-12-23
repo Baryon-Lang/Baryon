@@ -22,6 +22,11 @@ True (13, 9)
 11 of 11 as the colours
 11 of 11 as the colours
 pasted through its alpha: True
+layers: RGBA True True RGB True
+layers: RGBA True True RGBA True
+channels: L True
+RGBA True
+illegal image mode
 P (40, 3) True
 2: (2, 4), 44.8 steps apart, clear True
 16: (16, 4), 11.5 steps apart, clear True
