@@ -476,6 +476,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   pandas 3.1 takes 0.20 s. Floats of seventeen digits are read several times as fast. A file
   under 128 KiB takes about the same time: up to 5 microseconds more for short decimals, less for
   long ones ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.4.5).
+- **FITS files of several HDUs**, made with AstroPy's names: `fits.PrimaryHDU(image, header)`,
+  `fits.ImageHDU(image, name="SCI")`, `fits.BinTableHDU(frame, name="STARS")`,
+  `fits.HDUList([...])`, `hdul.append(hdu)` and `hdul.writeto(name, overwrite=True)`, which also
+  writes the HDUs `fits.open` gave. The files are AstroPy's byte for byte
+  ([reference](docs/reference/data-files.md#writing-a-file-of-several-hdus), roadmap 4.2.19.4).
 
 ### Changed
 

@@ -57,11 +57,18 @@ FitsRead = tuple[list[Array[f64, 1]], list[Array[f32, 1]], list[Array[u8, 1]]]
 
 
 def fits_table_read(plan: list[int], path: str) -> Raises[FitsRead, OSError | ValueError]:
-    """Reads the columns `plan` names from the table of the file `path`, in one pass over the
-    table's rows: a chunk of rows at a time, each chunk read from the file once and every
-    planned column copied out of it, its bytes turned from big-endian as they are copied. A
-    `D` or an `E` column is read from the chunk by `Array.frombuffer` with the row's size as
-    its stride and `byteorder=">"`, one copy, and lands straight in an array of `f64` or
+    """Reads the columns `plan` names from the table of the file `path`."""
+    return fits_table_held(plan, path, Array.zeros(0, u8))
+
+
+def fits_table_held(
+    plan: list[int], path: str, held: Array[u8, 1]
+) -> Raises[FitsRead, OSError | ValueError]:
+    """Reads the columns `plan` names from the table of the file `path`, or of the bytes `held`
+    when there are any, in one pass over the table's rows: a chunk of rows at a time, each chunk
+    read once and every planned column copied out of it, its bytes turned from big-endian as they
+    are copied. A `D` or an `E` column is read from the chunk by `Array.frombuffer` with the row's
+    size as its stride and `byteorder=">"`, one copy, and lands straight in an array of `f64` or
     `f32`, so its bytes are never held apart from its values."""
     rows = plan[0]
     doubles: list[Array[f64, 1]] = []
@@ -82,7 +89,13 @@ def fits_table_read(plan: list[int], path: str) -> Raises[FitsRead, OSError | Va
     first = 0
     while first < rows:
         count = _chunk_rows(plan, first)
-        chunk = Array.fromfile(path, u8, count=count * plan[1], offset=plan[2] + first * plan[1])
+        at = plan[2] + first * plan[1]
+        size = count * plan[1]
+        chunk: Array[u8, 1] = Array.zeros(0, u8)
+        if len(held) == 0:
+            chunk = Array.fromfile(path, u8, count=size, offset=at)
+        else:
+            chunk = held[at : at + size].copy()
         for column in range(plan[3]):
             code = fits_code(plan, column)
             place = fits_at(plan, column, 2)
