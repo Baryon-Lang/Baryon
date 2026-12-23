@@ -226,7 +226,7 @@ def main():
 /// class to call.
 #[test]
 fn class_functions_clash_with_every_parameter_the_same() {
-    let program = r#"
+    let program = r"
 class Image(Struct):
     width: int
 
@@ -242,7 +242,7 @@ class Image(Struct):
 
 def main():
     print(Image(1).make(2).width)
-"#;
+";
     assert_eq!(
         check(program),
         r"error: `make` cannot be called on a `Image`
