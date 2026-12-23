@@ -342,6 +342,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   stores the expression: `abs(a).max()` of four million `f64`s takes 4 ms, where it took 25, and
   `abs(a - b).max()` of 100 a quarter of the time, with the same results ([Array
   methods](docs/reference/array-methods.md), roadmap 3.9.2).
+- Faster: `ndimage.label` takes a third to a half of the time, with the same labels: on 4 cores a
+  2048 by 2048 mask of 91,000 groups takes 16 ms, where it took 34 ms, and one of 15,000 large
+  groups 42 ms, where it took 128 ms (roadmap 3.22.5).
 
 ### Fixed
 
