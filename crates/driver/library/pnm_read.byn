@@ -1,0 +1,300 @@
+"""Internal file of the image library (roadmap 4.8.19.2): reads the pictures of Netpbm, from its
+descriptions of each format: PBM (black and white), PGM (greys) and PPM (colours), as text or as
+bytes, and PAM (any of them, with alpha); and PFM, which holds floats. A program cannot import this
+file.
+
+A file starts with `P` and a letter or digit for the format, then the width, the height and the
+largest sample as text, then the samples. Text formats separate samples by spaces, and `#` starts a
+comment up to the end of its line, which counts for nothing. PAM names its numbers, a line each.
+"""
+
+from os import ErrorKind
+
+from images_limit import MOST_PIXELS, past_limit
+
+_TEXT_BITS: Final = 49  # the second byte of a file: the digits and letters as numbers
+_TEXT_GREYS: Final = 50
+_TEXT_COLOURS: Final = 51
+_BITS: Final = 52
+_COLOURS: Final = 54
+_PAM: Final = 55
+_FLOAT_COLOURS: Final = 70
+_FLOAT_GREYS: Final = 102
+
+
+class PnmImage(Struct):
+    """A picture of Netpbm, before its samples are taken out."""
+
+    kind: int  # the second byte of the file
+    width: int
+    height: int
+    channels: int
+    most: int  # the largest sample, 1 to 65535; 0 for floats
+    start: int  # where the samples begin
+    is_high_first: bool  # for floats, whether the highest byte comes first
+    is_float: bool
+
+
+def bad_pnm(problem: str) -> OSError:
+    """The error for a file that breaks its format's description, as `problem` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "PNM file: " + problem, "")
+
+
+def is_pnm(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as a file of one of these formats does."""
+    if len(data) < 3 or data[0] != 80 or not _is_space(int(data[2])) and data[2] != 35:
+        return False
+    kind = int(data[1])
+    return _TEXT_BITS <= kind <= _PAM or kind == _FLOAT_COLOURS or kind == _FLOAT_GREYS
+
+
+def read_pnm(data: Array[u8, 1], most_pixels: int = MOST_PIXELS) -> Raises[PnmImage, OSError]:
+    """What the header of `data`, the bytes of a whole file, says. Then `pnm_bytes`, `pnm_words` or
+    `pnm_floats` gives the samples: the first for a `most` up to 255, the last for `is_float`. A
+    file may hold several pictures after each other; this is the first.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file that is of none of these formats, whose header
+    is damaged, that ends before its last sample, or that has more than `most_pixels` pixels.
+    """
+    if not is_pnm(data):
+        raise bad_pnm("the first bytes are not a PNM file's")
+    kind = int(data[1])
+    if kind == _PAM:
+        return _checked(_pam_header(data), data, most_pixels)
+    width, at = _whole(data, 2)
+    height, at = _whole(data, at)
+    is_colour = kind in [_TEXT_COLOURS, _COLOURS, _FLOAT_COLOURS]
+    image = PnmImage(kind, width, height, 3 if is_colour else 1, 1, at, False, False)
+    if kind == _FLOAT_COLOURS or kind == _FLOAT_GREYS:
+        scale, after = _word(data, at)
+        # The sign says the order of the bytes. The size is a unit that nobody agrees on.
+        image.is_high_first = not scale.startswith("-")
+        image.start = after
+        image.most = 0
+        image.is_float = True
+        try:
+            if float(scale) == 0.0:
+                raise bad_pnm("the scale of its floats is 0")
+        except ValueError as error:
+            raise bad_pnm("the scale of its floats is not a number")
+    elif kind != _TEXT_BITS and kind != _BITS:
+        image.most, image.start = _whole(data, at)
+    if kind >= _BITS:
+        image.start += 1  # one space ends the header, and what follows is samples already
+    return _checked(image, data, most_pixels)
+
+
+def _checked(
+    image: Owned[PnmImage], data: Array[u8, 1], most_pixels: int
+) -> Raises[PnmImage, OSError]:
+    """The `image` once its size makes sense and its samples are there, where that can be told from
+    their number."""
+    if image.width == 0 or image.height == 0:
+        raise bad_pnm("its width or height is 0")
+    problem = past_limit(image.width, image.height, most_pixels)
+    if problem != "":
+        raise bad_pnm(problem)
+    if not image.is_float and not 1 <= image.most <= 65535:
+        raise bad_pnm(f"the largest sample is 1 to 65535, not {image.most}")
+    samples = image.width * image.channels * image.height
+    size = samples * (4 if image.is_float else 1 if image.most < 256 else 2)
+    if image.kind == _BITS:
+        size = (image.width + 7) // 8 * image.height
+    elif image.kind < _BITS:
+        size = samples  # a digit each at least; the spaces between bits may be left out
+    if size > len(data) - image.start:
+        raise bad_pnm("its image data is cut short")
+    return image
+
+
+def _is_space(byte: int) -> bool:
+    """Whether `byte` is a space, a tab or one of the ends of a line."""
+    return byte == 32 or 9 <= byte <= 13
+
+
+def _word(data: Array[u8, 1], at: int) -> Raises[tuple[str, int], OSError]:
+    """The next word of the header from byte `at`, with the place of the space that ends it. A
+    comment counts for nothing, and may even stand inside a word."""
+    letters: list[u8] = []
+    while at < len(data):
+        if data[at] == 35:
+            while at < len(data) and data[at] != 10 and data[at] != 13:
+                at += 1
+        elif not _is_space(int(data[at])):
+            if len(letters) == 40 or data[at] < 33:
+                raise bad_pnm("its header is damaged")
+            letters.append(data[at])
+        elif len(letters) > 0:
+            try:
+                return (Array(letters).decode(), at)
+            except ValueError as error:
+                raise bad_pnm("its header is damaged")
+        at += 1
+    raise bad_pnm("it ends inside the header")
+
+
+def _whole(data: Array[u8, 1], at: int) -> Raises[tuple[int, int], OSError]:
+    """The next word as a whole number of up to nine digits, with the place after it."""
+    word, after = _word(data, at)
+    value = 0
+    for digit in word.encode():
+        if not 48 <= digit <= 57 or value >= 100000000:
+            raise bad_pnm(f"'{word}' in its header is not a whole number of up to 9 digits")
+        value = value * 10 + int(digit) - 48
+    return (value, after)
+
+
+def _pam_header(data: Array[u8, 1]) -> Raises[PnmImage, OSError]:
+    """The header of a PAM file: lines of a name and a value up to `ENDHDR`. What the channels mean
+    is told by their number; `TUPLTYPE` only repeats it in words."""
+    image = PnmImage(_PAM, 0, 0, 0, 0, 0, False, False)
+    at = 2
+    while True:
+        name, at = _word(data, at)
+        if name == "ENDHDR":
+            break
+        if name == "TUPLTYPE":
+            while at < len(data) and data[at] != 10:
+                at += 1
+            continue
+        value, at = _whole(data, at)
+        if name == "WIDTH":
+            image.width = value
+        elif name == "HEIGHT":
+            image.height = value
+        elif name == "DEPTH":
+            image.channels = value
+        elif name == "MAXVAL":
+            image.most = value
+        else:
+            raise bad_pnm(f"'{name}' in its header is not known")
+    if not 1 <= image.channels <= 4:
+        raise bad_pnm(f"pictures of {image.channels} channels are not supported")
+    image.start = at + 1
+    return image
+
+
+def pnm_bytes(image: PnmImage, data: Array[u8, 1]) -> Raises[Array[u8, 3], OSError]:
+    """The samples of an `image` whose `most` is up to 255, spread over 0 to 255 to the nearest
+    number, from its file `data`. In PBM a 1 is black.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a sample larger than `most`, or text that is not
+    numbers or ends too soon.
+    """
+    out: Array[u8, 3] = Array.zeros((image.height, image.width, image.channels), u8)
+    across = image.width * image.channels
+    if image.kind == _BITS:
+        for row in prange(image.height):
+            at = image.start + (image.width + 7) // 8 * row
+            for column in range(image.width):
+                bit = (int(data[at + column // 8]) >> (7 - column % 8)) & 1
+                out[row, column, 0] = u8(255 - 255 * bit)
+        return out
+    text: Array[u16, 1] = Array.zeros(0, u16)
+    if image.kind < _BITS:
+        text = _text(image, data)
+    is_text = image.kind < _BITS
+    spread: Array[u8, 1] = Array.zeros(256, u8)
+    for value in range(image.most + 1):
+        spread[value] = u8((value * 255 + image.most // 2) // image.most)
+    if image.kind == _TEXT_BITS:
+        spread[0], spread[1] = u8(255), u8(0)
+    highest: Array[u8, 1] = Array.zeros(image.height, u8)
+    for row in prange(image.height):
+        at = image.start + across * row
+        top = u8(0)
+        for column in range(image.width):
+            for channel in range(image.channels):
+                place = column * image.channels + channel
+                sample = u8(text[across * row + place]) if is_text else data[at + place]
+                top = max(top, sample)
+                out[row, column, channel] = spread[int(sample)]
+        highest[row] = top
+    if int(highest.max()) > image.most:
+        raise bad_pnm("a sample is larger than its header says")
+    return out
+
+
+def pnm_words(image: PnmImage, data: Array[u8, 1]) -> Raises[Array[u16, 3], OSError]:
+    """The samples of an `image` whose `most` is from 256 to 65535, spread over 0 to 65535 to the
+    nearest number. A file has the higher byte of each first.
+
+    # Errors
+
+    As for `pnm_bytes`.
+    """
+    out: Array[u16, 3] = Array.zeros((image.height, image.width, image.channels), u16)
+    across = image.width * image.channels
+    is_text = image.kind < _BITS
+    text: Array[u16, 1] = Array.zeros(0, u16)
+    if is_text:
+        text = _text(image, data)
+    most = image.most
+    highest: Array[u16, 1] = Array.zeros(image.height, u16)
+    for row in prange(image.height):
+        at = image.start + 2 * across * row
+        top = 0
+        for column in range(image.width):
+            for channel in range(image.channels):
+                place = column * image.channels + channel
+                sample = 0
+                if is_text:
+                    sample = int(text[across * row + place])
+                else:
+                    sample = int(data[at + 2 * place]) << 8 | int(data[at + 2 * place + 1])
+                top = max(top, sample)
+                spread = sample if most == 65535 else (sample * 65535 + most // 2) // most
+                out[row, column, channel] = u16(min(spread, 65535))
+        highest[row] = u16(top)
+    if int(highest.max()) > most:
+        raise bad_pnm("a sample is larger than its header says")
+    return out
+
+
+def pnm_floats(image: PnmImage, data: Array[u8, 1]) -> Array[f32, 3]:
+    """The samples of an `image` of floats, as they are. A PFM file has its lowest row first."""
+    out: Array[f32, 3] = Array.zeros((image.height, image.width, image.channels), f32)
+    size = 4 * image.width * image.channels
+    for row in prange(image.height):
+        at = image.start + size * (image.height - 1 - row)
+        bytes = data[at : at + size].copy()
+        if image.is_high_first:
+            for i in range(0, size, 4):
+                bytes[i], bytes[i + 3] = bytes[i + 3], bytes[i]
+                bytes[i + 1], bytes[i + 2] = bytes[i + 2], bytes[i + 1]
+        line: Array[f32, 1] = Array.frombuffer(bytes, f32)
+        for column in range(image.width):
+            for channel in range(image.channels):
+                out[row, column, channel] = line[column * image.channels + channel]
+    return out
+
+
+def _text(image: PnmImage, data: Array[u8, 1]) -> Raises[Array[u16, 1], OSError]:
+    """The samples of an `image` in a text format, in order. The bits of PBM need no spaces."""
+    out: Array[u16, 1] = Array.zeros(image.width * image.height * image.channels, u16)
+    at = image.start
+    for i in range(len(out)):
+        while at < len(data) and (_is_space(int(data[at])) or data[at] == 35):
+            if data[at] == 35:
+                while at < len(data) and data[at] != 10 and data[at] != 13:
+                    at += 1
+            else:
+                at += 1
+        value = 0
+        first = at
+        while at < len(data) and 48 <= data[at] <= 57:
+            value = value * 10 + int(data[at]) - 48
+            at += 1
+            if value > image.most:
+                raise bad_pnm("a sample is larger than its header says")
+            if image.kind == _TEXT_BITS:
+                break
+        if at == first:
+            cut = at >= len(data)
+            raise bad_pnm(f"its image data is {'cut short' if cut else 'not all numbers'}")
+        out[i] = u16(value)
+    return out
