@@ -1,0 +1,103 @@
+"""Internal file of `re` (roadmap 3.26): a pattern as a tree, and what the parser, the compiler and
+the matcher agree on. A program cannot import this file.
+
+`re_parse` makes the tree from the pattern's text and `re_compile` turns it into instructions.
+"""
+
+IGNORECASE: Final = 2  # the flags, with Python's values
+MULTILINE: Final = 8
+DOTALL: Final = 16
+UNICODE: Final = 32
+VERBOSE: Final = 64
+ASCII: Final = 256
+
+SEQUENCE: Final = 0  # the kinds of `Node`: `items` one after the other
+CHARACTER: Final = 1  # the character with the code `first`
+ANY: Final = 2  # any character, `.`
+SET: Final = 3  # a character of `ranges` or `classes`, or of neither when `negated`
+BRANCH: Final = 4  # the first of `items` that lets the rest match
+REPEAT: Final = 5  # the one item, `first` to `second` times, by the rule `mode`
+GROUP: Final = 6  # the one item, kept as group `first`, or 0; flags `second` on, `mode` off
+ATOMIC: Final = 7  # the one item, never tried another way once it has matched
+POSITION: Final = 8  # a place between characters, `first` being one of the places below
+LOOK: Final = 9  # the one item ahead (`first` 1) or behind (-1), or not there when `negated`
+REFERENCE: Final = 10  # the text of group `first` again
+CONDITION: Final = 11  # the first item when group `first` took part, else the second, if any
+NOTHING: Final = 12  # never matches
+
+GREEDY: Final = 0  # the rules of `REPEAT`: as many as possible, then fewer
+LAZY: Final = 1  # as few as possible, then more
+POSSESSIVE: Final = 2  # as many as possible, and no fewer
+
+TEXT_START: Final = 0  # the places of `POSITION`: `\A`
+TEXT_END: Final = 1  # `\Z`
+BOUNDARY: Final = 2  # `\b`
+NO_BOUNDARY: Final = 3  # `\B`
+LINE_START: Final = 4  # `^`
+LINE_END: Final = 5  # `$`
+
+DIGIT: Final = 0  # the entries of `Node.classes`: `\d`; each odd one is the opposite of the last
+SPACE: Final = 2  # `\s`
+WORD: Final = 4  # `\w`
+
+UNLIMITED: Final = 4294967295  # the most a `REPEAT` can count to: no limit, as in Python
+WIDEST: Final = 1152921504606846976  # the width of a part of a pattern with no longest match
+
+
+class Node(Struct):
+    """One part of a pattern. What the fields mean depends on `kind`."""
+
+    kind: int
+    first: int
+    second: int
+    mode: int
+    negated: bool
+    items: list[Node]
+    ranges: list[int]  # the first and last character of each range
+    classes: list[int]  # `DIGIT`, `SPACE` or `WORD`, or one more for the opposite
+
+
+def leaf(kind: int, first: int = 0) -> Node:
+    """A node with no parts, and `first` as its number."""
+    return Node(kind, first, 0, 0, False, [], [], [])
+
+
+def holder(kind: int, first: int, item: Owned[Node]) -> Node:
+    """A node with the one part `item`, and `first` as its number."""
+    return Node(kind, first, 0, 0, False, [item], [], [])
+
+
+def sequence(items: Owned[list[Node]]) -> Node:
+    """The parts `items`, one after the other."""
+    return Node(SEQUENCE, 0, 0, 0, False, items, [], [])
+
+
+def width(node: Node, groups: list[tuple[int, int]]) -> tuple[int, int]:
+    """The fewest and the most characters `node` can match, `WIDEST` for no limit. `groups` holds
+    the widths of the groups that are complete, by number."""
+    if node.kind == CHARACTER or node.kind == ANY or node.kind == SET:
+        return (1, 1)
+    if node.kind == REFERENCE:
+        return groups[node.first]
+    if node.kind == POSITION or node.kind == LOOK or node.kind == NOTHING or len(node.items) == 0:
+        return (0, 0)
+    low, high = width(node.items[0], groups)
+    if node.kind == REPEAT:
+        unlimited = node.second == UNLIMITED and high > 0
+        return (_times(low, node.first), WIDEST if unlimited else _times(high, node.second))
+    for i in range(1, len(node.items)):
+        fewest, most = width(node.items[i], groups)
+        if node.kind == SEQUENCE:
+            low = min(low + fewest, WIDEST)
+            high = min(high + most, WIDEST)
+        else:
+            low = min(low, fewest)
+            high = max(high, most)
+    if node.kind == CONDITION and len(node.items) == 1:
+        low = 0
+    return (low, high)
+
+
+def _times(width: int, count: int) -> int:
+    """`width` taken `count` times, or `WIDEST` when that is less."""
+    return WIDEST if count > 0 and width > WIDEST // count else width * count

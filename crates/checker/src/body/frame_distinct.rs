@@ -11,6 +11,7 @@
 
 use super::Body;
 use super::calls::Arguments;
+use crate::frames::ColumnClass;
 use syntax::{NodeId, SyntaxKind};
 use types::{Column, Float, Integer, Primitive, Type, TypeKind};
 
@@ -134,7 +135,7 @@ impl<'db> Body<'db> {
 
     /// Whether the columns of the frame of type `base` that `names` lists, or all of them
     /// when it is `None`, can be compared for rows that repeat by the method `callee`: a
-    /// complex column cannot yet, and is reported at `at`.
+    /// complex column and one of times cannot yet, and are reported at `at`.
     fn distinct_columns(
         &mut self,
         at: NodeId,
@@ -149,10 +150,11 @@ impl<'db> Body<'db> {
             .iter()
             .filter(|column| names.is_none_or(|names| names.contains(&column.name)))
         {
-            if matches!(
-                column.element.kind(self.db),
-                TypeKind::Primitive(Primitive::Complex(_))
-            ) {
+            let label = match column.element.kind(self.db) {
+                TypeKind::Primitive(Primitive::Complex(_)) => Some("complex numbers"),
+                _ => ColumnClass::of(self.db, column.element).map(ColumnClass::values),
+            };
+            if let Some(label) = label {
                 let message = format!(
                     "`{callee}` cannot compare the column `{}`, which holds `{}`, yet",
                     column.name,
@@ -161,7 +163,7 @@ impl<'db> Body<'db> {
                 self.lowerer.error(
                     at,
                     &message,
-                    "complex numbers",
+                    label,
                     Some("name the columns of real numbers to compare with `subset=`"),
                 );
                 comparable = false;

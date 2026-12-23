@@ -1,9 +1,8 @@
-"""The `ndimage` interpolation against the 200 cases SciPy 1.18.1 recorded in
-`interpolation.txt` (see `record.py`): `spline_filter`, `spline_filter1d`, `map_coordinates`,
-`zoom` and `affine_transform` with every spline order and boundary mode, with and without
-`prefilter`. Every value must have SciPy's bits, except that the spline filter goes through
-the C library's `pow`, so where it is not glibc a filtered case may stray by the relative bound
-in `tolerance.txt`. Prints `done`, or each value that differs."""
+"""The `ndimage` interpolation against the 200 cases SciPy 1.18.1 recorded in `interpolation.txt`
+(see `record.py`): `spline_filter`, `spline_filter1d`, `map_coordinates`, `zoom` and
+`affine_transform` with every spline order and boundary mode, with and without `prefilter`. Every
+value must have SciPy's bits, a filtered case's, which go through `pow`, to the relative bound in
+`tolerance.txt`, 0. Prints `done`, or each value that differs."""
 
 from math import copysign, isnan
 from ndimage import affine_transform, map_coordinates, spline_filter, spline_filter1d, zoom

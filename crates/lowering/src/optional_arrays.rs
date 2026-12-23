@@ -283,7 +283,12 @@ impl<'db> Builder<'db> {
             base.project(Projection::Field(VALIDITY)),
         ];
         let read = vec![position, Place::from(item), filler];
-        self.frame_update("set_optional_element", element, (changed, read), target);
+        self.frame_update(
+            "set_optional_element",
+            vec![element],
+            (changed, read),
+            target,
+        );
     }
 
     /// Whether `node` is `names[index]` on an array of text with missing values, which

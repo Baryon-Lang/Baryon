@@ -10,6 +10,7 @@
 
 use super::calls::Arguments;
 use super::{Body, relations};
+use crate::frames::ColumnClass;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Column, Float, Primitive, Type, TypeKind};
 
@@ -60,6 +61,29 @@ impl<'db> Body<'db> {
         };
         if percentiles.is_some_and(|percentiles| !self.percentiles(percentiles)) {
             return Some(self.lowerer.unknown());
+        }
+        if let Some(column) = columns.iter().find(|column| {
+            self.quantity_parts(column.element).is_some()
+                || ColumnClass::of(self.db, column.element).is_some()
+        }) {
+            let (label, hint) = if let Some(class) = ColumnClass::of(self.db, column.element) {
+                (
+                    format!("a column of {}", class.values()),
+                    class.as_numbers(),
+                )
+            } else {
+                (
+                    "a column with a unit".to_owned(),
+                    "its result puts a count and a mean in one column, and a count has no unit; \
+                     describe the numbers alone, `df.assign(d=df.d.value).describe()`",
+                )
+            };
+            let message = format!(
+                "`describe` cannot describe the column `{}`, which holds `{}`",
+                column.name,
+                self.show(column.element)
+            );
+            return Some(self.lowerer.error(node, &message, &label, Some(hint)));
         }
         let float = Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)));
         let mut result = vec![Column {

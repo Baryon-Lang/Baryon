@@ -138,8 +138,9 @@ impl<'db> Body<'db> {
     /// value. Returns what `inner` returns.
     ///
     /// A comprehension may stand inside a `for` statement's iterator, `for x in [y for y in ys]`.
-    /// Its clauses are not that statement's, so the statement is put aside for them: with it, an
-    /// iterator class in a clause passed the check and stopped the build (roadmap 1.9.2083).
+    /// Its clauses are not that statement's, so the statement is put aside while each clause's own
+    /// iterator is checked: with it, an iterator class in a clause passed the check and stopped
+    /// the build (roadmap 1.9.2083).
     pub(super) fn comprehension_clauses(
         &mut self,
         clauses: &[NodeId],
@@ -149,7 +150,7 @@ impl<'db> Body<'db> {
             return inner(self);
         };
         let iterator = self.tree.child(clause, Role::Iterator);
-        let statement = self.iterating.take();
+        let statement = self.iterating.replace(clause);
         let element = match iterator {
             Some(iterator) => self.iteration(iterator),
             None => self.lowerer.unknown(),
@@ -163,6 +164,7 @@ impl<'db> Body<'db> {
         let rows = iterator.and_then(|iterator| self.rows_receiver(iterator));
         let owned = lines
             || rows.is_some()
+            || self.user_loops.contains(&clause)
             || iterator.is_some_and(|iterator| self.is_text_literal(iterator));
         let collections = iterator
             .map(|iterator| self.loop_collections(iterator))
@@ -220,7 +222,12 @@ impl<'db> Body<'db> {
             .or_else(|| self.rows_receiver(node))
             .or_else(|| self.grouping_receiver(node))
             .unwrap_or(node);
-        if self.place_root(base).is_some() {
+        if self.tree.kind(base) == SyntaxKind::Conditional {
+            // The loop goes over whichever branch runs, so it borrows either.
+            for branch in self.branches(base) {
+                self.wrapped_places(branch, found);
+            }
+        } else if self.place_root(base).is_some() || self.lending_conditional(base).is_some() {
             found.push(base);
         } else if ["enumerate", "zip", "reversed"]
             .iter()
@@ -279,6 +286,11 @@ impl<'db> Body<'db> {
                 let parts: Vec<NodeId> = self.tree.children_with(target, Role::Item).collect();
                 for (part, &item) in parts.into_iter().zip(items) {
                     self.borrowed_parts(part, item, borrowed);
+                }
+            }
+            (SyntaxKind::Tuple, &TypeKind::List(element)) => {
+                for part in self.tree.children_with(target, Role::Item) {
+                    self.borrowed_parts(part, element, borrowed);
                 }
             }
             _ => {}
@@ -467,12 +479,16 @@ impl<'db> Body<'db> {
     /// built there and is no read-only parameter.
     pub(super) fn change_unlent(&mut self, node: NodeId) -> bool {
         self.claimed.push((node, true));
+        self.reached_through(node);
         // Changing a conditional is reported by lowering as not built yet (roadmap 1.9.24),
         // which says more than the lending error of the `conditionals` module would.
         if self.tree.kind(node) == SyntaxKind::Conditional {
             self.kept.insert(node);
         }
-        if self.environ_changed(node) || self.loop_variable_changed(node) {
+        if self.environ_changed(node)
+            || self.class_item_changed(node)
+            || self.loop_variable_changed(node)
+        {
             return true;
         }
         // A `simd` loop inside a `prange` loop: the write counts for both.

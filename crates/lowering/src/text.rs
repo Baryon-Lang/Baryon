@@ -18,6 +18,14 @@ impl<'db> Builder<'db> {
     /// its specification, which the checker has checked against the value's type.
     pub(crate) fn formatted(&mut self, place: Place, node: NodeId) {
         let mut pieces = Vec::new();
+        if self.formatted_pieces(&mut pieces, node) {
+            self.assign(place, Rvalue::Format(pieces), node);
+        }
+    }
+
+    /// Appends the pieces of the f-string `node` to `pieces`: its literal text and each
+    /// interpolated value with its specification. `false` after a report.
+    pub(crate) fn formatted_pieces(&mut self, pieces: &mut Vec<Piece>, node: NodeId) -> bool {
         let raw = self
             .text_of(node)
             .chars()
@@ -26,44 +34,57 @@ impl<'db> Builder<'db> {
         let items: Vec<NodeId> = self.tree.children(node).collect();
         for item in items {
             match self.tree.kind(item) {
-                SyntaxKind::StringLiteral => match string(self.text_of(item)) {
-                    Some(text) => pieces.push(Piece::Text(text)),
-                    None => {
-                        return self
-                            .unsupported(item, "strings with `\\N{…}` escapes or a `b` prefix");
-                    }
-                },
-                SyntaxKind::FormattedText => match escapes::formatted(self.text_of(item), raw) {
-                    Some(text) => pieces.push(Piece::Text(text)),
-                    None => return self.unsupported(item, "f-string text with `\\N{…}` escapes"),
-                },
+                SyntaxKind::StringLiteral => {
+                    let Some(text) = string(self.text_of(item)) else {
+                        self.unsupported(item, "strings with `\\N{…}` escapes or a `b` prefix");
+                        return false;
+                    };
+                    pieces.push(Piece::Text(text));
+                }
+                SyntaxKind::FormattedText => {
+                    let Some(text) = escapes::formatted(self.text_of(item), raw) else {
+                        self.unsupported(item, "f-string text with `\\N{…}` escapes");
+                        return false;
+                    };
+                    pieces.push(Piece::Text(text));
+                }
                 SyntaxKind::Interpolation => {
                     let flags = self.tree.node(item).flags();
-                    if !flags.is_empty() && !flags.contains(Flags::CONVERT_STR) {
-                        return self.unsupported(item, "`=` and `!r` in an f-string");
+                    if flags.contains(Flags::CONVERT_ASCII) {
+                        self.unsupported(item, "`!a` in an f-string");
+                        return false;
                     }
                     let Some(value) = self.tree.child(item, Role::Value) else {
-                        return;
+                        return false;
                     };
                     let Some(spec) = self.format_spec(item) else {
-                        return;
+                        return false;
                     };
-                    // A unit is its name, and a quantity is followed by its unit (0078).
-                    let unit = self.unit_text(value);
-                    if let Some((name, true)) = unit {
-                        pieces.push(Piece::Text(name));
-                        continue;
-                    }
-                    // A `Path` is formatted as its text, as Python's `str(path)`.
-                    let ty = self.ty(value);
-                    let place = self.borrow(value);
-                    pieces.push(Piece::Value(self.shown_place(value, place, ty), spec));
-                    pieces.extend(unit.map(|(suffix, _)| Piece::Text(suffix)));
+                    self.converted_pieces(pieces, item, value, spec);
                 }
-                _ => return self.unsupported(item, "this part of an f-string"),
+                _ => {
+                    self.unsupported(item, "this part of an f-string");
+                    return false;
+                }
             }
         }
-        self.assign(place, Rvalue::Format(pieces), node);
+        true
+    }
+
+    /// Appends the pieces that write the value of `node` as `print` shows it, or as `spec`
+    /// says, to `pieces`: what `f"{node}"` holds, and the message of a failed `assert`.
+    pub(crate) fn shown_pieces(&mut self, pieces: &mut Vec<Piece>, node: NodeId, spec: FormatSpec) {
+        // A unit is its name, and a quantity is followed by its unit (0078).
+        let unit = self.unit_text(node);
+        if let Some((name, true)) = unit {
+            pieces.push(Piece::Text(name));
+            return;
+        }
+        // A `Path` is formatted as its text, as Python's `str(path)`.
+        let ty = self.ty(node);
+        let place = self.borrow(node);
+        pieces.push(Piece::Value(self.shown_place(node, place, ty), spec));
+        pieces.extend(unit.map(|(suffix, _)| Piece::Text(suffix)));
     }
 
     /// Writes a new `str` holding the text of each of `values` in order into `place`: one value

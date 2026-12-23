@@ -26,8 +26,8 @@ Cost: the name table is about 36,000 characters, searched once for each name in 
 from math import isinf
 
 from astrobaryon_units_names import unit_names
-from astrobaryon_units_parts import LARGEST, UnitParts, gathered, is_one, no_scale, product
-from astrobaryon_units_parts import quotient, too_large, unit_ending
+from astrobaryon_units_parts import LARGEST, UnitParts, gathered, irreducible, is_one, no_scale
+from astrobaryon_units_parts import product, quotient, too_large, unit_ending
 
 # What a unit's text is made of besides its units, in the list of its pieces `_multiplied` reads.
 _OPEN: Final = -1  # `(`
@@ -414,12 +414,56 @@ def _written(parts: UnitParts) -> str:
     return f"{scale}{over} / {under}"
 
 
+def unit_parts(text: str) -> Raises[UnitParts, ValueError]:
+    """The number and the units of `Unit(text)`, each unit once, in AstroPy's order. Raises
+    `ValueError` with AstroPy's message when `text` is not a unit."""
+    return gathered(_parsed(text.strip()), text)
+
+
 def unit_text(text: str) -> Raises[str, ValueError]:
     """What AstroPy writes for the unit `Unit(text)`: `km s-1` gives `km / s`, `m m` gives `m2`,
     and empty text, the plain number, gives empty text.
 
     Raises `ValueError` with AstroPy's message when `text` is not a unit."""
-    return _written(gathered(_parsed(text.strip()), text))
+    return _written(unit_parts(text))
+
+
+def _source_name(name: str) -> str:
+    """How a program writes the unit AstroPy writes as `name`. `%` and `as` cannot be names in a
+    program, and `astrobaryon.units` has no prefixed solar units, `MsolLum`, whose own unit is of
+    the same kind and stands in for one."""
+    if name == "%":
+        return "u.percent"
+    if name == "as":
+        return "u.attosecond"
+    for sun in ["solLum", "solMass", "solRad"]:
+        if name.endswith(sun):
+            return "u." + sun
+    return "u." + name
+
+
+def unit_source(text: str) -> Raises[str, ValueError]:
+    """How a program writes a unit of the kind of `Unit(text)` with `astrobaryon.units` as `u`:
+    `km s-1` gives `u.km / u.s`. A number in front is left out, since a unit in a program has none:
+    `1e33 erg / s` gives `u.erg / u.s`, which `Table.read` converts to. Raises `ValueError` with
+    AstroPy's message when `text` is not a unit."""
+    parts = unit_parts(text)
+    over = ""
+    under = ""
+    for index in range(len(parts.names)):
+        name = _source_name(parts.names[index])
+        top = abs(parts.tops[index])
+        if parts.bottoms[index] > 1:
+            name = f"{name} ** ({top} / {parts.bottoms[index]})"
+        elif top > 1:
+            name = f"{name} ** {top}"
+        if parts.tops[index] < 0:
+            under = under + " / " + name
+        else:
+            over = over + (" * " if over != "" else "") + name
+    if over == "":
+        over = "u.dimensionless_unscaled"
+    return over + under
 
 
 def unit_product(first: str, second: str, power: int) -> Raises[str, ValueError]:
@@ -436,3 +480,27 @@ def unit_product(first: str, second: str, power: int) -> Raises[str, ValueError]
         parts.bottoms.append(raised.bottoms[index])
     parts.scale = parts.scale * raised.scale ** float(power)
     return _written(gathered(parts, second))
+
+
+def unit_factor(text: str, scale: float, bases: str) -> Raises[float | None, ValueError]:
+    """The number that converts a value in the unit written `text` to the unit that is `scale` times
+    the irreducible units `bases`, such as `1000.0` and `m / s` for a kilometre a second: a value
+    in the first times it is one in the second. `None` when the two measure different kinds of
+    thing. It is the ratio of the two scales, as AstroPy's `to` computes it.
+
+    `Table.read` (decision 0100) calls it for a column whose unit is known only when the program
+    runs. Raises `ValueError` with AstroPy's message when `text` is not a unit."""
+    found = irreducible(gathered(_parsed(text.strip()), text))
+    wanted = irreducible(gathered(_parsed(bases), bases))
+    if found is None or wanted is None:
+        return None
+    # The powers of the quotient, each base once: all 0 when the two are of one kind.
+    kinds = UnitParts(1.0, found.names.copy(), found.tops.copy(), found.bottoms.copy())
+    for index in range(len(wanted.names)):
+        kinds.names.append(wanted.names[index].copy())
+        kinds.tops.append(-wanted.tops[index])
+        kinds.bottoms.append(wanted.bottoms[index])
+    if len(gathered(kinds, text).names) > 0:
+        return None
+    from_scale = 1.0 if is_one(found.scale) else found.scale
+    return from_scale / scale

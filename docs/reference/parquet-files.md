@@ -1,7 +1,7 @@
 # Parquet files
 
-[What builds today](status.md#data-files) says which parts of this chapter the compiler builds
-into programs yet.
+[What works and what is coming](status.md#data-files) says which parts of this chapter the compiler
+builds into programs yet.
 
 A Parquet file is a table stored column by column, compressed, with the name and type of each
 column written in the file. Data warehouses, Spark, pandas and polars all write it, and it is

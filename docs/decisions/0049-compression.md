@@ -21,8 +21,8 @@ for bad data: `zlib.error`, `gzip.BadGzipFile` (an `OSError`), `EOFError` for a 
 Three questions had to be settled when compiling that Python settles while running:
 
 - **What holds the bytes.** Baryon has no `bytes` type yet (b"..." literals are listed as not
-  built in [What builds today](../reference/status.md)). It has `Array[u8, 1]`, which reads and
-  writes files with `Array.fromfile` and `tofile` and costs one byte per element.
+  built in [What works and what is coming](../reference/status.md)). It has `Array[u8, 1]`, which
+  reads and writes files with `Array.fromfile` and `tofile` and costs one byte per element.
 - **What bad data raises.** A compiled function declares what it raises, so five error classes
   for one kind of failure would make every caller name them all.
 - **Where the codecs are written.** In Baryon, as `linalg` and `fft` are (decision 0040), or in
