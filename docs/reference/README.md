@@ -173,7 +173,7 @@ of its page. The promise and its limits are
 | [Image detail, edges and noise](image-detail.md) | The filters of `images.filters` that sharpen, take noise away or add it, split detail by size, and find edges, shapes and distances |
 | [Image filters and layers](image-filters.md) | The `images.filters` and `images.layers` modules: how filters treat a picture's mode, and one picture on another through 33 blend modes |
 | [Image selections](image-selections.md) | The `images.selections` module: a part of a picture by shape or by colour, soft edges, and filters and layers limited to it |
-| [Images](images.md) | The `images` module: PNG files opened, converted and saved with Pillow's names, and their pixels as arrays of `u8`, `u16` or `f32` |
+| [Images](images.md) | The `images` module: PNG, JPEG and TIFF files opened, converted and saved with Pillow's names, and their pixels as arrays of `u8`, `u16` or `f32` |
 | [Plotting](plotting.md) | The `byplot` and `ticker` modules: line, scatter, bar, histogram, image and contour plots with matplotlib's names and look, saved as SVG, PNG or PDF |
 | [Patches](plot-patches.md) | `byplot`'s shapes in data coordinates: `Circle`, `Ellipse`, `Rectangle` and `Polygon` with `add_patch`, and how they differ from matplotlib's |
 | [Plot files: SVG, PNG and PDF](plot-files.md) | What `savefig` writes for each kind of file: sizes, fonts, how text and images are stored, and how large a file gets |

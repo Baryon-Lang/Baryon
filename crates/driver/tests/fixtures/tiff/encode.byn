@@ -1,0 +1,119 @@
+"""Reads every picture of `images.txt`, writes it in each compression with and without a predictor,
+and as TIFF and BigTIFF, and reads it back. Then it writes pictures of its own making, all of them
+into one file too. `record.py` writes the list.
+"""
+
+from tiff_codes import DEFLATE, LZW, PACKBITS, RAW
+from tiff_read import TiffPage, read_tiff, tiff_pages
+from tiff_samples import tiff_bytes, tiff_floats, tiff_words
+from tiff_write import page_of_bytes, page_of_floats, page_of_words, write_tiff
+from zlib import crc32
+
+
+def digit(code: u8) -> int:
+    """The value of a hexadecimal digit given as its byte."""
+    return int(code) - 48 if code < 58 else int(code) - 87
+
+
+def from_hex(text: str) -> Array[u8, 1]:
+    """The bytes `text` spells, two digits each."""
+    codes = text.encode()
+    data: Array[u8, 1] = Array.zeros(len(codes) // 2, u8)
+    for i in range(len(data)):
+        data[i] = u8(16 * digit(codes[2 * i]) + digit(codes[2 * i + 1]))
+    return data
+
+
+def picture(page: TiffPage) -> str:
+    """The shape of the picture `page` holds, its bits a sample and the CRC-32 of its samples."""
+    if page.is_float:
+        floats = tiff_floats(page)
+        rows, columns, channels = floats.shape
+        return f"{rows} {columns} {channels} 32 {crc32(floats.tobytes())}"
+    if page.bits == 16:
+        words = tiff_words(page)
+        rows, columns, channels = words.shape
+        return f"{rows} {columns} {channels} 16 {crc32(words.tobytes())}"
+    flat = tiff_bytes(page)
+    rows, columns, channels = flat.shape
+    return f"{rows} {columns} {channels} 8 {crc32(flat.tobytes())}"
+
+
+def made(height: int, width: int, channels: int) -> Array[u8, 3]:
+    """A picture of slopes and scattered dots."""
+    out: Array[u8, 3] = Array.zeros((height, width, channels), u8)
+    state = height * 1000 + width
+    for row in range(height):
+        for column in range(width):
+            for channel in range(channels):
+                state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+                slope = (row * (channel + 2) + column) // 7
+                out[row, column, channel] = u8((state >> 16 if state >> 28 == 0 else slope) & 255)
+    return out
+
+
+def again(
+    page: list[TiffPage], compression: int, level: int, largest: int
+) -> Raises[str, OSError]:
+    """What the one `page` holds after it is written and read back, or `differs` when that depends
+    on the predictor."""
+    plain = write_tiff(page, compression, level, False, largest)
+    apart = write_tiff(page, compression, level, True, largest)
+    first = picture(read_tiff(plain, tiff_pages(plain)[0]))
+    second = picture(read_tiff(apart, tiff_pages(apart)[0]))
+    return first if first == second else "differs"
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Checks the list and the pictures made here."""
+    same, wrong = 0, 0
+    with open("images.txt") as file:
+        for line in file:
+            words = line.split()
+            data = from_hex(words[1])
+            page = [read_tiff(data, tiff_pages(data)[int(words[2])])]
+            wanted = f"{words[3]} {words[4]} {words[5]} {words[6]} {words[7]}"
+            for compression in [RAW, PACKBITS, LZW, DEFLATE]:
+                for largest in [0xFFFFFFFF, 100]:
+                    if again(page, compression, 6, largest) == wanted:
+                        same += 1
+                    else:
+                        wrong += 1
+                        print(f"{words[0]} in compression {compression} differs")
+    print(f"{same} files hold what they were made from, and {wrong} do not")
+    same = 0
+    pages: list[TiffPage] = []
+    wanted_pages: list[str] = []
+    for height, width in [(1, 1), (1, 300), (300, 1), (150, 333), (2, 23000)]:
+        for channels in range(1, 5):
+            samples = made(height, width, channels)
+            deep = samples.astype(u16) * u16(251)
+            floats = samples.astype(f32) / f32(7) - f32(3)
+            for kind in range(3):
+                page = [page_of_bytes(samples)]
+                sum = crc32(samples.tobytes())
+                bits = 8
+                if kind == 1:
+                    page = [page_of_words(deep)]
+                    sum = crc32(deep.tobytes())
+                    bits = 16
+                elif kind == 2:
+                    page = [page_of_floats(floats)]
+                    sum = crc32(floats.tobytes())
+                    bits = 32
+                wanted = f"{height} {width} {channels} {bits} {sum}"
+                for compression in [RAW, PACKBITS, LZW, DEFLATE]:
+                    if again(page, compression, 1, 0xFFFFFFFF) == wanted:
+                        same += 1
+                    else:
+                        print(f"{wanted} in compression {compression} differs")
+                pages.append(page.pop())
+                wanted_pages.append(wanted)
+    print(f"{same} more")
+    data = write_tiff(pages)
+    starts = tiff_pages(data)
+    same = 0
+    for i in range(len(starts)):
+        if picture(read_tiff(data, starts[i])) == wanted_pages[i]:
+            same += 1
+    print(f"{same} pages of {len(starts)} in one file")

@@ -161,10 +161,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   which builds; only the build stopped (roadmap 1.7.32).
 - **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG files
   with Pillow's names, 16-bit colour included, and gives their pixels as arrays:
+- **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG,
+  JPEG and TIFF files with Pillow's names, 16-bit colour included, turns photographs upright, and
+  gives their pixels as arrays:
   `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`, `paste`, `line`,
   `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated GIFs. A
   program's own `images.byn` must be renamed. The module is a preview, whose names and forms may
-  still change (roadmap 4.6.3, 4.6.5).
+  still change (roadmap 4.6.3, 4.6.4, 4.6.5, 4.6.13).
 - **Image filters, layers and selections.** Three more modules, previews too, do the work of GIMP's
   menus: [`images.filters`](docs/reference/image-filters.md) has 31 colour adjustments, 14 blurs and
   area filters and 20 filters for detail, edges and noise; `images.layers` lays pictures on each
