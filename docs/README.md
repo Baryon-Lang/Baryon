@@ -58,7 +58,7 @@ through a first program there.
 
 The compiler is a prototype. `baryon check <directory>` reports every error the checker finds,
 but `baryon build`, `baryon run` and `baryon test` compile only part of the language so far;
-[What builds today](reference/status.md) lists, chapter by chapter, what builds.
+[What works and what is coming](reference/status.md) lists, chapter by chapter, what builds.
 
 - [The `baryon` command](reference/commands.md) says what each command does, what it prints and
   its exit status, `baryon lsp` for editors and `baryon doc` for documentation pages included.

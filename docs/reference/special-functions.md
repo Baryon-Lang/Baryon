@@ -213,4 +213,4 @@ A new function goes in the file of its family, and a name of `special` gets its 
 The rest of `scipy.special` comes in the sub-rows of roadmap 3.18, Bessel functions of a complex
 argument (3.18.6) among them. The hypergeometric functions and Carlson's integrals of complex
 arguments are not built.
-See [What builds today](status.md).
+See [What works and what is coming](status.md).

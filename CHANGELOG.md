@@ -285,7 +285,8 @@ documentation 5; tests and tools 4. Found by Claude 46, Neon 17.
   full or lost raises `DeviceError`. A driver that computes on the processor is used only when a
   program or the environment variable `BARYON_GPU` names it. It has been tested on Mesa's software
   driver, not yet on a card. [Arrays and loops on a GPU](docs/reference/gpu.md) has the rules, and
-  [What builds today](docs/reference/status.md#arrays-and-loops-on-a-gpu) says what is left out.
+  [What works and what is coming](docs/reference/status.md#arrays-and-loops-on-a-gpu) says what is
+  left out.
 - **`//`, `%`, `math.fmod` and `math.copysign` of floats in a loop on a GPU**, with the bits the
   processor gives (roadmap 4.5.2).
 - **Slices of device arrays** (roadmap 4.5.2): `d[:, 0].to_host()`, `gpu.copy_into(d[0, :], a)` and
@@ -556,9 +557,20 @@ None of these is a memory-safety bug, and none gives a wrong result in ordinary 
   in a function (idea I.98).
 - Loops on a GPU have been tested on Mesa's software driver only, not yet on a graphics card.
 
-### Known limits
+### Coming in future releases
 
-- [What builds today](docs/reference/status.md) lists what is not built yet.
+Already being built for the next releases:
+
+- Tables that keep units, times and sky positions in their columns, read from and written to
+  AstroPy's files.
+- An image library: PNG, JPEG and TIFF pictures, filters, selections, layers, brushes and text.
+- Lining up and stacking a night's frames, with satellite trails and cosmic rays removed.
+- More of Python's everyday forms, such as `insert`, `extend` and `reverse` on a list.
+- `sin`, `exp` and the other mathematical functions in GPU loops.
+
+[What works and what is coming](docs/reference/status.md) says, feature by feature, what the
+compiler builds and what follows. `baryon build` names any feature of the reference that a program
+uses before its time.
 
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 

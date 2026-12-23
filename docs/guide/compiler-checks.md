@@ -467,7 +467,7 @@ checked 1 file(s): 3 error(s)
 A few things pass `baryon check` and stop when the program is built instead, because the
 language allows them and the code generator does not handle them yet. Comparing two tuples is
 one; the message names the type and the operator, and
-[What builds today](../reference/status.md) lists every such gap.
+[What works and what is coming](../reference/status.md) lists every such gap.
 
 File `compare/main.byn`:
 

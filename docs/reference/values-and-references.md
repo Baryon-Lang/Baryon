@@ -1,7 +1,7 @@
 # Values and references
 
-[What builds today](status.md#values-and-references) says which parts of this chapter the compiler
-builds into programs yet.
+[What works and what is coming](status.md#values-and-references) says which parts of this chapter
+the compiler builds into programs yet.
 
 This chapter is what makes the language as safe as Rust without a garbage collector, and it is the
 one with no Python equivalent. It is written as a decision procedure: a finite list of checks the
@@ -181,8 +181,8 @@ the note rebuilds it from copies of its items, `(t[0].copy(), t[1])`, and for a 
 variable it copies the value only where there is one: `o.copy() if o is not None else None`.
 That conditional needs an expected type, so assigned to a name it needs an annotation,
 `kept: list[f64] | None = o.copy() if o is not None else None`, and the note says so. A struct's
-own `.copy()` is not built yet ([What builds today](status.md)), so for a struct, or a value
-that holds one, the note says the copy is not built instead of suggesting it; a struct that
+own `.copy()` is not built yet ([What works and what is coming](status.md)), so for a struct, or a
+value that holds one, the note says the copy is not built instead of suggesting it; a struct that
 defines its own `copy` method gets `.copy()`.
 
 Python programmers expect `b = a` to make two names for one list. Here it moves, and the error

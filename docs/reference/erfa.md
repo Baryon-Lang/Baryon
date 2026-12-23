@@ -1,7 +1,7 @@
 # Fundamental astronomy: `erfa`
 
-[What builds today](status.md#fundamental-astronomy) says which parts of this chapter the
-compiler builds into programs yet.
+[What works and what is coming](status.md#fundamental-astronomy) says which parts of this chapter
+the compiler builds into programs yet.
 
 The standard module `erfa` is ERFA, the Essential Routines for Fundamental Astronomy, written in
 Baryon. ERFA is the BSD-licensed fork of the International Astronomical Union's SOFA library,

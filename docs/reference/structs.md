@@ -2,8 +2,8 @@
 
 The types a program declares, continuing [Types](types.md): structs with their fields,
 `__init__` and layout, enums, and unions of structs, which `match` takes apart.
-[What builds today](status.md#types) says which parts of this page the compiler builds into
-programs yet.
+[What works and what is coming](status.md#types) says which parts of this page the compiler builds
+into programs yet.
 
 ## Structs
 
@@ -530,4 +530,5 @@ An array of a union is built from members the program names, with `Array.fill` o
 `Array.zeros` and `Array.ones` of a union are errors, since a union has no zero
 ([Creating arrays](arrays.md#creating-arrays)).
 
-What builds today, and what a union cannot do yet, is in [What builds today](status.md#types).
+What a union can do, and what it will do later, is in [What works and what is
+coming](status.md#types).

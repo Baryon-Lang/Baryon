@@ -6,7 +6,7 @@ Fundamental Astronomy, and keep `pyerfa`'s names, argument order and result orde
 moved from Python changes `import erfa` to `from erfa import ...` and little else. The types,
 the constants, the errors and the routines of the first tranche (time scales, Earth rotation,
 precession and nutation, astrometry) are in [Fundamental astronomy](erfa.md), roadmap row 3.31.1.
-[What builds today](status.md) says which parts the compiler builds into programs yet.
+[What works and what is coming](status.md) says which parts the compiler builds into programs yet.
 
 Every angle is an `f64` in radians. A vector is a `Vec3`, `Fixed[f64, (3,)]`; a rotation matrix a
 `Mat3`, `Fixed[f64, (3, 3)]`; and a position-velocity vector a `PV`, `Fixed[f64, (2, 3)]`, the

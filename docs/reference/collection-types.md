@@ -2,8 +2,8 @@
 
 The types that hold other values, continuing [Types](types.md): tuples, lists, dictionaries,
 and `T | None`, a value that may be missing.
-[What builds today](status.md#types) says which parts of this page the compiler builds into
-programs yet.
+[What works and what is coming](status.md#types) says which parts of this page the compiler builds
+into programs yet.
 
 ## Tuples
 

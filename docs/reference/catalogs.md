@@ -1,7 +1,7 @@
 # Star catalogs
 
-[What builds today](status.md#data-files) says which parts of this chapter the compiler builds
-into programs yet.
+[What works and what is coming](status.md#data-files) says which parts of this chapter the compiler
+builds into programs yet.
 
 AstroPy's `SkyCoord.from_name("Vega")` asks an online service where Vega is. AstroBaryon
 answers offline, from star catalogs the program points it at: a Hipparcos file, a Gaia

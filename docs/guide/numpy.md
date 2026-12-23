@@ -247,7 +247,7 @@ that overflows panics, where NumPy wraps around without a word.
 ## 5. Not built yet
 
 These NumPy habits do not compile today. Each is a gap to be filled, not a design choice, and
-[What builds today](../reference/status.md#arrays) tracks them:
+[What works and what is coming](../reference/status.md#arrays) tracks them:
 
 | NumPy | Write instead |
 | --- | --- |

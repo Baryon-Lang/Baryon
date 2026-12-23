@@ -1,7 +1,7 @@
 # FITS binary tables
 
-[What builds today](status.md#data-files) says which parts of this chapter the compiler builds
-into programs yet.
+[What works and what is coming](status.md#data-files) says which parts of this chapter the compiler
+builds into programs yet.
 
 Astronomy's catalogues, the lists of stars, galaxies and sources that surveys such as
 Hipparcos, Gaia and SDSS publish, mostly arrive as FITS binary tables: an HDU (a header and

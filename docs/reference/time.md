@@ -1,7 +1,7 @@
 # Clocks: `time`
 
-[What builds today](status.md#files-and-processes) says which parts of this page the compiler
-builds into programs yet.
+[What works and what is coming](status.md#files-and-processes) says which parts of this page the
+compiler builds into programs yet.
 
 A simulation that reports how long each phase took needs a clock. Baryon's `time` module keeps
 Python's name and three of its functions, with Python's meanings (roadmap 1.13.19). Each takes no

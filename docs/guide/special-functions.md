@@ -255,4 +255,4 @@ before it:
 - [Special functions](../reference/special-functions.md) in the reference lists every function,
   its tested range and accuracy, and every difference from SciPy.
 - [Arrays and numbers](arrays-and-numbers.md) covers `math`, `stats`, `linalg` and `fft`.
-- [What builds today](../reference/status.md) says what else the compiler builds.
+- [What works and what is coming](../reference/status.md) says what else the compiler builds.
