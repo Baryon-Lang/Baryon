@@ -72,8 +72,8 @@ print(trades.sort_values(["price", "volume"], ascending=[False, True]))
   whose values are spread evenly between the smallest and the largest, and for a column of
   `i64`, `str` or `bool` whose values lie in a range not much wider than `n`. Any other
   column takes about `n log n` comparisons. Copying the columns takes half of a long sort or
-  more. From 100,000 rows every core copies a part, and above 400,000 every core sorts a part
-  of a column of floats.
+  more. From 100,000 rows every core copies a part, and above 100,000 every core also sorts a
+  part of a column of floats.
 - **A complex column has no order**, so sorting by one is a compile error. pandas's other
   arguments, such as `key=` and `inplace=`, are not built.
 

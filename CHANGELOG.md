@@ -437,9 +437,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   million elements by position takes 0.061 s on one core where it took 0.097, and 0.016 s on four
   where it took 0.026. Star finding on a 4096 by 4096 image is 13% faster on one core, and aperture
   photometry 11%. The results are the same (roadmap 1.13.32).
-- `df.sort_values` by a column of floats is as fast again as in 0.5.0 for 100,000 to 400,000 rows,
-  where it had become up to 30% slower ([Sorting](docs/reference/dataframe-operations.md#sorting),
-  roadmap 3.13.34).
+- `df.sort_values` by a column of floats is as fast again as in 0.5.0 for tables of 65,537 to
+  100,000 rows, which were sorted in two pieces for no gain
+  ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.34).
 
 ### Fixed
 

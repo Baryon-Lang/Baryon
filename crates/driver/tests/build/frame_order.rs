@@ -1,7 +1,7 @@
 //! The sorts behind `sort_values`, `groupby` and `merge` on frames long enough to take their
 //! fast paths (roadmap 3.13.12): the bucket sort of a column of `f64` and the counting sort of
 //! a column of `i64`, which the short frames of the other tests never reach. Arrays longer than
-//! 400,000 elements take the path that sorts pieces on every core (roadmap 3.13.26 and 3.13.34).
+//! 100,000 elements take the path that sorts pieces on every core (roadmap 3.13.26 and 3.13.34).
 
 use super::{baryon_build, package, stderr};
 use std::process::Command;
@@ -131,7 +131,7 @@ fn long_frames_sort_group_and_join_as_pandas_does() {
     assert_eq!(String::from_utf8_lossy(&run.stdout), EXPECTED);
 }
 
-/// A program that puts arrays of 5, 5,000, 150,001 and 400,001 elements in order and checks each
+/// A program that puts arrays of 5, 5,000, 100,000 and 150,001 elements in order and checks each
 /// order itself: every position once, the values rising, equal ones in the order they stand,
 /// and NaN last. The kinds are numbers in no order, a few values repeated, one value alone, a
 /// third of them NaN, all NaN, and infinities beside very large and very small numbers. Each is
@@ -206,7 +206,7 @@ def distinct_floats(values: Array[f64, 1]) -> bool:
 def main():
     draws = Philox(26)
     for kind in range(6):
-        for count in [5, 5000, 150001, 400001]:
+        for count in [5, 5000, 100000, 150001]:
             values = Array.zeros(count)
             for at in range(count):
                 draw = draws.uniform() * 200.0 - 100.0
@@ -257,7 +257,7 @@ fn long_arrays_are_ordered_and_counted() {
     assert!(run.status.success(), "{}", stderr(&run));
     let printed = String::from_utf8_lossy(&run.stdout);
     let expected: Vec<String> = (0..6)
-        .flat_map(|kind| [5, 5000, 150_001, 400_001].map(|count| (kind, count)))
+        .flat_map(|kind| [5, 5000, 100_000, 150_001].map(|count| (kind, count)))
         .map(|(kind, count)| format!("{kind} {count} True True True True True"))
         .collect();
     assert_eq!(printed.lines().collect::<Vec<_>>(), expected);
