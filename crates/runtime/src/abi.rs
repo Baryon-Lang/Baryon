@@ -14,6 +14,7 @@ mod complex;
 mod dict;
 mod files;
 mod fits;
+mod gpu;
 mod hdf5;
 mod memory;
 mod netcdf;
@@ -63,6 +64,11 @@ pub use files::{
 };
 pub use fits::{
     baryon_rt_fits_cards, baryon_rt_fits_read, baryon_rt_fits_verify, baryon_rt_fits_write,
+};
+pub use gpu::{
+    DeviceBuffer, DeviceError, DeviceKernel, DeviceMemory, FailedDeviceCheck, RaisedDeviceError,
+    baryon_rt_gpu_allocate, baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy, baryon_rt_gpu_device,
+    baryon_rt_gpu_free, baryon_rt_gpu_read, baryon_rt_gpu_run, baryon_rt_gpu_write,
 };
 pub use hdf5::{
     baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,

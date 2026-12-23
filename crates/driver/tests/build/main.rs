@@ -144,6 +144,7 @@ mod frames;
 mod from_name;
 mod fusion;
 mod generic_methods;
+mod gpu;
 mod grid;
 mod growing_types;
 mod guide;

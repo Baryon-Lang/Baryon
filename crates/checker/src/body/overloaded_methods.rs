@@ -196,9 +196,10 @@ impl<'db> Body<'db> {
     /// such elements, and any other shape is left to the call's own check.
     fn takes_generic(&self, parameter: Type<'db>, argument: Type<'db>) -> bool {
         match parameter.kind(self.db) {
-            TypeKind::Parameter { .. } | TypeKind::Array { .. } | TypeKind::List(_) => {
-                self.unifies(parameter, argument)
-            }
+            TypeKind::Parameter { .. }
+            | TypeKind::Array { .. }
+            | TypeKind::DeviceArray { .. }
+            | TypeKind::List(_) => self.unifies(parameter, argument),
             _ => true,
         }
     }

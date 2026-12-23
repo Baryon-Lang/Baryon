@@ -99,6 +99,7 @@ mod complex;
 mod dict;
 mod files;
 mod format;
+mod gpu;
 mod location;
 mod memory;
 mod numbers;
@@ -117,9 +118,10 @@ mod sum;
 mod warnings;
 
 pub use abi::{
-    ArrayHeader, CompletedProcess, ELEMENT_BOOL, ELEMENT_COMPLEX64, ELEMENT_COMPLEX128,
-    ELEMENT_F32, ELEMENT_F64, ELEMENT_I8, ELEMENT_I16, ELEMENT_I32, ELEMENT_I64, ELEMENT_U8,
-    ELEMENT_U16, ELEMENT_U32, ELEMENT_U64, ElementLayout, Gemm, OsError, OwnedList, OwnedText,
+    ArrayHeader, CompletedProcess, DeviceBuffer, DeviceError, DeviceKernel, DeviceMemory,
+    ELEMENT_BOOL, ELEMENT_COMPLEX64, ELEMENT_COMPLEX128, ELEMENT_F32, ELEMENT_F64, ELEMENT_I8,
+    ELEMENT_I16, ELEMENT_I32, ELEMENT_I64, ELEMENT_U8, ELEMENT_U16, ELEMENT_U32, ELEMENT_U64,
+    ElementLayout, FailedDeviceCheck, Gemm, OsError, OwnedList, OwnedText, RaisedDeviceError,
     RaisedEndOfInput, RaisedError, RaisedValueError, TextBuilder, TextValue, ValueError,
     baryon_rt_accumulator_chunk_done, baryon_rt_accumulator_finish, baryon_rt_accumulator_new,
     baryon_rt_accumulator_slot, baryon_rt_accumulator_table, baryon_rt_allocate,
@@ -133,6 +135,8 @@ pub use abi::{
     baryon_rt_file_open, baryon_rt_file_print, baryon_rt_file_read, baryon_rt_file_read_line,
     baryon_rt_file_read_lines, baryon_rt_file_standard, baryon_rt_file_write, baryon_rt_fits_cards,
     baryon_rt_fits_read, baryon_rt_fits_verify, baryon_rt_fits_write, baryon_rt_flush,
+    baryon_rt_gpu_allocate, baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy, baryon_rt_gpu_device,
+    baryon_rt_gpu_free, baryon_rt_gpu_read, baryon_rt_gpu_run, baryon_rt_gpu_write,
     baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
     baryon_rt_hdf5_open, baryon_rt_hdf5_read, baryon_rt_input, baryon_rt_matrix_product_f32,
     baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock, baryon_rt_netcdf_chunks,

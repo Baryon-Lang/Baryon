@@ -349,6 +349,9 @@ impl<'db> Body<'db> {
         for &index in indices.iter().filter(|&&index| !is_none(index)) {
             self.index(index);
         }
+        if let Some(element) = self.device_item(node, base, &indices) {
+            return element;
+        }
         if new_axes
             && !matches!(
                 base.kind(self.db),
@@ -411,7 +414,7 @@ impl<'db> Body<'db> {
     /// dimension (language reference, "Arrays", "Indexing"). All indices give the element; each
     /// slice keeps its dimension in the view the subscript gives, and each `None` adds a
     /// dimension of length 1 to it, which uses up no dimension of the array (roadmap 3.9).
-    fn array_index(
+    pub(super) fn array_index(
         &mut self,
         node: NodeId,
         base: Type<'db>,

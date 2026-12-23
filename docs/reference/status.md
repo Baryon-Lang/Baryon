@@ -196,6 +196,13 @@ it does not check yet.
 `baryon check` applies every rule of the chapter, so a `prange` loop that breaks one is reported
 today, before it can be built.
 
+## Arrays and loops on a GPU
+
+| Builds today | Not built yet |
+| --- | --- |
+| [`gpu.device`, `gpu.to_device`, `gpu.zeros`, `gpu.zeros_like` and `gpu.copy_into`](gpu.md#making-and-copying-arrays), `d.to_host()`, `d.copy()`, `len(d)`, `d.shape` and `d.size`, on Linux through Vulkan 1.2; elements of every number type but complex numbers, `bool`, `Fixed` arrays, enums, and `Copy` structs of those; device arrays as variables, parameters, struct fields, items of a list and `DeviceArray[f64, 1] \| None` | Metal on macOS (roadmap 4.5.6) and CUDA (4.5.7), so on macOS the first use of `gpu` raises `DeviceError`; choosing the GPU with a `--gpu` option; complex elements; a slice, `.T` or `reshape` of a device array; `d + 1.0`, `d.sum()` and the other whole-array operations on the device (4.5.3) |
+| [`prange` loops over device arrays](gpu.md#loops-on-the-gpu): `+`, `-`, `*`, `/`, whole-number `//` and `%`, comparisons, conversions, `abs`, `min`, `max` and `math.sqrt`, `if`, `for` over `range`, `while`, calls to functions and generic functions, structs, tuples and `Fixed` arrays, `assert`, bounds and overflow checks, and reductions | `//`, `%` and `**` of floats, and the functions of `math` other than `sqrt`; quantities with units, optionals and unions; `random` in the body; `accumulate=`. The build reports each at its line, or the checker does |
+
 ## Linear algebra and FFT
 
 | Builds today | Not built yet |
