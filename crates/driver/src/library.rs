@@ -322,6 +322,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "re_sets",
     "re_source",
     "re_tree",
+    "sort_keys",
     "spatial",
     "spatial_kdtree",
     "spatial_ranges",

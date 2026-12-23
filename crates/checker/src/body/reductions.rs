@@ -137,9 +137,10 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The type of `sorted(values)` or `sorted(values, reverse=flag)`, a new list of the
-    /// elements of `values`, whose types are `types`, positional then keyword. As in Python,
-    /// `reverse` is a `bool` given by keyword; `key=` is accepted here and left to lowering.
+    /// The type of `sorted(values)`, `sorted(values, reverse=flag)` or `sorted(values, key=f)`,
+    /// a new list of the elements of `values`, whose types are `types`, positional then keyword.
+    /// As in Python, `key` and `reverse` are given by keyword; `reverse` is a `bool` and `key` a
+    /// function of one element (the `sort_keys` module).
     pub(super) fn sorted(
         &mut self,
         node: NodeId,
@@ -154,9 +155,10 @@ impl<'db> Body<'db> {
                 Some("write `sorted(values)` or `sorted(values, reverse=True)`"),
             );
         };
+        let mut key = None;
         for (&(name, value), &found) in arguments.keywords.iter().zip(&types[1..]) {
             match self.tree.text(name, self.text) {
-                "key" => {}
+                "key" => key = Some((value, found)),
                 "reverse" => {
                     let boolean = matches!(
                         found.kind(self.db),
@@ -182,13 +184,23 @@ impl<'db> Body<'db> {
             }
         }
         match ty.kind(self.db) {
-            TypeKind::List(element) => {
-                if self.complex(*element).is_some() {
+            &TypeKind::List(element) => {
+                if let Some(key) = key {
+                    if self.moves(element) && !matches!(element.kind(self.db), TypeKind::Str) {
+                        let message = format!("`sorted` of a `{}` is not built yet", self.show(ty));
+                        let hint = "sort the list itself with `values.sort(key=...)`, which \
+                                    copies no element";
+                        self.lowerer
+                            .error(*sequence, &message, "not built yet", Some(hint));
+                    }
+                    return self.sorted_by("sorted", key, element, ty);
+                }
+                if self.complex(element).is_some() {
                     return self.lowerer.error(
                         *sequence,
                         "`sorted` is not defined on complex numbers",
                         "complex numbers",
-                        Some("complex numbers have no order; sort by their moduli, `abs(z)`"),
+                        Some("complex numbers have no order; sort by their moduli, `key=abs`"),
                     );
                 }
                 ty

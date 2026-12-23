@@ -36,10 +36,29 @@ impl<'db> Builder<'db> {
         }
         let source = self.borrow(array);
         let result = self.ty(node);
-        if self.just_assigned_expression(&source) {
+        // Array expansion adds the elements in their own type, so a sum of integers from a float
+        // start, which adds them in another, reads the stored array.
+        let own =
+            self.is_float(element) || self.summand_for(element, result) == self.summand(element);
+        if own && self.just_assigned_expression(&source) {
             return self.expression_sum(place, (&source, element, result), node);
         }
         self.sum_of(place, (&source, ty, result), node);
+    }
+
+    /// `sum(a, start)` on a rank-1 array, into `place`: `start + a.sum()`, in the common type
+    /// of the two, which is `numpy.sum(a, initial=start)` bit for bit when the types are one.
+    pub(crate) fn array_sum_from(
+        &mut self,
+        place: Place,
+        (array, start): (NodeId, NodeId),
+        node: NodeId,
+    ) {
+        let result = self.ty(node);
+        let total = Place::from(self.temporary(result, node));
+        self.array_sum(total.clone(), array, node);
+        let operands = (self.operand_as(start, result), Operand::Copy(total));
+        self.arithmetic(place, BinaryOperator::Add, operands, result, node);
     }
 
     /// Whether the last statement of the current block assigns a whole-array expression to

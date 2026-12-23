@@ -94,6 +94,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   known only at run time inside `enumerate`, `zip` and `reversed`
   ([Lists](docs/reference/collection-types.md#lists),
   [`for` loops](docs/reference/syntax.md#enumerate-zip-and-reversed), roadmap 1.7.55).
+- `sorted(values, key=f)` and `values.sort(key=f)`, with a function you write, `len`, `abs`,
+  `str.lower` or `str.upper`, and keys that may be tuples; and `sum(array, start)`
+  ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.56).
 
 ### Changed
 
