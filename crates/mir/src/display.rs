@@ -420,6 +420,8 @@ impl Writer<'_> {
             Check::NoPowerOverflow => "no overflow: power".to_owned(),
             Check::NonZeroDivisor => "non-zero divisor".to_owned(),
             Check::NonNegativeShift => "non-negative shift count".to_owned(),
+            Check::NonNegativeLength => "non-negative length".to_owned(),
+            Check::NonNegativeBound => "non-negative bound".to_owned(),
             Check::NonZeroStep { slice: false } => "non-zero step".to_owned(),
             Check::NonZeroStep { slice: true } => "non-zero slice step".to_owned(),
             Check::NonNegativeExponent { exponent } => {
@@ -434,7 +436,10 @@ impl Writer<'_> {
                 self.operand(found),
                 self.operand(expected)
             ),
-            Check::Assertion => "assertion".to_owned(),
+            Check::Assertion { message: None } => "assertion".to_owned(),
+            Check::Assertion {
+                message: Some(message),
+            } => format!("assertion: {}", self.operand(message)),
             Check::NotEmpty { list: false } => "not empty".to_owned(),
             Check::NotEmpty { list: true } => "list not empty".to_owned(),
             Check::KeyPresent { key } => format!("key present: {}", self.operand(key)),

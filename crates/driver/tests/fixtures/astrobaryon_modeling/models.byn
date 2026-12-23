@@ -1,11 +1,10 @@
-"""The two-dimensional models against the 100 cases AstroPy 8.0.3 recorded in `models.txt`
-(see `record.py`). Each model is called on the points as a line, one point at a time and as a
-one-row grid, and its `evaluate` and `fit_deriv` are called with its parameters; every value
-must equal AstroPy's to within the bound in `tolerance.txt`, relative to the larger of the
-value and the model's amplitude: 0, the last bit, where the C library is glibc, as AstroPy's
-was. The amplitude is the model's scale: a value far out in its tail, such as 1e-22, carries the
-rounding of an exponent near 50, so its last bits are measured against the peak. Prints
-`done`, or each value that differs."""
+"""The two-dimensional models against the 100 cases AstroPy 8.0.3 recorded in `models.txt` (see
+`record.py`). Each model is called on the points as a line, one point at a time and as a one-row
+grid, and its `evaluate` and `fit_deriv` are called with its parameters; every value must equal
+AstroPy's to within the bound in `tolerance.txt`, relative to the larger of the value and the
+model's amplitude: 0, the last bit. The amplitude is the model's scale: a value far out in its
+tail, such as 1e-22, carries the rounding of an exponent near 50, so its last bits are measured
+against the peak. Prints `done`, or each value that differs."""
 
 from astrobaryon.modeling.models import Const2D, Gaussian1D, Gaussian2D, Moffat2D
 

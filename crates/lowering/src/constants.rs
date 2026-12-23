@@ -222,10 +222,7 @@ impl<'db> Builder<'db> {
                 if let Some(text) = crate::escapes::string(self.text_of(node)) {
                     ConstantValue::Str(text)
                 } else {
-                    self.unsupported(
-                        node,
-                        "strings with `\\N{…}` escapes, a `b` prefix or several parts",
-                    );
+                    self.unsupported(node, "strings with `\\N{…}` escapes or a `b` prefix");
                     ConstantValue::None
                 }
             }

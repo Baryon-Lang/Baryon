@@ -1,0 +1,126 @@
+"""Internal file of `re` (roadmap 3.26): sets of characters, `[a-z\\d]`, as the matcher asks them. A
+program cannot import this file.
+"""
+
+from re_letters import is_decimal, is_word, lowercase_family, lowered
+from re_tree import SPACE, WORD
+
+EXACT: Final = 0  # how a set reads a character: as it is
+FOLD_ASCII: Final = 1  # the letters A to Z as small ones
+FOLD: Final = 2  # any letter as its lower case
+
+PLAIN: Final = 128  # characters below this, ASCII's, are looked up in a table
+_LAST_CASED: Final = 125217  # the last character with a lower case of its own
+
+
+class CharacterSet(Struct):
+    """A set of characters. When case is ignored, `ranges` holds every lowercase letter of the
+    set, and a character is made lowercase before it is looked for."""
+
+    ranges: list[int]  # the first and last character of each range, in order, none touching
+    classes: list[int]  # `DIGIT`, `SPACE` or `WORD`, or one more for the opposite
+    fold: int  # `EXACT`, `FOLD_ASCII` or `FOLD`
+    negated: bool  # whether the set is every other character
+    ascii: bool  # whether the classes hold ASCII characters only
+
+
+def small(code: int, fold: int) -> int:
+    """The character `code` as a set with `fold` reads it."""
+    if code < PLAIN:
+        return code + 32 if fold != EXACT and 65 <= code <= 90 else code
+    return lowered(code) if fold == FOLD else code
+
+
+def in_class(code: int, entry: int, ascii: bool) -> bool:
+    """Whether the character `code` is in the class `entry`: `DIGIT`, `SPACE` or `WORD`, or one
+    more for its opposite."""
+    kind = entry - entry % 2
+    found = False
+    if code < PLAIN:
+        found = 48 <= code <= 57
+        if kind == WORD:
+            found = found or 97 <= code <= 122 or 65 <= code <= 90 or code == 95
+        elif kind == SPACE:
+            found = code == 32 or 9 <= code <= 13 or not ascii and 28 <= code <= 31
+    elif not ascii:
+        if kind == WORD:
+            found = is_word(code)
+        elif kind == SPACE:
+            found = (
+                code == 0x85 or code == 0xa0 or code == 0x1680 or 0x2000 <= code <= 0x200a
+                or code == 0x2028 or code == 0x2029 or code == 0x202f or code == 0x205f
+                or code == 0x3000
+            )
+        else:
+            found = is_decimal(code)
+    return found != (entry % 2 == 1)
+
+
+def contains(characters: CharacterSet, code: int) -> bool:
+    """Whether the character `code` is in the set `characters`."""
+    read = small(code, characters.fold)
+    low = 0
+    high = len(characters.ranges) // 2
+    while low < high:
+        middle = (low + high) // 2
+        if read > characters.ranges[2 * middle + 1]:
+            low = middle + 1
+        else:
+            high = middle
+    if 2 * low < len(characters.ranges) and read >= characters.ranges[2 * low]:
+        return not characters.negated
+    for entry in characters.classes:
+        if in_class(read, entry, characters.ascii):
+            return not characters.negated
+    return characters.negated
+
+
+def character_set(
+    ranges: list[int], classes: list[int], negated: bool, fold: int, ascii: bool
+) -> CharacterSet:
+    """The set of the characters in `ranges`, first and last of each, and in `classes`."""
+    pairs: list[tuple[int, int]] = []
+    for i in range(0, len(ranges), 2):
+        low = ranges[i]
+        high = ranges[i + 1]
+        pairs.append((low, high))
+        if fold != EXACT:
+            last = PLAIN - 1 if fold == FOLD_ASCII else _LAST_CASED
+            for code in range(low, min(high, last) + 1):
+                _add_small(pairs, code, fold, low, high)
+    return CharacterSet(_merged(pairs), classes.copy(), fold, negated, ascii)
+
+
+def _add_small(
+    pairs: InOut[list[tuple[int, int]]], code: int, fold: int, low: int, high: int
+):
+    """Adds the lowercase letters that count as `code` when case is ignored, but for those from
+    `low` to `high`, which are there."""
+    letter = small(code, fold)
+    if letter < low or letter > high:
+        pairs.append((letter, letter))
+    if fold == FOLD:
+        for other in lowercase_family(letter):
+            if other < low or other > high:
+                pairs.append((other, other))
+
+
+def _merged(pairs: list[tuple[int, int]]) -> list[int]:
+    """The ranges `pairs` in order, as one list, with those that overlap or touch made one."""
+    ordered: list[tuple[int, int]] = []
+    for pair in pairs:
+        ordered.append(pair)
+        i = len(ordered) - 1
+        while i > 0 and ordered[i - 1][0] > pair[0]:
+            ordered[i] = ordered[i - 1]
+            i -= 1
+        ordered[i] = pair
+    result: list[int] = []
+    for pair in ordered:
+        low, high = pair
+        if len(result) > 0 and low <= result[-1] + 1:
+            result[-1] = max(result[-1], high)
+        else:
+            result.append(low)
+            result.append(high)
+    return result

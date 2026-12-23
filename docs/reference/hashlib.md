@@ -1,7 +1,7 @@
 # Digests: `hashlib`
 
-[What builds today](status.md#compression) says which parts of this chapter the compiler builds
-into programs yet.
+[What works and what is coming](status.md#compression) says which parts of this chapter the compiler
+builds into programs yet.
 
 A digest is a short number worked out from any amount of data, so that data with one bit changed
 has another digest. Two files with the same digest hold the same bytes, in practice, so a digest

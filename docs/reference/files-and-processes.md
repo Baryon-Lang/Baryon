@@ -1,7 +1,7 @@
 # Files and processes
 
-[What builds today](status.md#files-and-processes) says which parts of this chapter the compiler
-builds into programs yet.
+[What works and what is coming](status.md#files-and-processes) says which parts of this chapter the
+compiler builds into programs yet.
 
 A program talks to the system that runs it through Python's modules and names: `sys` for its
 command-line arguments, exit status and standard streams, `os` for its environment and

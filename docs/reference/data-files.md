@@ -1,7 +1,7 @@
 # Data files
 
-[What builds today](status.md#data-files) says which parts of this chapter the compiler builds
-into programs yet.
+[What works and what is coming](status.md#data-files) says which parts of this chapter the compiler
+builds into programs yet.
 
 Data comes in files other programs wrote and goes out in files other programs read. Baryon reads
 and writes arrays with NumPy's names and NumPy's bytes, as `Array` functions beside

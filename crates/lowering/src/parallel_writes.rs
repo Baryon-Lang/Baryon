@@ -18,6 +18,8 @@ use types::{Mode, TypeKind};
 const CHANGES_RECEIVER: &[&str] = &[
     "list.append",
     "list.pop",
+    "list.sort",
+    "list.reverse",
     "dict.pop",
     "dict.setdefault",
     "dict.update",

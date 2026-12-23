@@ -4,8 +4,8 @@
 before stars and galaxies are found and measured. It is Photutils-Baryon's port of the
 `Background2D` and `LocalBackground` classes of Photutils 3.1.1's module of the same name, with
 their background and RMS estimators (roadmap 4.7.3). Every name and argument is Photutils', and
-every number it gives is Photutils', to the last bit on Linux, unless boxes tie for a place among
-the neighbours that fill an empty box (see [Validation](#validation)).
+every number it gives is Photutils', to the last bit, unless boxes tie for a place among the
+neighbours that fill an empty box (see [Validation](#validation)).
 
 ```python
 from photutils.background import Background2D
@@ -306,8 +306,7 @@ The header of each case says how its distances tie, and the test checks it accor
   background mesh and 14% in the RMS mesh.
 
 The fixtures were recorded with NumPy and SciPy on Baryon's [correctly rounded
-functions](array-functions.md#correct-rounding). On macOS the tests still allow 1e-14 of the value
-(roadmap 3.31.3).
+functions](array-functions.md#correct-rounding).
 
 `LocalBackground` is checked in `local_background_matches_photutils` against 150 cases that
 `tests/fixtures/background/record_local.py` recorded: random images with NaN and infinite
@@ -320,8 +319,7 @@ square roots.
 The estimators called on their own are checked in `estimators_on_their_own_match_photutils` against
 200 cases that `tests/fixtures/background/record_calc.py` recorded: lines of up to 700 values and
 images, with NaN and infinite values, every estimator with Photutils' default clipper, none or a
-random one. Every estimate has Photutils' bits; on macOS the biweight scale, which raises its
-weights to the fourth power, may still stray by 1e-14 of itself.
+random one. Every estimate has Photutils' bits.
 
 ## Not built yet
 

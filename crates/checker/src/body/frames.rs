@@ -6,7 +6,7 @@
 
 use super::calls::Arguments;
 use super::{Body, relations};
-use crate::frames::{COLUMN_TYPES, is_column};
+use crate::frames::{COLUMN_TYPES, column_element, is_column};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Column, Integer, Primitive, Type, TypeKind};
 
@@ -143,14 +143,21 @@ impl<'db> Body<'db> {
             let column = wanted.iter().find(|column| column.name == *name)?;
             Some(self.column_type(column))
         });
-        let found = self.expression(value, context);
+        let mut found = self.expression(value, context);
+        // Values in another unit of the column's kind are converted, as when a column is
+        // assigned (decision 0100).
+        if let Some(wanted) = context
+            && self.quantity_parts(wanted).is_some()
+            && self.quantity_parts(found).is_some()
+        {
+            self.expect(value, wanted, found, "the column holds");
+            found = wanted;
+        }
         self.consume(value, found);
-        let element = match *found.kind(self.db) {
-            TypeKind::Array { element, rank: 1 } if is_column(self.db, element) => element,
-            TypeKind::TextArray => Type::new(self.db, TypeKind::Str),
-            TypeKind::OptionalArray(element) => Type::new(self.db, TypeKind::Optional(element)),
+        let element = match column_element(self.db, found) {
+            Some(element) if is_column(self.db, element) => element,
             _ if relations::is_open(self.db, found) => return None,
-            TypeKind::Array { element, rank: 1 } => {
+            Some(element) => {
                 let message = format!(
                     "a column of a `DataFrame` cannot hold `{}` yet",
                     self.show(element)

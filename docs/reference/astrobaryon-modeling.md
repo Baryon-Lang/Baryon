@@ -202,8 +202,7 @@ It prints what AstroPy 8.0.3 prints, to the last digit:
   not compile. Its parameter holds the number of kelvins, `sun.temperature.value`, with a lower
   bound of 0, as does `scale`. `BlackBody` raises `ValueError` with AstroPy's message for a
   temperature below zero; `BlackBodyNu(...)` and `BlackBodyLambda(...)` build without the
-  check and stop the program when called, without [showing that
-  message](errors.md#panics). A NaN temperature gives NaN.
+  check and stop the program with that message when called. A NaN temperature gives NaN.
 - A frequency or wavelength that is negative or not finite gives an `AstropyUserWarning`, as in
   AstroPy, and a frequency of 0 does too.
 - A black body is called on a frequency, a wavelength or a photon energy, one quantity or an
@@ -406,12 +405,11 @@ costs is what its methods cost: they are called directly.
 ## Accuracy
 
 Every model gives the bits of AstroPy 8.0.3 on Baryon's [correctly rounded
-functions](array-functions.md#correct-rounding), values and derivatives; on macOS the tests still
-allow 1e-14 of the value, or of the amplitude where the value is smaller (roadmap 3.31.3). A black
-body given a unit it converts to another first is within 1e-15 of its largest value in the recorded
-cases, and is held to 1e-14 ([black bodies](#black-bodies)). Four models use special functions
-whose last bits differ from SciPy's, and are held to wider bounds, each of the value or of the
-amplitude where the value is smaller, on every platform (the chief designer, 2026-12-20, card 214):
+functions](array-functions.md#correct-rounding), values and derivatives. A black body given a unit
+it converts to another first is within 1e-15 of its largest value in the recorded cases, and is
+held to 1e-14 ([black bodies](#black-bodies)). Four models use special functions whose last bits
+differ from SciPy's, and are held to wider bounds, each of the value or of the amplitude where the
+value is smaller, on every platform (the chief designer, 2026-12-20, card 214):
 
 | Models | Bound | Why |
 | --- | --- | --- |

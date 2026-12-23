@@ -209,7 +209,8 @@ impl<'db> Builder<'db> {
             })
     }
 
-    /// `header[key] = value` or `var[:] = values`, the assignment to the subscript `target`, as
+    /// `header[key] = value`, `var[:] = values`, or `x[i] = value` and `del x[i]` on a struct
+    /// (decision 0101), the statement on the subscript `target`, as
     /// the call the checker recorded at the target, whose result is `None`.
     pub(crate) fn library_store(&mut self, target: NodeId) {
         let nothing = Type::new(self.db, TypeKind::None);
