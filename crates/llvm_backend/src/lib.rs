@@ -203,6 +203,7 @@ mod streams;
 mod string_methods;
 mod strings;
 mod subprocess;
+mod tested_memory;
 mod tested_sums;
 mod text;
 mod text_arrays;

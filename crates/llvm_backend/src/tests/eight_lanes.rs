@@ -4,10 +4,10 @@
 use super::{Database, end, module, parameter, primitive, span};
 use mir::{
     Argument, BinaryOperator, BlockId, Body, Builtin, Callee, Check, Constant, Local, LocalKind,
-    MathFunction, Operand, Rvalue, TerminatorKind,
+    MathFunction, Operand, Place, Projection, Rvalue, Statement, StatementKind, TerminatorKind,
 };
 use std::process::Command;
-use types::{Float, Integer, Mode, Primitive, Type};
+use types::{Float, Integer, Mode, Primitive, Type, TypeKind};
 
 /// `def total(n: i64) -> T`: the sum over `i` below `n`,
 /// of each of `functions` of `T(i)`.
@@ -221,6 +221,65 @@ fn a_loop_that_may_skip_its_exponential_shares_it_with_a_mask() {
     let older = crate::without_masks(&text);
     assert!(!older.contains("_ZGV_LLVM_M8v"), "{older}");
     assert_eq!(older.lines().count(), text.lines().count());
+}
+
+/// [`sometimes`] with an array `a`, whose element `a[i]` the exponential takes, behind the test, and
+/// which every pass reads too when `always`; and which is then set `stores` times.
+fn sometimes_of_an_element<'db>(database: &'db Database, always: bool, stores: usize) -> Body<'db> {
+    let mut body = sometimes(database);
+    let i64 = primitive(database, Primitive::Integer(Integer::I64));
+    let element = primitive(database, Primitive::Float(Float::F64));
+    let array = Type::new(database, TypeKind::Array { element, rank: 1 });
+    let a = body.push_local(array, LocalKind::Temporary, span());
+    // Each `a[i]` has a copy of the counter of its own, as lowering writes it.
+    let read = |body: &mut Body<'db>, block: usize, into: Local| {
+        let index = body.push_local(i64, LocalKind::Temporary, span());
+        let place = Place::from(a).project(Projection::Index(vec![index]));
+        let counter = Rvalue::Use(Operand::Copy(Local::new(2).into()));
+        body.blocks[block].statements.extend([
+            super::assign(index, counter),
+            super::assign(into, Rvalue::Use(Operand::Copy(place.clone()))),
+        ]);
+        place
+    };
+    if always {
+        let first = body.push_local(element, LocalKind::Temporary, span());
+        read(&mut body, 6, first);
+    }
+    let place = read(&mut body, 4, Local::new(5));
+    for _ in 0..stores {
+        let place = place.clone();
+        let result = Rvalue::Use(Operand::Copy(Local::new(6).into()));
+        body.blocks[5].statements.push(Statement {
+            kind: StatementKind::Assign(place, result),
+            span: span(),
+        });
+    }
+    body
+}
+
+/// Eight passes share an exponential of an element behind a test only when every pass reads that
+/// element, and at most one is stored behind the test: LLVM would write a jump for each load and
+/// store, which took up to five times as long as one pass at a time.
+#[test]
+fn an_element_only_some_passes_reach_keeps_them_apart() {
+    let database = Database::default();
+    for (always, stores, shared) in [
+        (true, 0, true),
+        (true, 1, true),
+        (true, 2, false),
+        (false, 0, false),
+    ] {
+        let body = sometimes_of_an_element(&database, always, stores);
+        let text = module(&database, &[("total", body)]);
+        assert_eq!(text.contains("_ZGV_LLVM_M8v"), shared, "{text}");
+        assert_eq!(text.contains("!llvm.loop"), shared, "{text}");
+        assert_eq!(
+            text.contains("call double @baryon_rt_exp_f64(double %t"),
+            !shared,
+            "{text}"
+        );
+    }
 }
 
 /// A call behind a test whose argument no pass changes has no mark that would keep LLVM from

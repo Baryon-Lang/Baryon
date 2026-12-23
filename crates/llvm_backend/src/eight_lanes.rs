@@ -18,7 +18,9 @@
 //! of one number when only one does. `clang` before version 17 calls it without that answer, for
 //! every element, so [`without_masks`] takes its name out of a module for them, and the calls stay
 //! one at a time. So do they in a loop with both a sine and a cosine behind a test: one call gives
-//! both there, for less than two calls of eight when half the elements need them.
+//! both there, for less than two calls of eight when half the elements need them. And so do they
+//! where the test also guards an element that LLVM could [reach](crate::tested_memory) only one
+//! iteration at a time.
 //!
 //! A call behind a test whose argument the loop does not change, `cos(angle)`, is left to LLVM,
 //! which makes it once before the loop.
@@ -34,6 +36,7 @@ use crate::flow::{leaves_early, loop_blocks, passed_by, predecessors};
 use crate::function::Function;
 use crate::helpers::Helper;
 use crate::math::is_intrinsic;
+use crate::tested_memory::reached_by_some;
 use crate::ty::Types;
 use crate::unchanging::Unchanging;
 use mir::{BlockId, Body, Builtin, Callee, MathFunction, TerminatorKind};
@@ -70,7 +73,8 @@ pub(crate) struct Loop {
     pub(crate) skipped: BTreeSet<usize>,
     /// Whether the calls an iteration may pass by include one that stops eight iterations from
     /// sharing the rest: a function with no form for eight numbers, one of the program's own that
-    /// takes such mathematics, or both a sine and a cosine.
+    /// takes such mathematics, or both a sine and a cosine; or whether they come with an element
+    /// that LLVM could [reach](reached_by_some) only one iteration at a time.
     mixed: bool,
     /// The blocks that may be passed by and call a function of arguments no iteration changes.
     unchanging: BTreeSet<usize>,
@@ -168,7 +172,8 @@ impl Lanes {
                     last: index,
                     vectorizable,
                     whole: !leaves_early(body, &blocks, header.index()),
-                    mixed: skipped.iter().any(|&held| helpers[held] == Some(true))
+                    mixed: reached_by_some(body, &blocks, &skipped)
+                        || skipped.iter().any(|&held| helpers[held] == Some(true))
                         || tested.contains(MathFunction::Sin.name())
                             && tested.contains(MathFunction::Cos.name())
                         || !tested
