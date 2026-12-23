@@ -1,0 +1,167 @@
+"""Internal file of the image library (roadmap 4.8.15.7): where a line of text may break. A program
+cannot import this file.
+
+Source: Unicode Standard Annex 14, "Unicode Line Breaking Algorithm", version 18.0.0. The numbers in
+the comments are those of its rules. Rules for scripts that cannot be drawn yet are left out.
+"""
+
+from images_fonts_breakclasses import (
+    AL, B2, BA, BB, BK, CB, CL, CM, CP, EAST, EB, EM, EX, GL, HH, HY, ID, IN, IS, NS, NU, OP, PO,
+    PR, QU, QU_PF, QU_PI, RI, SP, SY, UNASSIGNED_PICTURE, WJ, ZW, ZWJ, Classes,
+)
+
+# In place of a class, before the first character and after the last.
+_NONE: Final = -1
+
+
+class _Marks(Struct):
+    """The characters of a line, each with the accents after it as one."""
+
+    kind: list[int]  # the class, without what is added to it
+    east: list[bool]
+    unassigned: list[bool]  # whether it is a place kept for a picture
+    joined: list[bool]  # whether the last accent joins pictures
+    at: list[int]  # where the character is in the line
+
+    def kind_at(self, k: int) -> int:
+        """The class of the character `k`, or `_NONE` outside the line."""
+        if k < 0 or k >= len(self.kind):
+            return _NONE
+        return self.kind[k]
+
+
+def breaks_of(classes: Classes, codes: list[int]) -> list[int]:
+    """The places in the line `codes` where it may break: before the character of each number."""
+    marks = _joined(classes, codes)
+    found: list[int] = []
+    solid = 0  # the last character before the current one that is no space
+    number = False  # whether a number, with `,`, `.` and `/`, ends before the current character
+    bracketed = False  # and whether a closing bracket follows that number
+    flags = 0  # how many halves of flags are just before the current character
+    for k in range(len(marks.kind)):
+        kind = marks.kind[k]
+        if k > 0 and _may_break(marks, k, solid, number, bracketed, flags):
+            found.append(marks.at[k])
+        bracketed = number and kind in [CL, CP]
+        number = kind == NU or (number and kind in [SY, IS])
+        flags = flags + 1 if kind == RI else 0
+        if kind != SP:
+            solid = k
+    return found
+
+
+def _joined(classes: Classes, codes: list[int]) -> _Marks:
+    """`codes` with accents joined to what they stand on (rules 9 and 10)."""
+    marks = _Marks([], [], [], [], [])
+    for k, code in enumerate(codes):
+        own = classes.of(code)
+        kind = own % EAST
+        if kind == CM or kind == ZWJ:
+            if len(marks.kind) > 0 and marks.kind[-1] not in [BK, SP, ZW]:
+                marks.joined[-1] = kind == ZWJ
+                continue
+        marks.kind.append(AL if kind == CM or kind == ZWJ else kind)
+        marks.east.append((own // EAST) % 2 == 1)
+        marks.unassigned.append(own >= UNASSIGNED_PICTURE)
+        marks.joined.append(kind == ZWJ)
+        marks.at.append(k)
+    return marks
+
+
+def _may_break(
+    marks: _Marks, k: int, solid: int, number: bool, bracketed: bool, flags: int
+) -> bool:
+    """Whether the line may break before the character `k`. The rest is what `breaks_of` knows of
+    the characters before it."""
+    before, after = marks.kind[k - 1], marks.kind[k]
+    held = marks.kind[solid]
+    if before == BK:  # 4 and 5
+        return True
+    if after in [BK, SP, ZW]:  # 6 and 7
+        return False
+    if held == ZW:  # 8
+        return True
+    if marks.joined[k - 1] or before == WJ or after == WJ or before == GL:  # 8a, 11 and 12
+        return False
+    if after == GL and before not in [SP, HY, HH]:  # 12a
+        return False
+    if after in [EX, CL, CP, SY] or held == OP:  # 13 and 14
+        return False
+    if held == QU_PI and marks.kind_at(solid - 1) in [  # 15a
+        _NONE, BK, OP, QU, QU_PI, QU_PF, GL, SP, ZW
+    ]:
+        return False
+    following = marks.kind_at(k + 1)
+    if after == QU_PF and following in [  # 15b
+        _NONE, SP, GL, WJ, CL, QU, QU_PI, QU_PF, CP, EX, IS, SY, BK, ZW
+    ]:
+        return False
+    if after == IS:  # 15c and 15d
+        return before == SP and following == NU
+    if (after == NS and held in [CL, CP]) or (after == B2 and held == B2):  # 16 and 17
+        return False
+    if before == SP:  # 18
+        return True
+    if _quoted(marks, k):  # 19 and 19a
+        return False
+    if before == CB or after == CB:  # 20
+        return True
+    if before in [HY, HH] and after == AL and marks.kind_at(k - 2) in [  # 20a
+        _NONE, BK, SP, ZW, CB, GL
+    ]:
+        return False
+    if after in [BA, HH, HY, NS, IN] or before == BB:  # 21 and 22
+        return False
+    if _in_number(marks, k, number, bracketed):  # 25
+        return False
+    if _in_word(marks, k):  # 23 to 30
+        return False
+    if before == RI and after == RI:  # 30a
+        return flags % 2 == 0
+    return not (after == EM and (before == EB or marks.unassigned[k - 1]))  # 30b and 31
+
+
+def _quoted(marks: _Marks, k: int) -> bool:
+    """Whether a quotation mark holds the characters before and at `k` together (rules 19 and 19a).
+    Between two ideographs it need not."""
+    before, after = marks.kind[k - 1], marks.kind[k]
+    if after in [QU, QU_PI, QU_PF]:
+        if after != QU_PI or not marks.east[k - 1]:
+            return True
+        if k + 1 == len(marks.kind) or not marks.east[k + 1]:
+            return True
+    if before in [QU, QU_PI, QU_PF]:
+        return before != QU_PF or not marks.east[k] or k < 2 or not marks.east[k - 2]
+    return False
+
+
+def _in_number(marks: _Marks, k: int, number: bool, bracketed: bool) -> bool:
+    """Whether the characters before and at `k` belong to one number, with its signs (rule 25)."""
+    before, after = marks.kind[k - 1], marks.kind[k]
+    if after in [PO, PR]:
+        return number or bracketed
+    if after == NU:
+        return number or before in [PO, PR, HY, IS]
+    if after == OP and before in [PO, PR]:
+        following = marks.kind_at(k + 1)
+        return following == NU or (following == IS and marks.kind_at(k + 2) == NU)
+    return False
+
+
+def _in_word(marks: _Marks, k: int) -> bool:
+    """Whether letters, digits, signs and brackets hold together without a space between them (rules
+    23, 23a, 24 and 27 to 30)."""
+    before, after = marks.kind[k - 1], marks.kind[k]
+    if after == AL:
+        if before in [AL, NU, PR, PO, IS]:
+            return True
+        return before == CP and not marks.east[k - 1]
+    if before == AL:
+        return after in [NU, PR, PO] or (after == OP and not marks.east[k])
+    if before == PR:
+        return after in [ID, EB, EM]
+    if after == PO:
+        return before in [ID, EB, EM]
+    if before == NU:
+        return after == OP and not marks.east[k]
+    return before == CP and after == NU and not marks.east[k - 1]
