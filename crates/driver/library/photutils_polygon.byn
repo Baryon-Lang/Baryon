@@ -13,7 +13,7 @@ Photutils' to the last bit. Photutils is copyright (c) 2011-2026, Photutils Deve
 the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import isfinite, sqrt
+from math import hypot, isfinite, sqrt
 
 
 def clip_against_axis(
@@ -324,7 +324,7 @@ def _on_segment(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64) -> bool:
     return min(ax, bx) <= cx and cx <= max(ax, bx) and min(ay, by) <= cy and cy <= max(ay, by)
 
 
-def _segments_intersect(
+def segments_intersect(
     xs: list[f64], ys: list[f64], p1: int, p2: int, p3: int, p4: int,
 ) -> bool:
     """Whether the side from corner `p1` to `p2` meets the side from `p3` to `p4`, touching
@@ -352,7 +352,7 @@ def _is_simple(xs: list[f64], ys: list[f64]) -> bool:
     for i in range(count):
         for j in range(i + 2, count):
             if not (i == 0 and j == count - 1):
-                if _segments_intersect(xs, ys, i, (i + 1) % count, j, (j + 1) % count):
+                if segments_intersect(xs, ys, i, (i + 1) % count, j, (j + 1) % count):
                     return False
     return True
 
@@ -364,11 +364,14 @@ class Polygon(Struct):
     ys: list[f64]  # the corners' y
 
 
-def simple_polygon(vertices: Array[f64, 2], name: str) -> Raises[Polygon, ValueError]:
+def simple_polygon(
+    vertices: Array[f64, 2], name: str, *, crossings: bool = True,
+) -> Raises[Polygon, ValueError]:
     """The corners of `vertices`, an `n` by 2 array, counterclockwise, as Photutils'
     `_validate_simple_polygon` checks them; `ValueError` naming them `name`, with Photutils'
     messages, for the wrong shape, fewer than 3 corners, a corner that is not finite, no
-    area, a corner repeated next to itself, or sides that cross."""
+    area, a corner repeated next to itself, or sides that cross. The last two compare every pair
+    of sides; `crossings` false leaves them out, for a shape known to have neither."""
     count = vertices.shape[0]
     if vertices.shape[1] != 2:
         raise ValueError(
@@ -393,9 +396,9 @@ def simple_polygon(vertices: Array[f64, 2], name: str) -> Raises[Polygon, ValueE
         )
     for k in range(count):
         following = (k + 1) % count
-        if xs[k] == xs[following] and ys[k] == ys[following]:
+        if crossings and xs[k] == xs[following] and ys[k] == ys[following]:
             raise ValueError(f"'{name}' must not contain repeated consecutive vertices")
-    if not _is_simple(xs, ys):
+    if crossings and not _is_simple(xs, ys):
         raise ValueError(
             f"'{name}' must define a simple polygon, but its edges self-intersect"
         )
@@ -410,3 +413,53 @@ def _reversed(values: list[f64]) -> list[f64]:
     for k in range(len(values)):
         turned.append(values[len(values) - 1 - k])
     return turned
+
+
+def corner_rows(polygon: Polygon) -> Array[f64, 2]:
+    """The corners of `polygon` as an `n` by 2 array."""
+    count = len(polygon.xs)
+    corners: Array[f64, 2] = Array.zeros((count, 2))
+    for k in range(count):
+        corners[k, 0] = polygon.xs[k]
+        corners[k, 1] = polygon.ys[k]
+    return corners
+
+
+def corner_column(corners: Array[f64, 2], axis: int) -> list[f64]:
+    """Column `axis` of `corners` as a list."""
+    values: list[f64] = []
+    for k in range(corners.shape[0]):
+        values.append(corners[k, axis])
+    return values
+
+
+def side_lengths(corners: Array[f64, 2]) -> f64:
+    """The length of the sides of the polygon with corners `corners`, summed as NumPy sums."""
+    count = corners.shape[0]
+    sides: list[f64] = []
+    for k in range(count):
+        following = (k + 1) % count
+        sides.append(hypot(
+            corners[following, 0] - corners[k, 0], corners[following, 1] - corners[k, 1],
+        ))
+    return numpy_sum(sides)
+
+
+def centroid(polygon: Polygon) -> tuple[f64, f64]:
+    """The centroid of the polygon's area, summed as Photutils' `_vertices_centroid`."""
+    count = len(polygon.xs)
+    crosses: list[f64] = []
+    along_x: list[f64] = []
+    along_y: list[f64] = []
+    for k in range(count):
+        following = (k + 1) % count
+        x = polygon.xs[k]
+        y = polygon.ys[k]
+        next_x = polygon.xs[following]
+        next_y = polygon.ys[following]
+        cross = x * next_y - next_x * y
+        crosses.append(cross)
+        along_x.append((x + next_x) * cross)
+        along_y.append((y + next_y) * cross)
+    area = 0.5 * numpy_sum(crosses)
+    return (numpy_sum(along_x) / (6.0 * area), numpy_sum(along_y) / (6.0 * area))

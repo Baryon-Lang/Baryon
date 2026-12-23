@@ -7,41 +7,35 @@
 //!
 //! 1. `table_is_fits` says from the file's name and `format=` which of the two it is.
 //! 2. To read, `fits_table_open` checks the table's header against the frame's fields, and gives
-//!    the plan for reading the columns with the number that converts each to its field's unit.
-//! 3. To write, `fits_table_units` gives what each column's `TUNITn` card holds.
-//!
-//! A column of times is not read from FITS or written to it yet: `table_is_fits` raises for a
-//! frame that has one, so such a frame needs the ECSV half alone.
+//!    the plan for reading the columns, the number that converts each to its field's unit, and for
+//!    each column of times what `fits_times` of `<std>/astrobaryon_table_fits_times.byn` needs to
+//!    make it.
+//! 3. To write, `fits_table_units` gives what each column's `TUNITn` card holds, and for a frame
+//!    with a column of positions `fits_described` of
+//!    `<std>/astrobaryon_table_fits_positions.byn` gives the lines of comment that name their
+//!    frame.
 
 use crate::builder::Builder;
-use crate::table_files::TableFields;
-use mir::{Argument, Local, Operand, Place, Rvalue, TerminatorKind};
+use crate::optional_arrays::VALUES;
+use crate::table_files::{TableFields, values_of};
+use mir::{Argument, Local, Operand, Place, Projection, Rvalue, TerminatorKind};
 use syntax::NodeId;
 use types::{Column, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// Asks the library whether the file whose path and `format=` are at `file` is FITS, and
-    /// lowers `fits` for when it is and `ecsv` for when it is not. `columns` are the frame's, and
-    /// `fields` what the library is told of each.
+    /// lowers `fits` for when it is and `ecsv` for when it is not.
     pub(crate) fn table_by_format(
         &mut self,
-        (columns, file, fields): (&[Column<'db>], &[Place; 2], &TableFields),
+        file: &[Place; 2],
         node: NodeId,
         fits: impl FnOnce(&mut Self),
         ecsv: impl FnOnce(&mut Self),
     ) {
         let is_fits = Place::from(self.temporary(self.boolean_type(), node));
-        let given = file
-            .iter()
-            .cloned()
-            .chain([Place::from(fields[0]), Place::from(fields[1])])
-            .map(Argument::Borrow)
-            .collect();
+        let given = file.iter().cloned().map(Argument::Borrow).collect();
         if !self.csv_call("table_is_fits", given, is_fits.clone(), node) {
             return;
-        }
-        if columns.iter().any(|column| self.is_object(column.element)) {
-            return ecsv(self);
         }
         let (then, otherwise) = (self.new_block(), self.new_block());
         let condition = Operand::Copy(is_fits);
@@ -81,7 +75,8 @@ impl<'db> Builder<'db> {
     ) {
         let whole = Type::new(self.db, TypeKind::List(self.int_type()));
         let factors = Type::new(self.db, TypeKind::List(self.float_type()));
-        let opened = Type::new(self.db, TypeKind::Tuple(vec![whole, factors]));
+        let opened = vec![whole, factors, self.texts_type()];
+        let opened = Type::new(self.db, TypeKind::Tuple(opened));
         let opened = self.temporary(opened, node);
         let given = [path.clone()]
             .into_iter()
@@ -92,9 +87,9 @@ impl<'db> Builder<'db> {
             return;
         }
         self.drop_later(opened);
-        let part = |field| Place::from(opened).project(mir::Projection::Field(field));
+        let part = |field| Place::from(opened).project(Projection::Field(field));
         let sources = (part(0), path, Place::from(fields[0]));
-        let converted = (checked, part(1));
+        let converted = (checked, part(1), Some(part(2)));
         if let Some(built) = self.fits_columns_read(columns, sources, Some(&converted), node) {
             self.assign(place, Rvalue::Aggregate(self.ty(node), built), node);
         }
@@ -120,7 +115,33 @@ impl<'db> Builder<'db> {
         }
         self.drop_later(units);
         let given = [path, names, Place::from(units), overwrite];
-        self.fits_columns_write(place, (frame, stored), given, node);
+        self.fits_columns_write(place, (frame, stored), given, Some(fields), node);
+    }
+
+    /// Makes the column `values`, whose field is of the type `written`, hold the very numbers of
+    /// a file's `f32`s where a field of `f64`s reads them: the item of the list `kinds` at the
+    /// column's `position` says so. Does nothing for a field of another type.
+    pub(crate) fn table_widened(
+        &mut self,
+        values: Local,
+        written: Type<'db>,
+        (kinds, position): (Place, Local),
+        node: NodeId,
+    ) {
+        let (element, optional) = values_of(self.db, written);
+        let number = match element.kind(self.db) {
+            TypeKind::Quantity { value, .. } => *value,
+            _ => element,
+        };
+        if number != self.float_type() {
+            return;
+        }
+        let mut column = Place::from(values);
+        if optional {
+            column = column.project(Projection::Field(VALUES));
+        }
+        let read = vec![kinds, Place::from(position)];
+        self.frame_update("ecsv_widened", Vec::new(), (vec![column], read), node);
     }
 
     /// Multiplies the column `values`, whose field is of the type `written`, by the number that

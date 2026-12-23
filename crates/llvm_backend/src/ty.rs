@@ -11,7 +11,7 @@
 //! | `complex64`, `complex128` | `{ float, float }`, `{ double, double }`: the real part, then the imaginary part |
 //! | an enum without data | the unsigned integer its layout gives it, such as `i8` |
 //! | a tuple, or a struct | a literal structure of its items or fields in declaration order |
-//! | `None` | nothing: a `None` value is never stored, and a function returning it returns `void` |
+//! | `None` | `{}`, no bytes, as an item, a field or an element; nothing on its own: a function returning it returns `void` |
 //! | `Fixed[T, (n, m)]` | nested arrays `[n x [m x T]]`, row-major (decision 0008) |
 //! | `Raises[T, E1 \| E2]` | `{ i8, [n x iA] }`: the tag, then room for the largest of `T` and the errors |
 //! | `Array[T, rank]` | its header `{ ptr, [rank x i64], [rank x i64] }`: the elements, each length, each stride |
@@ -39,6 +39,8 @@ pub(crate) struct Types<'a, 'db> {
     pub(crate) names: &'a dyn Fn(&Nominal<'db>) -> ClassNames,
     /// The `__del__` of each struct whose class has one (decision 0063).
     pub(crate) destructor: &'a dyn Fn(&Nominal<'db>) -> Option<crate::Destructor<'db>>,
+    /// The `copy` method of each struct whose class defines one, by its symbol.
+    pub(crate) copier: &'a dyn Fn(&Nominal<'db>) -> Option<String>,
     /// The compiler of `prange` loops that run on a device (decision 0093).
     pub(crate) compile: &'a crate::CompileKernel<'a, 'db>,
 }
@@ -65,7 +67,31 @@ impl<'db> Types<'_, 'db> {
         }
     }
 
-    /// The LLVM type of a value of `ty`, which must not be `None`.
+    /// The type of item or field `position` of the tuple or struct type `ty`, or of part
+    /// `position` of a complex number: 0 the real part, 1 the imaginary part.
+    pub(crate) fn field(&self, ty: Type<'db>, position: u32) -> Result<Type<'db>, Unsupported> {
+        let items = match ty.kind(self.db) {
+            TypeKind::Primitive(Primitive::Complex(complex)) => {
+                let part = Type::new(
+                    self.db,
+                    TypeKind::Primitive(Primitive::Float(complex.part())),
+                );
+                vec![part, part]
+            }
+            TypeKind::Tuple(items) => items.clone(),
+            TypeKind::Struct(nominal) => match (self.declared)(nominal) {
+                Declared::Struct(fields) => fields,
+                Declared::Enum { .. } => Vec::new(),
+            },
+            _ => Vec::new(),
+        };
+        items
+            .get(position as usize)
+            .copied()
+            .ok_or_else(|| self.unsupported(ty))
+    }
+
+    /// The LLVM type of a value of `ty` where one is stored: a `None` is the empty structure.
     pub(crate) fn value(&self, ty: Type<'db>) -> Result<String, Unsupported> {
         match ty.kind(self.db) {
             TypeKind::Primitive(Primitive::Bool) => Ok("i1".to_owned()),
@@ -76,6 +102,7 @@ impl<'db> Types<'_, 'db> {
                 Ok(crate::complex::structure(complex.part()))
             }
             TypeKind::Str => Ok(TEXT.to_owned()),
+            TypeKind::None => Ok("{}".to_owned()),
             TypeKind::Tuple(items) => self.structure(items),
             TypeKind::Struct(nominal) => match (self.declared)(nominal) {
                 Declared::Struct(fields) => self.structure(&fields),

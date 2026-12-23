@@ -21,11 +21,14 @@ use types::{FormatSpec, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// Whether `node` is a class passed as a value, `Options` in `argparse.parse_args(Options)`,
-    /// which the checker typed `type[Options]` (decision 0096): a struct with no fields, built
-    /// where the class is named.
+    /// which the checker typed `type[Options]` (decision 0096), or a number type passed as one:
+    /// a struct with no fields, built where the class is named.
     pub(crate) fn is_class_value(&self, node: NodeId) -> bool {
         self.tree.kind(node) == SyntaxKind::Name
-            && matches!(self.definition(node), Some(Definition::Item(..)))
+            && matches!(
+                self.definition(node),
+                Some(Definition::Item(..) | Definition::Builtin(_))
+            )
             && matches!(self.ty(node).kind(self.db), TypeKind::Struct(nominal)
                 if nominal.file.source(self.db).name() == "<std>/builtins.byn"
                     && nominal.arguments.len() == 1
@@ -57,14 +60,15 @@ impl<'db> Builder<'db> {
 
     /// Whether `node` is a value that names no place because each read computes it: `sys.argv`,
     /// `sys.stdout` and the other standard streams, `os.environ[name]`, an element of an array
-    /// of text with missing values, or a part of a `Path`
-    /// such as `path.name`, or `shape`, `columns` or a row of a `DataFrame`.
+    /// of text with missing values, a part of a `Path`
+    /// such as `path.name`, an enum member's `name`, or `shape`, `columns` or a row of a `DataFrame`.
     pub(crate) fn is_computed(&self, node: NodeId) -> bool {
         self.is_class_value(node)
             || self.is_argv(node)
             || self.is_environ_item(node)
             || self.is_optional_text_item(node)
             || self.is_path_part(node)
+            || self.is_enum_name(node)
             || self.standard_stream(node).is_some()
             || self.is_library_access(node)
             || self.is_frame_attribute(node)

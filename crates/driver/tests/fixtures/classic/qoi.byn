@@ -1,0 +1,61 @@
+"""Reads the files of `qoi.txt` and `qoi_damaged.txt`, QOI and farbfeld, which `record_qoi.py`
+writes, and writes some of the pictures again (roadmap 4.8.19.4).
+"""
+
+from checks import check_damaged, check_hurt, check_pictures, from_hex, picture
+from farbfeld_files import is_farbfeld, read_farbfeld, write_farbfeld
+from qoi_read import read_qoi
+from qoi_write import write_qoi
+from zlib import crc32
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    check_pictures("qoi.txt", told)
+    check_damaged("qoi_damaged.txt", told)
+    check_hurt("qoi.txt", told)
+    written()
+    greys()
+
+
+def told(data: Array[u8, 1]) -> Raises[str, OSError]:
+    """The picture in `data`, in short, where it is not larger than a million pixels."""
+    if is_farbfeld(data):
+        deep = read_farbfeld(data, 1000000)
+        rows, columns, channels = deep.shape
+        return f"{rows} {columns} {channels} 16 {crc32(deep.tobytes())}"
+    return picture(read_qoi(data, 1000000))
+
+
+def written() -> Raises[None, OSError | ValueError]:
+    """Writes the pictures again, which must give the same bytes where the name says so and read
+    back the same always."""
+    same, again = 0, 0
+    with open("qoi.txt") as file:
+        for line in file:
+            words = line.split()
+            data = from_hex(words[1])
+            if is_farbfeld(data):
+                same += int((write_farbfeld(read_farbfeld(data)) == data).all())
+                continue
+            made = read_qoi(data)
+            file_again = write_qoi(made)
+            again += int((read_qoi(file_again) == made).all())
+            if words[0].startswith("write-"):
+                same += int(len(file_again) == len(data) and (file_again == data).all())
+    print(f"{same} files written the same, {again} pictures read back")
+
+
+def greys() -> Raises[None, OSError | ValueError]:
+    """Greys become colours in both formats, and a picture without pixels is refused."""
+    print(read_qoi(write_qoi(Array([[[u8(7)], [u8(9)]]]))))
+    print(read_qoi(write_qoi(Array([[[u8(7), u8(0)], [u8(9), u8(255)]]]))))
+    print(read_farbfeld(write_farbfeld(Array([[[u16(7)], [u16(900)]]]))))
+    print(read_farbfeld(write_farbfeld(Array([[[u16(7), u16(300)]]]))))
+    try:
+        write_qoi(Array.zeros((0, 5, 3), u8))
+    except ValueError as error:
+        print(error.message)
+    try:
+        write_farbfeld(Array.zeros((5, 0, 3), u16))
+    except ValueError as error:
+        print(error.message)

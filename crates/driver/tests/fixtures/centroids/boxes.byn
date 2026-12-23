@@ -1,0 +1,22 @@
+"""Prints the quadratic centroids in boxes of other rows than columns, as `boxes.py` prints
+Photutils' (roadmap 4.7.45)."""
+
+from photutils.centroids import CentroidQuadratic
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints every case."""
+    image: Array[f64, 2] = Array.zeros((24, 31))
+    for i in range(24):
+        for j in range(31):
+            dx = (f64(j) - 12.3) / 4.0
+            dy = (f64(i) - 9.7) / 2.0
+            image[i, j] = 100.0 / (1.0 + dx * dx + dy * dy) + f64((7 * i + 3 * j) % 11) / 4.0
+    for box in [(3, 5), (5, 3), (3, 9), (9, 5), (1, 7), (41, 3), (5, 61)]:
+        xy = CentroidQuadratic(fit_boxsize=box)(image)
+        print(f"{box}: {xy[0]:.10f} {xy[1]:.10f}")
+    for box in [(3, 4), (4, 3), (3, -1), (1, 5)]:
+        try:
+            CentroidQuadratic(fit_boxsize=box)(image)
+        except ValueError as error:
+            print(f"{box}: {error.message}")

@@ -1,0 +1,191 @@
+# Image detail, edges and noise
+
+`images.filters` finds, strengthens or removes the detail in a picture from [`images`](images.md)
+with the tools of GIMP's Filters menus Enhance, Edge-Detect, Noise and Generic.
+[Image filters and layers](image-filters.md) explains what holds for all filters: a picture goes in,
+and a new one of the same mode comes out. Three of these measure and give a picture of numbers.
+
+| Name | What it does |
+| --- | --- |
+| [`unsharp_mask(image, radius=3.0, amount=0.5, threshold=0.0)`](#sharpening) | Sharpens |
+| [`high_pass(image, radius=4.0, contrast=1.0)`](#sharpening) | The fine detail alone, on grey |
+| [`noise_reduction(image, strength=3.0, levels=4)`](#noise-and-detail-by-size) | Takes grain away |
+| [`wavelet_decompose(image, levels=5)`](#noise-and-detail-by-size) | A list of pictures, one for each size of detail |
+| [`symmetric_nearest_neighbor(image, radius=2)`](#noise-and-detail-by-size) | Smooths and keeps edges |
+| [`deinterlace(image, keep_even=True)`](#noise-and-detail-by-size) | Mends the comb in frames of old video |
+| [`edge(image, algorithm=Edge.SOBEL, amount=2.0, border=Border.CLAMP)`](#edges) | Edges, in one of six ways |
+| [`sobel(image, across=True, down=True, keep_sign=False)`](#edges) | How fast the light changes |
+| [`laplace(image)`](#edges) | Thin lines along the edges |
+| [`difference_of_gaussians(image, narrow=1.0, wide=2.0)`](#edges) | Detail between two sizes |
+| [`image_gradient(image)`](#edges) | Measures how steep each place is, and which way |
+| [`dilate(image, steps=1)`, `erode(image, steps=1)`](#shapes) | Light or dark shapes grow |
+| [`distance_map(image, low=0.0, metric=Metric.EUCLIDEAN, levels=0, is_open=True)`](#shapes) | Measures how far the nearest dark pixel is |
+| [`normal_map(image, scale=10.0, flip=(False, False), full_range=False, tiled=False)`](#shapes) | Turns heights into directions, for games and renderers |
+| [`rgb_noise(image, amounts=(0.2, 0.2, 0.2), alpha=0.0, normal=True, multiplied=False, seed=0)`](#adding-noise) | Adds grain |
+| [`hurl(image, share=0.5, seed=0)`](#adding-noise) | Random colours at random places |
+| [`pick`, `slur`](#adding-noise)`(image, share=0.5, repeat=1, seed=0)` | Colours move to a neighbour, or run down |
+| [`spread(image, across=5, down=5, seed=0)`](#adding-noise) | Frosted glass |
+
+## Sharpening
+
+`unsharp_mask` moves each pixel away from its Gaussian blur of `radius` pixels, by `amount` times
+the difference, on light. `threshold` leaves alone what differs less than it, such as noise in a
+sky.
+
+`high_pass` gives what a blur takes away, around a middling grey. Lay it over the picture with
+`with_layer` and `Blend.OVERLAY` to sharpen, where the opacity sets how much.
+
+## Noise and detail by size
+
+This program takes most of the noise out of a dark picture:
+
+```python
+from images import Image
+from images.filters import noise_reduction, rgb_noise
+
+
+def main() -> Raises[None, ValueError]:
+    steps: Array[f32, 2] = Array.zeros((200, 300), f32)
+    for column in range(300):
+        steps[:, column] = f32(0.2 if column < 150 else 0.6)
+    clean = Image.fromarray(steps)
+    noisy = rgb_noise(clean, (0.1, 0.1, 0.1), seed=7)
+    print(f"before {off(noisy, clean):.4f}")
+    for strength in [1.0, 2.0, 3.0]:
+        print(f"strength {strength} {off(noise_reduction(noisy, strength), clean):.4f}")
+
+
+def off(image: Image, clean: Image) -> f64:
+    """How far `image` is from `clean`: the root mean square."""
+    return f64(((image.to_array(f32) - clean.to_array(f32)) ** 2).mean() ** 0.5)
+```
+
+It prints:
+
+```text
+before 0.0502
+strength 1.0 0.0204
+strength 2.0 0.0134
+strength 3.0 0.0163
+```
+
+The strongest is not the closest here: it also rounds the step in the middle a little.
+
+- `noise_reduction` measures the noise itself, in the finest detail, and so needs no profile of the
+  camera. It takes the noise to be about as strong everywhere and different from pixel to pixel. A
+  picture that was scaled, or saved as JPEG, keeps more of it.
+- `wavelet_decompose` gives detail one pixel wide, then two, four and so on, and last what is left.
+  The numbers of all parts add up to the picture's, so a part may be strengthened, weakened or left
+  out before they are added. The parts are pictures of the mode `"L;F"` or `"RGB;F"`, as detail is
+  below 0 where it is darker than what is around it.
+- `symmetric_nearest_neighbor` compares each two pixels that lie opposite each other and takes the
+  one more like the middle.
+- `deinterlace` throws half of the rows away and fills them in from those above and below.
+
+## Edges
+
+- `edge` compares the sRGB numbers around each pixel, for each channel by itself. `Edge` names the
+  ways: `SOBEL`, `PREWITT`, `GRADIENT`, `ROBERTS`, `DIFFERENTIAL` and `LAPLACE`. The first two look
+  at all eight pixels around and are least disturbed by noise. Each adds up the pixels with the
+  plain weights of the textbooks and multiplies by `amount`, so `GRADIENT` beside a step of 10
+  numbers gives 10 at an `amount` of 1, and `SOBEL` 40.
+- `sobel` gives the slope of the light. With one direction and `keep_sign` a rise is lighter than
+  the middle and a fall darker.
+- `laplace` draws lines one pixel wide, as bright as the step they follow is high. Blur a noisy picture first.
+- `difference_of_gaussians` finds spots of about the size between its two radii. Those darker than
+  what is around them are below 0, which only a mode that ends in `";F"` can hold.
+- `image_gradient` measures, and gives two pictures of the mode `"L;F"`: the difference between the
+  pixels on the two sides, and the direction towards the darker side in radians, clockwise from the
+  right.
+
+For arrays of measurements use [`ndimage`](ndimage.md), which has no colours or light to
+think of.
+
+## Shapes
+
+`distance_map` gives numbers, too. This finds the widest place in a shape:
+
+```python
+from images import Image
+from images.filters import distance_map, erode
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    size = (120, 80)
+    blobs = Selection.ellipse(size, (10, 10, 60, 60)) | Selection.ellipse(size, (70, 30, 100, 60))
+    picture = blobs.to_image()
+    far = distance_map(picture, 0.2).to_array(f32)[:, :, 0].copy()
+    print(f"the widest circle has a radius of {far.max():.1f} pixels")
+    small = erode(picture, 12).to_array(u8)
+    print("left after 12 steps:", (small > u8(127)).sum(), "pixels")
+```
+
+It prints:
+
+```text
+the widest circle has a radius of 24.4 pixels
+left after 12 steps: 240 pixels
+```
+
+The smaller of the two shapes is gone after that.
+
+- `distance_map` takes a pixel for dark when its light is `low` or less. `Metric` says how to
+  measure: `EUCLIDEAN` straight across, `MANHATTAN` in steps along rows and columns, and `CHEBYSHEV`
+  with diagonal steps as well. `is_open=False` takes everything past the edges for dark.
+- `dilate` and `erode` give a pixel the whole colour of the lightest or darkest one around it, so no
+  new colour appears. One after the other they remove small specks and leave large shapes as they
+  were.
+- `normal_map` takes light places for high ones and gives the direction in which each place faces.
+
+## Adding noise
+
+A `seed` starts the random numbers. The same seed gives the same picture again, on any number of
+cores, and another seed another picture.
+
+`rgb_noise` adds numbers whose standard deviation is half the amount. `hurl` replaces whole pixels.
+`pick`, `slur` and `spread` only move colours that are there.
+
+## Errors
+
+| What went wrong | Error |
+| --- | --- |
+| A radius below 0 or above 1,000,000 pixels, a share outside 0 to 1, too many steps or levels, or a setting that is infinite or not a number | `ValueError`, which names the setting |
+| `sobel` in neither direction | `ValueError`: `across or down must be True` |
+
+## What differs from GIMP
+
+Most filters under [Edges](#edges), those under [Shapes](#shapes), `unsharp_mask` and `high_pass` are compared
+with what GIMP 3.2.2 makes of small pictures, and agree within 0.00001 on a scale of 1. The others
+follow published methods and GIMP's manual, and give other results than GIMP:
+
+- `edge` multiplies the plain sums of the masks in Gonzalez and Woods, "Digital Image Processing",
+  by `amount`. `PREWITT` and `LAPLACE` give what GIMP gives, `SOBEL` does at an `amount` of 1, and
+  `GRADIENT`, `ROBERTS` and `DIFFERENTIAL` are weaker than GIMP's for the same `amount`.
+- `laplace` finds the zero crossings of Marr and Hildreth (1980), and its lines are twice as bright
+  as GIMP's.
+- `noise_reduction` is Donoho's way with wavelets, and `wavelet_decompose` the B3 spline transform
+  that astronomers use. Both are checked against NumPy.
+- `symmetric_nearest_neighbor` looks at every pair in its square, where GIMP takes one or two.
+- `spread` takes a colour from another place, where GIMP swaps the two.
+- GIMP's Red Eye Removal, Antialias, Neon, NL Filter, HSV Noise and CIE LCh Noise are not here yet.
+
+[Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
+published source or the measurement behind each.
+
+## Cost
+
+Seconds on 4 cores for a photograph of 24 million 8-bit RGB pixels, at the usual settings:
+
+| Function | Seconds |
+| --- | --- |
+| `distance_map`, `hurl`, `spread` | 1.3, 1.4, 1.4 |
+| `unsharp_mask`, `sobel`, `normal_map`, `dilate` | 1.9, 2.1, 2.2, 2.3 |
+| `slur`, `noise_reduction`, `pick`, `rgb_noise` | 2.4, 2.7, 2.8, 2.8 |
+| `deinterlace`, `image_gradient`, `laplace` | 3.0, 3.0, 3.3 |
+| `symmetric_nearest_neighbor` with a radius of 1 | 3.4 |
+| `difference_of_gaussians`, `edge`, `high_pass` | 6.0, 6.1, 7.7 |
+| `wavelet_decompose` into 3 sizes | 8.0 |
+
+Most hold the picture as 64-bit floats, twice or more, and need about 3 GB. `wavelet_decompose` into
+3 sizes needs 4.5 GB, and 0.6 GB more for each further size.

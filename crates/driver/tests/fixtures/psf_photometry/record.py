@@ -4,7 +4,8 @@ Run with Python 3.13, NumPy 2, SciPy 1.18, AstroPy 8.0.3 and Photutils 3.1.1:
 `python record.py > photometry.txt`. Each case is ten lines: its name, model and options; the
 model's parameters; the parameters that are free; the image; the mask; the errors; the starting
 table, a column after another; the results, likewise; the other free parameters' values and
-errors; and the model image followed by the residuals. A line that does not apply is `None`, and
+errors; and the model image followed by the residuals. A case ends with what differs from its
+usual fitter and finder, and a case of `convert` gives the tables the results turn into. A line that does not apply is `None`, and
 an image that is the last case's is `same`.
 
 Photutils' model of a group has no derivatives, so its fitter differences it, which ends a fit
@@ -20,6 +21,7 @@ import sys
 import warnings
 
 import numpy as np
+from astropy.modeling.fitting import LevMarLSQFitter, TRFLSQFitter
 from astropy.table import QTable
 from photutils import psf
 from photutils.background import LocalBackground
@@ -36,8 +38,32 @@ STARTS = ("x", "y", "flux", "id", "group_id", "local_bkg", "fwhm")
 OPTIONS = {
     "fit": (5, 5), "sep": None, "radius": 3.0, "bounds": (None, None), "sky": None, "finder": None,
     "maxiters": 100, "psf_shape": None, "add_sky": False, "passes": None, "mode": "new",
-    "sub_shape": None,
+    "sub_shape": None, "fitter": "TRF",
 }
+
+
+class NoSlopes(psf.CircularGaussianPRF):
+    """A model without derivatives, which the fitters difference."""
+
+    fit_deriv = None
+
+
+class LocalPeaks:
+    """A star finder of one's own: the pixels above `threshold` and above their neighbours."""
+
+    def __init__(self, threshold):
+        self.threshold = threshold
+
+    def __call__(self, data, mask=None):
+        rows = []
+        for i in range(1, data.shape[0] - 1):
+            for j in range(1, data.shape[1] - 1):
+                around = data[i - 1:i + 2, j - 1:j + 2]
+                if data[i, j] > self.threshold and data[i, j] == np.max(around):
+                    rows.append((float(j), float(i)))
+        if not rows:
+            return None
+        return QTable(rows=rows, names=("x_centroid", "y_centroid"))
 
 
 def numbers(values):
@@ -57,6 +83,8 @@ def with_derivatives(make_class):
 
     def make(n_sources, psf_model):
         made = make_class(n_sources, psf_model)
+        if psf_model.fit_deriv is None:
+            return made
         count = len(psf_model.param_names)
 
         def fit_deriv(x, y, *values):
@@ -94,9 +122,15 @@ def record(name, model, data, start, *, last=[""], mask=None, error=None, image=
         make = psf.IterativePSFPhotometry
         keywords = {"maxiters": options["passes"], "mode": options["mode"],
                     "sub_shape": options["sub_shape"]}
+    if finder is None:
+        found = None
+    elif finder[0] == "own":
+        found = LocalPeaks(finder[1])
+    else:
+        found = DAOStarFinder(threshold=finder[0], fwhm=finder[1])
     photometry = make(
-        model, options["fit"],
-        finder=None if finder is None else DAOStarFinder(threshold=finder[0], fwhm=finder[1]),
+        model, options["fit"], finder=found,
+        fitter=LevMarLSQFitter() if options["fitter"] == "LevMar" else TRFLSQFitter(),
         grouper=None if options["sep"] is None else psf.SourceGrouper(options["sep"]),
         fitter_maxiters=options["maxiters"], aperture_radius=options["radius"],
         xy_bounds=options["bounds"],
@@ -110,7 +144,8 @@ def record(name, model, data, start, *, last=[""], mask=None, error=None, image=
     words += [*(finder or (None, None)), options["maxiters"]]
     words += options["psf_shape"] or (None, None)
     words += [int(options["add_sky"]), options["passes"], options["mode"]]
-    print(*words, *(options["sub_shape"] or (None, None)))
+    words += options["sub_shape"] or (None, None)
+    print(*words, *(["LevMar"] if options["fitter"] == "LevMar" else []))
     print(numbers(model.parameters))
     print(*(name for name in model.param_names if not getattr(model, name).fixed))
     text = numbers(data)
@@ -161,6 +196,31 @@ def record_fit(name, data, *, xypos=None, fwhm=None, fit_shape=None, mask=None, 
     print("None")
 
 
+def record_converted(name, model, data, start):
+    """Prints one case of `results_to_init_params` and `results_to_model_params`, in ten lines:
+    its name; the model's parameters; the free ones; the image; the start; and for each choice of
+    `remove_invalid` and `reset_ids`, both true, the second false, the first false, the numbers,
+    then the values of both tables, which must be the same; and two of `None`."""
+    photometry = psf.PSFPhotometry(model, (5, 5), aperture_radius=3.0)
+    photometry(data, init_params=QTable(start))
+    print(name, "convert", *data.shape)
+    print(numbers(model.parameters))
+    print(*(name for name in model.param_names if not getattr(model, name).fixed))
+    print(numbers(data))
+    print(*start, numbers(np.concatenate([start[name] for name in start])))
+    for removed, renumbered in ((True, True), (True, False), (False, True)):
+        keywords = {"remove_invalid": removed, "reset_ids": renumbered}
+        first = photometry.results_to_init_params(**keywords)
+        named = photometry.results_to_model_params(**keywords)
+        assert first.colnames == ["id", "x_init", "y_init", "flux_init", "fwhm_init"]
+        assert named.colnames == ["id", "x_0", "y_0", "flux", "fwhm"]
+        for one, other in zip(first.colnames, named.colnames):
+            np.testing.assert_array_equal(first[one], named[other])
+        print(numbers(np.concatenate([np.asarray(first[name], float) for name in first.colnames])))
+    print("None")
+    print("None")
+
+
 def spread(rng, count, shape, edge, gap):
     """Places at least `gap` apart and `edge` inside the image, with fluxes."""
     stars = []
@@ -176,6 +236,56 @@ def near(rng, stars, reach=0.4):
     offsets = np.round(rng.uniform(-reach, reach, (len(stars), 2)), 3)
     return {"x": np.round(stars[:, 0] + offsets[:, 0], 3),
             "y": np.round(stars[:, 1] + offsets[:, 1], 3)}
+
+
+def choices(rng):
+    """Prints the cases of the other fitter, a finder of one's own, a model without derivatives
+    and the tables the results turn into (roadmap 4.7.30)."""
+    gauss = psf.CircularGaussianPRF(fwhm=2.7)
+    stars = np.array([
+        [9.2, 8.1, 900.0], [11.9, 9.3, 700.0], [27.3, 25.1, 1500.0], [30.0, 26.2, 400.0],
+        [32.4, 24.4, 800.0], [9.7, 30.3, 1000.0],
+    ])
+    data = scene(rng, gauss, (40, 42), stars, 0.6)
+    error = np.round(rng.uniform(0.5, 0.8, data.shape), 3)
+    start = near(rng, stars, 0.2)
+    levmar = {"fitter": "LevMar"}
+    record("levmar", gauss, data, start, image=True, psf_shape=(5, 5), **levmar)
+    record("levmar-errors", gauss, data, start, error=error, sep=4.0, **levmar)
+    wide = gauss.copy()
+    wide.fwhm.fixed = False
+    wide.fwhm = 3.0
+    record("levmar-width", wide, data, start, fit=(7, 7), sep=4.0, **levmar)
+    held = wide.copy()
+    held.fwhm.bounds = (2.9, 4.0)
+    held.x_0.fixed = True
+    record("width-bound", held, data, start, fit=(7, 7), sep=4.0, **levmar)
+    off = {"x": start["x"] + 0.9, "y": start["y"] - 0.7}
+    record("levmar-bounds", gauss, data, off, bounds=(0.5, 0.6), error=error, **levmar)
+    record("levmar-two-steps", gauss, data, off, maxiters=2, sep=4.0, **levmar)
+    edges = {"x": np.array([9.2, -2.6, 60.0, 9.6]), "y": np.array([8.1, 5.0, 12.0, 30.2]),
+             "flux": np.full(4, 100.0)}
+    record("levmar-edges", gauss, data, edges, **levmar)
+
+    plain = NoSlopes(fwhm=2.7)
+    record("plain", plain, data, start, sep=4.0, error=error)
+    record("levmar-plain", plain, data, start, sep=4.0, error=error, **levmar)
+
+    peaks = {"finder": ("own", 60.0)}
+    record("own-finder", gauss, data, None, error=error, sep=4.0, **peaks)
+    stars = np.array([
+        [12.2, 11.7, 4000.0], [15.1, 12.4, 420.0], [30.6, 14.3, 5000.0], [33.0, 16.4, 600.0],
+        [20.4, 33.8, 3000.0], [22.9, 35.7, 380.0],
+    ])
+    faint = scene(rng, gauss, (50, 52), stars, 0.5)
+    peaks = {"finder": ("own", 25.0), "passes": 3, "sep": 5.0}
+    record("own-again", gauss, faint, None, **peaks)
+    record("own-again-all", gauss, faint, None, mode="all", **peaks, **levmar)
+    record("own-again-given", gauss, faint, near(rng, stars[[0, 2, 4]]), **peaks)
+
+    given = {"x": edges["x"], "y": edges["y"], "id": np.array([7, 3, 12, 5]),
+             "group_id": np.array([1, 2, 3, 4]), "local_bkg": np.zeros(4)}
+    record_converted("converted", wide, data, given)
 
 
 def main():
@@ -312,6 +422,7 @@ def main():
     keywords = {"fit": (7, 7), "bounds": (1.0, 1.0)}
     record("unseen", narrow, data, start, **keywords)
     record("unseen-groups", narrow, data, start, sep=7.0, error=error, **keywords)
+    choices(np.random.default_rng(SEED + 1))
 
 
 if __name__ == "__main__":

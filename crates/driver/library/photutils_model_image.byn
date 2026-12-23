@@ -9,12 +9,14 @@ Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-N
 from math import isfinite
 
 from astrobaryon_convolution_models import oversampled_axis, pixel_means
-from astrobaryon_models_fittable import Fittable2DModel
+from astrobaryon_models_fittable import Bounded2DModel, Fittable2DModel, Scaled2DModel
+from astrobaryon_models_integrate import line_integral, strip
 from photutils_psf_engine import ceil_of
 
 CENTERS: Final = 0  # a pixel is the model at its centre
 CORNERS: Final = 1  # a pixel is the mean of the model at its four corners
 POINTS: Final = 2  # a pixel is the mean of the model at points spread over it
+INTEGRAL: Final = 3  # a pixel is the model integrated over it
 
 
 class Sampling(Struct, Copy):
@@ -87,6 +89,13 @@ def _row[M: Fittable2DModel](
         upper = _along(model, values, edges, f64(i) + 0.5)
         sides = 0.5 * (upper + lower)
         return Array([0.5 * (sides[k + 1] + sides[k]) for k in range(count)])
+    if sampling.way == INTEGRAL:
+        line = strip(model, values, f64(i) - 0.5, f64(i) + 0.5)
+        pixels: Array[f64, 1] = Array.zeros(count)
+        for k in range(count):
+            left = f64(box.x_first + k) - 0.5
+            pixels[k] = line_integral(line, left, left + 1.0)
+        return pixels
     factor = sampling.factor
     x = oversampled_axis(f64(box.x_first), count, factor)
     y = oversampled_axis(f64(box.y_first), box.y_stop - box.y_first, factor)
@@ -105,29 +114,31 @@ def _along[M: Fittable2DModel](
     return model.fit_evaluate(x, line, values)
 
 
-def make_model_image[M: Fittable2DModel](
-    shape: tuple[int, int], model: M, params: dict[str, Array[f64, 1]], *,
-    model_shape: tuple[int, int], x_name: str = "x_0", y_name: str = "y_0",
-    params_map: dict[str, str] | None = None, discretize_method: str = "center",
-    discretize_oversample: int = 10,
+def make_model_image[M: Bounded2DModel](
+    shape: tuple[int, int], model: M, params: dict[str, Array[f64, 1]], *, x_name: str = "x_0",
+    y_name: str = "y_0", params_map: dict[str, str] | None = None,
+    discretize_method: str = "center", discretize_oversample: int = 10,
 ) -> Raises[Array[f64, 2], ValueError]:
     """An image of `shape`, `(rows, columns)`, with a copy of `model` for each source of
     `params`, as Photutils' `make_model_image`. `params` holds a value for each source under the
     name of each parameter that differs between them; the others keep the model's. A source is
-    drawn on `model_shape` pixels around its place, cut to the image, so choose a box that holds
-    its light.
+    drawn on the pixels of its own bounding box, so a wide source gets a wide one. The other forms
+    take the box as `model_shape`, as `model_shapes` or as `bbox_factor`; a model without a
+    bounding box, such as `Moffat2D`, needs one of the first two.
 
     ```
-    from astrobaryon.modeling.models import Moffat2D
+    from astrobaryon.modeling.models import Gaussian2D
     from photutils.datasets import make_model_image
 
 
     def main() -> Raises[None, ValueError]:
         params = {
-            "x_0": Array([50.0, 70.0]), "y_0": Array([30.0, 60.0]),
-            "amplitude": Array([50.0, 80.0]), "gamma": Array([3.0, 5.0]),
+            "x_mean": Array([50.0, 70.0]), "y_mean": Array([30.0, 60.0]),
+            "amplitude": Array([50.0, 80.0]), "x_stddev": Array([1.0, 5.0]),
         }
-        image = make_model_image((100, 120), Moffat2D(alpha=2.5), params, model_shape=(31, 31))
+        image = make_model_image(
+            (100, 120), Gaussian2D(y_stddev=2.0), params, x_name="x_mean", y_name="y_mean"
+        )
         print(f"{image[30, 50]:.3f} {image[60, 74]:.3f}")
     ```
 
@@ -135,25 +146,117 @@ def make_model_image[M: Fittable2DModel](
     - `params_map`: the name in `params` for a parameter of the model, where it has another.
     - `params["local_bkg"]`, where given: a level added over each source's box.
     - `discretize_method`: a pixel is the model at its centre (`"center"`), the mean at its
-      corners (`"interp"`), or the mean over `discretize_oversample` points along each side
-      (`"oversample"`).
+      corners (`"interp"`), the mean over `discretize_oversample` points along each side
+      (`"oversample"`), or the integral over the pixel (`"integrate"`).
 
     A source with a value that is not finite is left out. Raises `ValueError` with Photutils'
-    messages for a side of `shape` or `model_shape` under 1, a name that is not in the model or
-    in `params`, or another method, and for columns of different lengths. Costs one evaluation
-    of the model for each point of each box, on every core."""
-    _positive("shape", shape)
+    messages for a side of `shape` under 1, a name that is not in the model or in `params`, or
+    another method, and for columns of different lengths. Costs one evaluation of the model for
+    each point of each box, on every core; `"integrate"` takes at least 441 a pixel."""
+    names = _Names(x_name.copy(), y_name.copy(), _map(params_map))
+    table = _table(shape, model, params, names)
+    boxes: list[SourceBox] = []
+    for k in table.kept:
+        _add(boxes, table, k, _sides(model.fit_bounding_box(table.values[k, :].copy())), shape)
     sampling = _sampling(discretize_method, discretize_oversample)
-    parameters = model.fit_parameters()
-    names = [parameter.name.copy() for parameter in parameters]
-    columns = _columns(names, params, _map(params_map), x_name, y_name)
+    return drawn_in(model, shape, table.values, table.background, boxes, sampling)
+
+
+def make_model_image[M: Scaled2DModel](
+    shape: tuple[int, int], model: M, params: dict[str, Array[f64, 1]], *, bbox_factor: f64,
+    x_name: str = "x_0", y_name: str = "y_0", params_map: dict[str, str] | None = None,
+    discretize_method: str = "center", discretize_oversample: int = 10,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`make_model_image` with each source on its bounding box of `bbox_factor` widths each way,
+    for a model whose box takes one, as `Gaussian2D`'s takes standard deviations, 5.5 unless
+    given. A model of `photutils.psf` holds its own `bbox_factor`."""
+    names = _Names(x_name.copy(), y_name.copy(), _map(params_map))
+    table = _table(shape, model, params, names)
+    boxes: list[SourceBox] = []
+    for k in table.kept:
+        around = model.fit_bounding_box_at(table.values[k, :].copy(), bbox_factor)
+        _add(boxes, table, k, _sides(around), shape)
+    sampling = _sampling(discretize_method, discretize_oversample)
+    return drawn_in(model, shape, table.values, table.background, boxes, sampling)
+
+
+def make_model_image[M: Fittable2DModel](
+    shape: tuple[int, int], model: M, params: dict[str, Array[f64, 1]], *,
+    model_shape: tuple[int, int], x_name: str = "x_0", y_name: str = "y_0",
+    params_map: dict[str, str] | None = None, discretize_method: str = "center",
+    discretize_oversample: int = 10,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`make_model_image` with every source on `model_shape` pixels, `(rows, columns)`, around its
+    place, cut to the image, so choose a box that holds its light. Raises `ValueError` with
+    Photutils' message for a side of `model_shape` under 1."""
     _positive("model_shape", model_shape)
-    count = len(params[columns[_place(names, x_name)]])
+    names = _Names(x_name.copy(), y_name.copy(), _map(params_map))
+    table = _table(shape, model, params, names)
+    boxes: list[SourceBox] = []
+    for k in table.kept:
+        _add(boxes, table, k, (f64(model_shape[0]), f64(model_shape[1])), shape)
+    sampling = _sampling(discretize_method, discretize_oversample)
+    return drawn_in(model, shape, table.values, table.background, boxes, sampling)
+
+
+def make_model_image[M: Fittable2DModel](
+    shape: tuple[int, int], model: M, params: dict[str, Array[f64, 1]], *,
+    model_shapes: list[tuple[int, int]], x_name: str = "x_0", y_name: str = "y_0",
+    params_map: dict[str, str] | None = None, discretize_method: str = "center",
+    discretize_oversample: int = 10,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`make_model_image` with each source on a box of its own, `model_shapes[k]` for the source
+    `k`, as Photutils' column `model_shape` gives them. Raises `ValueError` for another number of
+    boxes than sources, or a side under 1."""
+    names = _Names(x_name.copy(), y_name.copy(), _map(params_map))
+    table = _table(shape, model, params, names)
+    if len(model_shapes) != table.values.shape[0]:
+        raise ValueError(
+            f"model_shapes has {len(model_shapes)} boxes for {table.values.shape[0]} sources"
+        )
+    for size in model_shapes:
+        _positive("model_shape", size)
+    boxes: list[SourceBox] = []
+    for k in table.kept:
+        _add(boxes, table, k, (f64(model_shapes[k][0]), f64(model_shapes[k][1])), shape)
+    sampling = _sampling(discretize_method, discretize_oversample)
+    return drawn_in(model, shape, table.values, table.background, boxes, sampling)
+
+
+class _Names(Struct):
+    """How the model's parameters are named in the table."""
+
+    x: str  # the model's parameter for the place's x
+    y: str  # and for its y
+    given: dict[str, str]  # `params_map`
+
+
+class _Table(Struct):
+    """The sources to draw."""
+
+    values: Array[f64, 2]  # a row for each source, of every parameter of the model
+    background: Array[f64, 1]  # each source's level
+    kept: list[int]  # the sources whose values are all finite
+    x: int  # the column of `values` with the place's x
+    y: int  # and with its y
+
+
+def _table[M: Fittable2DModel](
+    shape: tuple[int, int], model: M, params: dict[str, Array[f64, 1]], names: _Names,
+) -> Raises[_Table, ValueError]:
+    """`params` checked and set out as the model takes them."""
+    _positive("shape", shape)
+    if "model_shape" in params:
+        raise ValueError("give the box of each source as model_shapes=[(rows, columns), ...]")
+    parameters = model.fit_parameters()
+    own = [parameter.name.copy() for parameter in parameters]
+    columns = _columns(own, params, names.given, names.x, names.y)
+    count = len(params[columns[_place(own, names.x)]])
     for name, column in params.items():
         if len(column) != count:
             raise ValueError(f"params has {len(column)} values of '{name}' for {count} sources")
-    values: Array[f64, 2] = Array.zeros((count, len(names)))
-    for p in range(len(names)):
+    values: Array[f64, 2] = Array.zeros((count, len(own)))
+    for p in range(len(own)):
         if columns[p] == "":
             values[:, p] = parameters[p].value
         else:
@@ -163,16 +266,25 @@ def make_model_image[M: Fittable2DModel](
     if "local_bkg" in params:
         for k in range(count):
             background[k] = params["local_bkg"][k]
-    x = _place(names, x_name)
-    y = _place(names, y_name)
-    size = (f64(model_shape[0]), f64(model_shape[1]))
-    boxes: list[SourceBox] = []
-    for k in range(count):
-        if _finite(values, k) and isfinite(background[k]):
-            box = source_box(k, (values[k, x], values[k, y]), size, shape)
-            if box is not None:
-                boxes.append(box)
-    return drawn_in(model, shape, values, background, boxes, sampling)
+    kept = [k for k in range(count) if _finite(values, k) and isfinite(background[k])]
+    return _Table(values, background, kept, _place(own, names.x), _place(own, names.y))
+
+
+def _add(
+    boxes: InOut[list[SourceBox]], table: _Table, source: int, size: tuple[f64, f64],
+    shape: tuple[int, int],
+):
+    """Appends the box of `size` around `source`, unless it is off the image."""
+    place = (table.values[source, table.x], table.values[source, table.y])
+    box = source_box(source, place, size, shape)
+    if box is not None:
+        boxes.append(box)
+
+
+def _sides(around: tuple[tuple[f64, f64], tuple[f64, f64]]) -> tuple[f64, f64]:
+    """The rows and columns of the rectangle `around` a source, rounded up."""
+    y_side, x_side = around
+    return (ceil_of(y_side[1] - y_side[0]), ceil_of(x_side[1] - x_side[0]))
 
 
 def _map(given: dict[str, str] | None) -> dict[str, str]:
@@ -235,10 +347,7 @@ def _sampling(method: str, factor: int) -> Raises[Sampling, ValueError]:
             raise ValueError(f"discretize_oversample must be > 0, got {factor}")
         return Sampling(POINTS, factor)
     if method == "integrate":
-        raise ValueError(
-            "discretize_method 'integrate' is not provided; 'oversample' with a large "
-            + "discretize_oversample is close"
-        )
+        return Sampling(INTEGRAL, 1)
     raise ValueError(
         f"Invalid discretize_method: '{method}'. discretize_method must be one of "
         + "('center', 'interp', 'oversample', 'integrate')"

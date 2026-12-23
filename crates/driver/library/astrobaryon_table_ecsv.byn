@@ -15,6 +15,8 @@ a wanted column.
 
 from astrobaryon_table_columns import checked_columns
 from astrobaryon_table_ecsv_file import ecsv_open, ecsv_row
+from astrobaryon_table_text import table_is_text, text_cells
+from astrobaryon_table_votable import table_is_votable, votable_cells
 from frame_csv_parts import csv_one_part
 
 
@@ -28,10 +30,10 @@ def ecsv_cells(
     scales: list[float],
     bases: list[str],
 ) -> Raises[tuple[Array[u8, 1], Array[i64, 2], list[float], list[str], int], OSError | ValueError]:
-    """Reads the ECSV file `path` and finds the cells of the columns `names`. The other lists say
-    what each one's field holds: its type in ECSV's names, `float64`, or `Time` or `SkyCoord`;
-    whether it is a quantity; and, for one, its unit as AstroPy writes it, the unit's scale and its
-    irreducible units.
+    """Reads the ECSV file, VOTable or table of text `path` and finds the cells of the columns
+    `names`. The other lists say what each one's field holds: its type in ECSV's names, `float64`,
+    or `Time` or `SkyCoord`; whether it is a quantity; and, for one, its unit as AstroPy writes it,
+    the unit's scale and its irreducible units.
 
     Gives the file's bytes, the bounds of each cell, as `csv_cells` of `<std>/frame_csv.byn` does,
     for each column the number that converts it to its field's unit, and for each column of times
@@ -45,6 +47,10 @@ def ecsv_cells(
     not UTF-8 or not ECSV, when it lacks one of `names`, when a column's type or unit does not fit
     its field, and when a row has another number of fields than the table has columns.
     """
+    if table_is_votable(path, format):
+        return votable_cells(path, names, datatypes, quantities, units, scales, bases)
+    if table_is_text(format):
+        return text_cells(path, format, names, datatypes, quantities, units, scales, bases)
     file = ecsv_open(path, format)
     positions, factors, kinds = checked_columns(
         path, file.columns, names, datatypes, quantities, units, scales, bases
@@ -56,6 +62,17 @@ def ecsv_cells(
             bounds.append(fields[2 * position])
             bounds.append(fields[2 * position + 1])
     return (file.data, csv_one_part(bounds, len(positions)), factors, kinds, len(positions))
+
+
+def ecsv_widened(values: InOut[Array[f64, 1]], kinds: list[str], column: int) -> None:
+    """Makes the values of column `column`, read as `f64`s, those of the file's `f32`s when
+    `kinds`, as `ecsv_cells` gives it, says that it holds them. The text of an `f32`, `0.1`, is the
+    shortest that reads back as it, and is not the number that the file's writer held:
+    `0.10000000149011612`, which a FITS file gives and AstroPy too. Does nothing for any other
+    column."""
+    if kinds[column] == "float32":
+        for row in range(len(values)):
+            values[row] = f64(f32(values[row]))
 
 
 def ecsv_converted(values: InOut[Array[f64, 1]], factors: list[float], column: int) -> None:

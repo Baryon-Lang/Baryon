@@ -109,6 +109,15 @@ pub enum Check<'db> {
         /// The number of elements the list has.
         found: Operand<'db>,
     },
+    /// The `list` assigned to a list slice with a step, `xs[::2] = ys`, has as many elements as
+    /// the slice takes, as Python requires with a `ValueError` (roadmap 1.7.55). The stage that
+    /// writes the check computes its condition; the panic message names both counts.
+    SteppedSliceLength {
+        /// The number of elements the slice takes.
+        expected: Operand<'db>,
+        /// The number of elements assigned.
+        found: Operand<'db>,
+    },
     /// A key looked up with `d[k]` or `d.pop(k)` is in the `dict` (decision 0035). A missing key
     /// panics rather than raising `KeyError`, as an index out of range does.
     KeyPresent {
@@ -116,6 +125,13 @@ pub enum Check<'db> {
         /// the panic message names. The stage that writes the check builds it only on the
         /// failing path, so a lookup that succeeds formats nothing.
         key: Operand<'db>,
+    },
+    /// The value of `xs.remove(value)` or `xs.index(value)` is in the `list` (roadmap 1.7.58). A
+    /// missing one panics rather than raising `ValueError`, as a missing key does.
+    ItemPresent {
+        /// The value, written as Python's `repr` writes it: a `str` the panic message starts
+        /// with, built only on the failing path, as the text of [`Check::KeyPresent`] is.
+        value: Operand<'db>,
     },
 }
 
@@ -134,9 +150,10 @@ impl<'db> Check<'db> {
             } => vec![start, stop, length],
             Self::SameLength {
                 expected, found, ..
-            } => vec![expected, found],
+            }
+            | Self::SteppedSliceLength { expected, found } => vec![expected, found],
             Self::NonNegativeExponent { exponent } => vec![exponent],
-            Self::KeyPresent { key } => vec![key],
+            Self::KeyPresent { key: text } | Self::ItemPresent { value: text } => vec![text],
             Self::Assertion { message } => message.iter().collect(),
             Self::UnpackLength { found, .. } => vec![found],
             Self::ReshapeSize { size, elements } => vec![size, elements],
@@ -181,9 +198,10 @@ impl<'db> Check<'db> {
             } => vec![start, stop, length],
             Self::SameLength {
                 expected, found, ..
-            } => vec![expected, found],
+            }
+            | Self::SteppedSliceLength { expected, found } => vec![expected, found],
             Self::NonNegativeExponent { exponent } => vec![exponent],
-            Self::KeyPresent { key } => vec![key],
+            Self::KeyPresent { key: text } | Self::ItemPresent { value: text } => vec![text],
             Self::Assertion { message } => message.iter_mut().collect(),
             Self::UnpackLength { found, .. } => vec![found],
             Self::ReshapeSize { size, elements } => vec![size, elements],

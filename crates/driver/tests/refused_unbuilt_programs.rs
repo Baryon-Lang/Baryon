@@ -393,8 +393,6 @@ def main() -> Raises[None, OSError]:
     print(list(d))
     for i, n in enumerate(Down(3)):
         print(i, n)
-    for letter in reversed("abc"):
-        print(letter)
     with open("notes.txt") as file:
         for i, line in enumerate(file):
             print(i, line)
@@ -439,17 +437,10 @@ error: `enumerate` of an iterator class is not built yet
    |                           ^^^^^^^ not built yet
    = note: loop over it alone, and count in a variable: `i += 1`
 
-error: `reversed` of a `str` is not built yet
-  --> main.byn:22:28
-   |
-22 |     for letter in reversed(\"abc\"):
-   |                            ^^^^^ not built yet
-   = note: reverse the text: `text[::-1]`
-
 error: `enumerate` of a file is not built yet
-  --> main.byn:25:34
+  --> main.byn:23:34
    |
-25 |         for i, line in enumerate(file):
+23 |         for i, line in enumerate(file):
    |                                  ^^^^ not built yet
    = note: loop over it alone, and count in a variable: `i += 1`"
     );

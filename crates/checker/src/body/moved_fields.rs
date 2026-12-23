@@ -82,11 +82,12 @@ impl Body<'_> {
     /// field: `p.a = take(p.b)` stored into a value the move had already freed (roadmap
     /// 1.9.1009, Neon's issue #1381).
     pub(super) fn takes_whole(&self, moved: NodeId, other: NodeId) -> bool {
-        let (Some((root, steps)), Some((other_root, _))) = (self.place(moved), self.place(other))
-        else {
+        let Some((root, steps)) = self.place(moved) else {
             return false;
         };
-        !steps.is_empty() && root == other_root && self.narrowed_root(moved, root)
+        !steps.is_empty()
+            && self.narrowed_root(moved, root)
+            && (self.places(other).iter()).any(|&(other_root, _)| root == other_root)
     }
 
     /// Whether the place `node`, in the variable `root`, reads a value narrowed from `T | None`

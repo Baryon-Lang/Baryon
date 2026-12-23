@@ -1,0 +1,361 @@
+"""Internal file of `images` (roadmap 4.6.5.4): which pixels a line, a rectangle and an ellipse
+cover, and painting them. A program cannot import this file.
+
+A shape is a list of spans, each a row, its first column and its last, both included, and holds
+only the spans inside a picture of the size asked for. Spans may overlap, so `paint` replaces
+pixels and never mixes them. The rules are those of Pillow's `Draw.c`, followed step for step, so
+that a shape covers the same pixels; `THIRD-PARTY-NOTICES.md` has its license.
+"""
+
+from math import ceil, floor, hypot
+
+Span = tuple[int, int, int]
+
+LONGEST: Final = 46340  # an ellipse's longest side, whose fourth power doubled still fits an `int`
+
+
+class Edge(Struct, Copy):
+    """One side of a polygon, from the corner `x`, `y`, and what the scan of its rows needs."""
+
+    x: int
+    y: int
+    left: int
+    right: int
+    top: int
+    bottom: int
+    slope: f32  # columns for each row down; 0 for a level edge
+
+    def at(self, row: int) -> f32:
+        """The column where the edge crosses `row`."""
+        return f32(row - self.y) * self.slope + f32(self.x)
+
+
+class Quarter(Struct):
+    """The upper right quarter of an ellipse's outline, walked a pixel at a time from its widest
+    row to its highest, on a grid of half pixels centred on the ellipse."""
+
+    a: int  # the full width less one pixel, as half pixels from the centre
+    b: int  # the full height, the same way
+    x: int
+    y: int
+    finished: bool
+
+    def next(self: InOut[Self]) -> tuple[int, int] | None:
+        """The next point, or `None` after the last. Of the three pixels a step can reach, it
+        takes the one nearest the ellipse."""
+        if self.finished:
+            return None
+        point = (self.x, self.y)
+        if self.x == self.a % 2 and self.y == self.b:
+            self.finished = True
+            return point
+        x, y = self.x, self.y + 2
+        if self.x > 1:
+            nearest = self.error(x, y)
+            slanted = self.error(self.x - 2, self.y + 2)
+            if nearest > slanted:
+                x = self.x - 2
+                nearest = slanted
+            if nearest > self.error(self.x - 2, self.y):
+                x, y = self.x - 2, self.y
+        self.x = x
+        self.y = y
+        return point
+
+    def error(self, x: int, y: int) -> int:
+        """How far the point is from the ellipse, as its equation without divisions leaves over."""
+        wide = self.a * self.a
+        high = self.b * self.b
+        return abs(wide * y * y + high * x * x - wide * high)
+
+
+def line_spans(
+    points: list[tuple[int, int]], width: int, size: tuple[int, int]
+) -> list[Span]:
+    """The pixels of a line `width` wide through `points`, each a column and a row, in a picture
+    of `size`, its height and width. One pixel wide, both ends are included. A wider one is a
+    slanted rectangle for each pair of points, its ends square, with nothing added where two
+    meet."""
+    spans: list[Span] = []
+    if width < 1:
+        return spans
+    for i in range(len(points) - 1):
+        if width == 1:
+            _thin_line(spans, points[i], points[i + 1], size)
+        else:
+            _wide_line(spans, points[i], points[i + 1], width, size)
+    if width == 1 and len(points) > 1:
+        x, y = points[len(points) - 1]
+        _add(spans, size, y, x, x)
+    return spans
+
+
+def rectangle_spans(
+    box: tuple[int, int, int, int], width: int | None, size: tuple[int, int]
+) -> list[Span]:
+    """The pixels of the rectangle `box`, its left, top, right and bottom, all included, in a
+    picture of `size`, its height and width: the whole of it, or an outline `width` pixels wide
+    inside it."""
+    left, top, right, bottom = box
+    spans: list[Span] = []
+    if width is None:
+        for row in range(max(top, 0), min(bottom, size[0] - 1) + 1):
+            _add(spans, size, row, left, right)
+        return spans
+    for i in range(width):
+        _add(spans, size, top + i, left, right)
+        _add(spans, size, bottom - i, left, right)
+        _thin_line(spans, (right - i, top + width), (right - i, bottom - width + 1), size)
+        _thin_line(spans, (left + i, top + width), (left + i, bottom - width + 1), size)
+    return spans
+
+
+def ellipse_spans(
+    box: tuple[int, int, int, int], width: int | None, size: tuple[int, int]
+) -> list[Span]:
+    """The pixels of the ellipse that touches the four sides of `box`, its left, top, right and
+    bottom, in a picture of `size`, its height and width: the whole of it, or an outline `width`
+    pixels wide inside it.
+
+    # Panics
+
+    When a side of `box` is longer than `LONGEST`.
+    """
+    left, top, right, bottom = box
+    a = right - left
+    b = bottom - top
+    assert a <= LONGEST and b <= LONGEST, "an ellipse is at most 46340 pixels wide and high"
+    spans: list[Span] = []
+    thick = a + b if width is None else width
+    if a < 0 or b < 0 or thick < 1:
+        return spans
+    outer = _quarter(a, b)
+    inner = _quarter(a - 2 * (thick - 1), b - 2 * (thick - 1))
+    middle = a % 2  # the first column right of the centre, or the centre itself
+    first = middle
+    start = outer.next()
+    while start is not None:
+        last, y = start
+        start = outer.next()
+        while start is not None and start[1] <= y:
+            start = outer.next()
+        near = first
+        hole = inner.next()
+        while hole is not None and hole[1] <= y:
+            near = hole[0]
+            hole = inner.next()
+        first = middle if hole is None else hole[0]
+        for row in [y, -y]:
+            place = top + (row + b) // 2
+            _add(spans, size, place, left + (a - last) // 2, left + (a - near) // 2)
+            _add(spans, size, place, left + (a + near) // 2, left + (a + last) // 2)
+    return spans
+
+
+def check_place(x: int, y: int, width: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a line of negative `width`, or one no picture could need."""
+    if width < 0:
+        raise ValueError("width must be >= 0")
+    for number in [x, y, width]:
+        if number > 0x7FFFFFFF or number < -0x7FFFFFFF:
+            raise ValueError("a place or a width is at most 2147483647")
+
+
+def check_box(box: tuple[int, int, int, int], width: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless `box` has its edges the right way round."""
+    left, top, right, bottom = box
+    check_place(left, top, width)
+    check_place(right, bottom, width)
+    if right < left:
+        raise ValueError("x1 must be greater than or equal to x0")
+    if bottom < top:
+        raise ValueError("y1 must be greater than or equal to y0")
+
+
+def check_ellipse(box: tuple[int, int, int, int], width: int) -> Raises[None, ValueError]:
+    """`check_box`, and a `ValueError` for a side longer than `LONGEST`."""
+    check_box(box, width)
+    if box[2] - box[0] > LONGEST or box[3] - box[1] > LONGEST:
+        raise ValueError(f"an ellipse is at most {LONGEST} pixels wide and high")
+
+
+def paint[T: Number](samples: InOut[Array[T, 3]], spans: list[Span], color: Array[T, 1]) -> None:
+    """Gives every pixel of `spans` the samples `color`, one for each channel."""
+    for row, first, last in spans:
+        for column in range(first, last + 1):
+            for channel in range(len(color)):
+                samples[row, column, channel] = color[channel]
+
+
+def _add(spans: InOut[list[Span]], size: tuple[int, int], row: int, first: int, last: int) -> None:
+    """Adds the part of a span that lies inside a picture of `size`, when there is one."""
+    height, width = size
+    left = max(first, 0)
+    right = min(last, width - 1)
+    if row >= 0 and row < height and left <= right:
+        spans.append((row, left, right))
+
+
+def _thin_line(
+    spans: InOut[list[Span]], start: tuple[int, int], end: tuple[int, int], size: tuple[int, int]
+) -> None:
+    """Adds a line one pixel wide from `start` up to `end`, which it leaves out, by Bresenham's
+    method: a step along the longer side each time, and one across when the error asks for it."""
+    x, y = start
+    wide = abs(end[0] - x)
+    high = abs(end[1] - y)
+    right = 1 if end[0] >= x else -1
+    down = 1 if end[1] >= y else -1
+    if high == 0:
+        if wide > 0:
+            _add(spans, size, y, min(x, end[0] + 1), max(x, end[0] - 1))
+        return
+    level = wide > high
+    long = max(wide, high)
+    short = min(wide, high)
+    error = 2 * short - long
+    for _ in range(long):
+        _add(spans, size, y, x, x)
+        if error >= 0:
+            if level:
+                y += down
+            else:
+                x += right
+            error -= 2 * long
+        error += 2 * short
+        if level:
+            x += right
+        else:
+            y += down
+
+
+def _wide_line(
+    spans: InOut[list[Span]], start: tuple[int, int], end: tuple[int, int], width: int,
+    size: tuple[int, int],
+) -> None:
+    """Adds a line `width` pixels wide from `start` to `end`, as the slanted rectangle whose
+    corners are half the width to each side of the two, on whole pixels. It is one pixel when the
+    two are the same."""
+    x0, y0 = start
+    x1, y1 = end
+    wide = x1 - x0
+    high = y1 - y0
+    if wide == 0 and high == 0:
+        _add(spans, size, y0, x0, x0)
+        return
+    length = hypot(f64(wide), f64(high))
+    half = f64(width - 1) / 2.0
+    more = f64(_outward(half)) / length
+    less = f64(_inward(half)) / length
+    left = _inward(less * f64(high))
+    right = _inward(more * f64(high))
+    above = _inward(less * f64(wide))
+    below = _inward(more * f64(wide))
+    corners = [
+        (x0 - left, y0 + below),
+        (x1 - left, y1 + below),
+        (x1 + right, y1 - above),
+        (x0 + right, y0 - above),
+    ]
+    _polygon(spans, corners, size)
+
+
+def _polygon(
+    spans: InOut[list[Span]], corners: list[tuple[int, int]], size: tuple[int, int]
+) -> None:
+    """Adds the polygon with `corners`, its outline included, a row at a time between the places
+    where the edges cross it."""
+    edges: list[Edge] = []
+    top = size[0] - 1
+    bottom = 0
+    for i in range(len(corners)):
+        edge = _edge(corners[i], corners[(i + 1) % len(corners)])
+        top = min(top, edge.top)
+        bottom = max(bottom, edge.bottom)
+        if edge.top == edge.bottom:
+            _add(spans, size, edge.top, edge.left, edge.right)
+        else:
+            edges.append(edge)
+    # Pillow scans one row past the picture's last, which decides nothing inside it.
+    bottom = min(bottom, size[0])
+    for row in range(max(top, 0), bottom + 1):
+        crossings: list[f32] = []
+        for i in range(len(edges)):
+            edge = edges[i]
+            if row < edge.top or row > edge.bottom:
+                continue
+            place = edge.at(row)
+            if row == edge.bottom and row < bottom:
+                crossings.append(place)  # twice, so that the next edge down pairs up
+            elif (row == edge.top or row == edge.bottom) and edge.slope != f32(0):
+                place = _corner(edges, i, row, place)
+            crossings.append(place)
+        crossings = sorted(crossings)
+        for i in range(1, len(crossings), 2):
+            _add(spans, size, row, _span_start(crossings[i - 1]), _span_end(crossings[i]))
+
+
+def _corner(edges: list[Edge], i: int, row: int, place: f32) -> f32:
+    """The column where the edge `i` ends in `row`, `place`, moved next to what the row beside it
+    covers when an earlier edge ends there too and the corner would stand apart."""
+    edge = edges[i]
+    beside = row - 1 if row == edge.bottom else row + 1
+    one = f32(1)
+    for k in range(i):
+        other = edges[k]
+        if (row != other.top and row != other.bottom) or other.slope == f32(0):
+            continue
+        if _nearest(place) != _nearest(other.at(row)):
+            continue
+        if beside < other.top or beside > other.bottom:
+            continue
+        mine = edge.at(beside)
+        its = other.at(beside)
+        if place > mine + one and place > its + one:
+            return _nearest(max(mine, its)) + one
+        if place < mine - one and place < its - one:
+            return _nearest(min(mine, its)) - one
+        return place
+    return place
+
+
+def _edge(start: tuple[int, int], end: tuple[int, int]) -> Edge:
+    """The edge from `start` to `end`."""
+    x0, y0 = start
+    x1, y1 = end
+    slope = f32(0) if y0 == y1 else f32(x1 - x0) / f32(y1 - y0)
+    return Edge(x0, y0, min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1), slope)
+
+
+def _quarter(a: int, b: int) -> Quarter:
+    """The quarter of the ellipse with the sides `a` and `b`; without points when one is less
+    than 0."""
+    return Quarter(a, b, a, b % 2, a < 0 or b < 0)
+
+
+def _outward(value: f64) -> int:
+    """The nearest whole number, a half going away from 0."""
+    return floor(value + 0.5) if value >= 0.0 else -floor(-value + 0.5)
+
+
+def _span_start(value: f32) -> int:
+    """The first column of a span from the crossing `value`: `_outward`, with its sum in `f32`."""
+    half = f32(0.5)
+    return floor(f64(value + half)) if value >= f32(0) else -floor(f64(-value + half))
+
+
+def _inward(value: f64) -> int:
+    """The nearest whole number, a half going towards 0."""
+    return ceil(value - 0.5) if value >= 0.0 else -ceil(-value - 0.5)
+
+
+def _span_end(value: f32) -> int:
+    """The last column of a span to the crossing `value`: `_inward`, with its difference in
+    `f32`."""
+    half = f32(0.5)
+    return ceil(f64(value - half)) if value >= f32(0) else -ceil(f64(-value - half))
+
+
+def _nearest(value: f32) -> f32:
+    """The nearest whole number, a half going away from 0, without rounding on the way."""
+    return f32(_outward(f64(value)))

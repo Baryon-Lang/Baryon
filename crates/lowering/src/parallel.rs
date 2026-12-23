@@ -24,6 +24,7 @@
 
 use crate::accumulate::{Listed, pass_accumulated};
 use crate::builder::Builder;
+use crate::range_walks::Stride;
 use database::Definition;
 use mir::{
     Argument, BinaryOperator, Constant, Local, Operand, Place, Reduction, ReductionOperator,
@@ -241,7 +242,7 @@ impl<'db> Builder<'db> {
         let ty = self.local_type(start);
         let limit = self.temporary(ty, bound);
         self.write(Place::from(limit), ty, bound);
-        self.range_length((start, limit), step, ty, node)
+        self.range_length((start, limit), Stride::Constant(step), ty, node)
     }
 
     /// In an outlined body: sets the loop variable from the iteration number, `start +

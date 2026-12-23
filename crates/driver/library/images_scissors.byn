@@ -1,0 +1,189 @@
+"""Internal file of the image library (roadmap 4.8.13.3): Intelligent Scissors, which find the way
+along an edge from one place in a picture to another. A program cannot import this file.
+
+Sources: Mortensen and Barrett, "Intelligent scissors for image composition" (SIGGRAPH 1995), for
+the weights, and "Interactive segmentation with Intelligent Scissors" (Graphical Models and Image
+Processing 60, 1998), for the rest. A step from one pixel to the next costs little where the picture
+changes fast, where its second derivative changes sign, and where the step goes along the edge. The
+way is the cheapest one.
+"""
+
+from math import acos, hypot, pi, sqrt
+
+from ndimage import gaussian_filter
+
+# The parts of the whole-number costs, for the weights 0.43, 0.43 and 0.14.
+_CROSSING: Final = 440.0
+_DIRECTION: Final = 440.0
+_GRADIENT: Final = 143.0
+
+# More than any step costs, 440 + 440 + 143. A power of 2, so that a place in the ring of buckets is
+# found with `&`.
+_BUCKETS: Final = 1024
+
+# A cost no way reaches.
+_FAR: Final = 1000000000000000
+
+
+class Edges(Struct):
+    """What the search knows of each pixel of the area, rows by columns."""
+
+    along_x: Array[f64, 2]  # the direction of the edge, of length 1, or 0 where there is none
+    along_y: Array[f64, 2]
+    gradient: Array[f64, 2]  # the cost of the gradient, 0 at the strongest edge to `_GRADIENT`
+    crossing: Array[f64, 2]  # 0 where the second derivative changes sign, else `_CROSSING`
+
+
+def traced(
+    samples: Array[f32, 3], start: tuple[int, int], end: tuple[int, int], scale: f64
+) -> Raises[list[tuple[int, int]], RuntimeError | ValueError]:
+    """The cheapest way from `start` to `end`, both row and column, through neighbours by side or
+    corner, with both of them on it. `samples` are red, green and blue as sRGB numbers, and anything
+    after them is not looked at. `scale` is the standard deviation, in pixels, of the blur that
+    keeps noise from passing for an edge.
+
+    The way stays near its ends: in the box around them, made wider on each side by half the longer
+    of its sides, and by 16 pixels at least, which leaves room for half a circle. The time grows
+    with the size of that area."""
+    rows, columns = samples.shape[0], samples.shape[1]
+    more = max(16, abs(end[0] - start[0]) // 2 + 2, abs(end[1] - start[1]) // 2 + 2)
+    top = max(0, min(start[0], end[0]) - more)
+    bottom = min(rows, max(start[0], end[0]) + more + 1)
+    left = max(0, min(start[1], end[1]) - more)
+    right = min(columns, max(start[1], end[1]) + more + 1)
+    edges = edges_of(samples[top:bottom, left:right, :].copy(), scale)
+    wide = right - left
+    first = (start[0] - top) * wide + start[1] - left
+    last = (end[0] - top) * wide + end[1] - left
+    before = _searched(edges, first, last)
+    backwards: list[int] = [last]
+    while backwards[len(backwards) - 1] != first:
+        backwards.append(before[backwards[len(backwards) - 1]])
+    way: list[tuple[int, int]] = []
+    for i in range(len(backwards) - 1, -1, -1):
+        way.append((top + backwards[i] // wide, left + backwards[i] % wide))
+    return way
+
+
+def edges_of(area: Array[f32, 3], scale: f64) -> Raises[Edges, RuntimeError | ValueError]:
+    """The edges of `area`. Of its three colours, the one that changes fastest at a pixel says how
+    strong the edge is and where it goes, and any of them may change sign."""
+    rows, columns = area.shape[0], area.shape[1]
+    along_x = Array.zeros((rows, columns), f64)
+    along_y = Array.zeros((rows, columns), f64)
+    strength = Array.zeros((rows, columns), f64)
+    crossing = Array.fill((rows, columns), _CROSSING)
+    for channel in range(3):
+        shown = Array.zeros((rows, columns), f64)
+        for row in prange(rows):
+            for column in range(columns):
+                value = f64(area[row, column, channel])
+                # As a screen shows it: held to 0 to 1, and NaN as 0.
+                shown[row, column] = min(value, 1.0) if value > 0.0 else 0.0
+        plane = gaussian_filter(shown, scale, mode="nearest")
+        bend = Array.zeros((rows, columns), f64)
+        for row in prange(rows):
+            above, below = max(0, row - 1), min(rows - 1, row + 1)
+            for column in range(columns):
+                before, after = max(0, column - 1), min(columns - 1, column + 1)
+                middle = plane[row, column]
+                x = 0.5 * (plane[row, after] - plane[row, before])
+                y = 0.5 * (plane[below, column] - plane[above, column])
+                size = hypot(x, y)
+                if size > strength[row, column]:
+                    strength[row, column] = size
+                    along_x[row, column] = y / size
+                    along_y[row, column] = -x / size
+                bend[row, column] = (
+                    (plane[row, after] - middle)
+                    + (plane[row, before] - middle)
+                    + (plane[below, column] - middle)
+                    + (plane[above, column] - middle)
+                )
+        for row in prange(rows):
+            for column in range(columns):
+                here = bend[row, column]
+                changes = strength[row, column] > 0.0 and here == 0.0
+                for side in range(4):
+                    i = row + (1 if side == 0 else -1 if side == 1 else 0)
+                    j = column + (1 if side == 2 else -1 if side == 3 else 0)
+                    if 0 <= i < rows and 0 <= j < columns:
+                        there = bend[i, j]
+                        if here * there < 0.0 and abs(here) <= abs(there):
+                            changes = True
+                if changes:
+                    crossing[row, column] = 0.0
+    most = max(strength.max(), 1e-300)
+    return Edges(along_x, along_y, _GRADIENT * (1.0 - strength / most), crossing)
+
+
+def step_cost(edges: Edges, p: tuple[int, int], q: tuple[int, int]) -> int:
+    """What the step from `p` to its neighbour `q` costs, 0 to 1023."""
+    return _place_cost(edges, p, q) + _turn_cost(edges, p, q)
+
+
+def _place_cost(edges: Edges, p: tuple[int, int], q: tuple[int, int]) -> int:
+    """The part for how much of an edge `q` lies on. A straight step is shorter than a diagonal
+    one, so there the gradient counts less."""
+    slope = edges.gradient[q[0], q[1]]
+    if p[0] == q[0] or p[1] == q[1]:
+        slope *= sqrt(0.5)
+    return int(edges.crossing[q[0], q[1]] + 0.5) + int(slope + 0.5)
+
+
+def _turn_cost(edges: Edges, p: tuple[int, int], q: tuple[int, int]) -> int:
+    """The part for how well the step goes along the edge at each end. Edges have no forwards, so
+    the step is taken the way round that suits `p`, and an edge that then runs back at `q` costs
+    more."""
+    across, down = float(q[1] - p[1]), float(q[0] - p[0])
+    if across * down != 0.0:
+        across, down = across * sqrt(0.5), down * sqrt(0.5)
+    at_p = across * edges.along_x[p[0], p[1]] + down * edges.along_y[p[0], p[1]]
+    at_q = across * edges.along_x[q[0], q[1]] + down * edges.along_y[q[0], q[1]]
+    if at_p < 0.0:
+        at_p, at_q = -at_p, -at_q
+    turn = (acos(min(at_p, 1.0)) + acos(max(-1.0, min(at_q, 1.0)))) * 2.0 / (3.0 * pi)
+    return int(_DIRECTION * turn + 0.5)
+
+
+def _searched(edges: Edges, first: int, last: int) -> Array[i64, 1]:
+    """For each pixel that the search from `first` reached before `last`, the pixel before it on the
+    cheapest way. Dijkstra's search: the pixels at the rim wait in a ring of piles, one for each
+    cost, since no two waiting costs lie further apart than one step."""
+    rows, columns = edges.crossing.shape[0], edges.crossing.shape[1]
+    before: Array[i64, 1] = Array.fill(rows * columns, first)
+    costs: Array[i64, 1] = Array.fill(rows * columns, _FAR)
+    done: Array[bool, 1] = Array.zeros(rows * columns) != 0.0
+    piles: Array[i64, 1] = Array.fill(_BUCKETS, -1)  # the top of each, in the two lists
+    waiting: list[int] = [first]
+    under: list[int] = [-1]  # what lies below each in its pile
+    piles[0] = 0
+    costs[first] = 0
+    now = 0
+    while not done[last]:
+        entry = piles[now & (_BUCKETS - 1)]
+        if entry < 0:
+            now += 1
+            continue
+        piles[now & (_BUCKETS - 1)] = under[entry]
+        place = waiting[entry]
+        if done[place]:
+            continue  # it was here twice, and the cheaper one came first
+        done[place] = True
+        row, column = place // columns, place % columns
+        for i in range(max(0, row - 1), min(rows, row + 2)):
+            for j in range(max(0, column - 1), min(columns, column + 2)):
+                other = i * columns + j
+                if done[other]:
+                    continue
+                cost = now + _place_cost(edges, (row, column), (i, j))
+                if cost >= costs[other]:
+                    continue
+                cost += _turn_cost(edges, (row, column), (i, j))
+                if cost < costs[other]:
+                    costs[other] = cost
+                    before[other] = place
+                    waiting.append(other)
+                    under.append(piles[cost & (_BUCKETS - 1)])
+                    piles[cost & (_BUCKETS - 1)] = len(waiting) - 1
+    return before

@@ -1,0 +1,183 @@
+"""Every way to make a polygon aperture against what Photutils 3.1.1 gave in `polygons.txt` (see
+`record.py`): `from_vertices`, `from_regular_polygon` with its measures, `to_polygon`,
+`area_overlap` and `BoundingBox.from_float`, in pixels and on the sky. Prints each case that is
+out of bounds, then how many were right, then how far the overlap of each of the seven shapes with
+an image that holds it is from its area.
+
+Each number must be within 1e-14 of the largest number of its case. The offsets of
+`sky_vertices`, tens of arcseconds, are what is left of angles up to 360 degrees whose last bit is
+1e-10 arcseconds, so they need only agree to 1e-9 arcseconds."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from photutils.aperture import BoundingBox, CircularAnnulus, CircularAperture
+from photutils.aperture import EllipticalAnnulus, EllipticalAperture, PolygonAperture
+from photutils.aperture import RectangularAnnulus, RectangularAperture, SkyCircularAperture
+from photutils.aperture import SkyEllipticalAperture, SkyPolygonAperture, SkyRectangularAperture
+
+
+def _floats(text: str) -> Raises[list[f64], ValueError]:
+    """The floats of one field."""
+    return [float(part) for part in text.split(" ")]
+
+
+def _rows(numbers: list[f64]) -> list[tuple[f64, f64]]:
+    """The pairs `numbers` holds."""
+    return [(numbers[2 * k], numbers[2 * k + 1]) for k in range(len(numbers) // 2)]
+
+
+def _add(got: InOut[list[f64]], corners: Array[f64, 2]) -> None:
+    """Appends `corners` to `got`, in C order."""
+    for k in range(corners.shape[0]):
+        got.append(corners[k, 0])
+        got.append(corners[k, 1])
+
+
+def _place(given: list[f64]) -> Raises[SkyCoord, ValueError]:
+    """The position whose degrees `given` starts with."""
+    return SkyCoord(ra=given[0] * u.deg, dec=given[1] * u.deg)
+
+
+def _pixels(kind: str, given: list[f64]) -> Raises[list[f64], ValueError]:
+    """What `kind`'s aperture in pixels gives for `given`."""
+    got: list[f64] = []
+    if kind == "vertices":
+        drawn = PolygonAperture.from_vertices(_rows(given))
+        _add(got, drawn.positions)
+        _add(got, drawn.vertex_offsets)
+        return got
+    if kind == "box":
+        box = BoundingBox.from_float(given[0], given[1], given[2], given[3])
+        return [float(box.ixmin), float(box.ixmax), float(box.iymin), float(box.iymax)]
+    where = (given[0], given[1])
+    if kind == "regular":
+        polygon = PolygonAperture.from_regular_polygon(
+            where, int(given[2]), given[3], theta=given[4],
+        )
+        _add(got, polygon.vertex_offsets)
+        _add(got, polygon.vertices[0, :, :])
+        got.append(polygon.outer_radius)
+        got.append(polygon.inner_radius)
+        got.append(polygon.side_length)
+        got.append(polygon.interior_angle.value)
+        got.append(polygon.exterior_angle.value)
+        got.append(polygon.theta.value)
+    elif kind == "circle":
+        circle = CircularAperture(where, given[2])
+        _add(got, circle.to_polygon(n_vertices=int(given[3])).vertex_offsets)
+    elif kind == "ellipse":
+        ellipse = EllipticalAperture(where, given[2], given[3], given[4])
+        _add(got, ellipse.to_polygon(n_vertices=int(given[5])).vertex_offsets)
+    elif kind == "rectangle":
+        rectangle = RectangularAperture(where, given[2], given[3], given[4])
+        _add(got, rectangle.to_polygon().vertex_offsets)
+    else:
+        ellipse = EllipticalAperture(where, given[2], given[3], given[4])
+        data: Array[f64, 2] = Array.zeros((40, 50))
+        mask: Array[bool, 2] = Array.zeros((40, 50))
+        for k in range(0, 2000, 7):
+            mask[k // 50, k % 50] = True
+        got.append(ellipse.area_overlap(data)[0])
+        got.append(ellipse.area_overlap(data, method="center")[0])
+        got.append(ellipse.area_overlap(data, method="subpixel", subpixels=4)[0])
+        got.append(ellipse.area_overlap(data, mask=mask)[0])
+        got.append(ellipse.area_overlap(data, mask=mask, method="center")[0])
+        got.append(ellipse.area_overlap(data, mask=mask, method="subpixel", subpixels=4)[0])
+    return got
+
+
+def _sky(kind: str, given: list[f64]) -> Raises[list[f64], ValueError]:
+    """What `kind`'s aperture on the sky gives for `given`."""
+    got: list[f64] = []
+    where = _place(given)
+    if kind == "sky_vertices":
+        corners = [SkyCoord(ra=ra * u.deg, dec=dec * u.deg) for ra, dec in _rows(given)]
+        drawn = SkyPolygonAperture.from_vertices(corners)
+        got = [drawn.positions[0].ra.degree, drawn.positions[0].dec.degree]
+        _add(got, drawn.vertex_offsets)
+    elif kind == "sky_regular":
+        polygon = SkyPolygonAperture.from_regular_polygon(
+            where, int(given[2]), given[3] * u.arcsec, theta=given[4] * u.deg,
+        )
+        _add(got, polygon.vertex_offsets)
+        got.append(polygon.outer_radius.value)
+        got.append(polygon.inner_radius.value)
+        got.append(polygon.side_length.value)
+        got.append(polygon.interior_angle.value)
+        got.append(polygon.exterior_angle.value)
+        got.append(polygon.theta.value)
+    elif kind == "sky_circle":
+        circle = SkyCircularAperture(where, given[2] * u.arcsec)
+        _add(got, circle.to_polygon(n_vertices=int(given[3])).vertex_offsets)
+    elif kind == "sky_ellipse":
+        ellipse = SkyEllipticalAperture(
+            where, given[2] * u.arcsec, given[3] * u.arcsec, given[4] * u.deg,
+        )
+        _add(got, ellipse.to_polygon(n_vertices=int(given[5])).vertex_offsets)
+    else:
+        rectangle = SkyRectangularAperture(
+            where, given[2] * u.arcsec, given[3] * u.arcsec, given[4] * u.deg,
+        )
+        _add(got, rectangle.to_polygon().vertex_offsets)
+    return got
+
+
+def _difference(got: list[f64], want: list[f64]) -> f64:
+    """The largest difference over the largest number of `want`; NaN agrees with NaN only."""
+    if len(got) != len(want):
+        return 1.0
+    largest = 0.0
+    apart = 0.0
+    for k in range(len(want)):
+        if want[k] == want[k]:
+            largest = max(largest, abs(want[k]))
+            if not got[k] == got[k]:
+                return 1.0
+            apart = max(apart, abs(got[k] - want[k]))
+        elif got[k] == got[k]:
+            return 1.0
+    if largest == 0.0:
+        return apart
+    return apart / largest
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    lines = open("polygons.txt").read().strip().split("\n")
+    right = 0
+    for line in lines:
+        fields = line.split(" | ")
+        given = _floats(fields[1])
+        want = _floats(fields[2])
+        got: list[f64] = []
+        if fields[0].startswith("sky_"):
+            got = _sky(fields[0], given)
+        else:
+            got = _pixels(fields[0], given)
+        apart = _difference(got, want)
+        if fields[0] == "sky_vertices" and len(got) == len(want):
+            apart = 0.0
+            for k in range(len(want)):
+                apart = max(apart, abs(got[k] - want[k]) * 1e-5)
+        if apart <= 1e-14:
+            right += 1
+        else:
+            print(f"{fields[0]} {fields[1]} is {apart} away")
+    print(f"{right} of {len(lines)}")
+    data: Array[f64, 2] = Array.zeros((40, 50))
+    where = [(20.0, 18.0), (25.5, 19.5)]
+    triangle = PolygonAperture(where, [(-4.0, -3.0), (6.0, -2.0), (0.0, 7.0)])
+    disk = CircularAperture(where, 5.0)
+    ring = CircularAnnulus(where, 5.0, 8.0)
+    ellipse = EllipticalAperture(where, 6.0, 3.0, 0.4)
+    frame = EllipticalAnnulus(where, 6.0, 9.0, 7.0, theta=0.4)
+    square = RectangularAperture(where, 6.0, 3.0, 0.4)
+    border = RectangularAnnulus(where, 6.0, 9.0, 7.0, theta=0.4)
+    print(
+        f"{abs(triangle.area_overlap(data) - triangle.area).max() < 1e-12} "
+        + f"{abs(disk.area_overlap(data) - disk.area).max() < 1e-12} "
+        + f"{abs(ring.area_overlap(data) - ring.area).max() < 1e-12} "
+        + f"{abs(ellipse.area_overlap(data) - ellipse.area).max() < 1e-12} "
+        + f"{abs(frame.area_overlap(data) - frame.area).max() < 1e-12} "
+        + f"{abs(square.area_overlap(data) - square.area).max() < 1e-12} "
+        + f"{abs(border.area_overlap(data) - border.area).max() < 1e-12}"
+    )

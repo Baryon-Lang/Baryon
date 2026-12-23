@@ -234,6 +234,81 @@ def list_copy():
     show(xs[1])
 
 
+# site: list_copy_nested
+# `copy` of a list of lists, the copy changed and both read.
+def list_copy_nested():
+    xs = [make_list(2), make_list(1)]
+    ys = xs.copy()
+    ys[0].append(NEW3)
+    ys[1][0] = NEW1
+    show(ys[0][2])
+    show(ys[1][0])
+    show(xs[1][0])
+
+
+# site: dict_copy
+# `copy` of a dict, the copy changed and both read.
+def dict_copy():
+    d = {"a": NEW1, "b": NEW2}
+    e = d.copy()
+    e["a"] = NEW3
+    del e["b"]
+    show(d["a"])
+    show(d["b"])
+    show(e["a"])
+
+
+# site: struct_copy
+# `copy` of a struct that holds the value in a field, a tuple, an optional and a list, which has
+# no `copy` of its own.
+class CopiedParts(Struct):
+    first: ITEM
+    pair: tuple[i64, ITEM]
+    maybe: ITEM | None
+    many: list[ITEM]
+
+
+def struct_copy():
+    parts = CopiedParts(NEW1, (1, NEW2), NEW3, make_list(2))
+    other = parts.copy()
+    other.first = NEW2
+    other.many.append(NEW1)
+    show(other.first)
+    show(other.pair[1])
+    show(other.many[1])
+    show(parts.first)
+    show(parts.many[1])
+
+
+# site: struct_copy_chain
+# `copy` of a struct that holds itself, three links long, each holding a value.
+class CopiedLink(Struct):
+    value: ITEM
+    next: CopiedLink | None
+
+
+def struct_copy_chain():
+    last = CopiedLink(NEW3, None)
+    chain = CopiedLink(NEW1, CopiedLink(NEW2, last))
+    other = chain.copy()
+    other.value = NEW3
+    show(other.value)
+    show(chain.value)
+
+
+# site: copy_through_t
+# `copy` of a value through a type parameter.
+def copied_through_t[T](x: T) -> T:
+    return x.copy()
+
+
+def copy_through_t():
+    x = NEW1
+    y = copied_through_t(x)
+    show(y)
+    show(x)
+
+
 # site: nested_list_of
 # A list of lists whose inner list is replaced.
 def nested_list_of():
@@ -315,6 +390,21 @@ def list_assign_slice():
     show(xs[1])
 
 
+# site: list_assign_step
+# Assigning into a slice with a step, constant or not, and turning a list round by one.
+def list_assign_step():
+    xs = [NEW1, NEW2, NEW3]
+    ys = [make(4), make(5)]
+    xs[::2] = ys
+    show(xs[2])
+    show(ys[1])
+    xs[::len(ys)] = [NEW1, NEW2]
+    xs[::len(ys) - 1] = [NEW3]
+    show(xs[0])
+    ys[::-1] = ys
+    show(ys[0])
+
+
 # site: sorted_list
 # `sorted` of a variable, a new list.
 def sorted_list():
@@ -376,6 +466,54 @@ def reverse_list():
     [NEW1, NEW2].reverse()
 
 
+# site: insert_in_list
+# Values put into a list at both ends, in the middle and past its ends, moved from a variable, a
+# call and a parameter.
+def insert_front(xs: InOut[list[ITEM]], x: Owned[ITEM]) -> None:
+    xs.insert(0, x)
+
+
+def insert_in_list():
+    xs: list[ITEM] = []
+    xs.insert(3, NEW1)
+    a = NEW2
+    xs.insert(0, a)
+    xs.insert(1, make(3))
+    insert_front(xs, NEW1)
+    xs.insert(-1, NEW2)
+    xs.insert(-9, NEW3)
+    for k in range(len(xs)):
+        show(xs[k])
+
+
+# site: pop_at_index
+# Elements moved out of a list from anywhere: into a variable, dropped at once, and lent.
+def pop_at_index():
+    xs = [NEW1, NEW2, NEW3, NEW1]
+    a = xs.pop(1)
+    show(a)
+    xs.pop(0)
+    show(xs.pop(-2))
+    show(xs[0])
+    make_list(3).pop(0)
+    held = [Holder(NEW1), Holder(NEW2)]
+    b = held.pop(0)
+    show(b.item)
+
+
+# site: clear_list
+# A list emptied, of a local and of a struct's field, then used again.
+def clear_list():
+    xs = [NEW1, NEW2]
+    xs.clear()
+    xs.append(NEW3)
+    show(xs[0])
+    rows = [make_list(2)]
+    rows[0].clear()
+    print(len(rows[0]))
+    rows.clear()
+
+
 # site: count_in_list
 # The elements of a list compared with a temporary and with one of its own.
 def count_in_list():
@@ -391,3 +529,56 @@ def sort_list():
     show(xs[0])
     xs.sort(reverse=True)
     show(xs[0])
+
+
+# site: sort_by_key
+# A list sorted by a number, by a text and by a tuple that owns one, and by a key function that
+# fails, which leaves the list as it was.
+class SortByKeyItem(Struct):
+    item: ITEM
+    rank: int
+
+
+def sort_by_key_rank(value: SortByKeyItem) -> int:
+    return value.rank
+
+
+def sort_by_key_name(value: SortByKeyItem) -> str:
+    return f"n{value.rank}"
+
+
+def sort_by_key_both(value: SortByKeyItem) -> tuple[str, int]:
+    return (f"n{value.rank % 2}", value.rank)
+
+
+def sort_by_key_fails(value: SortByKeyItem) -> Raises[str, Oops]:
+    if value.rank == 2:
+        raise Oops(f"rank{value.rank}")
+    return f"n{value.rank}"
+
+
+def sort_by_key():
+    xs = [SortByKeyItem(make(4 - k), 4 - k) for k in range(4)]
+    xs.sort(key=sort_by_key_rank)
+    show(xs[0].item)
+    xs.sort(key=sort_by_key_name, reverse=True)
+    show(xs[0].item)
+    xs.sort(key=sort_by_key_both)
+    show(xs[0].item)
+    try:
+        xs.sort(key=sort_by_key_fails)
+    except Oops as e:
+        print(e.what)
+    show(xs[3].item)
+    print(sorted([f"b{1}", f"a{1}"], key=str.upper))
+
+
+# site: remove_from_list
+# A value found and taken out, given as a temporary and as one of the list's own elements.
+def remove_from_list():
+    xs = [NEW1, NEW2, NEW1, NEW3]
+    xs.remove(make(1))
+    xs.remove(xs[1])
+    print(len(xs), xs.index(make(3)), xs.index(xs[0]))
+    show(xs[0])
+    show(xs[1])

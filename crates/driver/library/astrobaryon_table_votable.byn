@@ -1,0 +1,133 @@
+"""VOTable files read into the columns of a `DataFrame` (roadmap 4.2.6.6, decision 0100, rule 4).
+`<std>/astrobaryon_table_votable_write.byn` writes them. A program cannot import this file.
+
+`ecsv_cells` of `<std>/astrobaryon_table_ecsv.byn`, which the compiler calls for `Table.read`, calls
+`votable_cells` for a VOTable. Both give the cells of the wanted columns as runs of bytes, so
+one set of readers builds the columns of a frame from either.
+"""
+
+from astrobaryon_table_columns import TableColumns, checked_columns
+from astrobaryon_table_votable_file import votable_bytes, votable_columns, votable_open
+from astrobaryon_table_votable_file import votable_row
+from astrobaryon_units_votable import is_unit
+from frame_csv_parts import csv_one_part
+
+
+def table_is_votable(path: str, format: str) -> bool:
+    """Whether `Table` reads and writes the file `path` as a VOTable: `format`, what the program
+    wrote as `format=`, is `votable`, or is empty and the path ends in `.vot` or `.votable`, or
+    either with `.gz` after it."""
+    if format != "":
+        return format == "votable"
+    name = path.lower()
+    for ending in [".vot", ".votable", ".vot.gz", ".votable.gz"]:
+        if name.endswith(ending):
+            return True
+    return False
+
+
+def no_objects(
+    path: str, names: list[str], datatypes: list[str], format: str
+) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a column of times or positions among the columns `names`, of the
+    types `datatypes`, in a file of the format `format`: a VOTable gives their scale and frame apart
+    from the columns, which `Table` does not read or write yet, and neither does AstroPy, and a
+    table of text has no place for them."""
+    for at in range(len(names)):
+        if datatypes[at] == "Time" or datatypes[at] == "SkyCoord":
+            held = "times" if datatypes[at] == "Time" else "positions"
+            message = f"{path}: the column '{names[at]}' holds {held}, which `Table` reads and"
+            raise ValueError(message + f" writes in ECSV and FITS files, not in {format} files")
+
+
+def _named(header: InOut[TableColumns], ids: list[str], names: list[str]) -> None:
+    """Gives a column of `header` its `ID` as its name when a field asks for that, as AstroPy names
+    every column, and no column has it as its `name`."""
+    for name in names:
+        if name in header.names:
+            continue
+        for at in range(len(ids)):
+            if ids[at] == name:
+                header.names[at] = name.copy()
+
+
+def settled_units(
+    path: str,
+    columns: InOut[TableColumns],
+    names: list[str],
+    quantities: list[bool],
+    units: list[str],
+) -> Raises[None, ValueError]:
+    """Makes `columns`, what the file `path` says, ready for `checked_columns` in a format that need
+    not say that a number has no unit, and whose files hold units that no reader knows: a field that
+    is a quantity without a unit reads a column that has none. Raises `ValueError` for a column
+    whose unit is not known and whose field, one of `names`, is a plain number."""
+    for index in range(len(names)):
+        for at in range(len(columns.names)):
+            if columns.names[at] != names[index]:
+                continue
+            if quantities[index] and units[index] == "":
+                # A file need not say that a number has no unit.
+                columns.marked[at] = True
+            elif not quantities[index] and columns.marked[at]:
+                unit = columns.units[at].copy()
+                if not is_unit(unit):
+                    message = f"{path}: the column '{names[index]}' has the unit '{unit}', which"
+                    message += " Baryon does not know; give it a meaning with `def_unit`, and"
+                    raise ValueError(message + " declare the field as a `Quantity` in that")
+
+
+def votable_cells(
+    path: str,
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    scales: list[float],
+    bases: list[str],
+) -> Raises[tuple[Array[u8, 1], Array[i64, 2], list[float], list[str], int], OSError | ValueError]:
+    """`ecsv_cells` of `<std>/astrobaryon_table_ecsv.byn` for the VOTable `path`. Raises `OSError`
+    when the file cannot be read, and `ValueError`, naming the file, when it is not a VOTable with
+    one table, when it lacks one of `names`, and when a column's type or unit does not fit its
+    field."""
+    no_objects(path, names, datatypes, "VOTable")
+    file = votable_open(path)
+    _named(file.columns, file.ids, names)
+    settled_units(path, file.columns, names, quantities, units)
+    positions, factors, kinds = checked_columns(
+        path, file.columns, names, datatypes, quantities, units, scales, bases
+    )
+    wanted = [0 for _ in file.columns.names]
+    for position in positions:
+        wanted[position] = 1
+    fields = [0 for _ in range(2 * len(wanted))]
+    bounds: list[int] = []
+    while votable_row(path, file, wanted, fields):
+        for position in positions:
+            bounds.append(fields[2 * position])
+            bounds.append(fields[2 * position + 1])
+    return (votable_bytes(file), csv_one_part(bounds, len(positions)), factors, kinds, len(positions))
+
+
+def votable_info(
+    path: str,
+) -> Raises[tuple[TableColumns, int, list[int]], OSError | ValueError]:
+    """What the VOTable `path` holds, for `Table.info`: its columns, with the table's notes, how
+    many rows it has, and how many values of each column are missing. The notes are the table's
+    `ID`, `name`, `description` and `PARAM`s, and each system of coordinates or times the file
+    names. A column that a frame cannot hold is not looked into, and counts none."""
+    file = votable_open(path)
+    wanted = [0 for _ in file.columns.names]
+    for at in range(len(wanted)):
+        kind = file.columns.types[at].copy()
+        wanted[at] = 1 if kind.find(" ") < 0 and not kind.startswith("complex") else 0
+    fields = [0 for _ in range(2 * len(wanted))]
+    missing = [0 for _ in wanted]
+    rows = 0
+    while votable_row(path, file, wanted, fields):
+        rows += 1
+        file.used = 0
+        for at in range(len(wanted)):
+            if wanted[at] == 1 and fields[2 * at] == fields[2 * at + 1]:
+                missing[at] += 1
+    return (votable_columns(file), rows, missing)

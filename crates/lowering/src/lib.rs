@@ -75,11 +75,13 @@
 //! - **Lists.** A display `[a, b]` is an [`Aggregate`](mir::Rvalue::Aggregate) of a list type,
 //!   `xs.append(value)` calls [`Builtin::Append`](mir::Builtin::Append) and `xs.pop()`
 //!   [`Builtin::Pop`](mir::Builtin::Pop), `len(xs)` and `xs[i]` read it as a one-dimensional
-//!   array, `value in xs` and `xs.copy()` loop over its elements, and `Array(xs)` copies it into
-//!   a new array. Elements may be of any type; the backend drops them with the list. A `for`
-//!   loop over a list reads each element at a hidden counter, borrowing one that is not
-//!   copied; one over a `str` borrows each character in turn through
-//!   [`Builtin::CharacterStr`](mir::Builtin::CharacterStr); and a list comprehension is the loops it reads as, appending to a new list.
+//!   array, `value in xs` and `xs.copy()` loop over its elements, and `Array(xs)` copies it into a
+//!   new array. `xs.insert(i, x)` appends and `xs.pop(i)` pops, each after moving the elements in
+//!   between by one (the `list_edits` module). Elements may be of any type; the backend drops them
+//!   with the list. A `for` loop over a list reads each element at a hidden counter, borrowing one
+//!   that is not copied; one over a `str` borrows each character in turn through
+//!   [`Builtin::CharacterStr`](mir::Builtin::CharacterStr); and a list comprehension is the loops
+//!   it reads as, appending to a new list.
 //! - **Text.** `str`'s methods, `text[i]` and `text[i:j:k]` call
 //!   [`Builtin::Text`](mir::Builtin::Text); an index or range is checked against the text's
 //!   length in characters as an array's is (the `text_methods` module).
@@ -131,16 +133,15 @@
 //! # What it does not lower yet
 //!
 //! Lowering grows in slices. A construct outside them gives an error that names it and roadmap
-//! 1.9.3, and no body: `/`, `//` and `%` on a type parameter, indexing and slicing lists and
-//! strings, `match` captures of values that are not copy types or inside `|`, `raise ... from`, an
-//! `except` that names its error through a module, calls that leave out an argument of a generic
-//! function other than a literal or `Final` constant of a type every instance shares, the
-//! built-in functions and methods other than
-//! `print`, `min` and `max` of numbers, `len` of an array, `round` with one argument, the `math`
-//! functions above, the array constructors, `a.copy()`, `a.sum()`, and `dot` and `round` of a
-//! `Fixed` array, `**` on integers, `@`, `in`, nested unpacking, `with` other than `with unsafe:`,
-//! a loop variable that borrows an element and is also used outside a loop that binds it, and `dict` and
-//! `set` comprehensions.
+//! 1.9.3, and no body: `/`, `//` and `%` on a `Number` type parameter, indexing and slicing lists
+//! and strings, `match` captures of values that are not copy types or inside `|`, `raise ...
+//! from`, an `except` that names its error through a module, calls that leave out an argument of a
+//! generic function other than a literal or `Final` constant of a type every instance shares, the
+//! built-in functions and methods other than `print`, `min` and `max` of numbers, `len` of an
+//! array, `round` with one argument, the `math` functions above, the array constructors,
+//! `a.copy()`, `a.sum()`, and `dot` and `round` of a `Fixed` array, `**` on integers, `@`, `in`,
+//! nested unpacking, `with` other than `with unsafe:`, a loop variable that borrows an element and
+//! is also used outside a loop that binds it, and `dict` and `set` comprehensions.
 //!
 //! # Example
 //!
@@ -302,6 +303,7 @@ mod axis_lines;
 mod boolean_chains;
 mod borrowed_items;
 mod builder;
+mod built_copies;
 mod callable_defaults;
 mod calls;
 mod changed_arguments;
@@ -320,10 +322,12 @@ mod creation;
 mod defaults;
 mod device;
 mod dicts;
+mod enums;
 mod errors;
 mod escapes;
 mod evaluation_order;
 mod expressions;
+mod extremes;
 mod facts;
 mod field_defaults;
 mod files;
@@ -364,7 +368,10 @@ mod kept_axes;
 mod lanes;
 mod light_curves;
 mod list_contains;
+mod list_edits;
 mod list_methods;
+mod list_search;
+mod list_slices;
 mod lists;
 mod loops;
 mod managers;
@@ -387,7 +394,6 @@ mod optional_text;
 mod parallel;
 mod parallel_private;
 mod parallel_writes;
-mod parameter_copies;
 mod paths;
 mod patterns;
 mod process;
@@ -400,6 +406,7 @@ mod sequence_comparisons;
 mod shown_holders;
 mod slice_values;
 mod slices;
+mod sort_keys;
 mod spread;
 mod statements;
 mod states;

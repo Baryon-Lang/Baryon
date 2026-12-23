@@ -33,7 +33,8 @@ _MOST_STATES: Final = 8589934592  # the most states to mark, one bit each: 1 GB
 class Matcher(Struct):
     """A search under way."""
 
-    slots: Array[i64, 1]  # where each group starts and ends, and each loop's pass began, or -1
+    slots: Array[i64, 1]  # where each group starts and ends, each loop's pass began, or -1; last
+    # the number of the group that was completed last, or -1
     _end: int  # where the text ends for this search
     _moves_from: int  # where a match may not end if it starts there, or -1
     _stack: Array[i64, 1]  # the ways left to try, `_ENTRY` numbers each
@@ -48,7 +49,7 @@ class Matcher(Struct):
 
     def __init__(self, program: Program, end: int):
         """A search of a text up to `end`."""
-        self.slots = Array[i64, 1].fill(program.slots, -1)
+        self.slots = Array[i64, 1].fill(program.slots + 1, -1)
         self._end = end
         self._to_end = False
         self._moves_from = -1
@@ -160,6 +161,15 @@ def _next_start(leading: Array[bool, 1], text: Array[i32, 1], start: int, end: i
     return end
 
 
+def start_again(matcher: InOut[Matcher], program: Program):
+    """Forgets the marked states after a match, since those on its way did not fail."""
+    if matcher._marks:
+        matcher._marks = False
+        matcher._seen = Array[u64, 1].zeros(0)
+    if program.remembers:
+        matcher._steps = _FREE_STEPS + 8 * matcher._end
+
+
 def expect(matcher: InOut[Matcher], to_end: bool, moves_from: int):
     """Says what the next match must do: reach the end of the text when `to_end`, and take at
     least one character if it starts at `moves_from`."""
@@ -248,7 +258,10 @@ def _run(
                 matcher._push(_GO, program.code[at + 3], position, 0)
                 at = program.code[at + 2]
         elif op == KEEP:
-            matcher._set(program.code[at + 1], position)
+            slot = program.code[at + 1]
+            matcher._set(slot, position)
+            if slot % 2 == 1:
+                matcher._set(program.slots, slot // 2)
             at += 2
         elif op == JUMP:
             at = program.code[at + 1]

@@ -231,3 +231,82 @@ def main():
    = note: the overloads are `def __init__(self, *, ra: f64 | None = None, l: f64 | None = None)`, `def __init__(self, first: f64 | None)`"
     );
 }
+
+/// The number literals of a tuple or a list written out in a call each take the nearest type,
+/// as they do outside one, and a display no definition takes at its nearest is ambiguous (roadmap
+/// 1.9.2160). A variable is no literal, so it is not converted, nor is an operator's operand.
+#[test]
+fn literals_in_a_tuple_or_list_take_the_nearest_type() {
+    let place = r#"
+class Place(Struct):
+    kind: str
+
+    def __init__(self, at: tuple[f64, f64]):
+        self.kind = "floats"
+
+    def __init__(self, at: tuple[complex, complex]):
+        self.kind = "complexes"
+
+    def __init__(self, at: list[tuple[str, f64]]):
+        self.kind = "named"
+
+
+class Mixed(Struct):
+    def __init__(self, at: tuple[f64, complex]):
+        pass
+
+    def __init__(self, at: tuple[complex, f64]):
+        pass
+
+
+class Offset(Struct):
+    at: f64
+
+    def __add__(self, other: tuple[f64, int]) -> f64:
+        return self.at + other[0]
+
+    def __add__(self, other: f64) -> f64:
+        return self.at + other
+"#;
+    let program = format!(
+        "{place}
+
+def main():
+    print(Place((30, 40)).kind, Place((1, 2j)).kind, Place([(\"a\", 1)]).kind)
+"
+    );
+    assert_eq!(check(&program), "");
+    let program = format!(
+        "{place}
+
+def main():
+    n = 30
+    Mixed((1, 2))
+    Place((n, 40))
+    print(Offset(1.0) + (1, 2))
+"
+    );
+    assert_eq!(
+        check(&program),
+        r"error: this call of `Mixed` fits more than one overload
+  --> main.byn:34:5
+   |
+34 |     Mixed((1, 2))
+   |     ^^^^^^^^^^^^^ ambiguous call
+   = note: the overloads are `def __init__(self, at: tuple[f64, complex])`, `def __init__(self, at: tuple[complex, f64])`
+
+error: no overload of `Place` takes these arguments
+  --> main.byn:35:5
+   |
+35 |     Place((n, 40))
+   |     ^^^^^^^^^^^^^^ no overload fits
+   = note: the overloads are `def __init__(self, at: tuple[f64, f64])`, `def __init__(self, at: tuple[complex, complex])`, `def __init__(self, at: list[tuple[str, f64]])`
+
+error: `+` cannot combine `Offset` and `tuple[i64, i64]`
+  --> main.byn:36:11
+   |
+36 |     print(Offset(1.0) + (1, 2))
+   |           ^^^^^^^^^^^^^^^^^^^^ no such operation
+   = note: `Offset` defines no `__add__` that takes `tuple[i64, i64]`"
+    );
+}

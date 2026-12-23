@@ -1,0 +1,36 @@
+"""Internal file of the image library (roadmap 4.8.19.5): turns the numbers of a picture with a
+palette into colours. A program cannot import this file.
+"""
+
+
+def colored(indices: Array[u8, 2], palette: Array[u8, 2], bits: int) -> Array[u8, 3] | None:
+    """The colours, red, green and blue, that `indices` name in `palette`, a row a colour, or `None`
+    when one names a colour that the palette lacks. A full palette for `bits` a pixel that goes
+    evenly from black to white gives one channel of greys instead."""
+    height, width = indices.shape
+    count = palette.shape[0]
+    if int(indices.max()) >= count:
+        return None
+    top = (1 << bits) - 1
+    is_grey = count == top + 1
+    for index in range(count):
+        for channel in range(3):
+            is_grey = is_grey and int(palette[index, channel]) == index * (255 // top)
+    channels = 1 if is_grey else 3
+    out: Array[u8, 3] = Array.zeros((height, width, channels), u8)
+    for row in prange(height):
+        for column in range(width):
+            for channel in range(channels):
+                out[row, column, channel] = palette[int(indices[row, column]), channel]
+    return out
+
+
+def unpacked(line: Array[u8, 1], bits: int, width: int) -> Array[u8, 1]:
+    """The first `width` numbers of `bits` each, 1 to 8, in the bytes of `line`, the highest bits
+    first."""
+    out: Array[u8, 1] = Array.zeros(width, u8)
+    most = (1 << bits) - 1
+    for i in range(width):
+        byte = int(line[i * bits >> 3])
+        out[i] = u8((byte >> (8 - bits - (i * bits & 7))) & most)
+    return out

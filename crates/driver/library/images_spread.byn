@@ -1,0 +1,167 @@
+"""Internal file of the image library (roadmap 4.8.5.3): the adjustments of GIMP's Colors menu that
+look at the whole picture first, to spread its colours over the full range. A program cannot import
+this file.
+
+Each function takes a picture as rows by columns by red, green and blue, from 0 to 1, and gives a
+new one. A parameter called `samples` holds sRGB numbers and one called `light` linear light. Every
+one passes over the picture twice, once to find its range and once to spread it. A picture, or a
+channel, with a single value has no range to spread, and stays as it is.
+
+Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each adjustment does. What it
+leaves open was settled by measuring what GIMP 3.2.2 gives for a small picture, which
+`crates/driver/tests/fixtures/gimp` holds. `sources.md` there says for each function where it comes
+from.
+"""
+
+from images_colors import hsv_to_rgb, rgb_to_hsv
+from images_hues import lch_to_light, light_to_lch
+
+_CUT: Final = 0.0005  # the share of the pixels white balance gives up at each end, by GIMP's manual
+_PLACES: Final = 65536  # how many places from 0 to 1 white balance can put an end at
+_ALIKE: Final = 0.01  # chromas no further apart than this differ by rounding, as those of greys do
+
+
+def stretched(samples: Array[f64, 3], keep: bool) -> Array[f64, 3]:
+    """Stretch Contrast: the smallest number becomes 0 and the largest 1. With `keep`, GIMP's Keep
+    Colors, all channels stretch together; without it each does by itself, which changes the
+    colours. GIMP works on linear light, or on sRGB numbers when set to Perceptual."""
+    result = samples.copy()
+    if samples.size == 0:
+        return result
+    if keep:
+        low, high = samples.min(), samples.max()
+        return (samples - low) / (high - low) if low < high else result
+    for channel in range(3):
+        low, high = samples[:, :, channel].min(), samples[:, :, channel].max()
+        if low < high:
+            result[:, :, channel] = (samples[:, :, channel] - low) / (high - low)
+    return result
+
+
+def hsv_stretched(samples: Array[f64, 3]) -> Array[f64, 3]:
+    """Stretch Contrast HSV: the saturations and the values of HSV each spread over 0 to 1, with the
+    hues kept."""
+    colors = Array.zeros((samples.shape[0], samples.shape[1], 3), f64)
+    for row in prange(samples.shape[0]):
+        for column in range(samples.shape[1]):
+            hue, saturation, value = rgb_to_hsv(
+                samples[row, column, 0], samples[row, column, 1], samples[row, column, 2]
+            )
+            colors[row, column, 0] = hue
+            colors[row, column, 1] = saturation
+            colors[row, column, 2] = value
+    _spread(colors, 1, 1.0)
+    _spread(colors, 2, 1.0)
+    for row in prange(samples.shape[0]):
+        for column in range(samples.shape[1]):
+            red, green, blue = hsv_to_rgb(
+                colors[row, column, 0], colors[row, column, 1], colors[row, column, 2]
+            )
+            colors[row, column, 0] = red
+            colors[row, column, 1] = green
+            colors[row, column, 2] = blue
+    return colors
+
+
+def enhanced(light: Array[f64, 3]) -> Array[f64, 3]:
+    """Color Enhance: the chromas of LCh spread over 0 to 100, with the hues and lightnesses kept,
+    so the dullest colour becomes a grey. The result can leave 0 to 1. A picture whose chromas are
+    all alike, such as one of greys, stays as it is."""
+    colors = Array.zeros((light.shape[0], light.shape[1], 3), f64)
+    for row in prange(light.shape[0]):
+        for column in range(light.shape[1]):
+            lightness, chroma, hue = light_to_lch(
+                (light[row, column, 0], light[row, column, 1], light[row, column, 2])
+            )
+            colors[row, column, 0] = lightness
+            colors[row, column, 1] = chroma
+            colors[row, column, 2] = hue
+    if light.size == 0 or colors[:, :, 1].max() - colors[:, :, 1].min() < _ALIKE:
+        return light.copy()
+    _spread(colors, 1, 100.0)
+    for row in prange(light.shape[0]):
+        for column in range(light.shape[1]):
+            red, green, blue = lch_to_light(
+                (colors[row, column, 0], colors[row, column, 1], colors[row, column, 2])
+            )
+            colors[row, column, 0] = red
+            colors[row, column, 1] = green
+            colors[row, column, 2] = blue
+    return colors
+
+
+def white_balanced(light: Array[f64, 3]) -> Array[f64, 3]:
+    """White Balance: each channel stretched by itself, after giving up the darkest and the
+    brightest 0.05% of its pixels, which leave 0 to 1. A channel of fewer than 2000 pixels gives up
+    none."""
+    result = light.copy()
+    for channel in range(3):
+        counts = _counted(light, channel, _PLACES)
+        low = _end(counts, False)
+        high = _end(counts, True)
+        if low < high:
+            for row in prange(light.shape[0]):
+                for column in range(light.shape[1]):
+                    value = light[row, column, channel]
+                    result[row, column, channel] = (value - low) / (high - low)
+    return result
+
+
+def equalized(samples: Array[f64, 3], steps: int) -> Array[f64, 3]:
+    """Equalize: each number becomes the share of its channel's pixels that are no brighter, so
+    that every brightness is as common as any other. Numbers that round to the same of `steps`
+    places count as equal: 256 is exact for a picture of 8 bits and 65536 for one of 16."""
+    result = samples.copy()
+    pixels = f64(samples.shape[0] * samples.shape[1])
+    for channel in range(3):
+        counts = _counted(samples, channel, steps)
+        for place in range(1, steps):
+            counts[place] += counts[place - 1]
+        for row in prange(samples.shape[0]):
+            for column in range(samples.shape[1]):
+                place = _place(samples[row, column, channel], steps)
+                result[row, column, channel] = f64(counts[place]) / pixels
+    return result
+
+
+def _spread(colors: InOut[Array[f64, 3]], channel: int, top: f64) -> None:
+    """Stretches one channel over 0 to `top`."""
+    if colors.size == 0:
+        return
+    low, high = colors[:, :, channel].min(), colors[:, :, channel].max()
+    if low < high:
+        colors[:, :, channel] = (colors[:, :, channel] - low) * (top / (high - low))
+
+
+def _place(value: f64, steps: int) -> int:
+    """The nearest to `value` of `steps` places from 0 to 1. A value outside goes to the end."""
+    return int(max(0.0, min(1.0, value)) * f64(steps - 1) + 0.5)
+
+
+def _counted(samples: Array[f64, 3], channel: int, steps: int) -> Array[int, 1]:
+    """How many of a channel's pixels are at each of `steps` places."""
+    # Each part of the rows counts by itself, for the cores to share.
+    rows, parts = samples.shape[0], 16
+    some = Array.zeros((parts, steps), int)
+    for part in prange(parts):
+        for row in range(part * rows // parts, (part + 1) * rows // parts):
+            for column in range(samples.shape[1]):
+                some[part, _place(samples[row, column, channel], steps)] += 1
+    counts = Array.zeros(steps, int)
+    for part in range(parts):
+        counts += some[part, :]
+    return counts
+
+
+def _end(counts: Array[int, 1], top: bool) -> f64:
+    """Where the range that white balance keeps starts, or with `top` where it ends, 0 to 1: the
+    first place, counted from that side, by which more pixels have passed than it gives up."""
+    steps = counts.shape[0]
+    given_up = _CUT * f64(counts.sum())
+    passed = 0
+    for step in range(steps):
+        place = steps - 1 - step if top else step
+        passed += counts[place]
+        if f64(passed) > given_up:
+            return f64(place) / f64(steps - 1)
+    return 1.0 if top else 0.0

@@ -23,9 +23,7 @@ def schur[T: Float](
     size = h.shape[0]
     n = size - 1
     machine_epsilon = epsilon(h[0, 0])
-    least: T = 1.0e-292  # below this the squares of a block's entries lose digits
-    if machine_epsilon > 1.0e-10:
-        least = 1.0e-31
+    least = _least(machine_epsilon)
     shift: T = 0.0
     p: T = 0.0
     q: T = 0.0
@@ -40,12 +38,7 @@ def schur[T: Float](
     while n >= 0:
         l = n
         while l > 0:
-            s = fabs(h[l - 1, l - 1]) + fabs(h[l, l])
-            if s == 0.0:
-                s = norm
-            # `<=`, so an exactly zero subdiagonal deflates even when `s` is 0, as in a zero
-            # matrix (roadmap 1.9.756).
-            if fabs(h[l, l - 1]) <= machine_epsilon * s:
+            if _is_negligible(h, l, machine_epsilon, least):
                 break
             l -= 1
         if l == n:
@@ -214,6 +207,46 @@ def schur[T: Float](
             v[i, j] = total
 
 
+def _least[T: Float](precision: T) -> T:
+    """A size below which an entry has no digits to lose, for a matrix that `eig` has scaled to
+    the middle of `T`'s range: the smallest normal number over the machine epsilon `precision`,
+    about. The squares of smaller entries leave `T`'s range."""
+    if precision > 1.0e-10:
+        return 1.0e-31
+    return 1.0e-292
+
+
+def _is_negligible[T: Float](h: Array[T, 2], l: int, precision: T, least: T) -> bool:
+    """Whether the entry of the Hessenberg matrix `h` left of its diagonal in row `l` can be taken
+    as 0, which splits the matrix there: the test of Ahues and Tisseur, as in LAPACK's `lahqr`.
+
+    An entry below the rounding of the two diagonal entries beside it is not small enough by
+    itself. The entry across the diagonal can be so large that their product still moves the
+    eigenvalues, and taking 1e-160 beside a 1 as 0 cost a graded matrix's eigenvector all its
+    digits (roadmap 1.9.1427). An entry up to `least` always counts as 0, also in a zero matrix
+    (roadmap 1.9.756).
+    """
+    entry = fabs(h[l, l - 1])
+    if entry <= least:
+        return True
+    below = fabs(h[l, l])
+    size = fabs(h[l - 1, l - 1]) + below
+    if size == 0.0:
+        if l > 1:
+            size += fabs(h[l - 1, l - 2])
+        if l + 1 < h.shape[0]:
+            size += fabs(h[l + 1, l])
+    if entry > precision * size:
+        return False
+    across = fabs(h[l - 1, l])
+    gap = fabs(h[l - 1, l - 1] - h[l, l])
+    larger = max(entry, across)
+    most = max(below, gap)
+    total = most + larger
+    product = min(entry, across) * (larger / total)
+    return product <= max(least, precision * (min(below, gap) * (most / total)))
+
+
 def _tiny_gap[T: Float](p: T, b: T, c: T) -> tuple[T, T]:
     """p² + bc, divided by a square so that only its sign and whether it is 0 count, and
     √|p² + bc|, for a block of the Schur form whose squares are too small for `T`: at p of 1e-163
@@ -245,6 +278,7 @@ def _back_substitute[T: Float](
     """
     size = h.shape[0]
     machine_epsilon = epsilon(h[0, 0])
+    least = _least(machine_epsilon)
     z: T = 0.0
     s: T = 0.0
     r: T = 0.0
@@ -265,10 +299,14 @@ def _back_substitute[T: Float](
                     continue
                 l = i
                 if imaginary[i] == 0.0:
-                    if w != 0.0:
-                        h[i, n] = -r / w
-                    else:
-                        h[i, n] = -r / (machine_epsilon * norm)
+                    divisor = _divisor(w, p, machine_epsilon, least)
+                    if fabs(r) > 1.0 and fabs(divisor) < least * fabs(r):
+                        # The quotient would pass the largest number, so the vector shrinks first.
+                        t = fabs(r)
+                        for j in range(l + 1, n + 1):
+                            h[j, n] /= t
+                        r /= t
+                    h[i, n] = -r / divisor
                 else:
                     x = h[i, i + 1]
                     y = h[i + 1, i]
@@ -335,6 +373,17 @@ def _back_substitute[T: Float](
                     for j in range(i, n + 1):
                         h[j, n - 1] /= t
                         h[j, n] /= t
+
+
+def _divisor[T: Float](w: T, eigenvalue: T, precision: T, least: T) -> T:
+    """The difference `w` of two eigenvalues, or the rounding of the `eigenvalue` where `w` is
+    smaller than that, so that two equal ones do not divide by 0. The rounding of the whole matrix
+    in its place spoiled the vectors of tiny eigenvalues beside ordinary ones (roadmap 1.9.1427).
+    """
+    smallest = max(precision * fabs(eigenvalue), least)
+    if fabs(w) < smallest:
+        return smallest
+    return w
 
 
 def _solve_tiny[T: Float](w: T, x: T, y: T, z: T, r: T, s: T, least: T) -> tuple[T, T]:

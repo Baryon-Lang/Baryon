@@ -29,6 +29,14 @@ fn pieces_sum_as_one_run() {
         sum.feed(piece);
     }
     assert_eq!(sum.value(), 3_031_741_620);
+    // Whole at once, and in pieces that end at a word and inside one.
+    for size in [bytes.len(), 64, 101] {
+        let mut sum = Sum::default();
+        for piece in bytes.chunks(size) {
+            sum.feed(piece);
+        }
+        assert_eq!(sum.value(), 3_031_741_620, "pieces of {size}");
+    }
     let mut ones = Sum::default();
     ones.feed(&[0xFF; 16]);
     assert_eq!(ones.value(), u32::MAX);

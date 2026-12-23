@@ -123,8 +123,10 @@ pub(super) fn written<'db>(
         },
     };
     let destructor = destructors(db, package);
+    let copier = copiers(db, package);
     let mut module = llvm_backend::Module::new(db, &sources, &declared, &names, &symbol);
     module.destructors(&destructor);
+    module.copiers(&copier);
     let compile = |outlined: &Body<'db>, reductions: &[mir::ReductionOperator]| {
         kernels::compile(db, settings, &declared, outlined, reductions)
     };
@@ -383,6 +385,15 @@ pub(super) fn destructors<'db>(
             class: names(db, package)(nominal).class,
             errors,
         })
+    }
+}
+
+/// The symbol of the `copy` method of each struct of `package` whose class defines one, which a
+/// copy of a value that holds the struct calls (roadmap 1.9.428).
+fn copiers<'db>(db: &'db dyn TypeDb, package: Package) -> impl Fn(&Nominal<'db>) -> Option<String> {
+    move |nominal| {
+        let (item, arguments) = checker::copier(db, package, nominal)?;
+        Some(symbol(db, package, item, &arguments))
     }
 }
 
