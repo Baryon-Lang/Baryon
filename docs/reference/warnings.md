@@ -115,8 +115,10 @@ ignored elsewhere, and `PendingDeprecationWarning`, `ImportWarning` and `Resourc
 ignored. The `BARYON_WARNINGS` environment variable adds filters before the program runs, in the
 syntax of Python's `PYTHONWARNINGS`: entries `action:message:category:module:line` separated by
 commas, the later winning, so `BARYON_WARNINGS=error::RuntimeWarning` turns every
-`RuntimeWarning` into a panic. `-W` on [`baryon run` and `baryon test`](commands.md#warnings-filters) adds
-filters the same way.
+`RuntimeWarning` into a panic. A category is given by its class name alone, whatever module it is
+from, as in `ignore::NoDetectionsWarning`. `-W` on
+[`baryon run` and `baryon test`](commands.md#warnings-filters)
+adds filters the same way.
 
 ```python
 import warnings
@@ -222,6 +224,50 @@ more than a thousand lines. The warnings of [`erfa`](erfa.md#errors-and-warnings
 themselves: a `prange` loop over a thousand dates of which 512 are doubtful shows one warning,
 `ERFA function "dat" yielded 512 of "dubious year (Note 1)"`, as `pyerfa` does for an array of
 them, where the first of them was issued.
+
+## Warnings of the libraries
+
+[`erfa`](erfa.md), AstroBaryon and Photutils-Baryon warn where `pyerfa`, AstroPy and Photutils do,
+with the same text, and return the same values. Their categories are:
+
+| Category | From | Given for |
+| --- | --- | --- |
+| `ErfaWarning` | `erfa` | A date or place outside the range a routine is accurate in |
+| `AstropyUserWarning` | `astrobaryon.utils.exceptions` | Values that were left out, changed or not usable, and a fit that may have failed: most warnings of both libraries |
+| `NoDetectionsWarning`, `DeblendWarning` | `photutils.utils` | No source or peak found; a source deblended in another mode than the one asked for |
+| `VerifyWarning` | `fits` | A FITS card that does not meet the standard, or was changed to |
+| `IERSDegradedAccuracyWarning` | `astrobaryon.utils.iers` | A time outside the Earth orientation table, when the table's setting is `"warn"` |
+| `AstropyDatetimeLeapSecondWarning` | `astrobaryon.time` | A leap second moved to the next second by `to_datetime` |
+| `IllegalHourWarning`, `IllegalMinuteWarning`, `IllegalSecondWarning` | `astrobaryon.coordinates` | An angle text with 24 hours, or 60 minutes or seconds |
+
+In Python most of these are subclasses of `AstropyWarning`, and a filter on it covers them all.
+Categories here are flat, so there is no `AstropyWarning`: a filter names each category it means,
+several in a tuple.
+
+```python
+import warnings
+
+from astrobaryon.stats import sigma_clipped_stats
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from math import nan
+from photutils.utils import NoDetectionsWarning
+
+
+def main() -> Raises[None, ValueError]:
+    data = Array([1.0, 2.0, nan, 3.0])
+    print(sigma_clipped_stats(data))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", (AstropyUserWarning, NoDetectionsWarning))
+        print(sigma_clipped_stats(data))
+```
+
+The first call warns that `Input data contains invalid values (NaNs or infs), which were
+automatically clipped.`, and the second is silent. The place a library's warning names is inside
+the library, `<std>/astrobaryon_stats_clip.byn:57`, and a `module` filter matches it by the start
+of that file's name.
+
+A warning says what the library noticed, not how to go on, so a program that has to act reads
+the result: `None`, a flag or a NaN, as each page says.
 
 ## Deprecations
 

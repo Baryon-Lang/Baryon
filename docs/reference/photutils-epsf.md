@@ -225,7 +225,7 @@ four cores, release build, Linux (Photutils 3.1.1 uses one):
 | `builder.build_epsf(stars, epsf=model)` | `builder(stars, epsf=model)` | The same |
 | `iteration_info` | The same | Read it once: each read makes the table |
 | `result.plot_iterations()` | The same | Its colorbars are ticked at even steps of color, its rows are 3.4 inches high instead of 2.6, and the converged fraction is in `iteration_info` alone |
-| Photutils' warnings | `not_extracted`, `excluded_star_indices`, `converged`, `nonuniform_phases` | The results say the same |
+| Photutils' warnings | The same `AstropyUserWarning`s | The results say the same: `not_extracted`, `excluded_star_indices`, `converged` and `nonuniform_phases` |
 | `progress_bar` | Not taken | |
 
 ## Validation

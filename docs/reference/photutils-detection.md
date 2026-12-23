@@ -254,7 +254,7 @@ every core.
 | `centroid_func=centroid_com`, `error=` | Not yet built | Give [`centroid_sources`](photutils-centroids.md) the `x_peak` and `y_peak` columns, with the same `centroid_func` and `error` |
 | `wcs=`, the `skycoord_peak` column | Not yet built | A frame's column cannot hold a `SkyCoord` until the tables of roadmap 4.2.6; `w.pixel_to_world(x, y)` of the `x_peak` and `y_peak` columns gives the same positions |
 | `Quantity` data and threshold | Not taken | Plain numbers, in `data`'s units |
-| `NoDetectionsWarning` | None | Baryon has no warnings yet; `None` is returned as in Photutils |
+| `NoDetectionsWarning` when nothing is found | The same, from `photutils.utils` | `None` is returned, as in Photutils |
 | `DAOStarFinder(5.0, 3.0, sharpness_range=(0.3, 0.9))` | The same | None: the same stars and measures, to the bit on Linux |
 | `DAOStarFinder(threshold, fwhm, 1.0, 0.0, ...)`, the later arguments by position | By keyword only | Photutils 3 already warns when they are given by position |
 | `min_separation` past the image, `inf` too | The brightest pixel, of any separation that holds the image | Photutils raises `MemoryError`, `ValueError` or `OverflowError` |

@@ -120,6 +120,7 @@ print(f"brightest pixel left {left.max():.1f}")
 | `fitter_maxiters` | The most evaluations of a fit, 100 |
 | `xy_bounds` | How far a star may move from its start along `x` and `y`, in pixels, each a number or `None` |
 | `aperture_radius` | The circle the first fluxes are measured in, in pixels |
+| `group_warning_threshold` | A group of more stars than this gives an `AstropyUserWarning`, as its fit is slow and unsure; 25 |
 | `local_bkg_estimator` | A `LocalBackground`, which measures the sky in a ring around each star and subtracts it. It moves into the photometry |
 
 `photometry(data, mask=..., error=..., init_params=...)` returns the table, or `None` when the
@@ -244,8 +245,8 @@ Photutils 3.1.1 took as long with `n_threads=4` as without:
 | `groups.plot(5.0, ax=ax)` | `groups.plot(ax, 5.0)` | `ax` is needed; the seeded colors are [Baryon's](photutils-utils.md); `cmap` is a colormap's name; no `label_kwargs`; nothing is returned |
 | `make_psf_model` | Not provided | Deprecated in Photutils 3.1 |
 | Images with units, or an `NDData` | Plain arrays | Not built |
-| Photutils' warnings | No warning | The flags say the same |
-| `n_threads`, `progress_bar`, `group_warning_threshold` | Not taken | Every core is used |
+| Photutils' warnings | The same | The flags say the same, star by star |
+| `n_threads`, `progress_bar` | Not taken | Every core is used |
 
 ## Validation
 

@@ -373,7 +373,7 @@ up to 16 passes over a Gaussian window per source.
 | `SourceCatalog(data, segm, detection_catalog=detection)` | The same | A `detection` of some of the sources raises `ValueError` |
 | Quadratic centroids with a masked pixel in the 3 x 3 box | Within 1e-13 | The pseudo-inverse comes from Baryon's singular value decomposition, not LAPACK's |
 | `decode_segmentation_flags(flags, return_bit_values=True)` | Not built | Names only |
-| Photutils' warnings | No warning | The values alone |
+| Photutils' warnings | The same | `AstropyUserWarning`, with Photutils' text |
 
 ## Validation
 

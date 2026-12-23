@@ -192,7 +192,7 @@ for; Baryon makes them at once.
 | `n_threads=` | Not provided | One thread |
 | A filled box whose 10th and 11th nearest boxes lie at the same distance | The box of lower index is taken | Photutils takes the one SciPy's tree leaves first, so such a fill, and the map around it, can differ by a few percent; without such a tie the maps are Photutils' to the bit |
 | `bkg.background_mesh_masked`, `plot_meshes` | Not yet built | |
-| Warnings when boxes are left out or the data hold NaN | None | Baryon has no warnings yet |
+| `AstropyUserWarning` for data that hold NaN or infinity | The same | Photutils' text |
 | `Background2D` maps computed when first used | Computed at once | Same values; the cost is paid when the object is made |
 | `LocalBackground(5, 10, bkg_estimator=MeanBackground())` | `LocalBackground(5.0, 10.0, MeanBackground())` | `bkg_estimator` may be given by position, which Photutils 3 warns against; no `n_threads`; any other callable as the estimator is not taken |
 | `local_bkg(data, [30, 50], [40, 60])` | `local(data, xs, ys)` with arrays | A list is not taken yet |

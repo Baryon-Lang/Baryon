@@ -54,13 +54,12 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
    file the settings file names, and `SkyCoord.from_name` looks names up in the program's own
    catalogs ([Settings](astrobaryon-settings.md#coming-from-astropy),
    [Star catalogs](catalogs.md#for-astropy-users)).
-9. **Only `erfa` and `Time` warn yet.** They give `pyerfa`'s `ErfaWarning`s with its text and
-   counts ([Errors and warnings](erfa.md#errors-and-warnings)). Elsewhere, where AstroPy warns,
-   AstroBaryon either says nothing,
-   as when it writes a long keyword as a HIERARCH card, or raises, as when an integral misses
-   its tolerance or a FITS checksum does not match
-   ([FITS headers](fits-headers.md#differences-from-astropy),
-   [Checksums](fits-compressed.md#checksums)).
+9. **Warnings have AstroPy's text, but flat categories.** `erfa`, AstroBaryon and
+   Photutils-Baryon warn where theirs do, with their words. There is no `AstropyWarning` to filter
+   all of them at once, so name each category you mean, `AstropyUserWarning` for most
+   ([Warnings of the libraries](warnings.md#warnings-of-the-libraries)). A few cases raise where
+   AstroPy warns, as when an integral misses its tolerance or a FITS checksum does not match
+   ([Checksums](fits-compressed.md#checksums)).
 10. **Some calls take a different shape until the language grows.** A bound method cannot be
     passed, so `z_at_value(cosmo.age, ...)` is `cosmo.z_at_value("age", ...)`; a built-in
     cosmology is a function, `Planck18()`; a method cannot take a unit, so a `TimeDelta`

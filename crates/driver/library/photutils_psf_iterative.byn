@@ -6,7 +6,11 @@ copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; t
 is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_fitting import NonFiniteValueError
+from photutils_exceptions import NoDetectionsWarning
 from photutils_local import LocalBackground
 from photutils_psf_groupers import SourceGrouper
 from photutils_psf_photometry import PSFPhotometry
@@ -86,7 +90,7 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         xy_bounds: tuple[f64 | None, f64 | None] = (None, None), maxiters: int = 3,
         mode: str = "new", aperture_radius: f64,
         local_bkg_estimator: Owned[LocalBackground | None] = None,
-        sub_shape: tuple[int, int] | None = None,
+        sub_shape: tuple[int, int] | None = None, group_warning_threshold: int = 25,
     ) -> Raises[None, ValueError]:
         """Photometry in at most `maxiters` passes; the other arguments are `PSFPhotometry`'s.
         `sub_shape` is the box each star is subtracted over, the model's bounding box without
@@ -96,6 +100,7 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
             psf_model, fit_shape, finder=finder, grouper=grouper, fitter_maxiters=fitter_maxiters,
             xy_bounds=xy_bounds, aperture_radius=aperture_radius,
             local_bkg_estimator=local_bkg_estimator,
+            group_warning_threshold=group_warning_threshold,
         )
         if maxiters < 1:
             raise ValueError("maxiters must be a strictly-positive scalar")
@@ -122,7 +127,21 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
     ]:
         """The table of the stars of `data` from every pass, or `None` when the first finds none.
         The arguments are `PSFPhotometry`'s; `init_params` starts the first pass. Costs a
-        `PSFPhotometry` call, an image of the stars and a run of the finder for each pass."""
+        `PSFPhotometry` call, an image of the stars and a run of the finder for each pass. Gives
+        each warning of the passes once, at the end; a later pass that finds no star gives none."""
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            found = self._passes(data, mask, error, init_params)
+        _shown_once(log.records())
+        return found
+
+    def _passes(
+        self: InOut[Self], data: Array[f64, 2], mask: Array[bool, 2] | None,
+        error: Array[f64, 2] | None, init_params: PSFInitParams | None,
+    ) -> Raises[
+        DataFrame[IterativePSFSource] | None, RuntimeError | ValueError | NonFiniteValueError
+    ]:
+        """Every pass of a call, with the warnings of each."""
         self.fit_record = self.fit_record.emptied()
         self.iter_detected = []
         table = self.photometry(data, mask=mask, error=error, init_params=init_params)
@@ -133,7 +152,9 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         left = data.copy()
         for turn in range(2, self.maxiters + 1):
             left = self.photometry.make_residual_image(left, psf_shape=self.sub_shape)
-            found = found_by(self.photometry.finder, left, mask)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", NoDetectionsWarning)
+                found = found_by(self.photometry.finder, left, mask)
             if found is None:
                 break
             count = len(found.x)
@@ -246,6 +267,19 @@ class IterativePSFPhotometry[M: PSFModel](Struct):
         start.local_bkg = Array(levels)
         self.iter_detected = [self.iter_detected[k] for k in kept]
         return start
+
+
+def _shown_once(log: list[warnings.WarningMessage]) -> None:
+    """Gives each warning of `log` again, those with the same text once."""
+    shown: list[str] = []
+    for warning in log:
+        if warning.message in shown:
+            continue
+        shown.append(warning.message.copy())
+        if warnings.is_category(warning.category, NoDetectionsWarning):
+            warnings.warn(warning.message.copy(), NoDetectionsWarning)
+        else:
+            warnings.warn(warning.message.copy(), AstropyUserWarning)
 
 
 def _row(star: PSFSource, turn: int) -> IterativePSFSource:

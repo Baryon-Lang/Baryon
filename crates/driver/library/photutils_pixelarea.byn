@@ -10,8 +10,11 @@ them, as SciPy's `RectBivariateSpline` fits and evaluates it; the areas change s
 an image, so the spline loses nothing that matters and saves most of the system's work.
 """
 
+import warnings
+
 from math import isfinite, nan
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from interpolate_bispev import fpbisp
 from interpolate_bivariate import RectBivariateSpline
 
@@ -83,7 +86,7 @@ def compute_pixel_area_map(
     By default the areas come from a coarse grid `step` pixels apart through a bicubic spline;
     `interpolate=False` finds every pixel's area itself, as does a step of 1. `step` is 64 when
     not given, and at most `min(shape) // 8` (at least 1), so the grid spans at least eight
-    steps; a larger step is cut to that, without Photutils' warning. Where a node of the padded
+    steps; a larger step is cut to that, with an `AstropyUserWarning`. Where a node of the padded
     grid is outside the projection, every pixel's area is found itself. Raises Photutils'
     `ValueError` for a shape that is not two positive integers, a step that is not positive,
     and a step with `interpolate=False`.
@@ -125,13 +128,21 @@ def compute_pixel_area_map(
 
 
 def _spacing(step: int | None, largest: int) -> Raises[int, ValueError]:
-    """The grid step: `step`, or 64 when None, at most `largest`. Raises Photutils'
-    `ValueError` for a step that is not positive."""
+    """The grid step: `step`, or 64 when None, at most `largest`, with Photutils' warning of a
+    `step` cut to that. Raises Photutils' `ValueError` for a step that is not positive."""
     if step is None:
         return min(64, largest)
     if step <= 0:
         raise ValueError("step must be a positive integer or None")
-    return min(step, largest)
+    if step <= largest:
+        return step
+    text = f"step={step} was reduced to {largest}"
+    if largest == 1:
+        text += ", so the area is evaluated directly at every pixel"
+    else:
+        text += " so that the coarse grid has at least eight intervals across the image"
+    warnings.warn(text, AstropyUserWarning)
+    return largest
 
 
 def _nodes(size: int, spacing: int, pad: int = 2) -> Array[f64, 1]:

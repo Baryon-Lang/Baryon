@@ -6,9 +6,15 @@ Photutils Developers, under the BSD 3-clause license; the full notice is in
 `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import isfinite
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from photutils_epsf_center import Centering
 from photutils_epsf_stars import EPSFStar, EPSFStars
+
+MANY_PASSES: Final = 100  # the most passes a builder takes without a warning
 
 
 def checked_oversampling(
@@ -33,12 +39,29 @@ def checked_box(name: str, box: tuple[int, int]) -> Raises[tuple[int, int], Valu
 
 
 def checked_shape(shape: tuple[int, int] | None) -> Raises[tuple[int, int] | None, ValueError]:
-    """`shape` with each even side made the odd one above."""
+    """`shape` with each even side made the odd one above, and Photutils' warning of it."""
     if shape is None:
         return None
     if shape[0] <= 0 or shape[1] <= 0:
         raise ValueError("shape must be > 0")
-    return (shape[0] + 1 - shape[0] % 2, shape[1] + 1 - shape[1] % 2)
+    odd = (shape[0] + 1 - shape[0] % 2, shape[1] + 1 - shape[1] % 2)
+    if odd[0] != shape[0] or odd[1] != shape[1]:
+        warnings.warn(
+            f"The input shape {shape} has even values. Using {odd} instead for proper ePSF "
+            + "centering.", AstropyUserWarning,
+        )
+    return odd
+
+
+def warn_small_box(centering: Centering, factors: tuple[int, int]) -> None:
+    """Photutils' warning of a box too small for the centre of symmetry."""
+    small = centering.box_size[0] * factors[0] < 4 or centering.box_size[1] * factors[1] < 4
+    if small and centering.function == "centroid_symmetry":
+        warnings.warn(
+            "The recentering box (recentering_boxsize times oversampling) is smaller than the 5 "
+            + "oversampled pixels that centroid_symmetry needs. The ePSF will be centered on its "
+            + "center of mass (centroid_com) instead.", AstropyUserWarning,
+        )
 
 
 def checked_name(
@@ -67,9 +90,10 @@ def checked_counts(
 
 
 def checked_limits(
-    passband: f64 | None, center_accuracy: f64, converged_fraction: f64
+    passband: f64 | None, center_accuracy: f64, converged_fraction: f64, maxiters: int
 ) -> Raises[None, ValueError]:
-    """Raises `ValueError` for a frequency, accuracy or share out of its range."""
+    """Raises `ValueError` for a frequency, accuracy or share out of its range, and warns of an
+    accuracy above 1 pixel and of `maxiters` above 100."""
     if passband is not None and not (0.0 < passband and passband < 1.0):
         raise ValueError(
             "alias_passband must be 'auto', a number between 0 and 1 (exclusive), or None"
@@ -82,6 +106,17 @@ def checked_limits(
     if not (0.0 < converged_fraction and converged_fraction <= 1.0):
         raise ValueError(
             f"converged_fraction must be in the range (0, 1], got {converged_fraction}"
+        )
+    if center_accuracy > 1.0:
+        warnings.warn(
+            f"center_accuracy {center_accuracy} seems unusually large. Values > 1.0 may prevent "
+            + "convergence. Typical values are 1e-3 to 1e-4.", AstropyUserWarning,
+        )
+    if maxiters > MANY_PASSES:
+        warnings.warn(
+            f"maxiters {maxiters} seems unusually large. Values > {MANY_PASSES} may indicate "
+            + "convergence issues. Consider checking your data and parameters.",
+            AstropyUserWarning,
         )
 
 

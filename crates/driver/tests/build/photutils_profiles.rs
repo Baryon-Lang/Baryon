@@ -3,6 +3,7 @@
 //! their errors.
 
 use super::examples::prints;
+use super::library_warnings::prints_and_warns;
 use super::{baryon_build, package, stderr};
 use std::fs;
 use std::io;
@@ -74,7 +75,7 @@ fn bad_profile_arguments_raise_their_errors() -> io::Result<()> {
 /// `apertures` have the sizes it was given.
 #[test]
 fn profiles_draw_themselves_and_hold_their_apertures() -> io::Result<()> {
-    prints(
+    prints_and_warns(
         "photutils-profiles-plots",
         include_str!("../fixtures/profiles/plots.byn"),
         "radial True\n\
@@ -87,6 +88,7 @@ fn profiles_draw_themselves_and_hold_their_apertures() -> io::Result<()> {
          squares True\n\
          [(2.0, 2.0), (4.0, 4.0), (8.0, 8.0), (16.0, 16.0)]\n\
          no errors True\n",
+        "AstropyUserWarning: Errors were not input\n",
     )
 }
 

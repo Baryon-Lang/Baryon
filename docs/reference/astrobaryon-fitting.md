@@ -93,8 +93,9 @@ zero.
 A fit that meets a residual that is not finite raises `NonFiniteValueError` with AstroPy's
 message: NaN in the data, or parameters that make the model overflow. `filter_non_finite=True`
 leaves such points out first, and raises `ValueError` when none is left. A fit that stops
-without converging raises nothing, as in AstroPy, which only warns: read `fit_info.ierr` (1 to
-4 for success) or `fit_info.success`.
+without converging raises nothing but gives an `AstropyUserWarning`, as in AstroPy, and so does
+one that left points out; a program reads `fit_info.ierr` (1 to 4 for success) or
+`fit_info.success`.
 
 ### What `fit_info` holds
 
@@ -216,7 +217,7 @@ larger side of the system, as `lstsq` has it. A fixed coefficient keeps its valu
 fitted around it. A series with no domain is given the range of the points first. Its `fit_info` is
 a `LinearFitInfo` with the names of AstroPy's dictionary: `residuals`, `rank`, `singular_values` and
 `params`. A system of lower rank than its free coefficients still gives an answer, the smallest one,
-as in AstroPy, which also warns: read `fit_info.rank`.
+with AstroPy's warning, `The fit may be poorly conditioned`: `fit_info.rank` says so too.
 
 ## A model of your own
 
@@ -290,7 +291,7 @@ lines of points.
 | `fitter(model, ..., inplace=True)` | `model = fitter(model, ...)` | The fitted copy is always returned |
 | `fitter.fit_info["nfev"]` | `fitter.fit_info.nfev`, after checking `fit_info` is not None | `fit_info` is a struct, not a dictionary; `LevMarLSQFitter`'s has no `param_jac`, which AstroPy leaves None |
 | `except NonFiniteValueError` | The same | A value, not a subclass of `RuntimeError`: catch it by its own name |
-| A warning when a fit may have failed | `fit_info.ierr` or `fit_info.success` | Baryon has no warnings yet |
+| A warning when a fit may have failed | The same | `"Model is linear in parameters; consider using linear fitting methods."` is not given: the fitters take any model of yours, and cannot tell a linear one |
 | `model.stddev_1.tied = lambda m: m.stddev_0` | `stddev_1` flagged `tied = True`, and `fitter(model, x, y, tied=same_width)` with `def same_width(model: InOut[CompoundModel1D])` setting it | The function goes to the fitter's call, not the parameter, so a model does not carry its ties to the next fit (card 218); one function sets every tied parameter; Baryon has no lambdas, so it is a named function |
 | `LevMarLSQFitter(calc_uncertainties=True)`, `model.cov_matrix`, `model.stds` | `fitter.fit_info.param_cov` | The covariance is in `fit_info`; the models do not hold it |
 | `LinearLSQFitter(calc_uncertainties=True)` | `LinearLSQFitter()` | Uncertainties of a linear fit are not provided yet |
