@@ -45,6 +45,11 @@ def main() -> Raises[None, ValueError]:
   angle in any unit, `30.0 * u.arcmin` too, is converted to degrees, as AstroPy converts it.
   A name the frame does not use, such as `ra=` with `frame="galactic"`, raises AstroPy's
   `ValueError`, `Unrecognized keyword argument(s) 'ra', 'dec'`.
+- **`SkyCoord(ra=10.684, dec=41.269, unit="deg")`** takes plain numbers in the unit named:
+  `"deg"`, `"hourangle"` or `"rad"` for both angles, or one for each, `"hourangle,deg"`. Two
+  arrays make many positions. In a frame whose angles have other names give the two in order,
+  `SkyCoord(121.17, -21.57, unit="deg", frame="galactic")`. The unit is text: AstroPy's
+  `unit=u.deg` and `unit=(u.hourangle, u.deg)` do not build.
 - **`SkyCoord(120.0 * u.deg, 10.0 * u.deg, frame="galactic")`** takes the two in order in any
   frame, one position or many, without their names; a distance may come third, and the rest by
   keyword. One in order and the other by name is a compile error, where AstroPy raises.
@@ -61,6 +66,11 @@ def main() -> Raises[None, ValueError]:
 - **`SkyCoord(lon, lat)`** with two `Angle`s, or with two texts that `Angle` reads,
   `SkyCoord("0h42m44.3s", "+41d16m09s")`, takes the same `frame`, `distance`, `equinox` and
   `obstime` after them. A longitude's text may end in `E` or `W` and a latitude's in `N` or `S`.
+- **`SkyCoord("00 42 44.3 +41 16 09", unit="hourangle,deg")`** reads both angles from one text,
+  as catalogs and papers print them: with spaces or colons, with the units in the text,
+  `SkyCoord("0h42m44.3s +41d16m09s")`, or as a designation, `"J004244.3+411609"`. Text of its own
+  that names no unit needs `unit=`, as two texts do. A text that does not hold two angles raises
+  `ValueError`.
 - **The angles of another position** make one too: a `Longitude` and a `Latitude`, in order,
   `SkyCoord(c.ra, c.dec)`, or by the keywords above, `SkyCoord(ra=c.ra, dec=c.dec)` and
   `SkyCoord(l=c.l, b=c.b, frame="galactic")`. Both angles are of the same kind: a `Longitude` does
@@ -281,7 +291,8 @@ at `new_obstime`, as `pmsafe` gives them, so a second move starts from them, as 
 | `SkyCoord(l=..., b=..., frame="galactic")`, `SkyCoord(..., frame=FK5(equinox="J1975"))` | `SkyCoord(l=..., b=..., frame="galactic")`, `SkyCoord(..., frame="fk5", equinox="J1975")` | The frame is named by text; its equinox is a keyword |
 | `SkyCoord("0h42m44.3s", "+41d16m09s")`, `SkyCoord(Angle(...), Angle(...))` | The same | None |
 | `SkyCoord(c.ra, c.dec)`, `SkyCoord(ra=c.ra, dec=c.dec)` | The same | A `Longitude` goes with a `Latitude` only: AstroPy also takes `SkyCoord(c.ra, 5 * u.deg)`. An `Angle` is given in order, without a keyword |
-| `SkyCoord(10.68, 41.27, unit="deg")`, `SkyCoord("00 42 44.3 +41 16 09", unit=(u.hourangle, u.deg))` | `SkyCoord(ra=10.68 * u.deg, dec=41.27 * u.deg)`, `SkyCoord(Angle("00 42 44.3", "hourangle"), Angle("+41 16 09", "deg"))` | Numbers need their unit; one text for both angles is not read |
+| `SkyCoord(10.68, 41.27, unit="deg")`, `SkyCoord("00 42 44.3 +41 16 09", unit="hourangle,deg")` | The same | None |
+| `SkyCoord(10.68, 41.27, unit=u.deg)`, `SkyCoord(text, unit=(u.hourangle, u.deg))` | `unit="deg"`, `unit="hourangle,deg"` | The unit is named by text |
 | `c.ra`, `c.dec`, `c.l`, `c.b`, `c.distance`, `c.pm_ra_cosdec`, `c.radial_velocity` | The same | The distance prints in parsecs |
 | `print(c)`, `print(c.ra)` | Prints the struct's own fields | Not AstroPy's `<SkyCoord (ICRS): (ra, dec) in deg (10.68, 41.27)>` or `10d40m48s` yet (idea I.94): print `c.ra.degree` and `c.dec.degree` |
 | `c.separation(d).arcsecond`, `.arcminute` | `c.separation(d).degree * 3600.0`, `* 60.0` | An `Angle` has `degree`, `hour` and `radian` only (idea I.94) |
