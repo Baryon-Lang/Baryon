@@ -10,6 +10,7 @@ gi.require_version("Gegl", "0.4")
 gi.require_version("Gimp", "3.0")
 sys.path.insert(0, "/work")
 from gi.repository import Gegl, Gimp, Gio  # noqa: E402
+from blend import BLENDS  # noqa: E402
 from hues import CLEAR, HUES  # noqa: E402
 from spread import SPREADS  # noqa: E402
 from tones import CURVES, TONES  # noqa: E402
@@ -88,6 +89,21 @@ def spread(image, name, settings, eight, kind):
     return data
 
 
+def blended(below, above, mode, opacity, kind):
+    """The red, green, blue and alpha, in linear light, of the layer of the image `above` on that of
+    `below`."""
+    copy = below.duplicate()
+    layer = Gimp.Layer.new_from_drawable(above.get_layers()[0], copy)
+    copy.insert_layer(layer, None, 0)
+    layer.set_mode(getattr(Gimp.LayerMode, mode))
+    layer.set_opacity(opacity)
+    layer.set_composite_mode(getattr(Gimp.LayerCompositeMode, kind))
+    copy.merge_visible_layers(Gimp.MergeType.CLIP_TO_IMAGE)
+    data = samples(copy, "RGBA float")
+    copy.delete()
+    return data
+
+
 def curve(points):
     """GIMP's smooth curve through `points`."""
     made = Gimp.Curve.new()
@@ -110,6 +126,10 @@ def recorded():
     kept("curves.raw", b"".join(bends))
     dull = opened("dull.png")
     kept("spread.raw", b"".join(spread(dull, *case) for case in SPREADS))
+    below, above = opened("below.png"), opened("above.png")
+    for layer in [below, above]:
+        layer.convert_precision(Gimp.Precision.FLOAT_LINEAR)
+    kept("blend.raw", b"".join(blended(below, above, *case) for case in BLENDS))
 
     for name, source, precision, base in [
         ("rgb8", "color.png", Gimp.Precision.U8_NON_LINEAR, None),

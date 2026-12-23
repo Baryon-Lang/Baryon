@@ -60,6 +60,17 @@ def dull():
     return (np.clip(np.stack(slopes, 2) + noise, 0, 1) * 255).round().astype(np.uint16) * 257
 
 
+def layer(seed):
+    """400 colours for one of two layers, 300 of them opaque, 20 by 20: among them black, white and
+    middling channels, which the blend modes treat apart, and greys, which have no hue."""
+    source = np.random.default_rng(seed)
+    colors = source.integers(0, 65536, (400, 4))
+    colors[:120] = np.array([0, 16384, 32768, 65535])[source.integers(0, 4, (120, 4))]
+    colors[120:160, :3] = colors[120:160, :1]
+    colors[:300, 3] = 65535
+    return colors.reshape(20, 20, 4).astype(np.uint16)
+
+
 def scene():
     """A picture 23 wide and 17 high with a slope in each channel, and alpha that fades across."""
     y, x = np.mgrid[0:17, 0:23]
@@ -77,8 +88,11 @@ def main():
     png(os.path.join(work, "clear.png"), scene())
     png(os.path.join(HERE, "dull.png"), dull())
     shutil.copy(os.path.join(HERE, "dull.png"), work)
+    for name, seed in [("below", 1), ("above", 2)]:
+        png(os.path.join(HERE, name + ".png"), layer(seed))
+        shutil.copy(os.path.join(HERE, name + ".png"), work)
     png(os.path.join(work, "ramp.png"), ramp())
-    for script in ["inside_gimp.py", "tones.py", "hues.py", "spread.py"]:
+    for script in ["inside_gimp.py", "tones.py", "hues.py", "spread.py", "blend.py"]:
         shutil.copy(os.path.join(HERE, script), work)
     run = "exec(open('/work/inside_gimp.py').read())"
     environment = {
@@ -95,7 +109,7 @@ def main():
     for name in ["light", "lab", "lch", "hsv", "hsl", "cmyk"]:
         data = np.fromfile(os.path.join(work, name + ".raw"), "<f4")
         np.save(os.path.join(HERE, name + ".npy"), data.reshape(20, 20, CHANNELS.get(name, 3)))
-    for name, channels in [("tones", 3), ("hues", 3), ("clear", 4)]:
+    for name, channels in [("tones", 3), ("hues", 3), ("clear", 4), ("blend", 4)]:
         data = np.fromfile(os.path.join(work, name + ".raw"), "<f4")
         np.save(os.path.join(HERE, name + ".npy"), data.reshape(-1, 20, 20, channels))
     curves = np.fromfile(os.path.join(work, "curves.raw"), "<f4").reshape(-1, 256, 3)

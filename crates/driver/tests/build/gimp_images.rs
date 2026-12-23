@@ -80,6 +80,47 @@ colour enhance: within 0.01
 white balance: within 1e-05
 white balance, 8 bits: within 1e-05
 equalize, 8 bits: within 1e-05
+normal: within 1e-05
+lighten: within 1e-05
+luma lighten: within 1e-05
+screen: within 1e-05
+dodge: within 1e-05
+addition: within 1e-05
+darken: within 1e-05
+luma darken: within 1e-05
+multiply: within 1e-05
+burn: within 1e-05
+linear burn: within 1e-05
+overlay: within 1e-05
+soft light: within 1e-05
+hard light: within 1e-05
+vivid light: within 1e-05
+pin light: within 1e-05
+linear light: within 1e-05
+hard mix: within 1e-05
+difference: within 1e-05
+exclusion: within 1e-05
+subtract: within 1e-05
+grain extract: within 1e-05
+grain merge: within 1e-05
+divide: within 1e-05
+HSV hue: within 1e-05
+HSV saturation: within 1e-05
+HSL color: within 1e-05
+HSV value: within 1e-05
+LCh hue: within 0.01
+LCh chroma: within 0.01
+LCh color: within 0.01
+LCh lightness: within 0.01
+luminance: within 1e-05
+normal, union: within 1e-05
+multiply, union: within 1e-05
+normal, to backdrop: within 1e-05
+multiply, to backdrop: within 1e-05
+normal, to layer: within 1e-05
+multiply, to layer: within 1e-05
+normal, intersection: within 1e-05
+multiply, intersection: within 1e-05
 rgb8.png: RGB, equal
 rgba8.png: RGBA, equal
 grey8.png: L, equal
@@ -99,6 +140,11 @@ fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
             ("tones.byn", include_str!("../fixtures/gimp/tones.byn")),
             ("hues.byn", include_str!("../fixtures/gimp/hues.byn")),
             ("spread.byn", include_str!("../fixtures/gimp/spread.byn")),
+            ("blend.byn", include_str!("../fixtures/gimp/blend.byn")),
+            (
+                "images_blend.byn",
+                include_str!("../../library/images_blend.byn"),
+            ),
             (
                 "images_spread.byn",
                 include_str!("../../library/images_spread.byn"),

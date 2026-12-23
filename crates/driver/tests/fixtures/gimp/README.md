@@ -20,10 +20,12 @@ reads its source, nor the plug-ins and scripts inside its packages.
 | `tones.npy` | The chart after each case of `tones.py`: GIMP's Colors menu |
 | `hues.npy`, `clear.npy` | The chart after each case of `hues.py`; the second has alpha |
 | `spread.npy` | `dull.png` after each case of `spread.py` |
+| `below.png`, `above.png` | Two layers of 400 colours in 16 bits, the last 100 partly clear |
+| `blend.npy` | The second on the first in each case of `blend.py`: the layer modes, in linear light |
 | `curves.npy` | 256 greys after each curve of `tones.py` |
-| `marks.byn`, `tones.byn`, `hues.byn`, `spread.byn` | The program that compares |
+| `marks.byn`, `tones.byn`, `hues.byn`, `spread.byn`, `blend.byn` | The program that compares |
 | `prepare_gimp.sh` | Unpacks GIMP 3.2.2 from Ubuntu's archive into a folder of its own |
-| `record.py`, `inside_gimp.py`, `tones.py`, `hues.py`, `spread.py` | The scripts that write the files above, all but the first run by GIMP |
+| `record.py`, `inside_gimp.py`, `tones.py`, `hues.py`, `spread.py`, `blend.py` | The scripts that write the files above, all but the first run by GIMP |
 
 ## The marks
 
@@ -37,6 +39,8 @@ reads its source, nor the plug-ins and scripts inside its packages.
 | Colour temperature | 0.5 in CIEDE2000 | 0.24 |
 | Stretch contrast, white balance and equalize, the last two on 8 bits as well | 1e-5 | 1.4e-6 |
 | Colour enhance | 0.01 in CIEDE2000 | 0.0005 |
+| The layer modes: 29 of the 33, and 8 cases of compositing at 60% | 1e-5 | 9.2e-6 in Dodge, 7.4e-6 in the rest |
+| The four layer modes that work in LCh | 0.01 in CIEDE2000 | 0.0043 |
 | The seven files | Equal | None |
 
 GIMP differs in these places, by choice of definition:
@@ -56,6 +60,11 @@ GIMP differs in these places, by choice of definition:
   counts and looks up alike. On `dull.png` that differs by up to 0.033, so it has no case here.
 - Levels with both inputs equal, and an exposure whose black is as bright as its white, stretch
   nothing to a range. GIMP picks a stretch; ours refuses.
+
+- Dodge divides by how far the layer is from white. Near white, GIMP's 32-bit numbers keep few
+  digits of that, and it turns what is far brighter than white back into light only roughly, by up
+  to 0.6% where the sRGB number is 16. The case therefore leaves out the 22% of the channels where
+  the layer is over 0.8 or the result over 10, in linear light. Ours follows the formula there.
 
 By hand on 2026-12-23, GIMP also opened a PNG file `images` wrote in each of its eight modes, with
 every sample equal, and three animated GIFs, with every frame and its delay.

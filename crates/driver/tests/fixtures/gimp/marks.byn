@@ -8,6 +8,7 @@ from images_colors import (
     ciede2000,
     d50,
     d65_to_d50,
+    encoded,
     lab_to_lch,
     lch_to_lab,
     linear,
@@ -17,6 +18,7 @@ from images_colors import (
     rgb_to_xyz,
     xyz_to_lab,
 )
+from blend import blend, blend_names
 from hues import cleared, hue_changed, hue_names
 from spread import spread, spread_names
 from tones import adjusted, bent, curves, names
@@ -198,6 +200,78 @@ def spreads() -> Raises[None, OSError | ValueError]:
         judged(name, worst, COLORS if case == 5 else POINTWISE)
 
 
+def layer(name: str) -> Raises[Array[f64, 3], OSError | ValueError]:
+    """The picture in the file `name`, as linear light and alpha."""
+    result = Image.open(name).to_array(u16).astype(f64) / 65535.0
+    for row in range(result.shape[0]):
+        for column in range(result.shape[1]):
+            for channel in range(3):
+                result[row, column, channel] = linear(result[row, column, channel])
+    return result
+
+
+def pixel(picture: Array[f64, 3], row: int, column: int) -> tuple[f64, f64, f64, f64]:
+    """One pixel of a picture with alpha."""
+    return (
+        picture[row, column, 0],
+        picture[row, column, 1],
+        picture[row, column, 2],
+        picture[row, column, 3],
+    )
+
+
+def blends() -> Raises[None, OSError | ValueError]:
+    """The layer modes. A result past 1 is judged by its share of itself, those that go through LCh
+    as conversions to another colour space, and where nothing is seen only the alpha counts. Dodge
+    has its `fair` channels alone compared."""
+    below, above = layer("below.png"), layer("above.png")
+    given: Array[f32, 4] = Array.load("blend.npy")
+    assert given.shape[0] == len(blend_names()), "every case has a name"
+    for case, name in enumerate(blend_names()):
+        convert = name.startswith("LCh")
+        every = name != "dodge"
+        worst, distance = 0.0, 0.0
+        for row in range(below.shape[0]):
+            for column in range(below.shape[1]):
+                lower, layered = pixel(below, row, column), pixel(above, row, column)
+                ours = blend(case, lower, layered)
+                worst = max(worst, abs(ours[3] - f64(given[case, row, column, 3])))
+                if ours[3] == 0.0:
+                    continue
+                theirs = (
+                    f64(given[case, row, column, 0]),
+                    f64(given[case, row, column, 1]),
+                    f64(given[case, row, column, 2]),
+                )
+                if convert:
+                    mine = lab_of_light((ours[0], ours[1], ours[2]))
+                    distance = max(distance, ciede2000(mine, lab_of_light(theirs)))
+                    continue
+                if every or fair(lower[0], layered[0]):
+                    worst = max(worst, share_apart(ours[0], theirs[0]))
+                if every or fair(lower[1], layered[1]):
+                    worst = max(worst, share_apart(ours[1], theirs[1]))
+                if every or fair(lower[2], layered[2]):
+                    worst = max(worst, share_apart(ours[2], theirs[2]))
+        if convert:
+            assert worst <= POINTWISE, "the alpha is as exact as in every other mode"
+            judged(name, distance, COLORS)
+        else:
+            judged(name, worst, POINTWISE)
+
+
+def fair(below: f64, above: f64) -> bool:
+    """Whether Dodge on these two channels tests the formula and not GIMP's arithmetic. It divides
+    by how far the layer is from white, which near white leaves few of the digits of a 32-bit
+    number, and GIMP converts what is over ten times as bright as white only roughly."""
+    return above <= 0.8 and linear(encoded(below) / (1.0 - encoded(above))) <= 10.0
+
+
+def share_apart(ours: f64, theirs: f64) -> f64:
+    """How far apart two values are, as a share of the first where that is past 1."""
+    return abs(ours - theirs) / max(1.0, abs(ours))
+
+
 def files() -> Raises[None, OSError | ValueError]:
     """The PNG files GIMP wrote, against the samples it reads back from them."""
     for name in ["rgb8", "rgba8", "grey8", "indexed"]:
@@ -218,4 +292,5 @@ def main() -> Raises[None, OSError | ValueError]:
     tones()
     hues()
     spreads()
+    blends()
     files()
