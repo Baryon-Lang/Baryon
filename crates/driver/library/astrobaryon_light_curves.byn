@@ -1,0 +1,129 @@
+"""Light curves of the Kepler and TESS telescopes read into a frame with a column of times, for
+`TimeSeries.read` (roadmap 4.2.6.10, decision 0100, rule 8). A program cannot import this file.
+
+A light curve is a FITS table whose column `TIME` counts days from a date in the header, so its
+times are neither text nor numbers that `Table.read` takes. AstroPy's reader, whose steps these are,
+makes a `Time` of it, drops the rows that have no time, writes the columns' names in small letters
+and mends two units. The other columns are read as `Table.read` reads them, by
+`<std>/astrobaryon_table_fits.byn`.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.time import Time
+from astrobaryon_table_columns import TableColumns
+from astrobaryon_table_fits import fits_columns, fits_columns_checked
+from astrobaryon_time_rules import ISOT
+from astrobaryon_timeseries_functions import light_curve_reference
+from astrobaryon_timeseries_steps import light_curve_parts, timed_rows
+from frame_fits import fits_table_cards, fits_table_plan
+from frame_fits_columns import FitsRead, fits_table_optional_f64, fits_table_read
+from math import isinf
+
+
+def _reference(path: str) -> Raises[tuple[float, float], OSError | ValueError]:
+    """`light_curve_reference`, with every refusal of the file as a `ValueError` that names it."""
+    try:
+        return light_curve_reference(path)
+    except KeyError as error:
+        raise ValueError(f"{path}: {error.message}")
+    except RuntimeError as error:
+        raise ValueError(f"{path}: {error.message}")
+
+
+def _header(path: str) -> Raises[tuple[TableColumns, list[str], int], OSError | ValueError]:
+    """The columns of the light curve in the file `path` as AstroPy's reader names them, then the
+    names that the file gives them, then which one holds the times."""
+    cards, start = fits_table_cards(path, 1)
+    header = fits_columns(path, cards)
+    written = [name.copy() for name in header.names]
+    times = -1
+    for at in range(len(written)):
+        # Some Kepler files name the column of times T.
+        header.names[at] = "time" if written[at] == "T" else written[at].lower()
+        if header.names[at] == "time":
+            times = at
+        if header.units[at] == "e-/s":
+            header.units[at] = "electron/s"
+        elif header.units[at] == "pixels":
+            header.units[at] = "pixel"
+    if times < 0:
+        raise ValueError(f"{path}: the table has no column 'TIME'")
+    if header.types[times] not in ["float64", "float32"]:
+        raise ValueError(f"{path}: the column 'TIME' holds {header.types[times]}, not days")
+    # Its unit says that it counts days from a date, which the times then hold.
+    header.units[times] = ""
+    header.marked[times] = False
+    header.whole[times] = "'time', a Time"
+    header.times[times] = "isot tdb 3"
+    return (header, written, times)
+
+
+def _days(path: str, written: str) -> Raises[Array[f64, 1], OSError | ValueError]:
+    """The column of times, named `written` in the file, in days from the reference date; NaN in a
+    row without a time."""
+    plan = fits_table_plan(path, 1, [written.copy()])
+    read = fits_table_read(plan, path)
+    values = fits_table_optional_f64(plan, 0, path, read, written)
+    return values[0].copy()
+
+
+def light_curve_open(
+    path: str,
+    format: str,
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    scales: list[float],
+    bases: list[str],
+) -> Raises[tuple[list[int], list[float], Array[bool, 1]], OSError | ValueError]:
+    """Plans the reading of the columns `names` of the light curve in the FITS file `path`, as
+    `fits_table_open` of `<std>/astrobaryon_table_fits.byn` does for any table, the names being
+    AstroPy's: the file's in small letters. Gives the plan, the number that converts each column to
+    its field's unit, and which rows have a time; AstroPy drops the others.
+
+    Raises `OSError` when the file cannot be read or is not FITS, and `ValueError`, naming the file,
+    for a `format` other than AstroPy's two, for a file that is not such a light curve, and for a
+    column that is missing or does not fit its field."""
+    if format != "tess.fits" and format != "kepler.fits":
+        message = f"{path}: `TimeSeries.read` reads the formats 'tess.fits' and 'kepler.fits'"
+        raise ValueError(f"{message}, not '{format}'; `Table.read` reads other tables")
+    _reference(path)
+    header, written, times = _header(path)
+    positions, factors, _ = fits_columns_checked(
+        path, header, names, datatypes, quantities, units, scales, bases
+    )
+    wanted = [written[at].copy() for at in positions]
+    plan = fits_table_plan(path, 1, wanted)
+    return (plan, factors, timed_rows(_days(path, written[times])))
+
+
+def light_curve_column(
+    path: str, read: InOut[FitsRead]
+) -> Raises[Time[Array[f64, 1]], OSError | ValueError]:
+    """The times of the light curve in the FITS file `path`, one for each row of its table, in TDB
+    and the format `isot`, as AstroPy's reader makes them. `read` is what `fits_table_read` gave for
+    the frame's columns; this one is taken off it, as every column takes its own. A row without a
+    time, which `light_curve_open` marks and the frame then drops, holds the reference date here,
+    since a `Time` holds no NaN. Raises `ValueError` for an infinite time, of which AstroPy makes a
+    NaN."""
+    whole, fraction = _reference(path)
+    header, written, times = _header(path)
+    days = Array.zeros(0, f64)
+    if header.types[times] == "float64":
+        days = read[0].pop()
+    else:
+        days = read[1].pop().astype(f64)
+    timed = timed_rows(days)
+    for row in range(len(days)):
+        if isinf(days[row]):
+            message = f"{path}: the column 'TIME' must hold numbers of days, not {days[row]}"
+            raise ValueError(f"{message} in row {row}")
+        if not timed[row]:
+            days[row] = 0.0
+    jd1, jd2 = light_curve_parts(days, whole, fraction)
+    made = Time(jd1, jd2, format="jd", scale="tdb")
+    made.format_code = ISOT
+    return made

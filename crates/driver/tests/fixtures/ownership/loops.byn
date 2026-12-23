@@ -222,6 +222,24 @@ def reversed_temp():
         show(x)
 
 
+# site: reversed_str once
+# A text turned round for a loop, of a variable and of a temporary, left part way.
+def reversed_str_last(text: str) -> str:
+    for c in reversed(text):
+        return c.copy()
+    return ""
+
+
+def reversed_str():
+    text = f"abc{size(NEW1)}"
+    for i, c in enumerate(reversed(text)):
+        if i == 2:
+            break
+        print(c)
+    print([c.copy() for c in reversed(f"{text}!")])
+    print(reversed_str_last(text), reversed_str_last(f"{text}?"))
+
+
 # site: while_break
 # A `break` out of `while True` with two values alive.
 def while_break():
@@ -276,3 +294,78 @@ def prange_capture_run(flag: bool):
 def prange_capture():
     prange_capture_run(True)
     prange_capture_run(False)
+
+
+# site: loop_else
+# A loop's `else` after a list only the loop holds, with a value the body, the `else` and the
+# `break` each hand on: every one is dropped once, whether the loop breaks or runs out (roadmap
+# 1.7.64).
+def loop_else_last(stop: int) -> ITEM:
+    kept = make(9)
+    for i in range(3):
+        a = make(i)
+        for x in make_list(2):
+            if i == stop:
+                last = a
+                break
+        else:
+            b = make(i)
+            show(b)
+            continue
+        break
+    else:
+        last = kept
+    return last
+
+
+def loop_else():
+    show(loop_else_last(1))
+    show(loop_else_last(5))
+    k = 0
+    while k < 2:
+        k += 1
+        c = make(k)
+        if size(c) < 0:
+            break
+    else:
+        show(make(k))
+
+
+# site: match_captures
+# `case` captures that borrow a local variable, an element, a tuple's item and a value made for
+# the `match`, each dropped once by its owner (roadmap 1.7.63).
+def match_captures():
+    a = make(1)
+    match a:
+        case whole:
+            show(whole)
+            kept = make(2)
+    show(a)
+    show(kept)
+    xs = make_list(2)
+    for i in range(2):
+        match xs[i]:
+            case x:
+                show(x)
+    match (make(3), 4):
+        case (first, 5):
+            show(first)
+        case (first, n):
+            show(first)
+    match make(5):
+        case made:
+            show(made)
+
+
+# site: generator_named
+# Generators reading each element of a variable, one of them left at its first value.
+def generator_named():
+    xs = make_list(3)
+    print(sum(size(x) for x in xs) > 0, any(size(x) > 0 for x in xs))
+    show(xs[2])
+
+
+# site: generator_temp
+# A generator that makes a value on each pass and is left early, over a list only it holds.
+def generator_temp():
+    print(all(size(make(size(x))) < 0 for x in make_list(3) for y in make_list(2)))

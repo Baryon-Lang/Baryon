@@ -6,6 +6,7 @@ use super::checksum::{Sum, Summing, checksummed, timestamp, with_cards};
 use super::{BUFFER, CARD, ErrorKind, OsFailure, Pixel, padded};
 use std::fs;
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 
 /// The cards `AstroPy`'s `writeto` writes first for an image of `pixel`s with the axes `axes`,
 /// `NAXIS1` first: `SIMPLE`, `BITPIX`, `NAXIS`, each `NAXISn`, `EXTEND`, and `BSCALE` and
@@ -119,7 +120,7 @@ pub(crate) fn write(
         ));
     }
     let file = if overwrite {
-        fs::File::create(path)
+        replaced(path)
     } else {
         fs::File::create_new(path)
     }
@@ -165,12 +166,16 @@ pub(crate) fn write(
         header
     };
     writer.write_all(header(0).as_bytes()).map_err(failed)?;
-    let mut summing = Summing {
-        inner: &mut writer,
-        sum: Sum::default(),
+    let (written, datasum) = if checksum {
+        let mut summing = Summing {
+            inner: &mut writer,
+            sum: Sum::default(),
+        };
+        let written = emit(&mut summing).map_err(failed)?;
+        (written, summing.sum.value())
+    } else {
+        (emit(&mut writer).map_err(failed)?, 0)
     };
-    let written = emit(&mut summing).map_err(failed)?;
-    let datasum = summing.sum.value();
     let padding = padded(written) - written;
     io::copy(&mut io::repeat(0).take(padding), &mut writer).map_err(failed)?;
     writer.flush().map_err(failed)?;
@@ -180,6 +185,36 @@ pub(crate) fn write(
         file.write_all(header(datasum).as_bytes()).map_err(failed)?;
     }
     Ok(())
+}
+
+/// An empty file at `path`, in place of the one there. A plain file with no other name is removed
+/// and made again with its permissions, as `AstroPy` removes it: emptying a file makes some
+/// file systems, such as `ext4`, write the new pixels to the disk before the program goes on,
+/// longer than everything else here takes (roadmap 4.2.5.7). Anything else, such as a link or a
+/// device, or a file in a folder that does not let its files be removed, is emptied and written
+/// to.
+///
+/// # Errors
+///
+/// Fails as the operating system does.
+fn replaced(path: &str) -> io::Result<fs::File> {
+    let plain = fs::symlink_metadata(path)
+        .ok()
+        .filter(|old| old.is_file() && old.nlink() == 1 && !old.permissions().readonly());
+    if let Some(old) = plain
+        && fs::remove_file(path).is_ok()
+    {
+        // Made with the old permissions, so nobody else can open it even for a moment; the second
+        // step gives back what the process's own mask took away.
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(old.mode())
+            .open(path)?;
+        file.set_permissions(old.permissions())?;
+        return Ok(file);
+    }
+    fs::File::create(path)
 }
 
 /// The program's cards `program` with the scaling cards `scaling` among them, as `AstroPy`
@@ -211,3 +246,6 @@ pub(super) fn push_card(header: &mut String, card: &str) {
     header.push_str(card);
     header.extend(std::iter::repeat_n(' ', CARD.saturating_sub(card.len())));
 }
+
+#[cfg(test)]
+mod tests;

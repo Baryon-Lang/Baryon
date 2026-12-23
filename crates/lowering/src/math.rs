@@ -99,8 +99,13 @@ impl<'db> Builder<'db> {
         let (from, to) = (self.ty(argument), self.ty(node));
         let value = self.operand(argument);
         // A `Float` type parameter's instance is a float too, rounded in its own type (roadmap
-        // 1.9.431); an integer or a `bool` only converts.
-        let float = self.is_float(from) || self.is_float_parameter(from);
+        // 1.9.431) or converted as it is, once the parameter is replaced (1.7.82); an integer or
+        // a `bool` only converts.
+        let parameter = self.is_float_parameter(from);
+        let float = self.is_float(from) || parameter;
+        if parameter && function == MathFunction::Truncate {
+            return self.assign(place, Rvalue::Convert(value, to), node);
+        }
         if !float || function == MathFunction::Truncate {
             let rvalue = self.coerce(value, from, to);
             return self.assign(place, rvalue, node);
@@ -109,7 +114,7 @@ impl<'db> Builder<'db> {
         self.math_call(Place::from(rounded), function, vec![value], node);
         let rounded = Operand::Copy(Place::from(rounded));
         // The instance's float converts as any float does once the parameter is replaced.
-        let rvalue = if self.is_float_parameter(from) {
+        let rvalue = if parameter {
             Rvalue::Convert(rounded, to)
         } else {
             self.coerce(rounded, from, to)
@@ -189,9 +194,9 @@ impl<'db> Builder<'db> {
         self.assign(place, rvalue, node);
     }
 
-    /// `round(x)` with one argument, into `place`: the nearest integer, ties to even, as
-    /// Python's `round` gives, so `round(2.5)` is 2. A float rounds with [`MathFunction::RoundEven`]
-    /// and then converts, which panics when the result does not fit in the integer, as every
+    /// `round(x)` with one argument, into `place`: the nearest integer, ties to even, as Python's
+    /// `round` gives, so `round(2.5)` is 2. A float rounds with [`MathFunction::RoundEven`] and
+    /// then converts, which panics when the result does not fit in the integer, as every
     /// float-to-integer conversion does. An integer is already whole.
     pub(crate) fn round(&mut self, place: Place, argument: NodeId, node: NodeId) {
         self.whole(place, MathFunction::RoundEven, argument, node);
@@ -209,8 +214,9 @@ impl<'db> Builder<'db> {
     ) {
         let ty = self.ty(node);
         let int = self.int_type();
-        let through = if self.is_float(ty) { ty } else { int };
-        if !self.is_float(ty) && !self.is_integer(ty) {
+        let float = self.is_float(ty) || self.is_float_parameter(ty);
+        let through = if float { ty } else { int };
+        if !float && !self.is_integer(ty) {
             return self.unsupported(node, "`round` with digits of this type");
         }
         // The two are computed in the order written, which keywords may reverse:
@@ -248,7 +254,7 @@ impl<'db> Builder<'db> {
             return self.complex_absolute(place, argument, node);
         }
         let ty = self.ty(node);
-        if self.is_float(ty) {
+        if self.is_float(ty) || self.is_float_parameter(ty) {
             let operand = self.operand_as(argument, ty);
             return self.math_call(place, MathFunction::Fabs, vec![operand], node);
         }

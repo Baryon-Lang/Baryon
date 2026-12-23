@@ -155,6 +155,68 @@ def main():
     assert_eq!(stdout, "654321.0\n503010.0\n123456.0\n642.0\n[2. 4. 6.]\n");
 }
 
+/// Loop versions for pixels (roadmap 2.16): a color image as it is made, one with an opacity,
+/// whose pixels lie 4 apart, one that skips pixels, a mirrored one, one with its channels reversed
+/// and one without its first column. Each gives what a loop over single elements gives.
+#[test]
+fn pixel_versions_compute_the_same_results() {
+    let program = "\
+def halve(image: Array[f64, 3], out: InOut[Array[f64, 3]]):
+    for y in range(image.shape[0]):
+        for x in range(image.shape[1]):
+            out[y, x, 0] = image[y, x, 0] * 0.5
+            out[y, x, 1] = image[y, x, 1] * 0.5 + image[y, x, 0]
+            out[y, x, 2] = image[y, x, 2] * 0.5 - image[y, x, 1]
+
+
+def expected(image: Array[f64, 3]) -> f64:
+    total = 0.0
+    for y in range(image.shape[0]):
+        for x in range(image.shape[1]):
+            for c in range(3):
+                value = image[y, x, c] * 0.5
+                if c == 1:
+                    value += image[y, x, 0]
+                if c == 2:
+                    value -= image[y, x, 1]
+                total = total * 0.75 + value
+    return total
+
+
+def found(image: Array[f64, 3]) -> f64:
+    out = Array.zeros((image.shape[0], image.shape[1], 3))
+    halve(image, out)
+    total = 0.0
+    for y in range(out.shape[0]):
+        for x in range(out.shape[1]):
+            for c in range(3):
+                total = total * 0.75 + out[y, x, c]
+    return total
+
+
+def show(image: Array[f64, 3]):
+    print(found(image) == expected(image), found(image) != 0.0)
+
+
+def main():
+    image = Array.zeros((5, 23, 4))
+    for y in range(5):
+        for x in range(23):
+            for c in range(4):
+                image[y, x, c] = float((y * 31 + x * 7 + c * 3) % 17) + 0.25
+    colors = image[:, :, :3].copy()
+    show(colors)
+    show(image)
+    show(colors[:, ::2, :])
+    show(colors[::-1, ::-1, :])
+    show(colors[:, :, ::-1])
+    show(colors[:, 1:, :])
+";
+    let (code, stdout, report) = run("pixel-versions", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(stdout, "True True\n".repeat(6));
+}
+
 /// An empty array may have a dimension near `i64::MAX`, so the checks before the loop pass
 /// for an index whose steps overflow; those steps keep their overflow checks unless the
 /// dimension is far below the limit (roadmap 1.9.1132, Neon's issue #1550). Before, the debug

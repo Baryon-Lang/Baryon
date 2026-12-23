@@ -1,0 +1,57 @@
+"""What `regions` refuses to read and to write, and a file written, kept and read again."""
+
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.units import arcsec, deg
+from photutils.aperture import CircularAperture, SkyCircularAperture
+from regions import Region, Regions
+
+
+def refused(text: str) -> None:
+    """Prints why the region file `text` cannot be read."""
+    try:
+        regions = Regions.parse(text)
+        print(len(regions), "read")
+    except ValueError as error:
+        print(error.message)
+
+
+def unwritten(region: Owned[Region], precision: int = 8) -> None:
+    """Prints why `region` cannot be written."""
+    try:
+        print(Regions([region]).serialize(precision=precision))
+    except ValueError as error:
+        print(error.message)
+
+
+def star(text: str) -> Raises[Region, ValueError]:
+    """A circle with the label `text`."""
+    return Region(CircularAperture((1.0, 2.0), r=3.0), text=text)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    refused("image; (10,20,3)")
+    refused("image; circle(10,20)")
+    refused("image; circle(10,20,3,4)")
+    refused("image; circle(10,north,3)")
+    refused("image; circle(10,20,big)")
+    refused("image; polygon(10,20,30,40)")
+    refused("")
+    unwritten(star("two\nlines"))
+    unwritten(star("{ \" '"))
+    unwritten(star("a"), 13)
+    place = SkyCoord(10.0 * deg, 20.0 * deg, frame="fk5", equinox="J1975")
+    unwritten(Region(SkyCircularAperture(place, 3.0 * arcsec)))
+    moon = Region(SkyCircularAperture(SkyCoord(10.0 * deg, 20.0 * deg), 3.0 * arcsec))
+    print(moon.is_sky, star("a").is_sky)
+    try:
+        moon.to_pixel()
+    except ValueError as error:
+        print(error.message)
+    regions = Regions([star("first"), star("last")])
+    print(regions[-1].text)
+    regions.write("two.reg", precision=0)
+    try:
+        regions.write("two.reg")
+    except OSError as error:
+        print(error.strerror)
+    print(Regions.read("two.reg").serialize(precision=1))

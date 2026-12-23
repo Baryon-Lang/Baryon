@@ -125,6 +125,7 @@ impl<'db> Function<'_, '_, 'db> {
             return Ok(());
         }
         match ty.kind(self.types.db) {
+            TypeKind::None => self.print_text(stream, b"None"),
             TypeKind::Str if form == Form::Repr => self.print_quoted(stream, value),
             TypeKind::Str => {
                 let (bytes, length) = self.text_parts(value);

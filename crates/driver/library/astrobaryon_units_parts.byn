@@ -160,7 +160,7 @@ def _copied(parts: UnitParts) -> UnitParts:
     return UnitParts(parts.scale, parts.names.copy(), parts.tops.copy(), parts.bottoms.copy())
 
 
-def _entry(table: str, name: str) -> list[str]:
+def unit_entry(table: str, name: str) -> list[str]:
     """The words after `name` in the entry `| name word word|` of `table`, or none when no entry
     has that name."""
     at = table.find("| " + name + " ")
@@ -175,12 +175,12 @@ def _size(name: str) -> Raises[tuple[float, list[str]], ValueError]:
     its power by turns. A name `unit_sizes` lacks is a prefix, of one letter if that leaves a
     unit it has and else of two, and that unit."""
     sizes = unit_sizes()
-    words = _entry(sizes, name)
+    words = unit_entry(sizes, name)
     scale = 1.0
     for length in range(1, min(len(name), 3)):
         if len(words) == 0:
-            prefix = _entry(unit_prefixes(), name[:length])
-            words = _entry(sizes, name[length:])
+            prefix = unit_entry(unit_prefixes(), name[:length])
+            words = unit_entry(sizes, name[length:])
             if len(prefix) == 0:
                 words = []
             elif len(words) > 0:
@@ -190,19 +190,15 @@ def _size(name: str) -> Raises[tuple[float, list[str]], ValueError]:
     return (scale * float(words[0]), words[1:])
 
 
-def _is_unity(parts: UnitParts) -> Raises[bool, ValueError]:
-    """Whether `parts`, already gathered, are the plain number 1 in AstroPy's irreducible units:
-    their numbers multiplied in order, as AstroPy does, and every irreducible unit cancelled.
-    `False` when a power passes `LARGEST` on the way."""
-    if len(parts.names) == 1:
-        return False  # no unit AstroPy names is 1, and neither is a power of one
-    scale = parts.scale
-    names: list[str] = []
-    tops: list[int] = []
-    bottoms: list[int] = []
+def irreducible(parts: UnitParts) -> Raises[UnitParts | None, ValueError]:
+    """`parts`, already gathered, in AstroPy's irreducible units: their numbers multiplied in order,
+    as AstroPy does, and each irreducible unit once, with a power of 0 where it cancelled. `None`
+    when a power passes `LARGEST` on the way."""
+    out = UnitParts(parts.scale, [], [], [])
     for index in range(len(parts.names)):
         size, bases = _size(parts.names[index])
-        scale = scale * size ** (float(parts.tops[index]) / float(parts.bottoms[index]))
+        raised = size ** (float(parts.tops[index]) / float(parts.bottoms[index]))
+        out.scale = out.scale * raised
         for at in range(0, len(bases), 2):
             power = bases[at + 1].split("/")
             top = int(power[0]) * parts.tops[index]
@@ -210,27 +206,39 @@ def _is_unity(parts: UnitParts) -> Raises[bool, ValueError]:
             if len(power) == 2:
                 bottom = bottom * int(power[1])
             found = -1
-            for place in range(len(names)):
-                if names[place] == bases[at]:
+            for place in range(len(out.names)):
+                if out.names[place] == bases[at]:
                     found = place
             if found < 0:
-                names.append(bases[at].copy())
-                tops.append(0)
-                bottoms.append(1)
-                found = len(names) - 1
+                out.names.append(bases[at].copy())
+                out.tops.append(0)
+                out.bottoms.append(1)
+                found = len(out.names) - 1
             shared = _divisor(top, bottom)
             top = top // shared
             bottom = bottom // shared
             if abs(top) > LARGEST or bottom > LARGEST:
-                return False
-            top = top * bottoms[found] + tops[found] * bottom
-            bottom = bottom * bottoms[found]
+                return None
+            top = top * out.bottoms[found] + out.tops[found] * bottom
+            bottom = bottom * out.bottoms[found]
             shared = _divisor(top, bottom)
             if abs(top // shared) > LARGEST or bottom // shared > LARGEST:
-                return False
-            tops[found] = top // shared
-            bottoms[found] = bottom // shared
-    for top in tops:
+                return None
+            out.tops[found] = top // shared
+            out.bottoms[found] = bottom // shared
+    return out
+
+
+def _is_unity(parts: UnitParts) -> Raises[bool, ValueError]:
+    """Whether `parts`, already gathered, are the plain number 1 in AstroPy's irreducible units:
+    every irreducible unit cancelled and the numbers' product 1. `False` when a power passes
+    `LARGEST` on the way."""
+    if len(parts.names) == 1:
+        return False  # no unit AstroPy names is 1, and neither is a power of one
+    found = irreducible(parts)
+    if found is None:
+        return False
+    for top in found.tops:
         if top != 0:
             return False
-    return is_one(scale)
+    return is_one(found.scale)

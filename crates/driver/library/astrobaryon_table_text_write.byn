@@ -1,0 +1,178 @@
+"""Tables of text whose columns stand at fixed places, written from the columns of a `DataFrame`
+(roadmap 4.2.6.15, decision 0100, rule 4). A program cannot import this file.
+
+`ecsv_write` of `<std>/astrobaryon_table_ecsv_write.byn`, which the compiler calls for
+`Table.write`, calls `text_write` for these formats, with each column's cells as an ECSV file has
+them.
+
+The file is what AstroPy 8.0.3's `Table.write` writes for the same columns, byte for byte, but that
+an empty text in an IPAC table is `null`, as a missing one is, where AstroPy leaves it blank. What
+the format cannot give back is refused before anything is written: a unit in a fixed-width file, a
+name an IPAC table cannot have, a text with a line end, and a row that would read as no row. """
+
+from astrobaryon_table_text_header import BARS, DASHES, IPAC, NO_HEADER, text_form
+
+_LONGEST_NAME: Final = 40  # an IPAC table's
+
+
+def text_of(cell: str) -> str:
+    """The text that `cell`, a field of an ECSV file, holds."""
+    if not cell.startswith("\""):
+        return cell.copy()
+    return cell[1:-1].replace("\"\"", "\"")
+
+
+def _ipac_type(datatype: str) -> str:
+    """How an IPAC header names the type `datatype`: a `bool` is written as text."""
+    if datatype == "float64":
+        return "double"
+    if datatype == "float32":
+        return "float"
+    if datatype in ["int8", "uint8", "int16", "uint16"]:
+        return "int"
+    return "char" if datatype == "string" or datatype == "bool" else "long"
+
+
+def _check_name(path: str, name: str, form: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a column's name that the header of the format `form` cannot hold."""
+    if form == IPAC:
+        legal = 0 < len(name) <= _LONGEST_NAME
+        for one in name:
+            letter = ("a" <= one.lower() <= "z") or ("0" <= one <= "9") or one == "_"
+            legal = legal and letter
+        if not legal:
+            message = f"{path}: an IPAC table cannot have a column named '{name}': a name is up to"
+            message += f" {_LONGEST_NAME} letters, digits and underscores"
+            raise ValueError(message + "; give it another with `columns=`")
+    elif form != NO_HEADER:
+        bad = name == "" or name.strip() != name or (form == BARS and "|" in name)
+        for byte in name.encode():
+            bad = bad or int(byte) < 32
+        if bad:
+            message = f"{path}: a fixed-width file cannot have a column named '{name}'"
+            raise ValueError(message + "; give it another with `columns=`")
+
+
+def check_text(path: str, name: str, text: str, form: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a `text` of the column `name` that would not read back."""
+    for byte in text.encode():
+        if int(byte) < 32:
+            message = f"{path}: the column '{name}' has a text with the character {int(byte)}"
+            raise ValueError(message + ", which a line of a table of text cannot hold")
+    if form == IPAC and text == "null":
+        message = f"{path}: the column '{name}' has the text 'null', which an IPAC table"
+        raise ValueError(message + " writes for a missing value; write an ECSV file")
+    if form == NO_HEADER and "|" in text:
+        message = f"{path}: the column '{name}' has a text with a bar, which is what separates the"
+        raise ValueError(message + " columns of a file without a header")
+
+
+def blanks_of(count: int) -> str:
+    """`count` spaces."""
+    text = " "
+    while len(text) < count:
+        text = text + text
+    return text[:count].copy()
+
+
+def _joined(cells: list[str], widths: list[int], blanks: str, form: int) -> str:
+    """The line of `cells`, each filled on its left with some of `blanks` to its width in
+    `widths`, with the bars or spaces of the format `form` between them."""
+    parts: list[str] = []
+    for at in range(len(cells)):
+        parts.append(blanks[: widths[at] - len(cells[at])] + cells[at])
+    if form == DASHES:
+        return " ".join(parts) + "\n"
+    if form == IPAC:
+        return " " + " ".join(parts) + " \n"
+    return "| " + " | ".join(parts) + " |\n"
+
+
+def _check_line(path: str, line: str, row: int, form: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` when `line`, that of the row `row`, counted from 1, or of the names when
+    it is 0, would be read as no row, since it is blank or a comment."""
+    text = line.strip()
+    if text != "" and not (form == DASHES and text.startswith("#")):
+        return
+    where = f"row {row}" if row > 0 else "the line of names"
+    what = "blank" if text == "" else "a comment"
+    message = f"{path}: {where} would be {what} in this format, and be lost"
+    raise ValueError(message + "; write an ECSV file")
+
+
+def text_write(
+    path: str,
+    format: str,
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    columns: list[list[str]],
+    rows: int,
+) -> Raises[None, OSError | ValueError]:
+    """Writes the table of text `path` in the format `format`, over any file there. The lists are as
+    `ecsv_write` takes them. Raises `OSError` as the operating system does when the file cannot be
+    written, and `ValueError`, naming the file and the column, for what the format cannot hold;
+    nothing is written then."""
+    form = text_form(format)
+    if path.lower().endswith(".gz"):
+        raise ValueError(f"{path}: `Table` reads compressed tables of text and does not write them")
+    if form == NO_HEADER and rows == 0:
+        raise ValueError(f"{path}: a file without a header cannot hold a table of no rows")
+    header: list[list[str]] = [[]] if form != IPAC else [[], [], [], []]
+    texts: list[list[str]] = []
+    widths: list[int] = []
+    for at in range(len(names)):
+        name = names[at].copy()
+        if name in names[:at]:
+            raise ValueError(f"{path}: two columns would be named '{name}'")
+        _check_name(path, name, form)
+        heading = [name.copy()]
+        if form == IPAC:
+            heading.append(_ipac_type(datatypes[at]))
+            heading.append(units[at].copy())
+            heading.append("null")
+        elif quantities[at] and units[at] != "":
+            message = f"{path}: the column '{name}' has the unit '{units[at]}', which a fixed-width"
+            message += " file has no place for; write an IPAC or ECSV file, or its numbers alone,"
+            raise ValueError(message + f" `frame.{name}.value`")
+        width = 0
+        for place in range(len(header)):
+            header[place].append(heading[place].copy())
+            if form != NO_HEADER:
+                width = max(width, len(heading[place]))
+        cells: list[str] = []
+        for cell in columns[at]:
+            text = text_of(cell)
+            if form == IPAC and text == "":
+                text = "null"
+            elif datatypes[at] == "string":
+                check_text(path, name, text, form)
+            width = max(width, len(text))
+            cells.append(text)
+        widths.append(width)
+        texts.append(cells)
+    longest = 0
+    for width in widths:
+        longest = max(longest, width)
+    blanks = blanks_of(longest)
+    lines: list[str] = []
+    if form == IPAC:
+        for heading in header:
+            line = "|"
+            for at in range(len(heading)):
+                line += blanks[: widths[at] - len(heading[at])] + heading[at] + "|"
+            lines.append(line + "\n")
+    elif form != NO_HEADER:
+        lines.append(_joined(header[0], widths, blanks, form))
+        _check_line(path, lines[0], 0, form)
+        if form == DASHES:
+            dashes = [blanks_of(width).replace(" ", "-") for width in widths]
+            lines.append(_joined(dashes, widths, blanks, form))
+    for row in range(rows):
+        line = _joined([cells[row].copy() for cells in texts], widths, blanks, form)
+        _check_line(path, line, row + 1, form)
+        lines.append(line)
+    with open(path, "w") as out:
+        for line in lines:
+            out.write(line)

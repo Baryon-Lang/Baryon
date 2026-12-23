@@ -1,8 +1,8 @@
-//! `AstroBaryon`'s convolution, `astrobaryon.convolution` (roadmap 4.2.9.1), against the
-//! kernels and convolutions `AstroPy` 8.0.2 recorded in `tests/fixtures/astrobaryon_stats/`,
-//! and `AstroPy`'s errors. The convolution is sums of products, so every value is `AstroPy`'s
-//! to the last bit everywhere; the Gaussian kernels go through the C library's `exp`, `sin`
-//! and `cos`, so their weights are `AstroPy`'s to the last bit where it is glibc's.
+//! `AstroBaryon`'s convolution, `astrobaryon.convolution` (roadmap 4.2.9.1), against the kernels
+//! and convolutions `AstroPy` 8.0.2 recorded in `tests/fixtures/astrobaryon_stats/`, and
+//! `AstroPy`'s errors. The convolution is sums of products, so every value is `AstroPy`'s to the
+//! last bit everywhere; the Gaussian kernels go through `exp`, `sin` and `cos`, which Baryon
+//! rounds correctly, so their weights are too.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -11,20 +11,12 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// How far, relative to the value, a kernel weight may stray from `AstroPy`'s where the C
-/// library is not glibc, as `AstroPy`'s was when it recorded them: 1e-14, the bound the chief
-/// designer approved for the platform's last-bit differences in its maths functions
-/// (2026-12-13). On Linux it is 0, every bit.
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0"
-    } else {
-        "1e-14"
-    }
-}
+/// How far, relative to the value, a kernel weight may stray from `AstroPy`'s: 0, every bit, on
+/// every platform, since Baryon's maths functions are correctly rounded (roadmap 3.31.3).
+const TOLERANCE: &str = "0";
 
 /// Builds `program` as the package `name`, copies the recorded file `recorded` beside it, with
-/// `tolerance.txt` holding [`tolerance`], runs it there and returns what it printed.
+/// `tolerance.txt` holding [`TOLERANCE`], runs it there and returns what it printed.
 ///
 /// # Errors
 ///
@@ -37,7 +29,7 @@ fn printed(name: &str, program: &str, recorded: &str) -> io::Result<String> {
     let directory = package(name, &[("main.byn", program)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astrobaryon_stats");
     fs::copy(fixtures.join(recorded), directory.join(recorded))?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -45,8 +37,8 @@ fn printed(name: &str, program: &str, recorded: &str) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
 }
 
-/// The Gaussian, box and top-hat kernels give `AstroPy`'s weights in 100 cases, each sampling
-/// mode and size, on Linux to the last bit and elsewhere to [`tolerance`].
+/// The Gaussian, box and top-hat kernels give `AstroPy`'s weights in 100 cases, each sampling mode
+/// and size, to [`TOLERANCE`].
 #[test]
 fn kernels_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/astrobaryon_stats/kernels.byn");
@@ -123,10 +115,6 @@ def main() -> Raises[None, ValueError | KernelSizeError | IndexError]:
         kernel.normalize(\"area\")
     except ValueError as error:
         print(error.message)
-    try:
-        Gaussian1DKernel(1.0, mode=\"integrate\")
-    except ValueError as error:
-        print(error.message)
     box = Box2DKernel(3.0)
     print(box.shape, box.center, box.dimension, box.separable, box.is_bool, box.truncation)
     marked = CustomKernel(Array([0.0, 1.0, 0.0]))
@@ -151,7 +139,6 @@ def main() -> Raises[None, ValueError | KernelSizeError | IndexError]:
          Kernel size must be odd in all axes.\n\
          Invalid (mode, ndim) combination for discretize_model. Got mode='sample', ndim=1\n\
          invalid mode, must be 'integral' or 'peak'\n\
-         mode='integrate' is not provided yet; 'oversample' with a large factor is close\n\
          (3, 3) [1, 1] 2 True True 0.0\n\
          True\n",
     )

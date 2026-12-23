@@ -1,9 +1,9 @@
 """`AperturePhotometry` with each aperture shape against the fluxes, errors, areas and quality
 flags Photutils 3.1.1 recorded in `flags.txt`, on the images with NaN and infinite pixels
-`record.py` describes. Each flag must be Photutils', and each value must equal Photutils' to
-within the relative bound in `tolerance.txt`: 0, the last bit, where the C library is glibc, as
-Photutils' was. Also decodes a flag and checks the `all_masked` flag, which the recorded calls
-do not reach. Prints `done`, or each value that differs."""
+`record.py` describes. Each flag must be Photutils', and each value must equal Photutils' to within
+the relative bound in `tolerance.txt`: 0, the last bit. Also decodes a flag and checks the
+`all_masked` flag, which the recorded calls do not reach. Prints `done`, or each value that
+differs."""
 
 from math import inf, isnan, nan
 

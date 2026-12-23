@@ -44,6 +44,20 @@ def refused_ut1(days: Array[f64, 1], table: IERS_A, want: str) -> Raises[None, I
         same(error.message, want, "UT1")
 
 
+def refused_datetime(days: list[str], want: str) -> Raises[None, ValueError]:
+    """Checks that reading `datetime` of the times `days`, and of the last alone, raises
+    `want`."""
+    try:
+        same(Time(days).datetime[0], "an error", "datetime of many")
+    except ValueError as error:
+        same(error.message, want, "datetime of many")
+    last = Time(days[len(days) - 1])
+    try:
+        same(last.datetime, "an error", "datetime")
+    except ValueError as error:
+        same(error.message, want, "datetime")
+
+
 def main() -> Raises[None, ValueError | IERSRangeError]:
     """Runs every check."""
     for format in ["iso", "isot", "yday"]:
@@ -58,6 +72,17 @@ def main() -> Raises[None, ValueError | IERSRangeError]:
         refused_year(year, "utc", unacceptable)
         refused_year(year, "tai", bad_year)
     same(f"{Time(1000000.5, format="decimalyear").jd}", "366963742.5", "a far year")
+
+    leap = (
+        "Time 2017-01-01 00:00:00.500000 is within a leap second but `datetime` does not support "
+        + "leap seconds. Use the `leap_second_strict` argument of the `Time.to_datetime()` method "
+        + "with value of 'raise', 'warn', or 'silent' to control how leap seconds are handled."
+    )
+    refused_datetime(["2016-12-31 12:00:00", "2016-12-31 23:59:60.5"], leap)
+    try:
+        same(Time(1e6, format="jd").datetime, "an error", "datetime of an early year")
+    except ValueError as error:
+        same(error.message, "year -1975 is out of range", "datetime of an early year")
 
     table = IERS_A.open()
     table.iers_degraded_accuracy = "ignore"

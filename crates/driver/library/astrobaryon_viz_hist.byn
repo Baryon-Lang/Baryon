@@ -1,0 +1,86 @@
+"""AstroBaryon's `hist` (roadmap 4.2.10.4), AstroPy 8.0.3's `astropy/visualization/hist.py`: a
+histogram drawn with the bins one of `astrobaryon.stats`'s rules fits to the data. Internal to
+`astrobaryon.visualization`, which re-exports it.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from artist import histogram_bars
+from byplot import Axes
+
+from astrobaryon_stats_histogram import calculate_bin_edges, histogram
+
+
+def hist(
+    x: Array[f64, 1], bins: str, *, ax: InOut[Axes], max_bins: int = 100_000,
+    range: tuple[f64, f64] | None = None, color: str = "", label: str = "",
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """Draws the histogram of `x` on `ax` with the bins the rule `bins` fits, as AstroPy's
+    `hist`, and returns the counts and the bins' edges: `"blocks"`, Bayesian blocks of unequal
+    width, `"knuth"`, `"scott"` or `"freedman"`.
+
+    ```
+    import byplot as plt
+    from astrobaryon.visualization import hist
+
+    data = Array([1.0, 1.5, 2.0, 2.2, 2.4, 3.0, 7.5, 8.0])
+    fig = plt.subplots()
+    counts, edges = hist(data, bins="scott", ax=fig.axes[0])
+    print(counts, edges)
+    ```
+
+    `range` keeps the elements inside it and sets the first and last edges; `color` and `label`
+    are byplot's. Raises AstroPy's `ValueError` for another rule and for more than `max_bins`
+    edges, and NumPy's for data that cannot be binned."""
+    return _drawn(x, calculate_bin_edges(x, bins, range), ax, max_bins, color, label)
+
+
+def hist(
+    x: Array[f64, 1], bins: int = 10, *, ax: InOut[Axes], max_bins: int = 100_000,
+    range: tuple[f64, f64] | None = None, color: str = "", label: str = "",
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """Draws the histogram of `x` in `bins` equal bins, from its smallest to its largest element
+    or across `range`."""
+    # Refused before the counts are made: a huge number of bins is a huge array.
+    if bins >= max_bins:
+        raise ValueError(_too_many(bins + 1))
+    counts, edges = histogram(x, bins, range)
+    return _bars(counts, edges, ax, color, label)
+
+
+def hist(
+    x: Array[f64, 1], bins: Array[f64, 1], *, ax: InOut[Axes], max_bins: int = 100_000,
+    color: str = "", label: str = "",
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """Draws the histogram of `x` in the bins between the edges `bins`."""
+    return _drawn(x, bins, ax, max_bins, color, label)
+
+
+def _drawn(
+    x: Array[f64, 1], edges: Array[f64, 1], ax: InOut[Axes], max_bins: int, color: str,
+    label: str,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The histogram of `x` between `edges`, drawn on `ax`. Raises AstroPy's `ValueError` for
+    more than `max_bins` edges."""
+    if len(edges) > max_bins:
+        raise ValueError(_too_many(len(edges)))
+    counts, kept = histogram(x, edges)
+    return _bars(counts, kept, ax, color, label)
+
+
+def _bars(
+    counts: Array[int, 1], edges: Array[f64, 1], ax: InOut[Axes], color: str, label: str,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`counts` drawn on `ax` as bars between `edges`, and both, as `Axes.hist` returns them."""
+    heights = counts.astype(f64)
+    ax.artists.append(histogram_bars(heights, edges, ax._color(color, False), label))
+    return (heights, edges.copy())
+
+
+def _too_many(count: int) -> str:
+    """AstroPy's message for `count` edges, too many to draw."""
+    return (
+        f"Histogram has too many bins: {count}. Use max_bins to increase the number of allowed "
+        "bins or range to restrict the histogram range."
+    )

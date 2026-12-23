@@ -133,18 +133,16 @@ def catalog_sums(
                     continue
                 sx = ix
                 sy = iy
-                if segmenting:
+                other = inputs.segm[iy, ix]
+                if segmenting and other != 0 and other != label:
                     outcome, sx, sy = classify(
                         inputs.segm, inputs.masked, method, label, ix, iy, bounds, cx, cy,
                     )
-                    if outcome == EXCLUDED:
+                    found.neighbours[k] += 1
+                    if outcome == UNCORRECTED:
+                        found.uncorrected[k] += 1
+                    if outcome != CORRECTED:
                         continue
-                    if outcome != SOURCE:
-                        found.neighbours[k] += 1
-                        if outcome == UNCORRECTED:
-                            found.uncorrected[k] += 1
-                        if outcome != CORRECTED:
-                            continue
                 value = inputs.data[sy, sx] - local[k]
                 found.valid[k] += 1
                 total += value * frac

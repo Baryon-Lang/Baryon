@@ -169,8 +169,9 @@ the image's edges and from every masked pixel, shifted by up to half a pixel eac
 `overlap=False`, no two apertures of an iteration are within two radii of each other, and
 fewer than `n_apertures` may fit. The fluxes are clipped by Photutils' default clipper, 3 sigma
 and at most 10 passes; pass a `SigmaClip`, or None for no clipping, as the second argument:
-`ImageDepth(3.0, None)`. After a call, `apertures`, `n_apertures_used`, `fluxes`, `flux_limits`
-and `mag_limits` hold each iteration's.
+`ImageDepth(3.0, None)`. A clipper that grows measures the fluxes it keeps, where Photutils 3.1.1
+gives NaN for both limits once a flux is clipped. After a call, `apertures`, `n_apertures_used`,
+`fluxes`, `flux_limits` and `mag_limits` hold each iteration's.
 
 Photutils draws the apertures from NumPy's PCG64 generator, which Baryon does not have. Baryon
 draws from its `Philox` generator, which gives what NumPy's `Generator(Philox(key=seed))` does,
@@ -275,7 +276,7 @@ random draws in place of NumPy's: 20 colour tables and 36 depths of noisy images
 masked sources, with padding, overlapping and separated apertures, and the default clipper, none or
 another. Every value has the bits of Photutils on Baryon's [correctly rounded
 functions](array-functions.md#correct-rounding); an ordinary Photutils can round a magnitude's last
-bit differently, and on macOS the test still allows 1e-14 of the value (roadmap 3.31.3).
+bit differently.
 
 `crates/driver/tests/build/sky_apertures.rs` checks `compute_pixel_areas` and
 `compute_pixel_area_map` against 20 systems that `tests/fixtures/sky_apertures/areas.py` recorded

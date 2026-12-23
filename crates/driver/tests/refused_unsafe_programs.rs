@@ -108,77 +108,7 @@ error the second time"
     );
 }
 
-/// A conditional expression cannot lend a value yet, also when its other branch is `None`
-/// (roadmap 1.9.456, Neon's issue #1365): the conditional's value was freed after the call,
-/// and with it the lent `xs`, so the second call read freed memory.
-#[test]
-fn a_conditional_that_moves_a_branch_is_checked_each_time() {
-    let program = r"def f(x: list[i64] | None) -> i64:
-    if x is None:
-        return 0
-    return len(x)
-
-def main():
-    xs = [1, 2, 3, 4]
-    c = False
-    print(f(None if c else xs))
-    print(f(None if c else xs))
-";
-    assert_eq!(
-        check_one(program),
-        "\
-error: a conditional expression cannot lend `xs` yet
- --> main.byn:9:28
-  |
-9 |     print(f(None if c else xs))
-  |                            ^^ freed with the conditional's value
-  = note: lend a copy, `xs.copy()`, or choose with an `if` statement and pass `xs` itself
-
-error: a conditional expression cannot lend `xs` yet
-  --> main.byn:10:28
-   |
-10 |     print(f(None if c else xs))
-   |                            ^^ freed with the conditional's value
-   = note: lend a copy, `xs.copy()`, or choose with an `if` statement and pass `xs` itself"
-    );
-}
-
-/// The same when the other branch is another member of a union parameter, `f(A(1) if c else
-/// b)` (roadmap 1.9.456, issue #1365).
-#[test]
-fn a_conditional_that_moves_into_a_union_is_checked() {
-    let program = r"class A(Struct, Copy):
-    n: i64
-
-class B(Struct):
-    xs: list[i64]
-
-def f(u: A | B) -> i64:
-    match u:
-        case A(n=n):
-            return n
-        case B(xs=xs):
-            return len(xs)
-
-def main():
-    b = B([1, 2, 3, 4])
-    c = False
-    print(f(A(1) if c else b))
-    print(b.xs)
-";
-    assert_eq!(
-        check_one(program),
-        "\
-error: a conditional expression cannot lend `b` yet
-  --> main.byn:17:28
-   |
-17 |     print(f(A(1) if c else b))
-   |                            ^ freed with the conditional's value
-   = note: choose with an `if` statement and pass `b` itself"
-    );
-}
-
-/// A conditional expression cannot lend a value a loop changes, an iterator or a file, yet
+/// A conditional expression lends a value to be read, not one a loop changes, an iterator or a file
 /// (roadmap 1.9.1000, Neon's issue #1370): the loop advanced a temporary copy and both freed
 /// the same buffers.
 #[test]
@@ -208,12 +138,12 @@ def main():
     assert_eq!(
         check_one(program),
         "\
-error: a conditional expression cannot lend `it1` yet
+error: a conditional expression cannot lend `it1` here yet
   --> main.byn:14:15
    |
 14 |     for s in (it1 if cond else it2):
-   |               ^^^ freed with the conditional's value
-   = note: choose with an `if` statement and pass `it1` itself"
+   |               ^^^ changed or moved through the conditional
+   = note: choose with an `if` statement and use `it1` itself"
     );
 }
 
@@ -250,26 +180,26 @@ def main():
     assert_eq!(
         check_one(program),
         "\
-error: a conditional expression cannot lend `f1` yet
+error: a conditional expression cannot lend `f1` here yet
  --> main.byn:2:18
   |
 2 |     for line in (f1 if cond else f2):
-  |                  ^^ freed with the conditional's value
-  = note: choose with an `if` statement and pass `f1` itself
+  |                  ^^ changed or moved through the conditional
+  = note: choose with an `if` statement and use `f1` itself
 
-error: a conditional expression cannot lend `f1` yet
+error: a conditional expression cannot lend `f1` here yet
  --> main.byn:6:22
   |
 6 |     print(\"x\", file=(f1 if cond else f2))
-  |                      ^^ freed with the conditional's value
-  = note: choose with an `if` statement and pass `f1` itself
+  |                      ^^ changed or moved through the conditional
+  = note: choose with an `if` statement and use `f1` itself
 
-error: a conditional expression cannot lend `f1` yet
+error: a conditional expression cannot lend `f1` here yet
  --> main.byn:7:13
   |
 7 |     return (f1 if cond else f2).read()
-  |             ^^ freed with the conditional's value
-  = note: choose with an `if` statement and pass `f1` itself"
+  |             ^^ changed or moved through the conditional
+  = note: choose with an `if` statement and use `f1` itself"
     );
 }
 
@@ -348,7 +278,7 @@ error: `f` was moved
   |
 5 |     with f as g:
   |          - `f` moved here
-  = note: a copy of `File` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner"
+  = note: a copy of `File` cannot be made; restructure so the value has one owner"
     );
 }
 
@@ -381,7 +311,7 @@ error: `f` was moved
   |
 5 |     with f as g:
   |          - `f` moved here
-  = note: a copy of `File` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner"
+  = note: a copy of `File` cannot be made; restructure so the value has one owner"
     );
 }
 
@@ -414,7 +344,7 @@ error: `ds` was moved
   |
 5 |     with ds as g:
   |          -- `ds` moved here
-  = note: a copy of `Dataset` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner"
+  = note: to keep both, move a copy: `ds.copy()`"
     );
 }
 

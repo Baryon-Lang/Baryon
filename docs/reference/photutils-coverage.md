@@ -38,8 +38,8 @@ Baryon and in what order the rows are built.
 | `Aperture` | Not provided | An abstract base class: Baryon has no class inheritance, so each aperture is its own struct with the same properties and methods |
 | `ApertureAttribute` | Not provided | A descriptor that checks an attribute when it is set: each aperture checks its arguments in `__init__`, with Photutils' messages |
 | `ApertureMask` | Mapped | [`ApertureMask`](photutils-aperture.md#masks-and-bounding-boxes) |
-| `AperturePhotometry` | Mapped | [`AperturePhotometry`](photutils-aperture.md) |
-| `ApertureStats` | Mapped | [`ApertureStats`](photutils-aperture-stats.md) |
+| `AperturePhotometry` | Mapped | [`AperturePhotometry`](photutils-aperture.md); a list of apertures in one call; `to_table` for one aperture |
+| `ApertureStats` | Mapped | [`ApertureStats`](photutils-aperture-stats.md), with segmentation masking, `stats[...]`, `select_ids`, `to_table` and cutouts |
 | `BoundingBox` | Mapped | [`BoundingBox`](photutils-aperture.md#masks-and-bounding-boxes) |
 | `CircularAnnulus` | Mapped | [`CircularAnnulus`](photutils-aperture.md) |
 | `CircularAperture` | Mapped | [`CircularAperture`](photutils-aperture.md) |
@@ -47,9 +47,9 @@ Baryon and in what order the rows are built.
 | `EllipticalAnnulus` | Mapped | [`EllipticalAnnulus`](photutils-aperture.md) |
 | `EllipticalAperture` | Mapped | [`EllipticalAperture`](photutils-aperture.md) |
 | `EllipticalMaskMixin` | Not provided | A mixin giving `to_mask`: each elliptical aperture has its own `to_mask` |
-| `PixelAperture` | Not provided | An abstract base class, as for `Aperture` |
+| `PixelAperture` | Mapped | A trait the seven pixel apertures have, for [functions that take any](photutils-aperture.md#several-apertures-at-once) |
 | `PixelPositions` | Not provided | A descriptor that checks positions: each aperture checks them in `__init__`, with Photutils' messages |
-| `PolygonAperture` | Mapped | [`PolygonAperture`](photutils-aperture.md) |
+| `PolygonAperture` | Mapped | [`PolygonAperture`](photutils-polygon-apertures.md) |
 | `PositiveScalar` | Not provided | A descriptor that checks a size: each aperture checks its sizes in `__init__`, with Photutils' messages |
 | `PositiveScalarAngle` | Not provided | A descriptor that checks an angular size: each sky aperture checks its sizes in `__init__`, with Photutils' messages |
 | `RectangularAnnulus` | Mapped | [`RectangularAnnulus`](photutils-aperture.md) |
@@ -57,39 +57,39 @@ Baryon and in what order the rows are built.
 | `RectangularMaskMixin` | Not provided | A mixin giving `to_mask`: each rectangular aperture has its own `to_mask` |
 | `ScalarAngle` | Not provided | A descriptor that checks `theta`: an angle is a number of radians, taken as given |
 | `ScalarAngleOrValue` | Not provided | A descriptor that checks `theta`, as for `ScalarAngle` |
-| `SkyAperture` | Not provided | An abstract base class, as for `Aperture` |
+| `SkyAperture` | Mapped | A trait the seven sky apertures have, as `PixelAperture` |
 | `SkyCircularAnnulus` | Mapped | [`SkyCircularAnnulus`](photutils-sky-apertures.md) |
 | `SkyCircularAperture` | Mapped | [`SkyCircularAperture`](photutils-sky-apertures.md) |
 | `SkyCoordPositions` | Not provided | A descriptor that checks positions: a sky aperture takes one `SkyCoord`, of one position or many, or a list of them |
 | `SkyEllipticalAnnulus` | Mapped | [`SkyEllipticalAnnulus`](photutils-sky-apertures.md) |
 | `SkyEllipticalAperture` | Mapped | [`SkyEllipticalAperture`](photutils-sky-apertures.md) |
-| `SkyPolygonAperture` | Mapped | [Sky apertures](photutils-sky-apertures.md); offsets in arcseconds, `vertices()` a method; `from_vertices`, `from_regular_polygon` and the regular-polygon properties wait for class methods |
+| `SkyPolygonAperture` | Mapped | [Sky apertures](photutils-sky-apertures.md); offsets in arcseconds |
 | `SkyRectangularAnnulus` | Mapped | [`SkyRectangularAnnulus`](photutils-sky-apertures.md) |
 | `SkyRectangularAperture` | Mapped | [`SkyRectangularAperture`](photutils-sky-apertures.md) |
-| `aperture_photometry` | Mapped | [`aperture_photometry`](photutils-aperture.md), every shape but the polygon so far, which is 4.7.4 |
-| `aperture_to_region` | Not provided | Hands shapes to the `regions` package, which has no Baryon counterpart |
+| `aperture_photometry` | Mapped | [`aperture_photometry`](photutils-aperture.md); one aperture a call, [`AperturePhotometry`](photutils-aperture.md#several-apertures-at-once) for several |
+| `aperture_to_region` | Not provided | A region holds its aperture: `Region(aperture)` of [`regions`](regions.md) |
 | `decode_aperture_flags` | Mapped | [`decode_aperture_flags`](photutils-aperture.md) |
-| `region_to_aperture` | Not provided | Hands shapes to the `regions` package, which has no Baryon counterpart |
+| `region_to_aperture` | Not provided | A region holds its aperture: `region.aperture` of [`regions`](regions.md) |
 
 ## `photutils.background`
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
 | `Background2D` | Mapped | [`Background2D`](photutils-background.md#background2d) |
-| `BackgroundBase` | Not provided | Its subclasses are joined in the union [`BackgroundEstimator`](photutils-background.md#estimators); an estimator of your own is not taken yet |
-| `BackgroundRMSBase` | Not provided | Its subclasses are joined in the union [`RMSEstimator`](photutils-background.md#estimators) |
-| `BiweightLocationBackground` | Mapped | [`BiweightLocationBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own; along an axis is 4.7.3 |
-| `BiweightScaleBackgroundRMS` | Mapped | [`BiweightScaleBackgroundRMS`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own; along an axis is 4.7.3 |
+| `BackgroundBase` | Not provided | Its subclasses are joined in the union [`BackgroundEstimator`](photutils-background.md#estimators); [a function](photutils-background.md#an-estimator-of-your-own) is an estimator of your own |
+| `BackgroundRMSBase` | Not provided | Its subclasses are joined in the union [`RMSEstimator`](photutils-background.md#estimators); a function, as for `BackgroundBase` |
+| `BiweightLocationBackground` | Mapped | [`BiweightLocationBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own, of the whole or along an axis |
+| `BiweightScaleBackgroundRMS` | Mapped | [`BiweightScaleBackgroundRMS`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own, of the whole or along an axis |
 | `BkgIDWInterpolator` | Not provided | Deprecated in Photutils 3.0; `Background2D` always resamples by its cubic spline |
 | `BkgZoomInterpolator` | Not provided | Deprecated in Photutils 3.0; `Background2D` always resamples by its cubic spline |
 | `LocalBackground` | Mapped | [`LocalBackground`](photutils-background.md#localbackground) |
-| `MADStdBackgroundRMS` | Mapped | [`MADStdBackgroundRMS`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own; along an axis is 4.7.3 |
-| `MMMBackground` | Mapped | [`MMMBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own; along an axis is 4.7.3 |
-| `MeanBackground` | Mapped | [`MeanBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own; along an axis is 4.7.3 |
-| `MedianBackground` | Mapped | [`MedianBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own; along an axis is 4.7.3 |
-| `ModeEstimatorBackground` | Mapped | [`ModeEstimatorBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own; along an axis is 4.7.3 |
-| `SExtractorBackground` | Mapped | [`SExtractorBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own; along an axis is 4.7.3 |
-| `StdBackgroundRMS` | Mapped | [`StdBackgroundRMS`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own; along an axis is 4.7.3 |
+| `MADStdBackgroundRMS` | Mapped | [`MADStdBackgroundRMS`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own, of the whole or along an axis |
+| `MMMBackground` | Mapped | [`MMMBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own, of the whole or along an axis |
+| `MeanBackground` | Mapped | [`MeanBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own, of the whole or along an axis |
+| `MedianBackground` | Mapped | [`MedianBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own, of the whole or along an axis |
+| `ModeEstimatorBackground` | Mapped | [`ModeEstimatorBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own, of the whole or along an axis |
+| `SExtractorBackground` | Mapped | [`SExtractorBackground`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own, of the whole or along an axis |
+| `StdBackgroundRMS` | Mapped | [`StdBackgroundRMS`](photutils-background.md#estimators), as a setting for `Background2D` and `LocalBackground` and called on its own, of the whole or along an axis |
 
 ## `photutils.centroids`
 
@@ -141,7 +141,7 @@ Baryon and in what order the rows are built.
 | `make_100gaussians_image` | Mapped | [`make_100gaussians_image`](photutils-datasets.md) |
 | `make_4gaussians_image` | Mapped | [`make_4gaussians_image`](photutils-datasets.md) |
 | `make_gwcs` | Not provided | GWCS is a different standard from FITS WCS |
-| `make_model_image` | Mapped | [`make_model_image`](photutils-datasets.md#simulated-images); `model_shape` always given |
+| `make_model_image` | Mapped | [`make_model_image`](photutils-datasets.md#simulated-images); a box for each source as `model_shapes=` |
 | `make_model_params` | Mapped | [`make_model_params`](photutils-datasets.md#simulated-images); ranges in a `dict` |
 | `make_noise_image` | Mapped | [`make_noise_image`](photutils-datasets.md) |
 | `make_random_models_table` | Mapped | [`make_random_models_table`](photutils-datasets.md#simulated-images) |
@@ -155,9 +155,9 @@ Baryon and in what order the rows are built.
 | `DAOStarFinder` | Mapped | [`DAOStarFinder`](photutils-detection.md#daostarfinder) |
 | `IRAFStarFinder` | Mapped | [`IRAFStarFinder`](photutils-detection.md#irafstarfinder) |
 | `StarFinder` | Mapped | [`StarFinder`](photutils-detection.md#starfinder) |
-| `StarFinderBase` | Not provided | Each finder is its own struct with `find_stars` and `__call__`; a finder of your own is not taken |
+| `StarFinderBase` | Not provided | Each finder is its own struct with `find_stars` and `__call__`; a finder of your own for PSF photometry has the trait [`PSFFinder`](photutils-psf-photometry.md#a-fitter-or-a-finder-of-your-own-choice) |
 | `StarFinderCatalogBase` | Not provided | Each finder returns its table; the catalog object is not exposed |
-| `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); `centroid_func` is not built, so give `centroid_sources` the peaks, and `wcs` waits for a table column that holds a `SkyCoord` (4.2.6) |
+| `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); with `centroid_func` and `error`; `wcs` is not built: [`w.pixel_to_world`](photutils-detection.md#find_peaks) of the peaks gives the positions |
 
 ## `photutils.isophote`
 
@@ -170,7 +170,7 @@ Baryon and in what order the rows are built.
 | `EllipseSample` | Mapped | [`EllipseSample`](photutils-isophote.md#ellipsesample); a mask is its own argument |
 | `INTEGRATORS` | Not provided | A dictionary from the integrators' names to Photutils' internal classes: [`integrmode`](photutils-isophote.md#ellipsesample) takes the names |
 | `Isophote` | Mapped | [`Isophote`](photutils-isophote.md#isophote-and-isophotelist); made by the fit only; no `sample`; `to_table` gives the main columns as a `DataFrame` |
-| `IsophoteList` | Mapped | [`IsophoteList`](photutils-isophote.md#isophote-and-isophotelist); indexed through `.isophotes`; `to_table` gives the main columns as a `DataFrame` |
+| `IsophoteList` | Mapped | [`IsophoteList`](photutils-isophote.md#isophote-and-isophotelist), used as a list; `to_table` gives the main columns as a `DataFrame` |
 | `MEAN` | Mapped | [`MEAN`](photutils-isophote.md#ellipsesample), an integrator's name |
 | `MEDIAN` | Mapped | [`MEDIAN`](photutils-isophote.md#ellipsesample), an integrator's name |
 | `NEAREST_NEIGHBOR` | Mapped | [`NEAREST_NEIGHBOR`](photutils-isophote.md#ellipsesample), an integrator's name |
@@ -215,14 +215,14 @@ Baryon and in what order the rows are built.
 | `GriddedPSFModel` | Mapped | [`GriddedPSFModel`](photutils-psf.md#models-from-images); images and places as arguments, not an `NDData`; no `read` |
 | `GriddedPSFModelRead` | Not provided | The class behind `GriddedPSFModel.read`; call `stdpsf_reader` or `webbpsf_reader` |
 | `ImagePSF` | Mapped | [`ImagePSF`](photutils-psf.md#models-from-images); no `interpolator` |
-| `IterativePSFPhotometry` | Mapped | [`IterativePSFPhotometry`](photutils-psf-photometry.md#stars-that-overlap); no `fit_results`, units or `fitter` |
+| `IterativePSFPhotometry` | Mapped | [`IterativePSFPhotometry`](photutils-psf-photometry.md#stars-that-overlap); no `fit_results`; `unit` holds the image's |
 | `LinkedEPSFStar` | Not provided | [`EPSFStars.linked`](photutils-epsf.md#choosing-the-stars) says which images are of one star |
 | `MoffatPRF` | Mapped | [`MoffatPRF`](photutils-psf.md#the-functional-models); numbers without units |
 | `MoffatPSF` | Mapped | [`MoffatPSF`](photutils-psf.md#the-functional-models); numbers without units |
 | `ONE_PLANE` | Not provided | A constant inside `GriddedPSFModel` |
 | `PSFDataProcessor` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
 | `PSFFitter` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
-| `PSFPhotometry` | Mapped | [`PSFPhotometry`](photutils-psf-photometry.md#fitting-the-stars-of-an-image); starts from a `PSFInitParams`, no `fitter`, units or `NDData` |
+| `PSFPhotometry` | Mapped | [`PSFPhotometry`](photutils-psf-photometry.md#fitting-the-stars-of-an-image); starts from a `PSFInitParams`; `unit` holds the image's |
 | `PSFResultsAssembler` | Not provided | A part of `PSFPhotometry` that Photutils lets show; Baryon has its own |
 | `PSF_FLAGS` | Mapped | [The bits](photutils-psf-photometry.md#the-table) and `decode_psf_flags`; no object of constants |
 | `STDPSFGrid` | Mapped | [`STDPSFGrid`](photutils-psf.md#looking-at-a-grid-of-models) |
@@ -251,24 +251,24 @@ Baryon and in what order the rows are built.
 | `TopHatWindow` | Mapped | [`TopHatWindow`](photutils-psf-matching.md#the-windows) |
 | `TukeyWindow` | Mapped | [`TukeyWindow`](photutils-psf-matching.md#the-windows) |
 | `create_matching_kernel` | Mapped | [`create_matching_kernel`](photutils-psf-matching.md#make_kernel-and-make_wiener_kernel); no deprecation warning |
-| `make_kernel` | Mapped | [`make_kernel`](photutils-psf-matching.md#make_kernel-and-make_wiener_kernel); one of the five windows; to about 1e-12, Baryon's own Fourier transforms |
-| `make_wiener_kernel` | Mapped | [`make_wiener_kernel`](photutils-psf-matching.md#make_kernel-and-make_wiener_kernel); a named penalty only; as `make_kernel` |
+| `make_kernel` | Mapped | [`make_kernel`](photutils-psf-matching.md#make_kernel-and-make_wiener_kernel); one of the five windows or a function; to about 1e-12, Baryon's own Fourier transforms |
+| `make_wiener_kernel` | Mapped | [`make_wiener_kernel`](photutils-psf-matching.md#make_kernel-and-make_wiener_kernel); as `make_kernel` |
 | `resize_psf` | Mapped | [`resize_psf`](photutils-psf-matching.md#resize_psf) |
 
 ## `photutils.segmentation`
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `SEGMENTATION_FLAGS` | Not yet built | 4.7.9 |
+| `SEGMENTATION_FLAGS` | Not provided | Photutils' registry object of flag definitions: [`decode_segmentation_flags`](photutils-catalog.md#making-a-catalog) names the bits |
 | `Segment` | Mapped | [`Segment`](photutils-segmentation.md#segments-and-outlines); `mask` in place of the masked arrays; its `polygon` is an `Outline` |
-| `SegmentationImage` | Mapped | [`SegmentationImage`](photutils-segmentation.md#segmentationimage); labels are given as lists; `polygons` are `Outline`s with GDAL's rings; patches and `plot_patches` drawn as Photutils draws them; `imshow` and `imshow_map` draw on an axes with matplotlib's pixels; `cmap` is a table of RGBA colours; no regions or indexing yet |
-| `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; cutouts as lists, `cutout_mask` for the masked forms; sky properties with `wcs=`; `select_label` and `select_labels`; in 4.7.20, `catalog[i]` waits for class indexing (`__getitem__`), the per-source apertures for a design choice and `to_table(columns=...)` for a table whose columns are named when the program runs ([idea I.89](../../ROADMAP.md#ideas)); `detection_catalog` as Photutils |
+| `SegmentationImage` | Mapped | [`SegmentationImage`](photutils-segmentation.md#segmentationimage); labels are given as lists; `polygons` are `Outline`s with GDAL's rings; patches and `plot_patches` drawn as Photutils draws them; `imshow` and `imshow_map` draw on an axes with matplotlib's pixels; `cmap` is a table of RGBA colours; `segm[10:50, 20:80]`; `to_regions` gives [`Regions`](regions.md) |
+| `SourceCatalog` | Mapped | [`SourceCatalog`](photutils-catalog.md); arrays always, no units; cutouts as lists, `cutout_mask` for the masked forms; sky properties with `wcs=`; `catalog[...]`, `select_label` and `select_labels`; per-source apertures as lists, a Kron one always an ellipse; other columns than `to_table()`'s go in [a `DataFrame` that names them](photutils-catalog.md#choosing-the-tables-columns); `detection_catalog` as Photutils |
 | `SourceFinder` | Mapped | [`SourceFinder`](photutils-segmentation.md#detecting-and-deblending-in-one-call); one thread |
 | `deblend_sources` | Mapped | [`deblend_sources`](photutils-segmentation.md#deblending); one thread; the result carries Photutils' [deblending record](photutils-segmentation.md#the-deblending-record) |
 | `decode_segmentation_flags` | Mapped | [`SourceCatalog`](photutils-catalog.md#making-a-catalog); names only, no `return_bit_values` |
 | `detect_sources` | Mapped | [`detect_sources`](photutils-segmentation.md#detecting-sources); images only |
 | `detect_threshold` | Mapped | [`detect_threshold`](photutils-segmentation.md#detecting-sources); background and error both numbers or both images |
-| `make_2dgaussian_kernel` | Mapped | [`make_2dgaussian_kernel`](photutils-segmentation.md#detecting-and-deblending-in-one-call); no `"integrate"` mode |
+| `make_2dgaussian_kernel` | Mapped | [`make_2dgaussian_kernel`](photutils-segmentation.md#detecting-and-deblending-in-one-call) |
 
 ## `photutils.utils`
 

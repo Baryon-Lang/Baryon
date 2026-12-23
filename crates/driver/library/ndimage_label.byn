@@ -1,0 +1,160 @@
+"""How `ndimage.label` finds connected groups (roadmap 3.22.5): `connected_groups` numbers them
+as SciPy 1.18's `label` does, in the order their first pixels come in a row-by-row scan.
+
+Pixels are taken a run at a time: a run is a stretch of True pixels of one row, all in one group
+when a pixel touches its neighbours in the row. An image of stars has far fewer runs than pixels,
+and only their ends are compared with the runs of the row above.
+
+Internal to the standard library: `ndimage_measure.byn` imports it (decision 0062).
+"""
+
+
+def connected_groups(
+    features: Array[bool, 2], structure: Array[bool, 2],
+) -> tuple[Array[int, 2], int]:
+    """Each connected group of `features` numbered from 1 in the order its first pixel comes in a
+    row-by-row scan, and how many groups there are. `structure` is 3 by 3 and symmetric about its
+    centre: True where a pixel's neighbour counts as touching it.
+
+    Two passes over the image on every core, and the runs of each row joined to those above on
+    one. Beside the labels it holds two numbers for each run the fullest row has, for every row."""
+    if not (structure[1, 0] and structure[0, 1]):
+        return _pixel_by_pixel(features, structure)
+    rows = features.shape[0]
+    counts: Array[int, 1] = Array.zeros(rows, dtype=int)
+    for i in prange(rows):
+        counts[i] = _run_count(features, i)
+    most = 0
+    first: Array[int, 1] = Array.zeros(rows + 1, dtype=int)  # the number of each row's first run
+    for i in range(rows):
+        most = max(most, counts[i])
+        first[i + 1] = first[i] + counts[i]
+    start: Array[int, 2] = Array.zeros((rows, most), dtype=int)
+    stop: Array[int, 2] = Array.zeros((rows, most), dtype=int)
+    for i in prange(rows):
+        column = 0
+        for run in range(counts[i]):
+            while not features[i, column]:
+                column += 1
+            start[i, run] = column
+            while column < features.shape[1] and features[i, column]:
+                column += 1
+            stop[i, run] = column
+    numbers, groups = _numbered(_joined(first, start, stop, structure))
+    labels: Array[int, 2] = Array.zeros((rows, features.shape[1]), dtype=int)
+    for i in prange(rows):
+        for run in range(counts[i]):
+            number = numbers[first[i] + run]
+            for j in range(start[i, run], stop[i, run]):
+                labels[i, j] = number
+    return labels, groups
+
+
+def _run_count(features: Array[bool, 2], i: int) -> int:
+    """How many runs row `i` of `features` holds: the True pixels with no True one before them."""
+    count = 0
+    before = False
+    for j in range(features.shape[1]):
+        here = features[i, j]
+        count += 1 if here and not before else 0
+        before = here
+    return count
+
+
+def _joined(
+    first: Array[int, 1], start: Array[int, 2], stop: Array[int, 2], structure: Array[bool, 2],
+) -> Array[int, 1]:
+    """For each run, numbered row by row, an earlier run of its group, or itself when it is the
+    group's first. The runs of a row and of the row above are walked together, since both are in
+    order; a run touches one above when they share a column, or, where `structure` has a corner,
+    when their ends are one column apart."""
+    parent = Array.arange(first[len(first) - 1])
+    left = 1 if structure[0, 0] else 0
+    right = 1 if structure[0, 2] else 0
+    for i in range(1, start.shape[0]):
+        above = 0
+        count_above = first[i] - first[i - 1]
+        for run in range(first[i + 1] - first[i]):
+            begin = start[i, run] - left
+            end = stop[i, run] + right
+            while above < count_above and stop[i - 1, above] <= begin:
+                above += 1
+            other = above
+            while other < count_above and start[i - 1, other] < end:
+                _join(parent, first[i] + run, first[i - 1] + other)
+                other += 1
+            # The last run touched may touch the next run of this row too.
+            above = max(above, other - 1)
+    return parent
+
+
+def _join(parent: InOut[Array[int, 1]], a: int, b: int):
+    """Makes the groups of runs `a` and `b` one, whose first run is the earlier of theirs."""
+    x = _first_run(parent, a)
+    y = _first_run(parent, b)
+    if x < y:
+        parent[y] = x
+    else:
+        parent[x] = y
+
+
+def _first_run(parent: InOut[Array[int, 1]], run: int) -> int:
+    """The first run of the group `run` is in. Halves the path it follows, so later searches
+    are short."""
+    at = run
+    while parent[at] != at:
+        parent[at] = parent[parent[at]]
+        at = parent[at]
+    return at
+
+
+def _numbered(parent: Array[int, 1]) -> tuple[Array[int, 1], int]:
+    """The number of each run's group, from 1 in the order of the groups' first runs, and how
+    many groups there are. A run's `parent` comes before it, so its number is already known."""
+    numbers: Array[int, 1] = Array.zeros(len(parent), dtype=int)
+    groups = 0
+    for run in range(len(parent)):
+        if parent[run] == run:
+            groups += 1
+            numbers[run] = groups
+        else:
+            numbers[run] = numbers[parent[run]]
+    return numbers, groups
+
+
+def _pixel_by_pixel(
+    features: Array[bool, 2], structure: Array[bool, 2],
+) -> tuple[Array[int, 2], int]:
+    """`connected_groups` for a `structure` that leaves out a neighbour in the row or the column,
+    where a run may hold several groups. Each pixel is pushed on a stack once: one pass over the
+    image and its neighbourhoods."""
+    rows = features.shape[0]
+    columns = features.shape[1]
+    labels: Array[int, 2] = Array.zeros((rows, columns), dtype=int)
+    stack: Array[int, 1] = Array.zeros(rows * columns, dtype=int)
+    count = 0
+    for i in range(rows):
+        for j in range(columns):
+            if not features[i, j] or labels[i, j] != 0:
+                continue
+            count += 1
+            labels[i, j] = count
+            top = 0
+            stack[top] = i * columns + j
+            top += 1
+            while top > 0:
+                top -= 1
+                row = stack[top] // columns
+                column = stack[top] % columns
+                for di in range(-1, 2):
+                    for dj in range(-1, 2):
+                        r = row + di
+                        c = column + dj
+                        if not structure[di + 1, dj + 1] or r < 0 or r >= rows:
+                            continue
+                        if c < 0 or c >= columns or not features[r, c] or labels[r, c] != 0:
+                            continue
+                        labels[r, c] = count
+                        stack[top] = r * columns + c
+                        top += 1
+    return labels, count

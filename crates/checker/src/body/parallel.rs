@@ -230,15 +230,6 @@ impl Body<'_> {
         }
     }
 
-    /// Whether `binding` is a variable a `prange` loop being checked shares: its body is
-    /// compiled as a function of its own, which receives each shared variable the body only
-    /// reads as a read-only parameter (roadmap 1.9.1153).
-    pub(super) fn shared_by_prange(&self, binding: NodeId) -> bool {
-        self.parallel
-            .iter()
-            .any(|parallel| parallel.kind == Kind::Parallel && parallel.shared.contains(&binding))
-    }
-
     /// Reports `sys.exit`, the call `node`, when it stands in the body of a `prange` or `simd`
     /// loop: it would end the program while other iterations run and write their files, which
     /// it writes out (roadmap 1.13.17). An exit reached through a call panics instead, in the
@@ -258,16 +249,21 @@ impl Body<'_> {
     }
 
     /// Reports each `return` and `break` inside `node` that would leave the loop. `nested`
-    /// says a loop inside the parallel one holds `node`. An error that would leave it, from
-    /// `raise` or a call, is the `errors` module's to report, as it knows which `try` catches
-    /// what.
+    /// says a loop inside the parallel one holds `node`: a `break` in the body of `node`, when
+    /// it is such a loop, ends `node`, while one in its `else` ends the loop around it. An error
+    /// that would leave it, from `raise` or a call, is the `errors` module's to report, as it
+    /// knows which `try` catches what.
     fn early_exits(&mut self, node: NodeId, parallel: &Parallel, nested: bool) {
         let children: Vec<NodeId> = self.tree.children(node).collect();
+        let inner_loop = matches!(self.tree.kind(node), SyntaxKind::For | SyntaxKind::While)
+            && self.tree.child(node, Role::Iterator) != Some(parallel.call);
+        let otherwise: Vec<NodeId> = self.tree.children_with(node, Role::Else).collect();
         for child in children {
             let kind = self.tree.kind(child);
             if kind.is_expression() {
                 continue;
             }
+            let nested = nested || (inner_loop && !otherwise.contains(&child));
             let label = match kind {
                 SyntaxKind::Return => Some("returns from inside the loop"),
                 SyntaxKind::Break if !nested => Some("leaves the loop"),
@@ -283,7 +279,6 @@ impl Body<'_> {
                     );
                 self.lowerer.diagnostics.push(diagnostic);
             }
-            let nested = nested || matches!(kind, SyntaxKind::For | SyntaxKind::While);
             self.early_exits(child, parallel, nested);
         }
     }

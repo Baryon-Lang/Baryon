@@ -468,6 +468,7 @@ mod builtins;
 mod checks;
 mod element_calls;
 mod fused;
+mod lent;
 mod parallel;
 mod vector;
 

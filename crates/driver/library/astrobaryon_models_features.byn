@@ -1,0 +1,264 @@
+"""AstroBaryon's Drude profile and Ricker wavelet (roadmap 4.2.7.8): `Drude1D` and `RickerWavelet1D`
+of `AstroPy` 8.0's `astropy.modeling.models`, evaluated and differentiated in the same order of
+operations, so every value has `AstroPy`'s bits when `AstroPy` runs on correctly rounded functions,
+as Baryon does.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import exp, pow
+
+from astrobaryon_models_compound import CompoundModel1D, joined, piped
+from astrobaryon_models_compound_leaves import Operand1D
+from astrobaryon_models_fittable import Fittable1DModel, copied, holding
+from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
+
+
+class Drude1D(Struct, Fittable1DModel):
+    """A Drude profile, `amplitude (fwhm / x_0)**2 / ((x / x_0 - x_0 / x)**2 + (fwhm / x_0)**2)`, as
+    `AstroPy`'s `Drude1D`: a resonance in a solid, such as the dust features of an infrared
+    spectrum.
+
+    ```
+    from astrobaryon.modeling.models import Drude1D
+
+    feature = Drude1D(amplitude=2.0, x_0=7.7, fwhm=0.6)
+    print(feature(7.7), feature(8.0))
+    ```
+    """
+
+    amplitude: Parameter  # the peak value
+    x_0: Parameter  # the position of the peak
+    fwhm: Parameter  # the full width at half maximum
+
+    def __init__(self, amplitude: f64 = 1.0, x_0: f64 = 1.0, fwhm: f64 = 1.0):
+        """A Drude profile with `AstroPy`'s defaults: height 1 at 1, full width 1. Stops the program
+        with `AstroPy`'s message for an `x_0` of 0."""
+        assert x_0 != 0.0, "0 is not an allowed value for x_0"
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_0 = Parameter("x_0", x_0)
+        self.fwhm = Parameter("fwhm", fwhm)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "x_0", "fwhm"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.amplitude.value, self.x_0.value, self.fwhm.value])
+
+    def __call__(self, x: f64) -> f64:
+        """The Drude profile at `x`."""
+        return _drude1d(x, self.amplitude.value, self.x_0.value, self.fwhm.value)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The Drude profile at each point of `x`."""
+        return self.evaluate(x, self.amplitude.value, self.x_0.value, self.fwhm.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The Drude profile at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _drude1d(x[i, j], self.amplitude.value, self.x_0.value, self.fwhm.value)
+        return out
+
+    def evaluate(self, x: Array[f64, 1], amplitude: f64, x_0: f64, fwhm: f64) -> Array[f64, 1]:
+        """The Drude profile of the parameters given, not the model's, at each point of `x`, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _drude1d(x[k], amplitude, x_0, fwhm)
+        return out
+
+    def fit_deriv(self, x: Array[f64, 1], amplitude: f64, x_0: f64, fwhm: f64) -> Array[f64, 2]:
+        """The derivatives of the Drude profile of the parameters given with respect to each
+        parameter, one row per parameter in the order of `param_names`, one column per point of `x`,
+        as `AstroPy`'s `fit_deriv`."""
+        out: Array[f64, 2] = Array.zeros((3, x.shape[0]))
+        for k in range(x.shape[0]):
+            width = fwhm / x_0
+            offset = x[k] / x_0 - x_0 / x[k]
+            shape = width * width / (offset * offset + width * width)
+            steep = (-x[k] / x_0 - 1.0 / x[k]) * offset - 2.0 * (fwhm * fwhm) / pow(x_0, 3.0)
+            out[0, k] = shape
+            out[1, k] = (
+                -2.0 * amplitude * shape
+                * (1.0 / x_0 + shape * (x_0 * x_0 / (fwhm * fwhm)) * steep)
+            )
+            out[2, k] = 2.0 * amplitude * shape / fwhm * (1.0 - shape)
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.amplitude), copied(self.x_0), copied(self.fwhm)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Drude1D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Drude1D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.fwhm = holding(self.fwhm, values[2])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0], values[1], values[2])
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, values[0], values[1], values[2])
+
+
+class RickerWavelet1D(Struct, Fittable1DModel):
+    """A Ricker wavelet, `amplitude (1 - 2 q) exp(-q)` with `q = (x - x_0)**2 / (2 sigma**2)`, as
+    `AstroPy`'s `RickerWavelet1D`: the negative second derivative of a Gaussian, also called a
+    Mexican hat, a filter that finds peaks of one width.
+
+    ```
+    from astrobaryon.modeling.models import RickerWavelet1D
+
+    wavelet = RickerWavelet1D(amplitude=1.0, x_0=0.0, sigma=2.0)
+    print(wavelet(0.0), wavelet(2.0))
+    ```
+    """
+
+    amplitude: Parameter  # the peak value
+    x_0: Parameter  # the position of the peak
+    sigma: Parameter  # the width
+
+    def __init__(self, amplitude: f64 = 1.0, x_0: f64 = 0.0, sigma: f64 = 1.0):
+        """A wavelet with `AstroPy`'s defaults: height 1 at 0, `sigma` 1."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_0 = Parameter("x_0", x_0)
+        self.sigma = Parameter("sigma", sigma)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "x_0", "sigma"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.amplitude.value, self.x_0.value, self.sigma.value])
+
+    def __call__(self, x: f64) -> f64:
+        """The wavelet at `x`."""
+        return _ricker1d(x, self.amplitude.value, self.x_0.value, self.sigma.value)
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The wavelet at each point of `x`."""
+        return self.evaluate(x, self.amplitude.value, self.x_0.value, self.sigma.value)
+
+    def __call__(self, x: Array[f64, 2]) -> Array[f64, 2]:
+        """The wavelet at each point of a grid `x`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _ricker1d(
+                    x[i, j], self.amplitude.value, self.x_0.value, self.sigma.value,
+                )
+        return out
+
+    def evaluate(self, x: Array[f64, 1], amplitude: f64, x_0: f64, sigma: f64) -> Array[f64, 1]:
+        """The wavelet of the parameters given, not the model's, at each point of `x`, as
+        `AstroPy`'s `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _ricker1d(x[k], amplitude, x_0, sigma)
+        return out
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined(self, other, ADD)
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.amplitude), copied(self.x_0), copied(self.sigma)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> RickerWavelet1D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = RickerWavelet1D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.sigma = holding(self.sigma, values[2])
+        return model
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, values[0], values[1], values[2])
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        """None: as in `AstroPy`, this model has no `fit_deriv`, so a fitter estimates its
+        derivatives by differences."""
+        return None
+
+
+def _drude1d(x: f64, amplitude: f64, x_0: f64, fwhm: f64) -> f64:
+    """`AstroPy`'s `amplitude * (fwhm / x_0)**2 / ((x / x_0 - x_0 / x)**2 + (fwhm / x_0)**2)`."""
+    width = fwhm / x_0
+    offset = x / x_0 - x_0 / x
+    return amplitude * (width * width) / (offset * offset + width * width)
+
+
+def _ricker1d(x: f64, amplitude: f64, x_0: f64, sigma: f64) -> f64:
+    """`AstroPy`'s `amplitude * (1 - 2 * q) * exp(-q)`."""
+    d = x - x_0
+    q = d * d / (2.0 * (sigma * sigma))
+    return amplitude * (1.0 - 2.0 * q) * exp(-q)

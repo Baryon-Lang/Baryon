@@ -8,32 +8,44 @@ A one-input model added to the library joins both unions and both functions here
 library: `astrobaryon.modeling.models` re-exports the unions.
 """
 
+from astrobaryon_models_arcs import ArcCosine1D, ArcSine1D, ArcTangent1D
+from astrobaryon_models_bends import Schechter1D, SmoothlyBrokenPowerLaw1D
 from astrobaryon_models_boxes import Box1D, Trapezoid1D
+from astrobaryon_models_clusters import KingProjectedAnalytic1D, Plummer1D
 from astrobaryon_models_compound import CompoundModel1D
 from astrobaryon_models_curved_powerlaws import ExponentialCutoffPowerLaw1D, LogParabola1D
+from astrobaryon_models_exponentials import Exponential1D, Logarithmic1D, RedshiftScaleFactor
+from astrobaryon_models_features import Drude1D, RickerWavelet1D
 from astrobaryon_models_gaussian import Gaussian1D
+from astrobaryon_models_hermite import Hermite1D
+from astrobaryon_models_joins import leaf_of_one
 from astrobaryon_models_lines import Const1D, Linear1D
 from astrobaryon_models_polynomials import Chebyshev1D, Legendre1D, Polynomial1D
 from astrobaryon_models_powerlaws import BrokenPowerLaw1D, PowerLaw1D
 from astrobaryon_models_profiles import Lorentz1D, Moffat1D
 from astrobaryon_models_radial import Sersic1D
 from astrobaryon_models_shifts import Multiply, Scale, Shift
-from astrobaryon_models_joins import leaf_of_one
 from astrobaryon_models_tree import Tree
 from astrobaryon_models_voigt import Voigt1D
+from astrobaryon_models_waves import Cosine1D, Sine1D, Tangent1D
 
 # The library's one-input models, which a compound holds as its leaves.
 Model1D = (
     Gaussian1D | Lorentz1D | Moffat1D | Voigt1D | Const1D | Linear1D | PowerLaw1D
     | BrokenPowerLaw1D | ExponentialCutoffPowerLaw1D | LogParabola1D | Box1D | Trapezoid1D
-    | Sersic1D | Polynomial1D | Chebyshev1D | Legendre1D | Shift | Scale | Multiply
+    | Sersic1D | Polynomial1D | Chebyshev1D | Legendre1D | Shift | Scale | Multiply | Sine1D
+    | Cosine1D | Tangent1D | ArcSine1D | ArcCosine1D | ArcTangent1D | Exponential1D | Logarithmic1D
+    | RedshiftScaleFactor | SmoothlyBrokenPowerLaw1D | Schechter1D | KingProjectedAnalytic1D
+    | Plummer1D | Drude1D | RickerWavelet1D | Hermite1D
 )
 # A one-input model or a compound of them: what every operator of either takes.
 Operand1D = (
     Gaussian1D | Lorentz1D | Moffat1D | Voigt1D | Const1D | Linear1D | PowerLaw1D
     | BrokenPowerLaw1D | ExponentialCutoffPowerLaw1D | LogParabola1D | Box1D | Trapezoid1D
-    | Sersic1D | Polynomial1D | Chebyshev1D | Legendre1D | Shift | Scale | Multiply
-    | CompoundModel1D
+    | Sersic1D | Polynomial1D | Chebyshev1D | Legendre1D | Shift | Scale | Multiply | Sine1D
+    | Cosine1D | Tangent1D | ArcSine1D | ArcCosine1D | ArcTangent1D | Exponential1D | Logarithmic1D
+    | RedshiftScaleFactor | SmoothlyBrokenPowerLaw1D | Schechter1D | KingProjectedAnalytic1D
+    | Plummer1D | Drude1D | RickerWavelet1D | Hermite1D | CompoundModel1D
 )
 
 
@@ -79,6 +91,38 @@ def copied_leaf(leaf: Model1D, values: Array[f64, 1]) -> Model1D:
             return scale.with_parameters(values)
         case Multiply() as multiply:
             return multiply.with_parameters(values)
+        case Sine1D() as sine1d:
+            return sine1d.with_parameters(values)
+        case Cosine1D() as cosine1d:
+            return cosine1d.with_parameters(values)
+        case Tangent1D() as tangent1d:
+            return tangent1d.with_parameters(values)
+        case ArcSine1D() as arc_sine1d:
+            return arc_sine1d.with_parameters(values)
+        case ArcCosine1D() as arc_cosine1d:
+            return arc_cosine1d.with_parameters(values)
+        case ArcTangent1D() as arc_tangent1d:
+            return arc_tangent1d.with_parameters(values)
+        case Exponential1D() as exponential1d:
+            return exponential1d.with_parameters(values)
+        case Logarithmic1D() as logarithmic1d:
+            return logarithmic1d.with_parameters(values)
+        case RedshiftScaleFactor() as redshift_scale_factor:
+            return redshift_scale_factor.with_parameters(values)
+        case SmoothlyBrokenPowerLaw1D() as smoothly_broken_power_law1d:
+            return smoothly_broken_power_law1d.with_parameters(values)
+        case Schechter1D() as schechter1d:
+            return schechter1d.with_parameters(values)
+        case KingProjectedAnalytic1D() as king_projected_analytic1d:
+            return king_projected_analytic1d.with_parameters(values)
+        case Plummer1D() as plummer1d:
+            return plummer1d.with_parameters(values)
+        case Drude1D() as drude1d:
+            return drude1d.with_parameters(values)
+        case RickerWavelet1D() as ricker_wavelet1d:
+            return ricker_wavelet1d.with_parameters(values)
+        case Hermite1D() as hermite1d:
+            return hermite1d.with_parameters(values)
 
 
 def leaf_tree(operand: Operand1D) -> Tree:
@@ -124,3 +168,35 @@ def leaf_tree(operand: Operand1D) -> Tree:
             return leaf_of_one(scale)
         case Multiply() as multiply:
             return leaf_of_one(multiply)
+        case Sine1D() as sine1d:
+            return leaf_of_one(sine1d)
+        case Cosine1D() as cosine1d:
+            return leaf_of_one(cosine1d)
+        case Tangent1D() as tangent1d:
+            return leaf_of_one(tangent1d)
+        case ArcSine1D() as arc_sine1d:
+            return leaf_of_one(arc_sine1d)
+        case ArcCosine1D() as arc_cosine1d:
+            return leaf_of_one(arc_cosine1d)
+        case ArcTangent1D() as arc_tangent1d:
+            return leaf_of_one(arc_tangent1d)
+        case Exponential1D() as exponential1d:
+            return leaf_of_one(exponential1d)
+        case Logarithmic1D() as logarithmic1d:
+            return leaf_of_one(logarithmic1d)
+        case RedshiftScaleFactor() as redshift_scale_factor:
+            return leaf_of_one(redshift_scale_factor)
+        case SmoothlyBrokenPowerLaw1D() as smoothly_broken_power_law1d:
+            return leaf_of_one(smoothly_broken_power_law1d)
+        case Schechter1D() as schechter1d:
+            return leaf_of_one(schechter1d)
+        case KingProjectedAnalytic1D() as king_projected_analytic1d:
+            return leaf_of_one(king_projected_analytic1d)
+        case Plummer1D() as plummer1d:
+            return leaf_of_one(plummer1d)
+        case Drude1D() as drude1d:
+            return leaf_of_one(drude1d)
+        case RickerWavelet1D() as ricker_wavelet1d:
+            return leaf_of_one(ricker_wavelet1d)
+        case Hermite1D() as hermite1d:
+            return leaf_of_one(hermite1d)

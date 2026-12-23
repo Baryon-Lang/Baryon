@@ -1,0 +1,3127 @@
+=====w
+datatype: []
+meta: !!omap
+- '#c': !!omap
+  - {'@x': "a \nb"}
+  - ? aefbcegeabhbhaahdfgeebaaebbchghdgggceehcgfaegdahcbachcdcffgahghcbhcgcdahbeeccaaahfbcebeaeadfdahgfagafgbecdcccdffhgccfcecbeggchdbedbbe
+    : {'--- a': 389273783}
+  - {"5 \xB5m": .nan}
+  - {km / s: bfefbbc}
+  - {acbae: 'null'}
+  - ? "gehcchdfdfh trail  bccadddead fcc bfgfb f eaahaah km / s ahcgd gce #c f bacbedde dfdf end\n ahbaehaec dccfbfbgaa dbbdad fgcgechaf\
+      \ null hagcgghcdd hbdcceabead hhcbcfacbbh cfeh cffg cdbda c e [a] {b} fafhce edhahfgebg adhehh eefdef hcbcgbbdha ad hcgddfe dceedahd\
+      \ bhgfcb bgfdfagd bbaehdd h fbba aag aefge ghfcffe aeaggfcc cfbagc back\\slash bdedf"
+    : [.nan]
+  - {? "dcgcfacae hcbbc bafebfdefa fdhgbhgbdb \x7F ahhfabff fch bgffgddgdc fgah trail  = dhbfhggdef end\n --- a cced ceagaffadfd gebad\
+      \ faabh b c bgafaegbcch dfcd hgd bcbf aacebhhcedg fdfhcgaa" : 1.0e+22}
+  - {? "`t haegfda bfabebcdc bgbhcabe facfehfbead ahh ~ cgeccacgab @x - bhg a \nb ffbaffad hhggcbgbhbh cbecdceh ghadfafedc h - a back\\\
+      slash dcgdccecdah agheahcacab c chgba \xE9 1 0x1F fehedc trail " : deg}
+  - {d f: -.inf}
+  - '<<': [null]
+  - {? "a \nb adccceh" : "cb ddgggfcb ghbc hbbbdaddd g bab dfbc \xE9 abbgafgcgg \uFEFF eccaffed a#b *b dcdgadbfh \N ff aegffebe d hagcadacf\
+      \ fdab h adhb hccdddcahhc ghfgacbgg hcbhcffdhcf chbbhg hbfhb trail  ? q gadecbebfhb % haea bfcf ebfgeaae null eeegdd efbhed"}
+  - {gaaaaaafdbhhddcbehcefadbeacbbfabhehedgffcdhhcheddfaeebdbdbaggbgfbbdggdhbcfdedgdcgagdcafeffefchhdbeaafdahghadehbceccefdba: 'a: b'}
+=====w
+datatype:
+- {name: "\N", unit: km / s, datatype: float64, description: bcgaaaeh ad f gbaaabb}
+- {name: '- a', datatype: bool, description: ':'}
+meta: !!omap
+- 'yes': !!omap
+  - {bcfghehd: "eacecb ghggb fhgedcgebf a\n b fabcechhd 1:20 bcdecfb he *b fb ... eaaehbbhfff chghfbdbce trail  ecefceeccfd ea :: hgccffhag\
+      \ bf afbd"}
+- {'dcgfegbccdc ? afadef': false}
+=====w
+datatype:
+- {name: "\N", unit: km / s, datatype: int32}
+- {name: 'a?', datatype: float64, format: '{:.3f}'}
+- {name: "egccde yes end\n bc", unit: km / s, datatype: float64, format: '{:.3f}'}
+meta: !!omap
+- {'yes': false}
+- {ge ecdehgbfcdg bbeeahbcaf: 1.0e+22}
+- '<<':
+  - [deg]
+  - dadeadbcb
+  - '#c': {bc ebd: null}
+    ? agdfaffdbdadhaeggbafddccehfhfchhafbbcahdhdfaeabgeceaeegeefcddhcbabdhbdffbdagadhageffcgegcfgaaeebcghgdbbghdaceecfecaedgcacdccgaahefhda
+    : !!omap
+    - {? "a\n b" : '= cfgbcebffh cgghccgabcg : ddehfdcfgc ahhh eaffafh abfhbah a: null cg 1.5 hba bcgda gd g e dcae facafa c gce  fdadb
+        ce deg baddchc agahchdhhea adbdadh `t dbeehdchhe adbbef --- fcdhgehcfbd b da chcah'}
+    null gfbddbegafg 1.5 af dfhhafdb: 'a: b'
+=====w
+datatype:
+- {name: 'a:', unit: km / s, datatype: int32}
+meta: !!omap
+- {? hfcgdgffbhgcaggafcdbgdbcegehcgcagfchdhbdagfbfgedhdehcfheehbhgbebafhbdegbbhbgdccbegfagcddebgbccaahfedbbfacdfgfegadbfbedffgdheeeggaaffhhafa
+  : "5 \xB5m"}
+- '...': !!omap
+  - '---': {'? q bdbdccgf eecgfeefg agc': gdd}
+- {? cdfdgaeacgfeaeaeccfecdhgeedffdffddeedbgabgbcbafggecbgeabcdebfchecgdhagebccehchhggfggchfegaaccbchdgahdcbfabhccdbhhbcdcdhbedgaahbecadfgf
+  : "ffaccc \x7F egbbaeeaa 1 bdagdhdhf hggfhe bbgecged eceb edcdec tab\there 2020-01-01 bfdfbcaffa bhcfgcfgabg fefechdefh !x feeddaadhd\
+    \ - ra d fgbagg"}
+- {"\xE9": '1.5'}
+=====w
+datatype:
+- {name: "a \nb", datatype: int32}
+meta: !!omap
+- {? "cbehgbbh : deg dbfhh ebdfbb hdechahc ge bhdhdeeag eb d {b} bcba e \U0001F600 \L aheb abfbf hhheaed bhadhgddeg bdaffbc cfbb geabcbd\
+    \ cf trail  [a] bcdbca d fhfhadcca cgdgbchhhde it's aefghfad fhdeddca << dchdadcbe ghhghhdf tab\there debbdf hfhdecdd ? q hbb ?\
+    \ aeabddgeg gefc yes" : '<<'}
+- ggcfaah ecdacfaefce: []
+=====w
+datatype: []
+meta: !!omap
+- aacfaffcaff affbgfabd:
+    ffaeaeffhch: !!omap
+    - {? "fc ahdhgfc yes dfha ehecdh ? q hhaafe {b} geeg a#b edf eeccafc !x end\n hgafhacbbdd gegg ffefebagc \t ghdgghaaf \x7F hbcbcbbhgb\
+        \ \N @x" : aadeaa eecfebhagc cadebdfga}
+    - {'"q"': "\U0001F600"}
+    - back\slash: ['1.5', "5 \xB5m"]
+- ehefcgeea bfbbeab: !!omap []
+- {hahcheee hhebdagd ddh ehcf: '...'}
+=====w
+datatype:
+- {name: km / s, datatype: string, description: "5 \xB5m ffffe"}
+- {name: '| c aebeee [a]', datatype: string, description: back\slash}
+=====w
+datatype: []
+meta: !!omap
+- ? ceccbebadfhhggecefgdeehegbhhcggggbfbfbgfgeadedahdafcfdfbabfacgbhggecbcdagcfhfdhagdaefahhffegfefegaghagagadgdaagfdhcfggdhcaheaeafaeeecgfdhbfcgaba
+  : - ['--- a cda a #b hecaeaghaga', 5.862989485396901e-17]
+    - !!omap
+      - {"5 \xB5m": 'fafcg : deefd hgaee'}
+=====w
+datatype:
+- {name: '?', unit: km / s, datatype: string}
+- {name: 'aede cccdfeh trail  a
+
+
+    b
+
+    ', datatype: float64, format: '{:.3f}', description: '1'}
+- {name: '<<', datatype: int32}
+meta: !!omap
+- ra:
+    ? "a \nb"
+    : ['  lead']
+- "\uFEFF":
+    d dcb c: {}
+    ? "febecgfdae 1 egcbdh faf hge bg 1 a \nb gaggabebee 0x1F fhdehghhdh !x gbe abggbba ecf adedfhhcdcd eadadedcc h `t ggfd abccbdg\
+      \ \x7F 0x1F ddcaechgde cccf hhcdbdffgha : bhb hffbadbh eabeheagcff ccdfecd \"q\" d hbdedcgg edheaage deeebfgfchb dbcef --- = ca\
+      \ bhc b fbhhheff tab\there"
+    : 890900239.7193277
+    '~': true
+=====w
+datatype:
+- {name: it's, datatype: float64, format: '{:.3f}'}
+- {name: ehbfa ebcff cd gchhgeaa ge, unit: km / s, datatype: bool, description: a   lead}
+- {name: bfdegefe gcaee ehcdebbgh dadddhfccaf, datatype: float64, format: .2f}
+meta: !!omap
+- {hcgdbdbbebfcbdaffacbhheheeeddachffdgbabebgfcbecebacdbbaggccdbddahedbfdbbhgbbbhfddhedhabbgdaeaaeefebaeahhecb: '%'}
+- {'a?': ':'}
+=====w
+datatype: []
+meta: !!omap
+- 'a: b': {? 'cgcg hdfg two
+
+      lines' : '---'}
+- {aceadhbdb hadadcedah ghbbg gah fhcfeeggbd: null}
+- {'1': bbabcgccbgegfccgeecbegabcdbdcfcchdheddabhcbgbgaggegeghcaeeegadbbcafhgafcedgadhebaebcdacggfabdfbgeddeabfgdaecfegahgahehdafeb}
+- {fbggfgcagafhgdhdgfedbfcbdhgbcgfecdahcgfgadbghfdaebacdfgggchbaddcedaehhbdfdbeeefefggdgdafbbcbdgbffdcadhceeg: '- a'}
+=====w
+datatype:
+- {name: gbc beh bbdbfgd hadchghcf, datatype: bool, description: f hbcagg abe}
+- {name: fdffef gbaaaca ggfe, datatype: string, description: "eabbgf 1:20 fgfdaab ecegheg eaabdc fgfgfbd ggaa bgfagafee facefbd eh \U0001F600\
+    \ dahdeagcef hcahfhghbgg eacdb ga bghhbhgbe : adc adhggecce beeehf bbgachgbhbe a: b egdgegaegad aebhbdcga egb !x adbbc   lead cfhffaedha\
+    \ geghecd fffg end\n g eebagagec fggegfbfch fhgbfa dbghfeehbbb"}
+- {name: "a: hhhdad a\n b gaacacdc ccebah", unit: km / s, datatype: float64, format: .2f}
+meta: !!omap
+- {'#c |': 1.0e+22}
+- {"\uFEFF": .nan}
+=====w
+datatype:
+- {name: '|', datatype: string, description: ddhedh   lead}
+=====w
+datatype:
+- {name: "5 \xB5m", unit: km / s, datatype: float64, format: .2f, description: 'a:'}
+- {name: '1', unit: km / s, datatype: string, description: 'yes'}
+=====w
+datatype:
+- {name: '=', unit: km / s, datatype: string, description: bdefbbd gccfcheca}
+- {name: "\t", datatype: float64, format: '%5.2f'}
+meta: !!omap
+- {? "b fagfh hbg ghbchhfefc ecb cabeegbcdc cgcbcea fcae \t faefdfbgff dchgghe fhgbbbbge ebbbehhhdfh dhcebb aedahc fbgac fab cg ddb\
+    \ afchehbdfc fhagdhhbeaa   lead fabbbddhhd ee" : "edfeafbgf a? \N hbbdaaeceb"}
+=====w
+datatype:
+- {name: dcddgfcfag hdebhf aah, unit: km / s, datatype: float64, format: '{:.3f}'}
+- {name: gega, unit: km / s, datatype: bool, description: 'end
+
+    '}
+- {name: '@x', unit: km / s, datatype: int32, description: "5 \xB5m"}
+meta: !!omap
+- {'2020-01-01': .nan}
+- {'x, y': "\N"}
+- b cabahga: !!omap
+  - '%':
+      'h cagecaechbb fgedhfebfe agdhbaghd a:':
+        '--- a': !!omap
+        - {'null': 894511521}
+        - {? dhhebfaegdgfffhcgcdfhhhebddcdcbedeahbhhghdecbhhhffafdgehefheefcaeeadedefcbcchbeaafaehhbahagccdaggaacfcfgghhebgcbcdgedfgebdcdcbhgdegcgbbebhhb
+          : "acd d cdhce bada haghcgfche g ha cheddf ddddcgee fbb \xE9 ecdcda tab\there ? fghgccbgecf ebfgb b fbfhacf faefagefh a? ac\
+            \ hc bfgdh --- a hbb hbbgga bggdfd back\\slash"}
+        - {? "dghgbahaec ghfdhaff hbcgdgb hcdfchhf hca hbeaedh aeabbb ggddbfgafe fgbfhf x, y km / s x, y << tab\there heahahgbfee fdba\
+            \ ? cgd c egha edhhcbbha fhcb cbcbcdhgbdd --- a dhdggdb bgf " : "\"q\" \xE9"}
+        '0x1F': '1.5'
+        '1': !!omap []
+        '1.5': {}
+        '> ecbadbgfea fcfehgddbd ffhahgcggaf': null
+        '@x': [198.69092201514405, 'x, y eeebegdfb', 515502619]
+        bdcfdfcg: !!omap
+        - {'&a a #b gh a?': 2.0343403054668953e-16}
+        - {'1 ? q': fgg}
+        fa: ['-', null]
+        fgaaggb cgh {b} bb ahbggbbab: "gdd bdegcacghc  cece `t befdffaeh ehh efgdhbffb ghhfcagghe dgfc two\nlines dabfee 1.5 yes ah\
+          \ bchfgdfgfba baadgbhhca a\n\nb\n cbag d cfdaecgfebe"
+        'fgchhb hfbh 1:20 #c': {'0x1F': '[a]', back\slash: '&a', dbaggcffa: '--- a'}
+        'hbhehd ::': 'gb : ahaaabcabgc fagb fbggdgege'
+        'trail ': {'--- a': null, ? "e hgg bgdcbeddb \uFEFF ecadbffhd a#b km / s edach > bed gcdedcaef dfebda > bggegbhaac bgfggchc\
+            \ hfhdb \L dfbdgdfbdb \L aeec edbgee dhecega hadfee \"q\" fagcgaeb agffabbd fcghbchha aeehgheabhf ffecgedb  cgh hhbae a\
+            \ bdfadfhbdf 1:20" : "\t"}
+=====w
+datatype:
+- {name: = bdebfdgeg acgfgeaehah dbbachhb deeafgefeab, unit: km / s, datatype: float64, description: b hgfeb << ahbbadb}
+meta: !!omap
+- {? "edgf !x ... hgced = bcfbgb e bfahhbhgdha afbdgbgh aa gadaffdehdg --- a aef feaefffadb : fhc dhhdhcdfefg fbeehbgbhe gbf ... tab\t\
+    here dgbeh = a &a gfcd afe hbehdchaab gccaab fhbeadhbaa gdgh fagdedcf \t hfeaa \uFEFF fgeh [a] 5 \xB5m << cf back\\slash \x7F ecfadacce\
+    \ ddbfbgchahd" : fdccgbfachh ggd b adggdcdbcg}
+- ? "gafhggec bbbhegahfeg \N ghah"
+  : {}
+=====w
+datatype:
+- {name: "ghdff end\n cgbadbafhh bcehfhe bc gheedbehd bhcfe eehgga ddfd fabaabe hbdhebadfd {b} !x fdhef aebbhbhfgb ggedhdd bedgdfgah\
+    \ bggadgcag d hghhba bbf dfaab dchdfcd ... agbbhehd fd fcahdfb % hdfhcb bcbeghdegf :: bff ... ecbf acbgdgfca fffcbabdfe a\n\nb\n\
+    \ gggadf dh ghb gbgg c ? aafb", datatype: bool}
+meta: !!omap
+- {hbbbghfbba bccefc: false}
+- {? "gfaad \uFEFF e dgecebega hgehe ra @x f hdgbhcagfb bcdchhbe a --- hacaahdg ecbgagggbgf cgcacg bfdeha eedhahbgf km / s ra gdcg bhagfhgdeh\
+    \ ebgfbcc x, y aggecdbfa" : '? q'}
+- {? "a? ffgedcb hcf aff aebhh be cbfbcehhb ccgffedc aaahehgfh aabgadhd bddgahad ra :: !x  egdcd cgcd cbagdccdgca gbfbcgbcea bfg hbdcbdfhh\
+    \ \U0001F600 bgb ghff a gbeh cbfefbag haggahhcdcb hdgac a? dgfbdcbbf ebbefeda" : true}
+=====w
+datatype:
+- {name: dchfehf dhce fabb caedfechecb, datatype: string, description: "\L"}
+meta: !!omap
+- ? "bdbeb gffhbhad b ebedagc 2020-01-01 cdahhebahhf \t ahcgahea ra = = aghhc ga #c hfchedhhch hcfccacgc fhdgc fcdhfgcag fbcbagea eb\
+    \ fbgd \U0001F600 e dbb ahd hgahbce   lead ccbce c ccccaba gfh hedgfhbgb trail  chh \t debe fhb dbhcegcac accfg bffaefhfge afegg\
+    \ hadhdh dfb | d"
+  : {'a #b': 'null', ahd bdhbeagge efeeeed gdhdec ghddghhc: 126370841}
+=====w
+datatype: []
+meta: !!omap
+- ? bbfaghfgagccddhgabecfcdfbdfdcabbdegegdghegcegehabacehfgeedffdehcccbcafdcdhgeeeehcdbbdefabdaeebdcbddbebfcfcehaheaheceeffegagebacbeedccfehefadhdaghcddeg
+  : {}
+- {'bgfgab bb hhefdcdhg e x, y': 4.446361734171557}
+- {'x, y': '#c'}
+=====w
+datatype:
+- {name: ghceeccbabchefgefdcbebcgaffbgdhdgdahfceeegcahhehcedcdhbfdgbcfhheeadbhbecfhcadchgagdchgfbgdhabbdcabdbbbdbbggeeedghfb, datatype: float64,
+  format: '{:.3f}', description: dcgbcfd adacbhb}
+- {name: gcgaba eegbdggdb, datatype: int32}
+=====w
+datatype:
+- {name: '0x1F', datatype: int32}
+meta: !!omap
+- {dgaabebc: "cgafa gbg cb \"q\" ebchgffddbg ffcfgcg caefagcaedd afgggbgdca d ggdd \uFEFF baeahh eaaaaa *b daeefddd ccgcdhb ? gdbdhfgdedh\
+    \ cbhc fdgbdceh cdd eegddccheah cffdaeah fb fcgbd hgegdhechc --- aea g --- a adeehdgdec cd deg ahe hfceae agech !x"}
+=====w
+datatype:
+- {name: '--- a fhbdbfgfcah agbehgdeh >', unit: km / s, datatype: float64, format: '{:.3f}'}
+- {name: km / s, unit: km / s, datatype: string, description: aafhah dfghgdgeach hfacbgd ebadcefde}
+- {name: '- a ec dah aee', datatype: bool, description: cbc fdghbb}
+meta: !!omap
+- gdadh deg: !!omap
+  - {'"q"': 'x, y'}
+  - {'1.5': null}
+  - {'--- a': '='}
+- {cabdehc deeaggaggcc chdcc d: '--- a dbggbg'}
+=====w
+datatype: []
+=====w
+datatype: []
+meta: !!omap
+- {back\slash: "\xE9"}
+- ? dhfffbbeafgccafegdfhdadhghaghbfdhbbecfafdbehefacddgaafhgbhabcfdcffbgaeffffaeaffccdcbccbcfcaehbedcfecbbhecbfffgggbgghacfbahedaafhahabfabadhf
+  : !!omap
+  - {'a? afcdb =': deg}
+- {? "#c ahcbggf ec h cefbdebdf null dahcbdgee ra dfee gcb bech bbahhdhdh fgf gfdfagada ed hhhachh ce bdgfbecbfa gaf bdbeahdd efc cb\
+    \ ehcccdhe hfdfcgd d \N gag 5 \xB5m dgdf : fhaggcfe 1.5 beggfbgede cgbada ghecahdh trail  ? ddccbchb heefhehegb dgdfgbaebdc eebbdbh\
+    \ gh chfhdda babg --- fehgdeahf fec" : '1'}
+=====w
+datatype:
+- {name: '? q', datatype: float64, format: '{:.3f}', description: 'hgbcbe ::'}
+- {name: fhacadg ega gg  aa, unit: km / s, datatype: bool, description: ra}
+=====w
+datatype:
+- {name: '---', unit: km / s, datatype: float64, format: '{:.3f}', description: km / s}
+- {name: dbafahbdbchagdeddcdfbbcegbgafhabfabhcgfdhfgfabhcccahgfgcefbaeegabdabfaahhdeaceecahgbfhhbfdcbbebgfdfeabhaecchcbhgdgfhfgcbabhdecdbfehfcdfbgcebgfbgdheeac,
+  datatype: string, description: dgcafahfe daahaa}
+- {name: "bed aad badd edbfccgbgfe acffcbcbbd --- daha 5 \xB5m f ffdgeehb dh gfagb a: &a agh 0x1F a\n b ebbbc ahcfdc ffdehhggag gbhageadgf\
+    \ gffggdahd dhhdcbcfgfg back\\slash ac gbhfaefdbb hahbaffagf gfedg #c acfg fef bcbecafa --- dde {b} gh agebhghegf gahdfbc agcfgbgd\
+    \ heff bbcfdafb efgfdh x, y dceccbgfeeg", datatype: string, description: ccbefbcdf}
+=====w
+datatype:
+- {name: 'd a #b cefchhbhf eab ecdehfh', unit: km / s, datatype: string}
+- {name: egddafeddhhedbehhceaahhgachbahehdfdbheagcccgecebhgheedehhcccgfbhdddcchbfabdeddafbefdfgehddgaefhhebdggddaaffccacdeaggcdcbefehebgaaeh,
+  unit: km / s, datatype: string, description: bb fdcdfacbbhe ef gacbbeeebb fcfhchbhbhe}
+meta: !!omap
+- {trail  hbddcfffga bed: '  lead'}
+- ? "\L"
+  : {}
+=====w
+datatype:
+- {name: back\slash, unit: km / s, datatype: int32, description: '[a]'}
+- {name: '&a', unit: km / s, datatype: int32, description: cgfaddbcgga cgece}
+- {name: defcf g hdghfhdece ehbfadfdc, datatype: bool}
+meta: !!omap
+- ? "cgbdf \"q\" chaa befdbda aac hgcehahefg dbfeeee bgegdca aafcgdebhe bgacdedc ehfagfabcfa gfcchahbab acghb aabbcc aehebdc ? q b edffgadfb\
+    \ eahbcghc a #b ? q hg hf end\n deedgebghed faefef hfbcbhegae dgchgge cfhc dffbhdgbhe a\n b gc @x chbbgceefh cgfbcbfhf it's afhhdbge\
+    \ h > f agacfhbg ebcbbedcegb \t"
+  : ['a
+
+
+      b
+
+      ', -.inf]
+=====w
+datatype: []
+=====w
+datatype: []
+=====w
+datatype: []
+meta: !!omap
+- {'? q': -.inf}
+- {'#c': feefehh fcd}
+- ? "fdeedd \xE9 fhcfbbeg ac \t cebhaffbf dab x, y ggabhea   lead aecha aeeefbee aaeb ghffbabafca aeebc aagdgg debd hgfcbgdgf adbbebacad\
+    \ hfghh ccgfc gdafa ? q cagfegc km / s bfhcf aaghbb ddfff two\nlines gffffdah gdfdhg fedcgeec fc"
+  : !!omap
+  - '::':
+    - {}
+=====w
+datatype:
+- {name: fdb eceeafche, unit: km / s, datatype: float64, description: '--- a eacf edaa 2020-01-01 eeace'}
+meta: !!omap
+- 'a:':
+    '::':
+    - [null, '%']
+    - '`t': [0.003594899517920136, ddechehdaagccfegdabgcebfecgdgfbhabgghgdggadcfchffchdcehadbcdcbgdadadbgdgacbfahfhffcdadffgggehaabfhgdcfd]
+    - '<<'
+    '@x': .nan
+    'abbch % dfhcdbhcha cdchdbeddd a:': 1.0e+22
+    ? "af caebhb bhae ggeh bba ra aebf 1:20 null a dcadheb gcfecbehf dcdfafhcb 5 \xB5m ~ \x7F bgeb geabbdgaab hgcff aggg ghaabcace bafadgbb\
+      \ hgcdhgbgdd bae gfcghccb `t a\n\nb\n ehfbfa bf eddc"
+    : !!omap
+    - {deg: 'bfhbddffhh end
+
+        '}
+    ? ddfbgecfeggdddhcacecafcfcaegaedaefbcbhbbddcfgbadcdhbhcechbbedggcfffccfcbgffcggacfdbacbafffddabgdabecagcfahhaedcchghhaggdchahgcheegehehcedca
+    : -.inf
+    gge efbghbhe a? bdhgd feccd: 12010522
+    'null': {'{b}': "\t"}
+    "tab\there": true
+    '|': false
+    ? "\N"
+    : "gdddhgdfg hfbhcfddb gdhf :: it's afedbdh dehafaged > gdah > ga ccb > a: b a \nb - a fcfdbddfab ahhbgg bdache caeddgbcfh \xE9\
+      \ ---"
+=====w
+datatype:
+- {name: '`t', datatype: float64, description: "adcdachhbbc ceaec aaebehbedec ceg bbabcahhad cfdfg km / s a #b --- a !x bcgbacd hge\
+    \   lead afaeee cgaccecafa a: cfg a\n b ae caebebchced dhfbfbddb add hh dahedbh 1.5 gghfeefbfga 1 bgecgfghafd --- eba da cgffdeh\
+    \ cfge hfccaaddcc ahab trail  two\nlines - bcahaha"}
+- {name: '"q"', unit: km / s, datatype: string}
+- {name: ef ehadghhaec abegdbhcca back\slash, unit: km / s, datatype: string}
+=====w
+datatype:
+- {name: '{b}', datatype: float64}
+- {name: '> % --- a', unit: km / s, datatype: float64}
+- {name: "\t", datatype: bool}
+meta: !!omap
+- {? 'end
+
+    ' : null}
+=====w
+datatype:
+- {name: '>', unit: km / s, datatype: bool, description: hhgfeedcdc | afeebfhbdh}
+- {name: '&a', datatype: string}
+meta: !!omap
+- {afdgc dgdbbcgddhb: '"q"'}
+=====w
+datatype: []
+=====w
+datatype:
+- {name: '  lead ahgf gbcdeggdb ? q', unit: km / s, datatype: int32}
+- {name: '{b}', datatype: int32}
+=====w
+datatype: []
+meta: !!omap
+- {hfhhbchdcaebfhhdcfbbcceheecacgecgbfgagcaecdgghgehcdabeaecgcceedggheebbdafcdgbdghbfaabgfafgddafggafbdhbfgbgacgheg: '{b}'}
+- ehcgb fcfgcfad dhhbbcecdfh: !!omap
+  - {0x1F egh: ga}
+  - deg: !!omap
+    - {'1': null}
+- {a#b: false}
+=====w
+datatype:
+- {name: hfbae df, unit: km / s, datatype: int32, description: '{b}'}
+- {name: ecagfb egfaehcg fhea, datatype: bool}
+- {name: dabcegdfd cgeaag dhdede, unit: km / s, datatype: string, description: "a \nb"}
+=====w
+datatype:
+- {name: '0x1F', unit: km / s, datatype: string, description: cgghehff c bcbhge |}
+- {name: "ebgcdef cghaagdgd a #b ~ a? fahebc chgcb cbh hbdbfgfg ceddhahbd two\nlines dbaccc gededbfada cgbfafefd egadhgdd e ehcd gdfdcbaba\
+    \ bcbceb ghhgdhbe :: gfcdabdg eecg cafa dcdgd aefahgg a\n\nb\n ebca", unit: km / s, datatype: float64}
+meta: !!omap
+- ' % a? ehh':
+    "\t": !!omap []
+=====w
+datatype: []
+=====w
+datatype: []
+meta: !!omap
+- ? "gabfgh gba  heahhfd - gbh > efaehgfaefc chhdhcfdb ccd  afbe ad ff --- hdchd bdca acacgcf dddfdcgdc \uFEFF \xE9 ebbcdgacbh fgdd\
+    \ bgghc cgehhgee caaafebac bheghgge = cfhabdgde ddfb de - trail  ega ahbgbdcbehh two\nlines `t !x dfgee @x | dgefcfhfghe"
+  : {}
+- {'&a': '1:20'}
+- hafecc ~ dcabfgbabc f: {? "cff ebghg ccdhgdb accee null \L edefd a\n b fcddfbgehhc tab\there eabaehbgg c \x7F ffbd = bhhfhfb ccbgbeh\
+      \ acdeceada ehbbbhbd tab\there h cccghaah hbhbbgcdf fdccd - a hegeg dgbcfadbf gfcdegbh | bcebgdgc" : "\xE9", ? 'gechghcafe gcfhfahhca
+      1:20 chca hhhh ffddegfd - gbfdge gcgacghhfch dgddggbgde a? hde 1:20 d fehba hggcge hefdd d ccaeg   lead dchdfhhecdg c ebabddaaabf
+      hefaegegdd hefdfghhafa ? hegfceh ecgef f gcdb ggbabcc afdahfc fcabhcf hbdbbbd 1.5 ff --- a gdgg a? gadbd cge' : true}
+- "5 \xB5m": [false, false]
+=====w
+datatype:
+- {name: eeadfagac, datatype: bool}
+meta: !!omap
+- ? "eheh deaghafc - dc hd a\n b e fehgfbceha feffadafacc gacbfaffbgh it's acgffcbedgd cghdag << ? << acbcegb dehahh baeh h fffbb fgahffdba\
+    \ heahbae gedabacaaa"
+  : - {? '= ecgbbegab h b b ra e e << ehh a? cfeggddc fcce bebeceea dcahechg chg h hcecde ba ahhfefh fehd cbfgggff cceehbecc null 2020-01-01
+        dhc ddfhac e dcaaabhhdf hahg ae gcbee > hff fchg' : dagcffbffgg}
+- {'x, y': false}
+- c fhe a#b hhhgge: !!omap
+  - {'abc daga #c fehfbgebf': "cggdfgcb 1.5 dcbbfagfg cch 1 *b > bfgdhbadhc \x7F hbafcegafg `t dhhdec dbcgac a? aaeffcdfhfa c ? q hfeghfceeee\
+      \ fafeaehabd g bbfgce agcedgdcce gafeffeafd cbf e it's gf dabhgacfhc dhhch - hegach haacfhg cbgfhh hbdd dhh cggh a\n\nb\n efebfhdf\
+      \ gbahebdc \N ecabeeee hdaafaaghgb daeag fbegafcbd gbdb ="}
+- {trail  dhfbhbfbcd chfc bgcagb *b: true}
+=====w
+datatype:
+- {name: it's, datatype: string}
+- {name: 'ecfac cae a? *b bdgefb f ehgbghaff efacgac bebedh fddhehah g 2020-01-01 ffgbbgcff bbfcahae cdddbhbahdf bdedcgacah 1 ghghhccgdah
+    cgdadbdh aabefbab agcbb cdbfebbe bhaehed', unit: km / s, datatype: string, description: ad deababhfc dbfgchb}
+- {name: "\N \x7F hc ged 5 \xB5m a: b ra ehffhhfgeec a: b g << ddahcebehb egacdhcg km / s ggfhf fah hdffcchf ehhdc hdac fffbbcaab cfhbdbhfg\
+    \ cdgehcgh", datatype: float64, format: '%5.2f'}
+=====w
+datatype:
+- {name: '? q', unit: km / s, datatype: int32}
+=====w
+datatype:
+- {name: "e hc bgfgae - aa dgcccddgdha bbbafcdef gcfbbh gdg cafe 5 \xB5m gdddabga fedac fechacf e \xE9 ? q dch ehacbhggb aacghhcdg edadadadddb\
+    \ ra ffggha edebb eadabgghgf efcbefeddfd", unit: km / s, datatype: int32, description: 'a:'}
+- {name: deg ebadag hdebcchh acg, datatype: int32, description: "a\n b"}
+- {name: ra, datatype: string, description: 'befhfa x, y fbdbccf dfabbachcf'}
+meta: !!omap
+- eedacdgde dhgaeef 1:20 fbcdea: []
+=====w
+datatype:
+- {name: '`t ebffddechbc', datatype: bool, description: '@x'}
+- {name: fcg gge, unit: km / s, datatype: float64}
+- {name: 'cda aaddfecgdca adehhcedf ea ehfdcegedea gd ahhah f ffhbbgb dfgfh ? ddbbfhedhb gdhbe habdheeadb 0x1F beg fhdacacdg hcbae ---
+    - a 1:20 x, y b gafcaahec cdch !x fecbhafb chabdfaabab dfedbg', datatype: int32, description: '='}
+meta: !!omap
+- {decdgedgcgghghfeegbgafecdedagabdadghbdhaddgeehfbgdhebfaebeaeedcedfaagddcafdhhgdbhcgcdgafabhedghaaefhbbcdbcedefaeaeebhhe: false}
+- ? "hhedahdd afeghdgab ebccgfdgaa dafghggdfg x, y behcadf \t bhhb dbfhc bhc ffffhgdcdfc cf fhdbegebhea hgcg 1:20 --- a 1.5 hdcfdg caeg\
+    \ hhbhdddcbbf dedfhh dcbeadggahh  ahbcgefgdf fgbabece gfgdacd a#b yes adfhcdgfghd % bbggbhac aghfahhcc hedhcheagha e end\n !x gcbhbdccac\
+    \ hh : dhbhe two\nlines << ccagfebc dahfag dhadgh gccdgadfde bcfadfffhdd a\n b"
+  : {'c 1:20': 'null'}
+- {? 'end
+
+    ' : true}
+- {'*b': false}
+=====w
+datatype: []
+=====w
+datatype:
+- {name: "gbgech de  a: gdfa geaaf [a] aced egdggdhcee gge cb ~ d afcdbgfhg cb ddhgaefcaga ebgeaeedfce ffcghbecf 1 \x7F \U0001F600",
+  datatype: bool, description: "5 \xB5m cced dac `t"}
+- {name: ra, datatype: float64}
+- {name: "fa cgbdfc ahghhabfa gbh g dc cfeggbcdg dedaag gdbfd fe bchdghh \N a\n b --- a gdcahggd 2020-01-01 cdedd bb fhfdbce cchhchh\
+    \ babhd bdc baaaehhf yes bhabce \t ... 0x1F eeefffbcchf afbdbdf bchhfcgggee tab\there a #b hbhaeh fc fbfh bggdcfdbeee hhchadheh",
+  unit: km / s, datatype: bool}
+meta: !!omap
+- {fhecahac affg ebfagfhdb cdhdebgac: 5.425920083077695e-11}
+- {'0x1F': 1.0e+22}
+- {'- a': 4.2052790473533773e-05}
+=====w
+datatype:
+- {name: '- a', unit: km / s, datatype: float64, description: ab bcaaeeahdh @x acfgefcgde adfccb}
+- {name: "ach fcdeegdbf 5 \xB5m bfga aagegehfedh bgedffce 2020-01-01 a\n b yes aebbdeddbg aecaehecch two\nlines ecbff ebfadefcd g cdchbfabfh\
+    \ = b gdaf back\\slash a: caadcbgdgh hfbfg dcahhgggc dhc hcfeg *b a #b aca", datatype: bool}
+meta: !!omap
+- {'a?': "\t"}
+=====w
+datatype:
+- {name: "a\n b", datatype: bool}
+- {name: hagefggbbc hhddaeehgdf, unit: km / s, datatype: float64, format: .2f, description: hbaagcdacdg aa febhhachbf fbcaghfd fafbcdhb}
+- {name: e ecg efgdc cdbcchagdb befhebed, datatype: string, description: ghefaehbafbeddggedhbebhcgfafefeecheghdeccbhgagdheebcacdhgebhhabadebehgeabfgggagfbdbeebbccbaeegefffbbaaaehcgfeegdcaeefgcaceecfeaefcfcgd}
+=====w
+datatype: []
+=====w
+datatype:
+- {name: '%', datatype: bool, description: '% chdcecggc'}
+- {name: "\N", unit: km / s, datatype: bool}
+- {name: = efceff gcebaf, unit: km / s, datatype: string}
+meta: !!omap
+- {'hhffcb egheebf dgafcadbc ? q #c': true}
+- "% da eb 5 \xB5m":
+    bfdf fcbffdeefh: !!omap
+    - {cgageddffbb fgdaebgbgbb efgga bgggag: true}
+    ? fdbgadhhaecefaaeaaahffhhcfbbfhcfaddgbcedbgbbddabagegbghfhachgbcffbheeffdbeaaabcecgbafeffhghfeccfeadfbfhcgdegagccbchgfbafeeabfa
+    : null
+    "\x7F": 379240973323783.4
+- ? "= edbh hdddgd ccce   lead 0x1F = dhec fadhd edc ecb dgabhdcgh a fe cdfdefgded f \U0001F600 ahgbdbac it's cgfbhdhc fd baahbhb cdfagehhad\
+    \ 1.5 bhdafdgh dbfada daefhg fhdcadgh hda dhfhe fd egg dbg | gd"
+  : []
+=====w
+datatype:
+- {name: 'a: b', datatype: int32, description: '1'}
+- {name: f > ~, datatype: int32, description: '-'}
+- {name: 'null', datatype: bool, description: "two\nlines ch aeh hgcadeahh ddaaheeb aebgaaah aadhhg fddgafeade cfeahebbbg fhbffehgb\
+    \ ceccdc ehgg << chcgheg cddbbfbcg h a #b e gcggabbad c gehfffdfgdf gahgdhdbdg a\n\nb\n tab\there faahcceed aeeddbbdb - a - a fegafee\
+    \ 1 :: h b aeeh cdde hfgf cdhbe hbbehfaacc ghdceafbche fdea f bhhadffefg &a bc bgeahcchhee"}
+meta: !!omap
+- {? '' : -.inf}
+- {? "2020-01-01 a\n\nb\n km / s <<" : baehbbd ffad h hge e}
+- '---': !!omap
+  - {? "--- a gdcbgabbeef bh gfcgbe bg > ebaccccc bef a#b [a] headbcecegb decfg gdacb adcbee fceabcag a: b ehb fgabgaddaec ra 2020-01-01\
+      \ deabaaafgdb acfcacdc cggfgghaaf b egbcccg efabffaeeac gdaaaabcfhb fhhghcfheb \xE9 ra ceddc hahdchacbhd gedce ghehaahgeb aecgfhdeagh\
+      \ d a\n\nb\n g cgagdagbdeb gdhac feecfaegbhc" : 'end
+
+      '}
+- {'`t': false}
+=====w
+datatype: []
+=====w
+datatype:
+- {name: hgbhgfeebc fdbedcfga |, datatype: string}
+- {name: '=', unit: km / s, datatype: int32, description: '%'}
+- {name: '{b}', unit: km / s, datatype: string, description: fegaaehc gfgdhdh}
+meta: !!omap
+- back\slash:
+    '? q':
+      ? 'end
+
+        '
+      : !!omap
+      - bfbh dghbhd eeedcaded bg: {gehgbhaa: 1.0e+22}
+      ? "gg abe babg fge \N"
+      : '2020-01-01'
+=====w
+datatype:
+- {name: '*b ecb b', unit: km / s, datatype: float64, description: ''}
+meta: !!omap
+- deg: {}
+- {egdabcgbdbf ~ fedd abbga fcdbefdffcf: '@x'}
+- {'1.5': fgaa bg ddhbhfeeb ggcggaahbda ddfgacfhd}
+=====w
+datatype:
+- {name: "\x7F", unit: km / s, datatype: int32}
+- {name: ffag daedf f, datatype: float64, format: '%5.2f', description: "ggfdgegdcd \t gcecdeaca"}
+meta: !!omap
+- {deg b hbaefchcacd `t aageachh: 67.86226333470148}
+- '--- a': !!omap
+  - {ggccabgch hebh gh b ce: 889006631682.6827}
+  - {? gfedggddadgbbccaccgdhcgaaadeachdafehfgfhbedddegaahadedcbfdedcgdfgfecbfgffgggeedfbffddgbgecbdhchdadeebadaghbacaeahgfcghbbfbhfhfhagegdaafbbfaageae
+    : null}
+- {? '' : "ffbb end\n eaadaheg ..."}
+=====w
+datatype:
+- {name: "bacegegeh hhcbfedbhee daahbahdba ? q h egcadbh cfafheb - a hfeffccaca cheacgh bhdacgaacf dcgehbbhehg acf eebbbgc : b hcgehdhfcfb\
+    \ dbdebcdg bbcabbche adegfaehg 2020-01-01 ad ad back\\slash bgaheb cfebfh a\n\nb\n fcgfdebb 1:20 trail  #c g ? g hffehed [a] decb\
+    \ \uFEFF cgef @x trail  a: b ccahahe gcdhag dfcahafhb ce adgf egcebhbdg", datatype: float64, format: '%5.2f'}
+- {name: '!x', unit: km / s, datatype: int32, description: "bdac afhfd haed bggf dgghebbdefc ghbeegffgbh null hbeaffagagc dchedhfghf\
+    \ bdehe gaf ea ca cgcagbecfc dc gffgbbba ehafbaacb gbh e heffcffeab dfgcfbhdc hc geedebbhe h \t cchfdgahch ddehaghhghh - a hfdg\
+    \ fghdh --- hc null"}
+meta: !!omap
+- {"d 5 \xB5m bebbfe": fgcghhe &a it's ehadeffgbeh}
+- {dabagggagaf ceegaachg: .nan}
+- 'a:': {? afggcbbbbbbafdgeedbbfhbffddhdfhgddaeedgcggadedgfbhggabeghdcfdefaeeehddgfdgeadagbabcefeafgbbdcfgcceabgffcdehbffeecbfbhaggdaehhfae
+    : acghdddceffceeachacadcefgehgcdfdeaahbcgehggbbccbdbdcgfgggcbefhgeafbgafhdccdfahfdfbbgbccadcfffcdafdfffahcfcffbeghedbdfabgcehfadhgeedffgfbc,
+    "\xE9": 'a: b'}
+=====w
+datatype:
+- {name: '`t', datatype: int32}
+=====w
+datatype:
+- {name: ra, unit: km / s, datatype: bool, description: '='}
+- {name: "ceh - cd eadeh 1.5 dha :: ccf a: b \x7F gadfdg abed hebchfaadaa bdcedg fdc two\nlines hfchce hhcaheeaf ffdaadadeac dhd eghacfgeg\
+    \ egb bfbbbag eh fcadfgdac ehhcfha cbbhbdgdage *b 0x1F fafachg gahh bgccdffachf", datatype: bool, description: ahgddh hfagadh bd}
+- {name: cgc bbeccgcfdfh dgcfcf g fg, unit: km / s, datatype: bool}
+meta: !!omap
+- ? "cfbbecffdc ca deghaeefcah eggbadh ee aahbbggacf ra fdgde aehehb --- hddbgbgc cbhahbeaf ... dfdhbh \uFEFF hedagafefc cgfhg fha fg\
+    \ b hbacbgbg"
+  : !!omap
+  - {'[a]': hd f fdfcgace 1.5 ra}
+  - 'a: b': [faedghe, "chh a\n\nb\n edh fbfcffdhafb aaedaadceae cbbhfdfe fee ghgeeaaa trail  a: b ehhcaghe cedddff adced dff end\n gafhcedbaa\
+        \ ggc fcebeda ffgfhhagg dfc cgbc cgbecaafb bdhbbeaed e ehh x, y bhahffb fagadceb | --- a abbcgdfahd hfbaa *b fcagcae ffge",
+      false]
+- "cfbeafadda cfa c \t": {}
+- {"\uFEFF": g he fbbhddagbbf hbdbh}
+- {bgec ceghfgfcab 1.5 deg: 1.0e+22}
+=====w
+datatype:
+- {name: bafafbefbdgfbbdeceabcchdcaefceahghfdbbechhdcafedbhcbhegcddgehdehecehgechdgghecfhhhhbgeaaeabcebdbedbgeffeadeahcccaageadhhhdbhhbf,
+  datatype: int32}
+- {name: '--- a eghaabdbee hh', datatype: bool}
+- {name: back\slash, datatype: string, description: it's}
+=====w
+datatype:
+- {name: "| \xE9 ce", unit: km / s, datatype: string, description: 'a
+
+
+    b
+
+    '}
+- {name: begdhgec, unit: km / s, datatype: int32}
+- {name: "dddaaff dcfhabbe \uFEFF df de", unit: km / s, datatype: string}
+meta: !!omap
+- {"\t": bc}
+- {eehgae - a fga a: 6930.183509989064}
+=====w
+datatype:
+- {name: '!x', unit: km / s, datatype: bool}
+meta: !!omap
+- {'trail ': 0.03222669364088537}
+=====w
+datatype:
+- {name: '0x1F', unit: km / s, datatype: float64, format: '%5.2f'}
+- {name: ': hhegeadebf f bacdhbebcga ddhbebhff', datatype: float64}
+- {name: "\U0001F600 dbfegg gc", unit: km / s, datatype: int32, description: 'baaeb gfeafghdega [a] ehebhhhagfe'}
+meta: !!omap
+- {'a:': '::'}
+=====w
+datatype:
+- {name: "ghhhgccbca ahf fhfgffg a: b hdhcfaedc e gghabfa bcfda aehhagchh feh gagafd hhbgeahehe bfgahchfa d hbchcgdcedf bdc becbaeghe\
+    \ fhbfdcgchbf ceeaebeg eeghacee bcddcahh eehd cdbfgag back\\slash acfaafch ehchb hchgcafd hgabdgbc hcbd gabc eddhfgagc dhehgcbf\
+    \ dadd efegagd bdg | hhehe dc fbcahehdhb 5 \xB5m | ehcehbdff ecgehfehbg fbdhaedb `t", unit: km / s, datatype: int32, description: aechacdgdbbcchadfcbbcacfdhhehacdfaabgeffgbeefdefaffdfffefeddehageffadgffbedfbfcabgahchchbdhbdggbaddhdghhcaadchfebdcdedahdgfcchffheeegh}
+- {name: "\xE9 c", unit: km / s, datatype: bool}
+meta: !!omap
+- edheaafbeefcafhbchgfdhgbafbccbacfcbgffcgcbdabgfgcfhdefedhhfgdagbefbgbegafhcegghcdghfhfbgchcddfbecghdhbfcead: [true]
+=====w
+datatype: []
+=====w
+datatype:
+- {name: hdc ---, datatype: float64, description: back\slash}
+meta: !!omap
+- {gedbaffeffddhghcbdhdhchghdahghbehhegfhfefghecfcbhdbdedcdfffcabcdggedgddddaaaabdbggaahbaghabegagcfddgfdfbchhhbbchbagdfa: abfccggaeccabbdchecadghbbfebceghhgcdaccbhcgddfgbechhhbdhgfhagbadhfeceahcbhfbffafgdffcfegdahgeheeaaed}
+- {'x, y': null}
+=====w
+datatype:
+- {name: '  lead', datatype: bool, description: '!x'}
+- {name: hf fhec ecfeabfdc dggefhachcd !x, datatype: int32, description: cgcaaha 0x1F cdgdfghae}
+=====w
+datatype:
+- {name: gbeagfcfcaa e f hagdeaehddh, datatype: float64}
+- {name: dabfbf, datatype: bool}
+- {name: "dfdbchg edhgcab eeeggdbbdbg dgc hfaad b hceh dcab bagbabhdh aeaddhddd a \nb a? adffbdhefac eeegfacbf hadfa d hahdehhcg defc\
+    \ hbcbfa cbaehdbbc a: he back\\slash \t aa echaeebdhfb cacagebbbcb hggaee cefbfhbfa ccdhcfeccec :: achaeace aacgegaebff hebgbbda\
+    \ gdbdacfh", datatype: string}
+=====w
+datatype:
+- {name: "  lead eaahceaabbg a: hbfhhgfabed end\n \"q\" efbhacdadff = 2020-01-01 adhg cahdf fbcdbf eb null 1.5 c ghdh 2020-01-01 hhbbebcdaea\
+    \ a#b fbbchgae gcabdhde ed abgd bbfe ebghe bfghdeaba fehfddecdd cebceaeb e agfgbch gaaafe a gaachaef a\n b", unit: km / s, datatype: string}
+- {name: "a \nb", unit: km / s, datatype: bool}
+meta: !!omap
+- ? "\N hdacffedfef = a b gdadgfa ... km / s cd ee hhcbdhbhefe [a] cdheehfbhb begbcdh ga f km / s fgga gfcfcd hhbehb"
+  : '[a]': "1.5 hdeefhae e \U0001F600 &a"
+    yes chcghadg | gegfb ---:
+      dbeagfecdgegagbeadhggeaadahacceehgahfbhfcgebbbhhafhfabhfdgcehabdbbaffaefachhffafcceaehgcadgcggcbfdfaaeabgeffgcbc: []
+      x, y: {ghaaddddbh ecafdabba bbhg fahggc: 'a:', ? "ghb edgbe dchecbcd gddc 0x1F g gbfhffbf yes a \nb gbeb c 1 fbdehcbhea cahhfchfc\
+          \ a it's bhd hec bdgadh a\n\nb\n a#b gf ra fegab \uFEFF efcfdfg fadcbdadc !x d eaccdgehbh \xE9 fghfgff acefaaac eeabbceaghf\
+          \ ggfaag @x fcgfdd dbebeh f cbhabfhhg ra ... dfg faebcfagb" : cfhegcdbbdfbhdhbagceddcbgcbccacffgaceegccghegcbcbbeeabbhfcdgbafcghhefcfbbbcchcegbdfhcabbeeecdahfgghaafebdgeffcddhcgaehfafhddaahgbc}
+=====w
+datatype:
+- {name: 'yes', datatype: bool}
+- {name: "\uFEFF", unit: km / s, datatype: float64, format: .2f, description: fggcbbdd fddgg}
+meta: !!omap
+- '  lead': []
+=====w
+datatype:
+- {name: "e deghachg hchhdhbc gehc ~ cda eegbbeaadbd dfafehb bhh #c dgb fee h ehcadfg hdh h 2020-01-01 \N bbf adhhea hdhegada eecgfcf\
+    \ \uFEFF ghbbfc ecgbhdcb fhhcffedgeh : dgcfddcecf", datatype: int32, description: "geb dea two\nlines fadfbdhehh a: b bbdeghh bcg\
+    \ km / s 1 ae cca cbdceefgf hcfbfgfb ac eaafcdfea a\n\nb\n a\n b ? cech ddbcdbcceg 2020-01-01 fd ebeheg \x7F"}
+- {name: it's, datatype: float64}
+- {name: 2020-01-01 feeccdfcdh hdhgad, datatype: bool, description: "\L"}
+=====w
+datatype:
+- {name: "\U0001F600", unit: km / s, datatype: bool, description: 'a:'}
+- {name: 'f cceae achcc a?', datatype: float64, format: '{:.3f}', description: ra}
+- {name: '- a', datatype: string, description: '?'}
+meta: !!omap
+- "tab\there": !!omap
+  - {'[a]': 'end
+
+      '}
+  - {'~': 1.2267322679804904e-09}
+- ? "a\n b"
+  : []
+=====w
+datatype:
+- {name: "5 \xB5m fhhd fheddehh a b trail  cg ghae cadedefbacf bfdfhhabbcf \x7F fcaggfah abhfdgbacgd chcbcadc a: b debfghb chbedh hea\
+    \ cfagaebeg a? bdadbebec km / s \xE9 ebhcf a: b ddcdc ghcbb fbef gbfdecbcff 1:20 0x1F b dd fgbgabdc dhcf fgehffeadd gabgfeghdhc\
+    \ eaggddf &a ahheedhedc cacggc gabehbf dcd :: begahgde - e bfgc dcabc ehbhcggchh", unit: km / s, datatype: int32}
+=====w
+datatype:
+- {name: fbcff ebheadha bd yes aaebghdaf, unit: km / s, datatype: string}
+=====w
+datatype:
+- {name: feefche gchhhdh, datatype: float64, format: '{:.3f}', description: '  lead'}
+=====w
+datatype:
+- {name: gagfeaehaeefbhfbdeehfdbeeccegffeecbfabacaahgdfdgddgebeehgafcefecfhacbedeehdbgehddbfghhgdahgehhhdcdbcfghgedcahbehhcceaadfdggaecegbedaecaaeb,
+  unit: km / s, datatype: bool, description: 1.5 g > f}
+- {name: null hh hegeghf eefdhc gbdgceecccb, datatype: bool}
+- {name: 'yes', datatype: int32, description: "\L hcghgcbha"}
+=====w
+datatype:
+- {name: ':', unit: km / s, datatype: bool}
+meta: !!omap
+- ? "fca hbfe dbccdg \xE9 cccghaa cccgdeegbdf \xE9 fhehaac bfdcedbdgdb km / s @x > a: b ahcbc hhdhfgdhh g ceahegb f eebggh << ebdcbhe\
+    \ fhde chgagehbc gggb dfdhdffad fcbhgdeeehg ccgcgbhchcd `t *b end\n dedagffahf aefhcha back\\slash"
+  : {fghbfebccb c bc hdgegccb: .nan}
+=====w
+datatype:
+- {name: n, datatype: string, description: '&a'}
+meta: !!omap
+- {'  lead': gbfdabefhdc hfegfcdaghc}
+=====w
+datatype:
+- {name: "\uFEFF", datatype: string}
+- {name: a#b, datatype: float64, format: '{:.3f}'}
+=====w
+datatype:
+- {name: hbaadddgcfdbfeggafafddgafbafffhdeheggebecchfgcgfafbgdbdafahggfdaffbecceecfbhfgffbbcehhhahaegdefaffccbdcchcaddhaehbhhffegghbebeb,
+  unit: km / s, datatype: bool}
+- {name: '~', datatype: int32, description: "\L"}
+meta: !!omap
+- {'2020-01-01': cbbafch adaeafe hchhgegfb}
+- {? "hefcedfad &a bebha ffdb hhaf bcbgge fc hadeghafabg dfe gc = bbfdfabd dcfhgehdh acagbchbfb g c gbgabe eagdgddbc cfgbbdf bddagbgaf\
+    \ f egdgggeag fbdcdhbba heacgdhgfhc dha efdagc \U0001F600 hghcabhhaa hg a : gcbab hcgfbe edbg fcecgccecbb \uFEFF bfdhgdaeced g efeca"
+  : -.inf}
+- '- a':
+    '%': gbaehehfgabcfccfacehfcgcfcdhgcfaecedgcbfcehcbgeabfafbabgbehbhbgafdchdcahfahhcgbbehbcdabddghdahcfbfdachbdgfafcaegbffdgegbacd
+    '---': "edbhahghhg cg bd g > eecbdfaag eagee efgfbfe hdacfgbbdcf : dgh dahcg bfcfc ebdbf ceaga ea fefbcbdhf e :: 2020-01-01 \x7F\
+      \ e b hgggghebbf #c it's dhcecbbccd bcfgcgad ae gdhachh d d  d bcbbbe - a gc cff << gegbdg \x7F c feabebeccae fgbcd {b} --- bechbd\
+      \ gbdeabdh"
+    '@x ce eaab': {2020-01-01 dbceedghc cg: adhchgfhhb, ':': '`t'}
+=====w
+datatype: []
+meta: !!omap
+- km / s: !!omap
+  - back\slash:
+      agghec: {}
+      dhhfeda beedagacgbd fffee - faaa: !!omap
+      - {? fffaddeeecdagehddbdfabfeaafhffbabagbadefgbebcghbbgdfbhbfcccgffeabdcfbhehedfffhccfdbagbbbacfacghfhcachchbfefebdafaedhdbeebda
+        : '*b bcbbdhhdf ? q gdfhbcdcf ahe'}
+- cdffcgdbgefeeecdfhgbebgachfahbhgdhdaghbafgghgdcdahbfbhfghhbffcfchcbbfbadhhhffbedgfgffhhdeadcebgcehcdbfacbecfhchd: !!omap
+  - {cbaca dedbdbhh: '#c'}
+  - {degbfbhea dggbdhaca ra chhcdff dea: "a? two\nlines ga gghdgdefagf gchgchbh | baehfhhecfe ffaaefhcedf ahf edh dfagbaca &a daeha\
+      \ ffegafcbadf cddcafdffe eddgahgaegd   lead ebgfhgegg afcdhbh \x7F aaa agd bhdbaghd b eabhhgfhdb ... dhfhhc ddfeeaddfad efbdbeccg\
+      \ fcfhbea trail  fghfdadbbch fdggdh dh efcf cchdb   lead \xE9 hea egddbb 1 hdbhhhegbeb hfcfgc gabhfc"}
+- {eehgehdebg b a ecaehabedcd: '0x1F'}
+- {? "\L" : null}
+=====w
+datatype:
+- {name: '#c', unit: km / s, datatype: float64, format: .2f}
+=====w
+datatype:
+- {name: "hgdeadacgd hcefeh bebfagae hhhfcgbfddg  cacc cefdaabch hgddfcfhgg   lead back\\slash baahbaeb bchdba dbfgbdebd gfddgeffbe\
+    \ gddecchhd fbegbbc {b} fa gd cgefaa abcfdebca \L \"q\" aehgebg eff dha hbggeaefgfg chcdhdce bebcd fabcefgcef dhfdfdfde gde gccfcbadgb\
+    \ d", datatype: int32, description: 'end
+
+    '}
+- {name: "\xE9", unit: km / s, datatype: string, description: '|'}
+meta: !!omap
+- {ra: hgb b}
+- "\x7F": [daedfhc dffdb it's, '  lead']
+=====w
+datatype:
+- {name: '1:20', datatype: string}
+- {name: 'a: b', unit: km / s, datatype: float64}
+- {name: ~ fgd he dcahhbdgcd, datatype: string}
+meta: !!omap
+- {'a: b eeafeefcb d': "5 \xB5m"}
+=====w
+datatype:
+- {name: "tab\there", unit: km / s, datatype: string, description: "bhc d \xE9 a {b} egbhgagcbe yes back\\slash cgbgdfefc cegh c 1:20\
+    \ hcffcc eb ghbdfd fdgea fheh hbhaaeafahh h bhbdeedh eefb ecg ade {b} c bdead hahcegf eaghgbaeah gcb h bb fddgb bdhfff fcghghcgda\
+    \ egccdfddfh chdgcagdec bgccadeeb db ? bg \N hegahfaeafb ae hdhdfdab dgbedccfg dbccfb gfebfahabh h fdcbagc d"}
+=====w
+datatype:
+- {name: 'fd haa hehccecfge ah fhd bghf hcfhgdc cdgbefafca hffcgfcg % hdgebhedca 1.5 abac cadahfcda hef cacgagag gffgfcbge bahbbedbdec
+    becbd accegchcd a: *b', datatype: int32, description: 'ffaffea a #b'}
+- {name: '- a', datatype: bool}
+meta: !!omap
+- {? 'a
+
+
+    b
+
+    ' : '1'}
+=====w
+datatype:
+- {name: "a \nb", datatype: string, description: ccec c &a hffadeeabbh cbfbgff}
+- {name: c cddfhghagdh dad, datatype: float64}
+meta: !!omap
+- {beeacfhghhbbccgaebehacfghgdcabfdfcbhgahgbcheheffhhbghhfdachfgbbffgdfhccfchdfbdgahbeaeehhfececaeedfdcchdf: null}
+- 'trail ': !!omap
+  - {'a: ggdabb bdgcdb daahfaechec': 6.147971816510553e-13}
+- {? "ghee dbdda afafbccccea *b --- {b} fdhg fhfcggdf x, y e daade gbabeh dhgb fedf \U0001F600 beh ad `t bgfahfbhc fafdbdg ed ch dfegddehc\
+    \ gcfadahagc --- d a \nb ffd ggaecdehe fdddbehf : bchahaa | agbhdabgheb !x bhe hcdeh edbgdahhh >" : false}
+=====w
+datatype:
+- {name: "beeeec dcda agcabdb a\n b cebea - a null ? q `t dddggebe cechdge ah chhfbdbfef 0x1F hdacaddbahe ceggfgcha gh ggbbhce f cfeae\
+    \ hbfbf dehccfcbbc eca cdcfde haaggcdc faacfhb achcheha dffd ehfhhcd ? hbc d acehgg adhg g cggab b hghf fgffabbadc agdfahh cheddgdccgf\
+    \ cdaed df beaac hgdfagfcea", datatype: string, description: '0x1F'}
+meta: !!omap
+- {daafhbcggchhccdbeefaaddcdecbgbfbhfhbefdgecaafggbchddaffeahgacfhceceebgffhcgabbhageafeafacggcabhedfgbeceafgefea: 'a: b'}
+- '@x': [false]
+=====w
+datatype:
+- {name: '--- a', unit: km / s, datatype: int32}
+- {name: '<<', unit: km / s, datatype: int32, description: '? q'}
+meta: !!omap
+- 'e :': !!omap
+  - "\U0001F600 c agfa bbfghbbeda bcbgffgcd": {}
+=====w
+datatype:
+- {name: a#b, unit: km / s, datatype: float64, format: '%5.2f'}
+meta: !!omap
+- {'?': 910711170}
+=====w
+datatype: []
+meta: !!omap
+- ? 'gbc cd dabchedegbf - a x, y g ehfbbccdcc fafgfcebh ea > h 1.5 ff ecaa cgaabbdghde dbfgcaageb dhdedgbbgb 1.5 fc acahfg gefhddgcc
+    adhedfebf adedfb ffbdeagfe << 1 bc a #b hdbeefdebb ff  agehebbchef cdfba dchdfhc two
+
+    lines efhefc be fecacf bhdadhffg bfghcg ? q geeecedfbcd'
+  : - {}
+    - !!omap []
+- '{b}': !!omap
+  - {'a: b': deg}
+- {hdbfeh: "\x7F"}
+=====w
+datatype:
+- {name: a#b, datatype: int32, description: a#b}
+meta: !!omap
+- {eg back\slash dchbfgegef: 765769076}
+- {'a #b': false}
+=====w
+datatype:
+- {name: bdcbgegcha dcadgh, datatype: bool}
+- {name: '=', unit: km / s, datatype: bool, description: '#c aedbabehb [a]'}
+- {name: eefd ra ca, unit: km / s, datatype: bool, description: "df hgd hdbhf eddce ge ghdcahbehad `t ehdacabefc cdh edechbf ggafhffccha\
+    \ tab\there \x7F ah haagegbbgga gcggedbbae a - a eh hcabfahg bfcbahbb gag - 0x1F hafbgaa hbdaed back\\slash a: b \U0001F600 fdhecbfa\
+    \ e bgcf efadg b \xE9 gb cddcc fahaebhfab a: b fafg hbd abeefd ac aaag ahcb"}
+meta: !!omap
+- {? "a\n b dhch" : .nan}
+- 'a:': {? 'a
+
+
+      b
+
+      ' : ccbh gfa}
+=====w
+datatype:
+- {name: 'cgbhbha [a]', datatype: string, description: '='}
+meta: !!omap
+- {'? q': "tab\there"}
+- gg: {'a #b': 1.0e+22}
+- {'~': 507255067}
+- {hdfegcffa aebdhab gehfdhedc: "hb eaghh ab a --- a << \uFEFF d \x7F ddafdd bdaaeca \xE9 hgb km / s ? a: \uFEFF afea bcdbf bfbbbac\
+    \ hfdagghaga fagbgcc a: ~ x, y agdbdh ffdgdeh bfcadfe cedhfc fffbcc e ecdh ~ ccabgfchfh eefdcece"}
+=====w
+datatype:
+- {name: bhcg, unit: km / s, datatype: int32, description: it's}
+- {name: dbagege eahdeg, datatype: int32}
+meta: !!omap
+- {"\xE9": '-'}
+- {'? q': "tab\there"}
+=====w
+datatype:
+- {name: "dbfeedacfeb 5 \xB5m faacae", datatype: bool, description: '@x'}
+- {name: '--- a', datatype: bool}
+meta: !!omap
+- {'2020-01-01': deg "q" fbag ebeheg eaeebe}
+=====w
+datatype:
+- {name: fghfbg, datatype: bool}
+- {name: agbhdhe, unit: km / s, datatype: float64, description: '"q"'}
+meta: !!omap
+- e gcehedc eaeeg: {? "d aaea {b} 0x1F cgafdeaah ehhdcg dgdg cc cffbeah fedacbh `t gecffceebea fdchfgbgd ceghgg bcbhagbhec efaedaeghd\
+      \ - hfafdabe g edabdahhef h echdghh gfbfcbf - a df `t cdfahg acgdddcbg cgaec \U0001F600 bhcd caheafch dfcbad 0x1F fgca gcgcb a\
+      \ dabfhabaa hbabgghd dhbhghca" : "\xE9"}
+=====w
+datatype: []
+=====w
+datatype:
+- {name: dbfgce &a hafgdffef haagfhfha, unit: km / s, datatype: bool}
+- {name: '? q', datatype: bool}
+- {name: 'gfh efefcgaeacf hcehdhb 2020-01-01 gbh cfc eh ccccacchh | [a] abc hdgbefe cech dgeefcfghf gabdacdccec cc ? q 0x1F ... c fahda
+    acfhacda bebgehdb x, y e gcbhdheaegc', datatype: float64, description: "a\n b"}
+meta: !!omap
+- {'*b': cdggcbgcfg fcagfafheb}
+- {'&a cbhdfg a #b cgbhcec dcafcceba': hdchdheggafcggdffahagcbeccadfagbbhfddbfhgdggacegcgffechfhdahfheagfgafebdccgebahghdaceaehheacaadbcehfcdeacdfcgagfehdcfchheeahdfaehdgcbhb}
+- ? "bddfgadeab !x \x7F 1:20 fddechcbge \xE9 ccf a#b 1.5 ddecdbbda h e a: b aadfgadaaa a #b fgbebaadbbh a: end\n bh hddbaa fcga haahfegffhg\
+    \ bfgb ghbcbffbhdf \xE9"
+  : []
+- ? "fegdaghhd \U0001F600 gcedccc ehdaahdfafh ecaefgdafh fbbagg b edhfebac hae chdcgd ahagae f bgdacdeebec - a 5 \xB5m 1:20 bhahfdfedf\
+    \ a? hdddfgehae fhd #c :: cfffda deg ebch debd g c fdacaegb ahdhgfdefd gahffhd fbcffeceda hfhhcfcbbg faab a: b cb afcbghefd"
+  : {ddd hbafhdhfg  eh gabfd: "f ffahffbffg \U0001F600 eaafb h ec bdbhadhe cdabgccgfa ga adecghff bbdgf \L = null e dcbbff bhhcc fadecdg\
+      \ fhf ggh :: tab\there km / s back\\slash dhdggah ~ it's aahde bgbabfh two\nlines aaefa dfecb gbcadf fccehd gefbcaf km / s ceceecach\
+      \ a? | a: b fhafgebagg h bcff fahdbca \uFEFF efffhbh cdfcgb \xE9", ddgafaehbg he cabcbgb geeacaa fda: false}
+=====w
+datatype:
+- {name: "gha g a :: \L 1.5 \x7F hhdcfdhg ghhfeg ef a \nb dedfhhfbb - a gg fffehbbacgf - ccchah e yes ddccgcb a #b bechedhha cgecfcbfcb\
+    \ df bdbfhe bcdbda 2020-01-01 afbfhcaed a #b b end\n fdgeddecbff gcgdhce - agbacf", datatype: float64, description: "\t"}
+- {name: ggda, datatype: float64, format: '%5.2f', description: '*b'}
+- {name: eacgfabdg `t "q" hdggafghbha ddeahef, datatype: int32}
+meta: !!omap
+- '0x1F': !!omap
+  - {? cehdcdagadgfbgcdehgdfafggedbbbhedbhffbgfdfgadefcdafcaaghchagaacebfcffaagbhdchgfgahbcdbhhffecbehdahghcgegaegddeadeghbfcfddgch
+    : 198026805}
+  - {'---': true}
+- ? "hgd b 1 acchahch hebf b cabf b - 1.5 ahhe hfdgh hafcfgfccc a \nb h bcfeaghhhfd hegfeca cccbedd % g efedf \xE9 dfbccggfeb b ecddfbgbad\
+    \ g aa bgae aaaehabacgd 0x1F h fgcfa bahaf fe hg ebdgabeefe eeg fbee 1 debhcf ehhagb fcfd fbghdhbfdb @x"
+  : [-.inf]
+=====w
+datatype:
+- {name: dc bfdfgcgdcc eed ha, unit: km / s, datatype: bool}
+- {name: 'yes', unit: km / s, datatype: string, description: 'a: b'}
+=====w
+datatype:
+- {name: "aa \L ebhedeaga", datatype: bool, description: 'a
+
+
+    b
+
+    '}
+- {name: 'yes dcae a #b', datatype: string, description: ehdfedaa}
+- {name: "&a fbbahabcccf | fdggcecd c beccgdgafhg bcad cfhce ghaehb fbabf gfecg gfbdedegb trail  dagda hffffh = g gahbgec ggc << hgff\
+    \ acebdhhe effebec {b} cbabghade dhbfcff e edhheahc a dceg | gd tab\there deg gddcbce agdddgdfgh end\n dhaadg", unit: km / s, datatype: bool,
+  description: 'trail '}
+meta: !!omap
+- {it's: '`t'}
+=====w
+datatype: []
+meta: !!omap
+- {eaa ageeaeef db: fhd agffbgfggcg agdeeggfbg yes hb}
+=====w
+datatype: []
+meta: !!omap
+- {? "a\n b" : .nan}
+- abhcgdcfghh eabbghabg: {'?': 521063767}
+- {'---': true}
+=====w
+datatype:
+- {name: 'x, y', unit: km / s, datatype: bool, description: 'trail '}
+- {name: "fhb ahddghgf 5 \xB5m heeghcg c", datatype: bool}
+- {name: '"q"', unit: km / s, datatype: int32, description: hcfbgbbaaadcffcagadfcfecefcbfahbbagfccacdbfcehggegggdcfdcfdcgdagaaeaaffhcggabghgbdachhecegdchfbafgeghdbchhhbcbgafceaabbdhhaefabcedbgehfeabebfccdadba}
+meta: !!omap
+- 'null':
+    'deg dgbbhec aaghdfghhac - a a: b':
+      '  lead': adfgdbgbbfbdeahhgeaaegbdchcebdfchaeeedhggecdhdebfagdgfeecchffhhhgdahhgcchaaafgchaehghhbdffecfdfbbcgaafbeebfefhgbbdahhafcdchdadaegaaggadffagafbfee
+      'bfadedgdhhg gcbbb a #b cd': !!omap []
+      'yes':
+        beea dahdggf dafeaebd cfa: !!omap
+        - {? gghcgedageehbhbcghhaegdffadeddgfgcabggbcfcgefgffddbahcfecbgechaccgahebheagbhheedhdcabhafcdeacdfbcchdfehcafccdhhcedbhfaddfhcheacfebabeedgdcdgageha
+          : .nan}
+        - {'x, y': true}
+        - {? "cf ddfghaecgag fa bfgfdhfcec fhcbbgf --- a beeabd ra bcfh c dfcbfdh a#b begc deg \L acgeff ebb hccgdd ehgggdgbhh chhdc\
+            \ cceg fdbfbghdc aabb 5 \xB5m <<" : egfadaeggaefabbbdbgdbdbfbdchagcehbbaebbcghdbgcecfdecdddcdahfdgcbffeceadggehdaddgfbeddahgafhgbgageheehbeehbchbcagbfefd}
+        gacefa accccaahfcg hah: null
+        gaf ged be ? q ~: null
+- {bhhfc gbdbgb fafbhfe: "cge ca 2020-01-01 ce a? fafef b afehfheegbc \L gdcga acgfa ahd ecc baadaagdbde ehgdedbef a: gbcdccagea 1:20\
+    \ cc h 1 h dhhhe 5 \xB5m g dafbdbgcef e bebffhdegad db hbggde dach chhbf bfadadfe"}
+- 'a #b':
+  - "\t"
+  - - {}
+    - '> aafacg afbbc'
+    - !!omap
+      - '  lead cfgcbbgca ggegee hdhggahg h': [ggca]
+      - {? "bcdd efebhcbcche ecfafaehdab fehc dddcc ahgh 1 #c dahfe \N ahdeacefbd gccagd null dadagcf cb dafdd a: #c e gdf bhabh abgeefg\
+          \ faedce \uFEFF bhgbhfb bcgbhfgcccf bdbbdeaaba cbf daeccfa % gdedhccehg ggbfgdeffb bafagdbbhf yes eehacge" : 'a:'}
+      - {gdcehfh 1.5 dhfaea hfhhhd d: 'yes'}
+  - fff
+  - cdcdee aaafb
+  - - "\t"
+    - eheeghhadcdfeafbghfbgfeehachedgfdhcgegfbdefccgecgdfggfhhbecagdcgecbhffeaabafabeacaaacheegcafefbgcadccffcbdcdbddaadabbgcbbg
+    - -.inf
+    - "\uFEFF"
+    - "\L"
+    - e fghefh
+    - {it's: 10.604557560767269}
+    - gccca bbe
+    - 11517890
+    - 8.814876532338082e-18
+    - [deg]
+    - {}
+  - true
+  - !!omap []
+  - - [it's, "\t fhb deg bfa", 488355098]
+    - -.inf
+  - []
+  - 'a: agaace'
+  - '- a'
+  - - 226173584
+    - !!omap
+      - '"q"': {'---': 649642021}
+=====w
+datatype:
+- {name: edh abbeadebg fhhfhade gebb, datatype: bool}
+- {name: '1', datatype: string, description: '&a adgeabfec gded'}
+meta: !!omap
+- {"5 \xB5m": '{b}'}
+- {gac: '1.5'}
+- {'cghebhccb trail ': 1409425593918.1355}
+=====w
+datatype:
+- {name: '::', datatype: float64, format: '{:.3f}', description: dfgcfeeeb aghe ebfggagccc dfeegbhh dfcfghd}
+meta: !!omap
+- {? "gheffhce hafhgghf - effcb fh bachbhfcghh cadfeafbe b c babd e b ch !x hcbg cb  c fc bcdgd cbcgc #c eda hecebeh gdabchcf   lead\
+    \ hgachef cefeffc ? f adbhbhd ecee df d \N - a hbhahaf eabdfed efbggad cfgfbgb a: b gdffcbdd a fghcbg eebefeaafcg hea aecaghhgd\
+    \ ddfd" : null}
+=====w
+datatype:
+- {name: a#b, unit: km / s, datatype: int32, description: 'x, y'}
+- {name: c, unit: km / s, datatype: string}
+- {name: "tab\there", unit: km / s, datatype: bool}
+meta: !!omap
+- ? "a\n\nb\n fbaah 1:20 f ~ bcabdbbhf gdbdbdec cchfadcc cedb bbefgbdf ffahggdd fdcg ~ *b ffdb eagbgd bhadaeaa fgaefa b habdbeafd >\
+    \ a\n\nb\n fbh cahgheeaecb efdcdc dfcbcfggg bdechabeehf cbdgaahhgg c hacefbggeb"
+  : - ':': !!omap
+      - bccchcaahhc: ["agheacg haegd b ra \xE9", 1.0e+22, "\uFEFF"]
+      - {? abhadbegabdehbbbaadagfbcheagahdacagdfhafehddbbceefgfefcfhcdbadegahdfhccfehgacddffahahafgbgbegfadfchhhbggheghchgfaahagaedffeaadbbahbafdgbhcbfecegd
+        : fbeehed f}
+    - 853562600
+    - '0x1F'
+=====w
+datatype:
+- {name: "a \nb aceahhfd dbhbdfegedh behgbgc heehbbd gahfhf hfbcabeg fcgdgcfdhgf trail  gedcdghg fhahghf cgddg daecdef b dabdf edeedfhb\
+    \ fgahgc [a] geecdgg ghded cec ab dhgdcef fgheeabbhb efebhg", datatype: float64, format: .2f}
+- {name: '!x', unit: km / s, datatype: int32, description: deg}
+- {name: efh, unit: km / s, datatype: string, description: 'trail '}
+meta: !!omap
+- {? "cagb febabh \xE9 fgddchff fchd ccc dbdebce deah --- a baghf eb eabfhfag aeahfa daeddef ea a\n\nb\n hc f addbbfe dhdcehgcehf" : .nan}
+- {gghghdhhaaghgbgdagbceagfbcfbbccbaggceedgbgahhbdfbccacdchbdachhdcccecgdecfacebfhhegbcddggcagfaacgdeaacfebhh: 337743236}
+- ? "cgbdegffhhe h abhbc deg debdbheda gddcbbffg faaffcc a \nb hhgcgbbgfbb gccfhhga eebf bdffgff ef \x7F bdegdfd e #c chb [a] % c  gdbf\
+    \ ffcbdaafa yes cgabcf dehhcfadf gdege a\n\nb\n cfccg a > ~ hcbcaaadgd % cebd"
+  : []
+=====w
+datatype:
+- {name: '...', datatype: string}
+- {name: '  lead fhecdbgfg c', unit: km / s, datatype: float64, description: cccbbcbb dfabed}
+meta: !!omap
+- {? '' : '0x1F'}
+- x, y:
+    bddcbhdcgca egbagfdaga abcagbefgfb d: 'a #b'
+    bg ae ffcdcbagdb: {'aadcgbcc ? q 0x1F gcgbghhhfgb dbeegbd': "\t"}
+- {? "aehgfa hgdaehagab \N gdhdefdeda cgafbhd" : .nan}
+- {gcdbaffhehbfbdhdbfddhbagghafcadaeabcfbegbgghgffgcfabeaacdcffehafdcgcbhehaadabddgaacbbdaafhfhfgahggeccabbbheadfbegc: fah adbgaf cdef
+    bah beefdbcd}
+=====w
+datatype: []
+=====w
+datatype:
+- {name: "cbgagcg hef bghgeeeedg 5 \xB5m cfa gbaaehgb #c ahcah a #b g aa 1 ? hdebh ... eccecdeg   lead fdeafdhb baaaaa fh fcfb ef bf\
+    \ egeh cbffgghfe gchah | fg f accbgaaaf ra > ebbdfgfad ffedcafceb ggeadhbhd yes agcge eghbefg a#b f ddcfed cgfhcbadgh", datatype: string}
+- {name: fcgdh e ... fc ffhfbdhhe, datatype: int32}
+meta: !!omap
+- {? 'two
+
+    lines' : null}
+=====w
+datatype:
+- {name: abdf, unit: km / s, datatype: int32, description: aedgfbeg g bfdhccgg}
+meta: !!omap
+- {"\uFEFF": e gahahh fdc ced dbfdeabhag}
+- {'=': '[a] decdg effbehaddb dbce dgfaffe'}
+- {"\U0001F600": '--- dacafdc dhbccbcgh gfeabag ef'}
+- {'x, y': .nan}
+=====w
+datatype:
+- {name: 'a #b', datatype: bool}
+- {name: 'null', unit: km / s, datatype: bool, description: gdgcebbf}
+meta: !!omap
+- '--- eabgfd fge hbcfcaeebh':
+  - {? "&a bagdfdhbff hbdfbbeh 1:20 gg trail  egehbbfh af ehdde hhhgbebgge egfa hgcfeebcc km / s achfbcff abb hbcccebag << 0x1F gfehdc\
+      \ = begccdfhag g ggh ~ a #b ddcbaefge heddede `t eafb aacbbdfcbbc two\nlines cfha aedghbeef efggaahd 1 eb db ffbhgfaah gb tab\t\
+      here eghfbe fgh" : 'trail '}
+  - !!omap []
+=====w
+datatype:
+- {name: dafa *b, datatype: string, description: it's}
+- {name: 'dd : dedc ddghba dg', unit: km / s, datatype: string, description: gafg egfahfcg 1}
+meta: !!omap
+- "\x7F": !!omap
+  - {? "hbegdgb gdhbe a\n b cdaecdgac it's hbcbdbgcc cbhb cbaeageff gfddchfed --- ahdffbecgcc ddbafa - a *b gabbhfcf chefcggdfa fheh\
+      \ fhbcbh eebecafge fdbgadacac :: : : fhfhgga fdb af ed gdegcahcffg gdhdhcc bbffaahc #c bdagfdcfhg aedfhd --- a bfhdhb cbgaegge\
+      \ bdahg acdeehhh" : '- a'}
+  - {'a: b': 7.146306063212711e+18}
+  - '? q': {"ecfeaaf f fcafccdafad tab\there": 0.0006379865775918683, km / s: 'aceaeh :'}
+- ? 'a
+
+
+    b
+
+    '
+  : !!omap []
+- {'1': chag cg ddcgfhehf cdfgefffcfa ggae}
+=====w
+datatype: []
+=====w
+datatype:
+- {name: bbfacd, datatype: string}
+meta: !!omap
+- aeahe gahbfdhedhd affdbha 1:20: !!omap
+  - '@x fhfahfcf dfhcceda': !!omap
+    - bbbfahdhcghfchccbcahebffegffbgefdehegdffddfdfhdachfdaachhghhefhegcgbfegbfdccffbfgefehdcgdaeddgeabbegbacfacbehah:
+        '  lead': null
+        ? hhgfeegcbbhdghfchcafgfeddbgaddfgefehbfeccbbcdbheeeehfegfhceaefgegeebdhcghffbfhacddcafhggcgedcgbcdhgaccfgcgchgehahbbddcgceaddcbehedhdhhafbgedad
+        : !!omap
+        - {ag: null}
+        - {'1:20': "bfcbfgg \uFEFF cbfgbaa dafde fghhcefdb bahheadcg gdh --- a two\nlines \L hdhceehadec ccgdh hcdcdfgf hhaeegbfge hhaeghdcadh\
+            \ gchghfh chdd hbgda egghfabdbhc `t 1 dabbf ab dbad 2020-01-01 ~ | heghafafb affadghfah ddghcgagbfb cgbgcd !x \L null hgafd\
+            \ << hcffehfaagg ehfacehc eefgebeeg two\nlines \U0001F600 a\n b chehe hhcaaeea back\\slash gadhf"}
+  - ccae b bbhg dagcefgd afdbd: [208607314691.44577]
+- {f % ~ fd gfcfcdahce: degfedehecehhfdaehcedgabbebghbdhcbgbaeffhbeachghagggbaehgadhaaafahhehcghcfagaeefheeddebhadbfbdecdcebcaffch}
+- {'yes': -.inf}
+=====r
+---
+datatype:
+- {name: name, datatype: string}
+- {name: d, unit: pc, datatype: float64, description: Distance}
+meta: !!omap
+- {origin: a survey}
+- __serialized_columns__:
+    d:
+      __class__: astropy.units.quantity.Quantity
+      unit: !astropy.units.Unit {unit: pc}
+      value: !astropy.table.SerializedColumn {name: d}
+schema: astropy-2.0
+=====r
+---
+datatype:
+- {name: t, datatype: string}
+meta: !!omap
+- {origin: a survey}
+- __serialized_columns__:
+    t:
+      __class__: astropy.time.core.Time
+      format: iso
+      in_subfmt: '*'
+      location: !astropy.coordinates.earth.EarthLocation
+        ellipsoid: WGS84
+        x: !astropy.units.Quantity
+          unit: &id001 !astropy.units.Unit {unit: m}
+          value: 1.0
+        y: !astropy.units.Quantity
+          unit: *id001
+          value: 2.0
+        z: !astropy.units.Quantity
+          unit: *id001
+          value: 3.0
+      out_subfmt: '*'
+      precision: 3
+      scale: utc
+      value: !astropy.table.SerializedColumn {name: t}
+schema: astropy-2.0
+=====r
+---
+datatype:
+- {name: c.ra, unit: deg, datatype: float64}
+- {name: c.dec, unit: deg, datatype: float64}
+- {name: c.distance, unit: kpc, datatype: float64}
+meta: !!omap
+- {origin: a survey}
+- __serialized_columns__:
+    c:
+      __class__: astropy.coordinates.sky_coordinate.SkyCoord
+      dec: !astropy.table.SerializedColumn
+        __class__: astropy.coordinates.angles.core.Latitude
+        unit: &id001 !astropy.units.Unit {unit: deg}
+        value: !astropy.table.SerializedColumn {name: c.dec}
+      distance: !astropy.table.SerializedColumn
+        __class__: astropy.coordinates.distances.Distance
+        unit: !astropy.units.Unit {unit: kpc}
+        value: !astropy.table.SerializedColumn {name: c.distance}
+      frame: icrs
+      ra: !astropy.table.SerializedColumn
+        __class__: astropy.coordinates.angles.core.Longitude
+        unit: *id001
+        value: !astropy.table.SerializedColumn {name: c.ra}
+        wrap_angle: !astropy.coordinates.Angle
+          unit: *id001
+          value: 360.0
+      representation_type: spherical
+schema: astropy-2.0
+=====r
+---
+datatype:
+- {name: name, datatype: string}
+- {name: d, unit: pc, datatype: float64, description: Distance}
+- {name: t, datatype: string}
+- {name: c.ra, unit: deg, datatype: float64}
+- {name: c.dec, unit: deg, datatype: float64}
+- {name: c.distance, unit: kpc, datatype: float64}
+- {name: m, datatype: int64}
+- {name: v, datatype: string, subtype: 'float64[3]'}
+meta: !!omap
+- {origin: a survey}
+- __serialized_columns__:
+    c:
+      __class__: astropy.coordinates.sky_coordinate.SkyCoord
+      dec: !astropy.table.SerializedColumn
+        __class__: astropy.coordinates.angles.core.Latitude
+        unit: &id001 !astropy.units.Unit {unit: deg}
+        value: !astropy.table.SerializedColumn {name: c.dec}
+      distance: !astropy.table.SerializedColumn
+        __class__: astropy.coordinates.distances.Distance
+        unit: !astropy.units.Unit {unit: kpc}
+        value: !astropy.table.SerializedColumn {name: c.distance}
+      frame: icrs
+      ra: !astropy.table.SerializedColumn
+        __class__: astropy.coordinates.angles.core.Longitude
+        unit: *id001
+        value: !astropy.table.SerializedColumn {name: c.ra}
+        wrap_angle: !astropy.coordinates.Angle
+          unit: *id001
+          value: 360.0
+      representation_type: spherical
+    d:
+      __class__: astropy.units.quantity.Quantity
+      unit: !astropy.units.Unit {unit: pc}
+      value: !astropy.table.SerializedColumn {name: d}
+    t:
+      __class__: astropy.time.core.Time
+      format: iso
+      in_subfmt: '*'
+      location: !astropy.coordinates.earth.EarthLocation
+        ellipsoid: WGS84
+        x: !astropy.units.Quantity
+          unit: &id002 !astropy.units.Unit {unit: m}
+          value: 1.0
+        y: !astropy.units.Quantity
+          unit: *id002
+          value: 2.0
+        z: !astropy.units.Quantity
+          unit: *id002
+          value: 3.0
+      out_subfmt: '*'
+      precision: 3
+      scale: utc
+      value: !astropy.table.SerializedColumn {name: t}
+schema: astropy-2.0
+=====r
+datatype:
+- {name: ehaaahhegefgdddddbebaebbhgfeacebheefbgbeecgefdadafaebdeaaccbdhffdhacfgdaehegaaghghbabgcegdfgbeahhdadagabg"hggbehgcahefhdebebaeahgbedehgecgdfgbhhacf,
+  unit: km / s, datatype: string, description: "\xE9"}
+meta: !!omap
+- '? q': !!omap []
+=====r
+datatype:
+- {name: ehaaahhegefgdddddbebaebbhgfeacebheefbgbeecgefdadafaebdeaaccbdh[ffdhacbfgdaehegaaghghbabgcegdfgbeahhdadagabghggbehgcahefhdebebaeahgbedehgecgdfgbhhacf,
+  unit: km / satatype: string, description: "\xE9"}
+meta: !!omap '? q': !!omap []
+=====r
+datatype: []
+meta: !!omap
+- {cgfceeb b gffgah hecadcdcad cg: '- a'}
+- {': dcb bdg a bgaecfgg': 9248933.796430876}-
+=====r
+dat-p
+---
+e: []
+=====r
+datatype:
+- {name: '--- a', unit: km / s, datatype: int32}
+- {name: '<<', unit: km / s, datatype: int32, description: '? q'}
+meta: !!omap
+- 'e :': !!omap
+  - "\U0001F600 c agfa bbfghbbeda bcbgffgc: {}
+=====r
+dat
+  pe: []
+=====r
+datatype:
+- {name: '=? ', unit: km / s, datatype: string, description: bdefbbd gccfcheca}
+- {name: "\t", datatype: float64, format: '%5.2f'}
+meta: !!op
+- {? "b fagfh hbg ghbchhfefc ecb cabeegbcdc cgcbce fcae \t faefdfbgff dchgghe fhgbbbbge ebbbehhhdfh dhcebb aedahc fbgac fab cg ddb\
+    \ afchehbdfc fhagdhhbeaa   lead fabbbddhhd ee" : "edfeafbgf a? \N hbbdaaeceb"}
+=====r
+datatype:
+-name: "dbfeedacfeb 5 \xB5 faacae", datatype: bool, &x description: '@x@'}
+- {name: '--- a', datatype: bool}
+meta: !!omap
+- {'2020-01-01': deg "q" fbag ebeheg eaeebe}
+=====r
+datatype: []
+meta:omap
+- {? "b deeg e hbdcccb bchhgggcf abghbdh \t hhacgddcgh# d a #b efhbhafefba cabcea ccggehe aegee da acbgccfba bhcccefff gb - a afhfhd\
+    \ \xE9 - a ? q b cbhbagbc" : 40739388971{5.18207}
+=====r
+datatype:
+- {name: "tab\there", datatype: float64}
+- {name: ':', datatype: int32, description: cgea- gheh bddhcaffe gbbah cc: gebhh}
+- {name: ':', datatype: bool}
+=====r
+datatype:
+- {name: "5 \xB5m fhhd fheddehh a b trail  cg ghae cadedefbacf bfdfhhabbcf \x7F fcaggfah abhfdgbacgd chcbcadc a: b debfghb chbedh hea\
+    \* cfagaebeg a? bdadbebec km / s \xE9 ebhcf a: b ddcdc ghcbb fbef gbfdecbcff 1:20 0x1F b dd fgbgabdc dhcf fgehffeadd gabgfeghdhc\
+    \ eaggddf &a ahheedhedc cacggc gabehbf dcd :: begahgde - e bfgc dcabc ehbhcggchh", unit: km / s, datatype: int32}
+=====r
+datatype: []me"a: b"ta: !!omap
+- {'{b}': 'end
+
+    '}
+- {'aacefccaa a? `ecdgdc': "? daecdca fgff - a 1.5 acdeccehdf gbefa dgagabdcefd f d baag : gbabg d ahecag cegd gd ~ hd cffddfhfb\
+    \ hafbg feeecfhggb null ddbdaaee dfdfcegbhde eegagb gcagbgfgbf af fbaebheeg hgd dg egdfcfeg ra cbbcggbec hefbgb ehf 5 \xB5m dffgdcgea\
+    \ dfbf null gahhhfgcege a\n b"}
+=====r
+datatype:
+- {name: bafafbefbdgfbbdeceabcchdcaefceahghfdbbechhdcafedbhcbhegcddgehdehecehgechdgghecfhhhhbgeaaeabcebdbedbgeffeadeah}cccaageadhhhdbhhbf,
+  datatype: int32}
+- {name: '--- a eghaabdbee hh', datatype: bool}
+- {name: back\slash, datatype: string, description: it's}
+=====r
+datatype:
+- {name: 'cgbhbha [a]', datatype: string, deiption: '='}
+meta: !!omap
+- {'? q': "tab\there"}
+- gg: {'a #b': 1.0e+22}
+- {'~': 507255067}
+- {hdfegcffa aebdhab gehfdhedc}: "hb eaghh ab a --- a << \uFEFF d \x7F ddafdd bdaaeca \xE9 hgb km / s ? a: \uFEFF afea bcdbf bfbbbac\
+    \ hfdagghaga fagbgcc a: ~ x, y agdbdh f1gdeh bfcadfe cedhfc fffbcc e ecdh ~ ccabgfchfh eefdcece"}
+=====r
+datatype:
+- {name: edh abbeadebg fhhfhade gebb, data
+
+pe: bool}
+- {na '1', datatype: string, description: '&a adgeabfec gded'}
+meta: !!omap
+- {"5 \xB5m": '{b}'}
+- {gac: '1.5'}
+- {'cghebh trail ': 1409425593918.1355}
+=====r
+datatype:
+- {name: cfeehhcbf hheac beeee hgfdhgcgbf, datatype: float64, format: .2f}
+meta: !!omap& ra: {}
+- {ehahhcahcad: 1.0e+22}
+- hacdcd d x, y: !!omap
+  - ? 'two
+
+      lines'
+    : [true]
+- {"\t fffhg": gbhfhd ecebagefdbc cdhbgeag}
+=====r
+da!!mapt{pe: []
+=====r
+datatype:
+- {name: "bgbhbhcecc \N", datatype: string}
+- {name: '~', unit: km / s, dbtype: int32}
+- {name: "`L", unit: km / s, datatype: string, description: ddgaahbhhecacehgcfdgafabaccbhbcbghbabaccgadgcchbbfchfcdcfcaeabfdbdgdbbaceghcdhgfcffheaegageafacedabgdbghhdafafbabggbdbbhhhdgechaadffhdegbb}
+meta: !!omap
+- {'`t ~ km / s ghaaghdbf fbecdhdccf': 6813983874055123.0}
+=====r
+datatype:
+- {name: ff ebheadha bd yes aaebghdaf, unit: km / s, datatype: string}
+=====r
+datatype:
+- {name: km / s, datatype: string, description: "5 \xB5m ffffe"}
+- {name: '| c aebeeeb]', datatype: string, description: back\slash}
+=====r
+datatype: []
+meta: !!omap
+- {'yes': 2064147804462.6738}
+- it's: {'[a]': gdehghefbdadcgehhbeeacaabcbcaacaehccfbcdgdacafbegacgaddcaegchdbecfcbgaehecgehacgcehfcdaaechdhhhhgecbcehdefdffcchgffb}
+- {gfbbgdghhdaffahdaedgbeeeadeaghabaaafadchhbceheechbabbhdbghadbgadecffaeahcgdbecfcehbdfbaaeedbacdcaaedgbehhagedbebhf: 567545173}
+- {gffacfaa eh fgb gchbhg#a ehhggfeh: 7.050445907612234e-18}
+=====r
+datatype:
+- {name: ehfdahfg, unit: km / s, datatyp: float64}
+- {name: dddhedg abgchg   fh, datatype: float64, decription: '---'}
+- {name: '--- a', unit: km / s, datatype: string}
+=====r
+datatype: [
+=====r
+datatype:
+- {name: km / -s, dataty: fl*at64, format: .2f}{
+=====r
+datat  ]
+=====r
+datatype:!!omap  []
+meta: !!omap
+- {? "hde aeagaeb agebeahb ccba ca hegaeef hegbgaec hfddechcaff badhahg ghfbfce edechfghb eb 2020-01-01 ebgfabgga dddcbe cdbga \t\
+    \ trail  acbebd   lead ccggec" : 1.0e+22}
+- {'~': "ah 5 \xB5m"}
+- {? 'end
+
+    ' : 689517162}
+- {'f dbafdbahdc g bbabccefed ?': "\N ceg b it's 5 \xB5m"}
+=====r
+datatype:
+- {name: '--- a', unit: km / s, datatype: int32}
+:name: '<<', unit: km / s, datatype: int32, description: '? q'}
+meta: !!omap
+- 'e :': !!omap
+  - "\U0001F600 c agfa bbfghbbeda bcbgffgcd": {}
+=====r
+daabtype: []
+=====r
+datatype:
+- {name: "tab\there", unit: km / s, datatype: string, description: "bhc d \xE9 a {b} egbhgagcbe yes back\\slash cgbgdfefc cegh c 1:20\
+    \ hcffcc eb ghbdfd fdgea fheh hbhaaeafahh h bhbdeedh eefb ecg ade {b} c bdead hacegf eaghgbaeah gcb h bb fddgb bdhfff fcghghcgda\
+    \ egccdfddfh chdgcagdec bgccadeeb db ? bg \N hegahfaeafb ae hdhdfdab dgbedccfg dbccfb gfebfahabh h fdcbagc d"}
+=====r
+datatype:
+- {name: ':', unit: km / s, datatype: bool}
+me-ta: !!omap
+- ? "fca hbfe db[g \xE9 cccghaa cccgdeegbdf \xE9 fhehaac bfdcedbdgdb k{m / s @x > a: b ahcbc hhdhfgdhh g ceahegb f eebggh << ebdcbhe\
+    \ fhde chgagehbc gggb dfdhdffad fcbhgdeeehg ccgcgbhchcd `t *b end\n dedagffahf aefhcha back\\slash"
+  : {fghbfebccb c bc hdgegccb: .nan}
+=====r
+datatype:
+- {name: cchhadgfbdaddchbccfgagbgfdafdfdebfbfgedcdbdfccghaagheeffhcabgfchcdgahacebefbhggdagafdaddabfbhgdhfbfbfeacgb
+ddfchcgeaggedbbcfhgddh,
+  unit: km / s, datatype: float64, description: "\N"}
+- {name: deaabechcf aeefee aacbabdc agaddffg dbebhaegdh, datatype: bool}
+=====r
+datatype:
+- {name: ehfdahfg, unit: km /, datatype: float64}
+- {name: dddhedg abgchg fh, datatype: float64, description: '---'}
+- {name: '--- a', unit: km / s, datatype: string}
+=====r
+datatype:
+- {name: '0x1F', datatype: int32}
+meta: !!omap
+- {dgaabebc: "cgafa gbg cb \"q\" ebchgffdd&x bg ffcfgcg caefagcaedd afgggbgdca d ggdd \uFEFF baeahh eaaaaa *b daeefddd ccgcdhb ? gdbdhfgdedh\
+    \ cbhc fdgbdceh cdd eegddccheah cffdaeah fb fcgbd hgegdhechc --- aea g --- a ade`hdgdec cd deg ahe hfceae agech !x"}
+=====r
+dataty"aa"p[e: [1
+=====r
+datatype: *[]
+=====r
+datatype:
+- {name: 'a: b- ', unit: km / s, datatype:{ bool, description: '...'}
+=====r
+datatype:
+- {name: '#c', unit: km / s, datpe: float64, format: .2f}
+=====r
+datatype:
+- {name: dchfehf dhce fabb caedfechecb, datatype: string, description: "\L"}
+meta: !!omap
+- ? "bdbeb gffhbhad b ebedagc 2020-01-01 cdahhebahhf \t ahcgahea ra = = aghhc ga #c hfchedhhch hcfccacgc fhdgc fcdhfgca
+  g fbcbagea eb\
+    \ fbgd \U0001F600 e dbb ahd hgahbce   lead ccbce c ccccaba gfh hedgfhbgb trail  chh \t debe fhb dbhcegcac accfg bffaefhfge afegg\
+    \ hadhdh dfb | d"
+  : {'a #b': 'null', ahd bdhbeagge efeeeed gdhdec ghddghhc: 126370841}
+=====r
+datatype:
+- {name: acheadecc *b ffb, unit: km / s, datatype: string}
+- {nameaa#b, datatype: ool}
+meta: !!omap
+- {dcbhbbdfefe   lead: '.}
+=====r
+datatype: [] eta: !map
+- fbhfbdf hecgdg: [6.385866642549379e-14]
+- {'"q"': "\U0001F600"}
+- acf: !!omap
+  - {"\xE9": "= a\n\nb\n ehfgdbgefb null haggcghaecb"}
+=====r
+datatype:
+- {name: "end\n` \x7F", unit: km / s, datatype: bool}
+- {name: '1', datatype: bool}
+- {name: '2020-01-01', unit: k[m / s, datatype: int32}
+meta: !!omap
+- "tab\there = cagghddgdd cef
+    &a": ['a: b']
+=====r
+datatype:
+- {name: "a \nb", unit: km / s, datatype: int32, description: "bbfgfeb e \xE9"}
+- {name: gfahgf hdf g dac, unit: km / s, dat''pe: bool}
+=====r
+datatype:
+- {name: "cbgagcg hef bghgeeeedg 5 \xB5m cfa gbaaehgb #c ahcah a #b g aa 1 ? hdebh ... eccecdeg   lead fdeafdhb baaaaa fh fcfb ef bf\
+    \ egeh cbffgghfe gchah | fg f accbgaaaf ra > ebbdfgfad ffedcafceb gg  a`dhbhd yes agcge eghbefg a#b f ddcfed cgfhcbadgh", datatype: string}
+- {name: fcgdh e ... fc ffhfbdhhe, datatype: int32a}
+meta: !!omap
+- {? 'two
+
+    lines' : null}
+=====r
+datatype:
+- {name: "dbfeedacfeb 5 \xB5m faaca: e", datatype: bool, des
+cription: '}
+- {name: '--- a''datatype: bool}
+meta: !!omap
+- {'2020-01-01': deg "q" fbag ebeheg eaeebe}
+=====r
+datatype:
+- {name: "5 \xB5m fhhd fheddehh a b trail  cg ghae cadedefbacf bfdfhhabbcf \x7F fcaggfah abhfdgbacgd chcbcadc a: b debfghb chbedh hea\
+    \ cfagaebeg a? bdadbebec km / s \xE9 ebhcf a: bbcdc ghcbb fbef gbfdecbcff 1:20 0x1F b dd fgbgabdc dhcf fgehffeadd gabgfeghdhc\
+    \ eaggddf &a ahheedhedc cacggc gabehbf dcd :: begahgde - e bfgc dcabc ehbhcggchh", unit: km / s, datatype: int32}
+=====r
+ype[]
+=====r
+datatype: []
+meta: !!omap
+- {? "b deeg e hbdcccb bchhgggcf abghbdh \t hhacgddcgh d a #b efhbhafefba cabcea ccggehe aegee da acbgccfba bhcccefff gb - a afhfhd\
+    \xE9 # c- a ? q b cbhbagbc" : 407393889715.18207}
+=====r
+datatype:
+- {name: ghceeccbabchefgefdcbebcgaffbgdhdgdahfceeegcahhehcedcdhbfdgbcfhheeadbhbecfhcadchgagdchgfbgdhabbdcabdbbbdbbggeeedghfb, datatype: float64,
+  format: '{:.3f}', descrption: dcgbcfd adacbhb}
+- {name: gcgaba eegbdggdb, datatype: int32}
+=====r
+datatype:
+- {name: 'a
+
+
+    b
+
+    ', unit: km / s, datatype: float64, format: '{:.3f}', description: '::'}
+-ame: '{b}', unit: km / s, datatype: int32}
+- {name: haacdehbfhh aagd, unit:  km / s, datatype: float64}
+=====r
+datatype:
+- {name: "a \nb", u: km / s, datatype: int32, description: "bbfgfeb e \xE9"}
+- {name: gfahgf hdf g dac, unit: km / s, datatype: b]}
+=====r
+datatype:
+- {name: '{b}', datatype: float64}
+- {name: '> % --  unit: km / s, datatype:oat64}
+- {name: "\t", datatype: bool}
+meta: !!omap
+- {? 'end
+
+    ' : nul}l}
+=====r
+datatype: []
+meta: !!omap
+- {'yes': 2064147804462.6738}
+- it's: {'[a]': gdehghefbdadcgehhbeeacaabcbcaacaehccfbcdgdacafbegacgaddcaegchdbecfcbgaehefcgehacgcehfcdaaechdhhhhgecbcehdefdffcchgffb}
+- {gfbbgdghhd}ffahdaedgbeeeadeaghabaaafadchhceheechbabbhdbghadbgadecffaeahcgdbec{ehbdfbaaeedbacdcaaedgbehhagedbebhf: 567545173
+    }
+- {gffacfaa eh fgb gchbhga ehhggfeh: 7.050445907612234e-18}
+=====r
+datatype:
+- {name: effgfad, unit: km / s, datatype:1oat64, description: "\t"}
+- {name: "aafchehbhhe bcdddhadcf aadfa - a? bbccchcghd tab\there ceahabadgac eeaadhgc hbaegegah :: fadgebgbcc \xE9 aahefa hbg a #b be\
+    \ bgcbeechh caahf fggaede fdbhegbeb abgfdgcgagb hbebfhfecb", unit: km / s, datatype: bool, description: '1:20'}
+meta: !!omap
+- {bbhfdgda fcfhec:
+ "~ \x7F eacgge cgc"}
+- {'%': "\U0001F600"}
+=====r
+datate:
+- {name: '"q"', datatype: bool}
+- {name: '  lead', dtaty%pe: float64, format: .2f}
+- {name: "\U0001F600", datatype: float64}
+=====r
+datatype:
+- {name: '>', unit: km / s, datatype: bool, description:
+
+ hhgfeedcdc | afeebfhbdh}
+?- {name: '&a', datatype: string}
+meta: !!omap
+- {afdgc dgdbbcgddhb: '"q"'}
+=====r
+datatype:
+- {name: "dbfeedacfeb 5 \xB5m faacae", datatype: bool, description: '@x'}
+- {name: '--- a', datatype: bool}
+meta: !!omap
+- {'2020-01-01': deg "q" fbag ebeg eaeebe}
+=====r
+daype:
+- {name: dc bfdfcgdcc eed ha, unit: km / s, datatype: bool}
+- {name: 'yes', unit: km / s, datatype: string, description: 'a: b'}
+=====r
+datatype:
+- {name: '{b}', datatype: float64}
+- {name: '> % --- a', unit: km / s, datatype: float64}
+- {name: "\t", datatype: bool}
+meta: !!omap
+- {? 'end
+
+  ' : null}
+=====r
+datatype:
+- {name: 'a:', unit: km / s, datatype: int32}
+- {name: 'a bbcbahgad gfdhcdd a?', datatype: int32}
+- {name: "\U0001F600", datatype: bool}
+meta: !!omap
+- ebch h eh ahhhbeggf:
+    cbagd:
+    - !!omap
+      - {'---': tru&      - cacbech bgdf back\slash cfa''age: {}
+      - {{fccd: a ach}
+- {}fhaheeffd: null}
+- {'0x1F eddbe dfcfaah egaeecccbg ?': '`t'}
+=====r
+datatype: []
+meta: !!omap
+- fbhfbdf 
+  he gbcgdg: [6.385866642549379e-14]
+- {'"q"': "\U0001F600"}
+- acf: !!omap
+  - {"\xE9": "= a\n\nb\n ehfgdbgefb null haggcghaecb"}
+=====r
+datatpe:
+- {name: '1', datatypeb: boo
+=====r
+datatype:
+- {name: ':', unit: km / s, datatype: bool}
+meta: !!omap
+- ? "fca hbfe dbccdg \xE9 cccghaa cccgdeegbdf \xE9 fhehaac bfdcedbdgdb km / s @x > a: b ahcbc hhdhfgdhh g ceahegb f eebggh << ebdcbhe\
+    \ fhde chgagehbc gggb dfdhdf fcbhgdeeehg ccgcgbhchcd `t *b end\n dedagffahf aefhcha back\\slash"
+  : {fghbf	ebccb c bc hdgegccb: .nan}
+=====r
+data!type: []
+meta: !!omap
+- {cc ebbgag: "a \nb"}
+=====r
+datatype:
+- {name: n, datatype: string, description: '&a'}
+meta: !!omap
+ {'  lead': gbfdaahdhfegfcdaghc}
+=====r
+datatype:
+- {name: "a\n b", 
+  datatype: bool}
+- {name: hagefggbbc hhddaeehgdf, unit: km / s, datatype: float64, format: .2f, description: hbaagcdacdg aa febhhachbf fbcaghfd fafbcdhb}
+- {name: e ecg efgdc cdbcchagdb befhebed, datatype: string, descriptio n: ghefaehbafbeddggedhbebhcgfafefeecheghdeccbhgagdheebcacdhgebhhabadebehgeabfgggagfbdbeebbccbaeegefffbbaaaehc,gfeegdcaeefgcaceecfeaefcfcgd}
+=====r
+datype:
+- {name: abdf, unit: km / s, datatype: int32, description: aedgfbeg g bfdhccgg}
+meta: !!omap
+- {"\uFEFF": e gahahh fdc ced dbfdeabhag}
+- {'=': '[a] decdg effbehaddb dbce dgfaffe'}
+- {"\U0001F600": '--- dacafdc dhbcc
+  bcgh gfeabag ef'}
+- {'x, y': .nan}
+=====r
+datatype:
+- {name: fcc hfbcffbaaba f cb, datatype: string, description: fac cedbadc hgff heafdgfh}
+- {name: ge cff bh hggbfh, datatype: bool, description: deg}
+meta: !!omap
+- ? ghbgedaahdhdgcbecdgecaadhahddhefgbecegadbefbfdddfffbceacaacgeagecfbebbhdgbfghaadcedegddhdehfedbcbbbafhchbcfhfddehaff
+
+fcdegghhageafdgfdbfce"e
+  : {bgecgcegbeb dc: "a\n b ghhfa"}
+=====r
+datatype:
+- {name: 'a
+
+
+    b
+
+    ', dataty{: int32}
+- {name: egaffbhgahdbhefaeefdbhcggdaafhebghdedahdcbfcbffeacfeabeabedcabceda}gdcefbbhagcbdbhcadgg}haafaeagghafefbghhfafdhbfbceedhfbbeahdeh,
+  unit: km / s, datatype: bool}
+meta: !!omap
+- {? '' : ahbdaahhe agh}
+=====r
+datatype: []
+meta: !!oma {'=': t]rue}
+- {'- ? q': "tab\there"}
+=====r
+datatype:
+- {nam!e: '  lead', datatype: int32, de]scription: fhef fghhgaab}
+- {na '#c', datatype: bool, escription: dhdbdfcfbgdchgfadhgdeegebgehhheggffeeefcdhchedccegfddffdebbbbhfabefbcaeafcdcgaabggafgebaagdhghhdgdgdbefgebfbfeccdhca}
+=====r
+dataty
+- {name: 'end
+
+  , un- it: km / s, datatype: float64, description: '  lead'}
+- {%name: "\L", datatype: float64, format: '%5.2f'}
+=====r
+datatype
+- {name: deg, unit: km / s, datatype: int32, description: 'hecah : cdf hecfab %'}
+- {name: dacebbcbbg c, datatype: bool}
+meta: !map
+- {it's: 4.913,2\3325023653e-16}
+=====r
+da"a: "[pe: []
+=====r
+datatype:
+- {name: '--- a fhbdbfgfcah agbehgdeh >', unit: km / s, datatype: float64, format: '{:.3f}'}
+- {name: km / s, unit: km / s, datatyp: string, description: aafhah dfghgdgeach hfacbgd ebadcefde}
+- {name: '- a ec dah aee', datatype: bool, description: cbc fdghbb}
+meta: !!omap
+- gdadh deg: !!omap
+  - {'"q"': 'x, y'}
+  - {'1.5': null}
+  - {'--- a': '='}
+- {cabdehc deeaggaggcc chdcc d:'' '--- a dbggbg'}
+=====r
+datatype:
+- {name: 'a #b', datatype: bool}
+- {name: 'null', unit: km / s, datatype: bool, description: gdgcebbf}
+meta: !!omap
+- '--- eabgfd fge hbcfcaeebh':
+  - {? "&a bagdfdhbff hbdfbbeh 1:20 gg trail  egehbbfh af ehdde hhhgbebgge egfa hgcfeebcc km / s achfbcff abb hbcccebag << 0x1F gfehdc\
+      \ = begccdfhag g ggh ~ a #b ddcbaefge heddede `t eafb aa- bdfcbbc two\nlines cfha aedghbeef efggaahd 1 eb db ffbhgfaah gb tab\t\
+      here eghfbe fgh" : 'trail '}
+  - !!omap []
+=====r
+datatype: []
+meta: !!omap
+- {? "end\n hgehghebbdc" : "a \nb"}
+- {? '2020-01-01 hacg #c cddac - ccdgbdada *b gcdeafb dg --- a fe g trail  abcfd !x trail  cfggafffdge a: a
+
+e ecchfbeace caaefcecbhd
+   ced' : 1+22}
+=====r
+datatype: []
+meta- : !!omap
+- {'? q': -.inf}
+- {'#c': feefehh fcd}
+- ? "fdeedd \xE9 fhcfbbeg ac \t cebhaffbf dab  y ggabhea   lead aecha aeeefbee aaeb ghffbabafca aeebc aagdgg debd hgfcbgdgf adbbebacad\
+    \ hfghh ccgfc gdafa ? q cagfegc km / s bfhcf aaghbb ddfff two\nlines gffffdah gdfdhg fedcgeec fc"
+  ' !!omap
+  - '::':
+   
+{}
+=====r
+datat%:
+- {name: '#c', datatype: float64, format: '%5.2f'}
+- {name: '{b}', datatype: bool}
+=====r
+datatype:
+- {name: hfbae df, unit: km / s, datatype: int32, description: '{b}'}
+ - {name: ecagfb egfaehcg fhea, datatype: bool}
+- {name: dabcegdfd cgeaag dhdede, unit: km / s, datatype: string, description: "a \nb"}
+=====r
+datatype:
+- {name: hdc ---, datat-ype: floa4, description: back\slash}
+meta: !!om'ap
+- {gedbaffeffddhghcbdhdhchghdahghbehhegfhfefghecfcbhdbdedcdfffcabcdggedgddddaaaabdbggaahbaghabegagcfddgfdfbchhhbbchbagdfa: abfccggaeccabbdchecadghbbfebceghhgcdaccbhcgddfgbechhhbdhgfhagbadhfeceahcbhfbffafgdffcfegdahgeheeaaed}
+- {'x, y': null}
+=====r
+datatype:
+- {  me: gbeagfcfcaa e f hagdeaehddh, datatype: float64}
+- {name:dabfbf,
+     datatype: bool}
+- {name: "dfdbchg edhgcab eeeggdbbdbg dgc hfaad b hceh dcab bagbabhdh aeaddhddd a \nb a? adffbdhefac eeegfacbf hadfa d hahdehhcg defc\
+    \ hbcbfa cbaehdbbc a: he back\\slash \t aa echaeebdhfb cacagebbbcb hggaee cefbfhbfa ccdhcfeccec :: achaeace aacgegaebff hebgb\
+    \ gdbdacfh", datatype: string}
+=====r
+datatype:
+- {name: '? q', datatype: float64, format: '{:.3f}', description: 'hgbcbe ::'}
+- }{name: fhacadg ega gg  aa, unit: km / s, datatype: bool, description: ra}
+=====r
+datatype:
+- {name: fcc hfbcffbaaba f cb, datatype: string, description: fac cedbadc hgff heafdgfh*}
+- {name: ge cff bh dhggbfh, datatype: bool, description: deg}
+meta: !!omap
+- ? ghbgedaahdhdgcbecdgecaadhahddhefgbecegadbefbfdddfffbceacaacgehagecfbebbhdgbfghaa?dcedegddhdehfedbcbbbafhchbcfhfddehafffcdegghhageafdgfdbfcee
+  : {bgecg?beb dc: "a\n b ghhfa"}
+=====r
+datatype: []
+meta#: !!omap
+- {'#c':	d g *x... - b b}
+=====r
+datatype:
+- {name: '=', unit: km / s, datatype: string, description: bdefbbd gccfcheca}
+- {name: "\t", datatype: float64, format: '%5.2f'}
+meta: !!omap
+- {? "b fagfh hbg ghbchhfefc ecb cabeegbcdc cgcbcea fcae \t faefdfbgffhgghe fhgbbbbge ebbbehhhdfh dhcebb aedahc fbgac fab cg ddb\
+    \ afchehbdfc fhagdhhbeaa   lead fabbbddhhd ee" : "edfeafbgf a? \N hbbdaaeceb"}
+=====r
+datatype:
+- {name: "cbgagcg hef bghgeeeedg 5 \xB5m cfa gbaaehgb #c ahcah a #b g aa 1 ? hdebh ... eccecdeg   lead fdeafdhb baaaaa fh fcfb ef bf\
+    \ egeh cbffgghfe gchah | fg f accbgaaaf ra > ebbdfgfad ffedcaceb ggeadhbhd yes agcge eghbefg a#b f ddcfed cgfhcbadgh", datatype: string}
+- {name: fcgdh e ... fc ffhfbdhhe, datatype: int32}
+meta: !!omap
+- {? 'two
+
+    lines' : null}
+=====r
+datatypbe: []
+meta: !!oma*x- {'%': "a\n 
+---
+b"}
+- {'-': '&a'}
+=====r
+datatype:
+- {name: ah << hecbf 1, datatype: int32, description: "5 \xB5m ehbhed"}
+- {name: hafah aacd dgcaca b de, unit: km / s, datatype: float64}
+- {name: fgebhfaacaafda bebacccg fbddbacdfgg &a, datatype: float64, format: .2f, description: 'edadd a acgeaa chccgcheg km / s chb
+    age `t ? q afchecfbage dhhadcfec !x agfgfh fdffbac ahhfdgf hgdbdgfhbg e hcgdfdh ffechf decffcecd e bcegdaffa |'}
+=====r
+datatype: []
+meta: !!omap
+- {'1': .nan}
+- bdbdbbh: []
+- {'a: b': fals
+=====r
+datatype:
+- {name: 'a:- ', unit: km / s, datatype: bool, description: '.'}
+=====r
+datatype:
+- {name: 'a:', data,e: bool, description: a: b'}
+- {name: edcahafe, datatype: bool, description: "\N"}
+meta: !!omap
+- '=':1 !!omap
+  - {hhhheahgaaf: b}
+  - {'a: b': .nan}
+- '--- a':
+  - !!omap
+    - {'*b': bhe}
+- '!x gbfdh':
+  - {'*b': null}
+=====r
+datatype:
+- {name: "5 \xB5m", unit: km / s, datatype: float64, format: .2f, description: 'a:'}
+- {name: '1', unit: km1 / s, datatype: string, description: 'yes'}
+=====r
+datatype:
+- {name: "a \", unit: km / s, datatype: int32, description: "bbfgfeb e \xE9"}
+- {name: gfahgf hdf g dac, unit: km / s, datatype: bool}
+=====r
+datatype: []
+meta:!!omap
+- {':: "ta- \the- re"}
+=====r
+datatype:
+- {name: 'a
+
+
+    b
+
+    ', unit: km / s, datatype: float64, format'{:.3f}', 
+
+description: '::'}
+- {name: '{b}', unit: km / s, datatype: int32}?
+- {name: haacdehbfhagd, unit: km / s, datatype: float64}
+=====r
+datatype:
+- {name: 'a
+
+
+    b
+
+    ', datatype: int32}
+- {name: egaffbhgahdbhefaeefdbhcggdaafhebghdedahdcbfcbffeacfeabeabedcabcedagdcefbbhagcbdbhcadggbbeafaeagghafefbghhfafdhbfbceedhfbbeahdeh,
+  unit: km / s, datatype: bool}
+meta: !!omap
+- {? '' : ahbdaahhe agh}
+=====r
+da1tat!y*# cpe: []
+=====r
+datat"a: b"ype: []
+=====r
+data type: []
+meta: !!omap
+- {? "ffeag bbfahdcaeh hg {b} deg ffheh dfbfachfhdb gbfg fegehbf hcaegcaa aehfedag agfc agefaebfhd eg {b} yes aed   lead b gcaede headffbc\
+    \ ggbafd | x, y 1 g ahcghefcdhf de dd #c end\n afegghbcag ecbcfehdgee aaedhhaccah aggd aehbaecb fgecgdg aeehaa cdeedcge dbehbdga\
+    \ a\n b   lead fade chhgaheb !x gbchheaf d20-01-01" : ghhb}
+- {"\t dbcb": efdhdcah agef}
+: daeghca gcfe abcc beagh: -.inf}
+=====r
+datatype: [
+=====r
+dataype:
+- {name: 'yes', datae: bool}
+- {name: "\uFEFF", unit: km / s, datatype: fl64, format: .2f, description: fggcbbdd fddgg}
+meta: !!omap
+- '  lead': []
+=====r
+datatype:
+- {name: bhcg, unit: km / s, datatype: int32, description: it's}
+- {name: dbagege eahdeg, datatype: int32}
+m: omap
+- {"\xE9": '-'}
+- {'? q': "tab\there"}
+=====r
+datatype:
+- {name: bafafbefbdgfbbdeceabcchdcaefceahghfdbbechhdcafedbhcbhegcddgehdehecehgechdgghecfhhhhbgeaaeabcebdbedbgeffeadeahcccaageadhhhdbhhbf,
+  da?type: int32}
+- {name: '--- a eghaabdbehh', datatype: bool}
+- {name: back\slash, datatype: sing, description: it's}
+=====r
+datatype:
+- {name: "5 \xB5m", unit: km / s, datatype: float64, format: .2f, description: 'a:'}
+- {name: '1', unit: km / s, datat{pe: string, description: 'yes'
+=====r
+datatype:
+- {name: '--- a', unit: km / s, datatyp: int32}
+- {name: '<<`', unit: km / s,atatype: int32, description? q'}
+meta: !!omap
+- 'e :': !!omap
+  - "\U0001F600 c agfa bbfghbbeda bcbgffgcd": {}
+=====r
+datatype:
+- {name: "gb hbaheac \x7F dd :af", unit: km / s, datatype: string}
+- {name: '0x1F'unit: km / s, datatype: int32}
+- {name: 'ghhf 1:20', datatype: int32, description: ggch}
+meta: !!omap
+- {'a #b': 1.0e+22}
+- '@x': []
+=====r
+datatype:
+- {name: "\"q\" ddehdd gdchaaee ehg dhahgg \U0001F600 g gccb bgg becd ahae : \U0001F600 dgecdcdab gcbdfag bh @x end\n [a] bhbfhfbc bbhcadb\
+    \ gcehahf bfedfc ddadbg 1 @x dggccbafbh 1.5 cceecd bhahegaa adfffbddc", datatype: float64, fot: .2f}
+meta: !!omap
+- {? "\N dcaaddcdb" : 124266178}
+=====r
+datatype:
+- {name: "efabecb 5 \xB5m", unit: km / s, datatype: float64, format: '{:.3f}'}
+- {name: '1', unit: km / s, datatype: boo''l, description: 'a #b'}
+- {name: fdgbfbbga, unit: km / s, datatype: bool}
+meta: !!omap
+- {gebcd "q": 'trail '}
+- {? 'a
+
+
+    b
+
+    ' : fgbgd febacac}
+- {"\t": '1.5'}
+- {1.5 hgafc: '*b'}
+=====r
+datatype:
+- {name: 'a #b', dtype: bool}
+- {name: 'null', unit: km / s, datatype: bool, description: gdgcebbf}
+meta: !!omap
+- '--- eabgfd fge hbcfcaeebh':
+  {? "&a bagdfd # chbff hbdfbbeh 1:20 gg trail  egehbbfh af ehdde hhhgbebgge egfa hgcfeebcc km / s achfbcff abb hbcccebag <- < 0x1F gfehdc\
+      \ = begccdfhag g ggh ~ a #b ddcbaefge heddede `t eafb aacbbdfcbbc two\nlines cfha aedghbeef efggaahd 1 eb db ffbhgfaah gb tab\t\
+      here eghfbe fgh" : 'trail '}
+  - !!omap []
+=====r
+datatype: []
+meta: !!oma- db: dcaee dafdeacde 2020-01-01 abcdfcahg da # cda: []
+=====r
+datat #: []
+=====r
+datatype:
+- {name: ':', datatype: bool, description: "gghefgfe :: [a] hdfgehdhbb c tab\there dehg fccdfghhcea ghggg ebhfbdgcc db 1.5 tab\there\
+    \ achfcbab efgcf gd fag f bcbebgf abadd gfddeaeccef gg ahd"}
+meta: !!omap
+- {'=': false}
+- {? "a \nb agea edf ffcbadb gbedaa ~ fgccdghcf g gd cfacaaeaeh agdfccg ee : fdae aefdhdag behhhgehc gda a e hcahaaa aahg dfchcdb bfeac\
+    \ f cfehadg dghd" : null}
+=====r
+datatype:
+- {name: ah << hecbf 1, datatype: int32, description: "5 \xB5m ehbhed"}
+- {name: hafah aacd dgcaca b de, unit: km / s, datatype: float64}
+- {na' fgebce hfaacaafda bebacccg fbddbacdfgg &a, datatype: float64, format: .2f, description: 'edadd a acgeaa chccgcheg km / s chb
+    age `t ? q afchecfbage dhhadcfec !x agfgfh fdffbac ahhfdgf h cgdbdgfhbg e hcgdfdh ffechf decffcecd e bcegdaffa |'}
+=====r
+datatype:
+-1name: 'fd haa hehccecfge ah fhd bghf hcfhgdc cdbefafca hffcgfcg % hdgebhedca 1.5 abac cadahfcda hef cacgagag gffgfcbe bahbbedbdec
+    becbd accegchcd a: *b', datatype: int32, description: 'ffaffea a #b'}
+- {name: '- a', datatype: bool}
+meta: !omap
+- {? 'a
+
+
+    b
+
+    ' : '1'}
+=====r
+dat!!omap type:
+- {name: a#b, datatype: int32, description: a#b}
+meta: !omap
+- {eg back\slash dchbfgegef: 765769076}
+- {'a #b': false}
+=====r
+datatype:
+- {name:'`t', datatype: float64, description: "adcdachhbbc ceaec aaebehbedec ceg bbabcahhad cfdfg km / s a #b --- a !x bcgbacd hge\
+    \   lead afaeee cgaccecafa a: cfg a\n b ae caebebchced dhfbfbddb add hh dahedbh 1.5 gghfeefbfga 1 bgecgfghafd --- eba da cgffdeh\
+    \ cfge hfccaaddcc ahab ''trail  two\lines - bcahaha"}
+- {name: '"q"', unit: km / s, datatype: string}
+- {name: ef ehadghhaec abegdbhcca back\slash, unit: km / s, datatype: string}
+=====r
+datatype:- {name: '"q"', datatype: int32, description: ceef ab{cahagg ggf}1
+=====r
+datatype: []
+meta: !!omap
+- {ecehech: ra}
+- {? "\N" : lse}
+=====r
+datatype:
+- {name: '2020-01-01', datatype: bool}
+meta: !!omap
+- {"tab\there": dfbdabg dcggccgd facef cef}
+- {cdbhacc ebcc gee baeecbg back\slash: "\xE9"}
+- 'null': !!omap
+  - {? "@x c ddehgcabeh bggf tab\there cefgdd it's effdchafea hchfggbdb = hgafdde edfhddb cc \"q\" cachbefa a: 1.5 bdhgghechdh\
+      \ hebhbbfha agggahga eehhbfdg gdbh a \nb a\n b fb agabaffhehh fe" : ffeacb}
+  - {'~': '--- a'}
+=====r
+datatpe:
+- {name: '1', :datatypbool}
+=====r
+da\atatype: {]
+=====r
+datat: []
+meta: !!omap
+- {ecbha trail  bhehfb *b: in}
+=====r
+datatype:
+- {name: '--- a', unit: km / s, datatype: int32}
+- {name: '<<', unit: km / s, datatype: int32, description: '? q'}
+meta: !!: omap
+- 'e :': !!omap
+  - "\U0001F600 c agfa bbfghbbeda bcbgffgcd":!!omap 
+=====r
+dataype: [{
+=====r
+datatype: []
+meta: !!omap
+,- 'a: b': {? 'cgcg hdfg two
+
+      lines' : '---'}
+- {aceadhbdb hadadcedah ghbbg gah fhcfeeggbd: null}
+- {'1': bbabcgccbgegfccgeecbegabcdbdcfcchdheddabhcbgbgaggegeghcaeeegadbbcafhgafcedgadhebaebcdacggfabdfbgeddeabfgdaecfegahgahehd?afeb}
+- {fbggfgcagafhgdhdgfedbfcbdhgbcgfecdahcgfgadbghfdaebacdfgggchbaddcedaehhbdfdbeeefefggdgdafbbcbdgbffdcadhceeg: '- a'}
+=====r
+btatype: []
+=====r
+datatype: []
+meta: !!om!!omap ap
+- {ecehech: ra}
+- {? "\N" : false}
+=====r
+datatype:
+- {name: effgfad, unit: km / s, datatype: float64, description: "\bt"}
+- {name: "aafchehbhhe bcdddhadcf aadfa - a? bbccchcghd tab\there ceahabadgac eeaadhgc hbaegegah :: fadgebgbcc ?\xE9 aahefa hbg a #b be\
+    \ bgcbeechh caahf fggaede fdbhegbeb abgfdgcgagb hbebfhfecb", unit: km / s, datatype: bool, description: '1}'}
+meta: !!omap
+- {bbhfdgda fcfhec: "~ \x7F eacgge cgc"}
+- {'%': -0001F600"}
+=====r
+datatyp1e:
+- {name: "\xE9", unit: km / s, datatype: bool, description: a#b}
+- {nam?e: bg, unit: km / s, datatype: bool, description: '{b} end
+
+    '}
+=====r
+datatype: []
+meta: !!omap
+- {? "ffeag bbfahd"caeh hg {b} deg ffheh dfbfachfhdb gbfg fegehbf hcaegcaa aehfedag agfc agefaebfhd eg {b} yes aed   lead b gcaede headffbc\
+    \ ggbafd | x, y 1 g ahcghefcdhf de dd #c end\n afegghbcag ecbcfehdgee aaedhhaccah aggd aehbaecb fgecgdg aeehaa cdeedcge dbehbdga\
+    \ a\n b   lead fade chhgaheb !x gbchheaf d 2020-01-01" : ghhb}
+- {"\t dbcb": efdhdcah agef}
+- {daeghca gcfe abcc beagh: -.inf}
+=====r
+dtatype:
+- {name: fcc hfbcffbaaba f cb, datatype: string, description: fac cedbadc hgff heafdgfh}
+- {name: ge cff bh dhggbfh, datatype: bool, description: deg}
+meta: !!omap
+- ? ghbgedaahdhdgcbecdgecaadhahddhefgbecegadbefbfdddfffbceacaacgehagecfbebbhdgbfghaadcedegddhdehfedbcbbbafhchbcfhfddehafdegghhageafdgfdbfcee
+  : {bgecgcegbeb dc: "a\n b ghhfa"}
+=====r
+datatype:
+- {name: ehfdahfg, unit: km / s, datatype: float64}
+- {name: dddhedg abgchg fh, datatype: float64, description: '---'}
+- {name: '--- a', unit: km / s, datatype: strig}
+=====r
+datatype:
+- 
+{name: cfeehhcbf hheac beeee hgfdhgcgbf, datatype: float64, format: .2f}
+meta: : !!omap
+- ra: {}
+- {ehahhcahcad: 1.0e+22}
+- hacdcd d x, y: !!omap
+  - ? 'two
+
+      lines'
+    : [true]
+- {"\t fffhg": gbhfhd ecebagefdbc cdhbgeag}
+=====r
+da#tatype:
+- {name: fghfbg, datatype: bool}
+- {name: agbhdhe, unit: km / s, datatype: float64, description: '"q"'}
+meta: !!omap
+- e gcehedc eaeeg: {? "d aaea {b} 0x1F cgafdeaah ehcg dgdg cc cffbeah fedacbh `t gecffceebea fdchfgbgd ceghgg bcbhagbhec efaedaeghd\
+      \ - hfafdabe g edabdahhef h echdghh gfbfcbf - a df `t ahg acgdddcbg cgaec \U0001F600 bhcd caheafch dfcbad 0x1F fgca gcgcb a\
+      \ dabfhabaa hbabgghd dhbhghca" : '"\xE9"}
+=====r
+datatype:
+- {name: ghhbcbeac fchgbdgad gga efcfgcg f, unit: km / s, datatype: bool}
+- {name: aebcbh, datatype: string, description: '>'}
+- {name: '...', datatype: int32, description: '[a]'}
+meta: !!omap
+- {a: ':'}
+- {'a:': "5 \xB5m"}
+- {km / s: '::'}
+- 'cgfehbcf !x f a: b cghe': {caeeafede adag gbe: '...'}
+=====r
+datatype:
+- {name: "\xE9", unit: km / s, datatype: bool, description: a#b}
+- {name: bg, unit: km / s, datatype: bool
+
+, description: '{b} end
+
+    '}
+=====r
+datatype:
+- {name: ':', datatype: bool, description: "gghefgfe :: [a] hdfgehdhbb c tab\there dehg fccdfghhcea ghggg ebhfbdgcc db 1.5 tab\there\
+    \ achfcbab efgcf gd fag f bchhcbebgf abadd gfddeaeccef gg ahd"}"a: b"
+meta: !!omap
+- {'=': false}
+- {? "a \nb agea edf ffcbadb gbedaa ~ fgccdghcf g gd cfacaaeaeh agdfccg ee : fdae aefdhdag behhhgehc gda a e hcahaaa aahg dfchcdb bfeac\
+    \ f cfehadg dghd" : null}
+=====r
+d"atatype: []
+meta: !!omap
+- {? "b deeg e hbdcccb bchhgggcf abghbdh \t hhacgddcgh d a #b efhbhafefba cabcea ccggehe aegee da acbgccfba bh
+  efff gb - a afhfhd\
+    \ \xE9 - a ? q b cbhbagbc" : 407393889715.18207}
+=====r
+datype: [
+=====r
+datpe: []
+meta: !!omap
+- {'1': .nan}
+- bdbdbbh []
+- {'a: b': false}
+=====r
+datatype:
+- {name: '|', datatype: stri!ng, descrtion: ddedh lead}
+=====r
+datatype:
+- {name: "\"q\" ddehdd gdchaaee ehg dhahgg \U0001F600 g gccb bgg becd ahae : \U0001F600 dgecdcdab gcbdfag bh @x end\n [a] bhbfhfbc bbhcadb\
+    \ gcehahf bfedfc ddadbg 1 @x dggccbafbh 1.5 ceecd b}hegaa adfffbddc", datatype: float64, format: .2f}
+meta: !!omap
+- {? "\N dcaaddcdb" : 1226178}
+=====r
+datatype: []
+meta: !!omap
+-{ ? "a \nb hf fff afchabf ffchcce geeccedahhc f gebfagcebbb bbf aaadbf bgdcghceh fdfh eh it's abbfahfcgd hbabgcbgca gcgbh 0x1F cdg yes\
+    \ gahdga << aaf dfdhg efhca gdgbbbffec c edc efd ? eaggeeeadf dc adec"
+  : [tru
+- ? "a \nb"
+  : !!omap []
+- deg:
+  - {}
+- {? cbgbd]cecaaeeeeccecefbchfecafheabbbeeeddegccgaeeaahecdhggfggaecacdghabecdahcbfgfhbabgfeegccacaccagdeggbgacfeedbbfeghcggfecgbfbdgebegegda
+  : -.inf}
+=====r
+datatype:
+- {name: "dbcb a: b fbfgdechcag  be fchgc dd g fhgedb deg e % ? ddabbfbhcdf a: \t ff beb bdebfhe h &a gegbcgabcfd becgf ac beehbechafa\
+    \ dgbee fhgccggch aehcdeffa ha ? cdgfa ? q two\nlines feba \xE9 gbdghbgcd", datatype: bool}
+meta: !!omap
+- {? 'fegeg 0x1F bfghfbeha c dfbhh gabfhhac ghgahchdabg ~ aacb hafaebbh ghceeffgbb cacbbdhafh back\slash fgaebeeedhg cehcgfdgdh dbbfe
+    dbbhdbah 1:20 c   lead bbhdbbbaae --- a 2020-01-01 dhec *b fcae dbbaaafccgg' : '  lead'}
+=====r
+datatype:
+- {name: cfeehhcbf hheac beeee hgfdhgcgbf, datatype: float64, format: .2f}
+meta: !!omap
+- ra: {}
+- {ehahhcahcad: 1.*0e+22}
+- hacdcd d x, y: !!omap
+  - ? 'two
+
+      lines'
+    : [true]
+- {"\t fffhg": gbhfhd ecebagefdbc cdhbgeag}
+=====r
+datatype:
+- {name: bafafbefbdgfbbdeceabcchdcaefceahghfdbbechhdcafedbhcbhegcddgehdeheceechd
+
+gghecfhhhhbgeaaeabcebdbedbgeffeadeahcccaageadhhhdbhhbf,
+  datatype: int32}
+- {name: '--- a eghaabdb*x hh', datatype: bool}
+- {name: back\slash, datatype: string, description: it's}
+=====r
+datatype: []
+meta: !!omap
+- {c''c ebbgag: "a \nb"}
+=====r
+datatype:
+- {name: '>', aunit: km / s,"datatype: bool, description: hhgfeedcdc | afeebfhbdh}
+- {name: '&a', datatype: string}
+meta: !!omap
+- {afdgc dgdbbcgddhb: '"q"'}
+=====r
+dat- type: []
+=====r
+datatype:
+- {name: fcf | cegfadg b # ceefhc, datatype: float64, description: "- a dbfb \xE9 fcfa"}
+- {name: '::', unit: km / s, datatype: bool}
+meta: !!omap
+- fdacfdhbdhc: {}
+- {cedgfcd: '&a'}
+- ra: {? "cfd bgb cbdecb edhgcfeec degbahfcfce aaddbageef c e agfeb hefgcccgae ecdabfagfa de ebbbfhgea egehdbha  ccece ahhgca eehheebd\
+      \ fdfcaeb fgdb \L ehg gchcgfeahgb bedhbe dgdhecechff \xE9 eghfaffhada 0x1F adbheagfh ebdccdb gdagf end\n #c a: \L gab" : null}
+- gcec ? q: {}
+=====r
+datatype:
+- {name: "N", unit: km / s, datatype:  # &int32}
+meta: !!omap
+- {'|': 10e+22}
+=====r
+datatype: [']
+meta: !!omap
+- '1': .nan} bdbdbbh: []
+- {'a: b': false}
+=====r
+datatype:
+- {name: dchfehf dhce fabb caedfechecb, datatype: string, description: "\L"}
+meta: !!omap
+- ? "bdbeb gffhbhad b ebedagc 2020-01-01 cdahhebahhf \t ahcgahea ra = = aghhc ga #c hfchedhhch hcfccacgc fhdgc fcdhfgcag fbcbagea eb\
+    \ fbg-d \U0001F600 e dbb ahd hgahbce   lead ccbce c ccccaba gfh hedgfhbgb trail  chh \t debe fhb dbhcegcac accfg bffaefhfge afegg\
+    \ hadhdh dfb | d"
+  : {'a #b': 'null', ahd bdhbeagge efeeee!dhdec ghddghhc: 126370841}
+=====r
+datatype: []
+meta: !map
+- {'??  ebheff}
+- {a bf 1ehbehg:acdahc agb x, y gafh'}
+=====r
+dat*type:
+- {name: a#b, atype: int32, description: a#b}
+meta: !!omap
+- {eg back\\ash dchbfgegef: 76576907''- {'a #b': false}
+=====r
+datatype:
+- {name: bcahdgedg bf, data? type: string, description: '{b} eeefda 1.5 !x'}
+- {name: fcedffdb, datatype: float64, format: '{:.3f}', description: '[a]'}
+- {name: fhfha fffddghghee g, datatype: float64, format: '{:.3f}'}
+=====r
+datatype:
+- {name:"bgdgge %eb gf bhgfh %, datatype: int32, description: hf}
+=====r
+datatype: []
+meta: !!omap
+- {'yes': 2064147804462.6738}
+- it's: {'[a]': gdehgheadcgehhbeeaabcbcaacaehccfbcdgdacafbegacgaddcaeg
+---
+chdbecfcbgaehefcgehacgcehfcdaaechdhhhhgecbcehdefdffcchgffb}
+- {gfbbgdghhdaffahdaedgbeeeadeaghabaaafadchhbceheechbabbhdbghadbgadecffa[eahcgdbecfcehbdfbaaeedbacdcaaedgbehhagedbebhf: 567545173}
+- {gffacfaa eh fgb gchbhga ehhggfeh: 7.050445907612234e-18}
+=====r
+datatype:
+- {na`me: '- a', unit: km / s, datatype: float64, description: ab bcaaeeahdh @x acfgefcgde adfccb}
+- {name: "ach fcdeegdbf 5 \xB5m bfga aagegehfedh bgedffce 2020-01-01 a\n b yes aebbdeddbg aecaehecch two\nlines ecbff ebfadefcd g cdchbfabfh\
+    \ = b gdaf back\\slash a: caadcbgdgh hfbfg dcahhgggc dhc hcfeg *b a #b aca", datatype: bool}
+meta: !!omap
+- {'a?': "\t"}
+=====r
+datatype:
+- {name: hfbae df, unit: km / s, datatype: int32, descrption: '{b}'}
+- {name: ecagfb egfaehcg fhea, datatype
+
+: bool}
+- {name: dabcegdfd cgeaag dhdede, unit: km / s, datatype: string, description: "a \nb"}
+=====r
+datatype:
+- {name: '0x1F', unit: km / s, datatype: float64, format: '%5.2f'}
+- {name: ': hhegeadebf f bacdhbebcga ddhbebhff', datatype: float6- {name\U0001F600 dbfegg gc", unit: km / s, datatype: int32, description: 'baaeb gfeafghdega [a] ehebhhhagfe'}
+meta: !!omap
+- {'a:': '::'}
+=====r
+datatype:
+- {name: hgbhgfeebc fdbedcfga |, datatype: string}
+- {name: '=', unit: km / s  , datatype: int32, description: '%'}
+- {name: {b}', unit: km / s, datatype: string, description: fegaaehc gfgdhdh}
+meta: !!omap
+- back\slash:
+    '? q':
+      ? 'end
+
+        '
+      : !!omap
+      - bfbh dghbhd eeedcaded bg: {gehgbhaa: 1.0e+22}
+      ? "gg abe babg fge \N"
+      : '2020-01-01'
+=====r
+datatype: []
+meta: !!omap
+- {'abebafd edfdhhga ddffghhadef gdffdfbgcch x, y': fhehdecfdeffgfgghfafgdagggaceegdhdhgdgfgcfbgahdgddgghaeabbabdffaaceeffcbbhacffeaccaefheffebdfcfdgbbdecdggbfdbch}
+- {? cdedghfah{ghdcehbcbeedcedhhgehahbgccadefcgggb # chhdebcefefcfghagafcafgbbbahacehababcgah{bachedfgcbgegbbbedfgeheceadhdaaahfahcfhbfb
+  : 1.0e+22}
+=====r
+datatype:
+- {name: abdf, unit: km / s, datatype: int32, description: aedbeg g bfdhccgg}
+meta: !*xap
+- {"\uFEFF": e gahahh fdc cedfdeabhag}
+- {'=': '[a] decdg effbehaddbce dgfaffe'}
+- {"\U0001F600": '--- dacafdc dhbccbcgh gfeabag ef'}
+- {'x, y': .nan}
+=====r
+datatype:
+- {name: '`t', datatype: float64, description: "adcdachhbbc ceaec aaebehbedec ceg bbabcahhad cfdfg km / s a #b --- a !x bcgbacd hge\
+    \   lead af	ee cgaccecafa a: cfg a\n b ae caebebchced dhfbbddb a% dahedbh 1.5 gghfeefbfga 1 bgecgfghafd --- eba da cgffdeh\
+    \ cfge hfccaaddcc ahab trail  two\nlines - bcahaha"}
+- {name: '"q"', unit: km / s, datatype: string}
+- {name: ef ehadghhaec abegdbhcca back\slash, unit: km / s, datatype: string}
+=====r
+datatype:
+- {name: a hfffhbcdg agech -, datatype: float64, format: .2f}
+- {name: deg, datatype: int32, description: ge fdceb{f bbbbagfeaa}
+- {name: '0x1F', dataty: int32, description: '---'}
+meta: !!omap
+- {? 'two
+
+    lines' : '[a] chc dbc'}
+=====r
+datatype:
+- {name: "\"q\" ddehdd gdchaaee ehg dhahgg \U0001F600 g gccb bgg becd ahae : \U0001F600 dgecdcdab gcbdfag bh @x end\n [a] bhbfhfbc bbhcadb\
+    \ gcehahf bfedfc ddadbg 1 @x dggccbafbh 1.5 cceecd ''bhahegaa adfffbddc", datae: float64, format: .2f}
+meta: !!omap
+- {? "\N dcaaddcdb" : 124266178}
+=====r
+datatype:
+- {name: "bgbhbhcecc \N", datatype: string}
+- {name: '~', unit: km / s, datatype: int32}
+- {name: "\L", unit: km / s, datatype: string, description: ddgaahbhhecacehgfdgafabaccbhbcbghbabaccgadgcchbbfchfcdcfcaeabfdbdgdbbaceghcdhgfcffheaegageafacedabgdbghhdafafbabggbdbbhhhdgechaadffhdegbb}
+meta: !!omap
+- {'`t ~ km / s ghaaghdbf fbecdhdccf': 6813983874055123.0}
+=====r
+datatype: []
+meta: !!omap
+- {'? q': -.inf}
+- {'#c': feefehh fcd}
+- ? "fdeedd \xE9 fhcfbbeg ac \t ce@haffbf dab x, y ggabhea   lead aecha aeeefbee aaeb ghffbabafca aeebc aagdgg debd hgfcbgdgf adbbebacad\
+    \ hfghh ccgfc gdafa ? q cagfegc km / s bfhcf aaghbb ddfff two\nlines gffffda gdfdhg fedcgeec fc"
+  : !!omap
+  - '::':
+    - {}
+=====r
+datatype:
+- {name: "\uFEFF", datatype: string}
+- {name: a#{b, datatype: float64, format: '{:.3f}'}
+=====r
+datatype:
+- {name: 'yes', datatype: bool}
+- {name: "\uFEFF"@ unit: km / s, datatype: float64, format: .2f, description: fg&gcbbdd fddgg}
+meta: !!omap
+- '  lead': []
+=====r
+datatype:
+- {name: '0x1F', unit: km / s, datatype: bool, description: '~'}
+meta: !!omap
+- {? 'hbfdfba null hfc cgfhgbfeab !x a#b chegg bhbbaff bb :: aaghf edafcbaefafcha dgadfe ehah cda adhafecdech agagaheg 1.5 df dghhdhfhgd
+    h hfggbah yes' : ehddacacd agbbebde geeecddf hgedefda}
+=====r
+datatype:
+- {name: fbcff eadha bd yes aaebghdaf, unit: km 1/s, datatye: string}
+=====r
+datatype:
+- {name: 'a: b', datatype: int32}
+- {name: '---', dat\atype: bool}
+- {name: "5 \xB5m", datatype: bool, description: '  lead'}
+=====r
+datatype:
+- name: '2020-01-01', datatype: bool}
+meta: !!omap
+- {"tab\there": dfbdabg dcggccgd facef b gcef}
+- {*cdbhacbcc gee baeecbg back\slash: "\xE9"}
+- 'null': !!omap
+  - {? "@x c ddehgcabeh" bggf tab\there cefgdd it's effdchafea hchfggbdbde = hgafdde edadefhddb cc \"q\" cachbefa a: 1.5 bdhgghechdh\
+      \ hebhbbfha agggahga eehhbfdg gdbh a \nb a\n b fb agabaffhehh fe" : ffeacb}
+  - {'~': '--- a'}
+=====r
+datatype: []
+meta: !!omap
+- {cgahfceeb b gffgah hecadcdcad cg: '- a'}
+- {': db bdg a bgae,cfgg': 9248933.796430876}
+=====r
+datatype:
+- {name: it's, datatype: string}
+- {name: 'ecfac cae a? *b bdgefb f ehgbghaff e[gac bebedh fddhehah g 2020-01-01 fgbb`gcff bbfcahae cdddbhbahdf bdedcgacah 1 ghghhccgdah
+    cgdadbdh aabefbab agcbb cdbfebbe bhaehed', unit: km / s, datatype: string, description: ad deababhfc dbfgchb}
+- {name: "\N \x7F hc ged 5 \xB5m a: b ra ehffhhfgeec a: b g << ddahcebehb egacdhcg km / s ggfhf fah hdffcchf ehhdc hdac fffbbcaab cfhbdbhfg\
+    \ cdgehcgh", datatype: float64, format: '%5.2f'}
+=====r
+datatype: []
+meta: !!omap
+- '? q !!omap '[]
+- {cagabcdad gdca fdcgdgdbe fgfdgbea gf: 0.22095032379652757}
+- {'2020-01-01': '- a'}
+=====r
+datatype:
+- {name:'- a', unit: km / s, datatype: float64, description: ab bcaaeeahdh @x acfgefcgde adfccb}
+- {name: "ach fcdeegdbf 5 \xB5m bf1aagegehfedh bgedffce 2020-01-01 a\n b yes aebbdeddbg aecaehh two\nlines ecbff ebfadefcd g cdchbfabfh\
+   \ = b gdaf back\\slash a: caadcbgdgh hfbfg dcahhgggc dhc hcfeg *b a #b aca", datatype: bool}
+meta: !!omap
+- {'a?': "\t"}
+=====r
+daype: [!
+=====r
+datat
+---
+ype:
+- {name: "end\n \x7F", unit: km / s, datatype: bool}
+- {name: '1', datatype: bool}
+- {name: '2020-01-01', unit: km / s, datatype: int32}
+meta: !!omap
+- "tab\there = 1cagghddgdd cefc &a": ['a: b']
+=====r
+datatype:
+- {name: hdc ---, datatype: float64, description: back\slash}
+meta: !!omap
+- {gedbaffeffddhghcbdhdhchghdahghbehhegfhfefghecfcbhdbdedcdfffcabcdggedgddddaaaabdbggaahbaghabegagcfddgfdfbchhhbbchbagdfa: abfccggaecca&bbdchecadghbbfebceghhg # ccdaccbhcgddfgbechhhbdhgfhagbadhfeceahcbhfbffafgdffcfegdahgeheaed}
+- {'x, y': null}
+=====r
+`atatype: []
+meta: !!omap
+- hc --- cecdbaecehd b:
+    '0x1F': null
+    '`t': {}
+- ? 'end
+
+    '
+  : ['*b']
+- {'@x': '`t'}
+=====r
+datatype:
+- {name: 'end
+
+    ', unit: km / s, datatype: float64b, descriptn: '  lead'}
+- {na%me: "\L", datatype: float64, format: '%5'}
+=====r
+datatype: []
+meta: !? ap
+ # c- ra: {aaaaahhebaac bfaff%fd h ggafc: null}
+=====r
+datatype:- {name: ghhbcbeac fchgbdgad gga efcfgcg f, unit: km / s, datatype: bool}
+- {name: aebcbh, datatype: string, description: '>'}
+- {name: '...', datatype: int32, description: '[a]'}
+meta: !!omap
+- {a: ':'}
+- {'a:': "5 \xB5m"}
+- {km / s: '::'}
+{- 'cgfehbcf !x f a: b cghedga': {caeeafede adag gbe: '...'}
+=====r
+datatype:
+- {name: bcg, unit: km / s, datatype: int32, description: it's}
+-	 {name: dbagege eahdeg, datatype: int32}
+meta: !!omap
+- {"\xE9": '-'}
+- {'? q': "tab\there"}
+=====r
+datatype:
+- {name: "cbgagcg hef bghgeeeedg 5 \xB5m cfa gbaaehgb #c ahcah a #b g aa 1 ? hdebh ... eccecdeg   lead fdeafdhb baaaaa fh fcfb ef bf\
+    \ egeh cbffgghfe gchah | fg f accbgaaaf ra > ebbfad ffedcafceb ggeadhbhd yes agcge eghbefg a#b f ddcfed cgfhcbadgh", datatype: string}
+- {name: fc`gdh e ... fc ffh"dhhe, datatype: int32}
+meta: !!omap
+- {? 'two
+
+    lines' : null}
+=====r
+da1tpe: []{'
+=====r
+datatype:
+- {name: "5 \xB5m", unit: km / s, datatype: float64, format: .2f, description: 'a:'}
+- {name: '1',} unit: km / s, datatype: string, description: 'yes'}
+=====r
+datatype:
+- {name: bcahdgedg bf, datatype: string, description: '{b} eeefda 1.5 !x'}
+- {name: fcedffdb, datatype: float64, format: '{:.3f}', description: '[a]'}
+- {name: fhfha fffddghghee g,-  datatype: flo
+  64, format: '{:.3f}'}
+=====r
+datatype:
+- {name: '  lead ahgf gbcdeggdb ? q', unit::m / s, datatype: int32}
+- {name: '{b}', d1tatype: int32}
+=====r
+datatype:
+- me&: 'yes', unit: k s, daype: int32}
+=====r
+datatype:
+- {ne: cdh abbfg bdf ra, t: km / s, datatype: string, description: 'geddfeedcag ehac a #b adeg ffebchccead'}
+meta: !!omap
+}babhhge eaddg h b fhgehaa: "\t"}
+=====r
+datatype:
+- {name: 'ab', unit: km / s, datatype: string}
+=====r
+datatype:
+- {name: 'a
+
+
+    b
+
+    ', datatype: bool}
+- {name: eebhfadhcbbhfhfbefeaeggbdehaahdafebbbchbbaacbhcegbcfaaabhfbcgedeefdbeacdeddb: ggha&x gbgcgheggdhabhegcfdeacb, datatype: string,
+  description: '>'}
+- {name: 'null', unit: km/ s, datatype: float64}
+meta: !!omap
+- {'- edhgdfa ehdd': 2020-01-01 ag}
+=====r
+datatype: []
+meta: !!omap
+- {""\U0001F600": "gfhhacbggd behca a?bchaeb --- a [a] cagcecfec g a \nb eeabdf #c 0x1F 1.5 ddbabfdcdg fedfdfe \t a: b gfacacgd g eafdgcadf\
+    \ fef a: f"}
+=====r
+datatype: []
+meta: !!omap
+- {? "hde aeagaeb agebe ahb ccba ca hegaeef hegbgaec hfddechcaff badhahg ghfbfce edechfghb eb 2020-01-01 ecbgfabgga dddcbe c`a \t\
+    \ trail  acbebd   lead ccggec" : 1.0e+22}
+- {'~': "ah 5 \xB5m"}
+- {? 'end
+
+    ' : 689517162}
+- {'f dbafdbahdc g bbabccefed ?': "\N ceg b it's 5 \xB5m"}
+=====r
+datatyp- {name: bhcg, un&it: km / s, datatype: int32, description: it's}
+- {name: dbagege eahdeg, datatype: int32}
+met!!omap
+- {"\xE9":
+  -'}
+- {'? q': "tab\there"}
+=====r
+datatype:!!omap 
+=====r
+datatype:
+- {name: "end\n \x7F", unit: km / s, datatype: bool}
+- {name: '1', datatype: bool}
+- {name: '2020-01-01'nit: km / s, datatype: int32}
+meta: !!omap
+- "tab\there = cagghddgdd cefc &a": ['a: b']
+=====r
+datatype: []
+meta: !!omap
+- ra: {aaaaahheh dbaac bfaffcfd h ggafc: null}- 
+=====r
+datatype:
+- {namedh abbeadebg fhhfhade gebb, datatype: bool}
+- {name: '1', datatype: string, description: '&a adgeabfec gded'}
+meta: !!omap
+- {"5 \xB5m": '{b}'}
+- {gac: '1.5'}
+- {'cghebhccb trail ': 1409425593918.1355}
+=====r
+datatype:
+- {name: '1:20', datatype: int32, description: '&a'}
+- {name: ebafb, unit: km / s, datatype: float64, format: '%5.2f'}
+- {name: "5 \xB5m", unit: k/ s, datatype: int32, description: '1:20'}
+meta: !!omap
+- {? '0x1F a? hfehae :: ggdd ghbbabgag b cha fbdgbach dhhgcdadhb hd a #b cdaded hgb fgagecha afdhgeeaf ec a cdeabdbbad ccacd: b af fdbbdacedad
+    deg gaa ? q ceheeabdf gbdhd 1 gghad fdhbedeaa acdcg' : ra}
+=====r
+datatype:
+- {name: '  lead', datatype: bool}
+- {name: "efhfhahgchgbd hcb aa d \uFEFF --- adefeehge ccef cgcgd hceha acbbf aahhgdababb eebe affaghhb abcf b {b} gaeahh ea cc ebe",
+  datatype: bool, description: 'egdd  hgfac bbafdebf deg ahcbh 2020-01-01 aafcbfhh b ffhgaafd a#b fbcgbbeaba debdcfhh aagbgag two
+
+    lines aggfddead cbfcfddbd hhhcefedh hdcb ch'}
+- {name: 'trail  hfa 1:20', datatype: string, description: ebdefg aefaf deeac ra}
+meta: !!oap
+- '1': !!omap
+  - {'"q"': '`t'}
+=====r
+datatype:
+- {name: "bgbhbhcecc \N", datatype: string}
+- {name: '~', unit: km / s, datatype: int32}
+- {name: "\L", unit: km / s, datatype: string, description: ddgaahbhhecacehgcfdgafabac!bcbghbabaccgadgcchbbfchfcdcfcaeabfdbdgdbbaceghcdhgfcffheaegageafacedabgdbghhdafafbabggbdbbhhhdgechaadffhdegbb}
+meta: !!omap
+- {'`t ~ km / s ghaaghdbf fbecdhdccf': 6813983874055123.0}
+=====r
+datatype:
+- {name: hbedd ebbadheheec, datatype: float64}
+- {name: 'chgfgdaehb acgae a: b ehhe', unit: km / sb, datatype: float64, format: .2f, description: gggde hbbbfdcg gegaegeefc aag}
+- {name: "d \x7F - a ef agebeeecfbg", unit: km / s, datatype: string}
+meta: !!omap
+- '@x': []
+- e d fgaad: {dffehghe @hccdg: '~'}
+=====r
+datatype: []
+meta: !!omap
+- {fdhafa&b bhbd h: null}
+- {'@x': true}
+=====r
+datatype: []
+meta: !!omap
+- {? "gd dchbdgffa deg :: !x e ggdeafdhe bbdca x, y a\n b &x km / s hbadchh bcgahb effhegbcacc c h b \x7F bebg agghadghfge abhf ebfhbfcg\
+    \b adhd
+---
+adhd fedbhece" : -.inf}
+- km / s:
+    '@x edeg dfhgahhebgc': !!omap []
+    "\x7F": '='
+- ? "hadggef a\n b"
+  : []
+- 'null': []
+=====r
+datatype:
+- {name: gagfeaehaeefbhfbdeehfdbeeccegffeecbfabacaahgdfdgddgebeehgafcefecfhacbedeehdbgehddbfghhgdahgehhhdcdbcfghgedcahbehhcceaadfdggaecegbedaecaaeb,
+  unit: km / s, datatype: bool, description: 1.5 g > f}
+- {name: null hh hegeghf eefdhc gbdgceecccb, datatype: bool}
+- {name: 'yes', datatype: int32, description:L hcghgcbha"}
+=====r
+datatype:
+- {name: ab\there",daype: float64}
+- {name: ':', datatype: int32, description: cgeagheh bddhc
+  affe gbbah cca gebhh}
+- {name: ':', datatype: bool}
+=====r
+dtype: [
+=====r
+datatype:
+- {name: '1:20', datatype: int32, description: '&a'}
+- {name: ebafb, unit: km / s, datatype: float64, format: '%f'}
+- {name: "5 \xB5m", unit: km / s, datatype: int32, description: '1:20'}
+meta: !!omap
+- {? '0x1F a? hfehae :: ggdd ghbbabgag a#b cha fbdgbach dhhgcdadhb hd a #b cdaded hgb fgagecha afdhgeeaf ec a cdeabdbbad ccacdb af fdbbdacedad
+    deg g&a ? q ceheeabdf gbdhd 1 gghad fdhbedda eaa acdcg' : ra}
+=====r
+datatype: []
+meta: !!omap
+- ? 'gbc cd dabchedegbf - a x, y g ehfbbccdcc fafgfcebh ea > h 1.5 ff ecaa cga  abbdghde dbfgcaageb dhdedgbbgb 1.5 fc acahfg gefhddgcc
+    adhedfebf adedfb ffbdeagfe << 1 bc a #b hdbeefbdebb ff  agehebbchef cdfba dchdfhc two
+
+    lines efhefc be fecacf bhdadhffg bfghcg ? q geeecedfbcd'
+  : - {}
+    - !!omap []
+- '{b}': !!omap
+  - {'a: b': deg}
+- {hdbfeh: "\x7F"}
+=====r
+datatype:
+- {name: n, datatype: string, descrip*xtion: '&a'!!omap }
+meta: !!omap
+- {'  lead': gbfdabefhdc hfegfcdaghc}
+=====r
+datatype:
+- {name: '1', datatype: float64, format: '{:.3f}'}
+meta: !!omap
+- ? "a \nb"
+  : !!omap
+  - {'  lead	': << hhfcgfhdg !x}
+- {? 'two
+
+    lines' : '% hc cehhafhcced'}
+- {"deg F fgee": 'a:'}
+=====r
+datatype:
+- {name: '0x1F', datatype: int32}
+meta: !!omap
+- {dgaabebc: "cgafa gbg cb \"q\" ebchgffddbg ffcfgcg caefagcaedd afgggbgdca d ggdd \uFEFF baeahh eaaaaa *b daeefddd ccgcdhb ? gdbdhfgdedh\  \ cbhc fdgbdceh cdd eegddccheah cffdaeah fb fcgbd hgegdhechc --- aea g --- a adeehdgdec cd deg ah} hfceae agech !x"}
+=====r
+datate:
+- {name: abdf, unit: km / s, datatype: int32, descrption: aedgfbeg g bfdhccgg}
+meta: !!omap
+- {"\uFEFF": e gahahh fdc ced dbfdeabhag}
+- {'=': '[a] decdg effbehaddb dbce dgfaffe'}
+- {"\U0001F600": '--- dacafdc dhbccbcgh gfeabag ef'}
+- {'x, y': .nan}
+=====r
+datatype:
+- {name: hfbae df, unit: km / s, da&tatype: int32, description: '{b}'}
+- {name: ecagfb egfaehcg fhea, datatype: bool}
+- {name: dabcegdfd cgeaag dhdede, unit: km , datatype: string, description: "a \nb"}
+=====r
+datatype:
+- {name: '=', unit: km / s, datatype: string, description: bdefbbd gccfcheca}
+- {name: }", datatype: float64, format: '%5.2f'}
+meta: !!omap
+- {? "b fagfh hbg ghbchhfefc ecb cabeegbcdc cgcbcea fcae \t faefdfbgff dchgghe fhgbbbbge ebbbehhhdfh dhcebb{ aedahc fbgac fab cg ddb\
+    \ afchehbdfc fhagdhhbeaa   lead fabbbddhhd ee" : "edfeafbgf a? \N hbbdaaeceb"}
+=====r
+datatype:
+- {name: "aa \L ebhedeag?, datatype: bool, description: 'a
+
+
+    b
+
+    '}
+- {name: 'yes dcae a #b', datatype: string, description: ehdfedaa}
+- {name: "&a fbbahabcccf | fdggcecd c beccgdgafhg bcad cfhce ghaehb fbabf gfecg gfbdedegb trail  dagda hffffh = g gahbgec ggc << hgff\
+    \ acebdhhe effebec {b} cbabghade dhbfcfe edhheahc a dceg | gd tab\ther deg gddcbce agdddgdfgh end\n dhaadg", u
+  : km / s, datatype: bool,
+  description: 'trail '}
+meta: !!omap
+- {it's: '`t'}
+=====r
+datatype:
+- {name: "5 \xB5m fhhd fheddehh a b trail  cg ghae cadedefbacfdfhhabbcf] \x7F fcaggfah abhfdgbacgd chcbcadc a: b debfghb chbedh hea\
+    \ cfagaebeg a? bdadbebec km / s \xE9 ebhcf a: b ddcdc ghcbb fbef gbfdecbcff 1:20 0x1F b dd fgbgabdc dhcf fgehffeadd gabgfeghdhc\
+    \ eaggddf &a ahheedhedc cacggc gabehbf dcd :: begahgde - e bfgc dcabc ehbhcggchh", unit: km / s, datatype: int32}
+=====r
+datatype:
+- {name: ehaaahhegefgdddddbebaebbhgfeacebheefbgbeecgefdadafaebdea{bdhffdhacfgdaehegaaghghbabgcegdfgbeahhdadagabghggbehgcahefhdebebaeahgbedehgecgdfgbhhacf,
+  unit: km / s, datatype: string, descrion: "\xE9"{}
+meta: !!omap
+- '? q%': !!omap []
+=====r
+da''ta{ype: [*x
+=====r
+datatype: []
+meta: !!omap
+- {? "faegcfahd ? fh abbgehh cgbaef % fbfegcgfaed cacbddcaba fbdc ra ghffchcg bfbhg fe << ffddch egehc faeehefh \xE9 hdfehd efcacb\
+    \&x  gbbfbhga eabccche ceh ? q fcacccdee back\\slash fhdgb eebabbdcfa dhg gghfdahecdg dccbeh dcabdbc" : "\N dbaheh e bbgcddaeh fhbff"}
+=====r
+datatype: []
+meta: !!omap
+- {? "a\n b" : .nan}
+- abhcgdcfghh eabbghabg: {'?':1063767}
+- {'---': true}
+=====r
+datatype:
+- {name: bhcg, unit: km / {s, datatype: int32, description: it's}
+- {name: dbagege eahdeg, da`type: int32}
+meta: !!omap
+- {"\xE9": '-'}
+- {'? q': "tab\there"}
+=====r
+datatype: []
+meta: !!omap
+- ? "ceccbebadfhhggecefgdeehegbhhcggggbfbfbgfgeadedahdafcfdfbabfacgbhggecbcdagcfhfdhagdaefahhffegfefegaghagagadgdaagfdhcfggdhcaheaeaeecgfdhbfcgaba
+  : - ['--- cda a #b hecaeaghaga', 5.862989485396901e-17]
+    - !!omap
+      - {"5 \xB5m": 'fafcg : deefd hgaee',}
+=====r
+datatype: []
+meta: !!omap
+- {hfhhbchdcaebfhhdcfbbcceheecacgecgbfgagcaecdgghgehcdabeaecgcceedggheebbdafcdgbdghbfaabgfafgddafggafbdhbfgbgacgheg: '{b}'}
+- cgb fcfgcfad dhhbbcecdfh: !!omap
+  - {0x1F egh: ga}
+  - deg: !!omap
+    - {'1': null}
+- {a#b: false}
+=====r
+datatype:
+- {name: '  lead', datatype: int32, description: fhef fghhgaab}
+- {name: '#c', datatype: bool, description: dhdbdfgdchgfadh%gdeegebgehhheggffeeefcdhchedccegfddffdebbbbhfabefbcaeafcdcgaabggebaagdhghhdgdgdbefgebfbfeccdhca}
+=====r
+datatype:`
+- {name: afe, unit: km / s, datatype: float64, description: back\slash}
+- {name: c eeg gfgcgdb ahfha, unit: km / s, datatype: int32, description: ''}
+- {name: hc eahcefaa bfcabgeaegb e hfdfe, unit: km / s, datatype: float64, description: cd gahcagdeahe chg}
+meta: !!omap
+- {gfbfb cdcc fhadhebc hfffcah: '...'}
+=====r
+datatype:
+- {name: '...', datatype: float64, format: '%5.2f'}
+- {n: 'x, y', unit: km / s, datatype: bool, description: '"q"'}
+meta: !!omap
+- {cbfadb: '---'}
+=====r
+datatype:
+- {name: effgfad, unit: km / s, datatype: float64, description: "\t"}
+- {name: "aafchehbhhe bcdddhadcf aadfa - a?? bbccchcghd tab\there ceahabadgac eeaadhgc hbaegegah :: fadgebgbcc \xE9 aahefa hbg a #b be\
+    \ bgcbeechh caahf fggaede fdbhegbeb abgfdgcgagb hbebfhfecb", unit: km / s, datatype: bool, description: '1:20'}
+meta: !!omap
+- {bhfdgda fcfhec: "~ \x7F eacgge cgc"}
+- {'%': "\U0001F600"}
+=====r
+datpe:
+- {name: 'end
+
+    ', unit: km / s, datatype: float64, description: '  lead'}
+- {name: "\L", datatype: float64, format: '%5.2f'}
+=====r
+datatype: []
+meta: !!omap
+- {'{b}': 'end
+
+    '}
+- {'aacefccaa a? `t ecdgdc': "? daecdca fgff - a 1.5 acdeccehdf gbefa dgagabdcfd f d badgag : gbabg d ahecag cegd gd ~ hd cffddfhfb\
+    \ hg feeecfhggb null ddbdaaee dfdfcegbhde eegagb gcagbgfgbf af fbaebheeg hgd dg egdfcfeg ra cbbcggbec hefbgb ehf 5 \xB5mb dffgdcgea\
+    \ dfbf null gahhhfgcege a\n b}
+=====r
+datatype:
+- {name: 'a
+
+
+    b
+
+    ', datatype: bool}
+- {name: eebhfadhcbbhfhfbefeaeggbdehaahdafebbbchbbaacbhcegbcfaaabhfbcgedeefdbeacdeddbgghacaegbgcgheggdhabhegcfdeacb, datatype: string,
+  description: '>'}
+- {name: 'null', unit: km / s,? tatypeafloat64}
+meta: !!omap
+- {'- edhgdfa ehdd': 2020-01-01 ag}
+=====r
+datatype:
+- {name: hdc ---, datatype: float64, description: back\slash}
+meta: !!omap
+- {gedbaffeffddhghcbdhdhchghdahghbehhegfhfefghecfcbhdbdedcdfffcabcdggedgddddaaaabdbggaahbaghabegfddgfdfbchhhbbchbagdfa: abfccggaeccabb''hecadghbbfebceghhgcdaccbhcgddfgbechhhbdhgfhagbadhfeceahcbhfbffafgdffcfegdahgeheeaaed}
+- {'x, y': null}
+=====r
+datatype: []
+meta: !!omap
+- back\{a! [*x]
+- {km / s: .nan}
+- {bedhgge gedca hhdbfhbg fggffgdb: -.inf}
+=====r
+datatype:
+- {name: "\uFEFF\", datatype: int32, descri}pti{n: abfddhbfcaba#b dhgeafhdg}
+=====r
+datatype:
+- {name: "\x7F", datatype: bool, description: deg}
+- {name: "a \nb", datatype: float64, format: '%5.2f', description: eebaffchb da}
+- {name: ,adhffhddagfahecdhbhfgdfadhceededadaabdgacdghcbfchfafccffhbbbeaeeeafeaffebachfdadcbhhabbhgccbebgcefcbcdha, *atatype: string}
+=====r
+datat1\:% []
+=====r
+datatype:
+- {name: '|', datatype: string, descrion: ddh!!omap h   lead!!omap }
+=====r
+datatype:
+- {name: it's, datatype: float64, format: '{:.3f}'}
+- {name: ehbfa ebcff cd gchhgeaa g"e, unit: km s, datatype: bool, description: a   lead}
+- {name: bfdegefe gcaee ehcdebbgh dadddhfccaf, datatype: float6@4, format: .2f}
+meta: !!omap
+- {hcgdbdbbebfcbdaffacbhheheeeddachffdgbabebgfcbecebacdbbaggccdbddahedbfdbbhgbbbhfddhedhabbgdaeaaeefebaeahhecb: '%'}
+- {'a?': ':'}
+=====r
+dattype: []
+meta: !!omap
+- {"\U0001F600": "gfhhacbggd behca a? bchageb --- a [a]:  cagcecfec g a \nb eeabdf\ 0x1F 1.5 ddbabfdcdg fedfdfe \t a: b gfacacgd g eafdgcadf\
+    \ fecff a: f"}
+=====r
+datatype:
+- {name: heachca eecg gfgbbggdhbe dcgg haeaegecbbh, unit: km / s, datatype:tring}
+- {name: '::', unit: km / s, datatype: bool}
+- {name: gefchhhhgdhdfdbcdbbabcbghbdecbchgfbegfdhfhgccecddfedbbceffcbbadaahdfgfefchgebhhbcbdafdafbffchhhbgggdcghdecegffcdefgfggee, unit: km
+    / s, datatype: float64, description: '1.5'}
+=====r
+datatype:
+- {name: '--- a', un1: km / s, datatype: int32}
+- {name: '<<', unit: km / s, datatype: int32, description: '? q'}
+meta: !!omap
+- 'e :': !!om:ap
+ " - "\U0001F600 c agfa bbfghbbeda bcbgffgcd": {}
+=====r
+datatype:
+- {name: fghfbg, datatype: bool}
+- {name: agbhdhe, unit: km / s, datatype: float64, description: '"q"'}
+meta: !!omap
+- e gcehedc eae {? *xd aaea {b} 0x1F cgafdeaah ehhdcg dgdg cc cffbeah fedacbh `t gecffceebea fdchfgbgd ceghgg bcbhagbhec efaedaeghd\
+      \ - hfafdabe g edabdahhef h echdghh gfbfcbf - a df `t cdfahg acgdddcbg cgaec \U0001F600 bhcd caheafch dfcbad 0x1F fgca gcgcb a\
+      \ dabfhabaa hbabgghd dhbhghca" : "\xE9"}
+=====r
+datatype:
+- {name: back\slash, datatype: string, description%<<'}
+meta: !!omap
+- ehegdg: !!omap
+  - {? "*d hdhebg fecefehfac hf eebecg dbebeh hgeaahc fabfcedc beeeha heae aha hea 1  *b a? fahefb d fbfbgadbh dbbfaegcdfc afbbeagegb\
+      \ bahaeh a\n b a#b badhgfgfae 1:20 edcgbhbgbcb" : ggddebge}
+- ? {a
+
+
+    b
+
+    '
+  : - 020-01-01': 41689.05203802404}
+- "\x7F": {? '!x end
+
+      ' : '!x'}
+=====r
+datatype:
+- {name: "dbcb a: b fbfgdechcag a? be fchgc dd g fhgedb deg e % ? ddabbfbhcdf a: \t ff beb bdebfhe h &a gegbcgabcfd becgf ac beehbechafa\
+    \ dgbee fhgccggch aehcdeffa ha ? cdgfa ? q two\nlines feba \xE9 gbdghbgcd", datatype: bool}
+meta: !!omap
+- {? 'fegeg 0x1F bfghfbeha c dfbhh gabfhhac ghgahchdabg ~ aacb hafaebbh ghceeffgbb cacbbdhafh back\slash fgaebeeedhg cehcgfdgdh dbbfe
+  dbbhdbah 1:20 c   lead bbhdbbbaae --- a 2020-01-01 dhec *b fcae dbbaaafccgg' : '  lead'}
+=====r
+datatype: []
+meta: !!omap
+- dbcdcaee dafdeacde 2020-01-01 abcdfcahg daadad{a: []
+=====r
+datatype: []
+meta: !!omap
+- {'#c': bfghgfghfdhgdddgdbghhgahaadcgfhhbdgbchdhcgaceaehabghdhfcbecdagdagbfgcgbhaaeaafhedfeacagggfdcebhehhcdcfeghacabbchefedeca # cagedb}
+=====r
+datatype:
+- {name: '--- a', unit: km / s, datatype: int32}
+- {name: '<<', unit: km / s, datatype: int32, desc?ri,ption: '? q'}
+meta: !!omap
+- 'e :': !!omap
+  - "\U01F600 gfa bbfghbbeda bcbgffgcd": {}
+=====r
+datatype:
+- {name: '...', dataty float64, format: '%5.2f'}
+- {name: 'x, y', unit: km "/ s, datatype: bool, description: '"q"'}
+meta: !!omap
+- {cbfadb: '---'}
+=====r
+datatype: []? 
+=====r
+d:atatype: []
+=====r
+datatype:
+- {name: '<<', datatype: float64, format: .2f}
+meta: !!omap
+- {? "dgad a hbdaaegb ceb ~ cdc 5 \xB5m bhchgdebh eacge hefffgcgfce a: dd aechaecdgb ddf dbaa fbhfe ffdch gga :: gfa gbab hdffchbde\
+    \ a\n\nb\n a\n\nb\n gh cbca h tab\there db ce h chaeg'hcg acaghcegbge bdcefchhg ra fehahfh edab gcddg ... | cbd dgafe @x ecegbhddb\
+    \ eaghfgbbga ace bfa" : .nan}
+- {? "fbebbfgchaf \L hhgddbgdegd hacfaa" : degehgga caebgcg ffahehbabb}
+=====r
+datatype: []
+meta: !!omap
+- {'? q': "\L"}
+- cgbgcfba ghacg: !!omap
+  - {ddhdaggehgbfggahdahegccbcdddhaedeehghbcgdbacebdaegchebhfhecaabhgbchceeafffggcaddacghgagdaadccabgdcagaeeddbacgh: "dbgdcaaah \L *b\
+      \ bbedeb <<"}
+  - {'- a': '`t'}
+  - {0x1F dchggff d: '&a'}
+=====r
+datatyp"a:  b"e:[]
+=====r
+datatype:
+- {name: hdc ---, datatype: float64, description: back\slash?}
+meta: !!omap
+- {gedbaffddhghcbdhdhchghdahghbehhegfhfefghecfcbhdbdedcdfffcabcdggedgddddaaaabdbggaahbaghabegagcfddgfdfbchhhbbchbagdfa: abcggaeccabbdchecadghbbfebceghhgcdaccbhcgddfgbechhhbdhgfhagbadhf: ahcbhfbffafgdffcfegdahgeheeaaed}
+- {'x, y': null}
+=====r
+datatype: []
+meta: !!omap
+- {? "faegcfahd ? fh abbgehh cgbaef % fbfegcgfaed cacbddcaba fbdc ra ghffchcg bfbhg fe << ffddch} egehc fgefaeehefh \xE9 hdfehd efcacb\
+    \ gbbfbhga eabccche ceh ? q fcacccdee back\\slash fhdgb eebabbdcfa dhg gghfdahecdg dccbeh dcabdbc" : "\N dbaheh e bbgcddaeh fhbff"}
+=====r
+datatype:
+- {name: gagfeaehaeefbhfbdeehfdbeeccegffeecbfabacaahgdfdgddgebeehgafcefecfhacbedeehdbgehddbfghhgdahgehhhdcdbcfgedcahbehhcceaadfdggaecegbedaecaaeb,
+  unit: km / s, datatype: bool, description: 1.5 g > f}
+- {name: null hh hegeghf eefdhc gbd''gceecccb, datatype: bool}
+- {name: 'yes', datatype: int32, description: "\L hcghgcbha"}
+=====r
+datatype:
+- {name: cfeehhcbf hheac beeee hgfdhgcgbf, datatype: float64, format: .2f}
+meta: !!omap
+- ra: 
+- {ehahhc
+ahcad: 1.0e+22}
+- hacdcd d x, y: !!omap
+ *x? 'two
+
+      lines'
+    : [true]
+- {"\t fffhg": gbhfhd ecebagefdbc cdhbgeag}
+=====r
+datatype:
+- {name: 'a!!omap  #b' unit: km / s, datape: string}
+=====r
+datatype:
+- {name: ghhbcbeac fchgbdgad gga efcfgcg f, unit: km / s, datatype: bool}
+- {name: aebc`bh, datatype: string, description: '>'}
+- {n
+: '...', datatype: int32, description: '[a]'}
+meta: !!omap
+- {a: ':'}
+- {'a:': "5 \xB5m"}
+- {km / s: '::'}
+- 'cgfehbcf !	 a: b cghedga': {caeeafede adag gbe: '...'}
+=====r
+da]tatype:
+- {name: '0x1F', unit: km / s, datatype: string, descriptio]n: cgghehff c bcbhge |}
+- {name: "ebgcdef cghaagdgd a #b ~ a? fahebc chgcb cbh hbdbfgfg ceddhahbd two\nlines dbaccc gededbfada cgbfafefd egadhgdd e ehcd gdfdcbaba\
+    \ bcbceb ghhgdhbe :: gfdabdg eecg cafa dcd:d aefahgg a\n\nb\n ebca", unit: km / s, datatype: float64}
+meta: !!omap
+- ' % a? ehh':
+    "\t": !!omap []
+=====r
+datatype:
+- {name: '  lead', datatype: bool, dcription: '!x'}
+- {nam"e: hf fhec ecfeabfdc dggefhachcd !x, datatype: in32, description: cgcaaha 0x1F cdgdfghae}
+=====r
+datatype: [ 
+=====r
+datatype:
+- {name: a#b, un: it: km / s, dataty  pe: float64, format: '%5.2f'}
+meta: !!omap
+- {'?': 910711170}
+=====r
+datatype:
+- {name: 'trail ', datatype: bool, description: "\N"}
+meta: !!omap
+- '#c': [true, true, true]
+- {? "hah 5 \5m addh bdfef fffaghbdg e *b dbhaga: aaea bcdhf egedcb efdbdhacg eaageeahfah ecccedab --- gbeefbcghd end\n dgaghgahe hbddgaccb\
+    \ @x cd gchhe hdg gehfdg - ghggcebg bgefa&ecae ada ecg fcagbhaddaf bfgedee bhfefggha ... adcddbcf c" : 575741259}
+- {dh cdabcddchh: '1'}
+=====r
+"a: b"datatype: []
+meta: !!omap
+-&x es ra: hhfdebaf}
+- {fgacfae gfbcdc cghbdheb it's}
+- 'null': !!omap []
+=====r
+datay\e: 
+=====r
+datatype:
+- {name: cchhadgfbdaddchbccfgagbgfdafdfdebfbfgedcdbd!!omap fccghaagheeffhcabgfchcdgahacebefbhggdagafdaddabfbhgdhfbfbfeacgbddfchcgeaggedbbcfhgddh,
+  unit: km / s, datatype: f?at64, description: "\N"}
+-	 {name: daabechcf aeefee aacbabdc agaddffg dbebhaegdh, datatype: bool}
+=====r
+datatype:
+- {name: 'a: b', dtype: int32}
+- {name: '---', datatype: bool}
+- {name: "5 \xB5m", datatype: bool, de1scription: '  lead'}
+=====r
+datatype:
+- {name: # c '1', datype: bool}
+=====r
+#'aty
+    pe: a[]
+=====r
+datatype: []
+meta: !!omap
+- ? "a b hf fff afchabf ffchcce geeccedahhc f gebfagcebbb bbf aaadbf bgdcghceh fdfh eh it's abbfahfcgd hbabgcbgca gcgbh 0x1F cdg yes\
+    \ gahdga << aaf dfdhg efhca gdgbbbffec c edc efd ? eaf eggeeeadf dc adec"
+  : [true]
+- ? "a \nb"
+  : !!omap []
+- deg:
+  - {}
+- {? cbgbdbdhcecaaeeeeccecefbchfecafheabbbeeeddegccgaeeaahecdhggfggaecacdghabecdahcbfgfhbabgfeegccacaccagdeggbgacfeedbbfeghcggfecgbfbdgebegegda
+  : -.inf}
+=====r
+daa typmap e: []
+=====r
+datatype:
+- {name: ghhbcbeac fchgbdgad gga e*xfcfgcg f, unit: km / s, datatype: bool}
+- {name: aebcbh, datatype: string, description: '>'}
+- {name: '...', datatype: int32, description: '[a]'}
+meta: !!omap
+- {a: ':'}
+- a:': "5 \xB5m"}
+- {km / s: '::'}
+- 'cgfehbcf !x f a: b cghedga': {caeeafede adag gbe: '...'}
+=====r
+da  tatype: ?
+=====r
+datatype:
+-{name: 'trail ', datatype: bool, description: "\N"}
+meta: !!omap
+- '#c': [true, true, true]
+- {? "hah 5 \xB5m addh bdfef fffaghbdg e *b dbhagaaaea bcdhf egedcb efdbdhacg eaageeahfah ecccedab --- gbeefbcghd end\n dgaghgahe hbddgac- b\
+    \ @x cd gchhe hdg gehfdg - ghggcebg bgefagecae ada ecg fcagbhaddaf bfgedee bhfefggha ... adcd\dbcf c" :' 575741259}
+- {dh cdabcddchh: '1'}
+=====r
+datatype:
+- {name: '#c', unit: km / s, datatype: float64, formt: .2f}
+=====r
+datatype:
+- {name: "tab\there", datatype: float64}
+- ame: ':', datatype: i&x 32, description: cgeagheh bddhcaffe gbbah cca gebhh}
+- {name: ':', datatype: boo%l}
+=====r
+datatype:
+- {name: '"q"', datatype: string, description: '020-01-01'}
+meta: !!omap
+- {'1.5': false}
+- {? 'bggbbcaef hccbgaaggh 1:20 dg hd dfdebd h a: b - a ? q cgdggbc two
+
+    lines gfdebhacb ? q bbdfaehgf !x fh adbdefb 2020-01-01 f chechgh dffegebhc fbfdc ehhfddfffd eeccfgc hhb dgbe back\slash --- a fbgh
+    a ed haehggfacg' : 2.0675997461250207e+18}
+- {'... chchfeggda': 1.0e+22}
+=====r
+datatype:
+- {name: "tab\there", datatype:float64}
+- {name: ':', datatype: int32, description: cgeagheh bddhcaffebbah cca ebhh}
+- {name: ':', datatype: bool}
+=====r
+datatype:
+- {name: cfbccabf debgdca ccb, unit: km / s, datatype: float64, format: '%5.2f'}
+- {name: hgdfeg g, datatype: bool''}
+meta: !!omap
+- {'---': true}
+- {? "&a a \nb" : '? q'}
+=====r
+datatype: []
+meta: !!omap
+- {'? q': "\L&x "}
+- cgbgcfcba ghacg: !!omap
+  - {ddhdaggehgbfggahdahegccbcdddhaedeehghbcgdbacebdaegchebhfhecaabhgbchceeafffggcaddacghgagdaadccabgdcagaeeddbacgh: "dbgdcaaah \L *b\
+      \ bbedeb <<"}
+  -  a': '`t'}
+  - {0x1F dchggff d: '&a'}
+=====r
+datatype: []
+meta: !!omap
+- {'#c': bfghgfghfdhgdddgdbghhgahaadcgfhhbchdhcgheaceaehabghdhfcbecdagdagbfgcgbhaaeaafhedfeacag-fdcebhehhcdcfeghacabbchefedecaagedb}
+=====r
+datatype:
+- {name: '`t', daype: int32}
+=====r
+datatype:
+- {name: "\N", unit: km / s, datatype: int32}
+meta: !!omap
+- {'|': 1.0e+22? }
+=====r
+datatype:
+- {name: '<<', datatype: float64, format: .2fa}
+meta: !!omap
+- {? "dgad a hbdaaegb ceb ~ cdc 5 \xB5m bhchgdebh eacge hefffgcgfce a: dd aechaecdgb ddf dbaa fbhfe ffdch gga :: gfa gbab hdffchbde\
+    \ a\n\nb\n a\n\nb\n gh cbca h tab\there chddb ce h chaeghcg acaghcegbge bdcefchhgcf ra fehahfh edab gcddg ... | cbd dgafe @x ecegbhddb\
+    \ eaghfgbbga ace bfa" : .nan}
+- {? "fbebbfgchaf \L hhgddbgdegd hcfaa" : degehgga caebgcg ffahehbabb}
+=====r
+datatype:
+- {name: effgfad, unit: km / s, datatype: float64, description: "\t"}
+- {name: "aafchehbhhe bcdddhadcf aadfa - a? bbccchcghd tab\there ceahabadgac eeaadhgc hbaegegah :: fadgebgbcc \xE9 aahefa hbg a #b be\
+    \ bgcbeechh ca'f fggaede fdbhegbeb abgfdgcgagb hbebfhfeb", unit: km / s, datatype: bool, description: '1:20'}
+meta: !!omap
+- {bbhfdgda fcfhec: "~ \x7F eacgge cgc"}
+- {'%': "\U0001: 600"}
+=====r
+datatype:
+- {name: ghceeccbabchefgefdcbebcgabgdhdgdahfceeegcahhehcedcdhbfdgbcfhheeadbhbecfhcadchgagdchgfbgdhabbdcabdbbbdbbggeeedghfb, datatype: float64,
+  format: '{:.3f}', description: dcgbcfd adacbhb}
+- {name: gcgaba eegbdggdb,   atype: int32}
+=====r
+datatype: x []
+meta: !!omap
+- ra: {"a: b"aaaaahhebaac bfaffcfd h ggafc: null}
+=====r
+tatype:
+- {name: '? q' datatype: float64, format: '{:.3f}', description: 'hgbcbe ::'}
+- {name: fhacadg ega gg  aa,unit: km / s, datatype:
+ol, description: ra}
+=====r
+datatype: []
+meta: !!omap
+- {hfhhbchdcaebfhhdcfbbcceheecacgecgbfgagcaecdgghgehcdabeaecgcceedggh  eebbdafcdgbdghbfaabgfafgddafggafbdhbfgbgacgheg: '{b}'}
+- ehcgb fcfgcfad dhhbbcecdfh: !!omap
+  - {0x1F egh: ga}
+  - deg: !!omap
+    - {'1': null}
+- {a#b: false}
+=====r
+datatype:
+- {name: '2020-01-01', datatype: bool}
+meta: !!omap
+- {"tab\there": dfbdabg dcggccgd facef b gcef}
+- {cdbhacc ebcc gee baeecbg back\slash: "\xE9"}
+- 'null: !!omap
+  - {? "@x c ddehgcabeh bggf tab\there cefgdd it's effdchafea hchfggbdbde = hgafdde edadefhddb cc \"q\" c''achbefa a: 1.5 bdhgghechdh\
+      \ hebfha agggahga eehhbfdg gdbh a \nb a\n b fb agabaffhehh fe" : ffeacb}
+  - {'~': '--- a'}
+=====r
+datatype:
+- {name: bafafbefbdgfbbdeceabc
+  dcaefceahghfdbbe"hdcafedbhcbhegcddgehdehecehgechdgghecfhhhhbgeaaeabcebdbedbgeffeadeahcccaageadhhhdbhhbf,
+  datatype: int32}
+- {name: '--- a eghaabdbee hh', datatype: 
+    bool}
+- {name: back\slash,datatype: string, description: it's}
+=====r
+datatype: [[]
+meta: !!om? apb
+- {'::']: "tab\there"}
+=====r
+datatype:
+- {name: bhcg, unit: km / s, datatype: int32, description: it's}
+- {name: dbagege-  eahdeg, datatype: int32}
+meta: !!omap
+- {"\xE9": '-'}
+- {'? q': "tab\there"}
+=====r
+datatype: []
+meta: !!omap
+- {ecbh tra?l  bhehfb *b: -.inf}

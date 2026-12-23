@@ -1,0 +1,37 @@
+"""`median_blur` of 8-bit and 16-bit pictures, which counts samples, against that of float ones,
+which sorts them: they must agree in every sample, also where the picture is clear, and where the
+circle is larger than the picture.
+"""
+
+from images import Image
+from images.filters import median_blur
+from random import Philox
+
+
+def main() -> Raises[None, ValueError]:
+    random = Philox(9)
+    for rows, columns in [(1, 1), (2, 7), (13, 1), (19, 24)]:
+        samples = Array.zeros((rows, columns, 4), f32)
+        for row in range(rows):
+            for column in range(columns):
+                for channel in range(3):
+                    samples[row, column, channel] = f32(random.uniform())
+                # A third is clear, a third opaque and the rest between.
+                samples[row, column, 3] = f32(max(0.0, min(3.0 * random.uniform() - 1.0, 1.0)))
+        for column in range(columns // 2):
+            samples[:, column, 3] = f32(0.0)
+        picture = Image.fromarray(samples)
+        pixels, differing = 0, 0
+        for mode in ["L", "LA", "RGB", "RGBA", "I;16", "RGBA;16"]:
+            fixed = picture.convert(mode)
+            deep = "L;F" if mode == "I;16" else mode.split(";")[0] + ";F"
+            for radius in [0, 1, 2, 5]:
+                counted = median_blur(fixed, radius).to_array(u16)
+                ordered = median_blur(fixed.convert(deep), radius).convert(mode).to_array(u16)
+                for row in range(rows):
+                    for column in range(columns):
+                        pixels += 1
+                        for channel in range(counted.shape[2]):
+                            if counted[row, column, channel] != ordered[row, column, channel]:
+                                differing += 1
+        print(f"{columns} by {rows}: {pixels} pixels, {differing} samples differ")

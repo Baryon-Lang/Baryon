@@ -1,0 +1,13 @@
+'vertices' must define a polygon with at least 3 vertices, got 2
+'vertices' defines a degenerate polygon with zero area (vertices are collinear or coincident)
+'vertices' must define a simple polygon, but its edges self-intersect
+n_vertices must be at least 3, got 2
+radius must be a finite positive number, got 0.0
+'outer_radius' is only defined for a regular polygon aperture
+'theta' is only defined for a regular polygon aperture
+n_vertices must be at least 3, got 2
+ixmin must be <= ixmax
+the edges must be finite and within 2**52 pixels of the origin
+'vertices' must define a polygon with at least 3 vertices, got 2
+radius must be a finite positive Quantity, got -1.0 arcsec
+mask and data must have the same shape

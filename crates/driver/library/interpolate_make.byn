@@ -23,7 +23,7 @@ The compiler reads this file for `<std>/interpolate.byn`, which re-exports
 
 from math import fabs, isfinite
 from interpolate_banded import banded_factor, banded_substitute, collocation_matrix
-from interpolate_bspline import BSpline, de_boor, find_interval
+from interpolate_bspline import BSpline, count_text, de_boor, find_interval
 from interpolate_periodic import periodic_knots, periodic_spline
 
 
@@ -115,7 +115,7 @@ def make_interp_spline(
     m = len(knots)
     for i in range(m - 1):
         assert not (knots[i + 1] < knots[i]), "Expect t to be a 1-D sorted array_like."
-    assert m - n - 1 >= k, f"Got {m} knots, need at least {n + k + 1}."
+    assert m - n - 1 >= k, f"Got {m} knots, need at least {count_text(1, k, n + 1)}."
     assert not (x[0] < knots[k] or x[n - 1] > knots[m - k - 1]), f"Out of bounds w/ x = {x}."
     if periodic:
         return periodic_spline(x, y, knots, k)

@@ -50,7 +50,9 @@
 //! kind of copy, run when every such array's last stride is 1, whose blocks are listed in
 //! `Body::unit_strides` so the backend finds elements without multiplying by that stride (the
 //! `unit` module, roadmap 3.3.1). Lennard-Jones's force loop runs in 5.70 s instead of 6.31 s
-//! with it, against gfortran's 5.6.
+//! with it, against gfortran's 5.6. A loop that names the channels of an image's pixels gets one
+//! more, run when the stride between pixels is the number of channels (the `pixels` module,
+//! roadmap 2.16).
 //!
 //! # Where it runs
 //!
@@ -137,6 +139,7 @@
 //! ```
 
 mod loops;
+mod pixels;
 mod unit;
 mod values;
 mod version;

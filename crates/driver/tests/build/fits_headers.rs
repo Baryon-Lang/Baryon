@@ -117,42 +117,34 @@ def main() -> Raises[None, ValueError]:
 /// A NaN or infinite float, text or a comment that is not printable ASCII, and a keyword no card
 /// can hold stop the program with `AstroPy`'s message, as `header[key] = value`, `append`,
 /// `insert` or `add_history` writes them: a bug in the program, where `AstroPy` raises
-/// `ValueError` (the chief designer, card 207). The message is the failed `assert`'s source
-/// text, as every panic of an `assert` prints it until idea I.28 prints its value.
+/// `ValueError` (the chief designer, card 207).
 #[test]
 fn a_value_no_card_can_hold_panics() -> io::Result<()> {
     let directory = package("fits-bad-values", &[("main.byn", BAD_VALUES)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let values = concat!(
-        r#"card_printable(text), ( f"FITS header values must contain standard printable ASCII "#,
-        r#"characters; {text!r} " "contains characters not representable in ASCII or "#,
-        r#"non-printable characters." )"#,
-    );
-    let comments = concat!(
-        r#"card_printable(comment), ( f"FITS header comments must contain standard printable "#,
-        r#"ASCII characters; {comment!r} " "contains characters not representable in ASCII or "#,
-        r#"non-printable characters." )"#,
-    );
-    let illegal = r#"standard or card_keyword_legal(name), f"Illegal keyword name: {name!r}.""#;
+    let printable = |what: &str, text: &str| {
+        format!(
+            "FITS header {what} must contain standard printable ASCII characters; {text} \
+             contains characters not representable in ASCII or non-printable characters."
+        )
+    };
+    let illegal = "Illegal keyword name: 'KEY=BAD'.".to_owned();
     let cases = [
         (
             "nan",
-            r#"value == value, "Floating point nan values are not allowed in FITS headers.""#,
+            "Floating point nan values are not allowed in FITS headers.".to_owned(),
         ),
         (
             "inf",
-            r#"value != -inf, "Floating point -inf values are not allowed in FITS headers.""#,
+            "Floating point -inf values are not allowed in FITS headers.".to_owned(),
         ),
-        ("text", values),
-        ("comment", comments),
-        ("keyword", illegal),
+        ("text", printable("values", "'café'")),
+        ("comment", printable("comments", "'café'")),
+        ("keyword", illegal.clone()),
         ("append", illegal),
-        (
-            "insert",
-            r#"not standard or name.upper() != "END", "Keyword 'END' not allowed.""#,
-        ),
-        ("history", values),
+        ("insert", "Keyword 'END' not allowed.".to_owned()),
+        ("history", printable("values", "'café'")),
     ];
     for (case, message) in cases {
         let ran = Command::new(&executable)
@@ -312,4 +304,80 @@ def main() -> Raises[None, KeyError | ValueError]:
         "2.5 True False half\nFalse True\nTrue\nTrue True\nkey\nTrue True\n",
     )
     .unwrap();
+}
+
+/// Prints a header with bytes past ASCII, the image under it and the table that follows.
+const PAST_ASCII: &str = r#"
+import fits
+
+
+class Row(Struct):
+    x: u8
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    header = fits.getheader("past.fits")
+    observer: str = header["OBSERVER"]
+    gain: float = header["GAIN"]
+    print(observer, header.comments["OBSERVER"], gain)
+    image: Array[u8, 1] = fits.getdata("past.fits")
+    print(image)
+    rows: DataFrame[Row] = fits.getdata("past.fits", 1)
+    print(rows.x)
+"#;
+
+/// Adds the header `cards` to `file`, each filled to 80 bytes, and `data`, both to whole blocks.
+fn add_hdu(file: &mut Vec<u8>, cards: &[&str], data: &[u8]) {
+    for card in cards {
+        let mut card = card.as_bytes().to_vec();
+        card.resize(80, b' ');
+        file.extend(card);
+    }
+    file.resize(file.len().next_multiple_of(2880), b' ');
+    file.extend(data);
+    file.resize(file.len().next_multiple_of(2880), 0);
+}
+
+/// A header that holds a character of several bytes, which the standard does not allow and some
+/// cameras write, reads with a `?` for each byte, as in `AstroPy`, and its other cards read as
+/// they are. A table's stopped the program (roadmap 1.9.2190, issue #2464).
+#[test]
+fn a_header_with_bytes_past_ascii_is_read() -> io::Result<()> {
+    let program = PAST_ASCII.trim_start();
+    let directory = package("fits-past-ascii", &[("main.byn", program)])?;
+    let mut file = Vec::new();
+    let image = [
+        "SIMPLE  =                    T",
+        "BITPIX  =                    8",
+        "NAXIS   =                    1",
+        "NAXIS1  =                    3",
+        "OBSERVER= 'Zoé     '           / café",
+        "GAIN    =                  1.5",
+        "END",
+    ];
+    let table = [
+        "XTENSION= 'BINTABLE'",
+        "BITPIX  =                    8",
+        "NAXIS   =                    2",
+        "NAXIS1  =                    1",
+        "NAXIS2  =                    2",
+        "PCOUNT  =                    0",
+        "GCOUNT  =                    1",
+        "TFIELDS =                    1",
+        "TTYPE1  = 'x       '           / é",
+        "TFORM1  = 'B       '",
+        "END",
+    ];
+    add_hdu(&mut file, &image, &[7, 8, 9]);
+    add_hdu(&mut file, &table, &[4, 5]);
+    fs::write(directory.join("past.fits"), file)?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "Zo?? caf?? 1.5\n[7 8 9]\n[4 5]\n"
+    );
+    Ok(())
 }

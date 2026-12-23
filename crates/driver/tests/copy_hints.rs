@@ -1,7 +1,6 @@
 //! The copy a move hint offers (roadmap 1.9.217): a hint that suggests moving a copy offers
-//! only code that builds. `.copy()` on a struct is not built yet, so a struct, or an optional
-//! of one, gets a sentence saying so instead of code that lowering refuses. A struct with its
-//! own `copy` method gets its `.copy()`. A conditional copy of a `T | None` says to annotate
+//! only code that builds. A struct gets its `.copy()`, whether or not it defines one, and a
+//! value that holds a file, which has no copy, gets a sentence saying so. A conditional copy of a `T | None` says to annotate
 //! the target, which a conditional of `T` and `None` needs where it is assigned.
 //!
 //! These tests live in the driver because they need several implementations, and only an
@@ -24,7 +23,7 @@ fn check_one(text: &str) -> String {
         .join("\n\n")
 }
 
-/// Four values, each moved into an `Owned` parameter and read after the move.
+/// Five values, each moved into an `Owned` parameter and read after the move.
 const PROGRAM: &str = r#"
 class Link(Struct):
     name: str
@@ -66,10 +65,23 @@ def main():
     p = Pair("d")
     print(keep_pair(p))
     print(p.name)
+
+
+class Log(Struct):
+    file: File
+
+
+def keep_log(l: Owned[Log]) -> i64:
+    return 1
+
+
+def keep_twice(log: Owned[Log]):
+    print(keep_log(log))
+    print(keep_log(log))
 "#;
 
-/// Each move gets a note that offers only code that builds: no `.copy()` of a struct without
-/// its own `copy`, and an annotation for the conditional copy of a `str | None`.
+/// Each move gets a note that offers only code that builds: no `.copy()` of a struct that
+/// holds a file, and an annotation for the conditional copy of a `str | None`.
 #[test]
 fn a_move_hint_offers_only_a_copy_that_builds() {
     assert_eq!(
@@ -84,7 +96,7 @@ error: `link` was moved
    |
 30 |     print(keep(link))
    |                ---- `link` moved here
-   = note: a copy of `Link` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+   = note: to keep both, move a copy: `link.copy()`
 
 error: `some` was moved
   --> main.byn:34:11
@@ -95,7 +107,7 @@ error: `some` was moved
    |
 33 |     print(keep_some(some))
    |                     ---- `some` moved here
-   = note: a copy of `Link | None` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+   = note: to keep both, move a copy: `some.copy() if some is not None else None`, and annotate the target as `Link | None` if you assign it
 
 error: `s` was moved
   --> main.byn:37:11
@@ -117,6 +129,17 @@ error: `p` was moved
    |
 39 |     print(keep_pair(p))
    |                     - `p` moved here
-   = note: to keep both, move a copy: `p.copy()`"
+   = note: to keep both, move a copy: `p.copy()`
+
+error: `log` was moved
+  --> main.byn:53:20
+   |
+53 |     print(keep_log(log))
+   |                    ^^^ read after the move
+  ::: main.byn:52:20
+   |
+52 |     print(keep_log(log))
+   |                    --- `log` moved here
+   = note: a copy of `Log` cannot be made; restructure so the value has one owner"
     );
 }

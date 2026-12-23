@@ -7,7 +7,7 @@ assumes you can read Python; it does not assume you know Rust, C or Fortran.
 Everything here runs today. Every program in this guide is built and run in CI exactly as written,
 and every output shown is what the command printed, so if a step does not work for you, that is a
 bug: please open an issue. The compiler is a prototype and does not build the whole language yet;
-[What builds today](../reference/status.md) lists what it does.
+[What works and what is coming](../reference/status.md) lists what it does.
 
 Before you start, [Install Baryon](install.md) puts `baryon` on your machine in about five
 minutes. This guide is then the first of thirteen pages that together teach how to code in Baryon.
@@ -29,7 +29,9 @@ Read them in order:
 | [Astronomy with AstroBaryon](astronomy.md) | AstroPy's jobs in Baryon: plan a night's observation, write times in every scale, turn a redshift into distances, each beside its AstroPy version |
 | [Measuring with AstroBaryon](astronomy-measurements.md) | Find, centre and measure the stars in an image and fit one, then write a log's times in other formats and a spectral line in other units, each beside its AstroPy and Photutils version |
 | [Photometry with Photutils-Baryon](astronomy-photometry.md) | Photutils' user-guide tasks: take away an uneven sky and measure every source, measure stars given by their place on the sky, follow a star's light outward and fit ellipses to a galaxy, each beside its Photutils version |
+| [Choosing how to measure](astronomy-choices.md) | The choices in photometry: which point a coordinate names, one sky or a map of it, five ways to centre a star, widths and curves of growth, images of different sharpness, stars that must be fitted together, and what makes it fast, each beside its Photutils version |
 | [Calibrated frames, crowded stars and spectra](astronomy-calibration.md) | Turn a raw camera frame into light with an error for every pixel, measure stars that overlap by fitting the shape of a star, fit a galaxy's emission lines with your own model joined to others, and draw a finding chart with sky axes, each beside its AstroPy and Photutils version |
+| [From a raw frame to a catalog](astronomy-survey.md) | One image measured from start to finish by an astronomer who knows Photutils: take the sky away, find and split the sources, measure and fit them, and check the answer against the stars that were drawn, beside the Photutils program |
 
 [Coding Baryon in VS Code](vscode.md) sets up an editor alongside them.
 
@@ -349,7 +351,7 @@ test tests.test_long_steps_are_refused ... ok
 failures:
 
 ---- tests.test_energy_is_conserved ----
-panic: assertion failed: -1e-4 < drift < 1e-4, "energy drifted"
+panic: assertion failed: energy drifted
   --> tests.byn:11:5
 backtrace, most recent call last:
   ...
@@ -357,7 +359,7 @@ backtrace, most recent call last:
 test result: FAILED. 1 passed; 1 failed
 ```
 
-The failed `assert` names its condition, its message and its line, followed by a backtrace of the
+The failed `assert` prints its message and its line, followed by a backtrace of the
 calls that led there, shown here as `...`. Did the method fail, or the test? The energy of a
 Verlet integrator does not stay exactly constant: it wobbles by up to about `(ω dt)² / 4` of the
 total, where `ω = √k` is 2 rad/s here, so by about `2e-4` J of 2 J. The method is fine; the
@@ -436,5 +438,5 @@ It keeps watching until you stop it with `Ctrl-C`.
   on.
 - The [example programs](../examples/README.md) are larger programs that build and run today:
   molecular dynamics, a heat equation solver, conjugate gradient, Runge-Kutta and Monte Carlo.
-  [What builds today](../reference/status.md) says what else the compiler builds.
+  [What works and what is coming](../reference/status.md) says what else the compiler builds.
 - The [language reference](../reference/README.md) defines everything else.

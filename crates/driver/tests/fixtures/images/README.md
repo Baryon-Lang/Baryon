@@ -1,0 +1,78 @@
+# What images hold in every mode
+
+The list [`../../build/images.rs`](../../build/images.rs) checks `images` against (roadmap 4.6.3.3,
+4.6.4.4, 4.6.5.1, 4.6.5.2, 4.6.5.4, 4.6.13.3 and 4.8.19.7).
+
+| File | What it is |
+| --- | --- |
+| `modes.txt` | For each of the 155 PNG files of [`../png/images.txt`](../png/README.md), the mode it opens in and the CRC-32 of its samples in each of the 12 modes. Pillow 13.0.0 makes the changes among 8-bit modes; it has no 16-bit or float colour, so NumPy makes the others, from the rules [the reference](../../../../../docs/reference/images.md) states |
+| `modes.byn` | The program that opens each file, converts it to every mode, and saves it and opens it again in each one PNG can hold |
+| `channels.byn` | The program that takes one channel out of a picture in every mode and puts another alpha in |
+| `numbers.byn` | The program that changes every 8-bit and 16-bit value to the other types and back, and tries each error |
+| `pieces.byn` | The program that saves and opens pictures larger than one piece of the compressor |
+| `turns.txt` | 19 small JPEG and TIFF files with a note that says how the camera was held, a damaged one among them, and what Pillow makes of each |
+| `pages.txt` | A TIFF file of two pages that Pillow wrote |
+| `files.byn` | The program that opens these, saves every mode as TIFF and two as JPEG, and tries the size limit and each error |
+| `classic.byn` | The program that opens the files of [`../classic`](../classic/README.md), and saves and opens every mode in each older format |
+| `classic_printed.txt` | What it prints: for each format the modes it takes, `=` when mode and samples come back the same |
+| `sizes.txt` | What Pillow makes of 565 resizes, crops, pastes and turns of small pictures of noise: a CRC-32 for 8 bits, the samples for 16-bit and float |
+| `sizes.byn` | The program that does the same and compares |
+| `shapes.txt` | 617 lines, rectangles and ellipses, and the CRC-32 of a small picture on which Pillow drew each |
+| `colors.txt` | 158 colours written as text, and the samples Pillow gives each in 4 modes |
+| `shapes.byn` | The program that draws the shapes and colours and compares, and tries `offset` and the errors |
+| `animations.byn` | The program that writes animations and their samples, which [`../../build/images_gif.rs`](../../build/images_gif.rs) reads back |
+| `record.py` | The script that writes `modes.txt` |
+| `record_files.py` | The script that writes `turns.txt` and `pages.txt` |
+| `record_sizes.py` | The script that writes `sizes.txt` |
+| `record_shapes.py` | The script that writes `shapes.txt` and `colors.txt` |
+| `filters.byn` | The program that checks `images.filters` and `images.layers` as a program calls them; the maths behind them is checked in [`../gimp`](../gimp/README.md) |
+| `adjust.byn` | The program that checks the colour adjustments of `images.filters` one pixel at a time: what each gives, that all depths agree, and each error |
+| `balance.byn` | The same for the colour adjustments that look at the whole picture |
+| `areas.byn` | The program that checks the blurs and area filters of `images.filters`: what each makes of a bright speck, that a flat picture stays flat, that all depths agree, and each error |
+| `detail.byn` | The program that checks the filters of `images.filters` for edges, detail and noise: what each makes of a bright speck, that all depths agree, what the measuring ones give, and each error |
+| `gauss.byn` | The program that compares the fast `gaussian_blur` with slower ways to the same numbers, and the filters that use tables with the formulas |
+| `ranks.byn` | The program that compares the two ways `median_blur` finds a median, by counting and by sorting |
+| `clean.byn` | The program that compares the filters of `images_clean.byn` with the `clean_*.npy` files, and checks what must hold for any picture |
+| `clean_in.npy`, `clean_planes.npy`, `clean_quiet.npy`, `clean_neighbors.npy` | A picture of random numbers with a brighter block, its wavelet planes, and what noise reduction and Symmetric Nearest Neighbour make of it |
+| `clean.py` | The script that writes those four with NumPy and SciPy |
+| `noise.byn` | The program that compares the filters of `images_noise.byn` with `noise.npy`, and measures how strong the noise is |
+| `noise.npy` | What eight cases of those filters make of half of `clean_in.npy` |
+| `noise.py` | The script that writes it with NumPy, whose `Philox` gives the same draws |
+| `select.byn` | The program that compares `images_select.byn` and `images_masks.byn` with the other `select_*.npy` files, and checks what must hold for any selection |
+| `select_soft.npy`, `select_masks.npy`, `select_colors.npy`, `select_alike.npy` | A soft selection at random, what each command makes of it, a picture of few colours, and what is selected in it by colour |
+| `select.py` | The script that writes those four with NumPy, SciPy and scikit-image |
+| `scissors.byn` | The program that compares the ways `images_scissors.byn` finds with `scissors_costs.npy`, and follows a circle in noise |
+| `scissors_in.npy`, `scissors_costs.npy` | A small noisy picture, and what the cheapest way from one pixel to each other costs after three blurs |
+| `scissors.py` | The script that writes those two with NumPy and SciPy |
+| `focus.byn` | The program that compares the blurs of `images_focus.byn` with the `focus_*.npy` files, and checks the shapes of Focus Blur and what must hold for any picture |
+| `focus_in.npy`, `focus_shares.npy`, `focus_varied.npy`, `focus_tiled.npy` | A picture of random numbers with alpha, how much to blur each pixel, and the picture after Variable Blur and after Tileable Blur |
+| `rules.byn` | The program that holds the filters that follow published rules or our own, not GIMP's, against numbers worked out by hand, and the slower Zoom and Circular Motion Blur against `motion_out.npy` |
+| `fast_blurs.byn` | The program that compares Zoom and Circular Motion Blur of `images_motion.byn` with `motion_out.npy`, and checks what must hold for these and for those of `images_areas.byn` |
+| `motion.py` | Writes `motion_in.npy`, a soft picture with alpha, and `motion_out.npy`, the two blurs of it as means of 4000 samples |
+| `focus.py` | The script that writes those four with NumPy and SciPy |
+| `transfer.byn` | The program that compares `images_transfer.byn` with `transfer_colors.npy` |
+| `transfer_in.npy`, `transfer_sample.npy`, `transfer_colors.npy` | A picture with a dark corner, one of other colours, and the first with the colours of the second |
+| `transfer.py` | The script that writes those three with NumPy |
+| `matting.byn` | The program that compares `images_matting.byn` with `matting_shares.npy` |
+| `matting_in.npy`, `matting_shares.npy` | A soft disc before another pattern, and what is known of its shares, the true ones and those that SciPy finds |
+| `matting.py` | The script that writes those two with NumPy and SciPy |
+| `selections.byn` | The program that checks `images.selections` and `with_layer` as a program calls them, and every error |
+
+## Regenerating
+
+With Pillow 13.0.0, `pypng` 0.20220715.0, NumPy, SciPy and scikit-image installed,
+run this from this directory:
+
+```sh
+python3 record.py
+python3 record_files.py
+python3 record_sizes.py
+python3 record_shapes.py
+python3 clean.py
+python3 noise.py
+python3 select.py
+python3 scissors.py
+python3 matting.py
+python3 transfer.py
+python3 focus.py
+```

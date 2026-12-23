@@ -1,0 +1,632 @@
+L|aliceblue|246
+L|antiquewhite|237
+L|aqua|179
+L|aquamarine|212
+L|azure|251
+L|beige|242
+L|bisque|232
+L|black|0
+L|blanchedalmond|238
+L|blue|29
+L|blueviolet|92
+L|brown|79
+L|burlywood|190
+L|cadetblue|139
+L|chartreuse|188
+L|chocolate|128
+L|coral|160
+L|cornflowerblue|144
+L|cornsilk|247
+L|crimson|84
+L|cyan|179
+L|darkblue|16
+L|darkcyan|97
+L|darkgoldenrod|135
+L|darkgray|169
+L|darkgrey|169
+L|darkgreen|59
+L|darkkhaki|176
+L|darkmagenta|57
+L|darkolivegreen|94
+L|darkorange|158
+L|darkorchid|98
+L|darkred|42
+L|darksalmon|172
+L|darkseagreen|169
+L|darkslateblue|73
+L|darkslategray|69
+L|darkslategrey|69
+L|darkturquoise|145
+L|darkviolet|68
+L|deeppink|105
+L|deepskyblue|141
+L|dimgray|105
+L|dimgrey|105
+L|dodgerblue|123
+L|firebrick|77
+L|floralwhite|250
+L|forestgreen|96
+L|fuchsia|105
+L|gainsboro|220
+L|ghostwhite|249
+L|gold|202
+L|goldenrod|166
+L|gray|128
+L|grey|128
+L|green|75
+L|greenyellow|207
+L|honeydew|249
+L|hotpink|158
+L|indianred|126
+L|indigo|37
+L|ivory|253
+L|khaki|223
+L|lavender|232
+L|lavenderblush|245
+L|lawngreen|185
+L|lemonchiffon|246
+L|lightblue|205
+L|lightcoral|161
+L|lightcyan|246
+L|lightgoldenrodyellow|245
+L|lightgreen|199
+L|lightgray|211
+L|lightgrey|211
+L|lightpink|205
+L|lightsalmon|184
+L|lightseagreen|133
+L|lightskyblue|190
+L|lightslategray|133
+L|lightslategrey|133
+L|lightsteelblue|193
+L|lightyellow|251
+L|lime|150
+L|limegreen|141
+L|linen|242
+L|magenta|105
+L|maroon|38
+L|mediumaquamarine|170
+L|mediumblue|23
+L|mediumorchid|130
+L|mediumpurple|135
+L|mediumseagreen|136
+L|mediumslateblue|125
+L|mediumspringgreen|164
+L|mediumturquoise|167
+L|mediumvioletred|87
+L|midnightblue|35
+L|mintcream|251
+L|mistyrose|236
+L|moccasin|231
+L|navajowhite|226
+L|navy|15
+L|oldlace|246
+L|olive|113
+L|olivedrab|119
+L|orange|173
+L|orangered|117
+L|orchid|155
+L|palegoldenrod|227
+L|palegreen|210
+L|paleturquoise|219
+L|palevioletred|148
+L|papayawhip|241
+L|peachpuff|225
+L|peru|147
+L|pink|212
+L|plum|185
+L|powderblue|210
+L|purple|53
+L|rebeccapurple|78
+L|red|76
+L|rosybrown|156
+L|royalblue|107
+L|saddlebrown|84
+L|salmon|163
+L|sandybrown|180
+L|seagreen|105
+L|seashell|247
+L|sienna|101
+L|silver|192
+L|skyblue|188
+L|slateblue|108
+L|slategray|125
+L|slategrey|125
+L|snow|251
+L|springgreen|164
+L|steelblue|118
+L|tan|184
+L|teal|90
+L|thistle|201
+L|tomato|142
+L|turquoise|174
+L|violet|175
+L|wheat|224
+L|white|255
+L|whitesmoke|245
+L|yellow|226
+L|yellowgreen|172
+L|#f80|156
+L|#F80|156
+L|#f80c|156
+L|#ff8800|156
+L|#FF8800|156
+L|#12345678|46
+L|RGB(1, 2, 3)|2
+L|rgb( 10 ,20,255 )|44
+L|rgba(1, 2, 3, 0)|2
+L|DarkSlateGray|69
+LA|aliceblue|246 255
+LA|antiquewhite|237 255
+LA|aqua|179 255
+LA|aquamarine|212 255
+LA|azure|251 255
+LA|beige|242 255
+LA|bisque|232 255
+LA|black|0 255
+LA|blanchedalmond|238 255
+LA|blue|29 255
+LA|blueviolet|92 255
+LA|brown|79 255
+LA|burlywood|190 255
+LA|cadetblue|139 255
+LA|chartreuse|188 255
+LA|chocolate|128 255
+LA|coral|160 255
+LA|cornflowerblue|144 255
+LA|cornsilk|247 255
+LA|crimson|84 255
+LA|cyan|179 255
+LA|darkblue|16 255
+LA|darkcyan|97 255
+LA|darkgoldenrod|135 255
+LA|darkgray|169 255
+LA|darkgrey|169 255
+LA|darkgreen|59 255
+LA|darkkhaki|176 255
+LA|darkmagenta|57 255
+LA|darkolivegreen|94 255
+LA|darkorange|158 255
+LA|darkorchid|98 255
+LA|darkred|42 255
+LA|darksalmon|172 255
+LA|darkseagreen|169 255
+LA|darkslateblue|73 255
+LA|darkslategray|69 255
+LA|darkslategrey|69 255
+LA|darkturquoise|145 255
+LA|darkviolet|68 255
+LA|deeppink|105 255
+LA|deepskyblue|141 255
+LA|dimgray|105 255
+LA|dimgrey|105 255
+LA|dodgerblue|123 255
+LA|firebrick|77 255
+LA|floralwhite|250 255
+LA|forestgreen|96 255
+LA|fuchsia|105 255
+LA|gainsboro|220 255
+LA|ghostwhite|249 255
+LA|gold|202 255
+LA|goldenrod|166 255
+LA|gray|128 255
+LA|grey|128 255
+LA|green|75 255
+LA|greenyellow|207 255
+LA|honeydew|249 255
+LA|hotpink|158 255
+LA|indianred|126 255
+LA|indigo|37 255
+LA|ivory|253 255
+LA|khaki|223 255
+LA|lavender|232 255
+LA|lavenderblush|245 255
+LA|lawngreen|185 255
+LA|lemonchiffon|246 255
+LA|lightblue|205 255
+LA|lightcoral|161 255
+LA|lightcyan|246 255
+LA|lightgoldenrodyellow|245 255
+LA|lightgreen|199 255
+LA|lightgray|211 255
+LA|lightgrey|211 255
+LA|lightpink|205 255
+LA|lightsalmon|184 255
+LA|lightseagreen|133 255
+LA|lightskyblue|190 255
+LA|lightslategray|133 255
+LA|lightslategrey|133 255
+LA|lightsteelblue|193 255
+LA|lightyellow|251 255
+LA|lime|150 255
+LA|limegreen|141 255
+LA|linen|242 255
+LA|magenta|105 255
+LA|maroon|38 255
+LA|mediumaquamarine|170 255
+LA|mediumblue|23 255
+LA|mediumorchid|130 255
+LA|mediumpurple|135 255
+LA|mediumseagreen|136 255
+LA|mediumslateblue|125 255
+LA|mediumspringgreen|164 255
+LA|mediumturquoise|167 255
+LA|mediumvioletred|87 255
+LA|midnightblue|35 255
+LA|mintcream|251 255
+LA|mistyrose|236 255
+LA|moccasin|231 255
+LA|navajowhite|226 255
+LA|navy|15 255
+LA|oldlace|246 255
+LA|olive|113 255
+LA|olivedrab|119 255
+LA|orange|173 255
+LA|orangered|117 255
+LA|orchid|155 255
+LA|palegoldenrod|227 255
+LA|palegreen|210 255
+LA|paleturquoise|219 255
+LA|palevioletred|148 255
+LA|papayawhip|241 255
+LA|peachpuff|225 255
+LA|peru|147 255
+LA|pink|212 255
+LA|plum|185 255
+LA|powderblue|210 255
+LA|purple|53 255
+LA|rebeccapurple|78 255
+LA|red|76 255
+LA|rosybrown|156 255
+LA|royalblue|107 255
+LA|saddlebrown|84 255
+LA|salmon|163 255
+LA|sandybrown|180 255
+LA|seagreen|105 255
+LA|seashell|247 255
+LA|sienna|101 255
+LA|silver|192 255
+LA|skyblue|188 255
+LA|slateblue|108 255
+LA|slategray|125 255
+LA|slategrey|125 255
+LA|snow|251 255
+LA|springgreen|164 255
+LA|steelblue|118 255
+LA|tan|184 255
+LA|teal|90 255
+LA|thistle|201 255
+LA|tomato|142 255
+LA|turquoise|174 255
+LA|violet|175 255
+LA|wheat|224 255
+LA|white|255 255
+LA|whitesmoke|245 255
+LA|yellow|226 255
+LA|yellowgreen|172 255
+LA|#f80|156 255
+LA|#F80|156 255
+LA|#f80c|156 204
+LA|#ff8800|156 255
+LA|#FF8800|156 255
+LA|#12345678|46 120
+LA|RGB(1, 2, 3)|2 255
+LA|rgb( 10 ,20,255 )|44 255
+LA|rgba(1, 2, 3, 0)|2 0
+LA|DarkSlateGray|69 255
+RGB|aliceblue|240 248 255
+RGB|antiquewhite|250 235 215
+RGB|aqua|0 255 255
+RGB|aquamarine|127 255 212
+RGB|azure|240 255 255
+RGB|beige|245 245 220
+RGB|bisque|255 228 196
+RGB|black|0 0 0
+RGB|blanchedalmond|255 235 205
+RGB|blue|0 0 255
+RGB|blueviolet|138 43 226
+RGB|brown|165 42 42
+RGB|burlywood|222 184 135
+RGB|cadetblue|95 158 160
+RGB|chartreuse|127 255 0
+RGB|chocolate|210 105 30
+RGB|coral|255 127 80
+RGB|cornflowerblue|100 149 237
+RGB|cornsilk|255 248 220
+RGB|crimson|220 20 60
+RGB|cyan|0 255 255
+RGB|darkblue|0 0 139
+RGB|darkcyan|0 139 139
+RGB|darkgoldenrod|184 134 11
+RGB|darkgray|169 169 169
+RGB|darkgrey|169 169 169
+RGB|darkgreen|0 100 0
+RGB|darkkhaki|189 183 107
+RGB|darkmagenta|139 0 139
+RGB|darkolivegreen|85 107 47
+RGB|darkorange|255 140 0
+RGB|darkorchid|153 50 204
+RGB|darkred|139 0 0
+RGB|darksalmon|233 150 122
+RGB|darkseagreen|143 188 143
+RGB|darkslateblue|72 61 139
+RGB|darkslategray|47 79 79
+RGB|darkslategrey|47 79 79
+RGB|darkturquoise|0 206 209
+RGB|darkviolet|148 0 211
+RGB|deeppink|255 20 147
+RGB|deepskyblue|0 191 255
+RGB|dimgray|105 105 105
+RGB|dimgrey|105 105 105
+RGB|dodgerblue|30 144 255
+RGB|firebrick|178 34 34
+RGB|floralwhite|255 250 240
+RGB|forestgreen|34 139 34
+RGB|fuchsia|255 0 255
+RGB|gainsboro|220 220 220
+RGB|ghostwhite|248 248 255
+RGB|gold|255 215 0
+RGB|goldenrod|218 165 32
+RGB|gray|128 128 128
+RGB|grey|128 128 128
+RGB|green|0 128 0
+RGB|greenyellow|173 255 47
+RGB|honeydew|240 255 240
+RGB|hotpink|255 105 180
+RGB|indianred|205 92 92
+RGB|indigo|75 0 130
+RGB|ivory|255 255 240
+RGB|khaki|240 230 140
+RGB|lavender|230 230 250
+RGB|lavenderblush|255 240 245
+RGB|lawngreen|124 252 0
+RGB|lemonchiffon|255 250 205
+RGB|lightblue|173 216 230
+RGB|lightcoral|240 128 128
+RGB|lightcyan|224 255 255
+RGB|lightgoldenrodyellow|250 250 210
+RGB|lightgreen|144 238 144
+RGB|lightgray|211 211 211
+RGB|lightgrey|211 211 211
+RGB|lightpink|255 182 193
+RGB|lightsalmon|255 160 122
+RGB|lightseagreen|32 178 170
+RGB|lightskyblue|135 206 250
+RGB|lightslategray|119 136 153
+RGB|lightslategrey|119 136 153
+RGB|lightsteelblue|176 196 222
+RGB|lightyellow|255 255 224
+RGB|lime|0 255 0
+RGB|limegreen|50 205 50
+RGB|linen|250 240 230
+RGB|magenta|255 0 255
+RGB|maroon|128 0 0
+RGB|mediumaquamarine|102 205 170
+RGB|mediumblue|0 0 205
+RGB|mediumorchid|186 85 211
+RGB|mediumpurple|147 112 219
+RGB|mediumseagreen|60 179 113
+RGB|mediumslateblue|123 104 238
+RGB|mediumspringgreen|0 250 154
+RGB|mediumturquoise|72 209 204
+RGB|mediumvioletred|199 21 133
+RGB|midnightblue|25 25 112
+RGB|mintcream|245 255 250
+RGB|mistyrose|255 228 225
+RGB|moccasin|255 228 181
+RGB|navajowhite|255 222 173
+RGB|navy|0 0 128
+RGB|oldlace|253 245 230
+RGB|olive|128 128 0
+RGB|olivedrab|107 142 35
+RGB|orange|255 165 0
+RGB|orangered|255 69 0
+RGB|orchid|218 112 214
+RGB|palegoldenrod|238 232 170
+RGB|palegreen|152 251 152
+RGB|paleturquoise|175 238 238
+RGB|palevioletred|219 112 147
+RGB|papayawhip|255 239 213
+RGB|peachpuff|255 218 185
+RGB|peru|205 133 63
+RGB|pink|255 192 203
+RGB|plum|221 160 221
+RGB|powderblue|176 224 230
+RGB|purple|128 0 128
+RGB|rebeccapurple|102 51 153
+RGB|red|255 0 0
+RGB|rosybrown|188 143 143
+RGB|royalblue|65 105 225
+RGB|saddlebrown|139 69 19
+RGB|salmon|250 128 114
+RGB|sandybrown|244 164 96
+RGB|seagreen|46 139 87
+RGB|seashell|255 245 238
+RGB|sienna|160 82 45
+RGB|silver|192 192 192
+RGB|skyblue|135 206 235
+RGB|slateblue|106 90 205
+RGB|slategray|112 128 144
+RGB|slategrey|112 128 144
+RGB|snow|255 250 250
+RGB|springgreen|0 255 127
+RGB|steelblue|70 130 180
+RGB|tan|210 180 140
+RGB|teal|0 128 128
+RGB|thistle|216 191 216
+RGB|tomato|255 99 71
+RGB|turquoise|64 224 208
+RGB|violet|238 130 238
+RGB|wheat|245 222 179
+RGB|white|255 255 255
+RGB|whitesmoke|245 245 245
+RGB|yellow|255 255 0
+RGB|yellowgreen|154 205 50
+RGB|#f80|255 136 0
+RGB|#F80|255 136 0
+RGB|#f80c|255 136 0
+RGB|#ff8800|255 136 0
+RGB|#FF8800|255 136 0
+RGB|#12345678|18 52 86
+RGB|RGB(1, 2, 3)|1 2 3
+RGB|rgb( 10 ,20,255 )|10 20 255
+RGB|rgba(1, 2, 3, 0)|1 2 3
+RGB|DarkSlateGray|47 79 79
+RGBA|aliceblue|240 248 255 255
+RGBA|antiquewhite|250 235 215 255
+RGBA|aqua|0 255 255 255
+RGBA|aquamarine|127 255 212 255
+RGBA|azure|240 255 255 255
+RGBA|beige|245 245 220 255
+RGBA|bisque|255 228 196 255
+RGBA|black|0 0 0 255
+RGBA|blanchedalmond|255 235 205 255
+RGBA|blue|0 0 255 255
+RGBA|blueviolet|138 43 226 255
+RGBA|brown|165 42 42 255
+RGBA|burlywood|222 184 135 255
+RGBA|cadetblue|95 158 160 255
+RGBA|chartreuse|127 255 0 255
+RGBA|chocolate|210 105 30 255
+RGBA|coral|255 127 80 255
+RGBA|cornflowerblue|100 149 237 255
+RGBA|cornsilk|255 248 220 255
+RGBA|crimson|220 20 60 255
+RGBA|cyan|0 255 255 255
+RGBA|darkblue|0 0 139 255
+RGBA|darkcyan|0 139 139 255
+RGBA|darkgoldenrod|184 134 11 255
+RGBA|darkgray|169 169 169 255
+RGBA|darkgrey|169 169 169 255
+RGBA|darkgreen|0 100 0 255
+RGBA|darkkhaki|189 183 107 255
+RGBA|darkmagenta|139 0 139 255
+RGBA|darkolivegreen|85 107 47 255
+RGBA|darkorange|255 140 0 255
+RGBA|darkorchid|153 50 204 255
+RGBA|darkred|139 0 0 255
+RGBA|darksalmon|233 150 122 255
+RGBA|darkseagreen|143 188 143 255
+RGBA|darkslateblue|72 61 139 255
+RGBA|darkslategray|47 79 79 255
+RGBA|darkslategrey|47 79 79 255
+RGBA|darkturquoise|0 206 209 255
+RGBA|darkviolet|148 0 211 255
+RGBA|deeppink|255 20 147 255
+RGBA|deepskyblue|0 191 255 255
+RGBA|dimgray|105 105 105 255
+RGBA|dimgrey|105 105 105 255
+RGBA|dodgerblue|30 144 255 255
+RGBA|firebrick|178 34 34 255
+RGBA|floralwhite|255 250 240 255
+RGBA|forestgreen|34 139 34 255
+RGBA|fuchsia|255 0 255 255
+RGBA|gainsboro|220 220 220 255
+RGBA|ghostwhite|248 248 255 255
+RGBA|gold|255 215 0 255
+RGBA|goldenrod|218 165 32 255
+RGBA|gray|128 128 128 255
+RGBA|grey|128 128 128 255
+RGBA|green|0 128 0 255
+RGBA|greenyellow|173 255 47 255
+RGBA|honeydew|240 255 240 255
+RGBA|hotpink|255 105 180 255
+RGBA|indianred|205 92 92 255
+RGBA|indigo|75 0 130 255
+RGBA|ivory|255 255 240 255
+RGBA|khaki|240 230 140 255
+RGBA|lavender|230 230 250 255
+RGBA|lavenderblush|255 240 245 255
+RGBA|lawngreen|124 252 0 255
+RGBA|lemonchiffon|255 250 205 255
+RGBA|lightblue|173 216 230 255
+RGBA|lightcoral|240 128 128 255
+RGBA|lightcyan|224 255 255 255
+RGBA|lightgoldenrodyellow|250 250 210 255
+RGBA|lightgreen|144 238 144 255
+RGBA|lightgray|211 211 211 255
+RGBA|lightgrey|211 211 211 255
+RGBA|lightpink|255 182 193 255
+RGBA|lightsalmon|255 160 122 255
+RGBA|lightseagreen|32 178 170 255
+RGBA|lightskyblue|135 206 250 255
+RGBA|lightslategray|119 136 153 255
+RGBA|lightslategrey|119 136 153 255
+RGBA|lightsteelblue|176 196 222 255
+RGBA|lightyellow|255 255 224 255
+RGBA|lime|0 255 0 255
+RGBA|limegreen|50 205 50 255
+RGBA|linen|250 240 230 255
+RGBA|magenta|255 0 255 255
+RGBA|maroon|128 0 0 255
+RGBA|mediumaquamarine|102 205 170 255
+RGBA|mediumblue|0 0 205 255
+RGBA|mediumorchid|186 85 211 255
+RGBA|mediumpurple|147 112 219 255
+RGBA|mediumseagreen|60 179 113 255
+RGBA|mediumslateblue|123 104 238 255
+RGBA|mediumspringgreen|0 250 154 255
+RGBA|mediumturquoise|72 209 204 255
+RGBA|mediumvioletred|199 21 133 255
+RGBA|midnightblue|25 25 112 255
+RGBA|mintcream|245 255 250 255
+RGBA|mistyrose|255 228 225 255
+RGBA|moccasin|255 228 181 255
+RGBA|navajowhite|255 222 173 255
+RGBA|navy|0 0 128 255
+RGBA|oldlace|253 245 230 255
+RGBA|olive|128 128 0 255
+RGBA|olivedrab|107 142 35 255
+RGBA|orange|255 165 0 255
+RGBA|orangered|255 69 0 255
+RGBA|orchid|218 112 214 255
+RGBA|palegoldenrod|238 232 170 255
+RGBA|palegreen|152 251 152 255
+RGBA|paleturquoise|175 238 238 255
+RGBA|palevioletred|219 112 147 255
+RGBA|papayawhip|255 239 213 255
+RGBA|peachpuff|255 218 185 255
+RGBA|peru|205 133 63 255
+RGBA|pink|255 192 203 255
+RGBA|plum|221 160 221 255
+RGBA|powderblue|176 224 230 255
+RGBA|purple|128 0 128 255
+RGBA|rebeccapurple|102 51 153 255
+RGBA|red|255 0 0 255
+RGBA|rosybrown|188 143 143 255
+RGBA|royalblue|65 105 225 255
+RGBA|saddlebrown|139 69 19 255
+RGBA|salmon|250 128 114 255
+RGBA|sandybrown|244 164 96 255
+RGBA|seagreen|46 139 87 255
+RGBA|seashell|255 245 238 255
+RGBA|sienna|160 82 45 255
+RGBA|silver|192 192 192 255
+RGBA|skyblue|135 206 235 255
+RGBA|slateblue|106 90 205 255
+RGBA|slategray|112 128 144 255
+RGBA|slategrey|112 128 144 255
+RGBA|snow|255 250 250 255
+RGBA|springgreen|0 255 127 255
+RGBA|steelblue|70 130 180 255
+RGBA|tan|210 180 140 255
+RGBA|teal|0 128 128 255
+RGBA|thistle|216 191 216 255
+RGBA|tomato|255 99 71 255
+RGBA|turquoise|64 224 208 255
+RGBA|violet|238 130 238 255
+RGBA|wheat|245 222 179 255
+RGBA|white|255 255 255 255
+RGBA|whitesmoke|245 245 245 255
+RGBA|yellow|255 255 0 255
+RGBA|yellowgreen|154 205 50 255
+RGBA|#f80|255 136 0 255
+RGBA|#F80|255 136 0 255
+RGBA|#f80c|255 136 0 204
+RGBA|#ff8800|255 136 0 255
+RGBA|#FF8800|255 136 0 255
+RGBA|#12345678|18 52 86 120
+RGBA|RGB(1, 2, 3)|1 2 3 255
+RGBA|rgb( 10 ,20,255 )|10 20 255 255
+RGBA|rgba(1, 2, 3, 0)|1 2 3 0
+RGBA|DarkSlateGray|47 79 79 255

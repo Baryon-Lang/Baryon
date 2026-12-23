@@ -42,8 +42,8 @@ impl<'db> Body<'db> {
     /// `for target in iterator:` and its `else`: the body runs any number of times, with the
     /// collection and, for elements that are not copy types, the element borrowed. A loop
     /// over `prange` or `simd` is also checked as a parallel or vector loop (the `parallel`
-    /// module).
-    pub(super) fn for_statement(&mut self, statement: NodeId) {
+    /// module). Returns whether the loop can end and the code after it run.
+    pub(super) fn for_statement(&mut self, statement: NodeId) -> bool {
         let iterator = self.tree.child(statement, Role::Iterator);
         self.iterating = Some(statement);
         let element = match iterator {
@@ -66,7 +66,7 @@ impl<'db> Body<'db> {
             self.loop_kind(iterator)
                 .is_some_and(|kind| self.enter_parallel(statement, iterator, kind))
         });
-        self.repeated(statement, iterator.unwrap_or(statement), |body| {
+        let ends = self.repeated(statement, iterator.unwrap_or(statement), |body| {
             let target = body.tree.child(statement, Role::Target);
             if let Some(target) = target {
                 body.bind_loop_target(target, element, &collections, iterator.unwrap_or(statement));
@@ -96,11 +96,28 @@ impl<'db> Body<'db> {
                 body.state.moved.insert(binding, name);
                 body.loop_ends.insert(name);
             }
-            body.block(statement, Role::Else);
             falls
         });
         if parallel {
             self.leave_parallel(statement);
+            self.parallel_else(statement);
+        }
+        ends
+    }
+
+    /// Reports the `else` of the `prange` or `simd` loop `statement`: no `break` can end such a
+    /// loop, so its `else` would always run and says nothing the next line does not.
+    fn parallel_else(&mut self, statement: NodeId) {
+        if let Some(first) = self.tree.child(statement, Role::Else) {
+            self.lowerer.error(
+                first,
+                "a `prange` or `simd` loop cannot have an `else`",
+                "in the loop's `else`",
+                Some(
+                    "no `break` can end such a loop early, so its `else` would always run; write \
+                     these lines after the loop",
+                ),
+            );
         }
     }
 
@@ -138,8 +155,9 @@ impl<'db> Body<'db> {
     /// value. Returns what `inner` returns.
     ///
     /// A comprehension may stand inside a `for` statement's iterator, `for x in [y for y in ys]`.
-    /// Its clauses are not that statement's, so the statement is put aside for them: with it, an
-    /// iterator class in a clause passed the check and stopped the build (roadmap 1.9.2083).
+    /// Its clauses are not that statement's, so the statement is put aside while each clause's own
+    /// iterator is checked: with it, an iterator class in a clause passed the check and stopped
+    /// the build (roadmap 1.9.2083).
     pub(super) fn comprehension_clauses(
         &mut self,
         clauses: &[NodeId],
@@ -149,7 +167,7 @@ impl<'db> Body<'db> {
             return inner(self);
         };
         let iterator = self.tree.child(clause, Role::Iterator);
-        let statement = self.iterating.take();
+        let statement = self.iterating.replace(clause);
         let element = match iterator {
             Some(iterator) => self.iteration(iterator),
             None => self.lowerer.unknown(),
@@ -163,6 +181,7 @@ impl<'db> Body<'db> {
         let rows = iterator.and_then(|iterator| self.rows_receiver(iterator));
         let owned = lines
             || rows.is_some()
+            || self.user_loops.contains(&clause)
             || iterator.is_some_and(|iterator| self.is_text_literal(iterator));
         let collections = iterator
             .map(|iterator| self.loop_collections(iterator))
@@ -220,7 +239,12 @@ impl<'db> Body<'db> {
             .or_else(|| self.rows_receiver(node))
             .or_else(|| self.grouping_receiver(node))
             .unwrap_or(node);
-        if self.place_root(base).is_some() {
+        if self.tree.kind(base) == SyntaxKind::Conditional {
+            // The loop goes over whichever branch runs, so it borrows either.
+            for branch in self.branches(base) {
+                self.wrapped_places(branch, found);
+            }
+        } else if self.place_root(base).is_some() || self.lending_conditional(base).is_some() {
             found.push(base);
         } else if ["enumerate", "zip", "reversed"]
             .iter()
@@ -281,18 +305,13 @@ impl<'db> Body<'db> {
                     self.borrowed_parts(part, item, borrowed);
                 }
             }
+            (SyntaxKind::Tuple, &TypeKind::List(element)) => {
+                for part in self.tree.children_with(target, Role::Item) {
+                    self.borrowed_parts(part, element, borrowed);
+                }
+            }
             _ => {}
         }
-    }
-
-    /// Whether an enclosing loop's variable `binding` borrows its element, or a part of one.
-    pub(super) fn loop_borrows_element(&self, binding: NodeId) -> bool {
-        self.loops.iter().any(|found| {
-            found
-                .elements
-                .iter()
-                .any(|&(element, _)| element == binding)
-        })
     }
 
     /// Reports the place `node` being changed or moved, as `verb` says, when an enclosing
@@ -467,12 +486,16 @@ impl<'db> Body<'db> {
     /// built there and is no read-only parameter.
     pub(super) fn change_unlent(&mut self, node: NodeId) -> bool {
         self.claimed.push((node, true));
+        self.reached_through(node);
         // Changing a conditional is reported by lowering as not built yet (roadmap 1.9.24),
         // which says more than the lending error of the `conditionals` module would.
         if self.tree.kind(node) == SyntaxKind::Conditional {
             self.kept.insert(node);
         }
-        if self.environ_changed(node) || self.loop_variable_changed(node) {
+        if self.environ_changed(node)
+            || self.class_item_changed(node)
+            || self.loop_variable_changed(node)
+        {
             return true;
         }
         // A `simd` loop inside a `prange` loop: the write counts for both.
@@ -482,6 +505,8 @@ impl<'db> Body<'db> {
         if self.place_root(node).is_none() {
             return true;
         }
-        self.borrowed_by_loop(node, "changed") || self.borrowed_by_capture(node, "changed")
+        self.borrowed_by_loop(node, "changed")
+            || self.borrowed_by_capture(node, "changed")
+            || self.lent_to_capture(node, "changed")
     }
 }

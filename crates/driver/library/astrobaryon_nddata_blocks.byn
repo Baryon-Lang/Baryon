@@ -1,0 +1,207 @@
+"""AstroBaryon's `reshape_as_blocks`, `block_reduce` and `block_replicate` (roadmap 4.2.15.6),
+from AstroPy 8.0.3's `astropy/nddata/blocks.py`: an image cut into equal blocks of pixels, and
+made smaller or larger by them. Internal to `astrobaryon.nddata`, which re-exports them.
+
+`block_reduce` adds a block in the order NumPy adds it, so its sums are AstroPy's to the last
+bit: each row of the block by a pairwise sum, the rows one after another, or the whole block by
+one pairwise sum when a single block spans the image.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+
+def _checked(block_size: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` with AstroPy's message for a block side below 1."""
+    if block_size <= 0:
+        raise ValueError("block_size elements must be strictly positive")
+
+
+def reshape_as_blocks(
+    data: Array[f64, 2], block_size: tuple[int, int],
+) -> Raises[Array[f64, 4], ValueError]:
+    """`data` as blocks of `block_size` rows and columns, as AstroPy's `reshape_as_blocks`:
+    element `[i, j, k, l]` is row `k`, column `l` of block `(i, j)`. A copy, where AstroPy gives
+    a view. Raises `ValueError` with AstroPy's messages for a side below 1, or one that does not
+    divide the image's.
+
+    ```
+    from astrobaryon.nddata import reshape_as_blocks
+
+    data = Array.linspace(0.0, 15.0, 16).reshape((4, 4)).copy()
+    blocks = reshape_as_blocks(data, 2)
+    print(blocks.shape, blocks[1, 0, 0, 1])
+    ```
+    """
+    height, width = block_size
+    _checked(height)
+    _checked(width)
+    if data.shape[0] % height != 0 or data.shape[1] % width != 0:
+        raise ValueError(
+            "Each dimension of block_size must divide evenly into the corresponding dimension "
+            + "of data"
+        )
+    rows = data.shape[0] // height
+    columns = data.shape[1] // width
+    blocks: Array[f64, 4] = Array.zeros((rows, columns, height, width))
+    for i in range(rows):
+        for j in range(columns):
+            for k in range(height):
+                for l in range(width):
+                    blocks[i, j, k, l] = data[i * height + k, j * width + l]
+    return blocks
+
+
+def reshape_as_blocks(
+    data: Array[f64, 2], block_size: int,
+) -> Raises[Array[f64, 4], ValueError]:
+    """`data` as square blocks of `block_size` pixels a side."""
+    return reshape_as_blocks(data, (block_size, block_size))
+
+
+def block_reduce(data: Array[f64, 2], block_size: tuple[int, int]) -> Raises[
+    Array[f64, 2], ValueError
+]:
+    """The sum of each block of `block_size` rows and columns of `data`, as AstroPy's
+    `block_reduce`: a smaller image with the same total. Rows and columns past the last whole
+    block are left out. Raises `ValueError` with AstroPy's message for a side below 1. Cost:
+    one addition a pixel, on every core.
+
+    ```
+    from astrobaryon.nddata import block_reduce
+
+    data = Array.linspace(0.0, 15.0, 16).reshape((4, 4)).copy()
+    print(block_reduce(data, 2))
+    print(block_reduce(data, (1, 4)))
+    ```
+    """
+    height, width = block_size
+    _checked(height)
+    _checked(width)
+    rows = data.shape[0] // height
+    columns = data.shape[1] // width
+    reduced: Array[f64, 2] = Array.zeros((rows, columns))
+    if columns == 1:
+        for i in range(rows):
+            reduced[i, 0] = 0.0 + _block(data, i, 0, height, width).sum()
+        return reduced
+    for i in prange(rows):
+        for j in range(columns):
+            total = 0.0
+            for k in range(i * height, (i + 1) * height):
+                total += data[k, j * width : (j + 1) * width].sum()
+            reduced[i, j] = total
+    return reduced
+
+
+def block_reduce(data: Array[f64, 2], block_size: int) -> Raises[Array[f64, 2], ValueError]:
+    """The sum of each square block of `block_size` pixels a side."""
+    return block_reduce(data, (block_size, block_size))
+
+
+def block_reduce(data: Array[f64, 1], block_size: int) -> Raises[Array[f64, 1], ValueError]:
+    """The sum of each run of `block_size` values of a line."""
+    _checked(block_size)
+    count = len(data) // block_size
+    reduced: Array[f64, 1] = Array.zeros(count)
+    for i in range(count):
+        reduced[i] = 0.0 + data[i * block_size : (i + 1) * block_size].sum()
+    return reduced
+
+
+def block_reduce(
+    data: Array[f64, 2], block_size: tuple[int, int], func: Callable[[Array[f64, 1]], f64],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`func` of each block, whose pixels it gets as one line, row after row, where AstroPy
+    calls it once on all the blocks with an `axis`: write a function that returns
+    `block.mean()` for the mean of each block."""
+    height, width = block_size
+    _checked(height)
+    _checked(width)
+    rows = data.shape[0] // height
+    columns = data.shape[1] // width
+    reduced: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            reduced[i, j] = func(_block(data, i, j, height, width))
+    return reduced
+
+
+def block_reduce(
+    data: Array[f64, 2], block_size: int, func: Callable[[Array[f64, 1]], f64],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`func` of each square block of `block_size` pixels a side."""
+    return block_reduce(data, (block_size, block_size), func)
+
+
+def block_reduce(
+    data: Array[f64, 1], block_size: int, func: Callable[[Array[f64, 1]], f64],
+) -> Raises[Array[f64, 1], ValueError]:
+    """`func` of each run of `block_size` values of a line."""
+    _checked(block_size)
+    count = len(data) // block_size
+    reduced: Array[f64, 1] = Array.zeros(count)
+    for i in range(count):
+        reduced[i] = func(data[i * block_size : (i + 1) * block_size])
+    return reduced
+
+
+def _block(
+    data: Array[f64, 2], row: int, column: int, height: int, width: int,
+) -> Array[f64, 1]:
+    """The pixels of block `(row, column)` as one line, row after row."""
+    values: Array[f64, 1] = Array.zeros(height * width)
+    for k in range(height):
+        for l in range(width):
+            values[k * width + l] = data[row * height + k, column * width + l]
+    return values
+
+
+def block_replicate(
+    data: Array[f64, 2], block_size: tuple[int, int], conserve_sum: bool = True,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`data` with each pixel repeated over a block of `block_size` rows and columns, as
+    AstroPy's `block_replicate`: a larger image. With `conserve_sum` each pixel is divided by
+    the number of pixels in a block, so the total stays the same. Raises `ValueError` with
+    AstroPy's message for a side below 1. Cost: the size of the new image.
+
+    ```
+    from astrobaryon.nddata import block_replicate
+
+    data: Array[f64, 2] = Array([[0.0, 1.0], [2.0, 3.0]])
+    print(block_replicate(data, 2))
+    print(block_replicate(data, (1, 2), conserve_sum=False))
+    ```
+    """
+    height, width = block_size
+    _checked(height)
+    _checked(width)
+    larger: Array[f64, 2] = Array.zeros((data.shape[0] * height, data.shape[1] * width))
+    share = 1.0
+    if conserve_sum:
+        share = float(height * width)
+    for i in range(larger.shape[0]):
+        for j in range(larger.shape[1]):
+            larger[i, j] = data[i // height, j // width] / share
+    return larger
+
+
+def block_replicate(
+    data: Array[f64, 2], block_size: int, conserve_sum: bool = True,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`data` with each pixel repeated over a square block of `block_size` pixels a side."""
+    return block_replicate(data, (block_size, block_size), conserve_sum)
+
+
+def block_replicate(
+    data: Array[f64, 1], block_size: int, conserve_sum: bool = True,
+) -> Raises[Array[f64, 1], ValueError]:
+    """A line with each value repeated `block_size` times."""
+    _checked(block_size)
+    larger: Array[f64, 1] = Array.zeros(len(data) * block_size)
+    share = 1.0
+    if conserve_sum:
+        share = float(block_size)
+    for i in range(len(larger)):
+        larger[i] = data[i // block_size] / share
+    return larger

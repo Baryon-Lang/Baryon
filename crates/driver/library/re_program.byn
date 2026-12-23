@@ -1,0 +1,51 @@
+"""Internal file of `re` (roadmap 3.26): a pattern as the list of instructions the matcher runs. A
+program cannot import this file.
+
+An instruction is its number, one of those below, and then its operands. A *place* is the index of
+an instruction in the list. A *row* names an instruction that chooses between ways to go on: the
+matcher remembers, for each row and each position in the text, whether it has been there.
+"""
+
+from re_sets import CharacterSet
+
+ONE: Final = 0  # `code`: that character
+NOT_NEWLINE: Final = 1  # any character but a newline
+ANYTHING: Final = 2  # any character
+MEMBER: Final = 3  # `set`: a character of that set
+KEEP: Final = 4  # `slot`: keeps the position in the slot
+SPLIT: Final = 5  # `row first second`: goes on at the place `first`, or else at `second`
+JUMP: Final = 6  # `place`
+STAND: Final = 7  # `where`: the position is as one of the tests below says
+RUN: Final = 8  # `row item operand least most mode`: one character repeated
+ENTER: Final = 9  # `slot`: clears the slot in which a loop keeps where its pass began
+LOOP: Final = 10  # `row slot body exit lazy`: another pass, unless the last one took nothing
+LOOK_AROUND: Final = 11  # `back negated exit`: tries what follows, `back` characters earlier
+ALONE: Final = 12  # `exit`: matches what follows without a way back into it
+SAME: Final = 13  # `group fold`: the text of the group again
+CHOOSE: Final = 14  # `group place`: goes to the place unless the group took part
+FAIL: Final = 15  # never matches
+DONE: Final = 16  # the end of the pattern, or of a part tried by itself
+
+AT_START: Final = 0  # the tests of `STAND`: the start of the text
+AT_END: Final = 1  # its end
+AT_BOUNDARY: Final = 2  # one side is in `\\w` and the other is not
+AT_NO_BOUNDARY: Final = 3
+AT_ASCII_BOUNDARY: Final = 4
+AT_NO_ASCII_BOUNDARY: Final = 5
+AT_LINE_START: Final = 6  # the start, or after a newline
+AT_LINE_END: Final = 7  # the end, or before a newline
+AT_LAST_LINE_END: Final = 8  # the end, or before a newline that ends the text
+
+
+class Program(Struct):
+    """A pattern ready to match."""
+
+    code: Array[i64, 1]  # the instructions
+    sets: list[CharacterSet]  # the sets `MEMBER` names
+    tables: Array[bool, 1]  # for each set, whether each of the 128 ASCII characters is in it
+    slots: int  # two for each group, where it starts and ends, then one for each loop
+    rows: int  # how many rows there are
+    inside: Array[i64, 1]  # for each row, the slot of the innermost loop around it, or -1
+    around: Array[i64, 1]  # for each slot of a loop, the slot of the loop around it, or -1
+    remembers: bool  # whether the way to a position never matters, so failures can be kept
+    leading: Array[bool, 1]  # the ASCII characters a match can start with; empty for any

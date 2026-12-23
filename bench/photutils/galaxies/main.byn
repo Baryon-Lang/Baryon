@@ -1,0 +1,200 @@
+"""The galaxy field of `run.py` (roadmap 4.7.41), measured in Baryon step for step as `galaxies.py`
+measures it in Photutils and AstroPy: isophotes, the model image they give, radial profiles, curves
+of growth and fits of a Sersic profile. The first argument is the directory of the field; with a
+second one, each step's results are saved there as `baryon_<name>.npy`.
+"""
+
+import sys
+import time
+
+from astrobaryon.modeling.fitting import NonFiniteValueError, TRFLSQFitter
+from astrobaryon.modeling.models import Sersic2D
+from photutils.isophote import Ellipse, EllipseGeometry, IsophoteList, build_ellipse_model
+from photutils.profiles import CurveOfGrowth, EllipticalCurveOfGrowth, RadialProfile
+
+
+class Steps(Struct):
+    """Times each step, and saves its results when `folder` is not empty."""
+
+    folder: str  # where the results go, "" for nowhere
+    last: f64  # when the step began
+
+    def done(self: InOut[Self], name: str) -> None:
+        """Prints how long the step `name` took."""
+        print(name, f"{time.perf_counter() - self.last:.6f}")
+        self.last = time.perf_counter()
+
+    def keep(self: InOut[Self], name: str, rows: list[list[f64]]) -> Raises[None, OSError]:
+        """Saves `rows` as one array, outside the time."""
+        if len(self.folder) > 0:
+            saved: Array[f64, 2] = Array.zeros((len(rows), len(rows[0])))
+            for i in range(len(rows)):
+                for j in range(len(rows[0])):
+                    saved[i, j] = rows[i][j]
+            Array.save(f"{self.folder}/baryon_{name}.npy", saved)
+        self.last = time.perf_counter()
+
+
+class Galaxy(Struct):
+    """One galaxy's part of the field, and the first guess of its shape."""
+
+    data: Array[f64, 2]
+    error: Array[f64, 2]
+    mask: Array[bool, 2]
+    x: f64  # the guessed centre in `data`
+    y: f64
+    reach: int  # the semimajor axis of the last ellipse
+    amplitude: f64  # the brightness at the half-light radius
+    r_eff: f64  # the half-light radius
+    n: f64  # the Sersic index
+    eps: f64  # the ellipticity
+    pa: f64  # the major axis's angle from x, in radians
+
+
+def cut_out(
+    data: Array[f64, 2], error: Array[f64, 2], mask: Array[bool, 2], row: Array[f64, 1],
+) -> Galaxy:
+    """The part of the field around the galaxy that `row` of `galaxies.npy` describes."""
+    x = int(row[0])
+    y = int(row[1])
+    half = int(row[2]) + 20
+    left = max(x - half, 0)
+    bottom = max(y - half, 0)
+    right = min(x + half + 1, data.shape[1])
+    top = min(y + half + 1, data.shape[0])
+    return Galaxy(
+        data[bottom:top, left:right].copy(), error[bottom:top, left:right].copy(),
+        mask[bottom:top, left:right].copy(), f64(x - left), f64(y - bottom), int(row[2]), row[3],
+        row[4], row[5], row[6], row[7],
+    )
+
+
+def join(rows: InOut[list[list[f64]]], columns: list[Array[f64, 1]]) -> None:
+    """Adds the values of each of `columns` to the end of its row, starting the rows if none are
+    there."""
+    for k in range(len(columns)):
+        if len(rows) <= k:
+            rows.append([])
+        for value in columns[k]:
+            rows[k].append(value)
+
+
+def isophote_columns(rings: IsophoteList) -> list[Array[f64, 1]]:
+    """The measurements of `rings` that are compared, in `galaxies.py`'s order."""
+    return [
+        rings.sma, rings.intens, rings.int_err, rings.eps, rings.ellip_err, rings.pa, rings.pa_err,
+        rings.x0, rings.y0, rings.rms, rings.grad, rings.a3, rings.b3, rings.a4, rings.b4,
+        rings.tflux_e, rings.tflux_c, rings.n_data, rings.n_iter, rings.stop_code,
+    ]
+
+
+def fit_sersic(galaxy: Galaxy) -> Raises[Array[f64, 1], NonFiniteValueError | ValueError]:
+    """The parameters of the Sersic profile that fits the unmasked pixels of `galaxy` best."""
+    x: list[f64] = []
+    y: list[f64] = []
+    z: list[f64] = []
+    weights: list[f64] = []
+    for i in range(galaxy.data.shape[0]):
+        for j in range(galaxy.data.shape[1]):
+            if not galaxy.mask[i, j]:
+                x.append(f64(j))
+                y.append(f64(i))
+                z.append(galaxy.data[i, j])
+                weights.append(1.0 / galaxy.error[i, j])
+    start = Sersic2D(
+        galaxy.amplitude * 1.2, galaxy.r_eff * 0.9, galaxy.n, galaxy.x, galaxy.y, galaxy.eps,
+        galaxy.pa,
+    )
+    start.r_eff.min = 0.5
+    start.r_eff.max = 200.0
+    start.n.min = 0.3
+    start.n.max = 8.0
+    start.ellip.min = 0.0
+    start.ellip.max = 0.95
+    fitter = TRFLSQFitter()
+    return fitter(start, Array(x), Array(y), Array(z), weights=Array(weights)).parameters
+
+
+def main() -> Raises[
+    None, IndexError | NonFiniteValueError | OSError | RuntimeError | ValueError
+]:
+    """Measures the field in the directory of the first argument."""
+    folder = sys.argv[1].copy()
+    data: Array[f64, 2] = Array.load(folder + "/field.npy")
+    error: Array[f64, 2] = Array.load(folder + "/error.npy")
+    marks: Array[u8, 2] = Array.load(folder + "/mask.npy")
+    mask = marks != 0
+    table: Array[f64, 2] = Array.load(folder + "/galaxies.npy")
+    galaxies = [cut_out(data, error, mask, table[k, :]) for k in range(table.shape[0])]
+    steps = Steps(folder.copy() if len(sys.argv) > 2 else "", time.perf_counter())
+
+    fitted: list[IsophoteList] = []
+    for galaxy in galaxies:
+        guess = EllipseGeometry(
+            galaxy.x, galaxy.y, 0.75 * galaxy.r_eff, min(galaxy.eps + 0.05, 0.8), galaxy.pa + 0.1,
+        )
+        ellipse = Ellipse(galaxy.data, guess, mask=galaxy.mask)
+        fitted.append(ellipse.fit_image(maxsma=f64(galaxy.reach)))
+    steps.done("isophotes")
+    rows: list[list[f64]] = []
+    for rings in fitted:
+        join(rows, isophote_columns(rings))
+    steps.keep("isophotes", rows)
+
+    drawn: list[Array[f64, 2]] = []
+    for k in range(len(galaxies)):
+        shape = (galaxies[k].data.shape[0], galaxies[k].data.shape[1])
+        drawn.append(build_ellipse_model(shape, fitted[k]))
+    steps.done("ellipse_model")
+    pixels: list[f64] = []
+    for image in drawn:
+        for i in range(0, image.shape[0], 7):
+            for j in range(0, image.shape[1], 7):
+                pixels.append(image[i, j])
+    steps.keep("ellipse_model", [pixels.copy()])
+
+    profiles: list[list[f64]] = []
+    for galaxy in galaxies:
+        edges = Array([f64(k) for k in range(galaxy.reach + 1)])
+        profile = RadialProfile(
+            galaxy.data, (galaxy.x, galaxy.y), edges, error=galaxy.error, mask=galaxy.mask,
+        )
+        join(profiles, [
+            profile.profile.copy(), profile.profile_error.copy(), profile.area.copy(),
+        ])
+    steps.done("radial")
+    steps.keep("radial", profiles)
+
+    curves: list[list[f64]] = []
+    halves: list[list[f64]] = [[], [], []]
+    held = Array([0.2, 0.5, 0.8])
+    for galaxy in galaxies:
+        center = (galaxy.x, galaxy.y)
+        radii = Array([f64(k) for k in range(1, galaxy.reach + 1)])
+        circles = CurveOfGrowth(galaxy.data, center, radii, error=galaxy.error, mask=galaxy.mask)
+        join(curves, [circles.profile.copy(), circles.profile_error.copy(), circles.area.copy()])
+        circles.normalize()
+        inside = circles.calc_radius_at_ee(held)
+        ellipses = EllipticalCurveOfGrowth(
+            galaxy.data, center, radii, 1.0 - galaxy.eps, theta=galaxy.pa, error=galaxy.error,
+            mask=galaxy.mask,
+        )
+        join(curves, [
+            ellipses.profile.copy(), ellipses.profile_error.copy(), ellipses.area.copy(),
+        ])
+        ellipses.normalize()
+        along = ellipses.calc_radius_at_ee(held)
+        for k in range(3):
+            halves[k].append(inside[k])
+            halves[k].append(along[k])
+    steps.done("growth")
+    steps.keep("growth", curves)
+    steps.keep("half_light", halves)
+
+    parameters: list[list[f64]] = [[] for _ in range(7)]
+    for galaxy in galaxies:
+        best = fit_sersic(galaxy)
+        for k in range(7):
+            parameters[k].append(best[k])
+    steps.done("sersic")
+    steps.keep("sersic", parameters)
