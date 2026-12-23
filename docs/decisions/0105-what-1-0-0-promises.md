@@ -30,8 +30,8 @@ The chief designer decided on 2026-12-23:
 
 The [language reference](../reference/README.md#what-100-promises) states the same for readers.
 
-Point 5 was settled by the coordinator on the same day, as what point 1 needs; the chief designer can
-change it. It is built with the first module that a 1.x release adds (roadmap 1.5.1).
+Point 5 was settled by the coordinator on the same day, as what point 1 needs; the chief designer
+can change it. It is built with the first module that a 1.x release adds (roadmap 1.5.1).
 
 ## Consequences
 
