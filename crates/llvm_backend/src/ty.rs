@@ -43,6 +43,8 @@ pub(crate) struct Types<'a, 'db> {
     pub(crate) copier: &'a dyn Fn(&Nominal<'db>) -> Option<String>,
     /// The compiler of `prange` loops that run on a device (decision 0093).
     pub(crate) compile: &'a crate::CompileKernel<'a, 'db>,
+    /// Which functions LLVM can compute eight at a time in a loop that calls them.
+    pub(crate) helper: &'a crate::FindHelper<'a, 'db>,
 }
 
 /// The LLVM representation of a language type.

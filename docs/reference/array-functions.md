@@ -325,6 +325,12 @@ more; for a sine and a cosine behind one test; and with a `clang` older than 17.
 two to three times as fast where half the elements pass, and up to 0.3 nanoseconds an element slower
 where one in fifty does.
 
+The mathematics may also sit in a function of your own that the loop calls each time round, such as
+`bell(x[i], center, width)`, or in one that function calls. It has to be a small one, without a
+loop, a check that can stop the program or a `raise`, that makes the call whichever way it runs and
+does not call itself. It may be one passed in as an argument. One that takes both a sine and a
+cosine is run one at a time.
+
 LLVM, the compiler behind Baryon, runs a loop that way when each iteration does not need the one
 before it. One that ends early, with `break` or a `raise`, is run one iteration at a time. When only
 the mathematics matters, move it to a loop of its own that writes to an array, and read the array
