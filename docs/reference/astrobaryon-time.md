@@ -79,7 +79,7 @@ precision outside 0 to 9.
 | `t.unix`, `t.unix_tai`, `t.gps`, `t.cxcsec` | Seconds from each format's epoch, the time changed to the epoch's scale first |
 | `t.decimalyear`, `t.jyear`, `t.byear` | The decimal, Julian and Besselian year |
 | `t.jyear_str`, `t.byear_str` | The Julian and Besselian year as text, `"J2025.040"`, with `precision` digits |
-| `t.datetime`, `t.to_datetime(leap_second_strict="raise")` | The text Python's `str` writes for AstroPy's `datetime`, `"2025-01-15 08:00:00.500000"`, the microseconds left off when zero; in a leap second the property panics and the method raises `ValueError`, or moves to the next second for `"warn"` and `"silent"` |
+| `t.datetime`, `t.to_datetime(leap_second_strict="raise")` | The text Python's `str` writes for AstroPy's `datetime`, `"2025-01-15 08:00:00.500000"`, the microseconds left off when zero; in a leap second the property panics and the method raises `ValueError`, or moves to the next second for `"warn"`, with an `AstropyDatetimeLeapSecondWarning`, and for `"silent"` |
 | `t.scale`, `t.format` | Their names, `"utc"` and `"iso"` |
 | `t.utc`, `t.ut1`, `t.tai`, `t.tt`, `t.tdb`, `t.tcg`, `t.tcb` | The same instant in another scale |
 | `t.to_scale("ut1", table)` | The same, in the scale named, with UT1 − UTC from an Earth orientation table the program read; raises `IERSRangeError` past the table's end |
@@ -98,8 +98,9 @@ reads it, to the last bit. There are two ways (card 168):
 - `t.ut1`, and any change from a time in UT1, reads the default table,
   `earth_orientation_table()`, at each use: the release's table, or the file the
   [settings file](astrobaryon-settings.md) names. That costs a few milliseconds a time. A date
-  past the table's end panics with the table's message, since a property cannot raise yet,
-  unless the settings set `iers_degraded_accuracy = "ignore"`.
+  past the table's end stops the program, unless the settings set `iers_degraded_accuracy` to
+  `"ignore"` or `"warn"`. The panic points into the library and does not say why; `to_scale`
+  raises an error that gives the table's dates.
 - `t.to_scale("ut1", table)` takes a table the program read once, `IERS_A.open()` or
   `IERS_A.read(path)`, and raises `IERSRangeError` past its end. Use it in a loop, or where
   the program should handle the error.
@@ -271,9 +272,9 @@ These also differ from AstroPy, each on purpose:
 
 - **Errors that cannot raise yet panic.** A change of scale ERFA refuses, a `TimeDelta` moved
   to a scale it cannot change to, such as TT to TDB, and a comparison of two intervals whose
-  scales cannot meet stop the program with AstroPy's message, and `t.ut1` past the end of the
-  default Earth orientation table stops it with the table's message, since a property and a
-  comparison cannot raise yet. `t.to_scale` raises instead.
+  scales cannot meet stop the program, as does `t.ut1` past the end of the default Earth
+  orientation table. The panic [does not show AstroPy's message](errors.md#panics).
+  `t.to_scale` and `t.to_datetime()` raise instead, with the message.
 - **The adding of intervals whose scales cannot meet raises `ValueError`**, with AstroPy's
   message, where AstroPy raises `TypeError`, which Baryon does not have yet.
 - **The supported formats are the sixteen in the table** for a `Time`, and `jd` and `sec` for a
@@ -282,7 +283,7 @@ These also differ from AstroPy, each on purpose:
 - **`datetime` is text.** Baryon has no `datetime` type, so `t.datetime` gives the text
   `str(t.datetime)` gives in Python, and `Time(text, format="datetime")` reads that text, or
   `datetime.isoformat()`'s, with a time of day left out or cut after the hour or minute; time
-  zones are not read. `"warn"` moves a leap second on without printing a warning.
+  zones are not read.
 - **A number format reads a number only.** AstroPy also reads `Time("1736928000",
   format="unix")` from text, through `Decimal`; here that raises `ValueError`.
 - **A number needs its format named.** `Time(2460690.5)` raises `ValueError`, "A number needs
@@ -308,14 +309,14 @@ These also differ from AstroPy, each on purpose:
 
 ## Accuracy
 
-Every result above is checked against AstroPy by `crates/driver/tests/build/astrobaryon_time.rs`
-to the last bit: about 1,400 checks against AstroPy 8.0.2 of every constructor, member, scale
-pair, operator and error message on random inputs, and about 4,400 against AstroPy 8.0.3 of
-the formats of roadmap 4.2.2.3, at random dates from 1800 to 2200 and at leap seconds, UTC
-before 1972, the turn of a year and five-digit FITS years. Many times are checked against
-single times, element by element, in every scale and format, to the last bit. TDB goes
-through `sin` and `cos`, so on macOS, whose maths library rounds a few results differently from
-glibc's, TDB and TCB may differ from AstroPy on Linux in the last bit or two ([ERFA's
+Every result above is checked against AstroPy by `crates/driver/tests/build/astrobaryon_time.rs` to
+the last bit: about 1,400 checks against AstroPy 8.0.2 of every constructor, member, scale pair,
+operator and error message on random inputs, and about 4,400 against AstroPy 8.0.3 of the formats
+of roadmap 4.2.2.3, at random dates from 1800 to 2200 and at leap seconds, UTC before 1972, the
+turn of a year and five-digit FITS years. Many times are checked against single times, element by
+element, in every scale and format, to the last bit. TDB goes through `sin` and `cos`: AstroPy was
+recorded on Baryon's [correctly rounded functions](array-functions.md#correct-rounding), and an
+ordinary AstroPy's TDB and TCB may differ in the last bit or two ([ERFA's
 Accuracy](erfa.md#accuracy)).
 
 A quantity reaches `TimeDelta` and `t + q` as seconds: the compiler converts it with one

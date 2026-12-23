@@ -10,6 +10,9 @@ frames, FK4 and FK4NoETerms at their equinoxes and times of observation, Superga
 barycentric true ecliptic among them, transforms it to every frame, by class and by name, for
 one position and for an array, and writes what AstroPy prints for the same calls, every float
 as its shortest round-trip text, so the test checks each digit.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import random

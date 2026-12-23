@@ -129,15 +129,14 @@ number is infinite, such as a single frequency of 0, must raise the same error a
 give NaN where AstroPy does, and give finite values where AstroPy's are finite; its digits are
 rounding noise in both libraries and are not compared.
 
-AstroPy adds with NumPy's `dot` and solves with LAPACK, whose order of addition depends on
-the machine, so no other library can match it to the bit; AstroBaryon adds in order. Both
-lose accuracy where the fit is ill-conditioned, such as several harmonics at the lowest
-frequencies of a grid, and the bound scales with that. Checked against 40-digit `mpmath`
-sums on every case of 40 frequencies or fewer, AstroBaryon's largest error and AstroPy's are
-the same size for every method: about 1e-9 of the peak for `"slow"`, `"cython"` and `"chi2"`,
-4e-10 for `"fast"` with `"lra"`, 2e-2 for `"fasper"`, the error of the extirpolation itself,
-and 4e-3 for `"fastchi2"` with `"lra"` on an ill-conditioned fit of three harmonics.
-The false-alarm probabilities differ in the last bits because
-`special.gammaln` and SciPy's can differ by one unit in the last place at large arguments.
-`errors.byn` checks the message of each error AstroPy raises. The recorder runs NumPy with
-its own vector code off, so NumPy's `sin`, `cos` and `log` are glibc's.
+AstroPy adds with NumPy's `dot` and solves with LAPACK, whose order of addition depends on the
+machine, so no other library can match it to the bit; AstroBaryon adds in order. Both lose accuracy
+where the fit is ill-conditioned, such as several harmonics at the lowest frequencies of a grid,
+and the bound scales with that. Checked against 40-digit `mpmath` sums on every case of 40
+frequencies or fewer, AstroBaryon's largest error and AstroPy's are the same size for every method:
+about 1e-9 of the peak for `"slow"`, `"cython"` and `"chi2"`, 4e-10 for `"fast"` with `"lra"`, 2e-2
+for `"fasper"`, the error of the extirpolation itself, and 4e-3 for `"fastchi2"` with `"lra"` on an
+ill-conditioned fit of three harmonics. The false-alarm probabilities differ in the last bits
+because `special.gammaln` and SciPy's can differ by one unit in the last place at large arguments.
+`errors.byn` checks the message of each error AstroPy raises. The recorder runs NumPy on Baryon's
+[correctly rounded functions](array-functions.md#correct-rounding).

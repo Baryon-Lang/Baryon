@@ -1,0 +1,50 @@
+"""The warnings of FITS headers and cards (roadmap 1.7.26), with `AstroPy`'s messages.
+
+`AstroPy` 8.0.3 (`card.py`, `header.py` and `verify.py`, BSD-3-Clause;
+`THIRD-PARTY-NOTICES.md`) gives a warning about a card in category `VerifyWarning`, which
+`<std>/fits.byn` re-exports as `fits.VerifyWarning`, and one about a header in
+`AstropyUserWarning`. A program cannot import this file.
+"""
+
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+
+
+class VerifyWarning(Warning):
+    """A card that does not meet the FITS standard, or was changed to meet it, `AstroPy`'s
+    `astropy.io.fits.verify.VerifyWarning`."""
+
+
+def warn_hierarch(quoted: str) -> None:
+    """Says that the keyword `quoted`, in quotes, is not a standard one, so its card is a HIERARCH
+    card."""
+    warnings.warn(
+        f"Keyword name {quoted} is greater than 8 characters or contains characters not "
+        + "allowed by the FITS standard; a HIERARCH card will be created.", VerifyWarning,
+    )
+
+
+def warn_cut() -> None:
+    """Says that a card is too long for its 80 characters, which lose the end of its comment."""
+    warnings.warn("Card is too long, comment will be truncated.", VerifyWarning)
+
+
+def warn_duplicate(quoted: str) -> None:
+    """Says that the card just inserted is not the header's only one with the keyword `quoted`, in
+    quotes."""
+    warnings.warn(
+        f"A {quoted} keyword already exists in this header.  Inserting duplicate keyword.",
+        AstropyUserWarning,
+    )
+
+
+def warn_faults(messages: list[str]) -> None:
+    """Reports the faults `messages` found in a card, one warning for each line of `AstroPy`'s
+    report; none when there are none."""
+    if len(messages) == 0:
+        return
+    warnings.warn("Verification reported errors:", VerifyWarning)
+    for message in messages:
+        warnings.warn(message, VerifyWarning)
+    warnings.warn("Note: astropy.io.fits uses zero-based indexing.\n", VerifyWarning)

@@ -1,4 +1,4 @@
-# recorded with AstroPy 8.0.2, pyerfa 2.0.1.5, NumPy 2.5.3, SciPy 1.18.1
+# recorded with AstroPy 8.0.3, pyerfa 2.0.1.5, NumPy 2.5.5, SciPy 1.18.1
 # z_at_value(model.function, value) with AstroPy's defaults (zmax 1.5 for the angular diameter distance, which turns over)
 # model function value unit z
 Planck18 age 1.0 Gyr 5.665682446408234
