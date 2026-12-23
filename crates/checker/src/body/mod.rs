@@ -309,12 +309,12 @@ struct Body<'db> {
     /// variable is recorded as moved there when the block ends, and a later read is reported
     /// as a read after the block (the `managers` module).
     with_ends: BTreeSet<NodeId>,
-    /// The `for` statement whose iterator is being checked, while it is, so a loop over a
-    /// class with `__next__` or `__iter__` can record its calls there (the `user_iterators`
-    /// module). `None` in a comprehension and everywhere else.
+    /// The `for` statement or comprehension clause whose iterator is being checked, while it is,
+    /// so a loop over a class can record its calls and errors there (the `user_iterators` and
+    /// `class_loops` modules). `None` everywhere else.
     iterating: Option<NodeId>,
-    /// The `for` statements over a class with `__next__` or `__iter__`, whose loop variable
-    /// owns each value (the `user_iterators` module).
+    /// The `for` statements and comprehension clauses over a class that gives a new value on
+    /// each pass, which the loop variable owns (the `user_iterators` and `class_loops` modules).
     user_loops: BTreeSet<NodeId>,
     /// The errors fetching the next value can fail with, by loop or comprehension clause: a
     /// class's `__next__` or a file's next line. The fetch runs before every pass, so its

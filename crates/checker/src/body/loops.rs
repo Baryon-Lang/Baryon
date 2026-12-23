@@ -138,8 +138,9 @@ impl<'db> Body<'db> {
     /// value. Returns what `inner` returns.
     ///
     /// A comprehension may stand inside a `for` statement's iterator, `for x in [y for y in ys]`.
-    /// Its clauses are not that statement's, so the statement is put aside for them: with it, an
-    /// iterator class in a clause passed the check and stopped the build (roadmap 1.9.2083).
+    /// Its clauses are not that statement's, so the statement is put aside while each clause's own
+    /// iterator is checked: with it, an iterator class in a clause passed the check and stopped
+    /// the build (roadmap 1.9.2083).
     pub(super) fn comprehension_clauses(
         &mut self,
         clauses: &[NodeId],
@@ -149,7 +150,7 @@ impl<'db> Body<'db> {
             return inner(self);
         };
         let iterator = self.tree.child(clause, Role::Iterator);
-        let statement = self.iterating.take();
+        let statement = self.iterating.replace(clause);
         let element = match iterator {
             Some(iterator) => self.iteration(iterator),
             None => self.lowerer.unknown(),
@@ -163,6 +164,7 @@ impl<'db> Body<'db> {
         let rows = iterator.and_then(|iterator| self.rows_receiver(iterator));
         let owned = lines
             || rows.is_some()
+            || self.user_loops.contains(&clause)
             || iterator.is_some_and(|iterator| self.is_text_literal(iterator));
         let collections = iterator
             .map(|iterator| self.loop_collections(iterator))

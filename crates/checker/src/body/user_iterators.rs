@@ -14,7 +14,7 @@ use super::calls::Arguments;
 use super::exclusive::Passed;
 use super::{Body, relations};
 use crate::embed::{self, Own};
-use syntax::NodeId;
+use syntax::{NodeId, SyntaxKind};
 use types::{Callee, Declaration, Item, Key, Mode, Signature, Type, TypeKind};
 
 impl<'db> Body<'db> {
@@ -50,21 +50,18 @@ impl<'db> Body<'db> {
     }
 
     /// The element type of a loop over `iterator`, of type `ty`, a value of the program's own
-    /// class with `__next__` or `__iter__`, inside the `for` statement `statement`, or `None`
-    /// in a comprehension (`statement` is `None` there), which is reported. Returns `None`,
-    /// reporting nothing, when the class defines neither method nor a length and an index (the
-    /// `class_loops` module).
-    pub(super) fn user_iteration(
-        &mut self,
-        iterator: NodeId,
-        ty: Type<'db>,
-        statement: Option<NodeId>,
-    ) -> Option<Type<'db>> {
+    /// class with `__next__` or `__iter__`, inside the `for` statement being checked. In a
+    /// comprehension such a loop is reported. Returns `None`, reporting nothing, when the class
+    /// defines neither method nor a length and an index (the `class_loops` module).
+    pub(super) fn user_iteration(&mut self, iterator: NodeId, ty: Type<'db>) -> Option<Type<'db>> {
         let next = self.dunder_method(ty, "__next__");
         let iter = self.dunder_method(ty, "__iter__");
         if next.is_none() && iter.is_none() {
-            return self.class_iteration((iterator, ty), statement);
+            return self.class_iteration((iterator, ty));
         }
+        let statement = self
+            .iterating
+            .filter(|&statement| self.tree.kind(statement) != SyntaxKind::Comprehension);
         let Some(statement) = statement else {
             return Some(self.lowerer.error(
                 iterator,

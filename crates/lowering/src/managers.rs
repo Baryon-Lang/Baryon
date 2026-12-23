@@ -168,11 +168,22 @@ impl<'db> Builder<'db> {
     /// declare one per receiver type, so the first of the name is not enough: it could read
     /// the struct as another type (roadmap 1.9.853 and 1.9.933, Neon's issues #1306 and #1289).
     pub(crate) fn declared_method(&self, nominal: &Nominal<'db>, name: &str) -> Option<Item<'db>> {
+        self.declared_methods(nominal, name).next()
+    }
+
+    /// Every method `name` the struct `nominal` declares itself for its receiver, in the order
+    /// written: a class may define `__getitem__` once for each type of index.
+    pub(crate) fn declared_methods(
+        &self,
+        nominal: &Nominal<'db>,
+        name: &str,
+    ) -> impl Iterator<Item = Item<'db>> {
         let class = Item::new(self.db, self.package, nominal.file, nominal.name);
-        let Declaration::Struct { methods, .. } = &self.db.declaration(class).declaration else {
-            return None;
+        let methods = match &self.db.declaration(class).declaration {
+            Declaration::Struct { methods, .. } => methods.as_slice(),
+            _ => &[],
         };
-        methods.iter().copied().find(|&method| {
+        methods.iter().copied().filter(move |&method| {
             item_name(self.db, method) == name && self.takes_receiver(method, nominal)
         })
     }

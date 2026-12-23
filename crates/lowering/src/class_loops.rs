@@ -12,17 +12,42 @@
 //! after the loop. The loop variable owns each value. Where `__getitem__` hands out the element
 //! itself, `-> Borrow[T]`, the call gives its position, and the variable borrows it in place, as a
 //! loop over a list does.
+//!
+//! The `iterators` module walks a struct inside `enumerate`, `zip` or `reversed` by the same calls.
+//! There the loop variable borrows the value, as it does everything those give.
 
+use crate::borrowed_items::Handed;
 use crate::builder::Builder;
 use crate::loops::Pass;
-use mir::{Argument, Check, Local, Operand, Place, TerminatorKind};
+use mir::{Argument, Check, Local, Operand, Place, Rvalue, StatementKind, TerminatorKind};
 use syntax::NodeId;
 use types::{Callee, Declaration, Item, Mode, Signature, Type, TypeKind};
 
+/// A struct walked by its length and index: what a loop over it computes before its first pass.
+pub(crate) struct ClassWalk<'db> {
+    /// The struct, borrowed for the loop.
+    holder: Place,
+    /// Its type.
+    class: Type<'db>,
+    /// The `__getitem__` that takes an `int`, and its signature.
+    item: (Item<'db>, Signature<'db>),
+    /// The part of the struct that `__getitem__` hands out, where it returns `Borrow[T]`.
+    handed: Option<Handed>,
+    /// The type of one element.
+    pub(crate) element: Type<'db>,
+    /// The local holding what `__len__` gave.
+    pub(crate) length: Local,
+    /// The local that holds each new value for its pass inside `enumerate`, `zip` or `reversed`.
+    /// `None` in a plain loop, whose variable owns the value, and for an element in place.
+    kept: Option<Local>,
+    /// The node the calls are made for: an error raised there is raised by the loop.
+    node: NodeId,
+}
+
 impl<'db> Builder<'db> {
-    /// `for target in iterator:` when `iterator` is a struct the loop indexes: lowers the loop,
-    /// with `pass` as each pass's body, and returns `true`. Returns `false`, doing nothing, for
-    /// any other loop.
+    /// `for target in iterator:`, or the comprehension clause `statement`, when `iterator` is a
+    /// struct the loop indexes: lowers the loop, with `pass` as each pass's body, and returns
+    /// `true`. Returns `false`, doing nothing, for any other loop.
     pub(crate) fn class_loop(
         &mut self,
         statement: NodeId,
@@ -30,56 +55,143 @@ impl<'db> Builder<'db> {
         iterator: NodeId,
         pass: Pass<'_, 'db>,
     ) -> bool {
-        let Some(Callee::Method(item)) = self.typed.call(statement).map(|call| &call.callee) else {
-            return false;
-        };
-        let item = *item;
-        if self.operator_method(statement) != Some("__getitem__") {
+        if !matches!(
+            self.typed.call(statement).map(|call| &call.callee),
+            Some(Callee::Method(_))
+        ) || self.operator_method(statement) != Some("__getitem__")
+        {
             return false;
         }
-        let ty = self.ty(iterator);
-        let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
+        let Some(walk) = self.class_walk(iterator, statement) else {
             return false;
         };
-        let Some((length, length_signature)) = self.dunder(ty, "__len__") else {
-            return false;
+        let bind = &mut |builder: &mut Self, counter: Local| {
+            let value = builder.class_item_at(&walk, counter);
+            match builder.handed_at(&walk, value) {
+                Some(place) => builder.bind_element(target, place, walk.element),
+                None => builder.take_element(target, value, walk.element),
+            }
         };
+        self.counted_loop(statement, (iterator, walk.length), bind, pass);
+        true
+    }
+
+    /// The walk of `iterator`, borrowed and measured once, for the loop or sequence `node`.
+    /// `None` when it is no struct with a length and an index by `int`.
+    pub(crate) fn class_walk(&mut self, iterator: NodeId, node: NodeId) -> Option<ClassWalk<'db>> {
+        let class = self.ty(iterator);
+        let (length, length_signature) = self.dunder(class, "__len__")?;
+        let item = self.integer_item(class)?;
+        let (returned, _) = self.returned(&item.1);
+        let element = self.instantiated(returned, class, (item.0, &item.1));
+        let handed = item.1.borrows.then(|| self.handed(item.0)).flatten();
         let holder = self.borrow(iterator);
         let limit = self.temporary(self.int_type(), iterator);
         let borrowed = vec![Argument::Borrow(holder.clone())];
         let measured = (length, &length_signature, borrowed);
-        self.loop_call(Place::from(limit), ty, measured, statement);
+        self.loop_call(Place::from(limit), class, measured, node);
         self.non_negative(limit, Check::NonNegativeLength, iterator);
-        let (returned, _) = self.returned(signature);
-        let element = self.instantiated(returned, ty, (item, signature));
+        Some(ClassWalk {
+            holder,
+            class,
+            item,
+            handed,
+            element,
+            length: limit,
+            kept: None,
+            node,
+        })
+    }
+
+    /// `walk` for `enumerate`, `zip` and `reversed`, whose loop variable borrows each new value:
+    /// it gets a local that holds one, dropped when the loop's statement ends or an error leaves
+    /// it. The local is marked before the loop, so any call of a pass that raises, another
+    /// sequence's too, drops the value of the pass before.
+    pub(crate) fn kept_walk(&mut self, walk: ClassWalk<'db>) -> ClassWalk<'db> {
+        if walk.handed.is_some() {
+            return walk;
+        }
+        let kept = self.temporary(walk.element, walk.node);
+        self.drop_later(kept);
+        ClassWalk {
+            kept: Some(kept),
+            ..walk
+        }
+    }
+
+    /// What `__getitem__` gives for the index `at`: the element, which the caller moves or
+    /// drops, or its position where the method hands it out in place.
+    fn class_item_at(&mut self, walk: &ClassWalk<'db>, at: Local) -> Local {
+        let (item, signature) = &walk.item;
         let owned = signature
             .parameters
             .get(1)
             .is_some_and(|parameter| parameter.mode == Mode::Owned);
-        let handed = signature.borrows.then(|| self.handed(item)).flatten();
-        let given = handed
-            .as_ref()
-            .map_or(element, |handed| self.position_type(handed));
-        let bind = &mut |builder: &mut Self, counter: Local| {
-            let index = if owned {
-                Argument::Owned(Operand::Copy(Place::from(counter)))
-            } else {
-                Argument::Borrow(Place::from(counter))
-            };
-            let value = builder.temporary(given, iterator);
-            let arguments = vec![Argument::Borrow(holder.clone()), index];
-            let read = (item, signature, arguments);
-            builder.loop_call(Place::from(value), ty, read, statement);
-            match &handed {
-                Some(handed) => {
-                    let place = builder.handed_place(holder.clone(), handed, value, iterator);
-                    builder.bind_element(target, place, element);
-                }
-                None => builder.take_element(target, value, element),
-            }
+        let index = if owned {
+            Argument::Owned(Operand::Copy(Place::from(at)))
+        } else {
+            Argument::Borrow(Place::from(at))
         };
-        self.counted_loop(statement, (iterator, limit), bind, pass);
-        true
+        let given = walk
+            .handed
+            .as_ref()
+            .map_or(walk.element, |handed| self.position_type(handed));
+        let value = self.temporary(given, walk.node);
+        let read = (
+            *item,
+            signature,
+            vec![Argument::Borrow(walk.holder.clone()), index],
+        );
+        self.loop_call(Place::from(value), walk.class, read, walk.node);
+        value
+    }
+
+    /// Where the element is whose position is in `position`, for a `__getitem__` that hands it
+    /// out in place; `None` for one that gives a new value.
+    fn handed_at(&mut self, walk: &ClassWalk<'db>, position: Local) -> Option<Place> {
+        let handed = walk.handed.as_ref()?;
+        Some(self.handed_place(walk.holder.clone(), handed, position, walk.node))
+    }
+
+    /// The place of the element `at` of `walk`, which [`Self::kept_walk`] gave. A new value is
+    /// dropped before the next pass asks for another.
+    pub(crate) fn walked_element(&mut self, walk: &ClassWalk<'db>, at: Local) -> Place {
+        let Some(kept) = walk.kept else {
+            let position = self.class_item_at(walk, at);
+            return self
+                .handed_at(walk, position)
+                .unwrap_or_else(|| Place::from(position));
+        };
+        if self.needs_drop(walk.element) {
+            self.push(StatementKind::Drop(Place::from(kept)), walk.node);
+        }
+        let value = self.class_item_at(walk, at);
+        let value = Operand::Move(Place::from(value));
+        self.assign(Place::from(kept), Rvalue::Use(value), walk.node);
+        Place::from(kept)
+    }
+
+    /// The `__getitem__` that the struct `class` defines to read an element by an `int`.
+    fn integer_item(&self, class: Type<'db>) -> Option<(Item<'db>, Signature<'db>)> {
+        let int = self.int_type();
+        let TypeKind::Struct(nominal) = class.kind(self.db) else {
+            return None;
+        };
+        self.declared_methods(nominal, "__getitem__")
+            .find_map(|method| {
+                let Declaration::Function(signature) = &self.db.declaration(method).declaration
+                else {
+                    return None;
+                };
+                let [receiver, index] = signature.parameters.as_slice() else {
+                    return None;
+                };
+                (signature.type_parameters.is_empty()
+                    && receiver.mode == Mode::Borrow
+                    && index.mode != Mode::InOut
+                    && self.instantiated(index.ty, class, (method, signature)) == int)
+                    .then(|| (method, signature.clone()))
+            })
     }
 
     /// Calls `method`, a method of the struct type `receiver` with its signature and arguments,

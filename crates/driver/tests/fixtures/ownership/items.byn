@@ -266,3 +266,99 @@ def item_slice():
     for cut in [a[1:3], a[::-1], a[middle], a[-1:][:1]]:
         print(cut.names, cut.text)
     print(a.names[middle], a.text[slice(None, 2)], len(a[2:].names))
+
+
+# site: item_walks
+# A class in a comprehension, and in `enumerate`, `zip` and `reversed`: new values are moved into
+# the list or borrowed and dropped each pass, when a later item raises too, of any sequence.
+class Numbered(Struct):
+    inner: ITEM
+    bad: int
+
+    def __getitem__(self, i: int) -> Raises[ITEM, Oops]:
+        if i == self.bad:
+            raise Oops(f"item {i}")
+        return make(size(self.inner) + i)
+
+    def __len__(self) -> int:
+        return 3
+
+
+class Lender(Struct):
+    items: list[ITEM]
+
+    def __getitem__(self, i: int) -> Borrow[ITEM]:
+        return self.items[i]
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+
+class Sale(Struct):
+    shop: str
+    units: int
+
+
+def item_walks_zipped(bad: int) -> Raises[None, Oops]:
+    a = Numbered(NEW1, bad)
+    for v, w, (i, u) in zip(a, reversed(a), enumerate(Numbered(NEW2, 3))):
+        show(v)
+        show(w)
+        show(u)
+
+
+def item_walks_rows(bad: int) -> Raises[None, Oops]:
+    sales: DataFrame[Sale] = DataFrame({
+        "shop": Array(["the shop in the north", "the shop in the south", "the shop in the east"]),
+        "units": Array([1, 2, 3]),
+    })
+    for v, row in zip(Numbered(NEW1, bad), sales.itertuples()):
+        show(v)
+        print(row.shop)
+
+
+def item_walks_groups(bad: int) -> Raises[None, Oops]:
+    sales: DataFrame[Sale] = DataFrame({
+        "shop": Array(["the shop in the north", "the shop in the south", "the shop in the east"]),
+        "units": Array([1, 2, 3]),
+    })
+    for v, (shop, part) in zip(Numbered(NEW1, bad), sales.groupby("shop")):
+        show(v)
+        print(shop, len(part))
+
+
+def item_walks_all(bad: int) -> Raises[list[ITEM], Oops]:
+    a = Numbered(NEW1, bad)
+    lent = Lender([make(1), make(2), make(4)])
+    for i, v in enumerate(a):
+        if i == 2 and size(v) > 1000:
+            break
+        show(v)
+    for v, (w, u) in zip(reversed(a), zip(lent, reversed(lent))):
+        show(v)
+        show(w)
+        show(u)
+    print([size(v) + size(w) for v in lent for w in Numbered(NEW2, bad)])
+    print([size(v) for i, v in enumerate(a) if i != 1])
+    return [v for v in a]
+
+
+def item_walks():
+    for bad in [3, 2, 0]:
+        try:
+            for v in item_walks_all(bad):
+                show(v)
+        except Oops as error:
+            print(error.what)
+        try:
+            item_walks_zipped(bad)
+        except Oops as error:
+            print(error.what)
+        try:
+            item_walks_rows(bad)
+        except Oops as error:
+            print(error.what)
+        try:
+            item_walks_groups(bad)
+        except Oops as error:
+            print(error.what)
