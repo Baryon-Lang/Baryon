@@ -28,6 +28,7 @@ impl<'db> Builder<'db> {
             | TypeKind::List(_)
             | TypeKind::Dict { .. }
             | TypeKind::Array { .. }
+            | TypeKind::DeviceArray { .. }
             | TypeKind::DataFrame { .. }
             | TypeKind::Standard(_)
             | TypeKind::Unpacked(_) => false,

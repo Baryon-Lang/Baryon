@@ -3,8 +3,8 @@
 
 use super::{Database, assign, end, primitive, span};
 use crate::{
-    AccumulateOperator, Argument, BinaryOperator, BlockId, Body, Constant, Invalid, Local,
-    LocalKind, Operand, Place, Projection, Reduction, ReductionOperator, Rvalue, Statement,
+    AccumulateOperator, Argument, BinaryOperator, BlockId, Body, Constant, ErrorEdge, Invalid,
+    Local, LocalKind, Operand, Place, Projection, Reduction, ReductionOperator, Rvalue, Statement,
     StatementKind, TerminatorKind,
 };
 use types::{Float, Integer, Mode, Primitive, Type, TypeKind};
@@ -71,6 +71,7 @@ fn summing(database: &Database) -> Body<'_> {
         }],
         accumulations: Vec::new(),
         target: BlockId::new(1),
+        device: None,
     }));
     body.blocks[entry.index()].statements = vec![
         assign(count, Rvalue::Length(xs.into(), 0)),
@@ -128,6 +129,34 @@ body0: fn(_1: Owned[i64], _2: Array[f64, 1], _3: InOut[f64]) -> None {
 }
 "
     );
+}
+
+/// A loop that runs on a device has an error edge, which the text form writes with both places
+/// control may go.
+#[test]
+fn a_device_loop_shows_its_error_edge() {
+    let database = Database::default();
+    let mut body = summing(&database);
+    let raised = Type::new(
+        &database,
+        TypeKind::Fallible {
+            value: Type::new(&database, TypeKind::None),
+            errors: Vec::new(),
+        },
+    );
+    let error = body.push_local(raised, LocalKind::Temporary, span());
+    let handler = body.push_block(end(TerminatorKind::Unreachable));
+    let TerminatorKind::ParallelFor { device, .. } = &mut body.blocks[0].terminator.kind else {
+        unreachable!("the entry block runs the loop");
+    };
+    *device = Some(ErrorEdge {
+        error,
+        target: handler,
+    });
+    assert_eq!(body.validate(&database), Vec::new());
+    assert!(body.display(&database).to_string().contains(
+        "parallel_for body0(copy _2; _1, reduce Add _3) -> [return: bb1, error _4: bb2] on a device;"
+    ));
 }
 
 /// A `ParallelFor` must name an outlined body that exists and pass it one value per parameter;
@@ -212,6 +241,7 @@ fn counting(database: &Database) -> Body<'_> {
         reductions: Vec::new(),
         accumulations: vec![bins.into()],
         target: BlockId::new(1),
+        device: None,
     }));
     body.push_block(end(TerminatorKind::Return));
     body
