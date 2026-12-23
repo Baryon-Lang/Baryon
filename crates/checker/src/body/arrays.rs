@@ -12,6 +12,8 @@
 //! - `a.sum(axis=k)`, `a.min(axis=k)` and `a.max(axis=k)` are in the `axes` module.
 //! - `a.mean()`, `a.var()` and `a.std()` are in the `statistics` module.
 //! - `a.T` and `a.reshape(shape)`, views of the array, are in `views`.
+//! - `Array.sort`, `Array.flip`, `Array.searchsorted`, `Array.unique` and `a.sort()` are in
+//!   `ordering`.
 //! - `x in a`, whether any element equals `x`, is in `contains`.
 
 mod contains;
@@ -19,6 +21,7 @@ mod from_list;
 mod joining;
 mod numpy_methods;
 mod order;
+mod ordering;
 mod ranges;
 mod typed;
 mod views;
@@ -40,7 +43,7 @@ const FIXED_METHODS: &str = concat!(
 const ARRAY_METHODS: &str = concat!(
     "`copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, ",
     "`clip`, `reshape`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, ",
-    "`nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`"
+    "`nunique`, `argmax`, `argmin`, `cumsum`, `cumprod`, `sort` and `nonzero`"
 );
 
 impl<'db> Body<'db> {
@@ -63,6 +66,9 @@ impl<'db> Body<'db> {
             "concatenate" | "stack" => return self.array_joined(node, name, arguments),
             "interp" | "arange" | "linspace" | "diff" => {
                 return self.array_library(node, name, arguments);
+            }
+            "sort" | "flip" | "searchsorted" | "unique" => {
+                return self.array_ordered(node, name, arguments);
             }
             _ => {}
         }
@@ -371,7 +377,7 @@ impl<'db> Body<'db> {
     }
 
     /// A method only an `Array` has, `tofile`, `tobytes`, `astype`, `decode`, `clip`,
-    /// `nonzero` or `round` with places, or `None` for any other name.
+    /// `sort`, `nonzero` or `round` with places, or `None` for any other name.
     fn array_only_method(
         &mut self,
         node: NodeId,
@@ -384,6 +390,7 @@ impl<'db> Body<'db> {
             "tofile" | "tobytes" | "astype" => self.array_only(node, name, base, arguments),
             "decode" => self.decode(node, base, arguments),
             "clip" | "nonzero" => self.numpy_method(node, name, (base, element), arguments),
+            "sort" => self.sorted_in_place(node, base, arguments),
             "round" if given => self.numpy_method(node, name, (base, element), arguments),
             _ => return None,
         })

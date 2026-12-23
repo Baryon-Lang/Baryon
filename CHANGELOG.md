@@ -30,6 +30,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   roadmap 1.7.47).
 - `Array.zeros(image.shape)`, and `ones` and `fill`, take a shape held in a tuple
   ([Creating arrays](docs/reference/arrays.md#creating-arrays), roadmap 1.7.48).
+- **`Array.sort(a)`, `a.sort()`, `Array.flip`, `Array.searchsorted` and `Array.unique`**, the last with
+  `return_index=`, `return_inverse=` and `return_counts=`, as in NumPy
+  ([Sorting, searching and distinct elements](docs/reference/array-order.md), roadmap 1.14.29).
 - Lists have `sort`, with `reverse=`, `reverse` and `count`
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.48).
 - A function that can raise may be passed where a `Callable` takes fewer parameters, when the rest
