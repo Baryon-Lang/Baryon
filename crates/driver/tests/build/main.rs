@@ -325,6 +325,7 @@ mod special_termination;
 mod special_waves;
 mod spectral;
 mod splines;
+mod stack_values;
 mod statements;
 mod states;
 mod statistics;
