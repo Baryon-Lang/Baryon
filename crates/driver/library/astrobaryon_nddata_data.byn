@@ -17,7 +17,7 @@ Cost: each container holds its own copy of the image and the mask, as AstroPy's 
 does; the uncertainty, the world coordinate system and the cards are moved in.
 """
 
-from astrobaryon_units_text import unit_raised
+from astrobaryon_units_text import unit_product
 from astrobaryon_units_text import unit_text
 from astrobaryon_wcs_wcs import WCS
 import fits
@@ -139,7 +139,7 @@ def checked_uncertainty(
         power = 2
     elif uncertainty.uncertainty_type == "ivar":
         power = -2
-    wanted = unit_raised(unit, power)
+    wanted = unit_product("", unit, power)
     if uncertainty.unit is None:
         uncertainty.unit = wanted
     elif uncertainty.unit != wanted:

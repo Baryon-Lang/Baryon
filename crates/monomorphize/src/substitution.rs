@@ -108,6 +108,10 @@ impl<'db> Substitution<'_, 'db> {
                 element: self.ty(*element),
                 rank: *rank,
             },
+            TypeKind::DeviceArray { element, rank } => TypeKind::DeviceArray {
+                element: self.ty(*element),
+                rank: *rank,
+            },
             TypeKind::Fixed { element, shape } => TypeKind::Fixed {
                 element: self.ty(*element),
                 shape: shape.clone(),

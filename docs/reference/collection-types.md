@@ -93,7 +93,9 @@ an [array](array-methods.md#methods).
 `sorted(values, reverse=True)` from the largest; the list itself does not change. Numbers sort by
 value and `str`s by code point, as Python orders them. The sort is stable: equal elements keep
 their order, from the largest too. Every float NaN goes last, either way, as `numpy.sort` puts it.
-It copies the list, then takes O(n log n) comparisons.
+It copies the list, then takes O(n log n) comparisons; 4,096 floats or more in no order are sorted
+by their bits instead, in at most seven passes, twice as fast for four million `f64`s and with the
+same result.
 
 ```python
 def main():

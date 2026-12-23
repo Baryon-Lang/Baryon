@@ -10,11 +10,11 @@ stores it: unsigned 16, 32 and 64-bit numbers less `BZERO` (2**15, 2**31, 2**63)
 128 with `BZERO = -128`, as AstroPy does. An image is kept as planes of rows of columns, one
 plane or one row when it has fewer axes, and so is its tile.
 
-Cost: `__init__` copies the image once, its numbers as `i64` or its floats as `f64`, so the
-copy is up to eight times the image's own size.
+Cost: `__init__` copies the image once, as `i64` or `f64`, up to eight times the image's size.
 """
 
-from fits_tiles_write import Pixels, Settings, fits_tiles_write
+from fits_tiles_code import Pixels, Settings
+from fits_tiles_write import fits_tiles_write
 
 
 def _wholes(
