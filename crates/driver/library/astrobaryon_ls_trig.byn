@@ -16,7 +16,7 @@ K times, plus n K squared multiplications.
 
 from math import cos, exp, floor, isfinite, pi, sin
 
-from fft_engine import transform
+from fft_long import transform
 
 
 # The most points a grid of `complex128` can have: 2**58, as NumPy's arrays, whose size in bytes

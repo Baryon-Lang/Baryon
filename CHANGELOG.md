@@ -72,6 +72,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - Changed: `fft2`, `ifft2`, `rfft2`, `irfft2` and `convolve_fft` run on every core and compute their
   tables once, with the same digits: on 4 cores `convolve_fft` of a 2048 by 2048 image takes 1.0 s,
   where it took 2.9 s, and `fft2` of 1024 by 1024 values a quarter of the time (roadmap 4.2.9.5).
+- Faster: `fft`, `ifft`, `rfft` and `irfft` of 65,536 points or more run on every core and use the
+  processor's cache better, with the same digits. On 4 cores `fft` of 2²⁰ points takes 20 ms, where
+  it took 72, and of 2²² points 0.14 s, where it took 0.48; NumPy takes 36 ms and 0.20 s
+  ([`fft`](docs/reference/linear-algebra.md#fft), roadmap 3.10.12).
 - Changed: `sorted` of many floats in no order takes about half the time, and `median`,
   `quantile` and `percentile` of long arrays less than half, with the same results: for a 2048 by
   2048 image `HistEqStretch` takes 0.25 s, where it took 0.39 s, and the percentile limits

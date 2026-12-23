@@ -4,13 +4,15 @@ inverse divides by n.
 
 Every transform fixes its order of operations, so a result has the same bits on every machine.
 
-`fftn` and `ifftn` live in `fft_axes.byn`, the transform itself in `fft_engine.byn` and that of a
-matrix's rows and columns in `fft_lines.byn`; this file re-exports the first two (decision 0062).
+`fftn` and `ifftn` live in `fft_axes.byn`, the transform itself in `fft_engine.byn` and, for a long
+vector, `fft_long.byn`, and that of a matrix's rows and columns in `fft_lines.byn`; this file
+re-exports the first two (decision 0062).
 """
 
-from fft_engine import transform
+from fft_long import scaled, transform
 from fft_axes import fftn as fftn, ifftn as ifftn
 from fft_lines import LINES, grouped_rows, transform_2d, transform_columns, transform_rows
+from fft_real import real_parts, whole_spectrum, widened
 
 
 def fft(x: Array[complex128, 1]) -> Array[complex128, 1]:
@@ -31,11 +33,7 @@ def ifft(x: Array[complex128, 1]) -> Array[complex128, 1]:
     over `j` of `x[j] * exp(2πi jk / n)`, divided by n, so `ifft(fft(x))` is `x` up to rounding.
     Costs what `fft` costs; panics when `x` is empty.
     """
-    result = transform(x, 1.0)
-    scale = 1.0 / len(x)
-    for k in range(len(result)):
-        result[k] = result[k] * scale
-    return result
+    return scaled(transform(x, 1.0), 1.0 / len(x))
 
 
 def rfft(x: Array[f64, 1]) -> Array[complex128, 1]:
@@ -45,13 +43,8 @@ def rfft(x: Array[f64, 1]) -> Array[complex128, 1]:
     numbers costs. Panics when `x` is empty.
     """
     n = len(x)
-    full = Array.zeros(n, complex128)
-    for j in range(n):
-        full[j] = complex(x[j], 0.0)
-    transformed = transform(full, -1.0)
-    half = Array.zeros(n // 2 + 1, complex128)
-    for k in range(n // 2 + 1):
-        half[k] = transformed[k]
+    transformed = transform(widened(x), -1.0)
+    half = transformed[: n // 2 + 1].copy()
     # The sums for the first entry, and the middle one of an even length, are real; rounding in
     # the mixed-radix and Bluestein transforms can leave a tiny imaginary part, which NumPy never
     # shows.
@@ -72,19 +65,7 @@ def irfft(x: Array[complex128, 1], n: int | None = None) -> Array[f64, 1]:
     if n is not None:
         length = n
     assert length >= 1, "irfft needs an output length of at least 1"
-    full = Array.zeros(length, complex128)
-    for k in range(min(len(x), length // 2 + 1)):
-        if k == 0 or 2 * k == length:
-            # Dropped here: a NaN or infinite one would reach the real parts (roadmap 1.9.1325).
-            full[k] = complex(x[k].real, 0.0)
-        else:
-            full[k] = x[k]
-            full[length - k] = x[k].conjugate()
-    transformed = transform(full, 1.0)
-    result = Array.zeros(length)
-    for j in range(length):
-        result[j] = transformed[j].real / length
-    return result
+    return real_parts(transform(whole_spectrum(x, length), 1.0), length)
 
 
 def fftfreq(n: int, d: f64 = 1.0) -> Array[f64, 1]:
