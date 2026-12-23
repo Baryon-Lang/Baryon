@@ -1,10 +1,11 @@
 # Coming from GIMP
 
 If you know where something is in GIMP's menus, this page tells you what to write in a program
-instead, and what is not here. The image library is no editor: it has no window, no brush in the
-hand and no undo. In return, a program does to a thousand pictures what a menu does to one. The
-library is a **preview**, which [1.0.0 does not promise](../reference/README.md#what-100-promises)
-to keep as it is: a later release may change its names and forms.
+instead, and what is not here. The image library is no editor: it has no window and no undo, and a
+brush follows the path you write. In return, a program does to a thousand pictures what a menu does
+to one. The library is a **preview**, which [1.0.0 does not
+promise](../reference/README.md#what-100-promises) to keep as it is: a later release may change its
+names and forms.
 
 ## A first program
 
@@ -48,8 +49,8 @@ To treat a folder of pictures, put the steps in a function and call it for each 
 - **You always get a new picture.** `levels(photo)` leaves `photo` as it was. That takes the place
   of undo, and of filters that can be edited later: change a number and run the program again. Only
   drawing and `paste` change the picture they are called on, as in Pillow.
-- **A layer is laid on at once.** `with_layer` gives the picture with another on top. There is no
-  stack of layers to come back to.
+- **A layer is laid on at once.** `with_layer` gives the picture with another on top. For a stack to
+  come back to, keep a list of `Layer` and call `merge_layers` on it.
 - **Settings are shares of 1, not steps of 255.** A level of 128 is written 0.5, at any precision.
 - **Precision belongs to the picture.** `convert("RGB;16")` is Image > Encoding > 16 bit integer,
   and `convert("RGB;F")` is 32 bit floating point. Do it first when several filters follow each
@@ -71,9 +72,11 @@ All of these are in [`images`](../reference/images.md).
 | Export As | `image.save("b.jpg", quality=90)`, by the extension; `Image.save_all` for an animated GIF |
 | New | `Image.fromarray(Array.fill((height, width, 3), u8(255)))` |
 | Copy, Paste | `image.crop(box)`, `image.paste(other, place)` |
-| Fill with FG Color | `image.rectangle(box, fill="red")` |
+| Open and save an XCF file | [`open_layers("a.xcf")`, `save_layers("b.xcf", layers, size)`](../reference/image-layers.md) |
+| Fill with FG Color | `image.rectangle(box, fill="red")`, or `fill(image, "red", selection)` |
+| Fill with Pattern | [`fill(image, tiled(pattern, image.size), selection)`](../reference/image-fills.md) |
 
-Not here: GIMP's own XCF, PSD, WebP and camera raw files, pattern fills, printing and the clipboard.
+Not here: reading GIF, PSD, WebP and camera raw files, printing and the clipboard.
 
 ## Select
 
@@ -105,14 +108,14 @@ Not here: Distort. Quick Mask and Float belong to an editor.
 | Transform > Offset | `image.offset(across, down)` |
 | Merge Down, layer modes, opacity | [`with_layer(image, layer, Blend.SCREEN, opacity=0.4)`](../reference/image-filters.md#laying-one-picture-on-another) |
 | Layer mask | `with_layer(..., selection=mask)` |
+| Layer groups, several layers | [`merge_layers([Layer(below), Layer(above, opacity=0.5)], size)`](../reference/image-layers.md) |
 | Transparency > Add, Remove Alpha Channel | `image.convert("RGBA")`, `image.convert("RGB")` |
 | Transparency > Color to Alpha | `color_to_alpha(image, "white")` |
 
 Remove Alpha Channel in GIMP lays the picture on the background colour, and `convert("RGB")` only
 drops the alpha. For the former, lay the picture on a plain one with `with_layer`.
 
-Not here: colour profiles, layer groups, GIMP's older layer modes, Zealous Crop, Threshold Alpha and
-Semi-Flatten.
+Not here: colour profiles, Zealous Crop, Threshold Alpha and Semi-Flatten.
 
 ## Colors
 
@@ -132,11 +135,14 @@ All are in `images.filters`, on the page [Image colours](../reference/image-colo
 | Desaturate, Sepia, Colorize | `desaturate`, `sepia`, `colorize` |
 | Posterize, Threshold, Local Threshold | `posterize`, `threshold`, `local_threshold` |
 | Map > Gradient Map, Palette Map | `gradient_map`, `palette_map` |
+| Dither | [`dither(image, levels)`](../reference/image-range.md) ≠ |
+| Tone Mapping > Reinhard, Stress, Retinex | [`tone_map`, `stress`, `retinex`](../reference/image-range.md) ≠ |
+| Desaturate > Color to Gray | [`color_to_grey`](../reference/image-range.md) ≠ |
 | Map > Rotate Colors, Sample Colorize | `rotate_colors` ≠, `match_colors` ≠ |
 | Info > Histogram, Border Average | Work on the numbers of `image.to_array(f32)` |
 
-Not here: Shadows-Highlights, Linear Invert, RGB Clip, Hot, Color to Gray, Dither, Tone Mapping, Map
-> Alien Map and Color Exchange.
+Not here: Shadows-Highlights, Linear Invert, RGB Clip, Hot, Map > Alien Map and Color
+Exchange.
 
 ## Filters
 
@@ -161,7 +167,21 @@ in `images.filters` too.
 | Noise > RGB Noise, Hurl, Pick, Slur, Spread | `rgb_noise` ≠, `hurl` ≠, `pick` ≠, `slur` ≠, `spread` ≠ |
 
 Not here: Red Eye Removal, Antialias, NL Filter, Neon, HSV Noise and CIE LCh Noise. The menus
-Distorts, Light and Shadow, Map, Artistic, Decor, Combine, Web, Animation and Render are planned.
+Distorts, Light and Shadow, Map, Artistic, Decor, Combine, Web and Animation are planned.
+
+What Render makes is in [`images.render`](../reference/image-render.md),
+[`images.fills`](../reference/image-fills.md) and `images.flames`. The numbers behind it are ours, so
+the same settings give another picture of the same kind.
+
+| GIMP | Write |
+| --- | --- |
+| Render > Noise > Perlin Noise, Simplex Noise, Solid Noise, Plasma | `noise` ≠ |
+| Render > Noise > Cell Noise | `cells`, `cell_colors` ≠ |
+| Render > Pattern > Checkerboard, Grid, Diffraction Patterns | `checkerboard`, `grid`, `ripples` ≠ |
+| Render > Pattern > CML Explorer | `coupled_maps` ≠ |
+| Render > Fractals > Fractal Explorer | `mandelbrot`, `julia` ≠ |
+| Render > Pattern > Maze, Spyrogimp | [`maze`, `spirograph`](../reference/image-render.md) in `images.figures` ≠ |
+| Render > Fractals > Flame | [`images.flames`](../reference/image-render.md) ≠ |
 
 ## Tools
 
@@ -169,8 +189,17 @@ Distorts, Light and Shadow, Map, Artistic, Decor, Combine, Web, Animation and Re
 | --- | --- |
 | Pencil lines and shapes | `image.line`, `image.rectangle`, `image.ellipse` |
 | Color Picker | `image.to_array(u8)[row, column, :]` |
+| Paintbrush, Pencil, Airbrush | [`Brush(12.0).paint(image, path, "red")`](../reference/image-brushes.md), with `hard=True` or a `rate` ≠ |
+| Eraser, Smudge | `brush.erase(image, path)`, `brush.smudge(image, path)` ≠ |
+| Paint Dynamics, brushes from files | `Dynamic`, [`load_brush("a.gbr")`](../reference/image-resources.md) |
+| Clone, Heal, Dodge / Burn | [`clone`, `heal`, `dodge`](../reference/image-retouch.md) ≠ |
+| Symmetry Painting | [`mirrored_copies`, `turned_copies`, `tiled_copies`](../reference/image-symmetry.md) |
+| Paths, Edit > Stroke Path | [`Path`](../reference/image-paths.md) and its `stroke` |
+| Gradient | [`Gradient(stops, start, end)`](../reference/image-fills.md) ≠ |
+| Text | [`Font.default(24.0).path("Hello")`](../reference/image-text.md) ≠ |
+| Rotate, Scale, Shear, Perspective | [`resample(image, Transform.rotation(5.0))`](../reference/image-transforms.md) ≠ |
 
-Tools for the hand, such as brushes, Clone, Heal, Smudge, Cage and Warp, have no counterpart here.
+The Cage, Warp, Ink and MyPaint tools have no counterpart here.
 
 ## Where to go next
 
