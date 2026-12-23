@@ -952,6 +952,7 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_mesh.byn`](crates/driver/library/photutils_mesh.byn) | The mesh of box statistics, its median filter and its resampling to every pixel, from `background/background_2d.py` |
 | [`crates/driver/library/photutils_noise.byn`](crates/driver/library/photutils_noise.byn) | NumPy's Poisson methods, which Photutils' noise calls |
 | [`crates/driver/library/photutils_outline.byn`](crates/driver/library/photutils_outline.byn) | The outlines of `SegmentationImage.polygons` and `Segment.polygon`, which `segmentation/core.py` takes from rasterio's `shapes` |
+| [`crates/driver/library/photutils_peakcentres.byn`](crates/driver/library/photutils_peakcentres.byn) | `find_peaks`' centroids, from `detection/peakfinder.py` |
 | [`crates/driver/library/photutils_peaks.byn`](crates/driver/library/photutils_peaks.byn) | The peak finding, plateau collapsing and tie thinning of `detection/peakfinder.py` |
 | [`crates/driver/library/photutils_photometry.byn`](crates/driver/library/photutils_photometry.byn) | The per-source sums, areas and quality flags of the batch photometry driver and `_counts_to_flag_bits` |
 | [`crates/driver/library/photutils_pixelarea.byn`](crates/driver/library/photutils_pixelarea.byn) | `compute_pixel_areas` and `compute_pixel_area_map` of `utils/wcs.py` |

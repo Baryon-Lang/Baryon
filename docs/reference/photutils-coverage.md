@@ -157,7 +157,7 @@ Baryon and in what order the rows are built.
 | `StarFinder` | Mapped | [`StarFinder`](photutils-detection.md#starfinder) |
 | `StarFinderBase` | Not provided | Each finder is its own struct with `find_stars` and `__call__`; a finder of your own is not taken |
 | `StarFinderCatalogBase` | Not provided | Each finder returns its table; the catalog object is not exposed |
-| `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); `centroid_func` is not built, so give `centroid_sources` the peaks, and `wcs` waits for a table column that holds a `SkyCoord` (4.2.6) |
+| `find_peaks` | Mapped | [`find_peaks`](photutils-detection.md#find_peaks); with `centroid_func` and `error`; `wcs` waits for a table column that holds a `SkyCoord` (4.2.6) |
 
 ## `photutils.isophote`
 

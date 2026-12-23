@@ -14,9 +14,11 @@ from photutils_daofind import DAOStar as DAOStar
 from photutils_daofind import DAOStarFinder as DAOStarFinder
 from photutils_iraffind import IRAFStar as IRAFStar
 from photutils_iraffind import IRAFStarFinder as IRAFStarFinder
+from photutils_peakcentres import CentroidedPeak as CentroidedPeak
 from photutils_peaks import Peak as Peak
 from photutils_starfinder import Star as Star
 from photutils_starfinder import StarFinder as StarFinder
+from photutils_peakcentres import centroided, centroided_with_error
 from photutils_peaks import Search, find
 
 
@@ -98,3 +100,101 @@ def find_peaks(
         n_peaks=n_peaks, min_separation=min_separation,
     )
     return find(data, 0.0, threshold, footprint, mask, search)
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: f64, *, box_size: int = 3,
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border_width: int | None = None, n_peaks: int | None = None,
+    min_separation: f64 | None = None,
+    centroid_func: Callable[
+        [Array[f64, 2], Array[bool, 2] | None], Raises[Array[f64, 1], ValueError]
+    ],
+) -> Raises[DataFrame[CentroidedPeak] | None, RuntimeError | ValueError]:
+    """The local peaks with a centroid beside each: the same peaks, in a frame that also has the
+    columns `x_centroid` and `y_centroid`, `centroid_func`'s centroid of the `footprint` about
+    the peak, or of the `box_size` square, also with `min_separation`.
+
+    `centroid_func` is any function of an image and a mask that returns `(x, y)`, such as
+    `centroid_com` of `photutils.centroids`, or a function that calls `centroid_quadratic` with
+    the `fit_boxsize` to use. Masked and NaN pixels are masked in it. A peak whose centroid raises `ValueError` gets NaN for both, with an
+    `AstropyUserWarning`.
+
+    ```
+    from photutils.centroids import centroid_com
+    from photutils.detection import find_peaks
+
+    peaks = find_peaks(image, 5.0, box_size=11, centroid_func=centroid_com)
+    ```
+
+    Raises also `ValueError` for an even `box_size` without a `footprint`, and for a peak whose
+    whole `footprint` is masked. Cost: the search, then `centroid_func` once per peak."""
+    search = Search(
+        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        min_separation=min_separation,
+    )
+    return centroided(
+        data, threshold, None, box_size, footprint, mask, search, centroid_func,
+    )
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: f64, *, box_size: int = 3,
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border_width: int | None = None, n_peaks: int | None = None,
+    min_separation: f64 | None = None,
+    centroid_func: Callable[
+        [Array[f64, 2], Array[f64, 2] | None, Array[bool, 2] | None],
+        Raises[Array[f64, 1], ValueError],
+    ], error: Array[f64, 2] | None = None,
+) -> Raises[DataFrame[CentroidedPeak] | None, RuntimeError | ValueError]:
+    """The local peaks with a centroid that takes the errors of the pixels, such as `centroid_1dg`
+    and `centroid_2dg`: each peak's part of `error`, the 1-sigma error of each pixel, goes to
+    `centroid_func` with its part of `data`. Raises also `ValueError` for an `error` not of
+    `data`'s shape."""
+    search = Search(
+        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        min_separation=min_separation,
+    )
+    return centroided_with_error(
+        data, threshold, None, box_size, footprint, mask, search, error, centroid_func,
+    )
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: int = 3,
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border_width: int | None = None, n_peaks: int | None = None,
+    min_separation: f64 | None = None,
+    centroid_func: Callable[
+        [Array[f64, 2], Array[bool, 2] | None], Raises[Array[f64, 1], ValueError]
+    ],
+) -> Raises[DataFrame[CentroidedPeak] | None, RuntimeError | ValueError]:
+    """The local peaks above a threshold image, with a centroid beside each."""
+    search = Search(
+        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        min_separation=min_separation,
+    )
+    return centroided(
+        data, 0.0, threshold, box_size, footprint, mask, search, centroid_func,
+    )
+
+
+def find_peaks(
+    data: Array[f64, 2], threshold: Array[f64, 2], *, box_size: int = 3,
+    footprint: Array[bool, 2] | None = None, mask: Array[bool, 2] | None = None,
+    border_width: int | None = None, n_peaks: int | None = None,
+    min_separation: f64 | None = None,
+    centroid_func: Callable[
+        [Array[f64, 2], Array[f64, 2] | None, Array[bool, 2] | None],
+        Raises[Array[f64, 1], ValueError],
+    ], error: Array[f64, 2] | None = None,
+) -> Raises[DataFrame[CentroidedPeak] | None, RuntimeError | ValueError]:
+    """The local peaks above a threshold image, with a centroid that takes the errors."""
+    search = Search(
+        box_size=(box_size, box_size), border_width=_pair(border_width), n_peaks=n_peaks,
+        min_separation=min_separation,
+    )
+    return centroided_with_error(
+        data, 0.0, threshold, box_size, footprint, mask, search, error, centroid_func,
+    )

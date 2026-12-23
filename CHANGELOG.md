@@ -170,6 +170,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
   circles take 0.12 s on 4 cores, where they took 0.33 s
   ([Several apertures at once](docs/reference/photutils-aperture.md#several-apertures-at-once),
   roadmap 4.7.24).
+- `find_peaks` takes `centroid_func=` and `error=`, and gives a centroid beside each peak
+  ([A centroid beside each peak](docs/reference/photutils-detection.md#a-centroid-beside-each-peak),
+  roadmap 4.7.26).
 - `ApertureStats` leaves out or corrects neighbouring sources' light with `segmentation_image=`,
   `labels=` and `mask_method=`, chooses apertures with `select_id` and `select_ids`, and gives
   `to_table`, `bbox` and the cutouts `data_cutout`, `data_sum_cutout` and `error_sum_cutout` with

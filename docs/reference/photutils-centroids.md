@@ -202,8 +202,3 @@ that Photutils refuses; and `centroid_sources` with `centroid_2dg` and errors on
 stars. Every one is within 1e-12 pixels of Photutils' on Linux, the largest difference recorded
 being 5e-15; on macOS the test still allows 1e-9 (roadmap 3.31.3). A further test checks every
 other error message.
-
-## Not built yet
-
-- `find_peaks`' `centroid_func`, which adds columns of centroids to its table. Give
-  `centroid_sources` the table's `x_peak` and `y_peak` instead.
