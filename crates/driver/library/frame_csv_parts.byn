@@ -4,7 +4,8 @@ this file.
 
 - `csv_parts` cuts a file's rows into parts and finds the cells of each part on its own core.
 - `csv_one_part` gives cells found one row after another the same form, with one part.
-- `csv_rows` and `csv_cell` read that form: how many rows there are, and where one cell is.
+- `csv_rows`, `csv_column` and `csv_cell` read that form: how many rows there are, and where one
+  cell of a column is.
 - `csv_scan` looks over the whole file for what `csv_parts` must know before it cuts.
 
 **The form.** `bounds` is an array with a row for each part. Its first number is the first data
@@ -25,7 +26,7 @@ from frame_csv_records import csv_skip_blank
 # The most parts a file is cut into: a few for each core, so that a slow part delays nothing.
 _PARTS: Final = 64
 
-# The fewest bytes a part is given. Below it, starting threads costs more than they save.
+# The fewest bytes a part is given. Below it, waking threads costs more than they save.
 _PART_BYTES: Final = 65536
 
 
@@ -82,22 +83,38 @@ def csv_rows(bounds: Array[i64, 2]) -> int:
     return bounds[last, 0] + bounds[last, 1]
 
 
-def csv_cell(
-    bounds: Array[i64, 2], rows: int, columns: int, row: int, column: int
-) -> tuple[int, int]:
-    """Where the cell of the 0-based data row `row`, of the `rows` there are, starts and ends in
-    the file's bytes, for column `column` of the `columns` that `bounds` holds.
+class CsvColumn(Struct):
+    """Where one column's cells lie in the bounds, worked out once by `csv_column` so that
+    `csv_cell` divides nothing for each row."""
+
+    share: f64
+    """The number of parts for each row, which times a row guesses the row's part."""
+    start: int
+    """Where the column's share of each part starts."""
+
+
+def csv_column(bounds: Array[i64, 2], columns: int, column: int) -> CsvColumn:
+    """Where the cells of column `column`, of the `columns` that `bounds` holds, lie in it."""
+    parts = bounds.shape[0]
+    room = (bounds.shape[1] - 2) // (2 * columns)
+    return CsvColumn(float(parts) / float(max(csv_rows(bounds), 1)), 2 + 2 * column * room)
+
+
+def csv_cell(bounds: Array[i64, 2], column: CsvColumn, row: int) -> tuple[int, int]:
+    """Where the cell of the 0-based data row `row` in the column `csv_column` gave starts and ends
+    in the file's bytes.
 
     Rows of one file are much alike in length, so the part is guessed from the row and is seldom
-    more than one away. The guess is made in floats because a loop over the rows divides once,
-    where whole numbers would divide for every row."""
-    part = min(int(float(row) * (float(bounds.shape[0]) / float(rows))), bounds.shape[0] - 1)
-    while bounds[part, 0] > row:
+    more than one away."""
+    part = min(int(float(row) * column.share), bounds.shape[0] - 1)
+    first = bounds[part, 0]
+    while first > row:
         part -= 1
-    while bounds[part, 0] + bounds[part, 1] <= row:
+        first = bounds[part, 0]
+    while first + bounds[part, 1] <= row:
         part += 1
-    room = (bounds.shape[1] - 2) // (2 * columns)
-    at = 2 + 2 * (column * room + row - bounds[part, 0])
+        first = bounds[part, 0]
+    at = column.start + 2 * (row - first)
     return bounds[part, at], bounds[part, at + 1]
 
 
@@ -160,6 +177,7 @@ def _record(
     cannot be left out by moving its two ends, one with a doubled quote or with text after its
     closing quote, gives -1, and so does a quote that is never closed."""
     count = len(data)
+    last = max(split, u8(13))
     at = start
     seen = 0
     while True:
@@ -174,11 +192,14 @@ def _record(
                 return -1, seen
             end = at
             at += 1
-        while at < count:
-            byte = data[at]
-            if byte == split or byte == u8(10) or byte == u8(13):
+        # Digits and letters are above every byte that ends a field, so most bytes take one look.
+        stop = count
+        for spot in range(at, count):
+            byte = data[spot]
+            if byte <= last and (byte == split or byte == u8(10) or byte == u8(13)):
+                stop = spot
                 break
-            at += 1
+        at = stop
         if end < 0:
             end = at
         elif end + 1 != at:
@@ -212,12 +233,12 @@ def csv_parts(
     `split`, and a cell that is one of `spellings` is given as an empty one. `scan` is what
     `csv_scan` found in the same bytes.
 
-    `None` when the rows must be read one after another instead: the file is small, a quoted
-    field holds a doubled quote, a cut fell badly, or there is an error to report, which that
-    reading then finds in its place."""
+    `None` when the rows must be read one after another instead: a quoted field holds a doubled
+    quote, a cut fell badly, or there is an error to report, which that reading then finds in its
+    place. A small file is one part, read here on the calling thread."""
     parts = len(scan.ends)
     columns = len(positions)
-    if parts < 2 or columns == 0:
+    if columns == 0:
         return None
     count = len(data)
     most = 0
