@@ -98,6 +98,7 @@ class SkyPolygonAperture(Struct):
             )
         return numpy_sum(lengths) * _arcsec
 
+    @property
     def vertices(self) -> Raises[list[list[SkyCoord]], ValueError]:
         """The corners on the sky about each position, one list per position, as Photutils'
         `vertices`."""

@@ -243,7 +243,7 @@ is 1e-14 of the Earth's equatorial radius, 64 nanometres.
   `earth_geocentric_many` and `earth_geodetic_many` are the array path.
 - An angle from a quantity in another angle unit, such as `30.0 * u.arcmin`: convert it to
   degrees first, `(30.0 * u.arcmin).to(u.deg)`.
-- `EarthLocation.lat` as a `Latitude`: a property cannot raise yet, and making a `Latitude`
-  can, so it gives an `Angle`; `to_geodetic().lat` is a `Latitude`.
+- `EarthLocation.lat` as a `Latitude`: making a `Latitude` can raise, and reading the
+  property would then have to handle an error, so it gives an `Angle`; `to_geodetic().lat` is a `Latitude`.
 - `format="latex"` and `"unicode"` in `to_string`, other angle units such as arcminutes, and
   `of_address`.

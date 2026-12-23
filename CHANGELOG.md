@@ -75,6 +75,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Changed
 
+- **`t.datetime` raises `ValueError`** for a time in a leap second or a year outside 1 to 9999, with
+  AstroPy's message, where it stopped the program. A function that reads it catches the error or
+  declares it ([Time](docs/reference/astrobaryon-time.md), roadmap 4.2.2.4).
+- **`SkyPolygonAperture.vertices` is a property,** as in Photutils: write `sky.vertices`, not
+  `sky.vertices()` ([Sky apertures](docs/reference/photutils-sky-apertures.md), roadmap 4.2.2.4).
 - A guide page, [Calibrated frames, crowded stars and spectra](docs/guide/astronomy-calibration.md):
   CCD arithmetic with errors, PSF photometry, compound models with tied parameters and a finding
   chart with sky axes, each program beside its AstroPy and Photutils version (roadmap 4.2.12.3).
