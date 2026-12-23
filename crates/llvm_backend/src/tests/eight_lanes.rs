@@ -119,6 +119,67 @@ fn a_sine_and_a_cosine_are_apart_only_in_a_loop() {
     assert!(!text.contains("!llvm.loop"), "{text}");
 }
 
+/// [`total`] of an exponential that only even passes take, `if i & 1 == 0: total += exp(x)`.
+fn sometimes(database: &Database) -> Body<'_> {
+    let i64 = primitive(database, Primitive::Integer(Integer::I64));
+    let bool = primitive(database, Primitive::Bool);
+    let mut body = total(database, Float::F64, &[MathFunction::Exp]);
+    let bit = body.push_local(i64, LocalKind::Temporary, span());
+    let even = body.push_local(bool, LocalKind::Temporary, span());
+    let integer = |value| Operand::Constant(Constant::integer(i64, value));
+    let copy = |local: Local| Operand::Copy(local.into());
+    let test = body.push_block(end(TerminatorKind::Branch {
+        condition: copy(even),
+        then: BlockId::new(4),
+        otherwise: BlockId::new(2),
+    }));
+    let and = Rvalue::Binary(BinaryOperator::BitAnd, copy(Local::new(2)), integer(1));
+    let equal = Rvalue::Binary(BinaryOperator::Equal, copy(bit), integer(0));
+    // `x` is ready before the test, so the exponential alone is behind it.
+    let mut before = std::mem::take(&mut body.blocks[4].statements);
+    before.extend([super::assign(bit, and), super::assign(even, equal)]);
+    body.blocks[test.index()].statements = before;
+    let TerminatorKind::Branch { then, .. } = &mut body.blocks[1].terminator.kind else {
+        unreachable!("the header tests the counter");
+    };
+    *then = test;
+    body
+}
+
+/// A loop that takes an exponential in some passes only does not ask for eight at a time, which
+/// would compute it in all of them, and neither does one that may end in the middle of a pass.
+#[test]
+fn a_loop_that_may_skip_its_exponential_asks_for_nothing() {
+    let database = Database::default();
+    let mut leaves = sometimes(&database);
+    let TerminatorKind::Branch { otherwise, .. } = &mut leaves.blocks[6].terminator.kind else {
+        unreachable!("the last block tests for an even pass");
+    };
+    *otherwise = BlockId::new(3);
+    for body in [sometimes(&database), leaves] {
+        assert_eq!(body.validate(&database), Vec::new());
+        let text = module(&database, &[("total", body)]);
+        assert!(text.contains("call double @baryon_rt_exp_f64("), "{text}");
+        assert!(!text.contains("f64x8"), "{text}");
+        assert!(!text.contains("!llvm.loop"), "{text}");
+    }
+}
+
+/// `clang` leaves an exponential behind its test, so the passes that skip it do not pay for it
+/// (issue #2358). Were the call made first and its result then dropped or kept, its block would be
+/// the whole loop and end in the loop's test.
+#[test]
+fn clang_keeps_an_exponential_behind_its_test() {
+    let database = Database::default();
+    let text = module(&database, &[("total", sometimes(&database))]);
+    let code = optimized("eight-sometimes", &text);
+    let blocks = code.split("\n\n");
+    let mut calling = blocks.filter(|block| block.contains("call double @baryon_rt_exp_f64("));
+    let block = calling.next().unwrap();
+    assert!(!block.contains("br i1 "), "{code}");
+    assert_eq!(calling.next(), None, "{code}");
+}
+
 /// A sine in a loop and a cosine of the same local after it cannot be one call, so neither pays
 /// for both.
 #[test]
@@ -159,6 +220,24 @@ fn other_loops_ask_for_nothing() {
     }
 }
 
+/// The LLVM text `clang` makes of `text` with the options the driver gives it, in the scratch
+/// directory `name`.
+fn optimized(name: &str, text: &str) -> String {
+    let directory = super::scratch(name);
+    std::fs::write(directory.join("module.ll"), text).unwrap();
+    let output = Command::new("clang")
+        .current_dir(&directory)
+        .args(["-O2", "-mllvm", "-force-ordered-reductions=true"])
+        .args(["-mllvm", "-hints-allow-reordering=false"])
+        .args(["-Wno-override-module", "-S", "-emit-llvm", "module.ll"])
+        .args(["-o", "-"])
+        .output()
+        .unwrap();
+    let problems = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{problems}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
 /// `clang` computes the loop eight at a time, and still adds the results one by one in order.
 #[test]
 fn clang_vectorizes_the_marked_loops() {
@@ -167,20 +246,7 @@ fn clang_vectorizes_the_marked_loops() {
     for function in functions {
         let body = total(&database, Float::F64, &[function]);
         let text = module(&database, &[("total", body)]);
-        let directory = super::scratch(&format!("eight-{}", function.name()));
-        std::fs::write(directory.join("module.ll"), text).unwrap();
-        // The options are the driver's.
-        let output = Command::new("clang")
-            .current_dir(&directory)
-            .args(["-O2", "-mllvm", "-force-ordered-reductions=true"])
-            .args(["-mllvm", "-hints-allow-reordering=false"])
-            .args(["-Wno-override-module", "-S", "-emit-llvm", "module.ll"])
-            .args(["-o", "-"])
-            .output()
-            .unwrap();
-        let code = String::from_utf8(output.stdout).unwrap();
-        let problems = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "{problems}");
+        let code = optimized(&format!("eight-{}", function.name()), &text);
         let total = code.split("\n}").next().unwrap();
         assert!(total.contains("call <8 x double> @baryon_"), "{code}");
         assert!(total.contains("@llvm.vector.reduce.fadd.v8f64("), "{code}");

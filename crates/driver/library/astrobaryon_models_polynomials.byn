@@ -59,7 +59,7 @@ class Polynomial1D(Struct, Linear1DModel):
         self.coefficients = named_coefficients(coefficient_names(degree), coefficients)
 
     @property
-    def paramcoefficient_names(self) -> list[str]:
+    def param_names(self) -> list[str]:
         """The coefficients' names, `c0` to `c{degree}`, in `AstroPy`'s order."""
         return coefficient_names(self.degree)
 
@@ -212,7 +212,7 @@ class Chebyshev1D(Struct, Linear1DModel):
         self.coefficients = named_coefficients(coefficient_names(degree), coefficients)
 
     @property
-    def paramcoefficient_names(self) -> list[str]:
+    def param_names(self) -> list[str]:
         """The coefficients' names, `c0` to `c{degree}`, in `AstroPy`'s order."""
         return coefficient_names(self.degree)
 
@@ -366,7 +366,7 @@ class Legendre1D(Struct, Linear1DModel):
         self.coefficients = named_coefficients(coefficient_names(degree), coefficients)
 
     @property
-    def paramcoefficient_names(self) -> list[str]:
+    def param_names(self) -> list[str]:
         """The coefficients' names, `c0` to `c{degree}`, in `AstroPy`'s order."""
         return coefficient_names(self.degree)
 
