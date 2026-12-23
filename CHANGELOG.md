@@ -352,6 +352,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   numbers with up to 65,536 distinct values: 35 ms, from 258. The results are the same
   ([Array methods](docs/reference/array-methods.md#sorting-positions), roadmap 3.13.26).
 
+### Faster programs
+
+- A `prange` loop reads where each shared array lies once, not again for every element: copying 10
+  million elements by position takes 0.061 s on one core where it took 0.097, and 0.016 s on four
+  where it took 0.026. Star finding on a 4096 by 4096 image is 13% faster on one core, and aperture
+  photometry 11%. The results are the same (roadmap 1.13.29).
+
 ### Fixed
 
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
