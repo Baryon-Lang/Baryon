@@ -111,6 +111,13 @@ pub enum Check<'db> {
         /// failing path, so a lookup that succeeds formats nothing.
         key: Operand<'db>,
     },
+    /// The element of `s.remove(x)` is in the `set` (roadmap 1.7.97). A missing one panics rather
+    /// than raising `KeyError`, as a missing key of a `dict` does.
+    ElementPresent {
+        /// The element, written as Python's `repr` writes it: a `str` the panic message starts
+        /// with, built only on the failing path, as the text of [`Check::KeyPresent`] is.
+        element: Operand<'db>,
+    },
 }
 
 impl<'db> Check<'db> {
@@ -132,6 +139,7 @@ impl<'db> Check<'db> {
             | Self::SteppedSliceLength { expected, found } => vec![expected, found],
             Self::NonNegativeExponent { exponent } => vec![exponent],
             Self::KeyPresent { key } => vec![key],
+            Self::ElementPresent { element } => vec![element],
             Self::UnpackLength { found, .. } => vec![found],
             Self::ReshapeSize { size, elements } => vec![size, elements],
             Self::NoOverflow(_)
@@ -178,6 +186,7 @@ impl<'db> Check<'db> {
             | Self::SteppedSliceLength { expected, found } => vec![expected, found],
             Self::NonNegativeExponent { exponent } => vec![exponent],
             Self::KeyPresent { key } => vec![key],
+            Self::ElementPresent { element } => vec![element],
             Self::UnpackLength { found, .. } => vec![found],
             Self::ReshapeSize { size, elements } => vec![size, elements],
             Self::NoOverflow(_)

@@ -75,6 +75,7 @@ mod optional_array;
 mod pack;
 mod primitive;
 mod recursion;
+mod set;
 mod shape;
 mod text_array;
 mod union;

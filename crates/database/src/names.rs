@@ -22,7 +22,7 @@ use syntax::NodeId;
 /// measure, and `def_unit`, which names a unit, are decision 0078's. `default_types` is the class
 /// decorator decision 0091 gives a generic class's default type arguments. `Warning` is the base
 /// of a warning category, as `Exception` is of an error type (decision 0082).
-pub const BUILTINS: [&str; 67] = [
+pub const BUILTINS: [&str; 68] = [
     "f64",
     "f32",
     "i64",
@@ -73,6 +73,7 @@ pub const BUILTINS: [&str; 67] = [
     "str",
     "list",
     "dict",
+    "set",
     "tuple",
     "open",
     "File",
