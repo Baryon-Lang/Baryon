@@ -27,8 +27,9 @@ because:
 
 **Where Pillow differs more.** Files with a quarter of the colour samples across (4:1:1) are not in
 the second group. Pillow repeats each colour sample there, and this decoder draws a straight line
-between them, as both do for halves. T.81 leaves the choice open. Around sharp edges of colour the
-two are up to about 45 levels apart.
+between them, as both do for halves. libjpeg-turbo repeats halves too where a row holds only one or
+two of them, in pictures up to 4 pixels wide. T.81 leaves the choice open. Around sharp edges of
+colour the two are up to about 60 levels apart.
 
 ## Regenerating
 

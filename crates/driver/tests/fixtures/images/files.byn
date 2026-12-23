@@ -114,7 +114,7 @@ def pages() -> Raises[None, OSError | ValueError]:
 
 
 def refusals() -> Raises[None, OSError | ValueError]:
-    """A picture over the limit, a page that is not there, and what a format cannot hold."""
+    """A picture over the limit, none over the largest one, a page that is not there, and what a format cannot hold."""
     grey = Image.fromarray(Array.fill((20, 30), u8(90)))
     for name in ["held.png", "held.jpg", "held.tif"]:
         grey.save(name)
@@ -123,6 +123,7 @@ def refusals() -> Raises[None, OSError | ValueError]:
             Image.open(name, max_pixels=599)
         except OSError as error:
             print(error.strerror)
+        Image.open(name, max_pixels=0x7FFFFFFFFFFFFFFF)
     try:
         Image.open("held.jpg", page=1)
     except OSError as error:

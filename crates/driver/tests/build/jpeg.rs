@@ -117,10 +117,10 @@ fn check(
     Ok(())
 }
 
-/// Every picture is the standard's to a rounding, or Pillow's to 4 levels; each broken file gives an
-/// error that says what is wrong with it; and two small files, cut at every byte and with each byte
-/// changed, give a picture or an error. A debug build also checks that no sum passes an integer's
-/// range.
+/// Every picture is the standard's to a rounding, or Pillow's to 4 levels; each broken file gives
+/// an error that says what is wrong with it; and two small files, cut at every byte and with each
+/// byte changed, give a picture or an error. A debug build also checks that no sum passes an
+/// integer's range.
 #[test]
 fn pictures_follow_the_standard_and_damage_is_named() -> io::Result<()> {
     let mut files = vec![("main.byn", include_str!("../fixtures/jpeg/decode.byn"))];
@@ -132,8 +132,8 @@ fn pictures_follow_the_standard_and_damage_is_named() -> io::Result<()> {
     check("jpeg-decode", &files, &lists, EXPECTED)
 }
 
-/// Grey and colour pictures written at five qualities, with colours whole and halved, are as near to
-/// what they were as in Pillow's files, which are about as long.
+/// Grey and colour pictures written at five qualities, with colours whole and halved, are as near
+/// to what they were as in Pillow's files, which are about as long.
 #[test]
 fn written_pictures_are_as_good_as_pillows() -> io::Result<()> {
     let mut files = vec![("main.byn", include_str!("../fixtures/jpeg/encode.byn"))];

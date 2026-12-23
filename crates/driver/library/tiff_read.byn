@@ -394,7 +394,7 @@ def _rows(
     unit_row = (units.width * pixel + 7) // 8
     count = units.across * units.down * pictures
     # Each factor is below 2**33, so the parts are compared one at a time.
-    most = most_pixels * _MOST_BYTES
+    most = min(most_pixels, 1 << 58) * _MOST_BYTES
     if unit_row > most // units.height or unit_row * units.height > most // count:
         raise bad_tiff(f"its samples take more than the limit of {most} bytes")
     for i in range(count):
