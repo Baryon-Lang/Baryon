@@ -1,8 +1,8 @@
 # Common error messages
 
 The messages that beginners see most, in alphabetical order of their main word, with what usually
-causes them. The part in backquotes changes with your program. The compiler's own note, under the
-message, is the first thing to read.
+causes them. The names and types in a message are those of your program. The compiler's own note,
+under the message, is the first thing to read.
 
 ## Before the program runs
 
