@@ -67,7 +67,7 @@ All of these are in [`images`](../reference/images.md).
 
 | GIMP | Write |
 | --- | --- |
-| Open | `Image.open("a.png")`: PNG, JPEG, TIFF, BMP, PNM, TGA, QOI, ICO, PCX, DDS and others |
+| Open | `Image.open("a.png")`: PNG, JPEG, TIFF, GIF, BMP, PNM, TGA, QOI, ICO, PCX, DDS and others |
 | Export As | `image.save("b.jpg", quality=90)`, by the extension; `Image.save_all` for an animated GIF |
 | Open, Save an XCF file | [`open_layers("a.xcf")`, `save_layers("b.xcf", layers, size)`](../reference/image-layers.md) |
 | New | `Image.fromarray(Array.fill((height, width, 3), u8(255)))` |

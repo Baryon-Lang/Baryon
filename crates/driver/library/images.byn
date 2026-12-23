@@ -77,7 +77,7 @@ class Image(Struct):
     def open(
         fp: str, upright: bool = True, max_pixels: int = MOST_PIXELS, page: int = 0
     ) -> Raises[Image, OSError]:
-        """The picture in the file at `fp`, read whole: PNG, JPEG, TIFF or an older format. The
+        """The picture in the file at `fp`, read whole: PNG, JPEG, TIFF, GIF or an older format. The
         first bytes say which it is, not the name. A file of 16 bits or floats keeps them, and one
         of fewer than 8 bits gets 8. One with a palette opens in mode `"P"`, and a colour marked
         transparent becomes an alpha channel.
@@ -85,7 +85,7 @@ class Image(Struct):
         A photograph with a note that says how the camera was held is turned `upright`, which can
         swap its width and height; `upright=False` gives it as stored. A picture of more than
         `max_pixels`, 178,956,970 unless you say otherwise, is refused before memory is taken for
-        it. `page` picks a page of a TIFF file, counted from 0.
+        it. `page` picks a page of a TIFF file or a picture of a GIF animation, counted from 0.
 
         # Errors
 

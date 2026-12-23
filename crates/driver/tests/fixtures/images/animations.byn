@@ -46,6 +46,26 @@ def written(name: str, frames: list[Array[u8, 3]], loop: int | None) -> Raises[
     samples.tofile(name + ".raw")
 
 
+def opened(name: str, count: int) -> Raises[None, OSError | ValueError]:
+    """Prints how many of the `count` pictures of the animation `name` open as they went in, and
+    what a picture past the last gives."""
+    samples = Array.fromfile(name + ".raw", u8)
+    same = 0
+    modes = ""
+    for i in range(count):
+        image = Image.open(name + ".gif", page=i)
+        colors = image.to_array(u8)
+        size = colors.shape[0] * colors.shape[1] * 4
+        whole = image.convert("RGBA").to_array(u8).tobytes()
+        same += int((whole == samples[i * size : (i + 1) * size]).all())
+        modes = image.mode.copy()
+    print(name, same, modes, end=" ")
+    try:
+        Image.open(name + ".gif", page=count)
+    except OSError as error:
+        print(error.strerror)
+
+
 def refused(name: str, frames: list[Image], duration: int, loop: int) -> Raises[None, OSError]:
     """Prints the error of an animation that cannot be written."""
     try:
@@ -68,6 +88,8 @@ def main() -> Raises[None, OSError | ValueError]:
     still.convert("LA;F").save("still.GIF")
     print(still.convert("LA;F").to_array(u8)[4, 3, 0])
 
+    opened("counts", 13)
+    opened("long", 2)
     refused("a.png", [still.copy()], 100, 0)
     refused("a.gif", [], 100, 0)
     refused("a.gif", [still.copy(), still.crop((0, 0, 3, 3))], 100, 0)
