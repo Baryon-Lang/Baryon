@@ -5,8 +5,8 @@
 release may change its names and forms and will say so in the [change log](../../CHANGELOG.md). Its
 names are those of [Pillow](https://pillow.readthedocs.io), the image library of Python, so a Pillow
 program needs a changed import and the few changes [listed below](#differences-from-pillow)
-([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG, JPEG
-and TIFF files and a dozen older formats, and writes GIF. [Image filters and
+([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG, JPEG,
+TIFF and GIF files and a dozen older formats. [Image filters and
 layers](image-filters.md) has the adjustments, blurs and blend modes,
 [Image layers and GIMP files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, and
 [Image selections](image-selections.md) limits them to a part of a picture.
@@ -74,6 +74,11 @@ It prints:
 `size` is the width first, as in Pillow. An array's shape is the height first, then the width, then
 the channels.
 
+Calculated numbers are usually `f64`. Give them as `f32`, where 0 is black and 1 is white, and
+choose the 8 or 16 bits that a PNG file holds:
+`Image.fromarray(values.astype(f32)).convert("RGB;16").save("scaled.png")`. A TIFF file keeps the
+floats.
+
 ## Pixels as numbers
 
 `image.to_array(dtype)` gives a new array of the number type named, always height by width by
@@ -116,6 +121,7 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 | JPEG | Grey and colour, baseline and progressive: what cameras, phones and web pages use. Files in four inks (CMYK), of 12 bits or without loss are an `OSError` that says so |
 | TIFF | Grey, RGB and palettes, with alpha, of 1 to 16 bits or in floats of 16 and 32; stored plainly or as PackBits, LZW or deflate; strips or tiles; BigTIFF too. Other kinds, such as JPEG inside TIFF or 32-bit whole numbers, are an `OSError` that names them |
 | BMP | Every kind Windows and OS/2 wrote, but not those with a JPEG or PNG inside |
+| GIF | Every file, with its palette. `page=3` gives what an [animation](#animations) shows in the turn of its fourth picture |
 | PBM, PGM, PPM, PAM, PFM | Netpbm's files, as text or as bytes, of 8 or 16 bits; PFM has floats |
 | TGA, QOI, Sun raster | 8 bits, compressed or not |
 | PCX | The same, but not the colours of the old CGA screens |
@@ -552,7 +558,7 @@ sky.jpg L True
 | What went wrong | Error |
 | --- | --- |
 | Another extension, or none | `ValueError`: `unknown file extension: .abc` |
-| A mode the format cannot hold, as in the table above | `OSError`: `cannot write mode RGBA as JPEG` |
+| A mode the format cannot hold, as in the table above | `OSError`: ``cannot write mode RGBA as JPEG: change it first, `image.convert("RGB")` `` |
 | Samples the format has no room for: greys in XBM, half-clear pixels in XPM, an icon over 256 pixels | `ValueError` that says so |
 | A picture with no pixels | `ValueError`: `cannot write empty image` |
 | A `compress_level` outside 0 to 9, or a `quality` outside 1 to 100 | `ValueError` |
@@ -597,6 +603,12 @@ It prints:
 
 `image.save("still.gif")` writes one picture.
 
+`Image.open("moving.gif", page=3)` gives the picture that is seen fourth. Files made by others often
+store only what changes from one picture to the next. `page` gives the whole of what is seen, as a
+web browser shows it: the earlier pictures under it, and nothing where there is none. Such a picture
+comes in mode `"RGBA"`, and one that fills the frame by itself in mode `"P"`. How long it is shown
+is not kept.
+
 ## Cost
 
 A picture takes its samples and nothing more: 72 MB for 24 million 8-bit RGB pixels, twice that in
@@ -618,13 +630,15 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
   `ImageOps.exif_transpose` for JPEG. The width and the height can then be swapped against
   Pillow's; `upright=False` leaves them.
 - **The limit on the size is an argument**, `max_pixels`, where Pillow has the global
-  `Image.MAX_IMAGE_PIXELS`. **A page of a TIFF file is one too**, `page=1`, where Pillow has
-  `image.seek(1)`.
+  `Image.MAX_IMAGE_PIXELS`. **A page of a TIFF file or a picture of an animation is one too**,
+  `page=1`, where Pillow has `image.seek(1)`.
 - **TIFF is compressed**, with deflate, where Pillow stores it plainly unless told otherwise.
 - **JPEG pixels are near Pillow's, not equal:** within 4 of 255 steps, and half a step on average,
   as the standard allows. Files with a quarter of the colour samples (4:1:1, rare), and pictures up
   to 4 pixels wide with half of them, can differ by up to 60 steps at sharp colour edges, where
   Pillow repeats a sample and `images` draws a line between two.
+- **An animation is read as web browsers show it.** Pillow fills the empty part of a frame with the
+  file's background colour.
 - **An icon file holds one picture**, the one saved, where Pillow adds smaller copies.
 - **XBM draws its set bits in black**, X11's foreground, as web browsers do. Pillow shows them
   white, so the same file is the other way round there.
@@ -650,6 +664,14 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
   `ImageDraw.Draw(image)` object, which would have to keep hold of the image. Colours are text, not
   numbers, and `"hsl(...)"` and `"hsv(...)"` are not read yet. Points are whole numbers, and `line`
   has no `joint`. `offset` is a method, where Pillow has `ImageChops.offset`.
+- **There is no `Image.new`.** An array of zeros is a black picture,
+  `image = Image.fromarray(Array.zeros((100, 100, 3), u8))`, and
+  `image.rectangle((0, 0, 99, 99), fill="red")` colours it, where Pillow has
+  `Image.new("RGB", (100, 100), "red")`.
+- **There is no `getpixel` or `putpixel`.** Take the array once, `pixels = image.to_array(u8)`, and
+  read `pixels[y, x, 0]`, the row first. After changing it, `Image.fromarray(pixels)` is the
+  picture.
+- **There is no `show`, and `format` is not kept.** Save the picture and open the file in a viewer.
 
 Smaller ones: `Resampling` is imported from `images`, where Pillow has `Image.Resampling`; `resize`
 has no `box` or `reducing_gap`, and `thumbnail` weighs every pixel, as Pillow's does with
