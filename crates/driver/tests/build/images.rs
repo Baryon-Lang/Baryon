@@ -8,6 +8,7 @@
 use super::{baryon_build, package, program_command, stderr};
 use std::fs;
 use std::io;
+use std::path::Path;
 
 /// Builds the package `name` of one file, `main.byn` holding `text`, runs it with `inputs`, names
 /// and contents, beside it, and gives what it prints.
@@ -159,6 +160,57 @@ width must be >= 0
     assert_eq!(found, expected);
     Ok(())
 }
+
+/// The filters that clean a picture, on a picture of random numbers with a brighter block: they
+/// give what `clean.py` worked out with `SciPy`, and noise goes while an edge keeps most of its
+/// height. A program cannot import the library's internal files, so copies are beside this one.
+#[test]
+fn cleaning_filters_follow_their_papers() -> io::Result<()> {
+    let directory = package(
+        "images-clean",
+        &[
+            ("main.byn", include_str!("../fixtures/images/clean.byn")),
+            (
+                "images_clean.byn",
+                include_str!("../../library/images_clean.byn"),
+            ),
+            (
+                "images_blur.byn",
+                include_str!("../../library/images_blur.byn"),
+            ),
+        ],
+    )?;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/images");
+    for name in ["in", "planes", "quiet", "neighbors"] {
+        let file = format!("clean_{name}.npy");
+        fs::copy(fixtures.join(&file), directory.join(&file))?;
+    }
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).current_dir(&directory).output()?;
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), CLEAN);
+    Ok(())
+}
+
+/// What `clean.byn` prints.
+const CLEAN: &str = "\
+wavelet planes: equal
+planes added: equal
+quietened: equal
+no strength: equal
+no planes: equal
+seven planes: equal
+neighbours: equal
+no neighbours: equal
+one pixel: equal
+even rows kept: [ 0.  2.  4. 10. 16.]
+odd rows kept: [1. 1. 5. 9. 9.]
+one row: [16.]
+beside a clear row: [9.  9.  9.  0.5]
+noise: 0.0201, then 0.0012
+edge: 0.60, then 0.45
+";
 
 /// The filters and layers a program calls: nothing changes without a setting, single pixels follow
 /// their formulas, the mode and the alpha stay, and wrong settings raise.

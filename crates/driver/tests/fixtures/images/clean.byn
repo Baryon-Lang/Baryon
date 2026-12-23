@@ -1,0 +1,62 @@
+"""The filters of `images_clean.byn` (roadmap 4.8.8.3) against `clean.py`, which works them out by
+NumPy and SciPy, and what must hold whatever the numbers: the planes add up to the picture, a picture
+without strength stays, noise goes and an edge mostly stays, and Deinterlace leaves one half of the
+rows alone.
+"""
+
+from images_clean import deinterlaced, neighbors_mean, quietened, wavelet_planes
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    picture: Array[f64, 3] = Array.load("clean_in.npy")
+    planes: Array[f64, 4] = Array.load("clean_planes.npy")
+    split = wavelet_planes(picture, planes.shape[0] - 1)
+    say("wavelet planes", abs(split - planes).max())
+    say("planes added", abs(split.sum(axis=0) - picture).max())
+    quiet: Array[f64, 3] = Array.load("clean_quiet.npy")
+    say("quietened", abs(quietened(picture, planes.shape[0] - 1, 1.5) - quiet).max())
+    say("no strength", abs(quietened(picture, 3, 0.0) - picture).max())
+    say("no planes", abs(quietened(picture, 0, 3.0) - picture).max())
+    say("seven planes", abs(wavelet_planes(picture, 7).sum(axis=0) - picture).max())
+    neighbors: Array[f64, 3] = Array.load("clean_neighbors.npy")
+    say("neighbours", abs(neighbors_mean(picture, 2) - neighbors).max())
+    say("no neighbours", abs(neighbors_mean(picture, 0) - picture).max())
+    say("one pixel", abs(quietened(picture[:1, :1, :].copy(), 2, 3.0) - picture[:1, :1, :]).max())
+    rows()
+    step()
+
+
+def say(name: str, most: f64) -> None:
+    """Prints whether the largest difference `most` is only rounding."""
+    print(f"{name}: {'equal' if most < 1e-14 else f'differs by {most}'}")
+
+
+def rows() -> None:
+    """Deinterlace on five rows of 0, 1, 4, 9 and 16, opaque, and on one row."""
+    frame = Array.ones((5, 1, 4), f64)
+    for row in range(5):
+        for channel in range(3):
+            frame[row, 0, channel] = float(row * row)
+    print("even rows kept:", deinterlaced(frame, True)[:, 0, 0])
+    print("odd rows kept:", deinterlaced(frame, False)[:, 0, 0])
+    print("one row:", deinterlaced(frame[4:, :, :].copy(), False)[:, 0, 0])
+    frame[1, 0, 3] = 0.0
+    print("beside a clear row:", deinterlaced(frame, False)[2, 0, :])
+
+
+def step() -> None:
+    """An edge from 0.2 to 0.8 with a little noise: how much noise is left away from the edge, and
+    how high the edge still is from one pixel to the next."""
+    noisy = Array.ones((128, 128, 1), f64)
+    state = 1
+    for row in range(128):
+        for column in range(128):
+            total = 0.0
+            for _ in range(12):
+                state = state * 48271 % 2147483647
+                total += float(state) / 2147483647.0
+            noisy[row, column, 0] = (0.2 if column < 64 else 0.8) + 0.02 * (total - 6.0)
+    quiet = quietened(noisy, 4, 3.0)
+    print(f"noise: {noisy[:, :48, 0].std():.4f}, then {quiet[:, :48, 0].std():.4f}")
+    before, after = noisy.mean(axis=0), quiet.mean(axis=0)
+    print(f"edge: {before[64, 0] - before[63, 0]:.2f}, then {after[64, 0] - after[63, 0]:.2f}")

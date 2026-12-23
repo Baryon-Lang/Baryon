@@ -14,7 +14,8 @@ shows that a formula is right, not where it came from. Each row therefore names 
 - **Guessed, then read off:** the first guess matched something remembered of GIMP. It stays only
   because the output gives the same rule and numbers by itself, as the row shows.
 
-A filter that fits none of these is left out. Two are: **Shadows-Highlights**, whose many steps
+A filter that fits none of these is left out. Antialias, Neon and the noise filters that work in hue
+are, and so are **Shadows-Highlights**, whose many steps
 cannot be read from the output, and **Red Eye Removal**. Each waits for a published method.
 
 "The greys" below are the 33 greys at the start of `chart.png`.
@@ -88,3 +89,15 @@ cannot be read from the output, and **Red Eye Removal**. Each waits for a publis
 | `spread_by_one` | Published: the manual. Tried: which measure of light picks the pixel, over 4,000 pairs of colours |
 | `distance_map`, `scaled_to` | Published: Felzenszwalb and Huttenlocher (2012), Rosenfeld and Pfaltz (1966) |
 | `normal_map` | Published: the normal of a surface by central differences |
+
+## Cleaning and wavelets (`images_clean`)
+
+These are not compared with GIMP. Its own noise reduction and wavelet plug-in are partly
+remembered, so other, published methods were chosen before any code was written.
+
+| Function | Source |
+| --- | --- |
+| `wavelet_planes` | Published: the B3-spline "a trous" transform, Starck and Murtagh (2006). GIMP's planes differ |
+| `quietened` | Published: Donoho (1995), with the noise of each plane as in Starck and Murtagh. Not the method of GIMP's Noise Reduction |
+| `neighbors_mean` | Published: Harwood, Subbarao, Hakalahti and Davis (1987). GIMP's second form, with groups of four pixels, is left out |
+| `deinterlaced` | Published: line averaging, de Haan and Bellers (1998). The first and last row are our own choice. GIMP's block size is left out |
