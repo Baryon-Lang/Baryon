@@ -12,17 +12,22 @@
 use super::Body;
 use super::flow::State;
 use database::Definition;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::Type;
 
-/// What was moved where a loop's body jumps: at each `continue`, and at each `break`.
+/// What was moved where a loop's body jumps, at each `continue` and at each `break`, and which
+/// variables are assigned at each `break`.
 #[derive(Default)]
 pub(super) struct Jumps<'db> {
     /// The variables moved on some path that reaches a `continue`, with where each moved.
     pub(super) continues: BTreeMap<NodeId, NodeId>,
     /// The variables moved on some path that reaches a `break`, with where each moved.
     pub(super) breaks: BTreeMap<NodeId, NodeId>,
+    /// Each `break`, with the variables assigned on every path that reaches it.
+    pub(super) exits: Vec<(NodeId, BTreeSet<NodeId>)>,
+    /// The variables assigned at the end of a `while` loop's body.
+    pub(super) assigned: BTreeSet<NodeId>,
     /// How many `with` blocks were open when the loop began: a jump leaves those past that
     /// many.
     pub(super) held: usize,
@@ -93,6 +98,7 @@ impl<'db> Body<'db> {
             self.with_ends.insert(target);
         }
         let into = if self.tree.kind(statement) == SyntaxKind::Break {
+            jumps.exits.push((statement, self.state.assigned.clone()));
             &mut jumps.breaks
         } else {
             &mut jumps.continues

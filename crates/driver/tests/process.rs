@@ -272,7 +272,7 @@ def draw(g: InOut[Philox], h: InOut[random.Philox]) -> f64:
 
 
 def misuse(x: zlib.Thing, m: random) -> f64:
-    f = math.sqrt
+    f = math.fsum
     try:
         return zlib.nothing
     except zlib.error:
@@ -294,13 +294,13 @@ error: `random` is a module, not a type
 11 | def misuse(x: zlib.Thing, m: random) -> f64:
    |                              ^^^^^^ expected a type
 
-error: `math.sqrt` is not a value in Baryon
+error: `math.fsum` is not a value in Baryon
   --> main.byn:12:14
    |
-12 |     f = math.sqrt
+12 |     f = math.fsum
    |              ^^^^ not a constant
-   = note: only a module's constants are read without a call, such as `math.pi`; the language \
-reference lists what `math` has
+   = note: only a module's constants, such as `math.pi`, and most functions of `math` are read \
+without a call; the language reference lists what `math` has
 
 error: `zlib.error` is not a type in Baryon
   --> main.byn:15:12
@@ -314,8 +314,8 @@ error: `zlib.nothing` is not a value in Baryon
    |
 14 |         return zlib.nothing
    |                     ^^^^^^^ not a constant
-   = note: only a module's constants are read without a call, such as `math.pi`; the language \
-reference lists what `zlib` has"
+   = note: only a module's constants, such as `math.pi`, and most functions of `math` are read \
+without a call; the language reference lists what `zlib` has"
     );
 }
 
