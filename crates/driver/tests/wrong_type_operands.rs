@@ -208,6 +208,15 @@ fn the_right_types_still_check_clean() {
     }
 }
 
+/// Unpacking a list whose elements own memory moves it, as unpacking a tuple does; one of
+/// numbers is only read (roadmap 1.9.428).
+#[test]
+fn unpacking_a_list_moves_what_owns_memory() {
+    assert_eq!(check_one(&program("a, b = xs\n    print(a, b, xs)")), "");
+    let report = check_one(&program("a, b = names\n    print(a, b, names)"));
+    assert!(report.starts_with("error: `names` was moved"), "{report}");
+}
+
 /// Forms the re-scan's tables reached that are not built yet, and orderings Python refuses,
 /// stop at the check with an error that names the form, never in a later stage (roadmap
 /// 1.9.428).
@@ -224,10 +233,6 @@ error: `range` outside a `for` loop is not built yet
    = note: loop over it, or make a list: `[i for i in range(n)]` (roadmap 1.9.428)"
     );
     for (statement, header) in [
-        (
-            "a, b = xs",
-            "error: unpacking a list into names is not built yet",
-        ),
         (
             "print(xs < names)",
             "error: `<` cannot order `list[i64]` and `list[str]`",
