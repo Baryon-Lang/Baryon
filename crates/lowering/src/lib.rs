@@ -318,6 +318,7 @@ mod expressions;
 mod facts;
 mod field_defaults;
 mod files;
+mod finally;
 mod fits;
 mod fits_table;
 mod float_powers;

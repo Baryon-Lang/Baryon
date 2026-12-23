@@ -85,7 +85,8 @@ the spelling to use instead.
 | `class` | yes | Only with the base `Struct` (optionally with `Copy`), `Exception`, `Enum` or `Warning` ([warning categories](warnings.md#categories)). No inheritance, by [decision 0015](../decisions/0015-no-class-inheritance.md); see [Types](structs.md#structs) |
 | `import m`, `from m import x`, `as` | yes | No `from m import *`, no relative imports; see [Source files](#source-files) |
 | `raise E(...)` | yes | Only inside a function that declares it can fail; see [Errors](errors.md). No `raise ... from`: errors do not chain, so keep a cause in a field ([decision 0034](../decisions/0034-no-error-chaining.md)) |
-| `try` with `except` | yes | Each `except` names the error types it handles. No bare `except:`, no `else`, no `finally` |
+| `try` with `except` | yes | Each `except` names the error types it handles. No bare `except:`, no `else` |
+| `try` with `finally` | yes | The block runs on [every way out](errors.md#cleaning-up-with-finally); `return`, `break` and `continue` cannot leave it |
 | `with` | yes | `with unsafe:`, `with open(...) as f:` and the other files, and any class with `__enter__` and `__exit__`; see [`with` and context managers](#with-and-context-managers). The name after `as` is one name |
 | `match` | yes | Literal, such as `0` or `"stop"`, enum, tuple, [class](structs.md#unions-of-structs) and wildcard patterns; must be exhaustive |
 | `assert cond, message` | yes | Checked in every build; a false condition panics |
@@ -95,8 +96,8 @@ the spelling to use instead.
 | `async`, `await`, `yield` | no | |
 | `type X = ...` | no | Write a type alias as `X = ...`, one spelling for one thing |
 
-`try` has no `finally` because cleanup is automatic: every value is destroyed when its owner goes
-out of scope, on every path out of a function.
+Cleanup is mostly automatic: every value is destroyed when its owner goes out of scope, on every
+path out of a function. `finally` is for the steps no value stands for.
 
 ### `with` and context managers
 

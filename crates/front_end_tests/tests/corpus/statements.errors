@@ -51,13 +51,6 @@ error: `try` with `else` is not supported
    |     ^^^^
    = note: move this code to the end of the `try` body
 
-error: `try` with `finally` is not supported
-  --> statements.byn:23:5
-   |
-23 |     finally:
-   |     ^^^^^^^
-   = note: cleanup is automatic: every value is destroyed when its owner goes out of scope, on every path out of a function
-
 error: `except*` is not supported
   --> statements.byn:27:5
    |

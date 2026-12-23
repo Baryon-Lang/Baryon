@@ -78,10 +78,10 @@ fn either(paths: &[Use]) -> Use {
 
 impl<'db> Body<'db> {
     /// Records what is moved at a `continue` or a `break` of the innermost loop. The jump
-    /// leaves each `with` block inside the loop, so a name such a block's end consumes gets
-    /// that end's mark (roadmap 1.9.368). Outside every loop, the jump is an error.
+    /// leaves each `with` block inside the loop, so a name such a block's end consumes gets its
+    /// mark (roadmap 1.9.368). A `finally` inside the loop runs first and takes the jump on.
     pub(super) fn jump(&mut self, statement: NodeId) {
-        let Some(ends) = self.jumps.last().map(|jumps| jumps.ends) else {
+        let Some((ends, tries)) = self.jumps.last().map(|jumps| (jumps.ends, jumps.tries)) else {
             let word = self.tree.text(statement, self.text);
             self.lowerer.error(
                 statement,
@@ -91,6 +91,9 @@ impl<'db> Body<'db> {
             );
             return;
         };
+        if self.jumps_through(statement, tries) {
+            return;
+        }
         self.block_end_raises(ends);
         if self.tree.kind(statement) != SyntaxKind::Break {
             self.fetch_raises();

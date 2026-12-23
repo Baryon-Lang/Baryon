@@ -21,6 +21,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([decision 0032](docs/decisions/0032-sum-types-are-unions-of-structs.md)).
 - `for ... else` and `while ... else`: the `else` runs when the loop ends without `break`
   ([`else` on a loop](docs/reference/syntax.md#else-on-a-loop), roadmap 1.7.64).
+- `try` with `finally`: the block runs on every way out of its `try`, whether it falls through,
+  returns, breaks, continues or fails, as in Python. `return`, `break` and `continue` that would
+  leave the block are errors, since they hide the error on its way out
+  ([Cleaning up with `finally`](docs/reference/errors.md#cleaning-up-with-finally), roadmap 1.7.96).
 - A variable assigned in a `while True:` loop can be read after it when every `break` comes after
   the assignment, as in `while True: answer = ask()` followed by `if good(answer): break`. The loop
   ends only through a `break`, so the variable always has a value there. Before, the read was an

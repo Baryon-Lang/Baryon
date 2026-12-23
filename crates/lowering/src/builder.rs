@@ -56,9 +56,12 @@ pub(crate) struct Builder<'db> {
     /// The `except` clauses whose bodies are being lowered, innermost last: what a bare `raise`
     /// raises again.
     pub(crate) caught: Vec<Clause<'db>>,
-    /// The `with` blocks of context managers being lowered, innermost last: the `__exit__`
-    /// each way out of a block calls (the `managers` module).
+    /// The `with` blocks of context managers and the `try` statements with `finally` being
+    /// lowered, innermost last: what each way out of one runs (the `managers` module).
     pub(crate) exits: Vec<crate::managers::Exit<'db>>,
+    /// The `try` statements with `finally` among `exits`, innermost last, with the ways out
+    /// that jump to each (the `finally` module).
+    pub(crate) finallies: Vec<crate::finally::Finally<'db>>,
     /// One error per construct the first slice does not lower.
     diagnostics: Vec<Diagnostic>,
     /// In the outlined body of a `prange` loop, one entry per array it lists in `accumulate=`:
@@ -212,6 +215,7 @@ impl<'db> Builder<'db> {
             handlers: Vec::new(),
             caught: Vec::new(),
             exits: Vec::new(),
+            finallies: Vec::new(),
             diagnostics: Vec::new(),
             accumulated: Vec::new(),
             lanes: Vec::new(),
@@ -315,6 +319,7 @@ impl<'db> Builder<'db> {
             handlers: Vec::new(),
             caught: Vec::new(),
             exits: Vec::new(),
+            finallies: Vec::new(),
             diagnostics: Vec::new(),
             accumulated: Vec::new(),
             lanes: Vec::new(),

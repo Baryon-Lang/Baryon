@@ -13,21 +13,47 @@
 //! or all of them when it leaves the function). Each runs the innermost block's `__exit__`
 //! first. While one `__exit__` call is placed, the blocks and `try` statements inside its own
 //! block are set aside, so an error from it goes where an error of the `with` statement goes,
-//! and replaces the one in flight, as in Python.
+//! and replaces the one in flight, as in Python. A `finally` block on the way out runs in its
+//! turn, but once for all ways: see the `finally` module.
 //!
 //! Without `as`, a hidden temporary holds the value; when `__exit__` borrows it, the temporary
 //! is dropped right after the call, on every path.
 
 use crate::builder::Builder;
+use crate::finally::Leaving;
 use crate::frames::erase;
 use mir::{Argument, FileMethod, Local, Operand, Place, Projection, StatementKind, TerminatorKind};
 use syntax::{NodeId, Role};
 use types::{Declaration, Item, Mode, Nominal, Signature, Type, TypeKind};
 
-/// One `with` block of a context manager or a file being lowered: the `__exit__` call, or the
-/// file's close, that each way out of it places.
+/// One block being lowered whose end runs on each way out of it: a `with` block, or a `try` with
+/// `finally`.
 #[derive(Clone)]
 pub(crate) struct Exit<'db> {
+    /// What runs.
+    kind: ExitKind<'db>,
+    /// How many loops enclosed the statement: `break` and `continue` leave the blocks entered
+    /// since.
+    loops: usize,
+    /// How many `try` statements enclosed the statement: an error caught by one of them leaves
+    /// the blocks entered since, and an error from the end goes to one of them.
+    handlers: usize,
+}
+
+/// What an [`Exit`] runs.
+#[derive(Clone)]
+enum ExitKind<'db> {
+    /// The end of a `with` block, which each way out places.
+    With(WithEnd<'db>),
+    /// A `finally` block, at this position in [`Builder::finallies`], which each way out jumps
+    /// to (the `finally` module).
+    Finally(usize),
+}
+
+/// The end of a `with` block of a context manager or a file: the `__exit__` call, or the file's
+/// close.
+#[derive(Clone)]
+pub(crate) struct WithEnd<'db> {
     /// Where the value is: the variable after `as`, the part of it that holds the value when it
     /// was declared with a wider type, or the hidden temporary.
     holder: Place,
@@ -43,12 +69,6 @@ pub(crate) struct Exit<'db> {
     /// Whether the holder is dropped after the call: a hidden temporary that `__exit__` only
     /// borrows.
     drop_after: bool,
-    /// How many loops enclosed the `with` statement: `break` and `continue` leave the blocks
-    /// entered since.
-    loops: usize,
-    /// How many `try` statements enclosed the `with` statement: an error caught by one of them
-    /// leaves the blocks entered since, and an error from `__exit__` goes to one of them.
-    handlers: usize,
     /// The `with` item, for the call's source position.
     node: NodeId,
 }
@@ -105,30 +125,44 @@ impl<'db> Builder<'db> {
                 .collect(),
             _ => Vec::new(),
         };
-        let exit = Exit {
+        let end = WithEnd {
             holder,
             method: Some(method),
             type_arguments,
             mode,
             errors,
             drop_after: target.is_none() && mode != Mode::Owned && self.needs_drop(ty),
-            loops: self.loops.len(),
-            handlers: self.handlers.len(),
             node: item,
         };
-        self.exits.push(exit);
+        self.enter_with(end);
         if !self.with_manager(statement, rest) {
             match rest {
                 [] => self.block(statement, Role::Body),
                 _ => self.unsupported(rest[0], "a file in the same `with` as a context manager"),
             }
         }
+        self.leave_with();
+        true
+    }
+
+    /// Starts the body of a `with` statement, whose end `end` runs on each way out of it.
+    pub(crate) fn enter_with(&mut self, end: WithEnd<'db>) {
+        self.exits.push(Exit {
+            kind: ExitKind::With(end),
+            loops: self.loops.len(),
+            handlers: self.handlers.len(),
+        });
+    }
+
+    /// Ends the body [`enter_with`](Self::enter_with) started, running its end where the body
+    /// falls through.
+    pub(crate) fn leave_with(&mut self) {
         if let Some(exit) = self.exits.pop()
+            && let ExitKind::With(end) = &exit.kind
             && !self.is_dead()
         {
-            self.exit_call(&exit);
+            self.with_end(end, exit.handlers);
         }
-        true
     }
 
     /// The place in `variable` of the value of type `ty` just bound to it: the whole of it, or
@@ -213,12 +247,10 @@ impl<'db> Builder<'db> {
     }
 
     /// Calls `__exit__` for `exit`, whose block is no longer on [`exits`](Self::exits): the
-    /// blocks and `try` statements inside it are set aside, so its error goes where an error
-    /// of its `with` statement goes.
-    pub(crate) fn exit_call(&mut self, exit: &Exit<'db>) {
-        let handlers = self
-            .handlers
-            .split_off(exit.handlers.min(self.handlers.len()));
+    /// `try` statements inside it, past the first `outside`, are set aside, so its error goes
+    /// where an error of its `with` statement goes.
+    fn with_end(&mut self, exit: &WithEnd<'db>, outside: usize) {
+        let handlers = self.handlers.split_off(outside.min(self.handlers.len()));
         let node = exit.node;
         let holder = exit.holder.clone();
         let Some(method) = exit.method else {
@@ -283,21 +315,31 @@ impl<'db> Builder<'db> {
     /// own, so an error from it runs those and no others. The blocks stay on the list
     /// afterwards: the code after the jump cannot be reached, and each block still ends where
     /// it was entered.
-    pub(crate) fn exit_from(&mut self, from: usize) {
+    ///
+    /// Stops at the first `finally` on the way and returns its position in
+    /// [`finallies`](Self::finallies): the caller jumps to its block, which runs the rest of
+    /// the way (`run_finally`).
+    #[must_use]
+    pub(crate) fn exit_from(&mut self, from: usize) -> Option<usize> {
         let mut left = Vec::new();
-        while self.exits.len() > from {
+        let mut finally = None;
+        while self.exits.len() > from && finally.is_none() {
             let Some(exit) = self.exits.pop() else {
                 break;
             };
-            self.exit_call(&exit);
+            match &exit.kind {
+                ExitKind::With(end) => self.with_end(end, exit.handlers),
+                ExitKind::Finally(position) => finally = Some(*position),
+            }
             left.push(exit);
         }
         self.exits.extend(left.into_iter().rev());
+        finally
     }
 
-    /// `return value` inside a `with` block: computes the value first, as Python does, into a
-    /// temporary an error from `__exit__` drops, then calls `__exit__` for every block, then
-    /// moves the value into the return place. The caller drops the rest and returns.
+    /// `return value` inside a `with` block or a `try` with `finally`: computes the value first,
+    /// as Python does, into a temporary an error from `__exit__` drops, then leaves the blocks
+    /// and returns it (`return_held`).
     pub(crate) fn return_through_exits(&mut self, value: NodeId, statement: NodeId) {
         let returns = self.returns;
         let held = self.temporary(returns, value);
@@ -317,37 +359,65 @@ impl<'db> Builder<'db> {
         if !raises {
             self.drop_later(held);
         }
-        self.exit_from(0);
+        self.return_held(Some(held), statement);
+    }
+
+    /// Leaves the function at `statement` with the value in `held`, or `None` without one: runs
+    /// the end of every block, then moves the value into the return place, drops the rest and
+    /// returns. Ends the scope of temporaries the caller entered for `held`, where an error on
+    /// the way out drops it.
+    pub(crate) fn return_held(&mut self, held: Option<Local>, statement: NodeId) {
+        let finally = self.exit_from(0);
         self.forget();
-        let moved = mir::Rvalue::Use(Operand::Move(Place::from(held)));
-        self.assign(Place::from(Local::RETURN), moved, statement);
+        if let Some(finally) = finally {
+            return self.run_finally(finally, Leaving::Return(held), statement);
+        }
+        match held {
+            Some(held) => {
+                let moved = mir::Rvalue::Use(Operand::Move(Place::from(held)));
+                self.assign(Place::from(Local::RETURN), moved, statement);
+            }
+            None => self.return_none(statement),
+        }
+        self.drop_all(statement);
+        self.terminate(TerminatorKind::Return, statement);
     }
 }
 
-impl Exit<'_> {
+impl WithEnd<'_> {
     /// The block of `with open(...) as file:`, the statement `node`, whose every way out
     /// closes `file`: the end of the body, `return`, `break`, `continue` and an error, as
     /// `__exit__` is called for a context manager (roadmap 1.9.369).
-    pub(crate) fn close(file: Place, loops: usize, handlers: usize, node: NodeId) -> Self {
-        Exit {
+    pub(crate) fn close(file: Place, node: NodeId) -> Self {
+        WithEnd {
             holder: file,
             method: None,
             type_arguments: Vec::new(),
             mode: Mode::Owned,
             errors: Vec::new(),
             drop_after: false,
-            loops,
-            handlers,
             node,
         }
     }
+}
 
-    /// How many loops enclosed the `with` statement.
+impl Exit<'_> {
+    /// The body and clauses of a `try` whose `finally` is at `position` in
+    /// [`Builder::finallies`], inside `loops` loops and `handlers` `try` statements.
+    pub(crate) fn finally(position: usize, loops: usize, handlers: usize) -> Self {
+        Exit {
+            kind: ExitKind::Finally(position),
+            loops,
+            handlers,
+        }
+    }
+
+    /// How many loops enclosed the statement.
     pub(crate) fn loops(&self) -> usize {
         self.loops
     }
 
-    /// How many `try` statements enclosed the `with` statement.
+    /// How many `try` statements enclosed the statement.
     pub(crate) fn handlers(&self) -> usize {
         self.handlers
     }
