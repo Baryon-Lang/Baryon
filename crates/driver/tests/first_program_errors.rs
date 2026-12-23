@@ -46,6 +46,31 @@ def main():
     );
 }
 
+/// An error type the file has not imported is imported first; one it has imported is not.
+#[test]
+fn an_error_type_of_another_module_is_imported_first() {
+    let program = r"
+import linalg
+
+
+def main():
+    print(linalg.inv(Array([[1.0]])))
+";
+    let advice = "catch it with `try:` and `except LinAlgError:`, or let it pass on by declaring \
+                  `-> Raises[None, LinAlgError]`";
+    assert_eq!(
+        notes(program),
+        [format!(
+            "import `LinAlgError` from the module that raises it, then {advice}"
+        )]
+    );
+    let imported = program.replace(
+        "import linalg",
+        "import linalg\nfrom linalg import LinAlgError",
+    );
+    assert_eq!(notes(&imported), [advice]);
+}
+
 /// A list where an array is needed, a whole number stored among floats, and text joined to a
 /// number each show the conversion.
 #[test]
