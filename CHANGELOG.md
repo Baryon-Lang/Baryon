@@ -320,6 +320,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   not always. `readme="ReadMe"` reads a table that the `ReadMe` of its catalog describes, as most of
   VizieR has them ([reference](docs/reference/machine-readable-tables.md), roadmap 4.2.6.16 and
   4.2.6.17).
+- `str(x)` of any value `print` writes, such as `str(1.5)`, `str([1, 2])` or `str(None)`
+  ([Everyday built-in functions](docs/reference/built-in-functions.md#str), roadmap 1.7.68).
 
 ### Changed
 
