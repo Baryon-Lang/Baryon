@@ -174,7 +174,7 @@ error: a conditional expression cannot lend `b` yet
    |
 17 |     print(f(A(1) if c else b))
    |                            ^ freed with the conditional's value
-   = note: lend a copy, `b.copy()`, or choose with an `if` statement and pass `b` itself"
+   = note: choose with an `if` statement and pass `b` itself"
     );
 }
 
@@ -213,7 +213,7 @@ error: a conditional expression cannot lend `it1` yet
    |
 14 |     for s in (it1 if cond else it2):
    |               ^^^ freed with the conditional's value
-   = note: lend a copy, `it1.copy()`, or choose with an `if` statement and pass `it1` itself"
+   = note: choose with an `if` statement and pass `it1` itself"
     );
 }
 

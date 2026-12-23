@@ -273,6 +273,42 @@ def main():
     );
 }
 
+/// A `bool | None` option has three values, so it is given `True` or `False` rather than being a
+/// flag, and `None` tells that it was left out (roadmap 1.9.2128).
+#[test]
+fn an_optional_bool_takes_a_value() {
+    let program = r"import argparse
+
+
+class Options(Struct, Fields):
+    clean: bool | None = None
+    keep: bool | None = True
+
+
+def main():
+    print(argparse.parse_args(Options))
+";
+    for (name, arguments, expected) in [
+        ("left-out", &[][..], "Options(clean=None, keep=True)\n"),
+        (
+            "given",
+            &["--clean", "True", "--keep=False"][..],
+            "Options(clean=True, keep=False)\n",
+        ),
+    ] {
+        assert_eq!(
+            ran(&format!("options-bool-{name}"), program, arguments).unwrap(),
+            (expected.to_owned(), String::new(), Some(0))
+        );
+    }
+    let (_, error, status) = ran("options-bool-bad", program, &["--clean", "yes"]).unwrap();
+    assert!(
+        error.ends_with("error: argument --clean: invalid bool value: 'yes'\n"),
+        "{error}"
+    );
+    assert_eq!(status, Some(2));
+}
+
 /// A `bool` option whose default is an expression, which cannot name its flag, stops the tool
 /// with a message.
 #[test]

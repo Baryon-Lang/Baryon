@@ -100,38 +100,72 @@ fn patched(kernel: &[u8], at: usize, bytes: &[u8]) -> Vec<u8> {
     copy
 }
 
-/// Files that are not SPK files, are damaged, are big-endian or hold a segment type the reader
-/// cannot evaluate, and bodies the kernel does not hold: each error's whole message.
-#[test]
-fn broken_files_and_missing_bodies_raise_errors() {
-    let kernel = fs::read(fixtures().join("earth_sun_2025.bsp")).unwrap();
+/// Files made from `kernel` that are not SPK files, are damaged, are big-endian or hold a
+/// segment type the reader cannot evaluate, each with the name `errors.byn` reads it by.
+fn broken_files(kernel: &[u8]) -> Vec<(&'static str, Vec<u8>)> {
     // The first summary: two floats, then target, center, frame, type, start and end address.
     let summary = 1024 + 24;
-    let end = u32::from_le_bytes(kernel[summary + 36..summary + 40].try_into().unwrap());
-    let rsize = (end as usize - 2) * 8;
-    let extra = [
+    let end = kernel[summary + 36..summary + 40]
+        .iter()
+        .rev()
+        .fold(0, |value, &byte| value << 8 | usize::from(byte));
+    let rsize = (end - 2) * 8;
+    vec![
         ("short.bsp", kernel[..100].to_vec()),
         (
             "text.bsp",
             b"Hello world, this is not an ephemeris.\n".repeat(30),
         ),
-        ("damaged.bsp", patched(&kernel, 699 + 9, b"\r")),
-        ("big.bsp", patched(&kernel, 88, b"BIG-IEEE")),
-        ("format.bsp", patched(&kernel, 88, b"VAX-GFLT")),
+        ("damaged.bsp", patched(kernel, 699 + 9, b"\r")),
+        ("big.bsp", patched(kernel, 88, b"BIG-IEEE")),
+        ("format.bsp", patched(kernel, 88, b"VAX-GFLT")),
         (
             "trailer.bsp",
-            patched(&kernel, rsize, &40.0_f64.to_le_bytes()),
+            patched(kernel, rsize, &40.0_f64.to_le_bytes()),
         ),
         (
             "type3.bsp",
-            patched(&kernel, summary + 40 + 28, &3_u32.to_le_bytes()),
+            patched(kernel, summary + 40 + 28, &3_u32.to_le_bytes()),
         ),
-    ];
+        // Floats no whole number or time can be, which once stopped the program (1.9.1428).
+        (
+            "count.bsp",
+            patched(kernel, 1024 + 16, &f64::INFINITY.to_le_bytes()),
+        ),
+        ("next.bsp", patched(kernel, 1024, &1e30_f64.to_le_bytes())),
+        (
+            "span.bsp",
+            patched(kernel, summary, &f64::NAN.to_le_bytes()),
+        ),
+        ("size.bsp", patched(kernel, rsize, &f64::NAN.to_le_bytes())),
+        (
+            "records.bsp",
+            patched(kernel, rsize + 8, &1e30_f64.to_le_bytes()),
+        ),
+        (
+            "interval.bsp",
+            patched(kernel, rsize - 8, &f64::INFINITY.to_le_bytes()),
+        ),
+    ]
+}
+
+/// The files of `broken_files`, bodies the kernel does not hold and times that fall in no
+/// interval: each error's whole message.
+#[test]
+fn broken_files_and_missing_bodies_raise_errors() {
+    let kernel = fs::read(fixtures().join("earth_sun_2025.bsp")).unwrap();
+    let extra = broken_files(&kernel);
     let program = include_str!("../fixtures/jpl_ephemeris/errors.byn");
     let printed = run("jpl-ephemeris-errors", program, &[], &extra).unwrap();
-    assert_eq!(
-        printed,
-        "missing.bsp: OSError: No such file or directory\n\
+    let mut outside = String::new();
+    for time in ["nan", "inf", "-inf", "1e+300"] {
+        for asked in [time.to_owned(), format!("2460800.5 + {time}")] {
+            outside += &asked;
+            outside += ": OutOfRangeError: segment only covers dates 2025-01-01 through \
+                        2026-01-04\n";
+        }
+    }
+    let expected = "missing.bsp: OSError: No such file or directory\n\
          short.bsp: OSError: the file holds 100 elements of 1 bytes after the offset, fewer \
          than the 1024 asked for\n\
          text.bsp: ValueError: file starts with 'HELLO WO', not \"NAIF/DAF\" or \"DAF/\"\n\
@@ -141,11 +175,17 @@ fn broken_files_and_missing_bodies_raise_errors() {
          format.bsp: ValueError: unknown format 'VAX-GFLT'\n\
          trailer.bsp: ValueError: trailer.bsp: segment BARYON TEST 0-3 has a broken trailer\n\
          type3.bsp: read\n\
+         count.bsp: ValueError: count.bsp: summary record 2 has a broken count of segments\n\
+         next.bsp: ValueError: next.bsp: summary record 2 points to no record\n\
+         span.bsp: ValueError: span.bsp: segment BARYON TEST 0-3 has a broken span of time\n\
+         size.bsp: ValueError: size.bsp: segment BARYON TEST 0-3 has a broken trailer\n\
+         records.bsp: ValueError: records.bsp: segment BARYON TEST 0-3 has a broken trailer\n\
+         interval.bsp: ValueError: interval.bsp: segment BARYON TEST 0-3 has a broken trailer\n\
          type3.bsp sun: ValueError: AstroBaryon has not yet learned how to compute positions \
          and velocities from an ephemeris segment with data type 3\n\
          type3.bsp earth: posvel\n\
          earth_sun_2025.bsp mars: KeyError: (0, 4)\n\
          earth_sun_2025.bsp vulcan: KeyError: Vulcan's position cannot be calculated with a JPL \
-         ephemeris.\n"
-    );
+         ephemeris.\n";
+    assert_eq!(printed, format!("{expected}{outside}"));
 }

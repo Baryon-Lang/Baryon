@@ -71,7 +71,7 @@ ONE_ARGUMENT = {
     "asin": (gmpy2.asin, around(-1.0, 1.0), []),
     "acos": (gmpy2.acos, around(-1.0, 1.0), []),
     "atan": (gmpy2.atan, around(-200.0, 200.0), [2.0**53, 2.0**54]),
-    "exp": (gmpy2.exp, around(-745.2, 709.8), [709.782712893384, -745.1332191019412, -708.5]),
+    "exp": (gmpy2.exp, around(-745.2, 709.8), [709.782712893384, -745.1332191019412, -708.5, 2.0**-53]),
     "log": (gmpy2.log, positive, []),
     "log2": (gmpy2.log2, positive, [2.0**power for power in (-1074, -1022, -5, 10, 1023)]),
     "log10": (gmpy2.log10, positive, [10.0**power for power in range(1, 23)]),
