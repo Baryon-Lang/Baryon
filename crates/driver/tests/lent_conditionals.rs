@@ -1,6 +1,7 @@
-//! A conditional expression that is only lent and has a branch reading a part of a temporary, which
-//! the temporary's owner frees too (roadmap 1.9.1430, Neon's issue #2283). `moves.rs` has the
-//! same error for a branch that names a variable, and the ownership sweep runs the forms that build.
+//! A conditional expression that is only lent and has a branch reading a part of a temporary,
+//! which the temporary's owner frees too (roadmap 1.9.1430, Neon's issue #2283). `moves.rs` has
+//! the same error for a branch that names a variable, and the ownership sweep runs the forms that
+//! build.
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -29,6 +30,10 @@ const PRELUDE: &str = r#"class Log(Struct):
         print("closed", self.path)
 
 
+class Row(Struct):
+    x: f64
+
+
 class Item(Struct):
     name: str
     log: Log
@@ -44,6 +49,11 @@ def items() -> list[Item]:
 
 def names() -> list[str]:
     return ["a" + "b"]
+
+
+def frame() -> DataFrame[Row]:
+    made: DataFrame[Row] = DataFrame({"x": Array([1.0, 2.0])})
+    return made
 
 
 def show(text: str):
@@ -73,70 +83,79 @@ fn a_conditional_cannot_lend_a_part_of_a_temporary() {
     show((names(), 1)[0][0].upper() if ok else (names() if ok else names())[0])
     print(f"{names()[0] if ok else ''}", (names()[0] if ok else "").upper())
     show_log(items()[0].log if ok else log("e"))
+    print([frame()][0].x if ok else Array([1.0]))
 "#
     );
     assert_eq!(
         check_one(&program),
         r#"error: a conditional expression cannot lend `items()[0].name` yet
-  --> main.byn:35:10
+  --> main.byn:44:10
    |
-35 |     show(items()[0].name if ok else "")
+44 |     show(items()[0].name if ok else "")
    |          ^^^^^^^^^^^^^^^ freed with the conditional's value
    = note: lend a copy, `items()[0].name.copy()`, or choose with an `if` statement and pass `items()[0].name` itself
 
 error: a conditional expression cannot lend `names()[0]` yet
-  --> main.byn:36:24
+  --> main.byn:45:24
    |
-36 |     show("" if ok else names()[0])
+45 |     show("" if ok else names()[0])
    |                        ^^^^^^^^^^ freed with the conditional's value
    = note: lend a copy, `names()[0].copy()`, or choose with an `if` statement and pass `names()[0]` itself
 
 error: a conditional expression cannot lend `{"k": "a" + "b"}["k"]` yet
-  --> main.byn:37:10
+  --> main.byn:46:10
    |
-37 |     show({"k": "a" + "b"}["k"] if ok else (["a" + "b"][0] if ok else ""))
+46 |     show({"k": "a" + "b"}["k"] if ok else (["a" + "b"][0] if ok else ""))
    |          ^^^^^^^^^^^^^^^^^^^^^ freed with the conditional's value
    = note: lend a copy, `{"k": "a" + "b"}["k"].copy()`, or choose with an `if` statement and pass `{"k": "a" + "b"}["k"]` itself
 
 error: a conditional expression cannot lend `log("d").path` yet
-  --> main.byn:38:10
+  --> main.byn:47:10
    |
-38 |     show(log("d").path if ok else "")
+47 |     show(log("d").path if ok else "")
    |          ^^^^^^^^^^^^^ freed with the conditional's value
    = note: lend a copy, `log("d").path.copy()`, or choose with an `if` statement and pass `log("d").path` itself
 
 error: a conditional expression cannot lend `(names() if ok else names())[0]` yet
-  --> main.byn:39:48
+  --> main.byn:48:48
    |
-39 |     show((names(), 1)[0][0].upper() if ok else (names() if ok else names())[0])
+48 |     show((names(), 1)[0][0].upper() if ok else (names() if ok else names())[0])
    |                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ freed with the conditional's value
    = note: lend a copy, `(names() if ok else names())[0].copy()`, or choose with an `if` statement and pass `(names() if ok else names())[0]` itself
 
 error: a conditional expression cannot lend `names()[0]` yet
-  --> main.byn:40:14
+  --> main.byn:49:14
    |
-40 |     print(f"{names()[0] if ok else ''}", (names()[0] if ok else "").upper())
+49 |     print(f"{names()[0] if ok else ''}", (names()[0] if ok else "").upper())
    |              ^^^^^^^^^^ freed with the conditional's value
    = note: lend a copy, `names()[0].copy()`, or choose with an `if` statement and pass `names()[0]` itself
 
 error: a conditional expression cannot lend `names()[0]` yet
-  --> main.byn:40:43
+  --> main.byn:49:43
    |
-40 |     print(f"{names()[0] if ok else ''}", (names()[0] if ok else "").upper())
+49 |     print(f"{names()[0] if ok else ''}", (names()[0] if ok else "").upper())
    |                                           ^^^^^^^^^^ freed with the conditional's value
    = note: lend a copy, `names()[0].copy()`, or choose with an `if` statement and pass `names()[0]` itself
 
 error: a conditional expression cannot lend `items()[0].log` yet
-  --> main.byn:41:14
+  --> main.byn:50:14
    |
-41 |     show_log(items()[0].log if ok else log("e"))
+50 |     show_log(items()[0].log if ok else log("e"))
    |              ^^^^^^^^^^^^^^ freed with the conditional's value
-   = note: choose with an `if` statement and pass `items()[0].log` itself"#
+   = note: choose with an `if` statement and pass `items()[0].log` itself
+
+error: a conditional expression cannot lend `[frame()][0].x` yet
+  --> main.byn:51:11
+   |
+51 |     print([frame()][0].x if ok else Array([1.0]))
+   |           ^^^^^^^^^^^^^^ freed with the conditional's value
+   = note: lend a copy, `[frame()][0].x.copy()`, or choose with an `if` statement and pass `[frame()][0].x` itself"#
     );
 }
 
 /// A copy, an element taken out with `pop`, a slice or a character of a `str`, an item of a tuple,
-/// a field that moves out of its struct and an element of a text array are new values.
+/// a field or a frame's column that moves out of its owner and an element of a text array are new
+/// values.
 #[test]
 fn a_conditional_lends_a_new_value() {
     let program = format!(
@@ -150,6 +169,7 @@ fn a_conditional_lends_a_new_value() {
     show(items().pop().name if ok else "")
     show(Array(names())[0] if ok else "")
     print(len(names()[0]) if ok else 0)
+    print(frame().x if ok else frame()["x"])
     show_log(items().pop().log if ok else log("e"))
 "#
     );

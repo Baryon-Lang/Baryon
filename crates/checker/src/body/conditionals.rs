@@ -28,8 +28,9 @@ use types::{Key, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// Reports each conditional expression of a type that moves that was only lent, not
-    /// kept, and has a branch naming a variable or a part of a temporary. Runs once the body is checked, when every
-    /// keeping use has been seen. A conditional inside a branch of another is judged with it.
+    /// kept, and has a branch naming a variable or a part of a temporary. Runs once the body is
+    /// checked, when every keeping use has been seen. A conditional inside a branch of another is
+    /// judged with it.
     pub(super) fn lent_conditionals(&mut self) {
         let tree = self.tree;
         let nested: Vec<NodeId> = self
@@ -137,9 +138,10 @@ impl<'db> Body<'db> {
     /// field of a class with `__del__`, `open_log().path`. The conditional's temporary would free
     /// the part a second time (roadmap 1.9.1430, Neon's issue #2283).
     ///
-    /// A field of any other new struct, `person().name`, and an item of a new tuple move out of
-    /// it. A slice of a new array is a view, which frees nothing, and a character of a `str` or
-    /// an element of a text array is a new `str`. So a branch may be any of these.
+    /// A field of any other new struct, `person().name`, a column of a new frame and an item of a
+    /// new tuple move out of it. A slice of a new array is a view, which frees nothing, and a
+    /// character of a `str` or an element of a text array is a new `str`. So a branch may be any
+    /// of these.
     fn part_of_temporary(&self, node: NodeId) -> bool {
         let mut part = node;
         while let Some(&ty) = self.typed.expressions.get(&Key(part))
@@ -147,9 +149,9 @@ impl<'db> Body<'db> {
             && let Some(whole) = self.tree.child(part, Role::Value)
         {
             match self.tree.kind(part) {
-                SyntaxKind::Attribute if self.is_column_read(part) => return true,
                 SyntaxKind::Attribute if self.field_of_own_destructor(part) => return true,
                 SyntaxKind::Attribute => {}
+                SyntaxKind::Subscript if self.is_column_read(part) => {}
                 SyntaxKind::Subscript if self.is_view(part) => return false,
                 SyntaxKind::Subscript => {
                     let whole = self.typed.expressions.get(&Key(whole));
