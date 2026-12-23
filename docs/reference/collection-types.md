@@ -63,9 +63,10 @@ where each NaN came from.
 ## Lists
 
 `list[T]` is a growable sequence of values of one type `T`, stored contiguously on the heap: Rust's
-`Vec`, C++'s `std::vector`. It supports `append`, `pop`, `copy`, `len`, indexing, slicing, `in`,
-[comparisons](#comparing-tuples-and-lists), iteration and list comprehensions. A list is for building up data of unknown length; convert it
-to an `Array` with `Array(values)` for numeric work.
+`Vec`, C++'s `std::vector`. It supports `append`, `pop`, `copy`, `sort`, `reverse`, `count`, `len`,
+indexing, slicing, `in`, [comparisons](#comparing-tuples-and-lists), iteration and list
+comprehensions. A list is for building up data of unknown length; convert it to an `Array` with
+`Array(values)` for numeric work.
 
 - **`copy`** makes a new list holding a copy of each element, which is how to keep a list and
   also pass it on, since a list moves ([values and references](values-and-references.md#moves)).
@@ -84,6 +85,12 @@ to an `Array` with `Array(values)` for numeric work.
   in Python. `values[i:i] = more` inserts at `i`, and `more` stays as it was. It rebuilds the
   list, one pass over both. A slice with a step, `values[::2] = more`, cannot be assigned to
   yet.
+- **`sort`** puts the list itself in order, in the order [`sorted`](#lists) gives, and
+  `values.sort(reverse=True)` from the largest. It makes no copy and gives `None`, as in Python.
+  `key=` is not built yet.
+- **`reverse`** turns the list itself round, whatever its elements are, in one pass.
+- **`count`** is how many elements equal a value, compared as `x in values` compares them, so
+  `[1, 2, 1].count(1.0)` is 2 and a value that could equal none is a compile error.
 - **An empty list** needs its type written: `columns: list[i64] = []`.
 
 A list display of numbers or `bool`s written out, such as a table of 100,000 measured values,
