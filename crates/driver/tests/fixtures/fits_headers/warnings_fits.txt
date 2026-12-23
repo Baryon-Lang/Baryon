@@ -1,0 +1,181 @@
+long_keyword
+    VerifyWarning: Keyword name 'EXPOSURETIME' is greater than 8 characters or contains characters not allowed by the FITS standard; a HIERARCH card will be created.
+    VerifyWarning: Keyword name 'filter name' is greater than 8 characters or contains characters not allowed by the FITS standard; a HIERARCH card will be created.
+    VerifyWarning: Keyword name 'detector id' is greater than 8 characters or contains characters not allowed by the FITS standard; a HIERARCH card will be created.
+long_keyword_renamed
+    VerifyWarning: Keyword name 'AMPLIFIER GAIN' is greater than 8 characters or contains characters not allowed by the FITS standard; a HIERARCH card will be created.
+card_with_a_long_keyword
+    VerifyWarning: Keyword name 'exposure time' is greater than 8 characters or contains characters not allowed by the FITS standard; a HIERARCH card will be created.
+duplicate
+    AstropyUserWarning: A 'BIAS' keyword already exists in this header.  Inserting duplicate keyword.
+    AstropyUserWarning: A 'GAIN' keyword already exists in this header.  Inserting duplicate keyword.
+    AstropyUserWarning: A 'DARK' keyword already exists in this header.  Inserting duplicate keyword.
+duplicate_renamed
+    AstropyUserWarning: A 'BIAS' keyword already exists in this header.  Inserting duplicate keyword.
+comment_cut
+    VerifyWarning: Card is too long, comment will be truncated.
+written_with_faults
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card 'GAIN' is not FITS standard (invalid value string: '1.5e-3').  Fixed 'GAIN' card to meet the FITS standard.
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card keyword 'gain' is not upper case.  Fixed 'GAIN' card to meet the FITS standard.
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Unfixable error: Illegal keyword name 'GA.IN'
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_exponent_ignore
+verify_exponent_warn
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card 'GAIN' is not FITS standard (invalid value string: '1.5e-3').
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_exponent_exception
+verify_exponent_fix
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card 'GAIN' is not FITS standard (invalid value string: '1.5e-3').  Fixed 'GAIN' card to meet the FITS standard.
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_exponent_fix_ignore
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card 'GAIN' is not FITS standard (invalid value string: '1.5e-3').  Fixed 'GAIN' card to meet the FITS standard.
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_exponent_fix_warn
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card 'GAIN' is not FITS standard (invalid value string: '1.5e-3').  Fixed 'GAIN' card to meet the FITS standard.
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_exponent_fix_exception
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card 'GAIN' is not FITS standard (invalid value string: '1.5e-3').  Fixed 'GAIN' card to meet the FITS standard.
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_exponent_silentfix
+verify_exponent_silentfix_ignore
+verify_exponent_silentfix_warn
+verify_exponent_silentfix_exception
+verify_lower_case_ignore
+verify_lower_case_warn
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card keyword 'gain' is not upper case.
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_lower_case_exception
+verify_lower_case_fix
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card keyword 'gain' is not upper case.  Fixed 'GAIN' card to meet the FITS standard.
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_lower_case_fix_ignore
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card keyword 'gain' is not upper case.  Fixed 'GAIN' card to meet the FITS standard.
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_lower_case_fix_warn
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card keyword 'gain' is not upper case.  Fixed 'GAIN' card to meet the FITS standard.
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_lower_case_fix_exception
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card keyword 'gain' is not upper case.  Fixed 'GAIN' card to meet the FITS standard.
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_lower_case_silentfix
+verify_lower_case_silentfix_ignore
+verify_lower_case_silentfix_warn
+verify_lower_case_silentfix_exception
+verify_equal_sign_ignore
+verify_equal_sign_warn
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card 'GAIN ' is not FITS standard (equal sign not at column 8).
+    VerifyWarning: Illegal keyword name 'GAIN '
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_equal_sign_exception
+verify_equal_sign_fix
+verify_equal_sign_fix_ignore
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card 'GAIN ' is not FITS standard (equal sign not at column 8).  Fixed 'GAIN ' card to meet the FITS standard.
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_equal_sign_fix_warn
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card 'GAIN ' is not FITS standard (equal sign not at column 8).  Fixed 'GAIN ' card to meet the FITS standard.
+    VerifyWarning: Unfixable error: Illegal keyword name 'GAIN '
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_equal_sign_fix_exception
+verify_equal_sign_silentfix
+verify_equal_sign_silentfix_ignore
+verify_equal_sign_silentfix_warn
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Unfixable error: Illegal keyword name 'GAIN '
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_equal_sign_silentfix_exception
+verify_illegal_ignore
+verify_illegal_warn
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Illegal keyword name 'GA.IN'
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_illegal_exception
+verify_illegal_fix
+verify_illegal_fix_ignore
+verify_illegal_fix_warn
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Unfixable error: Illegal keyword name 'GA.IN'
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_illegal_fix_exception
+verify_illegal_silentfix
+verify_illegal_silentfix_ignore
+verify_illegal_silentfix_warn
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Unfixable error: Illegal keyword name 'GA.IN'
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_illegal_silentfix_exception
+verify_both_ignore
+verify_both_warn
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Illegal keyword name 'GA.IN'
+    VerifyWarning: Card 'GA.IN' is not FITS standard (invalid value string: '1.5e-3').
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_both_exception
+verify_both_fix_ignore
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Card 'GA.IN' is not FITS standard (invalid value string: '1.5e-3').  Fixed 'GA.IN' card to meet the FITS standard.
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_both_fix_warn
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Unfixable error: Illegal keyword name 'GA.IN'
+    VerifyWarning: Card 'GA.IN' is not FITS standard (invalid value string: '1.5e-3').  Fixed 'GA.IN' card to meet the FITS standard.
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_both_silentfix
+verify_both_silentfix_ignore
+verify_both_silentfix_warn
+    VerifyWarning: Verification reported errors:
+    VerifyWarning: Unfixable error: Illegal keyword name 'GA.IN'
+    VerifyWarning: Note: astropy.io.fits uses zero-based indexing.
+
+verify_both_silentfix_exception
+verify_sound_ignore
+verify_sound_warn
+verify_sound_exception
+verify_sound_fix
+verify_sound_fix_ignore
+verify_sound_fix_warn
+verify_sound_fix_exception
+verify_sound_silentfix
+verify_sound_silentfix_ignore
+verify_sound_silentfix_warn
+verify_sound_silentfix_exception

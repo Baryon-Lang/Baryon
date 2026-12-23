@@ -141,9 +141,10 @@ the distortion out with `mode="wcs"`; `skycoord_to_pixel` raises `NoConvergence`
 latitude axis comes first they take and give the pixel as `(y, x)`.
 
 A system without celestial axes, FK4 and axes AstroPy finds no frame for raise `ValueError`.
-Arrays of pixels give a list of `SkyCoord`s, and `world_to_pixel` and `skycoord_to_pixel` take
-one: one `SkyCoord` holds one position until
-[decision 0084](../decisions/0084-one-time-or-many.md)'s rule reaches it.
+`world_to_pixel` and `skycoord_to_pixel` take one position, a list of them, or one `SkyCoord` that
+[holds many](sky-coordinate-arrays.md), which is the fastest: its positions are transformed
+together, on every core, and 100,000 take 0.013 s on 4 cores against 0.073 s as a list. Each pixel
+has the same bits either way. Arrays of pixels still give a list of `SkyCoord`s.
 
 `astrobaryon.wcs.utils` holds `proj_plane_pixel_scales(w)`, the length of each pixel axis on the
 projection plane in degrees, and `proj_plane_pixel_area(w)`, a pixel's area in square degrees, 0
@@ -253,7 +254,7 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `NoConvergence`'s `best_solution`, `accuracy` (N by 2) | `best_solution_x` and `_y`, `accuracy_x` and `_y` | Two arrays each; `slow_conv` and `divergent` empty lists where AstroPy gives None |
 | The paper IV lookup tables, `cpdis1`, `det2im1` | Not built | `has_distortion` means SIP alone |
 | `w.pixel_to_world(x_array, y_array)` | The same | A list of `SkyCoord`s, not one `SkyCoord` of many |
-| `w.world_to_pixel(c)`, `pixel_to_skycoord`, `skycoord_to_pixel` | The same | A list in place of a `SkyCoord` of many; frames FK4, ITRS and planetary not built |
+| `w.world_to_pixel(c)`, `pixel_to_skycoord`, `skycoord_to_pixel` | The same | One `SkyCoord`, one of many or a list; frames FK4, ITRS and planetary not built |
 | `w.pixel_to_world(...)` without celestial axes | `ValueError` | AstroPy gives plain numbers; `pixel_to_world_values` does that here |
 | A CAR, CEA, MER or AIT map centred within 0.01 degrees of the south pole | The right longitudes | wcslib loses digits there: 7e-8 degrees at 1e-4 from the pole, 90 degrees at 1e-7 |
 | `w.to_header(relax)` | The same | Values written whole, not to 14 digits; Baryon's own comments; no `key` |

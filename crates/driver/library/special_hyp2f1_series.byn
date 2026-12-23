@@ -4,7 +4,7 @@ of two `f64`s (roadmap 3.18.8).
 The compiler reads this file for `<std>/special_hyp2f1.byn`; a program cannot import it.
 """
 
-from math import f64x2, fabs, inf, isinf, isnan, nan
+from math import f64x2, fabs, floor, inf, isinf, isnan, nan
 from special_common import is_odd, series_tail, series_tail_wide
 from special_gamma import factorial, gamma, psi, rgamma
 from special_hyp2f1_ends import is_whole
@@ -34,8 +34,23 @@ def step(p: f64x2, k: f64) -> f64:
     return (p.hi + k) + p.lo
 
 
+def _beside_pole(p: f64x2) -> f64:
+    """How far `p.hi` lies from the pole of Γ at the whole number −n next to it, or 0 where none
+    lies within 0.01."""
+    if p.hi > 0.01:
+        return 0.0
+    apart = p.hi - floor(p.hi + 0.5)
+    return apart if fabs(apart) < 0.01 else 0.0
+
+
 def gamma_at(p: f64x2) -> f64:
-    """Γ(p) to first order in `p.lo`: Γ(hi) (1 + ψ(hi) lo)."""
+    """Γ(p) to first order in `p.lo`: Γ(hi) (1 + ψ(hi) lo). Beside a pole, where Γ is as
+    1/distance and `p.lo` may be a good part of that distance, by the whole ratio of the two
+    distances, and ψ without its own pole for the rest (roadmap 1.9.2108)."""
+    apart = _beside_pole(p)
+    if apart != 0.0:
+        rest = 1.0 + (psi(p.hi) + 1.0 / apart) * p.lo
+        return gamma(p.hi) * rest * (apart / (apart + p.lo))
     return gamma(p.hi) * (1.0 + psi(p.hi) * p.lo)
 
 
@@ -46,6 +61,10 @@ def rgamma_at(p: f64x2) -> f64:
         if is_odd(p.hi):
             return -value
         return value
+    apart = _beside_pole(p)
+    if apart != 0.0:
+        rest = 1.0 - (psi(p.hi) + 1.0 / apart) * p.lo
+        return rgamma(p.hi) * rest * ((apart + p.lo) / apart)
     return rgamma(p.hi) * (1.0 - psi(p.hi) * p.lo)
 
 

@@ -1,8 +1,8 @@
 """Photutils-Baryon's isophote integrators (roadmap 4.7.13), as Photutils 3.1.1's
 `isophote/integrator.py`: how one sample along an ellipse reads the image, at the point by its
 nearest pixel or by bilinear interpolation, or over the sector of the ring about the point by
-the mean or the median of its pixels: the modes `"nearest_neighbor"`, `"bilinear"`, `"mean"`
-and `"median"`. Internal to `photutils.isophote`.
+the mean or the median of its pixels, and the names of those four modes. Internal to the standard
+library: `photutils.isophote` re-exports the names.
 
 Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -11,6 +11,16 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import cos, pow, sin, sqrt
 
 from photutils_isogeometry import EllipseGeometry, whole
+
+NEAREST_NEIGHBOR: Final = "nearest_neighbor"
+"""The integrator that reads the pixel a point falls in."""
+BILINEAR: Final = "bilinear"
+"""The integrator that interpolates between the four pixels about a point."""
+MEAN: Final = "mean"
+"""The integrator that takes the mean of a sector's pixels."""
+MEDIAN: Final = "median"
+"""The integrator that takes their median."""
+
 
 class Points(Struct):
     """The samples taken along one ellipse: each one's polar angle from the major axis, its
@@ -28,7 +38,7 @@ def no_points() -> Points:
 
 def is_area(mode: str) -> bool:
     """Whether `mode` reads a sector of pixels rather than a point."""
-    return mode == "mean" or mode == "median"
+    return mode == MEAN or mode == MEDIAN
 
 
 def integrate(
@@ -39,13 +49,13 @@ def integrate(
     sample to `points` unless it falls off the image or on a masked pixel, and gives the step to
     the next polar angle and the area one sample stands for, as Photutils' integrators'
     `integrate`, `get_polar_angle_step` and `get_sector_area`."""
-    if mode == "nearest_neighbor":
+    if mode == NEAREST_NEIGHBOR:
         _nearest(image, mask, geometry, radius, phi, points)
         return (1.0 / radius, 1.0)
-    if mode == "bilinear":
+    if mode == BILINEAR:
         _bilinear(image, mask, geometry, radius, phi, points)
         return (1.0 / radius, 2.0)
-    return _sector(mode == "median", image, mask, geometry, radius, phi, points)
+    return _sector(mode == MEDIAN, image, mask, geometry, radius, phi, points)
 
 
 def _inside(i: int, j: int, image: Array[f64, 2]) -> bool:

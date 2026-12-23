@@ -1,0 +1,316 @@
+"""AstroBaryon's `WCSAxes` (roadmap 4.2.10.3): a byplot plot whose axes are marked in the sky's
+coordinates, as AstroPy 8.0.3's is. Internal to `astrobaryon.visualization.wcsaxes`, which
+re-exports it.
+
+The plot's own coordinates stay the image's 0-based pixels. The ticks, labels and grid are worked
+out when the plot is written, from the range it shows then, so the order of the calls that build
+it does not matter.
+"""
+
+from math import isfinite
+
+from astrobaryon import units as u
+from artist import Artist, Kind, dashes, drawn_size
+from astrobaryon_axes_locator import (
+    DEGREE, HOUR, Locator, set_format, shortened, tick_labels, tick_places,
+)
+from astrobaryon_axes_ticks import (
+    Crossing, coordinate_ranges, crossings, edge_world, grid_line, within,
+)
+from astrobaryon_wcs_prm import setup
+from astrobaryon_wcs_wcs import WCS
+from axis import make_ticks
+from byplot import Axes, axes
+from colors import to_hex
+from coordinates_sky import SkyCoord
+from figure import shown_range
+
+
+class CoordinateHelper(Struct):
+    """One of the two coordinates of a `WCSAxes`, as AstroPy's `CoordinateHelper`: how it is
+    ticked, labelled and gridded. Reach it as `ax.coords[0]`, the system's first axis, usually the
+    right ascension, or `ax.coords[1]`."""
+
+    locator: Locator  # where its ticks go and how they are written
+    label: str  # what its edge is called; "" for none
+    grid_on: bool  # whether its grid lines are drawn
+    grid_color: str  # their color, as SVG's `#rrggbb`
+    grid_linestyle: str  # their style, as `Axes.plot` takes it
+    grid_linewidth: f64  # their width, in points
+
+    def set_ticks(self: InOut[Self], *, number: int) -> None:
+        """Puts about `number` ticks on the coordinate, at round steps, 5 unless set; 0 for none.
+        Panics on a negative `number`."""
+        assert number >= 0, "number of ticks must not be negative"
+        self.locator.number = number
+        self.locator.spacing = None
+
+    def set_ticks(self: InOut[Self], *, spacing: Quantity[u.deg]) -> None:
+        """Puts a tick at every whole multiple of `spacing`. Panics unless it is above 0."""
+        step = spacing.value
+        assert step > 0.0 and isfinite(step), "spacing of ticks must be above 0"
+        self.locator.spacing = step
+
+    def set_major_formatter(self: InOut[Self], formatter: str) -> Raises[None, ValueError]:
+        """Writes the labels as `formatter` shows: `"hh:mm:ss.s"`, `"dd:mm"`, or as a decimal
+        number of degrees, arcminutes or arcseconds, `"d.ddd"`, `"m.m"`, `"s"`; after a `+`,
+        positive ones get their sign. Raises `ValueError` for any other text."""
+        set_format(self.locator, formatter)
+
+    def set_axislabel(self: InOut[Self], text: str) -> None:
+        """Calls the edge that shows this coordinate `text`, `""` for nothing."""
+        self.label = text.copy()
+
+    def grid(
+        self: InOut[Self], draw_grid: bool = True, color: str = "#b0b0b0", linestyle: str = "-",
+        linewidth: f64 = 0.8,
+    ) -> None:
+        """Draws the lines on which this coordinate takes each tick's value, or stops drawing
+        them. `color`, `linestyle` and `linewidth` are `Axes.plot`'s."""
+        self.grid_on = draw_grid
+        self.grid_color = to_hex(color)
+        self.grid_linestyle = linestyle.copy()
+        self.grid_linewidth = drawn_size(linewidth)
+
+
+class WCSAxes(Struct):
+    """A plot over the pixels of an image, marked in the coordinates of its world coordinate
+    system `wcs`, as AstroPy's `WCSAxes`.
+
+    It has every method of byplot's `Axes`, which draw in 0-based pixels; `imshow`, `grid` and
+    `savefig` are its own.
+
+    ```python
+    from astrobaryon.visualization.wcsaxes import WCSAxes
+    from astrobaryon.wcs import WCS
+
+    def main() -> Raises[None, OSError | ValueError]:
+        wcs = WCS(naxis=2)
+        wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+        wcs.wcs.crval = Array([202.47, 47.2])
+        wcs.wcs.cdelt = Array([-0.001, 0.001])
+        ax = WCSAxes(wcs)
+        ax.imshow(Array.zeros((100, 200)))
+        ax.grid(color="w", linestyle="dotted")
+        ax.savefig("field.svg")
+    ```
+    """
+
+    axes: Embed[Axes]  # the plot itself, in pixels
+    wcs: WCS  # the system its axes are marked in
+    coords: list[CoordinateHelper]  # the system's two coordinates, in its order
+    longitude: int  # which of the two is the longitude
+
+    def __init__(self, wcs: Owned[WCS]) -> Raises[None, ValueError]:
+        """An empty plot marked in `wcs`. Raises `ValueError` for a system without a longitude and
+        a latitude, whose plain axes `byplot.axes()` draws, and for one that is not built."""
+        ready = setup(wcs.wcs)
+        if not ready.celestial:
+            raise ValueError("WCSAxes needs a system with a longitude and a latitude")
+        self.axes = axes()
+        self.coords = [_helper(wcs.wcs.ctype[0]), _helper(wcs.wcs.ctype[1])]
+        self.longitude = ready.lng
+        self.wcs = wcs
+
+    def imshow(
+        self: InOut[Self], X: Array[f64, 2], cmap: str = "viridis", vmin: f64 | None = None,
+        vmax: f64 | None = None, aspect: str = "equal", alpha: f64 = 1.0,
+    ) -> None:
+        """Draws `X` as `Axes.imshow` does, row 0 at the bottom, as AstroPy's `WCSAxes` always
+        does, so `X[i, j]` is centred on the pixel `(j, i)` that `wcs` measures from."""
+        self.axes.imshow(X, cmap, vmin, vmax, "lower", aspect, None, alpha)
+
+    def grid(
+        self: InOut[Self], draw_grid: bool = True, color: str = "#b0b0b0", linestyle: str = "-",
+        linewidth: f64 = 0.8,
+    ) -> None:
+        """Draws the grid of both coordinates, over images and markers and under lines, as
+        AstroPy's `ax.grid()` and `ax.coords.grid()`."""
+        self.coords[0].grid(draw_grid, color, linestyle, linewidth)
+        self.coords[1].grid(draw_grid, color, linestyle, linewidth)
+
+    def scatter_coord(
+        self: InOut[Self], coordinates: SkyCoord[Array[f64, 1]], s: f64 = 36.0, color: str = "",
+        marker: str = "o", label: str = "",
+    ) -> Raises[None, ValueError]:
+        """Draws a marker at each of `coordinates`, in whatever frame they are, as
+        `Axes.scatter` draws one at a pixel. Raises `ValueError` as `WCS.world_to_pixel`."""
+        x, y = self.wcs.world_to_pixel(coordinates)
+        self.axes.scatter(x, y, s, color, marker, label)
+
+    def plot_coord(
+        self: InOut[Self], coordinates: SkyCoord[Array[f64, 1]], color: str = "",
+        linewidth: f64 = 1.5, linestyle: str = "-", marker: str = "", markersize: f64 = 6.0,
+        label: str = "",
+    ) -> Raises[None, ValueError]:
+        """Joins `coordinates`, in whatever frame they are, with straight lines on the page, as
+        `Axes.plot` joins pixels. Raises `ValueError` as `WCS.world_to_pixel`."""
+        x, y = self.wcs.world_to_pixel(coordinates)
+        self.axes.plot(x, y, color, linewidth, linestyle, marker, markersize, label)
+
+    def savefig(self: InOut[Self], fname: str) -> Raises[None, OSError | ValueError]:
+        """Writes a figure holding this plot to `fname`, as `Axes.savefig`, with the ticks,
+        labels and grid of the range it shows. Raises `ValueError` too when no pixel shown is on
+        the sky."""
+        marks = self._mark()
+        try:
+            self.axes.savefig(fname)
+        except OSError as error:
+            _unmark(self.axes, marks)
+            raise error
+        except ValueError as error:
+            _unmark(self.axes, marks)
+            raise error
+        _unmark(self.axes, marks)
+
+    def finished(self: Owned[Self]) -> Raises[Axes, ValueError]:
+        """The plot as plain byplot axes that hold the ticks, labels and grid of the range it
+        shows, to put in a figure of several: `fig.axes[0] = ax.finished()`. Raises `ValueError`
+        when no pixel shown is on the sky."""
+        _ = self._mark()
+        return self.axes
+
+    def _mark(self: InOut[Self]) -> Raises[_Marks, ValueError]:
+        """Adds the ticks, labels and grid of the range shown to the plot, and returns what
+        `_unmark` needs to take them off again. An edge whose ticks or label the program set
+        itself keeps them."""
+        x0, x1 = shown_range(self.axes, True)
+        y0, y1 = shown_range(self.axes, False)
+        view = (x0, x1, y0, y1)
+        ranges = coordinate_ranges(self.wcs, view, self.longitude)
+        low, high = ranges[0]
+        first, first_step = tick_places(self.coords[0].locator, low, high)
+        low, high = ranges[1]
+        second, second_step = tick_places(self.coords[1].locator, low, high)
+        marks = _Marks(0, self.axes.xlim, self.axes.ylim, False, False, False, False)
+        lines: list[Artist] = []
+        for axis in range(2):
+            if not self.coords[axis].grid_on:
+                continue
+            for tick in first.copy() if axis == 0 else second.copy():
+                x, y = grid_line(self.wcs, ranges, axis, tick, self.longitude)
+                lines.append(_line(self.coords[axis], within(x, y, view)))
+        marks.lines = len(lines)
+        others = _emptied(self.axes.artists)
+        self.axes.artists = lines
+        while len(others) > 0:
+            self.axes.artists.append(others.pop())
+        # Every edge is looked at for both coordinates, and each edge shows one of them.
+        along, world_first, world_second = edge_world(self.wcs, view, False)
+        turn = self.longitude
+        below_first = crossings(along, world_first, first, turn == 0)
+        below_second = crossings(along, world_second, second, turn == 1)
+        along, world_first, world_second = edge_world(self.wcs, view, True)
+        beside_first = crossings(along, world_first, first, turn == 0)
+        beside_second = crossings(along, world_second, second, turn == 1)
+        usual = _shown(len(below_first), len(beside_second))
+        if usual >= _shown(len(below_second), len(beside_first)):
+            self._mark_edge(marks, True, 0, below_first, first_step)
+            self._mark_edge(marks, False, 1, beside_second, second_step)
+        else:
+            self._mark_edge(marks, True, 1, below_second, second_step)
+            self._mark_edge(marks, False, 0, beside_first, first_step)
+        self.axes.set_xlim(x0, x1)
+        self.axes.set_ylim(y0, y1)
+        return marks
+
+    def _mark_edge(
+        self: InOut[Self], marks: InOut[_Marks], below: bool, axis: int, found: list[Crossing],
+        step: f64,
+    ) -> Raises[None, ValueError]:
+        """Puts the ticks `found` of coordinate `axis`, `step` apart, and its name on the bottom
+        edge, or on the left one unless `below`."""
+        values = [crossing.value for crossing in found]
+        places = Array([crossing.place for crossing in found])
+        texts = shortened(tick_labels(self.coords[axis].locator, values, step))
+        if below and self.axes.xticks is None:
+            self.axes.xticks = make_ticks(places, texts)
+            marks.xticks = True
+        if not below and self.axes.yticks is None:
+            self.axes.yticks = make_ticks(places, texts)
+            marks.yticks = True
+        if below and self.axes.xlabel == "":
+            self.axes.xlabel = self.coords[axis].label.copy()
+            marks.xlabel = True
+        if not below and self.axes.ylabel == "":
+            self.axes.ylabel = self.coords[axis].label.copy()
+            marks.ylabel = True
+
+
+class _Marks(Struct):
+    """What `WCSAxes` added to its plot to write it, and the limits the plot had before."""
+
+    lines: int  # how many grid lines, the plot's first artists
+    xlim: tuple[f64, f64] | None  # the x limits before
+    ylim: tuple[f64, f64] | None  # the y limits before
+    xticks: bool  # whether it set the bottom edge's ticks
+    yticks: bool  # whether it set the left edge's ticks
+    xlabel: bool  # whether it set the bottom edge's label
+    ylabel: bool  # whether it set the left edge's label
+
+
+def _unmark(ax: InOut[Axes], marks: _Marks) -> None:
+    """Takes off `ax` what `WCSAxes._mark` added to it, so it can be drawn on and written
+    again."""
+    others = _emptied(ax.artists)
+    for _ in range(marks.lines):
+        others.pop()
+    while len(others) > 0:
+        ax.artists.append(others.pop())
+    ax.xlim = marks.xlim
+    ax.ylim = marks.ylim
+    if marks.xticks:
+        ax.xticks = None
+    if marks.yticks:
+        ax.yticks = None
+    if marks.xlabel:
+        ax.xlabel = ""
+    if marks.ylabel:
+        ax.ylabel = ""
+
+
+def _emptied(artists: InOut[list[Artist]]) -> list[Artist]:
+    """Everything in `artists`, last first, moved out of it."""
+    taken: list[Artist] = []
+    while len(artists) > 0:
+        taken.append(artists.pop())
+    return taken
+
+
+def _shown(below: int, beside: int) -> int:
+    """How good a choice of edges is, as AstroPy's `auto_assign_coord_positions` counts it: the
+    labels it shows, less one for an empty bottom edge."""
+    return below + beside - (1 if below == 0 and beside > 0 else 0)
+
+
+def _line(
+    helper: CoordinateHelper, points: Owned[tuple[Array[f64, 1], Array[f64, 1]]],
+) -> Artist:
+    """The grid line through `points`, drawn as `helper` says."""
+    x, y = points
+    width = 0.0 if helper.grid_linestyle in ["", "None"] else helper.grid_linewidth
+    pattern: list[f64] = []
+    if width > 0.0:
+        pattern = dashes(helper.grid_linestyle, width)
+    return Artist(
+        Kind.CONTOUR, x, y, Array.zeros(0), helper.grid_color.copy(), width, pattern, "", 0.0, "",
+        1.0,
+    )
+
+
+def _helper(ctype: str) -> CoordinateHelper:
+    """The coordinate of the axis type `ctype`, named and written as AstroPy does by default: a
+    right ascension in hours, any other coordinate in degrees."""
+    name = ctype[:4].rstrip("-")
+    label = ctype.lower()
+    for known, called in [
+        ("RA", "pos.eq.ra"), ("DEC", "pos.eq.dec"), ("GLON", "pos.galactic.lon"),
+        ("GLAT", "pos.galactic.lat"), ("ELON", "pos.ecliptic.lon"), ("ELAT", "pos.ecliptic.lat"),
+        ("SLON", "pos.supergalactic.lon"), ("SLAT", "pos.supergalactic.lat"),
+    ]:
+        if name == known:
+            label = called.copy()
+    unit = HOUR if name == "RA" else DEGREE
+    return CoordinateHelper(
+        Locator(5, None, unit, 0, 0, False, False), label, False, "#b0b0b0", "-", 0.8,
+    )

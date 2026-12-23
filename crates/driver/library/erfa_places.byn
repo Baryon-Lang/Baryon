@@ -28,9 +28,10 @@ IAU's SOFA library, copyright (C) 2013-2023 NumFOCUS Foundation; its notice is i
 The compiler reads this file for `<std>/erfa.byn`; a program cannot import it.
 """
 
-from erfa_astrometry import Astrom, ab, apcg, apci13, apco13, apcs, apio, aticq, ldsun, refco
-from erfa_common import ErfaError, PV, failure
-from erfa_ephemeris import epv00
+from erfa_astrometry import Astrom, ab, apcg, apci13, apco13_status, apcs, apio, aticq, empty_astrom
+from erfa_astrometry import ldsun, refco
+from erfa_common import ErfaError, PV, failure, notice
+from erfa_ephemeris import epv00_status
 from erfa_observed import atioq, atoiq
 from erfa_rotation import era00, sp00
 from erfa_stars import pmpx
@@ -52,7 +53,7 @@ def apcg13(date1: f64, date2: f64) -> Astrom:
         print(f"{astrom.pmt:.9f} {astrom.em:.9f}")  # 12.651337940 1.010465296
     ```
     """
-    ehpv, ebpv = epv00(date1, date2)
+    _, ehpv, ebpv = epv00_status(date1, date2)
     return apcg(date1, date2, ebpv, pv_position(ehpv))
 
 
@@ -71,7 +72,7 @@ def apcs13(date1: f64, date2: f64, pv: PV) -> Astrom:
         print(f"{astrom.em:.9f}")  # 1.010428384
     ```
     """
-    ehpv, ebpv = epv00(date1, date2)
+    _, ehpv, ebpv = epv00_status(date1, date2)
     return apcs(date1, date2, pv, ebpv, pv_position(ehpv))
 
 
@@ -112,24 +113,42 @@ def apio13(
     and `refco`'s refraction. The site is its longitude `elong`, geodetic latitude `phi` and
     height `hm` (metres) on WGS84, with polar motion `xp`, `yp`; the weather is pressure `phpa`
     (hPa), temperature `tc` (°C), relative humidity `rh` (0 to 1) and wavelength `wl` (μm).
-    A UTC year ERFA marks as dubious gives the result anyway, where `pyerfa` warns (cards 135
-    and 138).
+    A "dubious" UTC year, as `dat` has it, gives the result with an `ErfaWarning`.
 
     # Errors
 
     `ErfaError` for a UTC date `utctai` cannot take.
     """
+    status, astrom = _apio13(utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl)
+    _check("apio13", status, "dubious year (Note 2)")
+    return astrom
+
+
+def _apio13(
+    utc1: f64, utc2: f64, dut1: f64, elong: f64, phi: f64, hm: f64, xp: f64, yp: f64,
+    phpa: f64, tc: f64, rh: f64, wl: f64,
+) -> tuple[int, Astrom]:
+    """`eraApio13` with its status: `(status, astrom)`, the status as `apco13_status`'s."""
     j, tai1, tai2 = utctai_status(utc1, utc2)
     if j < 0:
-        raise failure("apio13", "unacceptable date")
+        return (-1, empty_astrom())
     tt1, tt2 = taitt(tai1, tai2)
     j, ut11, ut12 = utcut1_status(utc1, utc2, dut1)
     if j < 0:
-        raise failure("apio13", "unacceptable date")
+        return (-1, empty_astrom())
     sp = sp00(tt1, tt2)
     theta = era00(ut11, ut12)
     refa, refb = refco(phpa, tc, rh, wl)
-    return apio(sp, theta, elong, phi, hm, xp, yp, refa, refb)
+    return (j, apio(sp, theta, elong, phi, hm, xp, yp, refa, refb))
+
+
+def _check(name: str, status: int, text: str) -> Raises[None, ErfaError]:
+    """Raises the `ErfaError` of the routine `name` for a negative `status`, an unacceptable
+    date, and issues its `ErfaWarning`, `text`, for a positive one."""
+    if status < 0:
+        raise failure(name, "unacceptable date")
+    if status > 0:
+        notice(name, text)
 
 
 def atciq(
@@ -228,10 +247,10 @@ def atco13(
 
     `ErfaError` for a UTC date `utctai` cannot take.
     """
-    try:
-        astrom, eo = apco13(utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl)
-    except ErfaError:
-        raise failure("atco13", "unacceptable date")
+    status, astrom, eo = apco13_status(
+        utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl
+    )
+    _check("atco13", status, "dubious year (Note 4)")
     ri, di = atciq(rc, dc, pr, pd, px, rv, astrom)
     aob, zob, hob, dob, rob = atioq(ri, di, astrom)
     return (aob, zob, hob, dob, rob, eo)
@@ -248,10 +267,8 @@ def atio13(
 
     `ErfaError` for a UTC date `utctai` cannot take.
     """
-    try:
-        astrom = apio13(utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl)
-    except ErfaError:
-        raise failure("atio13", "unacceptable date")
+    status, astrom = _apio13(utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl)
+    _check("atio13", status, "dubious year (Note 2)")
     return atioq(ri, di, astrom)
 
 
@@ -268,10 +285,10 @@ def atoc13(
 
     `ErfaError` for a UTC date `utctai` cannot take.
     """
-    try:
-        astrom, eo = apco13(utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl)
-    except ErfaError:
-        raise failure("atoc13", "unacceptable date")
+    status, astrom, eo = apco13_status(
+        utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl
+    )
+    _check("atoc13", status, "dubious year (Note 4)")
     ri, di = atoiq(type, ob1, ob2, astrom)
     return aticq(ri, di, astrom)
 
@@ -287,8 +304,6 @@ def atoi13(
 
     `ErfaError` for a UTC date `utctai` cannot take.
     """
-    try:
-        astrom = apio13(utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl)
-    except ErfaError:
-        raise failure("atoi13", "unacceptable date")
+    status, astrom = _apio13(utc1, utc2, dut1, elong, phi, hm, xp, yp, phpa, tc, rh, wl)
+    _check("atoi13", status, "dubious year (Note 2)")
     return atoiq(type, ob1, ob2, astrom)

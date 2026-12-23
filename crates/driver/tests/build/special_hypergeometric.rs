@@ -355,3 +355,32 @@ def main():
     ];
     matches("special-hyp2f1-huge-whole-c", program, &expected)
 }
+
+/// `hyp2f1` beside poles of c. The first came out 0.12% off (roadmap 1.9.2108, issue #2105), the
+/// second as 0 (roadmap 1.9.2064, issue #2123) and the next three as ∞, −∞ and 0.02% off. The last
+/// cancels to nothing in every form: it was 7.2e53, where the value is 1.6e24. The values are
+/// mpmath's.
+#[test]
+fn hyp2f1_beside_a_pole_of_c() -> io::Result<()> {
+    let program = "\
+from special import hyp2f1
+
+
+def main():
+    print(hyp2f1(86.0, -34.000000000001634, 1e-20, 0.7543759239013021))
+    print(hyp2f1(-2.0225697334771104, 2.8190911306070546e-24, -172.0000000482748, 0.90335943986655))
+    print(hyp2f1(-40.527912391141996, -55.81887331706225, 48.36733484410662, 0.937243889765933))
+    print(hyp2f1(6.528590886241901, 21.973468996276758, -158.6572818373914, -14.452444048920652))
+    print(hyp2f1(-24.120546628471153, 7.271965612554524, -156.92995288784738, -12.951690981961637))
+    print(hyp2f1(95.0245686440588, -56.99994517336168, -5.7986113571102585e-21, 0.337436282208758))
+";
+    let expected = [
+        (-2.399_224_305_438_285e36, 1e-12),
+        (3.495_487_253_044_055e140, 1e-12),
+        (19_231_720_137.309_16, 1e-12),
+        (-17.208_375_292_695_553, 1e-12),
+        (29.056_492_410_830_025, 1e-12),
+        (f64::NAN, 0.0),
+    ];
+    matches("special-hyp2f1-beside-pole", program, &expected)
+}

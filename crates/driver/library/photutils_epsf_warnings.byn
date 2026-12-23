@@ -1,0 +1,57 @@
+"""The warnings of an `EPSFBuilder` at work (roadmap 1.7.26), with Photutils' messages.
+
+Internal to the standard library: `photutils.psf` uses it. Photutils is copyright (c) 2011-2026,
+Photutils Developers, under the BSD 3-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from photutils_epsf_stars import EPSFStar, LEFT_CUTOUT, NO_PIXELS, OUTSIDE_CUTOUT
+
+
+def warn_excluded(star: EPSFStar, index: int) -> None:
+    """Says that `star`, number `index` from 0, is given up, where it was, and why."""
+    reason = "the fit did not converge"
+    if star.fit_status == OUTSIDE_CUTOUT:
+        reason = "its fitting region extends beyond the star cutout image"
+    elif star.fit_status == LEFT_CUTOUT:
+        reason = "its fitted position is outside the data cutout"
+    elif star.fit_status == NO_PIXELS:
+        reason = "its fitting region contains no unmasked pixels"
+    label = "" if star.id_label is None else f" (id={star.id_label})"
+    x, y = star._center_original
+    warnings.warn(
+        f"The star at ({x:.2f}, {y:.2f}) (index={index}){label} has been excluded from ePSF "
+        + f"fitting because {reason}.", AstropyUserWarning,
+    )
+
+
+def warn_unmeasured(kernel: bool, box: bool, side: int) -> None:
+    """Says that the model has no measurable width, for the settings left to it: the `kernel`,
+    and the fitting `box`, which is then `side` pixels a side."""
+    what = f"fit_shape falls back to a fit shape of {side}"
+    if kernel and box:
+        what = (
+            "smoothing_kernel and fit_shape fall back to the 'quartic' kernel and a fit shape of "
+            + f"{side}"
+        )
+    elif kernel:
+        what = "smoothing_kernel falls back to the 'quartic' kernel"
+    elif not box:
+        return
+    warnings.warn(
+        f"The FWHM of the ePSF could not be measured, so the 'auto' {what}.", AstropyUserWarning,
+    )
+
+
+def warn_nonuniform_phases() -> None:
+    """Says that the fitted centres fall on some parts of a pixel more than chance allows."""
+    warnings.warn(
+        "The subpixel phases of the fitted star centers are strongly nonuniform, which indicates "
+        + "that the star centers are biased. The ePSF and the fitted star centers may be "
+        + "unreliable. This can be caused by stars with different PSFs, contaminated or saturated "
+        + "star cutouts, spurious detections, or low signal-to-noise stars. Consider using a "
+        + "cleaner star sample or a lower oversampling factor.", AstropyUserWarning,
+    )

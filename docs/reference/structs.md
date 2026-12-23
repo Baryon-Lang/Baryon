@@ -21,8 +21,8 @@ class Particle(Struct):
         return 0.5 * self.mass * self.velocity.dot(self.velocity)
 ```
 
-- A class with the base `Struct` is a struct. It lists every field with a type annotation and no
-  default.
+- A class with the base `Struct` is a struct. It lists every field with a type annotation, and
+  may give a field a [default](field-defaults.md).
 - `Particle(p, v, 1.0)` builds one, with arguments in field order, by position or by name.
 - Methods are `def` inside the class, with `self` first. How `self` is passed is in
   [Values and references](values-and-references.md#methods).
@@ -345,6 +345,12 @@ member of its own enum: `Boundary.PERIODIC == 1` is a compile error, where Pytho
 (roadmap 1.9.424). A value that is one of several
 kinds, each with its own data, is a [union of structs](#unions-of-structs) instead.
 
+Give each member its own value. Two members with one value, `RED = 1` and `CRIMSON = 1`, are a
+compile error for now; Python makes `CRIMSON` a second name of `RED`. Values compare as in Python,
+so `1`, `1.0` and `True` are one value. The check does not yet compare a value written with a shift
+or a bit operator, such as `1 << 2`, nor one that is not a number, a `bool` or a `str`, such as a
+tuple (roadmap 1.9.2157).
+
 A `match` must handle every value of its subject. Over an enum, that means a `case` for each
 member or a final `case _:`; the compiler names a member that is missing, so adding a member to an
 enum points at every `match` that needs a new case. The same holds for `bool` (`True` and `False`),
@@ -424,6 +430,9 @@ it is one. A union is not accepted where a wider union is expected yet, such as 
 fields by position, in declaration order, or by keyword; fields it does not name match anything.
 An alias of a generic struct with its type arguments, `PI = Pair[i64]`, names that struct with
 those arguments, so `case PI(a=x):` picks the `Pair[i64]` member of a union (roadmap 1.9.366).
+The plain name, `case Pair(a=x):`, matches a `Pair` with any type argument. On a union of two of
+them, `Pair[i64] | Pair[str]`, it is a compile error, since `x` would have two types: name each
+with an alias (roadmap 1.7.30).
 A capture binds the field's value. A field of a copy type is copied; any other field is borrowed
 when the subject is borrowed, such as a read-only parameter or `self`, a loop variable that
 borrows its element (`for cat in cats: match cat:`), a variable a `prange` body shares

@@ -15,6 +15,9 @@ Left out, since `docs/reference/astrobaryon-nddata.md` lists them as differences
 that AstroPy converts, a correlation when only one image of a product has an uncertainty, where
 AstroPy stops with `UnboundLocalError`, and a smaller image's mask or uncertainty in a sum with
 a larger one, which AstroPy leaves in the smaller shape or refuses.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import random

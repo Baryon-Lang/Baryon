@@ -11,6 +11,9 @@ It picks positions with a fixed seed, writes a Baryon program that builds each a
 `SkyCoord`, transforms it between every pair of frames, separates and moves it, and writes
 what AstroPy prints for the same calls, every float as its shortest round-trip text, so the
 test checks each digit.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import random

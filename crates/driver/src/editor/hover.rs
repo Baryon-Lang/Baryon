@@ -173,7 +173,11 @@ pub(super) fn member_signature(db: &dyn TypeDb, class: Item<'_>, name: &str) -> 
             }
             methods
                 .iter()
-                .find(|method| tree.text(method.name(db), text) == name)
+                .find(|&&method| {
+                    let file = method.file(db);
+                    let tree = db.parse(file).tree();
+                    tree.text(method.name(db), file.source(db).text()) == name
+                })
                 .map(|&method| signature(db, method))
         }
         Declaration::Trait { methods, .. } => methods

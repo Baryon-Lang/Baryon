@@ -1,89 +1,76 @@
-"""Positions with a time each moved with frames interpolated between support times, as AstroPy's
-`ErfaAstromInterpolator` makes them (roadmap 4.2.4.6): opt-in, as in AstroPy, and matching it
-when on.
+"""Frames interpolated between support times, as AstroPy's `ErfaAstromInterpolator` makes them
+(roadmap 4.2.4.6): what `transform_to(frame, erfa_astrom=...)` moves positions with.
 
 A frame for `CIRS`, `ITRS` or `AltAz` spends most of its cost on the Earth's position and
 velocity, ERFA's `epv00`, and on the CIP's X, Y and the CIO locator s, `pnm06a` and `s06`. These
 change slowly, so AstroPy's interpolator computes them only at support times, the multiples of a
-`resolution` just before and after each row's MJD, and takes each row's values on the straight
-line between its two support times, by NumPy's `interp`. The polar motion is interpolated the
-same way. Each row's TT, UT1, Earth rotation angle and TIO locator s' stay exact, and so does
-the CIRS to ITRS rotation, which the interpolator does not replace. `GCRS` interpolates the
-Earth's position and velocity for `apcs`. The frames made here move positions into and out of
-ICRS only, the transforms a time series needs.
+resolution just before and after each row's MJD, and takes each row's values on the straight
+line between its two support times, by NumPy's `interp`. Each row's TT, UT1, Earth rotation
+angle and TIO locator s' stay exact, and so does the CIRS to ITRS rotation, which the
+interpolator does not replace. `GCRS` interpolates the Earth's position and velocity for `apcs`.
 
-The difference from the exact frames is AstroPy's: for a resolution of 300 s it measured a
-largest difference of 0.03 microarcseconds. A row's frame is made inside the row's own step
-and dropped after it, so memory does not grow with the rows.
+AstroPy interpolates the polar motion between the support times too. Here each row keeps its
+own, which its frame read from the Earth orientation table when it was made: the table's values
+lie on a straight line within a day, so the two agree to rounding, and a transform needs no
+table.
 
-No program can import this file until `Time` and `SkyCoord` hold arrays; its tests put it in
-their package.
+The frames made here move positions into and out of ICRS only. A row's frame is made inside the
+row's own step and dropped after it, so memory does not grow with the rows.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon.time import Time
-from astrobaryon.utils.iers import IERS_A, IERSRangeError
-from astrobaryon_frames_dated import ARCSEC_TO_RAD, Instant, cirs_to_itrs, refraction
+from astrobaryon_ephemeris_earth import Ephemeris, configured_ephemeris, earth_values
+from astrobaryon_frames_dated import ARCSEC_TO_RAD, Instant, cirs_to_itrs
 from astrobaryon_time_scales import along, steps
-from coordinates_dated import DatedFrame, instant_of
-from coordinates_dated_many import FROM_ICRS, TO_ICRS, HeldMany
+from coordinates_dated import DatedFrame
+from coordinates_dated_many import HeldMany
 from coordinates_dated_paths import Held
-from coordinates_dated_times import checked_times, step
-from coordinates_frames import ALTAZ_FRAME, GCRS_FRAME, ITRS_FRAME
-from erfa import PV, Vec3, apco, apcs, bpn2xy, epv00, era00, ErfaError, fairhead, pnm06a, s06
+from coordinates_dated_rows import Rows
+from coordinates_dated_times import step
+from coordinates_frames import GCRS_FRAME, ITRS_FRAME
+from erfa import PV, Vec3, apco, apcs, bpn2xy, era00, ErfaError, fairhead, pnm06a, s06
 from erfa import sp00
-from math import ceil, floor, inf, isnan, nan
+from math import ceil, floor, isnan, nan
 
-_COLUMNS: Final[int] = 14
+_COLUMNS: Final[int] = 12
 """The values held at each support time: the Earth's barycentric position and velocity (au,
-au/day), its heliocentric position (au), the polar motion x and y (radians) and the CIP's X, Y
-and the CIO locator s, in that order."""
+au/day), its heliocentric position (au) and the CIP's X, Y and the CIO locator s, in that
+order."""
 
 
 class Scales(Struct):
     """What every row's time conversion shares, made once for all the rows: `erfa.fairhead()`
     and the steps from UTC to TT and to UT1, so no row builds them again."""
 
-    table: Array[f64, 1]  # `erfa.fairhead()`, which `convert` takes
+    table: Array[f64, 1]  # `erfa.fairhead()`, which `along` takes
     to_tt: list[int]  # the steps from UTC to TT
     to_ut1: list[int]  # the steps from UTC to UT1
-
-
-def scales() -> Scales:
-    """The shared parts of the rows' time conversions."""
-    return Scales(fairhead(), steps("utc", "tt"), steps("utc", "ut1"))
 
 
 class Support(Struct):
     """The support times of an interpolation and the values at each: `mjd[k]` is support time
     `k` as AstroPy's `Time.mjd` gives it, and row `k` of `values` holds its [`_COLUMNS`]."""
 
-    mjd: Array[f64, 1]  # the support times, UTC MJD, rising
+    mjd: Array[f64, 1]  # the support times, MJD, rising
     values: Array[f64, 2]  # one row of values per support time
 
 
 def _mjd(jd1: f64, jd2: f64) -> f64:
-    """The UTC date `jd1 + jd2` as AstroPy's `Time.mjd` gives it."""
+    """The date `jd1 + jd2` as AstroPy's `Time.mjd` gives it."""
     return (jd1 - 2400000.5) + jd2
 
 
 def support_times(
-    jd1: Array[f64, 1], jd2: Array[f64, 1], resolution: f64,
+    jd1: Array[f64, 1], jd2: Array[f64, 1], scale: str, resolution: f64,
 ) -> Raises[Array[f64, 1], ValueError]:
-    """The support times for the UTC dates `jd1 + jd2` at `resolution` days, as AstroPy's
+    """The support times for the dates `jd1 + jd2` in `scale` at `resolution` days, as AstroPy's
     `_get_support_points`: each date's MJD divided by `resolution`, rounded down and up, the
-    distinct results in order, times `resolution`, read back as AstroPy reads an MJD.
-
-    A `resolution` that is not a positive, finite number of days raises `ValueError`, and so
-    do `jd1` and `jd2` of different lengths. AstroPy takes a negative resolution and
-    interpolates on support times in falling order, which gives wrong frames, and divides
-    by a zero one. A quotient of 2**52 or more is whole already, and NaN stays NaN, so they
-    are kept as they are."""
-    if not (resolution > 0.0 and resolution < inf):
-        given = f"got {resolution}"
-        raise ValueError(f"the resolution must be a positive, finite number of days, {given}")
-    if jd1.shape[0] != jd2.shape[0]:
-        rows = f"({jd1.shape[0]},) ({jd2.shape[0]},)"
-        raise ValueError(f"shape mismatch: objects cannot be broadcast to a single shape {rows}")
+    distinct results in order, times `resolution`, read back as AstroPy reads an MJD. A
+    quotient of 2**52 or more is whole already, and NaN stays NaN, so they are kept as they
+    are. Raises `ValueError` for a support time `Time` refuses."""
     n = jd1.shape[0]
     scaled = Array.zeros(2 * n)
     for i in range(n):
@@ -99,66 +86,54 @@ def support_times(
             kept.append(value)
     out = Array.zeros(len(kept))
     for k in range(len(kept)):
-        try:
-            out[k] = Time(kept[k] * resolution, format="mjd", scale="utc").mjd
-        except ValueError as error:
-            assert False, error.message
+        out[k] = Time(kept[k] * resolution, format="mjd", scale=scale).mjd
     return out
 
 
 def _support_values(
-    mjd: f64, table: IERS_A, oriented: bool,
-) -> Raises[list[f64], ValueError | IERSRangeError]:
+    mjd: f64, scale: str, oriented: bool, ephemeris: Ephemeris | None,
+) -> Raises[list[f64], ValueError]:
     """The [`_COLUMNS`] values at the support time `mjd`, as AstroPy's interpolator computes
-    them: `epv00` at its TDB, the polar motion from `table`, and `get_cip` at its TT. Unless
-    `oriented`, for `GCRS`, which needs no Earth orientation, the table is not read and the
-    polar motion is zero."""
-    time = Time(mjd, format="mjd", scale="utc")
-    when = _gcrs_instant(time)
+    them: the Earth's place at its TDB from `ephemeris`, `epv00` for `None`, and, when
+    `oriented`, `get_cip` at its TT, else zeros, since `GCRS` needs none."""
+    time = Time(mjd, format="mjd", scale=scale)
+    tdb = time.tdb
+    earth, sun = earth_values(ephemeris, tdb.jd1, tdb.jd2)
+    x = 0.0
+    y = 0.0
+    s = 0.0
     if oriented:
-        when = instant_of(time, table)
-    heliocentric, barycentric = epv00(when.tdb1, when.tdb2)
-    x, y = bpn2xy(pnm06a(when.tt1, when.tt2))
-    s = s06(when.tt1, when.tt2, x, y)
+        tt = time.tt
+        x, y = bpn2xy(pnm06a(tt.jd1, tt.jd2))
+        s = s06(tt.jd1, tt.jd2, x, y)
     return [
-        barycentric[0, 0], barycentric[0, 1], barycentric[0, 2],
-        barycentric[1, 0], barycentric[1, 1], barycentric[1, 2],
-        heliocentric[0, 0], heliocentric[0, 1], heliocentric[0, 2],
-        when.xp, when.yp, x, y, s,
+        earth[0, 0], earth[0, 1], earth[0, 2], earth[1, 0], earth[1, 1], earth[1, 2],
+        sun[0], sun[1], sun[2], x, y, s,
     ]
 
 
-def _gcrs_instant(time: Time[f64]) -> Instant:
-    """The UTC `time` in TT and TDB, with UT1 = UTC and no polar motion, as `gcrs_frame`
-    gathers them without an Earth orientation table."""
-    tt = time.tt
-    tdb = time.tdb
-    return Instant(tt.jd1, tt.jd2, time.jd1, time.jd2, tdb.jd1, tdb.jd2, 0.0, 0.0)
-
-
 def support_of(
-    jd1: Array[f64, 1], jd2: Array[f64, 1], resolution: f64, table: IERS_A, oriented: bool,
-) -> Raises[Support, ValueError | IERSRangeError]:
-    """The support times for the UTC dates `jd1 + jd2` at `resolution` days and the values at
-    each, the Earth orientation read from `table` when `oriented`, the times in parallel. A
-    support time outside `table` raises the first such time's error, as computing it alone
-    raises it."""
-    mjd = support_times(jd1, jd2, resolution)
+    jd1: Array[f64, 1], jd2: Array[f64, 1], scale: str, resolution: f64, oriented: bool,
+) -> Raises[Support, ValueError]:
+    """The support times for the dates `jd1 + jd2` in `scale` at `resolution` days and the
+    values at each, the pole when `oriented`, the times in parallel. The ephemeris the settings
+    file names is read once, here; a support time it does not cover raises the first such
+    time's `ValueError`."""
+    ephemeris = configured_ephemeris()
+    mjd = support_times(jd1, jd2, scale, resolution)
     count = mjd.shape[0]
     values = Array.zeros((count, _COLUMNS))
-    failed = Array.zeros(count).astype(i64)
+    failed: Array[bool, 1] = Array.zeros(count, bool)
     for k in prange(count):
         try:
-            row = _support_values(mjd[k], table, oriented)
+            row = _support_values(mjd[k], scale, oriented, ephemeris)
             for c in range(_COLUMNS):
                 values[k, c] = row[c]
         except ValueError:
-            failed[k] = 1
-        except IERSRangeError:
-            failed[k] = 1
+            failed[k] = True
     for k in range(count):
-        if failed[k] == 1:
-            _support_values(mjd[k], table, oriented)
+        if failed[k]:
+            _support_values(mjd[k], scale, oriented, ephemeris)
     return Support(mjd, values)
 
 
@@ -201,136 +176,125 @@ def interpolated(x: f64, support: Support, column: int, j: int) -> f64:
 
 
 def _row_instant(
-    jd1: f64, jd2: f64, table: IERS_A, oriented: bool, shared: Scales,
-) -> Raises[Instant, ValueError | IERSRangeError]:
-    """The UTC date `jd1 + jd2` in TT and UT1 with the polar motion, each with the bits
-    `instant_of` gives, read from `table` when `oriented`, else with UT1 = UTC and no polar
-    motion, as for `GCRS`. TDB is left NaN: no interpolated frame reads it, and `dtdb` would
-    cost most of a row. `shared` holds what the conversions share."""
-    dut1 = 0.0
-    xp = 0.0
-    yp = 0.0
+    rows: Rows[Array[f64, 1]], i: int, oriented: bool, shared: Scales,
+) -> Raises[Instant, ErfaError]:
+    """Row `i`'s UTC in TT and, when `oriented`, UT1 with its polar motion, each with the bits
+    `instant_in` gives. TDB is left NaN: no interpolated frame reads it, and `dtdb` would cost
+    most of a row."""
+    jd1 = rows.utc1[i]
+    jd2 = rows.utc2[i]
+    dut1 = rows.dut1[i]
+    tt1, tt2 = along(shared.table, shared.to_tt, jd1, jd2, dut1, 0.0, 0.0, 0.0)
+    ut11 = jd1
+    ut12 = jd2
     if oriented:
-        dut1 = table.ut1_utc(jd1, jd2)
-        xp, yp = table.pm_xy(jd1, jd2)
-    try:
-        tt1, tt2 = along(shared.table, shared.to_tt, jd1, jd2, dut1, 0.0, 0.0, 0.0)
-        ut11 = jd1
-        ut12 = jd2
-        if oriented:
-            ut11, ut12 = along(shared.table, shared.to_ut1, jd1, jd2, dut1, 0.0, 0.0, 0.0)
-        return Instant(tt1, tt2, ut11, ut12, nan, nan, xp * ARCSEC_TO_RAD, yp * ARCSEC_TO_RAD)
-    except ErfaError as error:
-        raise ValueError(error.message)
+        ut11, ut12 = along(shared.table, shared.to_ut1, jd1, jd2, dut1, 0.0, 0.0, 0.0)
+    return Instant(tt1, tt2, ut11, ut12, nan, nan, rows.xp[i] * ARCSEC_TO_RAD,
+                   rows.yp[i] * ARCSEC_TO_RAD, PV.zeros(), Vec3.zeros())
 
 
-def row_frame(
-    frame: DatedFrame, jd1: f64, jd2: f64, support: Support, table: IERS_A,
-    shared: Scales,
-) -> Raises[DatedFrame, ValueError | IERSRangeError]:
-    """`frame` remade at the UTC date `jd1 + jd2` with the Earth's position and velocity, the
-    polar motion and the CIP interpolated from `support`, as AstroPy's interpolator gives
-    `apco` and `apcs`, and the row's own TT, UT1 and polar motion; `shared` is
-    `scales()`. The frame is for moving positions into and out of ICRS only: its
-    `astrom`, its time and, for `ITRS`, its rotation are the row's, while `paired` and `c2i`,
-    which only other paths read, are left as `frame` holds them."""
-    obstime = Time(jd1, jd2, format="jd", scale="utc")
-    when = _row_instant(jd1, jd2, table, frame.code != GCRS_FRAME, shared)
-    x = _mjd(jd1, jd2)
+def _frame_at(
+    frame: DatedFrame, when: Instant, x: f64, support: Support, observer: PV,
+) -> Raises[DatedFrame, ErfaError]:
+    """`frame` remade at the time `when`, whose MJD in the scale of `support` is `x`, with the
+    Earth's position and velocity and the CIP interpolated from `support`, as AstroPy's
+    interpolator gives `apco` and `apcs`; `observer` is the GCRS place and velocity of its
+    observer, metres and m/s. The frame is for moving positions into and out of ICRS only: its
+    `astrom` and, for `ITRS`, its rotation are the time's, while `paired` and `c2i`, which only
+    other paths read, are left as `frame` holds them. The air, which no time changes, is taken
+    from `frame`'s own `astrom`."""
     j = _segment(x, support.mjd)
-    v: list[f64] = []
-    for c in range(_COLUMNS):
-        v.append(interpolated(x, support, c, j))
     earth = PV.zeros()
     for axis in range(3):
-        earth[0, axis] = v[axis]
-        earth[1, axis] = v[3 + axis]
-    heliocentric = Vec3(v[6], v[7], v[8])
+        earth[0, axis] = interpolated(x, support, axis, j)
+        earth[1, axis] = interpolated(x, support, 3 + axis, j)
+    sun = Vec3(interpolated(x, support, 6, j), interpolated(x, support, 7, j),
+               interpolated(x, support, 8, j))
     out = frame
-    out.obstime = obstime
-    if frame.code == GCRS_FRAME:
-        out.when = when
-        out.astrom = apcs(when.tt1, when.tt2, PV.zeros(), earth, heliocentric)
-        return out
     out.when = when
+    if frame.code == GCRS_FRAME:
+        out.astrom = apcs(when.tt1, when.tt2, observer, earth, sun)
+        return out
     place = frame.place
-    refa = 0.0
-    refb = 0.0
-    if frame.code == ALTAZ_FRAME:
-        refa, refb = refraction(frame.air.pressure, frame.air.temperature, frame.air.humidity,
-                                frame.air.wavelength)
-    try:
-        out.astrom = apco(
-            when.tt1, when.tt2, earth, heliocentric, v[11], v[12], v[13],
-            era00(when.ut11, when.ut12), place.lon, place.lat, place.height, v[9], v[10],
-            sp00(when.tt1, when.tt2), refa, refb,
-        )
-    except ErfaError as error:
-        raise ValueError(error.message)
+    out.astrom = apco(
+        when.tt1, when.tt2, earth, sun, interpolated(x, support, 9, j),
+        interpolated(x, support, 10, j), interpolated(x, support, 11, j),
+        era00(when.ut11, when.ut12), place.lon, place.lat, place.height, when.xp, when.yp,
+        sp00(when.tt1, when.tt2), frame.astrom.refa, frame.astrom.refb,
+    )
     if frame.code == ITRS_FRAME:
         out.turn = cirs_to_itrs(when)
     return out
 
 
-def _moved_interpolated(
-    h: HeldMany, kind: int, frame: DatedFrame, jd1: Array[f64, 1], jd2: Array[f64, 1],
-    table: IERS_A, resolution: f64,
-) -> Raises[HeldMany, ValueError | IERSRangeError]:
-    """Every row of `h` moved by `kind` with `frame` remade at the row's UTC time by
-    `row_frame`, the rows in parallel; a row whose frame fails raises the first such row's
-    error."""
-    checked_times(h, jd1, jd2)
-    support = support_of(jd1, jd2, resolution, table, frame.code != GCRS_FRAME)
-    shared = scales()
+def interpolated_frame(
+    frame: DatedFrame, observer: PV, resolution: f64,
+) -> Raises[DatedFrame, ValueError]:
+    """`frame`, at one time, as AstroPy's interpolator at `resolution` days makes it: a single
+    time lies between two support times too."""
+    given = frame.obstime
+    jd1 = given.jd1
+    jd2 = given.jd2
+    scale = given.scale
+    if scale == "ut1":
+        utc = Time(frame.when.tt1, frame.when.tt2, format="jd", scale="tt").utc
+        jd1 = utc.jd1
+        jd2 = utc.jd2
+        scale = "utc"
+    support = support_of(Array([jd1]), Array([jd2]), scale, resolution, frame.code != GCRS_FRAME)
+    try:
+        return _frame_at(frame, frame.when, _mjd(jd1, jd2), support, observer)
+    except ErfaError as error:
+        raise ValueError(error.message)
+
+
+def rows_interpolated(
+    h: HeldMany, kind: int, frame: DatedFrame, obstime: Time[Array[f64, 1]],
+    rows: Rows[Array[f64, 1]], observer: PV, resolution: f64,
+) -> Raises[HeldMany, ValueError]:
+    """Every row of `h` moved by `kind`, `FROM_ICRS` or `TO_ICRS`, with `frame` remade at the
+    row's time of `obstime`, whose Earth orientation values `rows` holds, and interpolated at
+    `resolution` days, the rows in parallel. The support times are in the scale of `obstime`, as
+    AstroPy's are, but in UTC for one in UT1, whose TT and TDB need a table. Raises `ValueError`
+    when the counts differ and for the first time ERFA or the ephemeris refuses."""
     n = h.lon.shape[0]
+    count = rows.utc1.shape[0]
+    if count != n:
+        raise ValueError(f"{n} positions cannot be paired with a frame of {count} times")
+    in_utc = obstime.scale == "ut1"
+    oriented = frame.code != GCRS_FRAME
+    support = (
+        support_of(rows.utc1, rows.utc2, "utc", resolution, oriented) if in_utc
+        else support_of(obstime.jd1, obstime.jd2, obstime.scale, resolution, oriented)
+    )
+    shared = Scales(fairhead(), steps("utc", "tt"), steps("utc", "ut1"))
     out_lon = Array.zeros(n)
     out_lat = Array.zeros(n)
     out_distance = Array.zeros(n)
     out_x = Array.zeros(n)
     out_y = Array.zeros(n)
     out_z = Array.zeros(n)
-    failed = Array.zeros(n).astype(i64)
+    failed: Array[bool, 1] = Array.zeros(n, bool)
+    vector: Array[bool, 1] = Array.zeros(n, bool)
     for i in prange(n):
+        x = _mjd(rows.utc1[i], rows.utc2[i]) if in_utc else _mjd(obstime.jd1[i], obstime.jd2[i])
         try:
-            moved = step(h, i, kind, row_frame(frame, jd1[i], jd2[i], support, table, shared))
+            when = _row_instant(rows, i, oriented, shared)
+            moved = step(h, i, kind, _frame_at(frame, when, x, support, observer))
             out_lon[i] = moved.lon
             out_lat[i] = moved.lat
             out_distance[i] = moved.distance
             out_x[i] = moved.x
             out_y[i] = moved.y
             out_z[i] = moved.z
-        except ValueError:
-            failed[i] = 1
-        except IERSRangeError:
-            failed[i] = 1
+            vector[i] = moved.is_vector
+        except ErfaError:
+            failed[i] = True
     for i in range(n):
-        if failed[i] == 1:
-            row_frame(frame, jd1[i], jd2[i], support, table, shared)
-    is_vector = False
-    unit_code = h.unit_code
-    if n > 0:
-        first = step(h, 0, kind, row_frame(frame, jd1[0], jd2[0], support, table, shared))
-        is_vector = first.is_vector
-        unit_code = first.unit_code
-    return Held(
-        out_lon, out_lat, unit_code, out_distance, h.in_au, is_vector, out_x, out_y, out_z,
-    )
-
-
-def from_icrs_interpolated(
-    h: HeldMany, frame: DatedFrame, jd1: Array[f64, 1], jd2: Array[f64, 1], table: IERS_A,
-    resolution: f64,
-) -> Raises[HeldMany, ValueError | IERSRangeError]:
-    """Each ICRS position of `h` in `frame` at its row's UTC time `jd1 + jd2`, with frames
-    interpolated between support times `resolution` days apart, as AstroPy's
-    `ErfaAstromInterpolator(resolution)` gives them."""
-    return _moved_interpolated(h, FROM_ICRS, frame, jd1, jd2, table, resolution)
-
-
-def to_icrs_interpolated(
-    h: HeldMany, frame: DatedFrame, jd1: Array[f64, 1], jd2: Array[f64, 1], table: IERS_A,
-    resolution: f64,
-) -> Raises[HeldMany, ValueError | IERSRangeError]:
-    """Each position of `h`, in `frame` at its row's UTC time `jd1 + jd2`, in ICRS, with
-    frames interpolated as `from_icrs_interpolated` makes them."""
-    return _moved_interpolated(h, TO_ICRS, frame, jd1, jd2, table, resolution)
+        if failed[i]:
+            try:
+                _row_instant(rows, i, oriented, shared)
+            except ErfaError as error:
+                raise ValueError(error.message)
+    return Held(out_lon, out_lat, 2, out_distance, h.length_unit, n > 0 and vector[0], out_x,
+                out_y, out_z)

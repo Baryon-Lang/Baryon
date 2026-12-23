@@ -1,0 +1,165 @@
+"""The light travel time from a place on Earth to the solar system's barycentre toward a
+source, AstroPy's `Time.light_travel_time` with `kind="barycentric"` (roadmap 4.2.16): the
+correction that turns a time a telescope records into the time the light would have reached
+the barycentre, BJD_TDB as Eastman et al. (2010) define it, once added to the time in TDB.
+
+AstroPy puts the place's geocentric x, y and z in metres into ITRS at the time, takes it to
+GCRS at the time and from there to ICRS, which adds the Earth's barycentric position, and takes
+the dot product, ERFA's `pdp`, of that point in metres with the unit vector toward the source,
+ERFA's `s2c` of its ICRS angles. The product divided by the speed of light is the correction in
+seconds, a `TimeDelta` in TDB. The steps here are those, through this package's frames, in
+metres as AstroPy keeps them, so every correction has AstroPy's bits.
+
+The place's point depends on the time alone, so for many rows it is found once per distinct
+time, as `coordinates_dated_times` makes frames, and each row then costs one dot product.
+
+Internal to the standard library: `astrobaryon.time` gives this to users as
+`Time.light_travel_time`.
+"""
+
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
+from astrobaryon_ephemeris_earth import Ephemeris, configured_ephemeris
+from coordinates_dated import gcrs_frame_in, instant_of
+from coordinates_dated_many import HeldMany, held_at
+from coordinates_dated_paths import Held, held, held_radians, held_vector, to_icrs
+from coordinates_dated_times import time_groups
+from coordinates_earth import EarthLocation
+from coordinates_lengths import LENGTH_M
+from coordinates_sky import SkyCoord
+from astrobaryon_frames import wrap_longitude
+from astrobaryon_frames_dated import cirs_to_itrs
+from erfa import Vec3, c2i06a, p2s, pdp, s2c, s2p, trxp
+
+SPEED_OF_LIGHT: Final = 299792458.0  # m/s, AstroPy's `constants.c`, exact by definition
+
+
+def site_place(
+    x: f64, y: f64, z: f64, obstime: Time[f64], table: IERS_A, ephemeris: Ephemeris | None,
+) -> Raises[Vec3, ValueError | IERSRangeError]:
+    """The place at geocentric `x`, `y` and `z` in metres, as AstroPy's `EarthLocation.get_itrs`
+    holds it at `obstime`, moved to GCRS at `obstime` and then to ICRS: its point in metres from
+    the barycentre, with UT1 − UTC and polar motion from `table` and the Earth from
+    `ephemeris`. AstroPy's path from ITRS to GCRS at one time and the Earth's centre is two
+    turns, ITRS to CIRS and CIRS to GCRS, its CIRS frames at one time and place being one; the
+    two matrices are made here alone, without the rest of the frames they belong to, which a
+    position on the sky would need and a place does not."""
+    when = instant_of(obstime, table, ephemeris)
+    gcrs = gcrs_frame_in(obstime, ephemeris)
+    in_cirs = trxp(cirs_to_itrs(when), Vec3(x, y, z))
+    point = trxp(c2i06a(when.tt1, when.tt2), in_cirs)
+    lon, lat, length = p2s(point)
+    in_gcrs = held(wrap_longitude(lon), lat, 2, length, LENGTH_M, True, point)
+    there = to_icrs(in_gcrs, gcrs)
+    if there.is_vector:
+        return held_vector(there)
+    angles = held_radians(there)
+    return s2p(angles[0], angles[1], there.distance)
+
+
+def light_seconds(place: Vec3, source: Held[f64]) -> f64:
+    """The light travel time in seconds from the barycentre's `place` to the plane through the
+    barycentre facing `source`, an ICRS position: the dot product of `place` with the unit
+    vector toward it, over the speed of light."""
+    angles = held_radians(source)
+    return pdp(place, s2c(angles[0], angles[1])) / SPEED_OF_LIGHT
+
+
+def light_seconds_many(place: Vec3, sources: HeldMany) -> Array[f64, 1]:
+    """`light_seconds` toward each of `sources`, from one place, in parallel."""
+    n = sources.lon.shape[0]
+    out = Array.zeros(n)
+    for i in prange(n):
+        out[i] = light_seconds(place, held_at(sources, i))
+    return out
+
+
+def light_seconds_at_times(
+    x: f64, y: f64, z: f64, times: Time[Array[f64, 1]], sources: HeldMany,
+) -> Raises[Array[f64, 1], OSError | ValueError | IERSRangeError]:
+    """`light_seconds` toward each of `sources` from the place at geocentric `x`, `y` and `z`
+    in metres at the time of the same row of `times`: the place found once per distinct time,
+    the groups in parallel. Raises the error the first failing time raises alone, and
+    `ValueError` when there are not as many times as sources, where AstroPy cannot broadcast
+    the two."""
+    n = sources.lon.shape[0]
+    count = times.jd1.shape[0]
+    if count != n:
+        raise ValueError(f"{n} positions cannot be paired with {count} times")
+    table = earth_orientation_table()
+    ephemeris = configured_ephemeris()
+    groups = time_groups(times.jd1, times.jd2)
+    size = len(groups.first)
+    places = Array.zeros((size, 3))
+    failed = Array.zeros(size).astype(i64)
+    for g in prange(size):
+        try:
+            p = site_place(x, y, z, times.at(groups.first[g]), table, ephemeris)
+            places[g, 0] = p[0]
+            places[g, 1] = p[1]
+            places[g, 2] = p[2]
+        except ValueError:
+            failed[g] = 1
+        except IERSRangeError:
+            failed[g] = 1
+    for g in range(size):
+        if failed[g] == 1:
+            site_place(x, y, z, times.at(groups.first[g]), table, ephemeris)
+    out = Array.zeros(n)
+    for i in prange(n):
+        g = groups.group[i]
+        out[i] = light_seconds(Vec3(places[g, 0], places[g, 1], places[g, 2]),
+                               held_at(sources, i))
+    return out
+
+
+def location_checked(
+    kind: str, location: EarthLocation | None,
+) -> Raises[Vec3, ValueError]:
+    """The geocentric x, y and z in metres of the place to correct from, after AstroPy's
+    checks of `kind` and the place: a `Time` holds no place here, so the place must be passed.
+    Raises `ValueError` with AstroPy's messages for an unknown kind and no place, and for the
+    heliocentric correction, not built yet."""
+    if kind.lower() != "barycentric" and kind.lower() != "heliocentric":
+        raise ValueError("'kind' parameter must be one of 'heliocentric' or 'barycentric'")
+    if kind.lower() == "heliocentric":
+        raise ValueError("The heliocentric light travel time is not built yet: use barycentric")
+    if location is None:
+        raise ValueError(
+            "An EarthLocation needs to be set or passed in to calculate bary- or heliocentric "
+            + "corrections"
+        )
+    return Vec3(location.x.value, location.y.value, location.z.value)
+
+
+def seconds_toward(
+    obstime: Time[f64], skycoord: SkyCoord[f64], kind: str, location: EarthLocation | None,
+) -> Raises[f64, OSError | ValueError | IERSRangeError]:
+    """`Time.light_travel_time` of one time toward one position, in seconds."""
+    site = location_checked(kind, location)
+    place = site_place(site[0], site[1], site[2], obstime,
+                       earth_orientation_table(), configured_ephemeris())
+    return light_seconds(place, skycoord.icrs.position)
+
+
+def seconds_toward_many(
+    obstime: Time[f64], skycoord: SkyCoord[Array[f64, 1]], kind: str,
+    location: EarthLocation | None,
+) -> Raises[Array[f64, 1], OSError | ValueError | IERSRangeError]:
+    """`Time.light_travel_time` of one time toward many positions, in seconds: the place found
+    once."""
+    site = location_checked(kind, location)
+    place = site_place(site[0], site[1], site[2], obstime,
+                       earth_orientation_table(), configured_ephemeris())
+    return light_seconds_many(place, skycoord.icrs.position)
+
+
+def seconds_at_times(
+    obstime: Time[Array[f64, 1]], skycoord: SkyCoord[Array[f64, 1]], kind: str,
+    location: EarthLocation | None,
+) -> Raises[Array[f64, 1], OSError | ValueError | IERSRangeError]:
+    """`Time.light_travel_time` of many times toward as many positions, row by row, in
+    seconds: the place found once per distinct time."""
+    site = location_checked(kind, location)
+    return light_seconds_at_times(site[0], site[1], site[2], obstime,
+                                  skycoord.icrs.position)

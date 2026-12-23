@@ -22,6 +22,10 @@ from math import inf, isfinite, nan, sqrt
 
 DBL_EPSILON: Final = 2.220446049250313e-16  # C's `DBL_EPSILON`, the gap above 1
 
+# The most elements an array of `f64` can have: 2**60, as NumPy's arrays, whose size in bytes
+# must fit in an `i64`.
+_MOST_BINS: Final = 1152921504606846976
+
 
 class Search(Struct):
     """The best box at each period: AstroPy's seven result arrays."""
@@ -87,7 +91,8 @@ def bls_fast(
 ) -> Raises[Search, ValueError]:
     """AstroPy's `run_bls`: the best box at each period by binning. Raises AstroPy's
     `ValueError` for a period or duration below machine epsilon, or a duration longer than
-    the shortest period."""
+    the shortest period, and one for a period of more bins than an array holds, such as an
+    infinite one, where AstroPy raises `MemoryError` (roadmap 1.9.1392)."""
     min_period = period.min()
     max_duration = duration.max()
     min_duration = duration.min()
@@ -104,7 +109,10 @@ def bls_fast(
     found = _search(len(period))
     for p in range(len(period)):
         this = period[p]
-        n_bins = _ceiling(this / bin_duration) + oversample
+        ratio = this / bin_duration
+        if not (ratio + f64(oversample) < f64(_MOST_BINS)):
+            raise ValueError(f"a period of {this} has more bins than an array holds")
+        n_bins = _ceiling(ratio) + oversample
         mean_y = Array.zeros(n_bins + 1)
         mean_ivar = Array.zeros(n_bins + 1)
         for n in range(len(t)):

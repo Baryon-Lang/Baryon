@@ -249,9 +249,8 @@ value bit for bit, then checks 21 of SciPy's error messages word for word.
 20 of each function of roadmap 3.22.4. SciPy repeats their dilations with `brute_force=True`, and
 filters their lines as images of one row, for the reasons in the table above.
 
-The filters and the interpolation are SciPy's C code step for step, in its order, so the sums
-round as SciPy's do on every processor. The Gaussian weights and the spline poles go through
-the C library's `exp` and `sqrt`: on Linux they are glibc's, and every value matches to the last
-bit; `record.py` turns NumPy's AVX-512 code off, since its own vector `exp` can differ in the
-last bit. On macOS the Gaussian and spline cases allow 1e-14 relative, the bound the chief
-designer approved for the platform's maths library.
+The filters and the interpolation are SciPy's C code step for step, in its order, so the sums round
+as SciPy's do on every processor. The Gaussian weights and the spline poles go through `exp`, `pow`
+and `sqrt`: the recorder runs NumPy and SciPy on Baryon's [correctly rounded
+functions](array-functions.md#correct-rounding), and every value matches to the last bit. On macOS
+the Gaussian and spline cases still allow 1e-14 relative (roadmap 3.31.3).

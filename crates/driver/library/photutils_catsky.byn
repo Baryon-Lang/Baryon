@@ -16,7 +16,7 @@ from coordinates_sky import SkyCoord
 
 from astrobaryon_wcs_wcs import WCS
 from photutils_catwin import Centred
-from photutils_skyapertures import sky_positions
+from photutils_to_sky import sky_positions
 from photutils_skystats import orientations, sky_covariance
 
 

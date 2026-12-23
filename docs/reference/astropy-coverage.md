@@ -35,7 +35,7 @@ where.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `AiryDisk2DKernel` | Not yet built | Roadmap 4.2.9 |
+| `AiryDisk2DKernel` | Mapped | [`AiryDisk2DKernel`](astrobaryon-convolution.md) |
 | `Box1DKernel` | Mapped | [`Box1DKernel`](astrobaryon-convolution.md) |
 | `Box2DKernel` | Mapped | [`Box2DKernel`](astrobaryon-convolution.md) |
 | `CustomKernel` | Mapped | [`CustomKernel`](astrobaryon-convolution.md) |
@@ -44,20 +44,20 @@ where.
 | `Kernel` | Not provided | A base class: Baryon has no class inheritance, so each kernel is its own struct, with `Kernel1D` and `Kernel2D` for any array |
 | `Kernel1D` | Mapped | [`Kernel1D`](astrobaryon-convolution.md) |
 | `Kernel2D` | Mapped | [`Kernel2D`](astrobaryon-convolution.md) |
-| `KernelArithmeticError` | Not yet built | Roadmap 4.2.9, with kernel arithmetic |
+| `KernelArithmeticError` | Mapped | [`KernelArithmeticError`](astrobaryon-convolution.md) |
 | `KernelError` | Not yet built | Roadmap 4.2.9, with kernel arithmetic |
 | `KernelSizeError` | Mapped | [`KernelSizeError`](astrobaryon-convolution.md) |
-| `Model1DKernel` | Not yet built | Roadmap 4.2.9 |
-| `Model2DKernel` | Not yet built | Roadmap 4.2.9 |
-| `Moffat2DKernel` | Not yet built | Roadmap 4.2.9 |
-| `RickerWavelet1DKernel` | Not yet built | Roadmap 4.2.9 |
-| `RickerWavelet2DKernel` | Not yet built | Roadmap 4.2.9 |
-| `Ring2DKernel` | Not yet built | Roadmap 4.2.9 |
+| `Model1DKernel` | Mapped | [`Model1DKernel`](astrobaryon-convolution.md) |
+| `Model2DKernel` | Mapped | [`Model2DKernel`](astrobaryon-convolution.md) |
+| `Moffat2DKernel` | Mapped | [`Moffat2DKernel`](astrobaryon-convolution.md) |
+| `RickerWavelet1DKernel` | Mapped | [`RickerWavelet1DKernel`](astrobaryon-convolution.md) |
+| `RickerWavelet2DKernel` | Mapped | [`RickerWavelet2DKernel`](astrobaryon-convolution.md) |
+| `Ring2DKernel` | Mapped | [`Ring2DKernel`](astrobaryon-convolution.md) |
 | `Tophat2DKernel` | Mapped | [`Tophat2DKernel`](astrobaryon-convolution.md) |
-| `Trapezoid1DKernel` | Not yet built | Roadmap 4.2.9 |
-| `TrapezoidDisk2DKernel` | Not yet built | Roadmap 4.2.9 |
+| `Trapezoid1DKernel` | Mapped | [`Trapezoid1DKernel`](astrobaryon-convolution.md) |
+| `TrapezoidDisk2DKernel` | Mapped | [`TrapezoidDisk2DKernel`](astrobaryon-convolution.md) |
 | `discretize_model` | Not yet built | Roadmap 4.2.9 |
-| `kernel_arithmetics` | Not yet built | Roadmap 4.2.9 |
+| `kernel_arithmetics` | Not yet built | Roadmap 4.2.9; `+`, `-` and `*` of kernels do its work meanwhile |
 
 ## `astropy.coordinates`
 
@@ -68,7 +68,7 @@ where.
 | `Angle` | Mapped | [`Angle`](angles-and-locations.md) |
 | `Attribute` | Not provided | A descriptor for a frame's attributes: each frame takes its attributes as `__init__` keywords |
 | `BarycentricMeanEcliptic` | Mapped | [`BarycentricMeanEcliptic`](sky-coordinates.md) |
-| `BarycentricTrueEcliptic` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `BarycentricTrueEcliptic` | Mapped | [`BarycentricTrueEcliptic`](sky-frames.md) |
 | `BaseAffineTransform` | Not provided | A base class: Baryon has no class inheritance, so each frame or representation is its own struct |
 | `BaseBodycentricRepresentation` | Not provided | A base class: Baryon has no class inheritance, so each frame or representation is its own struct |
 | `BaseCoordinateFrame` | Not provided | A base class: Baryon has no class inheritance, so each frame or representation is its own struct |
@@ -100,8 +100,8 @@ where.
 | `DynamicMatrixTransform` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `EarthLocation` | Mapped | [`EarthLocation`](angles-and-locations.md) |
 | `EarthLocationAttribute` | Not provided | A descriptor for a frame's attributes: each frame takes its attributes as `__init__` keywords |
-| `FK4` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
-| `FK4NoETerms` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `FK4` | Mapped | [`FK4`](sky-frames.md) |
+| `FK4NoETerms` | Mapped | [`FK4NoETerms`](sky-frames.md) |
 | `FK5` | Mapped | [`FK5`](sky-coordinates.md) |
 | `FunctionTransform` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `FunctionTransformWithFiniteDifference` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
@@ -109,33 +109,33 @@ where.
 | `GRS80GeodeticRepresentation` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `Galactic` | Mapped | [`Galactic`](sky-coordinates.md) |
 | `GalacticLSR` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
-| `Galactocentric` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `Galactocentric` | Mapped | [`Galactocentric`](sky-frames.md) |
 | `GenericFrame` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
-| `GeocentricMeanEcliptic` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
-| `GeocentricTrueEcliptic` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `GeocentricMeanEcliptic` | Mapped | [`GeocentricMeanEcliptic`](sky-frames.md) |
+| `GeocentricTrueEcliptic` | Mapped | [`GeocentricTrueEcliptic`](sky-frames.md) |
 | `HADec` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
-| `HCRS` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `HCRS` | Mapped | [`HCRS`](sky-frames.md) |
 | `HeliocentricEclipticIAU76` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
-| `HeliocentricMeanEcliptic` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
-| `HeliocentricTrueEcliptic` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `HeliocentricMeanEcliptic` | Mapped | [`HeliocentricMeanEcliptic`](sky-frames.md) |
+| `HeliocentricTrueEcliptic` | Mapped | [`HeliocentricTrueEcliptic`](sky-frames.md) |
 | `ICRS` | Mapped | [`ICRS`](sky-coordinates.md) |
 | `ITRS` | Mapped | [`ITRS`](sky-coordinates.md) |
 | `IllegalHourError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
-| `IllegalHourWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IllegalHourWarning` | Mapped | [`IllegalHourWarning`](angles-and-locations.md) |
 | `IllegalMinuteError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
-| `IllegalMinuteWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IllegalMinuteWarning` | Mapped | [`IllegalMinuteWarning`](angles-and-locations.md) |
 | `IllegalSecondError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
-| `IllegalSecondWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IllegalSecondWarning` | Mapped | [`IllegalSecondWarning`](angles-and-locations.md) |
 | `LSR` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `LSRD` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `LSRK` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `Latitude` | Mapped | [`Latitude`](angles-and-locations.md) |
 | `Longitude` | Mapped | [`Longitude`](angles-and-locations.md) |
 | `NonRotationTransformationError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
-| `NonRotationTransformationWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `NonRotationTransformationWarning` | Not provided | A warning class: nothing here gives it |
 | `PhysicsSphericalDifferential` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `PhysicsSphericalRepresentation` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
-| `PrecessedGeocentric` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `PrecessedGeocentric` | Mapped | [`PrecessedGeocentric`](sky-frames.md) |
 | `QuantityAttribute` | Not provided | A descriptor for a frame's attributes: each frame takes its attributes as `__init__` keywords |
 | `RadialDifferential` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `RadialRepresentation` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
@@ -152,7 +152,7 @@ where.
 | `StaticMatrixTransform` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `StokesCoord` | Not yet built | Roadmap 4.2.4: spectral and Stokes coordinates |
 | `StokesSymbol` | Not yet built | Roadmap 4.2.4: spectral and Stokes coordinates |
-| `Supergalactic` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `Supergalactic` | Mapped | [`Supergalactic`](sky-frames.md) |
 | `TEME` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `TETE` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `TimeAttribute` | Not provided | A descriptor for a frame's attributes: each frame takes its attributes as `__init__` keywords |
@@ -171,22 +171,22 @@ where.
 | `frame_transform_graph` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `galactocentric_frame_defaults` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `get_body` | Mapped | [`get_body`](sky-coordinates.md) |
-| `get_body_barycentric` | Not yet built | Roadmap 4.2.4.7 |
-| `get_body_barycentric_posvel` | Not yet built | Roadmap 4.2.4.7 |
+| `get_body_barycentric` | Mapped | [`get_body_barycentric`](sky-bodies.md#where-a-body-is-from-the-barycentre); always in au |
+| `get_body_barycentric_posvel` | Mapped | [`get_body_barycentric_posvel`](sky-bodies.md#where-a-body-is-from-the-barycentre); always in au and au a day |
 | `get_constellation` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `get_icrs_coordinates` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `get_sun` | Mapped | [`get_sun`](sky-coordinates.md) |
 | `golden_spiral_grid` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `is_rotation_or_reflection` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `make_transform_graph_docs` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
-| `match_coordinates_3d` | Not yet built | Roadmap 4.2.4.5 |
-| `match_coordinates_sky` | Not yet built | Roadmap 4.2.4.5 |
+| `match_coordinates_3d` | Not yet built | Roadmap 4.2.4; `match_coordinates_sky` matches by angle |
+| `match_coordinates_sky` | Mapped | [Matching catalogs](sky-matching.md) |
 | `offset_by` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `position_angle` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `rotation_matrix` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
-| `search_around_3d` | Not yet built | Roadmap 4.2.4.5 |
-| `search_around_sky` | Not yet built | Roadmap 4.2.4.5 |
-| `solar_system_ephemeris` | Not yet built | Roadmap 4.2.4.7 |
+| `search_around_3d` | Not yet built | Roadmap 4.2.4; `search_around_sky` searches by angle |
+| `search_around_sky` | Mapped | [Matching catalogs](sky-matching.md) |
+| `solar_system_ephemeris` | Not provided | Program-wide state; the settings file's `solar_system_ephemeris` line and `get_body`'s `ephemeris=` name the file ([JPL ephemeris files](jpl-ephemeris.md)) |
 | `spherical_to_cartesian` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `uniform_spherical_random_surface` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `uniform_spherical_random_volume` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |

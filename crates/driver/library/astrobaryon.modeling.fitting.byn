@@ -5,12 +5,13 @@
 solve for a model linear in its parameters (roadmap 4.2.7.3).
 
 A fitter is called on a model and the data, `fitter(model, x, y)` for a model of one input and
-`fitter(model, x, y, z)` for one of two, and gives a copy of the model holding the fitted
-values, leaving the model it was given as it was. A parameter that is `fixed` keeps its value,
-and one with `bounds` stays within them: `LevMarLSQFitter` clips it to them, as `AstroPy` does,
-and `TRFLSQFitter` keeps every step within them. What the fit did is in the fitter's
-`fit_info`. Any struct with the trait `Fittable1DModel` or `Fittable2DModel` can be fitted, so
-a program's own model fits as `Gaussian2D` does.
+`fitter(model, x, y, z)` for one of two, and gives a copy of the model holding the fitted values,
+leaving the model it was given as it was. A parameter that is `fixed` keeps its value, one flagged
+`tied` is set by the function passed as `tied=`, and one with `bounds` stays within them:
+`LevMarLSQFitter` clips it to them, as `AstroPy` does, and `TRFLSQFitter` keeps every step within
+them. What the fit did is in the fitter's `fit_info`, and a fit that stops before it converges
+gives an `AstropyUserWarning`, as in `AstroPy`. Any struct with the trait `Fittable1DModel` or
+`Fittable2DModel` can be fitted, so a program's own model fits as `Gaussian2D` does.
 
 `AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
 the full notice is in `THIRD-PARTY-NOTICES.md`.
@@ -21,7 +22,8 @@ from astrobaryon_fitting import LevMarFitInfo as LevMarFitInfo
 from astrobaryon_fitting import NonFiniteValueError as NonFiniteValueError
 from astrobaryon_fitting import TRFFitInfo as TRFFitInfo
 from astrobaryon_fitting_runs import (
-    Options, grid_raveled, levmar_1d, levmar_2d, points_of, trf_1d, trf_2d,
+    Options, checked_ties, grid_raveled, levmar_1d, levmar_2d, points_of, trf_1d, trf_2d,
+    untied, warn_unsuccessful_levmar, warn_unsuccessful_trf,
 )
 from astrobaryon_fitting_linear import LinearFitInfo as LinearFitInfo
 from astrobaryon_fitting_linear import linear_1d, linear_2d
@@ -33,8 +35,9 @@ from linalg import LinAlgError
 class LevMarLSQFitter(Struct):
     """The Levenberg-Marquardt fitter, as `AstroPy`'s `LevMarLSQFitter`: MINPACK's `lmder`, or
     `lmdif` for a model without derivatives, run as SciPy's `leastsq` runs it, so a fit gives
-    `AstroPy`'s parameters to the last bit where the C library is glibc's. Bounds are kept by
-    clipping the parameters to them, as `AstroPy` does; `TRFLSQFitter` keeps them better.
+    `AstroPy`'s parameters to the last bit when both run on correctly rounded functions, as Baryon
+    does. Bounds are kept by clipping the parameters to them, as `AstroPy` does; `TRFLSQFitter`
+    keeps them better.
 
     ```
     from astrobaryon.modeling.fitting import LevMarLSQFitter, NonFiniteValueError
@@ -75,13 +78,38 @@ class LevMarLSQFitter(Struct):
         # Errors
 
         Raises `NonFiniteValueError` with `AstroPy`'s message when a residual is not finite,
-        and `ValueError` when `filter_non_finite` leaves no point, when `x`, `y` and `weights`
+        and `ValueError` when a parameter is flagged `tied`, whose function goes to the form
+        with `tied=`, when `filter_non_finite` leaves no point, when `x`, `y` and `weights`
         differ in length (one weight serves every point), and, with SciPy's message, when there
         are fewer points than free parameters. `maxiter` of 0 or less takes `leastsq`'s
         default limit, and a negative `acc` stops before the first step, as in `AstroPy`."""
+        checked_ties(model.fit_parameters(), False)
         points = points_of((x.copy(), Array.zeros(0), y.copy()), weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
-        fitted, info = levmar_1d(model, points, options)
+        fitted, info = levmar_1d(model, points, options, untied[M])
+        warn_unsuccessful_levmar(info)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable1DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False, *, tied: Callable[[InOut[M]], None],
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """The fit of the form without `tied`, the parameters flagged `tied` set by the
+        function `tied` after each step and in the fitted model, as `AstroPy` calls each
+        parameter's tie: `tied` changes the model it is given in place.
+
+        # Errors
+
+        Raises as the form without `tied`, and `ValueError` when no parameter is flagged
+        `tied`."""
+        checked_ties(model.fit_parameters(), True)
+        points = points_of((x.copy(), Array.zeros(0), y.copy()), weights, filter_non_finite)
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
+        fitted, info = levmar_1d(model, points, options, tied)
+        warn_unsuccessful_levmar(info)
         self.fit_info = info
         return fitted
 
@@ -93,10 +121,35 @@ class LevMarLSQFitter(Struct):
     ) -> Raises[M, NonFiniteValueError | ValueError]:
         """A copy of the two-input `model` fitted to the values `z` at the points
         `(x[k], y[k])`, with the options of the one-input form."""
+        checked_ties(model.fit_parameters(), False)
         arrays = (x.copy(), y.copy(), z.copy())
         points = points_of(arrays, weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
-        fitted, info = levmar_2d(model, points, options)
+        fitted, info = levmar_2d(model, points, options, untied[M])
+        warn_unsuccessful_levmar(info)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False, *, tied: Callable[[InOut[M]], None],
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """The fit of the form without `tied`, the parameters flagged `tied` set by the
+        function `tied` after each step and in the fitted model, as `AstroPy` calls each
+        parameter's tie: `tied` changes the model it is given in place.
+
+        # Errors
+
+        Raises as the form without `tied`, and `ValueError` when no parameter is flagged
+        `tied`."""
+        checked_ties(model.fit_parameters(), True)
+        arrays = (x.copy(), y.copy(), z.copy())
+        points = points_of(arrays, weights, filter_non_finite)
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
+        fitted, info = levmar_2d(model, points, options, tied)
+        warn_unsuccessful_levmar(info)
         self.fit_info = info
         return fitted
 
@@ -109,13 +162,40 @@ class LevMarLSQFitter(Struct):
         """A copy of the two-input `model` fitted to an image `z` on the grid `x`, `y`, such as
         `mgrid` gives, with the options of the one-input form. Raises `ValueError` with
         `AstroPy`'s message when `x`, `y` and `z` differ in shape."""
+        checked_ties(model.fit_parameters(), False)
         arrays, plain = grid_raveled(x, y, z, weights)
         points = points_of(arrays, plain, filter_non_finite)
         length = len(points.measured) if filter_non_finite else y.shape[0]
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = levmar_2d(model, points, options)
+        fitted, info = levmar_2d(model, points, options, untied[M])
+        warn_unsuccessful_levmar(info)
         self.fit_info = info
         return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2],
+        weights: Array[f64, 2] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False, *, tied: Callable[[InOut[M]], None],
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """The fit of the form without `tied`, the parameters flagged `tied` set by the
+        function `tied` after each step and in the fitted model, as `AstroPy` calls each
+        parameter's tie: `tied` changes the model it is given in place.
+
+        # Errors
+
+        Raises as the form without `tied`, and `ValueError` when no parameter is flagged
+        `tied`."""
+        checked_ties(model.fit_parameters(), True)
+        arrays, plain = grid_raveled(x, y, z, weights)
+        points = points_of(arrays, plain, filter_non_finite)
+        length = len(points.measured) if filter_non_finite else y.shape[0]
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
+        fitted, info = levmar_2d(model, points, options, tied)
+        warn_unsuccessful_levmar(info)
+        self.fit_info = info
+        return fitted
+
 
 
 class TRFLSQFitter(Struct):
@@ -165,14 +245,39 @@ class TRFLSQFitter(Struct):
         # Errors
 
         Raises `NonFiniteValueError` with `AstroPy`'s message when a residual is not finite,
-        and `ValueError` when `filter_non_finite` leaves no point or a singular value
+        and `ValueError` when a parameter is flagged `tied`, whose function goes to the form
+        with `tied=`, when `filter_non_finite` leaves no point or a singular value
         decomposition fails, and with `AstroPy`'s or SciPy's message when `x`, `y` and
         `weights` differ in length (one weight serves every point), no parameter is free, there
         is no point, `maxiter` is below 1, a lower bound is not below its upper bound, or a
         parameter starts outside its bounds."""
+        checked_ties(model.fit_parameters(), False)
         points = points_of((x.copy(), Array.zeros(0), y.copy()), weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
-        fitted, info = trf_1d(model, points, options)
+        fitted, info = trf_1d(model, points, options, untied[M])
+        warn_unsuccessful_trf(info)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable1DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False, *, tied: Callable[[InOut[M]], None],
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """The fit of the form without `tied`, the parameters flagged `tied` set by the
+        function `tied` after each step and in the fitted model, as `AstroPy` calls each
+        parameter's tie: `tied` changes the model it is given in place.
+
+        # Errors
+
+        Raises as the form without `tied`, and `ValueError` when no parameter is flagged
+        `tied`."""
+        checked_ties(model.fit_parameters(), True)
+        points = points_of((x.copy(), Array.zeros(0), y.copy()), weights, filter_non_finite)
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
+        fitted, info = trf_1d(model, points, options, tied)
+        warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
 
@@ -184,10 +289,35 @@ class TRFLSQFitter(Struct):
     ) -> Raises[M, NonFiniteValueError | ValueError]:
         """A copy of the two-input `model` fitted to the values `z` at the points
         `(x[k], y[k])`, with the options of the one-input form."""
+        checked_ties(model.fit_parameters(), False)
         arrays = (x.copy(), y.copy(), z.copy())
         points = points_of(arrays, weights, filter_non_finite)
         options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
-        fitted, info = trf_2d(model, points, options)
+        fitted, info = trf_2d(model, points, options, untied[M])
+        warn_unsuccessful_trf(info)
+        self.fit_info = info
+        return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False, *, tied: Callable[[InOut[M]], None],
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """The fit of the form without `tied`, the parameters flagged `tied` set by the
+        function `tied` after each step and in the fitted model, as `AstroPy` calls each
+        parameter's tie: `tied` changes the model it is given in place.
+
+        # Errors
+
+        Raises as the form without `tied`, and `ValueError` when no parameter is flagged
+        `tied`."""
+        checked_ties(model.fit_parameters(), True)
+        arrays = (x.copy(), y.copy(), z.copy())
+        points = points_of(arrays, weights, filter_non_finite)
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, len(points.measured))
+        fitted, info = trf_2d(model, points, options, tied)
+        warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
 
@@ -200,13 +330,40 @@ class TRFLSQFitter(Struct):
         """A copy of the two-input `model` fitted to an image `z` on the grid `x`, `y`, such as
         `mgrid` gives, with the options of the one-input form. Raises `ValueError` with
         `AstroPy`'s message when `x`, `y` and `z` differ in shape."""
+        checked_ties(model.fit_parameters(), False)
         arrays, plain = grid_raveled(x, y, z, weights)
         points = points_of(arrays, plain, filter_non_finite)
         length = len(points.measured) if filter_non_finite else y.shape[0]
         options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
-        fitted, info = trf_2d(model, points, options)
+        fitted, info = trf_2d(model, points, options, untied[M])
+        warn_unsuccessful_trf(info)
         self.fit_info = info
         return fitted
+
+    def __call__[M: Fittable2DModel](
+        self: InOut[Self], model: M, x: Array[f64, 2], y: Array[f64, 2], z: Array[f64, 2],
+        weights: Array[f64, 2] | None = None, maxiter: int = DEFAULT_MAXITER,
+        acc: f64 = DEFAULT_ACC, epsilon: f64 = DEFAULT_EPS, estimate_jacobian: bool = False,
+        filter_non_finite: bool = False, *, tied: Callable[[InOut[M]], None],
+    ) -> Raises[M, NonFiniteValueError | ValueError]:
+        """The fit of the form without `tied`, the parameters flagged `tied` set by the
+        function `tied` after each step and in the fitted model, as `AstroPy` calls each
+        parameter's tie: `tied` changes the model it is given in place.
+
+        # Errors
+
+        Raises as the form without `tied`, and `ValueError` when no parameter is flagged
+        `tied`."""
+        checked_ties(model.fit_parameters(), True)
+        arrays, plain = grid_raveled(x, y, z, weights)
+        points = points_of(arrays, plain, filter_non_finite)
+        length = len(points.measured) if filter_non_finite else y.shape[0]
+        options = Options(maxiter, acc, epsilon, estimate_jacobian, length)
+        fitted, info = trf_2d(model, points, options, tied)
+        warn_unsuccessful_trf(info)
+        self.fit_info = info
+        return fitted
+
 
 
 class LinearLSQFitter(Struct):
@@ -216,8 +373,8 @@ class LinearLSQFitter(Struct):
     first, and a series without a domain is given the range of the points, as in `AstroPy`. The
     solve is not LAPACK's, so a fit agrees with `AstroPy`'s within 1e-11 of each parameter
     where the problem is well conditioned rather than to the last bit. `AstroPy`'s
-    `calc_uncertainties` is not offered yet, and a fit of low rank warns of nothing: read
-    `fit_info.rank`.
+    `calc_uncertainties` is not offered yet. A polynomial fitted to too few points to settle its
+    coefficients warns, as in `AstroPy`, and `fit_info.rank` says how many they settle.
 
     ```
     from astrobaryon.modeling.fitting import LinearLSQFitter

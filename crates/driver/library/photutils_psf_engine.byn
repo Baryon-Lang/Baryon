@@ -16,7 +16,7 @@ from math import isfinite, nan, sqrt
 
 from astrobaryon_fitting import (
     DEFAULT_ACC, DEFAULT_EPS, Limits, NonFiniteValueError, Points, derivative_values,
-    free_bounds, free_values, full_values, limits_of, scaled_cov, trf_cov, trf_run_fd,
+    free_bounds, free_values, full_values, limits_of, scaled_cov, trf_cov_and_loose, trf_run_fd,
     trf_run_jac, weighted,
 )
 from astrobaryon_fitting_runs import Options, trf_checked
@@ -27,6 +27,7 @@ from photutils_psf_profile import PSFModel
 BOUND_TOLERANCE: Final = 0.01  # how near a bound a parameter is flagged, as in Photutils
 STARS_PER_CHUNK: Final = 64  # the stars one copy of the model is fitted to, at least
 MOST_CHUNKS: Final = 64  # the chunks a large field is split into
+LOOSE: Final = 1e-8  # the share of a parameter its pixels may leave open; rounding gives 1e-15
 
 
 class FitImage(Struct):
@@ -52,7 +53,7 @@ class PSFFitInfo(Struct):
 
     status: int  # why `least_squares` stopped: 1 to 4 converged, 0 ran out of steps
     message: str  # the same in words, empty for a star that was not fitted
-    param_cov: Array[f64, 2] | None  # the covariance of the star's free parameters
+    param_cov: Array[f64, 2] | None  # the covariance of the star's free parameters, if known
 
     def copied(self) -> PSFFitInfo:
         """A copy."""
@@ -63,7 +64,7 @@ class StarFit(Struct):
     """What a fit found for one star."""
 
     values: Array[f64, 1]  # every parameter's value, NaN for a star that was not fitted
-    errors: Array[f64, 1]  # each free parameter's error, NaN without a covariance
+    errors: Array[f64, 1]  # each free parameter's error, NaN when none is known
     reason: int  # the flag that says why it was not, or 0
     n_pixels: int  # the unmasked pixels of its box
     absolute_residuals: f64  # the sum of the residuals' sizes over its pixels
@@ -205,7 +206,8 @@ def _fit_group[M: PSFModel](
         fit = trf_run_fd(_residuals[M], start, bounds, settings_fd, args)
     model, used, held, _ = args
     counts = (len(fit.fun), len(fit.x))
-    covariance = scaled_cov(trf_cov(fit.jac), fit.fun, counts, image.error is None)
+    unscaled, loose = trf_cov_and_loose(fit.jac)
+    covariance = scaled_cov(unscaled, fit.fun, counts, image.error is None)
     values = full_values(fit.x, held, False)
     first = 0
     at = 0
@@ -215,8 +217,9 @@ def _fit_group[M: PSFModel](
             chunk.fits.append(_unfitted(cutouts[k], starts.shape[1], free))
             continue
         place = (at, first, free)
+        own_part = _own_part(covariance, loose, at, free)
         chunk.fits.append(
-            _star_fit(cutouts[k], place, fit, used.weights, held, values, covariance)
+            _star_fit(cutouts[k], place, fit, used.weights, held, values, own_part)
         )
         first += len(cutouts[k].x)
         at += 1
@@ -345,7 +348,8 @@ def _group_limits(
         for p in shared.free:
             free.append(g * count + p)
     return Limits(
-        start, free, lower, upper, has_lower, has_upper, shared.has_fixed, has_bounds, False,
+        start, free, lower, upper, has_lower, has_upper, shared.has_fixed,
+        shared.has_tied, has_bounds, False,
     )
 
 
@@ -389,25 +393,35 @@ def _jacobian[M: PSFModel](
     return out
 
 
+def _own_part(
+    covariance: Array[f64, 2] | None, loose: Array[f64, 1], star: int, free: int
+) -> Array[f64, 2] | None:
+    """The part of a group's `covariance` that is its star number `star`'s, with `free` free
+    parameters; None without one, or when the pixels leave one of the star's parameters open.
+    The covariance counts what they leave open as 0, so its errors would be 0 or arbitrary."""
+    if covariance is None:
+        return None
+    first = star * free
+    for i in range(first, first + free):
+        if loose[i] > LOOSE:
+            return None
+    return covariance[first:first + free, first:first + free].copy()
+
+
 def _star_fit(
     cutout: _Cutout, place: tuple[int, int, int], fit: LeastSquaresResult,
     weights: Array[f64, 1] | None,
-    limits: Limits, values: Array[f64, 1], covariance: Array[f64, 2] | None,
+    limits: Limits, values: Array[f64, 1], covariance: Owned[Array[f64, 2] | None],
 ) -> StarFit:
-    """One star's share of its group's `fit`. `place` is its number in the group, its first
-    pixel among the group's, and the free parameters of a star."""
+    """One star's share of its group's `fit`, with its own `covariance`. `place` is its number in
+    the group, its first pixel among the group's, and the free parameters of a star."""
     star, first, free = place
     each = len(limits.free) // free
     each = len(values) // max(each, 1)
     errors: Array[f64, 1] = Array.zeros(free) + nan
-    own: Array[f64, 2] | None = None
     if covariance is not None:
-        part: Array[f64, 2] = Array.zeros((free, free))
         for i in range(free):
-            for j in range(free):
-                part[i, j] = covariance[star * free + i, star * free + j]
-            errors[i] = sqrt(part[i, i])
-        own = part
+            errors[i] = sqrt(covariance[i, i])
     absolute = 0.0
     squares = 0.0
     central = nan
@@ -430,7 +444,7 @@ def _star_fit(
         near = near or low or high
     return StarFit(
         values[star * each:(star + 1) * each].copy(), errors, 0, len(cutout.x), absolute,
-        central, chi2, PSFFitInfo(fit.status, fit.message.copy(), own), True, near,
+        central, chi2, PSFFitInfo(fit.status, fit.message.copy(), covariance), True, near,
     )
 
 

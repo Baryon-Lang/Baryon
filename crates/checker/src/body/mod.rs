@@ -36,6 +36,7 @@ mod binding;
 mod builtin_keywords;
 mod builtin_kinds;
 mod builtins;
+mod bytest;
 mod calls;
 mod captures;
 mod class_functions;
@@ -47,6 +48,8 @@ mod comparable;
 mod complex;
 mod conditionals;
 mod default_calls;
+mod device;
+mod device_loops;
 mod dicts;
 mod early_moves;
 mod elementwise;
@@ -55,6 +58,7 @@ mod exact_sums;
 mod exclusive;
 mod exhaustive;
 mod expressions;
+pub(crate) mod field_defaults;
 mod files;
 mod fits;
 mod fits_header;
@@ -102,6 +106,7 @@ mod managers;
 mod math;
 mod members;
 mod methods;
+mod module_calls;
 mod moved_fields;
 mod moves;
 mod netcdf;
@@ -121,6 +126,7 @@ mod parameter_conversions;
 mod parameter_copies;
 mod paths;
 mod patterns;
+mod private_warnings;
 mod process;
 mod properties;
 mod quantities;
@@ -132,6 +138,7 @@ mod shared;
 mod shown_parameters;
 mod source_order;
 mod spread_calls;
+mod start;
 mod statement_exclusive;
 mod statements;
 mod states;
@@ -151,6 +158,7 @@ mod untyped_calls;
 mod user_iterators;
 mod value_calls;
 mod value_receivers;
+mod warnings;
 mod written_constructors;
 
 use crate::lower::Lowerer;
@@ -174,53 +182,7 @@ pub(crate) fn check<'db>(
     let Declaration::Function(signature) = &db.declaration(item).declaration else {
         return TypedBody::default();
     };
-    let mut lowerer = Lowerer::new(db, package, file, entry.class, entry.statement);
-    lowerer.bounds = crate::written_bounds::Bounds::Reported;
-    let mut body = Body {
-        db,
-        tree: lowerer.tree,
-        text: lowerer.text,
-        lowerer,
-        signature: signature.clone(),
-        function: entry.statement,
-        locals: BTreeMap::new(),
-        state: flow::State::default(),
-        handled: Vec::new(),
-        raised: Vec::new(),
-        try_loops: Vec::new(),
-        jumps: Vec::new(),
-        caught: Vec::new(),
-        mixed_errors: BTreeSet::new(),
-        bound: BTreeSet::new(),
-        modes: BTreeMap::new(),
-        subject: None,
-        captures: BTreeMap::new(),
-        case: None,
-        capture_cases: Vec::new(),
-        stored_capture_cases: Vec::new(),
-        mistyped_captures: BTreeSet::new(),
-        loops: Vec::new(),
-        loop_ends: BTreeSet::new(),
-        held: Vec::new(),
-        block_ends: Vec::new(),
-        unsafe_blocks: 0,
-        with_ends: BTreeSet::new(),
-        iterating: None,
-        user_loops: BTreeSet::new(),
-        fetch_errors: BTreeMap::new(),
-        raising: None,
-        parallel: Vec::new(),
-        accumulate: Vec::new(),
-        claimed: Vec::new(),
-        read_held: Vec::new(),
-        passed_arguments: Vec::new(),
-        conditionals: BTreeSet::new(),
-        kept: BTreeSet::new(),
-        typed: TypedBody::default(),
-        in_message: false,
-        initializer: None,
-        checked_early: BTreeMap::new(),
-    };
+    let mut body = Body::start(db, (package, file), entry.class, entry.statement, signature);
     let mut bound = BTreeSet::new();
     body.statement_bindings(entry.statement, &mut bound);
     body.bound = bound;

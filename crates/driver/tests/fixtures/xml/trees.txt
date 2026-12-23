@@ -1,0 +1,19 @@
+True
+40001 3 row 39999 é
+True True
+40001 428890
+x y ?
+True True
+v True none
+z
+1
+a document type declaration (DTD) is not read: line 1, column 0
+read a name of 1
+elements nest more than 1000 deep: line 1, column 3000
+read a name of 5003
+the names hold too much text once their namespaces are written out: line 1, column 15998
+"a b" cannot be a name in XML
+"a:b" cannot be a name in XML
+the character at byte 0 of a text cannot be in XML
+"a" has no namespace, so it cannot be written under a default one
+<a xmlns="u" xmlns:ns1="u" ns1:k="1" k="2" />
