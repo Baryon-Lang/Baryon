@@ -10,7 +10,7 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
-### Added
+### Changed
 
 - A compound model holds models a program writes itself: `CompoundModel1D(MyModel(...))` puts one
   in, `CompoundModel2D` one of two inputs, and the operators join it to AstroBaryon's models on
@@ -42,6 +42,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
   `bolometric_flux`, `lambda_max` and `nu_max`, and fitted by the fitters. Values are AstroPy
   8.0.3's to the last bit for the units it converts as AstroPy does
   ([Black bodies](docs/reference/astrobaryon-modeling.md#black-bodies), roadmap 4.2.7.4).
+- Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3
+  seconds instead of 6.5. The pass that moves bounds checks out of loops asks which blocks come
+  before others only where it needs to know (roadmap 2.11).
+- Faster: an `Angle` read from text, 300,000 in 0.17 seconds where 0.4.1 took 0.55, and a `Time`
+  read from text, 0.07 seconds where it took 0.10. Both read the text's bytes once instead of
+  cutting it into pieces, with the same values and messages (roadmap 4.2.4.15).
 - `SourceCatalog.select_label` and `select_labels` make a catalog of some of the sources, in any
   order, with nothing measured again
   ([Choosing sources](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.20).
@@ -97,21 +103,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
   a star with its errors and mask, within 1e-12 pixels of Photutils 3.1.1 on Linux;
   `centroid_sources` takes `error=`, and `centroid_com` where no `centroid_func` is given
   ([Photutils' centroids](docs/reference/photutils-centroids.md), roadmap 4.7.7).
-
-### Changed
-
 - Changed: `SourceCatalog` measures its sources on every core, with the same digits: 18,000 sources
   take 0.34 s on 4 cores and 0.8 s on one, where they took 1.2 s (roadmap 4.7.21).
 - Changed: Photutils-Baryon's `SourceCatalog` and AstroBaryon's `aggregate_downsample` no longer
   read the whole input again for each source or each gap between bins: 1,600 sources on a
   2000 by 2000 image take 0.61 s instead of 5.4 s, and 500,000 rows into 9,600 bins 0.11 s
   instead of 4.9 s, with the same results (roadmap 4.2.15.3; #1854).
-- Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3
-  seconds instead of 6.5. The pass that moves bounds checks out of loops asks which blocks come
-  before others only where it needs to know (roadmap 2.11).
-- Faster: an `Angle` read from text, 300,000 in 0.17 seconds where 0.4.1 took 0.55, and a `Time`
-  read from text, 0.07 seconds where it took 0.10. Both read the text's bytes once instead of
-  cutting it into pieces, with the same values and messages (roadmap 4.2.4.15).
 - Faster: `x in [a, b, c]` with the list written out there compares `x` with each item and makes
   no list, for numbers, `bool`s, enum members and text literals (roadmap 4.2.4.15).
 - Faster builds of functions with many ways out, a `raise` or a call that can fail: the code that
