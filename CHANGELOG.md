@@ -439,6 +439,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
   took 5.3 when half the elements pass and 10.8 when all do. The larger ERFA routines take 0.75 to
   0.85 times as long as before ([In loops](docs/reference/array-functions.md#in-loops), roadmap
   1.13.31).
+- Faster: a loop that reads another row of the table it writes, `a[i, j] = 0.3 * a[i, j] + 0.7 *
+  a[i - 1, j]`, computes several elements at once, with the same bits: 0.24 nanoseconds an element
+  where it took 0.43, from about 12 elements a row up
+  ([Vector loops](docs/reference/parallel-loops.md#simd), roadmap 2.21).
 - Faster: a loop that stores a function's result in an array, `out[i] = sin(x[i])`, makes its index
   checks once before it starts, as other loops do (roadmap 1.13.26).
 - Slower where those functions are called one at a time, for the same bits on every platform: moving

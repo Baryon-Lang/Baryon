@@ -140,7 +140,10 @@ impl<'db> Function<'_, '_, 'db> {
             return Ok(Some((self.ssa.read(local), self.body.locals[local].ty)));
         }
         let (address, ty) = self.place(place)?;
-        Ok(self.load(&address, ty)?.map(|value| (value, ty)))
+        let group = self.group(place);
+        Ok(self
+            .load_marked(&address, ty, &group)?
+            .map(|value| (value, ty)))
     }
 
     /// Frees the box of a boxed `T | None` whose `T` the move of `place` just took out
@@ -255,11 +258,21 @@ impl<'db> Function<'_, '_, 'db> {
         address: &str,
         ty: Type<'db>,
     ) -> Result<Option<String>, Unsupported> {
+        self.load_marked(address, ty, "")
+    }
+
+    /// The same, with `mark`, metadata such as [`Self::group`] gives, after the load.
+    fn load_marked(
+        &mut self,
+        address: &str,
+        ty: Type<'db>,
+        mark: &str,
+    ) -> Result<Option<String>, Unsupported> {
         let Repr::Value(llvm) = self.types.repr(ty)? else {
             return Ok(None);
         };
         let value = self.fresh();
-        self.line(&format!("{value} = load {llvm}, ptr {address}"));
+        self.line(&format!("{value} = load {llvm}, ptr {address}{mark}"));
         Ok(Some(value))
     }
 

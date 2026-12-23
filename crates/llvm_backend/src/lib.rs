@@ -180,6 +180,7 @@ mod flow;
 mod function;
 mod functions_of_eight;
 mod helpers;
+mod independent;
 mod list;
 mod literal;
 mod math;
