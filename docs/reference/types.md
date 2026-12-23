@@ -103,7 +103,10 @@ always one of these loops. Any of the following makes a loop check each value at
 - it converts more than once each time round and reads an array it also stores into.
 
 Elements that lie next to each other gain most: a loop that writes three `u8`s each time round to
-three arrays takes 0.6 nanoseconds instead of 3.1.
+three arrays takes 0.6 nanoseconds instead of 3.1. The colors of an image, shape `(height, width,
+3)`, do as well as they can when the loop names each, `out[y, x, 0]`, `out[y, x, 1]` and
+`out[y, x, 2]`: from `f32` to `u8` a pixel takes 1.5 nanoseconds instead of 3.1. A loop
+`for c in range(3)` inside the one over the pixels takes 2.8.
 
 ### Rounding
 
