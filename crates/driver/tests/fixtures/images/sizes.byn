@@ -1,0 +1,146 @@
+"""Resizes, crops, pastes and turns small pictures of noise and compares each with `sizes.txt`,
+which `record_sizes.py` made with Pillow.
+"""
+
+from zlib import crc32
+
+from images import Image, Resampling, Transpose
+
+
+def drawn(channels: int, height: int = 37, width: int = 53, seed: int = 1) -> Array[u16, 3]:
+    """Noise from 0 to 65535."""
+    pixels: Array[u16, 3] = Array.zeros((height, width, channels), u16)
+    state = seed
+    for row in range(height):
+        for column in range(width):
+            for channel in range(channels):
+                state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+                pixels[row, column, channel] = u16(state >> 15)
+    return pixels
+
+
+def picture(kind: str, channels: int) -> Raises[Image, ValueError]:
+    """The noise as a picture of the number type `kind`."""
+    pixels = drawn(channels)
+    if kind == "u2":
+        return Image.fromarray(pixels)
+    if kind == "u1":
+        return Image.fromarray((pixels // 256).astype(u8))
+    return Image.fromarray((pixels.astype(f64) / 65535.0).astype(f32))
+
+
+def filter_of(name: str) -> Resampling:
+    """The filter called `name`."""
+    if name == "NEAREST":
+        return Resampling.NEAREST
+    if name == "LANCZOS":
+        return Resampling.LANCZOS
+    if name == "BILINEAR":
+        return Resampling.BILINEAR
+    if name == "BICUBIC":
+        return Resampling.BICUBIC
+    return Resampling.BOX if name == "BOX" else Resampling.HAMMING
+
+
+def method_of(name: str) -> Transpose:
+    """The turn called `name`."""
+    if name == "FLIP_LEFT_RIGHT":
+        return Transpose.FLIP_LEFT_RIGHT
+    if name == "FLIP_TOP_BOTTOM":
+        return Transpose.FLIP_TOP_BOTTOM
+    if name == "ROTATE_90":
+        return Transpose.ROTATE_90
+    if name == "ROTATE_180":
+        return Transpose.ROTATE_180
+    if name == "ROTATE_270":
+        return Transpose.ROTATE_270
+    return Transpose.TRANSPOSE if name == "TRANSPOSE" else Transpose.TRANSVERSE
+
+
+def check_of(image: Image) -> int:
+    """The CRC-32 of the samples of an 8-bit `image`."""
+    return crc32(image.to_array(u8).tobytes())
+
+
+def close(image: Image, words: list[str]) -> Raises[bool, ValueError]:
+    """Whether the samples of `image` are the numbers after the first of `words`, to one step of
+    16 bits or the rounding of `f32`."""
+    deep = image.mode.endswith("16")
+    bound = 1.0 if deep else 3e-7
+    samples = image.to_array(u16).astype(f64) if deep else image.to_array(f32).astype(f64)
+    at = 1
+    for row in range(samples.shape[0]):
+        for column in range(samples.shape[1]):
+            for channel in range(samples.shape[2]):
+                wanted = float(words[at])
+                at += 1
+                if abs(samples[row, column, channel] - wanted) > bound:
+                    return False
+    return at == len(words)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Checks every line of the list."""
+    base = Image.fromarray((drawn(3) // 256).astype(u8))
+    small = Image.fromarray((drawn(4, 9, 12, 7) // 256).astype(u8))
+    grey = Image.fromarray((drawn(1, 9, 12, 9) // 256).astype(u8))
+    same = 0
+    with open("sizes.txt") as file:
+        for line in file:
+            words = line.split()
+            fine = False
+            if words[0].startswith("crop-"):
+                box = [int(side) for side in words[0].replace("crop-", "").split(",")]
+                piece = base.crop((box[0], box[1], box[2], box[3]))
+                fine = check_of(piece) == int(words[1])
+            elif words[0].startswith("paste-"):
+                rest = words[0].replace("paste-", "")
+                kind = "none"
+                for name in ["none", "grey", "alpha"]:
+                    if rest.startswith(name):
+                        kind = name.copy()
+                        rest = rest.replace(name + "-", "")
+                place = [int(side) for side in rest.split(",")]
+                changed = base.convert("RGB")
+                if kind == "none":
+                    changed.paste(small, (place[0], place[1]))
+                elif kind == "grey":
+                    changed.paste(small, (place[0], place[1]), grey)
+                else:
+                    changed.paste(small, (place[0], place[1]), small)
+                fine = check_of(changed) == int(words[1])
+            elif words[0].startswith("turn-"):
+                parts = words[0].split("-")
+                made = picture("u1", int(parts[1])).transpose(method_of(parts[2]))
+                fine = check_of(made) == int(words[1])
+            elif words[0].startswith("shape_"):
+                parts = words[0].split("_")
+                pixels = drawn(int(parts[1]), int(parts[3]), int(parts[4]))
+                image = Image.fromarray((pixels // 256).astype(u8))
+                made = image.resize((int(parts[5]), int(parts[6])), filter_of(parts[2]))
+                fine = check_of(made) == int(words[1])
+            elif words[0].startswith("rotate_"):
+                parts = words[0].split("_")
+                image = picture("u1", int(parts[1]))
+                made = image.rotate(float(parts[3]), filter_of(parts[2]), parts[4] == "1")
+                fine = check_of(made) == int(words[1])
+                fine = fine and made.width == int(words[2]) and made.height == int(words[3])
+            elif words[0].startswith("thumbnail-"):
+                size = [int(side) for side in words[0].replace("thumbnail-", "").split(",")]
+                small_one = picture("u1", 1)
+                small_one.thumbnail((size[0], size[1]))
+                fine = small_one.width == int(words[1]) and small_one.height == int(words[2])
+            else:
+                parts = words[0].split("-")
+                size = [int(side) for side in parts[3].split("x")]
+                image = picture(parts[0], int(parts[1]))
+                made = image.resize((size[0], size[1]), filter_of(parts[2]))
+                if parts[0] == "u1":
+                    fine = check_of(made) == int(words[1])
+                else:
+                    fine = close(made, words)
+            if fine:
+                same += 1
+            else:
+                print(words[0], "differs")
+    print(same, "as Pillow")
