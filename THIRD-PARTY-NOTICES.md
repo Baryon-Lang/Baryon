@@ -797,6 +797,15 @@ are checked. AstroPy is under the BSD 3-clause license quoted in
 | [`crates/driver/library/fits_header_values.byn`](crates/driver/library/fits_header_values.byn) | A header's values read and set by type |
 | [`crates/driver/library/fits_files.byn`](crates/driver/library/fits_files.byn) | `setval` and `delval` of `convenience.py`, with `Header.set` |
 | [`crates/driver/library/fits_info.byn`](crates/driver/library/fits_info.byn) | The lines of `info`, from the `_summary` of each HDU class and the image header of `hdu/compressed/header.py` |
+| [`crates/driver/library/fits_diff.byn`](crates/driver/library/fits_diff.byn) | `FITSDiff` and `HDUDiff` of `astropy/io/fits/diff.py`, and their reports |
+| [`crates/driver/library/fits_diff_header.byn`](crates/driver/library/fits_diff_header.byn) | `HeaderDiff` of `diff.py` |
+| [`crates/driver/library/fits_diff_image.byn`](crates/driver/library/fits_diff_image.byn) | `ImageDataDiff` and `RawDataDiff` of `diff.py`, and how `hdu/image.py` scales an image |
+| [`crates/driver/library/fits_diff_table.byn`](crates/driver/library/fits_diff_table.byn) | `TableDataDiff` of `diff.py` |
+| [`crates/driver/library/fits_diff_cells.byn`](crates/driver/library/fits_diff_cells.byn) | The cells of a table as `fitsrec.py` reads them |
+| [`crates/driver/library/fits_diff_values.byn`](crates/driver/library/fits_diff_values.byn) | `where_not_allclose` and the arrays of `report_diff_values`, of `astropy/utils/diff.py` |
+| [`crates/driver/library/fits_diff_text.byn`](crates/driver/library/fits_diff_text.byn) | The two lines of `report_diff_values` |
+| [`crates/driver/library/fits_diff_print.byn`](crates/driver/library/fits_diff_print.byn) | `printdiff` of `convenience.py` |
+| [`crates/driver/tests/fixtures/fits_diff/`](crates/driver/tests/fixtures/fits_diff/) | The script that records AstroPy's reports, the files it compares and the programs that check `fits.FITSDiff` against them |
 | [`crates/driver/tests/fixtures/fits_files/`](crates/driver/tests/fixtures/fits_files/) | The script that records AstroPy's changed files, and the programs that compare them |
 | [`crates/driver/tests/fixtures/fits_headers/`](crates/driver/tests/fixtures/fits_headers/) | The script that records AstroPy's edits and readings, and the programs that check `fits.Header` against them, with its output |
 | [`crates/runtime/src/files/fits/checksum.rs`](crates/runtime/src/files/fits/checksum.rs) | The checksum cards `fits.writeto` writes, and the check of `fits.getdata(..., checksum=True)` |

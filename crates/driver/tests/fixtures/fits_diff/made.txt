@@ -1,0 +1,103 @@
+False ['HISTORY', 'OBJECT'] (3, 4) (['EXPTIME'], ['FILTER'])
+{'HISTORY': (1, 2)}
+   Headers have different number of cards:
+    a: 3
+    b: 4
+   Extra keyword 'EXPTIME' in a: 30.0
+   Extra keyword 'FILTER' in b: 'r'
+   Inconsistent duplicates of keyword 'HISTORY':
+    Occurs 1 time(s) in a, 2 times in (b)
+   Keyword OBJECT   has different values:
+      a> M31
+      b> M33
+
+True False
+False ('SCI', 'ERR') (1, 2) None
+False None
+ Extension names differ:
+  a: SCI
+  b: ERR
+ Extension versions differ:
+  a: 1
+  b: 2
+
+ Headers contain differences:
+   Headers have different number of cards:
+    a: 8
+    b: 9
+   Extra keyword 'EXTVER' in b: 2
+   Keyword EXTNAME  has different values:
+      a> SCI
+      b> ERR
+
+ Data contains differences:
+   Data differs at [1, 1]:
+      a> 0.0
+      b> 1.0
+   ...
+   6 different pixels found (100.00% different).
+   Maximum relative difference: 1.0
+   Maximum absolute difference: 1.0
+
+ No differences found.
+
+
+ Data contains differences:
+   Data differs at [1]:
+      a> 200
+      b> 5
+   1 different pixels found (50.00% different).
+   Maximum relative difference: 39.0
+   Maximum absolute difference: 195.0
+
+('IMAGE', None)
+False None 1
+2 CAT 1 False
+
+ fitsdiff: 8.0.3
+ a: one.fits
+ b: two.fits
+ Table column(s) not to be compared:
+  FLUX
+ Maximum number of different data values to be reported: 10
+ Relative tolerance: 0.0, Absolute tolerance: 0.0
+
+Extension HDU 2 (CAT, 1):
+
+   Data contains differences:
+     Column name data differs in row 1:
+        a> M33
+        b> M34
+     1 different table data element(s) found (25.00% different).
+
+
+ Data contains differences:
+   Column flux data differs in row 1:
+      a> 2.5
+      b> 2.0
+   ...1 additional difference(s) found.
+   ...
+   2 different table data element(s) found (50.00% different).
+
+ No differences found.
+
+
+ Data contains differences:
+   Column name data differs in row 1:
+      a> M33
+      b> M34
+   1 different table data element(s) found (25.00% different).
+
+
+ fitsdiff: 8.0.3
+ a: <HDUList object>
+ b: <HDUList object>
+ Maximum number of different data values to be reported: 10
+ Relative tolerance: 0.0, Absolute tolerance: 0.0
+
+No differences found.
+
+True
+OSError(kind=ErrorKind.FILE_EXISTS, errno=0, strerror='File report.txt already exists. If you mean to replace it then use the argument "overwrite=True".', filename='report.txt')
+OSError(kind=ErrorKind.FILE_NOT_FOUND, errno=0, strerror='error opening file b (none.fits): No such file or directory', filename='none.fits')
+True
