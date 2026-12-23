@@ -1,0 +1,36 @@
+[0.0, 0.5, 1.0]
+['ring 1', 'ring 2']
+['word number 0 of 2', 'word number 1 of 2']
+{'word number 1 of 2': 18}
+['ring 0, word number 0 of 2', 'ring 0, word number 1 of 2', 'ring 1, word number 0 of 2', 'ring 1, word number 1 of 2', 'ring 2, word number 0 of 2', 'ring 2, word number 1 of 2']
+[0.0, 0.5, 1.0] ['WORD NUMBER 0 OF 1']
+[['word', 'word'], ['word', 'word'], ['word', 'word']]
+0 ring 0
+1 ring 1
+2 ring 2
+1 word number 0 of 2
+2 word number 1 of 2
+ring 0 word number 0 of 2
+ring 1 word number 1 of 2
+word number 1 of 2
+word number 0 of 2
+0 ring 2 word number 3 of 4
+2 ring 0 word number 1 of 4
+1.5 word number 0 of 2
+[(0, 'word number 0 of 2'), (1, 'word number 1 of 2')]
+[1.0, 2.5, 4.0]
+page 0
+0 leaf 0
+page 1
+1 leaf 1
+word number 1 of 2
+['a sound item, number 0', 'a sound item, number 1', 'a sound item, number 2']
+69
+[(0, 'a sound item, number 0'), (1, 'a sound item, number 1'), (2, 'a sound item, number 2')]
+{'a sound item, number 2': 1, 'a sound item, number 1': 1, 'a sound item, number 0': 1}
+ValueError(message='item 2 is gone')
+ValueError(message='item 2 is gone')
+ValueError(message='item 2 is gone')
+ValueError(message='item 0 is gone')
+ValueError(message='item 0 is gone')
+ValueError(message='item 2 is gone')

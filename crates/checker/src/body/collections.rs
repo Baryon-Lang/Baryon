@@ -144,11 +144,9 @@ impl<'db> Body<'db> {
         let ty = self.expression(iterator, None);
         // A loop needs a value to walk (roadmap 1.9.152).
         if self.maybe_none(iterator, ty) {
-            self.iterating = None;
             return self.lowerer.unknown();
         }
-        let statement = self.iterating.take();
-        if let Some(element) = self.user_iteration(iterator, ty, statement) {
+        if let Some(element) = self.user_iteration(iterator, ty) {
             return element;
         }
         let unknown = self.lowerer.unknown();
