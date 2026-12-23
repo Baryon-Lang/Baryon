@@ -157,6 +157,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   area filters and 20 filters for detail, edges and noise; `images.layers` lays pictures on each
   other through 33 blend modes; and [`images.selections`](docs/reference/image-selections.md)
   limits both to a part of a picture (roadmap 4.8.5, 4.8.7, 4.8.8, 4.8.10, 4.8.12, 4.8.13).
+- Photutils-Baryon's lists of sources take an index, a slice, a list of places or a mask, as
+  Photutils' do: `catalog[catalog.kron_flux > 100.0]`, `stats[0]`, `isolist[2:5]`, and
+  `apertures[flux > 100.0]` for every aperture shape; `segm[10:50, 20:80]` cuts a segmentation image
+  ([reference](docs/reference/photutils-catalog.md#choosing-sources), roadmap 4.7.20).
 
 ### Changed
 
@@ -284,6 +288,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `make(pixels: Array[u8, 3])` and `make(pixels: Array[u16, 3])`; they were refused as defined twice
   ([Methods defined more than once](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
   [#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), found by Claude, roadmap 1.9.2121).
+- Fixed: two functions of a class, which take no `self`, may share a name when only their first
+  parameter's type differs, as `Image.make` for an `Array[u8, 3]` and for an `Array[u16, 3]`
+  ([#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), roadmap 1.9.2121).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
