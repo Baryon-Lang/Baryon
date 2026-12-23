@@ -138,7 +138,10 @@ impl<'db> Function<'_, '_, 'db> {
                 };
                 (symbol, returns, self.text_values(arguments)?)
             }
-            TextMethod::ParseInt | TextMethod::ParseFloat | TextMethod::Decode => {
+            TextMethod::Append
+            | TextMethod::ParseInt
+            | TextMethod::ParseFloat
+            | TextMethod::Decode => {
                 return Err(without_edge(method));
             }
             _ => self.everyday_text(method, arguments)?,

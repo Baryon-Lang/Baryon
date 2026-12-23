@@ -8,12 +8,17 @@
 /// A method of `str`, called by [`Builtin::Text`](crate::Builtin::Text).
 ///
 /// Every `str` argument is passed `Borrow`, or `Owned` for a literal, and is read, never
-/// changed. A method that makes text gives a new `str` that owns its bytes (decision 0022), never
+/// changed, but for the one [`Append`](Self::Append) adds to. A method that makes text gives a new `str` that owns its bytes (decision 0022), never
 /// a view into an argument, so it outlives the text it came from. Positions count characters,
 /// code points, as Python's do, so each method that takes or gives one reads the text from its
 /// start, in time linear in its length.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, salsa::SalsaValue)]
 pub enum TextMethod {
+    /// `text += piece`: two arguments, the text passed `InOut` and the piece; the destination
+    /// has type `None`. The text keeps its memory when there is room at its end and moves to a
+    /// larger block otherwise, so a text built piece by piece costs time in proportion to its
+    /// length. Running out of memory panics; the call cannot fail otherwise.
+    Append,
     /// `text[i]` and `text[i:j:k]`: four arguments, the `str`, then the position of the first
     /// character taken, the number of characters taken and the step between them, each an `i64`
     /// passed `Owned`; the destination is a `str`. The stage that writes the call checks first
@@ -125,6 +130,7 @@ impl TextMethod {
     /// The name the source calls it by.
     ///
     /// ```
+    /// assert_eq!(mir::TextMethod::Append.name(), "str +=");
     /// assert_eq!(mir::TextMethod::Take.name(), "str slice");
     /// assert_eq!(mir::TextMethod::SplitWhitespace.name(), "str.split");
     /// assert_eq!(mir::TextMethod::StripEnd.name(), "str.rstrip");
@@ -135,6 +141,7 @@ impl TextMethod {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
+            Self::Append => "str +=",
             Self::Take => "str slice",
             Self::Split | Self::SplitWhitespace => "str.split",
             Self::Strip => "str.strip",
