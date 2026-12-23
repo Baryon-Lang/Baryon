@@ -78,6 +78,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([reference](docs/reference/sky-coordinate-arrays.md#comparing-many-positions), roadmap 4.2.6.13).
 - `match_to_catalog_sky` and `search_around_sky` take a catalog whose stars were observed at
   different times when its frame, such as ICRS, has no time of its own. It stopped the program.
+- The rest of `astropy.stats` in `astrobaryon.stats` (roadmap 4.2.9.6): the Akaike and Bayesian
+  information criteria, `signal_to_noise_oir_ccd`, `binned_binom_proportion`, `SigmaClippedStats`,
+  `biweight_midcovariance` and `biweight_midcorrelation`, `fold_intervals`, `cdf_from_intervals`,
+  `histogram_intervals` and `interval_overlap_length`, and `RipleysKEstimator`
+  ([reference](docs/reference/astrobaryon-stats-models.md)).
 
 ### Changed
 
