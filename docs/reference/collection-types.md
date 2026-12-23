@@ -72,16 +72,23 @@ building up data of unknown length; convert it to an `Array` with `Array(values)
   also pass it on, since a list moves ([values and references](values-and-references.md#moves)).
 - **`+`** joins two lists of one type into a new one, and **`*`** repeats a list, so `[0.0] * n` is
   a list of `n` zeros. A count of 0 or below gives an empty list. As `+` on text does, both leave
-  their lists as they were and copy the elements, which numbers, `bool`s, enums, `str`s and other
-  types that copy allow. Elements of any other type, such as lists, cannot be copied this way yet.
-  They can be added from a list that no variable holds, which gives them up: `rows += [[1, 2]]`.
+  their lists as they were and copy the elements: numbers, `bool`s, enums, `str`s and other types
+  that copy.
+- **Structs, arrays, lists and other elements that own memory are copied only where you say so.** A
+  slice, `+` or `*` of a list of them is a compile error, which shows the copies to write:
+  `[stars[i].copy() for i in range(1, len(stars))]` for `stars[1:]`, and `a.copy() + b.copy()` for
+  `a + b`. Python's new list would hold the same objects, which Baryon does not have, and copying
+  a list of images unasked could take gigabytes. To read part of a list, loop over the positions,
+  `for i in range(1, len(stars))`, which copies nothing. A list that no variable holds gives its
+  elements up, so `rows += [[1, 2]]` needs no copy, and a grid is
+  `[[0] * width for _ in range(height)]`, as it should be in Python too.
 - **`values += more`** and **`values.extend(more)`** add the elements of the list `more` to the
   end of `values`, where it is, and `values *= n` repeats it. Only a list can be added: for a
   range, write `[i for i in range(n)]`. A list written out takes the type of the one it joins, so
   `[1.5] + [2]` is `[1.5, 2.0]`.
 - **A slice**, `values[1:n]`, is a new list too, as in Python, unlike an array slice, which is a
   view. Its bounds follow the rules of [array slicing](arrays.md#slicing), so a bound past the
-  end panics.
+  end panics. A slice of structs, arrays or lists needs its copies written, as above.
 - **`x in values`** compares `x` with each element in the type both convert to, as `==` does:
   `2.5 in [1, 2, 3]` is `False`, and `300 in` a `list[u8]` is `False`. A value that can never
   equal an element, such as a `str` in a `list[int]`, is a compile error. A list written out there,
