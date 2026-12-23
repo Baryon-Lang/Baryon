@@ -75,6 +75,20 @@ fn morphology_and_measurements_match_scipy() -> io::Result<()> {
     Ok(())
 }
 
+/// `label`, which takes a row's pixels a run at a time, gives the numbers of a labelling that
+/// spreads from pixel to pixel, on 640 random masks of up to 13 by 13 pixels, empty ones
+/// included, through each of the 16 symmetric structures (roadmap 3.22.5).
+#[test]
+fn labels_of_runs_are_those_of_pixels() {
+    let program = include_str!("../fixtures/ndimage/label_runs.byn");
+    prints(
+        "ndimage-label-runs",
+        program,
+        "0 of 640 masks labelled otherwise, 3316 groups\n",
+    )
+    .unwrap();
+}
+
 /// The spline filter, `map_coordinates`, `zoom` and `affine_transform` give `SciPy`'s values in
 /// 200 cases: every spline order and boundary mode, with and without `prefilter`.
 #[test]
