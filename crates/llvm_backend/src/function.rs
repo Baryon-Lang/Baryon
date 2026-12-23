@@ -120,7 +120,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             in_place: Vec::new(),
             block: BlockId::new(0),
             lanes: Lanes::new(body),
-            late: LateChecks::new(types, body),
+            late: LateChecks::default(),
         }
     }
 
@@ -139,7 +139,9 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
         let mut demoted = std::collections::BTreeSet::new();
         loop {
             let mark = constants.mark();
-            let mut function = Function::new(types, symbol, &mut *constants, body, errors);
+            let (body, late) = LateChecks::new(types, body);
+            let mut function = Function::new(types, symbol, &mut *constants, &body, errors);
+            function.late = late;
             function.ssa = function.candidates(&demoted)?;
             let written = function.write_body(name, internal)?;
             if function.ssa.escaped.is_empty() {

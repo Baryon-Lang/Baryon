@@ -66,11 +66,16 @@ fn a_counted_loop_reports_after_its_last_pass() {
     assert!(is_late(&database, last(&database, 1)));
 }
 
-/// With two conversions, the panic could not tell which failed first.
+/// With two conversions, a second loop, which checks at once, finds the one to report. It starts
+/// from the counter's first value, which a pass overwrote.
 #[test]
-fn a_loop_of_two_conversions_reports_at_once() {
+fn a_loop_of_two_conversions_runs_again_to_report() {
     let database = Database::default();
-    assert!(!is_late(&database, last(&database, 2)));
+    let text = module(&database, &[("last", last(&database, 2))]);
+    assert_eq!(text.matches("= freeze i32 ").count(), 2, "{text}");
+    assert_eq!(text.matches("= fptosi double ").count(), 4, "{text}");
+    let saved = text.matches("store i1 false, ptr ").count();
+    assert_eq!(saved, 1, "both conversions share one note: {text}");
 }
 
 /// Another check in the loop could stop the program first, for another reason.

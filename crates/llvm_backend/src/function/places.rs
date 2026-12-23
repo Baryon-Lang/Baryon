@@ -76,7 +76,7 @@ impl<'db> Function<'_, '_, 'db> {
                 }
             };
             let container = self.types.value(ty)?;
-            ty = self.field(ty, *position)?;
+            ty = self.types.field(ty, *position)?;
             let field = self.fresh();
             self.line(&format!(
                 "{field} = getelementptr inbounds {container}, ptr {address}, i32 0, i32 {position}"
@@ -166,30 +166,6 @@ impl<'db> Function<'_, '_, 'db> {
         let boxed = self.emit(&format!("load ptr, ptr {address}"));
         self.deallocate(&boxed, &layout.size().to_string(), layout);
         Ok(())
-    }
-
-    /// The type of item or field `position` of the tuple or struct type `ty`, or of part
-    /// `position` of a complex number: 0 the real part, 1 the imaginary part.
-    pub(crate) fn field(&self, ty: Type<'db>, position: u32) -> Result<Type<'db>, Unsupported> {
-        let items = match ty.kind(self.types.db) {
-            TypeKind::Primitive(types::Primitive::Complex(complex)) => {
-                let part = Type::new(
-                    self.types.db,
-                    TypeKind::Primitive(types::Primitive::Float(complex.part())),
-                );
-                vec![part, part]
-            }
-            TypeKind::Tuple(items) => items.clone(),
-            TypeKind::Struct(nominal) => match (self.types.declared)(nominal) {
-                types::Declared::Struct(fields) => fields,
-                types::Declared::Enum { .. } => Vec::new(),
-            },
-            _ => Vec::new(),
-        };
-        items
-            .get(position as usize)
-            .copied()
-            .ok_or_else(|| self.types.unsupported(ty))
     }
 
     /// The value of `operand` and its type, or `None` for a `None` value, which has no value.

@@ -35,6 +35,25 @@ def two(x: Array[f64, 1], out: InOut[Array[i16, 1]]) -> int:
     return total
 
 
+def colors(x: Array[f32, 2], out: InOut[Array[u8, 2]]) -> f64:
+    total = 0.0
+    for i in range(x.shape[0]):
+        out[i, 0] = u8(x[i, 0])
+        total = total * 0.5 + f64(x[i, 1])
+        if total >= 0.0:
+            out[i, 1] = u8(total)
+        else:
+            out[i, 1] = u8(-total)
+        out[i, 2] = u8(x[i, 2])
+    return total
+
+
+def blend(x: Array[f64, 1], out: InOut[Array[u8, 1]]) -> None:
+    for i in range(len(x)):
+        out[i] = u8(f64(out[i]) + x[i])
+        out[i] = u8(f64(out[i]) * 1.5)
+
+
 def shorter(x: Array[i64, 1], out: InOut[Array[i8, 1]]) -> None:
     for i in range(len(x)):
         out[i] = i8(x[i])
@@ -57,6 +76,11 @@ def main() -> None:
         narrow(x.astype(f32), bytes_out)
         words = Array.zeros(100, i32)
         x[8] = 5.0e9
+        image = Array.fill((40, 3), f32(100.0))
+        image[39, 2] = f32(255.9)
+        pixels = Array.zeros((40, 3), u8)
+        last = colors(image, pixels)
+        print(last, pixels[39, 0], pixels[39, 1], pixels[39, 2])
         total = clamped(x, words)
         print(total, i64(words.sum()), bytes_out[:9], bytes_out[97:])
     elif case == "f32":
@@ -79,6 +103,29 @@ def main() -> None:
         print(two(x[:60], Array.zeros(60, i16)))
         x[57] = 1.0e300
         print(two(x[57:], Array.zeros(43, i16)))
+    elif case in ["red", "sum", "negative", "blue"]:
+        image = Array.fill((40, 3), f32(100.0))
+        if case == "red":
+            image[20, 0] = f32(256.0)
+            image[20, 2] = f32(-1.0)
+            image[21, 1] = f32(nan)
+        elif case == "sum":
+            image[20, 1] = f32(200.0)
+            image[20, 2] = f32(inf)
+            image[30, 0] = f32(-7.0)
+        elif case == "negative":
+            image[10, 1] = f32(-400.0)
+            image[10, 2] = f32(nan)
+        else:
+            image[39, 2] = f32(nan)
+        print(colors(image, Array.zeros((40, 3), u8)))
+    elif case == "blend":
+        bytes_in = Array.fill(100, u8(100))
+        bytes_in[80] = 91
+        print(bytes_in[80])
+        x[60:] = 0.0
+        x[80] = 80.0
+        blend(x, bytes_in)
     elif case == "integer":
         numbers = x.astype(int)
         numbers[33] = -129
@@ -111,6 +158,11 @@ fn a_lost_value_stops_at_its_own_line() {
         ("infinity", lost("i32", "out[i] = i32(value)", 22)),
         ("first", lost("i16", "out[i] = i16(x[i])", 22)),
         ("second", lost("i16", "out[i] = i16(x[i])", 22)),
+        ("red", lost("u8", "u8(x[i, 0])", 24)),
+        ("sum", lost("u8", "u8(total)", 28)),
+        ("negative", lost("u8", "u8(-total)", 28)),
+        ("blue", lost("u8", "u8(x[i, 2])", 24)),
+        ("blend", lost("u8", "* 1.5)", 21)),
         ("integer", lost("i8", "out[i] = i8(x[i])", 21)),
         ("astype", lost("u16", "x.astype(u16)", 15)),
         ("index", lost("i64", "counts[int(x[i])]", 20)),
@@ -129,7 +181,7 @@ fn a_lost_value_stops_at_its_own_line() {
         assert!(ran.status.success(), "{}", stderr(&ran));
         assert_eq!(
             String::from_utf8_lossy(&ran.stdout),
-            "before\n6007.501 5935 [0 1 2 3 4 5 6 0 8] [97 98 99]\nafter\n"
+            "before\n199.9999999998181 100 199 255\n6007.501 5935 [0 1 2 3 4 5 6 0 8] [97 98 99]\nafter\n"
         );
         for (case, report) in &cases {
             let ran = Command::new(&executable).arg(case).output().unwrap();
