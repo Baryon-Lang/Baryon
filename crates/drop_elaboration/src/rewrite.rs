@@ -394,6 +394,7 @@ impl<'db> Decider<'_, 'db> {
             | TypeKind::List(_)
             | TypeKind::Dict { .. }
             | TypeKind::Array { .. }
+            | TypeKind::DeviceArray { .. }
             | TypeKind::DataFrame { .. }
             | TypeKind::Parameter { .. }
             | TypeKind::Unpacked(_)

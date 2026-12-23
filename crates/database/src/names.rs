@@ -134,6 +134,8 @@ pub const BUILTINS: [&str; 66] = [
 /// `astropy.visualization` is, and `astrobaryon.nddata` roadmap 4.2.15.1's cutouts and image
 /// containers, named as `astropy.nddata` is, and `astrobaryon.timeseries` roadmap 4.2.9.2's
 /// Lomb-Scargle and box least squares periodograms, named as `astropy.timeseries` is.
+/// `gpu` is roadmap 4.5.2's device arrays, the visible copies between them and the host's, and
+/// the errors a GPU can fail with (decision 0093).
 /// `AstroBaryon`'s modules keep `AstroPy`'s paths under the `astrobaryon` package (decision 0039;
 /// the chief designer, 2026-12-09), so `astropy.utils.iers` becomes `astrobaryon.utils.iers`.
 /// Their files are `<std>/astrobaryon.utils.iers.byn` and `<std>/astrobaryon.coordinates.byn`,
@@ -147,7 +149,7 @@ pub const BUILTINS: [&str; 66] = [
 /// `photutils.morphology`, `photutils.profiles`, `photutils.psf_matching` and `photutils.utils`
 /// roadmap 4.7.14's morphology, radial profiles and curves of growth, PSF matching kernels and
 /// utilities, and `photutils.isophote` roadmap 4.7.13's elliptical isophote fitting.
-pub const STANDARD_MODULES: [&str; 54] = [
+pub const STANDARD_MODULES: [&str; 55] = [
     "math",
     "random",
     "sys",
@@ -202,6 +204,7 @@ pub const STANDARD_MODULES: [&str; 54] = [
     "photutils.psf_matching",
     "photutils.utils",
     "photutils.isophote",
+    "gpu",
 ];
 
 /// What a name refers to.

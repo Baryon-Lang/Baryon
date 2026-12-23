@@ -123,6 +123,7 @@ fn holds_callable<'db>(db: &'db dyn Db, ty: Type<'db>, parameter: bool) -> bool 
         | TypeKind::OptionalArray(element)
         | TypeKind::Unpacked(element)
         | TypeKind::Array { element, .. }
+        | TypeKind::DeviceArray { element, .. }
         | TypeKind::Fixed { element, .. } => holds_callable(db, *element, false),
         TypeKind::Dict { key, value } => any(&[*key, *value]),
         TypeKind::Struct(nominal) | TypeKind::Enum(nominal) => any(&nominal.arguments),
