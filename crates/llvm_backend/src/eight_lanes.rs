@@ -18,7 +18,7 @@
 //! does. `clang` before version 17 calls it without that answer, for every element, so
 //! [`without_masks`](crate::without_masks) takes its name out of a module for them, and the calls
 //! stay one at a time. So do they where the test also guards an element that LLVM could
-//! [reach](crate::tested_memory) only one iteration at a time.
+//! [reach](crate::tested_memory) only one iteration at a time, and in a loop that holds another.
 //!
 //! A sine and a cosine of one angle share a function of eight that gives both (roadmap 1.13.31).
 //!
@@ -72,7 +72,9 @@ pub(crate) struct Loop {
     /// Whether the calls an iteration may pass by include one that stops eight iterations from
     /// sharing the rest: a function with no form for eight numbers, or one of the program's own
     /// that takes such mathematics; or whether they come with an element that LLVM could
-    /// [reach](reached_by_some) only one iteration at a time.
+    /// [reach](reached_by_some) only one iteration at a time; or whether the loop
+    /// [holds another](holds_loop), which may run a call, and the addition it feeds, many times in
+    /// one iteration.
     mixed: bool,
     /// The blocks that may be passed by and call a function of arguments no iteration changes.
     unchanging: BTreeSet<usize>,
@@ -169,7 +171,8 @@ impl Lanes {
                     last: index,
                     vectorizable,
                     whole: !leaves_early(body, &blocks, header.index()),
-                    mixed: reached_by_some(body, &blocks, &skipped)
+                    mixed: holds_loop(&predecessors, &blocks, header.index())
+                        || reached_by_some(body, &blocks, &skipped)
                         || skipped.iter().any(|&held| helpers[held] == Some(true))
                         || skipped.difference(&unchanging).any(alone),
                     skipped,
@@ -322,4 +325,22 @@ fn skipped(
     }
     let skipped = blocks.iter().copied().filter(|&block| passed_by(block));
     (skipped.collect(), unchanging)
+}
+
+/// Whether a loop lies in the loop of `blocks` that starts at `header`: some of its blocks can be
+/// passed twice in one iteration.
+///
+/// Cost: a look at each block's predecessors, again for each block that only looped blocks lead to.
+fn holds_loop(predecessors: &[Vec<usize>], blocks: &BTreeSet<usize>, header: usize) -> bool {
+    let mut left = blocks.clone();
+    left.remove(&header);
+    // A block that no block left leads to is in no loop, and neither is one it alone leads to.
+    loop {
+        let before = left.len();
+        let reached = left.clone();
+        left.retain(|&block| (predecessors[block].iter()).any(|from| reached.contains(from)));
+        if left.len() == before {
+            return before > 0;
+        }
+    }
 }
