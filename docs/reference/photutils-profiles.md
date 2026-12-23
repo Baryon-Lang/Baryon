@@ -186,7 +186,8 @@ and the curves read at sizes and enclosed fluxes in and out of range. Every valu
 Photutils on Baryon's [correctly rounded functions](array-functions.md#correct-rounding), but the
 sizes found from an enclosed flux, which agree to 1e-14 relative. Another 40 radial profiles of
 Gaussian and Moffat stars, noisy, masked in the middle or wholly blank, check the two fits: every
-parameter, width and fitted value agrees with Photutils' to 1e-12 relative (8e-14 seen). In 320
-other random cases four fits that their noise barely held strayed further, by 4e-10 at most.
+parameter, width and fitted value agrees with Photutils' to 1e-12 relative (8e-14 seen). In random
+cases of other seeds a few fits that their noise barely held strayed further, by 7e-7 at most;
+Photutils' own answer to that one moves by 3e-6 when its image changes by 1e-15 relative.
 Photutils' error messages are checked too, and the page's examples run and print what the page
 shows.

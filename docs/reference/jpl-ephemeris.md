@@ -150,8 +150,9 @@ date, `tdb1 + tdb2`, as AstroPy's `Time` splits one.
 `body` is one of AstroPy's names: `"sun"`, `"mercury"`, `"venus"`, `"earth"`, `"moon"`,
 `"earth-moon-barycenter"`, `"mars"`, `"jupiter"`, `"saturn"`, `"uranus"`, `"neptune"` and
 `"pluto"`, in any case. The reader raises `OSError` for a file it cannot read, `ValueError` for
-one that is not a little-endian SPK file or a segment of another type than 2, `KeyError` for a
-body AstroPy does not name or a segment the file lacks, and `OutOfRangeError` outside a segment.
+one that is damaged or not a little-endian SPK file or a segment of another type than 2,
+`KeyError` for a body AstroPy does not name or a segment the file lacks, and `OutOfRangeError`
+outside a segment, a time of NaN or infinity included.
 
 ## Limits
 

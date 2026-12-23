@@ -343,6 +343,47 @@ fn a_map_next_to_a_pole_keeps_its_longitudes() -> io::Result<()> {
     )
 }
 
+/// Prints the pixels of two longitudes at each pole on maps centred on the equator.
+const AT_THE_POLES: &str = "\
+from astrobaryon.wcs import WCS
+
+
+def show(name: str, longitude: f64, lonpole: f64) -> Raises[None, ValueError]:
+    w = WCS(naxis=2)
+    w.wcs.ctype = [f\"GLON-{name}\", f\"GLAT-{name}\"]
+    w.wcs.crval = Array([longitude, 0.0])
+    w.wcs.crpix = Array([180.5, 90.5])
+    w.wcs.cdelt = Array([-1.0, 1.0])
+    w.wcs.lonpole = lonpole
+    line = name.copy()
+    for latitude in [90.0, -90.0]:
+        for lng in [120.0, -75.0]:
+            x, y = w.world_to_pixel_values(lng, latitude)
+            line += f\" {x:.6f} {y:.6f}\"
+    print(line)
+
+
+def main() -> Raises[None, ValueError]:
+    show(\"CAR\", 0.0, 180.0)
+    show(\"CEA\", 266.4, 180.0)
+    show(\"CAR\", -120.0, 0.0)
+    show(\"AIT\", 0.0, 180.0)
+";
+
+/// A position at a pole of the sky keeps its longitude on a map that draws the pole as a line,
+/// where every one got the pixel of longitude 0 (issue #2236). The values are `AstroPy`'s.
+#[test]
+fn the_poles_of_an_all_sky_map_keep_their_longitudes() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-at-the-poles",
+        AT_THE_POLES,
+        "CAR 59.500000 179.500000 254.500000 179.500000 59.500000 -0.500000 254.500000 -0.500000\n\
+         CEA 325.900000 146.795780 160.900000 146.795780 325.900000 32.204220 160.900000 32.204220\n\
+         CAR 299.500000 179.500000 134.500000 179.500000 299.500000 -0.500000 134.500000 -0.500000\n\
+         AIT 179.500000 170.528468 179.500000 170.528468 179.500000 8.471532 179.500000 8.471532\n",
+    )
+}
+
 /// Writes the header of three pairs of axes named `H`, and prints the comments of their types.
 const SOLAR_COMMENTS: &str = "\
 from astrobaryon.wcs import WCS
