@@ -1,0 +1,329 @@
+"""AstroBaryon's world coordinate systems (roadmap 4.2.18.5): `fit_wcs_from_points` of AstroPy's
+`astropy.wcs.utils`, the system that puts stars of known position on the pixels they were found
+at. Internal to `astrobaryon.wcs.utils`, which re-exports it.
+
+The fit is AstroPy's, step by step: `least_squares` first over the `CD` matrix and `CRPIX`, by
+the stars' distances on the sky, then, with a `sip_degree`, over those and the SIP polynomials
+together, by their distances on the projection plane.
+"""
+
+from math import ceil, cos, inf, nan, radians
+
+from astrobaryon import units as u
+from coordinates_sky import SkyCoord
+from coordinates_sky_many import many_latitudes, many_longitudes
+from optimize import least_squares
+
+from astrobaryon_wcs_made import wcs_of_code
+from astrobaryon_wcs_prm import Setup, Wcsprm, copied, setup, to_offsets, to_world
+from astrobaryon_wcs_sip import Sip
+from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees
+from astrobaryon_wcs_wcs import WCS
+
+# The projection codes of paper II, which AstroPy takes; those not built here raise when used.
+_PROJECTIONS: Final = (
+    "AZP, SZP, TAN, STG, SIN, ARC, ZEA, AIR, CYP, CEA, CAR, MER, SFL, PAR, MOL, AIT, COP, COE, "
+    "COD, COO, BON, PCO, TSC, CSC, QSC, HPX, XPH"
+)
+
+
+def fit_wcs_from_points(
+    xy: tuple[Array[f64, 1], Array[f64, 1]],
+    world_coords: SkyCoord[Array[f64, 1]],
+    proj_point: Literal["center"] = "center",
+    projection: str = "TAN",
+    sip_degree: int | None = None,
+) -> Raises[WCS, ValueError]:
+    """The world coordinate system that best maps the pixels `xy` to the positions
+    `world_coords`, in their frame, under the projection with the three-letter code `projection`.
+
+    `xy` counts pixels from 0, as arrays do and as the system's own methods do. The projection
+    touches the sky at the middle of the positions, or at `proj_point`, a `SkyCoord`. In place of
+    a code, `projection` takes a system to start from, whose projection and matrix are the first
+    guess. `sip_degree` fits SIP distortion polynomials of that degree too.
+
+    Raises `ValueError` for no points, arrays of different lengths, a frame FITS has no name for
+    and a projection that is unknown or not built.
+
+    The time grows with the number of positions, whose pixels are computed again at every step.
+
+    ```
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import SkyCoord
+    from astrobaryon.wcs.utils import fit_wcs_from_points
+
+    stars = SkyCoord(ra=Array([10.0, 10.1, 10.0]) * u.deg, dec=Array([0.0, 0.0, 0.1]) * u.deg)
+    w = fit_wcs_from_points((Array([90.0, 10.0, 90.0]), Array([10.0, 10.0, 90.0])), stars)
+    print(w.world_to_pixel_values(10.05, 0.05))
+    ```
+    """
+    return _fitted(xy, world_coords, None, _empty(world_coords, projection), sip_degree)
+
+
+def fit_wcs_from_points(
+    xy: tuple[Array[f64, 1], Array[f64, 1]],
+    world_coords: SkyCoord[Array[f64, 1]],
+    proj_point: SkyCoord,
+    projection: str = "TAN",
+    sip_degree: int | None = None,
+) -> Raises[WCS, ValueError]:
+    """The best system whose projection touches the sky at `proj_point`, in any frame."""
+    return _fitted(xy, world_coords, proj_point, _empty(world_coords, projection), sip_degree)
+
+
+def fit_wcs_from_points(
+    xy: tuple[Array[f64, 1], Array[f64, 1]],
+    world_coords: SkyCoord[Array[f64, 1]],
+    proj_point: Literal["center"] = "center",
+    *,
+    projection: WCS,
+    sip_degree: int | None = None,
+) -> Raises[WCS, ValueError]:
+    """The best system with the projection of the system `projection`, starting from its matrix."""
+    return _fitted(xy, world_coords, None, _begun(projection), sip_degree)
+
+
+def fit_wcs_from_points(
+    xy: tuple[Array[f64, 1], Array[f64, 1]],
+    world_coords: SkyCoord[Array[f64, 1]],
+    proj_point: SkyCoord,
+    projection: WCS,
+    sip_degree: int | None = None,
+) -> Raises[WCS, ValueError]:
+    """The best system with the projection of the system `projection`, touching the sky at
+    `proj_point`."""
+    return _fitted(xy, world_coords, proj_point, _begun(projection), sip_degree)
+
+
+def _fitted(
+    xy: tuple[Array[f64, 1], Array[f64, 1]],
+    world_coords: SkyCoord[Array[f64, 1]],
+    proj_point: SkyCoord | None,
+    start: Owned[WCS],
+    sip_degree: int | None,
+) -> Raises[WCS, ValueError]:
+    """`fit_wcs_from_points` from the system `start`, touching the sky at the middle of the
+    positions where `proj_point` is `None`."""
+    xp = xy[0].copy()
+    yp = xy[1].copy()
+    if xp.shape[0] == 0:
+        raise ValueError("a fit needs at least one point")
+    if xp.shape[0] != yp.shape[0] or xp.shape[0] != len(world_coords):
+        raise ValueError(
+            f"{xp.shape[0]} x and {yp.shape[0]} y pixels cannot be paired with "
+            f"{len(world_coords)} positions"
+        )
+    lon = many_longitudes(world_coords.position).degree
+    lat = many_latitudes(world_coords.position).degree
+    fitted = start
+    fitted.wcs.cdelt = Array([1.0, 1.0])
+    if not fitted.wcs.has_cd():
+        fitted.wcs.cd = fitted.wcs.pc.copy()
+    box = (xp.min(), xp.max(), yp.min(), yp.max())
+    fitted.pixel_shape = (_span(box[1]), _span(box[3]))
+    if proj_point is None:
+        fitted.wcs.crval = _middle(lon, lat)
+        fitted.wcs.crpix = Array([(box[1] + box[0]) / 2.0, (box[3] + box[2]) / 2.0])
+    else:
+        point_lon, point_lat = _in_frame_of(proj_point, world_coords)
+        fitted.wcs.crval = Array([point_lon, point_lat])
+        fitted.wcs.crpix = Array([_closest(lon, point_lon, xp), _closest(lat, point_lat, yp)])
+    setup(fitted.wcs)  # says which part is not built, where the fit could only say it has no start
+    limits = _widened(box)
+    _fit_linear(fitted, lon, lat, xp, yp, limits)
+    if sip_degree is not None:
+        if sip_degree != 0:
+            _fit_sip(fitted, lon, lat, xp, yp, limits, sip_degree)
+    return fitted
+
+
+def _empty(world_coords: SkyCoord[Array[f64, 1]], projection: str) -> Raises[WCS, ValueError]:
+    """An empty system in the positions' frame under the projection with the code `projection`."""
+    if projection not in _PROJECTIONS.split(", "):
+        raise ValueError(
+            "Must specify valid projection code from list of supported types: " + _PROJECTIONS
+        )
+    return wcs_of_code(
+        world_coords.frame_code, world_coords.equinox1, world_coords.equinox2, projection,
+    )
+
+
+def _begun(projection: WCS) -> WCS:
+    """A new system with the keywords of `projection`, without its distortion."""
+    made = WCS(naxis=projection.naxis)
+    made.wcs = copied(projection.wcs)
+    return made
+
+
+def _span(largest: f64) -> int:
+    """The side of an image that holds pixels up to `largest`, 1 at least."""
+    return 1 if largest <= 0.0 else int(ceil(largest))
+
+
+def _middle(lon: Array[f64, 1], lat: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
+    """The longitude and latitude, degrees, half-way along the great circle between two corners
+    of the box that holds the positions."""
+    first = SkyCoord(ra=lon.min() * u.deg, dec=lat.max() * u.deg)
+    second = SkyCoord(ra=lon.max() * u.deg, dec=lat.min() * u.deg)
+    way = first.position_angle(second)
+    apart = first.separation(second)
+    middle = first.directional_offset_by(way.degree * u.deg, apart.degree / 2.0 * u.deg)
+    return Array([middle.ra.degree, middle.dec.degree])
+
+
+def _in_frame_of(
+    point: SkyCoord, world_coords: SkyCoord[Array[f64, 1]],
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The longitude and latitude, degrees, of `point` in the positions' frame."""
+    named = wcs_of_code(
+        world_coords.frame_code, world_coords.equinox1, world_coords.equinox2, "TAN",
+    )
+    return framed_degrees(celestial_frame(named.wcs), point)
+
+
+def _closest(angles: Array[f64, 1], angle: f64, pixels: Array[f64, 1]) -> f64:
+    """The pixel, counted from 1, whose position is nearest `angle` in one coordinate."""
+    best = 0
+    for k in range(angles.shape[0]):
+        if abs(angles[k] - angle) < abs(angles[best] - angle):
+            best = k
+    return pixels[best] + 1.0
+
+
+def _widened(box: tuple[f64, f64, f64, f64]) -> tuple[f64, f64, f64, f64]:
+    """The bounds of `CRPIX`, `(x low, x high, y low, y high)`: the box of the pixels, counted
+    from 1, a pixel wide where they are all in one row or column."""
+    left, right, bottom, top = box
+    if left == right:
+        left, right = left - 0.5, right + 0.5
+    if bottom == top:
+        bottom, top = bottom - 0.5, top + 0.5
+    return (left + 1.0, right + 1.0, bottom + 1.0, top + 1.0)
+
+
+def _placed(prm: Wcsprm, cd: tuple[f64, f64, f64, f64], crpix: tuple[f64, f64]) -> Setup | None:
+    """`prm` made ready with the matrix `cd`, row by row, and the reference pixel `crpix`; `None`
+    where it cannot be, as for a singular matrix."""
+    moved = copied(prm)
+    moved.cd = Array([[cd[0], cd[1]], [cd[2], cd[3]]])
+    moved.crpix = Array([crpix[0], crpix[1]])
+    try:
+        return setup(moved)
+    except ValueError:
+        return None
+
+
+def _linear_residuals(
+    trial: Array[f64, 1], lon: Array[f64, 1], lat: Array[f64, 1], x: Array[f64, 1],
+    y: Array[f64, 1], prm: Wcsprm,
+) -> Array[f64, 1]:
+    """How far, in degrees along each axis of the sky, each star is from where the four numbers
+    of `cd` and two of `crpix` in `trial` put its pixel; NaN where they make no system, which the
+    fit steps back from."""
+    count = lon.shape[0]
+    apart: Array[f64, 1] = Array.zeros(2 * count)
+    ready = _placed(prm, (trial[0], trial[1], trial[2], trial[3]), (trial[4], trial[5]))
+    if ready is None:
+        return apart + nan
+    for k in range(count):
+        first, second = to_world(ready, x[k] + 1.0 - trial[4], y[k] + 1.0 - trial[5])
+        seen_lon, seen_lat = axis_order(ready, first, second)
+        turned = (lon[k] - seen_lon - 180.0) % 360.0 - 180.0  # across the turn from 360 to 0
+        apart[k] = turned * cos(radians(lat[k]))
+        apart[count + k] = lat[k] - seen_lat
+    return apart
+
+
+def _fit_linear(
+    fitted: InOut[WCS], lon: Array[f64, 1], lat: Array[f64, 1], x: Array[f64, 1],
+    y: Array[f64, 1], limits: tuple[f64, f64, f64, f64],
+) -> Raises[None, ValueError]:
+    """Sets `cd` and `crpix` to the values that put the pixels nearest the stars."""
+    cd = fitted.wcs.cd.copy()
+    crpix = fitted.wcs.crpix.copy()
+    start = Array([cd[0, 0], cd[0, 1], cd[1, 0], cd[1, 1], crpix[0], crpix[1]])
+    low = Array([-inf, -inf, -inf, -inf, limits[0], limits[2]])
+    high = Array([inf, inf, inf, inf, limits[1], limits[3]])
+    prm = copied(fitted.wcs)
+    best = least_squares(
+        _linear_residuals, start, bounds=(low, high),
+        args=(lon.copy(), lat.copy(), x.copy(), y.copy(), prm),
+    )
+    fitted.wcs.crpix = Array([best.x[4], best.x[5]])
+    fitted.wcs.cd = Array([[best.x[0], best.x[1]], [best.x[2], best.x[3]]])
+
+
+def _powers(degree: int) -> list[tuple[int, int]]:
+    """The powers `(i, j)` of a SIP polynomial's terms, of order 2 to `degree`."""
+    return [
+        (i, j) for i in range(degree + 1) for j in range(degree + 1) if 1 < i + j and i + j <= degree
+    ]
+
+
+def _sip_residuals(
+    trial: Array[f64, 1], lon: Array[f64, 1], lat: Array[f64, 1], x: Array[f64, 1],
+    y: Array[f64, 1], prm: Wcsprm, degree: int,
+) -> Array[f64, 1]:
+    """How far, in degrees along each axis of the projection plane, each star is from where
+    `trial` puts its pixel: `crpix`, `cd` and the coefficients of `A` and `B`. NaN where they make
+    no system."""
+    count = lon.shape[0]
+    apart: Array[f64, 1] = Array.zeros(2 * count)
+    ready = _placed(prm, (trial[2], trial[3], trial[4], trial[5]), (trial[0], trial[1]))
+    if ready is None:
+        return apart + nan
+    powers = _powers(degree)
+    for k in range(count):
+        first, second = axis_order(ready, lon[k], lat[k])
+        star_x, star_y = to_offsets(ready, first, second)
+        u_offset = x[k] + 1.0 - trial[0]
+        v_offset = y[k] + 1.0 - trial[1]
+        # AstroPy evaluates the polynomials at the pixel counted from 0, a pixel short of the
+        # offset the finished system uses: its fit is copied as it is.
+        across = 0.0
+        along = 0.0
+        for n in range(len(powers)):
+            i, j = powers[n]
+            term = (u_offset - 1.0)**i * (v_offset - 1.0)**j
+            across += trial[6 + n] * term
+            along += trial[6 + len(powers) + n] * term
+        dx = star_x - u_offset - across
+        dy = star_y - v_offset - along
+        apart[k] = trial[2] * dx + trial[3] * dy
+        apart[count + k] = trial[4] * dx + trial[5] * dy
+    return apart
+
+
+def _fit_sip(
+    fitted: InOut[WCS], lon: Array[f64, 1], lat: Array[f64, 1], x: Array[f64, 1],
+    y: Array[f64, 1], limits: tuple[f64, f64, f64, f64], degree: int,
+) -> Raises[None, ValueError]:
+    """Sets `cd`, `crpix` and the SIP polynomials of `degree` to the values that put the pixels
+    nearest the stars, from the fit without distortion."""
+    if not fitted.wcs.ctype[0].endswith("-SIP"):
+        fitted.wcs.ctype = [fitted.wcs.ctype[0] + "-SIP", fitted.wcs.ctype[1] + "-SIP"]
+    powers = _powers(degree)
+    size = 6 + 2 * len(powers)
+    start: Array[f64, 1] = Array.zeros(size)
+    low: Array[f64, 1] = Array.zeros(size) - inf
+    high: Array[f64, 1] = Array.zeros(size) + inf
+    low[0], high[0], low[1], high[1] = limits
+    for k in range(2):
+        start[k] = fitted.wcs.crpix[k]
+        start[2 + k] = fitted.wcs.cd[0, k]
+        start[4 + k] = fitted.wcs.cd[1, k]
+    prm = copied(fitted.wcs)
+    best = least_squares(
+        _sip_residuals, start, bounds=(low, high),
+        args=(lon.copy(), lat.copy(), x.copy(), y.copy(), prm, degree),
+    )
+    fitted.wcs.crpix = Array([best.x[0], best.x[1]])
+    fitted.wcs.cd = Array([[best.x[2], best.x[3]], [best.x[4], best.x[5]]])
+    a: Array[f64, 2] = Array.zeros((degree + 1, degree + 1))
+    b: Array[f64, 2] = Array.zeros((degree + 1, degree + 1))
+    none: Array[f64, 2] = Array.zeros((degree + 1, degree + 1))
+    for n in range(len(powers)):
+        i, j = powers[n]
+        a[i, j] = best.x[6 + n]
+        b[i, j] = best.x[6 + len(powers) + n]
+    fitted.sip = Sip(a, b, none, none, fitted.wcs.crpix)

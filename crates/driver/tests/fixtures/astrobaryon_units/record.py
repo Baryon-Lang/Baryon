@@ -195,6 +195,17 @@ from astrobaryon_units_equivalency_names import doppler_optical as doppler_optic
 from astrobaryon_units_equivalency_names import doppler_radio as doppler_radio
 from astrobaryon_units_equivalency_names import doppler_relativistic as doppler_relativistic
 from astrobaryon_units_equivalency_names import spectral_density as spectral_density
+from astrobaryon_units_equivalency_scales import beam_angular_area as beam_angular_area
+from astrobaryon_units_equivalency_scales import doppler_redshift as doppler_redshift
+from astrobaryon_units_equivalency_scales import logarithmic as logarithmic
+from astrobaryon_units_equivalency_scales import magnetic_flux_field as magnetic_flux_field
+from astrobaryon_units_equivalency_scales import molar_mass_amu as molar_mass_amu
+from astrobaryon_units_equivalency_scales import pixel_scale as pixel_scale
+from astrobaryon_units_equivalency_scales import plate_scale as plate_scale
+from astrobaryon_units_equivalency_scales import (
+    thermodynamic_temperature as thermodynamic_temperature,
+)
+from astrobaryon_units_equivalency_scales import zero_point_flux as zero_point_flux
 
 # AstroPy's irreducible units: every other unit is a number times a product of their powers.
 '''
