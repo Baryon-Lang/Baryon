@@ -89,17 +89,21 @@ fn a_loop_of_an_exponential_asks_for_eight_iterations() {
     assert!(text.contains(node), "{text}");
 }
 
-/// A sine and a cosine of one angle are two calls in a loop, which LLVM can vectorize, and one
-/// call that gives both outside of one.
+/// A sine and a cosine of one angle are one call that gives both, which has a form for eight
+/// angles in a loop LLVM can vectorize.
 #[test]
-fn a_sine_and_a_cosine_are_apart_only_in_a_loop() {
+fn a_sine_and_a_cosine_of_one_angle_are_one_call() {
     let database = Database::default();
     let functions = [MathFunction::Sin, MathFunction::Cos];
     let mut body = total(&database, Float::F64, &functions);
     let text = module(&database, &[("total", body.clone())]);
-    assert!(text.contains("@baryon_rt_sin_f64("), "{text}");
-    assert!(text.contains("@baryon_rt_cos_f64("), "{text}");
-    assert!(!text.contains("sin_and_cos"), "{text}");
+    let packed = "_ZGV_LLVM_N8v_baryon_sin_and_cos_f64_packed(baryon_sin_and_cos_f64x8)";
+    assert_eq!(text.matches(packed).count(), 2, "{text}");
+    assert!(!text.contains("@baryon_rt_sin_f64("), "{text}");
+    let one = with_cosine(total(&database, Float::F64, &[MathFunction::Exp]));
+    let code = optimized("eight-pairs", &module(&database, &[("total", one)]));
+    let calls = code.matches("call <8 x fp128> @baryon_sin_and_cos_f64x8(");
+    assert_eq!(calls.count(), 1, "{code}");
 
     // A check that can stop the program keeps LLVM from vectorizing the loop.
     let mut checked = body.clone();
@@ -110,6 +114,7 @@ fn a_sine_and_a_cosine_are_apart_only_in_a_loop() {
     });
     let text = module(&database, &[("checked", checked)]);
     assert!(text.contains("@baryon_rt_sin_and_cos_f64("), "{text}");
+    assert!(!text.contains("f64x8"), "{text}");
 
     // The step returns instead of going round again.
     body.blocks[2].terminator = end(TerminatorKind::Return);
@@ -326,8 +331,26 @@ fn argument(text: &str) -> String {
     rest.split_once(')').unwrap().0.to_owned()
 }
 
+/// `body`, whose block 4 calls a function, with a call of the sine there and then of the cosine of
+/// the same number, which takes the place of the sine.
+fn with_cosine(mut body: Body<'_>) -> Body<'_> {
+    let mut second = body.blocks[4].clone();
+    let TerminatorKind::Call { callee, .. } = &mut second.terminator.kind else {
+        unreachable!("the block calls a function");
+    };
+    *callee = Callee::Builtin(Builtin::Math(MathFunction::Cos));
+    let next = body.push_block(second.terminator);
+    let TerminatorKind::Call { callee, target, .. } = &mut body.blocks[4].terminator.kind else {
+        unreachable!("the block calls a function");
+    };
+    *callee = Callee::Builtin(Builtin::Math(MathFunction::Sin));
+    *target = next;
+    body
+}
+
 /// `clang` computes that loop eight at a time, and one at a time where the names of the functions
-/// with a mask are taken out for an older one. A sine and a cosine behind one test stay one call.
+/// with a mask are taken out for an older one. A sine and a cosine behind one test are
+/// one such call.
 #[test]
 fn clang_vectorizes_a_loop_that_may_skip_its_exponential() {
     let database = Database::default();
@@ -338,25 +361,12 @@ fn clang_vectorizes_a_loop_that_may_skip_its_exponential() {
     let older = optimized("eight-older", &crate::without_masks(&text));
     assert!(!older.contains(shared), "{older}");
 
-    let mut both = sometimes(&database);
-    let mut second = both.blocks[4].clone();
-    let TerminatorKind::Call { callee, .. } = &mut second.terminator.kind else {
-        unreachable!("the block calls the exponential");
-    };
-    *callee = Callee::Builtin(Builtin::Math(MathFunction::Cos));
-    let next = both.push_block(second.terminator);
-    let TerminatorKind::Call { callee, target, .. } = &mut both.blocks[4].terminator.kind else {
-        unreachable!("the block calls the exponential");
-    };
-    *callee = Callee::Builtin(Builtin::Math(MathFunction::Sin));
-    *target = next;
-    let text = module(&database, &[("total", both)]);
-    assert_eq!(
-        text.matches("@baryon_rt_sin_and_cos_f64(double %").count(),
-        2,
-        "{text}"
-    );
-    assert!(!text.contains("!llvm.loop"), "{text}");
+    let both = module(&database, &[("total", with_cosine(sometimes(&database)))]);
+    let code = optimized("eight-pairs-tested", &both);
+    let calls = code.matches("call <8 x fp128> @baryon_sin_and_cos_f64x8_tested(");
+    assert_eq!(calls.count(), 1, "{code}");
+    let older = optimized("eight-pairs-older", &crate::without_masks(&both));
+    assert!(!older.contains("call <8 x fp128>"), "{older}");
 }
 
 /// A sine in a loop and a cosine of the same local after it cannot be one call, so neither pays
