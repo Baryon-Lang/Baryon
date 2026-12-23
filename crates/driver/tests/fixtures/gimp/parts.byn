@@ -1,0 +1,137 @@
+"""Decompose, Gradient Map and Palette Map, worked out in Baryon in the order of `parts.py`:
+`marks.byn` compares them with what GIMP gave. And what must hold without GIMP: that Compose gives
+the colour back, and what Rotate Colors does with a few hues and greys.
+"""
+
+from images_colors import ciede2000, encoded, lch_to_lab
+from images_parts import Model, color_of, parts_of
+from images_recolor import (
+    Greys,
+    HueRange,
+    brightness,
+    gradient_color,
+    hue_moved,
+    hues_rotated,
+    palette_entry,
+)
+
+
+def models() -> list[Model]:
+    """The models in the order of `parts.py`."""
+    return [
+        Model.HSV, Model.HSL, Model.CMYK, Model.LAB, Model.LCH, Model.YCBCR_601, Model.YCBCR_709,
+    ]
+
+
+def model_names() -> list[str]:
+    """What each model is called in the output."""
+    return ["HSV", "HSL", "CMYK", "Lab", "LCh", "BT.601", "BT.709"]
+
+
+def parted(chart: Array[f64, 3], model: Model) -> Array[f64, 3]:
+    """The four parts of each pixel of the chart."""
+    rows, columns = chart.shape[0], chart.shape[1]
+    result = Array.zeros((rows, columns, 4), f64)
+    for row in range(rows):
+        for column in range(columns):
+            rgb = (chart[row, column, 0], chart[row, column, 1], chart[row, column, 2])
+            first, second, third, fourth = parts_of(rgb, model)
+            result[row, column, 0], result[row, column, 1] = first, second
+            result[row, column, 2], result[row, column, 3] = third, fourth
+    return result
+
+
+def parts_apart(ours: Array[f64, 3], theirs: Array[f64, 3], model: Model) -> f64:
+    """The largest difference of two sets of parts. Those of Lab and LCh are compared as colours, in
+    CIEDE2000. Of two hues it is the shorter way around. Black is left out of CMYK: GIMP gives it
+    all four inks, and we one."""
+    worst = 0.0
+    for row in range(ours.shape[0]):
+        for column in range(ours.shape[1]):
+            if model == Model.LAB or model == Model.LCH:
+                first, second = lab_of(ours, row, column, model), lab_of(theirs, row, column, model)
+                worst = max(worst, ciede2000(first, second))
+                continue
+            if model == Model.CMYK and ours[row, column, 3] == 1.0:
+                continue
+            for part in range(4):
+                apart = abs(ours[row, column, part] - theirs[row, column, part])
+                if part == 0 and (model == Model.HSV or model == Model.HSL):
+                    apart = min(apart, 1.0 - apart)
+                worst = max(worst, apart)
+    return worst
+
+
+def lab_of(
+    parts: Array[f64, 3], row: int, column: int, model: Model
+) -> tuple[f64, f64, f64]:
+    """L*, a* and b* from the parts of Lab or LCh."""
+    first, second, third = parts[row, column, 0], parts[row, column, 1], parts[row, column, 2]
+    if model == Model.LCH:
+        return lch_to_lab(100.0 * first, 200.0 * second, 360.0 * third)
+    return (100.0 * first, 255.0 * (second - 0.5), 255.0 * (third - 0.5))
+
+
+def whole_again(chart: Array[f64, 3], parts: Array[f64, 3], model: Model) -> f64:
+    """How far the colours put together from `parts` are from those of the chart at most."""
+    worst = 0.0
+    for row in range(chart.shape[0]):
+        for column in range(chart.shape[1]):
+            some = (
+                parts[row, column, 0], parts[row, column, 1], parts[row, column, 2],
+                parts[row, column, 3],
+            )
+            red, green, blue = color_of(some, model)
+            for channel, value in enumerate([red, green, blue]):
+                worst = max(worst, abs(value - chart[row, column, channel]))
+    return worst
+
+
+def recolored(chart: Array[f64, 3], with_palette: bool) -> Array[f64, 3]:
+    """The chart after Palette Map, or after Gradient Map."""
+    ends, palette = Array.zeros((2, 3), f64), Array.zeros((7, 3), f64)
+    ends[0, 1], ends[0, 2], ends[1, 0], ends[1, 1] = encoded(0.1), encoded(0.4), 1.0, encoded(0.5)
+    for k in range(7):
+        palette[k, 0], palette[k, 1] = encoded(float(k) / 6.0), encoded(1.0 - float(k) / 6.0)
+        palette[k, 2] = float(k % 2)
+    result = chart.copy()
+    for row in range(chart.shape[0]):
+        for column in range(chart.shape[1]):
+            rgb = (chart[row, column, 0], chart[row, column, 1], chart[row, column, 2])
+            place = brightness(rgb)
+            if with_palette:
+                result[row, column, :] = palette[palette_entry(place, 7), :]
+            else:
+                red, green, blue = gradient_color(place, ends)
+                result[row, column, 0] = red
+                result[row, column, 1] = green
+                result[row, column, 2] = blue
+    return result
+
+
+def rotated() -> None:
+    """Rotate Colors: reds to blues, a range that is stretched, one that goes the other way, and
+    greys."""
+    reds, blues = HueRange(start=330.0, sweep=60.0), HueRange(start=200.0, sweep=80.0)
+    back = HueRange(start=280.0, sweep=-80.0)
+    hues = [330.0, 0.0, 30.0, 31.0, 329.0]
+    print("hues moved:", [f"{hue_moved(hue, reds, blues):.1f}" for hue in hues])
+    print("backwards:", [f"{hue_moved(hue, reds, back):.1f}" for hue in hues])
+    hues = [280.0, 240.0, 200.0, 199.0]
+    print("and back:", [f"{hue_moved(hue, back, reds):.1f}" for hue in hues])
+    none = Greys(below=0.0, hue=0.0, saturation=0.0, is_turned=False)
+    said("red", hues_rotated((0.8, 0.2, 0.2), reds, blues, none))
+    said("green", hues_rotated((0.2, 0.8, 0.2), reds, blues, none))
+    said("grey", hues_rotated((0.5, 0.5, 0.5), reds, blues, none))
+    changed = Greys(below=0.1, hue=0.0, saturation=0.5, is_turned=False)
+    said("grey, changed", hues_rotated((0.5, 0.5, 0.5), reds, blues, changed))
+    turned = Greys(below=0.1, hue=0.0, saturation=0.5, is_turned=True)
+    said("grey, treated", hues_rotated((0.5, 0.5, 0.5), reds, blues, turned))
+    one = Array.fill((1, 3), 0.25)
+    red, green, blue = gradient_color(0.7, one)
+    print("one colour:", red, green, blue, palette_entry(1.0, 1))
+
+
+def said(name: str, rgb: tuple[f64, f64, f64]) -> None:
+    """Prints a colour."""
+    print(f"rotated {name}: {rgb[0]:.4f} {rgb[1]:.4f} {rgb[2]:.4f}")
