@@ -17,6 +17,7 @@
 //! | --- | --- |
 //! | [`baryon_rt_allocate`], [`baryon_rt_deallocate`] | Heap memory for a value, from the system allocator |
 //! | [`baryon_rt_allocate_array`] | Memory for an array's elements, checking the length and the size; an IR `NewArray` |
+//! | [`baryon_rt_allocate_zeroed_array`] | The same with every byte zero; an IR `ZeroedArray` |
 //! | [`baryon_rt_panic`] | End the program with a message the compiler wrote, such as a failed `assert` |
 //! | [`baryon_rt_panic_index`] | End the program for an index out of range (decision 0010) |
 //! | [`baryon_rt_panic_slice`] | End the program for a slice out of range |
@@ -134,15 +135,15 @@ pub use abi::{
     ValueError, baryon_rt_accumulator_chunk_done, baryon_rt_accumulator_finish,
     baryon_rt_accumulator_new, baryon_rt_accumulator_slot, baryon_rt_accumulator_table,
     baryon_rt_acos_f32, baryon_rt_acos_f64, baryon_rt_allocate, baryon_rt_allocate_array,
-    baryon_rt_argument, baryon_rt_argument_count, baryon_rt_array_decode,
-    baryon_rt_array_from_file, baryon_rt_array_load, baryon_rt_array_save, baryon_rt_array_to_file,
-    baryon_rt_asin_f32, baryon_rt_asin_f64, baryon_rt_atan_f32, baryon_rt_atan_f64,
-    baryon_rt_atan2_f32, baryon_rt_atan2_f64, baryon_rt_cbrt_f32, baryon_rt_cbrt_f64,
-    baryon_rt_chunk_count, baryon_rt_cos_f32, baryon_rt_cos_f64, baryon_rt_cos_f64x8,
-    baryon_rt_cosh_f32, baryon_rt_cosh_f64, baryon_rt_current_directory, baryon_rt_deallocate,
-    baryon_rt_dict_copy, baryon_rt_dict_find, baryon_rt_dict_free, baryon_rt_dict_insert,
-    baryon_rt_dict_length, baryon_rt_dict_next, baryon_rt_dict_remove, baryon_rt_dot_f32,
-    baryon_rt_dot_f64, baryon_rt_dot_strided_f32, baryon_rt_dot_strided_f64,
+    baryon_rt_allocate_zeroed_array, baryon_rt_argument, baryon_rt_argument_count,
+    baryon_rt_array_decode, baryon_rt_array_from_file, baryon_rt_array_load, baryon_rt_array_save,
+    baryon_rt_array_to_file, baryon_rt_asin_f32, baryon_rt_asin_f64, baryon_rt_atan_f32,
+    baryon_rt_atan_f64, baryon_rt_atan2_f32, baryon_rt_atan2_f64, baryon_rt_cbrt_f32,
+    baryon_rt_cbrt_f64, baryon_rt_chunk_count, baryon_rt_cos_f32, baryon_rt_cos_f64,
+    baryon_rt_cos_f64x8, baryon_rt_cosh_f32, baryon_rt_cosh_f64, baryon_rt_current_directory,
+    baryon_rt_deallocate, baryon_rt_dict_copy, baryon_rt_dict_find, baryon_rt_dict_free,
+    baryon_rt_dict_insert, baryon_rt_dict_length, baryon_rt_dict_next, baryon_rt_dict_remove,
+    baryon_rt_dot_f32, baryon_rt_dot_f64, baryon_rt_dot_strided_f32, baryon_rt_dot_strided_f64,
     baryon_rt_environment_entries, baryon_rt_environment_get, baryon_rt_exit, baryon_rt_exp_f32,
     baryon_rt_exp_f64, baryon_rt_exp_f64x8, baryon_rt_file_close, baryon_rt_file_drop,
     baryon_rt_file_flush, baryon_rt_file_open, baryon_rt_file_print, baryon_rt_file_read,

@@ -232,6 +232,9 @@ impl Writer<'_> {
             Rvalue::NewArray(ty, lengths) => {
                 format!("new {}({})", self.ty(*ty), self.operands(lengths))
             }
+            Rvalue::ZeroedArray(ty, lengths) => {
+                format!("zeroed {}({})", self.ty(*ty), self.operands(lengths))
+            }
             Rvalue::Length(place, dimension) => format!("len({}, {dimension})", place_text(place)),
             Rvalue::Stride(place, dimension) => {
                 format!("stride({}, {dimension})", place_text(place))

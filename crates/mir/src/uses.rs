@@ -252,7 +252,9 @@ impl<'db> Uses<'db> {
                 self.view_holders.push(*ty);
                 self.place(view);
             }
-            Rvalue::Aggregate(_, operands) | Rvalue::NewArray(_, operands) => {
+            Rvalue::Aggregate(_, operands)
+            | Rvalue::NewArray(_, operands)
+            | Rvalue::ZeroedArray(_, operands) => {
                 for operand in operands {
                     self.operand(operand);
                 }
