@@ -220,6 +220,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "interpolate_fitpack",
     "interpolate_grid",
     "interpolate_hermite",
+    "interpolate_interp1d",
     "interpolate_lsq",
     "interpolate_make",
     "interpolate_periodic",

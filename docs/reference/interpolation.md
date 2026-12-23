@@ -15,6 +15,8 @@ The `interpolate` module is SciPy's `scipy.interpolate` written in Baryon, with 
   `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4).
 - [`RegularGridInterpolator` and `interpn`](grid-interpolation.md), which interpolate data on a
   2-D grid (roadmap 3.21.5).
+- [`interp1d`](#interp1d), SciPy's legacy 1-D interpolator across linear, nearest, step and spline
+  kinds (roadmap 3.21.6).
 - [`RectBivariateSpline`](fitpack-splines.md#rectbivariatespline), FITPACK's bivariate B-spline
   interpolant on a rectangular grid (roadmap 3.21.7).
 
@@ -37,6 +39,7 @@ NumPy's linear interpolation is [`Array.interp`](array-functions.md#interpolatio
 | [`LSQUnivariateSpline(x, y, t, w=None, bbox=[], k=3, ext=0, check_finite=False)`](fitpack-splines.md#univariatespline) | FITPACK's least-squares spline on given interior knots | `scipy.interpolate.LSQUnivariateSpline` |
 | [`RegularGridInterpolator(points, values, method="linear", bounds_error=True, fill_value=nan)`](grid-interpolation.md) | The interpolant on a 2-D grid, called on one point `(x, y)` | `scipy.interpolate.RegularGridInterpolator` |
 | `interpn(points, values, xi, method="linear", bounds_error=True, fill_value=nan)` | The same interpolant at one point, a function | `scipy.interpolate.interpn` |
+| [`interp1d(x, y, kind="linear", axis=-1, copy=True, bounds_error=None, fill_value=nan, assume_sorted=False)`](#interp1d) | Legacy 1-D interpolator across linear, nearest, step and spline kinds | `scipy.interpolate.interp1d` |
 | [`RectBivariateSpline(x, y, z, bbox=[], kx=3, ky=3, s=0.0, maxit=20)`](fitpack-splines.md#rectbivariatespline) | FITPACK's bivariate spline on a rectangular grid (`s = 0`) | `scipy.interpolate.RectBivariateSpline` |
 
 An interpolator is built by calling its class with the data, as in SciPy: its
@@ -301,6 +304,53 @@ def main():
     print(f"{smooth(2.5):.4f} {smooth(2.5, 1):.4f}")
 ```
 
+## `interp1d`
+
+`interp1d(x, y)` builds SciPy's legacy 1-D interpolator across linear, nearest, step and spline
+kinds, called on one `f64` as `f(x_new)`. It copies `x` and `y` and sorts them stably with
+`x.argsort()` (placing `NaN` last) unless `assume_sorted=True`.
+
+| `kind` | What it builds |
+| --- | --- |
+| `"linear"`, the default | Piecewise linear interpolation (NumPy's `interp` when not extrapolating; SciPy's `_call_linear` when extrapolating) |
+| `"nearest"` / `"nearest-up"` | Nearest sample, rounding halfway ties down (`"nearest"`) or up (`"nearest-up"`), with `x[i + 1] / 2.0 + x[i] / 2.0` midpoints to avoid overflow |
+| `"previous"` / `"next"` | Previous or next sample using `nextafter(x, -inf)` / `nextafter(x, inf)` shifted searches to match SciPy at exact knots, signed zeros and duplicate infinities |
+| `"zero"`, `"slinear"`, `"quadratic"`, `"cubic"` | Interpolating B-spline of order 0, 1, 2 or 3 via `make_interp_spline` |
+| `k: int` (`k >= 0`) | Interpolating B-spline of order `k` via `make_interp_spline` |
+
+`fill_value` selects out-of-range behavior across six overloaded `__init__` signatures
+([decision 0086](../decisions/0086-method-overloads.md)):
+
+- `fill_value: f64 = nan`: returns `fill_value` on both sides when `bounds_error=False`.
+- `*, fill_value: tuple[f64, f64]`: keyword-only `(below, above)` pair for `x_new < x[0]` and
+  `x_new > x[-1]` when `bounds_error=False`.
+- `*, fill_value: str`: keyword-only; only `"extrapolate"` is accepted. It sets
+  `bounds_error=False` (panicking if `bounds_error=True` was passed). For `"previous"` it fills
+  `(nan, y[-1])`; for `"next"` it fills `(y[0], nan)`; for every other kind it extrapolates from
+  the end segment or spline.
+
+`bounds_error` defaults to `True` unless `fill_value="extrapolate"`. `axis` and `copy` are
+accepted for SciPy's signature: `y` is 1-D so `axis` has no effect, and data is always copied.
+A `NaN` query is never treated as out of bounds. Non-spline kinds, `"zero"`, `"slinear"`, and
+non-finite spline cases match SciPy 1.18.1 bit-for-bit; spline orders `k >= 2` use
+`make_interp_spline`, so they follow its OpenBLAS `dgbsv` AVX-512 rounding (within a few ULPs on
+non-AVX-512 hosts). For spline orders `k > 1`, `NaN` or infinite entries in `x` or `y` match
+SciPy's `_call_nan_spline` behavior (returning `NaN` after bounds checks); an all-`NaN` `x`
+panics.
+
+```python
+from interpolate import interp1d
+
+
+def main():
+    x = Array([2.0, 0.0, 3.0, 1.0, 4.0])
+    y = Array([4.0, 0.0, 9.0, 1.0, 16.0])
+    linear = interp1d(x, y, bounds_error=False, fill_value=(-1.0, 20.0))
+    cubic = interp1d(x, y, kind="cubic", fill_value="extrapolate")
+    print(f"linear: {linear(-0.5):.2f} {linear(1.5):.2f} {linear(5.0):.2f}")
+    print(f"cubic: {cubic(-1.0):.2f} {cubic(1.5):.2f} {cubic(5.0):.2f}")
+```
+
 ## Outside the breakpoints
 
 With `extrapolate=True`, the default, a point before `x[0]` or after `x[-1]` is read from the
@@ -339,7 +389,12 @@ SciPy raises `ValueError` ([decision 0069](../decisions/0069-interpolate-api.md)
 - for `make_lsq_spline`, fewer than `k + 1` points, a point outside `[t[k], t[n]]`, `x` out of
   order for its `method`, or an unknown `method`;
 - for `make_smoothing_spline`, fewer than five points, `x` not strictly increasing, a weight
-  that is not positive, a negative `lam`, or a cross-validation problem SciPy calls ill-posed.
+  that is not positive, a negative `lam`, or a cross-validation problem SciPy calls ill-posed;
+- for `interp1d`, mismatched `x` and `y` lengths, empty arrays, an unsupported string `kind`
+  (where SciPy raises `NotImplementedError`), a negative integer `kind`,
+  `bounds_error=True` with `fill_value="extrapolate"`, any string `fill_value` other than
+  `"extrapolate"`, an out-of-range query while `bounds_error=True`, too few points for a spline
+  order, duplicate `x` in a spline kind, or an all-`NaN` `x` for spline order `k > 1`.
 
 FITPACK's splines have [their own list](fitpack-splines.md#input-that-does-not-fit).
 
@@ -372,6 +427,12 @@ FITPACK's splines have [their own list](fitpack-splines.md#input-that-does-not-f
 - `make_lsq_spline`'s `method` and `make_smoothing_spline`'s `axis` may also be passed by
   position. In SciPy they are keyword-only. `make_smoothing_spline` takes one `lam`, not an
   array of them.
+- `interp1d` takes 1-D `Array[f64, 1]` inputs (`axis` has no effect), always copies `x` and `y`
+  (`copy=False` does not alias caller buffers), requires `tuple[f64, f64]` and `str` forms of
+  `fill_value` to be passed by keyword so the six `__init__` overloads remain unambiguous, and
+  panics eagerly in `__init__` with `"could not convert string to float: '<value>'"` for an
+  invalid string `fill_value` (SciPy converts lazily on out-of-bounds calls and wraps the value
+  in `np.str_(...)`).
 - `RectBivariateSpline` takes `bbox: list[f64] = []` without per-element `None`, only supports
   interpolating fits (`s = 0.0`, panicking on `s > 0.0`), exposes scalar `__call__` (array
   `__call__` is not available yet; use overloaded `ev` on 1-D or 2-D arrays or loop), defers

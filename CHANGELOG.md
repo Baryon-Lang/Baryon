@@ -10,6 +10,13 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
+- Added `interpolate.interp1d` (roadmap 3.21.6), SciPy 1.18.1's legacy 1-D interpolator across
+  string kinds (`"linear"`, `"nearest"`, `"nearest-up"`, `"previous"`, `"next"`, `"zero"`,
+  `"slinear"`, `"quadratic"`, `"cubic"`) and non-negative integer spline orders, with overloaded
+  `__init__` for scalar, `(below, above)` tuple, and `"extrapolate"` `fill_value` forms,
+  matching SciPy bit-for-bit on Linux x86_64 for all non-spline kinds, `"zero"`, and `"slinear"`
+  (and matching `make_interp_spline`'s OpenBLAS `dgbsv` rounding for `k >= 2`).
+
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 
 Everything merged since 0.4.1. Most of it is fixes: every real bug that 0.4.1 listed as known, and
