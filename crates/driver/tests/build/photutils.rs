@@ -8,6 +8,7 @@
 //! transition guide's coverage list, `docs/reference/photutils-coverage.md`, against the 197
 //! public names it recorded.
 
+use super::examples::prints;
 use super::{baryon_build, package, stderr};
 use std::collections::BTreeSet;
 use std::fs;
@@ -124,6 +125,51 @@ fn aperture_photometry_flags_match_photutils() -> io::Result<()> {
     Ok(())
 }
 
+/// `AperturePhotometry` with a list of apertures, of one shape or of several, gives Photutils'
+/// fluxes, errors, areas and flags for 48 recorded calls, segmentation masking included, and the
+/// bits each aperture gives alone; its table, its decoded flags and Photutils' messages for an
+/// empty list and for positions that differ.
+#[test]
+fn several_apertures_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/photutils/several.byn");
+    let output = printed("photutils-several", program, &["several.txt"])?;
+    let expected = "  \
+         \x20id  x_center  y_center        flux  flux_err       area  flags\n\
+         0   1      20.0      15.0  323.882715       NaN  27.274334     16\n\
+         1   2      52.0      20.0  208.477647       NaN  17.115277     18\n\
+         {1: [['non_finite_data', 'all_masked'], ['non_finite_data']], \
+         2: [[], ['partial_overlap', 'non_finite_data']]}\n\
+         apertures must not be empty\n\
+         Input apertures must all have identical positions\n\
+         Input apertures must all have identical positions\n\
+         done\n";
+    assert_eq!(output, expected);
+    Ok(())
+}
+
+/// The aperture page's two programs that measure several apertures run and print what the page
+/// shows, which is what Photutils prints for the same image.
+#[test]
+fn the_aperture_page_s_several_apertures_examples_run() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-aperture.md");
+    let section = page
+        .split("### Several apertures at once\n")
+        .nth(1)
+        .unwrap_or_default();
+    let blocks = |kind: &str| -> Vec<String> {
+        section
+            .split(kind)
+            .skip(1)
+            .take(2)
+            .map(|block| block[..block.find("```").unwrap_or_default()].to_owned())
+            .collect()
+    };
+    let programs = blocks("```python\n");
+    let shown = blocks("```text\n");
+    prints("photutils-circles-page", &programs[0], &shown[0])?;
+    prints("photutils-shapes-page", &programs[1], &shown[1])
+}
+
 /// `ApertureStats` gives Photutils' 66 statistics, bounding box and flags for each of the five
 /// positions of 56 recorded calls, eight per aperture shape, on images with NaN and infinite
 /// pixels, with and without an error image, a mask, sigma clipping, `ddof` and a local background:
@@ -146,6 +192,45 @@ fn aperture_stats_match_photutils() -> io::Result<()> {
          done\n"
     );
     Ok(())
+}
+
+/// `ApertureStats` with a segmentation image gives Photutils' table, flags, cutouts and masks for
+/// 50 recorded calls, ten per `mask_method`, and the same bits for apertures chosen by id; then
+/// its messages for labels, a method and an id that do not fit.
+#[test]
+fn masked_aperture_stats_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/photutils/stats_masked.byn");
+    assert_eq!(
+        printed("photutils-stats-masked", program, &["stats_masked.txt"])?,
+        "[2] 1 {2: ['partial_overlap', 'non_finite_data']}\n\
+         BoundingBox(ixmin=49, ixmax=56, iymin=17, iymax=24)\n\
+         7 is not a valid source ID number\n\
+         mask_method must be one of ('none', 'mask', 'source_only', 'background_only', \
+         'correct')\n\
+         segmentation_image must be input when mask_method is not 'none'\n\
+         labels must be input when segmentation_image is input and mask_method is not 'none'\n\
+         labels [21] are not present in the segmentation_image\n\
+         labels must have the same length as the number of aperture positions\n\
+         done\n"
+    );
+    Ok(())
+}
+
+/// The `ApertureStats` page's crowded-field program, read from the page itself, prints what the
+/// page shows, which is what Photutils prints for the same image.
+#[test]
+fn the_reference_s_crowded_field_example_runs() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/photutils-aperture-stats.md");
+    let section = page.split("## Crowded fields\n").nth(1).unwrap_or_default();
+    let block = |kind: &str| -> String {
+        let rest = section.split(kind).nth(1).unwrap_or_default();
+        rest[..rest.find("```").unwrap_or_default()].to_owned()
+    };
+    prints(
+        "photutils-crowded-page",
+        &block("```python\n"),
+        &block("```text\n"),
+    )
 }
 
 /// The `ApertureStats` page's example, read from the page itself, prints the table the page

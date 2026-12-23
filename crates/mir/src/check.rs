@@ -126,6 +126,13 @@ pub enum Check<'db> {
         /// failing path, so a lookup that succeeds formats nothing.
         key: Operand<'db>,
     },
+    /// The value of `xs.remove(value)` or `xs.index(value)` is in the `list` (roadmap 1.7.58). A
+    /// missing one panics rather than raising `ValueError`, as a missing key does.
+    ItemPresent {
+        /// The value, written as Python's `repr` writes it: a `str` the panic message starts
+        /// with, built only on the failing path, as the text of [`Check::KeyPresent`] is.
+        value: Operand<'db>,
+    },
 }
 
 impl<'db> Check<'db> {
@@ -146,7 +153,7 @@ impl<'db> Check<'db> {
             }
             | Self::SteppedSliceLength { expected, found } => vec![expected, found],
             Self::NonNegativeExponent { exponent } => vec![exponent],
-            Self::KeyPresent { key } => vec![key],
+            Self::KeyPresent { key: text } | Self::ItemPresent { value: text } => vec![text],
             Self::Assertion { message } => message.iter().collect(),
             Self::UnpackLength { found, .. } => vec![found],
             Self::ReshapeSize { size, elements } => vec![size, elements],
@@ -194,7 +201,7 @@ impl<'db> Check<'db> {
             }
             | Self::SteppedSliceLength { expected, found } => vec![expected, found],
             Self::NonNegativeExponent { exponent } => vec![exponent],
-            Self::KeyPresent { key } => vec![key],
+            Self::KeyPresent { key: text } | Self::ItemPresent { value: text } => vec![text],
             Self::Assertion { message } => message.iter_mut().collect(),
             Self::UnpackLength { found, .. } => vec![found],
             Self::ReshapeSize { size, elements } => vec![size, elements],

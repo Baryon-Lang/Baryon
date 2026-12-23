@@ -316,13 +316,45 @@ def _largest(values: Array[f64, 1], count: int) -> Array[int, 1]:
     return chosen
 
 
+class Located(Struct):
+    """The peaks `find` tables, and the pixels it left out."""
+
+    x: Array[int, 1]  # each peak's column
+    y: Array[int, 1]  # each peak's row
+    values: Array[f64, 1]  # each peak's value
+    bad: Array[bool, 2]  # the masked and NaN pixels
+    any_bad: bool  # whether `bad` marks any pixel
+
+
 def find(
     data: Array[f64, 2], threshold: f64, thresholds: Array[f64, 2] | None,
     footprint: Array[bool, 2] | None, mask: Array[bool, 2] | None, search: Search,
 ) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
-    """`find_peaks` with `thresholds` per pixel, or `threshold` for every pixel without them;
-    `footprint` is the neighbourhood in place of the box, and `mask` the pixels left out. None,
-    with a `NoDetectionsWarning`, when there are none."""
+    """`find_peaks`: the table of `located`'s peaks, or None when there are none."""
+    found = located(data, threshold, thresholds, footprint, mask, search)
+    if found is None:
+        return None
+    return DataFrame({
+        "id": numbered(found.x.shape[0]), "x_peak": found.x.copy(),
+        "y_peak": found.y.copy(), "peak_value": found.values.copy(),
+    })
+
+
+def numbered(count: int) -> Array[int, 1]:
+    """1, 2, 3, ... to `count`, the table's ids."""
+    ids: Array[int, 1] = Array.zeros(count, dtype=int)
+    for i in range(count):
+        ids[i] = i + 1
+    return ids
+
+
+def located(
+    data: Array[f64, 2], threshold: f64, thresholds: Array[f64, 2] | None,
+    footprint: Array[bool, 2] | None, mask: Array[bool, 2] | None, search: Search,
+) -> Raises[Located | None, RuntimeError | ValueError]:
+    """The peaks of `find_peaks` with `thresholds` per pixel, or `threshold` for every pixel
+    without them; `footprint` is the neighbourhood in place of the box, and `mask` the pixels left
+    out. None, with a `NoDetectionsWarning`, when there are none."""
     rows = data.shape[0]
     columns = data.shape[1]
     if rows * columns == 0:
@@ -358,14 +390,14 @@ def find(
         threshold=threshold, box_size=search.box_size, border=border, radius=radius, most=most,
     )
     if any_bad:
-        return _found(nan_free(data, bad), bad, thresholds, footprint, limits)
-    return _found(data, bad, thresholds, footprint, limits)
+        return _found(nan_free(data, bad), bad, any_bad, thresholds, footprint, limits)
+    return _found(data, bad, any_bad, thresholds, footprint, limits)
 
 
 def _found(
-    image: Array[f64, 2], bad: Array[bool, 2], thresholds: Array[f64, 2] | None,
-    footprint: Array[bool, 2] | None, limits: Limits,
-) -> Raises[DataFrame[Peak] | None, RuntimeError | ValueError]:
+    image: Array[f64, 2], bad: Owned[Array[bool, 2]], any_bad: bool,
+    thresholds: Array[f64, 2] | None, footprint: Array[bool, 2] | None, limits: Limits,
+) -> Raises[Located | None, RuntimeError | ValueError]:
     """The peaks of `image`, its masked and NaN pixels `bad` already filled, with the arguments
     `find` checked."""
     rows = image.shape[0]
@@ -420,15 +452,11 @@ def _found(
             largest[i] = kept[largest[i]]
         order = largest
     total = len(order)
-    ids: Array[int, 1] = Array.zeros(total, dtype=int)
     x_peaks: Array[int, 1] = Array.zeros(total, dtype=int)
     y_peaks: Array[int, 1] = Array.zeros(total, dtype=int)
     peak_values: Array[f64, 1] = Array.zeros(total)
     for i in range(total):
-        ids[i] = i + 1
         x_peaks[i] = found.x[order[i]]
         y_peaks[i] = found.y[order[i]]
         peak_values[i] = values[order[i]]
-    return DataFrame(
-        {"id": ids, "x_peak": x_peaks, "y_peak": y_peaks, "peak_value": peak_values},
-    )
+    return Located(x=x_peaks, y=y_peaks, values=peak_values, bad=bad, any_bad=any_bad)

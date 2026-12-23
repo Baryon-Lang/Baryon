@@ -56,7 +56,7 @@ at (12, 12) 132.7128
 
 | Model | Its shape | Width parameters |
 | --- | --- | --- |
-| `GaussianPSF`, `GaussianPRF` | An elliptical Gaussian turned by `theta` degrees | `x_fwhm`, `y_fwhm`, `theta` |
+| `GaussianPSF`, `GaussianPRF` | An elliptical Gaussian turned by `theta`, a number of degrees or an angle with a unit | `x_fwhm`, `y_fwhm`, `theta` |
 | `CircularGaussianPSF`, `CircularGaussianPRF` | A round Gaussian | `fwhm` |
 | `CircularGaussianSigmaPRF` | A round Gaussian by its standard deviation | `sigma` |
 | `MoffatPSF`, `MoffatPRF` | `(1 + r^2 / alpha^2) ** -beta`, with the wide wings of a star seen through air | `alpha`, `beta` |

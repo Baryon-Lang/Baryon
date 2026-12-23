@@ -1,6 +1,6 @@
 //! Tests of the sums decision 0041's amendment fuses: an integer or `bool` sum of a whole-array
 //! expression, and a sum of one along an axis, are written as loops over the expression and
-//! never store it.
+//! never store it. So is the largest element of one.
 
 use super::{Database, expanded, leaf, span};
 use mir::{
@@ -197,4 +197,24 @@ fn a_sum_along_an_axis_outside_the_array_is_left_alone() {
     super::super::expand(&database, &mut body, &super::no_structs);
     let text = body.display(&database).to_string();
     assert!(text.contains("call sum along an axis(_3"), "{text}");
+}
+
+/// `(a - b).max()` goes through a buffer of 128 elements and is never stored: an empty result
+/// panics first, and a float scan starts at minus infinity and lets a NaN win.
+#[test]
+fn a_largest_element_is_found_without_storing_the_expression() {
+    let database = Database::default();
+    let f64 = Type::new(&database, TypeKind::Primitive(Primitive::Float(Float::F64)));
+    let mut body = summing(&database, (f64, 2), BinaryOperator::Subtract, None, f64);
+    if let TerminatorKind::Call { callee, .. } = &mut body.blocks[0].terminator.kind {
+        *callee = Callee::Builtin(Builtin::Max);
+    }
+    let text = expanded(&database, body);
+    assert!(!text.contains("_3 ="), "{text}");
+    assert!(!text.contains("drop(_3)"), "{text}");
+    assert!(!text.contains("new Array"), "{text}");
+    assert!(!text.contains("call max"), "{text}");
+    assert!(text.contains("-inf"), "{text}");
+    assert!(text.contains("Greater(copy"), "{text}");
+    assert!(text.contains("NotEqual(copy"), "{text}");
 }

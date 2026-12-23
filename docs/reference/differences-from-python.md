@@ -52,7 +52,8 @@ library modules that keep a Python module's name.
 | `xs += (1, 2)` and `xs.extend(range(3))` add the items of anything a loop goes over | `+=` and `extend` add a list of the same type | Written `[1, 2]` or `[i for i in range(3)]`, the list says what is added and its type. [Lists](collection-types.md#lists) |
 | A list can hold values of different types | `list[T]` holds one type | Values of one type are stored contiguously, with no boxing. [Lists](collection-types.md#lists) |
 | `t == t` is `True` for a tuple or list `t` that holds a NaN, and `nan in t` depends on which object the NaN is | Items are compared with `==` alone, so both are `False` | A NaN equals nothing, wherever it is. [Comparing tuples and lists](collection-types.md#comparing-tuples-and-lists) |
-| `xs.pop(0)` takes the first element out of a list | `pop` with an index is not built yet; `xs.pop()` takes the last element | A current limit (roadmap 1.9.427). [Lists](collection-types.md#lists) |
+| `xs.pop(i)` with `i = -1` takes the last element out | `xs.pop(-1)` does; a negative index computed at run time panics, as in `xs[i]`. `xs.insert(i, x)` takes any `i`, as in Python | [Lists](collection-types.md#lists) |
+| `xs.remove(x)` and `xs.index(x)` raise `ValueError` when `x` is missing | The program stops: `'flux' is not in the list` | A missing `dict` key does the same. Ask `if x in xs:` first when it may be missing. [Lists](collection-types.md#lists) |
 | Any hashable value is a `dict` key, floats included, and `d[k]` for a missing key raises `KeyError` | Keys are integers, `bool`, `str`, enums and tuples of them; a missing key panics | A float key that misses by rounding is a silent bug. [Dictionaries](collection-types.md#dictionaries) |
 
 ### Errors

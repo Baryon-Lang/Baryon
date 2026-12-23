@@ -1,0 +1,162 @@
+"""Internal file of the image library (roadmap 4.6.3.1): undoes PNG's row filters and its Adam7
+interlacing (PNG specification, sections 8 and 9). A program cannot import this file.
+
+A file's decompressed data is one byte naming a filter before each row of packed pixels. A
+filter stores each byte less a prediction from its neighbours: the byte one pixel to the left,
+the byte above and the byte above that one's left.
+"""
+
+
+def _pass(index: int) -> tuple[int, int, int, int]:
+    """Adam7's pass `index`, 0 to 6: the column and row it starts at, and its steps across and
+    down, from table 12 of the specification."""
+    if index == 0:
+        return (0, 0, 8, 8)
+    if index == 1:
+        return (4, 0, 8, 8)
+    if index == 2:
+        return (0, 4, 4, 8)
+    if index == 3:
+        return (2, 0, 4, 4)
+    if index == 4:
+        return (0, 2, 2, 4)
+    if index == 5:
+        return (1, 0, 2, 2)
+    return (0, 1, 1, 2)
+
+
+def _pass_size(width: int, height: int, index: int) -> tuple[int, int]:
+    """How many columns and rows of an image `width` by `height` fall in Adam7's pass `index`;
+    either may be 0 for a small image."""
+    left, top, across, down = _pass(index)
+    return ((width - left + across - 1) // across, (height - top + down - 1) // down)
+
+
+def filtered_size(width: int, height: int, bits: int, interlaced: bool) -> int:
+    """The bytes of filtered rows an image `width` by `height` of `bits` bits a pixel has, the
+    byte that names each row's filter included, or -1 for more than an `int` counts."""
+    if (width * bits + 7) // 8 + 1 > 0x3FFFFFFFFFFFFFFF // height:
+        return -1
+    if not interlaced:
+        return ((width * bits + 7) // 8 + 1) * height
+    size = 0
+    for index in range(7):
+        columns, rows = _pass_size(width, height, index)
+        if columns > 0:
+            size += ((columns * bits + 7) // 8 + 1) * rows
+    return size
+
+
+def unfiltered(
+    raw: Array[u8, 1], start: int, row_size: int, height: int, step: int
+) -> Array[u8, 1]:
+    """The `height` rows of `row_size` bytes whose filtered form starts at byte `start` of
+    `raw`, or an empty array when a row names a filter that does not exist. `step` is the
+    bytes a pixel takes, 1 when it takes less."""
+    rows: Array[u8, 1] = Array.zeros(row_size * height, u8)
+    for row in range(height):
+        source = start + row * (row_size + 1)
+        kind = int(raw[source])
+        if kind > 4:
+            return Array.zeros(0, u8)
+        _unfilter_row(raw, source + 1, rows, row * row_size, row_size, step, kind)
+    return rows
+
+
+def _unfilter_row(
+    raw: Array[u8, 1],
+    source: int,
+    rows: InOut[Array[u8, 1]],
+    at: int,
+    size: int,
+    step: int,
+    kind: int,
+):
+    """Undoes the filter `kind`, 0 to 4, of the `size` bytes at `source` in `raw`, writing them
+    at `at` in `rows`, whose row above is already done. Bytes left of the row and above the
+    first row count as 0."""
+    first = at < size  # nothing is above the first row
+    if kind == 0 or (kind == 2 and first):
+        rows[at : at + size] = raw[source : source + size]
+    elif kind == 1 or (kind == 4 and first):  # Sub; Paeth with nothing above predicts the left
+        for i in range(size):
+            left = int(rows[at + i - step]) if i >= step else 0
+            rows[at + i] = u8((int(raw[source + i]) + left) & 255)
+    elif kind == 2:  # Up
+        for i in range(size):
+            rows[at + i] = u8((int(raw[source + i]) + int(rows[at + i - size])) & 255)
+    elif kind == 3:  # Average
+        for i in range(size):
+            left = int(rows[at + i - step]) if i >= step else 0
+            above = 0 if first else int(rows[at + i - size])
+            rows[at + i] = u8((int(raw[source + i]) + (left + above) // 2) & 255)
+    else:  # Paeth
+        for i in range(min(step, size)):
+            rows[at + i] = u8((int(raw[source + i]) + int(rows[at + i - size])) & 255)
+        for i in range(step, size):
+            left = int(rows[at + i - step])
+            above = int(rows[at + i - size])
+            corner = int(rows[at + i - size - step])
+            value = int(raw[source + i]) + paeth(left, above, corner)
+            rows[at + i] = u8(value & 255)
+
+
+def paeth(left: int, above: int, corner: int) -> int:
+    """Paeth's prediction of a byte: whichever of its neighbours is nearest to
+    `left + above - corner`, the first of them in that order on a tie."""
+    to_left = abs(above - corner)
+    to_above = abs(left - corner)
+    to_corner = abs(left + above - 2 * corner)
+    if to_left <= to_above and to_left <= to_corner:
+        return left
+    if to_above <= to_corner:
+        return above
+    return corner
+
+
+def deinterlaced(raw: Array[u8, 1], width: int, height: int, bits: int) -> Array[u8, 1]:
+    """The rows of an image `width` by `height` of `bits` bits a pixel that `raw` holds filtered
+    in Adam7's seven passes, packed as a file without interlacing packs them; an empty array
+    when a row names a filter that does not exist."""
+    row_size = (width * bits + 7) // 8
+    rows: Array[u8, 1] = Array.zeros(row_size * height, u8)
+    start = 0
+    for index in range(7):
+        left, top, across, down = _pass(index)
+        columns, lines = _pass_size(width, height, index)
+        if columns == 0 or lines == 0:
+            continue
+        size = (columns * bits + 7) // 8
+        part = unfiltered(raw, start, size, lines, max(bits // 8, 1))
+        if len(part) == 0:
+            return part
+        start += (size + 1) * lines
+        for line in range(lines):
+            source = line * size
+            target = (top + line * down) * row_size
+            for column in range(columns):
+                _copy_pixel(part, source, column, rows, target, left + column * across, bits)
+    return rows
+
+
+def _copy_pixel(
+    part: Array[u8, 1],
+    source: int,
+    column: int,
+    rows: InOut[Array[u8, 1]],
+    target: int,
+    place: int,
+    bits: int,
+):
+    """Copies pixel `column` of the row at byte `source` of `part` to pixel `place` of the row at
+    byte `target` of `rows`, whose bits there are still 0. Pixels smaller than a byte fill it
+    from its highest bit down."""
+    if bits >= 8:
+        size = bits // 8
+        for i in range(size):
+            rows[target + place * size + i] = part[source + column * size + i]
+        return
+    mask = (1 << bits) - 1
+    value = int(part[source + column * bits // 8]) >> (8 - bits - column * bits % 8)
+    byte = target + place * bits // 8
+    rows[byte] = u8(int(rows[byte]) | ((value & mask) << (8 - bits - place * bits % 8)))

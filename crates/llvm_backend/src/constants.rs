@@ -59,7 +59,7 @@ pub(crate) struct Mark {
     constants: usize,
     /// The number of subprograms.
     subprograms: usize,
-    /// The number of loop metadata nodes.
+    /// The number of loop metadata nodes and access groups.
     loops: usize,
 }
 
@@ -114,22 +114,39 @@ impl<'a> Constants<'a> {
         self.debug.as_mut().map(|debug| debug.entry(sources, loops))
     }
 
-    /// A new loop metadata node asking LLVM to vectorize the loop, as `!N`, for its back edge:
-    /// because it is a `simd` loop (decision 0011), or for its calls that compute `eight`
-    /// iterations at once (the `eight_lanes` module), which is a request LLVM does not warn
-    /// about when it cannot follow it. LLVM wants each loop's node distinct and naming itself
-    /// first.
-    pub(crate) fn vectorize(&mut self, simd: bool, eight: bool) -> String {
-        let number = self.debug.as_ref().map_or(0, Debug::next_number) + self.loops.len();
-        let mut node = format!("!{number} = distinct !{{!{number}");
+    /// A new loop metadata node for a loop's back edge, as `!N`. It asks LLVM to vectorize the
+    /// loop because it is a `simd` loop (decision 0011), or for its calls that compute `eight`
+    /// iterations at once (the `eight_lanes` module), which is a request LLVM does not warn about
+    /// when it cannot follow it; and it says that iterations do not depend on each other through
+    /// the loads and stores in the access `group` (the `independent` module). LLVM wants each
+    /// loop's node distinct and naming itself first.
+    pub(crate) fn loop_node(&mut self, simd: bool, eight: bool, group: Option<&str>) -> String {
+        let mut properties = String::new();
         if simd {
-            node.push_str(", !{!\"llvm.loop.vectorize.enable\", i1 true}");
+            properties.push_str(", !{!\"llvm.loop.vectorize.enable\", i1 true}");
         }
         if eight {
-            node.push_str(", !{!\"llvm.loop.vectorize.width\", i32 8}");
+            properties.push_str(", !{!\"llvm.loop.vectorize.width\", i32 8}");
         }
-        node.push('}');
-        self.loops.push((number, node));
+        if let Some(group) = group {
+            let _ = write!(
+                properties,
+                ", !{{!\"llvm.loop.parallel_accesses\", {group}}}"
+            );
+        }
+        self.node(|number| format!("!{number} = distinct !{{!{number}{properties}}}"))
+    }
+
+    /// A new access group, as `!N`: what the loads and stores of one loop are marked with for the
+    /// loop's node to name them.
+    pub(crate) fn access_group(&mut self) -> String {
+        self.node(|number| format!("!{number} = distinct !{{}}"))
+    }
+
+    /// Adds the metadata node that `text` gives for its number, and returns it as `!N`.
+    fn node(&mut self, text: impl FnOnce(usize) -> String) -> String {
+        let number = self.debug.as_ref().map_or(0, Debug::next_number) + self.loops.len();
+        self.loops.push((number, text(number)));
         format!("!{number}")
     }
 

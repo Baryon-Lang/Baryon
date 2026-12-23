@@ -354,11 +354,11 @@ impl<'db> Body<'db> {
         let units = self.typed.units.clone();
         let mut given = Vec::new();
         for &argument in &arguments.positional {
-            let ty = self.expression(argument, None);
+            let ty = self.given_type(argument);
             given.push((None, self.given_as(argument, ty)));
         }
         for &(name, value) in &arguments.keywords {
-            let ty = self.expression(value, None);
+            let ty = self.given_type(value);
             let name = self.tree.text(name, self.text).to_owned();
             given.push((Some(name), self.given_as(value, ty)));
         }
@@ -367,6 +367,15 @@ impl<'db> Body<'db> {
         self.state = state;
         self.typed.units = units;
         (given, failed)
+    }
+
+    /// The type of the argument `node`, checked without an expected type: `type[T]` for the name
+    /// of a type, which is an error anywhere but at a parameter that takes one.
+    fn given_type(&mut self, node: NodeId) -> Type<'db> {
+        match self.named_class(node) {
+            Some(ty) => ty,
+            None => self.expression(node, None),
+        }
     }
 
     /// The argument `node`, already checked to have type `ty`, as a call's overloads are

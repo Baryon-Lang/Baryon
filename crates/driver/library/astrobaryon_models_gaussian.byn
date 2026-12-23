@@ -8,15 +8,17 @@ Internal to the standard library: `astrobaryon.modeling.models` re-exports the p
 the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import cos, exp, pow, sin
+from math import atan2, cos, exp, pow, sin, tan
 
 from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
-from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel, copied, holding
+from astrobaryon_models_fittable import Fittable1DModel, Scaled2DModel, copied, holding
 from astrobaryon_models_parameter import FLOAT_EPSILON, GAUSSIAN_SIGMA_TO_FWHM, Parameter
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
+
+BOX_FACTOR: Final = 5.5  # how many standard deviations `Gaussian2D.bounding_box` reaches
 
 
 class Gaussian1D(Struct, Fittable1DModel):
@@ -152,7 +154,17 @@ class Gaussian1D(Struct, Fittable1DModel):
         return self.fit_deriv(x, values[0], values[1], values[2])
 
 
-class Gaussian2D(Struct, Fittable2DModel):
+def _ellipse_extent(a: f64, b: f64, theta: f64) -> tuple[f64, f64]:
+    """Half the sides, in `x` and in `y`, of the rectangle around an ellipse of semi-axes `a` and
+    `b` turned `theta` radians, as `AstroPy`'s `ellipse_extent`."""
+    along = atan2(-b * tan(theta), a)
+    dx = a * cos(along) * cos(theta) - b * sin(along) * sin(theta)
+    across = atan2(b, a * tan(theta))
+    dy = b * sin(across) * cos(theta) + a * cos(across) * sin(theta)
+    return (abs(dx), abs(dy))
+
+
+class Gaussian2D(Struct, Scaled2DModel):
     """A two-dimensional Gaussian with its axes turned `theta` radians counterclockwise from
     `x`, as `AstroPy`'s `Gaussian2D`: `amplitude * exp(-(a dx**2 + b dx dy + c dy**2))`, with
     `a`, `b` and `c` from the standard deviations and `theta`. A fitter keeps both standard
@@ -316,6 +328,25 @@ class Gaussian2D(Struct, Fittable2DModel):
         model.y_stddev = holding(self.y_stddev, values[4])
         model.theta = holding(self.theta, values[5])
         return model
+
+    def bounding_box(
+        self, factor: f64 = BOX_FACTOR
+    ) -> tuple[tuple[f64, f64], tuple[f64, f64]]:
+        """The rectangle, `((y_low, y_high), (x_low, x_high))`, that holds the Gaussian out to
+        `factor` standard deviations, as `AstroPy`'s `bounding_box(factor=...)`."""
+        return self.fit_bounding_box_at(self.parameters, factor)
+
+    def fit_bounding_box(self, values: Array[f64, 1]) -> tuple[tuple[f64, f64], tuple[f64, f64]]:
+        """`bounding_box` of the Gaussian of the parameter `values`, for a function that draws
+        any model."""
+        return self.fit_bounding_box_at(values, BOX_FACTOR)
+
+    def fit_bounding_box_at(
+        self, values: Array[f64, 1], factor: f64
+    ) -> tuple[tuple[f64, f64], tuple[f64, f64]]:
+        """`fit_bounding_box` out to `factor` standard deviations."""
+        dx, dy = _ellipse_extent(factor * values[3], factor * values[4], values[5])
+        return ((values[2] - dy, values[2] + dy), (values[1] - dx, values[1] + dx))
 
     def fit_evaluate(
         self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]

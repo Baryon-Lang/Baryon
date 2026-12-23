@@ -8,8 +8,12 @@ Internal to the standard library: `photutils.aperture` re-exports both. Photutil
 """
 
 from byplot import Axes
+from math import ceil, floor, nan
+from ndimage_measure import ObjectSlice
 from photutils_photometry import Shape, box_bounds, fractions, mask_method, rectangle_shape
 from photutils_plot import plot_shapes
+from photutils_polygon import numpy_sum
+from photutils_sizes import LARGEST
 
 
 class BoundingBox(Struct):
@@ -53,6 +57,18 @@ class BoundingBox(Struct):
         self.iymax = max(y1, y2)
         assert _fits_span(self.ixmin, self.ixmax) and _fits_span(self.iymin, self.iymax), (
             "the box must span at most 2**63 - 1 pixels on each side"
+        )
+
+    def from_float(xmin: f64, xmax: f64, ymin: f64, ymax: f64) -> Raises[BoundingBox, ValueError]:
+        """The smallest box holding the rectangle from `xmin` to `xmax` and `ymin` to `ymax`: a
+        pixel that the rectangle only touches at its upper edge is in the box. Raises
+        `ValueError` for a minimum above its maximum, and for an edge that is not finite or is
+        2^52 pixels or more from the origin."""
+        for edge in [xmin, xmax, ymin, ymax]:
+            if not abs(edge) < LARGEST:
+                raise ValueError("the edges must be finite and within 2**52 pixels of the origin")
+        return BoundingBox(
+            floor(xmin + 0.5), ceil(xmax + 0.5), floor(ymin + 0.5), ceil(ymax + 0.5),
         )
 
     def __eq__(self, other: BoundingBox) -> bool:
@@ -119,6 +135,26 @@ class BoundingBox(Struct):
             return None
         return BoundingBox((ixmin, ixmax, iymin, iymax))
 
+    def get_overlap_slices(
+        self, shape: tuple[int, int],
+    ) -> tuple[ObjectSlice, ObjectSlice] | None:
+        """Where the box lies on an image of `shape`, a number of rows and of columns: the pixels
+        they share as rows and columns of the image, and the same ones counted from the box's own
+        corner. `None` when they share none, where Photutils gives a pair of `None`."""
+        rows, columns = shape
+        if not self._overlaps(rows, columns):
+            return None
+        large = ObjectSlice(
+            row_start=max(self.iymin, 0), row_stop=min(self.iymax, rows),
+            column_start=max(self.ixmin, 0), column_stop=min(self.ixmax, columns),
+        )
+        small = ObjectSlice(
+            row_start=large.row_start - self.iymin, row_stop=large.row_stop - self.iymin,
+            column_start=large.column_start - self.ixmin,
+            column_stop=large.column_stop - self.ixmin,
+        )
+        return large, small
+
     def _overlaps(self, rows: int, columns: int) -> bool:
         """Whether the box shares a pixel with a `rows` by `columns` image."""
         return (
@@ -146,6 +182,12 @@ class ApertureMask(Struct):
     def shape(self) -> tuple[int, int]:
         """The weights' shape, the box's."""
         return (self.data.shape[0], self.data.shape[1])
+
+    def get_overlap_slices(
+        self, shape: tuple[int, int],
+    ) -> tuple[ObjectSlice, ObjectSlice] | None:
+        """Where the weights lie on an image of `shape`, as `BoundingBox.get_overlap_slices`."""
+        return self.bbox.get_overlap_slices(shape)
 
     def to_image(self, shape: tuple[int, int]) -> Array[f64, 2] | None:
         """An image of `shape` that is 0 except for the weights in their place, or `None` when
@@ -230,6 +272,31 @@ def aperture_masks(
         box = BoundingBox((found.ixmin, found.ixmax, found.iymin, found.iymax))
         masks.append(ApertureMask(found.data, box))
     return masks
+
+
+def overlap_areas(
+    masks: list[ApertureMask], data: Array[f64, 2], mask: Array[bool, 2] | None,
+) -> Raises[Array[f64, 1], ValueError]:
+    """Per aperture, the sum of its weights `masks` over the pixels of `data` that `mask` does
+    not mark, NaN where its box misses the image, as Photutils' `area_overlap`. Raises
+    `ValueError` with Photutils' message when `mask`'s shape is not `data`'s."""
+    rows = data.shape[0]
+    columns = data.shape[1]
+    if mask is not None:
+        if mask.shape[0] != rows or mask.shape[1] != columns:
+            raise ValueError("mask and data must have the same shape")
+    areas: Array[f64, 1] = Array.zeros(len(masks)) + nan
+    for k in range(len(masks)):
+        if masks[k].bbox._overlaps(rows, columns):
+            top = masks[k].bbox.iymin
+            left = masks[k].bbox.ixmin
+            weights: list[f64] = []
+            for iy in range(max(top, 0), min(masks[k].bbox.iymax, rows)):
+                for ix in range(max(left, 0), min(masks[k].bbox.ixmax, columns)):
+                    if not _marked(mask, iy, ix):
+                        weights.append(masks[k].data[iy - top, ix - left])
+            areas[k] = numpy_sum(weights)
+    return areas
 
 
 def bounding_boxes(positions: Array[f64, 2], shape: Shape) -> list[BoundingBox]:

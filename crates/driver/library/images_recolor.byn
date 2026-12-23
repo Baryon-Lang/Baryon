@@ -1,0 +1,81 @@
+"""Internal file of the image library (roadmap 4.8.5.4): the maths of the tools in GIMP's Colors
+menu that give a picture other colours, one pixel at a time: Gradient Map, Palette Map and Rotate
+Colors. A program cannot import this file.
+
+Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>. How light a pixel is was settled by
+trying measures against GIMP 3.2.2's output, as `crates/driver/tests/fixtures/gimp/sources.md`
+says. Color Exchange and Alien Map are left out: the manual does not say what they work out.
+"""
+
+from images_colors import encoded, hsv_to_rgb, linear, rgb_to_hsv
+from images_tones import luminance
+
+
+class HueRange(Struct, Copy):
+    """Part of the colour wheel."""
+
+    start: f64  # the hue it begins at, in degrees
+    sweep: f64  # how many degrees it goes on for, -360 to 360: below 0 it goes the other way
+
+
+class Greys(Struct, Copy):
+    """What Rotate Colors does with greys and with colours that are nearly grey."""
+
+    below: f64  # a colour with less saturation than this counts as grey; with 0 none does
+    hue: f64  # the hue that greys get, in degrees
+    saturation: f64  # and the saturation, 0 to 1
+    is_turned: bool  # whether that hue is then turned like any other: "Treat as this"
+
+
+def brightness(rgb: tuple[f64, f64, f64]) -> f64:
+    """How light the sRGB numbers `rgb` are, 0 to 1: the sRGB number of the grey that has as much
+    light. Gradient Map and Palette Map go by it."""
+    return encoded(luminance(linear(rgb[0]), linear(rgb[1]), linear(rgb[2])))
+
+
+def gradient_color(place: f64, colors: Array[f64, 2]) -> tuple[f64, f64, f64]:
+    """The colour at `place`, from 0 at the first of `colors` to 1 at the last. They are rows of
+    red, green and blue, evenly spaced, with straight lines between them. Past the ends the first
+    and the last go on. Gradient Map is this at each pixel's `brightness`."""
+    last = colors.shape[0] - 1
+    along = max(0.0, min(1.0, place)) * float(last)
+    first = min(int(along), max(0, last - 1))
+    second, share = min(first + 1, last), along - float(first)
+    return (
+        colors[first, 0] + share * (colors[second, 0] - colors[first, 0]),
+        colors[first, 1] + share * (colors[second, 1] - colors[first, 1]),
+        colors[first, 2] + share * (colors[second, 2] - colors[first, 2]),
+    )
+
+
+def palette_entry(place: f64, count: int) -> int:
+    """Which of `count` colours Palette Map gives a pixel whose `brightness` is `place`: 0 to 1 is
+    split into as many equal parts, black takes the first colour and white the last."""
+    return min(count - 1, int(max(0.0, min(1.0, place)) * float(count)))
+
+
+def hue_moved(hue: f64, source: HueRange, destination: HueRange) -> f64:
+    """`hue`, in degrees, moved from `source` to the like place in `destination`, which stretches
+    or squeezes the hues between. One outside `source` stays."""
+    way = (hue - source.start) % 360.0 if source.sweep >= 0.0 else (source.start - hue) % 360.0
+    whole = abs(source.sweep)
+    if way > whole:
+        return hue
+    share = way / whole if whole > 0.0 else 0.0
+    return (destination.start + share * destination.sweep) % 360.0
+
+
+def hues_rotated(
+    rgb: tuple[f64, f64, f64], source: HueRange, destination: HueRange, greys: Greys
+) -> tuple[f64, f64, f64]:
+    """Rotate Colors on the sRGB numbers `rgb`, in HSV: the hue goes from `source` to
+    `destination` as `hue_moved` says, and the value stays. A grey has no hue, so it stays too
+    unless `greys` gives it one. GIMP's own numbers were not compared."""
+    hue, saturation, value = rgb_to_hsv(rgb[0], rgb[1], rgb[2])
+    if saturation < greys.below:
+        if not greys.is_turned:
+            return hsv_to_rgb(greys.hue, greys.saturation, value)
+        hue, saturation = greys.hue, greys.saturation
+    if saturation == 0.0:
+        return rgb
+    return hsv_to_rgb(hue_moved(hue, source, destination), saturation, value)

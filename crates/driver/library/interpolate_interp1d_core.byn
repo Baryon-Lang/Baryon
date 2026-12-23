@@ -1,0 +1,404 @@
+"""Internal construction, sorting, bounds, search, and evaluation kernels for `interp1d`
+(roadmap 3.21.6).
+
+Holds the non-class helpers separated from `interpolate_interp1d.byn` so each library file stays
+under 500 lines (`CONTRIBUTING.md` rule 4). Follows SciPy 1.18.1's validation order, `nextafter`
+shifting, overflow-safe midpoint calculation, raw-knot fallback for `k=0`/`k=1`, and
+`rewrite_nan` handling for `k > 1`.
+
+`interpolate_interp1d` imports these helpers; a program cannot import this file directly.
+"""
+
+from math import inf, isfinite, isnan, nan
+from interpolate_bspline import BSpline, evaluate_spline
+from interpolate_make import make_interp_spline
+
+
+def eval_spline(
+    spl: BSpline | None,
+    raw_knots: Array[f64, 1],
+    y: Array[f64, 1],
+    order: int,
+    x_new: f64,
+) -> f64:
+    """Evaluates the fitted `BSpline` when present, or falls back to `evaluate_spline` on
+    `raw_knots` for single-point `k=0` or non-finite `k=0`/`k=1` splines.
+
+    Taking `spl` as a borrowed parameter lets Baryon narrow `BSpline | None` without moving
+    `self._spline`.
+    """
+    if spl is not None:
+        return spl(x_new)
+    return evaluate_spline(raw_knots, y, order, x_new, 0, True)
+
+
+def build_interp1d(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    kind_is_int: bool,
+    kind_name: str,
+    kind_order: int,
+    assume_sorted: bool,
+    bounds_error: bool | None,
+    fill_is_str: bool,
+    fill_below: f64,
+    fill_above: f64,
+    fill_text: str,
+) -> tuple[
+    Array[f64, 1],
+    Array[f64, 1],
+    bool,
+    str,
+    bool,
+    f64,
+    f64,
+    Array[f64, 1],
+    Array[f64, 1],
+    BSpline | None,
+    Array[f64, 1],
+    int,
+    bool,
+]:
+    """Validates inputs in SciPy 1.18.1's order, sorts if needed, constructs auxiliary arrays
+    or the backing spline, and resolves `bounds_error` and fill values.
+
+    Returns the validated fields as a tuple so each `__init__` overload can unpack and assign
+    every `self` field directly on its own paths (decision 0068 point 2, decision 0086 point 8)
+    without moving fields out of an intermediate struct.
+    """
+    n = len(x)
+    assert n == len(y), "x and y arrays must be equal in length along interpolation axis."
+    assert n > 0, "cannot reshape array of size 0 into shape (0,newaxis)"
+
+    mode, order = _parse_kind(kind_is_int, kind_name, kind_order)
+
+    sx = x.copy()
+    sy = y.copy()
+    if not assume_sorted:
+        perm = sx.argsort()
+        sx = sx[perm]
+        sy = sy[perm]
+
+    extrap = False
+    eff_bounds = True if bounds_error is None else bounds_error
+    eff_below = fill_below
+    eff_above = fill_above
+    is_extrap_req = fill_is_str and fill_text == "extrapolate"
+    fill_set = False
+
+    x_bds: Array[f64, 1] = Array.zeros(0)
+    x_shift: Array[f64, 1] = Array.zeros(0)
+    spline: BSpline | None = None
+    raw_knots: Array[f64, 1] = Array.zeros(0)
+    nan_spline = False
+
+    if mode == "nearest" or mode == "nearest-up":
+        # Divide before adding so extreme finite floats do not overflow to infinity.
+        x_bds = Array.zeros(n - 1)
+        for i in range(n - 1):
+            x_bds[i] = sx[i + 1] / 2.0 + sx[i] / 2.0
+    elif mode == "previous":
+        x_shift = _nextafter_toward_inf(sx, False)
+        if is_extrap_req:
+            assert not (bounds_error is not None and bounds_error), (
+                "Cannot extrapolate and raise at the same time."
+            )
+            eff_bounds = False
+            extrap = False
+            eff_below = nan
+            eff_above = sy[n - 1]
+            fill_set = True
+    elif mode == "next":
+        x_shift = _nextafter_toward_inf(sx, True)
+        if is_extrap_req:
+            assert not (bounds_error is not None and bounds_error), (
+                "Cannot extrapolate and raise at the same time."
+            )
+            eff_bounds = False
+            extrap = False
+            eff_below = sy[0]
+            eff_above = nan
+            fill_set = True
+    elif mode == "spline":
+        spline, raw_knots, nan_spline = _build_spline(sx, sy, order)
+
+    if not fill_set and fill_is_str:
+        assert is_extrap_req, f"could not convert string to float: '{fill_text}'"
+        assert not (bounds_error is not None and bounds_error), (
+            "Cannot extrapolate and raise at the same time."
+        )
+        eff_bounds = False
+        extrap = True
+        eff_below = nan
+        eff_above = nan
+
+    return (
+        sx,
+        sy,
+        eff_bounds,
+        mode,
+        extrap,
+        eff_below,
+        eff_above,
+        x_bds,
+        x_shift,
+        spline,
+        raw_knots,
+        order,
+        nan_spline,
+    )
+
+
+def _parse_kind(kind_is_int: bool, kind_name: str, kind_order: int) -> tuple[str, int]:
+    """Maps a string or integer `kind` to `(internal_mode, spline_order)`.
+
+    Panics with `"Expect non-negative k."` for negative integer `kind` and with SciPy's
+    `NotImplementedError` message for unsupported string kinds.
+    """
+    if kind_is_int:
+        assert kind_order >= 0, "Expect non-negative k."
+        return ("spline", kind_order)
+    if kind_name == "zero":
+        return ("spline", 0)
+    if kind_name == "slinear":
+        return ("spline", 1)
+    if kind_name == "quadratic":
+        return ("spline", 2)
+    if kind_name == "cubic":
+        return ("spline", 3)
+    supported = (
+        kind_name == "linear"
+        or kind_name == "nearest"
+        or kind_name == "nearest-up"
+        or kind_name == "previous"
+        or kind_name == "next"
+    )
+    assert supported, f"{kind_name} is unsupported: Use fitpack routines for other types."
+    return (kind_name.copy(), -1)
+
+
+def _build_spline(
+    sx: Array[f64, 1], sy: Array[f64, 1], order: int
+) -> tuple[BSpline | None, Array[f64, 1], bool]:
+    """Constructs the backing spline for `order >= 0`, returning `(spline, raw_knots, nan_spline)`.
+
+    For `order == 0` with `n == 1` or non-finite `x`, and `order == 1` with non-finite `x`,
+    `raw_knots` is stored directly because `BSpline.__init__` rejects single-point `k=0` and
+    non-finite knots while SciPy's `make_interp_spline` accepts them. For `order > 1`, matches
+    SciPy's `rewrite_nan` handling and avoids passing infinities into `BSpline.__init__`.
+    """
+    n = len(sx)
+    empty: Array[f64, 1] = Array.zeros(0)
+    if order == 0 or order == 1:
+        for i in range(n - 1):
+            assert sx[i + 1] != sx[i], "Expect x to not have duplicates"
+        for i in range(n - 1):
+            assert not (sx[i + 1] < sx[i]), "Expect x to be a 1D strictly increasing sequence."
+        if order == 1:
+            assert n >= 2, "x and y arrays must have at least 2 entries"
+        all_finite = True
+        for i in range(n):
+            if not isfinite(sx[i]):
+                all_finite = False
+                break
+        if all_finite and not (order == 0 and n == 1):
+            return (make_interp_spline(sx, sy, k=order, check_finite=False), empty, False)
+        if order == 0:
+            steps: Array[f64, 1] = Array.zeros(n + 1)
+            for i in range(n):
+                steps[i] = sx[i]
+            steps[n] = sx[n - 1]
+            return (None, steps, False)
+        corners: Array[f64, 1] = Array.zeros(n + 2)
+        corners[0] = sx[0]
+        for i in range(n):
+            corners[i + 1] = sx[i]
+        corners[n + 1] = sx[n - 1]
+        return (None, corners, False)
+
+    has_x_nan = False
+    has_y_nan = False
+    has_x_inf = False
+    has_y_inf = False
+    min_x = inf
+    max_x = -inf
+    for i in range(n):
+        xi = sx[i]
+        yi = sy[i]
+        if isnan(xi):
+            has_x_nan = True
+        elif not isfinite(xi):
+            has_x_inf = True
+            if xi < min_x:
+                min_x = xi
+            if xi > max_x:
+                max_x = xi
+        else:
+            if xi < min_x:
+                min_x = xi
+            if xi > max_x:
+                max_x = xi
+        if isnan(yi):
+            has_y_nan = True
+        elif not isfinite(yi):
+            has_y_inf = True
+
+    if has_x_nan:
+        # All entries in `x` are NaN when neither a finite nor infinite value was seen.
+        non_nan = 0
+        for i in range(n):
+            if not isnan(sx[i]):
+                non_nan += 1
+        assert non_nan > 0, "`x` array is all-nan"
+
+    rewrite_nan = has_x_nan or has_y_nan
+    if not rewrite_nan and not has_x_inf and not has_y_inf:
+        return (make_interp_spline(sx, sy, k=order, check_finite=False), empty, False)
+
+    if rewrite_nan and not has_x_inf and not has_y_inf:
+        # Match SciPy's dummy finite spline build so duplicate/order/length errors match verbatim.
+        xx = Array.linspace(min_x, max_x, n) if has_x_nan else sx.copy()
+        yy = Array.fill(n, 1.0) if has_y_nan else sy.copy()
+        _ = make_interp_spline(xx, yy, k=order, check_finite=False)
+        return (None, empty, True)
+
+    if not has_x_nan:
+        for i in range(n - 1):
+            assert sx[i + 1] != sx[i], "Expect x to not have duplicates"
+        for i in range(n - 1):
+            assert not (sx[i + 1] < sx[i]), "Expect x to be a 1D strictly increasing sequence."
+    if n < order + 1:
+        expected = _expected_boundary_derivs(n, order)
+        assert False, (
+            f"The number of derivatives at boundaries does not match: expected {expected}, got 0+0"
+        )
+    return (None, empty, True)
+
+
+def _expected_boundary_derivs(n: int, k: int) -> int:
+    """Computes `len(knots) - k - 1 - n` for SciPy's default not-a-knot vector, matching the
+    count reported in `make_interp_spline`'s underdetermined boundary-condition error."""
+    inner_len = n if k % 2 == 1 else (n - 1 if n > 0 else 0)
+    half = (k + 1) // 2 if k % 2 == 1 else k // 2
+    kept = inner_len - 2 * half
+    if kept < 0:
+        kept = 0
+    return (kept + k + 1) - n
+
+
+def call_linear_np(xp: Array[f64, 1], fp: Array[f64, 1], value: f64) -> f64:
+    """Single-point `numpy.interp` formula matching `arrays.byn` and SciPy's `_call_linear_np`
+    for in-bounds queries (and returning `fp[0]` when `len(xp) == 1` even for `NaN`)."""
+    n = len(xp)
+    if n == 1:
+        return fp[0]
+    if isnan(value):
+        return value
+    low = 0
+    high = n - 1
+    while high - low > 1:
+        middle = (low + high) // 2
+        if xp[middle] <= value:
+            low = middle
+        else:
+            high = middle
+    j = high if xp[high] <= value else low
+    if j == n - 1 or xp[j] == value:
+        return fp[j]
+    slope = (fp[j + 1] - fp[j]) / (xp[j + 1] - xp[j])
+    found = slope * (value - xp[j]) + fp[j]
+    if isnan(found):
+        found = slope * (value - xp[j + 1]) + fp[j + 1]
+        if isnan(found) and fp[j] == fp[j + 1]:
+            found = fp[j]
+    return found
+
+
+def call_linear_extrap(x: Array[f64, 1], y: Array[f64, 1], x_new: f64) -> f64:
+    """SciPy's `_call_linear` formula used when `kind="linear"` and `fill_value="extrapolate"`."""
+    n = len(x)
+    if n == 1:
+        return nan
+    idx = clip_int(searchsorted_left(x, x_new), 1, n - 1)
+    lo = idx - 1
+    hi = idx
+    x_lo = x[lo]
+    x_hi = x[hi]
+    y_lo = y[lo]
+    y_hi = y[hi]
+    dx = x_hi - x_lo
+    return ((x_new - x_lo) / dx) * y_hi + ((x_hi - x_new) / dx) * y_lo
+
+
+def _key_lt(a: f64, b: f64) -> bool:
+    """NumPy `searchsorted` total-order `<` comparison placing `NaN` strictly after all numbers."""
+    return not isnan(a) and (isnan(b) or a < b)
+
+
+def searchsorted_left(values: Array[f64, 1], target: f64) -> int:
+    """Smallest index `i` such that inserting `target` at `i` keeps `values` sorted (`side='left'`),
+    with `NaN` ordered strictly after all non-`NaN` entries as in NumPy."""
+    lo = 0
+    hi = len(values)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if _key_lt(values[mid], target):
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+
+
+def searchsorted_right(values: Array[f64, 1], target: f64) -> int:
+    """Largest index `i` such that inserting `target` at `i` keeps `values` sorted (`side='right'`),
+    with `NaN` ordered strictly after all non-`NaN` entries as in NumPy."""
+    lo = 0
+    hi = len(values)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if _key_lt(target, values[mid]):
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+
+
+def clip_int(value: int, low: int, high: int) -> int:
+    """Clamps `value` to the inclusive interval `[low, high]`."""
+    if value < low:
+        return low
+    if value > high:
+        return high
+    return value
+
+
+def _nextafter_toward_inf(values: Array[f64, 1], up: bool) -> Array[f64, 1]:
+    """Shifts each element of `values` one IEEE-754 ULP toward `+inf` (`up=True`) or `-inf`
+    (`up=False`), matching `numpy.nextafter` in one bulk `u64` byte-view pass."""
+    n = len(values)
+    bits = Array.frombuffer(values.tobytes(), u64)
+    smallest = u64(1)
+    neg_smallest = (u64(1) << u64(63)) | u64(1)
+    for i in range(n):
+        v = values[i]
+        if isnan(v):
+            continue
+        if up:
+            if v == inf:
+                continue
+            if v == 0.0:
+                bits[i] = smallest
+            elif v > 0.0:
+                bits[i] += u64(1)
+            else:
+                bits[i] -= u64(1)
+        else:
+            if v == -inf:
+                continue
+            if v == 0.0:
+                bits[i] = neg_smallest
+            elif v > 0.0:
+                bits[i] -= u64(1)
+            else:
+                bits[i] += u64(1)
+    return Array.frombuffer(bits.tobytes(), f64)
