@@ -2,10 +2,10 @@
 //! `Table.read(path)` and `Table.write(frame, path)` of `astrobaryon.table`.
 //!
 //! The file is ECSV or FITS, which its name or `format=` says when the program runs, so each call
-//! builds both and chooses; [`crate::table_fits`] holds the choice and the FITS half, and this
-//! file the ECSV half. Its reader and writer are Baryon code in `<std>/astrobaryon_table_ecsv.byn` and
-//! `<std>/astrobaryon_table_ecsv_write.byn`, which know nothing of the schema, so this module
-//! tells them what each column's field holds ([`Builder::table_fields`]). To read:
+//! builds both and chooses; [`crate::table_fits`] holds the choice and the FITS half, and this file
+//! the ECSV half. Its reader and writer are Baryon code in `<std>/astrobaryon_table_ecsv.byn` and
+//! `<std>/astrobaryon_table_ecsv_write.byn`, which know nothing of the schema, so this module tells
+//! them what each column's field holds ([`Builder::table_fields`]). To read:
 //!
 //! 1. `ecsv_cells` reads the file, checks its header against the fields, and gives the cells
 //!    and, for each column, the number that converts it to its field's unit.
@@ -17,8 +17,8 @@
 //!
 //! A column of times or of sky positions is one value of a class, not an array, so `ecsv_times` of
 //! `<std>/astrobaryon_table_ecsv_times.byn` or `ecsv_positions` of
-//! `<std>/astrobaryon_table_ecsv_positions.byn` reads its cells in place of steps 2 and 3, with what
-//! `ecsv_cells` found in the header: the scale of the times, the frame of the positions.
+//! `<std>/astrobaryon_table_ecsv_positions.byn` reads its cells in place of steps 2 and 3, with
+//! what `ecsv_cells` found in the header: the scale of the times, the frame of the positions.
 //!
 //! To write, each column's cells as text come from the library, by the column's type, then
 //! `ecsv_write` writes the file. A quantity is stored as its numbers, so only the lists of
@@ -260,10 +260,9 @@ impl<'db> Builder<'db> {
         self.csv_call("ecsv_write", given, place, node);
     }
 
-    /// What the file's header is to say of the column of `element`s stored at `at`, as one text that
-    /// the scope then owns: the format, scale and precision of times, the frame and the parts of
-    /// positions. An empty text for a column of numbers or text.
-    /// `None` after a report.
+    /// What the file's header is to say of the column of `element`s stored at `at`, as one text
+    /// that the scope then owns: the format, scale and precision of times, the frame and the parts
+    /// of positions. An empty text for a column of numbers or text. `None` after a report.
     fn table_kind(&mut self, at: Place, element: Type<'db>, node: NodeId) -> Option<Operand<'db>> {
         if !self.is_object(element) {
             return Some(self.table_text_constant(""));
@@ -283,8 +282,8 @@ impl<'db> Builder<'db> {
     }
 
     /// The column of times or positions whose cells `cells` holds, as `ecsv_cells` gives them: the
-    /// column at `at.0`, `at.1` cells being kept of each row, named, for an error, by the text at `label`,
-    /// and of the type `stored`. `None` after a report.
+    /// column at `at.0`, `at.1` cells being kept of each row, named, for an error, by the text at
+    /// `label`, and of the type `stored`. `None` after a report.
     fn table_objects(
         &mut self,
         cells: Local,

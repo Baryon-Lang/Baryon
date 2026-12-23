@@ -124,7 +124,8 @@ const SKY_FILE: &str = "<std>/coordinates_sky.byn";
 
 /// What a column may hold today, for the note of an error about one that holds something else.
 pub(crate) const COLUMN_TYPES: &str = "a column holds numbers, `bool` or `str` today, any \
-    of which may be `None`, or floats with a unit, `Quantity[u.pc]`, `Time`s or `SkyCoord`s, which may not";
+    of which may be `None`, or floats with a unit, `Quantity[u.pc]`, `Time`s or \
+     `SkyCoord`s, which may not";
 
 /// A class whose values a frame's column may hold (decision 0100): the column is one value of the
 /// class, of many times or positions.
@@ -169,7 +170,8 @@ impl ColumnClass {
     pub(crate) fn as_numbers(self) -> &'static str {
         match self {
             Self::Time => {
-                "make a column of numbers from the times, `df.assign(day=df.when.mjd)`, and use that"
+                "make a column of numbers from the times, `df.assign(day=df.when.mjd)`, and use \
+                 that"
             }
             Self::SkyCoord => {
                 "make a column of numbers from the positions, `df.assign(ra=df.place.ra.degree)`, \
