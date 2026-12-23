@@ -287,9 +287,9 @@ fn operands<'b, 'db>(value: &'b Rvalue<'db>) -> Option<Vec<&'b Operand<'db>>> {
         Rvalue::Binary(_, left, right) | Rvalue::CheckedBinary(_, left, right) => {
             Some(vec![left, right])
         }
-        Rvalue::Aggregate(_, operands) | Rvalue::NewArray(_, operands) => {
-            Some(operands.iter().collect())
-        }
+        Rvalue::Aggregate(_, operands)
+        | Rvalue::NewArray(_, operands)
+        | Rvalue::ZeroedArray(_, operands) => Some(operands.iter().collect()),
         // The shape of an array or the kind of a value, not an element.
         Rvalue::Length(..)
         | Rvalue::Stride(..)
