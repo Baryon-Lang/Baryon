@@ -155,4 +155,5 @@ def main():
         np.save(os.path.join(HERE, name + ".npy"), data.reshape(17, 23, 4))
 
 
-main()
+if __name__ == "__main__":
+    main()

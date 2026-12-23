@@ -239,6 +239,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_maps",
     "images_masks",
     "images_matting",
+    "images_layered",
     "images_mixed",
     "images_modes",
     "images_named",

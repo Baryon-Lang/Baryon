@@ -1,0 +1,176 @@
+"""Internal file of the image library (roadmap 4.8.12.2): a stack of layers, with groups, masks and
+offsets, made into one picture. A program cannot import this file.
+
+The picture is kept as linear light while layer after layer goes on it, so it is converted once at
+each end, however many layers there are. What becomes of a pixel is `laid_over` of `images_blend`,
+as for `with_layer`. Two rules come on top of it:
+
+- The lowest layer that shows covers, whatever its mode, because there is nothing under it to mix
+  with. GIMP does the same.
+- A group that passes through puts its layers straight on the picture below. Its opacity and mask
+  then mix the picture before the group with the one after it, each pixel by its alpha. That is
+  what ISO 32000-1, section 11.4.8, gives for a group whose backdrop is taken out again.
+"""
+
+from images import Image
+from images_blend import Blend, Composite, laid_over, usual_composite
+from images_light import image_of, light_of
+
+
+class Layer(Struct):
+    """A picture in a stack, or a group of them. `picture_layer`, `group` and `pass_through` make
+    one with nothing special about it, and its fields can then be set."""
+
+    image: Image  # what a layer shows; not used in a group
+    layers: list[Layer]  # those of a group, the lowest first
+    shares: Array[f32, 2]  # its mask, 0 to 1, as large as what it covers; without rows, none
+    opacity: f64  # 0 to 1
+    left: int  # where its left edge lies in the picture; a group and its mask cover all of it
+    top: int
+    mode: Blend
+    composite: Composite
+    is_group: bool
+    passes: bool  # a group whose layers mix with what lies below the group
+    shown: bool
+
+
+def picture_layer(image: Image, mode: Blend = Blend.NORMAL) -> Layer:
+    """A layer that shows `image`, at the upper left corner."""
+    return Layer(
+        image.copy(), [], Array.zeros((0, 0), f32), 1.0, 0, 0, mode, usual_composite(mode), False,
+        False, True,
+    )
+
+
+def group(layers: Owned[list[Layer]], mode: Blend = Blend.NORMAL) -> Layer:
+    """A group whose `layers`, the lowest first, are made into one picture that is then laid on
+    what is below with `mode`."""
+    made = picture_layer(_nothing(), mode)
+    made.layers = layers
+    made.is_group = True
+    return made
+
+
+def pass_through(layers: Owned[list[Layer]]) -> Layer:
+    """A group whose `layers` mix with what lies below the group, as if they were not in one."""
+    made = group(layers)
+    made.passes = True
+    return made
+
+
+def layered(layers: list[Layer], width: int, height: int, mode: str) -> Raises[Image, ValueError]:
+    """The picture that `layers`, the lowest first, make together, `width` by `height` and of
+    `mode`. Where nothing lies it is clear, or black in a mode without alpha.
+
+    # Errors
+
+    `ValueError` when an opacity is outside 0 to 1, a mask is not as large as its layer, the size
+    is not positive or there is no such mode."""
+    if width < 1 or height < 1:
+        raise ValueError("a picture is at least 1 by 1")
+    _check(layers, width, height)
+    picture = Array.zeros((height, width, 4), f32)
+    _lay_all(picture, layers, True)
+    return image_of(picture, mode)
+
+
+def _nothing() -> Image:
+    """The image of a group, which has none."""
+    return Image.fromarray(Array.zeros((1, 1), u8))
+
+
+def _check(layers: list[Layer], width: int, height: int) -> Raises[None, ValueError]:
+    """Raises what `layered` lists for the layers, those in groups too."""
+    for layer in layers:
+        if not (layer.opacity >= 0.0 and layer.opacity <= 1.0):
+            raise ValueError(f"opacity is 0 to 1, not {layer.opacity}")
+        rows, columns = layer.shares.shape
+        wide = width if layer.is_group else layer.image.width
+        high = height if layer.is_group else layer.image.height
+        if rows > 0 and (rows != high or columns != wide):
+            raise ValueError(f"a mask is {columns} by {rows} and its layer {wide} by {high}")
+        _check(layer.layers, width, height)
+
+
+def _lay_all(picture: InOut[Array[f32, 3]], layers: list[Layer], is_clear: bool) -> None:
+    """Puts `layers`, the lowest first, on `picture`, light with alpha. `is_clear` says that
+    nothing has been laid on it yet."""
+    rows, columns, _ = picture.shape
+    lowest = is_clear
+    for layer in layers:
+        if not layer.shown:
+            continue
+        if layer.passes:
+            if layer.opacity == 1.0 and layer.shares.shape[0] == 0:
+                _lay_all(picture, layer.layers, lowest)
+            else:
+                before = picture.copy()
+                _lay_all(picture, layer.layers, lowest)
+                _give_back(picture, before, layer.shares, layer.opacity)
+        elif layer.is_group:
+            own = Array.zeros((rows, columns, 4), f32)
+            _lay_all(own, layer.layers, True)
+            _lay(picture, own, layer, lowest)
+        else:
+            _lay(picture, light_of(layer.image), layer, lowest)
+        lowest = False
+
+
+def _lay(
+    picture: InOut[Array[f32, 3]], light: Array[f32, 3], layer: Layer, is_lowest: bool
+) -> None:
+    """Puts `light`, what `layer` shows, on `picture`. One that `is_lowest` covers."""
+    mode = Blend.NORMAL if is_lowest else layer.mode
+    composite = Composite.UNION if is_lowest else layer.composite
+    left, top, opacity = layer.left, layer.top, layer.opacity
+    high, wide, channels = light.shape
+    rows, columns, _ = picture.shape
+    # Where the layer does not reach, these two leave nothing of the picture, and the others all.
+    clears = composite == Composite.LAYER or composite == Composite.INTERSECTION
+    is_masked = layer.shares.shape[0] > 0
+    for row in prange(rows):
+        for column in range(columns):
+            y, x = row - top, column - left
+            if y < 0 or y >= high or x < 0 or x >= wide:
+                if clears:
+                    picture[row, column, 3] = 0.0
+                continue
+            share = opacity * f64(layer.shares[y, x]) if is_masked else opacity
+            below = (
+                f64(picture[row, column, 0]),
+                f64(picture[row, column, 1]),
+                f64(picture[row, column, 2]),
+                f64(picture[row, column, 3]),
+            )
+            above = (
+                f64(light[y, x, 0]),
+                f64(light[y, x, 1]),
+                f64(light[y, x, 2]),
+                f64(light[y, x, 3]) if channels == 4 else 1.0,
+            )
+            made = laid_over(below, above, mode, share, composite)
+            picture[row, column, 0] = f32(made[0])
+            picture[row, column, 1] = f32(made[1])
+            picture[row, column, 2] = f32(made[2])
+            picture[row, column, 3] = f32(made[3])
+
+
+def _give_back(
+    picture: InOut[Array[f32, 3]], before: Array[f32, 3], shares: Array[f32, 2], opacity: f64
+) -> None:
+    """Keeps only `opacity`, and the part in `shares`, of the way from `before` to `picture`. Each
+    pixel counts by its alpha."""
+    rows, columns, _ = picture.shape
+    is_masked = shares.shape[0] > 0
+    for row in prange(rows):
+        for column in range(columns):
+            share = opacity * f64(shares[row, column]) if is_masked else opacity
+            old = (1.0 - share) * f64(before[row, column, 3])
+            new = share * f64(picture[row, column, 3])
+            alpha = old + new
+            for channel in range(3):
+                if alpha > 0.0:
+                    mixed = old * f64(before[row, column, channel])
+                    mixed += new * f64(picture[row, column, channel])
+                    picture[row, column, channel] = f32(mixed / alpha)
+            picture[row, column, 3] = f32(alpha)

@@ -1,0 +1,178 @@
+"""Puts the stacks of `cases.py` together with Baryon's image library and compares them with what
+GIMP 3.2.2 made of the same ones. Prints one line for each case.
+"""
+
+from images import Image
+from images_blend import Blend, Composite
+from images_colors import linear
+from images_layered import Layer, group, layered, pass_through, picture_layer
+
+MARK: Final = 1e-5  # the largest difference allowed, in light from 0 to 1
+
+
+class Pictures(Struct):
+    """What the layers show, and the mask."""
+
+    below: Image
+    above: Image
+    third: Image
+    small: Image
+    mask: Array[f32, 2]
+
+    def low(self) -> Layer:
+        """The lowest layer of most cases."""
+        return picture_layer(self.below)
+
+    def upper(self, opacity: f64, mode: Blend = Blend.NORMAL) -> Layer:
+        """The one above it."""
+        return faded(picture_layer(self.above, mode), opacity)
+
+    def half(self) -> Layer:
+        """A layer at 50%."""
+        return faded(picture_layer(self.third), 0.5)
+
+    def pair(self) -> list[Layer]:
+        """The two layers that most of the groups hold."""
+        return [self.upper(0.7), picture_layer(self.third, Blend.MULTIPLY)]
+
+    def multiplied(self) -> list[Layer]:
+        """Two layers of which the lowest multiplies."""
+        return [self.upper(0.7, Blend.MULTIPLY), self.half()]
+
+
+def faded(layer: Owned[Layer], opacity: f64) -> Layer:
+    """`layer` at `opacity`."""
+    layer.opacity = opacity
+    return layer
+
+
+def hidden(layer: Owned[Layer]) -> Layer:
+    """`layer`, not shown."""
+    layer.shown = False
+    return layer
+
+
+def masked(layer: Owned[Layer], mask: Array[f32, 2]) -> Layer:
+    """`layer` with `mask`."""
+    layer.shares = mask.copy()
+    return layer
+
+
+def composed(layer: Owned[Layer], composite: Composite) -> Layer:
+    """`layer`, keeping what `composite` says."""
+    layer.composite = composite
+    return layer
+
+
+def moved(layer: Owned[Layer]) -> Layer:
+    """`layer`, 4 to the right and partly over the upper edge."""
+    layer.left, layer.top = 4, -3
+    return layer
+
+
+class Checks(Struct):
+    """GIMP's results, and which is next."""
+
+    given: Array[f32, 4]
+    next: int
+
+    def judge(self: InOut[Self], name: str, layers: Owned[list[Layer]]) -> Raises[None, ValueError]:
+        """Prints whether the picture of `layers` is within the mark of the next of GIMP's. Colours
+        count times their alpha, which is what is seen of them."""
+        ours = layered(layers, 20, 20, "RGBA;F").to_array(f32)
+        worst = 0.0
+        for row in range(20):
+            for column in range(20):
+                alpha = f64(ours[row, column, 3])
+                theirs = f64(self.given[self.next, row, column, 3])
+                worst = max(worst, abs(alpha - theirs))
+                for channel in range(3):
+                    mine = alpha * linear(f64(ours[row, column, channel]))
+                    other = theirs * f64(self.given[self.next, row, column, channel])
+                    worst = max(worst, abs(mine - other))
+        self.next += 1
+        print(f"{name}: within {MARK}" if worst <= MARK else f"{name}: {worst}, past {MARK}")
+
+
+def groups(checks: InOut[Checks], use: Pictures) -> Raises[None, ValueError]:
+    """Each kind of group, plain, at 60% and with a mask."""
+    for kind in range(3):
+        name = ["normal group", "multiplying group", "passing group"][kind].copy()
+        for change in range(3):
+            if kind == 2:
+                made = pass_through(use.pair())
+            else:
+                made = group(use.pair(), Blend.NORMAL if kind == 0 else Blend.MULTIPLY)
+            if change > 0:
+                made.opacity = 0.6
+            if change == 2:
+                made.shares = use.mask.copy()
+            label = ["", " at 60%", " with a mask"][change].copy()
+            checks.judge(name + label, [use.low(), made, use.half()])
+
+
+def nested(checks: InOut[Checks], use: Pictures) -> Raises[None, ValueError]:
+    """Groups in groups, and what the lowest layer does."""
+    checks.judge("hidden group", [use.low(), hidden(group(use.pair())), use.half()])
+    inner = group([use.half(), pass_through(use.pair())], Blend.MULTIPLY)
+    checks.judge("passing in a group", [use.low(), faded(inner, 0.8)])
+    inner = pass_through([use.half(), faded(pass_through(use.pair()), 0.6)])
+    checks.judge("passing in passing", [use.low(), faded(inner, 0.8)])
+    inner = pass_through([use.half(), faded(group(use.pair(), Blend.MULTIPLY), 0.6)])
+    checks.judge("group in passing", [use.low(), faded(inner, 0.8)])
+    checks.judge("lowest multiplies", [use.upper(0.6, Blend.MULTIPLY), use.half()])
+    checks.judge(
+        "lowest is hidden", [hidden(use.low()), use.upper(0.7, Blend.MULTIPLY), use.half()]
+    )
+    checks.judge("lowest in a group", [use.low(), group(use.multiplied())])
+    checks.judge("lowest in passing", [use.low(), pass_through(use.multiplied())])
+    checks.judge("passing is lowest", [faded(pass_through(use.multiplied()), 0.6)])
+    checks.judge(
+        "group is lowest", [faded(group(use.pair(), Blend.MULTIPLY), 0.7), use.half()]
+    )
+    checks.judge("above an empty one", [pass_through([]), use.upper(0.7, Blend.MULTIPLY)])
+
+
+def refused(name: str, layers: Owned[list[Layer]], width: int) -> None:
+    """Prints why `layered` does not take `layers`."""
+    try:
+        layered(layers, width, 20, "RGBA")
+        print(f"{name}: taken")
+    except ValueError as error:
+        print(f"{name}: {error.message}")
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    """Runs every case."""
+    use = Pictures(
+        Image.open("below.png"), Image.open("above.png"), Image.open("third.png"),
+        Image.open("small.png"), Array.load("mask.npy"),
+    )
+    checks = Checks(Array.load("layers.npy"), 0)
+    checks.judge("one", [use.low()])
+    checks.judge("opacity", [use.low(), use.upper(0.7)])
+    checks.judge("mask", [use.low(), masked(use.upper(0.7), use.mask)])
+    multiplied = masked(use.upper(1.0, Blend.MULTIPLY), use.mask)
+    checks.judge("mask, multiply", [use.low(), multiplied])
+    screen = picture_layer(use.third, Blend.SCREEN)
+    checks.judge("hidden", [use.low(), hidden(use.upper(1.0)), screen])
+    kinds = [Composite.UNION, Composite.BACKDROP, Composite.LAYER, Composite.INTERSECTION]
+    for index, kind in enumerate(kinds):
+        name = ["union", "to backdrop", "to layer", "intersection"][index].copy()
+        for mode in [Blend.NORMAL, Blend.MULTIPLY]:
+            small = faded(moved(picture_layer(use.small, mode)), 0.8)
+            label = "small" if mode == Blend.NORMAL else "small multiply"
+            checks.judge(f"{label}, {name}", [use.low(), composed(small, kind)])
+        checks.judge(
+            f"group, {name}", [use.low(), composed(faded(group(use.pair()), 0.8), kind)]
+        )
+    groups(checks, use)
+    nested(checks, use)
+    assert checks.next == checks.given.shape[0], "every case is compared"
+
+    refused("opacity", [use.upper(1.5)], 20)
+    refused("in a group", [group([use.upper(-0.5)])], 20)
+    refused("mask", [masked(picture_layer(use.small), use.mask)], 20)
+    refused("size", [use.low()], 0)
+    plain = layered([], 2, 1, "RGB").to_array(u8)
+    print(f"nothing: {plain[0, 0, 0]}")
