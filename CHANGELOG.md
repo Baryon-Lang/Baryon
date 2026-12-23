@@ -337,6 +337,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `math.isclose` ([Everyday built-in functions](docs/reference/built-in-functions.md#divmod),
   [Nearly equal numbers](docs/reference/array-functions.md#nearly-equal-numbers), roadmap 1.7.72
   and 1.7.73).
+- `sorted(pairs)` and `pairs.sort()` of a list of tuples, and `list(values)` and `sorted(values)` of
+  whatever a `for` loop goes over: a `dict`, `d.items()`, `range`, `zip`, `enumerate`, `reversed`,
+  the characters of a `str`, a tuple or an array. `sorted(stars, key=f)` takes a list of any type
+  that has a copy ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.65 and 1.7.66).
 
 ### Changed
 
