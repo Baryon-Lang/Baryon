@@ -36,6 +36,7 @@ class _Run(Struct):
     steps a letter; the limit stops a damaged one."""
 
     letters: list[Letter]
+    glyphs: list[int]  # those of `letters`, for the rules that look at many of them
     steps: int
 
 
@@ -45,7 +46,8 @@ _DEEPEST: Final = 16  # how deep rules may call rules
 def shaped(font: FontFile, script: str, glyphs: list[int]) -> Raises[list[Letter], OSError]:
     """The letters that the rules of `font` for `script`, one of OpenType's four-letter names, make
     of `glyphs`."""
-    run = _Run([Letter(glyph, -1, 0.0, 0.0, 0.0) for glyph in glyphs], 50000 * (len(glyphs) + 10))
+    letters = [Letter(glyph, -1, 0.0, 0.0, 0.0) for glyph in glyphs]
+    run = _Run(letters, glyphs.copy(), 50000 * (len(glyphs) + 10))
     changes = ["ccmp", "locl", "rlig", "liga", "clig", "calt", "rclt"]
     for index in rules_of(font, "GSUB", script, changes):
         _apply_along(font, "GSUB", index, run)
@@ -113,8 +115,7 @@ def _apply_context(
 ) -> Raises[int, OSError]:
     """Where the letters around `k` are ones that the part at `at` waits for, applies the rules it
     names to them. Gives the letter after them, or -1."""
-    glyphs = [letter.glyph for letter in run.letters]
-    found = found_in(font, rule, glyphs, k, at, chained)
+    found = found_in(font, rule, run.glyphs, k, at, chained)
     if len(found.places) == 0:
         return -1
     places = found.places.copy()
@@ -156,6 +157,7 @@ def _change(
             run.letters[k].glyph = (glyph + font.short(at + 4)) % 65536
         elif covered < font.short(at + 4):
             run.letters[k].glyph = font.short(at + 6 + 2 * covered)
+        run.glyphs[k] = run.letters[k].glyph
         return k + 1
     if covered >= font.short(at + 4):
         return -1
@@ -191,6 +193,7 @@ def _replace(run: InOut[_Run], places: list[int], glyphs: list[int]) -> None:
                 letters.append(Letter(glyph, -1, 0.0, 0.0, 0.0))
         elif k not in places:
             letters.append(run.letters[k])
+    run.glyphs = [letter.glyph for letter in letters]
     run.letters = letters
 
 
