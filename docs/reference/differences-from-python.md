@@ -60,6 +60,8 @@ library modules that keep a Python module's name.
 | `except E as x:` rebinds an existing `x`, then deletes it when the block ends, so a later read of `x` raises `NameError` | The name belongs to its `except` block; an `x` outside the block keeps its value | A variable keeps one type for its whole scope, so the caught error cannot go in it. [Errors](errors.md) |
 | `assert` is removed by `python -O` | `assert` is checked in every build | [Syntax](syntax.md#statements) |
 | `sys.exit` raises `SystemExit`, which a `try` can catch | `sys.exit` ends the program at once; nothing catches it | It is not an error a caller can handle, and errors are values here. [Exit status](files-and-processes.md#exit-status) |
+| The `"error"` warnings filter raises the warning as an exception | It panics | A filter set at run time cannot add a type to a checked `Raises`. [Warnings](warnings.md#differences-from-python) |
+| Warning categories are subclasses, and a filter matches a category's subclasses | Categories are flat, and `message` and `module` filters are plain text matched at the start, not regular expressions | No class inheritance (decision 0015). [Warnings](warnings.md#differences-from-python) |
 
 ### Classes
 
@@ -131,10 +133,10 @@ other than `del d[k]`, `*args` in a definition, `*` on anything but a tuple in a
 star assignment, `:=`, `set` displays, `set` comprehensions, generator expressions, `try` with
 `finally` or `else`, `raise ... from`, `for` and `while` with `else`, `with` other than `with
 unsafe:`, files and [context managers](syntax.md#with-and-context-managers), decorators other than
-`@test`, `@bench`, `@layout("C")` and [`@property`](properties.md), and the `type`
-statement. The compiler rejects each with a message; none is silently ignored. Some will come
-later; the [Syntax](syntax.md) chapter lists what is accepted. Class inheritance will not come: it
-is left out by design (see the table above).
+`@test`, `@bench`, `@layout("C")`, [`@deprecated`](warnings.md#deprecations) and
+[`@property`](properties.md), and the `type` statement. The compiler rejects each with a message;
+none is silently ignored. Some will come later; the [Syntax](syntax.md) chapter lists what is
+accepted. Class inheritance will not come: it is left out by design (see the table above).
 
 ## Names that look like Python's modules
 

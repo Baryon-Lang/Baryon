@@ -10,6 +10,16 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
+### Added
+
+- **Warnings.** The [`warnings`](docs/reference/warnings.md) module has Python's names: `warn` with
+  a category and `stacklevel=2`, `simplefilter`, `filterwarnings`, `catch_warnings(record=True)`,
+  and `-W` and `BARYON_WARNINGS` when a program runs. A category is a class with the base
+  `Warning`. In a `prange` loop warnings are shown after it, in iteration order. `@deprecated`
+  makes each call of a function a compiler warning, an error under `baryon build -W error`, and
+  [`bytest.warns`](docs/reference/tests.md#checking-a-warning) checks a warning in a test
+  (roadmap 1.7.22 to 1.7.25).
+
 ### Changed
 
 - Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3

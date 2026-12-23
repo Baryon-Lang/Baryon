@@ -57,6 +57,17 @@ impl Location {
         }
     }
 
+    /// The line, counted from 1.
+    pub(crate) const fn line(&self) -> u32 {
+        self.line
+    }
+
+    /// The file name, with replacement characters for bytes that are not UTF-8, which only a
+    /// compiler bug could produce.
+    pub(crate) fn file(&self) -> std::borrow::Cow<'_, str> {
+        String::from_utf8_lossy(self.file_bytes())
+    }
+
     /// The file name's bytes.
     fn file_bytes(&self) -> &[u8] {
         // SAFETY: the type's invariant: `file` names `file_length` readable bytes that live as

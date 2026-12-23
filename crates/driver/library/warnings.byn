@@ -1,0 +1,108 @@
+"""The parts of the `warnings` module written in Baryon (decision 0082).
+
+The rest, `warn`, `simplefilter`, `filterwarnings`, `resetwarnings` and `is_category`, is built
+into the compiler and the runtime, which keeps each thread's filters and the logs of the
+`catch_warnings(record=True)` blocks. The categories, such as `UserWarning`, are in
+`builtins`, as in Python.
+"""
+
+import warnings
+
+
+class WarningMessage(Struct):
+    """One warning a `catch_warnings(record=True)` block recorded, with the fields of Python's
+    `warnings.WarningMessage` that a compiled program has.
+    """
+
+    message: str  # the text passed to `warn`
+    category: str  # the category's class name, such as "ErfaWarning"; test it with `is_category`
+    filename: str  # the source file the warning names
+    lineno: int  # the line the warning names
+
+
+def _recorded_at(log: int, position: int) -> WarningMessage:
+    """The warning at `position` in the runtime's log numbered `log`."""
+    return WarningMessage(
+        warnings._record_text(log, position, 0),
+        warnings._record_text(log, position, 1),
+        warnings._record_text(log, position, 2),
+        warnings._record_line(log, position),
+    )
+
+
+class _Records(Struct):
+    """The warnings of one log, one at a time, for `for w in block:`."""
+
+    _log: int  # the runtime's number for the log, or -1 for a block that does not record
+    _next: int  # the position of the warning the next step gives
+
+    def __next__(self: InOut[Self]) -> Raises[WarningMessage, StopIteration]:
+        """The next warning recorded, or `StopIteration` after the last one recorded so far."""
+        if self._log < 0 or self._next >= warnings._recorded(self._log):
+            raise StopIteration()
+        found = _recorded_at(self._log, self._next)
+        self._next += 1
+        return found
+
+
+class catch_warnings(Struct):
+    """A `with` block that puts the warnings filters back as they were when it ends, on every
+    way out of it, so the filters a block sets apply inside it only:
+
+    ```python
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        result = fit(data)
+    ```
+
+    With `record=True`, the warnings the filters would show inside the block are kept instead
+    of printed, and `records()` gives them, during the block and after it, as does a loop over
+    the block's value:
+
+    ```python
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = fit(data)
+    for w in caught:
+        print(w.message)
+    ```
+    """
+
+    _record: bool  # whether the block keeps its warnings
+    _depth: int  # which save of the thread's filters this block made, or -1 before it starts
+    _log: int  # the runtime's number for the block's log, or -1 when it keeps none
+
+    def __init__(self, record: bool = False):
+        """A block that has not started: `with` starts it."""
+        self._record = record
+        self._depth = -1
+        self._log = -1
+
+    def __enter__(self: Owned[Self]) -> Self:
+        """Saves the thread's filters as the block starts, and starts its log."""
+        self._depth = warnings._save()
+        if self._record:
+            self._log = warnings._record()
+        return self
+
+    def __exit__(self):
+        """Puts the filters back as the block ends; the log keeps what it recorded."""
+        warnings._restore(self._depth)
+
+    def __del__(self: InOut[Self]):
+        """Frees the log when the block's value goes."""
+        if self._log >= 0:
+            warnings._close(self._log)
+            self._log = -1
+
+    def records(self) -> list[WarningMessage]:
+        """The warnings the block recorded so far, oldest first; none when it does not record."""
+        found: list[WarningMessage] = []
+        if self._log >= 0:
+            for position in range(warnings._recorded(self._log)):
+                found.append(_recorded_at(self._log, position))
+        return found
+
+    def __iter__(self) -> _Records:
+        """The recorded warnings one at a time, for `for w in block:`."""
+        return _Records(self._log, 0)

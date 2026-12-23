@@ -1,0 +1,85 @@
+"""Helpers for tests, with the names of pytest's (decision 0082, roadmap 1.7.25).
+
+`bytest.warns(Category, match="...")` is a `with` block that fails the test unless a warning of
+`Category` whose message starts with `match` is issued inside it. The compiler builds the call,
+since `Category` is a class it checks when compiling: the block's value is a `WarningsChecker`,
+which keeps the block's warnings as `catch_warnings(record=True)` does.
+
+```python
+import bytest
+
+
+@test
+def test_dubious_year():
+    with bytest.warns(ErfaWarning, match="dubious"):
+        jd = to_jd(2100)
+```
+"""
+
+import warnings
+
+
+class WarningsChecker(Struct):
+    """The value of a `bytest.warns` block: the category and message start it waits for, and
+    the warnings it kept.
+    """
+
+    _category: str  # the bare class name it waits for, or "" for `Warning`, which any matches
+    _match: str  # the start a message must have; "" matches every message
+    _depth: int  # which save of the thread's filters the block made, or -1 before it starts
+    _log: int  # the runtime's number for the block's log, or -1 before it starts
+
+    def __enter__(self: Owned[Self]) -> Self:
+        """Saves the thread's filters, shows every warning, and keeps them in the block's log."""
+        self._depth = warnings._save()
+        warnings.simplefilter("always")
+        self._log = warnings._record()
+        return self
+
+    def __exit__(self):
+        """Puts the filters back, then fails the test unless a kept warning matches, with
+        pytest's text.
+        """
+        warnings._restore(self._depth)
+        if not self._matched():
+            warnings._fail(self._failure())
+
+    def __del__(self: InOut[Self]):
+        """Frees the log when the block's value goes."""
+        if self._log >= 0:
+            warnings._close(self._log)
+            self._log = -1
+
+    def _matched(self) -> bool:
+        """Whether a kept warning has the category and the message start."""
+        for position in range(warnings._recorded(self._log)):
+            category = warnings._record_text(self._log, position, 1)
+            message = warnings._record_text(self._log, position, 0)
+            wanted = self._category == "" or category == self._category
+            if wanted and message.startswith(self._match):
+                return True
+        return False
+
+    def _failure(self) -> str:
+        """pytest's message for a block that saw no matching warning."""
+        category = self._category.copy()
+        if category == "":
+            category = "Warning"
+        if self._match == "":
+            return f"DID NOT WARN. No warnings of type {category} were emitted."
+        matching = f"matching '{self._match}' "
+        return f"DID NOT WARN. No warnings of type {category} {matching}were emitted."
+
+    def records(self) -> list[warnings.WarningMessage]:
+        """The warnings the block kept, oldest first."""
+        found: list[warnings.WarningMessage] = []
+        for position in range(warnings._recorded(self._log)):
+            found.append(
+                warnings.WarningMessage(
+                    warnings._record_text(self._log, position, 0),
+                    warnings._record_text(self._log, position, 1),
+                    warnings._record_text(self._log, position, 2),
+                    warnings._record_line(self._log, position),
+                )
+            )
+        return found

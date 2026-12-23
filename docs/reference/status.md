@@ -82,7 +82,7 @@ checks what it prints.
 | Number, string, `True`, `False` and `None` literals, with Python's backslash escapes such as `\n`, `\t` and `\u00e9`, and raw strings `r"..."`; f-strings with format specifications, and any value `print` writes, such as a list, a struct or `None`, written as `print` writes it when it has no specification; complex literals such as `2j` | A format specification on a value other than a number, `bool` or `str`, such as `{xs:>10}` for a list; `\N{name}` escapes; bytes `b"..."`; a literal written in parts, `"a" "b"` |
 | `+ - * / // % **`, unary `-` and `+`, bitwise operators, chained comparisons, `and`, `or`, `not`, `is None`, conditional expressions; comparisons, `in` and `not in` between two `str`s; [`x in a`](array-arithmetic.md#comparisons) on an `Array` of numbers or `bool`s | `in` and `not in` on `Fixed` arrays and tuples; `==`, `<` and the other comparisons of tuples, lists, dicts and structs, a `Copy` struct included, and `==` of an optional that holds one, such as `(1, 2) == (1, 3)`, which are errors naming the comparison and the type (roadmap 1.9.224) |
 | `len` of arrays, lists and `str`; `min` and `max` of arrays and lists; `sum`, `min` and `max` of a list or rank-1 array of numbers, a list's float `sum` as CPython 3.12 adds it; `int`, `float` and the number conversions such as `f64(n)`; the [`math`](array-functions.md#math-functions) functions for real numbers, from `sqrt` and `atan2` to `erf`, `fma`, `floor` and `isnan`, each but `fma` also [on arrays](array-functions.md#on-arrays), element by element with broadcasting, and the constants `pi`, `e`, `tau`, `inf` and `nan`; [`math.fsum`](array-functions.md#exact-sums) of a list or rank-1 array of `f64`s; [`math.f64x2`](array-functions.md#double-double-floats) double-double floats and their methods; [`random.Philox`](array-functions.md#random-numbers) and `uniform()`; `round(x)` and `round(x, digits)` as Python rounds; `sorted` of a list of numbers or `str`s, with `reverse=`; `abs` of integers, floats and complex numbers, and of arrays of floats and whole numbers | `fma` of arrays, and `abs` of arrays of complex numbers; `floor`, `ceil` and `trunc` of arrays of integers other than `int`; `float(text)` and the other conversions of a `str` to a number; `sorted` with `key=` or of other elements, such as tuples; `min` and `max` of a list of `str`s, and of the characters of one `str` (roadmap 1.9.436); `sum` of a list of complex numbers and of an array with a start; the integer functions of `math`, such as `gcd`, and `math.prod`; `fsum` of other element types and iterables; the rest of `random` |
-| `@test` functions, with `baryon test` | |
+| `@test` functions, with `baryon test`; [`bytest.warns`](tests.md#checking-a-warning), with `match=` | `match=` given as anything but a string or f-string written out; `pytest.raises` and pytest's other helpers |
 
 ## Types
 
@@ -177,6 +177,12 @@ ending with an error, and every panic in the table, with its message, location a
 `float(text)`, which raise `ValueError`. The one exception is the overflow panic: it names the
 operator but not yet its operands (roadmap idea I.18), and [Types](#types) lists the operations
 it does not check yet.
+
+## Warnings
+
+| Builds today | Not built yet |
+| --- | --- |
+| [`warnings`](warnings.md): `warn` with a built-in category or a program's own, and `stacklevel=2`, `simplefilter`, `filterwarnings` with `message`, `category`, `module`, `lineno` and `append`, `resetwarnings`, every action, a filter's `category` as a tuple, Python's default filters, `BARYON_WARNINGS` and `-W` on `baryon run` and `baryon test`, and `with warnings.catch_warnings():` with `record=True`, `records()` and a loop over the block, and `is_category` on a record's category; [`@deprecated`](warnings.md#deprecations), a compiler warning at each call, and `baryon build -W error`; [`warn` in a `prange` loop](warnings.md#warnings-in-parallel-loops), shown in iteration order after the loop | `stacklevel` above 2, and `stacklevel=2` in `main`, `@test` functions, special methods, methods of classes that implement a trait and `prange` loops, or in a function passed as a `Callable` (roadmap 1.7.23); `len` and indexing of the block itself |
 
 ## Parallel and vector loops
 

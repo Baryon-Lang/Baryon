@@ -35,7 +35,9 @@ pub(crate) fn lower<'db>(
         return Err(Vec::new());
     };
     let typed = db.body(callee);
-    if !db.declaration(callee).diagnostics.is_empty() || !typed.diagnostics.is_empty() {
+    if crate::has_errors(&db.declaration(callee).diagnostics)
+        || crate::has_errors(&typed.diagnostics)
+    {
         return Err(Vec::new());
     }
     // `__init__`'s signature leaves out `self`, which `position` counts.

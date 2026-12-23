@@ -36,6 +36,7 @@ mod binding;
 mod builtin_keywords;
 mod builtin_kinds;
 mod builtins;
+mod bytest;
 mod calls;
 mod captures;
 mod class_functions;
@@ -151,6 +152,7 @@ mod untyped_calls;
 mod user_iterators;
 mod value_calls;
 mod value_receivers;
+mod warnings;
 mod written_constructors;
 
 use crate::lower::Lowerer;

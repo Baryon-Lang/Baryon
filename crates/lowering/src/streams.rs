@@ -233,8 +233,9 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// The `str` constant `text`, passed `Owned`, as `print` takes its separator and line end.
-    fn text(&self, text: &str) -> Argument<'db> {
+    /// The `str` constant `text`, passed `Owned`, as `print` takes its separator and line end
+    /// and a `warnings` filter its empty message and module.
+    pub(crate) fn text(&self, text: &str) -> Argument<'db> {
         Argument::Owned(Operand::Constant(Constant {
             ty: Type::new(self.db, TypeKind::Str),
             value: ConstantValue::Str(text.to_owned()),

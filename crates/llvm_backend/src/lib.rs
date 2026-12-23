@@ -197,6 +197,7 @@ mod text_arrays;
 mod ty;
 mod unions;
 mod view;
+mod warnings;
 mod written;
 
 use std::fmt;

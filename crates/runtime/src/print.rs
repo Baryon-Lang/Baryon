@@ -69,7 +69,7 @@ pub(crate) fn flush() {
 
 /// The stream number of standard error, as POSIX numbers it. `print` writes to 1, standard
 /// output; the report of an error that ends `main` writes to 2.
-const STDERR: i32 = 2;
+pub(crate) const STDERR: i32 = 2;
 
 /// The stream number that holds text for [`captured`] in place of writing it.
 const CAPTURE: i32 = 3;

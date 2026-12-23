@@ -2,9 +2,9 @@
 //!
 //! ```text
 //! baryon check <directory>
-//! baryon build [--release] [--blas] [--timings] <directory> <output>
-//! baryon run [--release] [--blas] [--timings] <directory>
-//! baryon test [--release] [--blas] [--timings] [-k <text>] <directory>
+//! baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>
+//! baryon run [--release] [--blas] [--timings] [-W <filter>] <directory>
+//! baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory>
 //! baryon watch [--release] [--blas] [--run] <directory> <output>
 //! baryon doc <directory> <output>
 //! baryon lsp
@@ -45,6 +45,14 @@
 //! each stage of the build took, once the executable is linked ([`Timings`]). It is how a
 //! compile-speed change measures its gain (roadmap 2.0).
 //!
+//! `-W error` after `build` makes every compiler warning, such as a call of a `@deprecated`
+//! function, stop the build as an error does, with the warnings printed and the exit status 1.
+//!
+//! `-W <filter>`, after `run` or `test` and given as often as needed, adds a warnings filter
+//! for the program's run, in the syntax of Python's `-W`, such as `-W error::RuntimeWarning`
+//! (decision 0082). The filters go to the program in its `BARYON_WARNINGS` environment
+//! variable, after any it already holds, so the last one given wins, as in Python.
+//!
 //! `baryon run` builds the package the same way into a scratch directory, runs the program with
 //! the terminal's standard input and output, removes it, and exits with the program's own exit
 //! status: 0 when it ran to its end, 101 when a check failed. A package that does not build
@@ -70,6 +78,7 @@
 //! and output ([`lsp`], decision 0019). It reports the same diagnostics as `baryon check`, as the
 //! user types.
 
+mod arguments;
 mod link;
 mod lsp;
 mod package;
@@ -77,6 +86,7 @@ mod runner;
 mod timings;
 mod watch;
 
+use arguments::{take_build_errors, take_filter, take_flag, take_warnings, with_warnings};
 use diagnostics::{Diagnostic, Severity};
 use driver::{Profile, Session};
 use std::io::{self, Write as _};
@@ -87,7 +97,7 @@ use std::{env, fs};
 use timings::Timings;
 
 /// How to call the command, printed when the arguments are wrong.
-const USAGE: &str = "usage: baryon check <directory> | baryon build [--release] [--blas] [--timings] <directory> <output> | baryon run [--release] [--blas] [--timings] <directory> | baryon test [--release] [--blas] [--timings] [-k <text>] <directory> | baryon watch [--release] [--blas] [--run] <directory> <output> | baryon doc <directory> <output> | baryon lsp";
+const USAGE: &str = "usage: baryon check <directory> | baryon build [--release] [--blas] [--timings] [-W error] <directory> <output> | baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> | baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory> | baryon watch [--release] [--blas] [--run] <directory> <output> | baryon doc <directory> <output> | baryon lsp";
 
 /// The flag that makes `build`, `run` and `test` compile a release build.
 const RELEASE: &str = "--release";
@@ -102,10 +112,6 @@ const TIMINGS: &str = "--timings";
 /// The flag that makes `watch` run the program after each build.
 const RUN: &str = "--run";
 
-/// The option that makes `test` run only the tests whose name contains the text after it, as
-/// pytest's `-k` does at its simplest (roadmap 2.4.3).
-const FILTER: &str = "-k";
-
 fn main() -> ExitCode {
     let mut arguments: Vec<String> = env::args().skip(1).collect();
     let builds = arguments
@@ -118,11 +124,14 @@ fn main() -> ExitCode {
     };
     let blas = take_flag(&mut arguments, builds, BLAS);
     let timings = take_flag(&mut arguments, builds, TIMINGS);
+    let warnings_are_errors = take_build_errors(&mut arguments);
     let options = BuildOptions {
         profile,
         blas,
         timings,
+        warnings_are_errors,
     };
+    let warnings = take_warnings(&mut arguments);
     let filter = take_filter(&mut arguments);
     let watching = arguments.first().is_some_and(|command| command == "watch");
     let run_each = take_flag(&mut arguments, watching, RUN);
@@ -131,16 +140,21 @@ fn main() -> ExitCode {
         [command, directory, output] if command == "build" => {
             build(Path::new(directory), Path::new(output), options)
         }
-        [command, directory] if command == "run" => run(Path::new(directory), options),
+        [command, directory] if command == "run" => {
+            run(Path::new(directory), options, warnings.as_deref())
+        }
         [command, directory, output] if command == "watch" && !timings => {
             watch::watch(Path::new(directory), Path::new(output), options, run_each)
         }
         [command, directory, output] if command == "doc" => {
             document(Path::new(directory), Path::new(output))
         }
-        [command, directory] if command == "test" => {
-            test(Path::new(directory), options, filter.as_deref())
-        }
+        [command, directory] if command == "test" => test(
+            Path::new(directory),
+            options,
+            filter.as_deref(),
+            warnings.as_deref(),
+        ),
         [flag] if flag == "--version" || flag == "-V" => {
             // A tester's bug report starts with this line.
             println_to_stdout(&format!("baryon {}", env!("CARGO_PKG_VERSION")))
@@ -159,34 +173,6 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
-}
-
-/// Removes every `flag` from `arguments` and says whether there was one, when `builds`, the
-/// command being `build`, `run` or `test`; otherwise leaves `arguments` alone and says no, so a
-/// flag given to another command is reported as wrong usage.
-fn take_flag(arguments: &mut Vec<String>, builds: bool, flag: &str) -> bool {
-    if builds && arguments.iter().any(|argument| argument == flag) {
-        arguments.retain(|argument| argument != flag);
-        true
-    } else {
-        false
-    }
-}
-
-/// Removes `-k <text>` from `arguments` when the command is `test`, and returns the text: the
-/// part of a test's name that picks it. Any other command keeps the option, so it is reported
-/// as wrong usage; so is a `-k` given twice or with nothing after it.
-fn take_filter(arguments: &mut Vec<String>) -> Option<String> {
-    if arguments.first().is_none_or(|command| command != "test") {
-        return None;
-    }
-    let at = arguments.iter().position(|argument| argument == FILTER)?;
-    if at + 1 >= arguments.len() || arguments[at + 2..].contains(&FILTER.to_owned()) {
-        return None;
-    }
-    let text = arguments.remove(at + 1);
-    arguments.remove(at);
-    Some(text)
 }
 
 /// Prints `line` to standard output, for `--version` and `--help`, and succeeds.
@@ -209,6 +195,8 @@ pub(crate) struct BuildOptions {
     pub(crate) blas: bool,
     /// Whether to print how long each stage took, `--timings`.
     pub(crate) timings: bool,
+    /// Whether a compiler warning stops the build as an error does, `-W error` on `build`.
+    pub(crate) warnings_are_errors: bool,
 }
 
 /// Loads the package rooted at `root` into a new session, and returns it with the number of
@@ -292,7 +280,7 @@ fn build(root: &Path, output: &Path, options: BuildOptions) -> Result<ExitCode, 
 ///
 /// Fails with a message when the package cannot be built for the reasons [`build`] gives, or
 /// the program cannot be started.
-fn run(root: &Path, options: BuildOptions) -> Result<ExitCode, String> {
+fn run(root: &Path, options: BuildOptions, warnings: Option<&str>) -> Result<ExitCode, String> {
     let profile = options.profile;
     let scratch = env::temp_dir().join(format!("baryon-run-{}", std::process::id()));
     fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
@@ -303,7 +291,7 @@ fn run(root: &Path, options: BuildOptions) -> Result<ExitCode, String> {
             .map(|modules| (modules, Vec::new()))
     });
     let ran = built.and_then(|built| match built {
-        Ok(_) => Command::new(&program)
+        Ok(_) => with_warnings(&mut Command::new(&program), warnings)
             .status()
             .map(|status| {
                 let code = status.code().unwrap_or(1);
@@ -324,7 +312,12 @@ fn run(root: &Path, options: BuildOptions) -> Result<ExitCode, String> {
 ///
 /// Fails with a message when the package cannot be built for the reasons [`build`] gives, the
 /// program cannot be started, or the report cannot be written.
-fn test(root: &Path, options: BuildOptions, filter: Option<&str>) -> Result<ExitCode, String> {
+fn test(
+    root: &Path,
+    options: BuildOptions,
+    filter: Option<&str>,
+    warnings: Option<&str>,
+) -> Result<ExitCode, String> {
     let profile = options.profile;
     let scratch = env::temp_dir().join(format!("baryon-test-{}", std::process::id()));
     fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
@@ -333,7 +326,10 @@ fn test(root: &Path, options: BuildOptions, filter: Option<&str>) -> Result<Exit
         session.compile_tests_parts(directory, profile, parts(profile))
     });
     let ran = built.and_then(|built| match built {
-        Ok((_, tests)) => runner::run(&program, &tests, filter, &mut io::stdout().lock()),
+        Ok((_, tests)) => {
+            let out = &mut io::stdout().lock();
+            runner::run(&program, &tests, (filter, warnings), out)
+        }
         Err(code) => Ok(code),
     });
     let _ = fs::remove_dir_all(&scratch);
@@ -399,6 +395,24 @@ pub(crate) fn compile_loaded(
     let loaded_at = Instant::now();
     let directory =
         fs::canonicalize(root).map_err(|error| format!("{}: {error}", root.display()))?;
+    if options.warnings_are_errors {
+        let warnings: Vec<Diagnostic> = session
+            .check()
+            .into_iter()
+            .filter(|problem| problem.severity() == Severity::Warning)
+            .collect();
+        if !warnings.is_empty() {
+            let mut stderr = io::stderr().lock();
+            warnings
+                .iter()
+                .try_for_each(|warning| {
+                    writeln!(stderr, "{}\n", diagnostics::render(warning, session))
+                })
+                .and_then(|()| writeln!(stderr, "baryon: `-W error` makes these warnings errors"))
+                .map_err(|error| error.to_string())?;
+            return Ok(Err(ExitCode::FAILURE));
+        }
+    }
     let (modules, tests) = match program(session, Some(&directory.to_string_lossy())) {
         Ok(compiled) => compiled,
         Err(problems) => {

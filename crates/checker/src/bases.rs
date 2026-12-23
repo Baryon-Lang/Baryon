@@ -97,7 +97,7 @@ impl<'db> Lowerer<'db> {
             .filter(|&base| match self.definition(base) {
                 None => false,
                 Some(Definition::Builtin(name)) => {
-                    !["Struct", "Copy", "Exception", "Enum", "Protocol"].contains(name)
+                    !["Struct", "Copy", "Exception", "Warning", "Enum", "Protocol"].contains(name)
                 }
                 Some(_) => true,
             })
