@@ -200,6 +200,7 @@ False True
 /// `in` a list of literals written in place: they take the type of the value looked for, as the
 /// one in `x == 0.1` does, where an `f32` was never equal to the `f64`s they became (issue #2261).
 /// Whole numbers beside a float are taken as that float, and a list in a variable keeps its own.
+/// Whole numbers alone are compared by value: as an `f32`, 16777217 is 16777216 (issue #2301).
 const LITERALS_BESIDE_A_NARROW_FLOAT: &str = "\
 def maybe_narrow(n: i64) -> f32 | None:
     return None if n > 1 else f32(0.1)
@@ -213,6 +214,9 @@ def main():
     print(c in [0.1, 2.0], c in [0.5], f32(2.0) in [1, 2], 2.5 in [1.0, 2.5], 3 in [1.0, 3.0])
     allowed = [0.1, 0.2]
     print(x in allowed, u8(200) in [200, 300], u8(44) in [300])
+    whole = f32(16777216.0)
+    print(whole in [16777217, 1], whole not in [-1, 16777217], whole in [1, 16777216])
+    print(complex64(16777216.0) in [16777217], -whole in [-16777217], -whole in [-16777216])
 ";
 
 #[test]
@@ -225,6 +229,8 @@ True True False False True
 True False True
 True False True True True
 False True False
+False True True
+False False True
 ",
     )
     .unwrap();

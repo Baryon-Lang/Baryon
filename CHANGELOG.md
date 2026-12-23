@@ -343,6 +343,14 @@ Changes merged since 0.4.2. They become the notes of the next release.
   alone ([#2217](https://github.com/Baryon-Lang/Baryon/issues/2217)). `special.zeta(s, q)` with `q`
   below 0 and an `s` that is not whole gives its NaN at once, not after `s` steps
   ([#2226](https://github.com/Baryon-Lang/Baryon/issues/2226)). Found by Claude.
+- A conditional expression no longer frees a value twice when a branch reads a part of a new value
+  and the conditional is only lent: `print(sys.argv[1] if len(sys.argv) > 1 else "none")`,
+  `show(names()[0] if ok else "")`, or a field of a new value whose class has `__del__`. The program
+  stopped with `double free` or read freed memory. The check now refuses it, as it does for a
+  variable, and says what to write: a copy, `sys.argv[1].copy()`, or an `if` statement. A part of a
+  list of literals, `["a", "b"][0] if ok else ""`, ran before and is refused too, since its type
+  does not say that its text is never freed
+  ([#2283](https://github.com/Baryon-Lang/Baryon/issues/2283), found by Neon).
 - `linalg.eig` and `eigvals` keep an entry near 1e-298 beside one near 1e298. The eigenvalues of
   `[[2, 1e-298], [1e298, 1]]` are 2.618 and 0.382, where they were 2 and 1, as NumPy still gives
   ([#2107](https://github.com/Baryon-Lang/Baryon/issues/2107)).
