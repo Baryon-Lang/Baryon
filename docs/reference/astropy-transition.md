@@ -88,6 +88,7 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.coordinates`: names | `astrobaryon.coordinates` | [Star catalogs](catalogs.md#for-astropy-users) |
 | `astropy.cosmology` | `astrobaryon.cosmology` | [Cosmology](astrobaryon-cosmology.md#for-astropy-users) |
 | `astropy.io.fits`: tables | `fits` | [FITS tables](fits-tables.md#for-astropy-users) |
+| `astropy.io.fits`: `getval`, `setval`, `delval`, `info` | `fits` | [Changing and listing a file](data-files.md#changing-and-listing-a-file) |
 | `astropy.io.fits`: headers | `fits` | [FITS headers](fits-headers.md#differences-from-astropy) |
 | `astropy.table` | `astrobaryon.table` and `DataFrame` | [Tables with units](astrobaryon-table.md#for-astropy-users) |
 | `astropy.stats` | `astrobaryon.stats` | [Statistics](astrobaryon-stats.md#for-astropy-users), [Bayesian blocks](astrobaryon-blocks.md#for-astropy-users), [model choice, exposure and clustering](astrobaryon-stats-models.md#what-differs-from-astropy) |
