@@ -190,3 +190,82 @@ error: expected `i32`, found `f64`
    |               ^^^ the target holds `i32`"
     );
 }
+
+/// After `while True:`, a variable is assigned when every `break` of that loop is reached with
+/// it assigned (roadmap 1.7.81); a `break` of a loop inside it does not count. One that comes
+/// before the assignment is named in the error. Before, no assignment in the loop counted.
+#[test]
+fn while_true_leaves_what_every_break_has_assigned() {
+    let program = "
+def squares(limit: i64) -> i64:
+    n = 0
+    while True:
+        n += 1
+        square = n * n
+        for i in range(n):
+            if i > 3:
+                break
+            inner = i
+        if square > limit:
+            found = n
+            break
+        elif n > 9:
+            found = 9
+            break
+    print(inner)
+    return square + found
+
+
+def early(limit: i64) -> i64:
+    n = 0
+    while True:
+        if n > limit:
+            break
+        last = n
+        n += 1
+    return last
+
+
+def some(limit: i64) -> i64:
+    n = 0
+    while True:
+        n += 1
+        if n % 7 == 0:
+            big = n
+            break
+        if n > limit:
+            break
+    return big
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `inner` is read before it is assigned
+  --> main.byn:16:11
+   |
+16 |     print(inner)
+   |           ^^^^^ read here
+
+error: `last` may not be assigned here
+  --> main.byn:27:12
+   |
+27 |     return last
+   |            ^^^^ read here
+  ::: main.byn:24:13
+   |
+24 |             break
+   |             ----- not assigned when this `break` ends the loop
+   = note: give it a value before the branch or loop, or assign it on every path that reaches this read
+
+error: `big` may not be assigned here
+  --> main.byn:39:12
+   |
+39 |     return big
+   |            ^^^ read here
+  ::: main.byn:38:13
+   |
+38 |             break
+   |             ----- not assigned when this `break` ends the loop
+   = note: give it a value before the branch or loop, or assign it on every path that reaches this read"
+    );
+}

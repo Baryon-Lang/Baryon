@@ -22,7 +22,8 @@
 //!
 //! The same walk tracks which variables are assigned on every path (the `assignment` module):
 //! after an `if`, those every branch that falls through assigns; after a loop, only those
-//! assigned before it, as the body may run zero times. For each variable some path skips, it
+//! assigned before it, as the body may run zero times, or, after `while True:`, those assigned
+//! at every `break` (the `loop_exits` module). For each variable some path skips, it
 //! remembers where that path starts, so the error can point at it.
 
 use super::Body;
@@ -382,26 +383,15 @@ impl<'db> Body<'db> {
             // moved: the next pass and the code after the loop see it (roadmap 1.9.120).
             let end = std::mem::replace(&mut body.state, entry);
             body.block(statement, Role::Else);
+            if let Some(jumps) = body.jumps.last_mut() {
+                jumps.assigned = end.assigned;
+            }
             for (binding, site) in end.moved {
                 body.state.moved.entry(binding).or_insert(site);
             }
             falls
         });
-        let forever =
-            condition.is_some_and(|condition| self.tree.kind(condition) == SyntaxKind::True);
-        !forever || self.breaks(statement)
-    }
-
-    /// Whether a `break` inside `node` ends the loop `node`, not a loop nested in it.
-    fn breaks(&self, node: NodeId) -> bool {
-        self.tree
-            .children(node)
-            .any(|child| match self.tree.kind(child) {
-                SyntaxKind::Break => true,
-                SyntaxKind::For | SyntaxKind::While => false,
-                kind if kind.is_expression() => false,
-                _ => self.breaks(child),
-            })
+        !self.runs_forever(statement) || self.breaks(statement)
     }
 
     /// Checks a loop, whose body may run any number of times, including none, with `check`.
@@ -460,13 +450,7 @@ impl<'db> Body<'db> {
         {
             self.state.moved.entry(binding).or_insert(site);
         }
-        for binding in inside.assigned.difference(&self.state.assigned) {
-            let label = "not assigned if the loop runs zero times";
-            self.state.skipped.entry(*binding).or_insert(Skip {
-                node: header,
-                label,
-            });
-        }
+        self.assigned_after_loop(statement, header, &inside, &jumps);
     }
 
     /// Reports `ty`, the type of `node`, when it is a `T | None` used where only a `T` will do,

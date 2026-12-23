@@ -284,6 +284,15 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `fits.getval`, `fits.setval`, `fits.delval` and `fits.info` (roadmap 4.2.5.8) read or change one
   card of a FITS file and list what a file holds, as AstroPy's do
   ([reference](docs/reference/data-files.md#changing-and-listing-a-file)).
+- A variable assigned in a `while True:` loop can be read after it when every `break` comes after
+  the assignment, as in `while True: answer = ask()` followed by `if good(answer): break`. The loop
+  ends only through a `break`, so the variable always has a value there. Before, the read was an
+  error, "`answer` is read before it is assigned", and the variable needed a first value above the
+  loop. When some `break` does come first, the error now points at it.
+- The functions of `math` can be passed as arguments: `integrate(math.cos, 0.0, 1.0)` works where a
+  `Callable[[f64], f64]` is taken, and so do `f = math.sqrt` and a default of `math.exp`
+  ([Functions as arguments](docs/reference/function-types.md#functions-as-arguments)). Before, each
+  needed a function written around it.
 
 ### Changed
 
@@ -504,6 +513,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   that takes `a.values` as `InOut`, is an error that says to name the value first. A property gives
   a new value on every read, so the change was lost without a word
   ([#2501](https://github.com/Baryon-Lang/Baryon/issues/2501), found by Claude, roadmap 4.2.19.1).
+- A `Final` constant may be computed from those of `math`: with `from math import pi`,
+  `G: Final = 4.0 * pi * pi` is a number in every use, and so is one built with `math.sqrt`
+  ([Constants](docs/reference/types.md#constants)). Before, the line was accepted and each use but
+  `print(G)` stopped the build. Another function of `math`, or `math.sin` without a call, is now
+  an error at the constant instead of at its first use.
+- `math.trunc(x)` in a generic function, where `x` has a `Float` type parameter's type, builds.
+  Before, the build stopped with "clang could not compile the program".
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
