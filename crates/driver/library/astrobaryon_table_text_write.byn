@@ -15,7 +15,7 @@ from astrobaryon_table_text_header import BARS, DASHES, IPAC, NO_HEADER, text_fo
 _LONGEST_NAME: Final = 40  # an IPAC table's
 
 
-def _text_of(cell: str) -> str:
+def text_of(cell: str) -> str:
     """The text that `cell`, a field of an ECSV file, holds."""
     if not cell.startswith("\""):
         return cell.copy()
@@ -53,7 +53,7 @@ def _check_name(path: str, name: str, form: int) -> Raises[None, ValueError]:
             raise ValueError(message + "; give it another with `columns=`")
 
 
-def _check_text(path: str, name: str, text: str, form: int) -> Raises[None, ValueError]:
+def check_text(path: str, name: str, text: str, form: int) -> Raises[None, ValueError]:
     """Raises `ValueError` for a `text` of the column `name` that would not read back."""
     for byte in text.encode():
         if int(byte) < 32:
@@ -67,7 +67,7 @@ def _check_text(path: str, name: str, text: str, form: int) -> Raises[None, Valu
         raise ValueError(message + " columns of a file without a header")
 
 
-def _blanks(count: int) -> str:
+def blanks_of(count: int) -> str:
     """`count` spaces."""
     text = " "
     while len(text) < count:
@@ -143,11 +143,11 @@ def text_write(
                 width = max(width, len(heading[place]))
         cells: list[str] = []
         for cell in columns[at]:
-            text = _text_of(cell)
+            text = text_of(cell)
             if form == IPAC and text == "":
                 text = "null"
             elif datatypes[at] == "string":
-                _check_text(path, name, text, form)
+                check_text(path, name, text, form)
             width = max(width, len(text))
             cells.append(text)
         widths.append(width)
@@ -155,7 +155,7 @@ def text_write(
     longest = 0
     for width in widths:
         longest = max(longest, width)
-    blanks = _blanks(longest)
+    blanks = blanks_of(longest)
     lines: list[str] = []
     if form == IPAC:
         for heading in header:
@@ -167,7 +167,7 @@ def text_write(
         lines.append(_joined(header[0], widths, blanks, form))
         _check_line(path, lines[0], 0, form)
         if form == DASHES:
-            dashes = [_blanks(width).replace(" ", "-") for width in widths]
+            dashes = [blanks_of(width).replace(" ", "-") for width in widths]
             lines.append(_joined(dashes, widths, blanks, form))
     for row in range(rows):
         line = _joined([cells[row].copy() for cells in texts], widths, blanks, form)

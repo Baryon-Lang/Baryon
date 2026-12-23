@@ -4,19 +4,24 @@
 IPAC tables, in which NASA's infrared and exoplanet archives give their catalogs, and AstroPy's
 three fixed-width forms are read here. `<std>/astrobaryon_table_text_header.byn` finds from the
 lines above the rows where each column stands, and `<std>/astrobaryon_table_text_write.byn` writes
-such files. The compiler calls `ecsv_cells` of `<std>/astrobaryon_table_ecsv.byn` for `Table.read`,
-which calls `text_cells` for these formats, as it calls `votable_cells` for a VOTable.
+such files. `<std>/astrobaryon_table_cds.byn` and `<std>/astrobaryon_table_cds_write.byn` do so for
+the tables of the CDS and the AAS journals (roadmap 4.2.6.16). The compiler calls `ecsv_cells` of
+`<std>/astrobaryon_table_ecsv.byn` for `Table.read`, which calls `text_cells` for these formats, as
+it calls `votable_cells` for a VOTable.
 
 A cell is what stands between two places of a line, without the spaces around it. An empty cell is a
-missing value, and so is the text an IPAC header names. Anything but spaces outside every column is
-an error, where AstroPy drops it without a word: a digit under a bar would change a number.
+missing value, and so is the text the header names. Anything but spaces outside every column is an
+error, where AstroPy drops it without a word: a digit under a bar would change a number. A table of
+the CDS may have marks between its columns that its header leaves out, such as the colons of
+`05:16:41`, so there only a number that goes on outside its column is one.
 
 Cost: the file's bytes are held in memory, and one pass over them for each read.
 """
 
+from astrobaryon_table_cds import cds_header
 from astrobaryon_table_columns import TableColumns, checked_columns
 from astrobaryon_table_text_header import (
-    BAR, HASH, IPAC, NO_HEADER, SLASH, TextTable, text_form, text_header,
+    BAR, HASH, IPAC, MACHINE, SLASH, TextTable, text_form, text_header,
 )
 from astrobaryon_table_votable import no_objects, settled_units
 from astrobaryon_table_votable_file import table_bytes
@@ -25,6 +30,8 @@ _TAB: Final = 9
 _LINE: Final = 10
 _RETURN: Final = 13
 _SPACE: Final = 32
+_DASH: Final = 45
+_POINT: Final = 46
 
 _WHOLE: Final = 0
 _REAL: Final = 1
@@ -45,7 +52,10 @@ def _open(path: str, format: str) -> Raises[TextTable, OSError | ValueError]:
         data.decode()
     except ValueError as error:
         raise ValueError(f"{path}: this is not a table of text: {error.message}")
-    return text_header(path, data, text_form(format))
+    form = text_form(format)
+    if form == MACHINE:
+        return cds_header(path, data)
+    return text_header(path, data, form)
 
 
 def _is_blank(byte: int) -> bool:
@@ -63,7 +73,7 @@ def _skipped(file: TextTable, start: int, end: int) -> bool:
     if file.form == IPAC:
         first = int(file.data[start])
         return first == BAR or first == SLASH
-    return int(file.data[at]) == HASH
+    return file.form != MACHINE and int(file.data[at]) == HASH
 
 
 def _place(data: Array[u8, 1], start: int, end: int, count: int) -> int:
@@ -80,12 +90,19 @@ def _place(data: Array[u8, 1], start: int, end: int, count: int) -> int:
     return end
 
 
-def _is_null(data: Array[u8, 1], start: int, end: int, null: Array[u8, 1]) -> bool:
-    """Whether the cell from `start` to `end` is `null`, the text of a missing value."""
-    if end - start != len(null):
+def _is_null(file: TextTable, start: int, end: int, column: int) -> bool:
+    """Whether the cell from `start` to `end` is what the header names for a missing value of column
+    `column`. Where a machine-readable table names a dash, one to four are, as in AstroPy."""
+    size = len(file.nulls[column])
+    if file.form == MACHINE and size == 1 and int(file.nulls[column][0]) == _DASH:
+        dashes = 0 < end - start <= 4
+        for index in range(start, end):
+            dashes = dashes and int(file.data[index]) == _DASH
+        return dashes
+    if end - start != size:
         return False
-    for index in range(len(null)):
-        if data[start + index] != null[index]:
+    for index in range(size):
+        if file.data[start + index] != file.nulls[column][index]:
             return False
     return True
 
@@ -103,6 +120,33 @@ def _check_gap(
         where = "after" if column == len(file.columns.names) else "before"
         message = f"{path}: row {file.row} has something outside the columns, {where} '{name}'"
         raise ValueError(message + ", which would be lost")
+
+
+def _is_digit(byte: int) -> bool:
+    """Whether `byte` is a digit."""
+    return 48 <= byte <= 57
+
+
+def _check_cut(
+    path: str, file: TextTable, start: int, end: int, first: int, last: int, column: int
+) -> Raises[None, ValueError]:
+    """Raises `ValueError` when a number of column `column`, which stands from `first` to `last` in
+    the line from `start` to `end`, goes on in a place no column has."""
+    before = -1
+    if first > start and first < last and _is_digit(int(file.data[first - 1])):
+        if _is_digit(int(file.data[first])) or int(file.data[first]) == _POINT:
+            before = file.starts[column] - 1
+    if last < end and first < last and _is_digit(int(file.data[last])):
+        if _is_digit(int(file.data[last - 1])) or int(file.data[last - 1]) == _POINT:
+            before = file.ends[column]
+    if before < 0:
+        return
+    for other in range(len(file.starts)):
+        if file.starts[other] <= before < file.ends[other]:
+            return
+    name = file.columns.names[column].copy()
+    message = f"{path}: row {file.row} has a number in '{name}' that goes on at byte {before + 1},"
+    raise ValueError(message + " which the header gives to no column")
 
 
 def _row(
@@ -135,19 +179,23 @@ def _row(
         if not plain:
             first = _place(file.data, start, end, file.starts[column])
             last = _place(file.data, start, end, file.ends[column])
-        _check_gap(path, file, after, first, column)
+        if file.form != MACHINE:
+            _check_gap(path, file, after, first, column)
         after = last
         if wanted[column] == 0:
             continue
+        if file.form == MACHINE and file.columns.types[column] != "string":
+            _check_cut(path, file, start, end, first, last, column)
         while first < last and _is_blank(int(file.data[first])):
             first += 1
         while last > first and _is_blank(int(file.data[last - 1])):
             last -= 1
-        if _is_null(file.data, first, last, file.nulls[column]):
+        if _is_null(file, first, last, column):
             last = first
         fields[2 * column] = first
         fields[2 * column + 1] = last
-    _check_gap(path, file, after, end, len(file.starts))
+    if file.form != MACHINE:
+        _check_gap(path, file, after, end, len(file.starts))
     return True
 
 
