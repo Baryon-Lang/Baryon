@@ -118,7 +118,8 @@ invalid=-1.0)` scales from `vmin` and `vmax`, each set from `data` by `interval`
 minimum and maximum, when left out, then stretches; `stretch` is linear when left out. Calling
 it, `norm(values, clip=None, invalid=None)`, scales and stretches without clipping unless
 `clip` is set, and sets a missing limit from the values first, as AstroPy does. Equal limits
-give zeros, and `vmin` above `vmax` raises `ValueError`. `norm.inverse(values)` maps back.
+give zeros, and `vmin` above `vmax` raises `ValueError`. `norm.inverse(values)` maps back,
+and `norm.inverse_stretch()` gives the stretch that undoes the normalization's.
 
 `simple_norm(data, stretch="linear", *, percent=None, min_percent=None, max_percent=None,
 vmin=None, vmax=None, power=1.0, log_a=1000.0, asinh_a=0.1, sinh_a=0.3, clip=False,

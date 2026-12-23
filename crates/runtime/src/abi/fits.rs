@@ -82,7 +82,9 @@ pub unsafe extern "C" fn baryon_rt_fits_cards(
 /// A tile-compressed image, a binary table with `ZIMAGE = T` (roadmap 4.2.5.3), is read from
 /// `decoded`, an `Array[u8, 1]` that the standard library's `fits` module decoded from the
 /// table's tiles: the numbers of `ZBITPIX`'s type in the machine's byte order. For any other
-/// HDU `decoded` is empty and the pixels are read from the file.
+/// HDU `decoded` is empty and the pixels are read from the file. An empty path, which names no
+/// file, says that `decoded` is a FITS file in memory, which is read in the file's place: that
+/// of an HDU the program made (roadmap 4.2.19.4).
 ///
 /// Returns `true`, with the error at `error`, when the operating system refuses, or with the
 /// kind `INVALID_DATA` when the file is not FITS, the HDU is a table that is not a compressed
@@ -124,8 +126,13 @@ pub unsafe extern "C" fn baryon_rt_fits_read(
     let path = unsafe { text(path, length) };
     // SAFETY: the caller guarantees a readable array of bytes at `decoded`.
     let decoded = unsafe { gather(decoded, 1) };
+    let source = if path.is_empty() {
+        fits::Source::memory(&decoded)
+    } else {
+        fits::Source::from(path)
+    };
     let result =
-        fits::read_hdu(path, ext).and_then(|hdu| read(path, ext, &hdu, pixel, rank, &decoded));
+        fits::read_hdu(source, ext).and_then(|hdu| read(source, ext, &hdu, pixel, rank, &decoded));
     // SAFETY: the caller guarantees `1 + 2 * rank` writable words at `out`, and `read` gives a
     // shape `rank` long.
     let write = |(data, shape): (*mut u8, Vec<usize>)| unsafe { write_header(out, data, &shape) };
@@ -133,17 +140,18 @@ pub unsafe extern "C" fn baryon_rt_fits_read(
     unsafe { finish(result, write, error) }
 }
 
-/// Reads the image of `hdu`, HDU `ext` of the file at `path`, into new memory as `pixel`s:
+/// Reads the image of `hdu`, HDU `ext` of the file `source`, into new memory as `pixel`s:
 /// the memory and the shape, the axes reversed. The memory is freed again when the read fails.
 #[allow(unsafe_code, reason = "reads into memory it allocates")]
 fn read(
-    path: &str,
+    source: fits::Source<'_>,
     ext: i64,
     hdu: &fits::Hdu,
     pixel: Pixel,
     rank: usize,
     decoded: &[u8],
 ) -> Result<(*mut u8, Vec<usize>), OsFailure> {
+    let path = source.path();
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
     let tiled = hdu.tiled().map_err(invalid)?;
     let hdu = tiled.as_ref().unwrap_or(hdu);
@@ -179,7 +187,7 @@ fn read(
     // A compressed image's pixels are not in the file as they are in memory: they arrive
     // already decoded, and `read_decoded` checks that they are the image's size.
     if tiled.is_none() {
-        fits::image_in_file(path, hdu)?;
+        fits::image_in_file(source, hdu)?;
     }
     if !fits_memory(hdu.axes.iter().map(|&length| length as u64), pixel.size()) {
         return Err(invalid(format!(
@@ -199,7 +207,7 @@ fn read(
     let result = if tiled.is_some() {
         fits::read_decoded(path, hdu, pixel, memory, decoded)
     } else {
-        fits::read_image(path, hdu, pixel, memory)
+        fits::read_image(source, hdu, pixel, memory)
     };
     if let Err(failure) = result {
         // SAFETY: `pointer` came from `allocate_zeroed` with this layout just above.

@@ -328,6 +328,7 @@ mod facts;
 mod field_defaults;
 mod files;
 mod fits;
+mod fits_make;
 mod fits_table;
 mod float_powers;
 mod frame_counts;

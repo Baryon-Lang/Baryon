@@ -17,6 +17,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `stars: DataFrame[Star] = hdul["CAT"].data` its table, from the file on each use; `baryon
   check` warns of one repeated in a loop
   ([reference](docs/reference/data-files.md#opening-a-file), roadmap 4.2.19.2).
+- **FITS files of several HDUs**, made with AstroPy's names: `fits.PrimaryHDU(image, header)`,
+  `fits.ImageHDU(image, name="SCI")`, `fits.BinTableHDU(frame, name="STARS")`,
+  `fits.HDUList([...])`, `hdul.append(hdu)` and `hdul.writeto(name, overwrite=True)`, which also
+  writes the HDUs `fits.open` gave. The files are AstroPy's byte for byte
+  ([reference](docs/reference/data-files.md#writing-a-file-of-several-hdus), roadmap 4.2.19.4).
 - `fits.getval`, `fits.setval`, `fits.delval` and `fits.info` (roadmap 4.2.5.8) read or change one
   card of a FITS file and list what a file holds, as AstroPy's do
   ([reference](docs/reference/data-files.md#changing-and-listing-a-file)).

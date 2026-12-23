@@ -95,7 +95,8 @@ impl<'db> Builder<'db> {
         let part = |field| Place::from(opened).project(mir::Projection::Field(field));
         let sources = (part(0), path, Place::from(fields[0]));
         let converted = (checked, part(1));
-        if let Some(built) = self.fits_columns_read(columns, sources, Some(&converted), node) {
+        if let Some(built) = self.fits_columns_read(columns, sources, None, Some(&converted), node)
+        {
             self.assign(place, Rvalue::Aggregate(self.ty(node), built), node);
         }
     }
