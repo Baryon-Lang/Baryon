@@ -33,6 +33,7 @@ mod arrays;
 mod assignment;
 mod axes;
 mod binding;
+mod borrowed_items;
 mod builtin_keywords;
 mod builtin_kinds;
 mod builtins;
@@ -184,6 +185,7 @@ pub(crate) fn check<'db>(
         text: lowerer.text,
         lowerer,
         signature: signature.clone(),
+        borrowed: None,
         function: entry.statement,
         locals: BTreeMap::new(),
         state: flow::State::default(),
@@ -270,6 +272,9 @@ struct Body<'db> {
     lowerer: Lowerer<'db>,
     /// The function's signature.
     signature: Signature<'db>,
+    /// The first `return`'s value in a `__getitem__` that returns `Borrow[T]`, and the steps from
+    /// `self` to the part it names (the `borrowed_items` module).
+    borrowed: Option<(NodeId, Vec<String>)>,
     /// The function's definition statement.
     function: NodeId,
     /// The type of each local variable, by the `Name` node of its first binding, which the

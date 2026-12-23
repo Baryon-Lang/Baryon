@@ -24,11 +24,11 @@ impl<'db> Builder<'db> {
     pub(crate) fn is_struct_operator(&self, node: NodeId) -> bool {
         match self.tree.kind(node) {
             // A property read, `t.jd`, is recorded as a call the same way (decision 0083).
-            // So is an item of a struct, `x[i]` (decision 0101).
+            // So is an item of a struct, `x[i]`, that is a new value (decision 0101).
             SyntaxKind::BinaryOperation
             | SyntaxKind::UnaryOperation
             | SyntaxKind::Attribute
-            | SyntaxKind::Subscript => self.is_operator_call(node),
+            | SyntaxKind::Subscript => self.is_operator_call(node) && !self.is_class_element(node),
             SyntaxKind::Compare => self.is_struct_comparison(node),
             _ => false,
         }

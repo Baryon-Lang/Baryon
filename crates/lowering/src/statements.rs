@@ -72,6 +72,10 @@ impl<'db> Builder<'db> {
             },
             SyntaxKind::Return => {
                 match child(Role::Value) {
+                    Some(value) if self.hands_out => {
+                        self.return_position(value);
+                        self.exit_from(0);
+                    }
                     Some(value) if !self.exits.is_empty() => {
                         self.return_through_exits(value, statement);
                     }

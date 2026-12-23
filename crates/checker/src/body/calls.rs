@@ -284,6 +284,7 @@ impl<'db> Body<'db> {
                     type_parameters,
                     parameters,
                     returns: Type::new(self.db, TypeKind::Struct(nominal)),
+                    borrows: false,
                 };
                 let (built, before) = (Callee::Constructor(item), self.lowerer.diagnostics.len());
                 let returns = self.check_call(node, callee, &constructor, None, built, arguments);
@@ -385,6 +386,10 @@ impl<'db> Body<'db> {
         target: Callee<'db>,
         arguments: &Arguments,
     ) -> Type<'db> {
+        if signature.borrows {
+            self.untyped(arguments);
+            return self.borrowed_by_name(node, callee);
+        }
         let skip = usize::from(receiver.is_some());
         let parameters = signature.parameters.get(skip..).unwrap_or_default();
         if arguments.positional.len() > parameters.len() {

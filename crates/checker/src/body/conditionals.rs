@@ -126,7 +126,7 @@ impl<'db> Body<'db> {
                 !(new_slice
                     || self.is_selection(node)
                     || self.is_frame_row(node)
-                    || self.typed.calls.contains_key(&Key(node)))
+                    || self.typed.calls.contains_key(&Key(node)) && !self.is_class_element(node))
             }
             _ => false,
         }

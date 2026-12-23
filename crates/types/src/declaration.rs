@@ -91,6 +91,9 @@ pub struct Signature<'db> {
     pub parameters: Vec<Parameter<'db>>,
     /// The return type; `None` when the function returns nothing.
     pub returns: Type<'db>,
+    /// Whether the function returns `Borrow[T]`, with `returns` the `T`: a `__getitem__` that
+    /// hands out a part of its struct where it is, rather than a new value (decision 0101).
+    pub borrows: bool,
 }
 
 /// One parameter of a function.

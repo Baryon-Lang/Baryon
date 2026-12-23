@@ -25,6 +25,9 @@ impl<'db> Builder<'db> {
     /// tuple with a constant names the item. A subscript with a slice or a `None` names a view
     /// (the `slices` module).
     pub(crate) fn subscript(&mut self, node: NodeId) -> Option<Place> {
+        if self.is_class_element(node) {
+            return self.class_element(node);
+        }
         let (value, index) = (
             self.tree.child(node, Role::Value)?,
             self.tree.child(node, Role::Index)?,

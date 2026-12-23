@@ -42,7 +42,7 @@ pub(crate) struct Lowerer<'db> {
 }
 
 /// The builtin types that take arguments, each with an example of how to write it.
-const GENERIC_BUILTINS: [(&str, &str); 11] = [
+const GENERIC_BUILTINS: [(&str, &str); 12] = [
     ("list", "list[f64]"),
     ("dict", "dict[str, f64]"),
     ("tuple", "tuple[f64, i64]"),
@@ -52,6 +52,7 @@ const GENERIC_BUILTINS: [(&str, &str); 11] = [
     ("Raises", "Raises[f64, SolverError]"),
     ("InOut", "InOut[Array[f64, 1]]"),
     ("Owned", "Owned[list[f64]]"),
+    ("Borrow", "Borrow[Node]"),
     ("DataFrame", "DataFrame[Trade]"),
     ("Literal", "Literal[\"RK45\"]"),
 ];
@@ -335,7 +336,21 @@ impl<'db> Lowerer<'db> {
                 );
                 self.lower(inner)
             }
-            ("list" | "InOut" | "Owned", found) => self.arity(node, name, 1, found.len()),
+            ("Borrow", &[inner]) => {
+                self.error(
+                    node,
+                    "`Borrow` can only wrap the type a class's `__getitem__` returns",
+                    "not what `__getitem__` returns",
+                    Some(
+                        "`def __getitem__(self, i: int) -> Borrow[Node]` hands out the element \
+                         itself; a parameter is borrowed without a word (decision 0101)",
+                    ),
+                );
+                self.lower(inner)
+            }
+            ("list" | "InOut" | "Owned" | "Borrow", found) => {
+                self.arity(node, name, 1, found.len())
+            }
             (_, found) => self.arity(node, name, 2, found.len()),
         }
     }

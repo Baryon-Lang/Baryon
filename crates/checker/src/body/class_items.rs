@@ -1,7 +1,8 @@
 //! Indexing, membership and length on a struct of the program's own (decision 0101, roadmap
 //! 3.34.3), each a call of the method Python names for it, found before the program runs:
 //!
-//! - `x[i]` calls `x.__getitem__(i)`, which gives a new value.
+//! - `x[i]` calls `x.__getitem__(i)`, which gives a new value, or the element itself where it
+//!   returns `Borrow[T]` (the `borrowed_items` module).
 //! - `x[i] = v` calls `x.__setitem__(i, v)` and `del x[i]` calls `x.__delitem__(i)`. Both change
 //!   `x`, through `self: InOut[Self]`.
 //! - `x[i] += v` reads with `__getitem__`, adds, and writes with `__setitem__`, computing `x` and
@@ -232,6 +233,16 @@ impl<'db> Body<'db> {
             self.expression(value, None);
             return self.unbuilt_struct_augmented(statement);
         }
+        if self.is_class_element(target) && self.moves(current) {
+            // The operator would work on a copy, which only some types can be given.
+            self.expression(value, None);
+            let message = "an in-place operator on an element handed out by `Borrow` is built for \
+                           copy types only";
+            let hint = "write it as an assignment: `x[i] = x[i] + v`";
+            self.lowerer
+                .error(statement, message, "not built yet", Some(hint));
+            return;
+        }
         self.augmented_value(statement, (target, current), value);
         if self.typed.calls.contains_key(&Key(statement)) {
             // The value is a struct whose reflected method computes the result.
@@ -273,17 +284,6 @@ impl<'db> Body<'db> {
             .error(statement, message, "not built yet", Some(hint));
     }
 
-    /// Whether `node` is `x[i]` on a struct, which calls its `__getitem__` and gives a new
-    /// value.
-    pub(super) fn is_class_item(&self, node: NodeId) -> bool {
-        self.tree.kind(node) == SyntaxKind::Subscript
-            && self
-                .typed
-                .calls
-                .get(&Key(node))
-                .is_some_and(|call| matches!(call.callee, Callee::Method(_)))
-    }
-
     /// Reports the place `node` when it is, or is part of, an item `__getitem__` computed, as
     /// `x[0].name = "a"`, and returns whether it did: the change would be made to a new value
     /// and lost.
@@ -302,8 +302,8 @@ impl<'db> Body<'db> {
         let text = self.tree.text(item, self.text);
         let message = format!("`{text}` is a new value, so changing it would change nothing else");
         let hint = format!(
-            "keep it in a variable, change that, and store it back: `item = {text}`, then \
-             `{text} = item`"
+            "a `__getitem__` that returns `Borrow[T]` hands out the element itself; or change a \
+             variable and store it back: `item = {text}`, then `{text} = item`"
         );
         self.lowerer.error(
             node,

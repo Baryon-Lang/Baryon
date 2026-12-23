@@ -106,7 +106,11 @@ impl Body<'_> {
             TypeKind::Fallible { value, .. } => *value,
             _ => self.signature.returns,
         };
-        if let Some(value) = self.tree.child(statement, Role::Value) {
+        if let Some(value) = self.tree.child(statement, Role::Value)
+            && self.signature.borrows
+        {
+            self.return_borrowed(value, expected);
+        } else if let Some(value) = self.tree.child(statement, Role::Value) {
             let found = self.expression(value, Some(expected));
             self.consume(value, found);
             if self.tree.child(self.function, Role::Returns).is_none()

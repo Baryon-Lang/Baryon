@@ -80,6 +80,7 @@ impl<'db> Body<'db> {
                 match base.kind(self.db) {
                     TypeKind::List(element) => Some(*element),
                     TypeKind::Dict { value, .. } => Some(*value),
+                    TypeKind::Struct(_) => self.handed_out(base),
                     TypeKind::Tuple(items) => {
                         let Some(Value::Integer(position)) = self.lowerer.evaluate_quietly(index)
                         else {

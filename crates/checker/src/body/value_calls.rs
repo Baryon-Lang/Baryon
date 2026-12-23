@@ -113,5 +113,6 @@ pub(super) fn value_signature<'db>(
             })
             .collect(),
         returns,
+        borrows: false,
     }
 }

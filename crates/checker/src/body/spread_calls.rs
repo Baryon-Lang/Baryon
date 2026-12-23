@@ -187,6 +187,7 @@ impl<'db> Body<'db> {
                 .unwrap_or_default()
                 .to_vec(),
             returns: signature.returns,
+            borrows: false,
         };
         let star = arguments.positional.len() - 1;
         let before = before(arguments, star);

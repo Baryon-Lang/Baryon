@@ -21,7 +21,7 @@ use syntax::NodeId;
 /// one decision 0083 gives a struct's computed attributes. `Quantity`, a number with a unit of
 /// measure, and `def_unit`, which names a unit, are decision 0078's. `default_types` is the class
 /// decorator decision 0091 gives a generic class's default type arguments.
-pub const BUILTINS: [&str; 66] = [
+pub const BUILTINS: [&str; 67] = [
     "f64",
     "f32",
     "i64",
@@ -41,6 +41,7 @@ pub const BUILTINS: [&str; 66] = [
     "Fixed",
     "InOut",
     "Owned",
+    "Borrow",
     "Self",
     "Raises",
     "prange",

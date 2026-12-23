@@ -56,7 +56,8 @@ impl<'db> Builder<'db> {
             || (matches!(
                 self.tree.kind(node),
                 SyntaxKind::Attribute | SyntaxKind::Subscript
-            ) && self.is_operator_call(node))
+            ) && self.is_operator_call(node)
+                && !self.is_class_element(node))
             || self.unit_step(node).is_some()
     }
 

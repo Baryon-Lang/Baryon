@@ -446,7 +446,7 @@ impl<'db> Builder<'db> {
     /// holds: the embedded fields the checker found the name through (decision 0031), then the
     /// field itself, so `ion.m` is `ion.particle.m`; or the part `attribute` names of a complex
     /// number. `None` with an error when `value` is neither.
-    fn field(&mut self, value: NodeId, attribute: NodeId) -> Option<Vec<u32>> {
+    pub(crate) fn field(&mut self, value: NodeId, attribute: NodeId) -> Option<Vec<u32>> {
         let name = self.tree.child(attribute, Role::Attribute)?;
         if self.is_complex(self.ty(value)) {
             return Self::complex_part(self.text_of(name)).map(|part| vec![part]);

@@ -4,7 +4,8 @@
 //! `for v in x` calls `x.__len__()` once, then visits `x[0]` to `x[len(x) - 1]`. Python instead
 //! counts up until `__getitem__` raises `IndexError`; here a declared `IndexError` is an error of
 //! the `for` statement, as any other is. The struct is borrowed for the loop like a list, so the
-//! body may read it but not change or move it, and the loop variable owns each value.
+//! body may read it but not change or move it, and the loop variable owns each value, or, where
+//! `__getitem__` returns `Borrow[T]`, borrows each element, as it does a list's.
 
 use super::Body;
 use super::exclusive::Passed;
@@ -69,7 +70,10 @@ impl<'db> Body<'db> {
                     .extend(errors.iter().copied());
             }
         }
-        self.user_loops.insert(statement);
+        // The loop variable borrows an element handed out in place, as it does a list's.
+        if !item.1.borrows {
+            self.user_loops.insert(statement);
+        }
         Some(self.operator_value(&item.1))
     }
 

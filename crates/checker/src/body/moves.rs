@@ -150,6 +150,8 @@ impl<'db> Body<'db> {
                     })
                 }) => {}
             // `header["OBJECT"]` is a call of a library function, which gives a new value.
+            // So is `x[i]` on a struct, unless its `__getitem__` hands out the element itself.
+            SyntaxKind::Subscript if self.is_class_element(node) => self.moved_out_of_element(node),
             SyntaxKind::Subscript if self.typed.calls.contains_key(&Key(node)) => {}
             // A slice of a list is a new list, and a slice of a `str` a new `str`, as in
             // Python, and a slice of a text array is a new text array, so keeping any of

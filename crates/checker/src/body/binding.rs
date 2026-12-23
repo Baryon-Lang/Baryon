@@ -274,7 +274,7 @@ impl<'db> Body<'db> {
             return;
         }
         let current = self.expression(target, None);
-        if self.is_class_item(target) {
+        if self.is_class_item(target) || self.is_class_element(target) {
             return self.class_item_augmented(statement, (target, current), value);
         }
         self.change(target);
@@ -497,7 +497,7 @@ impl<'db> Body<'db> {
     /// index (roadmap 1.9.109). Refuses the targets an assignment does (roadmap 1.9.882).
     fn bind_part(&mut self, target: NodeId, ty: Type<'db>, value: Option<NodeId>) {
         let held = self.expression(target, None);
-        if self.is_class_item(target) {
+        if self.is_class_item(target) || self.is_class_element(target) {
             let message = "storing an item of a class this way is not built yet";
             let hint = "assign it on its own, `x[i] = value`";
             self.lowerer

@@ -9,7 +9,9 @@
 //! ```
 //!
 //! `x` is borrowed for the loop: a variable or field in place, or a temporary the statement drops
-//! after the loop. The loop variable owns each value.
+//! after the loop. The loop variable owns each value. Where `__getitem__` hands out the element
+//! itself, `-> Borrow[T]`, the call gives its position, and the variable borrows it in place, as a
+//! loop over a list does.
 
 use crate::builder::Builder;
 use crate::loops::Pass;
@@ -54,17 +56,27 @@ impl<'db> Builder<'db> {
             .parameters
             .get(1)
             .is_some_and(|parameter| parameter.mode == Mode::Owned);
+        let handed = signature.borrows.then(|| self.handed(item)).flatten();
+        let given = handed
+            .as_ref()
+            .map_or(element, |handed| self.position_type(handed));
         let bind = &mut |builder: &mut Self, counter: Local| {
             let index = if owned {
                 Argument::Owned(Operand::Copy(Place::from(counter)))
             } else {
                 Argument::Borrow(Place::from(counter))
             };
-            let value = builder.temporary(element, iterator);
+            let value = builder.temporary(given, iterator);
             let arguments = vec![Argument::Borrow(holder.clone()), index];
             let read = (item, signature, arguments);
             builder.loop_call(Place::from(value), ty, read, statement);
-            builder.take_element(target, value, element);
+            match &handed {
+                Some(handed) => {
+                    let place = builder.handed_place(holder.clone(), handed, value, iterator);
+                    builder.bind_element(target, place, element);
+                }
+                None => builder.take_element(target, value, element),
+            }
         };
         self.counted_loop(statement, (iterator, limit), bind, pass);
         true
