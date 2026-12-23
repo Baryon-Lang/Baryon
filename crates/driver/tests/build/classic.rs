@@ -1,5 +1,6 @@
 //! The image library's readers and writers of the classic picture formats (roadmap 4.8.19), built
-//! and run. A program cannot import their files, so each test puts copies of them beside the program.
+//! and run. A program cannot import their files, so each test puts copies of them beside the
+//! program.
 //!
 //! The files and what they were made from are in `tests/fixtures/classic`; its `README.md` says how
 //! they were made.

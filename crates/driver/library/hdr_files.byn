@@ -72,7 +72,8 @@ def read_hdr(data: Array[u8, 1], most_pixels: int = MOST_PIXELS) -> Raises[HdrIm
     if len(words) != 4:
         raise bad_hdr("its size is damaged")
     by_rows = words[0].endswith("Y")
-    first, second = _axis(words[0], "Y" if by_rows else "X"), _axis(words[2], "X" if by_rows else "Y")
+    first = _axis(words[0], "Y" if by_rows else "X")
+    second = _axis(words[2], "X" if by_rows else "Y")
     lines, length = _whole(words[1]), _whole(words[3])
     if lines == 0 or length == 0:
         raise bad_hdr("its width or height is 0")
@@ -265,7 +266,7 @@ def write_hdr(samples: Array[f32, 3]) -> Raises[Array[u8, 1], ValueError]:
 
 
 def _stored(red: f64, green: f64, blue: f64) -> Array[u8, 1]:
-    """The four bytes of a colour. The power is that which makes the strongest channel 128 to 255."""
+    """The four bytes of a colour. The power makes the strongest channel 128 to 255."""
     out: Array[u8, 1] = Array.zeros(4, u8)
     channels = [red, green, blue]
     strongest = 0.0
