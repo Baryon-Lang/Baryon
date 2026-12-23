@@ -27,6 +27,8 @@ pub(crate) enum Trait {
     VectorSpace,
     /// `Copy`: the copy types.
     Copy,
+    /// `Hashable`: the types a `dict` key may have.
+    Hashable,
     /// A trait user code declares, `class Body(Protocol)`.
     User(UserTrait),
 }
@@ -79,6 +81,7 @@ impl Trait {
             "Float" => Self::Float,
             "VectorSpace" => Self::VectorSpace,
             "Copy" => Self::Copy,
+            "Hashable" => Self::Hashable,
             _ => return None,
         })
     }
@@ -90,6 +93,7 @@ impl Trait {
             Self::Float => "Float".to_owned(),
             Self::VectorSpace => "VectorSpace".to_owned(),
             Self::Copy => "Copy".to_owned(),
+            Self::Hashable => "Hashable".to_owned(),
             Self::User(user) => user.name(db),
         }
     }
@@ -146,6 +150,7 @@ pub(crate) fn satisfies<'db>(
         }
         (Trait::VectorSpace, _) => f64(ty),
         (Trait::Copy, _) => crate::copy_types::field_copies(db, ty),
+        (Trait::Hashable, _) => crate::body::dict_key_error(db, ty).is_none(),
         _ => false,
     }
 }
@@ -188,9 +193,16 @@ pub(crate) fn written_bound(
 /// `Number` or `Float`, whose values are copy types (card 100). Any other bound, a user trait
 /// included, and no bound at all leave it a type whose values may own memory.
 pub(crate) fn copies_by_bound(db: &dyn TypeDb, file: File, name: NodeId) -> bool {
+    standard_bound(db, file, name)
+        .is_some_and(|bound| matches!(bound, Trait::Copy | Trait::Number | Trait::Float))
+}
+
+/// The bound of the type parameter whose `Name` node is `name` in `file`, when it is one of the
+/// language's own traits: a name that needs no package to look up.
+pub(crate) fn standard_bound(db: &dyn TypeDb, file: File, name: NodeId) -> Option<Trait> {
     let tree = db.parse(file).tree();
     let text = file.source(db).text();
-    outline(db, file).entries().iter().any(|entry| {
+    outline(db, file).entries().iter().find_map(|entry| {
         tree.child(entry.statement, Role::TypeParameters)
             .and_then(|parameters| {
                 tree.children_with(parameters, Role::Item)
@@ -199,7 +211,6 @@ pub(crate) fn copies_by_bound(db: &dyn TypeDb, file: File, name: NodeId) -> bool
             .and_then(|variable| tree.child(variable, Role::Bound))
             .filter(|&bound| tree.kind(bound) == SyntaxKind::Name)
             .and_then(|bound| Trait::from_name(tree.text(bound, text)))
-            .is_some_and(|bound| matches!(bound, Trait::Copy | Trait::Number | Trait::Float))
     })
 }
 
@@ -306,6 +317,24 @@ pub(crate) fn implemented<'db>(
             shared
         }
         _ => Vec::new(),
+    }
+}
+
+/// What to say of `ty`, a type argument that does not satisfy `bound`: how a type gets a user
+/// trait ([`unsatisfied_note`]), or why a type cannot be a `dict` key. `None` for the other
+/// traits, whose names say it.
+pub(crate) fn unmet_bound<'db>(
+    db: &'db dyn TypeDb,
+    bound: Trait,
+    ty: types::Type<'db>,
+) -> Option<String> {
+    match bound {
+        Trait::User(user) => {
+            let union = matches!(ty.kind(db), TypeKind::Union(_));
+            Some(unsatisfied_note(&user.name(db), union))
+        }
+        Trait::Hashable => crate::body::dict_key_error(db, ty).map(|(_, _, hint)| hint),
+        _ => None,
     }
 }
 

@@ -14,7 +14,7 @@
 //! - **Arrays** (roadmap 1.7.4): copy-type elements, one index per dimension, slices as views,
 //!   the version 0 methods, and whole-array arithmetic on matching ranks and shapes.
 //! - **Generics** (roadmap 1.7.5): type arguments inferred from a call's arguments and checked
-//!   against the bounds `Number`, `Float`, `VectorSpace` and `Copy`, and, inside a generic
+//!   against the bounds `Number`, `Float`, `VectorSpace`, `Copy` and `Hashable`, and, inside a generic
 //!   body, only the operations a type parameter's bound allows.
 //! - **Enums and `match`** (roadmap 1.7.6): each pattern checked against the subject, and the
 //!   cases without a guard covering every value, with an error that names a value they miss.

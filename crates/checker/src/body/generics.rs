@@ -153,9 +153,7 @@ impl<'db> Body<'db> {
                     "`{callee}` needs `{parameter}` to be a `{bound_name}`, found `{}`",
                     self.show(ty)
                 );
-                let union = matches!(ty.kind(self.db), TypeKind::Union(_));
-                let hint = matches!(bound, Trait::User(_))
-                    .then(|| traits::unsatisfied_note(&bound_name, union));
+                let hint = traits::unmet_bound(self.db, bound, ty);
                 self.lowerer
                     .error(node, &message, "bound not satisfied", hint.as_deref());
             }

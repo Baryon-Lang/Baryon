@@ -60,6 +60,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "bz2_decoder",
     "bz2_encoder",
     "cm",
+    "collections",
     "colorbar",
     "colors",
     "compression.zstd",

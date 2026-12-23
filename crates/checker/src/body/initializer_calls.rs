@@ -177,7 +177,7 @@ impl<'db> Body<'db> {
     }
 
     /// The type parameters the class `name` of `file` declares, each by its `Name` node.
-    fn class_type_parameters(&self, file: File, name: NodeId) -> Vec<NodeId> {
+    pub(super) fn class_type_parameters(&self, file: File, name: NodeId) -> Vec<NodeId> {
         match outline(self.db, file).get(name).map(|entry| &entry.kind) {
             Some(Kind::Class(class)) => class.type_parameters.clone(),
             _ => Vec::new(),

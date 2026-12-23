@@ -51,9 +51,9 @@ impl<'db> Body<'db> {
             Some(&Definition::Item(file, name)) if self.is_h5by_file_class(file, name) => {
                 self.h5by_call(node, "File", &arguments)
             }
-            Some(&Definition::Item(file, name)) => {
-                self.routed_call(node, &callee, (file, name), &arguments)
-            }
+            Some(&Definition::Item(file, name)) => self
+                .expected_constructor(node, (file, name), &arguments, expected)
+                .unwrap_or_else(|| self.routed_call(node, &callee, (file, name), &arguments)),
             Some(Definition::Builtin("Array")) => self.array_from_list(node, &arguments, expected),
             Some(Definition::Builtin("DataFrame")) => self.frame_new(node, &arguments, expected),
             Some(Definition::Builtin("open")) => {

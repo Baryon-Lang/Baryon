@@ -18,6 +18,7 @@ use super::Body;
 use super::calls::Arguments;
 use super::exclusive::Passed;
 use super::relations;
+use crate::traits::Trait;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Mode, Primitive, Type, TypeDb, TypeKind};
 
@@ -469,8 +470,9 @@ fn copies_out<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> bool {
 }
 
 /// Why `ty` cannot be a `dict` key, as a message, a label and a hint, or `None` when it can:
-/// integers, `bool`, `str`, enums and tuples of them compare exactly (decision 0035). An unknown
-/// type had its error already.
+/// integers, `bool`, `str`, enums and tuples of them compare exactly (decision 0035), and a type
+/// parameter bounded by `Hashable` is one of them at each call. An unknown type had its error
+/// already.
 pub(crate) fn key_error<'db>(
     db: &'db dyn TypeDb,
     ty: Type<'db>,
@@ -481,6 +483,16 @@ pub(crate) fn key_error<'db>(
         | TypeKind::Str
         | TypeKind::Enum(_)
         | TypeKind::Unknown => None,
+        &TypeKind::Parameter { file, name }
+            if crate::traits::standard_bound(db, file, name) == Some(Trait::Hashable) =>
+        {
+            None
+        }
+        TypeKind::Parameter { .. } => Some((
+            format!("`{shown}` cannot be a dict key"),
+            "not a key type",
+            format!("bound it to the types a key may have: `[{shown}: Hashable]`"),
+        )),
         TypeKind::Tuple(items) => items.iter().find_map(|&item| key_error(db, item)),
         TypeKind::Primitive(Primitive::Float(_) | Primitive::Complex(_)) => Some((
             format!("`{shown}` cannot be a dict key"),
