@@ -272,3 +272,23 @@ fn transposes_and_reshapes_read_the_same_elements() {
         Err("21 3\n1 12\npanic: cannot reshape an array of size 12 into a shape of 10 elements\n  --> heat.byn:1:1\n".to_owned())
     );
 }
+
+/// A failed `UnpackLength` check calls the runtime's panic with the number of names and the
+/// list's length.
+#[test]
+fn a_failed_unpack_check_names_both_counts() {
+    let database = Database::default();
+    let f64 = primitive(&database, Primitive::Float(Float::F64));
+    let i64 = primitive(&database, Primitive::Integer(Integer::I64));
+    let check = Check::UnpackLength {
+        expected: 2,
+        found: Operand::Constant(mir::Constant::integer(i64, 3)),
+    };
+    let zero = Rvalue::Use(Operand::Constant(mir::Constant::float(f64, 0.0)));
+    let functions = [("fail", body(&database, f64, zero, Some(check)))];
+    let text = super::module(&database, &functions);
+    assert!(
+        text.contains("call void @baryon_rt_panic_unpack(i32 2, i64 3, ptr "),
+        "{text}"
+    );
+}
