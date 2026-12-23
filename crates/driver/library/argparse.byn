@@ -51,7 +51,8 @@ def _scalar(written: str) -> str:
 
 
 def _argument(field: Field) -> Argument:
-    """The argument `field` becomes by Typer's rule, as the module's docstring states it."""
+    """The argument `field` becomes by Typer's rule, as the module's docstring states it.
+    No two have the same flag, `--help` included: the checker reports such a field."""
     is_list = field.type.replace(" ", "").startswith("list[")
     type_name = _scalar(field.type)
     if field.default is None:
@@ -63,11 +64,9 @@ def _argument(field: Field) -> Argument:
             type_name,
         )
     option = "--" + field.name.replace("_", "-")
-    # Python's `add_argument` raises for the first; the second has no text to tell which flag
-    # turns the option the other way.
-    assert option != "--help", "argument --help: conflicting option string: --help"
     metavar = field.name.upper()
     if type_name == "bool" and not is_list:
+        # Any other text would not tell which flag turns the option the other way.
         literal = field.default == "True" or field.default == "False"
         assert literal, "write the default of a `bool` option as `True` or `False`"
         if field.default == "True":

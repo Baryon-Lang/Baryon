@@ -140,3 +140,40 @@ def main():
 ";
     assert_eq!(check_one(own), "");
 }
+
+/// Two option fields that would share a flag, and one named `help`, are reported at the field,
+/// where Python's `add_argument` raises "conflicting option string". A positional argument has
+/// no flag, so it may be named `help`.
+#[test]
+fn fields_that_share_a_flag() {
+    let program = r"
+class Options(Struct, Fields):
+    clip: bool = True
+    no_clip: bool = False
+    help: str = 'none'
+
+
+class Fine(Struct, Fields):
+    help: str
+    no_clip: str
+    marks: str = 'x'
+    clip: bool = True
+    no_marks: bool = False
+";
+    assert_eq!(
+        check_one(program),
+        r"error: two fields are both the option `--no-clip`
+ --> main.byn:3:5
+  |
+3 |     no_clip: bool = False
+  |     ^^^^^^^^^^^^^^^^^^^^^ the flag `clip` already has
+  = note: rename the field
+
+error: an option field cannot be named `help`
+ --> main.byn:4:5
+  |
+4 |     help: str = 'none'
+  |     ^^^^^^^^^^^^^^^^^^ `--help` prints the tool's help
+  = note: rename the field"
+    );
+}

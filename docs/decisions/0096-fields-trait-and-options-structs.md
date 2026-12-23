@@ -77,12 +77,15 @@ generic structs cannot name `Fields` yet, and the third class function, renamed 
    - `T | None = None` is an option that may be left out.
    - The help of each argument is the field's docstring, and the description is the struct's
      docstring. Help, usage and errors are Python 3.13's, character for character.
-6. **Two shapes are compile errors at the field,** because no reading of them is clear:
+6. **Three shapes are compile errors at the field,** because no reading of them is clear:
    - A `bool` field with no default: "a `bool` field read from the command line needs a
      default", with a note to give it `= False` or `= True`.
    - A second `list` field with no default: "only one list field may be a positional
      argument", since the split between two lists is ambiguous. Python's `argparse` accepts it
      and gives every value to the first; Baryon refuses rather than copy that.
+   - Two fields with the same option, `clip: bool = True` beside `no_clip: bool = False`, or
+     an option field named `help`: the second could never be given. Added in review; Python's
+     `add_argument` raises "conflicting option string" for both.
    In version 0 `argparse` is the only reader of `Fields`, so the checker applies these at the
    struct that names `Fields`. When a second reader comes, they move to `argparse`'s own call.
 

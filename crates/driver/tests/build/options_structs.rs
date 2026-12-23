@@ -273,28 +273,36 @@ def main():
     );
 }
 
-/// An option field named `help` stops the tool with Python's words, and a `bool` option whose
-/// default is an expression, which cannot name its flag, stops it with a message.
+/// A `bool` option whose default is an expression, which cannot name its flag, stops the tool
+/// with a message.
 #[test]
-fn options_no_flag_can_name_stop_the_tool() {
-    for (name, fields, message) in [
-        (
-            "options-help-field",
-            "help: str = \"\"",
-            "argument --help: conflicting option string: --help",
-        ),
-        (
-            "options-constant-flag",
-            "loud: bool = 2 > 1",
-            "write the default of a `bool` option as `True` or `False`",
-        ),
-    ] {
-        let program = format!(
-            "import argparse\n\n\nclass Options(Struct, Fields):\n    \
-             {fields}\n\n\ndef main():\n    argparse.parse_args(Options)\n"
-        );
-        let (_, error, status) = ran(name, &program, &[]).unwrap();
-        assert!(error.contains(message), "{error}");
-        assert_ne!(status, Some(0));
-    }
+fn an_option_no_flag_can_name_stops_the_tool() {
+    let program = "import argparse\n\n\nclass Options(Struct, Fields):\n    \
+                   loud: bool = 2 > 1\n\n\ndef main():\n    argparse.parse_args(Options)\n";
+    let (_, error, status) = ran("options-constant-flag", program, &[]).unwrap();
+    let message = "write the default of a `bool` option as `True` or `False`";
+    assert!(error.contains(message), "{error}");
+    assert_ne!(status, Some(0));
+}
+
+/// Two structs of the same name keep their own functions where one module's path, `pack.a`, and
+/// the other's name, `pack__a`, differ only by a dot and two underscores.
+#[test]
+fn structs_of_modules_with_like_names_keep_their_own_functions() {
+    let one = "class C(Struct, Fields):\n    x: int\n";
+    let other = "class C(Struct, Fields):\n    y: int\n";
+    let main = "from pack.a import C\nfrom pack__a import C as D\n\n\n\
+                def main() -> Raises[None, ValueError]:\n    \
+                print(C.from_texts({\"x\": [\"1\"]}), D.from_texts({\"y\": [\"2\"]}))\n";
+    let files = [
+        ("pack/a.byn", one),
+        ("pack__a.byn", other),
+        ("main.byn", main),
+    ];
+    let directory = package("options-like-modules", &files).unwrap();
+    let (output, program) = baryon_build(&directory.0).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&program).output().unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "C(x=1) C(y=2)\n");
 }

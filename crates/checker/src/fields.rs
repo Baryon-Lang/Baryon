@@ -20,15 +20,30 @@
 //! assert!(field_reading("Angle").is_none());
 //! ```
 
-/// The start of the name of the file the application writes for a struct that names
-/// `Fields`, after which come the struct's module, with each `.` written `__`, then `__` and the
-/// struct's name: `<std>/fields_of__main__Options.byn`.
-pub const FIELDS_FILE_PREFIX: &str = "<std>/fields_of__";
-
 use crate::lower::Lowerer;
-use database::Db;
+use database::{Db, LIBRARY_ROOT, ModuleName};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Item, Type, TypeKind};
+
+/// The name of the file the application writes for the struct `class` of `module`, which names
+/// `Fields`: a folder for each part of the module's name, then the struct's. A `/` cannot be
+/// part of a name, so no two structs share a file, as `C` in `pack/a.byn` and `C` in
+/// `pack__a.byn` would if the parts were joined by `__`.
+///
+/// ```
+/// use database::ModuleName;
+///
+/// let module = ModuleName::from_dotted("pack.tools").unwrap();
+/// assert_eq!(
+///     checker::fields_file(&module, "Options"),
+///     "<std>/fields_of/pack/tools/Options.byn",
+/// );
+/// ```
+#[must_use]
+pub fn fields_file(module: &ModuleName, class: &str) -> String {
+    let folders = module.components().join("/");
+    format!("{LIBRARY_ROOT}fields_of/{folders}/{class}.byn")
+}
 
 /// Whether the class declared at `name` in `file` is the standard `Fields` trait, the class of
 /// that name in the library's `builtins` file, whose class functions the compiler writes for
@@ -135,10 +150,10 @@ impl<'db> Lowerer<'db> {
     /// The class functions the application wrote for the struct `class` when it names the
     /// standard trait `Fields` among `traits`: `fields`, `from_texts` and `docstring`, from the
     /// struct's file of its own. Each field is checked first (decision 0096, points 3 and 6): a
-    /// field no reader converts, a `bool` with no default, and a second list with no default
-    /// are reported at the field, and the application then wrote no file. A generic struct
-    /// cannot name `Fields` yet, nor can one with its own `__init__`. Empty when the struct
-    /// does not name `Fields`.
+    /// field no reader converts, a `bool` with no default, a second list with no default and
+    /// an option whose flag is taken are reported at the field, and the application then wrote
+    /// no file. A generic struct cannot name `Fields` yet, nor can one with its own `__init__`.
+    /// Empty when the struct does not name `Fields`.
     pub(crate) fn fields_methods(&mut self, class: NodeId, traits: &[Item<'db>]) -> Vec<Item<'db>> {
         if !self.names_fields(traits) {
             return Vec::new();
@@ -170,11 +185,7 @@ impl<'db> Lowerer<'db> {
         ) else {
             return Vec::new();
         };
-        let path = format!(
-            "{FIELDS_FILE_PREFIX}{}__{}.byn",
-            module.to_string().replace('.', "__"),
-            self.tree.text(name, self.text)
-        );
+        let path = fields_file(module, self.tree.text(name, self.text));
         let Some(&file) = self
             .package
             .files(self.db)
@@ -204,12 +215,7 @@ impl<'db> Lowerer<'db> {
     /// library: in version 0 only a library function, such as `argparse.parse_args`, takes a
     /// class (decision 0096). Any program may still pass its class to one.
     pub(crate) fn class_parameter(&mut self, annotation: NodeId, ty: Type<'db>) {
-        if is_class_type(self.db, ty)
-            && !self
-                .file
-                .source(self.db)
-                .name()
-                .starts_with(database::LIBRARY_ROOT)
+        if is_class_type(self.db, ty) && !self.file.source(self.db).name().starts_with(LIBRARY_ROOT)
         {
             self.error(
                 annotation,
@@ -241,6 +247,7 @@ impl<'db> Lowerer<'db> {
             .collect();
         let mut fine = true;
         let mut positional_list: Option<String> = None;
+        let mut flags: Vec<(String, String)> = Vec::new();
         for statement in statements {
             let (Some(target), Some(annotation)) = (
                 self.tree.child(statement, Role::Target),
@@ -250,7 +257,8 @@ impl<'db> Lowerer<'db> {
             };
             let name = self.tree.text(target, self.text).to_owned();
             let written = self.tree.text(annotation, self.text).to_owned();
-            let defaulted = self.tree.child(statement, Role::Value).is_some();
+            let default = self.tree.child(statement, Role::Value);
+            let defaulted = default.is_some();
             let Some(reading) = field_reading(&written) else {
                 let message = format!(
                     "the field `{name}` has type `{written}`, which `from_texts` cannot convert"
@@ -281,6 +289,14 @@ impl<'db> Lowerer<'db> {
                 );
                 fine = false;
             }
+            if let Some(default) = default {
+                let turns_off = reading.scalar == "bool"
+                    && reading.shape == FieldShape::One
+                    && self.tree.text(default, self.text) == "True";
+                let flag = option_flag(&name, turns_off);
+                fine &= self.flag_is_free(statement, &flag, &flags);
+                flags.push((flag, name.clone()));
+            }
             if reading.shape == FieldShape::List && !defaulted {
                 if let Some(first) = &positional_list {
                     let hint = format!(
@@ -302,6 +318,35 @@ impl<'db> Lowerer<'db> {
         }
         fine
     }
+
+    /// Whether no earlier field has the option `flag` of the field at `statement`, reporting the
+    /// field if one has, or if it is the `--help` of every tool. Each earlier option in `flags`
+    /// is its flag and its field's name. Python's `add_argument` raises for the same two.
+    fn flag_is_free(&mut self, statement: NodeId, flag: &str, flags: &[(String, String)]) -> bool {
+        let earlier = flags.iter().find(|(taken, _)| taken == flag);
+        let (message, label) = if flag == "--help" {
+            (
+                "an option field cannot be named `help`".to_owned(),
+                "`--help` prints the tool's help".to_owned(),
+            )
+        } else if let Some((_, first)) = earlier {
+            (
+                format!("two fields are both the option `{flag}`"),
+                format!("the flag `{first}` already has"),
+            )
+        } else {
+            return true;
+        };
+        self.error(statement, &message, &label, Some("rename the field"));
+        false
+    }
+}
+
+/// The option `argparse` gives a field with a default: `--no-clip` for a `bool` named `clip`
+/// that `turns_off` when the flag is given, and `--sky-radius` for any other, `sky_radius`.
+fn option_flag(name: &str, turns_off: bool) -> String {
+    let prefix = if turns_off { "--no-" } else { "--" };
+    format!("{prefix}{}", name.replace('_', "-"))
 }
 
 #[cfg(test)]

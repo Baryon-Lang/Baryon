@@ -186,7 +186,7 @@ mod units;
 mod written_bounds;
 
 pub use destructors::destructor;
-pub use fields::{FIELDS_FILE_PREFIX, FieldReading, FieldShape, field_reading};
+pub use fields::{FieldReading, FieldShape, field_reading, fields_file};
 
 use database::{File, Package};
 use diagnostics::Diagnostic;

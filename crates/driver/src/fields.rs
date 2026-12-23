@@ -3,11 +3,12 @@
 //! which builds the struct from texts by field name.
 //!
 //! Both are written as Baryon code, in a standard-library file of their own for each such
-//! struct, `<std>/fields_of__main__Options.byn` for `Options` in `main.byn`. The checker
-//! counts the file's two functions among the struct's methods, so `Options.fields()` and a
-//! generic `S.fields()` call them like any method. Writing them as code, rather than building
-//! their compiled form by hand, means they are checked, compiled and optimized by the same
-//! stages as every other function, and a reader can see exactly what they do.
+//! struct, `<std>/fields_of/main/Options.byn` for `Options` in `main.byn`
+//! ([`checker::fields_file`]). The checker counts the file's two functions among the struct's
+//! methods, so `Options.fields()` and a generic `S.fields()` call them like any method. Writing
+//! them as code, rather than building their compiled form by hand, means they are checked,
+//! compiled and optimized by the same stages as every other function, and a reader can see
+//! exactly what they do.
 //!
 //! `from_texts` reads each field with a reader of `<std>/fields_texts.byn` chosen by the
 //! field's written type ([`checker::field_reading`]): the fields with no default first, which
@@ -15,12 +16,10 @@
 //! field with a default that `values` names is set. A struct with a field no reader converts
 //! gets no file: the checker reports that field.
 
-use checker::{FieldShape, field_reading};
+use checker::{FieldShape, field_reading, fields_file};
 use database::{Db, File};
 use std::fmt::Write as _;
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
-
-use checker::FIELDS_FILE_PREFIX as PREFIX;
 
 /// One field of a struct that names `Fields`, as written.
 struct Written<'a> {
@@ -47,7 +46,6 @@ pub(crate) fn generated(db: &dyn Db, file: File) -> Vec<(String, String)> {
     if let Ok(module) = database::module_name(db, file)
         && !binds_fields(tree, text)
     {
-        let module = module.to_string();
         for class in tree.children_with(tree.root(), Role::Body) {
             if tree.kind(class) != SyntaxKind::ClassDefinition || !names_fields(tree, text, class) {
                 continue;
@@ -61,9 +59,9 @@ pub(crate) fn generated(db: &dyn Db, file: File) -> Vec<(String, String)> {
             let Some(fields) = fields(tree, text, class) else {
                 continue;
             };
-            let path = format!("{PREFIX}{}__{name}.byn", module.replace('.', "__"));
+            let path = fields_file(module, name);
             let doc = documentation(tree, text, class);
-            written.push((path, source(&module, (name, doc), &fields)));
+            written.push((path, source(&module.to_string(), (name, doc), &fields)));
         }
     }
     written

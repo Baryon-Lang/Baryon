@@ -132,13 +132,17 @@ count. Each of these is an error where it is written:
 error: the field `center` has type `Point`, which `from_texts` cannot convert
 error: a `bool` field read from the command line needs a default
 error: only one list field may be a positional argument
+error: two fields are both the option `--no-clip`
+error: an option field cannot be named `help`
 error: a generic struct cannot name `Fields` yet
 ```
 
 A `bool` with no default would be a positional argument that takes `True` or `False`, which no
 command line spells; `= False` makes it a flag that turns it on, `= True` a `--no-` flag that
 turns it off. Two list fields with no default would split the leftover values between them
-by guesswork, so the second needs a default, which makes it an option.
+by guesswork, so the second needs a default, which makes it an option. Two options cannot share
+a flag, as `clip: bool = True` and `no_clip: bool = False` would, nor take the `--help` of every
+tool; Python's `add_argument` raises `conflicting option string` for both when the tool starts.
 
 ### Through a type parameter
 
@@ -171,8 +175,6 @@ error: only a standard-library function may take a class yet
 - **Integers past `i64`** and digits outside ASCII, which Python's `int` reads, are refused.
 - **A value that does not fit its integer type**, `--level 300` for a `u8`, is an error;
   Python has no fixed-size integers.
-- **An option field named `help`** stops the tool with Python's message, `conflicting option
-  string: --help`, since every tool has that option.
 - **The default of a `bool` option is written `True` or `False`**, so that the flag's name can say
   which way it turns the option; another expression there stops the tool with a message.
 
