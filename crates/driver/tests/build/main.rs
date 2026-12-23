@@ -325,6 +325,7 @@ mod solve_ivp;
 mod solve_ivp_dense;
 mod solve_ivp_dop853;
 mod solve_ivp_events;
+mod solve_ivp_stiff;
 mod sort_keys;
 mod sorting;
 mod source_catalog;
