@@ -136,6 +136,9 @@ pixels to 8.0; the star's own is 7.1:
 
 - `stats.select_ids(ids)` is an `ApertureStats` of the apertures whose `id` is in `ids`, a list or
   an array such as `stats.id[stats.sum > 1000.0]`, in that order; `stats.select_id(id)` of one.
+- `stats[0]`, `stats[-1]`, `stats[1:3]`, `stats[[2, 0]]` and `stats[stats.sum > 1000.0]` choose by
+  place, and `len(stats)` counts the apertures. Each copies the part of the image it keeps, so a loop
+  over many apertures is quicker over the arrays, `stats.sum[k]`.
   Each aperture keeps its `id`, and nothing is measured again. An id it lacks raises
   `ValueError`.
 - `stats.to_table()` is a `DataFrame[ApertureStatsRow]` of Photutils' default columns, one row
@@ -210,7 +213,7 @@ pixels and for the pixels of the sums, `no_overlap` only when both have it, and 
 | `stats.select_id(2)`, `stats.select_ids([3, 1])` | The same | They work on one position too, where Photutils raises `TypeError` |
 | `stats.to_table()` | A `DataFrame[ApertureStatsRow]`, read as `table.fwhm` | The default columns but `sky_centroid`, as a table column cannot hold a `SkyCoord` until the tables of roadmap 4.2.6; None is NaN |
 | `stats.to_table(columns=[...])` | Not yet built | Choose from the table: `stats.to_table()[["id", "sum"]]` |
-| `stats[0]`, `stats[mask]` | `stats.select_id(1)`, `stats.select_ids(stats.id[mask])` | Indexing waits for indexing of classes, as `catalog[i]` does (roadmap 4.7.20) |
+| `stats[0]`, `stats[1:3]`, `stats[mask]`, `len(stats)`, `for one in stats` | The same | One aperture's statistics are arrays of one value and can be indexed, where Photutils raises `TypeError`; a place past the ends panics |
 | `stats.ids`, `stats.n_apertures` | `stats.id`, `stats.n_positions` | Deprecated in Photutils 3.1, so not ported |
 | `properties`, `copy()`, `isscalar` | Not yet built | Read the properties |
 | `decode_flags(return_bit_values=True)` | Not yet built | Test the bits with `&` |

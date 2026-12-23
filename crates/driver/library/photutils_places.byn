@@ -1,0 +1,43 @@
+"""Which of a list of sources `x[...]` chooses (roadmap 4.7.20): the places that a whole number,
+a slice, a list of places or a mask names among `count` sources, by NumPy's rules. The
+`__getitem__` methods of `SourceCatalog`, `ApertureStats` and `IsophoteList` share these. Internal to the
+standard library.
+
+An index out of range panics with the message an array gives, as `x[7]` on an array does.
+"""
+
+
+def chosen_places(count: int, index: int) -> Array[int, 1]:
+    """The one place `index` among `count`, a negative one counted from the end."""
+    at: Array[int, 1] = Array.zeros(1, int)
+    at[0] = _every(count)[index if index >= 0 else count + index]
+    return at
+
+
+def chosen_places(count: int, index: slice) -> Array[int, 1]:
+    """The places in the slice `index` of `count`, clipped to them as Python clips."""
+    return _every(count)[index].copy()
+
+
+def chosen_places(count: int, index: list[int]) -> Array[int, 1]:
+    """The places `index` among `count`, in that order, negative ones counted from the end."""
+    every = _every(count)
+    at: Array[int, 1] = Array.zeros(len(index), int)
+    for k in range(len(index)):
+        at[k] = every[index[k] if index[k] >= 0 else count + index[k]]
+    return at
+
+
+def chosen_places(count: int, index: Array[int, 1]) -> Array[int, 1]:
+    """The places `index` among `count`, as a list of them."""
+    return chosen_places(count, [k for k in index])
+
+
+def chosen_places(count: int, index: Array[bool, 1]) -> Array[int, 1]:
+    """The places where the mask `index` holds True. Panics when it is not `count` long."""
+    return _every(count)[index]
+
+
+def _every(count: int) -> Array[int, 1]:
+    """Every place, 0 to `count - 1`."""
+    return Array.arange(count)

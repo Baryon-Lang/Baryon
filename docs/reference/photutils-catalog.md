@@ -360,7 +360,12 @@ along `x`, which is east.
 one of the sources 5 and 2, in that order; an array of labels does as well as a list. Each source
 keeps the measurements it has, and the methods, such as `flux_radius`, measure the sources chosen. A
 label the catalog lacks raises Photutils' `ValueError`, such as `label [9] is invalid (not in this
-catalog)`. To keep the sources a property picks out, choose their labels:
+catalog)`.
+
+`catalog[0]` is a catalog of the first source, `catalog[-1]` of the last, `catalog[2:5]` of a slice,
+`catalog[[4, 0]]` of a list or array of places and `catalog[mask]` of the sources where a mask
+is True; `len(catalog)` counts them. A place past the ends panics, as an array's does. To keep the
+sources a property picks out, use it as a mask:
 
 ```python
 from math import exp
@@ -379,17 +384,22 @@ def main() -> Raises[None, ValueError]:
     if segm is None:
         return
     catalog = SourceCatalog(image, segm)
-    flux = catalog.kron_flux
-    labels = catalog.labels
-    bright = catalog.select_labels(labels[flux > 1200.0])
+    bright = catalog[catalog.kron_flux > 1200.0]
     print(bright.labels, bright.x_centroid.round(3))
+    brightest_first = catalog[(-catalog.kron_flux).argsort()]
+    print(brightest_first.labels, len(brightest_first[:2]))
 ```
 
 It prints, as Photutils does:
 
 ```text
 [2 3] [36. 50.]
+[3 2 1 4] 2
 ```
+
+Each catalog made this way copies the images, as the methods that measure need them, so `for source
+in catalog:` copies them once for each source: 40 ms each for an image of 2000 x 2000 pixels. To go
+through many sources, loop over their places and read the arrays, `catalog.x_centroid[k]`.
 
 ### Cost
 
@@ -426,7 +436,7 @@ up to 16 passes over a Gaussian window per source.
 | `catalog.make_circular_apertures(radius)`, `local_background_aperture` | The same | Always a list |
 | `catalog.plot_kron_apertures(ax=ax, color="w")`, `plot_circular_apertures(5, ax=ax)` | `plot_kron_apertures(ax, color="w")`, `plot_circular_apertures(5.0, ax)` | As for [an aperture's `plot`](photutils-aperture.md#drawing-apertures) |
 | `catalog.select_label(3)`, `catalog.select_labels([5, 2])` | The same | `select_label` gives a catalog of one source, whose properties are arrays |
-| `catalog[i]`, `catalog[mask]` | `catalog.select_labels(labels)` | A class cannot take `[...]` yet |
+| `catalog[0]`, `catalog[2:5]`, `catalog[[4, 0]]`, `catalog[mask]`, `len(catalog)`, `for source in catalog` | The same | A catalog of one source keeps its arrays and can be indexed, where Photutils raises `TypeError`; each copies the images; a place past the ends panics |
 | `SourceCatalog(data, segm, detection_catalog=detection)` | The same | A `detection` of some of the sources raises `ValueError` |
 | Quadratic centroids with a masked pixel in the 3 x 3 box | Within 1e-13 | The pseudo-inverse comes from Baryon's singular value decomposition, not LAPACK's |
 | `decode_segmentation_flags(flags, return_bit_values=True)` | Not built | Names only |
@@ -456,6 +466,10 @@ Kron parameters: every position, size and angle has Photutils' bits, and so do t
 area of each Kron aperture with every method, 52 of the 181 measured in Photutils as the ellipse of
 equal axes that stands for its circle.
 
+`crates/driver/tests/build/photutils_indexing.rs` indexes a catalog, and the other lists of sources,
+at a place, a slice, a list, an array and a mask: every number has the ten digits that
+`tests/fixtures/source_indexing/record.py` recorded with Photutils 3.1.1.
+
 `crates/driver/tests/build/sky_apertures.rs` checks the sky properties against 20 catalogs that
 `tests/fixtures/sky_apertures/catalog.py` recorded with Photutils 3.1.1 through tangent-plane
 systems with shear, `SIN` in FK5, Galactic `TAN`, `ZEA` with a `PC` matrix and `TAN` with SIP
@@ -467,10 +481,8 @@ example prints what Photutils prints.
 
 ## Not built yet
 
-Row 4.7.20 of the [roadmap](../../ROADMAP.md) still has these to add:
+Row 4.7.20 of the [roadmap](../../ROADMAP.md) still has this to add:
 
-- `catalog[i]`, `catalog[2:5]` and `catalog[mask]`: they wait for classes to take indexing
-  (`__getitem__`); `select_labels` chooses sources until then.
 - `to_table(columns=...)` and extra properties, which need a table whose columns are named when
   the program runs ([idea I.89](../../ROADMAP.md#ideas)).
 
