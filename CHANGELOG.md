@@ -11,6 +11,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- `find_peaks` takes `wcs=`, a world coordinate system, and gives each peak's position on the sky,
+  and its centroid's with a `centroid_func`
+  ([A position beside each peak](docs/reference/photutils-detection.md#a-position-beside-each-peak),
+  roadmap 4.7.49).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
