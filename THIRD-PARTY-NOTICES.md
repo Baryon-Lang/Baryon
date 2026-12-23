@@ -447,6 +447,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | [`crates/driver/library/astrobaryon_ls_trig.byn`](crates/driver/library/astrobaryon_ls_trig.byn) | `trig_sum`, `extirpolate` and the low-rank NUFFT of `lombscargle/implementations/utils.py` |
 | [`crates/driver/library/astrobaryon_ls_methods.byn`](crates/driver/library/astrobaryon_ls_methods.byn) | The method choice of `lombscargle/implementations/main.py`, `autofrequency`, and the bootstrap of `lombscargle/_statistics.py` |
 | [`crates/driver/library/astrobaryon_ls_stats.byn`](crates/driver/library/astrobaryon_ls_stats.byn) | The single-frequency, naive, Davies and Baluev statistics of `lombscargle/_statistics.py` |
+| [`crates/driver/library/astrobaryon_ls_multiband.byn`](crates/driver/library/astrobaryon_ls_multiband.byn) | `LombScargleMultiband` of `lombscargle_multiband/core.py`, and `mbfast_impl.py` |
+| [`crates/driver/library/astrobaryon_ls_multiband_fit.byn`](crates/driver/library/astrobaryon_ls_multiband_fit.byn) | `mbflex_impl.py` and `mle.py` of `lombscargle_multiband/implementations/` |
+| [`crates/driver/tests/fixtures/lombscargle_multiband/`](crates/driver/tests/fixtures/lombscargle_multiband/) | The script that records AstroPy's multiband periodograms, and the programs that check them, with their values |
 | [`crates/driver/tests/fixtures/astrobaryon_tied/`](crates/driver/tests/fixtures/astrobaryon_tied/) | The script that records AstroPy's fits with tied parameters, and the program that checks them, with its results |
 | [`crates/driver/tests/fixtures/astrobaryon_functional/`](crates/driver/tests/fixtures/astrobaryon_functional/) | The script that records AstroPy's functional models, and the program that checks them, with its values |
 | [`crates/driver/tests/fixtures/astrobaryon_linear/`](crates/driver/tests/fixtures/astrobaryon_linear/) | The script that records AstroPy's linear fits, and the program that checks them, with its results |

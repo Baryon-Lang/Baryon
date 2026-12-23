@@ -1,0 +1,113 @@
+"""Checks AstroBaryon's multiband Lomb-Scargle periodograms and models against the results
+AstroPy 8.0.3 recorded in `multiband.txt` (see `record.py`). Each result is compared with
+AstroPy's relative to the largest value of its array, within the bound for its kind times the
+condition number of the fit, which the recorder writes, since both libraries' rounding grows by
+it. Prints `done`, or the cases out of bounds."""
+
+from linalg import LinAlgError
+from math import inf, isnan
+
+from astrobaryon.timeseries import LombScargleMultiband
+
+
+def bound(kind: str) -> f64:
+    """The largest difference allowed for a kind of result, before the condition number."""
+    if kind == "grid":
+        return 0.0
+    return 1.0e-15
+
+
+def floats(text: str) -> Raises[Array[f64, 1], ValueError]:
+    """The floats of `text`, split at spaces."""
+    parts = text.strip().split(" ")
+    found = Array.zeros(len(parts))
+    for k in range(len(parts)):
+        found[k] = float(parts[k])
+    return found
+
+
+def setting(word: str) -> Raises[f64 | None, ValueError]:
+    """A regularization, or None for `None`."""
+    if word == "None":
+        return None
+    return float(word)
+
+
+def periodogram(parts: list[str], call: list[str]) -> Raises[LombScargleMultiband, ValueError]:
+    """The `LombScargleMultiband` of a case's observations and settings."""
+    t = floats(parts[1])
+    y = floats(parts[2])
+    bands = parts[3].strip().split(" ")
+    errors: Array[f64, 1] | None = None
+    if parts[4].strip() != "none":
+        errors = floats(parts[4])
+    return LombScargleMultiband(
+        t,
+        y,
+        bands,
+        errors,
+        "standard",
+        int(call[4]),
+        int(call[5]),
+        setting(call[6]),
+        setting(call[7]),
+        call[8] == "True",
+        call[9] == "True",
+        call[10] == "True",
+    )
+
+
+def result(parts: list[str]) -> Raises[Array[f64, 1], ValueError | LinAlgError]:
+    """AstroBaryon's answer to a case, as one line of numbers."""
+    call = parts[0].strip().split(" ")
+    ls = periodogram(parts, call)
+    if call[0] == "power":
+        return ls.power(floats(parts[5]), call[1], call[2], call[3])
+    if call[0] == "grid":
+        return ls.autofrequency(float(call[1]), float(call[2]))
+    if call[0] == "parameters":
+        return ls.model_parameters(float(call[1]))
+    if call[0] == "offset":
+        return ls.offset()
+    model = ls.model(floats(parts[5]), float(call[1]))
+    rows, columns = model.shape
+    out = Array.zeros(rows * columns)
+    for i in range(rows):
+        for j in range(columns):
+            out[i * columns + j] = model[i, j]
+    return out
+
+
+def difference(found: Array[f64, 1], wanted: Array[f64, 1]) -> f64:
+    """The largest difference of `found` from `wanted`, over the largest size in `wanted`;
+    infinite where they differ in length or `found` has a NaN."""
+    if len(found) != len(wanted):
+        return inf
+    scale = 0.0
+    for k in range(len(wanted)):
+        scale = max(scale, abs(wanted[k]))
+    worst = 0.0
+    for k in range(len(wanted)):
+        if isnan(found[k]):
+            return inf
+        if found[k] != wanted[k]:
+            worst = max(worst, abs(found[k] - wanted[k]) / scale)
+    return worst
+
+
+def main() -> Raises[None, OSError | ValueError | LinAlgError]:
+    """Compares every case."""
+    with open("multiband.txt") as file:
+        lines = file.read().split("\n")
+    cases = 0
+    for line in lines:
+        if line == "":
+            continue
+        parts = line.split(" ; ")
+        kind = parts[0].split(" ")[0].copy()
+        gap = difference(result(parts), floats(parts[6])) / float(parts[7])
+        cases += 1
+        if gap > bound(kind):
+            print(f"case {cases} {parts[0]}: off by {gap}")
+    assert cases == 274, "the file holds 274 cases"
+    print("done")
