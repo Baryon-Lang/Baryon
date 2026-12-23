@@ -368,6 +368,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   they take 1.3 nanoseconds an element, up from 0.8. The larger ERFA routines take 0.75 to 0.85
   times as long as before ([In loops](docs/reference/array-functions.md#in-loops), roadmap
   1.13.31).
+- Faster: a loop that reads another row of the table it writes, `a[i, j] = 0.3 * a[i, j] + 0.7 *
+  a[i - 1, j]`, computes several elements at once, with the same bits: 0.24 nanoseconds an element
+  where it took 0.43, from about 12 elements a row up
+  ([Vector loops](docs/reference/parallel-loops.md#simd), roadmap 2.21).
 
 ### Fixed
 

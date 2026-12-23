@@ -173,6 +173,7 @@ mod images_filters;
 mod images_gif;
 mod images_maths;
 mod images_selections;
+mod independent_loops;
 mod inflate;
 mod initializers;
 mod integer_edges;
