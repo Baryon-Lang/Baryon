@@ -137,8 +137,8 @@ fn a_fits_table_is_read_and_described() -> io::Result<()> {
 /// Reads columns whose unit or parts a field would lose, and writes ones that FITS cannot hold.
 const LOST: &str = r#"
 from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
 from astrobaryon.table import Table
-from astrobaryon.time import Time
 
 
 class Number(Struct):
@@ -153,8 +153,8 @@ class Angle(Struct):
     x: Quantity[u.deg]
 
 
-class Moment(Struct):
-    x: Time
+class Place(Struct):
+    x: SkyCoord
 
 
 class Two(Struct):
@@ -201,8 +201,8 @@ def main() -> Raises[None, OSError | ValueError]:
     except ValueError as error:
         print(error.message)
     try:
-        moment: DataFrame[Moment] = Table.read("parts.fits", columns={"x": "when"})
-        print(moment)
+        place: DataFrame[Place] = Table.read("parts.fits", columns={"x": "place"})
+        print(place)
     except ValueError as error:
         print(error.message)
     rates = DataFrame([Rate(2.0 * u.electron / u.s, 1.0 * u.wk)])
@@ -219,7 +219,7 @@ def main() -> Raises[None, OSError | ValueError]:
     except ValueError as error:
         print(error.message)
     try:
-        Table.write(DataFrame([Moment(Time("2024-01-01"))]), "times.fits")
+        Table.write(DataFrame([Place(SkyCoord(1.0 * u.deg, 2.0 * u.deg))]), "places.fits")
     except ValueError as error:
         print(error.message)
     try:
@@ -239,15 +239,15 @@ stars.fits: the table has no column 'Plx'; it has name, plx, rate, seen, id, B-V
 stars.fits: the column 'id' has no unit, and its field is a quantity in 'deg'; declare the field as a plain number to read it
 stars.fits: the column 'rate' is in 'count min-1', which does not convert to 'deg'
 parts.fits: the column 'place.ra' is stored as part of 'place', a SkyCoord, which `Table` does not read yet
-parts.fits: the column 'when' is stored as part of 'when', a Time, which `Table` does not read yet
+parts.fits: the column 'when' holds times; declare the field as a `Time`
 image.fits: No table found
 stars.fits.gz: `Table` does not read or write compressed files yet
 stars.fits: the column 'tag' has the unit 'm', on a column with no numbers; `fits.getdata` reads the column without its unit
-parts.fits: the column 'when' holds times, which `Table` reads and writes in ECSV files, not yet in FITS files
+parts.fits: the column 'place' holds positions, which `Table` reads and writes in ECSV files, not yet in FITS files
 rates.fits: the column 'x' cannot be written to a FITS file: FITS has no unit 'electron'; an ECSV file holds any unit
 rates.fits: the column 'y' cannot be written to a FITS file: FITS cannot write the unit 'wk', whose number in units that FITS has, 7, is not a power of 10; an ECSV file holds any unit
 two.fits: two columns would be named 'y'
-times.fits: the column 'x' holds times, which `Table` reads and writes in ECSV files, not yet in FITS files
+places.fits: the column 'x' holds positions, which `Table` reads and writes in ECSV files, not yet in FITS files
 File stars.fits already exists. If you mean to replace it then use the argument "overwrite=True".
 "#;
 

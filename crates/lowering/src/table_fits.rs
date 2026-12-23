@@ -7,10 +7,12 @@
 //!
 //! 1. `table_is_fits` says from the file's name and `format=` which of the two it is.
 //! 2. To read, `fits_table_open` checks the table's header against the frame's fields, and gives
-//!    the plan for reading the columns with the number that converts each to its field's unit.
+//!    the plan for reading the columns, the number that converts each to its field's unit, and for
+//!    each column of times what `fits_times` of `<std>/astrobaryon_table_fits_times.byn` needs to
+//!    make it.
 //! 3. To write, `fits_table_units` gives what each column's `TUNITn` card holds.
 //!
-//! A column of times is not read from FITS or written to it yet: `table_is_fits` raises for a
+//! A column of positions is not read from FITS or written to it yet: `table_is_fits` raises for a
 //! frame that has one, so such a frame needs the ECSV half alone.
 
 use crate::builder::Builder;
@@ -41,7 +43,10 @@ impl<'db> Builder<'db> {
         if !self.csv_call("table_is_fits", given, is_fits.clone(), node) {
             return;
         }
-        if columns.iter().any(|column| self.is_object(column.element)) {
+        if columns
+            .iter()
+            .any(|column| self.is_position(column.element))
+        {
             return ecsv(self);
         }
         let (then, otherwise) = (self.new_block(), self.new_block());
@@ -82,7 +87,8 @@ impl<'db> Builder<'db> {
     ) {
         let whole = Type::new(self.db, TypeKind::List(self.int_type()));
         let factors = Type::new(self.db, TypeKind::List(self.float_type()));
-        let opened = Type::new(self.db, TypeKind::Tuple(vec![whole, factors]));
+        let opened = vec![whole, factors, self.texts_type()];
+        let opened = Type::new(self.db, TypeKind::Tuple(opened));
         let opened = self.temporary(opened, node);
         let given = [path.clone()]
             .into_iter()
@@ -95,7 +101,7 @@ impl<'db> Builder<'db> {
         self.drop_later(opened);
         let part = |field| Place::from(opened).project(Projection::Field(field));
         let sources = (part(0), path, Place::from(fields[0]));
-        let converted = (checked, part(1));
+        let converted = (checked, part(1), Some(part(2)));
         if let Some(built) = self.fits_columns_read(columns, sources, Some(&converted), node) {
             self.assign(place, Rvalue::Aggregate(self.ty(node), built), node);
         }

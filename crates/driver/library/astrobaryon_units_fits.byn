@@ -50,8 +50,8 @@ def _size(name: str) -> Raises[tuple[float, list[str]], ValueError]:
 
 
 def fits_parts(text: str, votable: bool) -> Raises[UnitParts, ValueError]:
-    """The unit AstroPy writes as `text` in units that a FITS file has. With `votable`, in units that
-    a VOTable has, which are those, but for `deg_C`: it writes a tenth or ten times a unit as a
+    """The unit AstroPy writes as `text` in units that a FITS file has. With `votable`, in units
+    that a VOTable has, which are those, but for `deg_C`: it writes a tenth or ten times a unit as a
     number, and keeps a unit with no other way to say it, in quotes. Raises `ValueError` for a unit
     that FITS has no way to write."""
     given = unit_parts(text)
