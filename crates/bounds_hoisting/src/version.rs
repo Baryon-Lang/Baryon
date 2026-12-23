@@ -1,8 +1,9 @@
 //! Versions one counted loop: adds a copy of it without the hoisted checks, and a block before
 //! both that makes those checks once and picks the copy when they all pass.
 
+use crate::affine::{Affine, Factor, Term};
 use crate::loops::{CountedLoop, for_each_target, statement_writes};
-use crate::values::{Base, Hoisted, Length, Shift, overflow_flag};
+use crate::values::{Hoisted, Length, overflow_flag};
 use mir::{
     BinaryOperator, BlockId, Body, Check, Constant, ConstantValue, Local, LocalKind, Operand,
     Place, Rvalue, Statement, StatementKind, Terminator, TerminatorKind,
@@ -134,12 +135,6 @@ fn overflow_checked(
 /// 2³² of the index (the `values` module), stay inside `i64`.
 const LARGEST_LENGTH: i128 = 1 << 62;
 
-/// The largest size of a shift, a value the loop does not change that an index adds to its base,
-/// for the copy without checks to run. Three of them and the longest dimension add up to less
-/// than `i64::MAX`, so neither the sums made before the loop nor the steps to the index inside it
-/// overflow (roadmap 2.15).
-const LARGEST_SHIFT: i128 = 1 << 59;
-
 /// Builds the statements of the block that makes a loop's hoisted checks before it.
 struct PreCheck<'b, 'db> {
     /// The body, for new temporaries.
@@ -163,10 +158,7 @@ impl<'db> PreCheck<'_, 'db> {
             let holds = self.holds(counted, check);
             all = Some(match all {
                 None => holds,
-                Some(earlier) => self.assign(
-                    self.boolean,
-                    Rvalue::Binary(BinaryOperator::BitAnd, earlier, holds),
-                ),
+                Some(earlier) => self.both(earlier, holds),
             });
         }
         all.unwrap_or(Operand::Constant(Constant {
@@ -175,66 +167,56 @@ impl<'db> PreCheck<'_, 'db> {
         }))
     }
 
-    /// A `bool` that is `True` when `check` passes on every pass of `counted`. With `k` the
-    /// index's offset and `L` the length, the index lies in `0..L` when:
+    /// A `bool` that is `True` when `check` passes on every pass of `counted`. With `r` the sum of
+    /// the index's other terms and its constant, and `L` the length, the index lies in `0..L` when:
     ///
-    /// - for the counter, which runs over `start..stop`: `start >= -k` and `stop <= L - k`;
-    /// - for a value the loop does not change, `v`: `v >= -k` and `v < L - k`;
-    /// - for a constant, `k`, which is not negative: `k < L`.
+    /// - for the counter plus `r`, with the counter in `start..stop`: `start >= -r` and
+    ///   `stop <= L - r`;
+    /// - for a value the loop does not change plus `r`, `v + r`: `v >= -r` and `v < L - r`;
+    /// - for a constant, `k`, which is not negative: `k < L`;
+    /// - for the counter multiplied or taken away: the index at `start` and the one at
+    ///   `stop - 1` both lie in `0..L`. It rises or falls by one step from pass to pass, so
+    ///   every other lies between them. A loop of no passes may fail this, and runs as it was.
     ///
-    /// Shifts add to `k`: with `s` their sum, `row[c + shift]` needs `start >= -k - s` and
-    /// `stop <= L - k - s`. Each must lie within [`LARGEST_SHIFT`] of 0, and `L` within
-    /// [`LARGEST_LENGTH`], or those sums could overflow and pass a check that fails in the loop.
-    /// A shift too large sends control to the loop as it was, which stops where it always did.
+    /// Each value in a sum or a product must lie within its [limit](Term::limits) and `L` within
+    /// [`LARGEST_LENGTH`], or they could overflow and pass a check that fails in the loop. A
+    /// value too large sends control to the loop as it was, which stops where it always did.
     fn holds(&mut self, counted: &CountedLoop<'db>, check: &Hoisted) -> Operand<'db> {
         let length = self.length(&check.length);
-        let offset = check.index.offset;
-        let shifts = &check.index.shifts;
-        let (first, last, operator) = match check.index.base {
-            Base::Constant if shifts.is_empty() => {
-                let index = self.integer(offset);
-                return self.assign(
-                    self.boolean,
-                    Rvalue::Binary(BinaryOperator::Less, index, length),
-                );
-            }
-            Base::Constant => (self.integer(0), self.integer(0), BinaryOperator::Less),
-            Base::Counter => (
-                Operand::Copy(Place::from(counted.counter)),
-                counted.stop.clone(),
-                BinaryOperator::LessEqual,
-            ),
-            Base::Invariant(local) => (
-                Operand::Copy(Place::from(local)),
-                Operand::Copy(Place::from(local)),
-                BinaryOperator::Less,
-            ),
-        };
-        let low = self.integer(-offset);
-        let low = self.unshifted(low, shifts);
-        let above = self.assign(
-            self.boolean,
-            Rvalue::Binary(BinaryOperator::GreaterEqual, first, low),
-        );
-        let offset = self.integer(offset);
-        let limit = self.assign(
-            self.int,
-            Rvalue::Binary(BinaryOperator::Subtract, length.clone(), offset),
-        );
-        let limit = self.unshifted(limit, shifts);
-        let below = self.assign(self.boolean, Rvalue::Binary(operator, last, limit));
-        let mut holds = self.assign(
-            self.boolean,
-            Rvalue::Binary(BinaryOperator::BitAnd, above, below),
-        );
-        for shift in shifts {
-            let small = self.within(shift.local, LARGEST_SHIFT);
-            holds = self.assign(
-                self.boolean,
-                Rvalue::Binary(BinaryOperator::BitAnd, holds, small),
-            );
+        let index = &check.index;
+        if index.terms.is_empty() {
+            let index = self.integer(index.offset);
+            return self.compare(BinaryOperator::Less, index, length);
         }
-        if check.computed.is_empty() && shifts.is_empty() {
+        let counts = index.terms.iter().filter(|term| term.counts()).count();
+        let lead = index
+            .terms
+            .iter()
+            .position(|term| term.is_plain() && term.counts() == (counts > 0))
+            .filter(|_| counts <= 1);
+        let mut rest = index.clone();
+        let mut holds = if let Some(lead) = lead {
+            let lead = rest.terms.remove(lead);
+            let (first, last, operator) = match lead.factor {
+                Factor::Counter => (
+                    Operand::Copy(Place::from(counted.counter)),
+                    counted.stop.clone(),
+                    BinaryOperator::LessEqual,
+                ),
+                Factor::Invariant(local) => {
+                    let value = Operand::Copy(Place::from(local));
+                    (value.clone(), value, BinaryOperator::Less)
+                }
+            };
+            self.led(&rest, &first, last, operator, length.clone())
+        } else {
+            self.ends(counted, index, &length)
+        };
+        let ends = counts > 0 && lead.is_none();
+        for term in &rest.terms {
+            holds = self.within(counted, *term, holds, ends);
+        }
+        if check.computed.is_empty() && rest.terms.is_empty() {
             return holds;
         }
         // The overflow checks of the steps are dropped only when the index stays far from
@@ -242,45 +224,155 @@ impl<'db> PreCheck<'_, 'db> {
         // may have a dimension of any length, `Array.zeros((0, 2**63 - 8))` (roadmap 1.9.1132,
         // Neon's issue #1550).
         let largest = self.integer(LARGEST_LENGTH);
-        let small = self.assign(
-            self.boolean,
-            Rvalue::Binary(BinaryOperator::LessEqual, length, largest),
-        );
-        self.assign(
-            self.boolean,
-            Rvalue::Binary(BinaryOperator::BitAnd, holds, small),
-        )
+        let small = self.compare(BinaryOperator::LessEqual, length, largest);
+        self.both(holds, small)
     }
 
-    /// `value` with each of `shifts` taken off: subtracted when the index adds it, and added when
-    /// the index takes it away.
-    fn unshifted(&mut self, value: Operand<'db>, shifts: &[Shift]) -> Operand<'db> {
-        shifts.iter().fold(value, |value, shift| {
-            let operator = if shift.negative {
+    /// Whether `first >= -rest` and `last operator length - rest`, where no term of `rest` holds
+    /// the counter.
+    fn led(
+        &mut self,
+        rest: &Affine,
+        first: &Operand<'db>,
+        last: Operand<'db>,
+        operator: BinaryOperator,
+        length: Operand<'db>,
+    ) -> Operand<'db> {
+        let low = self.integer(-rest.offset);
+        let low = self.sum(low, &rest.terms, true, first);
+        let above = self.compare(BinaryOperator::GreaterEqual, first.clone(), low);
+        let offset = self.integer(rest.offset);
+        let limit = self.binary(BinaryOperator::Subtract, length, offset);
+        let limit = self.sum(limit, &rest.terms, true, first);
+        let below = self.compare(operator, last, limit);
+        self.both(above, below)
+    }
+
+    /// Whether `index` lies in `0..length` on the first pass of `counted` and on its last.
+    fn ends(
+        &mut self,
+        counted: &CountedLoop<'db>,
+        index: &Affine,
+        length: &Operand<'db>,
+    ) -> Operand<'db> {
+        let [first, last] = self.counter_ends(counted);
+        let [first, last] = [first, last].map(|counter| {
+            let offset = self.integer(index.offset);
+            let index = self.sum(offset, &index.terms, false, &counter);
+            let zero = self.integer(0);
+            let above = self.compare(BinaryOperator::GreaterEqual, index.clone(), zero);
+            let below = self.compare(BinaryOperator::Less, index, length.clone());
+            self.both(above, below)
+        });
+        self.both(first, last)
+    }
+
+    /// The counter on the first pass and on the last.
+    fn counter_ends(&mut self, counted: &CountedLoop<'db>) -> [Operand<'db>; 2] {
+        let one = self.integer(1);
+        let last = self.binary(BinaryOperator::Subtract, counted.stop.clone(), one);
+        [Operand::Copy(Place::from(counted.counter)), last]
+    }
+
+    /// `value` plus each of `terms`, or less each when `negated`, with `counter` for the counter.
+    fn sum(
+        &mut self,
+        value: Operand<'db>,
+        terms: &[Term],
+        negated: bool,
+        counter: &Operand<'db>,
+    ) -> Operand<'db> {
+        terms.iter().fold(value, |value, term| {
+            let mut product = match term.factor {
+                Factor::Counter => counter.clone(),
+                Factor::Invariant(local) => Operand::Copy(Place::from(local)),
+            };
+            if let Some(times) = term.times {
+                let times = Operand::Copy(Place::from(times));
+                product = self.binary(BinaryOperator::Multiply, product, times);
+            }
+            if term.constant.abs() != 1 {
+                let constant = self.integer(term.constant.abs());
+                product = self.binary(BinaryOperator::Multiply, product, constant);
+            }
+            let operator = if (term.constant < 0) == negated {
                 BinaryOperator::Add
             } else {
                 BinaryOperator::Subtract
             };
-            let shift = Operand::Copy(Place::from(shift.local));
-            self.assign(self.int, Rvalue::Binary(operator, value, shift))
+            self.binary(operator, value, product)
         })
     }
 
-    /// A `bool` that is `True` when `local` lies in `-size..=size`.
-    fn within(&mut self, local: Local, size: i128) -> Operand<'db> {
-        let read = Operand::Copy(Place::from(local));
-        let [above, below] = [
-            (BinaryOperator::GreaterEqual, -size),
-            (BinaryOperator::LessEqual, size),
-        ]
-        .map(|(operator, end)| {
-            let end = self.integer(end);
-            self.assign(self.boolean, Rvalue::Binary(operator, read.clone(), end))
-        });
-        self.assign(
-            self.boolean,
-            Rvalue::Binary(BinaryOperator::BitAnd, above, below),
-        )
+    /// Whether `holds`, and every value of `term` lies within its limit. The counter's ends are
+    /// tested when `ends` says that the index is computed at them.
+    fn within(
+        &mut self,
+        counted: &CountedLoop<'db>,
+        term: Term,
+        mut holds: Operand<'db>,
+        ends: bool,
+    ) -> Operand<'db> {
+        let (first_limit, second_limit) = term.limits();
+        let mut bound = |checker: &mut Self, value: Operand<'db>, operator, limit| {
+            let limit = checker.integer(limit);
+            let inside = checker.compare(operator, value, limit);
+            holds = checker.both(holds.clone(), inside);
+        };
+        match term.factor {
+            Factor::Counter if ends => {
+                let [first, last] = self.counter_ends(counted);
+                bound(self, first, BinaryOperator::GreaterEqual, -first_limit);
+                bound(self, last, BinaryOperator::LessEqual, first_limit);
+            }
+            Factor::Counter => {}
+            Factor::Invariant(local) => {
+                let value = Operand::Copy(Place::from(local));
+                bound(
+                    self,
+                    value.clone(),
+                    BinaryOperator::GreaterEqual,
+                    -first_limit,
+                );
+                bound(self, value, BinaryOperator::LessEqual, first_limit);
+            }
+        }
+        if let Some(times) = term.times {
+            let value = Operand::Copy(Place::from(times));
+            bound(
+                self,
+                value.clone(),
+                BinaryOperator::GreaterEqual,
+                -second_limit,
+            );
+            bound(self, value, BinaryOperator::LessEqual, second_limit);
+        }
+        holds
+    }
+
+    /// `left operator right`, an `i64`.
+    fn binary(
+        &mut self,
+        operator: BinaryOperator,
+        left: Operand<'db>,
+        right: Operand<'db>,
+    ) -> Operand<'db> {
+        self.assign(self.int, Rvalue::Binary(operator, left, right))
+    }
+
+    /// `left operator right`, a `bool`.
+    fn compare(
+        &mut self,
+        operator: BinaryOperator,
+        left: Operand<'db>,
+        right: Operand<'db>,
+    ) -> Operand<'db> {
+        self.assign(self.boolean, Rvalue::Binary(operator, left, right))
+    }
+
+    /// Whether `left` and `right` both hold.
+    fn both(&mut self, left: Operand<'db>, right: Operand<'db>) -> Operand<'db> {
+        self.compare(BinaryOperator::BitAnd, left, right)
     }
 
     /// The length `length` as an operand, read into a temporary when it is an array's.
@@ -299,8 +391,22 @@ impl<'db> PreCheck<'_, 'db> {
         Operand::Constant(Constant::integer(self.int, value))
     }
 
-    /// Assigns `rvalue` to a new temporary of type `ty`, and reads it.
+    /// The value of `rvalue`, of type `ty`: a new temporary's, or the one an earlier statement
+    /// of the block gave the same `rvalue` to, since the block changes nothing any of them reads.
+    /// Checks of one loop often share lengths and limits.
     fn assign(&mut self, ty: Type<'db>, rvalue: Rvalue<'db>) -> Operand<'db> {
+        let earlier = self
+            .statements
+            .iter()
+            .find_map(|statement| match &statement.kind {
+                StatementKind::Assign(place, assigned) if *assigned == rvalue => {
+                    Some(place.clone())
+                }
+                _ => None,
+            });
+        if let Some(place) = earlier {
+            return Operand::Copy(place);
+        }
         let local = self.body.push_local(ty, LocalKind::Temporary, self.span);
         self.statements.push(Statement {
             kind: StatementKind::Assign(Place::from(local), rvalue),
