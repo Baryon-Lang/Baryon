@@ -36,6 +36,10 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `matting.py` | The script that writes those two with NumPy and SciPy |
 | `font_rules.byn` | The program that lays texts out by the rules in `baryon-test.ttf`, and again with every byte damaged in turn |
 | `font_along.byn` | The program that sets text along straight, bent and closed paths with `baryon-test.ttf` |
+| `font_lines.byn` | The program that breaks text into lines and aligns them, with `baryon-test.ttf` |
+| `font_breaks.byn` | The program that finds where the lines of `font_breaks.txt` may break |
+| `font_breaks.txt` | The 200 longest of Unicode's own examples in the scripts that are drawn |
+| `font_breaks.py` | The script that writes those examples, and the library's table of characters, from Unicode's files |
 | `font_postscript.byn` | The program that reads the next two, whole and with every byte damaged in turn |
 | `baryon-postscript.otf`, `baryon-divided.otf` | Fonts of seven glyphs, our own, with PostScript outlines that use every command that draws; the second is divided as large Chinese fonts are |
 | `font_postscript.py` | The script that draws those two with fontTools |

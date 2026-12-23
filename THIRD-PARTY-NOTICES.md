@@ -612,6 +612,14 @@ is in the file's documentation.
 | --- | --- |
 | [`crates/runtime/src/print/printable.rs`](crates/runtime/src/print/printable.rs) | `NOT_PRINTABLE`, 713 ranges of code points |
 
+How characters behave where a line of text may break, from version 18.0.0, as the Unicode
+Consortium's ICU carries it (roadmap 4.8.15.7). `font_breaks.py` in the second folder writes both.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/images_fonts_breakclasses.byn`](crates/driver/library/images_fonts_breakclasses.byn) | 1,117 ranges of code points with their class |
+| [`crates/driver/tests/fixtures/images/font_breaks.txt`](crates/driver/tests/fixtures/images/font_breaks.txt) | 200 examples of `LineBreakTest.txt` |
+
 The Unicode Character Database is licensed under the Unicode License v3:
 
 ```text

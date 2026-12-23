@@ -166,7 +166,7 @@ Distort is left out. Its steps are in a script that GIMP ships, which nobody rea
 
 ## Fonts (`images_fonts_file`, `images_fonts_truetype`, `images_fonts_lines`,
 `images_fonts_tables`, `images_fonts_context`, `images_fonts_shape`, `images_fonts_postscript`,
-`images_fonts_along`)
+`images_fonts_along`, `images_fonts_breaks`, `images_fonts_breakclasses`, `images_fonts_fill`)
 
 These are not compared with GIMP, which leaves them to other libraries. Nobody read the code of
 those, FreeType, HarfBuzz and Pango. FreeType was run to compare: every glyph of 57 TrueType fonts,
@@ -186,4 +186,6 @@ eighth, of accents, differs in 31 fonts that have no rule for some of them.
 | `shaped` | Published: OpenType 1.9.1, `GSUB`, `GPOS` and `kern`. A mark has no width since `GDEF` calls it non-spacing |
 | `read_postscript`, `postscript_curves` | Published: Adobe Technical Notes 5176 and 5177. All 461,409 glyphs of 47 fonts, and 17,936 of a divided Japanese one, have the points FreeType gives. Commands that calculate, which no font at hand uses, are an error; an accent put on a letter by the last command, which the note calls obsolete, is left out |
 | `Font.path_along`, `track_of`, `stand` | Published: SVG 2, section 11.8.3, "Text on a path layout rules". The nodes of 156 letters on three paths are within 0.003 of a pixel of the same rules worked out with svgpathtools and HarfBuzz, but for loose accents, which HarfBuzz first joins to their letters. Chromium sets letters on a circle about a third of a pixel farther along |
+| `breaks_of`, `break_classes` | Published: Unicode Standard Annex 14 and the Unicode Character Database, version 18.0.0. All 13,256 of the examples in `LineBreakTest.txt` that are in the scripts drawn come out right |
+| `filled`, `widen` | Published: Unicode Standard Annex 14, section 5.4, for soft hyphens; CSS Text Module Level 3, `text-justify`, "inter-word". Lines as full as they go are our own choice |
 | `_needs_shaping` | Our choice, from the Unicode Standard's list of blocks |

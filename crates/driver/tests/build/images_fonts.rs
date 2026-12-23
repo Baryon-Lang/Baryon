@@ -154,6 +154,68 @@ damaged
 6580 still read, 844 refused
 ";
 
+/// Unicode's own examples break where it says they may.
+#[test]
+fn lines_break_where_unicode_says() -> io::Result<()> {
+    let found = printed_beside(
+        "images-font-breaks",
+        include_str!("../fixtures/images/font_breaks.byn"),
+        &[
+            (
+                "images_fonts_breakclasses.byn",
+                include_str!("../../library/images_fonts_breakclasses.byn"),
+            ),
+            (
+                "images_fonts_breaks.byn",
+                include_str!("../../library/images_fonts_breaks.byn"),
+            ),
+        ],
+        &["font_breaks.txt"],
+    )?;
+    assert_eq!(found, "200 right, 0 wrong\n");
+    Ok(())
+}
+
+/// Lines are as full as their width allows, and lie where `align` says.
+#[test]
+fn lines_are_filled_and_aligned() -> io::Result<()> {
+    let found = printed_beside(
+        "images-font-lines",
+        include_str!("../fixtures/images/font_lines.byn"),
+        &[],
+        &["baryon-test.ttf"],
+    )?;
+    assert_eq!(found, LINES);
+    Ok(())
+}
+
+/// What `font_lines.byn` prints.
+const LINES: &str = "\
+left [0: 12 from 12 to 347] [1: 4 from 18 to 77] [2: 9 from 12 to 293] [3: 7 from 12 to 257]
+center [0: 12 from 19.5 to 354.5] [1: 4 from 160.5 to 219.5] [2: 9 from 46.5 to 327.5] [3: 7 from 69.5 to 314.5]
+right [0: 12 from 27 to 362] [1: 4 from 303 to 362] [2: 9 from 81 to 362] [3: 7 from 127 to 372]
+justify [0: 12 from 12 to 362] [1: 4 from 18 to 77] [2: 9 from 12 to 362] [3: 7 from 12 to 257]
+left without a width [0: 16 from 12 to 447] [1: 16 from 12 to 598]
+center without a width [0: 16 from 95 to 530] [1: 16 from 12 to 598]
+right without a width [0: 16 from 178 to 613] [1: 16 from 12 to 598]
+just wide enough [0: 12 from 2 to 337]
+not quite [0: 6 from 2 to 152] [1: 6 from 2 to 152]
+words too long [0: 6 from 2 to 152] [1: 6 from 2 to 152]
+one word to justify [0: 6 from 2 to 152] [1: 6 from 2 to 152]
+a soft hyphen [0: 5 from 2 to 130] [1: 3 from 0 to 67]
+and unseen [0: 6 from 2 to 152] [0: 6 from 2 to 152]
+held together [0: 10 from 8 to 192] [1: 4 from 8 to 67]
+invisible [0: 3 from 2 to 77]
+kept apart [0: 4 from 0 to 120]
+empty True
+only spaces True
+align must be left, center, right or justify, not middle
+width must be above 0, not 0.0
+width must be above 0, not nan
+width must be above 0, not inf
+justify needs a width
+";
+
 /// Text along a path stands on it, by the rules of SVG, and what cannot be drawn is an error.
 #[test]
 fn text_follows_a_path() -> io::Result<()> {

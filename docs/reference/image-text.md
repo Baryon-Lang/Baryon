@@ -8,6 +8,7 @@ first draft; [roadmap](../../ROADMAP.md) 4.8.15 lists what follows.
 | --- | --- |
 | [`Font.truetype(path, size, index=0)`](#drawing-text) | Reads a font, a `.ttf`, `.otf` or `.ttc` file, `size` pixels large |
 | [`font.path(text, start=(0.0, 0.0))`](#drawing-text) | The outlines of `text`, whose baseline begins at `start` |
+| [`font.path(..., width=None, align="left")`](#several-lines) | The same in lines no wider than `width`, aligned |
 | [`font.path_along(text, path, start=0.0)`](#text-along-a-path) | The outlines of `text` with its letters standing on `path` |
 | [`font.getlength(text)`](#placing-text) | How far the text goes along its line, in pixels |
 | [`font.getmetrics()`](#placing-text) | How far a line reaches above its baseline and below it |
@@ -95,6 +96,42 @@ at size 187.5 it is 300 wide
 inch it is the size in points; for a picture printed at 300, a size in points is `points * 300 /
 72`.
 
+## Several lines
+
+With a `width`, in pixels, `path` breaks text that is longer into lines, each as full as it goes.
+`align` places them: `"left"`, `"center"`, `"right"`, or `"justify"` for lines that all reach both
+sides. This program sets a caption 200 pixels wide:
+
+```python
+from images.fonts import Font
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    font = Font.truetype("baryon-test.ttf", 40.0)
+    text = "Viol V Viol lil oil A Viol"
+    for align in ["left", "right", "justify"]:
+        left, top, right, bottom = font.path(text, (10.0, 40.0), 200.0, align).bounds()
+        print(f"{align}: from ({left:g}, {top:g}) to ({right:g}, {bottom:g})")
+```
+
+```text
+left: from (10.8, 11.2) to (194.8, 89.6)
+right: from (25.2, 11.2) to (206.8, 89.6)
+justify: from (10.8, 11.2) to (206.8, 89.6)
+```
+
+- Lines break by Unicode's rules: at spaces, after a hyphen or a dash, between Chinese or Japanese
+  characters, and not inside a number, before a comma or after an opening bracket. Spaces at a break
+  take no room.
+- A line break in the text always starts a new line. In justified text the line before it keeps its
+  own width, as the last line of a paragraph does.
+- `"justify"` widens the spaces of a line. A line without any, such as one of Chinese, stays as it is.
+- A word wider than `width` is not cut. It sticks out on the right.
+- A soft hyphen, `"\u00ad"`, marks where a long word may break, and shows as a hyphen only there:
+  `"kilo\u00admetres"`. Words are not divided without one. A no-break space, `"\u00a0"`, keeps two
+  words on one line: `"85\u00a0km"`.
+- Without a `width`, `align` places the lines within the longest one.
+
 ## Text along a path
 
 `path_along` sets the letters of one line on a [path](image-paths.md): a name along a river on a
@@ -154,8 +191,8 @@ looks softer than in a window, and looks right in print.
 - Variable fonts are drawn in their default form, and coloured ones without their colours.
 
 Not built yet: a font's optional features, such as small capitals, and a way to turn the standard ones
-off; finding installed fonts by name (roadmap 4.8.15.6); broken and justified lines (4.8.15.7); and
-scripts that need shaping.
+off; finding installed fonts by name (roadmap 4.8.15.6); spacing between letters and lines of your
+choice; words divided by a dictionary; and scripts that need shaping.
 
 ## Errors
 
@@ -166,6 +203,7 @@ scripts that need shaping.
 | A font with no table of Unicode characters, or with no outlines, only pictures | `OSError` |
 | A script that cannot be drawn yet | `ValueError`, with the character's number |
 | A `size` that is not above 0, or a `start` that is not finite | `ValueError` |
+| A `width` that is not above 0, an `align` of another name, or `"justify"` without a `width` | `ValueError` |
 | `path_along` with several lines of text, or a path that is not one curve with a length | `ValueError` |
 
 A font from a stranger is safe to open. Every number in it is checked before it is used, and a
@@ -176,4 +214,4 @@ letter can have no more points than the format allows.
 Reading a font reads its whole file: 0.7 megabytes for DejaVu Sans, and up to 20 or so for a Chinese
 one. A letter's outline is read each time it is drawn.
 On 4 cores, a page of 5,700 letters becomes a path in 0.04 seconds, and filling it on a picture of
-3 million pixels takes 0.13.
+3 million pixels takes 0.13. Breaking 18,000 letters into lines of 90 takes 0.4 seconds.

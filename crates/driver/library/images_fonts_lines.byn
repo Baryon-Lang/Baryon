@@ -10,6 +10,10 @@ from images_fonts_file import FontFile
 from images_fonts_shape import Letter, shaped
 
 
+# The character that keeps two letters from joining into one sign.
+_NON_JOINER: Final = 0x200C
+
+
 class Placed(Struct, Copy):
     """A glyph and where the pen is when it is drawn, in the font's units from the start of the
     line, y upwards."""
@@ -63,13 +67,16 @@ def laid_out(font: FontFile, line: list[int]) -> Raises[tuple[list[Placed], f64]
     glyphs: list[int] = []
     script = "DFLT"  # OpenType's name for no script in particular
     for code in line:
+        if _is_invisible(code) and code != _NON_JOINER:
+            continue
         own = _script_of(code)
-        if own != "" and script != "DFLT" and own != script:
+        if code == _NON_JOINER or (own != "" and script != "DFLT" and own != script):
             pen = _add_run(placed, pen, shaped(font, script, glyphs))
             glyphs = []
         if own != "":
             script = own
-        glyphs.append(font.glyph_of(code))
+        if code != _NON_JOINER:
+            glyphs.append(font.glyph_of(code))
     if len(glyphs) > 0:
         pen = _add_run(placed, pen, shaped(font, script, glyphs))
     return (placed, pen)
@@ -92,6 +99,14 @@ def _add_run(placed: InOut[list[Placed]], start: f64, letters: list[Letter]) -> 
             ))
         pen += letter.advance
     return pen
+
+
+def _is_invisible(code: int) -> bool:
+    """Whether the character `code` only says how its neighbours are set: a soft hyphen, one of no
+    width, the end of a line in a file from Windows, or a choice between forms of a sign."""
+    return code == 0x0D or code == 0xAD or 0x200B <= code <= 0x200F or 0x2060 <= code <= 0x2064 or (
+        0xFE00 <= code <= 0xFE0F or code == 0xFEFF
+    )
 
 
 def _script_of(code: int) -> str:

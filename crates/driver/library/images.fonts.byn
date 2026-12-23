@@ -22,8 +22,9 @@ right, by rules that are not here yet.
 from math import isfinite
 from images.paths import Path
 from images_fonts_along import stand, track_of
+from images_fonts_fill import filled, widen
 from images_fonts_file import FontFile, bad_font, read_font
-from images_fonts_lines import laid_out, lines_of
+from images_fonts_lines import Placed, laid_out, lines_of
 from images_fonts_postscript import PostScript, postscript_curves, read_postscript
 from images_fonts_truetype import truetype_curves
 from images_paths_curves import Curve, Node
@@ -96,32 +97,44 @@ class Font(Struct):
         return longest * self.size / self._file.units
 
     def path(
-        self, text: str, start: tuple[f64, f64] = (0.0, 0.0)
+        self,
+        text: str,
+        start: tuple[f64, f64] = (0.0, 0.0),
+        width: f64 | None = None,
+        align: str = "left",
     ) -> Raises[Path, OSError | ValueError]:
         """The outlines of `text`. Its baseline, the line that letters stand on, begins at `start`,
         and a new line begins below, as far as the font says. A character that the font lacks is
         drawn as the font's sign for that, most often an empty box.
 
+        With a `width`, in pixels, text that is longer goes on in the next line. Lines break where
+        Unicode's rules allow it, at most spaces, after a hyphen and between Chinese characters. A
+        word that is wider than `width` stays whole. `align` says where lines lie in that width, or
+        without one in that of the longest: "left", "center" or "right". "justify" widens the spaces
+        so that every line fills the `width` it needs, but for the last before a line break.
+
         ```python
         def main() -> Raises[None, OSError | ValueError]:
             font = Font.truetype("DejaVuSans.ttf", 20.0)
             print(font.path("Tycho", (10.0, 40.0)).bounds())
+            print(font.path("Tycho, on the Moon", (10.0, 40.0), width=120.0).bounds())
         ```
 
         # Errors
 
-        `ValueError` for text in a script that is not drawn yet, a `size` that is not above 0, or a
-        place that is not finite, and `OSError` when the font is damaged where a letter is.
+        `ValueError` for text in a script that is not drawn yet, a `size` or `width` that is not
+        above 0, a place that is not finite, an `align` of another name, or "justify" without a
+        `width`; `OSError` when the font is damaged where a letter is.
         """
         _check_size(self.size)
         if not isfinite(start[0]) or not isfinite(start[1]):
             raise ValueError("start must be finite")
         scale = self.size / self._file.units
+        lines = _set(self, text, width, align)
         found: list[Curve] = []
         down = start[1]
-        for line in lines_of(text):
-            placed, _ = laid_out(self._file, line)
-            for letter in placed:
+        for line in lines:
+            for letter in line:
                 pen = (start[0] + letter.x * scale, down - letter.y * scale)
                 for curve in _outline(self, letter.glyph):
                     found.append(_set_down(curve, scale, pen, (1.0, 0.0)))
@@ -178,6 +191,44 @@ class Font(Struct):
             for curve in _outline(self, letter.glyph):
                 found.append(_set_down(curve, scale, pen, turn))
         return Path(found)
+
+
+def _set(
+    font: Font, text: str, width: f64 | None, align: str
+) -> Raises[list[list[Placed]], OSError | ValueError]:
+    """The glyphs of each line of `text`, broken and aligned as `Font.path` says, in the units of
+    `font`."""
+    if align not in ["left", "center", "right", "justify"]:
+        raise ValueError(f"align must be left, center, right or justify, not {align}")
+    whole = 0.0  # the room for a line, or 0 when there is no limit
+    if width is not None:
+        if not isfinite(width) or width <= 0.0:
+            raise ValueError(f"width must be above 0, not {width}")
+        whole = width * font._file.units / font.size
+    elif align == "justify":
+        raise ValueError("justify needs a width")
+    lines: list[list[Placed]] = []
+    lengths: list[f64] = []
+    for part in lines_of(text):
+        rows = [part.copy()]
+        if whole > 0.0:
+            rows = filled(font._file, part, whole)
+        for k, row in enumerate(rows):
+            placed, length = laid_out(font._file, row)
+            if align == "justify" and k + 1 < len(rows) and length < whole:
+                widen(font._file, placed, whole - length)
+            lines.append(placed)
+            lengths.append(length)
+    if width is None:
+        for length in lengths:
+            whole = max(whole, length)
+    if align == "center" or align == "right":
+        for k in range(len(lines)):
+            # A word too long for the width starts at its left, so it is never cut there.
+            room = max(whole - lengths[k], 0.0)
+            for j in range(len(lines[k])):
+                lines[k][j].x += room if align == "right" else 0.5 * room
+    return lines
 
 
 def _outline(font: Font, glyph: int) -> Raises[list[Curve], OSError]:
