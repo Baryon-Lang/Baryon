@@ -317,6 +317,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   channels, that names each channel, `out[y, x, 0]` and so on, in a release build: brightening a
   `u8` image takes 0.65 times as long, turning one to gray 0.65 times and writing `f32` colors as
   `u8` half as long (roadmap 2.16).
+- Faster: `u8(int(x[i]))`, an integer conversion of a float narrowed at once, in a loop of a release
+  build: 0.55 times as long for `f64`, what `u8(x[i])` takes. Short loops with several conversions
+  side by side, and loops that write `out[i, first + 1]`, convert several elements at once too
+  (roadmap 2.19).
 
 ### Fixed
 

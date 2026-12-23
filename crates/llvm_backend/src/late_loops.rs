@@ -11,9 +11,10 @@ use source::Span;
 use std::collections::{BTreeMap, BTreeSet};
 use types::{Type, TypeKind};
 
-/// The fewest passes, counted from 0, worth a late check where the source says how many there are.
-/// LLVM writes a shorter loop out pass by pass, where a branch each costs less than a note.
-const FEWEST_PASSES: i128 = 16;
+/// The fewest conversions worth a late check, those of every pass together, where the source says
+/// how many passes there are. LLVM writes so short a loop out pass by pass and then converts values
+/// that lie side by side at once; with fewer of them a second loop is not worth its size.
+const FEWEST_CONVERSIONS: usize = 8;
 
 /// A counted loop with no loop inside it.
 pub(crate) struct Loop {
@@ -52,7 +53,11 @@ pub(crate) fn checked<'db>(
 }
 
 /// The type of `place`, where each step to it is a field or an index.
-fn place_type<'db>(types: Types<'_, 'db>, body: &Body<'db>, place: &Place) -> Option<Type<'db>> {
+pub(crate) fn place_type<'db>(
+    types: Types<'_, 'db>,
+    body: &Body<'db>,
+    place: &Place,
+) -> Option<Type<'db>> {
     let mut ty = body.locals[place.local.index()].ty;
     for step in &place.projections {
         ty = match (step, ty.kind(types.db)) {
@@ -118,9 +123,6 @@ pub(crate) fn late_loop<'db>(
         Operand::Move(_) => false,
         Operand::Constant(_) => true,
     };
-    if written_stop(body, stop).is_some_and(|stop| stop < FEWEST_PASSES) {
-        return None;
-    }
     let counts = tested == condition
         && counter.projections.is_empty()
         && adds_one(body, latch, counter)
@@ -136,6 +138,10 @@ pub(crate) fn late_loop<'db>(
         .flat_map(|&index| &body.blocks[index].statements)
         .filter_map(|held| checked(types, body, held).map(|to| (held.span, to)))
         .collect();
+    let passes = written_stop(body, stop).map(|stop| usize::try_from(stop).unwrap_or(0));
+    if passes.is_some_and(|passes| passes.saturating_mul(conversions.len()) < FEWEST_CONVERSIONS) {
+        return None;
+    }
     let late = !conversions.is_empty()
         && addresses_are_known(body, &blocks)
         && branches_are_known(types, body, &blocks);
@@ -247,7 +253,10 @@ fn computes<'db>(types: Types<'_, 'db>, body: &Body<'db>, statement: &Statement<
         Operand::Copy(place) | Operand::Move(place) => plain(place),
         Operand::Constant(_) => true,
     };
-    let scalar = !place.projections.is_empty()
+    // The value and overflow flag of `i + 1`, whose check `bounds_hoisting` made before the loop.
+    let paired = matches!(rvalue, Rvalue::CheckedBinary(..));
+    let scalar = paired
+        || !place.projections.is_empty()
         || types.number(body.locals[place.local.index()].ty).is_some();
     let step = match rvalue {
         Rvalue::Use(operand) | Rvalue::Unary(_, operand) | Rvalue::Convert(operand, _) => {
@@ -265,6 +274,7 @@ fn computes<'db>(types: Types<'_, 'db>, body: &Body<'db>, statement: &Statement<
             ) || matches!(right, Operand::Constant(_));
             defined && read(left) && read(right)
         }
+        Rvalue::CheckedBinary(_, left, right) => read(left) && read(right),
         Rvalue::Length(place, _) | Rvalue::Stride(place, _) => plain(place),
         _ => false,
     };
@@ -287,14 +297,18 @@ fn addresses_are_known(body: &Body<'_>, blocks: &BTreeSet<usize>) -> bool {
             unknown.insert(destination.local.index());
         }
     }
+    let element = |place: &Place| {
+        let is_index = |step: &Projection| !matches!(step, Projection::Field(_));
+        place.projections.iter().any(is_index)
+    };
     loop {
         let before = unknown.len();
         for statement in statements() {
             if let StatementKind::Assign(place, rvalue) = &statement.kind
                 && (matches!(rvalue, Rvalue::Convert(..))
-                    || operands(rvalue).iter().any(|place| {
-                        unknown.contains(&place.local.index()) || !place.projections.is_empty()
-                    }))
+                    || operands(rvalue)
+                        .iter()
+                        .any(|place| unknown.contains(&place.local.index()) || element(place)))
             {
                 unknown.insert(place.local.index());
             }
@@ -382,7 +396,9 @@ pub(crate) fn operands<'b>(rvalue: &'b Rvalue<'_>) -> Vec<&'b Place> {
         Rvalue::Use(operand) | Rvalue::Unary(_, operand) | Rvalue::Convert(operand, _) => {
             place(operand).into_iter().collect()
         }
-        Rvalue::Binary(_, left, right) => [left, right].into_iter().filter_map(place).collect(),
+        Rvalue::Binary(_, left, right) | Rvalue::CheckedBinary(_, left, right) => {
+            [left, right].into_iter().filter_map(place).collect()
+        }
         _ => Vec::new(),
     }
 }

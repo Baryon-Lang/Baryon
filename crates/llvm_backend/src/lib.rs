@@ -179,6 +179,7 @@ mod files;
 mod function;
 mod late_checks;
 mod late_loops;
+mod late_narrowing;
 mod late_replay;
 mod list;
 mod literal;
