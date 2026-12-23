@@ -42,6 +42,7 @@ from images_depth import (
     to_words,
 )
 from images_files import file_of, samples_in
+from images_index import check_indexes, chosen, looked_up
 from images_limit import MOST_PIXELS
 from images_modes import channels_in, check_channels, depth_in, mode_name, one_channel, picked
 from images_modes import regrouped, with_alpha
@@ -70,15 +71,16 @@ class Image(Struct):
     _bytes: Array[u8, 3]  # the samples of an 8-bit image, height by width by channel
     _words: Array[u16, 3]  # those of a 16-bit image
     _floats: Array[f32, 3]  # those of a float image; the arrays of the other two types are empty
+    _palette: Array[u8, 2]  # colours by channels, when the bytes are indexes into it, or empty
     _depth: int  # bits a sample, 8, 16 or 32, which says which array holds the samples
 
     def open(
         fp: str, upright: bool = True, max_pixels: int = MOST_PIXELS, page: int = 0
     ) -> Raises[Image, OSError]:
-        """The picture in the PNG, JPEG or TIFF file at `fp`, read whole. The first bytes say which
-        it is, not the name. A file of 16 bits or floats keeps them, and one of fewer than 8 bits
-        gets 8. A palette gives its colours, and a colour marked transparent becomes an alpha
-        channel.
+        """The picture in the file at `fp`, read whole: PNG, JPEG, TIFF or an older format. The
+        first bytes say which it is, not the name. A file of 16 bits or floats keeps them, and one
+        of fewer than 8 bits gets 8. One with a palette opens in mode `"P"`, and a colour marked
+        transparent becomes an alpha channel.
 
         A photograph with a note that says how the camera was held is turned `upright`, which can
         swap its width and height; `upright=False` gives it as stored. A picture of more than
@@ -93,7 +95,7 @@ class Image(Struct):
         data = Array.fromfile(fp, u8)
         try:
             held = samples_in(data, upright, max_pixels, page)
-            return Image(held.bytes, held.words, held.floats, held.depth)
+            return Image(held.bytes, held.words, held.floats, held.palette, held.depth)
         except OSError as error:
             raise OSError(ErrorKind.INVALID_DATA, i32(0), error.strerror.copy(), fp.copy())
 
@@ -131,6 +133,18 @@ class Image(Struct):
         check_channels(obj.shape[2])
         return _of_floats(obj.copy())
 
+    def from_indexes(indexes: Array[u8, 2], palette: Array[u8, 2]) -> Raises[Image, ValueError]:
+        """The picture in mode `"P"` whose pixels, height by width, are each the number of a row of
+        `palette`: 1 to 256 colours by red, green and blue, or by those and alpha. Copies both.
+
+        # Errors
+
+        `ValueError` for a palette of another shape, or an index past its end.
+        """
+        held = one_channel(indexes)
+        check_indexes(held, palette)
+        return _of_indexes(held, palette.copy())
+
     @property
     def width(self) -> int:
         """How many pixels a row has."""
@@ -151,24 +165,53 @@ class Image(Struct):
     def mode(self) -> str:
         """What a pixel holds: `"L"` for grey, `"LA"` for grey and alpha, `"RGB"` or `"RGBA"`,
         with `";16"` after it for 16-bit samples and `";F"` for float ones. 16-bit grey is
-        `"I;16"`, as Pillow has it."""
+        `"I;16"`, as Pillow has it. `"P"` is a picture with a palette: a pixel is the number of
+        one of at most 256 colours."""
+        if self._has_palette():
+            return "P"
         return mode_name(self._depth, self._shape()[2])
+
+    def indexes(self) -> Raises[Array[u8, 2], ValueError]:
+        """The number of the colour of each pixel, height by width, of a picture in mode `"P"`.
+
+        # Errors
+
+        `ValueError` in any other mode.
+        """
+        if not self._has_palette():
+            raise ValueError("image has wrong mode")
+        return self._bytes[:, :, 0].copy()
+
+    def palette(self) -> Raises[Array[u8, 2], ValueError]:
+        """The colours of a picture in mode `"P"`, a row each: red, green and blue, and alpha when
+        some are transparent.
+
+        # Errors
+
+        `ValueError` in any other mode.
+        """
+        if not self._has_palette():
+            raise ValueError("image has wrong mode")
+        return self._palette.copy()
 
     def to_array(self, dtype: type[u8]) -> Array[u8, 3]:
         """The pixels as `u8`, height by width by channel, 0 to 255. A 16-bit sample goes to the
         nearest of 256 steps, `(v + 128) // 257`, and a float one to the nearest after clipping
-        to 0 to 1, with NaN as 0. A copy, as every `to_array` gives."""
+        to 0 to 1, with NaN as 0. In mode `"P"` these are the colours, not the indexes. A copy,
+        as every `to_array` gives."""
         if self._depth == 16:
             return to_bytes(self._words)
         if self._depth == 32:
             return to_bytes(self._floats)
+        if self._has_palette():
+            return looked_up(self._bytes, self._palette)
         return self._bytes.copy()
 
     def to_array(self, dtype: type[u16]) -> Array[u16, 3]:
         """The pixels as `u16`, 0 to 65535. An 8-bit sample is multiplied by 257, which loses
         nothing, and a float one goes to the nearest, as for `u8`."""
         if self._depth == 8:
-            return to_words(self._bytes)
+            return to_words(self.to_array(u8))
         if self._depth == 32:
             return to_words(self._floats)
         return self._words.copy()
@@ -178,7 +221,7 @@ class Image(Struct):
         own type gives back exactly. A float image's samples come as they are, whatever their
         range."""
         if self._depth == 8:
-            return to_floats(self._bytes)
+            return to_floats(self.to_array(u8))
         if self._depth == 16:
             return to_floats(self._words)
         return self._floats.copy()
@@ -186,7 +229,11 @@ class Image(Struct):
     def copy(self) -> Image:
         """The same picture in memory of its own, so that `paste` and `thumbnail`, which change an
         image, leave the other alone."""
-        return Image(self._bytes.copy(), self._words.copy(), self._floats.copy(), self._depth)
+        if self._depth == 8:
+            return self._alike(self._bytes.copy())
+        if self._depth == 16:
+            return _of_words(self._words.copy())
+        return _of_floats(self._floats.copy())
 
     def convert(self, mode: str) -> Raises[Image, ValueError]:
         """The image in another `mode`, one of those the `mode` property gives.
@@ -194,12 +241,17 @@ class Image(Struct):
         Colour becomes grey by Pillow's weights, 0.299 of red, 0.587 of green and 0.114 of blue
         (ITU-R BT.601), on the samples as they are. Grey becomes colour with three equal
         channels. A new alpha channel is opaque, and one the mode lacks is dropped. Samples
-        change type as `to_array` changes them.
+        change type as `to_array` changes them. `"P"` chooses the 256 colours that `quantize`
+        does.
 
         # Errors
 
         `ValueError` for any other mode.
         """
+        if mode == "P":
+            return self.copy() if self._has_palette() else self.quantize()
+        if self._has_palette():
+            return self._colored().convert(mode)
         depth = depth_in(mode)
         if depth == 0:
             raise ValueError("image has wrong mode")
@@ -227,6 +279,8 @@ class Image(Struct):
 
         `ValueError` when a pixel of this mode has no such channel.
         """
+        if self._has_palette():
+            return self._colored().getchannel(channel)
         index = -1
         for place, name in enumerate(["L", "A"] if self._shape()[2] < 3 else ["R", "G", "B", "A"]):
             if name == channel and place < self._shape()[2]:
@@ -241,16 +295,18 @@ class Image(Struct):
 
     def putalpha(self: InOut[Self], alpha: Image) -> Raises[None, ValueError]:
         """Makes `alpha`, a grey image of the same size, this image's alpha: white is opaque and
-        black clear. An image without alpha gets it, and its mode changes.
+        black clear. An image without alpha gets it, and its mode changes; one in
+        mode `"P"` becomes colours.
 
         # Errors
 
         `ValueError` for an `alpha` of another size, or one that is not grey.
         """
-        if alpha._shape()[2] != 1:
+        if alpha._has_palette() or alpha._shape()[2] != 1:
             raise ValueError("illegal image mode")
         if alpha.width != self.width or alpha.height != self.height:
             raise ValueError("images do not match")
+        self._drop_palette()
         if self._depth == 8:
             self._bytes = with_alpha(self._bytes, alpha.to_array(u8))
         elif self._depth == 16:
@@ -258,15 +314,33 @@ class Image(Struct):
         else:
             self._floats = with_alpha(self._floats, alpha.to_array(f32))
 
+    def quantize(self, colors: int = 256) -> Raises[Image, ValueError]:
+        """The picture in mode `"P"`, with a palette of at most `colors`. A picture with no more
+        keeps its own; for another, those that leave the least error are chosen, and each pixel gets
+        the nearest. A pixel less than half opaque becomes transparent, which takes one of them.
+
+        # Errors
+
+        `ValueError` when `colors` is not 2 to 256.
+        """
+        if colors < 2 or colors > 256:
+            raise ValueError(f"colors is 2 to 256, not {colors}")
+        samples = self.to_array(u8)
+        channels = samples.shape[2]
+        wanted = 4 if channels % 2 == 0 else 3
+        indexes, palette = chosen(regrouped(samples, wanted), colors)
+        return _of_indexes(indexes, palette)
+
     def resize(
         self, size: tuple[int, int], resample: Resampling = Resampling.BICUBIC
     ) -> Raises[Image, ValueError]:
         """The picture made `size`, a width and a height, larger or smaller, by the filter
         `resample`. The two sides need not keep their proportion.
 
-        8-bit results are Pillow's exactly. Samples are weighed as they are, sRGB ones included,
-        and with alpha each colour counts by how opaque it is. The cost grows with the pixels of
-        both pictures and the reach of the filter.
+        8-bit results are Pillow's exactly. Samples are weighed as they are, sRGB ones included, and
+        with alpha each colour counts by how opaque it is. Mode `"P"` stays with `NEAREST` and
+        otherwise becomes colours, which the palette does not hold. The cost grows with the pixels
+        of both pictures and the reach of the filter.
 
         # Errors
 
@@ -277,8 +351,10 @@ class Image(Struct):
             raise ValueError("height and width must be > 0")
         if self.width == 0 or self.height == 0:
             raise ValueError("cannot resize empty image")
+        if self._has_palette() and resample != Resampling.NEAREST:
+            return self._colored().resize(size, resample)
         if self._depth == 8:
-            return _of_bytes(resized(self._bytes, height, width, resample))
+            return self._alike(resized(self._bytes, height, width, resample))
         if self._depth == 16:
             return _of_words(resized(self._words, height, width, resample))
         return _of_floats(resized(self._floats, height, width, resample))
@@ -303,11 +379,12 @@ class Image(Struct):
         self._bytes = made._bytes.copy()
         self._words = made._words.copy()
         self._floats = made._floats.copy()
+        self._palette = made._palette.copy()
 
     def transpose(self, method: Transpose) -> Image:
         """The picture turned by quarters or mirrored, with every sample kept."""
         if self._depth == 8:
-            return _of_bytes(turned(self._bytes, method))
+            return self._alike(turned(self._bytes, method))
         if self._depth == 16:
             return _of_words(turned(self._words, method))
         return _of_floats(turned(self._floats, method))
@@ -325,7 +402,8 @@ class Image(Struct):
         size as if neither were given, as in Pillow, so with them a part may be lost.
 
         `resample` is `NEAREST`, `BILINEAR` or `BICUBIC`: one old pixel for each new one, a mean of
-        four, or a cubic through sixteen. 8-bit results are Pillow's exactly.
+        four, or a cubic through sixteen. 8-bit results are Pillow's exactly. In mode `"P"` what was
+        outside has the first colour, and only `NEAREST` keeps the palette.
 
         # Errors
 
@@ -350,8 +428,10 @@ class Image(Struct):
             raise ValueError("the center must be finite")
         right, down = (0, 0) if translate is None else translate
         pivot = Pivot(x, y, f64(right), f64(down))
+        if self._has_palette() and resample != Resampling.NEAREST:
+            return self._colored().rotate(angle, resample, expand, center, translate)
         if self._depth == 8:
-            return _of_bytes(rotated(self._bytes, turn, resample, expand, pivot))
+            return self._alike(rotated(self._bytes, turn, resample, expand, pivot))
         if self._depth == 16:
             return _of_words(rotated(self._words, turn, resample, expand, pivot))
         return _of_floats(rotated(self._floats, turn, resample, expand, pivot))
@@ -360,7 +440,7 @@ class Image(Struct):
         """The picture moved `xoffset` columns to the right and `yoffset` rows down, or the other
         way when negative. What leaves on one side comes back on the opposite one."""
         if self._depth == 8:
-            return _of_bytes(moved(self._bytes, xoffset, yoffset))
+            return self._alike(moved(self._bytes, xoffset, yoffset))
         if self._depth == 16:
             return _of_words(moved(self._words, xoffset, yoffset))
         return _of_floats(moved(self._floats, xoffset, yoffset))
@@ -368,7 +448,8 @@ class Image(Struct):
     def crop(self, box: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
         """A copy of the rectangle `box`: its left and upper edges and its right and lower ones,
         in pixels from the upper left corner, the last two left out. A part of `box` outside the
-        picture is black, and transparent when there is alpha.
+        picture is black, and transparent when there is alpha; in mode `"P"` it has the first
+        colour of the palette.
 
         # Errors
 
@@ -380,7 +461,7 @@ class Image(Struct):
         if lower < upper:
             raise ValueError("Coordinate 'lower' is less than 'upper'")
         if self._depth == 8:
-            return _of_bytes(cut(self._bytes, left, upper, right, lower))
+            return self._alike(cut(self._bytes, left, upper, right, lower))
         if self._depth == 16:
             return _of_words(cut(self._words, left, upper, right, lower))
         return _of_floats(cut(self._floats, left, upper, right, lower))
@@ -390,7 +471,7 @@ class Image(Struct):
     ) -> Raises[None, ValueError]:
         """Puts `im` into this image, changing it, with the upper left corner of `im` at `box`, a
         column and a row. What falls outside is left out. `im` is converted to this image's mode
-        first.
+        first, and an image in mode `"P"` becomes colours, as it does when it is drawn on.
 
         `mask`, of the size of `im`, says how much of it to take at each pixel: white all, black
         none, and grey a mix. A mask with alpha counts by its alpha, so `paste(im, box, im)` puts
@@ -401,6 +482,7 @@ class Image(Struct):
         `ValueError` for a mask of another size, or one of colour without alpha.
         """
         left, top = box
+        self._drop_palette()
         added = im.convert(self.mode)
         if mask is None:
             if self._depth == 8:
@@ -412,7 +494,7 @@ class Image(Struct):
             return
         if mask.width != im.width or mask.height != im.height:
             raise ValueError("images do not match")
-        if mask._shape()[2] == 3:
+        if mask.to_array(u8).shape[2] == 3 if mask._has_palette() else mask._shape()[2] == 3:
             raise ValueError("bad transparency mask")
         if self._depth == 8:
             put_through(
@@ -485,7 +567,8 @@ class Image(Struct):
 
         PNG and TIFF keep every sample. `compress_level` is `zlib`'s for them, from 0, which only
         stores, to 9, the smallest; the picture is the same at each. JPEG makes a photograph much
-        smaller and changes it a little; `quality` runs from 1, small and rough, to 100.
+        smaller and changes it a little; `quality` runs from 1, small and rough, to 100. A picture
+        in mode `"P"` keeps its palette in PNG, TIFF and GIF, and is saved as colours elsewhere.
 
         # Errors
 
@@ -498,7 +581,8 @@ class Image(Struct):
             save_gif(fp, [self._gif_frame(0)], self.size, None)
             return
         file_of(
-            extension, self._bytes, self._words, self._floats, self._depth, compress_level, quality
+            extension, self._bytes, self._words, self._floats, self._palette, self._depth,
+            compress_level, quality,
         ).tofile(fp)
 
     def save_all(
@@ -534,26 +618,58 @@ class Image(Struct):
 
     def _gif_frame(self, delay: int) -> Raises[GifFrame, ValueError]:
         """The picture in at most 256 colours, shown for `delay` hundredths of a second."""
-        alpha = self._shape()[2] % 2 == 0
-        made = paletted(self.convert("RGBA" if alpha else "RGB")._bytes, 256)
+        if self._has_palette() and self._palette.shape[1] == 3:
+            flat = self._bytes.copy().reshape(self.height * self.width).copy()
+            return GifFrame(flat, self._palette.copy(), -1, delay)
+        samples = self.to_array(u8)
+        made = paletted(regrouped(samples, 4 if samples.shape[2] % 2 == 0 else 3), 256)
         return GifFrame(made.indexes.copy(), made.palette.copy(), made.clear, delay)
+
+    def _has_palette(self) -> bool:
+        """Whether the image is in mode `"P"`."""
+        return len(self._palette) > 0
+
+    def _colored(self) -> Image:
+        """The colours of an image in mode `"P"`."""
+        return _of_bytes(looked_up(self._bytes, self._palette))
+
+    def _drop_palette(self: InOut[Self]) -> None:
+        """Turns an image in mode `"P"` into its colours, before pixels that it may not hold are put
+        in."""
+        if self._has_palette():
+            self._bytes = looked_up(self._bytes, self._palette)
+            self._palette = Array.zeros((0, 0), u8)
+
+    def _alike(self, samples: Owned[Array[u8, 3]]) -> Image:
+        """The 8-bit image with other `samples`, and this one's palette if it has one."""
+        return _of_indexes(samples, self._palette.copy())
 
     def _draw_box(
         self: InOut[Self], box: tuple[int, int, int, int], fill: str | None, outline: str | None,
         width: int, spans: Callable[[tuple[int, int, int, int], int | None, tuple[int, int]],
         list[Span]],
     ) -> Raises[None, ValueError]:
-        """Draws the shape in `box` whose pixels `spans` gives: filled, then its outline."""
+        """Draws the shape in `box` whose pixels `spans` gives: filled, then its outline. One in the
+        colour of the filling is left out, as Pillow does: a wide one can reach past the box."""
         size = (self.height, self.width)
         if fill is not None:
             self._draw(spans(box, None, size), fill)
+            if outline is not None and (self._ink(fill) == self._ink(outline)).all():
+                return
         if outline is not None:
             self._draw(spans(box, width, size), outline)
         elif fill is None:
             self._draw(spans(box, width, size), "white")
 
+    def _ink(self, color: str) -> Raises[Array[f32, 3], ValueError]:
+        """The colour written as `color` as one pixel of this image's mode."""
+        pixel: Array[u8, 3] = Array.zeros((1, 1, 4), u8)
+        pixel[0, 0, :] = color_of(color)
+        return Image.fromarray(pixel).convert(self.mode).to_array(f32)
+
     def _draw(self: InOut[Self], spans: list[Span], color: str) -> Raises[None, ValueError]:
         """Gives the pixels of `spans` the colour written as `color`, in this image's mode."""
+        self._drop_palette()
         pixel: Array[u8, 3] = Array.zeros((1, 1, 4), u8)
         pixel[0, 0, :] = color_of(color)
         ink = Image.fromarray(pixel).convert(self.mode)
@@ -575,14 +691,22 @@ class Image(Struct):
 
 def _of_bytes(samples: Owned[Array[u8, 3]]) -> Image:
     """The image that holds the 8-bit `samples`."""
-    return Image(samples, Array.zeros((0, 0, 0), u16), Array.zeros((0, 0, 0), f32), 8)
+    return _of_indexes(samples, Array.zeros((0, 0), u8))
+
+
+def _of_indexes(indexes: Owned[Array[u8, 3]], palette: Owned[Array[u8, 2]]) -> Image:
+    """The image of `indexes` into `palette`, or of 8-bit samples when that is empty."""
+    words: Array[u16, 3] = Array.zeros((0, 0, 0), u16)
+    return Image(indexes, words, Array.zeros((0, 0, 0), f32), palette, 8)
 
 
 def _of_words(samples: Owned[Array[u16, 3]]) -> Image:
     """The image that holds the 16-bit `samples`."""
-    return Image(Array.zeros((0, 0, 0), u8), samples, Array.zeros((0, 0, 0), f32), 16)
+    none: Array[u8, 3] = Array.zeros((0, 0, 0), u8)
+    return Image(none, samples, Array.zeros((0, 0, 0), f32), Array.zeros((0, 0), u8), 16)
 
 
 def _of_floats(samples: Owned[Array[f32, 3]]) -> Image:
     """The image that holds the float `samples`."""
-    return Image(Array.zeros((0, 0, 0), u8), Array.zeros((0, 0, 0), u16), samples, 32)
+    none: Array[u8, 3] = Array.zeros((0, 0, 0), u8)
+    return Image(none, Array.zeros((0, 0, 0), u16), samples, Array.zeros((0, 0), u8), 32)

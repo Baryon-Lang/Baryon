@@ -209,6 +209,26 @@ images do not match
     Ok(())
 }
 
+/// A picture with a palette keeps it in files and where pixels only move, gives what its colours give
+/// everywhere else, and palettes are chosen for pictures without.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn palettes_are_kept_and_chosen() -> io::Result<()> {
+    let found = printed(
+        "images-palettes",
+        include_str!("../fixtures/images/palettes.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/palettes_printed.txt")
+    );
+    Ok(())
+}
+
 /// Pictures of noise resized with every filter, turned, cropped and pasted are Pillow's: exactly in
 /// 8 bits, to one step in 16, and to the rounding of `f32` in float.
 #[test]
@@ -239,6 +259,7 @@ fn drawings_and_colours_are_pillows() -> io::Result<()> {
 617 shapes cover Pillow's pixels
 632 colours are Pillow's
 65535 32896 257 514
+True
 [1.  0.2 0.2 0.2 1. ]
 [  0   0   0 255] [1 2 3 4]
 0 pixels moved wrongly; (7, 5)
