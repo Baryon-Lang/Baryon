@@ -209,12 +209,17 @@ with the header and a new card, as the same lines with `from astropy.io import f
   and `f64`. `fits.writeto` writes each with AstroPy's `BITPIX` and, for the unsigned types and
   `i8`, its `BZERO`, so AstroPy reads back the array that was written.
 - **Writing never replaces a file by accident**: a file already there raises `OSError` with the
-  kind `FILE_EXISTS` unless `overwrite=True`, as in AstroPy.
+  kind `FILE_EXISTS` unless `overwrite=True`, as in AstroPy. An image written with
+  `overwrite=True` over a plain file is a new file with the old one's name and permissions, so a
+  program that has the old one open keeps reading the old one. A symbolic link, or a file with a
+  second hard link, is written through, where AstroPy replaces it.
 - **Compressed images read like any other**: see [Compressed
   images](fits-compressed.md#compressed-images).
 - **Cost.** Reading skips the data of the HDUs before the one asked for, then makes one pass
-  over the pixels, converting them from big-endian a chunk of 64 KiB at a time as they are
-  copied into the array. Writing makes one pass over the array.
+  over the pixels, converting them from big-endian a chunk of 256 KiB at a time as they are
+  copied into the array. Writing makes one pass over the array. A 2048 by 2048 image of `f64`s, in
+  the system's file cache, is written in 14 ms and read in 21 ms, most of it the system handing
+  out the array's memory; AstroPy takes 13 to 18 ms and 8 ms.
 
 ### Compressed images and checksums
 

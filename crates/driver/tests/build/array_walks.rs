@@ -73,6 +73,63 @@ def main() -> None:
     );
 }
 
+/// `argmax` and `argmin`, which search long arrays a stretch at a time, give the position a plain
+/// search from the front gives: lengths on both sides of a stretch, extremes at the start, the
+/// middle and the end, ties across stretches, zeros of both signs, infinities, NaNs, rising and
+/// falling values, a view that skips elements, and every kind of number.
+#[test]
+fn positions_in_long_arrays_are_the_first() {
+    let program = "\
+from math import inf, nan
+
+
+def first[T: Number](a: Array[T, 1], largest: bool) -> int:
+    best = 0
+    for i in range(len(a)):
+        if a[i] != a[i]:
+            return i
+        if (a[i] > a[best]) if largest else (a[i] < a[best]):
+            best = i
+    return best
+
+
+def check[T: Number](a: Array[T, 1]) -> int:
+    wrong = int(a.argmax() != first(a, True)) + int(a.argmin() != first(a, False))
+    if wrong > 0:
+        print(len(a), a.argmax(), a.argmin())
+    return wrong
+
+
+def main() -> None:
+    wrong = 0
+    seed = 1
+    for size in [1, 2, 1023, 1024, 1025, 2048, 5000]:
+        a: Array[f64, 1] = Array.zeros(size)
+        for i in range(size):
+            seed = (seed * 16807) % 2147483647
+            a[i] = f64(seed % 50 - 25)
+        wrong += check(a) + check(a[::3]) + check(a[::-1])
+        wrong += check(a.astype(f32)) + check(a.astype(int)) + check(a.astype(i16))
+        rising = a.copy()
+        for i in range(size):
+            rising[i] = f64(i)
+        wrong += check(rising) + check(rising[::-1]) + check(rising.astype(u16))
+        zeros = Array.fill(size, 0.0)
+        zeros[size // 2] = -0.0
+        wrong += check(zeros)
+        for place in [0, size // 2, size - 1]:
+            for value in [inf, -inf, nan]:
+                spot = a.copy()
+                spot[place] = value
+                wrong += check(spot)
+    print(wrong)
+";
+    let (status, printed, errors) = run("array-walks-long", program).unwrap();
+    assert_eq!(errors, "");
+    assert_eq!(status, Some(0));
+    assert_eq!(printed, "0\n");
+}
+
 /// `argmax` and `argmin` of an empty array panic with the message `NumPy`'s `ValueError`
 /// carries.
 #[test]

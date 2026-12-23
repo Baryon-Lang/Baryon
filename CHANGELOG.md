@@ -57,6 +57,14 @@ Changes merged since 0.4.2. They become the notes of the next release.
   no copy, so a table of coefficients inside a function costs nothing to make. ERFA's routines use
   it: `erfa.nut00a` takes 42 µs where it took 59, `epv00` 31 where it took 34 and `dtdb` 7.4 where
   it took 9.6, with the same bits (row 2.10).
+- `fits.writeto` and `fits.getdata` of plain images turn several numbers at a time: a 2048 by 2048
+  image of `f64`s is written over an old file in 14 ms, where it took 93, and read in 21, where it
+  took 35; one of `i16`s is written in 3 ms, where it took 19, and read as `f64`s in 13, where it
+  took 54. The files and the pixels are the same. An old file that is written over is replaced by a
+  new one with its permissions, unless it is a link or has a second name
+  ([FITS files](docs/reference/data-files.md#fits-files), roadmap 4.2.5.7).
+- `a.argmax()` and `a.argmin()` of a long array of floats are three times faster, as fast as
+  NumPy's: 1.1 ms for four million numbers in random order (roadmap 1.14.27).
 - Faster builds of functions with many loops: a 71-line program of array reductions builds in 1.3
   seconds instead of 6.5. The pass that moves bounds checks out of loops asks which blocks come
   before others only where it needs to know (roadmap 2.11).
