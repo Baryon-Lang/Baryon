@@ -7,29 +7,32 @@
 use super::{baryon_build, package, stderr};
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The directory of the files `AstroPy` wrote.
-fn fixtures() -> &'static Path {
-    Path::new(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/ecsv_tables"
-    ))
+/// The path of the file `name` of `tests/fixtures`.
+pub(super) fn fixture(name: &str) -> PathBuf {
+    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures")).join(name)
 }
 
 /// Builds `program` as the package `name`, with copies of the fixtures `files` beside it, runs it
 /// in its directory, under Valgrind when that is there, which must find no invalid access and no
-/// memory lost, and returns what it printed. The files `kept` that it wrote come after, in order.
+/// memory lost, and returns what it printed and the bytes of each file `kept` that it wrote.
 ///
 /// # Errors
 ///
 /// Fails when the package cannot be written or the program cannot be run.
-fn run(name: &str, program: &str, files: &[&str], kept: &[&str]) -> io::Result<Vec<String>> {
+pub(super) fn run(
+    name: &str,
+    program: &str,
+    files: &[&str],
+    kept: &[&str],
+) -> io::Result<(String, Vec<Vec<u8>>)> {
     let program = program.strip_prefix('\n').unwrap_or(program);
     let directory = package(name, &[("main.byn", program)])?;
     for file in files {
-        fs::copy(fixtures().join(file), directory.join(file))?;
+        let from = fixture(file);
+        fs::copy(&from, directory.join(from.file_name().unwrap_or_default()))?;
     }
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
@@ -44,11 +47,11 @@ fn run(name: &str, program: &str, files: &[&str], kept: &[&str]) -> io::Result<V
         Err(_) => Command::new(&executable).current_dir(&directory).output()?,
     };
     assert!(ran.status.success(), "{}", stderr(&ran));
-    let mut results = vec![String::from_utf8_lossy(&ran.stdout).into_owned()];
-    for file in kept {
-        results.push(fs::read_to_string(directory.join(file))?);
-    }
-    Ok(results)
+    let written = kept
+        .iter()
+        .map(|file| fs::read(directory.join(file)))
+        .collect::<io::Result<_>>()?;
+    Ok((String::from_utf8_lossy(&ran.stdout).into_owned(), written))
 }
 
 /// Reads, chooses, sorts, joins, stacks and changes the rows and columns of a frame of times.
@@ -130,8 +133,8 @@ tdb [2460312.5        2460310.5        2460311.50080074] 2024-01-01 00:00:00.000
 /// to it, and every way to choose rows keeps scale, format and precision.
 #[test]
 fn a_frame_keeps_the_scale_of_its_times() -> io::Result<()> {
-    let results = run("frame-times", ROWS, &[], &[])?;
-    assert_eq!(results[0], ROWS_PRINTED);
+    let (printed, _) = run("frame-times", ROWS, &[], &[])?;
+    assert_eq!(printed, ROWS_PRINTED);
     Ok(())
 }
 
@@ -194,15 +197,12 @@ def main() -> Raises[None, OSError | ValueError]:
 /// Times in every format have the bits `AstroPy` reads, and are written as it writes them.
 #[test]
 fn times_in_a_file_keep_format_scale_and_precision() -> io::Result<()> {
-    let results = run("times-formats", FORMATS, &["times.ecsv"], &["written.ecsv"])?;
-    assert_eq!(
-        results[0],
-        fs::read_to_string(fixtures().join("times-expected.txt"))?
-    );
-    assert_eq!(
-        results[1],
-        fs::read_to_string(fixtures().join("times.ecsv"))?
-    );
+    let files = ["ecsv_tables/times.ecsv"];
+    let (printed, written) = run("times-formats", FORMATS, &files, &["written.ecsv"])?;
+    let expected = fs::read_to_string(fixture("ecsv_tables/times-expected.txt"))?;
+    assert_eq!(printed, expected);
+    let original = fs::read_to_string(fixture("ecsv_tables/times.ecsv"))?;
+    assert_eq!(String::from_utf8_lossy(&written[0]), original);
     Ok(())
 }
 
@@ -266,8 +266,8 @@ Time 2017-01-01 00:00:00 is within a leap second but `datetime` does not support
 /// and times read as text are errors that say so; none is read as something it is not.
 #[test]
 fn what_a_time_does_not_hold_is_named() -> io::Result<()> {
-    let files = ["times.ecsv", "times-lost.ecsv"];
-    let results = run("times-lost", LOST, &files, &[])?;
-    assert_eq!(results[0], LOST_PRINTED);
+    let files = ["ecsv_tables/times.ecsv", "ecsv_tables/times-lost.ecsv"];
+    let (printed, _) = run("times-lost", LOST, &files, &[])?;
+    assert_eq!(printed, LOST_PRINTED);
     Ok(())
 }

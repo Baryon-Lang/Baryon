@@ -1,7 +1,9 @@
 //! Astronomy tables read into a frame and written from one (decision 0100, roadmap 4.2.6):
 //! `Table.read(path)` and `Table.write(frame, path)` of `astrobaryon.table`.
 //!
-//! The reader and writer are Baryon code in `<std>/astrobaryon_table_ecsv.byn` and
+//! The file is ECSV or FITS, which its name or `format=` says when the program runs, so each call
+//! builds both and chooses; [`crate::table_fits`] holds the choice and the FITS half, and this
+//! file the ECSV half. Its reader and writer are Baryon code in `<std>/astrobaryon_table_ecsv.byn` and
 //! `<std>/astrobaryon_table_ecsv_write.byn`, which know nothing of the schema, so this module
 //! tells them what each column's field holds ([`Builder::table_fields`]). To read:
 //!
@@ -54,6 +56,10 @@ fn values_of<'db>(db: &'db dyn TypeDb, element: Type<'db>) -> (Type<'db>, bool) 
     }
 }
 
+/// The lists that tell the library of a table's columns, in the order of
+/// [`Builder::table_fields`].
+pub(crate) type TableFields = [Local; 6];
+
 impl<'db> Builder<'db> {
     /// The call `node` of `Table.function` into `place`; `given` holds the values it computes,
     /// as the checker recorded them, the frame and the path first.
@@ -74,30 +80,53 @@ impl<'db> Builder<'db> {
     }
 
     /// `Table.read(path)` into `place`, the frame's type being the call's own, which the checker
-    /// took from the context.
+    /// took from the context. The file's format is known only when the program runs, so both
+    /// readers are built.
     ///
-    /// Cost at run time: what `DataFrame.read_csv` costs, the header, and one pass over each
-    /// column whose unit is not the field's.
+    /// Cost at run time: what `DataFrame.read_csv` or `fits.getdata` costs, the header, and one
+    /// pass over each column whose unit is not the field's.
     fn table_read(&mut self, place: Place, path: NodeId, node: NodeId) {
-        let ty = self.ty(node);
         let (Some(checked), Some(columns)) = (self.checked_columns(node), self.frame_columns(node))
         else {
             return self.unsupported(node, "`Table.read` without the frame's type");
         };
-        let int = self.int_type();
         let path = self.borrow(path);
         let format = self.table_format(node);
         let Some(fields) = self.table_fields(checked, node) else {
             return;
         };
+        let file = [path.clone(), format];
+        let into = place.clone();
+        self.table_by_format(
+            (columns, &file, &fields),
+            node,
+            |builder| builder.table_read_fits(into, (checked, columns), path, &fields, node),
+            |builder| builder.table_read_ecsv(place, (checked, columns), &file, &fields, node),
+        );
+    }
+
+    /// `Table.read` of the ECSV file whose path and `format=` are at `file` into `place`: the
+    /// columns `columns` of the frame, as the checker found them `checked`, with `fields` what
+    /// the library is told of each.
+    fn table_read_ecsv(
+        &mut self,
+        place: Place,
+        (checked, columns): (&[Column<'db>], &[Column<'db>]),
+        file: &[Place; 2],
+        fields: &TableFields,
+        node: NodeId,
+    ) {
+        let ty = self.ty(node);
+        let int = self.int_type();
         let names = Place::from(fields[0]);
         let factors = Type::new(self.db, TypeKind::List(self.float_type()));
         let bounds = Type::new(self.db, TypeKind::List(int));
         let found = vec![self.bitmap_type(), bounds, factors, self.texts_type()];
         let cells = self.temporary(Type::new(self.db, TypeKind::Tuple(found)), node);
-        let given = [path, format]
-            .into_iter()
-            .chain(fields.into_iter().map(Place::from))
+        let given = file
+            .iter()
+            .cloned()
+            .chain(fields.iter().copied().map(Place::from))
             .map(Argument::Borrow)
             .collect();
         if !self.csv_call("ecsv_cells", given, Place::from(cells), node) {
@@ -126,17 +155,8 @@ impl<'db> Builder<'db> {
                 self.forget();
                 return;
             };
-            if matches!(written.element.kind(self.db), TypeKind::Quantity { .. }) {
-                let convert = if column.element == self.float_type() {
-                    "ecsv_converted"
-                } else {
-                    "ecsv_converted_single"
-                };
-                let factors = Place::from(cells).project(Projection::Field(2));
-                let changed = vec![Place::from(values)];
-                let read = vec![factors, Place::from(position)];
-                self.frame_update(convert, Vec::new(), (changed, read), node);
-            }
+            let factors = Place::from(cells).project(Projection::Field(2));
+            self.table_converted(values, written.element, (factors, position), node);
             self.drop_later(values);
             built.push(Operand::Move(Place::from(values)));
         }
@@ -144,17 +164,17 @@ impl<'db> Builder<'db> {
         self.assign(place, Rvalue::Aggregate(ty, built), node);
     }
 
-    /// `Table.write(frame, path)`, which gives nothing, into `place`.
+    /// `Table.write(frame, path)`, which gives nothing, into `place`. As for `Table.read`, both
+    /// writers are built.
     ///
-    /// Cost at run time: one text for each cell of the frame, all held until the file is
-    /// written.
+    /// Cost at run time: for an ECSV file, one text for each cell of the frame, all held until
+    /// the file is written; for a FITS file, what `fits.writeto` costs.
     fn table_write(&mut self, place: Place, (frame, path): (NodeId, NodeId), node: NodeId) {
         let (Some(checked), Some(columns)) =
             (self.checked_columns(frame), self.frame_columns(frame))
         else {
             return self.unsupported(node, "`Table.write` of a value that is not a frame");
         };
-        let list = self.texts_type();
         let stored = self.borrow(frame);
         let path = self.borrow(path);
         let format = self.table_format(node);
@@ -171,6 +191,38 @@ impl<'db> Builder<'db> {
         let Some(fields) = self.table_fields(checked, node) else {
             return;
         };
+        let file = [path.clone(), format];
+        let into = place.clone();
+        let source = (frame, stored);
+        let given = (source.clone(), overwrite.clone());
+        self.table_by_format(
+            (columns, &file, &fields),
+            node,
+            |builder| builder.table_write_fits(into, given, path, &fields, node),
+            |builder| {
+                builder.table_write_ecsv(
+                    place,
+                    (source, columns),
+                    (&file, overwrite),
+                    &fields,
+                    node,
+                );
+            },
+        );
+    }
+
+    /// `Table.write` of the frame `frame`, stored at `stored`, whose columns are `columns`, to the
+    /// ECSV file whose path and `format=` are at `file`; `overwrite` is whether it replaces a file
+    /// there already. Gives nothing, into `place`.
+    fn table_write_ecsv(
+        &mut self,
+        place: Place,
+        ((frame, stored), columns): ((NodeId, Place), &[Column<'db>]),
+        (file, overwrite): (&[Place; 2], Place),
+        fields: &TableFields,
+        node: NodeId,
+    ) {
+        let list = self.texts_type();
         // The texts are owning temporaries of this scope while a column of times may still fail,
         // and the lists' once none can.
         self.enter();
@@ -198,9 +250,11 @@ impl<'db> Builder<'db> {
         let rows = stored.project(Projection::Field(0));
         let rows = self.column_length(rows, first, node);
         let rows = Place::from(self.held(self.int_type(), rows, node));
-        let given = [path, format, overwrite]
-            .into_iter()
-            .chain(fields.into_iter().map(Place::from))
+        let given = file
+            .iter()
+            .cloned()
+            .chain([overwrite])
+            .chain(fields.iter().copied().map(Place::from))
             .chain([Place::from(kinds), Place::from(table), rows])
             .map(Argument::Borrow)
             .collect();
@@ -240,7 +294,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The type of a list of texts.
-    fn texts_type(&self) -> Type<'db> {
+    pub(crate) fn texts_type(&self) -> Type<'db> {
         Type::new(self.db, TypeKind::List(Type::new(self.db, TypeKind::Str)))
     }
 
@@ -290,7 +344,7 @@ impl<'db> Builder<'db> {
     /// its type in ECSV's names, whether it is a quantity, its unit as `AstroPy` writes it, the
     /// unit's scale, and its irreducible units. The last three say nothing of a column with no
     /// unit. `None` after reporting a type no table holds.
-    fn table_fields(&mut self, columns: &[Column<'db>], node: NodeId) -> Option<[Local; 6]> {
+    fn table_fields(&mut self, columns: &[Column<'db>], node: NodeId) -> Option<TableFields> {
         let boolean = self.boolean_type();
         let float = self.float_type();
         let renamed = self.renamed_columns(node);
@@ -374,7 +428,12 @@ impl<'db> Builder<'db> {
     }
 
     /// A new list of `items`, each of type `item`, which the statement drops.
-    fn table_list(&mut self, item: Type<'db>, items: Vec<Operand<'db>>, node: NodeId) -> Local {
+    pub(crate) fn table_list(
+        &mut self,
+        item: Type<'db>,
+        items: Vec<Operand<'db>>,
+        node: NodeId,
+    ) -> Local {
         let list = Type::new(self.db, TypeKind::List(item));
         let made = self.temporary(list, node);
         self.assign(Place::from(made), Rvalue::Aggregate(list, items), node);
@@ -383,7 +442,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The text `text` as an operand.
-    fn table_text_constant(&self, text: &str) -> Operand<'db> {
+    pub(crate) fn table_text_constant(&self, text: &str) -> Operand<'db> {
         Operand::Constant(Constant {
             ty: Type::new(self.db, TypeKind::Str),
             value: ConstantValue::Str(text.to_owned()),

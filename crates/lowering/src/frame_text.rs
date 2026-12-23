@@ -356,6 +356,7 @@ impl<'db> Builder<'db> {
     /// The function `name`, defined at the top level of one of the library files lowering
     /// calls into: `<std>/frames.byn`, `<std>/astrobaryon_table_ecsv.byn`,
     /// `<std>/astrobaryon_table_ecsv_write.byn`, `<std>/astrobaryon_table_ecsv_times.byn`,
+    /// `<std>/astrobaryon_table_fits.byn`,
     /// `<std>/frame_csv.byn`, `<std>/frame_csv_types.byn`,
     /// `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`, `<std>/frame_missing.byn`,
     /// `<std>/frame_outer.byn`, `<std>/frame_masks.byn`, `<std>/frame_order.byn`,
@@ -373,6 +374,7 @@ impl<'db> Builder<'db> {
             "astrobaryon_table_ecsv",
             "astrobaryon_table_ecsv_write",
             "astrobaryon_table_ecsv_times",
+            "astrobaryon_table_fits",
             "frame_csv",
             "frame_csv_types",
             "frame_csv_write",

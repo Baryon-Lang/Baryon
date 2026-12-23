@@ -28,6 +28,10 @@ each may carry new features as well as fixes.
 - **[`astrobaryon.table`](docs/reference/astrobaryon-table.md)**: `Table.read` and `Table.write` read
   and write AstroPy's ECSV files, units included, and convert the file's unit to the field's.
   `columns={"color": "B-V"}` ties a field to a column of any name (roadmap 4.2.6.2 and 4.2.6.3).
+- **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to the
+  field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the columns.
+  A unit, a time's scale or a position's frame that would be lost is an error
+  ([reference](docs/reference/astrobaryon-table.md#fits-files), roadmap 4.2.6.7).
 - **`Table.info(path)`** lists a file's columns with their types, units, missing values and
   descriptions, and its notes. `info.struct("Star")` writes the struct and the `Table.read` call that
   read the file, to paste into a program (roadmap 4.2.6.8).

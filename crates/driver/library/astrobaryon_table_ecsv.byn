@@ -13,93 +13,8 @@ Cost: the whole file is held in memory while its columns are built, with 16 byte
 a wanted column.
 """
 
-from astrobaryon_table_ecsv_file import EcsvFile, ecsv_open, ecsv_row
-from astrobaryon_units_text import unit_factor
-
-
-def _reads(datatype: str, found: str) -> bool:
-    """Whether a field of the type `datatype`, in ECSV's names, may read a column of the type
-    `found`: a text from texts, a `bool` from `bool`s, a whole number from whole numbers, and a
-    float from any real number. Each cell is then checked against the field's own range."""
-    whole = found.startswith("int") or found.startswith("uint")
-    if found.find(" ") >= 0:
-        return False
-    if datatype == "string" or datatype == "bool":
-        return found == datatype
-    return whole or (datatype.startswith("float") and found.startswith("float"))
-
-
-def _factor(
-    where: str, header: EcsvFile, at: int, unit: str, scale: float, bases: str
-) -> Raises[float, ValueError]:
-    """The number that converts column `at` of the file to the unit written `unit`, `scale` times
-    the irreducible units `bases`. `where` names the column for an error."""
-    if not header.marked[at]:
-        message = f"{where} has no unit, and its field is a quantity in '{unit}'"
-        raise ValueError(message + "; declare the field as a plain number to read it")
-    found = header.units[at].copy()
-    try:
-        factor = unit_factor(found, scale, bases)
-    except ValueError as error:
-        if found == unit:
-            return 1.0  # a unit the program defined itself, by the name it gave it
-        raise ValueError(f"{where} has a unit that cannot be read: {error.message}")
-    if factor is None:
-        raise ValueError(f"{where} is in '{found}', which does not convert to '{unit}'")
-    # A rounding step between two ways to work out one scale must not change the values.
-    return 1.0 if abs(factor - 1.0) < 1e-14 else factor
-
-
-def _checked(
-    path: str,
-    header: EcsvFile,
-    names: list[str],
-    datatypes: list[str],
-    quantities: list[bool],
-    units: list[str],
-    scales: list[float],
-    bases: list[str],
-) -> Raises[tuple[list[int], list[float]], ValueError]:
-    """Which column of the file each wanted one is, and the number that converts it."""
-    positions: list[int] = []
-    factors: list[float] = []
-    for index in range(len(names)):
-        at = -1
-        for place in range(len(header.names)):
-            if header.names[place] == names[index]:
-                at = place
-        if at < 0:
-            there = ", ".join(header.names)
-            message = f"{path}: the table has no column '{names[index]}'"
-            raise ValueError(message + f"; it has {there}")
-        where = f"{path}: the column '{names[index]}'"
-        if datatypes[index] == "Time":
-            if header.whole[at] == "":
-                message = f"{where} holds {header.types[at]}, not times"
-                raise ValueError(message + "; read it as that type and make a `Time` of it")
-            if header.times[at] != "":
-                positions.append(at)
-                factors.append(1.0)
-                continue
-        elif header.times[at] != "":
-            raise ValueError(f"{where} holds times; declare the field as a `Time`")
-        if header.whole[at] != "":
-            message = f"{where} is stored as part of {header.whole[at]}"
-            raise ValueError(message + ", which `Table` does not read yet")
-        if not _reads(datatypes[index], header.types[at]):
-            message = f"{where} holds {header.types[at]}"
-            raise ValueError(message + f", which a field of {datatypes[index]} does not read")
-        if quantities[index]:
-            factors.append(
-                _factor(where, header, at, units[index], scales[index], bases[index])
-            )
-        elif header.marked[at] and header.units[at] != "":
-            message = f"{where} has the unit '{header.units[at]}', which its field would lose"
-            raise ValueError(message + "; declare the field as a `Quantity`")
-        else:
-            factors.append(1.0)
-        positions.append(at)
-    return (positions, factors)
+from astrobaryon_table_columns import checked_columns
+from astrobaryon_table_ecsv_file import ecsv_open, ecsv_row
 
 
 def ecsv_cells(
@@ -127,8 +42,8 @@ def ecsv_cells(
     its field, and when a row has another number of fields than the table has columns.
     """
     file = ecsv_open(path, format)
-    positions, factors = _checked(
-        path, file, names, datatypes, quantities, units, scales, bases
+    positions, factors = checked_columns(
+        path, file.columns, names, datatypes, quantities, units, scales, bases
     )
     bounds: list[int] = []
     fields: list[int] = []
@@ -136,7 +51,7 @@ def ecsv_cells(
         for position in positions:
             bounds.append(fields[2 * position])
             bounds.append(fields[2 * position + 1])
-    kinds = [file.times[position].copy() for position in positions]
+    kinds = [file.columns.times[position].copy() for position in positions]
     return (file.data, bounds, factors, kinds)
 
 
