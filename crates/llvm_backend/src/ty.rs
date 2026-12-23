@@ -15,6 +15,7 @@
 //! | `Fixed[T, (n, m)]` | nested arrays `[n x [m x T]]`, row-major (decision 0008) |
 //! | `Raises[T, E1 \| E2]` | `{ i8, [n x iA] }`: the tag, then room for the largest of `T` and the errors |
 //! | `Array[T, rank]` | its header `{ ptr, [rank x i64], [rank x i64] }`: the elements, each length, each stride |
+//! | `DeviceArray[T, rank]` | `{ ptr, i64, [rank x i64], [rank x i64] }`: the runtime's handle, the address on the device, each length, each stride |
 //! | `T \| None` | `{ T, i1 }`: the value, then whether it is present; `None` is all zeros |
 //! | `T \| None` where `T` is a struct that holds itself (decision 0076) | `ptr`: the `T` on the heap, null for `None` |
 //! | `A \| B \| C`, a union (decision 0032) | `{ iT, [n x iA] }`: the tag, then room for the largest member (the `unions` module) |
@@ -38,6 +39,8 @@ pub(crate) struct Types<'a, 'db> {
     pub(crate) names: &'a dyn Fn(&Nominal<'db>) -> ClassNames,
     /// The `__del__` of each struct whose class has one (decision 0063).
     pub(crate) destructor: &'a dyn Fn(&Nominal<'db>) -> Option<crate::Destructor<'db>>,
+    /// The compiler of `prange` loops that run on a device (decision 0093).
+    pub(crate) compile: &'a crate::CompileKernel<'a, 'db>,
 }
 
 /// The LLVM representation of a language type.
@@ -110,6 +113,9 @@ impl<'db> Types<'_, 'db> {
             }
             TypeKind::Array { rank, .. } => {
                 Ok(format!("{{ ptr, [{rank} x i64], [{rank} x i64] }}"))
+            }
+            TypeKind::DeviceArray { rank, .. } => {
+                Ok(format!("{{ ptr, i64, [{rank} x i64], [{rank} x i64] }}"))
             }
             TypeKind::Union(_) => self.union(ty),
             TypeKind::List(_) => Ok(crate::list::HEADER.to_owned()),

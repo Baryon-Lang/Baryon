@@ -254,6 +254,7 @@ dependencies = [
  "salsa",
  "serde_json",
  "source",
+ "spirv_backend",
  "syntax",
  "syntax_check",
  "types",

@@ -175,9 +175,16 @@ pub(crate) fn terminator_effects(terminator: &TerminatorKind<'_>) -> Vec<Effect>
 /// fills its destination on success and its error local on failure.
 pub(crate) fn successors(terminator: &TerminatorKind<'_>) -> Vec<(BlockId, Vec<Effect>)> {
     match terminator {
-        TerminatorKind::Goto(target)
-        | TerminatorKind::Assert { target, .. }
-        | TerminatorKind::ParallelFor { target, .. } => vec![(*target, Vec::new())],
+        TerminatorKind::Goto(target) | TerminatorKind::Assert { target, .. } => {
+            vec![(*target, Vec::new())]
+        }
+        TerminatorKind::ParallelFor { target, device, .. } => {
+            let mut edges = vec![(*target, Vec::new())];
+            if let Some(edge) = device {
+                edges.push((edge.target, vec![Effect::Init(Place::from(edge.error))]));
+            }
+            edges
+        }
         TerminatorKind::Branch {
             then, otherwise, ..
         } => vec![(*then, Vec::new()), (*otherwise, Vec::new())],

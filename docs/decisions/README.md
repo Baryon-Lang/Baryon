@@ -128,3 +128,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0093. GPU arrays: Vulkan first, then Metal, then CUDA, on a device array type with visible copies](0093-gpu-backends-and-device-arrays.md) | Accepted |
 | [0094. A unit conversion may go through AstroPy's equivalencies, checked when it runs](0094-unit-equivalencies.md) | Accepted |
 | [0095. A function a call receives can be handed on to a function value and its extra arguments](0095-functions-handed-on-to-function-values.md) | Accepted |
+| [0099. A `prange` loop over device arrays runs on the GPU, under six rules](0099-parallel-loops-on-a-gpu.md) | Accepted |

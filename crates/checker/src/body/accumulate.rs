@@ -54,6 +54,13 @@ impl<'db> Body<'db> {
                         "not a variable or field",
                         Some("name the arrays the loop adds into: `accumulate=forces` or `accumulate=(forces, virial)`"),
                     );
+                } else if self.is_device_array(ty) {
+                    self.lowerer.error(
+                        item,
+                        "`accumulate=` is not built for a loop on a GPU",
+                        "on a GPU",
+                        Some("compute each element's whole sum in its own iteration, reading what it needs from the other elements"),
+                    );
                 } else if !self.addable(ty) && !self.is_open(ty) {
                     let message = format!(
                         "`accumulate=` needs an array of numbers, found `{}`",

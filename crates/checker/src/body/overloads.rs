@@ -32,7 +32,7 @@ pub(super) struct Given<'db> {
     literal: Literal,
     /// The literal it is written as, for a `Literal[...]` parameter: a string, an integer or a
     /// `bool`.
-    value: Option<Value>,
+    pub(super) value: Option<Value>,
 }
 
 /// The kind of number literal an argument is.
@@ -322,25 +322,17 @@ impl<'db> Body<'db> {
                     element: theirs,
                     rank: their_rank,
                 },
+            )
+            | (
+                TypeKind::DeviceArray { element, rank },
+                TypeKind::DeviceArray {
+                    element: theirs,
+                    rank: their_rank,
+                },
             ) => rank == their_rank && self.unifies(*element, *theirs),
             (TypeKind::List(element), TypeKind::List(theirs)) => self.unifies(*element, *theirs),
             _ => generic == concrete,
         }
-    }
-
-    /// Each argument's keyword and the literal it is written as, if any, from a trial check as
-    /// [`Self::given`] makes; `None` when an argument's check reported an error.
-    pub(super) fn written(
-        &mut self,
-        arguments: &Arguments,
-    ) -> Option<Vec<(Option<String>, Option<Value>)>> {
-        let (given, failed) = self.given(arguments);
-        (!failed).then(|| {
-            given
-                .into_iter()
-                .map(|(keyword, argument)| (keyword, argument.value))
-                .collect()
-        })
     }
 
     /// Each argument's type and literal kind, checked without an expected type. The check is a

@@ -44,7 +44,7 @@ const STACK_SAVE: &str = "declare ptr @llvm.stacksave()";
 const STACK_RESTORE: &str = "declare void @llvm.stackrestore(ptr)";
 
 /// One reduction of a loop, as the parent function writes it.
-struct Reduced<'db> {
+pub(crate) struct Reduced<'db> {
     /// How contributions combine.
     operator: ReductionOperator,
     /// The address of the reduced place in the parent.
@@ -64,7 +64,10 @@ struct Reduced<'db> {
 impl<'db> Function<'_, '_, 'db> {
     /// Each of `reductions` as the parent function writes it: the place's address and type, the
     /// number it holds, and the operator's identity.
-    fn reductions(&mut self, reductions: &[Reduction]) -> Result<Vec<Reduced<'db>>, Unsupported> {
+    pub(crate) fn reductions(
+        &mut self,
+        reductions: &[Reduction],
+    ) -> Result<Vec<Reduced<'db>>, Unsupported> {
         let mut reduced = Vec::new();
         for reduction in reductions {
             let (address, ty) = self.place(&reduction.place)?;
@@ -274,13 +277,11 @@ impl<'db> Function<'_, '_, 'db> {
     ) -> Result<(), Unsupported> {
         let Reduced {
             operator,
-            address,
-            ty,
             number,
             llvm,
             ..
         } = reduction;
-        let (operator, number, ty) = (*operator, *number, *ty);
+        let (operator, number) = (*operator, *number);
         let stride_slot = self.emit("alloca i64");
         let index_slot = self.emit("alloca i64");
         self.line(&format!("store i64 1, ptr {stride_slot}"));
@@ -320,7 +321,25 @@ impl<'db> Function<'_, '_, 'db> {
         self.line(&format!("store i64 {twice}, ptr {stride_slot}"));
         self.line(&format!("br label %{level}"));
         self.line_label(&done);
-        let reduced = self.emit(&format!("load {llvm}, ptr {partial}"));
+        self.combine_result(reduction, partial)
+    }
+
+    /// Combines the number at `result`, what a whole loop gave, into the place of `reduction`.
+    pub(crate) fn combine_result(
+        &mut self,
+        reduction: &Reduced<'db>,
+        result: &str,
+    ) -> Result<(), Unsupported> {
+        let Reduced {
+            operator,
+            address,
+            ty,
+            number,
+            llvm,
+            ..
+        } = reduction;
+        let (operator, number, ty) = (*operator, *number, *ty);
+        let reduced = self.emit(&format!("load {llvm}, ptr {result}"));
         let before = self
             .load(address, ty)?
             .ok_or_else(|| self.types.unsupported(ty))?;

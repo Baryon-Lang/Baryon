@@ -137,7 +137,10 @@ impl Body<'_> {
             .is_some_and(|ty| {
                 matches!(
                     ty.kind(self.db),
-                    TypeKind::Array { .. } | TypeKind::Fixed { .. } | TypeKind::List(_)
+                    TypeKind::Array { .. }
+                        | TypeKind::DeviceArray { .. }
+                        | TypeKind::Fixed { .. }
+                        | TypeKind::List(_)
                 )
             })
     }

@@ -14,6 +14,7 @@
 pub(crate) mod functions;
 mod growing;
 mod instances;
+mod kernels;
 mod queries;
 
 use crate::{Database, Profile, Session};

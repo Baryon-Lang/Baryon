@@ -66,6 +66,7 @@ impl<'db> Builder<'db> {
             TypeKind::List(element)
             | TypeKind::Optional(element)
             | TypeKind::Array { element, .. }
+            | TypeKind::DeviceArray { element, .. }
             | TypeKind::Fixed { element, .. } => self.is_generic(*element),
             TypeKind::Dict { key, value } => self.is_generic(*key) || self.is_generic(*value),
             TypeKind::Struct(nominal) | TypeKind::Enum(nominal) => nominal

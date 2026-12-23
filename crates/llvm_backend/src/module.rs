@@ -4,7 +4,7 @@
 //! by the `function` module and the modules beside it; this one only gathers their text.
 
 use crate::{ClassNames, Test, Unsupported, constants, debug, entry, function, parts, split, ty};
-use mir::Body;
+use mir::{Body, TerminatorKind};
 use std::collections::{BTreeMap, BTreeSet};
 use types::{Declared, Item, Nominal, Type};
 
@@ -43,6 +43,7 @@ impl<'a, 'db> Module<'a, 'db> {
                 declared,
                 names,
                 destructor: &crate::destructors::none,
+                compile: &crate::device_loop::none,
             },
             symbol,
             definitions: Vec::new(),
@@ -57,7 +58,8 @@ impl<'a, 'db> Module<'a, 'db> {
     /// it writes its error, after its parameters, and returns a failure flag beside its value.
     /// Each of the body's outlined `prange` bodies becomes an internal function
     /// `symbol.body0`, `symbol.body1`, …, beside the chunk function `symbol.chunk0`, … that runs
-    /// it (the `parallel` module).
+    /// it (the `parallel` module). One of a loop that runs on a device is compiled for the device
+    /// alone, by what [`kernels`](Self::kernels) was given.
     ///
     /// Cost: one pass over the body, writing text proportional to its size.
     ///
@@ -74,10 +76,24 @@ impl<'a, 'db> Module<'a, 'db> {
         let mut constants = self.constants.local();
         let mut written = Vec::new();
         let mut calls = BTreeMap::new();
+        let on_device: BTreeSet<usize> = (body.blocks.iter())
+            .filter_map(|block| match &block.terminator.kind {
+                TerminatorKind::ParallelFor {
+                    body,
+                    device: Some(_),
+                    ..
+                } => Some(*body as usize),
+                _ => None,
+            })
+            .collect();
         let bodies = std::iter::once((symbol.to_owned(), body, errors, false)).chain(
-            body.outlined.iter().enumerate().map(|(index, outlined)| {
-                (format!("{symbol}.body{index}"), outlined, &[][..], true)
-            }),
+            body.outlined
+                .iter()
+                .enumerate()
+                .filter(|&(index, _)| !on_device.contains(&index))
+                .map(|(index, outlined)| {
+                    (format!("{symbol}.body{index}"), outlined, &[][..], true)
+                }),
         );
         for (name, body, errors, internal) in bodies {
             let (text, called) = function::Function::write(

@@ -5,7 +5,8 @@ compiler builds into programs yet.
 
 Two loop forms ask for more speed than a plain `for`: `prange` runs iterations on several cores,
 and `simd` runs them several at a time on one core. Both are checked: a loop the compiler cannot
-prove safe is a compile error, never a wrong answer.
+prove safe is a compile error, never a wrong answer. A `prange` loop over arrays in a graphics
+card's memory runs there, by the same rules and a few more ([Arrays and loops on a GPU](gpu.md)).
 
 ## `prange`
 

@@ -13,7 +13,7 @@
 //! changed below it.
 
 use super::functions::{self, Function, file_functions};
-use crate::compile::instances;
+use crate::compile::{instances, kernels};
 use database::{Db, File, Package};
 use diagnostics::Diagnostic;
 use mir::Body;
@@ -115,11 +115,20 @@ pub(super) fn written<'db>(
         db,
         package,
         own: file,
-        prefix: source_before(db, file, body.span.end()).0.as_ref(),
+        // A loop on a GPU reports the failed checks of the functions it calls, wherever they are.
+        prefix: if kernels::has_device_loop(body) {
+            None
+        } else {
+            source_before(db, file, body.span.end()).0.as_ref()
+        },
     };
     let destructor = destructors(db, package);
     let mut module = llvm_backend::Module::new(db, &sources, &declared, &names, &symbol);
     module.destructors(&destructor);
+    let compile = |outlined: &Body<'db>, reductions: &[mir::ReductionOperator]| {
+        kernels::compile(db, settings, &declared, outlined, reductions)
+    };
+    module.kernels(&compile);
     if let Some(root) = settings.root(db) {
         module.debug_info(root);
     }
@@ -131,7 +140,11 @@ pub(super) fn written<'db>(
         module
             .define(&name, body, raises)
             .map(|()| module.take())
-            .map_err(|unsupported| at(db, item, unsupported.to_string())),
+            .map_err(|unsupported| match unsupported.span() {
+                Some(span) => Diagnostic::error(unsupported.to_string())
+                    .with_primary(span, "in a loop that runs on a GPU"),
+                None => at(db, item, unsupported.to_string()),
+            }),
     )
 }
 

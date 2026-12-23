@@ -130,6 +130,21 @@ impl<'db> Body<'db> {
         }
         Ok(())
     }
+
+    /// Each argument's keyword and the literal it is written as, if any, from a trial check as
+    /// [`Self::given`] makes; `None` when an argument's check reported an error.
+    pub(super) fn written(
+        &mut self,
+        arguments: &Arguments,
+    ) -> Option<Vec<(Option<String>, Option<Value>)>> {
+        let (given, failed) = self.given(arguments);
+        (!failed).then(|| {
+            given
+                .into_iter()
+                .map(|(keyword, argument)| (keyword, argument.value))
+                .collect()
+        })
+    }
 }
 
 impl<'db> Body<'db> {

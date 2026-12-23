@@ -24,6 +24,7 @@ use crate::Unsupported;
 use crate::constants::Constants;
 use crate::function::Function;
 use mir::Check;
+use source::Span;
 use std::fmt::Write as _;
 
 /// Why a check fails, with the values its message reports, each an LLVM operand already written.
@@ -97,9 +98,15 @@ impl<'db> Function<'_, '_, 'db> {
     /// Writes a block that panics with `failure` at the current source location, and returns
     /// its label. The block goes after the body's own blocks, out of the hot path.
     pub(crate) fn failure_block(&mut self, failure: &Failure) -> String {
+        self.failure_block_at(failure, self.span)
+    }
+
+    /// [`failure_block`](Self::failure_block) for a check that `span` holds, which for a loop on
+    /// a device may be in a function the loop calls.
+    pub(crate) fn failure_block_at(&mut self, failure: &Failure, span: Span) -> String {
         let label = format!("p{}", self.next_failure);
         self.next_failure += 1;
-        let location = self.constants.location(self.span);
+        let location = self.constants.location(span);
         let (instruction, symbol, declaration) = call(self.constants, failure, &location);
         self.declare(symbol, declaration);
         let located = self.located(&instruction);

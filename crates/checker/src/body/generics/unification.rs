@@ -35,6 +35,13 @@ impl<'db> Body<'db> {
                     element: b,
                     rank: found_rank,
                 },
+            )
+            | (
+                TypeKind::DeviceArray { element: a, rank },
+                TypeKind::DeviceArray {
+                    element: b,
+                    rank: found_rank,
+                },
             ) => rank == found_rank && self.fits(*a, *b),
             (
                 TypeKind::Fixed { element: a, shape },
@@ -98,6 +105,10 @@ impl<'db> Body<'db> {
             (TypeKind::List(a), TypeKind::List(b))
             | (TypeKind::Optional(a), TypeKind::Optional(b))
             | (TypeKind::Array { element: a, .. }, TypeKind::Array { element: b, .. })
+            | (
+                TypeKind::DeviceArray { element: a, .. },
+                TypeKind::DeviceArray { element: b, .. },
+            )
             | (TypeKind::Fixed { element: a, .. }, TypeKind::Fixed { element: b, .. }) => {
                 self.unify(*a, *b, names, bindings);
             }

@@ -129,7 +129,9 @@ $ baryon run loops
   runs up to ten times faster. Use it for anything you time.
 
 [Parallel and vector loops](../reference/parallel-loops.md) has the rules, including how to add
-into a shared array from a parallel loop with `accumulate=`.
+into a shared array from a parallel loop with `accumulate=`. The same `prange` loop runs on a
+graphics card when its arrays are in the card's memory: see [Arrays and loops on a
+GPU](../reference/gpu.md), a preview for Linux.
 
 ## 3. `math`, exact sums and random numbers
 

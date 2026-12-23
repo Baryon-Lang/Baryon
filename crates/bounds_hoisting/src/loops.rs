@@ -175,9 +175,7 @@ pub(crate) fn predecessors(body: &Body<'_>) -> Vec<Vec<usize>> {
 /// each block, and a copy of a call's terminator would copy its arguments.
 pub(crate) fn successors(terminator: &TerminatorKind<'_>) -> Vec<BlockId> {
     match terminator {
-        TerminatorKind::Goto(target)
-        | TerminatorKind::Assert { target, .. }
-        | TerminatorKind::ParallelFor { target, .. } => vec![*target],
+        TerminatorKind::Goto(target) | TerminatorKind::Assert { target, .. } => vec![*target],
         TerminatorKind::Branch {
             then, otherwise, ..
         } => vec![*then, *otherwise],
@@ -188,7 +186,12 @@ pub(crate) fn successors(terminator: &TerminatorKind<'_>) -> Vec<BlockId> {
             .map(|(_, target)| *target)
             .chain(std::iter::once(*otherwise))
             .collect(),
-        TerminatorKind::Call { target, error, .. } => std::iter::once(*target)
+        TerminatorKind::Call { target, error, .. }
+        | TerminatorKind::ParallelFor {
+            target,
+            device: error,
+            ..
+        } => std::iter::once(*target)
             .chain(error.as_ref().map(|edge| edge.target))
             .collect(),
         TerminatorKind::Return | TerminatorKind::Raise(_) | TerminatorKind::Unreachable => {
@@ -203,9 +206,7 @@ pub(crate) fn for_each_target(
     visit: &mut impl FnMut(&mut BlockId),
 ) {
     match terminator {
-        TerminatorKind::Goto(target)
-        | TerminatorKind::Assert { target, .. }
-        | TerminatorKind::ParallelFor { target, .. } => visit(target),
+        TerminatorKind::Goto(target) | TerminatorKind::Assert { target, .. } => visit(target),
         TerminatorKind::Branch {
             then, otherwise, ..
         } => {
@@ -220,7 +221,12 @@ pub(crate) fn for_each_target(
             }
             visit(otherwise);
         }
-        TerminatorKind::Call { target, error, .. } => {
+        TerminatorKind::Call { target, error, .. }
+        | TerminatorKind::ParallelFor {
+            target,
+            device: error,
+            ..
+        } => {
             visit(target);
             if let Some(edge) = error {
                 visit(&mut edge.target);
@@ -278,6 +284,7 @@ pub(crate) fn terminator_writes(terminator: &TerminatorKind<'_>, local: Local) -
             arguments,
             reductions,
             accumulations,
+            device,
             ..
         } => {
             argument_writes(arguments)
@@ -285,6 +292,7 @@ pub(crate) fn terminator_writes(terminator: &TerminatorKind<'_>, local: Local) -
                     .iter()
                     .any(|reduction| reduction.place.local == local)
                 || accumulations.iter().any(|place| place.local == local)
+                || device.as_ref().is_some_and(|edge| edge.error == local)
         }
         TerminatorKind::Raise(operand) => moved(operand, local),
         _ => false,

@@ -89,7 +89,7 @@ impl<'db> Body<'db> {
                 self.process_call(node, module, &member, &arguments)
             }
             Some(Definition::Standard {
-                module: module @ ("fits" | "netCDF4" | "h5by" | "subprocess"),
+                module: module @ ("fits" | "netCDF4" | "h5by" | "subprocess" | "gpu"),
                 member: Some(member),
             }) => {
                 let (module, member) = (*module, member.clone());
@@ -126,10 +126,10 @@ impl<'db> Body<'db> {
         ty
     }
 
-    /// The call `node` of `module.member(arguments)`, where `module` is one of the standard
-    /// modules whose calls the checker types itself: `fits` (decision 0044), `netCDF4`
-    /// (decision 0047), `h5by` (decision 0052) or `subprocess` (decision 0036). `expected` is
-    /// the type the context needs, which types `fits.getdata`.
+    /// The call `node` of `module.member(arguments)`, where `module` is one the checker types
+    /// itself: `fits` (decision 0044), `netCDF4` (0047), `h5by` (0052), `gpu` (0093) or
+    /// `subprocess` (0036). `expected` is the type the context needs, which types
+    /// `fits.getdata` and `gpu.zeros`.
     fn module_call(
         &mut self,
         node: NodeId,
@@ -141,6 +141,7 @@ impl<'db> Body<'db> {
             "fits" => self.fits_call(node, member, arguments, expected),
             "netCDF4" => self.netcdf_call(node, member, arguments),
             "h5by" => self.h5by_call(node, member, arguments),
+            "gpu" => self.gpu_call(node, member, arguments, expected),
             _ => self.subprocess_call(node, member, arguments),
         }
     }

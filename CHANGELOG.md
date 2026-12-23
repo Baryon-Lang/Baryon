@@ -10,6 +10,18 @@ a 0.4.x and may carry new features as well as fixes (the chief designer, 2026-12
 
 Changes merged since 0.4.2. They become the notes of the next release.
 
+### Arrays and loops on a GPU
+
+- **The `gpu` module** (roadmap 4.5.2), a preview for Linux with a Vulkan driver.
+  `gpu.to_device(a)` copies an array to a graphics card and gives a `DeviceArray`, `d.to_host()`
+  copies it back, and a `prange` loop over device arrays runs on the card. The loop follows the
+  rules of every `prange` loop, reductions, bounds checks and panics at the right line included.
+  A device that is missing, full or lost raises `DeviceError`. A driver that computes on the
+  processor is used only when a program or the environment variable `BARYON_GPU` names it. It has
+  been tested on Mesa's software driver, not yet on a card. [Arrays and loops on a
+  GPU](docs/reference/gpu.md) has the rules, and [What builds
+  today](docs/reference/status.md#arrays-and-loops-on-a-gpu) says what is left out.
+
 ## 0.4.2: 480 fixes, and more of AstroBaryon and Photutils-Baryon
 
 Everything merged since 0.4.1. Most of it is fixes: every real bug that 0.4.1 listed as known, and
