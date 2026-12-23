@@ -8,6 +8,7 @@ use crate::debug::UNWIND_TABLE;
 use crate::eight_lanes::Lanes;
 use crate::late_checks::LateChecks;
 use crate::literal::wrap;
+use crate::tested_sums;
 use crate::ty::{Repr, Types};
 use mir::{BlockId, Body, LocalKind, Statement, StatementKind, Terminator, TerminatorKind};
 use source::Span;
@@ -139,7 +140,8 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
         let mut demoted = std::collections::BTreeSet::new();
         loop {
             let mark = constants.mark();
-            let (body, late) = LateChecks::new(types, body);
+            let moved = tested_sums::moved(types.db, body, &demoted);
+            let (body, late) = LateChecks::new(types, moved.as_ref().unwrap_or(body));
             let mut function = Function::new(types, symbol, &mut *constants, &body, errors);
             function.late = late;
             function.ssa = function.candidates(&demoted)?;
