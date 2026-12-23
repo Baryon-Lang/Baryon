@@ -2,9 +2,11 @@
 
 These files were written by AstroPy 8.0.3 with NumPy 2 on Linux x86-64, by
 [`generate.py`](generate.py) in this directory. The build tests in
-[`../../build/table_fits.rs`](../../build/table_fits.rs) and
-[`table_fits_times.rs`](../../build/table_fits_times.rs) read them with `Table.read` and
-`Table.info`, and write `units.fits` again with `Table.write` (roadmap 4.2.6.7 and 4.2.6.11).
+[`../../build/table_fits.rs`](../../build/table_fits.rs),
+[`table_fits_times.rs`](../../build/table_fits_times.rs) and
+[`table_fits_positions.rs`](../../build/table_fits_positions.rs) read them with `Table.read` and
+`Table.info`, and write `units.fits` again with `Table.write` (roadmap 4.2.6.7, 4.2.6.11 and
+4.2.6.14).
 
 - `units.fits`: eighteen columns of floats, each in a unit of its own: some that FITS has, some
   that it writes in others, such as `bar` as `10**5 Pa`, and one that is a plain number's. Baryon
@@ -21,4 +23,9 @@ These files were written by AstroPy 8.0.3 with NumPy 2 on Linux x86-64, by
   the table's own; with a missing one; and columns that say what a `Time` does not hold. The build test
   compares the first five with the times that the script prints, AstroPy's.
 - `elapsed.fits`: the same table, whose numbers count from a date in its header.
+- `positions.fits`: the positions of [`../ecsv_tables/positions.ecsv`](../ecsv_tables/README.md), in
+  fifteen forms. Baryon must write these bytes when it writes the table it read.
+- `positions-far.fits`: positions with parts in other units, one of 32-bit floats and one of scaled whole
+  numbers. `positions-far-expected.txt` holds what AstroPy reads from it.
+- `positions-lost.fits`: positions that say more than a `SkyCoord` or the file's reader holds.
 - `image.fits`: an image and no table.

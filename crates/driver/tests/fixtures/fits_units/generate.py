@@ -4,6 +4,7 @@ Run as `python3 generate.py` in an environment with `astropy==8.0.3`. `README.md
 file holds and which test reads it.
 """
 
+import importlib.util
 import warnings
 from pathlib import Path
 
@@ -77,6 +78,43 @@ def write_times() -> None:
             print(repr(float(one.jd1)), repr(float(one.jd2)))
 
 
+def write_positions() -> None:
+    """Writes the positions of `../ecsv_tables` as FITS tables: those a `SkyCoord` holds, those it
+    does not, and distances and velocities in other units, with one column of 32-bit floats and one
+    of scaled whole numbers, which AstroPy reads but does not write."""
+    spec = importlib.util.spec_from_file_location("ecsv", HERE.parent / "ecsv_tables/generate.py")
+    ecsv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ecsv)
+    ecsv.positions().write(HERE / "positions.fits", overwrite=True)
+    ecsv.lost_positions().write(HERE / "positions-lost.fits", overwrite=True)
+
+    far, _ = ecsv.far_positions()
+    far.write(HERE / "positions-far.fits", overwrite=True)
+    with fits.open(HERE / "positions-far.fits") as file:
+        columns = []
+        for column in file[1].columns:
+            values = file[1].data[column.name]
+            form = "D"
+            if column.name == "place.l":
+                form = "E"
+            elif column.name == "place.pm_l_cosb":
+                form = "I"
+                values = ((values - 1.0) / 0.5).astype("i2")
+            columns.append(fits.Column(column.name, form, array=values, unit=column.unit))
+        table = fits.BinTableHDU.from_columns(columns)
+        number = table.columns.names.index("place.pm_l_cosb") + 1
+        table.header[f"TSCAL{number}"] = 0.5
+        table.header[f"TZERO{number}"] = 1.0
+        for line in file[1].header["COMMENT"]:
+            table.header["COMMENT"] = line
+        table.writeto(HERE / "positions-far.fits", overwrite=True)
+    place = Table.read(HERE / "positions-far.fits")["place"]
+    parts = [place.l.deg, place.pm_l_cosb.value, place.distance.to_value(u.pc)]
+    parts += [place.pm_b.value, place.radial_velocity.value]
+    lines = [f"{float(one)!r}\n" for part in parts for one in part]
+    (HERE / "positions-far-expected.txt").write_text("".join(lines))
+
+
 def main() -> None:
     """Writes every file."""
     units = Table()
@@ -118,6 +156,7 @@ def main() -> None:
     parts.write(HERE / "parts.fits", overwrite=True)
 
     write_times()
+    write_positions()
 
     fits.PrimaryHDU(np.zeros((2, 2))).writeto(HERE / "image.fits", overwrite=True)
 
