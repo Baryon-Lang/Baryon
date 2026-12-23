@@ -33,6 +33,7 @@
 
 mod compile;
 mod editor;
+mod fields;
 mod library;
 mod lowered;
 
@@ -67,6 +68,12 @@ pub struct Session {
     /// The standard library's files, from [`library::files`]. They take the highest file ids,
     /// counting down from `u32::MAX`, so the files a program adds keep ids from 0.
     library: Vec<File>,
+    /// The files the compiler writes for the program's structs that name `Fields` (decision
+    /// 0096), from [`fields::generated`]: those of each of `files`, by its position, rewritten
+    /// after every change to it. They take the ids below the library's, counting down.
+    generated: Vec<Vec<File>>,
+    /// The id the next file written for a struct takes.
+    next_generated: u32,
     /// The package all the files belong to.
     package: Package,
 }
@@ -88,10 +95,13 @@ impl Session {
             })
             .collect();
         let package = Package::new(&database, library.clone());
+        let next_generated = u32::MAX - u32::try_from(library.len()).unwrap_or(u32::MAX);
         Self {
             database,
             files: Vec::new(),
             library,
+            generated: Vec::new(),
+            next_generated,
             package,
         }
     }
@@ -113,9 +123,55 @@ impl Session {
         let source = SourceFile::new(name, text)?;
         let file = File::new(&self.database, FileId::from_index(index), source);
         self.files.push(file);
-        let files = self.library.iter().chain(&self.files).copied().collect();
-        self.package.set_files(&mut self.database).to(files);
+        self.generated.push(Vec::new());
+        self.regenerate(self.files.len() - 1);
+        self.set_files();
         Ok(file)
+    }
+
+    /// Rewrites the files written for the structs of the program's file at `index` that name
+    /// `Fields`, keeping each file whose name is unchanged and changing its text only when it
+    /// differs. Gives whether the list of files changed, so that the package's must be set.
+    /// Only the file at `index` is read, so adding a package's files costs one look at each.
+    fn regenerate(&mut self, index: usize) -> bool {
+        let written = fields::generated(&self.database, self.files[index]);
+        let mut kept = Vec::with_capacity(written.len());
+        for (name, text) in written {
+            let found = self.generated[index]
+                .iter()
+                .copied()
+                .find(|file| file.source(&self.database).name() == name);
+            let Ok(source) = SourceFile::new(name, text) else {
+                continue;
+            };
+            if let Some(file) = found {
+                if file.source(&self.database).text() != source.text() {
+                    file.set_source(&mut self.database).to(source);
+                }
+                kept.push(file);
+            } else {
+                let id = FileId::from_index(self.next_generated);
+                self.next_generated = self.next_generated.saturating_sub(1);
+                kept.push(File::new(&self.database, id, source));
+            }
+        }
+        let changed = self.generated[index] != kept;
+        self.generated[index] = kept;
+        changed
+    }
+
+    /// Sets the package's files: the library's, the program's and those written for its
+    /// structs. Every module name is looked up again after it, so an edit that adds and removes
+    /// no file does without.
+    fn set_files(&mut self) {
+        let files = self
+            .library
+            .iter()
+            .chain(&self.files)
+            .chain(self.generated.iter().flatten())
+            .copied()
+            .collect();
+        self.package.set_files(&mut self.database).to(files);
     }
 
     /// Builds `@` of two `f32` or `f64` matrices through the system BLAS when `blas` is set,
@@ -156,6 +212,10 @@ impl Session {
     pub fn set_text(&mut self, file: File, text: impl Into<String>) -> Result<(), SourceError> {
         let source = SourceFile::new(file.source(&self.database).name(), text)?;
         file.set_source(&mut self.database).to(source);
+        let index = self.files.iter().position(|&added| added == file);
+        if index.is_some_and(|index| self.regenerate(index)) {
+            self.set_files();
+        }
         Ok(())
     }
 
@@ -190,6 +250,10 @@ impl Session {
         let modules = database::modules(&self.database, self.package);
         let mut found = modules.diagnostics().to_vec();
         found.extend(self.problems_in(&self.files));
+        // Those written for the program's structs hold its own types and defaults.
+        for files in &self.generated {
+            found.extend(self.problems_in(files));
+        }
         found
     }
 
@@ -281,8 +345,15 @@ impl Sources for Session {
     fn file(&self, id: FileId) -> &SourceFile {
         let index = id.index() as usize;
         let file = self.files.get(index).copied().unwrap_or_else(|| {
-            let from_top = u32::MAX - id.index();
-            self.library[from_top as usize]
+            let from_top = (u32::MAX - id.index()) as usize;
+            self.library.get(from_top).copied().unwrap_or_else(|| {
+                self.generated
+                    .iter()
+                    .flatten()
+                    .copied()
+                    .find(|file| file.id(&self.database) == id)
+                    .unwrap_or_else(|| self.library[from_top])
+            })
         });
         file.source(&self.database)
     }

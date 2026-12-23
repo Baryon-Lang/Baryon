@@ -215,6 +215,15 @@ Changes merged since 0.4.2. They become the notes of the next release.
   transform between frames without a time (issue #2110, found by Claude, roadmap 1.9.2111).
 - Fixed: an interval made from a negative number of seconds held `0.0` where AstroPy holds
   `-0.0` in its first part, as NumPy's rounding keeps the sign of zero.
+- Added: a struct field may have a default, as a Python dataclass field does: `radius: f64 = 3.0`
+  lets the struct be built without it, and each struct built gets a fresh value (decision
+  0097). Error types, `Copy` structs and generic structs take defaults too; a struct that
+  defines `__init__` cannot yet.
+- Added: `argparse.parse_args(Options)` reads a tool's command line into an options struct, a struct
+  that names the new trait `Fields`: fields with no default are positional arguments, the rest
+  options and flags, as Typer maps them, with the help screen and errors Python's `argparse`
+  prints, word for word ([Command-line tools](docs/reference/command-line-tools.md), decision
+  0096). Such a struct gets the class functions `fields()`, `from_texts()` and `docstring()`.
 - Faster builds of functions with many ways out, a `raise` or a call that can fail: the code that
   frees what a function owns is written once and shared, not repeated at each exit. `clang` takes
   a third less time over a program that reads a FITS file (roadmap 2.12).
