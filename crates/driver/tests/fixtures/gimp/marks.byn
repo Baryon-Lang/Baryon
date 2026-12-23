@@ -20,6 +20,7 @@ from images_colors import (
 )
 from blend import blend, blend_names
 from blur import blur, blur_names, recursive
+from edges import edge_names, edged, sharpen, sharpen_names
 from hues import cleared, hue_changed, hue_names
 from lens import is_fair, lens, lens_names
 from smooth import smooth, smooth_names
@@ -304,6 +305,30 @@ def blurs() -> Raises[None, OSError | RuntimeError | ValueError]:
     judged("gaussian blur, recursive, turned", seen_apart(recursive(1, soft), turned), 1e-12)
 
 
+def outlines() -> Raises[None, OSError | RuntimeError | ValueError]:
+    """The filters that sharpen or find edges. Edge is compared in sRGB numbers. GIMP lays what
+    Sobel gives one pixel too far right and down, which is taken back here."""
+    soft, spot = layer("soft.png"), layer("spot.png")
+    given: Array[f32, 4] = Array.load("edges.npy")
+    assert given.shape[0] == len(edge_names()), "every case has a name"
+    for case, name in enumerate(edge_names()):
+        ours = edged(case, soft)
+        theirs = given[case, :, :, :].astype(f64)
+        for row in range(ours.shape[0]):
+            for column in range(ours.shape[1]):
+                for channel in range(3):
+                    if case < 8:
+                        ours[row, column, channel] = encoded(ours[row, column, channel])
+        if name.startswith("sobel"):
+            ours = ours[:-1, :-1, :].copy()
+            theirs = theirs[1:, 1:, :].copy()
+        judged(name, seen_apart(ours, theirs), POINTWISE)
+    kept: Array[f32, 4] = Array.load("sharpen.npy")
+    assert kept.shape[0] == len(sharpen_names()), "every case has a name"
+    for case, name in enumerate(sharpen_names()):
+        judged(name, seen_apart(sharpen(case, spot), kept[case, :, :, :].astype(f64)), POINTWISE)
+
+
 def seen_apart(ours: Array[f64, 3], theirs: Array[f64, 3]) -> f64:
     """The largest difference of two pictures in alpha or in colour times alpha, which is what is
     seen of a colour."""
@@ -340,4 +365,5 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
     spreads()
     blends()
     blurs()
+    outlines()
     files()

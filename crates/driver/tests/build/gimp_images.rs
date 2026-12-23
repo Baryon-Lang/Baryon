@@ -159,6 +159,26 @@ circular blur, off centre: within 1e-05
 gaussian blur, recursive, even: within 1e-05
 gaussian blur, recursive, uneven: within 1e-05
 gaussian blur, recursive, turned: within 1e-12
+edge, sobel: within 1e-05
+edge, prewitt: within 1e-05
+edge, gradient: within 1e-05
+edge, roberts: within 1e-05
+edge, differential: within 1e-05
+edge, laplace: within 1e-05
+edge, border loop: within 1e-05
+edge, border white: within 1e-05
+unsharp mask: within 1e-05
+high pass: within 1e-05
+difference of gaussians: within 1e-05
+laplace: within 1e-05
+sobel: within 1e-05
+sobel, across: within 1e-05
+sobel, down: within 1e-05
+image gradient: within 1e-05
+image gradient, direction: within 1e-05
+unsharp mask, wide: within 1e-05
+unsharp mask, threshold: within 1e-05
+high pass, more contrast: within 1e-05
 rgb8.png: RGB, equal
 rgba8.png: RGBA, equal
 grey8.png: L, equal
@@ -181,6 +201,11 @@ fn results_are_within_the_marks_of_gimp() -> io::Result<()> {
             ("blend.byn", include_str!("../fixtures/gimp/blend.byn")),
             ("blur.byn", include_str!("../fixtures/gimp/blur.byn")),
             ("smooth.byn", include_str!("../fixtures/gimp/smooth.byn")),
+            ("edges.byn", include_str!("../fixtures/gimp/edges.byn")),
+            (
+                "images_edges.byn",
+                include_str!("../../library/images_edges.byn"),
+            ),
             ("lens.byn", include_str!("../fixtures/gimp/lens.byn")),
             (
                 "images_lens.byn",

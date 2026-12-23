@@ -12,6 +12,7 @@ sys.path.insert(0, "/work")
 from gi.repository import Gegl, Gimp, Gio  # noqa: E402
 from blend import BLENDS  # noqa: E402
 from blur import BLURS, LENSES, RECURSIVE, SMOOTHS  # noqa: E402
+from edges import EDGE, EDGES, SHARPENS  # noqa: E402
 from hues import CLEAR, HUES  # noqa: E402
 from spread import SPREADS  # noqa: E402
 from tones import CURVES, TONES  # noqa: E402
@@ -123,6 +124,14 @@ def blurred(image, operation, settings):
     return data
 
 
+def edged(image, operation, settings):
+    """What `blurred` gives, but for Edge in sRGB numbers. Those are what it works out, up to 30,
+    and GIMP turns numbers so far past 1 into light only roughly."""
+    if operation == EDGE:
+        return adjusted(image, operation, settings, "R'G'B'A float")
+    return blurred(image, operation, settings)
+
+
 def curve(points):
     """GIMP's smooth curve through `points`."""
     made = Gimp.Curve.new()
@@ -151,6 +160,8 @@ def recorded():
     soft, spot = opened("soft.png"), opened("spot.png")
     kept("blur.raw", b"".join(blurred(soft, *case) for case in BLURS))
     kept("lens.raw", b"".join(blurred(soft, *case) for case in LENSES))
+    kept("edges.raw", b"".join(edged(soft, *case) for case in EDGES))
+    kept("sharpen.raw", b"".join(blurred(spot, *case) for case in SHARPENS))
     kept("smooth.raw", b"".join(blurred(soft, *case) for case in SMOOTHS))
     kept("recursive.raw", b"".join(blurred(spot, *case) for case in RECURSIVE))
     kept("blend.raw", b"".join(blended(below, above, *case) for case in BLENDS))

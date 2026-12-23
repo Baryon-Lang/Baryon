@@ -126,13 +126,13 @@ def convolved(
                     weight = weights[i, j]
                     if weight == 0.0:
                         continue
-                    around = _around(picture, row + i - up, column + j - back, border)
-                    share = weight * around[3] if weigh else weight
-                    red += share * around[0]
-                    green += share * around[1]
-                    blue += share * around[2]
-                    alpha += weight * around[3]
-                    seen += abs(weight) * around[3]
+                    color = around(picture, row + i - up, column + j - back, border)
+                    share = weight * color[3] if weigh else weight
+                    red += share * color[0]
+                    green += share * color[1]
+                    blue += share * color[2]
+                    alpha += weight * color[3]
+                    seen += abs(weight) * color[3]
             if weigh:
                 alpha = alpha * whole / seen if seen > 0.0 else 0.0
             result[row, column, 0] = red / divisor + offset
@@ -266,7 +266,7 @@ def _carried(first: f64, second: f64, third: f64, fresh: f64, steps: int) -> Arr
     return result
 
 
-def _around(
+def around(
     picture: Array[f64, 3], row: int, column: int, border: Border
 ) -> tuple[f64, f64, f64, f64]:
     """The pixel at `row` and `column`, which may lie past the edges."""

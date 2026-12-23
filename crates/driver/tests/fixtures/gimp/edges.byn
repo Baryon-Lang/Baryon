@@ -1,0 +1,67 @@
+"""The cases of the filters that sharpen or find edges, worked out in Baryon in the order of
+`edges.py`: `marks.byn` compares them with what GIMP gave.
+"""
+
+from images_blur import Border
+from images_edges import (
+    Edge,
+    edges,
+    gaussian_difference,
+    gradient,
+    high_passed,
+    laplace_lines,
+    sharpened,
+    sobel,
+)
+
+
+def edge_names() -> list[str]:
+    """What each case of `EDGES` is called in the output."""
+    return [
+        "edge, sobel", "edge, prewitt", "edge, gradient", "edge, roberts",
+        "edge, differential", "edge, laplace", "edge, border loop", "edge, border white",
+        "unsharp mask", "high pass", "difference of gaussians", "laplace", "sobel",
+        "sobel, across", "sobel, down", "image gradient", "image gradient, direction",
+    ]
+
+
+def edged(case: int, soft: Array[f64, 3]) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+    """The case numbered `case` of `EDGES` on the picture `soft`."""
+    if case < 8:
+        kinds = [
+            Edge.SOBEL, Edge.PREWITT, Edge.GRADIENT, Edge.ROBERTS, Edge.DIFFERENTIAL,
+            Edge.LAPLACE, Edge.SOBEL, Edge.SOBEL,
+        ]
+        amounts = [2.0, 1.4, 2.0, 3.0, 2.0, 1.4, 1.0, 1.0]
+        border = Border.CLAMP if case < 6 else Border.LOOP if case == 6 else Border.WHITE
+        return edges(soft, kinds[case], amounts[case], border)
+    if case == 8:
+        return sharpened(soft, 0.8, 1.5, 0.0)
+    if case == 9:
+        return high_passed(soft, 0.8, 1.0)
+    if case == 10:
+        return gaussian_difference(soft, 0.6, 0.9)
+    if case == 11:
+        return laplace_lines(soft)
+    if case < 15:
+        return sobel(soft, case != 14, case != 13, case == 13)
+    # GIMP shows the size or the direction as an opaque grey.
+    size_and_direction = gradient(soft)
+    result = Array.ones((soft.shape[0], soft.shape[1], 4), f64)
+    for channel in range(3):
+        result[:, :, channel] = size_and_direction[:, :, case - 15]
+    return result
+
+
+def sharpen_names() -> list[str]:
+    """What each case of `SHARPENS` is called in the output."""
+    return ["unsharp mask, wide", "unsharp mask, threshold", "high pass, more contrast"]
+
+
+def sharpen(case: int, spot: Array[f64, 3]) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+    """The case numbered `case` of `SHARPENS` on the picture `spot`."""
+    if case == 0:
+        return sharpened(spot, 2.0, 0.7, 0.0)
+    if case == 1:
+        return sharpened(spot, 0.6, 1.6, 0.35)
+    return high_passed(spot, 2.0, 2.5)

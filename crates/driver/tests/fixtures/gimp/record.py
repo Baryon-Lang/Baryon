@@ -111,8 +111,8 @@ def main():
         png(os.path.join(HERE, name + ".png"), picture)
         shutil.copy(os.path.join(HERE, name + ".png"), work)
     png(os.path.join(work, "ramp.png"), ramp())
-    for script in ["inside_gimp.py", "tones.py", "hues.py", "spread.py", "blend.py", "blur.py"]:
-        shutil.copy(os.path.join(HERE, script), work)
+    for script in ["inside_gimp", "tones", "hues", "spread", "blend", "blur", "edges"]:
+        shutil.copy(os.path.join(HERE, script + ".py"), work)
     run = "exec(open('/work/inside_gimp.py').read())"
     environment = {
         "HOME": "/root",
@@ -139,6 +139,8 @@ def main():
         ("blur", 21, 25),
         ("smooth", 21, 25),
         ("lens", 21, 25),
+        ("edges", 21, 25),
+        ("sharpen", 48, 48),
         ("recursive", 48, 48),
     ]:
         data = np.fromfile(os.path.join(work, name + ".raw"), "<f4")
