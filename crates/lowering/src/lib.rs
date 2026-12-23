@@ -330,6 +330,7 @@ mod files;
 mod fits;
 mod fits_make;
 mod fits_table;
+mod fits_update;
 mod float_powers;
 mod frame_counts;
 mod frame_csv;

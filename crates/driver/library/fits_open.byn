@@ -22,13 +22,10 @@ from pathlib import Path
 from fits import Header
 from fits_card_class import VerifyError
 from fits_info import described
-from fits_make import bitpix_of, extend_set, hdu_bytes, image_header, laid_out, layout_of
-from fits_make import scaling_set, stored, table_header, zero_of
-from fits_tiles import tiles
-from fits_tiles_header import damaged, data_bytes, header_at, header_in, plain, text, value
-from frame_fits import fits_table_cards, fits_table_columns
-from frame_fits_columns import FitsRead, fits_table_held
-from frame_fits_write import fits_card, fits_header
+from fits_made import made_empty
+from fits_make import extend_set, hdu_bytes, image_header, int_of, laid_out, layout_of
+from fits_make import scaling_set
+from fits_tiles_header import damaged, data_bytes, header_at, plain, text, value
 
 
 class _Place(Struct):
@@ -96,7 +93,7 @@ class HDU(Struct):
         if not self._place.primary:
             parts.append(_empty()._bytes(name, checksum, False))
         parts.append(self._bytes(name, checksum, False))
-        _written(parts, name, overwrite)
+        written(parts, name, overwrite)
 
     def _bytes(
         self, name: str, checksum: bool, first: bool
@@ -127,9 +124,9 @@ class HDU(Struct):
         shape: list[int] = []
         for axis in axes:
             if axis != "":
-                shape.append(_whole(axis))
+                shape.append(int_of(axis))
         shape.reverse()
-        bitpix = _whole(plain(value(self._place.layout, "BITPIX")))
+        bitpix = int_of(plain(value(self._place.layout, "BITPIX")))
         cards = image_header(shape, bitpix, self._place.zero, primary, self.header._cards, ("", []))
         turned._place.primary = primary
         if turned._place.path == "":
@@ -190,6 +187,23 @@ class HDUList(Struct):
         """The first HDU of a name and a version, `EXTVER`. Raises AstroPy's `KeyError` when there
         is none."""
         return self._hdus[self.index_of(key)]
+
+    def __setitem__(self: InOut[Self], index: int, hdu: Owned[HDU]):
+        """Puts an HDU in the place of another, counted from the end below 0. It stays the kind it
+        is, and `writeto` tells of a primary HDU that is not the first."""
+        self._hdus[index if index >= 0 else len(self._hdus) + index] = hdu
+
+    def __setitem__(self: InOut[Self], name: str, hdu: Owned[HDU]) -> Raises[None, KeyError]:
+        """Puts an HDU in the place of the first one of a name."""
+        self._hdus[self.index_of(name)] = hdu
+
+    def __delitem__(self: InOut[Self], index: int):
+        """Takes an HDU out of the list, counted from the end below 0."""
+        _take(self._hdus, index if index >= 0 else len(self._hdus) + index)
+
+    def __delitem__(self: InOut[Self], name: str) -> Raises[None, KeyError]:
+        """Takes the first HDU of a name out of the list."""
+        _take(self._hdus, self.index_of(name))
 
     def __contains__(self, name: str) -> bool:
         """Whether an HDU has the name."""
@@ -253,6 +267,31 @@ class HDUList(Struct):
         if len(self._hdus) > 1 and self._hdus[0]._place.primary:
             extend_set(self._hdus[0].header._cards)
 
+    def insert(self: InOut[Self], index: int, hdu: Owned[HDU]):
+        """Puts an HDU before the one at `index`, counted from the end below 0, as AstroPy does: at
+        0 the primary HDU there becomes an image extension, and the new one the primary, a
+        table after an empty primary HDU of its own; elsewhere a primary HDU becomes an
+        extension."""
+        if len(self._hdus) == 0:
+            self.append(hdu)
+            return
+        if index != 0:
+            count = len(self._hdus)
+            at = min(index, count) if index >= 0 else max(count + index, 0)
+            _put(self._hdus, at, hdu._turned(False) if hdu._place.primary else hdu)
+        else:
+            if self._hdus[0]._place.primary:
+                self._hdus[0] = self._hdus[0]._turned(False)
+            if hdu._place.primary:
+                _put(self._hdus, 0, hdu)
+            elif _is_image(hdu._place.layout):
+                _put(self._hdus, 0, hdu._turned(True))
+            else:
+                _put(self._hdus, 0, hdu)
+                _put(self._hdus, 0, _empty())
+        if self._hdus[0]._place.primary:
+            extend_set(self._hdus[0].header._cards)
+
     def writeto(
         self, name: str, overwrite: bool = False, checksum: bool = False
     ) -> Raises[None, OSError | VerifyError]:
@@ -275,8 +314,20 @@ class HDUList(Struct):
         written in one call."""
         if len(self._hdus) == 0:
             return
-        faults: list[str] = []
+        self._checked()
         parts: list[Array[u8, 1]] = []
+        for place in range(len(self._hdus)):
+            several = place == 0 and len(self._hdus) > 1
+            parts.append(self._hdus[place]._bytes(name, checksum, several))
+        written(parts, name, overwrite)
+
+    def close(self):
+        """Does nothing: no file stays open. It is here so that AstroPy's scripts read the same."""
+
+    def _checked(self) -> Raises[None, VerifyError]:
+        """Raises `VerifyError`, with AstroPy's report, unless the first HDU, and no other, is a
+        primary one."""
+        faults: list[str] = []
         for place in range(len(self._hdus)):
             if self._hdus[place]._place.primary != (place == 0):
                 kind = "a primary HDU" if place == 0 else "an extension HDU"
@@ -290,13 +341,6 @@ class HDUList(Struct):
             found = "".join(faults)
             note = "Note: astropy.io.fits uses zero-based indexing.\n"
             raise VerifyError(f"\nVerification reported errors:\n{found}{note}")
-        for place in range(len(self._hdus)):
-            several = place == 0 and len(self._hdus) > 1
-            parts.append(self._hdus[place]._bytes(name, checksum, several))
-        _written(parts, name, overwrite)
-
-    def close(self):
-        """Does nothing: no file stays open. It is here so that AstroPy's scripts read the same."""
 
     def _find(self, name: str, ver: int | None) -> int:
         """The place of the first HDU of a name, and of the version `ver` when one is given; -1
@@ -310,87 +354,7 @@ class HDUList(Struct):
         return -1
 
 
-def made_image(
-    raw: Array[u8, 1], shape: list[int], kind: str, primary: bool, header: list[str],
-    given: bool, name: str, ver: list[int],
-) -> HDU:
-    """The HDU `fits.PrimaryHDU(data, header)`, or `fits.ImageHDU(data, header, name, ver=ver)`,
-    makes of an array: `raw` holds the bytes of its numbers of the type `kind`, in this machine's
-    order. `header` counts when `given`, and `ver` holds the version, if any."""
-    zero = zero_of(kind)
-    named = (name.copy(), ver.copy())
-    cards = image_header(shape, bitpix_of(kind), zero, primary, header if given else None, named)
-    return _made(cards, stored(raw, kind), primary, zero)
-
-
-def made_empty(
-    primary: bool, header: list[str], given: bool, name: str, ver: list[int]
-) -> HDU:
-    """`made_image` of an HDU without data."""
-    nothing: Array[u8, 1] = Array.zeros(0, u8)
-    return made_image(nothing, [], "u8", primary, header, given, name, ver)
-
-
-def made_table(
-    table: Array[u8, 1], header: list[str], given: bool, name: str, ver: list[int]
-) -> Raises[HDU, OSError]:
-    """The HDU `fits.BinTableHDU(frame, header, name, ver=ver)` makes: `table` is the FITS file
-    of the frame, which holds the table after a block for the primary HDU."""
-    cards, size = header_in(table, 2880)
-    named = (name.copy(), ver.copy())
-    records = table_header(cards, header if given else None, named)
-    start = 2880 + size
-    return _made(records, table[start : start + data_bytes(cards, "")].copy(), False, "")
-
-
-def hdu_held(hdu: HDU) -> Raises[Array[u8, 1], OSError]:
-    """The compiler's call before `hdu.data` reads an image: what `<std>/fits.byn`'s `_tiles` gives
-    for an HDU of a file, and for one the program made, whose path is `""`, a FITS file of it in
-    memory."""
-    if hdu._place.path != "":
-        return tiles(hdu._place.path, hdu._place.ext)
-    # Written out, as a program that only reads files would otherwise compile what makes headers.
-    records = [card.copy() for card in hdu._place.layout]
-    if hdu._place.zero != "":
-        records.append(fits_card("BZERO", hdu._place.zero, ""))
-    head = ""
-    if not hdu._place.primary:
-        head = fits_header([
-            fits_card("SIMPLE", "T", ""), fits_card("BITPIX", "8", ""), fits_card("NAXIS", "0", ""),
-        ])
-    return _joined([(head + fits_header(records)).encode(), hdu._place.held.copy()])
-
-
-def hdu_label(hdu: HDU) -> str:
-    """How an error of `hdu.data` names where the table is: the file, or `the HDU`."""
-    return hdu._place.path.copy() if hdu._place.path != "" else "the HDU"
-
-
-def hdu_table_plan(hdu: HDU, names: list[str]) -> Raises[list[int], OSError | ValueError]:
-    """The compiler's call for `hdu.data` where a `DataFrame` is needed: `fits_table_plan` of
-    `<std>/frame_fits.byn` for the columns `names` of the HDU's table."""
-    path = hdu_label(hdu)
-    # The layout's cards are found first, whatever the program did to the header's.
-    cards = [card.copy() for card in hdu._place.layout]
-    start = 0
-    size = len(hdu._place.held)
-    if hdu._place.path != "":
-        cards, start = fits_table_cards(path, hdu._place.ext)
-        size = os.path.getsize(path)
-    elif text(value(cards, "XTENSION")) != "BINTABLE":
-        raise ValueError("the HDU is an image, not a binary table")
-    else:
-        for card in hdu.header._cards:
-            cards.append(card.copy())
-    return fits_table_columns(cards, path, start, size, names)
-
-
-def hdu_table_read(plan: list[int], hdu: HDU) -> Raises[FitsRead, OSError | ValueError]:
-    """The compiler's call after `hdu_table_plan`: the planned columns, read."""
-    return fits_table_held(plan, hdu._place.path, hdu._place.held)
-
-
-def _made(
+def hdu_made(
     cards: Owned[list[str]], held: Owned[Array[u8, 1]], primary: bool, zero: str
 ) -> HDU:
     """The HDU with the header `cards` and the data `held`."""
@@ -412,20 +376,33 @@ def _extended(hdus: Owned[list[HDU]]) -> list[HDU]:
     return hdus
 
 
+def _put(hdus: InOut[list[HDU]], at: int, hdu: Owned[HDU]):
+    """Puts `hdu` before the one at `at`, which is no more than how many there are."""
+    after: list[HDU] = []
+    while len(hdus) > at:
+        after.append(hdus.pop())
+    hdus.append(hdu)
+    while len(after) > 0:
+        hdus.append(after.pop())
+
+
+def _take(hdus: InOut[list[HDU]], at: int):
+    """Takes the HDU at `at` out."""
+    assert 0 <= at and at < len(hdus), "list index out of range"
+    after: list[HDU] = []
+    while len(hdus) > at + 1:
+        after.append(hdus.pop())
+    hdus.pop()
+    while len(after) > 0:
+        hdus.append(after.pop())
+
+
 def _is_image(layout: list[str]) -> bool:
     """Whether the cards `layout` are an image extension's."""
     return text(value(layout, "XTENSION")) == "IMAGE"
 
 
-def _whole(written: str) -> int:
-    """The whole number a card of a layout holds; 0 for what is none."""
-    try:
-        return int(written)
-    except ValueError:
-        return 0
-
-
-def _written(
+def written(
     parts: list[Array[u8, 1]], name: str, overwrite: bool
 ) -> Raises[None, OSError]:
     """Writes the bytes `parts` one after the other to the file `name`."""
@@ -433,10 +410,10 @@ def _written(
         message = f"File {name} already exists. If you mean to replace it then use the "
         message = message + 'argument "overwrite=True".'
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
-    _joined(parts).tofile(name)
+    joined(parts).tofile(name)
 
 
-def _joined(parts: list[Array[u8, 1]]) -> Array[u8, 1]:
+def joined(parts: list[Array[u8, 1]]) -> Array[u8, 1]:
     """The bytes `parts`, one after the other."""
     size = 0
     for part in parts:

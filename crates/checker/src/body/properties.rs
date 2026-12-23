@@ -142,8 +142,7 @@ impl<'db> Body<'db> {
         if property {
             let read = self.attribute_read(node);
             let hint = if read.is_some_and(|(ty, name)| name == "data" && self.is_hdu(ty)) {
-                "an HDU's `data` is read from the file; change a named array and write it with \
-                 `fits.writeto`"
+                "an HDU's `data` is read on each use; change a named array, then set `hdu.data` to it"
             } else {
                 "assign the fields it is computed from; a property has no setter"
             };

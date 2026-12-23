@@ -147,14 +147,13 @@ def fits_table_file(
     units: list[str],
     columns: list[tuple[Array[u8, 1], list[str]]],
     rows: int,
-) -> Raises[Array[u8, 1], OSError | ValueError]:
+) -> Raises[Array[u8, 1], ValueError]:
     """The bytes of a FITS file of one binary table of `rows` rows, the columns `names`, each as
     `<std>/frame_fits_put.byn` gave it: its bytes in memory's order, then its `TFORM`, `TNULL`,
     `TZERO` and width. `units` holds what each column's `TUNIT` card holds, empty for a column
     without one, or is empty when none has.
 
-    Raises `ValueError` for column names a header cannot hold (`_checked_names`); it declares
-    `OSError` as the compiler's calls for a table all do."""
+    Raises `ValueError` for column names a header cannot hold (`_checked_names`)."""
     _checked_names(names)
     count = len(names)
     widths = [int(columns[column][1][3]) for column in range(count)]

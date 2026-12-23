@@ -70,6 +70,7 @@ mod fits_header;
 mod fits_make;
 mod fits_open;
 mod fits_table;
+mod fits_update;
 mod flow;
 mod formatted;
 mod frame_agg_forms;
