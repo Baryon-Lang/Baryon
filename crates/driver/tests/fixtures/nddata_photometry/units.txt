@@ -1,0 +1,10 @@
+CCDData: 'electron / s' 'electron / s' 'electron / s' 'electron / s'
+  stars: 'electron / s' 'electron / s'
+then an array: '' '' '' ''
+NDData: 'adu' 'adu' 'adu' 'adu'
+  stars: 'adu' 'adu'
+then an array: '' '' '' ''
+NDData without a unit: '' '' '' ''
+  stars: '' ''
+then an array: '' '' '' ''
+29.865610528665783 electron / s

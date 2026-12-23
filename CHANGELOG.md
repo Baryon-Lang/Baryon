@@ -194,6 +194,17 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - [From a raw frame to a catalog](docs/guide/astronomy-survey.md), a guide page for astronomers who
   know Photutils: one image from its sky to its fitted stars and the shape of a galaxy, checked
   against what was drawn, with the Photutils program that prints the same lines (roadmap 4.7.40).
+- Photutils-Baryon's `AperturePhotometry`, `ApertureStats`, `PSFPhotometry` and
+  `IterativePSFPhotometry` have `unit`, the name of the unit of the `NDData` or `CCDData` they
+  measured; the numbers stay plain, and `phot.flux * u.electron` makes a quantity
+  ([reference](docs/reference/photutils-aperture.md#images-that-carry-their-own-mask-and-errors),
+  roadmap 4.7.32).
+- `CentroidQuadratic` takes a box of other rows than columns, `fit_boxsize=(5, 7)`, as Photutils'
+  does ([reference](docs/reference/photutils-centroids.md#for-photutils-users), roadmap 4.7.45).
+- A table of any columns of a Photutils-Baryon catalogue, with units:
+  `DataFrame({"label": catalog.label, "flux": catalog.kron_flux * u.electron})`, which `Table.write`
+  saves for AstroPy
+  ([reference](docs/reference/photutils-catalog.md#choosing-the-tables-columns), roadmap 4.7.44).
 
 ### Changed
 
