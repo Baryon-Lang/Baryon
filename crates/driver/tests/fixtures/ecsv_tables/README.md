@@ -19,4 +19,7 @@ and write them again with `Table.write` (roadmap 4.2.6.2 and 4.2.6.3).
 - `objects.ecsv`: a `Time` in the TDB scale, a `SkyCoord` in FK5, an `Angle` and a quantity. The
   header alone holds the scale and the frame, so the columns of the first two cannot be read as
   plain ones.
+- `catalog.ecsv`: a table for `Table.info`, with notes, two descriptions, five column names that
+  are not Baryon names, two of which give one field name, and units that `astrobaryon.units` spells
+  another way or that have a number in front.
 - `mask.ecsv`: a column whose missing values are marked in a second column, AstroPy's `data_mask`.

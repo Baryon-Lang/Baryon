@@ -157,11 +157,71 @@ AstroPy does not read back as they were:
 A file already there is an `OSError` of the kind `FILE_EXISTS`, with AstroPy's message, unless
 `overwrite=True`. Two columns of one name are a `ValueError`, and nothing is written.
 
+## `Table.info`
+
+`Table.info(path, format=)` says what is in a file whose columns are not known, and
+`info.struct("Star")` writes the struct that reads it (roadmap 4.2.6.8). For the file above:
+
+```python
+from astrobaryon.table import Table
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    info = Table.info("stars.ecsv")
+    print(info)
+    print(info.struct("Star"))
+```
+
+```text
+stars.ecsv: 3 rows, 5 columns
+name      type     unit      missing  description
+name      string
+parallax  float64  mas                Gaia DR3
+pm        float64  mas / yr
+B-V       float64  mag       1
+seen      int64              1
+class Star(Struct):
+    name: str
+    parallax: Quantity[u.mas]
+    pm: Quantity[u.mas / u.yr]
+    B_V: Quantity[u.mag]
+    seen: i64 | None
+
+
+table: DataFrame[Star] = Table.read("stars.ecsv", columns={"B_V": "B-V"})
+```
+
+Paste the struct and the call into a program that imports `astrobaryon.units` as `u`, then delete
+the fields it does not need. In what `struct` writes:
+
+- A plain column with empty cells gets `| None`; one with a unit does not, since a missing quantity is
+  NaN.
+- A column whose name is not a Baryon name, or is one of Python's words, gets a field's name, and
+  `columns=` ties the two.
+- A unit with a number in front, `1e+33 erg / s`, becomes the unit without it, and `Table.read`
+  converts the values.
+- A column `Table.read` does not read yet, such as a time, is a comment that names its type.
+
+`Table.info` gives a `TableInfo`, which a program can also use by its fields. Each list has one item
+for each column, in the file's order.
+
+| Field | What it holds |
+| --- | --- |
+| `path: str`, `rows: int` | The file, and how many rows it has |
+| `names`, `types`, `units`, `descriptions`: `list[str]` | What the file says about each column, the last two empty where it says nothing. The type of a column that is part of an object is the object's, `Time` |
+| `missing: list[int]` | How many cells of each column are empty. A NaN written as `nan` is a value and is not counted |
+| `meta: dict[str, str]` | The file's notes, AstroPy's `meta`, each as text: `2016.0`, `[1.45, 0.5]`, `{name: Gaia}` |
+| `text: str` | What `print(info)` writes |
+
+It raises `OSError` when the file cannot be read, and `ValueError` when it is not a table or a
+row has too few or too many fields. It does not check that the cells are values of their column's type.
+
 ## Cost
 
 `Table.read` reads the file whole, finds the cells in one pass over its bytes, then builds each
 column. It holds the file's bytes and two positions for each cell wanted while it works.
-`Table.write` builds each column's text, then the file's, before it writes.
+`Table.write` builds each column's text, then the file's, before it writes. `Table.info` reads the file
+whole and passes over its bytes once.
 
 Built with `--release` on a four-core Linux x86-64 container, a table of 500,000 rows of an `i64`
 and three `f64` columns with units, 31 MB of text, reads in 0.21 to 0.33 seconds and writes in 0.42
@@ -171,9 +231,9 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 
 - Columns of `Time` and of `SkyCoord` (roadmap 4.2.6.4 and 4.2.6.5), and FITS and VOTable files with
   units (4.2.6 and 4.2.6.6). Each is an error that says so.
-- `Table.info(path)`, which says what is in a file whose columns are not known (roadmap 4.2.6).
 - Columns with several values in a row, and complex columns.
-- `Table.meta` and the columns' descriptions: a frame does not keep them. The file's are skipped.
+- `Table.meta` and the columns' descriptions: a frame does not keep them. `Table.read` skips the
+  file's, and `Table.info` gives them.
 
 ## For AstroPy users
 
@@ -186,7 +246,8 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 | `t["parallax"].mask` | `isnan(stars.parallax.value)` | A missing quantity is NaN |
 | `t.group_by("kind").groups.aggregate(np.mean)` | `stars.groupby("kind").mean()` | [pandas's names](dataframe-operations.md) |
 | `vstack([a, b])`, `join(a, b)` | `concat([a, b])`, `a.merge(b, on="name")` | The same |
-| `t.meta`, `t["parallax"].description` | Not built | |
+| `t.info`, `t.colnames` | `Table.info("stars.ecsv")`, `info.names` | Of a file, before it is read |
+| `t.meta`, `t["parallax"].description` | `info.meta`, `info.descriptions` | Of the file, as text. A frame has none |
 
 ## Validation
 
@@ -194,5 +255,7 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 [`tests/fixtures/ecsv_tables/`](../../crates/driver/tests/fixtures/ecsv_tables/README.md) and writes
 them again: a column of every type with extreme values, missing values and text that needs quotes
 comes back byte for byte. Twelve columns in one unit read into fields of another have the bits of
-AstroPy's `to_value`. `tests/build/frame_units.rs` runs each operation above. When the module was
+AstroPy's `to_value`. The struct
+`Table.info` writes for a table of odd names and units is built and reads that table.
+`tests/build/frame_units.rs` runs each operation above. When the module was
 built, 2,000 random tables were also read and written back, and each gave AstroPy's bytes.
