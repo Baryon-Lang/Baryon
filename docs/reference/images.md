@@ -1,11 +1,12 @@
 # Images
 
-`images` opens picture files, gives their pixels as arrays, and saves arrays as pictures. Its names
-are those of [Pillow](https://pillow.readthedocs.io), the image library of Python, so a Pillow
-program needs a changed import and the few changes
-[listed below](#differences-from-pillow)
-([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG,
-JPEG and TIFF files and a dozen older formats, and writes GIF. [Image filters and
+`images` opens picture files, gives their pixels as arrays, and saves arrays as pictures. It is a
+**preview**: [1.0.0 does not promise](README.md#what-100-promises) to keep it as it is, and a later
+release may change its names and forms and will say so in the [change log](../../CHANGELOG.md). Its
+names are those of [Pillow](https://pillow.readthedocs.io), the image library of Python, so a Pillow
+program needs a changed import and the few changes [listed below](#differences-from-pillow)
+([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG, JPEG
+and TIFF files and a dozen older formats, and writes GIF. [Image filters and
 layers](image-filters.md) has the adjustments, blurs and blend modes,
 [Image layers and GIMP files](image-layers.md) keeps pictures apart and opens GIMP's XCF files, and
 [Image selections](image-selections.md) limits them to a part of a picture.
@@ -15,9 +16,6 @@ letters, [Image brushes](image-brushes.md) a pencil, a paintbrush and an eraser,
 also reads from files. [Image retouching](image-retouch.md) repairs a picture with its own parts,
 and [Image symmetry](image-symmetry.md) makes patterns of a path. [Image render](image-render.md)
 makes clouds, cells and fractals of nothing but numbers.
-
-This module is a **preview**. It is complete in what it lists, but a later release may still change
-its names and forms, and will say so in the [change log](../../CHANGELOG.md).
 
 | Name | What it is |
 | --- | --- |
@@ -125,6 +123,7 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 | ICO, CUR | The largest picture of the icon or cursor |
 | XPM, XBM | X11's icons and bitmaps |
 | Radiance HDR | Red, green and blue in floats, as stored: the file's `EXPOSURE` is not divided out, and is not kept |
+| DDS | The textures of games: BC1 to BC7 (DXT1 to DXT5, ATI1, ATI2, BC6H), and pixels stored plainly in 8 to 32 bits, 16-bit samples or floats of 16 and 32. The first and largest picture, without its smaller copies or the other sides of a cube |
 
 - 16-bit samples stay 16-bit, in colour too, and floats stay floats. Samples of 1, 2 or 4 bits
   become 8-bit, 0 to 255.
@@ -627,8 +626,8 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
   to 4 pixels wide with half of them, can differ by up to 60 steps at sharp colour edges, where
   Pillow repeats a sample and `images` draws a line between two.
 - **An icon file holds one picture**, the one saved, where Pillow adds smaller copies.
-- **XBM draws its set bits in black**, X11's foreground, as web browsers do. Pillow shows them white,
-  so the same file is the other way round there.
+- **XBM draws its set bits in black**, X11's foreground, as web browsers do. Pillow shows them
+  white, so the same file is the other way round there.
 - **16-bit colour is kept.** Pillow opens such a file as 8-bit without saying so, and has no mode
   for it.
 - **16 bits become 8 by scaling.** Pillow cuts 16-bit grey off at 255, so 1000 of 65535 becomes

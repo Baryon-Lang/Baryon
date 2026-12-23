@@ -173,6 +173,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   The module is a preview, whose names and forms may still change (roadmap 4.6.3, 4.6.5, 4.8.12.3).
   still change (roadmap 4.6.3, 4.6.4, 4.6.5, 4.6.13, 4.8.2.3,
   4.8.19).
+  colour included, reads DDS textures, keeps palettes, turns photographs upright, and gives their
+  pixels as arrays: `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`, `paste`,
+  `line`, `rectangle` and `ellipse` give Pillow's pixels, and `Image.save_all` writes animated
+  GIFs. A program's own `images.byn` must be renamed. The module is a preview, whose names and
+  forms may still change (roadmap 4.6.3, 4.6.4, 4.6.5, 4.6.13, 4.8.2.3, 4.8.19).
 - **Image filters, layers and selections.** Three more modules, previews too, do the work of GIMP's
   menus: [`images.filters`](docs/reference/image-filters.md) has 31 colour adjustments, 14 blurs and
   area filters and 20 filters for detail, edges and noise; `images.layers` lays pictures on each
@@ -240,6 +245,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   Perlin and simplex noise, cells, checkerboards, grids, ripples and the Mandelbrot and Julia sets;
   `images.flames` draws fractal flames and ferns, and `images.figures` spirograph curves and mazes
   as paths (roadmap 4.8.11).
+  limits both to a part of a picture. [Coming from GIMP](docs/guide/coming-from-gimp.md) names the
+  call for each menu entry (roadmap 4.8.5, 4.8.7, 4.8.8, 4.8.10, 4.8.12, 4.8.13).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

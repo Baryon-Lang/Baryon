@@ -260,3 +260,38 @@ fn hdr_files_hold_what_they_were_made_from() -> io::Result<()> {
         include_str!("../fixtures/classic/hdr_printed.txt"),
     )
 }
+
+/// The same for DDS files.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn dds_files_hold_what_they_were_made_from() -> io::Result<()> {
+    check(
+        "classic-dds",
+        &[
+            ("main.byn", include_str!("../fixtures/classic/dds.byn")),
+            ("dds_bc6.byn", include_str!("../../library/dds_bc6.byn")),
+            ("dds_bc7.byn", include_str!("../../library/dds_bc7.byn")),
+            (
+                "dds_blocks.byn",
+                include_str!("../../library/dds_blocks.byn"),
+            ),
+            ("dds_read.byn", include_str!("../../library/dds_read.byn")),
+            ("dds_sets.byn", include_str!("../../library/dds_sets.byn")),
+            (
+                "half_floats.byn",
+                include_str!("../../library/half_floats.byn"),
+            ),
+        ],
+        &[
+            ("dds.txt", include_str!("../fixtures/classic/dds.txt")),
+            (
+                "dds_damaged.txt",
+                include_str!("../fixtures/classic/dds_damaged.txt"),
+            ),
+        ],
+        include_str!("../fixtures/classic/dds_printed.txt"),
+    )
+}
