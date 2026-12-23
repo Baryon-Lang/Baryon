@@ -48,14 +48,12 @@ impl<'db> Body<'db> {
             SyntaxKind::DictionaryComprehension => {
                 self.dict_comprehension(node, self.inside_optional(expected))
             }
+            SyntaxKind::Generator => self.generator(node),
             _ => {
                 // Constructs a later slice types, or the syntax check rejects: their parts are
                 // still checked.
                 let children: Vec<NodeId> = self.tree.children(node).collect();
-                if matches!(
-                    self.tree.kind(node),
-                    SyntaxKind::Generator | SyntaxKind::SetComprehension
-                ) {
+                if self.tree.kind(node) == SyntaxKind::SetComprehension {
                     self.comprehensions(node);
                 }
                 for child in children {

@@ -126,7 +126,7 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Reports `node`, a value of type `ty` that `print` or an f-string shows, when it holds
+    /// Reports `node`, a value of type `ty` that `print`, `str` or an f-string shows, when it holds
     /// something whose text is not built yet: a `Path` inside another value, a text array
     /// inside another value, or a function.
     pub(super) fn shown(&mut self, node: NodeId, ty: Type<'db>) {
@@ -136,11 +136,10 @@ impl<'db> Body<'db> {
         self.shows_no_function(node, ty);
     }
 
-    /// `str(value)`, with `value` the node `node` of type `ty`: a `str`, after reporting a
-    /// function, whose text is not built yet.
+    /// `str(value)`, with `value` the node `node` of type `ty`: a `str`, after reporting what
+    /// `print` and an f-string cannot show either (roadmap 1.7.68).
     pub(super) fn text_of(&mut self, node: NodeId, ty: Type<'db>) -> Type<'db> {
-        self.shows_no_device_array(node, ty);
-        self.shows_no_function(node, ty);
+        self.shown(node, ty);
         Type::new(self.db, TypeKind::Str)
     }
 
