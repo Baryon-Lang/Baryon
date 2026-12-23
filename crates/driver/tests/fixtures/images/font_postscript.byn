@@ -1,5 +1,5 @@
-"""`images_fonts_postscript.byn` (roadmap 4.8.15.4) on the two fonts that `font_postscript.py` draws,
-whole and with every byte damaged in turn. The files are copied beside this one.
+"""`images_fonts_postscript.byn` (roadmap 4.8.15.4) on the two fonts that `font_postscript.py`
+draws, whole and with every byte damaged in turn. The files are copied beside this one.
 """
 
 from images_fonts_file import read_font
