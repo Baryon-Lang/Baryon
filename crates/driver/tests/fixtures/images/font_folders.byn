@@ -1,0 +1,34 @@
+"""`images_fonts_folders.byn` (roadmap 4.8.15.6), copied beside this file, on folders that the
+program makes, and `Font.truetype` with a name that no computer has."""
+
+import os
+from pathlib import Path
+
+from images.fonts import Font
+from images_fonts_folders import font_folders, found_in, place_of
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    for folder in ["own", "shared", "shared/deep", "shared/deep/deeper"]:
+        if not Path(folder).exists():
+            os.mkdir(folder)
+    for name in [
+        "own/One.ttf", "shared/One.ttf", "shared/Two.otf", "shared/deep/Two.ttf",
+        "shared/deep/deeper/Three.TTC", "shared/notes.txt", "shared/deep/OtherOne.ttf",
+    ]:
+        with open(name, "w") as file:
+            file.write("no font")
+    folders = ["missing", "own", "shared"]
+    for name in [
+        "One.ttf", "One", "Two", "Two.otf", "Three.TTC", "Three", "notes.txt", "notes", "e.ttf", "",
+    ]:
+        found = found_in(folders, name)
+        print(f"'{name}'", "nowhere" if found is None else found.copy())
+
+    # Every computer has some folder to look into, and a path with a folder is taken as it is.
+    print(len(font_folders()) >= 4, place_of("own/Two.ttf"), place_of("baryon-test.ttf"))
+    for name in ["no such font of ours", "nowhere/DejaVuSans.ttf"]:
+        try:
+            print(Font.truetype(name, 10.0).size)
+        except OSError as error:
+            print(error.filename, error.strerror)

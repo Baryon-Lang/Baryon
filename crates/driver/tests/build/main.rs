@@ -162,6 +162,7 @@ mod image_colors;
 mod images;
 mod images_brushes;
 mod images_filters;
+mod images_fonts;
 mod images_gif;
 mod images_maths;
 mod images_paths;

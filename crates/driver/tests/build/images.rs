@@ -5,6 +5,7 @@
 //! What each file holds in each mode is in `tests/fixtures/images`; its `README.md` says how it
 //! was worked out.
 
+use super::images_maths::printed_beside;
 use super::{baryon_build, package, program_command, stderr};
 use std::fs;
 use std::io;
@@ -171,7 +172,7 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
 }
 
 /// Checks that each of the `count` programs of a reference page, called `title`, prints what the
-/// page says.
+/// page says. The font of the tests lies beside each, for those that draw text.
 ///
 /// # Errors
 ///
@@ -186,7 +187,8 @@ pub(super) fn page_holds(title: &str, page: &str, count: usize) -> io::Result<()
         let expected = shown.map_or("", |(text, _)| text);
         programs += 1;
         let name = format!("{title}-page-{programs}");
-        assert_eq!(printed(&name, program, &[])?, expected);
+        let found = printed_beside(&name, program, &[], &["baryon-test.ttf"])?;
+        assert_eq!(found, expected);
     }
     assert_eq!(programs, count);
     Ok(())
