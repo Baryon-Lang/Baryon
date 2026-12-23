@@ -86,8 +86,8 @@ impl<'db> Body<'db> {
             return false;
         };
         let wanted = self.tree.text(attribute, self.text);
-        // An enum member's name is chosen by its value on every read (roadmap 1.7.52).
-        if wanted == "name" && matches!(ty.kind(self.db), TypeKind::Enum(_)) {
+        // An enum member's name and value are chosen by the member on every read (roadmap 1.7.52).
+        if matches!(wanted, "name" | "value") && matches!(ty.kind(self.db), TypeKind::Enum(_)) {
             return true;
         }
         let TypeKind::Struct(nominal) = ty.kind(self.db) else {
@@ -114,6 +114,31 @@ impl<'db> Body<'db> {
         })
     }
 
+    /// Reports the place `node`, changed by an assignment to part of it, by a method or by a call
+    /// that takes it as `InOut`, when it is what a property gives or part of that, as in
+    /// `t.values[0] = 2.0`, `t.values.append(2.0)` or `grow(t.values)`, and returns whether it
+    /// did. A property gives a new value on every read, so the change would be lost with it. An
+    /// assignment to a whole property is [`property_changed`](Self::property_changed)'s.
+    pub(super) fn property_value_changed(&mut self, node: NodeId) -> bool {
+        let mut place = node;
+        while !self.is_property_read(place) {
+            let steps = matches!(
+                self.tree.kind(place),
+                SyntaxKind::Attribute | SyntaxKind::Subscript
+            );
+            match self.tree.child(place, Role::Value) {
+                Some(value) if steps => place = value,
+                _ => return false,
+            }
+        }
+        let read = self.tree.text(place, self.text);
+        let message = format!("`{read}` is a property, so a change to what it gives would be lost");
+        let hint = format!("name the value first, `value = {read}`, then change `value`");
+        self.lowerer
+            .error(node, &message, "a new value on every read", Some(&hint));
+        true
+    }
+
     /// Reports the place `node` when it is a property, as in `t.jd = 2.0`, and returns
     /// whether it did: a property is computed, so there is nothing to assign to.
     pub(super) fn property_changed(&mut self, node: NodeId) -> bool {
@@ -126,7 +151,7 @@ impl<'db> Body<'db> {
                 .and_then(|value| self.type_before(value))
                 .is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::Enum(_)));
             let hint = if of_enum {
-                "assign another member to the variable; a member's name is written in its class"
+                "assign another member to the variable; a member's name and value are written in its class"
             } else {
                 "assign the fields it is computed from; a property has no setter"
             };

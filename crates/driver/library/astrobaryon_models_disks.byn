@@ -1,0 +1,455 @@
+"""AstroBaryon's round shapes (roadmap 4.2.7.8): `Disk2D`, `Ring2D` and `TrapezoidDisk2D` of
+`AstroPy` 8.0's `astropy.modeling.models`, evaluated and differentiated in the same order of
+operations, so every value has `AstroPy`'s bits when `AstroPy` runs on correctly rounded functions,
+as Baryon does. They have no derivatives, as in `AstroPy`: a fitter estimates them by differences.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import sqrt
+
+from astrobaryon_models_compound_2d import CompoundModel2D, joined_2d, piped_2d
+from astrobaryon_models_compound_leaves import Operand1D
+from astrobaryon_models_compound_leaves_2d import Operand2D
+from astrobaryon_models_fittable import Fittable2DModel, copied, holding
+from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
+
+
+class Disk2D(Struct, Fittable2DModel):
+    """A disk, `amplitude` within `R_0` of `(x_0, y_0)`, the edge included, and 0 elsewhere, as
+    `AstroPy`'s `Disk2D`: a round aperture or a star's evenly lit face.
+
+    ```
+    from astrobaryon.modeling.models import Disk2D
+
+    aperture = Disk2D(amplitude=2.0, x_0=1.0, y_0=0.0, R_0=1.5)
+    print(aperture(2.0, 1.0), aperture(3.0, 0.0))
+    ```
+    """
+
+    amplitude: Parameter  # the value inside
+    x_0: Parameter  # the middle's x
+    y_0: Parameter  # the middle's y
+    R_0: Parameter  # the radius
+
+    def __init__(self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, R_0: f64 = 1.0):
+        """A disk with `AstroPy`'s defaults: height 1, radius 1, about the origin."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.R_0 = Parameter("R_0", R_0)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "x_0", "y_0", "R_0"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.amplitude.value, self.x_0.value, self.y_0.value, self.R_0.value])
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The disk at `(x, y)`."""
+        return _disk2d(x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.R_0.value)
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The disk at each point `(x[k], y[k])`."""
+        return self.evaluate(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.R_0.value,
+        )
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The disk at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _disk2d(
+                    x[i, j], y[i, j], self.amplitude.value, self.x_0.value, self.y_0.value,
+                    self.R_0.value,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64, R_0: f64,
+    ) -> Array[f64, 1]:
+        """The disk of the parameters given, not the model's, at each point, as `AstroPy`'s
+        `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _disk2d(x[k], y[k], amplitude, x_0, y_0, R_0)
+        return out
+
+    def __add__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined_2d(self, other, ADD)
+
+    def __sub__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined_2d(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined_2d(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined_2d(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined_2d(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel2D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped_2d(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.amplitude), copied(self.x_0), copied(self.y_0), copied(self.R_0)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Disk2D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Disk2D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.y_0 = holding(self.y_0, values[2])
+        model.R_0 = holding(self.R_0, values[3])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """None: as in `AstroPy`, this model has no `fit_deriv`, so a fitter estimates its
+        derivatives by differences."""
+        return None
+
+
+class Ring2D(Struct, Fittable2DModel):
+    """A ring, `amplitude` where the distance from `(x_0, y_0)` is from `r_in` to `r_in + width`,
+    the edges included, and 0 elsewhere, as `AstroPy`'s `Ring2D`: the sky around a star.
+
+    ```
+    from astrobaryon.modeling.models import Ring2D
+
+    sky = Ring2D(amplitude=1.0, r_in=5.0, r_out=8.0)
+    print(sky(6.0, 0.0), sky(0.0, 0.0), sky.width.value)
+    ```
+    """
+
+    amplitude: Parameter  # the value inside
+    x_0: Parameter  # the middle's x
+    y_0: Parameter  # the middle's y
+    r_in: Parameter  # the inner radius
+    width: Parameter  # the distance from the inner edge to the outer
+
+    def __init__(
+        self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, r_in: f64 | None = None,
+        width: f64 | None = None, r_out: f64 | None = None,
+    ):
+        """A ring with `AstroPy`'s defaults: height 1, about the origin, inner radius 1 and
+        width 1. The outer radius `r_out` may stand in for `r_in` or for `width`.
+
+        Stops the program, where `AstroPy` raises, for all three where `width` is not `r_out -
+        r_in`, and for a negative `r_in` or `width`."""
+        inner = 1.0
+        across = 1.0
+        if r_in is not None:
+            inner = r_in
+        elif r_out is not None and width is not None:
+            inner = r_out - width
+        if width is not None:
+            across = width
+        elif r_out is not None:
+            across = r_out - inner
+        if r_out is not None and r_in is not None and width is not None:
+            assert width == r_out - r_in, "Width must be r_out - r_in"
+        assert not (inner < 0.0 or across < 0.0), "r_in and width must both be >=0"
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.r_in = Parameter("r_in", inner)
+        self.width = Parameter("width", across)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "x_0", "y_0", "r_in", "width"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([
+            self.amplitude.value, self.x_0.value, self.y_0.value, self.r_in.value, self.width.value,
+        ])
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The ring at `(x, y)`."""
+        return _ring2d(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.r_in.value,
+            self.width.value,
+        )
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The ring at each point `(x[k], y[k])`."""
+        return self.evaluate(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.r_in.value,
+            self.width.value,
+        )
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The ring at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _ring2d(
+                    x[i, j], y[i, j], self.amplitude.value, self.x_0.value, self.y_0.value,
+                    self.r_in.value, self.width.value,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64, r_in: f64,
+        width: f64,
+    ) -> Array[f64, 1]:
+        """The ring of the parameters given, not the model's, at each point, as `AstroPy`'s
+        `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _ring2d(x[k], y[k], amplitude, x_0, y_0, r_in, width)
+        return out
+
+    def __add__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined_2d(self, other, ADD)
+
+    def __sub__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined_2d(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined_2d(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined_2d(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined_2d(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel2D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped_2d(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [
+            copied(self.amplitude), copied(self.x_0), copied(self.y_0), copied(self.r_in),
+            copied(self.width),
+        ]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Ring2D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = Ring2D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.y_0 = holding(self.y_0, values[2])
+        model.r_in = holding(self.r_in, values[3])
+        model.width = holding(self.width, values[4])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3], values[4])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """None: as in `AstroPy`, this model has no `fit_deriv`, so a fitter estimates its
+        derivatives by differences."""
+        return None
+
+
+class TrapezoidDisk2D(Struct, Fittable2DModel):
+    """A disk with sloping edges, `amplitude` within `R_0` of `(x_0, y_0)`, then falling by `slope`
+    per unit of radius to 0, as `AstroPy`'s `TrapezoidDisk2D`.
+
+    ```
+    from astrobaryon.modeling.models import TrapezoidDisk2D
+
+    disk = TrapezoidDisk2D(amplitude=2.0, R_0=3.0, slope=1.0)
+    print(disk(0.0, 0.0), disk(4.0, 0.0), disk(6.0, 0.0))
+    ```
+    """
+
+    amplitude: Parameter  # the value of the flat part
+    x_0: Parameter  # the middle's x
+    y_0: Parameter  # the middle's y
+    R_0: Parameter  # the radius of the flat part
+    slope: Parameter  # how fast the edge falls, per unit of radius
+
+    def __init__(
+        self, amplitude: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, R_0: f64 = 1.0,
+        slope: f64 = 1.0,
+    ):
+        """A disk with `AstroPy`'s defaults: height 1, flat to radius 1, slope 1, about the
+        origin."""
+        self.amplitude = Parameter("amplitude", amplitude)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.R_0 = Parameter("R_0", R_0)
+        self.slope = Parameter("slope", slope)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in `AstroPy`'s order."""
+        return ["amplitude", "x_0", "y_0", "R_0", "slope"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([
+            self.amplitude.value, self.x_0.value, self.y_0.value, self.R_0.value, self.slope.value,
+        ])
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The disk at `(x, y)`."""
+        return _trapezoid_disk2d(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.R_0.value,
+            self.slope.value,
+        )
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The disk at each point `(x[k], y[k])`."""
+        return self.evaluate(
+            x, y, self.amplitude.value, self.x_0.value, self.y_0.value, self.R_0.value,
+            self.slope.value,
+        )
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The disk at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        out: Array[f64, 2] = Array.zeros((x.shape[0], x.shape[1]))
+        for i in range(x.shape[0]):
+            for j in range(x.shape[1]):
+                out[i, j] = _trapezoid_disk2d(
+                    x[i, j], y[i, j], self.amplitude.value, self.x_0.value, self.y_0.value,
+                    self.R_0.value, self.slope.value,
+                )
+        return out
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], amplitude: f64, x_0: f64, y_0: f64, R_0: f64,
+        slope: f64,
+    ) -> Array[f64, 1]:
+        """The disk of the parameters given, not the model's, at each point, as `AstroPy`'s
+        `evaluate`."""
+        out: Array[f64, 1] = Array.zeros(x.shape[0])
+        for k in range(x.shape[0]):
+            out[k] = _trapezoid_disk2d(x[k], y[k], amplitude, x_0, y_0, R_0, slope)
+        return out
+
+    def __add__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self + other`, as `AstroPy`'s."""
+        return joined_2d(self, other, ADD)
+
+    def __sub__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self - other`, as `AstroPy`'s."""
+        return joined_2d(self, other, SUBTRACT)
+
+    def __mul__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self * other`, as `AstroPy`'s."""
+        return joined_2d(self, other, MULTIPLY)
+
+    def __truediv__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self / other`, as `AstroPy`'s."""
+        return joined_2d(self, other, DIVIDE)
+
+    def __pow__(self, other: Operand2D) -> CompoundModel2D:
+        """The compound model `self ** other`, as `AstroPy`'s."""
+        return joined_2d(self, other, POWER)
+
+    def __or__(self, other: Operand1D) -> CompoundModel2D:
+        """The compound model `self | other`, `other` called on the values of `self`, as
+        `AstroPy`'s."""
+        return piped_2d(self, other)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [
+            copied(self.amplitude), copied(self.x_0), copied(self.y_0), copied(self.R_0),
+            copied(self.slope),
+        ]
+
+    def with_parameters(self, values: Array[f64, 1]) -> TrapezoidDisk2D:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = TrapezoidDisk2D()
+        model.amplitude = holding(self.amplitude, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.y_0 = holding(self.y_0, values[2])
+        model.R_0 = holding(self.R_0, values[3])
+        model.slope = holding(self.slope, values[4])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3], values[4])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """None: as in `AstroPy`, this model has no `fit_deriv`, so a fitter estimates its
+        derivatives by differences."""
+        return None
+
+
+def _disk2d(x: f64, y: f64, amplitude: f64, x_0: f64, y_0: f64, R_0: f64) -> f64:
+    """`amplitude` where `AstroPy`'s `(x - x_0)**2 + (y - y_0)**2 <= R_0**2`, else 0."""
+    dx = x - x_0
+    dy = y - y_0
+    return amplitude if dx * dx + dy * dy <= R_0 * R_0 else 0.0
+
+
+def _ring2d(x: f64, y: f64, amplitude: f64, x_0: f64, y_0: f64, r_in: f64, width: f64) -> f64:
+    """`amplitude` where the squared distance is from `r_in**2` to `(r_in + width)**2`, else 0."""
+    dx = x - x_0
+    dy = y - y_0
+    square = dx * dx + dy * dy
+    outer = r_in + width
+    return amplitude if square >= r_in * r_in and square <= outer * outer else 0.0
+
+
+def _trapezoid_disk2d(
+    x: f64, y: f64, amplitude: f64, x_0: f64, y_0: f64, R_0: f64, slope: f64,
+) -> f64:
+    """`AstroPy`'s disk: flat, then `amplitude + slope * (R_0 - r)`, then 0."""
+    dx = x - x_0
+    dy = y - y_0
+    r = sqrt(dx * dx + dy * dy)
+    if r <= R_0:
+        return amplitude
+    if r > R_0 and r <= R_0 + amplitude / slope:
+        return amplitude + slope * (R_0 - r)
+    return 0.0

@@ -1,6 +1,7 @@
 """The transform of a power-of-two length under the `fft` module (decision 0040), in blocks that fit
 the cache (roadmap 2.27), and the points on the circle every transform multiplies by.
-`fft_engine.byn` and `fft_lines.byn` import them; no program sees this file (decision 0062).
+`fft_engine.byn`, `fft_lines.byn` and `fft_long.byn` import them; no program sees this file
+(decision 0062).
 
 A transform of n points takes log2(n) passes over them. Made one after the other, each pass over a
 long array reads all of it from memory again, and its points and twiddle factors lie a large power
@@ -16,6 +17,7 @@ from math import cos, pi, sin
 
 SMALL: Final = 1024  # points whose passes are made one after the other, 16 KiB of a 32 KiB cache
 CORNER: Final = 32  # the side of the squares `bit_reversed` moves
+ALONE: Final = 16384  # points of the circle that one core computes sooner than several start
 
 
 def transform_power_of_two(x: Array[complex128, 1], sign: f64) -> Array[complex128, 1]:
@@ -43,9 +45,13 @@ def circle(n: int, count: int, sign: f64) -> Array[complex128, 1]:
     half = n // 2
     quarter = half // 2 if n % 4 == 0 else half
     eighth = quarter // 2 if n % 8 == 0 else quarter
-    for k in range(min(eighth + 1, count)):
-        angle = 2.0 * pi * k / n
-        points[k] = complex(cos(angle), sign * sin(angle))
+    first = min(eighth + 1, count)
+    if first > ALONE:
+        for k in prange(first):
+            points[k] = _on_circle(n, k, sign)
+    else:
+        for k in range(first):
+            points[k] = _on_circle(n, k, sign)
     for k in range(eighth + 1, min(quarter + 1, count)):
         mirror = points[quarter - k]
         points[k] = complex(sign * mirror.imag, sign * mirror.real)
@@ -55,6 +61,12 @@ def circle(n: int, count: int, sign: f64) -> Array[complex128, 1]:
     for k in range(half + 1, count):
         points[k] = points[n - k].conjugate()
     return points
+
+
+def _on_circle(n: int, k: int, sign: f64) -> complex128:
+    """The point `exp(sign * 2πi k / n)`."""
+    angle = 2.0 * pi * k / n
+    return complex(cos(angle), sign * sin(angle))
 
 
 def twiddle_tables(n: int, sign: f64) -> tuple[Array[f64, 1], Array[f64, 1]]:

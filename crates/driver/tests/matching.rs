@@ -182,14 +182,14 @@ error: `m` borrows part of `mask`, so it cannot be moved
   |
 6 |             return m
   |                    ^ moved here
-  = note: a capture borrows from a borrowed subject (decision 0032); work on a copy: `m.copy()`
+  = note: a capture borrows from its subject (decision 0032); work on a copy: `m.copy()`
 
 error: `kept` borrows part of `names`, so it cannot be changed
   --> main.byn:14:13
    |
 14 |             kept.append('x')
    |             ^^^^ changed here
-   = note: a capture borrows from a borrowed subject (decision 0032); work on a copy: \
+   = note: a capture borrows from its subject (decision 0032); work on a copy: \
 `kept.copy()`"
     );
 }
@@ -492,6 +492,6 @@ error: `c` borrows part of `v`, so it cannot be moved
    |
 24 |             take(c)
    |                  ^ moved here
-   = note: a capture borrows from a borrowed subject (decision 0032); work on a copy: `c.copy()`"
+   = note: a capture borrows from its subject (decision 0032); work on a copy: `c.copy()`"
     );
 }

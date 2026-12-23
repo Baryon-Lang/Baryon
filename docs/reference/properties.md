@@ -32,6 +32,10 @@ def main():
 - **A new value each time.** A property that gives a `str`, a list or a struct gives a new one
   on each read. Keeping it, `name = person.full_name`, moves nothing out of the struct, and
   changing the kept value does not change the struct.
+- **A change to it would be lost.** `person.names[0] = "Ada"`, `person.names.append("Ada")` and a
+  call that takes `person.names` as `InOut` would change a value that nothing keeps, so each is
+  an error. Name the value first, `names = person.names`, and change `names`; Python changes the
+  value and drops it without a word.
 - **Read-only.** `t.jd = 2.0` and `t.jd += 1.0` are errors: assign the fields the property is
   computed from. Python's setters, `@jd.setter`, are an error too.
 - **Not a call.** `t.jd()` is an error that says to drop the parentheses, and so is `u.jd()` on
