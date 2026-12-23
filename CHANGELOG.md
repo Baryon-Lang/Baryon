@@ -326,6 +326,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   28 ms instead of 45 ms, `centroid_com` 42 ms instead of 64 ms and `detect_sources` 53 ms instead
   of 65 ms. Setting 1,000 keywords of a FITS header takes 0.22 s instead of 1.06 s (roadmap
   4.2.14.10).
+- `fits.writeto` and `fits.getdata` of plain images turn several numbers at a time: a 2048 by 2048
+  image of `f64`s is written over an old file in 14 ms, where it took 93, and read in 21, where it
+  took 35; one of `i16`s is written in 3 ms, where it took 19, and read as `f64`s in 13, where it
+  took 54. The files and the pixels are the same. An old file that is written over is replaced by a
+  new one with its permissions, unless it is a link or has a second name
+  ([FITS files](docs/reference/data-files.md#fits-files), roadmap 4.2.5.7).
+- `a.argmax()` and `a.argmin()` of a long array of floats are three times faster, as fast as
+  NumPy's: 1.1 ms for four million numbers in random order (roadmap 1.14.27).
 
 ### Fixed
 
