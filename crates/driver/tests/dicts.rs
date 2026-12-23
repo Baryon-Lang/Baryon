@@ -159,12 +159,12 @@ error: `d` cannot be changed while a loop goes over it
    |              - the loop goes over `d` here
    = note: loop over a copy instead: `for k in d.copy():`
 
-error: `items()` of a dict is only for a `for` loop
+error: `items()` of a dict is only for a `for` loop, `list` or `sorted`
   --> main.byn:17:9
    |
 17 |     v = d.items()
    |         ^^^^^^^^^ not in a loop
-   = note: loop over it, `for k, v in d.items():`; `len(d)` counts the keys
+   = note: loop over it, `for k, v in d.items():`, or make a list, `list(d.keys())`; `len(d)` counts the keys
 
 error: `dict[str, list[i64]]` has no method `sort` taking these arguments
   --> main.byn:18:5

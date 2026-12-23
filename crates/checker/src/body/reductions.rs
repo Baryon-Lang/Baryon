@@ -222,23 +222,9 @@ impl<'db> Body<'db> {
         match ty.kind(self.db) {
             &TypeKind::List(element) => {
                 if let Some(key) = key {
-                    if self.moves(element) && !matches!(element.kind(self.db), TypeKind::Str) {
-                        let message = format!("`sorted` of a `{}` is not built yet", self.show(ty));
-                        let hint = "sort the list itself with `values.sort(key=...)`, which \
-                                    copies no element";
-                        self.lowerer
-                            .error(*sequence, &message, "not built yet", Some(hint));
-                    }
                     return self.sorted_by("sorted", key, element, ty);
                 }
-                if self.complex(element).is_some() {
-                    return self.lowerer.error(
-                        *sequence,
-                        "`sorted` is not defined on complex numbers",
-                        "complex numbers",
-                        Some("complex numbers have no order; sort by their moduli, `key=abs`"),
-                    );
-                }
+                self.sorts(*sequence, "sorted", ty, element);
                 ty
             }
             _ if relations::is_open(self.db, ty)
@@ -248,8 +234,12 @@ impl<'db> Body<'db> {
                 self.lowerer.unknown()
             }
             _ => {
-                let message = format!("`sorted` sorts a list, found `{}`", self.show(ty));
-                self.lowerer.error(*sequence, &message, "not a list", None)
+                let message = format!(
+                    "`sorted` needs a sequence of one type, found `{}`",
+                    self.show(ty)
+                );
+                self.lowerer
+                    .error(*sequence, &message, "not a sequence", None)
             }
         }
     }
