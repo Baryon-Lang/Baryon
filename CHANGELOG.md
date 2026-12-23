@@ -38,6 +38,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   roadmap 1.7.49).
 - Lists join and repeat, `xs + ys`, `[0.0] * n`, `xs += ys`, `xs *= n` and `xs.extend(ys)`, and
   text repeats, `"-" * 40` ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.51).
+- A class's comparison method may give anything, not only a `bool`: `fluxes > 2.0` can give an
+  `Array[bool, 1]`, one for each value, to choose among them
+  ([reference](docs/reference/operators.md#comparisons), roadmap 3.34.5).
 
 ### Changed
 
