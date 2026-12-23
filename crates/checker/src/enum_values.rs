@@ -11,14 +11,15 @@
 //! numbers, which such an expression does not have: enums of flags are written `WRITE = 1 << 1` and
 //! `BOTH = READ | WRITE`. A text with a prefix, a backslash or three quotes, `"\n"`, is equal only
 //! to one written the same way. A tuple compares item by item. The name of an earlier member is
-//! that member's value. Any other value, such as a call or a tuple holding one, is not looked
-//! into, and passes.
+//! that member's value, and `auto()` counts on from the members before it. Any other value, such
+//! as a call or a tuple holding one, is not looked into, and passes.
 //!
 //! A member's `value` is a number, a `bool` or a text of one part read here; for a tuple, `None` or
 //! any other text only the comparison is made, and reading `value` is an error.
 
 use crate::constant::{combine, negate};
 use crate::lower::Lowerer;
+use database::Definition;
 use diagnostics::Diagnostic;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{MemberValue, Value};
@@ -104,6 +105,10 @@ impl Lowerer<'_> {
                     number = member.number;
                     given = member.given.clone();
                     declared = member.value.clone();
+                } else if self.is_auto(value) {
+                    number = self.next_value(value, &members);
+                    given = number.map(Given::number);
+                    declared = number.map(MemberValue::Number);
                 } else {
                     number = self.number(value, &members);
                     given = self.given(value, &members);
@@ -143,6 +148,58 @@ impl Lowerer<'_> {
         }
         let named = |member: Member<'_>| (member.name.to_owned(), member.value);
         members.into_iter().map(named).collect()
+    }
+
+    /// Whether `node` is the call `auto()` of Python's `enum.auto`.
+    fn is_auto(&self, node: NodeId) -> bool {
+        let named = |function: NodeId| match self.tree.kind(function) {
+            SyntaxKind::Attribute => self.tree.child(function, Role::Attribute),
+            _ => Some(function),
+        };
+        self.tree.kind(node) == SyntaxKind::Call
+            && matches!(
+                self.tree
+                    .child(node, Role::Function)
+                    .and_then(named)
+                    .and_then(|name| self.definition(name)),
+                Some(Definition::Standard { module: "enum", member: Some(member) })
+                    if member == "auto"
+            )
+            && self
+                .tree
+                .child(node, Role::Arguments)
+                .is_none_or(|arguments| self.tree.children(arguments).next().is_none())
+    }
+
+    /// The value `auto()`, written at `node`, gives after `members`: one more than the highest
+    /// so far, or 1 for the first, as in Python 3.13. Reports members it cannot count on from.
+    fn next_value(&mut self, node: NodeId, members: &[Member<'_>]) -> Option<Value> {
+        let mut highest = 0;
+        for (position, member) in members.iter().enumerate() {
+            let Some(Value::Integer(whole)) = member.number else {
+                let message = format!(
+                    "`auto()` cannot count on from `{}`, whose value is not a whole number",
+                    member.name
+                );
+                self.error(node, &message, "no next value", Some("write the value out"));
+                return None;
+            };
+            highest = if position == 0 {
+                whole
+            } else {
+                highest.max(whole)
+            };
+        }
+        let Some(next) = highest.checked_add(1) else {
+            self.error(
+                node,
+                "`auto()` is past the largest `int`",
+                "does not fit in `i64`",
+                None,
+            );
+            return None;
+        };
+        Some(Value::Integer(next))
     }
 
     /// The value written at `node` after `members` as the program reads it, where `number` is

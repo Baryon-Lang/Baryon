@@ -58,6 +58,7 @@ mod dicts;
 mod display_overloads;
 mod early_moves;
 mod elementwise;
+mod enum_members;
 mod errors;
 mod exact_sums;
 mod exclusive;

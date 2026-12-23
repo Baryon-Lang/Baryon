@@ -322,6 +322,7 @@ mod creation;
 mod defaults;
 mod device;
 mod dicts;
+mod enum_values;
 mod enums;
 mod errors;
 mod escapes;

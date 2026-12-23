@@ -86,8 +86,8 @@ impl<'db> Body<'db> {
             return false;
         };
         let wanted = self.tree.text(attribute, self.text);
-        // An enum member's name is chosen by its value on every read (roadmap 1.7.52).
-        if wanted == "name" && matches!(ty.kind(self.db), TypeKind::Enum(_)) {
+        // An enum member's name and value are chosen by the member on every read (roadmap 1.7.52).
+        if matches!(wanted, "name" | "value") && matches!(ty.kind(self.db), TypeKind::Enum(_)) {
             return true;
         }
         let TypeKind::Struct(nominal) = ty.kind(self.db) else {
@@ -151,7 +151,7 @@ impl<'db> Body<'db> {
                 .and_then(|value| self.type_before(value))
                 .is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::Enum(_)));
             let hint = if of_enum {
-                "assign another member to the variable; a member's name is written in its class"
+                "assign another member to the variable; a member's name and value are written in its class"
             } else {
                 "assign the fields it is computed from; a property has no setter"
             };
