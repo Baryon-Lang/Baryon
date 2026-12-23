@@ -42,8 +42,8 @@ moon = get_body("moon", when, pachon, table, ephemeris="de440s.bsp")
 ```
 
 A body from a file has its distance in km, as AstroPy holds it, where one from ERFA's series
-has it in au, and the Sun's place in `HCRS` is in km too; `distance` gives parsecs either way, and the unit only decides the last bits of a
-transform, as it does in AstroPy. `get_sun` always uses ERFA's series, as AstroPy's does.
+has it in au, and the Sun's place in `HCRS` is in km too; `distance` gives parsecs either way, and
+the unit only decides the last bits of a transform, as it does in AstroPy. `get_sun` always uses ERFA's series, as AstroPy's does.
 
 ## Getting a file
 
