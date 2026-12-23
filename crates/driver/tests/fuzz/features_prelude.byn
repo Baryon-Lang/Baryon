@@ -20,6 +20,14 @@ class Tk(Struct, Show):
     def show(self) -> str:
         return f"T{self.id}.{len(self.tag)}"
 
+    @property
+    def key(self) -> str:
+        return self.tag + "!"
+
+    @property
+    def slot(self) -> i64:
+        return abs(self.id) % 2
+
 
 class Named(Struct, Show):
     name: str
@@ -45,6 +53,14 @@ class Wrap(Struct):
 
     def __del__(self: InOut[Self]):
         print("delw", self.label, len(self.items))
+
+    @property
+    def key(self) -> str:
+        return self.label + "!"
+
+    @property
+    def slot(self) -> i64:
+        return len(self.items) % 2
 
 
 class Box[T](Struct):
