@@ -20,6 +20,7 @@ from images_brushes_paint import (
 from images_brushes_strokes import Bristles, Dynamic, Touch, dabs_along
 from images_modes import channels_in
 from images_paths_curves import FARTHEST
+from images_solid import solid_mode
 
 # How often each picture is halved. The least copy of one of 4,096 pixels is one pixel.
 _LEVELS: Final = 13
@@ -215,7 +216,7 @@ class Stamp(Struct):
         """`image` with the marks `dabs`."""
         grey = 0
         for picture in self.pictures:
-            grey += 1 if channels_in(picture.mode) == 1 else 0
+            grey += 1 if channels_in(solid_mode(picture)) == 1 else 0
         if grey == len(self.pictures):
             return painted(image, self._pressed(image.size, dabs), color, mode)
         if grey > 0:
@@ -384,7 +385,7 @@ def _with_alpha(picture: Image) -> Raises[Image, ValueError]:
     """`picture` in floats with red, green, blue and alpha. How light a grey one is becomes its
     alpha."""
     samples = picture.convert("RGBA;F").to_array(f32)
-    if channels_in(picture.mode) == 1:
+    if channels_in(solid_mode(picture)) == 1:
         rows, columns = picture.height, picture.width
         for row in range(rows):
             for column in range(columns):

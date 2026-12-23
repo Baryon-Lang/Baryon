@@ -13,6 +13,7 @@ from images_checks import check_count, check_radius, check_share, check_signed
 from images_dither import bayer_matrix, blue_noise, diffused, ordered, random_limits
 from images_modes import depth_in
 from images_range import adapted, without_shade
+from images_solid import solid_mode
 from images_stress import greyed, stressed
 from images_whole import closed, opened
 
@@ -171,7 +172,7 @@ def dither(
     """
     for count in [levels[0], levels[1], levels[2]]:
         check_count("levels", count, 2, 256)
-    used = levels if image.mode.startswith("RGB") else (levels[0], levels[0], levels[0])
+    used = levels if solid_mode(image).startswith("RGB") else (levels[0], levels[0], levels[0])
     light = opened(image, True, 3)
     if dots == Dots.FLOYD_STEINBERG:
         return closed(image, diffused(light, used), True)
