@@ -21,8 +21,17 @@ The chief designer decided on 2026-12-23:
 3. **Previews are outside the promise.** The image library and the `gpu` module, with the `prange`
    loops that run on a graphics card, may change in any release. The first paragraphs of a
    preview's reference page say that it is one.
+5. **A program's own file wins over a standard module added after 1.0.0.** Today an import of a
+   standard module's name is an error in a program that has a file of that name, so a release that
+   added a module `window` would stop every program with a `window.byn` of its own. For a module
+   that came after 1.0.0, the program's file is imported instead, and `baryon check` notes that a
+   standard module of that name now exists. The standard library's own imports always mean the
+   standard module, whatever files the program has. For the modules of 1.0.0 nothing changes.
 
 The [language reference](../reference/README.md#what-100-promises) states the same for readers.
+
+Point 5 was settled by the coordinator on the same day, as what point 1 needs; the chief designer can
+change it. It is built with the first module that a 1.x release adds (roadmap 1.5.1).
 
 ## Consequences
 
