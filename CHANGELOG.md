@@ -584,6 +584,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A `dict` finds and adds keys faster: 1.2 to 2 times on a large one, and counting words,
   `counts[w] = counts.get(w, 0) + 1`, 5 times, since a key a variable holds is copied only when it
   is new to the `dict` (roadmap 1.13.35).
+- Text is made faster: `f"{x:.3f}"` takes a sixth of the time, `text.copy()` two thirds and
+  `line.split(",")` three quarters, and a file is read line by line in two thirds of the time.
+  `f.read()` holds the text once in memory, where it held it twice (roadmap 1.13.36).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

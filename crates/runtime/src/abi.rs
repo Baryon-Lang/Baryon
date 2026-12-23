@@ -157,8 +157,9 @@ pub use sum::{
 };
 pub use text::{
     OwnedText, TextBuilder, baryon_rt_text_bool, baryon_rt_text_captured, baryon_rt_text_complex64,
-    baryon_rt_text_complex128, baryon_rt_text_f32, baryon_rt_text_f64, baryon_rt_text_finish,
-    baryon_rt_text_i64, baryon_rt_text_new, baryon_rt_text_str, baryon_rt_text_u64,
+    baryon_rt_text_complex128, baryon_rt_text_copy, baryon_rt_text_f32, baryon_rt_text_f64,
+    baryon_rt_text_finish, baryon_rt_text_i64, baryon_rt_text_new, baryon_rt_text_str,
+    baryon_rt_text_u64,
 };
 pub use utf8::{baryon_rt_array_decode, baryon_rt_str_encode};
 pub use warnings::{
