@@ -81,6 +81,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
 - **`Time`, `TimeDelta` and `SkyCoord` of many** answer `len(t)`, `t[i]`, `t[1:3]`, `t[mask]` and
   `t[order]`, and a `for` loop visits each. `times > start` and the other comparisons give one
   `bool` for each time (roadmap 4.2.6.9). `t.at(i)` stays.
+- **A `DataFrame` column of times**, `seen: Time`: one scale, one format and one precision, kept by
+  every operation, `shots[shots.seen > start]` and `sort_values("seen")` included. `Table.read` and
+  `Table.write` keep the three in an ECSV file as AstroPy does, and a time that says more than a
+  `Time` holds is an error ([reference](docs/reference/astrobaryon-table.md#columns-of-times),
+  roadmap 4.2.6.4).
 
 ### Arrays and loops on a GPU
 

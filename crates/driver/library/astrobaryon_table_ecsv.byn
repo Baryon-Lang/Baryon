@@ -73,6 +73,16 @@ def _checked(
             message = f"{path}: the table has no column '{names[index]}'"
             raise ValueError(message + f"; it has {there}")
         where = f"{path}: the column '{names[index]}'"
+        if datatypes[index] == "Time":
+            if header.whole[at] == "":
+                message = f"{where} holds {header.types[at]}, not times"
+                raise ValueError(message + "; read it as that type and make a `Time` of it")
+            if header.times[at] != "":
+                positions.append(at)
+                factors.append(1.0)
+                continue
+        elif header.times[at] != "":
+            raise ValueError(f"{where} holds times; declare the field as a `Time`")
         if header.whole[at] != "":
             message = f"{where} is stored as part of {header.whole[at]}"
             raise ValueError(message + ", which `Table` does not read yet")
@@ -101,13 +111,16 @@ def ecsv_cells(
     units: list[str],
     scales: list[float],
     bases: list[str],
-) -> Raises[tuple[Array[u8, 1], list[int], list[float]], OSError | ValueError]:
+) -> Raises[tuple[Array[u8, 1], list[int], list[float], list[str]], OSError | ValueError]:
     """Reads the ECSV file `path` and finds the cells of the columns `names`. The other lists say
-    what each one's field holds: its type in ECSV's names, `float64`; whether it is a quantity;
-    and, for one, its unit as AstroPy writes it, the unit's scale and its irreducible units.
+    what each one's field holds: its type in ECSV's names, `float64`, or `Time`; whether it is a
+    quantity; and, for one, its unit as AstroPy writes it, the unit's scale and its irreducible
+    units.
 
     Gives the file's bytes, the bounds of each cell, as `csv_cells` of `<std>/frame_csv.byn` does,
-    and for each column the number that converts it to its field's unit.
+    for each column the number that converts it to its field's unit, and for each column of times
+    its format, scale and precision as one text, which `ecsv_times` of
+    `<std>/astrobaryon_table_ecsv_times.byn` reads.
 
     Raises `OSError` when the file cannot be read, and `ValueError`, naming the file, when it is
     not UTF-8 or not ECSV, when it lacks one of `names`, when a column's type or unit does not fit
@@ -123,7 +136,8 @@ def ecsv_cells(
         for position in positions:
             bounds.append(fields[2 * position])
             bounds.append(fields[2 * position + 1])
-    return (file.data, bounds, factors)
+    kinds = [file.times[position].copy() for position in positions]
+    return (file.data, bounds, factors, kinds)
 
 
 def ecsv_converted(values: InOut[Array[f64, 1]], factors: list[float], column: int) -> None:

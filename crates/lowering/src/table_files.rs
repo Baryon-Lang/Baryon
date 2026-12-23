@@ -12,6 +12,10 @@
 //! 3. `ecsv_converted` multiplies each column with a unit, in place.
 //! 4. The columns move into the frame's tuple.
 //!
+//! A column of times is one value of a class, not an array, so `ecsv_times` of
+//! `<std>/astrobaryon_table_ecsv_times.byn` reads its cells in place of steps 2 and 3, with the
+//! format, scale and precision that `ecsv_cells` found in the header.
+//!
 //! To write, each column's cells as text come from the library, by the column's type, then
 //! `ecsv_write` writes the file. A quantity is stored as its numbers, so only the lists of
 //! step 1 know of units.
@@ -26,8 +30,12 @@ use types::{Column, Float, Primitive, Type, TypeDb, TypeKind};
 
 /// The name an ECSV file gives the type of a column of `element`s, a float with a unit being
 /// one of floats: `string`, `bool`, `int64`, `float32`. `None` for a type no table holds, which
-/// the checker has refused.
+/// the checker has refused. A column of times is `Time`: the library finds the type of its cells
+/// from its format.
 fn datatype<'db>(db: &'db dyn TypeDb, element: Type<'db>) -> Option<String> {
+    if matches!(element.kind(db), TypeKind::Struct(_)) {
+        return Some("Time".to_owned());
+    }
     let name = suffix(db, element)?;
     Some(match name.split_at(1) {
         ("s", _) => "string".to_owned(),
@@ -85,7 +93,7 @@ impl<'db> Builder<'db> {
         let names = Place::from(fields[0]);
         let factors = Type::new(self.db, TypeKind::List(self.float_type()));
         let bounds = Type::new(self.db, TypeKind::List(int));
-        let found = vec![self.bitmap_type(), bounds, factors];
+        let found = vec![self.bitmap_type(), bounds, factors, self.texts_type()];
         let cells = self.temporary(Type::new(self.db, TypeKind::Tuple(found)), node);
         let given = [path, format]
             .into_iter()
@@ -108,7 +116,13 @@ impl<'db> Builder<'db> {
             let position = self.held(int, position, node);
             let label = names.clone().project(Projection::Index(vec![position]));
             let at = (Place::from(position), count.clone());
-            let Some(values) = self.csv_column(cells, at, (label, column), node) else {
+            let values = if self.is_object(column.element) {
+                let stored = erase(self.db, column.array(self.db));
+                self.table_times(cells, at, label, stored, node)
+            } else {
+                self.csv_column(cells, at, (label, column), node)
+            };
+            let Some(values) = values else {
                 self.forget();
                 return;
             };
@@ -140,8 +154,7 @@ impl<'db> Builder<'db> {
         else {
             return self.unsupported(node, "`Table.write` of a value that is not a frame");
         };
-        let text = Type::new(self.db, TypeKind::Str);
-        let list = Type::new(self.db, TypeKind::List(text));
+        let list = self.texts_type();
         let stored = self.borrow(frame);
         let path = self.borrow(path);
         let format = self.table_format(node);
@@ -158,14 +171,25 @@ impl<'db> Builder<'db> {
         let Some(fields) = self.table_fields(checked, node) else {
             return;
         };
+        // The texts are owning temporaries of this scope while a column of times may still fail,
+        // and the lists' once none can.
+        self.enter();
         let mut cells = Vec::with_capacity(columns.len());
+        let mut kinds = Vec::with_capacity(columns.len());
         for (position, column) in (0_u32..).zip(columns) {
             let at = stored.clone().project(Projection::Field(position));
-            let Some(made) = self.table_cells(at, column, node) else {
+            let kind = self.table_kind(at.clone(), column.element, node);
+            let (Some(kind), Some(made)) = (kind, self.table_cells(at, column, node)) else {
+                self.forget();
                 return;
             };
+            self.drop_later(made);
+            kinds.push(kind);
             cells.push(Operand::Move(Place::from(made)));
         }
+        self.forget();
+        let text = Type::new(self.db, TypeKind::Str);
+        let kinds = self.table_list(text, kinds, node);
         let table = self.table_list(list, cells, node);
         let first = match self.ty(frame).kind(self.db) {
             TypeKind::Tuple(stored) => stored.first().copied(),
@@ -177,17 +201,62 @@ impl<'db> Builder<'db> {
         let given = [path, format, overwrite]
             .into_iter()
             .chain(fields.into_iter().map(Place::from))
-            .chain([Place::from(table), rows])
+            .chain([Place::from(kinds), Place::from(table), rows])
             .map(Argument::Borrow)
             .collect();
         self.csv_call("ecsv_write", given, place, node);
+    }
+
+    /// The format, scale and precision of the column of `element`s stored at `at`, as one text,
+    /// when it is a column of times, which the scope then owns; an empty text for any other.
+    /// `None` after a report.
+    fn table_kind(&mut self, at: Place, element: Type<'db>, node: NodeId) -> Option<Operand<'db>> {
+        if !self.is_object(element) {
+            return Some(self.table_text_constant(""));
+        }
+        let text = Type::new(self.db, TypeKind::Str);
+        let kind = self.frame_call("ecsv_time_kind", Vec::new(), vec![at], text, node)?;
+        self.drop_later(kind);
+        Some(Operand::Move(Place::from(kind)))
+    }
+
+    /// The column of times whose cells `cells` holds, as `ecsv_cells` gives them: the column at
+    /// `at.0` of the `at.1` columns asked for, named, for an error, by the text at `label`,
+    /// and of the type `stored`. `None` after a report.
+    fn table_times(
+        &mut self,
+        cells: Local,
+        at: (Place, Place),
+        label: Place,
+        stored: Type<'db>,
+        node: NodeId,
+    ) -> Option<Local> {
+        let part = |field| Place::from(cells).project(Projection::Field(field));
+        let given = vec![part(0), part(1), part(3), at.0, at.1, label];
+        let times = self.temporary(stored, node);
+        let given = given.into_iter().map(Argument::Borrow).collect();
+        self.csv_call("ecsv_times", given, Place::from(times), node)
+            .then_some(times)
+    }
+
+    /// The type of a list of texts.
+    fn texts_type(&self) -> Type<'db> {
+        Type::new(self.db, TypeKind::List(Type::new(self.db, TypeKind::Str)))
     }
 
     /// The cells, a new `list[str]`, of the column stored at `at`, as a table's file has them.
     /// `None` after a report.
     fn table_cells(&mut self, at: Place, column: &Column<'db>, node: NodeId) -> Option<Local> {
         let text = Type::new(self.db, TypeKind::Str);
-        let list = Type::new(self.db, TypeKind::List(text));
+        let list = self.texts_type();
+        if self.is_object(column.element) {
+            // The one kind of cell that can fail: a leap second has no `datetime`.
+            let cells = self.temporary(list, node);
+            let given = vec![Argument::Borrow(at)];
+            return self
+                .csv_call("ecsv_time_cells", given, Place::from(cells), node)
+                .then_some(cells);
+        }
         let (element, optional) = values_of(self.db, column.element);
         let values = if optional {
             at.clone().project(Projection::Field(VALUES))

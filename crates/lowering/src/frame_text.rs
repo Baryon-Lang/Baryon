@@ -198,6 +198,7 @@ impl<'db> Builder<'db> {
                 TypeKind::Str => {
                     self.frame_call("text_cells", Vec::new(), vec![stored], list, node)?
                 }
+                TypeKind::Struct(_) => self.object_call("cells", vec![stored], list, node)?,
                 _ => self.frame_call("cells", vec![column.element], vec![stored], list, node)?,
             };
             cells.push(Operand::Move(Place::from(formatted)));
@@ -267,11 +268,14 @@ impl<'db> Builder<'db> {
         rows: Place,
         node: NodeId,
     ) -> Option<Local> {
+        let array = erase(self.db, column.array(self.db));
         let (function, types) = match column.element.kind(self.db) {
+            TypeKind::Struct(_) => {
+                return self.object_call("taken", vec![from, rows], array, node);
+            }
             TypeKind::Str => ("text_taken", Vec::new()),
             _ => ("taken", vec![column.element]),
         };
-        let array = erase(self.db, column.array(self.db));
         self.frame_call(function, types, vec![from, rows], array, node)
     }
 
@@ -320,8 +324,9 @@ impl<'db> Builder<'db> {
         Some(result)
     }
 
-    /// Calls the procedure `name` of the same files with `type_arguments`, which changes each of `changed` in place and borrows each of `read`, in that order,
-    /// and returns nothing. Reports and does nothing when the library is missing.
+    /// Calls the procedure `name` of the same files with `type_arguments`, which changes
+    /// each of `changed` in place and borrows each of `read`, in that order, and returns
+    /// nothing. Reports and does nothing when the library is missing.
     pub(crate) fn frame_update(
         &mut self,
         name: &str,
@@ -350,7 +355,8 @@ impl<'db> Builder<'db> {
 
     /// The function `name`, defined at the top level of one of the library files lowering
     /// calls into: `<std>/frames.byn`, `<std>/astrobaryon_table_ecsv.byn`,
-    /// `<std>/astrobaryon_table_ecsv_write.byn`, `<std>/frame_csv.byn`, `<std>/frame_csv_types.byn`,
+    /// `<std>/astrobaryon_table_ecsv_write.byn`, `<std>/astrobaryon_table_ecsv_times.byn`,
+    /// `<std>/frame_csv.byn`, `<std>/frame_csv_types.byn`,
     /// `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`, `<std>/frame_missing.byn`,
     /// `<std>/frame_outer.byn`, `<std>/frame_masks.byn`, `<std>/frame_order.byn`,
     /// `<std>/frame_holders.byn`, the files of the Parquet reader and writer,
@@ -366,6 +372,7 @@ impl<'db> Builder<'db> {
             "frames",
             "astrobaryon_table_ecsv",
             "astrobaryon_table_ecsv_write",
+            "astrobaryon_table_ecsv_times",
             "frame_csv",
             "frame_csv_types",
             "frame_csv_write",
@@ -389,16 +396,21 @@ impl<'db> Builder<'db> {
             "arrays",
         ]
         .into_iter()
-        .find_map(|module| {
-            let file = database::modules(self.db, self.package).library(module)?;
-            let tree = self.db.parse(file).tree();
-            let text = file.source(self.db).text();
-            let function = tree
-                .children_with(tree.root(), Role::Body)
-                .filter(|&statement| tree.kind(statement) == SyntaxKind::FunctionDefinition)
-                .filter_map(|function| tree.child(function, Role::Name))
-                .find(|&function| tree.text(function, text) == name)?;
-            Some(Item::new(self.db, self.package, file, function))
-        })
+        .find_map(|module| self.library_function(module, name))
+    }
+
+    /// The function `name`, defined at the top level of the library's file `<std>/module.byn`.
+    /// `None` when there is no such file or function. Costs one pass over the file's top-level
+    /// statements.
+    pub(crate) fn library_function(&self, module: &str, name: &str) -> Option<Item<'db>> {
+        let file = database::modules(self.db, self.package).library(module)?;
+        let tree = self.db.parse(file).tree();
+        let text = file.source(self.db).text();
+        let function = tree
+            .children_with(tree.root(), Role::Body)
+            .filter(|&statement| tree.kind(statement) == SyntaxKind::FunctionDefinition)
+            .filter_map(|function| tree.child(function, Role::Name))
+            .find(|&function| tree.text(function, text) == name)?;
+        Some(Item::new(self.db, self.package, file, function))
     }
 }

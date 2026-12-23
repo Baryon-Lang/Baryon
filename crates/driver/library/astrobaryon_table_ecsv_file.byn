@@ -42,6 +42,9 @@ class EcsvFile(Struct):
     whole: list[str]
     """For each column, what it is a part of and cannot be read without: `'when', a Time`, whose
     scale the header holds elsewhere. Empty for a column that says all there is by itself."""
+    times: list[str]
+    """For each column that holds a `Time` by itself, its format, scale and precision, as
+    `iso tdb 3`; empty for any other."""
     descriptions: list[str]
     """What the header says about each column; empty where it says nothing."""
     notes: list[YamlNode]
@@ -136,6 +139,34 @@ def _stored_columns(node: YamlNode, names: InOut[list[str]]) -> None:
         _stored_columns(item, names)
 
 
+def time_cells(format: str) -> str:
+    """The type of the cells that hold times in AstroPy's format `format`, `string` or `float64`.
+    Empty for a format `Time` does not have."""
+    texts = ["iso", "isot", "jyear_str", "byear_str", "yday", "fits", "datetime"]
+    numbers = [
+        "jd", "mjd", "unix", "unix_tai", "gps", "cxcsec", "decimalyear", "jyear", "byear",
+    ]
+    if format in texts:
+        return "string"
+    return "float64" if format in numbers else ""
+
+
+def _time_kind(stored: YamlNode) -> str:
+    """The format, scale and precision of a column of times whose values the file holds in that one
+    column and which the header describes as `stored`, as one text, `iso tdb 3`. Empty when the
+    header says more of the times than a `Time` keeps, the place on Earth they were taken at, or
+    lacks one of the three."""
+    if stored.find("value") < 0 or stored.find("location") >= 0:
+        return ""
+    parts: list[str] = []
+    for key in ["format", "scale", "precision"]:
+        at = stored.find(key)
+        if at < 0 or stored.items[at].kind != SCALAR or stored.items[at].text.find(" ") >= 0:
+            return ""
+        parts.append(stored.items[at].text.copy())
+    return " ".join(parts)
+
+
 def _mark_parts(header: InOut[EcsvFile], objects: YamlNode) -> None:
     """Fills in `header.whole` from `objects`, the header's `__serialized_columns__`: how AstroPy
     stored each column that is more than numbers or text. A quantity or an angle in one column is
@@ -153,14 +184,25 @@ def _mark_parts(header: InOut[EcsvFile], objects: YamlNode) -> None:
         for index in range(len(header.names)):
             if header.names[index] in columns or header.names[index] == name:
                 header.whole[index] = f"'{name}', a {kind}" if kind != "" else f"'{name}'"
+                if kind == "Time" and len(columns) > 1:
+                    header.whole[index] += f" held in {len(columns)} columns"
+                elif kind == "Time":
+                    header.times[index] = _time_kind(stored)
+                    if stored.find("location") >= 0:
+                        header.whole[index] += " with a place on Earth"
+                    elif time_cells(header.times[index].split(" ")[0]) != header.types[index]:
+                        # A format that `Time` does not have, or its numbers written as text.
+                        header.times[index] = ""
+                        at = stored.find("format")
+                        if at >= 0:
+                            header.whole[index] += f" in the format {stored.items[at].text}"
 
 
 def _read_header(
     path: str, lines: list[str], data: Owned[Array[u8, 1]], start: int
 ) -> Raises[EcsvFile, ValueError]:
-    """The file `path`, whose bytes are `data`, whose header is `lines` and whose first line after it
-    starts at byte `start`. Raises `ValueError` for a file that is not
-    ECSV and for a header that lists no columns."""
+    """The file `path`, whose bytes are `data`, whose header is `lines` and whose first line after
+    it starts at byte `start`. Raises `ValueError` for a file that is not ECSV and for a header that lists no columns."""
     if len(lines) == 0 or not _is_version(lines[0]):
         message = f"{path}: not an ECSV file, whose first line is '# %ECSV' and a version"
         raise ValueError(message + "; `DataFrame.read_csv` reads a CSV file")
@@ -175,7 +217,7 @@ def _read_header(
             split = _COMMA
         elif root.items[at].text != " ":
             raise ValueError(f"{path}: only a space or a comma may separate the fields of ECSV")
-    header = EcsvFile([], [], [], [], split, [], [], [], data, start, 0)
+    header = EcsvFile([], [], [], [], split, [], [], [], [], data, start, 0)
     at = root.find("datatype")
     if at < 0 or root.items[at].kind != SEQUENCE:
         raise ValueError(f"{path}: the header does not list the columns, as `datatype`")
@@ -188,6 +230,7 @@ def _read_header(
             raise ValueError(f"{path}: the header lists a column without its name and type")
         header.names.append(name.copy())
         header.whole.append("")
+        header.times.append("")
         subtype = _text_of(path, column, "subtype")
         if subtype is None:
             header.types.append(kind.copy())
