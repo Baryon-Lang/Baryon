@@ -197,8 +197,8 @@ impl<'db> Builder<'db> {
     /// `round(x)` with one argument, into `place`: the nearest integer, ties to even, as Python's
     /// `round` gives, so `round(2.5)` is 2. A float rounds with [`MathFunction::RoundEven`] and
     /// then converts, which panics when the result does not fit in the integer, as every
-    /// float-to-integer conversion does. An integer is already whole. crate) fn round(&mut self,
-    /// place: Place, argument: NodeId, node: NodeId) {
+    /// float-to-integer conversion does. An integer is already whole.
+    pub(crate) fn round(&mut self, place: Place, argument: NodeId, node: NodeId) {
         self.whole(place, MathFunction::RoundEven, argument, node);
     }
 
