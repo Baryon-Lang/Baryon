@@ -9,7 +9,7 @@
 mod elementwise;
 
 use crate::{
-    Argument, BlockId, Body, Callee, Check, ConstantValue, LocalKind, Operand, Piece, Place,
+    Argument, BlockId, Body, Callee, Check, ConstantValue, Local, LocalKind, Operand, Piece, Place,
     Projection, Rvalue, SliceIndex, StatementKind, TerminatorKind,
 };
 use database::Db;
@@ -99,6 +99,7 @@ impl fmt::Display for DisplayedBody<'_, '_> {
         writeln!(formatter, "fn({}) -> {returns} {{", parameters.join(", "))?;
         for (index, local) in body.locals.iter().enumerate() {
             let note = match &local.kind {
+                _ if body.lent.contains(&Local::new(index)) => " // lent".to_owned(),
                 LocalKind::Return => " // return".to_owned(),
                 LocalKind::Parameter { name, .. } => format!(" // parameter {name}"),
                 LocalKind::Variable { name } => format!(" // {name}"),
