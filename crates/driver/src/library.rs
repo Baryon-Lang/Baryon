@@ -195,6 +195,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "frame_fits_write",
     "frame_holders",
     "frame_joins",
+    "frame_lookup",
     "frame_masks",
     "frame_missing",
     "frame_order",

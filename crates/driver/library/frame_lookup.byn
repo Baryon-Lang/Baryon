@@ -1,0 +1,208 @@
+"""How a join finds the rows that belong together: it looks each key up, written in Baryon
+(decision 0045, roadmap 3.13.27).
+
+The compiler calls these functions; a program cannot import this file.
+
+`matched_rows` takes one key for each row of two frames, as a whole number, and gives the pairs
+of rows whose keys are equal. It enters the keys of one frame, the *kept* one, in a table and
+looks each key of the other, the *read* one, up in it, so neither frame is sorted. Keys in a
+range not much wider than the frames, as identifiers mostly are, need no search: a key less the
+smallest one is its place in the table. Other keys go to the place a hash of them gives, or to
+the next free one.
+
+A key of floats is given as `float_codes`, whole numbers that are equal and ordered as the
+floats are. The rows are looked up on every core, and the pairs and their order are the same
+on any number of cores.
+"""
+
+
+def float_codes(column: Array[f64, 1]) -> Array[i64, 1]:
+    """A whole number for each float of `column`, with the order and equality that rows have in
+    a frame: `-0.0` and `0.0` are one, and every NaN is one, above infinity. The bits of a
+    float read as a whole number have that order, but for the negative floats, which are turned
+    round. Cost: two passes, and the column's bytes once more while it runs."""
+    codes = Array.frombuffer(column.tobytes(), i64)
+    # The bits of `-0.0`, the smallest `i64`.
+    lowest = -9223372036854775807 - 1
+    for at in prange(len(codes)):
+        value = column[at]
+        if value != value:
+            codes[at] = 9223372036854775807
+        elif codes[at] < 0:
+            codes[at] = lowest - codes[at]
+    return codes
+
+
+def unsigned_codes(column: Array[u64, 1]) -> Array[i64, 1]:
+    """A whole number of type `i64` for each element of `column`, in the same order: the
+    element less `2 ** 63`. Cost: one pass."""
+    half = u64(1) << u64(63)
+    codes = Array.zeros(len(column), dtype=i64)
+    for at in prange(len(codes)):
+        value = column[at]
+        if value >= half:
+            codes[at] = i64(value - half)
+        else:
+            codes[at] = i64(value) - 9223372036854775807 - 1
+    return codes
+
+
+def _hashed(key: i64, shift: u64) -> int:
+    """The place of `key` in a table of `2 ** (32 - shift)` places. Both halves of the key are
+    multiplied into the hash, so keys that differ in few bits spread over the table."""
+    low = u64(key & 0xFFFFFFFF)
+    high = u64((key >> 32) & 0xFFFFFFFF)
+    mixed = (low * u64(0x9E3779B1)) ^ (high * u64(0x85EBCA87))
+    mixed = ((mixed ^ (mixed >> 32)) & u64(0xFFFFFFFF)) * u64(0xC2B2AE35)
+    return int((mixed & u64(0xFFFFFFFF)) >> shift)
+
+
+def _span(keys: Array[i64, 1]) -> tuple[int, int]:
+    """The smallest of `keys` and how many whole numbers there are from it to the largest, or
+    the largest `i64` when that is more: `(0, 0)` for no keys. One pass, on every core."""
+    if len(keys) == 0:
+        return (0, 0)
+    low = keys[0]
+    high = low
+    for at in prange(len(keys)):
+        low = min(low, keys[at])
+        high = max(high, keys[at])
+    # Inside (-2**62, 2**62) the difference fits in `i64`.
+    if low <= -4611686018427387904 or high >= 4611686018427387904:
+        return (low, 9223372036854775807)
+    return (low, high - low + 1)
+
+
+def _direct(
+    read: Array[i64, 1], kept: Array[i64, 1], low: int, span: int, follows: InOut[Array[i64, 1]]
+) -> Array[i64, 1]:
+    """`_heads` with a table that holds a place for each of the `span` whole numbers from
+    `low`, the smallest of `kept`."""
+    table = Array.fill((span,), -1)
+    for back in range(len(kept)):
+        row = len(kept) - 1 - back
+        place = kept[row] - low
+        follows[row] = table[place]
+        table[place] = row
+    heads = Array.zeros(len(read), dtype=i64)
+    # Compared before the subtraction, which could overflow for a key far from the others.
+    top = low + (span - 1)
+    for at in prange(len(read)):
+        key = read[at]
+        heads[at] = table[key - low] if low <= key <= top else -1
+    return heads
+
+
+def _searched(
+    read: Array[i64, 1], kept: Array[i64, 1], follows: InOut[Array[i64, 1]]
+) -> Array[i64, 1]:
+    """`_heads` with a hash table of at least twice as many places as `kept` has rows. A key
+    whose place is taken by another goes to the next free one."""
+    bits = 4
+    while (1 << bits) < 2 * len(kept):
+        bits += 1
+    shift = u64(max(32 - bits, 0))
+    last = (1 << bits) - 1
+    table = Array.fill((last + 1,), -1)
+    keys = Array.zeros(last + 1, dtype=i64)
+    for back in range(len(kept)):
+        row = len(kept) - 1 - back
+        key = kept[row]
+        place = _hashed(key, shift)
+        while table[place] >= 0 and keys[place] != key:
+            place = (place + 1) & last
+        follows[row] = table[place]
+        table[place] = row
+        keys[place] = key
+    heads = Array.zeros(len(read), dtype=i64)
+    for at in prange(len(read)):
+        key = read[at]
+        place = _hashed(key, shift)
+        while table[place] >= 0 and keys[place] != key:
+            place = (place + 1) & last
+        heads[at] = table[place]
+    return heads
+
+
+def _heads(
+    read: Array[i64, 1], kept: Array[i64, 1], follows: InOut[Array[i64, 1]]
+) -> Array[i64, 1]:
+    """For each row of `read`, the first row of `kept` with its key, or -1 when there is none.
+    `follows` is given, for each row of `kept`, the next one with the same key, or -1."""
+    low, span = _span(kept)
+    if span <= 2 * (len(read) + len(kept)) + 1024:
+        return _direct(read, kept, low, span, follows)
+    return _searched(read, kept, follows)
+
+
+def _pairs(
+    read: Array[i64, 1], kept: Array[i64, 1], every: bool
+) -> tuple[Array[i64, 1], Array[i64, 1]]:
+    """The pairs of a row of `read` and a row of `kept` with one key: the rows of `read` in
+    order, and for one of them the rows of `kept` in order. With `every`, a row of `read` that
+    has no partner is in one pair, with -1.
+
+    When each row of `read` is in one pair, as when every key is found once, the partners say it
+    all: the first array is left empty, and the caller copies that frame's columns whole."""
+    follows = Array.zeros(len(kept), dtype=i64)
+    heads = _heads(read, kept, follows)
+    repeated = 0
+    for row in prange(len(follows)):
+        repeated += 1 if follows[row] >= 0 else 0
+    alone = 0
+    for at in prange(len(heads)):
+        alone += 1 if heads[at] < 0 else 0
+    if repeated == 0 and (every or alone == 0):
+        return (Array.zeros(0, dtype=i64), heads)
+    # How many rows of `kept` with its key there are from each row on.
+    sizes = Array.zeros(len(kept), dtype=i64)
+    for back in range(len(kept)):
+        row = len(kept) - 1 - back
+        sizes[row] = 1 + (sizes[follows[row]] if follows[row] >= 0 else 0)
+    count = alone if every else 0
+    for at in prange(len(heads)):
+        count += sizes[heads[at]] if heads[at] >= 0 else 0
+    read_rows = Array.zeros(count, dtype=i64)
+    kept_rows = Array.zeros(count, dtype=i64)
+    next = 0
+    for at in range(len(heads)):
+        row = heads[at]
+        if row < 0 and every:
+            read_rows[next] = at
+            kept_rows[next] = -1
+            next += 1
+        while row >= 0:
+            read_rows[next] = at
+            kept_rows[next] = row
+            next += 1
+            row = follows[row]
+    return (read_rows, kept_rows)
+
+
+def matched_rows(
+    left: Array[i64, 1], right: Array[i64, 1], how: int
+) -> tuple[Array[i64, 1], Array[i64, 1]]:
+    """The pairs of rows of two frames whose keys are equal, as the rows of the left frame and
+    the rows of the right one. `how` is 0 for an inner join, 1 for a left join and 2 for a
+    right join, whose pairs hold -1 for the frame that has no row.
+
+    The order is pandas's: an inner and a left join follow the left frame's rows, and for one
+    left row the right frame's rows in order. A right join follows the right frame's rows, and
+    for one right row the left frame's in order. When each row of the frame followed is in one
+    pair, its array is empty and stands for all its rows in order.
+
+    Cost for `n` rows in the two frames and `k` pairs: about `n + k` steps, one array of `n`
+    places for keys in a narrow range and two of up to four times the kept frame's rows for
+    others, and the arrays of `k` rows."""
+    if how == 2:
+        right_rows, left_rows = _pairs(right, left, True)
+        return (left_rows, right_rows)
+    return _pairs(left, right, how == 1)
+
+
+def matched_ids(
+    ids: Array[i64, 1], left_count: int, how: int
+) -> tuple[Array[i64, 1], Array[i64, 1]]:
+    """`matched_rows` for a key given as one column, the left frame's `left_count` rows first:
+    the number of each row's key, for a key of several columns or of text."""
+    return matched_rows(ids[:left_count], ids[left_count:], how)

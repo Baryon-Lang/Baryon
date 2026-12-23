@@ -74,9 +74,10 @@ What they say:
 
 - `filter`, `assign` and `missing` are single compiled loops over the columns. The first two
   are ahead of pandas on one core; `missing` is behind it.
-- `sort` is ahead of pandas and `merge` a little behind it. `sort_values` by a column of `f64`
-  deals the values into buckets and sorts each one, and half of what is left is copying the
-  three columns into their new order. `merge` sorts the keys of both frames by counting.
+- `sort` is ahead of pandas. `sort_values` by a column of `f64` deals the values into buckets and
+  sorts each one, and half of what is left is copying the three columns into their new order.
+- `merge` was a little behind pandas, and is faster since
+  [it looks keys up](#joins-that-look-keys-up-2026-12-23).
 - `groupby` is 1.3 times behind pandas, and its sums are still correctly rounded, where
   pandas's are compensated but not exact. It was five times behind, 0.870 s against 0.177 s,
   on 2026-11-19, before roadmap 3.13.21. Three things changed, none of them a result: a sum
@@ -100,6 +101,22 @@ What they say:
   that `float` can read the cell as text; a file of prices or measurements written with
   fewer digits gains more. The rest of the gap is that copy and the index of the cells
   the reader builds before the columns.
+
+### Joins that look keys up, 2026-12-23
+
+Before and after roadmap 3.13.27, on a machine of the same type with pandas 3.1.2 and Polars
+2.2.0: the time of the operation, less that of building the table.
+
+```text
+operation          Baryon before   Baryon after    pandas    Polars
+merge, 4 cores             0.828          0.143     0.209     0.083
+merge, 1 core              0.735          0.174
+```
+
+`merge` numbered the keys of both frames with a sort, listed the pairs from the sorted rows, and
+took every column through them. It now looks each key of the left frame up in a table of the right
+one, on every core, and copies the left frame's columns whole when each of its rows is in one pair,
+as here. What is left is mostly the three new columns of 80 MB.
 
 ### With Polars, 2026-11-18
 
