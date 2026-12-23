@@ -1,0 +1,12 @@
+"""The `astrobaryon.modeling` module: what `astropy.modeling` itself holds, beside its `models`
+and `fitting` (roadmap 4.2.7.5): `fix_inputs`, `Parameter`, the compound models and the traits
+of a model of one's own. The same names but `fix_inputs` are in `astrobaryon.modeling.models`.
+"""
+
+from astrobaryon_models_compound import CompoundModel1D as CompoundModel1D
+from astrobaryon_models_compound import fix_inputs as fix_inputs
+from astrobaryon_models_compound_2d import CompoundModel2D as CompoundModel2D
+from astrobaryon_models_fittable import Fittable1DModel as Fittable1DModel
+from astrobaryon_models_fittable import Fittable2DModel as Fittable2DModel
+from astrobaryon_models_fittable import FittableModel as FittableModel
+from astrobaryon_models_parameter import Parameter as Parameter

@@ -149,10 +149,10 @@ too, so it can differ from Linux `pyerfa` the same way; that has not been measur
   call it, such as `pnm06a`, `apco13` and `apci13`), `epv00`, `moon98`, `s06`, `xy06` and
   `dtdb` hold their coefficient tables as list displays of ERFA's C literals, which the
   compiler keeps as constant data, the same bits as ERFA's. Each call copies its table, a
-  microsecond or two for the nutation series' 17 000 numbers: `nut00a` takes about 44 µs and
-  `epv00` 23 µs, against `pyerfa`'s 27 and 26 µs on one array element (roadmap 3.31.4). For
-  many calls to `dtdb`, read its table once with `fairhead()` and call `dtdb_with(table,
-  ...)`, which skips the copy.
+  microsecond or two for the nutation series' 17 000 whole numbers, kept in 8 and 32 bits:
+  `nut00a` takes about 26 µs and `epv00` 23 µs, against `pyerfa`'s 25 and 23 µs for each element
+  of an array (roadmap 4.2.4.13). For many calls to `dtdb`, read its table once with
+  `fairhead()` and call `dtdb_with(table, ...)`, which skips the copy.
 
 ## For AstroPy users
 

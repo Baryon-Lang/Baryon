@@ -1,0 +1,76 @@
+"""Pipeline C of the AstroBaryon performance target, the time series, in Baryon: 2,000
+exposures of 500 sources at one site, one row per source and exposure, a million rows, each
+put on the barycentric time scale, BJD_TDB, and into `AltAz` with its airmass. It is written
+the obvious way, a time and a position per row, as an astronomer first writes it; the frames
+and the site's place are found once per exposure inside the library. Each stage prints its own
+time, taken with `time.perf_counter` around it alone; a checksum per stage follows, which
+`pipelines.py` prints for AstroPy 8.0.3.
+
+Usage: `main <dir> <exposures> [<output.fits>]`, the directory `pipelines.py make` wrote the
+sources to; the output, when named, holds each row's BJD_TDB, azimuth, altitude and airmass.
+"""
+
+import fits
+import sys
+import time
+from astrobaryon import units as u
+from astrobaryon.coordinates import AltAz, EarthLocation, SkyCoord
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
+
+
+class Source(Struct):
+    """A source of the field: its ICRS position in degrees."""
+
+    ra: f64
+    dec: f64
+
+
+def stage(name: str, start: f64) -> f64:
+    """Prints the stage `name`'s time since `start` and returns the time now."""
+    now = time.perf_counter()
+    print(f"C  {name:<28} {now - start:9.4f}")
+    return now
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    sources: DataFrame[Source] = fits.getdata(f"{sys.argv[1]}/sources.fits", 1)
+    s = len(sources)
+    e = int(sys.argv[2])
+    n = s * e
+    # One row per exposure and source, as NumPy's `repeat` and `tile` lay them out: exposures
+    # every 2 minutes from MJD 60000.
+    mjd = Array.zeros(n)
+    ra = Array.zeros(n)
+    dec = Array.zeros(n)
+    for k in range(e):
+        for j in range(s):
+            mjd[k * s + j] = 60000.0 + float(k) * (2.0 / 1440.0)
+            ra[k * s + j] = sources.ra[j]
+            dec[k * s + j] = sources.dec[j]
+    site = EarthLocation.from_geodetic(-70.4045 * u.deg, -24.6272 * u.deg, 2635.0 * u.m)
+    start = time.perf_counter()
+    t = Time(mjd, format="mjd", scale="utc")
+    start = stage("Time build (UTC)", start)
+    tdb = t.tdb
+    start = stage("UTC->TDB", start)
+    c = SkyCoord(ra=ra * u.deg, dec=dec * u.deg)
+    start = stage("SkyCoord build", start)
+    ltt = t.light_travel_time(c, location=site)
+    start = stage("light_travel_time bary", start)
+    bjd = (tdb + ltt).jd
+    start = stage("BJD_TDB = tdb + ltt", start)
+    place = EarthLocation.from_geodetic(-70.4045 * u.deg, -24.6272 * u.deg, 2635.0 * u.m)
+    aa = c.transform_to(AltAz(obstime=t, location=place))
+    az = aa.az.deg
+    alt = aa.alt.deg
+    start = stage("AltAz (per-row obstime)", start)
+    am = aa.secz
+    start = stage("airmass", start)
+    sums = Array([(bjd - 2460000.0).sum(), az.sum() + alt.sum(), am.sum()])
+    print(f"check bjd {sums[0]:.10e}")
+    print(f"check altaz {sums[1]:.10e}")
+    print(f"check airmass {sums[2]:.10e}")
+    if len(sys.argv) > 3:
+        fits.writeto(sys.argv[3], DataFrame({"bjd": bjd, "az": az, "alt": alt, "secz": am}),
+                     overwrite=True)

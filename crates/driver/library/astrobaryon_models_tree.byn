@@ -1,0 +1,340 @@
+"""The tree of models a compound holds (roadmap 4.2.7.5), shared by `CompoundModel1D` and
+`CompoundModel2D`: `AstroPy` 8.0's `CompoundModel` for the arithmetic of models, for one model
+fed into another (`|`) and for `fix_inputs`, evaluated and differentiated in `AstroPy`'s order
+of operations, so its values and derivatives have `AstroPy`'s bits. `astrobaryon_models_joins`
+builds them.
+
+A `Tree` keeps its models, the leaves, in two lists, one of the union `Model1D` and one of
+`Model2D`, with the leaves of a program's own types in two more (roadmap 4.2.7.6), since a
+union holds only types it names; and what to do with them as a postfix program, a list of
+steps. So a compound has one type however it was built: it grows in a loop, and a fitter
+compiles for it once (card 216: a run-time tree in one struct). Its parameters are the leaves'
+in order, each name ending in `_` and its leaf's number, as `AstroPy` names them; an input
+`fix_inputs` holds takes a number too, as in `AstroPy`, though it has no parameters.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the compounds.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import pow
+
+from astrobaryon_models_compound_leaves import Model1D, copied_leaf
+from astrobaryon_models_compound_leaves_2d import (
+    Model2D, Submodel, copied_leaf_2d, submodel_of, submodel_of_2d,
+)
+from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel, copied, holding
+from astrobaryon_models_lines import Const1D
+from astrobaryon_models_moffat import Const2D
+from astrobaryon_models_parameter import Parameter
+
+# What a step of the program does. An operator takes the two values made last and leaves one.
+ADD: Final = 0
+SUBTRACT: Final = 1
+MULTIPLY: Final = 2
+DIVIDE: Final = 3
+POWER: Final = 4
+LEAF: Final = 5  # makes the values of a leaf at the inputs in use
+PIPE: Final = 6  # takes the values made last as the inputs in use
+FIX: Final = 7  # puts a held input beside the one in use, for a model of two
+LEAVE: Final = 8  # goes back to the inputs in use before the last `PIPE` or `FIX`
+
+# What a part of a compound is.
+ONE_INPUT: Final = 0
+TWO_INPUTS: Final = 1
+HELD_INPUT: Final = 2
+OWN_ONE_INPUT: Final = 3  # a model of the program's own, of one input
+OWN_TWO_INPUTS: Final = 4  # and of two
+
+
+class Part(Struct, Copy):
+    """One numbered part of a compound: a leaf, or an input `fix_inputs` holds."""
+
+    kind: int  # `ONE_INPUT`, `TWO_INPUTS`, `HELD_INPUT` or one of the `OWN_` kinds
+    at: int  # where it is in the tree's list of that kind
+
+
+class Step(Struct, Copy):
+    """One step of a compound's postfix program."""
+
+    kind: int  # an operator, or `LEAF`, `PIPE`, `FIX` or `LEAVE`
+    part: int  # the part a `LEAF` or `FIX` is about, 0 for the others
+
+
+class HeldInput(Struct, Copy):
+    """An input of a two-input model that `fix_inputs` holds."""
+
+    axis: int  # which input: 0 for `x`, 1 for `y`
+    value: f64  # the value it is held at
+
+
+class _Inputs(Struct):
+    """The points the leaves inside a `|` or a `fix_inputs` are called on."""
+
+    x: Array[f64, 1]  # the first input
+    y: Array[f64, 1]  # the second, empty for models of one
+
+
+@default_types(Const1D, Const2D)
+class Tree[A: Fittable1DModel, B: Fittable2DModel](Struct):
+    """The models of a compound and how they are joined. `A` and `B` are the types of the
+    program's own leaves; a compound without any has `Const1D` and `Const2D` there, and may
+    hold those as own leaves too."""
+
+    lines: list[Model1D]  # the leaves of one input
+    images: list[Model2D]  # the leaves of two inputs
+    own_lines: list[A]  # the program's own leaves of one input
+    own_images: list[B]  # and of two
+    held: list[HeldInput]  # the inputs `fix_inputs` holds
+    parts: list[Part]  # what each number is, in `AstroPy`'s order: left to right as written
+    steps: list[Step]  # the postfix program
+    parameter_list: list[Parameter]  # every parameter, its name ending in its leaf's number
+    starts: list[int]  # where each part's parameters start in `parameter_list`, and the end
+
+    def values(self) -> Array[f64, 1]:
+        """The value of every parameter, in order."""
+        out: Array[f64, 1] = Array.zeros(len(self.parameter_list))
+        for k in range(len(self.parameter_list)):
+            out[k] = self.parameter_list[k].value
+        return out
+
+    def names(self) -> list[str]:
+        """The name of every parameter, in order."""
+        return [parameter.name.copy() for parameter in self.parameter_list]
+
+    def parameters(self) -> list[Parameter]:
+        """A copy of every parameter, in order."""
+        return [copied(parameter) for parameter in self.parameter_list]
+
+    def holding(self, values: Array[f64, 1]) -> Tree[A, B]:
+        """A copy of the tree whose parameters hold `values`, with the same constraints."""
+        lines: list[Model1D] = []
+        images: list[Model2D] = []
+        own_lines: list[A] = []
+        own_images: list[B] = []
+        for p in range(len(self.parts)):
+            leaf_values = self.values_of(p, values)
+            at = self.parts[p].at
+            if self.parts[p].kind == ONE_INPUT:
+                lines.append(copied_leaf(self.lines[at], leaf_values))
+            elif self.parts[p].kind == TWO_INPUTS:
+                images.append(copied_leaf_2d(self.images[at], leaf_values))
+            elif self.parts[p].kind == OWN_ONE_INPUT:
+                own_lines.append(self.own_lines[at].with_parameters(leaf_values))
+            elif self.parts[p].kind == OWN_TWO_INPUTS:
+                own_images.append(self.own_images[at].with_parameters(leaf_values))
+        parameters: list[Parameter] = []
+        for k in range(len(self.parameter_list)):
+            parameters.append(holding(self.parameter_list[k], values[k]))
+        return Tree(
+            lines, images, own_lines, own_images, self.held.copy(), self.parts.copy(),
+            self.steps.copy(), parameters, self.starts.copy(),
+        )
+
+    def values_of(self, part: int, values: Array[f64, 1]) -> Array[f64, 1]:
+        """The part of `values`, one of every parameter, that part `part` holds."""
+        start = self.starts[part]
+        out: Array[f64, 1] = Array.zeros(self.starts[part + 1] - start)
+        for k in range(out.shape[0]):
+            out[k] = values[start + k]
+        return out
+
+    def leaf_parameters(self, part: int) -> list[Parameter]:
+        """The parameters of part `part` as its model gives them, without its number in their
+        names."""
+        at = self.parts[part].at
+        if self.parts[part].kind == ONE_INPUT:
+            return self.lines[at].fit_parameters()
+        if self.parts[part].kind == TWO_INPUTS:
+            return self.images[at].fit_parameters()
+        if self.parts[part].kind == OWN_ONE_INPUT:
+            return self.own_lines[at].fit_parameters()
+        if self.parts[part].kind == OWN_TWO_INPUTS:
+            return self.own_images[at].fit_parameters()
+        return []
+
+    def found(self, name: str) -> int:
+        """Where the parameter called `name` is in `parameter_list`, or -1."""
+        for k in range(len(self.parameter_list)):
+            if self.parameter_list[k].name == name:
+                return k
+        return -1
+
+    def index(self, name: str) -> Raises[int, KeyError]:
+        """Where the parameter called `name` is in `parameter_list`."""
+        k = self.found(name)
+        if k < 0:
+            raise KeyError(f"'{name}'")
+        return k
+
+    def position(self, name: str) -> int:
+        """Where the parameter called `name` is in `parameter_list`; panics without one."""
+        k = self.found(name)
+        assert k >= 0, f"the compound has no parameter '{name}'"
+        return k
+
+    def submodel(self, part: int) -> Submodel:
+        """A copy of leaf `part` holding the tree's values of its parameters. Panics when
+        `part` is an input `fix_inputs` holds, which is no model, or a model of the program's
+        own, which `Submodel` does not name."""
+        kind = self.parts[part].kind
+        assert kind != HELD_INPUT, "this submodel is a held input, not a model"
+        assert kind == ONE_INPUT or kind == TWO_INPUTS, "read this submodel with own_submodel"
+        own = self.values_of(part, self.values())
+        if kind == ONE_INPUT:
+            return submodel_of(self.lines[self.parts[part].at], own)
+        return submodel_of_2d(self.images[self.parts[part].at], own)
+
+    def own_line(self, part: int) -> A:
+        """A copy of leaf `part`, a model of the program's own of one input, holding the tree's
+        values of its parameters. Panics when `part` is anything else."""
+        assert self.parts[part].kind == OWN_ONE_INPUT, "read this submodel with submodel"
+        own = self.values_of(part, self.values())
+        return self.own_lines[self.parts[part].at].with_parameters(own)
+
+    def own_image(self, part: int) -> B:
+        """`own_line` for a model of two inputs."""
+        assert self.parts[part].kind == OWN_TWO_INPUTS, "read this submodel with submodel"
+        own = self.values_of(part, self.values())
+        return self.own_images[self.parts[part].at].with_parameters(own)
+
+    def evaluated(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """The tree of the parameter `values` at each point `(x[k], y[k])`, `y` empty for a
+        compound of one input: each leaf's `fit_evaluate`, joined as `AstroPy`'s `evaluate`
+        joins them."""
+        stack: list[Array[f64, 1]] = []
+        inner: list[_Inputs] = []
+        for step in self.steps:
+            if step.kind == LEAF:
+                if len(inner) == 0:
+                    stack.append(self._leaf_values(step.part, x, y, values))
+                else:
+                    stack.append(self._leaf_values(step.part, inner[-1].x, inner[-1].y, values))
+            elif step.kind == PIPE:
+                inner.append(_Inputs(stack.pop(), Array.zeros(0)))
+            elif step.kind == FIX:
+                given = x.copy() if len(inner) == 0 else inner[-1].x.copy()
+                inner.append(_beside(given, self.held[self.parts[step.part].at]))
+            elif step.kind == LEAVE:
+                inner.pop()
+            else:
+                right = stack.pop()
+                left = stack.pop()
+                stack.append(operated(left, right, step.kind))
+        return stack.pop()
+
+    def _leaf_values(
+        self, part: int, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """Leaf `part` of the parameter `values` at the points."""
+        own = self.values_of(part, values)
+        at = self.parts[part].at
+        if self.parts[part].kind == ONE_INPUT:
+            return self.lines[at].fit_evaluate(x, own)
+        if self.parts[part].kind == OWN_ONE_INPUT:
+            return self.own_lines[at].fit_evaluate(x, own)
+        if self.parts[part].kind == OWN_TWO_INPUTS:
+            return self.own_images[at].fit_evaluate(x, y, own)
+        return self.images[at].fit_evaluate(x, y, own)
+
+    def _leaf_derivatives(
+        self, part: int, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """The derivatives of leaf `part` of the parameter `values` at the points."""
+        own = self.values_of(part, values)
+        at = self.parts[part].at
+        if self.parts[part].kind == ONE_INPUT:
+            return self.lines[at].fit_derivatives(x, own)
+        if self.parts[part].kind == OWN_ONE_INPUT:
+            return self.own_lines[at].fit_derivatives(x, own)
+        if self.parts[part].kind == OWN_TWO_INPUTS:
+            return self.own_images[at].fit_derivatives(x, y, own)
+        return self.images[at].fit_derivatives(x, y, own)
+
+    def derived(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """The derivatives of the tree of `values` with respect to each parameter, by
+        `AstroPy`'s rules for `+`, `-`, `*` and `/` from each leaf's `fit_derivatives`; None,
+        so that a fitter estimates them by differences, when a leaf has none or the tree has
+        `**`, `|` or `fix_inputs`, as in `AstroPy`."""
+        for step in self.steps:
+            if step.kind >= POWER and step.kind != LEAF:
+                return None
+        stack: list[Array[f64, 1]] = []
+        rows: list[Array[f64, 2]] = []
+        for step in self.steps:
+            if step.kind == LEAF:
+                derivatives = self._leaf_derivatives(step.part, x, y, values)
+                if derivatives is None:
+                    return None
+                stack.append(self._leaf_values(step.part, x, y, values))
+                rows.append(derivatives)
+            else:
+                right_rows = rows.pop()
+                left_rows = rows.pop()
+                right = stack.pop()
+                left = stack.pop()
+                rows.append(chained(left, right, left_rows, right_rows, step.kind))
+                stack.append(operated(left, right, step.kind))
+        return rows.pop()
+
+
+def _beside(given: Owned[Array[f64, 1]], held: HeldInput) -> _Inputs:
+    """The inputs of a two-input model: the points `given`, and `held` at each of them."""
+    fixed = Array.fill(len(given), held.value)
+    if held.axis == 0:
+        return _Inputs(fixed, given)
+    return _Inputs(given, fixed)
+
+
+def operated(left: Array[f64, 1], right: Array[f64, 1], operator: int) -> Array[f64, 1]:
+    """`left` and `right` joined point by point by `operator`, as NumPy's arithmetic of two
+    arrays joins them; `**` is the C library's `pow`."""
+    out: Array[f64, 1] = Array.zeros(left.shape[0])
+    for k in range(left.shape[0]):
+        if operator == ADD:
+            out[k] = left[k] + right[k]
+        elif operator == SUBTRACT:
+            out[k] = left[k] - right[k]
+        elif operator == MULTIPLY:
+            out[k] = left[k] * right[k]
+        elif operator == DIVIDE:
+            out[k] = left[k] / right[k]
+        else:
+            out[k] = pow(left[k], right[k])
+    return out
+
+
+def chained(
+    left: Array[f64, 1], right: Array[f64, 1], left_rows: Array[f64, 2],
+    right_rows: Array[f64, 2], operator: int,
+) -> Array[f64, 2]:
+    """The derivatives of `left operator right`, one row per parameter of the left side and
+    then of the right, from the sides' values and derivative rows, as `AstroPy`'s
+    `CompoundModel.fit_deriv` gives them: the sum and difference rules, the product rule, and
+    the quotient rule, `-left * (d right / right**2)`."""
+    count = left.shape[0]
+    out: Array[f64, 2] = Array.zeros((left_rows.shape[0] + right_rows.shape[0], count))
+    for i in range(left_rows.shape[0]):
+        for k in range(count):
+            if operator == MULTIPLY:
+                out[i, k] = right[k] * left_rows[i, k]
+            elif operator == DIVIDE:
+                out[i, k] = left_rows[i, k] / right[k]
+            else:
+                out[i, k] = left_rows[i, k]
+    first = left_rows.shape[0]
+    for i in range(right_rows.shape[0]):
+        for k in range(count):
+            if operator == SUBTRACT:
+                out[first + i, k] = -right_rows[i, k]
+            elif operator == MULTIPLY:
+                out[first + i, k] = left[k] * right_rows[i, k]
+            elif operator == DIVIDE:
+                out[first + i, k] = -left[k] * (right_rows[i, k] / (right[k] * right[k]))
+            else:
+                out[first + i, k] = right_rows[i, k]
+    return out

@@ -1,0 +1,33 @@
+"""Cross-matches the sources found on an image with a star catalog: each source's nearest
+catalog star and how far away it is, which sources lie within 1.5 arcseconds of a star and so
+count as matched, and every pair of a source and a star within 10 arcseconds, the search that
+finds a source near more than one star in a crowded field.
+
+The catalog is in ICRS and the sources' positions in the galactic frame, as some pipelines
+give them; both searches bring the sources into the catalog's frame first. Every
+number printed is AstroPy 8.0.3's, to the last digit: the same program in AstroPy is in
+[Matching catalogs](../reference/sky-matching.md).
+"""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+
+
+def main() -> Raises[None, ValueError | IndexError]:
+    catalog = SkyCoord(
+        ra=Array([83.8221, 83.8186, 83.8259, 83.8105, 83.8330, 83.8015]) * u.deg,
+        dec=Array([-5.3911, -5.3897, -5.3870, -5.3950, -5.3920, -5.3840]) * u.deg,
+    )
+    found = SkyCoord(
+        l=Array([209.01374, 209.01080, 209.01200, 209.01980, 209.00500]) * u.deg,
+        b=Array([-19.38160, -19.38400, -19.37640, -19.37225, -19.39000]) * u.deg,
+        frame="galactic",
+    )
+    idx, d2d, d3d = found.match_to_catalog_sky(catalog)
+    arcsec = d2d.degree * 3600.0
+    for i in range(idx.shape[0]):
+        matched = "matched" if arcsec[i] < 1.5 else "no match"
+        print(i, idx[i], arcsec[i], matched)
+    near, star, apart, length = catalog.search_around_sky(found, 10.0 * u.arcsec)
+    for k in range(near.shape[0]):
+        print("pair", near[k], star[k], apart.degree[k] * 3600.0)

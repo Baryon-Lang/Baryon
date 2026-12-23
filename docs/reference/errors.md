@@ -149,6 +149,9 @@ def main():
 - `try` and `except` compile to a branch on the returned value. When no error occurs, the cost is
   that one branch per fallible call, the same as checking a `Result` in Rust.
 
+Reading a [property that raises](properties.md#properties-that-raise), `star.distance`, follows
+the same rules as a call.
+
 The editor marks every call that can fail, because the source alone does not show which calls may
 return early.
 

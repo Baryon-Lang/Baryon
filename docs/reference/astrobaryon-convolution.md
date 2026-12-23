@@ -156,12 +156,14 @@ NaN values, and arrays past a gigabyte without `allow_huge=True`.
 One multiply and one add per data value and kernel weight, in AstroPy's order, and a copy of the
 data padded by half the kernel each way: a 2000 by 2000 image with a 9 by 9 kernel is about 324
 million multiply-adds. Sampling a kernel evaluates its model once per pixel, four times with
-`"linear_interp"`, or `factor` squared times with `"oversample"`.
+`"linear_interp"`, or `factor` squared times with `"oversample"`. The rows of an image, and the
+pieces of a line longer than 4096 values, run on every core.
 
 `convolve_fft` takes three transforms of the padded size n, five with NaN values to
-interpolate over, each about 5 n log₂ n operations, and holds five complex arrays of n: a 2000
-by 2000 image with a 101 by 101 kernel pads to 2112 by 2112 and costs about 0.5 billion
-operations per transform, where `convolve` would take 41 billion multiply-adds.
+interpolate over, each about 5 n log₂ n operations, and holds five complex arrays of n, with two
+more during a transform. The transforms run on every core. A 2000 by 2000 image with a 101 by
+101 kernel pads to 2112 by 2112 and costs about 0.5 billion operations per transform, where
+`convolve` would take 41 billion multiply-adds.
 
 ## For AstroPy users
 

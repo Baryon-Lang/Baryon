@@ -74,3 +74,20 @@ def make_list(n: int) -> list[ITEM]:
     for i in range(n):
         result.append(make(i))
     return result
+
+
+# Two values and a list of them, so a move of one field leaves others to drop.
+class CallFields(Struct):
+    first: ITEM
+    second: ITEM
+    many: list[ITEM]
+
+
+def call_fields(k: int) -> CallFields:
+    return CallFields(make(k), make(k + 1), make_list(3))
+
+
+def call_fields_or_raise(k: int) -> Raises[CallFields, Oops]:
+    if flag(k):
+        raise Oops("odd")
+    return call_fields(k)

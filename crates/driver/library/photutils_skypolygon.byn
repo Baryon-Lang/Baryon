@@ -21,7 +21,7 @@ from coordinates_sky_parts import unit_name
 from astrobaryon_wcs_wcs import WCS
 from photutils_boxes import PolygonAperture
 from photutils_polygon import Polygon, numpy_sum, simple_polygon
-from photutils_skyapertures import sky_positions
+from photutils_to_sky import sky_positions
 from photutils_skywcs import ARCSEC_IN_RADIANS, ARCSEC_PER_RADIAN, RADIANS_TO_DEGREES
 
 
@@ -57,6 +57,17 @@ class SkyPolygonAperture(Struct):
         if len(positions) == 0:
             raise ValueError("'positions' must hold at least one position")
         self.positions = positions.copy()
+        self.vertex_offsets = _corners(simple_polygon(vertex_offsets.value, "vertex_offsets"))
+
+    def __init__(
+        self, positions: SkyCoord[Array[f64, 1]],
+        vertex_offsets: Quantity[Array[f64, 2], _arcsec],
+    ) -> Raises[None, ValueError]:
+        """The same about every position `positions` holds."""
+        listed = positions.each()
+        if len(listed) == 0:
+            raise ValueError("'positions' must hold at least one position")
+        self.positions = listed
         self.vertex_offsets = _corners(simple_polygon(vertex_offsets.value, "vertex_offsets"))
 
     def __init__(

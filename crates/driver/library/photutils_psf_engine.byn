@@ -345,7 +345,8 @@ def _group_limits(
         for p in shared.free:
             free.append(g * count + p)
     return Limits(
-        start, free, lower, upper, has_lower, has_upper, shared.has_fixed, has_bounds, False,
+        start, free, lower, upper, has_lower, has_upper, shared.has_fixed,
+        shared.has_tied, has_bounds, False,
     )
 
 

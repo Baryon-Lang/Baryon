@@ -24,12 +24,13 @@ from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
 from astrobaryon_frames_dated import ARCSEC_TO_RAD, Instant, cirs_to_itrs, refraction
 from astrobaryon_time_scales import along, steps
+from astrobaryon_ephemeris_earth import Ephemeris, configured_ephemeris, earth_values
 from coordinates_dated import DatedFrame, instant_of
 from coordinates_dated_many import FROM_ICRS, TO_ICRS, HeldMany
 from coordinates_dated_paths import Held
 from coordinates_dated_times import checked_times, step
 from coordinates_frames import ALTAZ_FRAME, GCRS_FRAME, ITRS_FRAME
-from erfa import PV, Vec3, apco, apcs, bpn2xy, epv00, era00, ErfaError, fairhead, pnm06a, s06
+from erfa import PV, Vec3, apco, apcs, bpn2xy, era00, ErfaError, fairhead, pnm06a, s06
 from erfa import sp00
 from math import ceil, floor, inf, isnan, nan
 
@@ -107,33 +108,40 @@ def support_times(
 
 
 def _support_values(
-    mjd: f64, table: IERS_A, oriented: bool,
+    mjd: f64, table: IERS_A, oriented: bool, ephemeris: Ephemeris | None,
 ) -> Raises[list[f64], ValueError | IERSRangeError]:
     """The [`_COLUMNS`] values at the support time `mjd`, as AstroPy's interpolator computes
-    them: `epv00` at its TDB, the polar motion from `table`, and `get_cip` at its TT. Unless
+    them: the Earth's place at its TDB from `ephemeris`, `epv00` for `None`, the polar motion
+    from `table`, and `get_cip` at its TT. Unless
     `oriented`, for `GCRS`, which needs no Earth orientation, the table is not read and the
     polar motion is zero."""
     time = Time(mjd, format="mjd", scale="utc")
     when = _gcrs_instant(time)
     if oriented:
-        when = instant_of(time, table)
-    heliocentric, barycentric = epv00(when.tdb1, when.tdb2)
+        when = instant_of(time, table, ephemeris)
+    else:
+        when.eb, when.eh = earth_values(ephemeris, when.tdb1, when.tdb2)
+    barycentric = when.eb
+    heliocentric = when.eh
     x, y = bpn2xy(pnm06a(when.tt1, when.tt2))
     s = s06(when.tt1, when.tt2, x, y)
     return [
         barycentric[0, 0], barycentric[0, 1], barycentric[0, 2],
         barycentric[1, 0], barycentric[1, 1], barycentric[1, 2],
-        heliocentric[0, 0], heliocentric[0, 1], heliocentric[0, 2],
+        heliocentric[0], heliocentric[1], heliocentric[2],
         when.xp, when.yp, x, y, s,
     ]
 
 
 def _gcrs_instant(time: Time[f64]) -> Instant:
     """The UTC `time` in TT and TDB, with UT1 = UTC and no polar motion, as `gcrs_frame`
-    gathers them without an Earth orientation table."""
+    gathers them without an Earth orientation table; the Earth's place is left at zero for
+    the caller to fill."""
     tt = time.tt
     tdb = time.tdb
-    return Instant(tt.jd1, tt.jd2, time.jd1, time.jd2, tdb.jd1, tdb.jd2, 0.0, 0.0)
+    return Instant(
+        tt.jd1, tt.jd2, time.jd1, time.jd2, tdb.jd1, tdb.jd2, 0.0, 0.0, PV.zeros(), Vec3.zeros(),
+    )
 
 
 def support_of(
@@ -142,14 +150,15 @@ def support_of(
     """The support times for the UTC dates `jd1 + jd2` at `resolution` days and the values at
     each, the Earth orientation read from `table` when `oriented`, the times in parallel. A
     support time outside `table` raises the first such time's error, as computing it alone
-    raises it."""
+    raises it. The ephemeris the settings file names is read once, here."""
+    ephemeris = configured_ephemeris()
     mjd = support_times(jd1, jd2, resolution)
     count = mjd.shape[0]
     values = Array.zeros((count, _COLUMNS))
     failed = Array.zeros(count).astype(i64)
     for k in prange(count):
         try:
-            row = _support_values(mjd[k], table, oriented)
+            row = _support_values(mjd[k], table, oriented, ephemeris)
             for c in range(_COLUMNS):
                 values[k, c] = row[c]
         except ValueError:
@@ -158,7 +167,7 @@ def support_of(
             failed[k] = 1
     for k in range(count):
         if failed[k] == 1:
-            _support_values(mjd[k], table, oriented)
+            _support_values(mjd[k], table, oriented, ephemeris)
     return Support(mjd, values)
 
 
@@ -219,7 +228,10 @@ def _row_instant(
         ut12 = jd2
         if oriented:
             ut11, ut12 = along(shared.table, shared.to_ut1, jd1, jd2, dut1, 0.0, 0.0, 0.0)
-        return Instant(tt1, tt2, ut11, ut12, nan, nan, xp * ARCSEC_TO_RAD, yp * ARCSEC_TO_RAD)
+        return Instant(
+            tt1, tt2, ut11, ut12, nan, nan, xp * ARCSEC_TO_RAD, yp * ARCSEC_TO_RAD, PV.zeros(),
+            Vec3.zeros(),
+        )
     except ErfaError as error:
         raise ValueError(error.message)
 
@@ -313,7 +325,7 @@ def _moved_interpolated(
         is_vector = first.is_vector
         unit_code = first.unit_code
     return Held(
-        out_lon, out_lat, unit_code, out_distance, h.in_au, is_vector, out_x, out_y, out_z,
+        out_lon, out_lat, unit_code, out_distance, h.length_unit, is_vector, out_x, out_y, out_z,
     )
 
 

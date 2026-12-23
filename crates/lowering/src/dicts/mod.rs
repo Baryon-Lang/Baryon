@@ -44,11 +44,11 @@ impl<'db> Builder<'db> {
     }
 
     /// `d[k] = v`, the assignment `target = value` whose target is a subscript of a `dict`.
-    /// The value is computed first, then the key, as Python does. A statement with no call
-    /// computes the key first, where no one can tell the order apart: moving `n` out after
-    /// `if n is not None:` frees its box, so `d[n.name] = n` read the key from freed memory
-    /// (roadmap 1.9.1152, Neon's issue #1571). The checker refuses the same read in a
-    /// statement with a call.
+    /// The value is computed first, then the key, as Python does. A statement with no call, or
+    /// only a property or a struct's operator on one side, computes the key first: moving `n`
+    /// out after `if n is not None:` frees its box, so `d[n.name] = n` read the key from freed
+    /// memory (roadmap 1.9.1152, Neon's issue #1571). The checker refuses the same read in a
+    /// statement whose value goes first.
     pub(crate) fn dict_store(&mut self, target: NodeId, value: NodeId) {
         let (Some(dict), Some(key)) = (
             self.tree.child(target, Role::Value),
@@ -63,7 +63,7 @@ impl<'db> Builder<'db> {
         let Some((_, held)) = self.dict_types(ty, target) else {
             return;
         };
-        if self.calls_within(target) || self.calls_within(value) {
+        if self.value_before_target(target, value) || self.calls_within(value) {
             let value = self.owned_value(held, value);
             let key = self.stored_key(ty, key);
             self.set_entry(&place, key, value, target);

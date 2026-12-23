@@ -14,7 +14,8 @@ Cost: `__init__` copies the image once, its numbers as `i64` or its floats as `f
 copy is up to eight times the image's own size.
 """
 
-from fits_tiles_write import Pixels, Settings, fits_tiles_write
+from fits_tiles_code import Pixels, Settings
+from fits_tiles_write import fits_tiles_write
 
 
 def _wholes(

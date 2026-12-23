@@ -422,16 +422,17 @@ def unit_text(text: str) -> Raises[str, ValueError]:
     return _written(gathered(_parsed(text.strip()), text))
 
 
-def unit_raised(text: str, power: int) -> Raises[str, ValueError]:
-    """What AstroPy writes for the unit `Unit(text) ** power`: `unit_raised("km / s", 2)` gives
-    `km2 / s2`, and a power of -2 gives `s2 / km2`.
-
-    Raises `ValueError` with AstroPy's message when `text` is not a unit."""
-    parts = gathered(_parsed(text.strip()), text)
-    for index in range(len(parts.tops)):
-        # `power` is 2 or −2 here, so the product is far from an `i64`'s ends.
-        parts.tops[index] = parts.tops[index] * power
-        if abs(parts.tops[index]) > LARGEST:
-            raise too_large(text)
-    parts.scale = parts.scale ** float(power)
-    return _written(gathered(parts, text))
+def unit_product(first: str, second: str, power: int) -> Raises[str, ValueError]:
+    """What AstroPy writes for `Unit(first) * Unit(second) ** power`: `m`, `km / s` and 2 give
+    `km2 m / s2`. Raises `ValueError` with AstroPy's message when a text is not a unit."""
+    parts = gathered(_parsed(first.strip()), first)
+    raised = gathered(_parsed(second.strip()), second)
+    for index in range(len(raised.names)):
+        top = raised.tops[index] * power  # `power` is −2 to 2, so far from an `i64`'s ends
+        if abs(top) > LARGEST:
+            raise too_large(second)
+        parts.names.append(raised.names[index].copy())
+        parts.tops.append(top)
+        parts.bottoms.append(raised.bottoms[index])
+    parts.scale = parts.scale * raised.scale ** float(power)
+    return _written(gathered(parts, second))

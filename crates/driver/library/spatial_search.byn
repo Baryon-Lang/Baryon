@@ -35,14 +35,22 @@ def point_distance(tree: Tree, point: int, x: Array[f64, 1], p: f64, bound: f64)
     one; for other `p` one sum that may stop once it passes `bound`."""
     m = len(x)
     if p == 2.0:
-        sums: Array[f64, 1] = Array.zeros(4)
+        sum0 = 0.0
+        sum1 = 0.0
+        sum2 = 0.0
+        sum3 = 0.0
         i = 0
         while i + 4 <= m:
-            for lane in range(4):
-                difference = tree.data[point, i + lane] - x[i + lane]
-                sums[lane] += difference * difference
+            d0 = tree.data[point, i] - x[i]
+            d1 = tree.data[point, i + 1] - x[i + 1]
+            d2 = tree.data[point, i + 2] - x[i + 2]
+            d3 = tree.data[point, i + 3] - x[i + 3]
+            sum0 += d0 * d0
+            sum1 += d1 * d1
+            sum2 += d2 * d2
+            sum3 += d3 * d3
             i += 4
-        total = sums[0] + sums[1] + sums[2] + sums[3]
+        total = sum0 + sum1 + sum2 + sum3
         while i < m:
             difference = tree.data[point, i] - x[i]
             total += difference * difference
@@ -161,6 +169,14 @@ def _updated(least: f64, sides: InOut[Array[f64, 1]], axis: int, side: f64, p: f
     return result
 
 
+def _replaced(least: f64, old: f64, side: f64, p: f64) -> f64:
+    """A node's least distance once its distance to its box along one axis changes from `old`
+    to `side`, as `_updated` computes it, without changing the sides themselves."""
+    if isinf(p):
+        return max(least, side)
+    return least + (side - old)
+
+
 def nearest(
     tree: Tree, x: Array[f64, 1], ks: list[int], eps: f64, p: f64, upper: f64,
 ) -> tuple[Array[f64, 1], Array[int, 1]]:
@@ -186,7 +202,7 @@ def nearest(
     found = Heap(priorities=[], items=[])
     queued_nodes: list[int] = []
     queued_least: list[f64] = []
-    queued_sides: list[Array[f64, 1]] = []
+    queued_sides: list[f64] = []
     while True:
         axis = tree.axes[node]
         if axis == LEAF:
@@ -205,12 +221,12 @@ def nearest(
             remove(queue)
             node = queued_nodes[item]
             least = queued_least[item]
-            sides = queued_sides[item].copy()
+            for i in range(m):
+                sides[i] = queued_sides[item * m + i]
             continue
         if least > bound * factor:
             break
         split = tree.splits[node]
-        far_sides = sides.copy()
         far_node = tree.lesser[node]
         side = x[axis] - split
         if x[axis] < split:
@@ -219,7 +235,10 @@ def nearest(
             side = split - x[axis]
         else:
             node = tree.greater[node]
-        far_least = _updated(least, far_sides, axis, distance_p(side, p), p)
+        near_side = sides[axis]
+        far_side = distance_p(side, p)
+        far_least = _replaced(least, near_side, far_side, p)
+        far_axis_side = far_side
         if least > far_least:
             near_node = far_node
             far_node = node
@@ -227,13 +246,14 @@ def nearest(
             near_least = far_least
             far_least = least
             least = near_least
-            near_sides = far_sides.copy()
-            far_sides = sides.copy()
-            sides = near_sides.copy()
+            sides[axis] = far_side
+            far_axis_side = near_side
         if far_least <= bound * factor:
             queued_nodes.append(far_node)
             queued_least.append(far_least)
-            queued_sides.append(far_sides.copy())
+            for i in range(m):
+                queued_sides.append(sides[i])
+            queued_sides[len(queued_sides) - m + axis] = far_axis_side
             push(queue, far_least, len(queued_nodes) - 1)
     held = len(found.items)
     ordered: Array[f64, 1] = Array.zeros(max(held, 1))

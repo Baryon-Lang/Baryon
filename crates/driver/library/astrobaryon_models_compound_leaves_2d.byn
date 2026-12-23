@@ -1,0 +1,167 @@
+"""The two-input models a compound joins (roadmap 4.2.7.5), as
+`astrobaryon_models_compound_leaves` has the one-input ones: the unions `Model2D`, `Operand2D`
+and `Submodel`, the model a compound gives back for a number, and the functions that tell their
+members apart.
+
+A two-input model added to the library joins every union and function here. Internal to the
+standard library: `astrobaryon.modeling.models` re-exports the unions.
+"""
+
+from astrobaryon_models_boxes import Box1D, Trapezoid1D
+from astrobaryon_models_compound_2d import CompoundModel2D
+from astrobaryon_models_compound_leaves import Model1D
+from astrobaryon_models_curved_powerlaws import ExponentialCutoffPowerLaw1D, LogParabola1D
+from astrobaryon_models_gaussian import Gaussian1D, Gaussian2D
+from astrobaryon_models_lines import Const1D, Linear1D
+from astrobaryon_models_moffat import Const2D, Moffat2D
+from astrobaryon_models_planes import Box2D, Planar2D
+from astrobaryon_models_polynomial_2d import Polynomial2D
+from astrobaryon_models_polynomials import Chebyshev1D, Legendre1D, Polynomial1D
+from astrobaryon_models_powerlaws import BrokenPowerLaw1D, PowerLaw1D
+from astrobaryon_models_profiles import Lorentz1D, Moffat1D
+from astrobaryon_models_radial import AiryDisk2D, Sersic1D, Sersic2D
+from astrobaryon_models_series_2d import Chebyshev2D, Legendre2D
+from astrobaryon_models_shifts import Multiply, Scale, Shift
+from astrobaryon_models_joins import leaf_of_two
+from astrobaryon_models_tree import Tree
+from astrobaryon_models_voigt import Voigt1D
+
+# The library's two-input models, which a compound holds as its leaves.
+Model2D = (
+    Gaussian2D | Moffat2D | Const2D | Box2D | Planar2D | AiryDisk2D | Sersic2D | Polynomial2D
+    | Chebyshev2D | Legendre2D
+)
+# A two-input model or a compound of them: what every operator of either takes.
+Operand2D = (
+    Gaussian2D | Moffat2D | Const2D | Box2D | Planar2D | AiryDisk2D | Sersic2D | Polynomial2D
+    | Chebyshev2D | Legendre2D | CompoundModel2D
+)
+# Any model of the library: what a compound's `submodel` gives, to take apart with `match`.
+Submodel = (
+    Gaussian1D | Lorentz1D | Moffat1D | Voigt1D | Const1D | Linear1D | PowerLaw1D
+    | BrokenPowerLaw1D | ExponentialCutoffPowerLaw1D | LogParabola1D | Box1D | Trapezoid1D
+    | Sersic1D | Polynomial1D | Chebyshev1D | Legendre1D | Shift | Scale | Multiply | Gaussian2D
+    | Moffat2D | Const2D | Box2D | Planar2D | AiryDisk2D | Sersic2D | Polynomial2D | Chebyshev2D
+    | Legendre2D
+)
+
+
+def copied_leaf_2d(leaf: Model2D, values: Array[f64, 1]) -> Model2D:
+    """A copy of `leaf` holding `values`, in the order of its parameters, with its
+    constraints and settings."""
+    match leaf:
+        case Gaussian2D() as gaussian2d:
+            return gaussian2d.with_parameters(values)
+        case Moffat2D() as moffat2d:
+            return moffat2d.with_parameters(values)
+        case Const2D() as const2d:
+            return const2d.with_parameters(values)
+        case Box2D() as box2d:
+            return box2d.with_parameters(values)
+        case Planar2D() as planar2d:
+            return planar2d.with_parameters(values)
+        case AiryDisk2D() as airy_disk2d:
+            return airy_disk2d.with_parameters(values)
+        case Sersic2D() as sersic2d:
+            return sersic2d.with_parameters(values)
+        case Polynomial2D() as polynomial2d:
+            return polynomial2d.with_parameters(values)
+        case Chebyshev2D() as chebyshev2d:
+            return chebyshev2d.with_parameters(values)
+        case Legendre2D() as legendre2d:
+            return legendre2d.with_parameters(values)
+
+
+def leaf_tree_2d(operand: Operand2D) -> Tree:
+    """`operand` as a tree: a copy of a compound's, or a tree of one model."""
+    match operand:
+        case CompoundModel2D() as compound:
+            return compound.tree.holding(compound.tree.values())
+        case Gaussian2D() as gaussian2d:
+            return leaf_of_two(gaussian2d)
+        case Moffat2D() as moffat2d:
+            return leaf_of_two(moffat2d)
+        case Const2D() as const2d:
+            return leaf_of_two(const2d)
+        case Box2D() as box2d:
+            return leaf_of_two(box2d)
+        case Planar2D() as planar2d:
+            return leaf_of_two(planar2d)
+        case AiryDisk2D() as airy_disk2d:
+            return leaf_of_two(airy_disk2d)
+        case Sersic2D() as sersic2d:
+            return leaf_of_two(sersic2d)
+        case Polynomial2D() as polynomial2d:
+            return leaf_of_two(polynomial2d)
+        case Chebyshev2D() as chebyshev2d:
+            return leaf_of_two(chebyshev2d)
+        case Legendre2D() as legendre2d:
+            return leaf_of_two(legendre2d)
+
+
+def submodel_of(leaf: Model1D, values: Array[f64, 1]) -> Submodel:
+    """A copy of `leaf` holding `values`, as a `Submodel`."""
+    match leaf:
+        case Gaussian1D() as gaussian1d:
+            return gaussian1d.with_parameters(values)
+        case Lorentz1D() as lorentz1d:
+            return lorentz1d.with_parameters(values)
+        case Moffat1D() as moffat1d:
+            return moffat1d.with_parameters(values)
+        case Voigt1D() as voigt1d:
+            return voigt1d.with_parameters(values)
+        case Const1D() as const1d:
+            return const1d.with_parameters(values)
+        case Linear1D() as linear1d:
+            return linear1d.with_parameters(values)
+        case PowerLaw1D() as power_law1d:
+            return power_law1d.with_parameters(values)
+        case BrokenPowerLaw1D() as broken_power_law1d:
+            return broken_power_law1d.with_parameters(values)
+        case ExponentialCutoffPowerLaw1D() as exponential_cutoff_power_law1d:
+            return exponential_cutoff_power_law1d.with_parameters(values)
+        case LogParabola1D() as log_parabola1d:
+            return log_parabola1d.with_parameters(values)
+        case Box1D() as box1d:
+            return box1d.with_parameters(values)
+        case Trapezoid1D() as trapezoid1d:
+            return trapezoid1d.with_parameters(values)
+        case Sersic1D() as sersic1d:
+            return sersic1d.with_parameters(values)
+        case Polynomial1D() as polynomial1d:
+            return polynomial1d.with_parameters(values)
+        case Chebyshev1D() as chebyshev1d:
+            return chebyshev1d.with_parameters(values)
+        case Legendre1D() as legendre1d:
+            return legendre1d.with_parameters(values)
+        case Shift() as shift:
+            return shift.with_parameters(values)
+        case Scale() as scale:
+            return scale.with_parameters(values)
+        case Multiply() as multiply:
+            return multiply.with_parameters(values)
+
+
+def submodel_of_2d(leaf: Model2D, values: Array[f64, 1]) -> Submodel:
+    """A copy of `leaf` holding `values`, as a `Submodel`."""
+    match leaf:
+        case Gaussian2D() as gaussian2d:
+            return gaussian2d.with_parameters(values)
+        case Moffat2D() as moffat2d:
+            return moffat2d.with_parameters(values)
+        case Const2D() as const2d:
+            return const2d.with_parameters(values)
+        case Box2D() as box2d:
+            return box2d.with_parameters(values)
+        case Planar2D() as planar2d:
+            return planar2d.with_parameters(values)
+        case AiryDisk2D() as airy_disk2d:
+            return airy_disk2d.with_parameters(values)
+        case Sersic2D() as sersic2d:
+            return sersic2d.with_parameters(values)
+        case Polynomial2D() as polynomial2d:
+            return polynomial2d.with_parameters(values)
+        case Chebyshev2D() as chebyshev2d:
+            return chebyshev2d.with_parameters(values)
+        case Legendre2D() as legendre2d:
+            return legendre2d.with_parameters(values)

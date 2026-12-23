@@ -1,0 +1,124 @@
+"""Compounds of models this program writes itself, `Hump` of one input and `Saddle` of two, with
+each other and with the library's: each one's parameters' names, its values and, where `AstroPy`
+gives them, its derivatives; then two fits by `LevMarLSQFitter`."""
+
+from astrobaryon.modeling.fitting import LevMarLSQFitter, NonFiniteValueError
+from astrobaryon.modeling.models import (
+    CompoundModel1D, CompoundModel2D, Const1D, Const2D, Fittable1DModel, Fittable2DModel,
+    Gaussian1D, Gaussian2D, Linear1D, Parameter, Scale, Shift,
+)
+
+
+class Hump(Struct, Fittable1DModel):
+    """`height / (1 + (x / width) * (x / width))`."""
+
+    height: f64
+    width: f64
+
+    def fit_parameters(self) -> list[Parameter]:
+        return [Parameter("height", self.height), Parameter("width", self.width)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Hump:
+        return Hump(values[0], values[1])
+
+    def fit_evaluate(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 1]:
+        out: Array[f64, 1] = Array.zeros(len(x))
+        for k in range(len(x)):
+            ratio = x[k] / values[1]
+            out[k] = values[0] / (1.0 + ratio * ratio)
+        return out
+
+    def fit_derivatives(self, x: Array[f64, 1], values: Array[f64, 1]) -> Array[f64, 2] | None:
+        out: Array[f64, 2] = Array.zeros((2, len(x)))
+        for k in range(len(x)):
+            ratio = x[k] / values[1]
+            below = 1.0 + ratio * ratio
+            out[0, k] = 1.0 / below
+            out[1, k] = 2.0 * values[0] * ratio * ratio / (values[1] * below * below)
+        return out
+
+
+class Saddle(Struct, Fittable2DModel):
+    """`slope * x * y`."""
+
+    slope: f64
+
+    def fit_parameters(self) -> list[Parameter]:
+        return [Parameter("slope", self.slope)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Saddle:
+        return Saddle(values[0])
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        out: Array[f64, 1] = Array.zeros(len(x))
+        for k in range(len(x)):
+            out[k] = values[0] * x[k] * y[k]
+        return out
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        out: Array[f64, 2] = Array.zeros((1, len(x)))
+        for k in range(len(x)):
+            out[0, k] = x[k] * y[k]
+        return out
+
+
+def shown(values: Array[f64, 1]):
+    """Prints `values` on one line."""
+    print(" ".join([f"{values[k]}" for k in range(len(values))]))
+
+
+def rows(derivatives: Array[f64, 2] | None):
+    """Prints the rows of `derivatives` one after another, when there are any."""
+    if derivatives is None:
+        return
+    count = derivatives.shape[1]
+    shown(Array([derivatives[k // count, k % count] for k in range(derivatives.size)]))
+
+
+def line(model: CompoundModel1D[Hump], x: Array[f64, 1]):
+    """Prints one compound of one input."""
+    print(" ".join(model.param_names))
+    shown(model(x))
+    rows(model.fit_derivatives(x, model.parameters))
+
+
+def image(model: CompoundModel2D[Saddle], x: Array[f64, 1], y: Array[f64, 1]):
+    """Prints one compound of two inputs."""
+    print(" ".join(model.param_names))
+    shown(model(x, y))
+    rows(model.fit_derivatives(x, y, model.parameters))
+
+
+def main() -> Raises[None, NonFiniteValueError | ValueError]:
+    x = Array([f64(k) * 0.4 - 1.0 for k in range(8)])
+    y = Array([f64(k) * 0.3 + 0.2 for k in range(8)])
+    hump = CompoundModel1D(Hump(2.0, 0.7))
+    peak = Gaussian1D(1.5, 0.4, 0.6)
+    line(hump + peak, x)
+    line(peak - hump, x)
+    line(hump * hump, x)
+    line(peak / (hump + Const1D(3.0)), x)
+    line((Const1D(1.0) + peak) * (peak + hump), x)
+    line(hump ** Const1D(2.5), x)
+    line(Shift(0.3) | hump, x)
+    line(hump | Scale(3.0), x)
+    line(hump | peak, x)
+    saddle = CompoundModel2D(Saddle(0.3))
+    star = Gaussian2D(4.0, 0.5, 1.0, 0.8, 0.9)
+    image(saddle + star, x, y)
+    image(star * saddle, x, y)
+    image(saddle / (star + Const2D(9.0)), x, y)
+    image(saddle | Scale(2.0), x, y)
+    points = Array([f64(k) * 0.2 - 3.0 for k in range(40)])
+    data: Array[f64, 1] = Array.zeros(40)
+    for k in range(40):
+        ratio = points[k] / 0.8
+        data[k] = 3.0 / (1.0 + ratio * ratio) + 0.5 + 0.02 * (f64(k * 7 % 5) - 2.0)
+    fitter = LevMarLSQFitter()
+    start = CompoundModel1D(Hump(2.0, 1.0))
+    shown(fitter(start + Const1D(0.2), points, data).parameters)
+    shown(fitter(Linear1D(0.0, 0.1) + start, points, data).parameters)

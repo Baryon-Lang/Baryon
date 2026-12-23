@@ -13,6 +13,7 @@ program cannot import it, and its tests put it in their package.
 
 from astrobaryon.time import Time
 from astrobaryon.utils.iers import IERS_A, IERSRangeError
+from astrobaryon_ephemeris_earth import configured_ephemeris
 from coordinates_dated import DatedFrame, frame_at
 from coordinates_dated_many import FROM_ICRS, TO_ICRS, HeldMany, held_at
 from coordinates_dated_more import from_icrs_any, to_icrs_any
@@ -67,7 +68,9 @@ def frames_at_times(
 ) -> Raises[list[DatedFrame], ValueError | IERSRangeError]:
     """`frame` remade at each group's UTC time, `jd1 + jd2` of its first row, by `frame_at`,
     the groups in parallel. A time outside the table raises the error of the first such group,
-    as making that frame alone raises it."""
+    as making that frame alone raises it. The ephemeris the settings file names is read once,
+    here."""
+    ephemeris = configured_ephemeris()
     count = len(groups.first)
     frames: list[DatedFrame] = []
     for g in range(count):
@@ -77,7 +80,7 @@ def frames_at_times(
         row = groups.first[g]
         try:
             frames[g] = frame_at(frame, Time(jd1[row], jd2[row], format="jd", scale="utc"),
-                                 table)
+                                 table, ephemeris)
         except ValueError:
             failed[g] = 1
         except IERSRangeError:
@@ -85,7 +88,8 @@ def frames_at_times(
     for g in range(count):
         if failed[g] == 1:
             row = groups.first[g]
-            frame_at(frame, Time(jd1[row], jd2[row], format="jd", scale="utc"), table)
+            frame_at(frame, Time(jd1[row], jd2[row], format="jd", scale="utc"), table,
+                     ephemeris)
     return frames
 
 
@@ -140,7 +144,7 @@ def _moved_at_times(
         is_vector = first.is_vector
         unit_code = first.unit_code
     return Held(
-        out_lon, out_lat, unit_code, out_distance, h.in_au, is_vector, out_x, out_y, out_z,
+        out_lon, out_lat, unit_code, out_distance, h.length_unit, is_vector, out_x, out_y, out_z,
     )
 
 

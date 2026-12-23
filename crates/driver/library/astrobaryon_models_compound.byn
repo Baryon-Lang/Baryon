@@ -1,0 +1,265 @@
+"""AstroBaryon's compound models of one input (roadmap 4.2.7.5): `AstroPy` 8.0's
+`CompoundModel` for one-input models joined by arithmetic, `g1 + g2 * c`, or fed into one
+another, `shift | g1`, and for a two-input model with one input held, `fix_inputs`.
+`astrobaryon_models_tree` holds how one is built, evaluated and differentiated.
+
+Internal to the standard library: `astrobaryon.modeling.models` re-exports the public names.
+`AstroPy` is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license;
+the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon_models_compound_leaves import Operand1D, leaf_tree
+from astrobaryon_models_compound_leaves_2d import Operand2D, Submodel, leaf_tree_2d
+from astrobaryon_models_fittable import Fittable1DModel, copied
+from astrobaryon_models_joins import (
+    fixed_tree, joined_to_library, joined_tree, library_joined_to, own_leaf_of_one,
+)
+from astrobaryon_models_lines import Const1D
+from astrobaryon_models_moffat import Const2D
+from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, PIPE, POWER, SUBTRACT, HeldInput, Tree
+
+
+@default_types(Const1D)
+class CompoundModel1D[U: Fittable1DModel](Struct, Fittable1DModel):
+    """Models of one input joined by `+`, `-`, `*`, `/`, `**` and `|`, as `AstroPy`'s
+    `CompoundModel`: `g1 + g2` of two models, or of a compound and a model, is one, and so is
+    what `fix_inputs` gives.
+
+    ```
+    from astrobaryon.modeling.models import Const1D, Gaussian1D
+
+    def main():
+        lines = Const1D(0.5) + Gaussian1D(2.0, 4.0, 0.3)
+        for centre in [5.0, 6.0]:
+            lines = lines + Gaussian1D(1.0, centre, 0.3)
+        print(lines.param_names[4], lines(5.0))
+    ```
+    """
+
+    tree: Tree[U, Const2D]  # the models, how they are joined, and every parameter
+
+    def __init__(self, *, tree: Owned[Tree[U, Const2D]]):
+        """The compound that holds `tree`."""
+        self.tree = tree
+
+    def __init__(self, model: U):
+        """The compound of `model` alone, a struct of the program's own that implements
+        `Fittable1DModel`. The operators join it to other models."""
+        self.tree = own_leaf_of_one(model)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, as `AstroPy` gives them: each leaf's, followed by `_` and
+        the leaf's number from 0."""
+        return self.tree.names()
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return self.tree.values()
+
+    @property
+    def n_submodels(self) -> int:
+        """How many models the compound joins, counting an input `fix_inputs` holds, which
+        takes a number too, as in `AstroPy`."""
+        return len(self.tree.parts)
+
+    def parameter(self, name: str) -> Raises[Parameter, KeyError]:
+        """A copy of the parameter called `name`, such as `"amplitude_1"`, to read its value
+        and constraints. Raises `KeyError` for a name the compound does not have."""
+        return copied(self.tree.parameter_list[self.tree.index(name)])
+
+    def set_parameter(
+        self: InOut[Self], name: str, parameter: Parameter
+    ) -> Raises[None, KeyError]:
+        """Puts `parameter`'s value and constraints in place of the parameter called `name`,
+        keeping its name. Raises `KeyError` for a name the compound does not have."""
+        k = self.tree.index(name)
+        own = copied(parameter)
+        own.name = name.copy()
+        self.tree.parameter_list[k] = own
+
+    def value(self, name: str) -> f64:
+        """The value of the parameter called `name`, as `AstroPy`'s `model.mean_1.value`, for a
+        tie function, which cannot raise.
+
+        # Panics
+
+        Panics for a name the compound does not have; `parameter` raises `KeyError`."""
+        return self.tree.parameter_list[self.tree.position(name)].value
+
+    def set_value(self: InOut[Self], name: str, value: f64):
+        """Sets the value of the parameter called `name`, as `model.mean_1.value = value` does
+        in `AstroPy`, keeping its constraints: what a tie function does.
+
+        # Panics
+
+        Panics for a name the compound does not have; `set_parameter` raises `KeyError`."""
+        k = self.tree.position(name)
+        self.tree.parameter_list[k].value = value
+
+    def submodel(self, index: int) -> Submodel:
+        """A copy of leaf `index`, from 0, holding the compound's values of its parameters, as
+        `AstroPy`'s `model[index]` gives the leaf itself; its constraints are those it was
+        built with. A struct cannot be indexed yet, hence the method.
+
+        # Panics
+
+        Panics when there is no leaf `index`, or it is an input `fix_inputs` holds or a model
+        of the program's own."""
+        return self.tree.submodel(index)
+
+    def own_submodel(self, index: int) -> U:
+        """`submodel` for a leaf of the program's own type.
+
+        # Panics
+
+        Panics when leaf `index` is missing, or is not of the type `U`."""
+        return self.tree.own_line(index)
+
+    def __call__(self, x: f64) -> f64:
+        """The compound at `x`."""
+        return self.fit_evaluate(Array([x]), self.parameters)[0]
+
+    def __call__(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """The compound at each point of `x`."""
+        return self.fit_evaluate(x, self.parameters)
+
+    def __add__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `self + other`."""
+        return CompoundModel1D(tree=joined_to_library(self.tree, leaf_tree(other), ADD))
+
+    def __sub__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `self - other`."""
+        return CompoundModel1D(tree=joined_to_library(self.tree, leaf_tree(other), SUBTRACT))
+
+    def __mul__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `self * other`."""
+        return CompoundModel1D(tree=joined_to_library(self.tree, leaf_tree(other), MULTIPLY))
+
+    def __truediv__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `self / other`."""
+        return CompoundModel1D(tree=joined_to_library(self.tree, leaf_tree(other), DIVIDE))
+
+    def __pow__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `self ** other`."""
+        return CompoundModel1D(tree=joined_to_library(self.tree, leaf_tree(other), POWER))
+
+    def __or__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `self | other`: `other` called on the values of `self`."""
+        return CompoundModel1D(tree=joined_to_library(self.tree, leaf_tree(other), PIPE))
+
+    def __add__(self, other: CompoundModel1D[U]) -> CompoundModel1D[U]:
+        """The compound `self + other`, both with models of the type `U`."""
+        return CompoundModel1D(tree=joined_tree(self.tree, other.tree, ADD))
+
+    def __sub__(self, other: CompoundModel1D[U]) -> CompoundModel1D[U]:
+        """The compound `self - other`, both with models of the type `U`."""
+        return CompoundModel1D(tree=joined_tree(self.tree, other.tree, SUBTRACT))
+
+    def __mul__(self, other: CompoundModel1D[U]) -> CompoundModel1D[U]:
+        """The compound `self * other`, both with models of the type `U`."""
+        return CompoundModel1D(tree=joined_tree(self.tree, other.tree, MULTIPLY))
+
+    def __truediv__(self, other: CompoundModel1D[U]) -> CompoundModel1D[U]:
+        """The compound `self / other`, both with models of the type `U`."""
+        return CompoundModel1D(tree=joined_tree(self.tree, other.tree, DIVIDE))
+
+    def __pow__(self, other: CompoundModel1D[U]) -> CompoundModel1D[U]:
+        """The compound `self ** other`, both with models of the type `U`."""
+        return CompoundModel1D(tree=joined_tree(self.tree, other.tree, POWER))
+
+    def __or__(self, other: CompoundModel1D[U]) -> CompoundModel1D[U]:
+        """The compound `self | other`, both with models of the type `U`."""
+        return CompoundModel1D(tree=joined_tree(self.tree, other.tree, PIPE))
+
+    def __radd__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `other + self`, `other` of the library's models."""
+        return CompoundModel1D(tree=library_joined_to(leaf_tree(other), self.tree, ADD))
+
+    def __rsub__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `other - self`, `other` of the library's models."""
+        return CompoundModel1D(tree=library_joined_to(leaf_tree(other), self.tree, SUBTRACT))
+
+    def __rmul__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `other * self`, `other` of the library's models."""
+        return CompoundModel1D(tree=library_joined_to(leaf_tree(other), self.tree, MULTIPLY))
+
+    def __rtruediv__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `other / self`, `other` of the library's models."""
+        return CompoundModel1D(tree=library_joined_to(leaf_tree(other), self.tree, DIVIDE))
+
+    def __rpow__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `other ** self`, `other` of the library's models."""
+        return CompoundModel1D(tree=library_joined_to(leaf_tree(other), self.tree, POWER))
+
+    def __ror__(self, other: Operand1D) -> CompoundModel1D[U]:
+        """The compound `other | self`, `other` of the library's models."""
+        return CompoundModel1D(tree=library_joined_to(leaf_tree(other), self.tree, PIPE))
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return self.tree.parameters()
+
+    def with_parameters(self, values: Array[f64, 1]) -> CompoundModel1D[U]:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        return CompoundModel1D(tree=self.tree.holding(values))
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """The compound of the parameter `values` at each point."""
+        return self.tree.evaluated(x, Array.zeros(0), values)
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """The derivatives of the compound of `values` with respect to each parameter, by
+        `AstroPy`'s rules for `+`, `-`, `*` and `/` from each leaf's `fit_derivatives`; None,
+        so that a fitter estimates them by differences, when a leaf has none or the compound
+        has `**`, `|` or `fix_inputs`, as in `AstroPy`."""
+        return self.tree.derived(x, Array.zeros(0), values)
+
+
+def joined(left: Operand1D, right: Operand1D, operator: int) -> CompoundModel1D:
+    """The compound `left operator right` of the library's models, `operator` one of the codes
+    of `astrobaryon_models_tree`."""
+    return CompoundModel1D(tree=joined_tree(leaf_tree(left), leaf_tree(right), operator))
+
+
+def piped(left: Operand1D, right: Operand1D) -> CompoundModel1D:
+    """The compound `left | right`."""
+    return joined(left, right, PIPE)
+
+
+def fix_inputs(model: Operand2D, values: dict[str, f64]) -> Raises[CompoundModel1D, ValueError]:
+    """The two-input `model` with one input held, `"x"` or `"y"`, a model of the other input:
+    `AstroPy`'s `fix_inputs`. A cut across a star's image is
+    `fix_inputs(Gaussian2D(1.0, 5.0, 5.0, 1.5, 1.5), {"y": 5.0})`. Its parameters are the
+    model's, numbered as in any compound, and a fitter fits it.
+
+    ```
+    from astrobaryon.modeling import fix_inputs
+    from astrobaryon.modeling.models import Gaussian2D
+
+    def main() -> Raises[None, ValueError]:
+        cut = fix_inputs(Gaussian2D(1.0, 5.0, 5.0, 1.5, 1.5), {"y": 5.0})
+        print(cut(5.0), cut.param_names[0])
+    ```
+
+    # Errors
+
+    Raises `ValueError` with `AstroPy`'s message for a name that is no input, and when
+    `values` does not hold exactly one input: `AstroPy` can hold none or both, and gives a
+    model of two inputs or of none."""
+    for name in values:
+        if name != "x" and name != "y":
+            raise ValueError("Substitution key string not among possible input choices.")
+    if len(values) != 1:
+        raise ValueError("fix_inputs holds one of the inputs 'x' and 'y'.")
+    axis = 0 if "x" in values else 1
+    held = HeldInput(axis, values.get("x", 0.0) if axis == 0 else values.get("y", 0.0))
+    return CompoundModel1D(tree=fixed_tree(leaf_tree_2d(model), held))

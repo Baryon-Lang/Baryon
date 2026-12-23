@@ -26,10 +26,22 @@ def main() -> Raises[None, ValueError]:
   another frame, such as `ra` in `"galactic"`, and a negative distance are refused as for one
   position. `obstime` holds a time for each position, or one for all; another count raises
   NumPy's `shape mismatch` message where the positions are made, where AstroPy raises it only
-  in the first transform that reads the times.
+  in the first transform that reads the times. Two `Angle`s of arrays, `SkyCoord(Angle(ras,
+  "hourangle"), Angle(decs, "deg"))`, and the angles of other positions, `SkyCoord(c.ra, c.dec)`
+  or `SkyCoord(ra=c.ra, dec=c.dec)`, make them as they make one position.
 - **Reading them**: `ra`, `dec`, `l`, `b`, `lon`, `lat`, `az` and `alt` are a `Longitude` or
   `Latitude` holding an array ([Angles](angles-and-locations.md#many-angles)), `distance` is a
   `Quantity` of parsecs, NaN where a position has none, and `frame_name` is the frame.
+- **Taking one out**: `stars.at(2)` is the position at an index, as AstroPy's `stars[2]`, with its
+  own distance, motion, time and frame; a negative index counts from the end. `stars.each()` is
+  the list of them all, as AstroPy's `list(stars)`, at about 1.3 microseconds a position, and is
+  the faster way to read many, above all in a frame of many times, whose frames `at` makes again
+  at each call.
+- **Moving them and their airmass**: `apply_space_motion(new_obstime)` moves every position to
+  one new time, each from its own `obstime` or all from one, as one position moves; the
+  result's `obstime` is `new_obstime` for every element. A start time shared by every element
+  is put on the TDB scale once. `secz` of positions in `AltAz` is an array of airmasses. Both
+  hold AstroPy's bits.
 - **Transforming them**: `transform_to` takes every frame one position takes, and `icrs`,
   `fk5`, `galactic` and `barycentricmeanecliptic` are there too. Every element runs the
   one-position transform, in parallel, so it holds the same bits as one position would, and

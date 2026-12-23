@@ -12,10 +12,14 @@
 //!   keeping the rows that match it and replacing the column by the shape's parts.
 //! - Otherwise (numbers and strings) only a wildcard covers the column, so it keeps the rows
 //!   with a wildcard there and drops the column.
+//! - When every row has a wildcard in the column, no shape can make a difference, so it drops
+//!   the column without trying them, whatever its type.
 //!
 //! A case with an `if` guard may not match, so it is left out of the matrix. The cost grows with
-//! the product of the shapes of a tuple's parts, which is small for the tuples of enums and
-//! `bool`s that real `match` statements take apart.
+//! the product of the shapes of the parts that some case takes apart, which is small for the
+//! tuples of enums and `bool`s that real `match` statements take apart. The last rule keeps the
+//! fields no case names out of that product: a union of structs with many `T | None` fields
+//! would otherwise cost two to the power of their number.
 
 /// What a column's values can look like, for exhaustiveness.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -102,6 +106,13 @@ fn uncovered(rows: &[Vec<Pattern>], spaces: &[Space]) -> Option<Vec<String>> {
         return rows.is_empty().then(Vec::new);
     };
     let rows = expand_alternatives(rows);
+    if rows.iter().all(|row| row[0] == Pattern::Wild) {
+        let any = example(space, rows.is_empty())?;
+        let rows: Vec<Vec<Pattern>> = rows.iter().map(|row| row[1..].to_vec()).collect();
+        let mut witness = uncovered(&rows, rest)?;
+        witness.insert(0, any);
+        return Some(witness);
+    }
     let Some(shapes) = shapes(space) else {
         let defaults: Vec<Vec<Pattern>> = rows
             .iter()
@@ -119,17 +130,7 @@ fn uncovered(rows: &[Vec<Pattern>], spaces: &[Space]) -> Option<Vec<String>> {
             .filter_map(|row| specialize(row, shape, parts.len()))
             .collect();
         let columns: Vec<Space> = parts.iter().chain(rest).cloned().collect();
-        // A struct no case takes apart is missing whole: `Robin()`, not `Robin(True)`.
-        let witness = if specialized.is_empty() && shape == Shape::Struct {
-            uncovered(&[], rest).map(|tail| {
-                let mut witness = vec!["_".to_owned(); parts.len()];
-                witness.extend(tail);
-                witness
-            })
-        } else {
-            uncovered(&specialized, &columns)
-        };
-        if let Some(mut witness) = witness {
+        if let Some(mut witness) = uncovered(&specialized, &columns) {
             let tail = witness.split_off(parts.len());
             let mut result = vec![render(space, shape, witness)];
             result.extend(tail);
@@ -137,6 +138,28 @@ fn uncovered(rows: &[Vec<Pattern>], spaces: &[Space]) -> Option<Vec<String>> {
         }
     }
     None
+}
+
+/// A value of `space`, one of its first shape with a value of each part, as a program writes it;
+/// `None` for a type without values, such as an enum without members. With `whole`, for a value
+/// no case comes near, a struct is given without its fields: `Robin()`, not `Robin(True)`.
+fn example(space: &Space, whole: bool) -> Option<String> {
+    let Some(shapes) = shapes(space) else {
+        return Some("_".to_owned());
+    };
+    shapes.into_iter().find_map(|shape| {
+        let values = parts(space, shape)
+            .iter()
+            .map(|part| {
+                if whole && shape == Shape::Struct {
+                    Some("_".to_owned())
+                } else {
+                    example(part, whole)
+                }
+            })
+            .collect::<Option<Vec<String>>>()?;
+        Some(render(space, shape, values))
+    })
 }
 
 /// `rows` with every row whose first pattern is `a | b` replaced by one row per alternative.
@@ -285,6 +308,39 @@ mod tests {
         assert_eq!(missing(&rows, &union).as_deref(), Some("Robin(False)"));
         let rows = [class(1, Pattern::Wild), Pattern::Wild];
         assert_eq!(missing(&rows, &union), None);
+    }
+
+    /// A union of 30 structs of 12 `bool | None` fields each, which no case takes apart: trying
+    /// every shape of every field would take 3 to the power of 12 steps a struct, and as many
+    /// again for each struct beside it.
+    #[test]
+    fn fields_no_case_names_cost_nothing() {
+        let field = Space::Optional(Box::new(Space::Bool));
+        let member = |index: usize| Space::Struct {
+            name: format!("Model{index}"),
+            fields: vec![field.clone(); 12],
+        };
+        let union = Space::Union((0..30).map(member).collect());
+        let pair = Space::Tuple(vec![union.clone(), union.clone()]);
+        let class =
+            |index| Pattern::Variant(index, Box::new(Pattern::Class(vec![Pattern::Wild; 12])));
+        let rows: Vec<Pattern> = (0..30).map(class).collect();
+        assert_eq!(missing(&rows, &union), None);
+        assert_eq!(missing(&rows[..29], &union).as_deref(), Some("Model29()"));
+        let first = |index| Pattern::Tuple(vec![class(index), Pattern::Wild]);
+        let rows: Vec<Pattern> = (0..29).map(first).collect();
+        assert_eq!(
+            missing(&rows, &pair).as_deref(),
+            Some("(Model29(), Model0())")
+        );
+    }
+
+    /// A type without values is covered by no case at all, alone or in a tuple.
+    #[test]
+    fn a_type_without_values_needs_no_case() {
+        let empty = Space::Enum(Vec::new());
+        assert_eq!(missing(&[], &empty), None);
+        assert_eq!(missing(&[], &Space::Tuple(vec![Space::Bool, empty])), None);
     }
 
     #[test]
