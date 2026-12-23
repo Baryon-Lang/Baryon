@@ -115,9 +115,9 @@ needed. The first bytes of the file say what it is, so a wrong extension does no
 
 **Photographs come upright.** A phone often stores a picture as its sensor saw it, with a note that
 says how to turn it. `Image.open` turns it, as every photo viewer does, so the width and the height
-can be swapped against Pillow, which ignores the note. `Image.open("photo.jpg", upright=False)`
-gives the picture as stored; use it when places or masks were made with Pillow for the same file.
-The note counts in JPEG and TIFF files. A saved picture has no note and needs none.
+can be swapped against Pillow, which turns TIFF files but not JPEG. `Image.open("photo.jpg",
+upright=False)` gives the picture as stored; use it when places or masks were made with Pillow for
+the same file. The note counts in JPEG and TIFF files. A saved picture has no note and needs none.
 
 **A picture over 178,956,970 pixels is refused**, the size at which Pillow refuses one too, before
 any memory is taken for it: a small file can hold an enormous picture, and one from a stranger could
@@ -481,16 +481,17 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
 - **An animation is saved by `Image.save_all(fp, frames, ...)`**, where Pillow has
   `frames[0].save(fp, save_all=True, append_images=frames[1:], ...)`. Each frame keeps its own table
   of colours and covers the whole picture.
-- **Photographs are turned upright**, where Pillow needs `ImageOps.exif_transpose`. The width and
-  the height can then be swapped against Pillow's; `upright=False` leaves them.
+- **JPEG photographs are turned upright**, as TIFF files are, where Pillow needs
+  `ImageOps.exif_transpose` for JPEG. The width and the height can then be swapped against
+  Pillow's; `upright=False` leaves them.
 - **The limit on the size is an argument**, `max_pixels`, where Pillow has the global
   `Image.MAX_IMAGE_PIXELS`. **A page of a TIFF file is one too**, `page=1`, where Pillow has
   `image.seek(1)`.
 - **TIFF is compressed**, with deflate, where Pillow stores it plainly unless told otherwise.
 - **JPEG pixels are near Pillow's, not equal:** within 4 of 255 steps, and half a step on average,
-  as the standard allows. Files with a quarter of the colour samples (4:1:1, rare) can differ by up
-  to 45 steps at sharp colour edges, where Pillow repeats a sample and `images` draws a line between
-  two.
+  as the standard allows. Files with a quarter of the colour samples (4:1:1, rare), and pictures up
+  to 4 pixels wide with half of them, can differ by up to 60 steps at sharp colour edges, where
+  Pillow repeats a sample and `images` draws a line between two.
 - **16-bit colour is kept.** Pillow opens such a file as 8-bit without saying so, and has no mode
   for it.
 - **16 bits become 8 by scaling.** Pillow cuts 16-bit grey off at 255, so 1000 of 65535 becomes

@@ -1,8 +1,8 @@
 //! The image library's TIFF reader and writer (roadmap 4.6.13.1 and 4.6.13.2), built and run. A
 //! program cannot import their files, so each test puts copies of them beside the program.
 //!
-//! The TIFF files and what they were made from are in `tests/fixtures/tiff`; its `README.md` says how
-//! they were made.
+//! The TIFF files and what they were made from are in `tests/fixtures/tiff`; its `README.md` says
+//! how they were made.
 
 use super::{baryon_build, package, program_command, stderr};
 use std::fs;
@@ -68,8 +68,10 @@ long-strip: TIFF file: a strip or tile is outside the file
 short-strip: TIFF file: its image data is cut short
 uneven-tile: TIFF file: tiles that do not start at a whole byte are not supported
 short-deflate: TIFF file: its image data is cut short
-cut-deflate: TIFF file: its image data is damaged: Error -5 while decompressing data: incomplete or truncated stream
-bad-deflate: TIFF file: its image data is damaged: Error -3 while decompressing data: invalid block type
+cut-deflate: TIFF file: its image data is damaged: Error -5 while \
+    decompressing data: incomplete or truncated stream
+bad-deflate: TIFF file: its image data is damaged: Error -3 while \
+    decompressing data: invalid block type
 short-packbits: TIFF file: its image data is cut short
 short-lzw: TIFF file: its image data is cut short
 old-lzw: TIFF file: its image data uses the LZW of before TIFF 5.0, which is not supported

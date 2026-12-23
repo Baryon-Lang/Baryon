@@ -65,7 +65,8 @@ def packed(samples, bits):
 
 
 def picture(source, height, width, channels, kind):
-    """A picture with flat parts, slopes and noise, of `kind`, a NumPy type; floats go past 0 and 1."""
+    """A picture with flat parts, slopes and noise, of `kind`, a NumPy type. Floats go past 0 and
+    1."""
     rows, columns = np.mgrid[:height, :width]
     base = (rows * 3 + columns * 5) % 97 / 97.0
     out = np.stack([np.where(rows > height // 2, base, (i + 1) / 7) for i in range(channels)], 2)

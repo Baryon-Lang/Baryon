@@ -2,8 +2,8 @@
 file and the writer for a name, for `Image.open` and `Image.save`. A program cannot import it.
 
 A reader is chosen by the first bytes of the file, as in Pillow, so a wrong extension does no harm.
-A writer is chosen by the extension. Each format's own files know nothing of the others or of `Image`;
-a new format is one more branch here.
+A writer is chosen by the extension. Each format's own files know nothing of the others or of
+`Image`; a new format is one more branch here.
 """
 
 from os import ErrorKind
