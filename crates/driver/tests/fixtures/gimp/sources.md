@@ -166,8 +166,7 @@ numbers than GIMP.
 ## Paths (`images_paths_curves`, `images_paths_areas`, `images_paths_strokes`,
 `images_paths_fit`, `images_paths_svg`)
 
-These are not compared with GIMP. The author remembers little of its code for them, and none of it
-is used: the words of its stroke dialog are those of PDF and SVG, which define them.
+These are not compared with GIMP. The words for a stroke are those of PDF and SVG, which define them.
 
 | Function | Source |
 | --- | --- |
@@ -179,12 +178,9 @@ is used: the words of its stroke dialog are those of PDF and SVG, which define t
 | `outlines` | Published: ISO 32000-1, 8.4.3.3 to 8.4.3.5, and SVG 2, 9.5.3, for a line of no length |
 | `spans` | Published: ISO 32000-1, 8.4.3.6, and SVG 2 for an odd number of lengths. That a closed line's last dash joins the first is our choice, which both leave open |
 | `outlines_of` in `images_paths_fit` | Published: marching squares, the two-dimensional case of Lorensen and Cline (1987). That the mean settles pixels that touch by a corner is our choice |
-| `_corners` | Published: Chetverikov and Szabó (1999). The sizes of the triangles are our choice. GIMP finds corners in another way, whose settings the author partly remembers, and that is left out |
+| `_corners` | Published: Chetverikov and Szabó (1999). The sizes of the triangles are our choice. |
 | `_fit` | Published: Schneider (1990), written from the text. That a run within the distance of a straight line becomes one is our choice |
 | `curves_of`, `text_of` in `images_paths_svg` | Published: SVG 2, 9.3 for the commands and the grammar, 9.5 for arcs out of range |
 | `_read_arc` | Published: SVG 2, appendix B.2, for the middle of an arc. The handles, which put the middle of each quarter on the ellipse, follow from that |
 
-GIMP's ready-made dash patterns
-are left out, since the author remembers some; a program gives the lengths.
-
-Distort is left out. Its steps are in a script that GIMP ships, which nobody read.
+Not built: ready-made dash patterns, for which a program gives the lengths, and Distort.
