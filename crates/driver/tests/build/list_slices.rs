@@ -125,3 +125,49 @@ fn a_stepped_slice_of_another_length_panics() {
          --> main.byn:3:5\n"
     );
 }
+
+/// The copies the checker shows for a slice, `+` and `*` of elements that own memory (roadmap
+/// 1.7.83) build, run and give what Python's own slice, `+` and `*` print.
+#[test]
+fn the_copies_an_error_shows_run() -> std::io::Result<()> {
+    let program = "\
+class Star(Struct):
+    flux: f64
+
+
+def main():
+    stars = [Star(1.0), Star(2.0), Star(3.0)]
+    print([stars[i].copy() for i in range(len(stars) - 1)])
+    print([stars[i].copy() for i in range(0, len(stars), 2)])
+    print([stars[i].copy() for i in range(len(stars) - 1, -1, -1)])
+    print([stars[i].copy() for i in range(len(stars) - 2, len(stars) - 1)])
+    pairs = [(1, \"a\"), (2, \"b\")]
+    print([(pairs[i][0], pairs[i][1].copy()) for i in range(1, len(pairs))])
+    print([(value[0], value[1].copy()) for _ in range(2) for value in pairs])
+    print(pairs.copy() + pairs.copy())
+    print([value.copy() for _ in range(2) for value in stars])
+    print([[0] * 3 for _ in range(2)])
+    gaps = [Star(1.0), None]
+    print(gaps.copy() + gaps.copy())
+    stars += stars.copy()
+    stars.extend(stars.copy())
+    print(len(stars))
+";
+    prints(
+        "list-copies-written",
+        program,
+        "\
+[Star(flux=1.0), Star(flux=2.0)]
+[Star(flux=1.0), Star(flux=3.0)]
+[Star(flux=3.0), Star(flux=2.0), Star(flux=1.0)]
+[Star(flux=2.0)]
+[(2, 'b')]
+[(1, 'a'), (2, 'b'), (1, 'a'), (2, 'b')]
+[(1, 'a'), (2, 'b'), (1, 'a'), (2, 'b')]
+[Star(flux=1.0), Star(flux=2.0), Star(flux=3.0), Star(flux=1.0), Star(flux=2.0), Star(flux=3.0)]
+[[0, 0, 0], [0, 0, 0]]
+[Star(flux=1.0), None, Star(flux=1.0), None]
+12
+",
+    )
+}

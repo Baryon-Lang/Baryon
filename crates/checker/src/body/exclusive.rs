@@ -297,8 +297,12 @@ impl<'db> Body<'db> {
 
     /// Records that the place `node` is changed: an assignment target, the target of `+=`,
     /// an `InOut` argument or receiver. Reports it when an enclosing loop borrows it (the
-    /// `loops` module), or when it is part of a read-only parameter.
+    /// `loops` module), when it is part of a read-only parameter, or when it is a value a
+    /// property gives, or part of one (the `properties` module).
     pub(super) fn change(&mut self, node: NodeId) {
+        if self.property_value_changed(node) {
+            return;
+        }
         if self.change_unlent(node) {
             return;
         }

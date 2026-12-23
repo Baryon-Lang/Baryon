@@ -8,8 +8,8 @@
 //! This module finds the mark and reports where it does not fit:
 //!
 //! - in a program's own files, which cannot name a function of the runtime (decision 0012);
-//! - on a method, a generic function, an overload, or one whose signature has `Raises`, for which no way to
-//!   call the runtime is defined: a wrapper in Baryon raises from the number it returns;
+//! - on a method, a generic function, an overload, or one whose signature has `Raises`, for which
+//!   no way to call the runtime is defined: a wrapper in Baryon raises from the number it returns;
 //! - on a parameter or result the runtime cannot take. Compiled code and Rust agree on how an
 //!   `int`, a `u64` and an `f64` travel, and a `str` or an `Array` travels as a pointer to its
 //!   header;

@@ -23,11 +23,11 @@ use syntax::NodeId;
 use types::{Column, Type, TypeKind};
 
 impl<'db> Builder<'db> {
-    /// Asks the library whether the file whose path and `format=` are at `file` is FITS, and
-    /// lowers `fits` for when it is and `ecsv` for when it is not.
+    /// Asks the library whether the file whose path, `format=` and `readme=` are at `file` is FITS,
+    /// and lowers `fits` for when it is and `ecsv` for when it is not.
     pub(crate) fn table_by_format(
         &mut self,
-        file: &[Place; 2],
+        file: &[Place; 3],
         node: NodeId,
         fits: impl FnOnce(&mut Self),
         ecsv: impl FnOnce(&mut Self),

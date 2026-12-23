@@ -113,15 +113,7 @@ impl<'db> Body<'db> {
         };
         let Some(kind) = expected.and_then(|ty| self.card_kind(ty)) else {
             self.expression(key, None);
-            return self.lowerer.error(
-                node,
-                "the type of a header value comes from where it goes",
-                "type not known",
-                Some(
-                    "give it a type, such as `exposure: float = header[\"EXPTIME\"]`; a card \
-                     holds a `str`, an `int`, a `float` or a `bool` (decision 0044)",
-                ),
-            );
+            return self.untyped_header_value(node);
         };
         let function = format!("_get_{kind}{}", self.key_suffix(key));
         let arguments = Arguments {
@@ -131,6 +123,19 @@ impl<'db> Body<'db> {
         let ty = self.header_call(node, &function, (value, base), &arguments);
         self.forget_early(&[key]);
         self.read_value(node, ty)
+    }
+
+    /// The error for `node`, a read of a header's value where the context gives no type.
+    pub(super) fn untyped_header_value(&mut self, node: NodeId) -> Type<'db> {
+        self.lowerer.error(
+            node,
+            "the type of a header value comes from where it goes",
+            "type not known",
+            Some(
+                "give it a type, such as `exposure: float = header[\"EXPTIME\"]`; a card \
+                 holds a `str`, an `int`, a `float` or a `bool` (decision 0044)",
+            ),
+        )
     }
 
     /// The value a header read, a call of type `ty` at `node`, gives once its error is passed
@@ -356,7 +361,7 @@ impl<'db> Body<'db> {
 
     /// The name the library's functions give a card of type `ty`: `str`, `int`, `float` or
     /// `bool`, or `None` for a type no card holds.
-    fn card_kind(&self, ty: Type<'db>) -> Option<&'static str> {
+    pub(super) fn card_kind(&self, ty: Type<'db>) -> Option<&'static str> {
         match ty.kind(self.db) {
             TypeKind::Str => Some("str"),
             TypeKind::Primitive(Primitive::Integer(Integer::I64)) => Some("int"),
@@ -368,7 +373,7 @@ impl<'db> Body<'db> {
 
     /// The call `node` of the library function `function` of `<std>/fits.byn`, with the
     /// `Header` `header` of type `base` as its receiver, then `arguments`.
-    fn header_call(
+    pub(super) fn header_call(
         &mut self,
         node: NodeId,
         function: &str,

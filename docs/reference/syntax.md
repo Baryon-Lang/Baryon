@@ -78,8 +78,8 @@ the spelling to use instead.
 | Tuple assignment `a, b = e` | yes | Evaluates the whole right side before assigning; see [moves](values-and-references.md#tuple-assignment) |
 | Star targets `a, *rest = e` | no | |
 | `if`, `elif`, `else` | yes | The condition must be a `bool`; see [Types](types.md#bool) |
-| `while` | yes | No `else` clause |
-| `for x in e` | yes | Over `range`, `prange`, `simd`, an array, a list, a string or a tuple of one type, over [`enumerate`, `zip` and `reversed`](#enumerate-zip-and-reversed) of these, and over a class with `__next__` or `__iter__`, see [iterators](#iterators), or with [`__len__` and `__getitem__`](class-indexing.md#loops). No `else` clause |
+| `while` | yes | With [`else`](#else-on-a-loop) or without |
+| `for x in e` | yes | Over `range`, `prange`, `simd`, an array, a list, a string or a tuple of one type, over [`enumerate`, `zip` and `reversed`](#enumerate-zip-and-reversed) of these, and over a class with `__next__` or `__iter__`, see [iterators](#iterators), or with [`__len__` and `__getitem__`](class-indexing.md#loops). With [`else`](#else-on-a-loop) or without |
 | `break`, `continue`, `pass`, `return` | yes | `break` and `return` are not allowed in a `prange` body |
 | `def` | yes | At module level, and as methods inside a class. Nested functions are not in version 0 |
 | `class` | yes | Only with the base `Struct` (optionally with `Copy`), `Exception`, `Enum` or `Warning` ([warning categories](warnings.md#categories)). No inheritance, by [decision 0015](../decisions/0015-no-class-inheritance.md); see [Types](structs.md#structs) |
@@ -87,7 +87,7 @@ the spelling to use instead.
 | `raise E(...)` | yes | Only inside a function that declares it can fail; see [Errors](errors.md). No `raise ... from`: errors do not chain, so keep a cause in a field ([decision 0034](../decisions/0034-no-error-chaining.md)) |
 | `try` with `except` | yes | Each `except` names the error types it handles. No bare `except:`, no `else`, no `finally` |
 | `with` | yes | `with unsafe:`, `with open(...) as f:` and the other files, and any class with `__enter__` and `__exit__`; see [`with` and context managers](#with-and-context-managers). The name after `as` is one name |
-| `match` | yes | Literal, enum, tuple, [class](structs.md#unions-of-structs) and wildcard patterns; must be exhaustive |
+| `match` | yes | Literal, such as `0` or `"stop"`, enum, tuple, [class](structs.md#unions-of-structs) and wildcard patterns; must be exhaustive |
 | `assert cond, message` | yes | Checked in every build; a false condition panics with the [value of the message](errors.md#the-message-of-an-assert) |
 | `del d[k]` | yes | Removes one dict entry; see [Dictionaries](collection-types.md#dictionaries). On a class, calls its [`__delitem__`](class-indexing.md). `del x` is an error: a value is destroyed when its owner goes out of scope |
 | `global`, `nonlocal` | no | There are no module-level variables |
@@ -228,7 +228,44 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   *iterable*: the loop calls `__iter__` once, in the mode it declares, and loops over the
   iterator it returns. A container can hand out a new iterator each time and keep its data.
 - A comprehension over an iterator, `[x for x in Samples(...)]`, is not built yet; write the
-  loop. `for` has no `else`, here as everywhere.
+  loop.
+
+### `else` on a loop
+
+The `else` of a `for` or a `while` runs when the loop ends without `break`: when the `for` has
+gone over everything, or the condition of the `while` is false. It is the usual way to say what
+happens when a search finds nothing:
+
+```python
+def smallest_factor(n: i64) -> i64:
+    for d in range(2, n):
+        if n % d == 0:
+            break
+    else:
+        return n
+    return d
+```
+
+Rules:
+
+- A loop that runs zero times runs its `else`. `continue` does not skip it; `break`, `return` and
+  an error that leaves the loop do.
+- A `break` or `continue` inside the `else` belongs to the loop around this one, as the `else` runs
+  after the loop. With no loop around it, it is an error.
+- A variable has a value after the loop when the `else` and every `break` give it one, so
+  `result` needs no first value above the loop:
+
+  ```python
+  while tries < 5:
+      tries += 1
+      if good(tries):
+          result = "found"
+          break
+  else:
+      result = "gave up"
+  ```
+
+- A `prange` or `simd` loop has no `else`: no `break` can end it, so the lines go after the loop.
 
 ## Expressions
 

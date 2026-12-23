@@ -1,8 +1,10 @@
 """The `astrobaryon.modeling.fitting` module: `AstroPy`'s fitters with `AstroPy`'s names (roadmap
 4.2.7.1), which move a model's parameters until it matches data in the least-squares sense:
 `LevMarLSQFitter`, MINPACK's Levenberg-Marquardt as SciPy's `leastsq` runs it,
-`TRFLSQFitter`, SciPy's `least_squares` by Trust Region Reflective, and `LinearLSQFitter`, one
-solve for a model linear in its parameters (roadmap 4.2.7.3).
+`TRFLSQFitter`, SciPy's `least_squares` by Trust Region Reflective, `LinearLSQFitter`, one
+solve for a model linear in its parameters (roadmap 4.2.7.3), and `SimplexLSQFitter`, SciPy's
+Nelder-Mead search; `FittingWithOutlierRemoval` runs any of them, clips the points far from
+the model and fits the rest again (roadmap 4.2.7.8).
 
 A fitter is called on a model and the data, `fitter(model, x, y)` for a model of one input and
 `fitter(model, x, y, z)` for one of two, and gives a copy of the model holding the fitted values,
@@ -21,10 +23,17 @@ from astrobaryon_fitting import DEFAULT_ACC, DEFAULT_EPS, DEFAULT_MAXITER
 from astrobaryon_fitting import LevMarFitInfo as LevMarFitInfo
 from astrobaryon_fitting import NonFiniteValueError as NonFiniteValueError
 from astrobaryon_fitting import TRFFitInfo as TRFFitInfo
+from astrobaryon_fitting_outliers import FittingWithOutlierRemoval as FittingWithOutlierRemoval
+from astrobaryon_fitting_outliers import LinearOutlierRemoval as LinearOutlierRemoval
+from astrobaryon_fitting_outliers import NonlinearFitter as NonlinearFitter
+from astrobaryon_fitting_outliers import NonlinearOutlierRemoval as NonlinearOutlierRemoval
+from astrobaryon_fitting_outliers import OutlierFitInfo as OutlierFitInfo
 from astrobaryon_fitting_runs import (
     Options, checked_ties, grid_raveled, levmar_1d, levmar_2d, points_of, trf_1d, trf_2d,
     untied, warn_unsuccessful_levmar, warn_unsuccessful_trf,
 )
+from astrobaryon_fitting_simplex import SimplexFitInfo as SimplexFitInfo
+from astrobaryon_fitting_simplex import SimplexLSQFitter as SimplexLSQFitter
 from astrobaryon_fitting_linear import LinearFitInfo as LinearFitInfo
 from astrobaryon_fitting_linear import linear_1d, linear_2d
 from astrobaryon_models_fittable import Fittable1DModel, Fittable2DModel, Linear1DModel
