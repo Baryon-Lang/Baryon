@@ -37,6 +37,7 @@ mod astrobaryon_fitting;
 mod astrobaryon_functional;
 mod astrobaryon_linear;
 mod astrobaryon_lombscargle;
+mod astrobaryon_lombscargle_multiband;
 mod astrobaryon_modeling;
 mod astrobaryon_modeling_edges;
 mod astrobaryon_nddata;
