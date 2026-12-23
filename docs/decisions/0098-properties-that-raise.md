@@ -51,7 +51,10 @@ This record is about the language. Which properties of the standard library star
 separate choice, because each one makes the programs that read it handle the error. The chief
 designer chose on 2026-12-23 (card 263, "Only the ones data can trip") that `t.datetime` raises for
 a time in a leap second, `SkyPolygonAperture.vertices` becomes a property, and the changes of time
-scale, `t.decimalyear` and the stretches' `inverse` go on stopping the program.
+scale, `t.decimalyear` and the stretches' `inverse` go on stopping the program. Card 264 made
+one exception the same day: `t.ut1` raises `IERSRangeError` for a date past the Earth orientation
+table, as the sky frames do, and one line of the settings file accepts the lower accuracy instead.
+`t.utc` and `t.tt` of a time already in UT1 still stop the program.
 
 ## How it is built
 

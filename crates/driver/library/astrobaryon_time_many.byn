@@ -283,9 +283,9 @@ def at_geocentre_many(
     jd1: Array[f64, 1], jd2: Array[f64, 1], source: int, target: int,
 ) -> tuple[Array[f64, 1], Array[f64, 1]]:
     """`moved_many` with the default Earth orientation table, read once when the change passes
-    UT1, as `at_geocentre` moves one date: for the scale attributes, which cannot raise yet
-    (decision 0083), so a table that cannot be read and a date past its end panic with their
-    messages."""
+    UT1, as `at_geocentre` moves one date: for the scale attributes other than
+    `ut1`, which do not raise (card 263), so a table that cannot be read and a date past its end
+    panic with their messages."""
     moved = (Array.zeros(0), Array.zeros(0))
     try:
         orientation: IERS_A | None = None
