@@ -25,6 +25,58 @@ UNITS = {
 }
 
 
+def write_times() -> None:
+    """Writes the tables with columns of times, and prints what AstroPy reads from them."""
+    rng = np.random.default_rng(7)
+    times = Table()
+    times["id"] = np.arange(5)
+    for scale in ["tai", "tcb", "tcg", "tdb", "tt", "ut1", "utc"]:
+        days = 2451545 + rng.integers(-9000, 9000, 5)
+        times[scale] = Time(days, rng.random(5), format="jd", scale=scale)
+    times["flux"] = np.arange(5, dtype="f4")
+    times["flux"].unit = u.Jy
+    times["leap"] = Time(["2016-12-31T23:59:60.5"] * 5, scale="utc", precision=6)
+    times.write(HERE / "times.fits", overwrite=True)
+
+    # What AstroPy reads and does not write: dates in one number or as text, and scales and places
+    # named in other ways; and times that need more than their column says.
+    days = np.array([51544.5, 58849.123456789, 60000.0])
+    texts = np.array(["2020-01-01T01:02:03.4567", "1999-12-31", "+02024-02-29T12:00:00"])
+    gaps = np.array([51544.5, np.nan, 60000.0])
+    columns = {
+        "mjd": ("D", days, {"TCTYP": "TDB", "TRPOS": "BARYCENTER"}),
+        "own": ("D", days, {"TCTYP": "TIME", "TUNIT": "d"}),
+        "unit": ("D", days, {"TCUNI": "d"}),
+        "old": ("D", days, {"TCTYP": "IAT"}),
+        "iso": ("24A", texts, {"TCTYP": "UTC"}),
+        "gap": ("D", gaps, {"TCTYP": "TT"}),
+        "empty": ("24A", np.array(["2020-01-01", "", "2020-01-01"]), {"TCTYP": "TT"}),
+        "site": ("D", days, {"TCTYP": "TT", "TRPOS": "TOPOCENTER"}),
+        "gps": ("D", days, {"TCTYP": "GPS"}),
+        "seconds": ("D", days, {"TCTYP": "TT", "TUNIT": "s"}),
+        "sky": ("D", days, {"TCTYP": "RA---TAN", "TCUNI": "deg"}),
+    }
+    made = [fits.Column(name, form, array=values) for name, (form, values, _) in columns.items()]
+    table = fits.BinTableHDU.from_columns(made)
+    for number, (_, _, cards) in enumerate(columns.values(), 1):
+        for key, value in cards.items():
+            table.header[f"{key}{number}"] = value
+    table.header["TIMESYS"] = "TCG"
+    table.header["OBSGEO-X"] = 1.0
+    table.header["OBSGEO-Y"] = 2.0
+    table.header["OBSGEO-Z"] = 6371000.0
+    table.writeto(HERE / "dates.fits", overwrite=True)
+    table.header["MJDREF"] = 50814.0
+    table.writeto(HERE / "elapsed.fits", overwrite=True)
+
+    dates = QTable.read(HERE / "dates.fits", astropy_native=True)
+    for name in ["mjd", "own", "unit", "old", "iso"]:
+        time = dates[name]
+        print(name, time.scale, time.format, time.precision)
+        for one in time:
+            print(repr(float(one.jd1)), repr(float(one.jd2)))
+
+
 def main() -> None:
     """Writes every file."""
     units = Table()
@@ -64,6 +116,8 @@ def main() -> None:
     parts["place"] = SkyCoord([1, 2] * u.deg, [3, 4] * u.deg, frame="fk5")
     parts["when"] = Time([51544.5, 51545.5], format="mjd", scale="tdb")
     parts.write(HERE / "parts.fits", overwrite=True)
+
+    write_times()
 
     fits.PrimaryHDU(np.zeros((2, 2))).writeto(HERE / "image.fits", overwrite=True)
 

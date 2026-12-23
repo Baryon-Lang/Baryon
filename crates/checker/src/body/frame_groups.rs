@@ -400,9 +400,9 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Whether `column` holds values with an order, which grouping and reducing need: a
-    /// complex column has none, nor has one of positions, and one of times is not built. Each is reported at `node` as
-    /// something `groupby` cannot `verb`.
+    /// Whether `column` holds values with an order, which grouping and reducing need: a complex
+    /// column has none, nor has one of positions, and one of times is not built. Each is reported
+    /// at `node` as something `groupby` cannot `verb`.
     fn orderable(&mut self, node: NodeId, column: &Column<'db>, verb: &str) -> bool {
         let element = match column.element.kind(self.db) {
             TypeKind::Optional(element) => *element,

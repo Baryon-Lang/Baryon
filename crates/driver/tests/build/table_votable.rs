@@ -52,9 +52,12 @@ def main() -> Raises[None, OSError | ValueError]:
     Table.write(rows[0:0], "none", format="votable")
     none: DataFrame[Row] = Table.read("none", format="votable")
     print(len(none), rows.angle[0], rows.pressure[0], rows.depth[0])
+    mass = 2.0 * u.jupiterMass
+    part = 3.0 * u.percent
+    warm = 4.0 * u.deg_C
     others = DataFrame([
-        Other(1.5 * u.electron / u.s, 2.0 * u.jupiterMass, 3.0 * u.percent, 4.0 * u.deg_C, " <é> ", None, 7),
-        Other(1e-7 * u.electron / u.s, 2.0 * u.jupiterMass, 3.0 * u.percent, 4.0 * u.deg_C, None, True, None),
+        Other(1.5 * u.electron / u.s, mass, part, warm, " <é> ", None, 7),
+        Other(1e-7 * u.electron / u.s, mass, part, warm, None, True, None),
     ])
     Table.write(others, "others.vot", columns={"a_b": "a \"b\"", "a": "a__b_"})
     print(Path("others.vot").read_text())
@@ -390,17 +393,21 @@ def main() -> Raises[None, OSError | ValueError]:
     attempt(stream(double, "BINARY", "encoding=\"gzip\">"))
     attempt(stream(double, "BINARY", "encoding=\"base64\">P/gAAAAA"))
     attempt(stream(double, "BINARY", "encoding=\"base64\">\nP/gA\nAAAA AAA=\n"))
-    attempt(stream(field("datatype=\"char\" arraysize=\"*\""), "BINARY2", "encoding=\"base64\">AP////8="))
+    texts = field("datatype=\"char\" arraysize=\"*\"")
+    attempt(stream(texts, "BINARY2", "encoding=\"base64\">AP////8="))
     whole("<VOTABLE><RESOURCE><TABLE>" + number("<TR><TD>1</TD>"))
-    whole("<VOTABLE><RESOURCE><INFO name=\"QUERY_STATUS\" value=\"ERROR\">no such star</INFO></RESOURCE></VOTABLE>")
+    refused = "<INFO name=\"QUERY_STATUS\" value=\"ERROR\">no such star</INFO>"
+    whole(f"<VOTABLE><RESOURCE>{refused}</RESOURCE></VOTABLE>")
     # Files cut short after a `<`, then binary tables whose rows take no bytes, then absurd sizes.
-    whole("<VOTABLE><RESOURCE><TABLE>" + double + "<DATA><TABLEDATA><TR><TD>1<")
-    whole("<VOTABLE><RESOURCE><TABLE>" + double + "<DATA><TABLEDATA><TR><TD>1</TD></TR></TABLEDATA><")
+    start = f"<VOTABLE><RESOURCE><TABLE>{double}<DATA><TABLEDATA>"
+    whole(start + "<TR><TD>1<")
+    whole(start + "<TR><TD>1</TD></TR></TABLEDATA><")
     attempt(stream("", "BINARY", "encoding=\"base64\">AAAA"))
     print_info()
-    attempt(stream(field("datatype=\"double\" arraysize=\"0\""), "BINARY2", "encoding=\"base64\">AAAA"))
+    empty = field("datatype=\"double\" arraysize=\"0\"")
+    attempt(stream(empty, "BINARY2", "encoding=\"base64\">AAAA"))
     print_info()
-    attempt(stream(field("datatype=\"double\" arraysize=\"0\""), "BINARY", "encoding=\"base64\">AAAA"))
+    attempt(stream(empty, "BINARY", "encoding=\"base64\">AAAA"))
     print_info()
     attempt(field("datatype=\"double\" arraysize=\"99999999999x99999999999\""))
     attempt(field("datatype=\"doubleComplex\" arraysize=\"4611686018427387904\""))
@@ -419,8 +426,8 @@ def main() -> Raises[None, OSError | ValueError]:
     line = "<TR><TD>one\r\ntwo\rthree</TD></TR>"
     rows = number(line).replace("double", "char")
     Path("x.vot").write_text(f"<VOTABLE><RESOURCE><TABLE>{rows}</TABLE></RESOURCE></VOTABLE>")
-    texts: DataFrame[Text] = Table.read("x.vot")
-    print(texts.x[0] == "one\ntwo\nthree")
+    held: DataFrame[Text] = Table.read("x.vot")
+    print(held.x[0] == "one\ntwo\nthree")
     try:
         lengths: DataFrame[Length] = Table.read("x.vot")
         print(lengths)

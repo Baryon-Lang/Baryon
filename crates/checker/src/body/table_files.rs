@@ -69,7 +69,8 @@ impl<'db> Body<'db> {
             let example = if function == READ {
                 "for example `stars: DataFrame[Star] = Table.read(\"stars.ecsv\")`"
             } else {
-                "for example `curve: DataFrame[Light] = TimeSeries.read(path, format=\"tess.fits\")`"
+                "for example `curve: DataFrame[Light] = \
+                 TimeSeries.read(path, format=\"tess.fits\")`"
             };
             let message = format!("`{function}` takes the path of the file");
             return self
@@ -165,8 +166,8 @@ impl<'db> Body<'db> {
         self.expect(path, text, found, "a path is");
     }
 
-    /// Checks the keywords of `function`, `Table.read`, `TimeSeries.read` or `Table.write`, on the frame type
-    /// `frame`, and adds what each gives to `given`, in the order written. False after
+    /// Checks the keywords of `function`, `Table.read`, `TimeSeries.read` or `Table.write`, on the
+    /// frame type `frame`, and adds what each gives to `given`, in the order written. False after
     /// reporting a keyword the function does not take or a mistake in `columns=`.
     fn table_keywords(
         &mut self,
@@ -259,7 +260,8 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `function` reads or writes every column of `frame`: a real number, a `bool` or a
-    /// `str`, one of them or `None`, or a float with a unit, or times or positions. Reports the first other at `node`.
+    /// `str`, one of them or `None`, or a float with a unit, or times or positions. Reports the
+    /// first other at `node`.
     fn table_columns(&mut self, node: NodeId, frame: Type<'db>, function: &str) -> bool {
         let TypeKind::DataFrame { columns, .. } = frame.kind(self.db) else {
             return false;

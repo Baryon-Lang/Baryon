@@ -136,7 +136,7 @@ Each of these is a `ValueError`, and nothing is written:
 Built with `--release` on a four-core Linux x86-64 container, a table of 300,000 rows and five columns
 reads in 0.52 seconds from text and 0.70 from `BINARY2`, and writes in 0.83 to 0.85. AstroPy 8.0.3 takes
 2.22, 2.63 and 5.2 seconds on the same machine. The same table is smaller and faster to read as
-[FITS](astrobaryon-table.md#fits-files).
+[FITS](astrobaryon-table-fits.md).
 
 ## For AstroPy users
 

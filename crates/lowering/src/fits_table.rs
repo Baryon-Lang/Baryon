@@ -99,14 +99,15 @@ impl<'db> Builder<'db> {
 
     /// The columns of a frame, `columns`, read from the table that the plan at `plan` describes,
     /// in the file named at `path`; the list at `names` names each, for an error. `converted`
-    /// holds, for a table whose columns have units, the columns as the checker found them and the
-    /// list of the numbers that convert each to its field's unit. A column of times is that of a
-    /// light curve, the one FITS table such a column is read from. `None` after a report.
+    /// holds, for a table whose columns have units, the columns as the checker found them, the
+    /// list of the numbers that convert each to its field's unit, and the list of what the file
+    /// says of each column of times, which a light curve, whose one such column has rules of its
+    /// own, does not have. `None` after a report.
     pub(crate) fn fits_columns_read(
         &mut self,
         columns: &[Column<'db>],
         (plan, path, names): (Place, Place, Place),
-        converted: Option<&(&[Column<'db>], Place)>,
+        converted: Option<&(&[Column<'db>], Place, Option<Place>)>,
         node: NodeId,
     ) -> Option<Vec<Operand<'db>>> {
         let int = self.int_type();
@@ -125,12 +126,21 @@ impl<'db> Builder<'db> {
         for (position, column) in (0_i128..).zip(columns) {
             if self.is_object(column.element) {
                 let times = self.temporary(erase(self.db, column.array(self.db)), node);
-                let given = vec![
-                    Argument::Borrow(path.clone()),
-                    Argument::InOut(read.clone()),
-                ];
-                // It takes its column off `read`, as the function of every column does.
-                if !self.csv_call("light_curve_column", given, Place::from(times), node) {
+                // Either takes its column off `read`, as the function of every column does.
+                let taken = Argument::InOut(read.clone());
+                let file = Argument::Borrow(path.clone());
+                let kinds = converted.and_then(|(_, _, kinds)| kinds.clone());
+                let (function, given) = if let Some(kinds) = kinds {
+                    let position = Operand::Constant(Constant::integer(int, position));
+                    let position = self.held(int, position, node);
+                    let name = names.clone().project(Projection::Index(vec![position]));
+                    let [plan, position, name, kinds] =
+                        [plan.clone(), Place::from(position), name, kinds].map(Argument::Borrow);
+                    ("fits_times", vec![plan, position, file, taken, name, kinds])
+                } else {
+                    ("light_curve_column", vec![file, taken])
+                };
+                if !self.csv_call(function, given, Place::from(times), node) {
                     self.forget();
                     return None;
                 }
@@ -152,7 +162,7 @@ impl<'db> Builder<'db> {
             } else {
                 format!("fits_table_{suffix}")
             };
-            let written = converted.and_then(|(written, factors)| {
+            let written = converted.and_then(|(written, factors, _)| {
                 let written = written.get(built.len())?;
                 Some((written.element, factors.clone()))
             });
@@ -253,7 +263,12 @@ impl<'db> Builder<'db> {
                 TypeKind::Optional(value) => (*value, true),
                 _ => (column.element, false),
             };
-            let Some(suffix) = suffix(self.db, element) else {
+            let suffix = if self.is_object(element) {
+                Some("times")
+            } else {
+                suffix(self.db, element)
+            };
+            let Some(suffix) = suffix else {
                 self.unsupported(node, "a FITS table's column of this type");
                 self.forget();
                 return;
