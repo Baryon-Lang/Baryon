@@ -68,14 +68,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([reference](docs/reference/astrobaryon-timeseries.md#timeseriesread), roadmap 4.2.6.10).
 - **A `DataFrame` column of sky positions**, `place: SkyCoord`: one frame of reference, with distances,
   motions and times of observation kept row by row through every operation. Two frames of reference in
-  one column stop the program. Files do not take positions yet
-  ([reference](docs/reference/astrobaryon-table.md#columns-of-positions), roadmap 4.2.6.5).
-- **A `DataFrame` column of sky positions**, `place: SkyCoord`: one frame of reference, with distances,
-  motions and times of observation kept row by row through every operation. Two frames of reference in
   one column stop the program. `Table.read` and `Table.write` keep the frame, equinox and time of
   observation in an ECSV file as AstroPy does, and positions that say more than the file or a
   `SkyCoord` holds are an error
   ([reference](docs/reference/astrobaryon-table.md#columns-of-positions), roadmap 4.2.6.5 and 4.2.6.12).
+- **`separation` and `position_angle` of many positions**, with one position, from one, or pair by
+  pair, so `stars[stars.place.separation(center).degree < 1.0]` is a cone search. Each angle has
+  AstroPy's bits, and 1,000,000 take 0.03 s on 4 cores against AstroPy's 0.10 s
+  ([reference](docs/reference/sky-coordinate-arrays.md#comparing-many-positions), roadmap 4.2.6.13).
+- `match_to_catalog_sky` and `search_around_sky` take a catalog whose stars were observed at
+  different times when its frame, such as ICRS, has no time of its own. It stopped the program.
 
 ### Changed
 
