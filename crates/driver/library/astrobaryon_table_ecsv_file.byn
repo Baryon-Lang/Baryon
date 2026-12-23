@@ -50,8 +50,9 @@ def ecsv_format(path: str, format: str) -> Raises[None, ValueError]:
         return
     if format != "":
         message = f"{path}: `Table` has no format '{format}' yet"
-        message += "; it has 'ascii.ecsv', 'fits', 'votable', 'ascii.ipac', 'ascii.fixed_width',"
-        message += " 'ascii.fixed_width_two_line' and 'ascii.fixed_width_no_header'"
+        message += "; it has 'ascii.ecsv', 'fits', 'votable', 'ascii.ipac', 'ascii.cds',"
+        message += " 'ascii.mrt', 'ascii.fixed_width', 'ascii.fixed_width_two_line' and"
+        message += " 'ascii.fixed_width_no_header'"
         raise ValueError(message)
     if not path.lower().endswith(".ecsv"):
         message = f"{path}: the file's name does not say its format"

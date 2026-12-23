@@ -1,0 +1,24 @@
+Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: table.dat
+--------------------------------------------------------------------------------
+ Bytes Format Units  Label     Explanations
+--------------------------------------------------------------------------------
+ 1-10  A10                     ---    name    Description of name
+12-19  F8.3                    km.s-1 speed   [-20.6/123.46] Description of
+                            speed
+21-28  E8.3   erg.Angstrom-1.s-1.cm-2 flux    [0.0/0.01] Description of flux
+30-41  F12.8                   deg    RAdeg   Description of RAdeg
+43-62  I20                     ---    n       Description of n
+   64  I1                      ---    same    [7] Description of same
+66-69  I4                      ---    small   [-128/127] Description of small
+71-75  A5                      ---    note    ? Description of note
+77-79  F3.1                    ---    ratio   [1.0/2.5]? Description of ratio
+--------------------------------------------------------------------------------
+Notes:
+--------------------------------------------------------------------------------
+Vega        -20.600 1.50e-20 279.23473479 -9223372036854775808 7 -128 a     1.0
+it's a "b"    5.000 2.25e-19   0.00000000                    1 7    5          
+é Per       123.456 1.00e-22 359.50000000  9223372036854775807 7  127 naïve 2.5

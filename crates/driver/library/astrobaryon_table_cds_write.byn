@@ -1,0 +1,334 @@
+"""Machine-readable tables, the form of the AAS journals and the CDS, written from the columns of a
+`DataFrame` (roadmap 4.2.6.16, decision 0100, rule 4). A program cannot import this file.
+
+`ecsv_write` of `<std>/astrobaryon_table_ecsv_write.byn`, which the compiler calls for
+`Table.write`, calls `cds_write` for `format="ascii.mrt"`, with each column's cells as an ECSV file
+has them.
+
+The file is what AstroPy 8.0.3's `Table.write` writes for the same columns, byte for byte, but where
+AstroPy's would not give the numbers back:
+
+- A column with both `1.5e-20` and `123.456` gets the digits of both. AstroPy writes `1.2e+02`.
+- A column whose numbers are longer than AstroPy's count of them gets their width, so that no column
+  after it moves.
+- A number is filled with zeros after its last digit, where AstroPy goes on with those of the binary
+  number nearest to it: `0.10000000000000000`, not `0.10000000000000001`.
+- A column without a unit whose name says `magnitude` has none in the file, where AstroPy writes
+  `mag`.
+"""
+
+from astrobaryon_table_cds import is_ruler
+from astrobaryon_table_text_write import blanks_of, check_text, text_of
+from astrobaryon_units_cds import cds_unit
+from math import ceil, floor
+
+_WIDEST: Final = 80  # a line of the description; a row may be longer
+_RULER: Final = (
+    "--------------------------------------------------------------------------------\n"
+)
+
+
+class _Column(Struct):
+    """A column of the file, ready to be written."""
+
+    format: str
+    """Its Fortran format, such as `F6.3`."""
+    width: int
+    """How many characters each of its cells takes."""
+    explained: str
+    """What the description says of it."""
+    cells: list[str]
+    """The text of each cell, not yet filled to `width`."""
+
+
+def _filled(text: str, width: int) -> str:
+    """`text` with spaces after it up to `width` characters."""
+    return text + blanks_of(width - len(text)) if len(text) < width else text.copy()
+
+
+def _moved(text: str, width: int) -> str:
+    """`text` with spaces before it up to `width` characters."""
+    return blanks_of(width - len(text)) + text if len(text) < width else text.copy()
+
+
+def _parts(text: str) -> tuple[int, int, bool]:
+    """How many digits the number `text` has before its point and after it, and whether it has an
+    exponent."""
+    power = text.find("e")
+    digits = text[:power].copy() if power >= 0 else text.copy()
+    digits = digits.lstrip("-")
+    point = digits.find(".")
+    if point < 0:
+        return (len(digits), 0, power >= 0)
+    return (point, len(digits) - point - 1, power >= 0)
+
+
+def _zeros(count: int) -> str:
+    """`count` zeros; none for a count below 1."""
+    return blanks_of(count).replace(" ", "0") if count > 0 else ""
+
+
+def _pointed(text: str, after: int) -> str:
+    """The number `text`, which has a point and no exponent, with `after` digits after its point."""
+    return text + _zeros(after - (len(text) - text.find(".") - 1))
+
+
+def _powered(text: str, after: int) -> Raises[str, ValueError]:
+    """The number `text` with one digit before its point, `after` digits after it and an exponent,
+    as `1.500e-20`. `after` is no less than the digits the number has."""
+    cut = text.find("e")
+    power = int(text[cut + 1 :]) if cut >= 0 else 0
+    number = text[:cut].copy() if cut >= 0 else text.copy()
+    sign = "-" if number.startswith("-") else ""
+    whole = number.find(".") - len(sign) if "." in number else len(number) - len(sign)
+    digits = number.replace("-", "").replace(".", "")
+    there = digits.lstrip("0")
+    if there == "":
+        digits = "0"
+        power = 0
+    else:
+        power += whole - 1 - (len(digits) - len(there))
+        digits = there.rstrip("0")
+    digits += _zeros(after + 1 - len(digits))
+    point = "." if after > 0 else ""
+    sign += digits[:1] + point + digits[1:] + ("e-" if power < 0 else "e+")
+    return sign + (f"{abs(power)}" if abs(power) > 9 else f"0{abs(power)}")
+
+
+def _is_finite(text: str) -> bool:
+    """Whether `text`, a number, is not NaN or infinite."""
+    return not text.endswith("nan") and not text.endswith("inf")
+
+
+def _limits(name: str, least: float, most: float) -> str:
+    """The limits of the numbers of the column `name`, from `least` to `most`, to two digits after
+    the point as AstroPy has them; empty for those of an angle and where one of them is 0."""
+    if least == 0.0 or most == 0.0 or abs(least) > 1e300 or abs(most) > 1e300:
+        return ""
+    for part in ["RA", "DE", "LON", "LAT", "PLN", "PLT"]:
+        if part in name:
+            return ""
+    # Past 2⁵³ every number is whole. The sum takes the sign from a zero.
+    low = least * 100.0
+    high = most * 100.0
+    low = float(floor(low)) if abs(low) < 1e15 else low
+    high = float(ceil(high)) if abs(high) < 1e15 else high
+    return f"[{low / 100.0 + 0.0}/{high / 100.0 + 0.0}]"
+
+
+def _floats(name: str, texts: list[str]) -> Raises[_Column, ValueError]:
+    """The column `name` of the floats `texts`, the shortest texts of each: all with as many digits
+    after the point as the one with most, and all with an exponent when one has."""
+    longest = 1
+    precise = 0
+    whole = 1
+    after = 0
+    powers = False
+    signs = False
+    for text in texts:
+        if text == "" or not _is_finite(text):
+            continue
+        before, behind, power = _parts(text)
+        if power and not powers:
+            powers = True
+            longest = 1
+            precise = 0
+            after = 0
+        if power or not powers:
+            longest = max(longest, len(text))
+            precise = max(precise, before + behind)
+            whole = max(whole, before)
+            after = max(after, behind)
+            signs = signs or text.startswith("-")
+    if powers:
+        for text in texts:
+            _, _, power = _parts(text)
+            if not power and text != "" and _is_finite(text):
+                # The digits that `123.456` needs as `1.23456e+02`.
+                digits = text.replace("-", "").replace(".", "").strip("0")
+                after = max(after, len(digits) - 1)
+        precise = max(precise, after + 1)
+    width = (longest if powers else whole + after + 1) + (1 if signs else 0)
+    least = 0.0
+    most = 0.0
+    limited = True
+    first = True
+    cells: list[str] = []
+    for text in texts:
+        if text == "" or not _is_finite(text):
+            limited = limited and text == ""
+            cells.append(text.copy())
+        else:
+            value = float(text)
+            least = value if first else min(least, value)
+            most = value if first else max(most, value)
+            first = False
+            cells.append(_powered(text, after) if powers else _pointed(text, after))
+        width = max(width, len(cells[-1]))
+    format = f"E{width}.{precise}" if powers else f"F{width}.{after}"
+    return _Column(format, width, _limits(name, least, most) if limited else "", cells)
+
+
+def _whole(name: str, texts: list[str]) -> Raises[_Column, ValueError]:
+    """The column `name` of the whole numbers `texts`."""
+    width = 1
+    least = 0
+    most = 0
+    first = True
+    for text in texts:
+        width = max(width, len(text))
+        if text == "" or len(text) > 7:
+            continue
+        value = int(text)
+        least = value if first else min(least, value)
+        most = value if first else max(most, value)
+        first = False
+    limits = ""
+    if width <= 7 and -100000 < least and most < 100000:
+        if _limits(name, float(least), float(most)) != "":
+            limits = f"[{least}]" if least == most else f"[{least}/{most}]"
+    return _Column(f"I{width}", width, limits, [text.copy() for text in texts])
+
+
+def _wrapped(line: str, first: int, margin: int) -> str:
+    """`line` of the description, in lines of at most `_WIDEST` characters where its explanation,
+    which starts after `first`, has a space to end one at; `margin` spaces start each further
+    line."""
+    if len(line) <= _WIDEST:
+        return line + "\n"
+    out = ""
+    rest = line.rstrip()
+    start = first
+    while len(rest) > _WIDEST:
+        cut = _WIDEST
+        while cut > start and rest[cut] != " ":
+            cut -= 1
+        if cut <= start:
+            break
+        out += rest[:cut].rstrip() + "\n"
+        rest = blanks_of(margin) + rest[cut + 1 :]
+        start = margin
+    return out + rest + "\n"
+
+
+def _description(names: list[str], units: list[str], columns: list[_Column], digits: int) -> str:
+    """The lines of the byte-by-byte description, its places filled to `digits` digits."""
+    places: list[str] = []
+    label = 7
+    longest = 16
+    broad = 6
+    start = 1
+    for at in range(len(names)):
+        end = start + columns[at].width - 1
+        place = _moved(f"{start}", digits)
+        if end > start:
+            place += "-" + _moved(f"{end}", digits)
+        places.append(place + " ")
+        start = end + 2
+        label = max(label, len(names[at]))
+        longest = max(longest, len(columns[at].explained))
+        broad = max(broad, len(units[at]))
+    first = 0
+    second = 6
+    for at in range(len(names)):
+        first = max(first, len(places[at]))
+        second = max(second, len(columns[at].format))
+    text = ""
+    for at in range(len(names)):
+        line = _moved(places[at], first) + " " + _moved(_filled(columns[at].format, 6), second)
+        line += " " + _moved(_filled(units[at], 6), broad) + " " + _filled(names[at], label)
+        explained = _filled(columns[at].explained, longest)
+        text += _wrapped(line + " " + explained, len(line), 2 * digits + 1 + 12 + label + 4)
+    return text
+
+
+def _check_row(path: str, line: str, row: int) -> Raises[None, ValueError]:
+    """Raises `ValueError` when `line`, that of the row `row`, counted from 1, would not be read as
+    a row."""
+    what = ""
+    if line.strip() == "":
+        what = "blank"
+    elif is_ruler(line):
+        what = "a line that divides the parts of the file"
+    elif line.lower().startswith("byte-by-byte description"):
+        what = "the start of another description"
+    if what != "":
+        message = f"{path}: row {row} would be {what} in this format, and be lost"
+        raise ValueError(message + "; write an ECSV file")
+
+
+def cds_write(
+    path: str,
+    format: str,
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    columns: list[list[str]],
+    rows: int,
+) -> Raises[None, OSError | ValueError]:
+    """Writes the machine-readable table `path`, over any file there. The lists are as `ecsv_write`
+    takes them. Raises `OSError` as the operating system does when the file cannot be written, and
+    `ValueError`, naming the file and the column, for what the format cannot hold; nothing is
+    written then."""
+    if format.endswith("cds"):
+        raise ValueError(f"{path}: `Table` writes tables of this kind with `format=\"ascii.mrt\"`")
+    if path.lower().endswith(".gz"):
+        raise ValueError(f"{path}: `Table` reads compressed tables of text and does not write them")
+    held: list[_Column] = []
+    marks: list[str] = []
+    total = len(names) - 1
+    for at in range(len(names)):
+        name = names[at].copy()
+        if name in names[:at]:
+            raise ValueError(f"{path}: two columns would be named '{name}'")
+        check_text(path, name, name, -1)
+        if len(name.split()) != 1 or name.strip() != name:
+            message = f"{path}: a machine-readable table cannot have a column named '{name}', with"
+            raise ValueError(message + " a space or empty; give it another with `columns=`")
+        try:
+            marks.append(cds_unit(units[at]))
+        except ValueError as error:
+            raise ValueError(f"{path}: the column '{name}': {error.message}")
+        texts: list[str] = []
+        missing = False
+        longest = 0
+        for cell in columns[at]:
+            text = text_of(cell)
+            if quantities[at] and text == "nan":
+                text = ""  # a missing value, which a `Quantity` holds as NaN
+            missing = missing or text == ""
+            longest = max(longest, len(text))
+            texts.append(text)
+        total += longest
+        kind = datatypes[at].copy()
+        if kind == "string" or kind == "bool":
+            for text in texts:
+                check_text(path, name, text, -1)
+            held.append(_Column(f"A{max(longest, 1)}", max(longest, 1), "", texts))
+        elif kind.startswith("float"):
+            held.append(_floats(name, texts))
+        else:
+            held.append(_whole(name, texts))
+        note = held[at].explained + ("?" if missing else "")
+        held[at].explained = (note + " " if note != "" else "") + "Description of " + name
+    numbers = [not datatypes[at].startswith("string") for at in range(len(names))]
+    lines: list[str] = []
+    for row in range(rows):
+        cells: list[str] = []
+        for at in range(len(names)):
+            left = not numbers[at] or datatypes[at] == "bool"
+            text = held[at].cells[row].copy()
+            cells.append(
+                _filled(text, held[at].width) if left else _moved(text, held[at].width)
+            )
+        lines.append(" ".join(cells))
+        _check_row(path, lines[row], row + 1)
+    with open(path, "w") as out:
+        out.write("Title:\nAuthors:\nTable:\n" + _RULER.replace("-", "="))
+        out.write("Byte-by-byte Description of file: table.dat\n" + _RULER)
+        out.write(" Bytes Format Units  Label     Explanations\n" + _RULER)
+        out.write(_description(names, marks, held, len(f"{total}")))
+        out.write(_RULER + "Notes:\n" + _RULER)
+        for line in lines:
+            out.write(line + "\n")
