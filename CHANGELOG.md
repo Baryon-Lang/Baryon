@@ -39,8 +39,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   into lines or along a curve. Scripts that need shaping, such as Arabic, are an error for now
   (roadmap 4.8.15).
 - **Noise, patterns and fractals.** [`images.render`](docs/reference/image-render.md) makes
-  Perlin and simplex noise, cells, checkerboards, grids, ripples and the Mandelbrot and Julia sets
-  (roadmap 4.8.11).
+  Perlin and simplex noise, cells, checkerboards, grids, ripples and the Mandelbrot and Julia sets;
+  `images.flames` draws fractal flames and ferns, and `images.figures` spirograph curves and mazes
+  as paths (roadmap 4.8.11).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

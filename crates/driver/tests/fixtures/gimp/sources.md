@@ -228,7 +228,7 @@ formulas the page does not give and the author remembers, and Photoshop's brushe
 Adobe's published format does not describe.
 
 ## Rendering (`images.render`, `images_render_noise`, `images_render_cells`,
-`images_render_patterns`, `images_render_fractals`)
+`images_render_patterns`, `images_render_fractals`, `images.flames`, `images.figures`)
 
 GIMP's manual says what each filter of its Render menu is for. The random numbers are Baryon's own.
 
@@ -239,6 +239,9 @@ GIMP's manual says what each filter of its Render menu is for. The random number
 | `checked`, `ruled` | Plain geometry: the share of each pixel that is covered |
 | `rippled` | Published: Young's rule of superposition (1802) |
 | `escapes` | Published: Peitgen and Richter (1986), "The Beauty of Fractals"; Vepstas (1997), "Renormalizing the Mandelbrot escape", for parts of a round. The Mandelbrot set has the area of the literature, 1.51 |
+| `flame` | Published: Barnsley (1988), "Fractals Everywhere"; Draves and Reckase (2003, revised 2008), "The fractal flame algorithm", for the variations, the colours and the logarithm of the count. That the brightest pixel is 1 and brightness is alpha are our own. Equal to the same jumps in NumPy |
+| `spirograph`, `lissajous` | Textbook curves: hypotrochoid, epitrochoid and the figures of Lissajous |
+| `maze` | Published: depth first search, and Prim (1957), "Shortest connection networks and some generalizations", the two methods that GIMP's manual names |
 | `gradient_map` | GIMP's manual for what it is for. Brightness is the grey of `convert("L")` |
 
 GIMP's Solid Noise and Plasma have no function of their own: octaves of noise do the same. What the

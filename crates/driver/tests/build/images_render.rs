@@ -31,13 +31,42 @@ fn patterns_and_fractals_are_exact() -> io::Result<()> {
     Ok(())
 }
 
+/// Flames against a version in `NumPy`.
+#[test]
+fn flames_follow_their_paper() -> io::Result<()> {
+    let found = printed_beside(
+        "images-render-flames",
+        include_str!("../fixtures/images/render_flames.byn"),
+        &[(
+            "images_flames_draw.byn",
+            include_str!("../../library/images_flames_draw.byn"),
+        )],
+        &[],
+    )?;
+    assert_eq!(found, FLAMES);
+    Ok(())
+}
+
+/// Spirograph curves, figures of Lissajous and mazes.
+#[test]
+fn figures_follow_their_formulas() -> io::Result<()> {
+    let found = printed_beside(
+        "images-figures",
+        include_str!("../fixtures/images/figures.byn"),
+        &[],
+        &[],
+    )?;
+    assert_eq!(found, FIGURES);
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_render_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-render",
         include_str!("../../../../docs/reference/image-render.md"),
-        5,
+        7,
     )
 }
 
@@ -119,4 +148,79 @@ width is above 0, not 0.0
 there is at least 1 round, not 0
 a place in the plane must be finite
 repeats is above 0, not 0.0
+";
+
+/// What `render_flames.byn` prints. The numbers up to the triangle are those of a version in `NumPy`
+/// with the same random numbers.
+const FLAMES: &str = "\
+linear -0.800000000 0.600000000 0.500000000 -1.200000000
+sinusoidal -0.717356091 0.564642473 0.479425539 -0.932039086
+spherical -0.800000000 0.600000000 0.295857988 -0.710059172
+swirl -0.997358171 0.072640746 0.353745942 -1.250945166
+horseshoe 0.280000000 -0.960000000 -0.915384615 -0.923076923
+polar -0.295167235 0.000000000 0.874334084 0.300000000
+handkerchief 0.072640746 -0.348995404 -1.022520408 0.160780498
+heart -0.800000000 -0.600000000 -0.541044870 1.182061948
+disc -0.000000000 0.295167235 -0.707351132 -0.513920680
+spiral 1.441470985 -1.340302306 0.031139433 0.090089658
+hyperbolic -0.800000000 0.600000000 0.295857988 -1.200000000
+diamond -0.432241845 0.504882591 0.102884165 -0.889438325
+ex -0.042123568 0.042890172 -0.630140780 -0.635059401
+julia -0.894427191 0.447213595 0.223606798 1.118033989
+bent -1.600000000 0.600000000 0.500000000 -0.600000000
+fisheye 0.600000000 -0.800000000 -1.043478261 0.434782609
+exponential -0.051080166 0.157208585 -0.490693611 0.356509777
+power 0.600000000 -0.800000000 -1.021085855 0.425452440
+cosine -0.959061508 0.374215586 0.000000000 1.509461355
+RGBA;F (60, 100)
+0.84015 0.56863
+0.79096 0.57088
+0.78221 0.57177
+0.78221 0.58713
+0.86800 0.47059
+0.80831 0.54794
+0.77993 0.53667
+0.79424 0.53725
+0.84084 0.53333
+0.86085 0.56078
+2010.9897 1547.1881 1.0
+triangle 0.0 0.0 True
+far 0.0
+no map -> ValueError(message='a flame needs a map with a weight above 0')
+no pixel -> ValueError(message='a picture has at least one pixel, not 0 by 4')
+a map with nan -> ValueError(message='the numbers of a map must be finite')
+a share of nan -> ValueError(message='the numbers of a map must be finite')
+a weight below 0 -> ValueError(message='a weight is at least 0, not -1.0')
+no weight -> ValueError(message='a flame needs a map with a weight above 0')
+a shade of 2 -> ValueError(message='a shade is from 0 to 1, not 2.0')
+no colour -> ValueError(message=\"unknown color specifier: 'reddish'\")
+width 0 -> ValueError(message='width is above 0, not 0.0')
+quality 0 -> ValueError(message='quality is above 0, not 0.0')
+gamma 0 -> ValueError(message='gamma is above 0, not 0.0')
+center nan -> ValueError(message='a place in the plane must be finite')
+";
+
+/// What `figures.byn` prints: nodes and whether they are near the curve, boxes, lengths in circles,
+/// then walls and cells of two mazes, each beside what it should be.
+const FIGURES: &str = "\
+96 36 120 True
+50 20 168 True
+105 32 1752 True
+3 7 240 True
+4.0000 18.0000 16.0000 22.0000
+10.000 10.000 90.000 70.000
+24 0.999993
+430.0 430 391 391
+430.0 430 391 391
+32.0 M 15,6 L 35,6 M 15,16 L 25,16 M 5,26 L 25,26 M 5,6 L 5,26 M 15,6 L 15,16 M 35,6 L 35,26
+radius 0 -> ValueError(message='a size is above 0, not 0.0')
+no tooth -> ValueError(message='teeth are from 1 to 10000, not 9 and 0')
+a wheel too large -> ValueError(message='a wheel of 9 teeth does not roll in a ring of 9')
+a hole of nan -> ValueError(message='a place in a figure must be finite')
+a flat figure -> ValueError(message='a size is above 0, not 0.0')
+no swing -> ValueError(message='swings are from 1 to 10000, not 0 and 1')
+a phase of nan -> ValueError(message='a place in a figure must be finite')
+no cell -> ValueError(message='a maze has from 1 to 16 million cells, not 0 by 3')
+too many cells -> ValueError(message='a maze has from 1 to 16 million cells, not 100000 by 1000')
+cells of 0 -> ValueError(message='a size is above 0, not 0.0')
 ";

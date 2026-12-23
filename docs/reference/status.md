@@ -275,7 +275,7 @@ today, before it can be built.
 | [`images.retouch`](image-retouch.md), roadmap 4.8.17: `clone` and `heal`, straight or along a plane in perspective; `dodge`, also to burn; `Brush.smudge` | The MyPaint engine (4.8.17) |
 | [`images.symmetry`](image-symmetry.md), roadmap 4.8.17: a path mirrored, turned around a place, or side by side | |
 | [`images.fills`](image-fills.md), roadmap 4.8.16.4: `Gradient` in lines, circles, squares, a turn or a spiral, `tiled` patterns, and `fill` with a colour, a gradient or a pattern, everywhere or in a selection | Gradients along the outline of a selection, dithering |
-| [`images.render`](image-render.md), roadmap 4.8.11: `noise` on squares or triangles, with octaves, turbulence and tiles; `cells` and `cell_colors`; `checkerboard`, `grid`, `ripples`, `mandelbrot`, `julia` | Flames, mazes and curves (4.8.11) |
+| [`images.render`, `images.flames` and `images.figures`](image-render.md), roadmap 4.8.11: `noise` on squares or triangles, with octaves, turbulence and tiles; `cells` and `cell_colors`; `checkerboard`, `grid`, `ripples`, `mandelbrot`, `julia`; `flame` with 19 variations; `spirograph`, `lissajous` and `maze` as paths | A flame's last map, symmetry and motion; CML Explorer, Qbist and Sphere Designer |
 | [`images.resources`](image-resources.md), roadmap 4.8.16.5 and 4.8.16.6: `load_palette` of GPL files, `load_gradient` of GGR files with straight pieces and steps, `load_pattern` of PAT files, `load_brush` of GBR and GIH files | Curved pieces and hues in gradients, brushes that choose by several things at once or by tilt, saving |
 
 ## Astronomy

@@ -1,8 +1,10 @@
 # Image render
 
-`images.render` makes pictures out of nothing but numbers, as GIMP's Filters > Render menu does:
-noise that looks like clouds, smoke or marble, cells like those of skin, stone or cracked mud,
-regular patterns, and the Mandelbrot set. They serve as textures, backgrounds, heights of a landscape and test data.
+Three modules make pictures out of nothing but numbers, as GIMP's Filters > Render menu does.
+`images.render` has noise that looks like clouds, smoke or marble, cells like those of skin, stone or
+cracked mud, regular patterns, and the Mandelbrot set. `images.flames` has fractal flames, ferns and
+the like. `images.figures` has spirograph curves and mazes, as [paths](image-paths.md) to draw with
+any pen. They serve as textures, backgrounds, heights of a landscape and test data.
 
 | Function | Gives |
 | --- | --- |
@@ -14,6 +16,10 @@ regular patterns, and the Mandelbrot set. They serve as textures, backgrounds, h
 | [`ripples(size, centers, length=16.0, phase=0.0)`](#checkerboards-grids-and-ripples) | Waves around points, added up, from 0 to 1, in mode "L;F" |
 | [`mandelbrot(size, center=(-0.75, 0.0), width=3.5, rounds=256)`](#fractals) | The Mandelbrot set, from 0 to 1, in mode "L;F" |
 | [`julia(size, c, center=(0.0, 0.0), width=3.5, rounds=256)`](#fractals) | The Julia set of `c`, likewise |
+| [`flame(size, maps, stops, center=(0.0, 0.0), width=4.0, ...)`](#flames-and-ferns), in `images.flames` | Where a jumping point lands, in mode "RGBA;F" |
+| [`spirograph(center, radius, ring=96, wheel=36, hole=0.8, outside=False)`](#curves-and-mazes), in `images.figures` | What a pen in a toothed wheel draws, as a `Path` |
+| [`lissajous(center, size, across=3, down=2, phase=0.25)`](#curves-and-mazes), in `images.figures` | The figure of two swings, as a `Path` |
+| [`maze(columns, rows, cell=16.0, offset=(0.0, 0.0), growth=Growth.DEPTH_FIRST, seed=0)`](#curves-and-mazes), in `images.figures` | The walls of a maze, as a `Path` |
 
 `size` is width first. The same settings and `seed` always give the same picture, however many cores
 work on it, and a larger `size` goes on where a smaller one ends. A mode with "F" holds floats:
@@ -187,6 +193,98 @@ def main() -> Raises[None, ValueError]:
 For smooth edges draw it twice as large and [`resize`](images.md) it. Below a `width` of about 1e-13
 the pixels are closer than the numbers of an `f64`, and squares appear.
 
+## Flames and ferns
+
+A point jumps from place to place for ever, each time by one of a few maps drawn at random. Where it
+goes is a figure made of smaller copies of itself, one for each map. A `Map` has these fields:
+
+| Field | What it is |
+| --- | --- |
+| `straight` | `(a, b, c, d, e, f)`, which move `(x, y)` to `(a * x + b * y + c, d * x + e * y + f)`: to turn, scale, shear and move |
+| `weight=1.0` | How often the map is drawn, next to the others |
+| `shade=0.0` | Where its colour is among the stops, 0 to 1 |
+| `variations=[]` | How the place is bent after that: pairs of a `Variation` and how much of it is added |
+
+With straight maps alone it is what GIMP calls an IFS fractal. The four maps of this fern are those of
+Barnsley's book. Bent ones give flames. The variations are `LINEAR`, `SINUSOIDAL`, `SPHERICAL`,
+`SWIRL`, `HORSESHOE`, `POLAR`, `HANDKERCHIEF`, `HEART`, `DISC`, `SPIRAL`, `HYPERBOLIC`, `DIAMOND`,
+`EX`, `JULIA`, `BENT`, `FISHEYE`, `EXPONENTIAL`, `POWER` and `COSINE`.
+
+```python
+from images import Image
+from images.flames import Map, Variation, flame
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    leaves = [
+        Map((0.0, 0.0, 0.0, 0.0, 0.16, 0.0), 0.01, 0.0),
+        Map((0.85, 0.04, 0.0, -0.04, 0.85, 1.6), 0.85, 0.5),
+        Map((0.2, -0.26, 0.0, 0.23, 0.22, 1.6), 0.07, 1.0),
+        Map((-0.15, 0.28, 0.0, 0.26, 0.24, 0.44), 0.07, 1.0),
+    ]
+    greens = [(0.0, "darkgreen"), (1.0, "yellowgreen")]
+    fern = flame((120, 200), leaves, greens, center=(0.0, 5.0), width=6.0)
+    print(fern.mode, fern.convert("RGBA").to_array(u8)[100, ::30, :])
+
+    fire = [
+        Map((0.6, -0.4, 0.3, 0.4, 0.6, -0.1), 1.0, 0.0, [(Variation.JULIA, 0.9)]),
+        Map((-0.7, 0.3, 0.8, -0.3, -0.7, 0.2), 1.0, 1.0, [(Variation.SPHERICAL, 0.5)]),
+    ]
+    night = Image.fromarray(Array.zeros((100, 160, 3), u8))
+    flames = flame((160, 100), fire, [(0.0, "orangered"), (1.0, "skyblue")])
+    night.paste(flames, (0, 0), flames)
+    print(night.to_array(u8)[50, ::40, :])
+```
+
+```text
+RGBA;F [[  0   0   0   0]
+ [ 96 165  31 198]
+ [ 91 162  30 196]
+ [  0   0   0   0]]
+[[  0   0   0]
+ [108  63  47]
+ [ 46  57  62]
+ [ 94  99 102]]
+```
+
+A pixel is the less clear the more often the point lands in it: alpha is the logarithm of the count,
+1 for the most, to the power 1 / `gamma`. So the figure can be laid on any picture. Its colour is the
+mean of those the point had there; each jump takes it half of the way to the `shade` of its map.
+`width` is how much of the plane the picture is wide, and y grows upward. `quality` is how many jumps
+there are for each pixel: 50 is enough for a look, and 500 for a smooth picture.
+
+## Curves and mazes
+
+`spirograph` rolls a toothed wheel around in a ring, or around it with `outside`. The curve has
+`ring / gcd(ring, wheel)` points, so 96 and 36 teeth give 8. `hole` is how far out the pen is, 1 at
+the rim. `lissajous` swings `across` times from side to side and `down` times up and down.
+
+`maze` has one way between any two cells, a way in at the upper left and a way out at the lower right.
+`Growth.DEPTH_FIRST` winds on for long, and `Growth.PRIM` has many short dead ends.
+
+```python
+from images import Image
+from images.figures import lissajous, maze, spirograph
+from images.paths import Cap
+from images.vectors import VectorLayer
+
+
+def main() -> Raises[None, ValueError]:
+    flower = spirograph((100.0, 100.0), 90.0, ring=96, wheel=60)
+    print(f"{flower.length():.2f}", len(flower.curves[0].nodes))
+    print(f"{lissajous((100.0, 100.0), (180.0, 120.0), 3, 4).length():.2f}")
+    walls = maze(24, 16, 10.0, offset=(5.0, 5.0), seed=3)
+    drawn = VectorLayer(walls, fill=None, stroke="gold", width=2.0, cap=Cap.SQUARE)
+    paper = Image.fromarray(Array.zeros((170, 250, 3), u8))
+    print(drawn.draw_on(paper).to_array(u8)[90, 0:60:5, 0])
+```
+
+```text
+1238.21 120
+1538.73
+[  0 255   0 255   0   0   0   0   0   0   0 255]
+```
+
 ## Errors
 
 | What went wrong | Error |
@@ -198,13 +296,19 @@ the pixels are closer than the numbers of an `f64`, and squares appear.
 | A `tile` or `step` below 1 pixel, or lines wider than a step | `ValueError` |
 | No centre of ripples | `ValueError` |
 | A `width` of the plane that is not above 0, or fewer than 1 of `rounds` | `ValueError` |
-| A place, an `offset` or a `phase` that is not finite, or a colour that cannot be read | `ValueError` |
+| No map of a flame, a `weight` below 0 or none above 0, or a `shade` outside 0 to 1 | `ValueError` |
+| A `quality` or `gamma` that is not above 0 | `ValueError` |
+| A wheel with no fewer teeth than the ring it rolls in, or teeth or swings outside 1 to 10,000 | `ValueError` |
+| A maze of no cell or more than 16 million, or a figure with a size of 0 | `ValueError` |
+| A place or any other number that is not finite, or a colour that cannot be read | `ValueError` |
 
 ## Cost
 
 For 24 million pixels on four cores: 0.5 seconds for each octave of simplex noise, 0.35 for one of
 Perlin noise, and 1.5 to 2 for cells. For 6 million: 0.3 for a checkerboard, and 0.2 for the whole
-Mandelbrot set with 500 rounds, which grows with the rounds and the share of pixels that stay.
+Mandelbrot set with 500 rounds, which grows with the rounds and the share of pixels that stay. A flame
+takes 1.5 to 3 seconds for 100 million jumps, which is 50 for each of 2 million pixels, and a maze of a
+million cells 0.15.
 
 ## Sources
 
@@ -212,10 +316,12 @@ Perlin noise follows Perlin, "Improving noise" (SIGGRAPH 2002), and octaves and 
 image synthesizer" (SIGGRAPH 1985). Simplex noise follows Gustavson and McEwan, "Tiling simplex noise
 and flow noise in two and three dimensions" (Journal of Computer Graphics Techniques 11, 2022), cells
 Worley, "A cellular texture basis function" (SIGGRAPH 1996). The sets follow Peitgen and Richter, "The
-Beauty of Fractals" (1986), and their counts Vepstas, "Renormalizing the Mandelbrot escape" (1997). The random numbers are Baryon's own, so
-a seed gives another pattern than in GIMP. Settings are GIMP's as its manual describes them, except
-that its Cell Noise also has octaves.
+Beauty of Fractals" (1986), and their counts Vepstas, "Renormalizing the Mandelbrot escape" (1997).
+Flames follow Draves and Reckase, "The fractal flame algorithm" (2003, revised 2008), and ferns Barnsley,
+"Fractals Everywhere" (1988). The random numbers are Baryon's own, so a seed gives another pattern than
+in GIMP. Settings are GIMP's as its manual describes them, except that its Cell Noise also has octaves.
 
 ## Not built yet
 
-Fractal flames, mazes and spirograph curves (roadmap 4.8.11).
+A last map, symmetry and motion for flames, and GIMP's CML Explorer, Qbist and Sphere Designer
+(roadmap 4.8.11).
