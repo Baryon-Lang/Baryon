@@ -212,6 +212,7 @@ impl<'db> Lowerer<'db> {
             .map(|(_, found)| found.item(self.db, self.package))
             .collect();
         let mut fields = Vec::new();
+        let mut slots = Vec::new();
         let mut methods = self.fields_methods(class, &traits);
         methods.extend(self.record_methods(class, &traits));
         let statements: Vec<NodeId> = self.tree.children_with(class, Role::Body).collect();
@@ -248,6 +249,7 @@ impl<'db> Lowerer<'db> {
                         ty,
                         embedded,
                         default,
+                        kept: false,
                     });
                 }
                 SyntaxKind::Assign => {
@@ -263,12 +265,14 @@ impl<'db> Lowerer<'db> {
                 }
                 SyntaxKind::FunctionDefinition => {
                     if let Some(name) = self.tree.child(statement, Role::Name) {
+                        slots.extend(self.slot(statement, name));
                         methods.push(Item::new(self.db, self.package, self.file, name));
                     }
                 }
                 _ => {}
             }
         }
+        fields.extend(slots);
         Declaration::Struct {
             fields,
             copy,
@@ -276,6 +280,27 @@ impl<'db> Lowerer<'db> {
             methods,
             traits,
         }
+    }
+
+    /// The slot that keeps the value of the method `method`, named by the node `name`, when it is
+    /// marked `@cached_property`: a list of one list, empty until the property is first read.
+    fn slot(&mut self, method: NodeId, name: NodeId) -> Option<Field<'db>> {
+        if !crate::properties::is_marked_kept(self.tree, self.text, method) {
+            return None;
+        }
+        let returns = self.tree.child(method, Role::Returns)?;
+        // The method's own declaration reports an annotation that does not fit.
+        let before = self.diagnostics.len();
+        let value = self.lower(returns);
+        self.diagnostics.truncate(before);
+        let list = |ty| Type::new(self.db, TypeKind::List(ty));
+        Some(Field {
+            name: format!("{}()", self.tree.text(name, self.text)),
+            ty: list(list(value)),
+            embedded: false,
+            default: false,
+            kept: true,
+        })
     }
 
     /// Reports the field `name` of type `ty`, written at `annotation`, of the class `class`

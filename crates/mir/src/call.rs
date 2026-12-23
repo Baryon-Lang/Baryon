@@ -303,6 +303,21 @@ pub enum Builtin {
     /// knows how to copy and reports the rest. The call cannot fail; running out of memory
     /// panics.
     Copy,
+    /// Whether the slot of a `@cached_property` holds a value: one argument, the slot's inner
+    /// list passed `Borrow`; the destination is a `bool`. Other threads may fill the slot at the
+    /// same time, so the read is atomic, and once it gives `True` the value stays where it is
+    /// for as long as the struct is borrowed. The call cannot fail.
+    KeptFilled,
+    /// Fills the slot of a `@cached_property`: two arguments, the slot's inner list passed
+    /// `Borrow` and a list of one value passed `Owned`; the destination is a list of the same
+    /// type. When the slot is empty the value moves in and the destination is empty. When another
+    /// thread filled it first, its value stays and the destination gets this one back, to be
+    /// dropped. The call cannot fail.
+    KeptFill,
+    /// Empties the slot of a `@cached_property`, whose struct changed: one argument, the slot's
+    /// inner list passed `Borrow`; the destination is the list that was there, to be dropped.
+    /// The call cannot fail.
+    KeptEmpty,
     /// `Array.frombuffer(data, dtype, count, offset, stride, byteorder)` (decision 0036 as
     /// amended, roadmap 1.14.6 and 1.14.26): five arguments, the bytes, an `Array[u8, 1]`
     /// passed `Borrow`, then the count, the offset and the stride, each an `i64` passed
@@ -426,6 +441,7 @@ impl Builtin {
     /// assert_eq!(mir::Builtin::Sleep.name(), "time.sleep");
     /// assert_eq!(mir::Builtin::Sort.name(), "sorted");
     /// assert_eq!(mir::Builtin::Copy.name(), "copy through a type parameter");
+    /// assert_eq!(mir::Builtin::KeptFill.name(), "kept value");
     /// assert_eq!(mir::Builtin::FromBuffer.name(), "Array.frombuffer");
     /// assert_eq!(mir::Builtin::ToBytes.name(), "Array.tobytes");
     /// assert_eq!(mir::Builtin::File(mir::FileMethod::Write).name(), "File.write");
@@ -483,6 +499,9 @@ impl Builtin {
             Self::Sleep => "time.sleep",
             Self::Sort => "sorted",
             Self::Copy => "copy through a type parameter",
+            Self::KeptFilled => "kept value test",
+            Self::KeptFill => "kept value",
+            Self::KeptEmpty => "kept value removal",
             Self::FromBuffer => "Array.frombuffer",
             Self::ToBytes => "Array.tobytes",
             Self::RoundDigits => "round",

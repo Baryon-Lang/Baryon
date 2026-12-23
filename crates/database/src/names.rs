@@ -18,7 +18,8 @@ use syntax::{NodeId, SyntaxTree};
 /// reserved for trait objects (roadmap 3.5). `open`, `File`, the type it returns, and `input` are
 /// decision 0036's, and `DataFrame` and `concat`, which stacks frames, are decision 0045's.
 /// `elementwise` is the decorator decision 0073 gives the standard library, and `property` the
-/// one decision 0083 gives a struct's computed attributes. `Quantity`, a number with a unit of
+/// one decision 0083 gives a struct's computed attributes; `cached_property` is a property that
+/// keeps its first value (idea I.102). `Quantity`, a number with a unit of
 /// measure, and `def_unit`, which names a unit, are decision 0078's. `default_types` is the class
 /// decorator decision 0091 gives a generic class's default type arguments. `Warning` is the base
 /// of a warning category, as `Exception` is of an error type (decision 0082). `Borrow` marks a
@@ -26,7 +27,7 @@ use syntax::{NodeId, SyntaxTree};
 /// decision 0072 gives the standard library's declarations of functions the runtime implements.
 /// `next` takes one value from an iterator, as decision 0053's loops do (roadmap 1.7.93).
 /// `Hashable` bounds a type parameter that is the key of a `dict` (roadmap 1.7.94).
-pub const BUILTINS: [&str; 84] = [
+pub const BUILTINS: [&str; 85] = [
     "f64",
     "f32",
     "i64",
@@ -59,6 +60,7 @@ pub const BUILTINS: [&str; 84] = [
     "elementwise",
     "builtin",
     "property",
+    "cached_property",
     "Callable",
     "print",
     "len",

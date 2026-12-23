@@ -98,7 +98,9 @@ impl Builder<'_> {
             .fields
             .iter()
             .map(|&(_, local)| self.take(Place::from(local), self.local_type(local)))
-            .collect();
+            .collect::<Vec<_>>();
+        let slots = self.empty_slots(self.returns, node);
+        let operands = operands.into_iter().chain(slots).collect();
         self.assign(
             Place::from(Local::RETURN),
             Rvalue::Aggregate(self.returns, operands),

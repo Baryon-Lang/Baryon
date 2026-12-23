@@ -180,6 +180,7 @@ pub(crate) fn fields<'db>(
     let parameters = class_parameters(db, nominal);
     fields
         .iter()
+        .filter(|field| !field.kept)
         .map(|field| {
             let ty =
                 relations::substitute(db, field.ty, nominal.file, &parameters, &nominal.arguments);
@@ -202,7 +203,8 @@ pub(crate) fn own_names(db: &dyn TypeDb, package: Package, nominal: &Nominal<'_>
         return Vec::new();
     };
     let mut names: Vec<String> = Vec::new();
-    let declared = fields.iter().map(|field| field.name.clone()).chain(
+    let own = fields.iter().filter(|field| !field.kept);
+    let declared = own.map(|field| field.name.clone()).chain(
         methods
             .iter()
             .filter(|&&method| receivers::applies(db, method, nominal))

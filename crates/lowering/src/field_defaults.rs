@@ -119,6 +119,7 @@ impl<'db> Builder<'db> {
                 Argument::Owned(operand) => Some(operand),
                 _ => None,
             })
+            .chain(self.empty_slots(ty, node))
             .collect();
         self.assign(place, Rvalue::Aggregate(ty, operands), node);
     }

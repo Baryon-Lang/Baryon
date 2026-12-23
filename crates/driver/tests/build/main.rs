@@ -307,6 +307,7 @@ mod json;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod kept_memory;
 mod kept_programs;
+mod kept_properties;
 mod kernels;
 mod lambdas;
 mod large_fixed;

@@ -194,13 +194,24 @@ impl<'db> Function<'_, '_, 'db> {
         links: Option<&Links<'db>>,
     ) -> Result<(), Unsupported> {
         let container = self.types.value(ty)?;
+        let slots = match ty.kind(self.types.db) {
+            TypeKind::Struct(nominal) => {
+                let names = (self.types.names)(nominal);
+                names.members.len()..names.members.len() + names.kept
+            }
+            _ => 0..0,
+        };
         let mut position = 0;
         while let Ok(field) = self.types.field(ty, position) {
             if self.has_parts(field) {
                 let at = self.emit(&format!(
                     "getelementptr inbounds {container}, ptr {address}, i32 0, i32 {position}"
                 ));
-                self.own_parts(&at, field, links)?;
+                if slots.contains(&(position as usize)) {
+                    self.empty_slot(&at);
+                } else {
+                    self.own_parts(&at, field, links)?;
+                }
             }
             position += 1;
         }

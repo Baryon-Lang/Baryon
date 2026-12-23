@@ -108,6 +108,9 @@ impl<'db> Body<'db> {
                 if !self.inside_element(node) && self.held_by_with(node, "moved") => {}
             SyntaxKind::Name => self.move_variable(node, node),
             SyntaxKind::Attribute if self.is_frame_attribute(node) => {}
+            SyntaxKind::Attribute if self.kept_within(node).is_some() => {
+                self.moved_out_of_kept(node);
+            }
             SyntaxKind::Attribute | SyntaxKind::Subscript if self.is_column_read(node) => {
                 self.moved_out_of_frame(node);
             }
@@ -166,7 +169,7 @@ impl<'db> Body<'db> {
             // tells, even that of an element (issue #3197).
             SyntaxKind::Attribute => {
                 self.is_path_part(node)
-                    || self.is_property_read(node)
+                    || self.is_property_read(node) && !self.is_kept_read(node)
                     || self.typed.units.contains_key(&Key(node))
                     || self.is_physical_type(node)
             }
@@ -205,6 +208,18 @@ impl<'db> Body<'db> {
             }
             _ => false,
         }
+    }
+
+    /// Reports `node`, the value a `@cached_property` keeps or a field of it, moved out of the
+    /// struct, which still owns it.
+    fn moved_out_of_kept(&mut self, node: NodeId) {
+        let hint = self.copy_advice(node, "take a copy instead");
+        self.lowerer.error(
+            node,
+            "the value a `@cached_property` keeps cannot be moved out of its struct",
+            "moved out here",
+            Some(&hint),
+        );
     }
 
     /// Reports `node`, a field moved out of a value whose class has `__del__`.

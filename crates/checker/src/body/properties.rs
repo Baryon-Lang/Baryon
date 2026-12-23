@@ -103,6 +103,22 @@ impl<'db> Body<'db> {
         )
     }
 
+    /// Whether `node` is `value.name` where the name is a `@cached_property` of the struct `value`
+    /// is, whether or not the read was checked yet.
+    fn is_kept_property(&self, node: NodeId) -> bool {
+        let Some((ty, wanted)) = self.attribute_read(node) else {
+            return false;
+        };
+        let TypeKind::Struct(nominal) = ty.kind(self.db) else {
+            return false;
+        };
+        matches!(
+            embed::lookup(self.db, self.lowerer.package, nominal, wanted),
+            Lookup::Found { member: Own::Method { item, .. }, .. }
+                if crate::properties::is_kept(self.db, item)
+        )
+    }
+
     /// The type and the name an attribute `node` reads, `Time` and `jd` of `t.jd`, when the type
     /// is known: the one the checker recorded for the value, or, before it has typed the value,
     /// the type of the variable it names, so an assignment can be checked before its target is.
@@ -233,12 +249,13 @@ impl<'db> Body<'db> {
             } else {
                 "assign the fields it is computed from; a property has no setter"
             };
-            self.lowerer.error(
-                node,
-                "a property cannot be assigned",
-                "computed on every read",
-                Some(hint),
-            );
+            let label = if self.is_kept_property(node) {
+                "computed at the first read"
+            } else {
+                "computed on every read"
+            };
+            self.lowerer
+                .error(node, "a property cannot be assigned", label, Some(hint));
         }
         property
     }

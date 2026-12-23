@@ -494,12 +494,14 @@ pub(super) fn names<'db>(
             ..nominal.clone()
         };
         let item = Item::new(db, package, nominal.file, nominal.name);
-        let members = match &db.declaration(item).declaration {
+        let (members, kept) = match &db.declaration(item).declaration {
             Declaration::Struct { fields, .. } => {
-                fields.iter().map(|field| field.name.clone()).collect()
+                let (kept, own): (Vec<_>, Vec<_>) = fields.iter().partition(|field| field.kept);
+                let names = own.into_iter().map(|field| field.name.clone()).collect();
+                (names, kept.len())
             }
-            Declaration::Enum { variants, .. } => variants.clone(),
-            _ => Vec::new(),
+            Declaration::Enum { variants, .. } => (variants.clone(), 0),
+            _ => (Vec::new(), 0),
         };
         llvm_backend::ClassNames {
             class: types::Type::new(db, TypeKind::Struct(bare))
@@ -507,6 +509,7 @@ pub(super) fn names<'db>(
                 .to_string(),
             members,
             message: checker::message_of(db, package, nominal),
+            kept,
         }
     }
 }

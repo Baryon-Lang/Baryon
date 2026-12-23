@@ -137,6 +137,11 @@ pub struct Field<'db> {
     /// Whether the field has a default value, `radius: f64 = 3.0` (decision 0097), so the
     /// struct's constructor may leave it out, as a call may leave out a parameter with one.
     pub default: bool,
+    /// Whether the field is no field of the program's: the slot that keeps the value of a
+    /// `@cached_property` once it is read. Its type is `list[list[T]]`, one inner list that is
+    /// empty until then, and its name, `gini()`, cannot be written. Slots come after every
+    /// other field; a constructor leaves them empty, and neither `print` nor `==` sees them.
+    pub kept: bool,
 }
 
 /// What is written after an enum member, `2` in `LIQUID = 2`, which Python calls the member's

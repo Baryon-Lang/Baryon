@@ -77,7 +77,7 @@ impl Checker<'_> {
             };
             let known = DECORATORS.iter().any(|name| named(name))
                 || value.is_some_and(|value| self.is_deprecated(value))
-                || (scope == Scope::Class && named("property"));
+                || (scope == Scope::Class && (named("property") || named("cached_property")));
             let setter = value.is_some_and(|value| {
                 self.tree.kind(value) == SyntaxKind::Attribute
                     && self
