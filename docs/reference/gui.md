@@ -53,8 +53,8 @@ window. In between the program sleeps and uses no processor time.
 
 After a control was used the loop turns once more at once, so text above a slider shows the slider's
 new number too. A program that changes something else it has already shown in this turn, such as a
-picture it paints on, calls `ui.again()` to ask for the same. Work in the body holds up the window: a turn that computes for a second leaves the
-buttons dead for a second.
+picture it paints on, calls `ui.again()` to ask for the same. Work in the body holds up the window:
+a turn that computes for a second leaves the buttons dead for a second.
 
 ## The controls
 
