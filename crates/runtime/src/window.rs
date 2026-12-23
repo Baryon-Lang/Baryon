@@ -7,6 +7,7 @@
 //! added or replaced without touching anything else:
 //!
 //! - `x11` is Linux: Xlib, which a Wayland desktop also accepts through its `XWayland`;
+//! - `appkit` is macOS;
 //! - `none` is any other system, where opening a window says that it cannot.
 //!
 //! `open` keeps the open windows, each under the number that compiled code knows it by.
@@ -15,20 +16,23 @@
 //! opens none starts on a machine with no screen.
 
 #![cfg_attr(
-    not(target_os = "linux"),
+    not(any(target_os = "linux", target_os = "macos")),
     allow(dead_code, reason = "a system without windows uses only the fault")
 )]
 
+#[cfg(target_os = "macos")]
+mod appkit;
 mod keys;
-
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod none;
 pub(crate) mod open;
 mod picture;
 #[cfg(target_os = "linux")]
 mod x11;
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+pub(crate) use appkit::Window;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub(crate) use none::Window;
 pub(crate) use picture::Picture;
 #[cfg(target_os = "linux")]
@@ -37,6 +41,7 @@ pub(crate) use x11::Window;
 /// Why a window could not be opened. `window.byn` says each in words, by its number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i64)]
+#[allow(dead_code, reason = "each system has faults of its own")]
 pub(crate) enum Fault {
     /// The machine has no library for windows, or one without a function every version has.
     NoLibrary = -1,
@@ -44,6 +49,8 @@ pub(crate) enum Fault {
     NoScreen = -2,
     /// The screen does not store a pixel as 8 bits each of red, green and blue.
     NotSupported = -3,
+    /// A Mac opens windows only on the thread the program started on.
+    WrongThread = -4,
 }
 
 /// What happened. The numbers are the positions of the members of `EventKind` in
