@@ -233,6 +233,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
   star's light outward and fit ellipses to a galaxy, each program beside its Photutils version.
   [A benchmark](bench/photutils/README.md) times those steps against Photutils 3.1.1 on a large
   image (roadmap 4.7.15).
+- [Choosing how to measure](docs/guide/astronomy-choices.md), a guide page: which point a coordinate
+  names, one sky or a map, five ways to centre a star, widths, matching images of different
+  sharpness, grouping stars, and speed, each program beside its Photutils version. A curve of growth
+  can be read at one size, `growth.calc_radius_at_ee(0.5)` (roadmap 4.7.33).
 - Photutils-Baryon uses every core to find what is in an image: `Background2D`, the star finders,
   `find_peaks`, `detect_sources` and `deblend_sources` take a third to a fifth of the time they
   took on 4 cores, with the same results to the last bit. So do `ndimage`'s `correlate`,

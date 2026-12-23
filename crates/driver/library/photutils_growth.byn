@@ -130,11 +130,19 @@ class CurveOfGrowth(Struct):
         two of its values are finite."""
         return enclosed_at(self.radii, self.profile, radius)
 
+    def calc_ee_at_radius(self, radius: f64) -> Raises[f64, ValueError]:
+        """The same at one radius."""
+        return self.calc_ee_at_radius(Array([radius]))[0]
+
     def calc_radius_at_ee(self, ee: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
         """The smallest radius enclosing each (normalized) flux of `ee`; NaN where the curve
         never reaches it. Raises `ValueError` with Photutils' message when fewer than two of
         the curve's values are finite."""
         return sizes_at(self.radii, self.profile, ee)
+
+    def calc_radius_at_ee(self, ee: f64) -> Raises[f64, ValueError]:
+        """The same at one fraction."""
+        return self.calc_radius_at_ee(Array([ee]))[0]
 
     def plot(
         self, ax: InOut[Axes], *, color: str = "", linewidth: f64 = 1.5, linestyle: str = "-",
@@ -273,9 +281,17 @@ class EllipticalCurveOfGrowth(Struct):
         """As `CurveOfGrowth.calc_ee_at_radius`, at semimajor axes."""
         return enclosed_at(self.radii, self.profile, radius)
 
+    def calc_ee_at_radius(self, radius: f64) -> Raises[f64, ValueError]:
+        """The same at one radius."""
+        return self.calc_ee_at_radius(Array([radius]))[0]
+
     def calc_radius_at_ee(self, ee: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
         """As `CurveOfGrowth.calc_radius_at_ee`, giving semimajor axes."""
         return sizes_at(self.radii, self.profile, ee)
+
+    def calc_radius_at_ee(self, ee: f64) -> Raises[f64, ValueError]:
+        """The same at one fraction."""
+        return self.calc_radius_at_ee(Array([ee]))[0]
 
     def plot(
         self, ax: InOut[Axes], *, color: str = "", linewidth: f64 = 1.5, linestyle: str = "-",
@@ -399,9 +415,17 @@ class EnsquaredCurveOfGrowth(Struct):
         """As `CurveOfGrowth.calc_ee_at_radius`, at half sides."""
         return enclosed_at(self.half_sizes, self.profile, half_size)
 
+    def calc_ee_at_half_size(self, half_size: f64) -> Raises[f64, ValueError]:
+        """The same at one half side."""
+        return self.calc_ee_at_half_size(Array([half_size]))[0]
+
     def calc_half_size_at_ee(self, ee: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
         """As `CurveOfGrowth.calc_radius_at_ee`, giving half sides."""
         return sizes_at(self.half_sizes, self.profile, ee)
+
+    def calc_half_size_at_ee(self, ee: f64) -> Raises[f64, ValueError]:
+        """The same at one fraction."""
+        return self.calc_half_size_at_ee(Array([ee]))[0]
 
     def plot(
         self, ax: InOut[Axes], *, color: str = "", linewidth: f64 = 1.5, linestyle: str = "-",
