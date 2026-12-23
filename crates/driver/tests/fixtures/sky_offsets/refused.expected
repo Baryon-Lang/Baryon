@@ -1,0 +1,18 @@
+Tried to use spherical_offsets_to with two non-matching frames!
+Tried to use spherical_offsets_to with two non-matching frames!
+Tried to use spherical_offsets_to with two non-matching frames!
+Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 91.0 deg
+Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got -91.0 deg
+Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got [95.] deg
+Distance must be >= 0. To allow negative distance values, you must explicitly pass in a `Distance` object with the argument 'allow_negative=True'.
+skyoffsetfk5 True
+True
+True
+True True
+skyoffsetaltaz True
+True
+skyoffsetaltaz True True
+True
+skyoffsetfk5 True
+positions in the frame 'skyoffsetfk5' cannot be written to an ECSV file yet; transform them first, with `place.icrs`
+True

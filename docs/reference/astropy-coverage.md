@@ -143,7 +143,7 @@ where.
 | `RepresentationMapping` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `SkyCoord` | Mapped | [`SkyCoord`](sky-coordinates.md) |
 | `SkyCoordInfo` | Not provided | The `info` attribute of AstroPy's mixin columns: tables of coordinates are roadmap 4.2.6 |
-| `SkyOffsetFrame` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `SkyOffsetFrame` | Mapped | [`SkyOffsetFrame`](sky-offsets.md) |
 | `SpectralCoord` | Not yet built | Roadmap 4.2.4: spectral and Stokes coordinates |
 | `SpectralQuantity` | Not yet built | Roadmap 4.2.4: spectral and Stokes coordinates |
 | `SphericalCosLatDifferential` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |

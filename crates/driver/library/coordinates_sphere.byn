@@ -88,14 +88,15 @@ def _across(
 _AT_POLE: Final = 1e-12
 
 
-def _offset(
-    lon: f64, lat: f64, posang: f64, distance: f64, unit: str,
+def offset_degrees(
+    lon: f64, lat: f64, posang: f64, distance: f64, unit: str, held: str,
 ) -> tuple[f64, f64]:
     """The longitude and latitude in degrees of the point `distance` from `lon`, `lat` in the
-    direction `posang`, all in `unit`, by the cosine and sine rules, with AstroPy's operations in
-    AstroPy's order. A point at a pole is taken an instant away from it, at its own longitude."""
+    direction `posang`, the last two in `unit` and the point in `held`, by the cosine and sine
+    rules, with AstroPy's operations in AstroPy's order. A point at a pole is taken an instant
+    away from it, at its own longitude."""
     away = angle_to(distance, unit, "rad")
-    up = angle_to(lat, unit, "rad")
+    up = angle_to(lat, held, "rad")
     toward = angle_to(posang, unit, "rad")
     cos_a = cos(away)
     sin_a = sin(away)
@@ -107,15 +108,15 @@ def _offset(
         right = 90.0 - angle_to(posang, unit, "deg")
         turn = angle_to(90.0 + cos_c * right, "deg", "rad")
     full = angle_to(360.0, "deg", "rad")
-    out_lon = angle_wrap(angle_to(lon, unit, "rad") + turn, "rad", full)
+    out_lon = angle_wrap(angle_to(lon, held, "rad") + turn, "rad", full)
     return (angle_to(out_lon, "rad", "deg"), angle_to(asin(cos_b), "rad", "deg"))
 
 
-def _offsets(
+def offsets_degrees(
     lon: Array[f64, 1], lat: Array[f64, 1], posang: Array[f64, 1], distance: Array[f64, 1],
-    unit: str,
-) -> tuple[Angle[Array[f64, 1]], Angle[Array[f64, 1]]]:
-    """`_offset` for each element."""
+    unit: str, held: str,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`offset_degrees` for each element."""
     n = lon.shape[0]
     _lengths_checked(n, lat.shape[0])
     _lengths_checked(n, posang.shape[0])
@@ -123,9 +124,18 @@ def _offsets(
     lons = Array.zeros(n)
     lats = Array.zeros(n)
     for i in prange(n):
-        point = _offset(lon[i], lat[i], posang[i], distance[i], unit)
+        point = offset_degrees(lon[i], lat[i], posang[i], distance[i], unit, held)
         lons[i] = point[0]
         lats[i] = point[1]
+    return (lons, lats)
+
+
+def _offsets(
+    lon: Array[f64, 1], lat: Array[f64, 1], posang: Array[f64, 1], distance: Array[f64, 1],
+    unit: str,
+) -> tuple[Angle[Array[f64, 1]], Angle[Array[f64, 1]]]:
+    """`offsets_degrees` of points in `unit`, as `Angle`s."""
+    lons, lats = offsets_degrees(lon, lat, posang, distance, unit, unit)
     return (Angle(lons * u.deg), Angle(lats * u.deg))
 
 
@@ -291,7 +301,7 @@ def offset_by(lon: f64, lat: f64, posang: f64, distance: f64) -> tuple[Angle[f64
     in the direction `posang`, east of north, all in radians, AstroPy's `offset_by`: two
     `Angle`s in degrees. A point at a pole is taken an instant away from it, at its own
     longitude."""
-    point = _offset(lon, lat, posang, distance, "rad")
+    point = offset_degrees(lon, lat, posang, distance, "rad", "rad")
     return (Angle(point[0] * u.deg), Angle(point[1] * u.deg))
 
 
@@ -300,7 +310,7 @@ def offset_by(
     distance: Quantity[u.deg],
 ) -> tuple[Angle[f64], Angle[f64]]:
     """The point a distance away in a direction, given as quantities."""
-    point = _offset(lon.value, lat.value, posang.value, distance.value, "deg")
+    point = offset_degrees(lon.value, lat.value, posang.value, distance.value, "deg", "deg")
     return (Angle(point[0] * u.deg), Angle(point[1] * u.deg))
 
 
@@ -308,7 +318,7 @@ def offset_by(
     lon: Longitude[f64], lat: Latitude[f64], posang: Quantity[u.deg], distance: Quantity[u.deg],
 ) -> tuple[Angle[f64], Angle[f64]]:
     """The point a distance away from a position, given by its angles, in a direction."""
-    point = _offset(lon.degree, lat.degree, posang.value, distance.value, "deg")
+    point = offset_degrees(lon.degree, lat.degree, posang.value, distance.value, "deg", "deg")
     return (Angle(point[0] * u.deg), Angle(point[1] * u.deg))
 
 

@@ -254,7 +254,9 @@ to make, read and transform many positions is on its own page,
   `Angle` in radians, as AstroPy's.
 
 Both bring `b` into `a`'s frame first, at `a`'s equinox. Either side may hold many positions:
-[Comparing many positions](sky-coordinate-arrays.md#comparing-many-positions).
+[Comparing many positions](sky-coordinate-arrays.md#comparing-many-positions). Offsets in
+longitude and latitude, and the position at given offsets, are on
+[Offsets from a target](sky-offsets.md).
 
 ## Moving a position
 

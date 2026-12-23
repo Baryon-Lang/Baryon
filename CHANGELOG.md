@@ -90,6 +90,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   in, `get_constellation`; and matching by the distance in space, `match_coordinates_3d` and
   `search_around_3d`, with their `SkyCoord` methods. All but the random points are AstroPy 8.0.3's
   to the last bit ([reference](docs/reference/sky-functions.md), roadmap 4.2.18.1).
+- `SkyOffsetFrame`, the frame of offsets from a target, and `SkyCoord`'s `skyoffset_frame`,
+  `spherical_offsets_to`, `spherical_offsets_by` and `directional_offset_by`, for one position or
+  many, AstroPy 8.0.3's to the last bit. An origin keeps its equinox, time and place, which AstroPy
+  forgets ([reference](docs/reference/sky-offsets.md), roadmap 4.2.18.3).
 
 ### Changed
 
