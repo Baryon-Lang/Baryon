@@ -175,6 +175,7 @@ mod jpl_ephemeris;
 mod kernels;
 mod least_squares;
 mod least_squares_edges;
+mod lent_conditionals;
 mod library_stops;
 mod library_warnings;
 mod library_wrong_results;

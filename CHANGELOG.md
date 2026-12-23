@@ -111,6 +111,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   on a `T`, and `sum`, `min`, `max`, `sorted` and `in` on a `list[T]`, with the results the same
   code gives for `f32` and `f64`. Each stopped the build ([Generics](docs/reference/generics.md),
   roadmap 1.7.32, its first part).
+- **A conditional expression lends the branch that runs**: `print(sys.argv[1] if len(sys.argv) > 1
+  else "none")`, `len(xs if ok else ys)` and `show(people()[0].name if ok else name)` build, where
+  they were errors that asked for a copy. Nothing is copied or moved, so both variables stay usable
+  ([Moves](docs/reference/values-and-references.md#moves), roadmap 1.7.53).
 
 ### Changed
 

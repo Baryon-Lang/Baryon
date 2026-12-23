@@ -106,11 +106,15 @@ impl<'db> Builder<'db> {
     }
 
     /// An operand of a type parameter's arithmetic that reads `node` without taking it. A
-    /// variable, field or element is read where it is, as an array is in a whole-array
-    /// expression: moving it would let an instance whose type owns memory, such as an `Array`
-    /// for a `VectorSpace`, free the operand once the arithmetic is done, though the program
-    /// still holds it. Any other expression is a new value, moved in and dropped after use.
+    /// variable, field or element, or one a conditional lends, is read where it is, as an array
+    /// is in a whole-array expression: moving it would let an instance whose type owns memory,
+    /// such as an `Array` for a `VectorSpace`, free the operand once the arithmetic is done,
+    /// though the program still holds it. Any other expression is a new value, moved in and
+    /// dropped after use.
     fn parameter_operand(&mut self, node: NodeId) -> Operand<'db> {
+        if self.typed.lends_in_place(node) {
+            return Operand::Copy(self.borrow(node));
+        }
         if matches!(
             self.tree.kind(node),
             SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
