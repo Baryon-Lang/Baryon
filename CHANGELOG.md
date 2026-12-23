@@ -10,8 +10,12 @@ each may carry new features as well as fixes.
 ### Changed
 
 - `BoxLeastSquares`' `"fast"` method is faster than AstroPy's compiled C, with the same answers to
-  the bit: one TESS sector's light curve takes 3.24 s on one core against 3.65 s, where Baryon was
-  the slower one before ([cost](docs/reference/astrobaryon-bls.md#cost)).
+  the bit: one star's light curve from a TESS sector takes 1.91 s on one core against 3.16 s, where
+  Baryon was 1.25 times slower ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap
+  4.2.14.9 and 4.2.14.10).
+- `LombScargle`'s `"fast"` method is 2.7 times faster than it was, with the same answers to
+  the bit: 30 ms for the same star, against 55 ms in AstroPy
+  ([Lomb-Scargle cost](docs/reference/astrobaryon-lombscargle.md#cost), roadmap 4.2.14.10).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
