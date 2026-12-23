@@ -481,6 +481,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `fits.HDUList([...])`, `hdul.append(hdu)` and `hdul.writeto(name, overwrite=True)`, which also
   writes the HDUs `fits.open` gave. The files are AstroPy's byte for byte
   ([reference](docs/reference/data-files.md#writing-a-file-of-several-hdus), roadmap 4.2.19.4).
+- The rest of the everyday methods of `str`, each as in Python: `rsplit`, `partition`,
+  `rpartition`, `removeprefix`, `removesuffix`, `rfind`, `index`, `rindex`, `capitalize`,
+  `swapcase`, `zfill`, `isalpha`, `isalnum`, `isdecimal`, `isnumeric`, `isspace`, `islower` and
+  `isupper`. `split` takes `maxsplit`, `replace` a count, `find` the positions to look between,
+  and `startswith` and `endswith` a tuple
+  ([Text methods](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.7.91).
 
 ### Changed
 
