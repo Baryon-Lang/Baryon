@@ -3,6 +3,8 @@
 The Photutils-Baryon benchmark (roadmap 4.7.15): the steps of measuring a crowded field, timed
 in Baryon and in Photutils 3.1.1 on the same image, with both answers checked against each other.
 Performance work on Photutils-Baryon starts from these numbers and is measured against them.
+[The survey field](survey/README.md) measures one realistic image end to end instead, and compares
+every result.
 
 ## Run it
 

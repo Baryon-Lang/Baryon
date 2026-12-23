@@ -130,9 +130,80 @@ def clip_bounds(s: Array[f64, 1], n: int, clip: SigmaClip) -> tuple[f64, f64]:
 
 
 def _ascending(values: Array[f64, 1], count: int) -> Array[f64, 1]:
-    """The first `count` of `values`, sorted ascending."""
-    used = values[0:count].copy()
-    return used[used.argsort()]
+    """The first `count` of `values`, which hold no NaN, sorted ascending: runs of 8 by
+    swapping neighbours, then merged two at a time. Only the values move, not their positions
+    as in `argsort`, and no step takes a branch on the values, which the processor could not
+    predict: about a third of the time of `argsort` for an aperture's few hundred pixels."""
+    held = values[0:count].copy()
+    for low in range(0, count, 8):
+        for at in range(low + 1, min(low + 8, count)):
+            for slot in range(at, low, -1):
+                a = held[slot - 1]
+                b = held[slot]
+                held[slot - 1] = min(a, b)
+                held[slot] = max(a, b)
+    spare = held.copy()
+    width = 8
+    while width < count:
+        for low in range(0, count, 2 * width):
+            if low + 2 * width <= count:
+                _merge_equal(held, spare, low, width)
+            else:
+                _merge(held, spare, low, min(low + width, count), count)
+        swap = held
+        held = spare
+        spare = swap
+        width *= 2
+    return held
+
+
+def _merge_equal(runs: Array[f64, 1], out: InOut[Array[f64, 1]], low: int, width: int):
+    """Merges two ascending runs of `width` values, one after the other from `low` in `runs`,
+    into the same places of `out`: the smaller half from the front and the larger half from the
+    back at once, two chains of steps that the processor runs side by side. In `width` steps
+    neither chain can leave its runs."""
+    left = low
+    right = low + width
+    left_end = right - 1
+    right_end = right + width - 1
+    last = right_end
+    for step in range(width):
+        a = runs[left]
+        b = runs[right]
+        later = int(b < a)
+        out[low + step] = min(a, b)
+        right += later
+        left += 1 - later
+        c = runs[left_end]
+        d = runs[right_end]
+        earlier = int(d < c)
+        out[last - step] = max(c, d)
+        left_end -= earlier
+        right_end -= 1 - earlier
+
+
+def _merge(runs: Array[f64, 1], out: InOut[Array[f64, 1]], low: int, middle: int, high: int):
+    """Merges the ascending runs `low` to `middle` and `middle` to `high` of `runs` into the
+    same places of `out`."""
+    left = low
+    right = middle
+    at = low
+    while left < middle and right < high:
+        a = runs[left]
+        b = runs[right]
+        later = int(b < a)
+        out[at] = min(a, b)
+        right += later
+        left += 1 - later
+        at += 1
+    while left < middle:
+        out[at] = runs[left]
+        left += 1
+        at += 1
+    while right < high:
+        out[at] = runs[right]
+        right += 1
+        at += 1
 
 
 def gather(

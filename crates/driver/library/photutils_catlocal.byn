@@ -14,6 +14,8 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import ceil, fabs, floor, inf, nan, sqrt
 
+from stats_select import median_of
+
 LOCAL_BKG_SCALE: Final = 1.5  # the inner rectangle is this times the bounding box's size
 LOCAL_BKG_MIN_PIXELS: Final = 10  # fewer usable annulus pixels than this give a background of 0
 _SIGMA: Final = 3.0  # the clipping bound, in standard deviations
@@ -33,7 +35,7 @@ def local_backgrounds(
 ) -> LocalBackgrounds:
     """The local background of each box of `boxes`, `(iymin, iymax, ixmin, ixmax)`, in an
     annulus `width` pixels wide; all 0 with no pixel counted when `width` is 0. Cost: the
-    annulus's pixels and one sort of them per clipping pass."""
+    annulus's pixels, and two passes over them for each clipping."""
     count = boxes.shape[0]
     found = LocalBackgrounds(values=Array.zeros(count), pixels=Array.zeros(count, int))
     if width == 0:
@@ -67,7 +69,8 @@ def _annulus(
     x1 = min(int(ceil(xpos + half_w_out + 0.5)), columns)
     y0 = max(int(floor(ypos - half_h_out + 0.5)), 0)
     y1 = min(int(ceil(ypos + half_h_out + 0.5)), rows)
-    values: list[f64] = []
+    values: Array[f64, 1] = Array.zeros(max(x1 - x0, 0) * max(y1 - y0, 0))
+    count = 0
     for iy in range(y0, y1):
         dy = fabs(float(iy) - ypos)
         if dy >= half_h_out:
@@ -80,8 +83,9 @@ def _annulus(
                 continue
             if plane[iy, ix] != 0 or segm[iy, ix] != 0:
                 continue
-            values.append(data[iy, ix])
-    return Array(values)
+            values[count] = data[iy, ix]
+            count += 1
+    return values[:count].copy()
 
 
 def _background(values: Array[f64, 1]) -> f64:
@@ -92,6 +96,8 @@ def _background(values: Array[f64, 1]) -> f64:
     if n < LOCAL_BKG_MIN_PIXELS:
         return 0.0
     kept = values.copy()
+    # The values kept, as the medians rearrange them: the sums go through `kept` in order.
+    halved = values.copy()
     total = 0.0
     for i in range(n):
         total += values[i]
@@ -107,7 +113,7 @@ def _background(values: Array[f64, 1]) -> f64:
     upper = 0.0
     while changed != 0 and iteration < _MAXITERS:
         iteration += 1
-        center = median_of(kept, n_kept)
+        center = median_of(halved, n_kept)
         mean = total / float(n_kept)
         std = _std(kept, n_kept, mean)
         lower = center - std * _SIGMA
@@ -123,6 +129,8 @@ def _background(values: Array[f64, 1]) -> f64:
                 total += v
                 j += 1
         changed = n_kept - j
+        if changed > 0:
+            _clip(halved, n_kept, lower, upper)
         n_kept = j
         if n_kept == 0:
             break
@@ -134,11 +142,12 @@ def _background(values: Array[f64, 1]) -> f64:
             v = values[i]
             if not (v < lower) and not (v > upper):
                 kept[j] = v
+                halved[j] = v
                 total += v
                 j += 1
         if j == 0:
             return nan
-        median = median_of(kept, j)
+        median = median_of(halved, j)
         mean = total / float(j)
         std = _std(kept, j, mean)
     if std == 0.0:
@@ -148,15 +157,16 @@ def _background(values: Array[f64, 1]) -> f64:
     return (2.5 * median) - (1.5 * mean)
 
 
-def median_of(values: Array[f64, 1], n: int) -> f64:
-    """The median of the first `n` values: the middle one, or the mean of the two middle ones,
-    as Photutils' `_median_select` finds them."""
-    s = values[0:n].copy()
-    s = s[s.argsort()]
-    k = n // 2
-    if n % 2 == 1:
-        return s[k]
-    return 0.5 * (s[k - 1] + s[k])
+def _clip(values: InOut[Array[f64, 1]], n: int, lower: f64, upper: f64) -> None:
+    """Moves those of the first `n` values from `lower` to `upper` to the front, in the order they
+    stand in. A median found among them leaves the smaller half first, and a few values clipped
+    leave it nearly so, which makes the next median cheap."""
+    j = 0
+    for i in range(n):
+        v = values[i]
+        if not (v < lower) and not (v > upper):
+            values[j] = v
+            j += 1
 
 
 def _std(values: Array[f64, 1], n: int, mean: f64) -> f64:

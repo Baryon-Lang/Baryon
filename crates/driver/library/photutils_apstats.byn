@@ -153,7 +153,7 @@ def _reduced(gathered: Owned[Pixels], clip: SigmaClip | None) -> _One:
     _order(one, pixels, s, clip is not None)
     _mean_var(one, pixels)
     _robust(one, s)
-    one.gini = _gini(pixels)
+    one.gini = _gini(s)
     return one
 
 
@@ -227,18 +227,27 @@ def _robust(one: InOut[_One], s: Array[f64, 1]):
     one.biweight_midvariance = float(n) * f1 / (f2 * f2)
 
 
-def _gini(pixels: Pixels) -> f64:
-    """The Gini coefficient of the absolute values, sorted: the sum of `(2i + 1 - n) w[i]`
-    over `n (n - 1)` times their mean, 0 for one value or values all zero."""
-    n = pixels.count
+def _gini(s: Array[f64, 1]) -> f64:
+    """The Gini coefficient of the absolute values of the ascending `s`: the sum of
+    `(2i + 1 - n) w[i]`, `w` the absolute values ascending, over `n (n - 1)` times their mean,
+    0 for one value or values all zero. The negative values of `s` read backwards and the rest
+    read forwards are both ascending, so `w` is their merge and needs no sort."""
+    n = s.shape[0]
     if n == 1:
         return 0.0
+    above = 0
+    while above < n and s[above] < 0.0:
+        above += 1
+    below = above - 1
     w: Array[f64, 1] = Array.zeros(n)
-    for i in range(n):
-        w[i] = fabs(pixels.values[i])
-    w = w[w.argsort()]
     total = 0.0
     for i in range(n):
+        if below < 0 or (above < n and s[above] < -s[below]):
+            w[i] = fabs(s[above])
+            above += 1
+        else:
+            w[i] = -s[below]
+            below -= 1
         total += w[i]
     norm = total / float(n) * float(n) * float(n - 1)
     if norm == 0.0:
