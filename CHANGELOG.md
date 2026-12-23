@@ -316,6 +316,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
   `tuple[bool, bool]`, and those after them, when eight others came first. It could also
   crash. `--release` was right. 0.4.0 to 0.4.2 have it; there, build with `--release`
   ([#2169](https://github.com/Baryon-Lang/Baryon/issues/2169), found by Claude, roadmap 1.9.2120).
+- Fixed: with `clang` 15, 16 or 17, a `--release` build of a function that calls itself, directly or
+  through others, could keep the result of an earlier call after a change to the tree it walks:
+  counting the nodes gave the old count. Debug builds and `clang` 18 were right. Apple numbers its
+  `clang` in its own way, and we have not tested which of its versions did the same. 0.4.2 has it
+  ([#2319](https://github.com/Baryon-Lang/Baryon/issues/2319), found by Neon, roadmap 1.9.1437).
 - Fixed: checking a `match` on a union of structs no longer takes time that multiplies with every
   optional field inside them: one on four structs of eight parameters each took 24 seconds, and
   one on AstroBaryon's 29 models nearly five minutes (issue #2113, found by Claude, roadmap
