@@ -318,6 +318,37 @@ share is 0 to 1, not nan
 across is 0 to 1000000, not -1
 ";
 
+/// A pixel that is not a number spoils only the results that `sobel` works out from it: not its own,
+/// and with one direction not those beside it.
+#[test]
+fn sobel_keeps_a_missing_pixel_to_its_neighbours() -> io::Result<()> {
+    let program = "\
+from math import nan
+
+from images import Image
+from images.filters import sobel
+
+
+def main() -> Raises[None, ValueError]:
+    numbers = Array.fill((5, 5), f32(0.5))
+    numbers[2, 2] = f32(nan)
+    picture = Image.fromarray(numbers)
+    for made in [sobel(picture), sobel(picture, down=False), sobel(picture, across=False)]:
+        found = made.to_array(f32)
+        print([(row, column) for row in range(5) for column in range(5)
+               if found[row, column, 0] != found[row, column, 0]])
+";
+    assert_eq!(
+        printed("images-sobel-nan", program, &[])?,
+        "\
+[(1, 1), (1, 2), (1, 3), (2, 1), (2, 3), (3, 1), (3, 2), (3, 3)]
+[(1, 1), (1, 3), (2, 1), (2, 3), (3, 1), (3, 3)]
+[(1, 1), (1, 2), (1, 3), (3, 1), (3, 2), (3, 3)]
+"
+    );
+    Ok(())
+}
+
 /// Each program of the page on colours prints what the page says.
 #[test]
 fn the_page_on_colours_prints_what_it_says() -> io::Result<()> {

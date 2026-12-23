@@ -145,7 +145,9 @@ def sobel(picture: Array[f64, 3], across: bool, down: bool, signed: bool) -> Arr
                 for channel in range(3):
                     value = picture[row + step, column, channel] / 4.0
                     sums[column + 1, channel] += count * value
-                    falls[column + 1, channel] += f64(step) * value
+                    if step != 0:
+                        # Its own row has no part in it. Times 0, a NaN there would still count.
+                        falls[column + 1, channel] += f64(step) * value
         for column in range(columns):
             for channel in range(3):
                 x = sums[column + 2, channel] - sums[column, channel]
