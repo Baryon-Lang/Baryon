@@ -74,7 +74,8 @@ impl<'db> Builder<'db> {
                     Some(value) => self.return_value(value),
                     None => {
                         self.enter();
-                        return self.return_held(None, statement);
+                        let held = self.hold_none(statement);
+                        return self.return_held(held, statement);
                     }
                 }
                 self.drop_all(statement);
@@ -166,11 +167,33 @@ impl<'db> Builder<'db> {
         if self.build_initialized(node) {
             return;
         }
+        let nothing = self.returned_none();
+        self.assign(Place::from(Local::RETURN), nothing, node);
+    }
+
+    /// `None` as a value of the function's return type: in a union, its `None` member.
+    fn returned_none(&self) -> Rvalue<'db> {
+        let none = Type::new(self.db, TypeKind::None);
         let nothing = Operand::Constant(Constant {
-            ty: self.returns,
+            ty: none,
             value: ConstantValue::None,
         });
-        self.assign(Place::from(Local::RETURN), Rvalue::Use(nothing), node);
+        self.coerce(nothing, none, self.returns)
+    }
+
+    /// The `None` that the bare `return` at `node` gives in a function that may also return a
+    /// value, held in a temporary where a `finally` block runs first: every `return` leaves such
+    /// a block by one way, which carries a value for all of them. `None` anywhere else.
+    fn hold_none(&mut self, node: NodeId) -> Option<Local> {
+        let returns = self.returns;
+        let is_none = matches!(returns.kind(self.db), TypeKind::None);
+        if is_none || self.initializer.is_some() || !self.leaves_finally() {
+            return None;
+        }
+        let held = self.temporary(returns, node);
+        let nothing = self.returned_none();
+        self.assign(Place::from(held), nothing, node);
+        Some(held)
     }
 
     /// Computes `value` into the return value. A value that owns memory and can raise part way

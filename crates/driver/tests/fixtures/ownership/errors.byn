@@ -260,6 +260,30 @@ def finally_paths_leave(k: int) -> Raises[ITEM, Oops]:
     return a
 
 
+def finally_paths_bare(k: int) -> ITEM | None:
+    try:
+        a = make(k)
+        if k == 1:
+            return
+        if k == 0:
+            return a
+    finally:
+        show(make(k + 1))
+    return
+
+
+def finally_paths_value(k: int) -> ITEM | None:
+    try:
+        a = make(k)
+        if k == 0:
+            return a
+        if k == 1:
+            return
+    finally:
+        show(make(k + 1))
+    return
+
+
 def finally_paths():
     for k in [0, 1, 4, 5, 6]:
         try:
@@ -267,6 +291,8 @@ def finally_paths():
             show(x)
         except Oops as e:
             print("caught", e.what)
+    for k in range(3):
+        print(finally_paths_bare(k) is None, finally_paths_value(k) is None)
 
 
 # site: finally_loop

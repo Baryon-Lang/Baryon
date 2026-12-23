@@ -337,6 +337,12 @@ impl<'db> Builder<'db> {
         finally
     }
 
+    /// Whether a `return` here runs a `finally` block on its way out.
+    pub(crate) fn leaves_finally(&self) -> bool {
+        let is_finally = |exit: &Exit<'_>| matches!(exit.kind, ExitKind::Finally(_));
+        self.exits.iter().any(is_finally)
+    }
+
     /// `return value` inside a `with` block or a `try` with `finally`: computes the value first,
     /// as Python does, into a temporary an error from `__exit__` drops, then leaves the blocks
     /// and returns it (`return_held`).

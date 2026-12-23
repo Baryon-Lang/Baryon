@@ -325,3 +325,83 @@ one many
     )
     .unwrap();
 }
+
+/// A bare `return` beside one with a value, whichever comes first: both leave by the one way
+/// that carries a value. The value was lost, or a value never written was returned.
+const BARE_RETURN: &str = r#"
+def bare(n: int) -> str | None:
+    try:
+        if n == 1:
+            return
+        if n == 0:
+            return "value" + f"{n}"
+    finally:
+        print("f", n)
+    return
+
+
+def value(n: int) -> str | None:
+    try:
+        if n == 0:
+            return "value" + f"{n}"
+        if n == 1:
+            return
+    finally:
+        print("f", n)
+    return
+
+
+class Box(Struct):
+    n: int
+
+    def __init__(self, n: int):
+        self.n = n
+        try:
+            if n == 1:
+                return
+        finally:
+            print("init", n)
+        self.n = n + 1
+
+
+def nothing(n: int):
+    try:
+        if n == 1:
+            return
+        if n == 2:
+            return None
+    finally:
+        print("n", n)
+
+
+def main():
+    for n in range(3):
+        print(bare(n), value(n), Box(n).n)
+        nothing(n)
+"#;
+
+#[test]
+fn a_bare_return_beside_a_value_carries_none() {
+    prints(
+        "finally-bare-return",
+        BARE_RETURN,
+        "\
+f 0
+f 0
+init 0
+value0 value0 1
+n 0
+f 1
+f 1
+init 1
+None None 1
+n 1
+f 2
+f 2
+init 2
+None None 3
+n 2
+",
+    )
+    .unwrap();
+}

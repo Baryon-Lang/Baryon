@@ -37,6 +37,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- A bare `return` in a function that gives a union with `None`, such as `Cat | Dog | None`, gives
+  `None`. It left the value unwritten, so the caller could take it for a `Cat` (roadmap 1.7.96;
+  0.5.0 has it).
 - `break` or `continue` outside every loop is an error. Before, it compiled, and the rest of the
   function was left out.
 - A `Final` constant may be computed from those of `math`: with `from math import pi`,
