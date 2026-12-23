@@ -1,0 +1,177 @@
+"""Internal file of the image library (roadmap 4.8.7.10): Box Blur and Selective Gaussian Blur,
+which go over whole rows of numbers at once. A program cannot import this file.
+
+Pictures are rows by columns by channels in 32-bit floats, 0 to 1: one or three colours, and then an
+alpha where there is one. The edge pixels repeat outwards.
+
+Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each filter does. What it
+leaves open was settled by measuring what GIMP 3.2.2 gives for small pictures, which
+`crates/driver/tests/fixtures/gimp` holds. `sources.md` there says for each function where it comes
+from. GIMP's source was not read.
+"""
+
+from math import ceil, exp, sqrt
+
+_BLOCK: Final = 64  # the fewest rows that share one running sum
+_REACH: Final = 6.0  # deviations; a neighbour farther away counts less than 1 / 65,000,000
+
+
+def boxed(light: Array[f32, 3], radius: int) -> Array[f32, 3]:
+    """Box Blur: the mean of the square that reaches `radius` pixels to each side, of linear light.
+    A pixel counts by its alpha, and a clear one becomes black. The time does not depend on the
+    radius.
+
+    Sums run along with the square: down the columns, a whole row at a time in blocks for the cores
+    to share, and then across."""
+    rows, columns, channels = light.shape
+    if light.size == 0:
+        return light.copy()
+    has_alpha = channels % 2 == 0
+    colors = channels - 1 if has_alpha else channels
+    source = _flattened(light, has_alpha)
+    width = columns * channels
+    height = min(rows, max(_BLOCK, min(rows, 2 * radius + 1)))
+    down = Array.zeros(((rows + height - 1) // height, height, width), f32)
+    for block in prange(down.shape[0]):
+        sums = Array.zeros(width, f64)
+        first = block * height
+        for row in range(max(0, first - radius), min(rows, first + radius + 1)):
+            _add_times(sums, source[row, :], 1.0)
+        # The rows past an edge are all like the one at the edge.
+        _add_times(sums, source[0, :], f64(max(0, radius - first)))
+        _add_times(sums, source[rows - 1, :], f64(max(0, first + radius + 1 - rows)))
+        for i in range(min(height, rows - first)):
+            into, out = min(rows - 1, first + i + radius + 1), max(0, first + i - radius)
+            for place in range(width):
+                down[block, i, place] = f32(sums[place])
+            _add_times(sums, source[into, :], 1.0)
+            _add_times(sums, source[out, :], -1.0)
+    result = Array.zeros((rows, columns, channels), f32)
+    share = 1.0 / (f64(2 * radius + 1) * f64(2 * radius + 1))
+    for row in prange(rows):
+        block, i = row // height, row % height
+        across = Array.zeros((columns, channels), f64)
+        for channel in range(channels):
+            end = (columns - 1) * channels + channel
+            total = f64(max(0, radius)) * f64(down[block, i, channel])
+            total += f64(max(0, radius + 1 - columns)) * f64(down[block, i, end])
+            for column in range(min(columns, radius + 1)):
+                total += f64(down[block, i, column * channels + channel])
+            for column in range(columns):
+                across[column, channel] = total * share
+                into = min(columns - 1, column + radius + 1) * channels + channel
+                out = max(0, column - radius) * channels + channel
+                total += f64(down[block, i, into]) - f64(down[block, i, out])
+        for column in range(columns):
+            alpha = across[column, colors] if has_alpha else 1.0
+            for channel in range(colors):
+                value = across[column, channel] / alpha if alpha > 0.0 else 0.0
+                result[row, column, channel] = f32(value)
+            if has_alpha:
+                result[row, column, colors] = f32(alpha)
+    return result
+
+
+def selected(numbers: Array[f32, 3], radius: f64, most: f64) -> Array[f32, 3]:
+    """Selective Gaussian Blur: the weighted mean of the pixels that differ from the middle one by
+    at most `most`, of sRGB numbers, each channel by itself. The square reaches `radius` pixels,
+    fractions left out, and the weights are a Gaussian with the square root of `radius` as its
+    deviation. The alpha stays, and a pixel counts by it. The time grows with the square of the
+    radius up to 36, and from there as the radius does."""
+    rows, columns, channels = numbers.shape
+    reach = min(int(radius), int(ceil(_REACH * sqrt(radius))))
+    if reach == 0 or numbers.size == 0:
+        return numbers.copy()
+    has_alpha = channels % 2 == 0
+    colors = channels - 1 if has_alpha else channels
+    width, first = columns * channels, reach * channels
+    # Each row with its edges repeated, and beside it how much each number counts.
+    wide = Array.zeros((rows, width + 2 * first), f32)
+    counts = Array.ones((rows if has_alpha else 0, width + 2 * first), f32)
+    for row in prange(rows):
+        for column in range(columns + 2 * reach):
+            x = max(0, min(columns - 1, column - reach))
+            for channel in range(channels):
+                wide[row, column * channels + channel] = numbers[row, x, channel]
+    for row in prange(counts.shape[0]):
+        for column in range(columns + 2 * reach):
+            x = max(0, min(columns - 1, column - reach))
+            for channel in range(channels):
+                counts[row, column * channels + channel] = numbers[row, x, colors]
+    limit = f32(most)
+    result = numbers.copy()
+    for row in prange(rows):
+        total, sums = Array.zeros(width, f32), Array.zeros(width, f32)
+        end = first + width
+        for i in range(-reach, reach + 1):
+            y = max(0, min(rows - 1, row + i))
+            for j in range(-reach, reach + 1):
+                weight = f32(exp(-(i * i + j * j) / (2.0 * radius)))
+                start = first + j * channels
+                stop = start + width
+                if has_alpha:
+                    _add_counted(
+                        total, sums, wide[y, start:stop], counts[y, start:stop],
+                        wide[row, first:end], weight, limit,
+                    )
+                else:
+                    _add_alike(
+                        total, sums, wide[y, start:stop], wide[row, first:end], weight, limit
+                    )
+        for column in range(columns):
+            for channel in range(colors):
+                place = column * channels + channel
+                if total[place] > 0.0:
+                    result[row, column, channel] = sums[place] / total[place]
+    return result
+
+
+def _flattened(light: Array[f32, 3], has_alpha: bool) -> Array[f32, 2]:
+    """The channels of each row one after another, the colours times their alpha."""
+    rows, columns, channels = light.shape
+    result = Array.zeros((rows, columns * channels), f32)
+    for row in prange(rows):
+        for column in range(columns):
+            share: f32 = light[row, column, channels - 1] if has_alpha else 1.0
+            for channel in range(channels):
+                value = light[row, column, channel]
+                if not has_alpha or channel < channels - 1:
+                    value *= share
+                result[row, column * channels + channel] = value
+    return result
+
+
+def _add_times(sums: InOut[Array[f64, 1]], row: Array[f32, 1], times: f64) -> None:
+    """Adds `times` the numbers of `row`."""
+    if times == 0.0:
+        return
+    for place in range(sums.shape[0]):
+        sums[place] += times * f64(row[place])
+
+
+def _add_alike(
+    total: InOut[Array[f32, 1]], sums: InOut[Array[f32, 1]], values: Array[f32, 1],
+    middles: Array[f32, 1], weight: f32, limit: f32,
+) -> None:
+    """Adds one neighbour of each pixel of a row, where it is no farther than `limit` from the one
+    in the middle. `total` gets its weight. One loop over plain rows, so that the processor takes
+    several numbers at a time."""
+    none: f32 = 0.0
+    for place in range(total.shape[0]):
+        value = values[place]
+        kept = weight if abs(value - middles[place]) <= limit else none
+        total[place] += kept
+        sums[place] += kept * value
+
+
+def _add_counted(
+    total: InOut[Array[f32, 1]], sums: InOut[Array[f32, 1]], values: Array[f32, 1],
+    shares: Array[f32, 1], middles: Array[f32, 1], weight: f32, limit: f32,
+) -> None:
+    """`_add_alike` where each neighbour counts by its share."""
+    none: f32 = 0.0
+    for place in range(total.shape[0]):
+        value = values[place]
+        kept = weight * shares[place] if abs(value - middles[place]) <= limit else none
+        total[place] += kept
+        sums[place] += kept * value

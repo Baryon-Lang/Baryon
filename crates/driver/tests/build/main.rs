@@ -159,6 +159,7 @@ mod holding_itself;
 mod iers;
 mod image_colors;
 mod images;
+mod images_fast;
 mod images_filters;
 mod images_gif;
 mod images_selections;
