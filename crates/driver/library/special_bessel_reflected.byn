@@ -1,0 +1,102 @@
+"""J and I at an order below 0 by their reflection formulas, for the derivatives of `special`
+(`jvp` and `ivp`), whose sums take orders v − n to v + n.
+
+The reflection multiplies the second kind, Y or K, by the sine of the order, and near a whole
+order that sine is as small as v itself. So Y and K may pass the largest `f64` where their
+product with the sine is an ordinary number, and here that product is formed with its power of 2
+apart (roadmap 1.9.1424).
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+from math import exp, floor, inf, isinf, log2, pi, pow, sqrt
+from special_bessel_steed import bessel_ik_parts, bessel_jy
+from special_common import TWO_TO_600, cospi, is_integer, sinpi, times_power_of_two
+from special_gamma import gamma, stirling
+
+
+def reflects(v: f64, m: int, x: f64) -> bool:
+    """Whether `reflected_first_kind` takes the order v − m at an `x` above 0: every order below
+    0 from x = 1e-300 up. Below that Temme's series meets subnormal numbers, so a whole order,
+    which needs no reflection, and an order above −½, at which v − m keeps the digits of v, are
+    left to `jv` and `iv`."""
+    mu = float(m) - v
+    return mu > 0.0 and (x >= 1.0e-300 or (mu >= 0.5 and not is_integer(v)))
+
+
+def reflected_first_kind(ordinary: bool, v: f64, m: int, x: f64, weight: f64) -> f64:
+    """`weight`, from 2⁻¹⁰⁰⁰ to 2⁶⁰⁰ in size, times J (`ordinary`) or I of the order v − m below
+    0, for a whole `m` and an `x` that `reflects` takes, by the reflection formulas
+    J₋μ = cos(μπ) Jμ − sin(μπ) Yμ and I₋μ = Iμ + (2/π) sin(μπ) Kμ with μ = m − v, whose sine and
+    cosine are taken of `v` itself: sin(μπ) = −(−1)ᵐ sin(vπ). Formed first, v − m rounds a
+    small v away, by about m · 1e-16, and Y and K at an order of 20 to 30 are 1e10 to 1e30 times
+    J and I, so the sums of `jvp` and `ivp` lost every digit at v = 1e-15 (roadmap 1.9.298)."""
+    sign = -1.0 if m % 2 != 0 else 1.0
+    sine = -sign * sinpi(v)
+    cosine = sign * cospi(v)
+    if x < 1.0e-300:
+        return _steep(ordinary, v, m, x, sine, weight)
+    if ordinary:
+        j, y, j_slope, y_slope = bessel_jy(float(m) - v, x)
+        if sine == 0.0:
+            return weight * (cosine * j)
+        if isinf(y):
+            return _steep(True, v, m, x, sine, weight)
+        if cosine == 0.0:
+            return weight * (-sine * y)
+        return weight * (cosine * j - sine * y)
+    i, k, i_slope, k_slope, power = bessel_ik_parts(float(m) - v, x, False)
+    if sine == 0.0:
+        return weight * i
+    if isinf(k):
+        return _steep(False, v, m, x, sine, weight)
+    if 0.0 < k < 1.0:
+        # The fraction can be 1e-91, whose product with a sine of 1e-299 is 0.
+        k *= TWO_TO_600
+        power -= 600
+    return weight * i + _times(2.0 / pi * sine * k, power, weight)
+
+
+def _times(value: f64, power: int, weight: f64) -> f64:
+    """`value` 2^`power` `weight`, without the ∞ of the first product where the second brings it
+    back below the largest `f64`."""
+    whole = times_power_of_two(value, power)
+    if not isinf(whole):
+        return whole * weight
+    return times_power_of_two(times_power_of_two(value, power - 1000) * weight, 1000)
+
+
+def _steep(ordinary: bool, v: f64, m: int, x: f64, sine: f64, weight: f64) -> f64:
+    """`weight` times J (`ordinary`) or I of the order −μ = v − m where Yμ and Kμ overflow, or at
+    an x below 1e-300: `sine`/π Γ(μ) (2/x)^μ Σₖ (∓x²/4)ᵏ/(k! (1 − μ)ₖ), the first part of the
+    series of Y and K. The other part, and the first kind of order μ, are below 1e-280 of it.
+
+    With x/2 = f 2ᵉ and f from 1 to 2 the power is f^−μ 2^−eμ, and e μ is formed as e m − e v, so that a tiny v
+    costs no digits. From μ = 170, where Γ overflows, Stirling's form takes its place."""
+    mu = float(m) - v
+    quarter = x / 2.0 * (x / 2.0)
+    if ordinary:
+        quarter = -quarter
+    term = 1.0
+    series = 1.0
+    k = 1.0
+    while k < mu - 0.5:
+        term *= quarter / (k * (k - mu))
+        series += term
+        if abs(term) < 1.0e-17 * abs(series):
+            break
+        k += 1.0
+    if mu < 170.0:
+        exponent = int(floor(log2(x))) - 1
+        fraction = times_power_of_two(x, -exponent - 1)
+        rest = float(exponent) * v
+        whole = int(rest)
+        value = gamma(mu) * pow(fraction, -mu) * pow(2.0, rest - float(whole))
+        return _times(sine / pi * series * value, whole - exponent * m, weight)
+    # Γ(μ) (2/x)^μ = √(2π/μ) (2μ/(e x))^μ e^S(μ), with the power taken by its logarithm.
+    steps = mu * (log2(mu) - log2(x) + 1.0 - 1.4426950408889634)
+    if steps > 1.0e6:
+        return inf if sine * weight > 0.0 else -inf
+    whole = int(steps)
+    value = sqrt(2.0 * pi / mu) * exp(stirling(mu)) * pow(2.0, steps - float(whole))
+    return _times(sine / pi * series * value, whole, weight)

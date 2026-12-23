@@ -234,6 +234,7 @@ mod plotting_pdf;
 mod plotting_png;
 mod powers;
 mod preview_edges;
+mod preview_refusals;
 mod print;
 mod process;
 mod programs;
