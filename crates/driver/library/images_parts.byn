@@ -1,0 +1,112 @@
+"""Internal file of the image library (roadmap 4.8.5.4): a colour taken apart into the numbers of
+another colour model, each as a grey from 0 to 1, and put together again. They are the maths of
+Decompose and Compose in GIMP's Colors menu. A program cannot import this file.
+
+Work done on one part and not on the others is what this is for: to smooth the lightness alone, or
+to swap two parts. A grey picture holds 0 to 1, so the parts that run further are squeezed into
+that, by the same scales as GIMP's.
+
+Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for the models; Recommendations ITU-R
+BT.601 and BT.709 for lightness and colour differences; the scales were read off GIMP 3.2.2's
+output, as `crates/driver/tests/fixtures/gimp/sources.md` says.
+"""
+
+from images_colors import (
+    cmyk_to_rgb,
+    encoded,
+    hsl_to_rgb,
+    hsv_to_rgb,
+    lab_to_lch,
+    lch_to_lab,
+    linear,
+    rgb_to_cmyk,
+    rgb_to_hsl,
+    rgb_to_hsv,
+)
+from images_hues import lab_to_light, light_to_lab
+
+
+class Model(Enum):
+    """What a colour is taken apart into."""
+
+    HSV = 0  # hue, saturation and value
+    HSL = 1  # hue, saturation and lightness
+    CMYK = 2  # cyan, magenta, yellow and black ink, from linear light
+    LAB = 3  # lightness, green to red, and blue to yellow, under D50
+    LCH = 4  # lightness, chroma and hue, under D50
+    YCBCR_601 = 5  # lightness, blue less lightness, and red less lightness, by BT.601
+    YCBCR_709 = 6  # the same by BT.709, which weighs the colours as sRGB's do
+
+
+def parts_of(rgb: tuple[f64, f64, f64], model: Model) -> tuple[f64, f64, f64, f64]:
+    """The parts of the sRGB numbers `rgb` in the order that `Model` names them. The fourth is 0
+    but for CMYK.
+
+    Hues are parts of a full turn, L* a hundredth of itself and chroma a two-hundredth. The parts
+    that can be negative have their 0 in the middle: a* and b* run from -127.5 to 127.5, and the
+    colour differences of BT.601 and BT.709 from -0.5 to 0.5."""
+    if model == Model.HSV:
+        hue, saturation, value = rgb_to_hsv(rgb[0], rgb[1], rgb[2])
+        return (hue / 360.0, saturation, value, 0.0)
+    if model == Model.HSL:
+        hue, saturation, lightness = rgb_to_hsl(rgb[0], rgb[1], rgb[2])
+        return (hue / 360.0, saturation, lightness, 0.0)
+    if model == Model.YCBCR_601:
+        return _differences(rgb, 0.299, 0.114)
+    if model == Model.YCBCR_709:
+        return _differences(rgb, 0.2126, 0.0722)
+    light = (linear(rgb[0]), linear(rgb[1]), linear(rgb[2]))
+    if model == Model.CMYK:
+        return rgb_to_cmyk(light[0], light[1], light[2])
+    level, a, b = light_to_lab(light)
+    if model == Model.LAB:
+        return (level / 100.0, a / 255.0 + 0.5, b / 255.0 + 0.5, 0.0)
+    level, chroma, hue = lab_to_lch(level, a, b)
+    return (level / 100.0, chroma / 200.0, hue / 360.0, 0.0)
+
+
+def color_of(parts: tuple[f64, f64, f64, f64], model: Model) -> tuple[f64, f64, f64]:
+    """The sRGB numbers of a colour from its parts, the inverse of `parts_of`. Parts that were
+    changed, or that come from different pictures, can give numbers outside 0 to 1, which no
+    screen shows."""
+    if model == Model.HSV:
+        return hsv_to_rgb(360.0 * parts[0], parts[1], parts[2])
+    if model == Model.HSL:
+        return hsl_to_rgb(360.0 * parts[0], parts[1], parts[2])
+    if model == Model.YCBCR_601:
+        return _undiffered(parts, 0.299, 0.114)
+    if model == Model.YCBCR_709:
+        return _undiffered(parts, 0.2126, 0.0722)
+    if model == Model.CMYK:
+        light = cmyk_to_rgb(parts[0], parts[1], parts[2], parts[3])
+        return (encoded(light[0]), encoded(light[1]), encoded(light[2]))
+    color = (100.0 * parts[0], 255.0 * (parts[1] - 0.5), 255.0 * (parts[2] - 0.5))
+    if model == Model.LCH:
+        color = lch_to_lab(100.0 * parts[0], 200.0 * parts[1], 360.0 * parts[2])
+    light = lab_to_light(color)
+    return (encoded(light[0]), encoded(light[1]), encoded(light[2]))
+
+
+def _differences(
+    rgb: tuple[f64, f64, f64], red: f64, blue: f64
+) -> tuple[f64, f64, f64, f64]:
+    """The lightness of `rgb`, to which its red counts by the share `red`, its blue by `blue` and
+    its green by the rest, and how far the blue and the red are from it, scaled to 0 to 1."""
+    lightness = red * rgb[0] + (1.0 - red - blue) * rgb[1] + blue * rgb[2]
+    return (
+        lightness,
+        0.5 * (rgb[2] - lightness) / (1.0 - blue) + 0.5,
+        0.5 * (rgb[0] - lightness) / (1.0 - red) + 0.5,
+        0.0,
+    )
+
+
+def _undiffered(
+    parts: tuple[f64, f64, f64, f64], red: f64, blue: f64
+) -> tuple[f64, f64, f64]:
+    """The inverse of `_differences`."""
+    lightness = parts[0]
+    blueness = lightness + 2.0 * (1.0 - blue) * (parts[1] - 0.5)
+    redness = lightness + 2.0 * (1.0 - red) * (parts[2] - 0.5)
+    green = (lightness - red * redness - blue * blueness) / (1.0 - red - blue)
+    return (redness, green, blueness)
