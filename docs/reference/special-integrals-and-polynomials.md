@@ -94,10 +94,13 @@ How each is computed:
   terms up to 2, and (Ei(x) ± E₁(x))/2 above.
 - **S and C** are power series below 1.5; above, C + iS comes from the continued fraction of
   the complementary error function.
-- **ζ(x)** is an Euler–Maclaurin sum from 0 up, which stops summing powers directly once the
-  rest is below 1e-17 of the sum, and the reflection formula below 0, with
-  log 2π carried as two `f64`s so that large negative arguments keep their digits. ζ(x, q) is
-  the same sum from `q`. `zetac` sums from 2 for large `x`, so 1 is never subtracted from a
+- **ζ(x)** from 0.01 up is one of four polynomials fitted with mpmath (roadmap 3.18.37): below 12
+  the pole's own term 1/(x − 1) plus a polynomial, from 12 to 54 one plus the fourth power of a
+  polynomial, and 1 from there. Below 0 it is the reflection formula, with log 2π carried as two
+  `f64`s so that large negative arguments keep their digits, and within 0.01 of 0 a Taylor
+  polynomial. ζ(x, q) is an Euler–Maclaurin sum
+  from `q`, which stops summing powers directly once the rest is below 1e-17 of the sum.
+  `zetac` sums from 2 for large `x`, so 1 is never subtracted from a
   number near 1.
 - **Spence's function** is the dilogarithm Li₂(1 − x), summed as a series in −log(1 − y) from
   ½ to 2, where 1 − x is exact; below ½ and above 2, identities of the dilogarithm bring the
