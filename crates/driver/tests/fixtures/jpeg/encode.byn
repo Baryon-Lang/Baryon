@@ -1,0 +1,64 @@
+"""Writes each picture of `written.txt` as a JPEG file at several qualities and reads it back. The
+list says how long Pillow's file is and how far, squared and on average, its samples are from the
+picture's: ours should be as good. `record.py` writes it.
+"""
+
+from jpeg_read import read_jpeg
+from jpeg_write import write_jpeg
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    picture: Array[u8, 3] = Array.zeros((1, 1, 1), u8)
+    good = 0
+    with open("written.txt") as file:
+        for line in file:
+            words = line.split()
+            if words[0] == "picture":
+                rows, columns, channels = int(words[1]), int(words[2]), int(words[3])
+                picture = from_hex(words[4]).reshape((rows, columns, channels)).copy()
+                continue
+            data = write_jpeg(picture, int(words[1]), words[2] == "1")
+            error = squared(read_jpeg(data), picture)
+            most, longest = 1.01 * float(words[4]) + 0.2, 1.05 * float(words[3])
+            if words[2] == "1":  # few samples of colour, and the last ones repeated
+                longest = 1.08 * float(words[3])
+            if picture.shape[0] > 1 and (error > most or float(len(data)) > longest):
+                print(f"{line}: {len(data)} bytes, {error:.4f} off")
+            else:
+                good += 1
+    print(f"{good} files as small and as near as Pillow's")
+    exact = write_jpeg(Array.ones((8, 8, 3), u8) * u8(200), 100, False)
+    print("one grey:", read_jpeg(exact)[7, 7, :])
+    for quality in (0, 101):
+        refused(Array.zeros((1, 1, 1), u8), quality)
+    refused(Array.zeros((0, 4, 3), u8), 75)
+    refused(Array.zeros((1, 65536, 1), u8), 75)
+    print("longest side:", read_jpeg(write_jpeg(Array.zeros((1, 65535, 1), u8), 75, True)).shape[1])
+
+
+def refused(picture: Array[u8, 3], quality: int) -> None:
+    """Prints why `picture` cannot be written."""
+    try:
+        print(len(write_jpeg(picture, quality, True)))
+    except ValueError as error:
+        print("ValueError:", error.message)
+
+
+def squared(found: Array[u8, 3], wanted: Array[u8, 3]) -> f64:
+    """The mean squared difference between two pictures of one shape."""
+    off = found.astype(f64) - wanted.astype(f64)
+    return (off * off).mean()
+
+
+def digit(code: u8) -> int:
+    """The value of a hexadecimal digit given as its byte."""
+    return int(code) - 48 if code < 58 else int(code) - 87
+
+
+def from_hex(text: str) -> Array[u8, 1]:
+    """The bytes `text` spells, two digits each."""
+    codes = text.encode()
+    data: Array[u8, 1] = Array.zeros(len(codes) // 2, u8)
+    for i in range(len(data)):
+        data[i] = u8(16 * digit(codes[2 * i]) + digit(codes[2 * i + 1]))
+    return data

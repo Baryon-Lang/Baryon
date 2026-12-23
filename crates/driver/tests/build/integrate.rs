@@ -94,6 +94,6 @@ def main():
     assert_eq!(
         panic_report(&run),
         "panic: assertion failed: romb needs one plus a power of 2 samples\n  \
-         --> <std>/integrate.byn:166:5\n"
+         --> <std>/integrate.byn:174:5\n"
     );
 }

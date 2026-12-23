@@ -1,0 +1,209 @@
+"""Internal file of the image library (roadmap 4.8.19.5): reads and writes an SGI file, from Paul
+Haeberli's "The SGI Image File Format", version 1.00. A program cannot import this file.
+
+A file is a header of 512 bytes and the channels one after another, each with its lowest row first,
+in samples of 1 or 2 bytes, the higher first. Rows are plain, or run-length encoded, and then two
+tables after the header say where each starts and how long it is.
+"""
+
+from os import ErrorKind
+
+from images_limit import MOST_PIXELS, past_limit
+
+
+class SgiImage(Struct):
+    """What the header says."""
+
+    width: int
+    height: int
+    channels: int  # 1 for greys, 3 for red, green and blue, and one more with alpha
+    bytes: int  # a sample: 1 or 2
+    is_packed: bool  # whether the rows are run-length encoded
+
+
+def bad_sgi(problem: str) -> OSError:
+    """The error for a file that breaks the description, or uses what is not supported, as `problem`
+    says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "SGI file: " + problem, "")
+
+
+def is_sgi(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as an SGI file does, with the number 474."""
+    return len(data) >= 2 and data[0] == 1 and data[1] == 218
+
+
+def read_sgi(data: Array[u8, 1], most_pixels: int = MOST_PIXELS) -> Raises[SgiImage, OSError]:
+    """What the header of `data`, the bytes of a whole SGI file, says. Then `sgi_bytes` or
+    `sgi_words` gives the samples, by its `bytes`.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file that is not SGI, whose header is damaged or
+    asks for what is not supported, or that has more than `most_pixels` pixels.
+    """
+    if not is_sgi(data):
+        raise bad_sgi("the first bytes are not an SGI file's")
+    if len(data) < 512:
+        raise bad_sgi("it ends inside the header")
+    sides = _number(data, 4, 2)
+    if data[2] > 1 or data[3] < 1 or data[3] > 2 or not 1 <= sides <= 3:
+        raise bad_sgi("its header is damaged")
+    if _number(data, 104, 4) != 0:
+        raise bad_sgi("palettes are not supported")
+    width = _number(data, 6, 2)
+    height = _number(data, 8, 2) if sides > 1 else 1
+    channels = _number(data, 10, 2) if sides > 2 else 1
+    if width == 0 or height == 0:
+        raise bad_sgi("its width or height is 0")
+    if not 1 <= channels <= 4:
+        raise bad_sgi(f"pictures of {channels} channels are not supported")
+    problem = past_limit(width, height, most_pixels)
+    if problem != "":
+        raise bad_sgi(problem)
+    image = SgiImage(width, height, channels, int(data[3]), data[2] == 1)
+    size = height * channels * (8 if image.is_packed else width * image.bytes)
+    if size > len(data) - 512:
+        raise bad_sgi("its image data is cut short")
+    return image
+
+
+def sgi_bytes(image: SgiImage, data: Array[u8, 1]) -> Raises[Array[u8, 3], OSError]:
+    """The samples of an `image` of 1 byte each, from its file `data`, as rows by columns by
+    channels.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for run-length encoded rows that are damaged.
+    """
+    out: Array[u8, 3] = Array.zeros((image.height, image.width, image.channels), u8)
+    broken: Array[u8, 1] = Array.zeros(image.height, u8)
+    for row in prange(image.height):
+        for channel in range(image.channels):
+            line = _line(image, data, row, channel)
+            if line is None:
+                broken[row] = u8(1)
+                continue
+            for column in range(image.width):
+                out[row, column, channel] = u8(line[column])
+    if broken.max() > 0:
+        raise bad_sgi("its image data is damaged")
+    return out
+
+
+def sgi_words(image: SgiImage, data: Array[u8, 1]) -> Raises[Array[u16, 3], OSError]:
+    """The same for an `image` of 2 bytes a sample.
+
+    # Errors
+
+    As for `sgi_bytes`.
+    """
+    out: Array[u16, 3] = Array.zeros((image.height, image.width, image.channels), u16)
+    broken: Array[u8, 1] = Array.zeros(image.height, u8)
+    for row in prange(image.height):
+        for channel in range(image.channels):
+            line = _line(image, data, row, channel)
+            if line is None:
+                broken[row] = u8(1)
+                continue
+            for column in range(image.width):
+                out[row, column, channel] = line[column]
+    if broken.max() > 0:
+        raise bad_sgi("its image data is damaged")
+    return out
+
+
+def _number(data: Array[u8, 1], at: int, size: int) -> int:
+    """The number in the `size` bytes of `data` from `at`, the highest first."""
+    value = 0
+    for i in range(size):
+        value = value << 8 | int(data[at + i])
+    return value
+
+
+def _line(image: SgiImage, data: Array[u8, 1], row: int, channel: int) -> Array[u16, 1] | None:
+    """The samples of a `channel` in a `row`, or `None` where they are damaged. An encoded row is
+    counts, of a sample's size, whose lower 7 bits say how many samples: with the bit above them as
+    many follow, and without it one does, to be repeated. A count of 0 ends the row."""
+    step = image.bytes
+    out: Array[u16, 1] = Array.zeros(image.width, u16)
+    place = channel * image.height + image.height - 1 - row
+    if not image.is_packed:
+        start = 512 + place * image.width * step
+        for column in range(image.width):
+            out[column] = u16(_number(data, start + column * step, step))
+        return out
+    at = _number(data, 512 + 4 * place, 4)
+    end = at + _number(data, 512 + 4 * (image.height * image.channels + place), 4)
+    if end > len(data):
+        return None
+    column = 0
+    while at + step <= end:
+        code = int(data[at + step - 1])
+        count = code & 127
+        is_run = code < 128
+        at += step
+        if count == 0:
+            break
+        if count > image.width - column or at + step * (1 if is_run else count) > end:
+            return None
+        for i in range(count):
+            out[column + i] = u16(_number(data, at + (0 if is_run else i * step), step))
+        column += count
+        at += step * (1 if is_run else count)
+    return out if column == image.width else None
+
+
+def sgi_of_bytes(samples: Array[u8, 3]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of a plain SGI file with the picture `samples`, rows by columns by channels: 1 for
+    greys, 2 for greys with alpha, 3 for red, green and blue, 4 with alpha. `sgi_bytes` gives the
+    same back.
+
+    # Errors
+
+    `ValueError` for a picture that is not 1 to 65535 pixels wide and high.
+    """
+    height, width, channels = samples.shape
+    out = _started(height, width, channels, 1)
+    planes: Array[u8, 2] = Array.zeros((height * channels, width), u8)
+    for place in prange(height * channels):
+        row = height - 1 - place % height
+        for column in range(width):
+            planes[place, column] = samples[row, column, place // height]
+    out[512:] = planes.reshape(height * channels * width)
+    return out
+
+
+def sgi_of_words(samples: Array[u16, 3]) -> Raises[Array[u8, 1], ValueError]:
+    """The same for samples of 16 bits, which `sgi_words` gives back.
+
+    # Errors
+
+    As for `sgi_of_bytes`.
+    """
+    height, width, channels = samples.shape
+    out = _started(height, width, channels, 2)
+    planes: Array[u8, 2] = Array.zeros((height * channels, 2 * width), u8)
+    for place in prange(height * channels):
+        row = height - 1 - place % height
+        for column in range(width):
+            sample = samples[row, column, place // height]
+            planes[place, 2 * column] = u8(sample >> 8)
+            planes[place, 2 * column + 1] = u8(sample & 255)
+    out[512:] = planes.reshape(height * channels * 2 * width)
+    return out
+
+
+def _started(
+    height: int, width: int, channels: int, step: int
+) -> Raises[Array[u8, 1], ValueError]:
+    """A file with its header done and room for samples of `step` bytes."""
+    if not 1 <= width <= 65535 or not 1 <= height <= 65535:
+        raise ValueError(f"an SGI file is 1 to 65535 pixels wide and high, not {width} by {height}")
+    out: Array[u8, 1] = Array.zeros(512 + height * width * channels * step, u8)
+    top = 255 if step == 1 else 65535
+    sides = 2 if channels == 1 else 3
+    numbers = [474, step, sides, width, height, channels, 0, 0, 0, top]
+    for i, value in enumerate(numbers):
+        out[2 * i] = u8(value >> 8)
+        out[2 * i + 1] = u8(value & 255)
+    return out

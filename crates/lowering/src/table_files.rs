@@ -2,22 +2,23 @@
 //! `Table.read(path)` and `Table.write(frame, path)` of `astrobaryon.table`.
 //!
 //! The file is ECSV or FITS, which its name or `format=` says when the program runs, so each call
-//! builds both and chooses; [`crate::table_fits`] holds the choice and the FITS half, and this
-//! file the ECSV half. Its reader and writer are Baryon code in `<std>/astrobaryon_table_ecsv.byn` and
-//! `<std>/astrobaryon_table_ecsv_write.byn`, which know nothing of the schema, so this module
-//! tells them what each column's field holds ([`Builder::table_fields`]). To read:
+//! builds both and chooses; [`crate::table_fits`] holds the choice and the FITS half, and this file
+//! the ECSV half. Its reader and writer are Baryon code in `<std>/astrobaryon_table_ecsv.byn` and
+//! `<std>/astrobaryon_table_ecsv_write.byn`, which know nothing of the schema, so this module tells
+//! them what each column's field holds ([`Builder::table_fields`]). To read:
 //!
 //! 1. `ecsv_cells` reads the file, checks its header against the fields, and gives the cells
 //!    and, for each column, the number that converts it to its field's unit.
 //! 2. The functions that read a column of a CSV file read each column's cells
 //!    ([`Builder::csv_column`]).
-//! 3. `ecsv_converted` multiplies each column with a unit, in place.
+//! 3. `ecsv_widened` rounds a column of `f64`s that the file holds as `f32`s to those, and
+//!    `ecsv_converted` multiplies each column with a unit, in place.
 //! 4. The columns move into the frame's tuple.
 //!
 //! A column of times or of sky positions is one value of a class, not an array, so `ecsv_times` of
 //! `<std>/astrobaryon_table_ecsv_times.byn` or `ecsv_positions` of
-//! `<std>/astrobaryon_table_ecsv_positions.byn` reads its cells in place of steps 2 and 3, with what
-//! `ecsv_cells` found in the header: the scale of the times, the frame of the positions.
+//! `<std>/astrobaryon_table_ecsv_positions.byn` reads its cells in place of steps 2 and 3, with
+//! what `ecsv_cells` found in the header: the scale of the times, the frame of the positions.
 //!
 //! To write, each column's cells as text come from the library, by the column's type, then
 //! `ecsv_write` writes the file. A quantity is stored as its numbers, so only the lists of
@@ -46,7 +47,7 @@ fn datatype<'db>(db: &'db dyn TypeDb, element: Type<'db>) -> Option<String> {
 }
 
 /// The type of the values of a column of `element`s, and whether each may be `None`.
-fn values_of<'db>(db: &'db dyn TypeDb, element: Type<'db>) -> (Type<'db>, bool) {
+pub(crate) fn values_of<'db>(db: &'db dyn TypeDb, element: Type<'db>) -> (Type<'db>, bool) {
     match element.kind(db) {
         TypeKind::Optional(value) => (*value, true),
         _ => (element, false),
@@ -88,28 +89,29 @@ impl<'db> Builder<'db> {
             return self.unsupported(node, "`Table.read` without the frame's type");
         };
         let path = self.borrow(path);
-        let format = self.table_format(node);
+        let format = self.table_keyword("format", node);
+        let readme = self.table_keyword("readme", node);
         let Some(fields) = self.table_fields(checked, node) else {
             return;
         };
-        let file = [path.clone(), format];
+        let file = [path.clone(), format, readme];
         let into = place.clone();
         self.table_by_format(
-            (columns, &file, &fields),
+            &file,
             node,
             |builder| builder.table_read_fits(into, (checked, columns), path, &fields, node),
             |builder| builder.table_read_ecsv(place, (checked, columns), &file, &fields, node),
         );
     }
 
-    /// `Table.read` of the ECSV file whose path and `format=` are at `file` into `place`: the
-    /// columns `columns` of the frame, as the checker found them `checked`, with `fields` what
+    /// `Table.read` of the ECSV file whose path, `format=` and `readme=` are at `file` into `place`:
+    /// the columns `columns` of the frame, as the checker found them `checked`, with `fields` what
     /// the library is told of each.
     fn table_read_ecsv(
         &mut self,
         place: Place,
         (checked, columns): (&[Column<'db>], &[Column<'db>]),
-        file: &[Place; 2],
+        file: &[Place; 3],
         fields: &TableFields,
         node: NodeId,
     ) {
@@ -151,6 +153,8 @@ impl<'db> Builder<'db> {
                 self.forget();
                 return;
             };
+            let kinds = Place::from(cells).project(Projection::Field(3));
+            self.table_widened(values, written.element, (kinds, position), node);
             let factors = Place::from(cells).project(Projection::Field(2));
             self.table_converted(values, written.element, (factors, position), node);
             self.drop_later(values);
@@ -173,7 +177,8 @@ impl<'db> Builder<'db> {
         };
         let stored = self.borrow(frame);
         let path = self.borrow(path);
-        let format = self.table_format(node);
+        let format = self.table_keyword("format", node);
+        let readme = self.table_keyword("readme", node);
         let boolean = self.boolean_type();
         let overwrite = if let Some(written) = self.keyword_of(node, "overwrite") {
             self.borrow(written)
@@ -187,19 +192,19 @@ impl<'db> Builder<'db> {
         let Some(fields) = self.table_fields(checked, node) else {
             return;
         };
-        let file = [path.clone(), format];
+        let file = [path.clone(), format, readme];
         let into = place.clone();
         let source = (frame, stored);
         let given = (source.clone(), overwrite.clone());
         self.table_by_format(
-            (columns, &file, &fields),
+            &file,
             node,
             |builder| builder.table_write_fits(into, given, path, &fields, node),
             |builder| {
                 builder.table_write_ecsv(
                     place,
                     (source, columns),
-                    (&file, overwrite),
+                    (&file[..2], overwrite),
                     &fields,
                     node,
                 );
@@ -214,7 +219,7 @@ impl<'db> Builder<'db> {
         &mut self,
         place: Place,
         ((frame, stored), columns): ((NodeId, Place), &[Column<'db>]),
-        (file, overwrite): (&[Place; 2], Place),
+        (file, overwrite): (&[Place], Place),
         fields: &TableFields,
         node: NodeId,
     ) {
@@ -257,10 +262,9 @@ impl<'db> Builder<'db> {
         self.csv_call("ecsv_write", given, place, node);
     }
 
-    /// What the file's header is to say of the column of `element`s stored at `at`, as one text that
-    /// the scope then owns: the format, scale and precision of times, the frame and the parts of
-    /// positions. An empty text for a column of numbers or text.
-    /// `None` after a report.
+    /// What the file's header is to say of the column of `element`s stored at `at`, as one text
+    /// that the scope then owns: the format, scale and precision of times, the frame and the parts
+    /// of positions. An empty text for a column of numbers or text. `None` after a report.
     fn table_kind(&mut self, at: Place, element: Type<'db>, node: NodeId) -> Option<Operand<'db>> {
         if !self.is_object(element) {
             return Some(self.table_text_constant(""));
@@ -280,8 +284,8 @@ impl<'db> Builder<'db> {
     }
 
     /// The column of times or positions whose cells `cells` holds, as `ecsv_cells` gives them: the
-    /// column at `at.0`, `at.1` cells being kept of each row, named, for an error, by the text at `label`,
-    /// and of the type `stored`. `None` after a report.
+    /// column at `at.0`, `at.1` cells being kept of each row, named, for an error, by the text at
+    /// `label`, and of the type `stored`. `None` after a report.
     fn table_objects(
         &mut self,
         cells: Local,
@@ -451,9 +455,10 @@ impl<'db> Builder<'db> {
             .collect()
     }
 
-    /// The place of what the call `node` gives as `format=`, and of an empty text without it.
-    pub(crate) fn table_format(&mut self, node: NodeId) -> Place {
-        if let Some(written) = self.keyword_of(node, "format") {
+    /// The place of the text that the call `node` gives as `keyword=`, and of an empty one without
+    /// it.
+    pub(crate) fn table_keyword(&mut self, keyword: &str, node: NodeId) -> Place {
+        if let Some(written) = self.keyword_of(node, keyword) {
             return self.borrow(written);
         }
         let empty = self.table_text_constant("");

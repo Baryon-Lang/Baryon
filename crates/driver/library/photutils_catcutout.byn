@@ -10,6 +10,7 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 from math import isfinite
 
 from photutils_catmeasure import Inputs
+from photutils_catwindow import boxes_held
 from photutils_cutout import CutoutImage
 
 
@@ -63,14 +64,15 @@ def cutout_masks(inputs: Inputs) -> list[Array[bool, 2]]:
     """Each source's box, True outside its segment, where `mask` is True and where the data is
     NaN or infinite: the mask of Photutils' masked cutouts."""
     masks: list[Array[bool, 2]] = []
+    boxes = boxes_held(inputs)
     for k in range(inputs.boxes.shape[0]):
-        rows = inputs.boxes[k, 1] - inputs.boxes[k, 0]
-        columns = inputs.boxes[k, 3] - inputs.boxes[k, 2]
+        rows = boxes[k, 1] - boxes[k, 0]
+        columns = boxes[k, 3] - boxes[k, 2]
         mask: Array[bool, 2] = Array.zeros((rows, columns), bool)
         for i in range(rows):
             for j in range(columns):
-                row = inputs.boxes[k, 0] + i
-                column = inputs.boxes[k, 2] + j
+                row = boxes[k, 0] + i
+                column = boxes[k, 2] + j
                 outside = inputs.segm[row, column] != inputs.labels[k]
                 mask[i, j] = outside or inputs.plane[row, column] != 0
         masks.append(mask)
@@ -78,14 +80,14 @@ def cutout_masks(inputs: Inputs) -> list[Array[bool, 2]]:
 
 
 def source_cutouts(
-    array: Array[f64, 2], data: Array[f64, 2], xcen: Array[f64, 1], ycen: Array[f64, 1],
+    array: Array[f64, 2], inputs: Inputs, xcen: Array[f64, 1], ycen: Array[f64, 1],
     all_masked: Array[bool, 1], shape: tuple[int, int], mode: str, fill_value: f64,
 ) -> Raises[list[CutoutImage | None], ValueError]:
     """`make_cutouts`: the cutout of `array` of `shape` centred on each centroid `(xcen,
     ycen)`, None where the centroid is not finite or every pixel of the source is masked.
-    Raises Photutils' `ValueError` for an `array` of another shape than `data` or a `mode`
-    other than `"partial"` and `"trim"`. Cost: a copy of each cutout's pixels."""
-    if array.shape[0] != data.shape[0] or array.shape[1] != data.shape[1]:
+    Raises Photutils' `ValueError` for an `array` of another shape than the whole
+    image or a `mode` other than `"partial"` and `"trim"`. Cost: a copy of each cutout's pixels."""
+    if array.shape[0] != inputs.rows or array.shape[1] != inputs.columns:
         raise ValueError("array must have the same shape as data")
     if mode != "partial" and mode != "trim":
         raise ValueError("mode must be 'partial' or 'trim'")

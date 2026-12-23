@@ -19,15 +19,17 @@ def main() -> Raises[None, OSError | ValueError]:
     Table.write(near, "near.ecsv", overwrite=True)
 ```
 
-- `Table.read(path, format=, columns=)` gives the frame its context names. The file's unit is
-  converted to the field's.
+- `Table.read(path, format=, columns=, readme=)` gives the frame its context names. The file's unit
+  is converted to the field's. `readme=` is the file that describes a table of the CDS.
 - `Table.write(frame, path, format=, overwrite=, columns=)` writes a frame, units included.
 - `Table.info(path)` says what is in a file whose columns are not known. `print(info)` lists them,
   `info.meta` holds the file's notes, and `info.struct("Star")` writes the struct above.
 
-`format=` is `"ascii.ecsv"` or `"fits"`, or left out for a path that ends in `.ecsv` or `.fits`.
-`columns=` ties a field to a column whose name is not a Baryon name, `columns={"b_v": "B-V"}`; the
-column's name may be any text, one the program's user typed included.
+`format=` is `"ascii.ecsv"`, `"fits"`, `"votable"`, `"ascii.ipac"`, `"ascii.cds"`, `"ascii.mrt"`,
+`"ascii.fixed_width"`, `"ascii.fixed_width_two_line"` or `"ascii.fixed_width_no_header"`. It may be
+left out for a path that ends in `.ecsv`, `.fits` or `.vot`. `columns=` ties a field to a column
+whose name is not a Baryon name, `columns={"b_v": "B-V"}`; the column's name may be any text, one
+the program's user typed included.
 
 The compiler knows `read` and `write`, since what they give depends on the struct, so this class
 holds no code for them. See the reference, `docs/reference/astrobaryon-table.md`.
@@ -44,8 +46,11 @@ class Table(Struct):
     """The name `Table.read`, `Table.write` and `Table.info` are called on. A table itself is a
     `DataFrame`."""
 
-    def info(path: str, format: str = "") -> Raises[TableInfo, OSError | ValueError]:
-        """What is in the file `path`: its columns with their types, units and descriptions, how many
-        rows and empty cells it has, and its notes. `format` is as for `Table.read`. Raises `OSError`
-        when the file cannot be read, and `ValueError`, naming it, when it is not a table."""
-        return table_info(path, format)
+    def info(
+        path: str, format: str = "", readme: str = ""
+    ) -> Raises[TableInfo, OSError | ValueError]:
+        """What is in the file `path`: its columns with their types, units and descriptions, how
+        many rows and empty cells it has, and its notes. `format` and `readme` are as for
+        `Table.read`. Raises `OSError` when the file cannot be read, and `ValueError`, naming it,
+        when it is not a table."""
+        return table_info(path, format, readme)

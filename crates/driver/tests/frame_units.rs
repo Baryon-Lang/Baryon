@@ -212,7 +212,7 @@ error: `Table.read` does not take `hdu`
    |
 17 |     c: DataFrame[Star] = Table.read("a.ecsv", hdu=1)
    |                                               ^^^ not a keyword it has
-   = note: it takes the path, `format=` and `columns=`
+   = note: it takes the path, `format=`, `columns=` and `readme=`
 
 error: `DataFrame[Star]` has no column `colour`
   --> main.byn:18:56

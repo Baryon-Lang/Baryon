@@ -1,0 +1,125 @@
+"""Internal file of the image library (roadmap 4.8.10.2): a picture as the array that the filters
+take which look at more than one pixel, and back. A program cannot import this file.
+
+Such a filter takes 64-bit floats, red, green and blue first, either sRGB numbers or the light they
+stand for, 0 to 1. For a picture of 24 million pixels that is 576 MB, or 768 MB with an alpha. Both
+ways go over the picture once, from its own samples and back into samples of the same kind.
+"""
+
+from images import Image
+from images_colors import encoded, linear
+from images_modes import depth_in
+from images_tables import (
+    Tables,
+    byte_for_number,
+    byte_tables,
+    float_for_number,
+    load_byte,
+    load_float,
+    load_word,
+    no_tables,
+    number_in_byte,
+    number_in_float,
+    number_in_word,
+    store_byte,
+    store_float,
+    store_word,
+    unchanged,
+    word_for_number,
+    word_tables,
+)
+
+
+def opened(image: Image, in_light: bool, channels: int) -> Array[f64, 3]:
+    """The red, green and blue of `image`, 0 to 1, as light or as sRGB numbers, and with 4
+    `channels` its alpha after them, 1 where it has none. A grey picture has three equal colours."""
+    depth, none = depth_in(image.mode), no_tables()
+    if depth == 8:
+        bytes = image.to_array(u8)
+        if in_light:
+            return _opened(bytes, channels, byte_tables(), load_byte, number_in_byte)
+        return _opened(bytes, channels, none, number_in_byte, number_in_byte)
+    if depth == 16:
+        words = image.to_array(u16)
+        if in_light:
+            return _opened(words, channels, word_tables(), load_word, number_in_word)
+        return _opened(words, channels, none, number_in_word, number_in_word)
+    floats = image.to_array(f32)
+    if in_light:
+        return _opened(floats, channels, none, load_float, number_in_float)
+    return _opened(floats, channels, none, number_in_float, number_in_float)
+
+
+def closed(
+    image: Image, changed: Array[f64, 3], in_light: bool
+) -> Raises[Image, ValueError]:
+    """The inverse of `opened`: `image` with the colours in `changed`, which has its size. The mode
+    stays, so a grey picture gets them weighed into grey as `Image.convert` does. The alpha is that
+    of `changed`, or stays as well where that has only three channels."""
+    depth, none = depth_in(image.mode), no_tables()
+    if depth == 8:
+        bytes = image.to_array(u8)
+        if in_light:
+            _close(bytes, changed, byte_tables(), store_byte, byte_for_number, encoded, linear)
+        else:
+            _close(bytes, changed, none, byte_for_number, byte_for_number, unchanged, unchanged)
+        return Image.fromarray(bytes)
+    if depth == 16:
+        words = image.to_array(u16)
+        if in_light:
+            _close(words, changed, none, store_word, word_for_number, encoded, linear)
+        else:
+            _close(words, changed, none, word_for_number, word_for_number, unchanged, unchanged)
+        return Image.fromarray(words)
+    floats = image.to_array(f32)
+    if in_light:
+        _close(floats, changed, none, store_float, float_for_number, encoded, linear)
+    else:
+        _close(floats, changed, none, float_for_number, float_for_number, unchanged, unchanged)
+    return Image.fromarray(floats)
+
+
+def _opened[T: Number](
+    samples: Array[T, 3], channels: int, tables: Tables, load: Callable[[T, Tables], f64],
+    share: Callable[[T, Tables], f64],
+) -> Array[f64, 3]:
+    """`opened` for any number type. `load` changes a sample of a colour, and `share` an alpha."""
+    rows, columns, held = samples.shape
+    # How far green and blue lie from red.
+    step = 1 if held >= 3 else 0
+    result = Array.zeros((rows, columns, channels), f64)
+    for row in prange(rows):
+        for column in range(columns):
+            result[row, column, 0] = load(samples[row, column, 0], tables)
+            result[row, column, 1] = load(samples[row, column, step], tables)
+            result[row, column, 2] = load(samples[row, column, 2 * step], tables)
+            if channels == 4:
+                alpha = 1.0
+                if held % 2 == 0:
+                    alpha = share(samples[row, column, held - 1], tables)
+                result[row, column, 3] = alpha
+    return result
+
+
+def _close[T: Number](
+    samples: InOut[Array[T, 3]], changed: Array[f64, 3], tables: Tables,
+    store: Callable[[f64, Tables], T], share: Callable[[f64, Tables], T],
+    to_number: Callable[[f64], f64], from_number: Callable[[f64], f64],
+) -> None:
+    """`closed` for any number type, into `samples`, those of the picture as it was. `store` and
+    `share` are the inverses of those of `_opened`. `to_number` and `from_number` change a colour
+    into an sRGB number, in which a grey is weighed, and back."""
+    rows, columns, held = samples.shape
+    for row in prange(rows):
+        for column in range(columns):
+            red = changed[row, column, 0]
+            green, blue = changed[row, column, 1], changed[row, column, 2]
+            if held < 3 and (red != green or green != blue):
+                number = 0.299 * to_number(red) + 0.587 * to_number(green)
+                red = from_number(number + 0.114 * to_number(blue))
+            samples[row, column, 0] = store(red, tables)
+            if held >= 3:
+                samples[row, column, 1] = store(green, tables)
+                samples[row, column, 2] = store(blue, tables)
+            if held % 2 == 0 and changed.shape[2] == 4:
+                samples[row, column, held - 1] = share(changed[row, column, 3], tables)

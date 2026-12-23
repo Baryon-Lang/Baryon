@@ -1,0 +1,141 @@
+"""Finds what the `ReadMe` of a catalog of the CDS says of one table (roadmap 4.2.6.17, decision
+0100, rule 4). A program cannot import this file.
+
+The CDS in Strasbourg keeps a catalog as one `ReadMe` and a file of rows for each table. The
+`ReadMe` has a part for each table or group of tables, which starts with a line that names their
+files:
+
+    Byte-by-byte Description of file: table1.dat, table2*.dat
+
+`<std>/astrobaryon_table_cds.byn` reads such a part as it reads the one above the rows of a table in
+one file. A name may be a pattern, as the shell has them: `*` stands for any text, `?` for one
+character, and `[ab]` for one of those.
+"""
+
+from astrobaryon_table_cds import cds_header, is_ruler
+from astrobaryon_table_text_header import TextTable
+from astrobaryon_table_votable_file import table_bytes
+
+_START: Final = "byte-by-byte description of file: "
+
+
+def check_readme(path: str, format: str, readme: str) -> Raises[None, ValueError]:
+    """Raises `ValueError` when the program gives a `readme=` for the table `path` in another format
+    than the one that has such a file. An empty `readme` is none."""
+    if readme != "" and format != "ascii.cds" and format != "cds":
+        given = "no format is given" if format == "" else f"the format given is '{format}'"
+        raise ValueError(f"{path}: `readme=` goes with the format 'ascii.cds', and {given}")
+
+
+def _closing(pattern: str, at: int) -> int:
+    """Where the `]` of the set that opens at `at` stands in `pattern`, or -1 for none. One that
+    comes first in the set is one of its characters."""
+    end = at + 1
+    if end < len(pattern) and pattern[end] == "!":
+        end += 1
+    end += 1
+    while end < len(pattern) and pattern[end] != "]":
+        end += 1
+    return end if end < len(pattern) else -1
+
+
+def _in_set(letter: str, set: str) -> bool:
+    """Whether `letter` is one of `set`, what stands between the brackets: characters, and ranges
+    such as `0-9`. After a `!` it is whether `letter` is none of them."""
+    at = 1 if set.startswith("!") else 0
+    found = False
+    while at < len(set):
+        if at + 2 < len(set) and set[at + 1] == "-":
+            found = found or set[at] <= letter <= set[at + 2]
+            at += 3
+        else:
+            found = found or set[at] == letter
+            at += 1
+    return found != set.startswith("!")
+
+
+def matches(name: str, pattern: str) -> bool:
+    """Whether the file name `name` is one that `pattern` stands for, as Python's `fnmatch` says."""
+    at = 0
+    place = 0
+    # Where to go on when what follows the last `*` does not fit: one character further.
+    star = -1
+    kept = 0
+    while at < len(name):
+        width = 0
+        if place < len(pattern):
+            closing = _closing(pattern, place) if pattern[place] == "[" else -1
+            if pattern[place] == "*":
+                star = place
+                kept = at
+                place += 1
+                continue
+            if closing >= 0:
+                fits = _in_set(name[at], pattern[place + 1 : closing])
+                width = closing + 1 - place if fits else 0
+            elif pattern[place] == "?" or pattern[place] == name[at]:
+                width = 1
+        if width > 0:
+            at += 1
+            place += width
+        elif star >= 0:
+            kept += 1
+            at = kept
+            place = star + 1
+        else:
+            return False
+    while place < len(pattern) and pattern[place] == "*":
+        place += 1
+    return place == len(pattern)
+
+
+def _names(line: str, table: str) -> bool:
+    """Whether `line` starts the part that describes the file named `table`."""
+    if not line.lower().startswith(_START):
+        return False
+    for pattern in line[len(_START) :].replace(",", " ").split(" "):
+        if pattern != "" and matches(table, pattern):
+            return True
+    return False
+
+
+def _part_for(text: str, table: str) -> str:
+    """The part of `text`, a `ReadMe`, that describes the file named `table`, up to the line of
+    dashes under its columns. Empty when no part does."""
+    part: list[str] = []
+    rulers = 0
+    for written in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        line = written.strip()
+        if len(part) == 0 and not _names(line, table):
+            continue
+        part.append(line.copy())
+        if is_ruler(line):
+            rulers += 1
+            if rulers == 3:
+                break
+    return "".join([line + "\n" for line in part])
+
+
+def described_table(
+    path: str, data: Owned[Array[u8, 1]], readme: str
+) -> Raises[TextTable, OSError | ValueError]:
+    """The table whose rows are `data`, the bytes of the file `path`, and whose columns the file
+    `readme` describes, read up to its first row. Raises `OSError` when `readme` cannot be read, and
+    `ValueError`, naming it, when it describes no such table or not as the CDS has it."""
+    text = ""
+    try:
+        text = table_bytes(readme).decode()
+    except ValueError as error:
+        raise ValueError(f"{readme}: this is not a table of text: {error.message}")
+    table = path.split("/")[-1].copy()
+    if table.endswith(".gz"):
+        table = table[: len(table) - 3].copy()
+    part = _part_for(text, table)
+    if part == "":
+        message = f"{readme}: no line `Byte-by-byte Description of file` names '{table}'"
+        raise ValueError(message)
+    file = cds_header(readme, part.encode())
+    # Every line of the other file is a row.
+    file.data = data
+    file.at = 0
+    return file

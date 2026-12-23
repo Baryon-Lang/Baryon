@@ -135,7 +135,7 @@ impl<'db> Function<'_, '_, 'db> {
             TypeKind::Optional(value) => self.holds_box(*value),
             TypeKind::Union(members) => members.iter().any(|&member| self.holds_box(member)),
             TypeKind::Tuple(_) | TypeKind::Struct(_) => (0..)
-                .map_while(|position| self.field(ty, position).ok())
+                .map_while(|position| self.types.field(ty, position).ok())
                 .any(|field| self.holds_box(field)),
             _ => false,
         }

@@ -1,0 +1,278 @@
+"""Internal file of the image library (roadmap 4.8.8.1): the filters of GIMP's menus that sharpen a
+picture or find the edges in it. A program cannot import this file.
+
+Each function takes a picture as rows by columns by red, green, blue and alpha, from 0 to 1 and in
+linear light, with the colours not multiplied by the alpha, and gives a new one of the same size.
+Results can be below 0 or above 1. Where a filter works on sRGB numbers, which are nearer to what an
+eye sees than light is, its description says so. The filters that find edges look at the colours
+alone and keep the alpha: a clear pixel has a colour too, so it can make an edge.
+
+Sources: Gonzalez and Woods, "Digital Image Processing", for the masks of Sobel, Prewitt, Roberts
+and Laplace; Marr and Hildreth, "Theory of edge detection" (Proceedings of the Royal Society B 207,
+1980), for zero crossings and the difference of Gaussians; GIMP 3.2's manual,
+<https://docs.gimp.org/3.2/en/>, for what each filter does. What they leave open was settled by
+measuring what GIMP 3.2.2 gives for small pictures, which `crates/driver/tests/fixtures/gimp` holds.
+`sources.md` there says for each function where it comes from.
+"""
+
+from math import atan2, hypot, sqrt
+
+from images_blur import Border, around, gaussian_blurred
+from images_colors import encoded, linear
+from images_gauss import blurred_light
+from images_tones import luminance
+
+_TO_NUMBER: Final = 0.4545  # GIMP rounds 1 / 2.2 to this in the contrast of High Pass
+
+
+class Edge(Enum):
+    """The ways of Edge to find an edge, by GIMP's names."""
+
+    SOBEL = 0
+    PREWITT = 1
+    GRADIENT = 2
+    ROBERTS = 3
+    DIFFERENTIAL = 4
+    LAPLACE = 5
+
+
+def sharpened(
+    picture: Array[f32, 3], deviation: f64, amount: f64, threshold: f64
+) -> Array[f32, 3]:
+    """Sharpen (Unsharp Mask): moves each pixel away from its Gaussian blur of `deviation` pixels,
+    by `amount` times the difference. The blur is the fast one from a deviation of 1. An opaque
+    `picture` may leave out the alpha.
+
+    A `threshold` above 0 leaves alone what differs little, such as noise in a smooth area: pixels
+    where twice the luminance of the difference, as an sRGB number, is no more than it. The change
+    fades in over the pixel or two around the others."""
+    result = blurred_light(picture, deviation, deviation, 0.0)
+    rows, columns, channels = picture.shape
+    share: Array[f32, 3] = Array.zeros((0, 0, 0), f32)
+    if threshold > 0.0:
+        # As a grey picture, black where nothing changes.
+        share = Array.ones((rows, columns, 2), f32)
+        for row in prange(rows):
+            for column in range(columns):
+                if channels == 4:
+                    share[row, column, 1] = picture[row, column, 3]
+                red = abs(f64(picture[row, column, 0]) - f64(result[row, column, 0]))
+                green = abs(f64(picture[row, column, 1]) - f64(result[row, column, 1]))
+                blue = abs(f64(picture[row, column, 2]) - f64(result[row, column, 2]))
+                if encoded(2.0 * luminance(red, green, blue)) <= threshold:
+                    share[row, column, 0] = 0.0
+        share = blurred_light(share, 1.0, 1.0, 0.0)
+    for row in prange(rows):
+        for column in range(columns):
+            weight = amount * f64(share[row, column, 0]) if threshold > 0.0 else amount
+            for channel in range(3):
+                old = f64(picture[row, column, channel])
+                apart = old - f64(result[row, column, channel])
+                result[row, column, channel] = f32(old + weight * apart)
+            if channels == 4:
+                result[row, column, 3] = picture[row, column, 3]
+    return result
+
+
+def high_passed(
+    picture: Array[f64, 3], deviation: f64, contrast: f64
+) -> Array[f64, 3]:
+    """High Pass: what a Gaussian blur of `deviation` pixels takes away, around a middling grey. It
+    is the negative of the blur laid over the picture at half its opacity, in sRGB numbers, and then
+    `contrast` times as far from the middle of a gamma of 2.2. Laid over the picture in the mode
+    Overlay or Grain Merge, it sharpens."""
+    blurred = gaussian_blurred(picture, deviation, deviation, False)
+    result = picture.copy()
+    for row in prange(picture.shape[0]):
+        for column in range(picture.shape[1]):
+            cover = 0.5 * blurred[row, column, 3]
+            under = picture[row, column, 3] * (1.0 - cover)
+            alpha = cover + under
+            result[row, column, 3] = alpha
+            for channel in range(3):
+                if alpha == 0.0:
+                    result[row, column, channel] = 0.0
+                    continue
+                negative = 1.0 - encoded(blurred[row, column, channel])
+                both = cover * negative + under * encoded(picture[row, column, channel])
+                number = _raised(linear(both / alpha), _TO_NUMBER)
+                result[row, column, channel] = _raised((number - 0.5) * contrast + 0.5, 2.2)
+    return result
+
+
+def edges(picture: Array[f64, 3], edge: Edge, amount: f64, border: Border) -> Array[f64, 3]:
+    """Edge: how much the sRGB numbers of each channel change around each pixel, times `amount`.
+    `border` says what is past the picture. The masks have the plain numbers of the book.
+
+    SOBEL compares the pixels on the two sides, the nearest counting double. PREWITT takes the
+    strongest of eight directions. GRADIENT compares a pixel with the next, ROBERTS along the
+    diagonals, and DIFFERENTIAL in blocks of four: these three are sensitive to noise and lie half a
+    pixel off. LAPLACE, the difference from the eight around, is negative on the bright side."""
+    result = picture.copy()
+    for row in prange(picture.shape[0]):
+        for column in range(picture.shape[1]):
+            near = Array.zeros((3, 3, 3), f64)
+            for place in range(9):
+                i, j = place // 3, place % 3
+                color = around(picture, row + i - 1, column + j - 1, border)
+                near[0, i, j] = encoded(color[0])
+                near[1, i, j] = encoded(color[1])
+                near[2, i, j] = encoded(color[2])
+            for channel in range(3):
+                change = _edge(near[channel, :, :].copy(), edge, amount)
+                result[row, column, channel] = linear(change)
+    return result
+
+
+def sobel(picture: Array[f64, 3], across: bool, down: bool, signed: bool) -> Array[f64, 3]:
+    """Sobel: how fast the light changes from pixel to pixel, `across` the picture, `down` it, or
+    both. It is a slope: half the difference of the two sides, the nearest pixels counting double.
+    With both it is the root mean square of the two. With one and `signed`, half the slope is added
+    to a middling 0.5, so that a rise is brighter than that and a fall darker. The outside is black,
+    so the picture's own edge shows."""
+    result = picture.copy()
+    for row in prange(picture.shape[0]):
+        for column in range(picture.shape[1]):
+            for channel in range(3):
+                right = _side(picture, row, column + 1, 1, 0, channel)
+                left = _side(picture, row, column - 1, 1, 0, channel)
+                below = _side(picture, row + 1, column, 0, 1, channel)
+                above = _side(picture, row - 1, column, 0, 1, channel)
+                value = 0.0
+                if across and down:
+                    value = hypot(right - left, below - above) / sqrt(2.0)
+                elif across or down:
+                    slope = right - left if across else below - above
+                    value = 0.5 + 0.5 * slope if signed else abs(slope)
+                elif signed:
+                    value = 0.5
+                result[row, column, channel] = value
+    return result
+
+
+def gradient(picture: Array[f64, 3]) -> Array[f64, 3]:
+    """Image Gradient, as rows by columns by its size and its direction. For each pixel it takes the
+    channel that changes most between the neighbours on its two sides, in sRGB numbers. The
+    direction is in radians, clockwise from the right as seen on the screen, and points to the
+    darker side. The edge pixels repeat outwards."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    result = Array.zeros((rows, columns, 2), f64)
+    for row in prange(rows):
+        for column in range(columns):
+            left, right = max(0, column - 1), min(columns - 1, column + 1)
+            above, below = max(0, row - 1), min(rows - 1, row + 1)
+            for channel in range(3):
+                x = encoded(picture[row, left, channel]) - encoded(picture[row, right, channel])
+                y = encoded(picture[above, column, channel])
+                y -= encoded(picture[below, column, channel])
+                if hypot(x, y) > result[row, column, 0]:
+                    result[row, column, 0] = hypot(x, y)
+                    result[row, column, 1] = atan2(y, x)
+    return result
+
+
+def gaussian_difference(
+    picture: Array[f64, 3], narrow: f64, wide: f64
+) -> Array[f64, 3]:
+    """Difference of Gaussians: the picture blurred with the deviation `narrow`, less the picture
+    blurred with `wide`. What is left are the details of the sizes between, and the sign changes
+    along an edge. The alpha is that of the first."""
+    result = gaussian_blurred(picture, narrow, narrow, False)
+    second = gaussian_blurred(picture, wide, wide, False)
+    for channel in range(3):
+        result[:, :, channel] = result[:, :, channel] - second[:, :, channel]
+    return result
+
+
+def laplace_lines(picture: Array[f64, 3]) -> Array[f64, 3]:
+    """Laplace: lines a pixel wide where the picture is steepest. A line is where the difference
+    from the eight pixels around turns negative: on a pixel where it is positive, next to one where
+    it is not. Its strength is the largest difference from the four nearest, in sRGB numbers.
+    The edge pixels repeat outwards."""
+    rows, columns = picture.shape[0], picture.shape[1]
+    numbers = Array.zeros((rows, columns, 3), f64)
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(3):
+                numbers[row, column, channel] = encoded(picture[row, column, channel])
+    turns = Array.zeros((rows, columns, 3), f64)
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(3):
+                total = -9.0 * numbers[row, column, channel]
+                for place in range(9):
+                    i = max(0, min(rows - 1, row + place // 3 - 1))
+                    j = max(0, min(columns - 1, column + place % 3 - 1))
+                    total += numbers[i, j, channel]
+                turns[row, column, channel] = total
+    result = picture.copy()
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(3):
+                own, strength, crosses = numbers[row, column, channel], 0.0, False
+                for place in range(9):
+                    i = max(0, min(rows - 1, row + place // 3 - 1))
+                    j = max(0, min(columns - 1, column + place % 3 - 1))
+                    crosses = crosses or turns[i, j, channel] < 0.0
+                    if place % 2 == 1:
+                        strength = max(strength, abs(numbers[i, j, channel] - own))
+                is_line = crosses and turns[row, column, channel] > 0.0
+                result[row, column, channel] = linear(strength) if is_line else 0.0
+    return result
+
+
+def _edge(near: Array[f64, 2], edge: Edge, amount: f64) -> f64:
+    """What Edge gives for the middle of the 3 by 3 numbers `near`."""
+    x, y = 0.0, 0.0
+    if edge == Edge.LAPLACE:
+        return amount * (near.sum() - 9.0 * near[1, 1])
+    if edge == Edge.PREWITT:
+        return amount * _strongest(near)
+    if edge == Edge.SOBEL:
+        x = near[0, 2] + 2.0 * near[1, 2] + near[2, 2]
+        x -= near[0, 0] + 2.0 * near[1, 0] + near[2, 0]
+        y = near[2, 0] + 2.0 * near[2, 1] + near[2, 2]
+        y -= near[0, 0] + 2.0 * near[0, 1] + near[0, 2]
+    elif edge == Edge.GRADIENT:
+        x, y = near[1, 2] - near[1, 1], near[2, 1] - near[1, 1]
+    elif edge == Edge.ROBERTS:
+        x, y = near[1, 1] - near[2, 2], near[1, 2] - near[2, 1]
+    else:
+        x = near[1, 2] + near[2, 2] - near[1, 1] - near[2, 1]
+        y = near[2, 1] + near[2, 2] - near[1, 1] - near[1, 2]
+    return amount * hypot(x, y)
+
+
+def _strongest(near: Array[f64, 2]) -> f64:
+    """The largest of Prewitt's eight masks, or 0. Each has five numbers in a row around the middle
+    count for it, and the other three and twice the middle against it."""
+    ring = [
+        near[0, 0], near[0, 1], near[0, 2], near[1, 2],
+        near[2, 2], near[2, 1], near[2, 0], near[1, 0],
+    ]
+    best = 0.0
+    for first in range(8):
+        total = -2.0 * near[1, 1]
+        for step in range(8):
+            number = ring[(first + step) % 8]
+            total += number if step < 5 else -number
+        best = max(best, total)
+    return best
+
+
+def _side(
+    picture: Array[f64, 3], row: int, column: int, down: int, across: int, channel: int
+) -> f64:
+    """A quarter of the pixel at `row` and `column` counted twice and of its neighbours one step of
+    `down` and `across` to each side. Past the edges there is 0."""
+    total = 0.0
+    for step in range(-1, 2):
+        i, j = row + step * down, column + step * across
+        if 0 <= i < picture.shape[0] and 0 <= j < picture.shape[1]:
+            total += (2.0 if step == 0 else 1.0) * picture[i, j, channel] / 4.0
+    return total
+
+
+def _raised(value: f64, power: f64) -> f64:
+    """`value` to the `power`, with the sign kept outside."""
+    return value**power if value >= 0.0 else -((-value) ** power)

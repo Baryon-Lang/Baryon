@@ -192,7 +192,7 @@ fn standard_library_modules_are_accepted_by_name() {
             ("physics/forces.byn", forces),
             ("main.byn", program)
         ]),
-        "error: the standard library module `math` has no submodules\n --> main.byn:4:8\n  |\n4 | import math.special\n  |        ^^^^^^^^^^^^ no such module\n\nerror: `random.Philox` is not a value in Baryon\n  --> main.byn:10:38\n   |\n10 |     print(math.pi, sqrt(2.0), random.Philox, physics.forces.total())\n   |                                      ^^^^^^ not a constant\n   = note: only a module's constants are read without a call, such as `math.pi`; the language reference lists what `random` has"
+        "error: the standard library module `math` has no submodules\n --> main.byn:4:8\n  |\n4 | import math.special\n  |        ^^^^^^^^^^^^ no such module\n\nerror: `random.Philox` is not a value in Baryon\n  --> main.byn:10:38\n   |\n10 |     print(math.pi, sqrt(2.0), random.Philox, physics.forces.total())\n   |                                      ^^^^^^ not a constant\n   = note: only a module's constants, such as `math.pi`, and most functions of `math` are read without a call; the language reference lists what `random` has"
     );
 }
 

@@ -6,7 +6,8 @@ use super::examples::prints;
 use super::photutils_psf::{example_of, prints_beside};
 use std::io;
 
-/// Images of four models agree with Photutils' to 1e-14, with every way of making a pixel,
+/// Images of five models agree with Photutils' to 1e-14, with every way of making a pixel, a
+/// box for all sources, one for each and the models' own (roadmap 4.7.28),
 /// sources off the edges and missing values, a local level and columns under other names. The
 /// random tables keep their limits, separations and borders, and repeat with their seed.
 #[test]
@@ -15,7 +16,7 @@ fn simulated_images_match_photutils() -> io::Result<()> {
         "photutils-model-images",
         include_str!("../fixtures/model_images/images.byn"),
         "model_images",
-        "6 of 6\n\
+        "12 of 12\n\
          x_0 40, y_0 40, flux 40, fwhm 40\n\
          True True True True True\n\
          True True True\n\

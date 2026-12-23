@@ -80,6 +80,36 @@ a number's width or kind.
 A conversion that would lose a value panics rather than wraps, because a silently wrapped number in
 a simulation is a wrong answer with no error.
 
+**In loops.** The check costs little in a release build when a `for i in range(...)` loop only
+computes, converts, reads and stores numbers, as this one does:
+
+```python
+def to_bytes(x: Array[f32, 1]) -> Array[u8, 1]:
+    out = Array.zeros(len(x), u8)
+    for i in range(len(x)):
+        out[i] = u8(x[i])
+    return out
+```
+
+Such a loop converts several elements at once and checks them all after its last one: 0.21
+nanoseconds an element on one core of a 2.1 GHz Xeon, against 1.06 when each check may stop the
+loop. A value that does not fit stops the program with the same message at the same line, that of
+the first to fail where a loop converts several. [`astype`](array-ranges.md#converting-elements) is
+always one of these loops. `u8(int(x[i] + 0.5))` takes no longer than `u8(x[i] + 0.5)`. Any of the
+following makes a loop check each value at once instead:
+
+- it uses the result as an index or in an `if`, prints, or calls a function that is not a
+  mathematical one;
+- it ends early, or `range` is given a number so small that it converts fewer than eight times in
+  all, as `for c in range(3)` with one conversion does;
+- it converts more than once each time round and reads an array it also stores into.
+
+Elements that lie next to each other gain most: a loop that writes three `u8`s each time round to
+three arrays takes 0.6 nanoseconds instead of 3.1. The colors of an image, shape `(height, width,
+3)`, do as well as they can when the loop names each, `out[y, x, 0]`, `out[y, x, 1]` and
+`out[y, x, 2]`: from `f32` to `u8` a pixel takes 1.5 nanoseconds instead of 3.1. A loop
+`for c in range(3)` inside the one over the pixels takes 2.8.
+
 ### Rounding
 
 `round(x)` is the nearest integer to `x`, an `int`, with a tie going to the even neighbour, as in
@@ -386,8 +416,24 @@ def classify(energy: f64) -> str:
 
 After a `try` statement, a variable assigned in the `try` body is assigned only if every `except`
 branch also assigns it or leaves the function. A loop body may run zero times, so a variable first
-assigned inside a loop is not assigned after it. A `match` that handles every value counts like an
-`if` with an `else`.
+assigned inside a loop is not assigned after it. `while True:` is the exception, because it ends
+only through a `break`: after it, a variable is assigned when every `break` is reached with it
+assigned. A `match` that handles every value counts like an `if` with an `else`.
+
+```python
+def first_square_above(limit: int) -> int:
+    n = 0
+    while True:
+        n += 1
+        square = n * n
+        if square > limit:
+            break
+    return square  # assigned before the only `break`
+
+
+def main():
+    print(first_square_above(50))  # 64
+```
 
 A function that returns a value must not reach its end: every path ends in `return` or `raise`.
 `while True:` with no `break` counts as never ending, so a search loop that returns from inside
@@ -404,9 +450,25 @@ VERBOSE: Final = False
 ```
 
 A module-level name annotated `Final` is a constant. Its value is computed by the compiler, so it
-must be built from literals, other constants, arithmetic and the `math` functions. Its type is the
-literal's default (`int`, `float`) unless written as `Final[T]`. Constants can be used where the
-compiler needs a compile-time value, such as the shape of a `Fixed` array.
+must be built from literals, other constants, those of `math` such as `math.pi`, arithmetic and
+`math.sqrt`. Its type is the literal's default (`int`, `float`) unless written as `Final[T]`.
+Constants can be used where the compiler needs a compile-time value, such as the shape of a `Fixed`
+array.
+
+```python
+from math import pi, sqrt
+
+G: Final = 4.0 * pi * pi  # the gravitational constant in au, years and solar masses
+HALF_WIDTH: Final = sqrt(2.0) / 2.0
+
+
+def period(axis: float, mass: float) -> float:
+    return 2.0 * pi * sqrt(axis**3 / (G * mass))
+
+
+def main():
+    print(period(5.2, 1.0))  # 11.857824421031035
+```
 
 A constant of text or of a truth value is one literal: `"median"`, `True` or `False`. It is read as
 that literal would be, so a function that changes its text changes a copy. An argument that must be

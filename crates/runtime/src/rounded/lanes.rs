@@ -1,14 +1,16 @@
-//! `exp`, `sin` and `cos` of eight numbers at once, for loops the compiler vectorizes (roadmap
-//! 1.13.26). Every result has the bits of the function of one number.
+//! `exp`, `sin` and `cos` of eight numbers at once, and the last two together, for loops the
+//! compiler vectorizes (roadmap 1.13.26 and 1.13.31). Every result has the bits of the function of
+//! one number.
 //!
 //! # How the bits are kept
 //!
 //! There is one correctly rounded result, so any way of reaching it gives the same float. Each
-//! lane runs the fast step of the function of one number: the same reduction, table,
+//! lane runs the first step of the function of one number: the same reduction, table,
 //! polynomials and error bound, so the same proof holds, with Ziv's test at the end
-//! (the [parent module](super) explains both). A lane whose test fails, about one in a thousand,
-//! is given to the function of one number, and so is a lane whose argument that function would
-//! send down another branch: a NaN, a huge or tiny number, a result below the normal floats.
+//! (the [parent module](super) explains both, and `rest` the step of a sine and a cosine). A lane
+//! whose test fails, about one in a thousand, is given to the function of one number, and so is a
+//! lane whose argument that function would send down another branch: a NaN, a huge or tiny number,
+//! a result below the normal floats.
 //!
 //! # Which processors
 //!
@@ -17,6 +19,12 @@
 //! results one by one. AVX-512 was measured too, eight lanes to an instruction: it took the time
 //! series benchmark of row 1.13.26 from 1.01 to 0.96 seconds, which did not justify a third copy
 //! of the code to test.
+//!
+//! # Lanes that are not needed
+//!
+//! A loop may need the function for some of its eight numbers only. Bit `i` of `needed` says
+//! whether lane `i` is: one that is not gets some value, and never costs a call of the function of
+//! one number, whatever its argument.
 //!
 //! # How the lanes arrive
 //!
@@ -56,11 +64,11 @@ pub(crate) type Arguments = [Two; LANES / 2];
 /// Out of line, so the registers it needs do not burden the fast step.
 #[cold]
 #[inline(never)]
-fn finish(
-    results: &mut [f64; LANES],
+fn finish<Result>(
+    results: &mut [Result; LANES],
     arguments: Arguments,
     settled: u32,
-    function: fn(f64) -> f64,
+    function: fn(f64) -> Result,
 ) {
     for (lane, (result, argument)) in results.iter_mut().zip(spread(arguments)).enumerate() {
         if settled >> lane & 1 == 0 {
@@ -80,20 +88,26 @@ fn spread(arguments: Arguments) -> [f64; LANES] {
     }
 }
 
+/// The sine and the cosine of `x`, side by side as the function of eight numbers writes them.
+fn sine_beside_cosine(x: f64) -> [f64; 2] {
+    super::sin_and_cos(x).into()
+}
+
 /// Defines `$name`, which runs `$fast` where the processor has what it needs and `$function` lane
-/// by lane elsewhere.
+/// by lane elsewhere, for the lanes `needed` marks.
 ///
 /// The four registers are parameters of their own: an array of them would go through memory.
 macro_rules! lanes_function {
-    ($(#[$documentation:meta])* $name:ident, $fast:ident, $function:path) => {
+    ($(#[$documentation:meta])* $name:ident -> $result:ty, $fast:ident, $function:path) => {
         $(#[$documentation])*
         #[inline]
         pub(crate) fn $name(
-            results: &mut [f64; LANES],
+            results: &mut [$result; LANES],
             first: Two,
             second: Two,
             third: Two,
             fourth: Two,
+            needed: u32,
         ) {
             #[cfg(target_arch = "x86_64")]
             #[allow(unsafe_code, reason = "calls code for processor features it checked for")]
@@ -101,15 +115,15 @@ macro_rules! lanes_function {
                 && std::arch::is_x86_feature_detected!("fma")
             {
                 // SAFETY: the processor has AVX2 and fused multiply-add, all the function needs.
-                unsafe { avx2::$fast(results, first, second, third, fourth) }
+                unsafe { avx2::$fast(results, first, second, third, fourth, needed) }
             } else {
-                finish(results, [first, second, third, fourth], 0, $function);
+                finish(results, [first, second, third, fourth], !needed, $function);
             }
             #[cfg(target_arch = "aarch64")]
             #[allow(unsafe_code, reason = "calls code for a feature every arm64 processor has")]
             // SAFETY: every processor this target runs on has NEON, all the function needs.
             unsafe {
-                neon::$fast(results, first, second, third, fourth);
+                neon::$fast(results, first, second, third, fourth, needed);
             }
         }
     };
@@ -117,15 +131,21 @@ macro_rules! lanes_function {
 
 lanes_function! {
     /// [`exp`](super::exp) of eight numbers, written to `results`: the same bits.
-    exp, exps, super::exp
+    exp -> f64, exps, super::exp
 }
 
 lanes_function! {
     /// [`sin`](super::sin) of eight numbers, written to `results`: the same bits.
-    sin, sines, super::sin
+    sin -> f64, sines, super::sin
 }
 
 lanes_function! {
     /// [`cos`](super::cos) of eight numbers, written to `results`: the same bits.
-    cos, cosines, super::cos
+    cos -> f64, cosines, super::cos
+}
+
+lanes_function! {
+    /// [`sin_and_cos`](super::sin_and_cos) of eight numbers, each sine beside its cosine in
+    /// `results`: the same bits.
+    sin_and_cos -> [f64; 2], sines_and_cosines, sine_beside_cosine
 }

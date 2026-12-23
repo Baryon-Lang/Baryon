@@ -119,7 +119,7 @@ impl<'db> Body<'db> {
         }
         let TypeKind::Struct(nominal) = base.kind(self.db) else {
             if self.has_no_attributes(base) {
-                return self.no_member(node, base, name, false);
+                return self.fieldless_attribute(node, base, name);
             }
             if matches!(base.kind(self.db), TypeKind::Union(_)) {
                 return self.union_attribute(node, base, name);
@@ -223,11 +223,11 @@ impl<'db> Body<'db> {
         )
     }
 
-    /// Whether a value of type `ty` has no fields or methods at all in version 0, so any name
-    /// after a dot is an error: a `str` (other than `copy`, which the caller handles), a real
-    /// number, `bool`, an enum value, a tuple or `None`. A complex number's `real`, `imag` and
-    /// `conjugate()` are checked before this (the `complex` module). `Array`, `Fixed`, `list`, structs and the
-    /// standard library's types have their own.
+    /// Whether a value of type `ty` has no fields or methods in version 0, so any name after a
+    /// dot but an enum member's `name` and `value` is an error: a `str` (other than `copy`, which the caller
+    /// handles), a real number, `bool`, an enum value, a tuple or `None`. A complex number's
+    /// `real`, `imag` and `conjugate()` are checked before this (the `complex` module). `Array`,
+    /// `Fixed`, `list`, structs and the standard library's types have their own.
     pub(super) fn has_no_members(&self, ty: Type<'db>) -> bool {
         matches!(
             ty.kind(self.db),
@@ -252,6 +252,17 @@ impl<'db> Body<'db> {
                     | TypeKind::Function { .. }
                     | TypeKind::Callable { .. }
             )
+    }
+
+    /// `base.name` on a value whose type has no fields: an enum member's `name` or `value`
+    /// (roadmap 1.7.52), and an error for anything else.
+    fn fieldless_attribute(&mut self, node: NodeId, base: Type<'db>, name: &str) -> Type<'db> {
+        match (name, base.kind(self.db)) {
+            ("name", TypeKind::Enum(_)) => return Type::new(self.db, TypeKind::Str),
+            ("value", TypeKind::Enum(nominal)) => return self.member_value(node, nominal),
+            _ => {}
+        }
+        self.no_member(node, base, name, false)
     }
 
     /// Reports `base.name`, or the call `base.name(...)` when `call`, on a value whose type
@@ -284,7 +295,11 @@ impl<'db> Body<'db> {
                 "a function is called; it has no attributes"
             }
             TypeKind::Unit(_) => "a unit multiplies, divides and takes a power; it has no members",
-            _ => "version 0 defines no methods or attributes on numbers, `bool`, enums or tuples",
+            TypeKind::Enum(_) => {
+                "an enum member has `name`, its name in the class, and `value`, what is written \
+                 after it"
+            }
+            _ => "version 0 defines no methods or attributes on numbers, `bool` or tuples",
         };
         self.lowerer
             .error(node, &message, "not defined on this type", Some(advice))
@@ -307,7 +322,7 @@ impl<'db> Body<'db> {
         if !is_enum {
             return self.class_function_value(node, item, attribute);
         }
-        let Declaration::Enum { variants } = &self.db.declaration(item).declaration else {
+        let Declaration::Enum { variants, .. } = &self.db.declaration(item).declaration else {
             return self.lowerer.unknown();
         };
         let wanted = self.tree.text(attribute, self.text);

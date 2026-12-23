@@ -1,0 +1,70 @@
+"""The cases of GIMP's Colors menu that turn, balance or replace colours, worked out in Baryon in
+the order of `hues.py`: `marks.byn` compares them with what GIMP gave.
+"""
+
+from images_colors import encoded, linear, rgb_to_hsl
+from images_hues import (
+    color_to_alpha,
+    colorized,
+    hue_chroma,
+    hue_saturated,
+    hue_weight,
+    temperature_gains,
+)
+
+
+def hue_names() -> list[str]:
+    """What each case is called in the output."""
+    return [
+        "hue", "hue and lighter", "hue and darker", "reds with overlap", "cyans",
+        "colorize, lighter", "colorize, darker", "hue in LCh", "less chroma", "hue and chroma",
+        "colder", "warmer",
+    ]
+
+
+def hue_changed(case: int, rgb: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
+    """The colour of the sRGB numbers `rgb` after the adjustment `case`, in the numbers `hues.py`
+    keeps for it."""
+    light = (linear(rgb[0]), linear(rgb[1]), linear(rgb[2]))
+    if case == 0:
+        return hue_saturated(rgb, 0.2, 0.0, 0.0, 1.0)
+    if case == 1:
+        return hue_saturated(rgb, 0.1, 0.3, 0.2, 1.0)
+    if case == 2:
+        return hue_saturated(rgb, -0.3, -0.4, -0.3, 1.0)
+    if case == 3 or case == 4:
+        hue, saturation, _ = rgb_to_hsl(rgb[0], rgb[1], rgb[2])
+        if saturation == 0.0:
+            return rgb
+        if case == 3:
+            return hue_saturated(rgb, 0.0, 0.6, 0.4, hue_weight(hue, 0.0, 0.5))
+        return hue_saturated(rgb, 1.0, -0.6, -0.4, hue_weight(hue, 180.0, 0.0))
+    if case == 5:
+        return glass(light, (0.6, 0.2, 0.2))
+    if case == 6:
+        return glass(light, (0.1, 0.05, 0.02))
+    if case == 7:
+        return hue_chroma(light, 40.0, 0.0, 0.0)
+    if case == 8:
+        return hue_chroma(light, 0.0, -20.0, 0.0)
+    if case == 9:
+        return hue_chroma(light, -30.0, 10.0, -10.0)
+    gains = temperature_gains(6500.0, 4500.0) if case == 10 else temperature_gains(5000.0, 9000.0)
+    return (light[0] * gains[0], light[1] * gains[1], light[2] * gains[2])
+
+
+def glass(light: tuple[f64, f64, f64], color: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
+    """`light` colorized with `color`, linear light as well."""
+    hue, saturation, level = rgb_to_hsl(encoded(color[0]), encoded(color[1]), encoded(color[2]))
+    return colorized(light, hue, saturation, 2.0 * level - 1.0)
+
+
+def cleared(case: int, rgb: tuple[f64, f64, f64]) -> tuple[f64, f64, f64, f64]:
+    """The red, green, blue and alpha of the sRGB numbers `rgb` after a colour to alpha of
+    `hues.py`."""
+    if case == 0:
+        return color_to_alpha(rgb, (1.0, 1.0, 1.0), 0.0, 1.0)
+    green = (encoded(0.2), encoded(0.5), encoded(0.1))
+    if case == 1:
+        return color_to_alpha(rgb, green, 0.0, 1.0)
+    return color_to_alpha(rgb, green, 0.1, 0.6)

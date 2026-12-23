@@ -1,0 +1,19 @@
+"""Prints a stack of layers, for `main.byn` and `write.byn`."""
+
+from images_layered import Layer
+
+
+def tell(layers: list[Layer], indent: str):
+    """Prints each layer, the topmost first."""
+    for i in range(len(layers) - 1, -1, -1):
+        tell_one(layers[i], indent)
+
+
+def tell_one(layer: Layer, indent: str):
+    """Prints a layer, and those in it."""
+    size = "group" if layer.is_group else f"{layer.image.width}x{layer.image.height}"
+    mask = " masked" if layer.mask is not None else ""
+    shown = "" if layer.visible else " hidden"
+    place = f"{layer.at[0]},{layer.at[1]} {layer.opacity:.2f}"
+    print(f"{indent}{layer.name}: {size} at {place}{mask}{shown}")
+    tell(layer.layers, indent + "  ")

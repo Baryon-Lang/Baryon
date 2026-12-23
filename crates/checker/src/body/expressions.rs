@@ -211,10 +211,15 @@ impl<'db> Body<'db> {
                 member: Some(member),
             }) => {
                 let (module, member) = (*module, member.clone());
-                self.standard_value(node, module, &member)
+                self.standard_value(node, (module, &member), expected)
             }
             Some(definition) => {
                 let definition = definition.clone();
+                if let Definition::Builtin(name) = &definition
+                    && let Some(ty) = self.number_class_value(name, expected)
+                {
+                    return ty;
+                }
                 self.name_without_value(node, &definition)
             }
             None => self.lowerer.unknown(),
@@ -375,7 +380,10 @@ impl<'db> Body<'db> {
             return error;
         }
         match (base.kind(self.db), indices.as_slice()) {
-            (TypeKind::List(_), [_]) if sliced => base,
+            (TypeKind::List(_), [_]) if sliced => {
+                self.list_sliced(node, base);
+                base
+            }
             (TypeKind::List(item), [_]) => *item,
             (TypeKind::Str, [_]) => base,
             (TypeKind::TextArray, _) => self.text_array_index(node, sliced, &indices),

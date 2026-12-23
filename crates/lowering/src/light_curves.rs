@@ -31,7 +31,7 @@ impl Builder<'_> {
             return self.unsupported(node, "`TimeSeries.read` without the frame's type");
         };
         let path = self.borrow(path);
-        let format = self.table_format(node);
+        let format = self.table_keyword("format", node);
         let Some(fields) = self.table_fields(checked, node) else {
             return;
         };
@@ -53,7 +53,7 @@ impl Builder<'_> {
         self.drop_later(opened);
         let part = |field| Place::from(opened).project(Projection::Field(field));
         let sources = (part(0), path, Place::from(fields[0]));
-        let converted = (checked, part(1));
+        let converted = (checked, part(1), None);
         let Some(built) = self.fits_columns_read(columns, sources, Some(&converted), node) else {
             return;
         };

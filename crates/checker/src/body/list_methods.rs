@@ -9,8 +9,8 @@ use types::{Integer, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// Types the call of the list method `name` on `base`, a `list` of `item`s, with
-    /// `arguments`: `append`, `extend`, `pop`, `copy`, `sort`, `reverse` and `count`. `pop`
-    /// with an index is not built yet (roadmap 1.9.427).
+    /// `arguments`: `append`, `insert`, `extend`, `pop`, `remove`, `clear`, `copy`, `sort`,
+    /// `reverse`, `index` and `count`.
     pub(super) fn list_method(
         &mut self,
         node: NodeId,
@@ -22,7 +22,16 @@ impl<'db> Body<'db> {
         let nothing = Type::new(self.db, TypeKind::None);
         if matches!(
             name,
-            "append" | "extend" | "pop" | "copy" | "reverse" | "count"
+            "append"
+                | "insert"
+                | "extend"
+                | "pop"
+                | "remove"
+                | "clear"
+                | "copy"
+                | "reverse"
+                | "index"
+                | "count"
         ) && let Some(refused) = self.no_keywords(&format!("list.{name}"), arguments)
         {
             return refused;
@@ -34,42 +43,61 @@ impl<'db> Body<'db> {
                 self.expect(*value, item, found, "the list holds");
                 nothing
             }
-            ("extend", &[other]) => self.list_extend(other, base),
+            ("extend", &[other]) => self.list_extend(node, other, base),
             ("pop", []) => item,
-            ("pop", [_]) => {
-                self.untyped(arguments);
-                self.lowerer.error(
-                    node,
-                    "`pop` with an index is not built yet",
-                    "not built yet",
-                    Some("`xs.pop()` takes the last element (roadmap 1.9.427)"),
-                );
+            ("pop", &[index]) => {
+                self.list_position(index);
                 item
+            }
+            ("insert", &[index, value]) => {
+                self.list_position(index);
+                let found = self.expression(value, Some(item));
+                self.consume(value, found);
+                self.expect(value, item, found, "the list holds");
+                nothing
             }
             ("copy", []) => {
                 self.refuse_no_copy(node, base);
                 base
             }
             ("sort", []) => self.list_sort(node, base, item, arguments),
-            ("reverse", []) => nothing,
-            ("count", &[value]) => {
-                let context = self.held_context(value, item);
-                let found = self.expression(value, context);
-                self.never_an_item(value, "count", found, (base, &[item]));
+            ("clear" | "reverse", []) => nothing,
+            ("remove", &[value]) => {
+                self.looked_for(value, name, base, item);
+                nothing
+            }
+            ("count", &[value]) | ("index", &[value] | &[value, _] | &[value, _, _]) => {
+                self.looked_for(value, name, base, item);
+                for &bound in &arguments.positional[1..] {
+                    self.list_position(bound);
+                }
                 Type::new(
                     self.db,
                     TypeKind::Primitive(Primitive::Integer(Integer::I64)),
                 )
             }
-            ("sort" | "reverse" | "count" | "extend", _) => {
+            (
+                "insert" | "extend" | "remove" | "clear" | "sort" | "reverse" | "index" | "count",
+                _,
+            ) => {
                 self.untyped(arguments);
                 let (message, hint) = match name {
+                    "insert" => (
+                        "`list.insert` takes an index and a value",
+                        "write `xs.insert(0, value)`",
+                    ),
+                    "extend" => ("`list.extend` takes one list", "write `xs.extend(ys)`"),
+                    "remove" => ("`list.remove` takes one value", "write `xs.remove(value)`"),
+                    "index" => (
+                        "`list.index` takes a value, and where to start and stop",
+                        "write `xs.index(value)` or `xs.index(value, start, stop)`",
+                    ),
+                    "clear" => ("`list.clear` takes no arguments", "write `xs.clear()`"),
                     "sort" => (
                         "`list.sort` takes only `key=` and `reverse=`",
                         "write `xs.sort()`, `xs.sort(key=f)` or `xs.sort(reverse=True)`",
                     ),
                     "reverse" => ("`list.reverse` takes no arguments", "write `xs.reverse()`"),
-                    "extend" => ("`list.extend` takes one list", "write `xs.extend(ys)`"),
                     _ => ("`list.count` takes one value", "write `xs.count(value)`"),
                 };
                 self.lowerer
@@ -82,10 +110,25 @@ impl<'db> Body<'db> {
                     node,
                     &message,
                     "not defined",
-                    Some("a list has `append`, `extend`, `pop`, `copy`, `sort`, `reverse` and `count`, and works with `len`, indexing, slicing, `in` and loops"),
+                    Some("a list has `append`, `insert`, `extend`, `pop`, `remove`, `clear`, `copy`, `sort`, `reverse`, `index` and `count`, and works with `len`, indexing, slicing, `in` and loops"),
                 )
             }
         }
+    }
+
+    /// Checks `value`, which the method `name` looks for in `base`, a list of `item`s, as
+    /// `value in xs` does: a value no element can equal is an error.
+    fn looked_for(&mut self, value: NodeId, name: &str, base: Type<'db>, item: Type<'db>) {
+        let context = self.held_context(value, item);
+        let found = self.expression(value, context);
+        self.never_an_item(value, name, found, (base, &[item]));
+    }
+
+    /// Checks `index`, the position given to `insert`, `pop` or `index`: one integer, as in
+    /// `xs[index]`.
+    fn list_position(&mut self, index: NodeId) {
+        self.index(index);
+        self.whole_indices(&[index]);
     }
 
     /// Checks `xs.sort()`, `xs.sort(reverse=flag)` or `xs.sort(key=f)` on `base`, a list of

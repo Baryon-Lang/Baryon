@@ -43,6 +43,8 @@ pub(crate) struct Types<'a, 'db> {
     pub(crate) copier: &'a dyn Fn(&Nominal<'db>) -> Option<String>,
     /// The compiler of `prange` loops that run on a device (decision 0093).
     pub(crate) compile: &'a crate::CompileKernel<'a, 'db>,
+    /// Which functions LLVM can compute eight at a time in a loop that calls them.
+    pub(crate) helper: &'a crate::FindHelper<'a, 'db>,
 }
 
 /// The LLVM representation of a language type.
@@ -65,6 +67,30 @@ impl<'db> Types<'_, 'db> {
             }
             _ => self.value(ty).map(Repr::Value),
         }
+    }
+
+    /// The type of item or field `position` of the tuple or struct type `ty`, or of part
+    /// `position` of a complex number: 0 the real part, 1 the imaginary part.
+    pub(crate) fn field(&self, ty: Type<'db>, position: u32) -> Result<Type<'db>, Unsupported> {
+        let items = match ty.kind(self.db) {
+            TypeKind::Primitive(Primitive::Complex(complex)) => {
+                let part = Type::new(
+                    self.db,
+                    TypeKind::Primitive(Primitive::Float(complex.part())),
+                );
+                vec![part, part]
+            }
+            TypeKind::Tuple(items) => items.clone(),
+            TypeKind::Struct(nominal) => match (self.declared)(nominal) {
+                Declared::Struct(fields) => fields,
+                Declared::Enum { .. } => Vec::new(),
+            },
+            _ => Vec::new(),
+        };
+        items
+            .get(position as usize)
+            .copied()
+            .ok_or_else(|| self.unsupported(ty))
     }
 
     /// The LLVM type of a value of `ty` where one is stored: a `None` is the empty structure.

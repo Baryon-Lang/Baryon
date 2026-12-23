@@ -441,6 +441,7 @@ impl Writer<'_> {
             Check::NotEmpty { list: false } => "not empty".to_owned(),
             Check::NotEmpty { list: true } => "list not empty".to_owned(),
             Check::KeyPresent { key } => format!("key present: {}", self.operand(key)),
+            Check::ItemPresent { value } => format!("item present: {}", self.operand(value)),
             Check::UnpackLength { expected, found } => {
                 format!("{expected} to unpack: {}", self.operand(found))
             }

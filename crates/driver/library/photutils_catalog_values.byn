@@ -13,6 +13,7 @@ from photutils_catalog_core import CatalogCore
 from photutils_catcutout import box_cutouts, cutout_masks, label_cutouts, optional_cutouts
 from photutils_catflags import decode_segmentation_flags
 from photutils_catview import area, column, extreme_index, less_local
+from photutils_catwindow import boxes_held
 
 
 class CatalogValues(Struct):
@@ -281,31 +282,31 @@ class CatalogValues(Struct):
     @property
     def segment_cutout(self) -> list[Array[int, 2]]:
         """The segmentation image's labels in each source's bounding box."""
-        return label_cutouts(self.inputs.segm, self.inputs.boxes)
+        return label_cutouts(self.inputs.segm, boxes_held(self.inputs))
 
     @property
     def data_cutout(self) -> list[Array[f64, 2]]:
         """The data in each source's bounding box, other sources' pixels included."""
-        return box_cutouts(self.inputs.data, self.inputs.boxes)
+        return box_cutouts(self.inputs.data, boxes_held(self.inputs))
 
     @property
     def conv_data_cutout(self) -> list[Array[f64, 2]]:
         """The convolved data in each source's bounding box, the data's without one."""
         match self.inputs.convolved:
             case None:
-                return box_cutouts(self.inputs.data, self.inputs.boxes)
+                return box_cutouts(self.inputs.data, boxes_held(self.inputs))
             case convolved:
-                return box_cutouts(convolved, self.inputs.boxes)
+                return box_cutouts(convolved, boxes_held(self.inputs))
 
     @property
     def error_cutout(self) -> list[Array[f64, 2] | None]:
         """The error in each source's bounding box; None for each source without `error`."""
-        return optional_cutouts(self.inputs.error, self.inputs.boxes)
+        return optional_cutouts(self.inputs.error, boxes_held(self.inputs))
 
     @property
     def background_cutout(self) -> list[Array[f64, 2] | None]:
         """The background in each source's bounding box; None for each without `background`."""
-        return optional_cutouts(self.inputs.background, self.inputs.boxes)
+        return optional_cutouts(self.inputs.background, boxes_held(self.inputs))
 
     @property
     def cutout_mask(self) -> list[Array[bool, 2]]:

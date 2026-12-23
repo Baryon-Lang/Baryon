@@ -305,3 +305,79 @@ def main() -> Raises[None, KeyError | ValueError]:
     )
     .unwrap();
 }
+
+/// Prints a header with bytes past ASCII, the image under it and the table that follows.
+const PAST_ASCII: &str = r#"
+import fits
+
+
+class Row(Struct):
+    x: u8
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError]:
+    header = fits.getheader("past.fits")
+    observer: str = header["OBSERVER"]
+    gain: float = header["GAIN"]
+    print(observer, header.comments["OBSERVER"], gain)
+    image: Array[u8, 1] = fits.getdata("past.fits")
+    print(image)
+    rows: DataFrame[Row] = fits.getdata("past.fits", 1)
+    print(rows.x)
+"#;
+
+/// Adds the header `cards` to `file`, each filled to 80 bytes, and `data`, both to whole blocks.
+fn add_hdu(file: &mut Vec<u8>, cards: &[&str], data: &[u8]) {
+    for card in cards {
+        let mut card = card.as_bytes().to_vec();
+        card.resize(80, b' ');
+        file.extend(card);
+    }
+    file.resize(file.len().next_multiple_of(2880), b' ');
+    file.extend(data);
+    file.resize(file.len().next_multiple_of(2880), 0);
+}
+
+/// A header that holds a character of several bytes, which the standard does not allow and some
+/// cameras write, reads with a `?` for each byte, as in `AstroPy`, and its other cards read as
+/// they are. A table's stopped the program (roadmap 1.9.2190, issue #2464).
+#[test]
+fn a_header_with_bytes_past_ascii_is_read() -> io::Result<()> {
+    let program = PAST_ASCII.trim_start();
+    let directory = package("fits-past-ascii", &[("main.byn", program)])?;
+    let mut file = Vec::new();
+    let image = [
+        "SIMPLE  =                    T",
+        "BITPIX  =                    8",
+        "NAXIS   =                    1",
+        "NAXIS1  =                    3",
+        "OBSERVER= 'Zoé     '           / café",
+        "GAIN    =                  1.5",
+        "END",
+    ];
+    let table = [
+        "XTENSION= 'BINTABLE'",
+        "BITPIX  =                    8",
+        "NAXIS   =                    2",
+        "NAXIS1  =                    1",
+        "NAXIS2  =                    2",
+        "PCOUNT  =                    0",
+        "GCOUNT  =                    1",
+        "TFIELDS =                    1",
+        "TTYPE1  = 'x       '           / é",
+        "TFORM1  = 'B       '",
+        "END",
+    ];
+    add_hdu(&mut file, &image, &[7, 8, 9]);
+    add_hdu(&mut file, &table, &[4, 5]);
+    fs::write(directory.join("past.fits"), file)?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).current_dir(&directory).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "Zo?? caf?? 1.5\n[7 8 9]\n[4 5]\n"
+    );
+    Ok(())
+}
