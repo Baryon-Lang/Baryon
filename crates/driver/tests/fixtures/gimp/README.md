@@ -8,7 +8,9 @@ cases here, with the pass mark that page sets for its kind of operation.
 
 GIMP is GPL. It is run here as a finished program, which copies none of it, and the scripts below
 were written for Baryon from GIMP's public API reference. Nobody who works on the image library
-reads its source, nor the plug-ins and scripts inside its packages.
+reads its source, nor the plug-ins and scripts inside its packages. A filter whose steps the author
+knows from memory of that source, and from nowhere else, is left out until a published method or a
+new design replaces them: Shadows-Highlights and Red Eye Removal so far.
 
 | File | What it is |
 | --- | --- |
@@ -49,7 +51,6 @@ reads its source, nor the plug-ins and scripts inside its packages.
 | Median, selective Gaussian and mean curvature blur: 9 cases | 1e-5 | 1.1e-6 |
 | Lens, zoom and circular motion blur: 7 cases | 1e-5 | 9.4e-6 |
 | Unsharp mask, high pass, difference of Gaussians and the filters that find edges: 20 cases | 1e-5 | 9.1e-6 |
-| Shadows-highlights: 7 cases | 0.01 in CIEDE2000 | 0.0021 |
 | Local threshold: 3 cases | 1e-5 | 3.0e-8, the rounding of the alpha |
 | The seven files | Equal | None |
 
