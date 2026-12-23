@@ -11,14 +11,20 @@ absolute deviation and biweight sums over the survivors sorted. A biweight estim
 other constants is called on the pixels as Photutils' slower path calls it: `AstroPy`'s
 clipping, then its biweight with NaN ignored.
 
+A clipper with `grow` takes Photutils' slower path too: the ring's cutout of the image is
+clipped, so a clipped pixel takes with it those near it on the image, and the pixels left are
+measured without clipping them again.
+
 Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import inf, nan, sqrt
+from math import inf, isfinite, nan, sqrt
 
 from astrobaryon.stats import SigmaClip
 from astrobaryon_stats_biweight import location, midvariance
+from photutils_appixels import gather, grown_pixels
+from photutils_boxgrow import clipping_of
 from photutils_boxstats import (
     MAD_STD_SCALE, BoxSpec, clip_bounds, location_range, mad_sorted, median_sorted,
     midvariance_range,
@@ -26,11 +32,14 @@ from photutils_boxstats import (
 from photutils_calc import prepared
 from photutils_estimators import (
     RMS_BIWEIGHT, RMS_MAD_STD, BackgroundEstimator, BiweightLocationBackground,
-    BiweightScaleBackgroundRMS, Estimates, MADStdBackgroundRMS, MeanBackground,
-    MedianBackground, MMMBackground, ModeEstimatorBackground, RMSEstimator,
-    SExtractorBackground, StdBackgroundRMS, box_spec,
+    Estimates, MeanBackground, MedianBackground, MMMBackground, ModeEstimatorBackground,
+    SExtractorBackground, box_spec,
 )
-from photutils_mesh import background_of
+from photutils_mesh import background_of, sort_values
+from photutils_photometry import Shape, circle_shape
+from photutils_rms import (
+    BiweightScaleBackgroundRMS, MADStdBackgroundRMS, RMSEstimator, StdBackgroundRMS,
+)
 from photutils_shapes import CircularAnnulus
 
 
@@ -54,7 +63,8 @@ def ring_stats(values: Array[f64, 1], spec: BoxSpec) -> RingStats:
     n = len(values)
     if n == 0:
         return stats
-    ordered = values[values.argsort()]
+    ordered = values.copy()
+    sort_values(ordered, n)
     lower = -inf
     upper = inf
     if spec.clip:
@@ -140,33 +150,20 @@ def _slow_scale(
     return sqrt(midvariance(prepared(values, clip), c, M, False, True))
 
 
-def background_in(
-    values: Array[f64, 1], estimator: BackgroundEstimator,
-) -> Raises[f64, ValueError]:
-    """The background of one ring's finite pixels `values` by `estimator`, as
-    `LocalBackground` measures it."""
-    match estimator:
-        case BiweightLocationBackground(c=c, M=m, sigma_clip=clip):
-            if c != 6.0 or m is not None:
-                return _slow_location(values, c, m, clip)
-        case _:
-            pass
-    spec, estimates = _background_spec(estimator)
-    stats = ring_stats(values, spec)
-    return background_of(stats.mean, stats.median, stats.std, stats.location, estimates)
-
-
-def rms_in(values: Array[f64, 1], estimator: RMSEstimator) -> Raises[f64, ValueError]:
-    """The background noise of one ring's finite pixels `values` by `estimator`, as
-    `LocalBackground` measures it."""
-    match estimator:
-        case BiweightScaleBackgroundRMS(c=c, M=m, sigma_clip=clip):
-            if c != 9.0 or m is not None:
-                return _slow_scale(values, c, m, clip)
-        case _:
-            pass
-    spec, estimates = _rms_spec(estimator)
-    stats = ring_stats(values, spec)
+def _ring_estimate(
+    data: Array[f64, 2], mask: Array[bool, 2] | None, x: f64, y: f64, ring: Shape,
+    spec: BoxSpec, estimates: Estimates, noise: bool,
+) -> f64:
+    """The background, or with `noise` its noise, of the good pixels of `ring` about `(x, y)`,
+    clipped and measured as `spec` and `estimates` say: NaN when it has none."""
+    pixels = gather(data, None, mask, x, y, ring, 0.0, False, 1, None, 0, 0)
+    how = spec
+    if spec.clip and spec.grow > 0.0:
+        pixels = grown_pixels(pixels, clipping_of(spec))
+        how.clip = False
+    stats = ring_stats(pixels.values[:pixels.count].copy(), how)
+    if not noise:
+        return background_of(stats.mean, stats.median, stats.std, stats.location, estimates)
     if estimates.rms == RMS_MAD_STD:
         return stats.mad * MAD_STD_SCALE
     if estimates.rms == RMS_BIWEIGHT:
@@ -248,29 +245,41 @@ class LocalBackground(Struct):
             positions[i, 1] = y[i]
         return CircularAnnulus(positions, self.inner_radius, self.outer_radius)
 
+    def to_aperture(
+        self, x: list[f64], y: list[f64],
+    ) -> Raises[CircularAnnulus, ValueError]:
+        """The rings about each `(x[i], y[i])`, lists."""
+        return self.to_aperture(Array(x), Array(y))
+
+    def __call__(
+        self, data: Array[f64, 2], x: list[f64], y: list[f64],
+        mask: Array[bool, 2] | None = None,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The background in the ring about each `(x[i], y[i])`, lists."""
+        return self(data, Array(x), Array(y), mask)
+
     def __call__(
         self, data: Array[f64, 2], x: Array[f64, 1], y: Array[f64, 1],
         mask: Array[bool, 2] | None = None,
     ) -> Raises[Array[f64, 1], ValueError]:
         """The background in the ring about each `(x[i], y[i])`: NaN where the ring holds no
-        good pixel, as off the image. Raises `ValueError` with Photutils' messages for `x` and
-        `y` of different lengths or a `mask` of another shape."""
-        rings = self.to_aperture(x, y)
-        if mask is not None and self._batched():
+        good pixel, as off the image. The rings are shared among the cores. Raises `ValueError`
+        with Photutils' messages for `x` and `y` of different lengths or a `mask` of another
+        shape."""
+        positions = self.to_aperture(x, y).positions.copy()
+        if not self._batched():
+            return self._one_by_one(data, x, y, mask)
+        if mask is not None:
             if mask.shape[0] != data.shape[0] or mask.shape[1] != data.shape[1]:
                 raise ValueError("data and mask must have the same shape")
-        masks = rings.to_mask("center")
-        result: Array[f64, 1] = Array.zeros(len(masks))
-        for i in range(len(masks)):
-            found = masks[i].get_values(data, mask)
-            finite: list[f64] = []
-            for value in found:
-                if value - value == 0.0:
-                    finite.append(value)
-            values: Array[f64, 1] = Array.zeros(len(finite))
-            for k in range(len(finite)):
-                values[k] = finite[k]
-            result[i] = self._measured(values)
+        noise = self._rms is not None
+        spec, estimates = self._plan()
+        ring = circle_shape(self.inner_radius, self.outer_radius)
+        result: Array[f64, 1] = Array.zeros(positions.shape[0])
+        for i in prange(len(result)):
+            result[i] = _ring_estimate(
+                data, mask, positions[i, 0], positions[i, 1], ring, spec, estimates, noise,
+            )
         return result
 
     def __call__(
@@ -293,15 +302,38 @@ class LocalBackground(Struct):
             case _:
                 return True
 
-    def _measured(self, values: Array[f64, 1]) -> Raises[f64, ValueError]:
-        """The estimate of one ring's finite pixels."""
-        match self._background:
-            case None:
-                pass
-            case background:
-                return background_in(values, background)
+    def _plan(self) -> tuple[BoxSpec, Estimates]:
+        """How the batch clips and measures a ring."""
         match self._rms:
             case None:
-                return nan
+                pass
             case rms:
-                return rms_in(values, rms)
+                return _rms_spec(rms)
+        match self._background:
+            case None:
+                return box_spec(None, None, None)
+            case background:
+                return _background_spec(background)
+
+    def _one_by_one(
+        self, data: Array[f64, 2], x: Array[f64, 1], y: Array[f64, 1],
+        mask: Array[bool, 2] | None,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The estimate about each `(x[i], y[i])` by a biweight estimator with constants of its
+        own, called on the ring's finite pixels in turn, as Photutils calls it."""
+        masks = self.to_aperture(x, y).to_mask("center")
+        result: Array[f64, 1] = Array.zeros(len(masks))
+        for i in range(len(masks)):
+            found = masks[i].get_values(data, mask)
+            values = found[isfinite(found)]
+            match self._background:
+                case BiweightLocationBackground(c=c, M=m, sigma_clip=clip):
+                    result[i] = _slow_location(values, c, m, clip)
+                case _:
+                    pass
+            match self._rms:
+                case BiweightScaleBackgroundRMS(c=c, M=m, sigma_clip=clip):
+                    result[i] = _slow_scale(values, c, m, clip)
+                case _:
+                    pass
+        return result
