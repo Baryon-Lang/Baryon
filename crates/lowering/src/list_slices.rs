@@ -223,9 +223,10 @@ impl<'db> Builder<'db> {
             },
             target: next,
         });
-        // A conditional expression may lend the list assigned into.
-        let shares =
-            source.local == destination.local || self.tree.kind(values) == SyntaxKind::Conditional;
+        // A conditional expression, or a part of one, may lend the list assigned into.
+        let shares = source.local == destination.local
+            || self.body.lent.contains(&source.local)
+            || self.tree.kind(values) == SyntaxKind::Conditional;
         let copied = shares.then(|| {
             let whole = Place::from(self.temporary(ty, target));
             self.assign(whole.clone(), Rvalue::Aggregate(ty, Vec::new()), target);

@@ -363,7 +363,7 @@ def frozen(v: V):
    |
 21 |     c = a + b
    |             - `b` moved here
-   = note: a copy of `V` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+   = note: to keep both, move a copy: `b.copy()`
 
 error: `a` is moved by this call and also passed to it
   --> main.byn:23:9
@@ -392,7 +392,7 @@ error: a value cannot be moved out of an element
    |
 27 |     f = c + vs[0]
    |             ^^^^^ moved out of an element
-   = note: a copy of `V` is not built yet, as `.copy()` on a struct is not; restructure so the value has one owner
+   = note: move a copy instead: `vs[0].copy()`
 
 error: `v` is a read-only parameter, so it cannot be changed
   --> main.byn:31:5
