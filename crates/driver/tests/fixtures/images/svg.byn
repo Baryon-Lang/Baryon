@@ -1,0 +1,51 @@
+"""`Path.from_svg` and `Path.to_svg` (roadmap 4.8.14.5) against `svg.py`, which reads the same paths
+with svgpathtools, and texts that are no paths.
+"""
+
+from images.paths import Curve, Path
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    known: Array[f64, 2] = Array.load("svg.npy")
+    with open("svg.txt") as file:
+        lines = file.read().split("\n")
+    lengths, boxes, back = 0.0, 0.0, 0
+    for k in range(known.shape[0]):
+        path = drawn(Path.from_svg(lines[k]))
+        size = max(known[k, 0], 1.0)
+        lengths = max(lengths, abs(path.length() - known[k, 0]) / size)
+        left, top, right, bottom = path.bounds() if known[k, 0] > 0.0 else (0.0, 0.0, 0.0, 0.0)
+        far = max(abs(left - known[k, 1]), abs(top - known[k, 2]))
+        far = max(far, abs(right - known[k, 3]), abs(bottom - known[k, 4]))
+        boxes = max(boxes, far / size)
+        text = path.to_svg()
+        if Path.from_svg(text).to_svg() == text and Path.from_svg(text).length() == path.length():
+            back += 1
+    print("lengths:", "equal" if lengths < 5e-4 else f"differ by {lengths}")
+    print("boxes:", "equal" if boxes < 5e-4 else f"differ by {boxes}")
+    print("read back the same:", back, "of", known.shape[0])
+
+    for text in [
+        "", "  ", "M1 2", "M1,2 3,4 5,6z", "m1 2 3 4 5 6zm1 1h2", "M0 0h4v4l-4-4z", "M.6.5.4-1",
+        "M1e1,2E-1L1e+2 0", "M0 0q3 0 3 3t3 3", "M0 0c0 1 2 3 4 4s1-1 2 2", "M0 0h1zh2",
+        "M0 0a5 5 0 0110 0", "M0 0L0 0L1e-9 123456789012", "M0 0a1 1 0 0 0 0 0", "M0 0a1 1 0 0 0 4 0",
+    ]:
+        print(f"'{text}' is '{Path.from_svg(text).to_svg()}'")
+    for text in [
+        "L1 1", "M", "M1", "M1 2 3", "M1 2,", "M1 2 L", "M1 2 X", "1 2", "M1 2z3", "M1,,2",
+        "M1 2a1 1 0 2 0 3 3", "M1 .e5", "M1 --2", "M1e999 0", "M1 2é", "M0 0 L1e 2",
+    ]:
+        try:
+            print(f"'{text}'", Path.from_svg(text).to_svg())
+        except ValueError as error:
+            print(f"'{text}'", error.message)
+
+
+def drawn(path: Path) -> Path:
+    """`path` without the curves that never leave their first place."""
+    kept = Path([])
+    for curve in path.curves:
+        alone = Path([Curve(curve.nodes.copy(), curve.closed)])
+        if alone.length() > 1e-9:
+            kept.append(alone)
+    return kept

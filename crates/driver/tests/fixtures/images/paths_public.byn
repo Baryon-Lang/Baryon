@@ -1,0 +1,147 @@
+"""`images.paths` (roadmap 4.8.14.3) as a program calls it, and every error it raises."""
+
+from math import inf, nan
+
+from images.paths import Cap, Curve, Join, Node, Path
+from images.selections import Selection
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    shapes()
+    editing()
+    strokes()
+    for case in range(27):
+        try:
+            wrong(case)
+            print(case, "no error")
+        except ValueError as error:
+            print(case, error.message)
+
+
+def shown(selection: Selection) -> None:
+    """Prints a small selection, a row to a line."""
+    mask = selection.to_array()
+    for row in range(mask.shape[0]):
+        print("  ", " ".join([f"{mask[row, column]:.2f}" for column in range(mask.shape[1])]))
+
+
+def shapes() -> Raises[None, ValueError]:
+    """Whole shapes and what lies inside them."""
+    print("a box")
+    shown(Path.rectangle((0.5, 0.0, 2.0, 1.5)).to_selection((3, 2)))
+    round_one = Path.ellipse((10.0, 10.0, 90.0, 70.0))
+    exact = Selection.ellipse((100, 80), (10, 10, 90, 70)).to_array()
+    far = abs(round_one.to_selection((100, 80)).to_array() - exact).max()
+    print("an ellipse as `Selection` has it:", far < 0.02, round_one.bounds())
+    print("nothing", Path([]).to_selection((2, 2)).to_array().sum(), Path([]).length())
+    half = Path.polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0)], closed=False)
+    print("open", half.to_selection((2, 2)).to_array().sum())
+    odd = Selection.rectangle((8, 8), (1, 1, 7, 7)) - Selection.rectangle((8, 8), (3, 3, 5, 5))
+    back = Path.from_selection(odd)
+    print("a box with a hole", len(back.curves), len(back.curves[1].nodes) > 2)
+
+
+def editing() -> Raises[None, ValueError]:
+    """Paths drawn and changed step by step."""
+    path = Path([])
+    path.move_to((0.0, 0.0))
+    path.line_to((4.0, 0.0))
+    path.curve_to((4.0, 2.0), (2.0, 4.0), (0.0, 4.0))
+    path.line_to((0.0, 0.0))
+    path.close()
+    print("closed", len(path.curves[0].nodes), path.curves[0].closed, f"{path.length():.4f}")
+    whole = path.to_selection((5, 5)).to_array()
+    for node, share in [(1, 0.3), (3, 0.5), (0, 0.0), (5, 1.0)]:
+        path.insert_node(0, node, share)
+        print(len(path.curves[0].nodes), f"{path.length():.4f}", end=" ")
+        print(abs(path.to_selection((5, 5)).to_array() - whole).max() < 0.01)
+    path.append(Path.polygon([(1.0, 1.0)]))
+    path.curves[1].nodes[0].point = (9.0, 9.0)
+    print(len(path.curves), path.bounds())
+    path.move_to((3.0, 3.0))
+    print(len(path.curves), path.curves[2].closed)
+
+
+def strokes() -> Raises[None, ValueError]:
+    """Pens."""
+    bend = Path.polygon([(1.0, 1.0), (5.0, 1.0), (5.0, 5.0)], closed=False)
+    for cap, join in [(Cap.BUTT, Join.MITER), (Cap.SQUARE, Join.BEVEL), (Cap.ROUND, Join.ROUND)]:
+        print(f"{bend.stroke((7, 6), 2.0, cap, join).to_array().sum():.3f}", end=" ")
+    print(f"{bend.stroke((7, 6), 2.0, miter_limit=1.0).to_array().sum():.3f}")
+    print("dashes")
+    shown(bend.stroke((7, 6), 1.0, dashes=[2.0, 1.0], dash_offset=-1.0))
+    print("no width", bend.stroke((7, 6), 0.0).to_array().sum())
+    print("huge", bend.stroke((7, 6), 1e9).to_array().sum())
+
+
+def wrong(case: int) -> Raises[None, ValueError]:
+    """Raises the error of each `case`."""
+    path = Path.polygon([(1.0, 1.0), (5.0, 1.0)], closed=False)
+    size = (4, 4)
+    if case == 0:
+        path = Path.rectangle((2.0, 0.0, 1.0, 1.0))
+    elif case == 1:
+        path = Path.ellipse((0.0, 0.0, inf, 1.0))
+    elif case == 2:
+        path = Path.polygon([(nan, 0.0)])
+    elif case == 3:
+        path = Path.from_selection(Selection.rectangle(size, (0, 0, 1, 1)), tolerance=0.0)
+    elif case == 4:
+        path = Path.from_selection(Selection.rectangle(size, (0, 0, 1, 1)), corner=181.0)
+    elif case == 5:
+        path.move_to((inf, 0.0))
+    elif case == 6:
+        path = Path([])
+        path.line_to((0.0, 0.0))
+    elif case == 7:
+        path = Path.rectangle((0.0, 0.0, 1.0, 1.0))
+        path.curve_to((0.0, 0.0), (0.0, 0.0), (0.0, 0.0))
+    elif case == 8:
+        path.curve_to((nan, 0.0), (0.0, 0.0), (0.0, 0.0))
+    elif case == 9:
+        path = Path([Curve([], False)])
+        path.close()
+    elif case == 10:
+        path.insert_node(1, 0)
+    elif case == 11:
+        path.insert_node(0, 1)
+    elif case == 12:
+        path.insert_node(0, -1)
+    elif case == 13:
+        path.insert_node(0, 0, 1.5)
+    elif case == 14:
+        path = path.transform((1e308, 1e308, 0.0, 0.0, 0.0, 0.0)).transform(
+            (1e308, 0.0, 0.0, 0.0, 1.0, 0.0)
+        )
+    elif case == 15:
+        print(Path([]).bounds())
+    elif case == 16:
+        print(path.to_selection((0, 4)).size)
+    elif case == 17:
+        path.curves[0].nodes[0] = Node((0.0, 0.0), (0.0, nan), (0.0, 0.0))
+        print(path.to_selection(size).size)
+    elif case == 18:
+        print(path.stroke((4, 0), 1.0).size)
+    else:
+        wrong_pen(case, path)
+
+
+def wrong_pen(case: int, path: Path) -> Raises[None, ValueError]:
+    """Raises the errors of `stroke`."""
+    size = (4, 4)
+    if case == 19:
+        print(path.stroke(size, -1.0).size)
+    elif case == 20:
+        print(path.stroke(size, nan).size)
+    elif case == 21:
+        print(path.stroke(size, 1.0, miter_limit=0.5).size)
+    elif case == 22:
+        print(path.stroke(size, 1.0, dashes=[1.0, -1.0]).size)
+    elif case == 23:
+        print(path.stroke(size, 1.0, dashes=[0.0, 0.0]).size)
+    elif case == 24:
+        print(path.stroke(size, 1.0, dashes=[1.0], dash_offset=inf).size)
+    elif case == 25:
+        print(path.stroke(size, 1.0, dashes=[1e-7]).size)
+    else:
+        print(path.stroke(size, inf).size)

@@ -163,6 +163,7 @@ mod images;
 mod images_filters;
 mod images_gif;
 mod images_maths;
+mod images_paths;
 mod images_selections;
 mod inflate;
 mod initializers;

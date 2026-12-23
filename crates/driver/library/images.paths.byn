@@ -1,0 +1,481 @@
+"""Paths: curves through nodes, which can be changed at any time and stay sharp at any size, as with
+GIMP's Paths tool (roadmap 4.8.14.3).
+
+```python
+from images import Image
+from images.filters import levels
+from images.paths import Path
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError]:
+    photo = Image.open("moon.png")
+    rim = Path.ellipse((40.0, 30.0, 200.0, 190.0)).stroke(photo.size, 6.0)
+    rim.apply(photo, levels(photo, gamma=2.0)).save("rim.png")
+```
+
+A path becomes a `Selection` of what lies inside it, with `to_selection`, or of what a pen would
+cover along it, with `stroke`. A filter, a layer or a plain colour can then be limited to that.
+`Path.from_selection` goes the other way.
+
+The maths, and where each part comes from, is in the files `images_paths_curves`,
+`images_paths_areas`, `images_paths_strokes` and `images_paths_fit`.
+"""
+
+from math import inf, isfinite, nan, sqrt
+
+from images.selections import Selection
+from images_paths_areas import inside
+from images_paths_curves import Curve as Curve
+from images_paths_curves import Node as Node
+from images_paths_curves import bounds_of, flattened, join_ends, length_of, pieces_of, split_at
+from images_paths_fit import fitted
+from images_paths_strokes import Cap as Cap
+from images_paths_strokes import Join as Join
+from images_paths_strokes import Pen, outlines
+from images_paths_svg import curves_of, text_of
+
+# How far the short lines that stand for a curve may stray from it, in pixels.
+_AWAY: Final = 0.01
+
+# The most dashes along one curve.
+_MOST_DASHES: Final = 1e6
+
+
+class Path(Struct):
+    """Curves in a picture. `Path([])` is an empty one to draw with `move_to`, `line_to`, `curve_to`
+    and `close`; `Path.rectangle`, `ellipse`, `polygon` and `from_selection` make whole ones.
+
+    ```python
+    def main() -> Raises[None, ValueError]:
+        leaf = Path([])
+        leaf.move_to((20.0, 80.0))
+        leaf.curve_to((20.0, 30.0), (60.0, 20.0), (90.0, 10.0))
+        leaf.curve_to((80.0, 50.0), (60.0, 80.0), (20.0, 80.0))
+        leaf.close()
+        print(leaf.to_selection((100, 100)).to_array()[50, 50])
+    ```
+
+    Places are measured in pixels from the top left corner of the picture, x first, so the middle of
+    the first pixel is at `(0.5, 0.5)`.
+
+    Every node can be read and changed: `path.curves[0].nodes[2]` is the third of the first curve. A
+    `Node` holds a `point` and the handles `before` and `after` it, places too. A handle on the
+    point itself pulls the curve nowhere, so between two such nodes the line is straight.
+    """
+
+    curves: list[Curve]
+
+    def rectangle(box: tuple[f64, f64, f64, f64]) -> Raises[Path, ValueError]:
+        """The box from the left and top to the right and bottom that `box` gives.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            print(Path.rectangle((1.0, 1.0, 4.0, 5.0)).length())
+        ```
+
+        # Errors
+
+        `ValueError` when the box is upside down or not finite.
+        """
+        _check_box(box)
+        left, top, right, bottom = box
+        return Path.polygon([(left, top), (right, top), (right, bottom), (left, bottom)])
+
+    def ellipse(box: tuple[f64, f64, f64, f64]) -> Raises[Path, ValueError]:
+        """The ellipse that fits into `box`, which gives the left, top, right and bottom, with a
+        node on each side. Four curves come close to an ellipse: they stray from it by up to 0.03%
+        of half its size, which is a pixel for one 7,000 pixels wide.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            print(Path.ellipse((0.0, 0.0, 10.0, 10.0)).bounds())
+        ```
+
+        # Errors
+
+        `ValueError` when the box is upside down or not finite.
+        """
+        _check_box(box)
+        left, top, right, bottom = box
+        x, y = 0.5 * (left + right), 0.5 * (top + bottom)
+        # Handles this long put the middle of each quarter on the ellipse.
+        share = 4.0 / 3.0 * (sqrt(2.0) - 1.0)
+        a, b = share * (right - x), share * (bottom - y)
+        return Path([Curve([
+            Node((right, y), (right, y - b), (right, y + b)),
+            Node((x, bottom), (x + a, bottom), (x - a, bottom)),
+            Node((left, y), (left, y + b), (left, y - b)),
+            Node((x, top), (x - a, top), (x + a, top)),
+        ], True)])
+
+    def polygon(points: list[tuple[f64, f64]], closed: bool = True) -> Raises[Path, ValueError]:
+        """Straight lines through `points`, back to the first unless `closed` is `False`.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            print(Path.polygon([(0.0, 0.0), (3.0, 4.0)], closed=False).length())
+        ```
+
+        # Errors
+
+        `ValueError` when a point is not finite.
+        """
+        nodes: list[Node] = []
+        for point in points:
+            _check(point)
+            nodes.append(Node(point, point, point))
+        return Path([Curve(nodes, closed)])
+
+    def from_selection(
+        selection: Selection, tolerance: f64 = 1.0, corner: f64 = 60.0
+    ) -> Raises[Path, ValueError]:
+        """Selection to Path: the outline of what is selected by a half or more, as curves of few
+        nodes. They stay within `tolerance` pixels of the outline: a small one follows the steps
+        between pixels, and a large one smooths them away. A bend sharper than `corner` degrees
+        becomes a corner. Holes are curves of their own.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            disc = Selection.ellipse((200, 200), (20, 20, 180, 180))
+            print(len(Path.from_selection(disc).curves[0].nodes))
+        ```
+
+        # Errors
+
+        `ValueError` when `tolerance` is not above 0, or `corner` is not from 0 to 180.
+        """
+        if not (tolerance > 0.0):
+            raise ValueError(f"tolerance must be > 0, not {tolerance}")
+        if not (corner >= 0.0 and corner <= 180.0):
+            raise ValueError(f"corner is 0 to 180 degrees, not {corner}")
+        return Path(fitted(selection.to_array(), tolerance, corner))
+
+    def from_svg(text: str) -> Raises[Path, ValueError]:
+        """The path that `text` describes, the `d` of a `<path>` in an SVG file. Quadratic curves
+        and arcs become cubic curves; an arc then strays from its ellipse by up to 0.03% of its
+        radius.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            print(Path.from_svg("M 0,0 h 9 v 5 z").bounds())
+        ```
+
+        # Errors
+
+        `ValueError`, which says at which character, when `text` is not a path.
+        """
+        return Path(curves_of(text))
+
+    def to_svg(self) -> str:
+        """The path as the `d` of a `<path>` in an SVG file. Its numbers read back as the same.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            print(Path.rectangle((0.0, 0.0, 9.0, 4.5)).to_svg())
+        ```
+        """
+        return text_of(self.curves)
+
+    def move_to(self: InOut[Self], point: tuple[f64, f64]) -> Raises[None, ValueError]:
+        """Starts a new curve at `point`.
+
+        # Errors
+
+        `ValueError` when `point` is not finite.
+        """
+        _check(point)
+        self.curves.append(Curve([Node(point, point, point)], False))
+
+    def line_to(self: InOut[Self], point: tuple[f64, f64]) -> Raises[None, ValueError]:
+        """Goes on in a straight line to `point`.
+
+        # Errors
+
+        `ValueError` when `point` is not finite, or no curve has been started with `move_to` since
+        the last one was closed.
+        """
+        self._check_open()
+        _check(point)
+        last = len(self.curves) - 1
+        self.curves[last].nodes.append(Node(point, point, point))
+
+    def curve_to(
+        self: InOut[Self],
+        after: tuple[f64, f64],
+        before: tuple[f64, f64],
+        point: tuple[f64, f64],
+    ) -> Raises[None, ValueError]:
+        """Goes on in a curve to `point`. It leaves the last node towards `after` and reaches
+        `point` from `before`, the two middle places of a cubic Bézier curve.
+
+        # Errors
+
+        `ValueError` as for `line_to`.
+        """
+        self._check_open()
+        _check(after)
+        _check(before)
+        _check(point)
+        curve = len(self.curves) - 1
+        last = len(self.curves[curve].nodes) - 1
+        node = self.curves[curve].nodes[last]
+        self.curves[curve].nodes[last] = Node(node.point, node.before, after)
+        self.curves[curve].nodes.append(Node(point, before, point))
+
+    def close(self: InOut[Self]) -> Raises[None, ValueError]:
+        """Joins the last node to the first of the same curve. When both are at the same place they
+        become one node.
+
+        # Errors
+
+        `ValueError` when there is no open curve.
+        """
+        self._check_open()
+        join_ends(self.curves[len(self.curves) - 1])
+
+    def append(self: InOut[Self], other: Path) -> None:
+        """Adds the curves of `other`.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            frame = Path.rectangle((0.0, 0.0, 9.0, 9.0))
+            frame.append(Path.rectangle((3.0, 3.0, 6.0, 6.0)))
+            print(frame.to_selection((9, 9), even_odd=True).to_array()[4, :])
+        ```
+        """
+        for curve in other.curves:
+            self.curves.append(Curve(curve.nodes.copy(), curve.closed))
+
+    def insert_node(
+        self: InOut[Self], curve: int, node: int, share: f64 = 0.5
+    ) -> Raises[None, ValueError]:
+        """Puts a new node between the node `node` of the curve `curve` and the one after it, which
+        leaves the shape as it was. `share` says where, from 0 at the first to 1 at the second.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            path = Path.polygon([(0.0, 0.0), (10.0, 0.0)], closed=False)
+            path.insert_node(0, 0)
+            path.curves[0].nodes[1].point = (5.0, 5.0)
+            print(path.bounds())
+        ```
+
+        # Errors
+
+        `ValueError` when nothing lies between the two, or `share` is not from 0 to 1.
+        """
+        if not (0 <= curve < len(self.curves)) or not (0 <= node < pieces_of(self.curves[curve])):
+            raise ValueError(f"no line after node {node} of curve {curve}")
+        if not (share >= 0.0 and share <= 1.0):
+            raise ValueError(f"share is 0 to 1, not {share}")
+        count = len(self.curves[curve].nodes)
+        a, b = self.curves[curve].nodes[node], self.curves[curve].nodes[(node + 1) % count]
+        first, middle, last = split_at(a, b, share)
+        nodes = self.curves[curve].nodes[:node + 1]
+        nodes[node] = first
+        nodes.append(middle)
+        for k in range(node + 1, count):
+            nodes.append(self.curves[curve].nodes[k])
+        if node + 1 < count:
+            nodes[node + 2] = last
+        else:
+            nodes[0] = Node(last.point, last.before, nodes[0].after)
+        self.curves[curve].nodes = nodes
+
+    def transform(
+        self, matrix: tuple[f64, f64, f64, f64, f64, f64]
+    ) -> Raises[Path, ValueError]:
+        """The path with each place `(x, y)` moved to `(a * x + b * y + c, d * x + e * y + f)`,
+        where `matrix` is `(a, b, c, d, e, f)`: `(1, 0, 5, 0, 1, 0)` moves it 5 pixels to the right,
+        and `(2, 0, 0, 0, 2, 0)` makes it twice as large.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            small = Path.rectangle((0.0, 0.0, 3.0, 2.0))
+            print(small.transform((2.0, 0.0, 10.0, 0.0, 2.0, 10.0)).bounds())
+        ```
+
+        # Errors
+
+        `ValueError` when a place is not finite afterwards.
+        """
+        curves: list[Curve] = []
+        for curve in self.curves:
+            nodes: list[Node] = []
+            for node in curve.nodes:
+                nodes.append(Node(
+                    _moved(node.point, matrix),
+                    _moved(node.before, matrix),
+                    _moved(node.after, matrix),
+                ))
+            curves.append(Curve(nodes, curve.closed))
+        moved = Path(curves)
+        moved._check_all()
+        return moved
+
+    def length(self) -> f64:
+        """The length of all curves together, in pixels, to about ten digits.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            print(Path.polygon([(0.0, 0.0), (3.0, 4.0)], closed=False).length())
+        ```
+        """
+        total = 0.0
+        for curve in self.curves:
+            total += length_of(curve)
+        return total
+
+    def bounds(self) -> Raises[tuple[f64, f64, f64, f64], ValueError]:
+        """The left, top, right and bottom of the smallest box around the curves. A pen reaches half
+        its width farther, and more at sharp corners.
+
+        # Errors
+
+        `ValueError` when there is no node.
+        """
+        left, top, right, bottom = inf, inf, -inf, -inf
+        for curve in self.curves:
+            box = bounds_of(curve)
+            left, top = min(left, box[0]), min(top, box[1])
+            right, bottom = max(right, box[2]), max(bottom, box[3])
+        if left > right:
+            raise ValueError("a path without nodes has no bounds")
+        return (left, top, right, bottom)
+
+    def to_selection(
+        self, size: tuple[int, int], even_odd: bool = False
+    ) -> Raises[Selection, ValueError]:
+        """Path to Selection: what lies inside, for a picture of `size`, width first, each pixel by
+        the share of it. Open curves are closed with a straight line.
+
+        Where curves lie inside others, a place counts as inside when they do not go round it as
+        often one way as the other, so a hole is a curve that goes the other way. With `even_odd`
+        the direction does not matter: every second curve inward is a hole.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            print(Path.rectangle((0.5, 0.0, 2.0, 1.0)).to_selection((3, 1)).to_array())
+        ```
+
+        # Errors
+
+        `ValueError` when a side of the picture is below 1, or a node is not finite.
+        """
+        _check_size(size)
+        self._check_all()
+        x: list[f64] = []
+        y: list[f64] = []
+        for curve in self.curves:
+            line = flattened(curve, _AWAY)
+            for k in range(len(line.x)):
+                x.append(line.x[k])
+                y.append(line.y[k])
+            x.append(nan)
+            y.append(nan)
+        return Selection.from_array(inside((size[1], size[0]), x, y, even_odd))
+
+    def stroke(
+        self,
+        size: tuple[int, int],
+        width: f64,
+        cap: Cap = Cap.BUTT,
+        join: Join = Join.MITER,
+        miter_limit: f64 = 10.0,
+        dashes: list[f64] = [],
+        dash_offset: f64 = 0.0,
+    ) -> Raises[Selection, ValueError]:
+        """Stroke Path: what a pen of `width` pixels covers along the curves, for a picture of
+        `size`, width first.
+
+        `cap` says how open curves and dashes end: `Cap.BUTT` at the last place, `Cap.SQUARE` half a
+        width past it, `Cap.ROUND` in half a circle. `join` says how lines meet at a node:
+        `Join.MITER` in a point, `Join.ROUND` in a circle, `Join.BEVEL` cut off. A point longer than
+        `miter_limit` widths is cut off as well.
+
+        `dashes` are the lengths in pixels that are drawn and left out in turn: `[8.0, 4.0]`, or for
+        dots a pen with a round cap and `[0.0, 6.0]`. Each curve starts `dash_offset` into them.
+
+        ```python
+        def main() -> Raises[None, ValueError]:
+            line = Path.polygon([(0.0, 1.5), (9.0, 1.5)], closed=False)
+            print(line.stroke((9, 3), 1.0, dashes=[2.0, 1.0]).to_array()[1, :])
+        ```
+
+        # Errors
+
+        `ValueError` when a side of the picture is below 1, a node is not finite, `width` or a
+        length is below 0, `miter_limit` is below 1, no length is above 0, or a curve would have
+        more than a million dashes.
+        """
+        _check_size(size)
+        self._check_all()
+        if not (width >= 0.0 and width < inf):
+            raise ValueError(f"width must be finite and >= 0, not {width}")
+        if not (miter_limit >= 1.0):
+            raise ValueError(f"miter_limit must be >= 1, not {miter_limit}")
+        period = 0.0
+        for length in dashes:
+            if not (length >= 0.0 and length < inf):
+                raise ValueError(f"a dash must be finite and >= 0, not {length}")
+            period += length
+        if len(dashes) > 0 and period == 0.0:
+            raise ValueError("a dash must be longer than 0")
+        if not isfinite(dash_offset):
+            raise ValueError(f"dash_offset must be finite, not {dash_offset}")
+        pen = Pen(width, cap, join, miter_limit, dashes.copy(), dash_offset)
+        x: list[f64] = []
+        y: list[f64] = []
+        for curve in self.curves:
+            if len(dashes) > 0 and length_of(curve) * len(dashes) > _MOST_DASHES * period:
+                raise ValueError("the dashes are too short for the path")
+            shape = outlines(flattened(curve, _AWAY), pen, _AWAY)
+            for k in range(len(shape.x)):
+                x.append(shape.x[k])
+                y.append(shape.y[k])
+        return Selection.from_array(inside((size[1], size[0]), x, y, False))
+
+    def _check_open(self) -> Raises[None, ValueError]:
+        """Raises a `ValueError` unless the last curve can go on."""
+        last = len(self.curves) - 1
+        if last < 0 or self.curves[last].closed or len(self.curves[last].nodes) == 0:
+            raise ValueError("start a curve with move_to first")
+
+    def _check_all(self) -> Raises[None, ValueError]:
+        """Raises a `ValueError` when a node is not finite."""
+        for curve in self.curves:
+            for node in curve.nodes:
+                _check(node.point)
+                _check(node.before)
+                _check(node.after)
+
+
+def _moved(
+    place: tuple[f64, f64], matrix: tuple[f64, f64, f64, f64, f64, f64]
+) -> tuple[f64, f64]:
+    """Where `matrix` moves `place`."""
+    x, y = place
+    return (
+        matrix[0] * x + matrix[1] * y + matrix[2], matrix[3] * x + matrix[4] * y + matrix[5]
+    )
+
+
+def _check(place: tuple[f64, f64]) -> Raises[None, ValueError]:
+    """Raises a `ValueError` when `place` is not finite."""
+    if not (isfinite(place[0]) and isfinite(place[1])):
+        raise ValueError("a path must be finite")
+
+
+def _check_box(box: tuple[f64, f64, f64, f64]) -> Raises[None, ValueError]:
+    """Raises a `ValueError` unless `box` is finite and the right way up."""
+    left, top, right, bottom = box
+    if not (isfinite(left) and isfinite(top) and isfinite(right) and isfinite(bottom)):
+        raise ValueError("a box must be finite")
+    if right < left or bottom < top:
+        raise ValueError("a box is left, top, right, bottom")
+
+
+def _check_size(size: tuple[int, int]) -> Raises[None, ValueError]:
+    """Raises a `ValueError` when a side of the picture is below 1."""
+    if size[0] < 1 or size[1] < 1:
+        raise ValueError("a picture is at least 1 by 1")
