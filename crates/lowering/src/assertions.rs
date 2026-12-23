@@ -21,7 +21,7 @@ use crate::builder::Builder;
 use crate::escapes::string;
 use mir::{Check, Constant, ConstantValue, Operand, Piece, Place, Rvalue, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{FormatSpec, Type, TypeKind};
+use types::{Type, TypeKind};
 
 /// What the panic of a failed assertion with a message starts with.
 const FAILED: &str = "assertion failed: ";
@@ -64,14 +64,8 @@ impl<'db> Builder<'db> {
         self.branch(holds.clone(), (after, failed), statement);
         self.start(failed);
         self.enter();
-        let mut pieces = vec![Piece::Text(FAILED.to_owned())];
-        let shown = if self.tree.kind(message) == SyntaxKind::FormattedString {
-            self.formatted_pieces(&mut pieces, message)
-        } else {
-            self.shown_pieces(&mut pieces, message, FormatSpec::default());
-            true
-        };
-        if shown {
+        if let Some(mut pieces) = self.shown_pieces(message) {
+            pieces.insert(0, Piece::Text(FAILED.to_owned()));
             let str = Type::new(self.db, TypeKind::Str);
             let text = self.temporary(str, message);
             self.assign(Place::from(text), Rvalue::Format(pieces), message);
