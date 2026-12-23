@@ -366,6 +366,7 @@ mod lanes;
 mod light_curves;
 mod list_contains;
 mod list_methods;
+mod list_slices;
 mod lists;
 mod loops;
 mod managers;
