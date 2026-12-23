@@ -1,0 +1,22 @@
+Invalid format: dd:mm:s
+Invalid format: hh:mm.m
+Invalid format: d.dm
+Invalid format: x.xx
+Invalid format: 
+Invalid format: 
+Invalid format: d.
+Invalid format: dd:mm:ss.s.s
+WCSAxes needs a system with a longitude and a latitude
+no pixel of the axes is on the sky
+no GIF
+True 0 True True
+False
+True True
+True True
+>left< True
+>middle< True
+>up< True
+ʰ False
+° False
+pos.eq False
+pos.eq.ra 0

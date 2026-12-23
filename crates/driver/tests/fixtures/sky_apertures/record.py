@@ -21,6 +21,9 @@ TAN, ZEA with unequal `CDELT` and a `PC` turn, and TAN-SIP, in turn. It reads th
   then for the last four the angle in radians.
 
 It also writes `errors.txt`, the message of each error `errors.byn` raises, in its order.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import warnings

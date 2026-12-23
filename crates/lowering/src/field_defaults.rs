@@ -126,9 +126,9 @@ impl<'db> Builder<'db> {
     /// The value a constructor of the struct `class`, of type `ty` at this call, passes for its
     /// field at `position`, which the call `node` leaves out: the default's constant, or the
     /// value its own function computes, in a temporary that moves into the struct. `None`
-    /// after reporting what lowering cannot build yet: a default of a generic struct that is
-    /// not a literal, a `Final` constant, or a number at a type parameter, `T(2)`, as for a
-    /// generic function's parameter.
+    /// after reporting what lowering cannot build yet: a default of a generic struct other
+    /// than `None`, a literal, a `Final` constant, or a number at a type parameter, `T(2)`, as
+    /// for a generic function's parameter.
     pub(crate) fn field_default(
         &mut self,
         class: Item<'db>,
@@ -164,7 +164,7 @@ impl<'db> Builder<'db> {
         let constant = if callee.unit_step(value).is_some() {
             None
         } else if self.is_generic(declared) {
-            callee.generic_number(value, declared, ty)
+            callee.generic_constant(value, declared, ty)
         } else if callee.is_literal(value) {
             Some(callee.literal(value))
         } else {

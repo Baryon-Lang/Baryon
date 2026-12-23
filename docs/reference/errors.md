@@ -176,7 +176,7 @@ These panic:
 | Slice out of range | Its start and stop, the dimension and its length |
 | A slice step of zero | Nothing more: `slice step cannot be zero`, as Python says |
 | Array shapes that do not match in whole-array arithmetic | Both shapes |
-| `assert` with a false condition | The condition's source and the message, if given |
+| `assert` with a false condition | The condition's source and the message's source, if given: not the message's value, so give a reason as plain text |
 | Integer division or `%` by zero | The operation |
 | A conversion that cannot hold the value, such as `u8(300)` | The value and the target type |
 | Integer overflow, in debug builds ([Types](types.md#integer-overflow)) | The operation and its operands |

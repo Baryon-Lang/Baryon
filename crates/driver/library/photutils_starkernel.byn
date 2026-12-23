@@ -12,9 +12,12 @@ Photutils is copyright (c) 2011-2026 Photutils Developers, under the BSD 3-claus
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import ceil, cos, exp, floor, inf, pi, sin, sqrt
 
 from astrobaryon.stats import gaussian_fwhm_to_sigma
+from photutils_exceptions import NoDetectionsWarning
 from photutils_peaks import Search, find
 
 # The half-size a kernel stays below, 2**29 pixels: its pixels pass the largest array near there.
@@ -178,7 +181,9 @@ def footprint_peaks(
     search = Search(
         box_size=(3, 3), border_width=border, n_peaks=None, min_separation=min_separation,
     )
-    table = find(convolved, threshold, thresholds, shape, mask, search)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", NoDetectionsWarning)
+        table = find(convolved, threshold, thresholds, shape, mask, search)
     if table is None:
         return None
     positions = Positions(x=[], y=[])

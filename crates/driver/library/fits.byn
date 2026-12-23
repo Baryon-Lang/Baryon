@@ -15,6 +15,7 @@ start with `_` are the compiler's; no program can import them.
 from fits_card_class import Card as Card
 from fits_card_class import VerifyError as VerifyError
 from fits_card_class import card_from_image, card_records
+from fits_card_warnings import VerifyWarning as VerifyWarning
 from fits_compimage import CompImageHDU as CompImageHDU
 from fits_header_edit import edit_append, edit_find, edit_image, edit_keywords, edit_starts
 from fits_header_ops import (

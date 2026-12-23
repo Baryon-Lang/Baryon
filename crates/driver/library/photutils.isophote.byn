@@ -20,6 +20,8 @@ from photutils_isoharmonics import (
 )
 from photutils_isoharmonics import fit_first_and_second_harmonics as fit_first_and_second_harmonics
 from photutils_isoharmonics import fit_upper_harmonic as fit_upper_harmonic
+from photutils_isointegrate import BILINEAR as BILINEAR, MEAN as MEAN, MEDIAN as MEDIAN
+from photutils_isointegrate import NEAREST_NEIGHBOR as NEAREST_NEIGHBOR
 from photutils_isolist import IsophoteList as IsophoteList
 from photutils_isomodel import build_ellipse_model as build_ellipse_model
 from photutils_isoresult import Isophote as Isophote

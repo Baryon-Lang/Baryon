@@ -1,0 +1,199 @@
+"""Internal file of Baryon's XML reader (roadmap 3.28.1): what text, references, attribute values
+and the XML declaration say, once `xml_scan.byn` has found where they end. A program cannot
+import this file.
+"""
+
+from xml_scan import is_space, scan_reference
+
+_AMPERSAND: Final = 38
+_HASH: Final = 35
+_NEWLINE: Final = 10
+_RETURN: Final = 13
+
+
+def _utf8(code: int) -> Raises[str, ValueError]:
+    """The character `code` as text."""
+    if code < 128:
+        return Array([u8(code)]).decode()
+    if code < 0x800:
+        return Array([u8(192 | code >> 6), u8(128 | code & 63)]).decode()
+    middle = u8(128 | code >> 6 & 63)
+    if code < 0x10000:
+        return Array([u8(224 | code >> 12), middle, u8(128 | code & 63)]).decode()
+    second = u8(128 | code >> 12 & 63)
+    return Array([u8(240 | code >> 18), second, middle, u8(128 | code & 63)]).decode()
+
+
+def character_text(name: Array[u8, 1]) -> Raises[tuple[str, str], ValueError]:
+    """What the reference with the text `name` between its `&` and `;` stands for, and what is
+    wrong with it or `""`."""
+    if int(name[0]) != _HASH:
+        word = name.decode()
+        if word == "lt":
+            return ("<", "")
+        if word == "gt":
+            return (">", "")
+        if word == "amp":
+            return ("&", "")
+        if word == "quot":
+            return ("\"", "")
+        if word == "apos":
+            return ("'", "")
+        return ("", "undefined entity")
+    base = 16 if int(name[1]) == 120 else 10
+    code = 0
+    for k in range(2 if base == 16 else 1, len(name)):
+        byte = int(name[k])
+        code = code * base + (byte - 48 if byte < 58 else (byte | 32) - 87)
+        if code > 0x10ffff:
+            break
+    if (code < 32 and not is_space(code)) or 0xd800 <= code <= 0xdfff or code > 0x10ffff:
+        return ("", "reference to invalid character number")
+    if code == 0xfffe or code == 0xffff:
+        return ("", "reference to invalid character number")
+    return (_utf8(code), "")
+
+
+def line_text(data: Array[u8, 1]) -> Raises[str, ValueError]:
+    """The text of `data` with each line ended by one newline, whichever of `\\r\\n`, `\\r` and
+    `\\n` ends it there."""
+    text = data.decode()
+    if "\r" not in text:
+        return text
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def attribute_value(data: Array[u8, 1]) -> Raises[tuple[str, str, int], ValueError]:
+    """An attribute's value from the bytes `data` between its quotes: references replaced, and
+    each tab or line end a space. Also what is wrong with it, or `""`, and at which byte."""
+    parts: list[str] = []
+    start = 0
+    at = 0
+    spaced = False
+    while at < len(data):
+        byte = int(data[at])
+        if byte == _AMPERSAND:
+            found = scan_reference(data, at)
+            end = found.at
+            taken, problem = character_text(data[at + 1 : end - 1])
+            if problem != "":
+                return ("", problem, at)
+            parts.append(_spaces(data[start:at].decode(), spaced))
+            parts.append(taken)
+            at = end
+            start = end
+            spaced = False
+            continue
+        if byte < 32:
+            spaced = True
+        at += 1
+    last = _spaces(data[start:].decode(), spaced)
+    if len(parts) == 0:
+        return (last, "", 0)
+    parts.append(last)
+    return ("".join(parts), "", 0)
+
+
+def _spaces(text: str, spaced: bool) -> str:
+    """`text` with a space for each tab and line end; `spaced` says whether it has any."""
+    if not spaced:
+        return text.copy()
+    return (
+        text.replace("\r\n", " ").replace("\r", " ").replace("\n", " ").replace("\t", " ")
+    )
+
+
+def _is_label(byte: int) -> bool:
+    """Whether `byte` can be in a declaration's value: an ASCII letter or digit, or `_.:-`."""
+    return (
+        97 <= byte | 32 <= 122 or 48 <= byte <= 58 or byte == 95 or byte == 45 or byte == 46
+    )
+
+
+class _Field(Struct):
+    """One `name="value"` of an XML declaration."""
+
+    at: int  # the byte after it, or the one that cannot be there
+    good: bool  # whether it is well formed
+    name: str  # its name, `""` at the declaration's end
+    name_at: int  # where the name starts
+    value: str
+    value_at: int  # where the value starts
+
+
+def _field(data: Array[u8, 1], start: int) -> Raises[_Field, ValueError]:
+    """Reads the field after the spaces at `start`, in expat's steps."""
+    at = start
+    while at < len(data) and is_space(int(data[at])):
+        at += 1
+    if at == len(data):
+        return _Field(at, True, "", at, "", at)
+    first = at
+    while at < len(data) and int(data[at]) != 61 and not is_space(int(data[at])):
+        at += 1
+    last = at
+    while at < len(data) and is_space(int(data[at])):
+        at += 1
+    if first == start or last == first or at == len(data) or int(data[at]) != 61:
+        return _Field(first if first == start else at, False, "", first, "", at)
+    at += 1
+    while at < len(data) and is_space(int(data[at])):
+        at += 1
+    if at == len(data) or int(data[at]) != 34 and int(data[at]) != 39:
+        return _Field(at, False, "", first, "", at)
+    begin = at + 1
+    at = begin
+    while at < len(data) and data[at] != data[begin - 1]:
+        if not _is_label(int(data[at])):
+            return _Field(at, False, "", first, "", at)
+        at += 1
+    if at == len(data):
+        return _Field(at, False, "", first, "", at)
+    name = data[first:last].decode()
+    return _Field(at + 1, True, name, first, data[begin:at].decode(), begin)
+
+
+def _is_version(text: str) -> bool:
+    """Whether `text` is a version of XML 1: `1.` and digits."""
+    if not text.startswith("1.") or len(text) == 2:
+        return False
+    for byte in text[2:].encode():
+        if not 48 <= int(byte) <= 57:
+            return False
+    return True
+
+
+def declaration_error(
+    data: Array[u8, 1], start: int, ignore_encoding: bool
+) -> Raises[tuple[str, int], ValueError]:
+    """What is wrong with the XML declaration whose fields, `version="1.0" encoding="UTF-8"`, go
+    from `start` to the end of `data`, or `""`, and at which byte. A document's bytes are UTF-8 or
+    its part ASCII; any other declared encoding is refused, unless `ignore_encoding`."""
+    malformed = "XML declaration not well-formed"
+    field = _field(data, start)
+    if not field.good:
+        return (malformed, field.at)
+    if field.name != "version":
+        return (malformed, field.name_at)
+    if not _is_version(field.value):
+        return (malformed, field.value_at)
+    field = _field(data, field.at)
+    if field.good and field.name == "encoding":
+        if field.value == "" or int(data[field.value_at]) < 65:
+            return (malformed, field.value_at)
+        known = field.value.upper() in ["UTF-8", "UTF8", "US-ASCII", "ASCII"]
+        if not known and not ignore_encoding:
+            return (f"unknown encoding {field.value}", field.value_at)
+        field = _field(data, field.at)
+    if not field.good:
+        return (malformed, field.at)
+    if field.name == "":
+        return ("", 0)
+    if field.name != "standalone":
+        return (malformed, field.name_at)
+    if field.value != "yes" and field.value != "no":
+        return (malformed, field.value_at)
+    field = _field(data, field.at)
+    if field.good and field.name == "":
+        return ("", 0)
+    return (malformed, field.at if not field.good else field.name_at)

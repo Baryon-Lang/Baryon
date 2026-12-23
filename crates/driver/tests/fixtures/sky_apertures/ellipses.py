@@ -13,6 +13,9 @@ float by `repr`:
   degrees;
 - `to_pixel(w, as_ellipse=True)` of a `SkyCircularAperture` and a `SkyCircularAnnulus` of the
   same radii at the sky position: the same, in pixels and degrees.
+
+Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
 
 import warnings
