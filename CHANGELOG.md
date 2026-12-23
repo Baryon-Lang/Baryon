@@ -270,6 +270,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **`special.erf` is twice as fast**, and now faster than SciPy's, and `erfc` a fifth faster,
+  by fitted formulas. Last bits differ from 0.5.0's, in `ndtr`, `erfcx` and the other functions
+  built on them too ([How each is computed](docs/reference/special-gamma-functions.md#the-error-functions),
+  roadmap 3.18.41).
 - **`special.kv` and `kve` are nearly 3 times faster**, and now more than twice as fast as SciPy's:
   K no longer waits for the continued fraction of I. `j0` and `j1` are a third faster below 100, as
   fitted polynomials below 5. Last bits differ from 0.5.0's

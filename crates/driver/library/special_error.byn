@@ -9,189 +9,154 @@ from math import exp, floor, fma, inf, isnan, log, log1p, nan, pi, sqrt
 
 
 _SQRT_PI: Final = 1.7724538509055159  # √π, rounded to f64
-_SQRT_PI_LOW: Final = 1.453787399267733e-16  # √π minus `_SQRT_PI`
 _TWO_OVER_SQRT_PI: Final = 1.1283791670955126  # 2/√π
 _ONE_OVER_SQRT_TWO: Final = 0.7071067811865476  # 1/√2, rounded to f64
+_SPLITTER: Final = 134217729.0  # 2²⁷ + 1, which splits an `f64` into two halves
 _ONE_OVER_SQRT_TWO_LOW: Final = -4.833646656726457e-17  # 1/√2 minus `_ONE_OVER_SQRT_TWO`
 
 
 def square(x: f64) -> tuple[f64, f64]:
-    """x² as the sum of two `f64`s, the rounded square and what rounding lost, found exactly
-    with `fma`. exp(−x²) of a rounded square is off by 2x² times its rounding, about 1,400 ULP
-    at x = 26; exp(−high) (1 − low) is not."""
+    """x² as the sum of two `f64`s, the rounded square and what rounding lost, exact for `x` up to
+    1e150 in size. exp(−x²) of a rounded square is off by 2x² times its rounding, about 1,400 ULP
+    at x = 26; exp(−high) (1 − low) is not.
+
+    It is Dekker's method, x split into a part of 26 bits, whose square is exact, and the rest:
+    where a program is built for processors without a fused multiply-add, `fma` is a call."""
+    if abs(x) > 1.0e150:
+        high = x * x
+        return (high, fma(x, x, -high))
     high = x * x
-    return (high, fma(x, x, -high))
+    scaled = _SPLITTER * x
+    top = scaled - (scaled - x)
+    return (high, (top * top - high) + (x + top) * (x - top))
 
 
 def _erf_small(x: f64) -> f64:
-    """erf(x) for |x| up to 0.5, by its Taylor series x (2/√π) Σ (−x²)ⁿ / (n! (2n + 1))."""
+    """erf(x) for |x| up to 1, as x + x P(x²) with P a polynomial fitted to within 2e-17."""
     w = x * x
-    s = -6.7113668551641105e-12
-    s = s * w + 9.422759064650411e-11
-    s = s * w - 1.2290555301717928e-09
-    s = s * w + 1.4807192815879218e-08
-    s = s * w - 1.6365844691234924e-07
-    s = s * w + 1.6462114365889248e-06
-    s = s * w - 1.492565035840625e-05
-    s = s * w + 0.00012055332981789664
-    s = s * w - 0.0008548327023450853
-    s = s * w + 0.005223977625442188
-    s = s * w - 0.026866170645131252
-    s = s * w + 0.11283791670955126
-    s = s * w - 0.37612638903183754
-    s = s * w + 1.1283791670955126
-    return x * s
+    square = w * w
+    even = 5.957176147748911e-11
+    even = even * square + 1.4659775274047436e-08
+    even = even * square + 1.6461000484121368e-06
+    even = even * square + 0.0001205533111164271
+    even = even * square + 0.0052239776248180145
+    even = even * square + 0.11283791670954879
+    even = even * square + 0.1283791670955126
+    odd = -1.1372848856791674e-09
+    odd = odd * square - 1.6350312701054695e-07
+    odd = odd * square - 1.4925595266831182e-05
+    odd = odd * square - 0.000854832698083379
+    odd = odd * square - 0.026866170645076792
+    odd = odd * square - 0.3761263890318375
+    return x + x * (even + w * odd)
 
 
-def _erfcx_far(x: f64) -> f64:
-    """exp(x²) erfc(x) for `x` from 3 up, as (1 + z S(z)) / (x√π) with z = 1/x² and S a
-    rational function of degree 6 fitted with mpmath (roadmap 3.18.17; the script is in
-    `crates/driver/tests/fixtures/special/README.md`). 1 + z S(z) goes to 1 as x grows, the
-    leading term of the asymptotic series, so S's own rounding is scaled down by z; x√π is
-    carried as two `f64`s. Within 1 ULP. Laplace's continued fraction, which it replaces,
-    needed forty divisions at 3, each waiting on the last."""
-    if x > 1.0e300:
-        # x√π's low part would be NaN at ∞; z S(z) is far below one ULP of 1 here. Dividing
-        # twice keeps x√π from overflowing above 1e308 (roadmap 1.9.242).
-        return 1.0 / x / _SQRT_PI
+def _erfc_middle(x: f64) -> f64:
+    """erfc(x) for `x` from 1 to 6 to within 3e-17 of 1, which is all `erf` needs: the fourth power
+    of a polynomial. erfc(x)^¼ falls far less over the range than erfc(x) does, so few terms
+    follow it."""
+    if x < 3.0:
+        d = x - 2.0
+        square = d * d
+        even = -2.829593907397869e-12
+        even = even * square + 1.356287692799076e-10
+        even = even * square - 3.475362955899602e-09
+        even = even * square + 6.58944420335954e-08
+        even = even * square - 5.793064491000244e-07
+        even = even * square - 1.7777377062562132e-05
+        even = even * square + 0.0007508335439443378
+        even = even * square - 0.012226189050878014
+        even = even * square + 0.09913446629286826
+        even = even * square + 0.2615224061028207
+        odd = -7.937720835481231e-13
+        odd = odd * square - 3.1959668348387837e-10
+        odd = odd * square + 1.6134309895192514e-08
+        odd = odd * square - 5.490120427353454e-07
+        odd = odd * square + 1.3916254612037066e-05
+        odd = odd * square - 0.00021932846828992986
+        odd = odd * square + 0.001564744859032505
+        odd = odd * square + 0.006896920539689871
+        odd = odd * square - 0.28886201113320914
+    else:
+        d = x - 4.5
+        square = d * d
+        even = 1.4506134184666385e-11
+        even = even * square - 4.918642919788964e-10
+        even = even * square + 2.4665925895192724e-09
+        even = even * square + 3.0580239747547407e-07
+        even = even * square - 8.071171926540177e-06
+        even = even * square - 4.686800176804148e-06
+        even = even * square + 0.0020792043836820526
+        even = even * square + 0.009015277905258972
+        even = even * square + 0.003744594012154364
+        odd = -2.4077736916502284e-11
+        odd = odd * square + 2.6290916708575603e-09
+        odd = odd * square - 7.988096988551414e-08
+        odd = odd * square + 3.8965230416330413e-07
+        odd = odd * square + 3.001212965995476e-05
+        odd = odd * square - 0.000422483884694622
+        odd = odd * square - 0.005517412437194429
+        odd = odd * square - 0.00862417566303066
+    root = even + d * odd
+    root *= root
+    return root * root
+
+
+def _erfcx_reciprocal(x: f64) -> f64:
+    """1 / (exp(x²) erfc(x)) for `x` from 0.5 up. It is close to a straight line, x√π for large
+    `x`, so it is formed as 2x, which is exact, and a fitted correction of at most 0.4 of the
+    result, whose rounding is scaled down with it: below 4 a ratio of polynomials in x − ½, and
+    above it x times one in 1/x². Dividing by it costs `erfc` nothing more than multiplying by
+    exp(x²) erfc(x) itself, which needs a division of its own."""
+    if x < 4.0:
+        u = x - 0.5
+        top = -5.6032560515114386e-05
+        top = top * u - 0.001067595207007163
+        top = top * u - 0.009175297391780444
+        top = top * u - 0.04547891908358899
+        top = top * u - 0.13621614992736863
+        top = top * u - 0.2230338286961462
+        top = top * u - 0.07311311668954848
+        top = top * u + 0.40149470324523534
+        top = top * u + 0.6241930857480706
+        bottom = 0.0002462473269086094
+        bottom = bottom * u + 0.004568637252651431
+        bottom = bottom * u + 0.03899783180309609
+        bottom = bottom * u + 0.19767781270016613
+        bottom = bottom * u + 0.6421031715974875
+        bottom = bottom * u + 1.3407090001394275
+        bottom = bottom * u + 1.6806016954309388
+        bottom = bottom * u + 1.0
+        return 2.0 * x + top / bottom
     z = 1.0 / (x * x)
-    top = -22.92408295222807
-    top = top * z - 739.6718091884331
-    top = top * z - 1337.869991325137
-    top = top * z - 739.0218664945072
-    top = top * z - 164.65104321370845
-    top = top * z - 15.425469619121236
-    top = top * z - 0.5
-    bottom = 1234.1180305415423
-    bottom = bottom * z + 4364.517728300567
-    bottom = bottom * z + 4534.94489040098
-    bottom = bottom * z + 1930.97045372872
-    bottom = bottom * z + 374.07849528492864
-    bottom = bottom * z + 32.350939238242276
+    top = -117.20844582204181
+    top = top * z - 176.18825048952877
+    top = top * z - 28.889390963364985
+    top = top * z + 15.768109840465005
+    top = top * z + 4.048132887368472
+    top = top * z + 0.22754614909448395
+    bottom = 34.285634717964875
+    bottom = bottom * z + 304.8502421962397
+    bottom = bottom * z + 381.9760723511982
+    bottom = bottom * z + 149.85882176887563
+    bottom = bottom * z + 21.68509479267103
     bottom = bottom * z + 1.0
-    ratio = fma(z, top / bottom, 1.0)
-    root = x * _SQRT_PI
-    root_low = fma(x, _SQRT_PI, -root) + x * _SQRT_PI_LOW
-    return ratio / root * (1.0 - root_low / root)
+    return 2.0 * x - x * (top / bottom)
 
 
 def _erfcx_positive(x: f64) -> f64:
-    """exp(x²) erfc(x) for `x` from 0.5 up: the Taylor series of the function around the
-    middle of each half-unit interval below 3, and a fitted rational function above."""
-    if x >= 3.0:
-        return _erfcx_far(x)
-    if x < 1.0:
-        d = x - 0.75
-        s = -1.0639550902512525e-08
-        s = s * d + 3.750604434348139e-08
-        s = s * d - 1.2920526683148003e-07
-        s = s * d + 4.3445834921494253e-07
-        s = s * d - 1.424088529978787e-06
-        s = s * d + 4.543733191203631e-06
-        s = s * d - 1.4088463868243626e-05
-        s = s * d + 4.237248023960813e-05
-        s = s * d - 0.00012335437532328967
-        s = s * d + 0.0003467506629301161
-        s = s * d - 0.0009385120614756802
-        s = s * d + 0.0024376373607573405
-        s = s * d - 0.006051532297208567
-        s = s * d + 0.014289198665935787
-        s = s * d - 0.03189726203968182
-        s = s * d + 0.06679054252756873
-        s = s * d - 0.1298360619948811
-        s = s * d + 0.2309581315512983
-        s = s * d - 0.3679726916557954
-        s = s * d + 0.5069376502931449
-        return s
-    if x < 1.5:
-        d = x - 1.25
-        s = 2.8134647900514105e-09
-        s = s * d - 1.051812852332897e-08
-        s = s * d + 3.8468843764623906e-08
-        s = s * d - 1.374901471540761e-07
-        s = s * d + 4.796134340595864e-07
-        s = s * d - 1.630692896230054e-06
-        s = s * d + 5.3956601587046725e-06
-        s = s * d - 1.734407902387619e-05
-        s = s * d + 5.405405973207327e-05
-        s = s * d - 0.00016296000929641064
-        s = s * d + 0.00047397031028087965
-        s = s * d - 0.0013257829296849475
-        s = s * d + 0.003553109903229703
-        s = s * d - 0.009081627632934445
-        s = s * d + 0.022011364250857163
-        s = s * d - 0.05021827439590757
-        s = s * d + 0.1067955714965988
-        s = s * d - 0.20882187596460985
-        s = s * d + 0.3678229164523611
-        return s
-    if x < 2.0:
-        d = x - 1.75
-        s = -1.0409739103245152e-09
-        s = s * d + 4.1343784318510716e-09
-        s = s * d - 1.6083440493497754e-08
-        s = s * d + 6.122104831842964e-08
-        s = s * d - 2.2776263825848503e-07
-        s = s * d + 8.271319551813563e-07
-        s = s * d - 2.927938070247526e-06
-        s = s * d + 1.0086683354021308e-05
-        s = s * d - 3.3755355255898685e-05
-        s = s * d + 0.00010950528846792923
-        s = s * d - 0.00034353335347042023
-        s = s * d + 0.0010392045224449525
-        s = s * d - 0.0030209746514251374
-        s = s * d + 0.008404319207328847
-        s = s * d - 0.022259995241388327
-        s = s * d + 0.05576363008708727
-        s = s * d - 0.1309763455144852
-        s = s * d + 0.2849722347374364
-        return s
-    if x < 2.5:
-        d = x - 2.25
-        s = 5.290411486474393e-10
-        s = s * d - 2.235123061166767e-09
-        s = s * d + 9.26135607680474e-09
-        s = s * d - 3.7601474131561415e-08
-        s = s * d + 1.4943280933364636e-07
-        s = s * d - 5.806334028558536e-07
-        s = s * d + 2.2030220124275485e-06
-        s = s * d - 8.150283243669179e-06
-        s = s * d + 2.9353247360393394e-05
-        s = s * d - 0.00010272108115739644
-        s = s * d + 0.00034853542204571556
-        s = s * d - 0.0011437284836537476
-        s = s * d + 0.0036189953543580788
-        s = s * d - 0.011002060756440047
-        s = s * d + 0.03199262741070626
-        s = s * d - 0.08848650280874916
-        s = s * d + 0.23108725873039188
-        return s
-    d = x - 2.75
-    s = 7.917677614226405e-11
-    s = s * d - 3.623625548087981e-10
-    s = s * d + 1.6299112348623071e-09
-    s = s * d - 7.19997505693733e-09
-    s = s * d + 3.120931005061381e-08
-    s = s * d - 1.3262544050928062e-07
-    s = s * d + 5.519758217042046e-07
-    s = s * d - 2.247373432487606e-06
-    s = s * d + 8.94015604786194e-06
-    s = s * d - 3.469860957781456e-05
-    s = s * d + 0.0001311818005304378
-    s = s * d - 0.0004821950849810549
-    s = s * d + 0.0017195818852892143
-    s = s * d - 0.005934337896997976
-    s = s * d + 0.019758592987322864
-    s = s * d - 0.06323763756063484
-    s = s * d + 0.1936620962790687
-    return s
+    """exp(x²) erfc(x) for `x` from 0.5 up, within 2 ULP."""
+    if x > 1.0e300:
+        # 1/(x√π), dividing twice so that neither 2x nor x√π overflows (roadmap 1.9.242).
+        return 1.0 / x / _SQRT_PI
+    return 1.0 / _erfcx_reciprocal(x)
 
 
 def erf(x: f64) -> f64:
     """The error function, erf(x) = (2/√π) ∫₀ˣ exp(−t²) dt, as `scipy.special.erf`.
 
     An odd function rising from −1 to 1; it is ±1.0 exactly from |x| = 6 out, where the
-    difference from 1 is below half a ULP. Below 0.5 it sums its Taylor series, which keeps
+    difference from 1 is below half a ULP. Below 1 it is x times a polynomial in x², which keeps
     its relative precision near 0, and above it is 1 − erfc(x).
 
     ```python
@@ -202,27 +167,27 @@ def erf(x: f64) -> f64:
     """
     if isnan(x):
         return nan
-    if abs(x) < 0.5:
+    if abs(x) < 1.0:
         return _erf_small(x)
     if abs(x) >= 6.0:
         if x > 0.0:
             return 1.0
         return -1.0
-    value = 1.0 - _erfc_positive(abs(x))
+    value = 1.0 - _erfc_middle(abs(x))
     if x < 0.0:
         return -value
     return value
 
 
 def _erfc_positive(x: f64) -> f64:
-    """erfc(x) for `x` from 0.5 up: exp(−x²) erfcx(x), with x² split by `square` so its
-    rounding does not reach the exponential."""
+    """erfc(x) for `x` from 0.5 up: exp(−x²) over `_erfcx_reciprocal(x)`, with x² split by
+    `square` so its rounding does not reach the exponential."""
     if x > 27.3:
         # erfc has underflowed by 27.23, and from 1.34e154 x² overflows, which gave 0 · ∞
         # (roadmap 1.9.235).
         return 0.0
     high, low = square(x)
-    return exp(-high) * (1.0 - low) * _erfcx_positive(x)
+    return exp(-high) * (1.0 - low) / _erfcx_reciprocal(x)
 
 
 def erfc(x: f64) -> f64:
@@ -244,7 +209,9 @@ def erfc(x: f64) -> f64:
     if x < 0.5:
         if x > -0.5:
             return 1.0 - _erf_small(x)
-        return 2.0 - _erfc_positive(-x)
+        if x > -1.0:
+            return 1.0 - _erf_small(x)
+        return 2.0 - _erfc_middle(-x)
     return _erfc_positive(x)
 
 

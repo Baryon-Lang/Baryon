@@ -210,8 +210,8 @@ means SciPy was faster.
 | `gamma(x)` | 0.1 to 20 | 0.15 | 0.14 | 1.1 |
 | `gammaln(x)` | 0.1 to 100 | 0.11 | 0.12 | 0.9 |
 | `digamma(x)` | 0.1 to 100 | 0.09 | 0.12 | 0.8 |
-| `erf(x)` | −5 to 5 | 0.23 | 0.14 | 1.7 |
-| `erfc(x)` | −5 to 25 | 0.23 | 0.13 | 1.8 |
+| `erf(x)` | −5 to 5 | 0.11 | 0.14 | 0.8 |
+| `erfc(x)` | −5 to 25 | 0.18 | 0.13 | 1.4 |
 | `ndtri(p)` | 0 to 1 | 0.12 | 0.15 | 0.8 |
 | `j0(x)` | 0 to 100 | 0.27 | 0.29 | 0.9 |
 | `jv(2.5, x)` | 0 to 100 | 2.00 | 3.24 | 0.6 |
@@ -248,6 +248,7 @@ calls; the first six rows were measured on another machine.
 | `ndtri` | 0.59 | 0.12 | Fitted formulas that need no refining step |
 | `gamma`, `gammaln`, `digamma` | 0.21, 0.21, 0.20 | 0.15, 0.11, 0.09 | Fitted formulas in place of series and logarithms |
 | `kv`, `j0` | 3.45, 0.36 | 1.21, 0.27 | `kv` no longer finds I on the way; `j0` is a fitted polynomial below 5 |
+| `erf`, `erfc` | 0.23, 0.23 | 0.11, 0.18 | Fitted polynomials in place of an exponential, and one division fewer |
 
 [`bench/special`](../../bench/special/README.md) holds both programs, to run on your own machine.
 

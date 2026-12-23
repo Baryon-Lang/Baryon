@@ -14,11 +14,16 @@ Photutils gives a star that is alone; this script adds the same to Photutils' gr
 two take the same steps. `python record.py --plain` records Photutils as it is.
 
 Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
-library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
+library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3). Its `erf` is
+Baryon's too, read from `special_error.byn` (roadmap 3.18.41): it and SciPy's are both within an
+ULP of the true value, but where they differ a fit can stop a step apart.
 """
 
+import ast
+import math
 import sys
 import warnings
+from pathlib import Path
 
 import numpy as np
 from astropy.modeling.fitting import LevMarLSQFitter, TRFLSQFitter
@@ -26,7 +31,7 @@ from astropy.table import QTable
 from photutils import psf
 from photutils.background import LocalBackground
 from photutils.detection import DAOStarFinder
-from photutils.psf import _components
+from photutils.psf import _components, functional_models
 
 SEED = 4713
 COLUMNS = (
@@ -71,6 +76,17 @@ def numbers(values):
     if values is None:
         return "None"
     return " ".join(repr(float(value)) for value in np.ravel(values))
+
+
+def baryon_erf():
+    """Baryon's `erf`, for arrays. Its source, polynomials alone, is Python as it stands."""
+    path = Path(__file__).resolve().parents[3] / "library/special_error.byn"
+    names = {"_erf_small", "_erfc_middle", "erf"}
+    parsed = ast.parse(path.read_text(encoding="utf-8"))
+    parsed.body = [item for item in parsed.body if getattr(item, "name", None) in names]
+    scope = {"isnan": math.isnan, "nan": math.nan, "f64": float}
+    exec(compile(parsed, str(path), "exec"), scope)
+    return np.vectorize(scope["erf"], otypes=[float])
 
 
 def drawn_numbers(values):
@@ -295,6 +311,7 @@ def main():
         _components._create_flat_model_class = with_derivatives(
             _components._create_flat_model_class
         )
+        functional_models.erf = baryon_erf()
     rng = np.random.default_rng(SEED)
     gauss = psf.CircularGaussianPRF(fwhm=2.7)
 
