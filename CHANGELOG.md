@@ -89,7 +89,7 @@ Each entry ends with the issues it closes and who found them.
   was right, and so was Apple's 17.0.0, the only one of Apple's tested. 0.4.2 has the fault (#2319;
   found by Neon).
 - Two members of an `Enum` with one value, `RED = 1` and `CRIMSON = 1`, are a compile error that
-  names both. They compared unequal with no error, where Python makes them one member. (#2314; found
+  names both. They compared unequal with no error, where Python makes them one member (#2314; found
   by Claude).
 - `None in t` on a tuple is `True` when an item is `None`; it was always `False`, and `not in`
   always `True`. `None in xs` on a list of a union with `None`, `list[Cat | Dog | None]`, gave
