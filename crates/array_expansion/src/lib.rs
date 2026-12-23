@@ -35,11 +35,15 @@
 //!
 //! A destination that is a view, `a[1:n] = b + c` or `a[1:n] += b`, is written in place
 //! instead: the view's own lengths set the shape, every `Array` leaf is checked to have them or
-//! 1 in each dimension, as `NumPy` checks an output, and nothing is allocated. The one exception is a leaf that may overlap the view, a place
-//! of the same variable other than the view itself, as in `a[1:n] = a[0:n - 1]`: writing in
-//! place would read elements already overwritten, so the result goes to a new array first and
-//! is copied into the view after, as `NumPy` does.  A leaf that is the view itself, as `+=`
-//! makes, reads each element just before writing it, so it needs no copy.
+//! 1 in each dimension, as `NumPy` checks an output, and nothing is allocated. The one exception
+//! is a leaf that may overlap the view, a place of the same variable, as in
+//! `a[1:n] = a[0:n - 1]`: writing in place would read elements already overwritten, so the result
+//! goes to a new array first and is copied into the view after, as `NumPy` does. A leaf that is
+//! the view itself, as `+=` makes, reads each element just before writing it, so it needs no copy.
+//! Neither does one that shares no element with it. When both are slices of one array, a few
+//! comparisons of their indices before the loop tell, and both ways are written:
+//! `a[i, :] = a[i, :] + a[k, :]` never copies, and takes a third of the time it did with rows of
+//! 24 elements (roadmap 2.23).
 //!
 //! An expression of floats that is only summed, `(a * b).sum()`, is never stored (decision
 //! 0041): lowering writes it to a temporary that a call of [`Sum`](mir::Builtin::Sum) reads and
