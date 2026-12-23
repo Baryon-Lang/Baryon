@@ -9,10 +9,14 @@ use std::fs;
 use std::io;
 
 /// The library's files that every reader needs, and what the test programs share, by name.
-const SHARED: [(&str, &str); 2] = [
+const SHARED: [(&str, &str); 3] = [
     (
         "images_limit.byn",
         include_str!("../../library/images_limit.byn"),
+    ),
+    (
+        "images_palette.byn",
+        include_str!("../../library/images_palette.byn"),
     ),
     ("checks.byn", include_str!("../fixtures/classic/checks.byn")),
 ];
@@ -304,4 +308,84 @@ farbfeld-cut: farbfeld file: its image data is cut short
 [[[  7   7   7 300]]]
 a QOI file cannot be 5 by 0 pixels
 a farbfeld file cannot be 0 by 5 pixels
+";
+
+/// The same for PCX, SGI and Sun raster files.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn raster_files_hold_what_they_were_made_from() -> io::Result<()> {
+    check(
+        "classic-raster",
+        &[
+            ("main.byn", include_str!("../fixtures/classic/raster.byn")),
+            ("pcx_files.byn", include_str!("../../library/pcx_files.byn")),
+            ("sgi_files.byn", include_str!("../../library/sgi_files.byn")),
+            ("sun_files.byn", include_str!("../../library/sun_files.byn")),
+        ],
+        &[
+            ("raster.txt", include_str!("../fixtures/classic/raster.txt")),
+            (
+                "raster_damaged.txt",
+                include_str!("../fixtures/classic/raster_damaged.txt"),
+            ),
+        ],
+        RASTER,
+    )
+}
+
+/// What `raster.byn` prints.
+const RASTER: &str = "\
+85 pictures agree
+empty: Sun raster file: the first bytes are not a Sun raster file's
+pcx-cut-header: PCX file: it ends inside the header
+pcx-no-width: PCX file: its width or height is 0 or less
+pcx-narrow: PCX file: its rows are shorter than its width
+pcx-past-limit: PCX file: it is 1000 by 1001, more than the limit of 1000000 pixels
+pcx-2-bits: PCX file: 1 planes of 2 bits a pixel are not supported
+pcx-4-bytes: PCX file: 4 planes of 8 bits a pixel are not supported
+pcx-no-palette: PCX file: colours without a palette are not supported
+pcx-cut-plain: PCX file: its image data is cut short
+pcx-cut-runs: PCX file: its image data is cut short
+pcx-cut-count: PCX file: its image data is cut short
+pcx-few-bytes: PCX file: its image data is cut short
+sun-start: Sun raster file: it ends inside the header
+sun-cut-header: Sun raster file: it ends inside the header
+sun-no-width: Sun raster file: its width or height is 0
+sun-4-bits: Sun raster file: 4 bits a pixel are not supported
+sun-kind-4: Sun raster file: files of kind 4 are not supported
+sun-raw-palette: Sun raster file: palettes of kind 2 are not supported
+sun-lost-palette: Sun raster file: palettes of kind 0 are not supported
+sun-odd-palette: Sun raster file: its palette is damaged
+sun-past-limit: Sun raster file: it is 1000 by 1001, more than the limit of 1000000 pixels
+sun-lost-colour: Sun raster file: a pixel names a colour that its palette lacks
+sun-cut: Sun raster file: its image data is cut short
+sun-few-bytes: Sun raster file: its image data is cut short
+sun-cut-run: Sun raster file: its image data is cut short
+sun-cut-count: Sun raster file: its image data is cut short
+sun-long-run: Sun raster file: its image data runs past the picture
+sgi-cut-header: SGI file: it ends inside the header
+sgi-storage-2: SGI file: its header is damaged
+sgi-4-bytes: SGI file: its header is damaged
+sgi-4-sides: SGI file: its header is damaged
+sgi-palette: SGI file: palettes are not supported
+sgi-no-width: SGI file: its width or height is 0
+sgi-5-channels: SGI file: pictures of 5 channels are not supported
+sgi-past-limit: SGI file: it is 2000 by 2000, more than the limit of 1000000 pixels
+sgi-cut: SGI file: its image data is cut short
+sgi-cut-tables: SGI file: its image data is cut short
+sgi-far-row: SGI file: its image data is damaged
+sgi-long-run: SGI file: its image data is damaged
+sgi-short-row: SGI file: its image data is damaged
+sgi-cut-copy: SGI file: its image data is damaged
+0 cut files and 16671 changed ones give a picture
+24 files written the same
+8 pictures of long runs read back
+a PCX file has no alpha
+a PCX file is 1 to 65535 pixels wide and high, not 2 by 0
+a Sun raster file has no alpha
+a Sun raster file cannot be 2 by 0 pixels
+an SGI file is 1 to 65535 pixels wide and high, not 2 by 0
 ";

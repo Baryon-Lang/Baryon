@@ -1,0 +1,173 @@
+"""Internal file of the image library (roadmap 4.8.19.5): reads and writes a Sun raster file, from
+Sun's manual page rasterfile(5) and, for colours and run lengths, which that leaves out, Murray and
+vanRyper's "Encyclopedia of Graphics File Formats" (1996). A program cannot import this file.
+
+A file is a header of eight numbers of 4 bytes, the highest first, a palette for some, and the rows,
+each filled up to an even number of bytes. They are plain, or run-length encoded: 128 starts a run,
+and is followed by its length, less one, and the byte; 128 and 0 are one 128.
+"""
+
+from os import ErrorKind
+
+from images_limit import MOST_PIXELS, past_limit
+from images_palette import colored, unpacked
+
+_RUNS: Final = 2  # the kinds of file: 0 and 1 are plain
+_RED_FIRST: Final = 3
+
+
+def bad_sun(problem: str) -> OSError:
+    """The error for a file that breaks the format's description, or uses what is not
+    supported, as `problem` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "Sun raster file: " + problem, "")
+
+
+def is_sun(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as a Sun raster file does, with the number 0x59a66a95."""
+    return len(data) >= 4 and _number(data, 0) == 0x59A66A95
+
+
+def read_sun(data: Array[u8, 1], most_pixels: int = MOST_PIXELS) -> Raises[Array[u8, 3], OSError]:
+    """The picture in `data`, the bytes of a whole Sun raster file, as rows by columns by channels:
+    3 for red, green and blue, or 1 for greys and for black and white. Without a palette a bit of 1
+    is black and a byte is a grey. The spare byte of a pixel of 32 bits is passed over.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file that is not a Sun raster, is damaged or cut
+    short, uses what is not supported, or has more than `most_pixels` pixels.
+    """
+    if not is_sun(data):
+        raise bad_sun("the first bytes are not a Sun raster file's")
+    if len(data) < 32:
+        raise bad_sun("it ends inside the header")
+    width, height, bits = _number(data, 4), _number(data, 8), _number(data, 12)
+    kind, has_palette, length = _number(data, 20), _number(data, 24), _number(data, 28)
+    if width == 0 or height == 0:
+        raise bad_sun("its width or height is 0")
+    if bits not in [1, 8, 24, 32]:
+        raise bad_sun(f"{bits} bits a pixel are not supported")
+    if kind > _RED_FIRST:
+        raise bad_sun(f"files of kind {kind} are not supported")
+    if has_palette > 1 or has_palette == 0 and length > 0:
+        raise bad_sun(f"palettes of kind {has_palette} are not supported")
+    if length % 3 != 0 or length > 768 or length > len(data) - 32:
+        raise bad_sun("its palette is damaged")
+    problem = past_limit(width, height, most_pixels)
+    if problem != "":
+        raise bad_sun(problem)
+    size = (width * bits + 15) // 16 * 2
+    rows = _rows(data, 32 + length, height, size, kind == _RUNS)
+    if bits <= 8:
+        indices: Array[u8, 2] = Array.zeros((height, width), u8)
+        flip = u8(1 if bits == 1 and length == 0 else 0)
+        for row in prange(height):
+            line = unpacked(rows[row, :], bits, width)
+            for column in range(width):
+                indices[row, column] = line[column] ^ flip
+        picture = colored(indices, _palette(data, length // 3, bits), bits)
+        if picture is None:
+            raise bad_sun("a pixel names a colour that its palette lacks")
+        return picture
+    out: Array[u8, 3] = Array.zeros((height, width, 3), u8)
+    step = bits // 8
+    for row in prange(height):
+        for column in range(width):
+            for channel in range(3):
+                place = channel if kind == _RED_FIRST else 2 - channel
+                out[row, column, channel] = rows[row, column * step + step - 3 + place]
+    return out
+
+
+def _number(data: Array[u8, 1], at: int) -> int:
+    """The number in the 4 bytes of `data` from `at`, the highest first."""
+    value = 0
+    for i in range(4):
+        value = value << 8 | int(data[at + i])
+    return value
+
+
+def _rows(
+    data: Array[u8, 1], start: int, height: int, size: int, is_packed: bool
+) -> Raises[Array[u8, 2], OSError]:
+    """The rows of `size` bytes from byte `start`, decoded. A run may go on in the next row."""
+    out: Array[u8, 2] = Array.zeros((height, size), u8)
+    if not is_packed:
+        if height * size > len(data) - start:
+            raise bad_sun("its image data is cut short")
+        for row in prange(height):
+            for i in range(size):
+                out[row, i] = data[start + row * size + i]
+        return out
+    # Three bytes give 256 at the most.
+    if (height * size + 255) // 256 > len(data) - start:
+        raise bad_sun("its image data is cut short")
+    at, row, column = start, 0, 0
+    while row < height:
+        if at >= len(data):
+            raise bad_sun("its image data is cut short")
+        value = data[at]
+        count = 1
+        at += 1
+        if value == 128:
+            if at >= len(data):
+                raise bad_sun("its image data is cut short")
+            count = int(data[at]) + 1
+            at += 1
+            if count > 1:
+                if at >= len(data):
+                    raise bad_sun("its image data is cut short")
+                value = data[at]
+                at += 1
+        for _ in range(count):
+            if row == height:
+                raise bad_sun("its image data runs past the picture")
+            out[row, column] = value
+            column += 1
+            if column == size:
+                column = 0
+                row += 1
+    return out
+
+
+def _palette(data: Array[u8, 1], count: int, bits: int) -> Array[u8, 2]:
+    """The `count` colours after the header, all reds first; or without any, black and white, or 256
+    greys."""
+    if count == 0:
+        whole: Array[u8, 2] = Array.zeros((1 << bits, 3), u8)
+        for index in range(1 << bits):
+            whole[index, :] = u8(index if bits == 8 else 255 * index)
+        return whole
+    out: Array[u8, 2] = Array.zeros((count, 3), u8)
+    for index in range(count):
+        for channel in range(3):
+            out[index, channel] = data[32 + channel * count + index]
+    return out
+
+
+def write_sun(samples: Array[u8, 3]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of a plain Sun raster file with the picture `samples`, rows by columns by channels:
+    1 for greys, 3 for red, green and blue. `read_sun` gives the same back.
+
+    # Errors
+
+    `ValueError` for a picture with alpha, which the format has no room for, or without pixels, or
+    whose rows take more than the 4 GiB that the header can name.
+    """
+    height, width, channels = samples.shape
+    if channels == 2 or channels == 4:
+        raise ValueError("a Sun raster file has no alpha")
+    size = (width * channels + 1) // 2 * 2
+    if height == 0 or width == 0 or size * height > 4294967295:
+        raise ValueError(f"a Sun raster file cannot be {width} by {height} pixels")
+    rows: Array[u8, 2] = Array.zeros((height, size), u8)
+    for row in prange(height):
+        for column in range(width):
+            for channel in range(channels):
+                rows[row, column * channels + channel] = samples[row, column, channels - 1 - channel]
+    out: Array[u8, 1] = Array.zeros(32 + size * height, u8)
+    for i, value in enumerate([0x59A66A95, width, height, 8 * channels, size * height, 1, 0, 0]):
+        for j in range(4):
+            out[4 * i + j] = u8(value >> (24 - 8 * j) & 255)
+    out[32:] = rows.reshape(size * height)
+    return out

@@ -11,6 +11,7 @@ The files [`../../build/classic.rs`](../../build/classic.rs) reads (roadmap 4.8.
 | `pnm.txt`, `pnm_damaged.txt`, `pnm.byn`, `record_pnm.py` | The same for PBM, PGM, PPM, PAM and PFM, with 83 pictures |
 | `tga.txt`, `tga_damaged.txt`, `tga.byn`, `record_tga.py` | The same for TGA, with 58 pictures |
 | `qoi.txt`, `qoi_damaged.txt`, `qoi.byn`, `record_qoi.py` | The same for QOI and farbfeld, with 76 pictures |
+| `raster.txt`, `raster_damaged.txt`, `raster.byn`, `record_raster.py` | The same for PCX, SGI and Sun raster, with 85 pictures |
 | `checks.byn` | What the programs for each format share |
 
 ## Where the expected samples come from
@@ -30,6 +31,15 @@ Pillow reads the same layout, it sees the same picture, but for these:
 - **TGA, 5 bits a colour:** Pillow is up to 1 lower, as with BMP, and takes the spare bit as alpha,
   1 for transparent. Here that bit counts only when the notes say so, and 1 is opaque.
 - Pillow refuses TGA packets that go on in the next row, and some palettes.
+- **Sun raster, run-length encoded with rows of an odd number of bytes:** Pillow does not expect the
+  byte that fills a row up, and shifts the picture. The manual page fills every row up to 16 bits.
+- **Sun raster, 32 bits a pixel:** Pillow takes the last byte for the spare one. The Encyclopedia of
+  Graphics File Formats puts it first.
+- **Sun raster, one bit a pixel:** that book calls 1 white. Here, as in Pillow, it is black, the ink
+  on Sun's white screens.
+- **SGI, 16 bits a sample:** Pillow gives 8. Here 16 are kept.
+- Pillow does not read PCX without run lengths or with 3 or 4 bits in some layouts, a Sun raster of
+  one bit with a palette, and SGI greys with alpha.
 
 The files whose names start with `write-` have the layout that the writer chooses, so what it writes
 is compared byte for byte.
@@ -43,4 +53,5 @@ python3 record_bmp.py
 python3 record_pnm.py
 python3 record_tga.py
 python3 record_qoi.py
+python3 record_raster.py
 ```

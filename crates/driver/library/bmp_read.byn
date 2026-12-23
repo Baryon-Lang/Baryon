@@ -10,6 +10,7 @@ version. A JPEG or PNG file inside a BMP, which only printers take, is an error.
 from os import ErrorKind
 
 from images_limit import MOST_PIXELS, past_limit
+from images_palette import colored
 
 _PLAIN: Final = 0  # the ways the rows are stored, as the header numbers them
 _RUNS_OF_8: Final = 1
@@ -59,7 +60,10 @@ def read_bmp(data: Array[u8, 1], most_pixels: int = MOST_PIXELS) -> Raises[Array
     """
     bitmap = _header(data, most_pixels)
     if bitmap.bits <= 8:
-        return _colored(bitmap, _indices(bitmap, data))
+        picture = colored(_indices(bitmap, data), bitmap.palette, bitmap.bits)
+        if picture is None:
+            raise bad_bmp("a pixel names a colour that its palette lacks")
+        return picture
     size = (bitmap.width * bitmap.bits + 31) // 32 * 4
     if size * bitmap.height > len(data) - bitmap.start:
         raise bad_bmp("its image data is cut short")
@@ -280,24 +284,3 @@ def _run_lengths(bitmap: _Bitmap, data: Array[u8, 1]) -> Raises[Array[u8, 2], OS
             column += pixels
             at += taken + taken % 2
     raise bad_bmp("its image data is cut short")
-
-
-def _colored(bitmap: _Bitmap, indices: Array[u8, 2]) -> Raises[Array[u8, 3], OSError]:
-    """The colours that `indices` name, or their greys when the palette goes evenly from black to
-    white."""
-    height, width = indices.shape
-    count = bitmap.palette.shape[0]
-    if int(indices.max()) >= count:
-        raise bad_bmp("a pixel names a colour that its palette lacks")
-    top = (1 << bitmap.bits) - 1
-    is_grey = count == top + 1
-    for index in range(count):
-        for channel in range(3):
-            is_grey = is_grey and int(bitmap.palette[index, channel]) == index * (255 // top)
-    channels = 1 if is_grey else 3
-    out: Array[u8, 3] = Array.zeros((height, width, channels), u8)
-    for row in prange(height):
-        for column in range(width):
-            for channel in range(channels):
-                out[row, column, channel] = bitmap.palette[int(indices[row, column]), channel]
-    return out
