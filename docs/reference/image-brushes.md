@@ -12,6 +12,7 @@ marks so close to each other that they look like a line. It is a first draft;
 | [`erase(image, along, seed=0)`](#erasing) | The picture made clear along a stroke |
 | [`stroke(size, along, seed=0)`](#a-stroke-as-a-selection) | What a stroke covers, as a [selection](image-selections.md) |
 | [`Touch(x, y, pressure=1.0, tilt=0.0, time=0.0)`](#a-pen) | Where a pen was, and how it was held |
+| [`Stamp(pictures, size=0.0, angle=0.0, spacing=0.25, jitter=0.0, opacity=1.0, flow=1.0, dynamics=[])`](#marks-from-pictures) | A brush whose marks are pictures |
 | [`Dynamic(input, setting, full=1.0, curve=[(0.0, 0.0), (1.0, 1.0)])`](#dynamics) | How the hand changes the brush |
 
 `along` is a `Path` or a list of `Touch`. Places are in pixels from the top left corner, so the
@@ -137,6 +138,50 @@ A list of `Touch` is what a tablet gives: where the pen was, how hard it was pre
 how far it leaned from upright in degrees, and when, in seconds. The pen goes in straight lines
 between touches, and what it does changes evenly on the way. One touch is a dot.
 
+## Marks from pictures
+
+A `Stamp` leaves a picture at each mark: grain for chalk, or leaves, stars and footprints. It has
+the methods of a `Brush`. `size` is the width of the widest picture; 0 leaves them as they are.
+
+- **Grey pictures**, mode `"L"`, `"I;16"` or `"L;F"`, say how strongly each place paints, white in
+  full and black not at all. They take the `color` given to `paint`.
+- **All others** have their own colours, and `paint` takes no notice of `color`. Later marks cover
+  earlier ones.
+
+Several pictures take turns. A [`Dynamic`](#dynamics) for `Setting.PICTURE` chooses among them
+instead: `Dynamic(Input.RANDOM, Setting.PICTURE)` leaves it to chance.
+
+```python
+from images import Image
+from images.brushes import Stamp
+from images.paths import Path
+
+
+def main() -> Raises[None, ValueError]:
+    blank: Array[u8, 2] = Array.zeros((5, 5), u8)
+    plus, ring = Image.fromarray(blank), Image.fromarray(blank)
+    plus.line([(2, 0), (2, 4)], fill="white")
+    plus.line([(0, 2), (4, 2)], fill="white")
+    ring.rectangle((0, 0, 4, 4), outline="white")
+
+    signs = Stamp([plus, ring], spacing=1.2)
+    row = Path.from_svg("M 3.5 3.5 H 22")
+    print((signs.stroke((24, 7), row).to_array() > 0.5).astype(u8))
+```
+
+```text
+[[0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]
+ [0 0 0 1 0 0 0 1 1 1 1 1 0 0 0 1 0 0 0 1 1 1 1 1]
+ [0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1]
+ [0 1 1 1 1 1 0 1 0 0 0 1 0 1 1 1 1 1 0 1 0 0 0 1]
+ [0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1]
+ [0 0 0 1 0 0 0 1 1 1 1 1 0 0 0 1 0 0 0 1 1 1 1 1]
+ [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]]
+```
+
+A mark at its own size that is not turned lies on whole pixels, so its pixels come out unchanged.
+[`load_brush`](image-resources.md#brushes) reads a stamp from GIMP's brush files.
+
 ## Dynamics
 
 A `Dynamic` takes one `Input`, divides it by `full`, keeps at most 1, and reads a value off `curve`:
@@ -156,6 +201,7 @@ one `Setting`.
 | --- | --- |
 | `SIZE`, `OPACITY`, `FLOW`, `HARDNESS`, `ASPECT`, `SPACING`, `JITTER` | Multiplies it |
 | `ANGLE` | Adds that many whole turns |
+| `PICTURE` | Chooses that share of the way through the pictures of a [`Stamp`](#marks-from-pictures); a `Brush` ignores it |
 
 Here pressure makes the stroke wider, and a flat nib turns with the line:
 
@@ -190,6 +236,7 @@ the nib going down is 2.0 pixels wide
 | A `full` that is not above 0, or a `curve` that is empty, goes back to the left, or has a value below 0 | `ValueError` |
 | A touch or a path that is not finite | `ValueError` |
 | More than a million marks in one stroke | `ValueError` |
+| A `Stamp` without pictures, or with grey ones among coloured ones when it paints | `ValueError` |
 | A colour that cannot be read | `ValueError` |
 | A picture smaller than 1 by 1 | `ValueError` |
 
@@ -204,5 +251,4 @@ that all marks cover together, so a wide brush with a small `spacing` is the slo
 
 ## Not built yet
 
-Brushes from files (GBR, GIH and ABR), the airbrush and ink (roadmap 4.8.16); the MyPaint engine,
-clone, heal and smudge (4.8.17).
+The airbrush and ink (roadmap 4.8.16); the MyPaint engine, clone, heal and smudge (4.8.17).

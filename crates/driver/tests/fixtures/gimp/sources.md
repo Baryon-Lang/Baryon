@@ -171,6 +171,7 @@ Distort is left out. Its steps are in a script that GIMP ships, which nobody rea
 | `cover` | Published: `smoothstep` of the RenderMan Interface Specification 3.2, section 15, for the soft edge; Taubin (1991), "Estimation of planar curves, surfaces, and nonplanar space curves", for the distance to it. Lines of a hard round brush cover their width to 0.002 of a pixel |
 | `stroked` | Published: the union of fuzzy sets, Zadeh (1965), "Fuzzy Sets". That a mark goes only the share `flow` of the way is our own |
 | `dabs_along` | Our own, from what GIMP's manual says the settings and dynamics are for. It gives no formula |
+| `Stamp` | Published: copies halved again and again, Williams (1983), "Pyramidal parametrics"; coloured marks over each other, Porter and Duff (1984), "Compositing digital images". Marks at their own size on whole pixels equal GIMP 2.10's within 1 of 255, for 36 brush files |
 | `Brush.paint`, `Brush.erase` | Our own: a layer of one colour under `with_layer` with the stroke as its selection, and alpha times what the stroke leaves |
 
 Left out, because the author remembers GIMP's own: its formula for a soft edge, its two ways in which marks add up,
@@ -192,6 +193,7 @@ Left out: gradients that follow an outline, whose rule in GIMP the author rememb
 
 | Function | Source |
 | --- | --- |
+| `load_brush` | Published: the pages gbr and gih there, and GIMP's manual, "Creating animated brushes", for what chooses a picture. Measured: white in a grey brush paints in full. The speed that counts as full is our own |
 | `load_palette`, `load_gradient`, `load_pattern` | Published: the pages gpl, ggr and pat of GIMP's developer site, https://developer.gimp.org/core/standards/. The order of the bytes in a pattern is not stated there; it is that of the files GIMP 2.10 installs |
 
 Read alike: 40 palettes and 58 patterns by a reader in Python, and 36 gradients by GIMP 2.10 itself,

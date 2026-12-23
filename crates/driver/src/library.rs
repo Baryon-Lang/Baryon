@@ -234,6 +234,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "images_blend",
     "images_blur",
     "images_brushes_dabs",
+    "images_brushes_paint",
+    "images_brushes_stamps",
     "images_brushes_strokes",
     "images_clean",
     "images_colors",

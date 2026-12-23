@@ -33,6 +33,7 @@ class Dab(Struct, Copy):
     hardness: f64  # the share of the radius that is full, 0 to 1
     opacity: f64  # what the stroke comes to at most here, 0 to 1
     flow: f64  # how much of the way there one mark goes, 0 to 1
+    picture: f64 = -1.0  # of a stamp, from 0, the first, to 1; below 0 they take turns
 
 
 def stroked(shape: tuple[int, int], tip: Tip, dabs: list[Dab], hard: bool) -> Array[f32, 2]:

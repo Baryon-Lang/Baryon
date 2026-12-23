@@ -1,7 +1,7 @@
 # Image resources
 
-`images.resources` reads palettes, gradients and patterns from files, in the formats GIMP saves them
-in. Baryon carries none of GIMP's own; you find them in its folder, and many more on the web. It is
+`images.resources` reads palettes, gradients, patterns and brushes from files, in the formats GIMP
+saves them in. Baryon carries none of GIMP's own; you find them in its folder, and many more on the web. It is
 a first draft; [roadmap](../../ROADMAP.md) 4.8.16 lists what follows.
 
 | Name | What it gives |
@@ -9,6 +9,7 @@ a first draft; [roadmap](../../ROADMAP.md) 4.8.16 lists what follows.
 | [`load_palette(path)`](#palettes) | The colours of a GPL file, each with its name |
 | [`load_gradient(path, foreground="black", background="white")`](#gradients) | The stops of a GGR file, for [`Gradient`](image-fills.md#gradients) |
 | [`load_pattern(path)`](#patterns) | The picture in a PAT file, for [`tiled`](image-fills.md#patterns) |
+| [`load_brush(path)`](#brushes) | The brush in a GBR or GIH file, a [`Stamp`](image-brushes.md#marks-from-pictures) |
 
 ## Palettes
 
@@ -77,16 +78,30 @@ that come with GIMP 2.10, 36 can be read.
 `load_pattern("weave.pat")` is a picture in mode `"L"`, `"LA"`, `"RGB"` or `"RGBA"`. Lay it on with
 `fill(photo, tiled(pattern, photo.size))`; [Patterns](image-fills.md#patterns) has a whole program.
 
+## Brushes
+
+`load_brush("chalk.gih")` is a [`Stamp`](image-brushes.md#marks-from-pictures) with the pictures and
+the spacing of the file. All its settings can be changed: `chalk.size = 40.0`. Then paint with it,
+`chalk.paint(photo, line, "white")`.
+
+A GBR file holds one picture and a GIH file several. Those take turns, or are chosen by chance,
+pressure, speed or direction, as the file says. By speed, the last picture is reached at 2,000
+pixels a second; the format names no speed, so this is Baryon's own.
+
+Not read are brushes that choose by several things at once or by the tilt of the pen, 2 of the 31
+GIH files that come with GIMP 2.10. All its GBR files are read.
+
 ## Errors
 
 | What went wrong | Error |
 | --- | --- |
 | A file that cannot be read, is of another format, or is damaged | `OSError`, with what is wrong and the path |
-| A pattern of more than 100 million pixels | `OSError` |
-| A gradient with a piece that is not built | `ValueError`, which says so |
+| A pattern or a brush of more than 100 million pixels | `OSError` |
+| A gradient with a piece, or a brush with a choice, that is not built | `ValueError`, which says so |
 | A `foreground` or `background` that is no colour | `ValueError` |
 
 ## Not built yet
 
-Brushes from GIMP's files (GBR, GIH and VBR, roadmap 4.8.16.6), and saving. Photoshop's brush files (ABR) are left
-out: Adobe publishes no description of them.
+Saving. Two kinds of brush files are left out. VBR has only the settings of a round brush, in units
+that its description does not state: make a [`Brush`](image-brushes.md) instead. ABR is Photoshop's,
+and Adobe publishes no description of it.

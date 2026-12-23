@@ -14,14 +14,15 @@ def main() -> Raises[None, OSError | ValueError]:
     brush.paint(photo, Path.from_svg("M 40 200 C 120 60 260 60 340 200"), "gold").save("marked.png")
 ```
 
-A brush leaves marks one after another, close enough to look like a line. The maths, and where each
-part comes from, is in the files `images_brushes_dabs` and `images_brushes_strokes`.
+A brush leaves marks one after another, close enough to look like a line. A `Stamp` is a brush whose
+marks are pictures. The maths, and where each part comes from, is in the files
+`images_brushes_dabs`, `images_brushes_strokes` and `images_brushes_stamps`.
 """
 
-from math import inf, isfinite
+from math import inf
 
 from images import Image
-from images.layers import Blend, with_layer
+from images.layers import Blend
 from images.paths import Path
 from images.selections import Selection
 from images_brushes_dabs import Dab, stroked
@@ -31,12 +32,10 @@ from images_brushes_strokes import Dynamic as Dynamic
 from images_brushes_strokes import Input as Input
 from images_brushes_strokes import Setting as Setting
 from images_brushes_strokes import Touch as Touch
-from images_modes import channels_in, depth_in, mode_name
-from images_named import color_of
-from images_paths_curves import Curve, flattened
-
-# How far the lines that stand for a curve may stray from it, in pixels.
-_AWAY: Final = 0.01
+from images_brushes_paint import (
+    check, check_touches, checked_dynamics, cleared, painted, touches_on,
+)
+from images_brushes_stamps import Stamp as Stamp
 
 
 class Brush(Struct):
@@ -84,7 +83,7 @@ class Brush(Struct):
         dabs: list[Dab] = []
         bristles = self._bristles()
         for k, curve in enumerate(path.curves):
-            for dab in dabs_along(bristles, _touches(curve), seed + k):
+            for dab in dabs_along(bristles, touches_on(curve), seed + k):
                 dabs.append(dab)
         return self._pressed(size, dabs)
 
@@ -105,9 +104,7 @@ class Brush(Struct):
 
         As above, and when a number of a touch is not finite.
         """
-        for touch in touches:
-            if not isfinite(touch.x + touch.y + touch.pressure + touch.tilt + touch.time):
-                raise ValueError("a touch must be finite")
+        check_touches(touches)
         return self._pressed(size, dabs_along(self._bristles(), touches, seed))
 
     def paint(
@@ -127,7 +124,7 @@ class Brush(Struct):
 
         As for `stroke`, and `ValueError` when `color` is no colour.
         """
-        return _painted(image, self.stroke(image.size, path, seed), color, mode)
+        return painted(image, self.stroke(image.size, path, seed), color, mode)
 
     def paint(
         self,
@@ -149,7 +146,7 @@ class Brush(Struct):
 
         As above.
         """
-        return _painted(image, self.stroke(image.size, touches, seed), color, mode)
+        return painted(image, self.stroke(image.size, touches, seed), color, mode)
 
     def erase(self, image: Image, path: Path, seed: int = 0) -> Raises[Image, ValueError]:
         """Eraser: `image` made clear along `path`. A picture without alpha gets it.
@@ -165,7 +162,7 @@ class Brush(Struct):
 
         As for `stroke`.
         """
-        return _cleared(image, self.stroke(image.size, path, seed))
+        return cleared(image, self.stroke(image.size, path, seed))
 
     def erase(
         self, image: Image, touches: list[Touch], seed: int = 0
@@ -182,37 +179,23 @@ class Brush(Struct):
 
         As above.
         """
-        return _cleared(image, self.stroke(image.size, touches, seed))
+        return cleared(image, self.stroke(image.size, touches, seed))
 
     def _bristles(self) -> Raises[Bristles, ValueError]:
         """The brush as the maths needs it, once every setting is in its range."""
-        _check("size", self.size, 0.0, inf)
-        _check("hardness", self.hardness, 0.0, 1.0)
-        _check("aspect", self.aspect, 0.0, 1.0)
+        check("size", self.size, 0.0, inf)
+        check("hardness", self.hardness, 0.0, 1.0)
+        check("aspect", self.aspect, 0.0, 1.0)
         if self.aspect == 0.0:
             raise ValueError("aspect must be above 0")
-        _check("angle", self.angle, -inf, inf)
-        _check("spacing", self.spacing, 0.0, inf)
-        _check("jitter", self.jitter, 0.0, inf)
-        _check("opacity", self.opacity, 0.0, 1.0)
-        _check("flow", self.flow, 0.0, 1.0)
-        dynamics: list[Dynamic] = []
-        for dynamic in self.dynamics:
-            if not (dynamic.full > 0.0 and dynamic.full < inf):
-                raise ValueError(f"full must be above 0, not {dynamic.full}")
-            if len(dynamic.curve) == 0:
-                raise ValueError("a curve needs a point")
-            for k, (place, value) in enumerate(dynamic.curve):
-                if not isfinite(place) or not (value >= 0.0 and value < inf):
-                    raise ValueError("the points of a curve must be finite, and their values >= 0")
-                if k > 0 and place <= dynamic.curve[k - 1][0]:
-                    raise ValueError("the points of a curve go from left to right")
-            dynamics.append(Dynamic(
-                dynamic.input, dynamic.setting, dynamic.full, dynamic.curve.copy()
-            ))
+        check("angle", self.angle, -inf, inf)
+        check("spacing", self.spacing, 0.0, inf)
+        check("jitter", self.jitter, 0.0, inf)
+        check("opacity", self.opacity, 0.0, 1.0)
+        check("flow", self.flow, 0.0, 1.0)
         return Bristles(
             self.tip, self.size, self.hardness, self.aspect, self.angle, self.spacing, self.jitter,
-            self.opacity, self.flow, dynamics,
+            self.opacity, self.flow, checked_dynamics(self.dynamics),
         )
 
     def _pressed(
@@ -222,50 +205,3 @@ class Brush(Struct):
         if size[0] < 1 or size[1] < 1:
             raise ValueError(f"a picture has at least one pixel, not {size[0]} by {size[1]}")
         return Selection.from_array(stroked((size[1], size[0]), self.tip, dabs, self.hard))
-
-
-def _touches(curve: Curve) -> Raises[list[Touch], ValueError]:
-    """`curve` as the way of a pen that is pressed in full."""
-    for node in curve.nodes:
-        for place in [node.point, node.before, node.after]:
-            if not isfinite(place[0]) or not isfinite(place[1]):
-                raise ValueError("a path must be finite")
-    line = flattened(curve, _AWAY)
-    touches = [Touch(line.x[k], line.y[k]) for k in range(len(line.x))]
-    if curve.closed and len(line.x) > 1:
-        touches.append(Touch(line.x[0], line.y[0]))
-    return touches
-
-
-def _painted(
-    image: Image, stroke: Selection, color: str, mode: Blend
-) -> Raises[Image, ValueError]:
-    """`image` with `color` where `stroke` is."""
-    samples = color_of(color)
-    layer = Array.zeros((image.height, image.width, 4), f32)
-    for k in range(4):
-        layer[:, :, k] = f32(samples[k] / 255.0)
-    return with_layer(image, Image.fromarray(layer), mode, 1.0, stroke)
-
-
-def _cleared(image: Image, stroke: Selection) -> Raises[Image, ValueError]:
-    """`image` with less alpha where `stroke` is, in its own mode with alpha."""
-    channels = channels_in(image.mode)
-    mode = mode_name(depth_in(image.mode), channels + channels % 2)
-    samples = image.convert("RGBA;F").to_array(f32)
-    mask = stroke.to_array()
-    columns = image.width
-    for row in prange(samples.shape[0]):
-        for column in range(columns):
-            samples[row, column, 3] *= f32(1.0) - mask[row, column]
-    return Image.fromarray(samples).convert(mode)
-
-
-def _check(name: str, value: f64, least: f64, most: f64) -> Raises[None, ValueError]:
-    """`ValueError` unless the setting `name` is finite and from `least` to `most`."""
-    if not isfinite(value) or value < least or value > most:
-        if least == -inf:
-            raise ValueError(f"{name} must be finite, not {value}")
-        if most == inf:
-            raise ValueError(f"{name} must be finite and >= {least:g}, not {value}")
-        raise ValueError(f"{name} is {least:g} to {most:g}, not {value}")

@@ -68,6 +68,20 @@ fn resources_are_read_from_their_files() -> io::Result<()> {
     Ok(())
 }
 
+/// Marks of pictures cover what they should at every size, take turns or are chosen, and brush files
+/// are read as their published formats say.
+#[test]
+fn stamps_leave_their_pictures() -> io::Result<()> {
+    let found = printed_beside(
+        "images-stamps",
+        include_str!("../fixtures/images/stamps.byn"),
+        &[],
+        &[],
+    )?;
+    assert_eq!(found, STAMPS);
+    Ok(())
+}
+
 /// What `brushes.byn` prints.
 const MARKS: &str = "\
 areas over those of the formula
@@ -307,12 +321,78 @@ the pieces of a gradient must follow each other from 0 to 1
 patterns
 L [[1 2 3]
  [4 5 6]]
-damaged pattern file
+a damaged file
 not a pattern file
 not a pattern file
-damaged pattern file
+a damaged file
 a pattern file of an unknown version
-a pattern of too many pixels
-damaged pattern file
+a picture of too many pixels
+a damaged file
 No such file or directory
+";
+
+/// What `stamps.byn` prints.
+const STAMPS: &str = "\
+one mark
+[0, 0, 0, 0, 0, 0, 0, 0]
+[0, 0, 0, 0, 0, 0, 0, 0]
+[0, 0, 100, 40, 20, 0, 0, 0]
+[0, 0, 60, 0, 80, 0, 0, 0]
+[0, 0, 0, 0, 0, 0, 0, 0]
+[0, 0, 0, 0, 0, 0, 0, 0]
+[0, 0, 0, 0, 0, 0, 0, 0]
+[0, 0, 0, 0, 0, 0, 0, 0]
+[0, 0, 50, 20, 10, 0, 0, 0]
+[0, 0, 30, 0, 40, 0, 0, 0]
+[0, 0, 0, 0, 0, 0, 0, 0]
+[0, 0, 0, 0, 0, 0, 0, 0]
+[0, 0, 1, 7, 10, 2, 0, 0]
+[0, 0, 6, 44, 66, 10, 0, 0]
+[0, 0, 2, 19, 36, 6, 0, 0]
+[0, 0, 8, 47, 23, 3, 0, 0]
+[0, 0, 1, 8, 3, 0, 0, 0]
+[0, 0, 0, 0, 0, 0, 0, 0]
+what a mark covers, over what it should
+1.074 1.078 1.009 1.011 1.001 1.000 0.997 1.000 1.000 1.000 1.000 1.000 
+several
+[0.2 0.4 1.  0.2 0.4 1.  0.2 0.4 1.  0.2]
+[1. 1. 1. 1. 1. 1. 1. 1. 1. 1.]
+[0.2 0.2 0.2 0.2 0.2 0.2 1.  0.2 1.  0.4]
+colours
+[[255   0   0 255]
+ [  0   0 255 128]
+ [  0   0   0   0]
+ [  0   0   0   0]
+ [  0   0   0   0]]
+[[255   0   0 255]
+ [255   0   0 255]
+ [255   0   0 255]
+ [  0   0 255 128]
+ [  0   0   0   0]]
+RGBA
+files
+1 0.5 [  4   5 122] 0
+2 0.5 [  4   5 122] 0
+2 0.5 [  4   5 122] 1
+2 0.5 [  4   5 122] 1
+2 0.5 [  4   5 122] 1
+2 0.5 [  4   5 122] 1
+a brush that chooses its pictures in this way is not built yet
+a brush that chooses its pictures in this way is not built yet
+damaged brush file
+a damaged file
+a damaged file
+a brush file of an unknown version
+damaged brush file
+a picture of too many pixels
+not a brush file
+'x' is no whole number
+a brush needs a picture
+directions
+1 1 2 3 4 1 
+what a stamp refuses
+a stamp needs a picture
+size must be finite and >= 0, not -1.0
+opacity is 0 to 1, not 1.5
+the pictures of a stamp are all grey, or none is
 ";

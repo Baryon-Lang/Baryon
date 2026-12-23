@@ -43,12 +43,14 @@ class Setting(Enum):
     ANGLE = 5
     SPACING = 6
     JITTER = 7
+    PICTURE = 8  # of a stamp, from 0, the first, to 1, the last
 
 
 class Dynamic(Struct):
     """One way in which the hand changes the brush. The `input` over `full`, at most 1, goes through
     the straight lines between the points of `curve`. The `setting` is multiplied by what comes out,
-    but for the angle, which is turned by that share of a whole turn."""
+    but for the angle, which is turned by that share of a whole turn, and the picture of a stamp,
+    which is that share of the way through its pictures."""
 
     input: Input
     setting: Setting
@@ -119,6 +121,7 @@ def _mark(
     size, opacity, flow = brush.size, brush.opacity, brush.flow
     hardness, aspect = brush.hardness, brush.aspect
     turn, spacing, jitter = brush.angle / 360.0, brush.spacing, brush.jitter
+    picture = -1.0
     for dynamic in brush.dynamics:
         value = 0.0
         if dynamic.input == Input.PRESSURE:
@@ -148,6 +151,8 @@ def _mark(
             turn += share
         elif dynamic.setting == Setting.SPACING:
             spacing *= share
+        elif dynamic.setting == Setting.PICTURE:
+            picture = share
         else:
             jitter *= share
     # The square root spreads the marks evenly over the disc.
@@ -155,7 +160,7 @@ def _mark(
     dab = Dab(
         touch.x + out * cos(around), touch.y + out * sin(around), 0.5 * size,
         max(min(aspect, 1.0), _FLATTEST), 2.0 * pi * turn, min(hardness, 1.0), min(opacity, 1.0),
-        min(flow, 1.0),
+        min(flow, 1.0), picture,
     )
     return (dab, max(spacing * size, _LEAST_STEP))
 

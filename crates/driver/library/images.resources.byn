@@ -1,5 +1,5 @@
-"""Palettes, gradients and patterns from files, in the formats that GIMP publishes on its developer
-site, https://developer.gimp.org/core/standards/ (roadmap 4.8.16.5).
+"""Palettes, gradients, patterns and brushes from files, in the formats that GIMP publishes on
+its developer site, https://developer.gimp.org/core/standards/ (roadmap 4.8.16.5 and 4.8.16.6).
 
 ```python
 from images import Image
@@ -14,13 +14,15 @@ def main() -> Raises[None, OSError | ValueError]:
     fill(photo, tiled(load_pattern("Burlap.pat"), photo.size), opacity=0.2).save("print.png")
 ```
 
-Sources: the pages gpl, ggr and pat there. The page on patterns does not say in which order the
-bytes of a number lie; the files that come with GIMP have the highest first.
+Sources: the pages gpl, ggr, pat, gbr and gih there, and GIMP's manual on animated brushes. The
+pages do not say in which order the bytes of a number lie; the files that come with GIMP have the
+highest first. That white paints in full in a grey brush was seen by painting with one in GIMP.
 """
 
 from os import ErrorKind
 
 from images import Image
+from images.brushes import Dynamic, Input, Setting, Stamp
 from images_named import color_of
 
 # The parts of a piece whose alpha changes. `Gradient` mixes colours with alpha multiplied in, and
@@ -30,7 +32,17 @@ _PARTS: Final = 16
 # "GPAT", the mark of a pattern file, as a number.
 _PATTERN: Final = 0x47504154
 
-# The most pixels a pattern may have, so that a damaged file cannot ask for all memory.
+# "GIMP", that of a brush file.
+_BRUSH: Final = 0x47494D50
+
+# The longest line of text ahead of the pictures of a brush file, in bytes.
+_LONGEST_LINE: Final = 4096
+
+# The speed in pixels a second at which a brush that chooses by speed takes its last picture. The
+# format does not say, so this is ours: a line across a large screen in a second.
+_FAST: Final = 2000.0
+
+# The most pixels a pattern or a brush may have, so that a damaged file cannot ask for all memory.
 _MOST_PIXELS: Final = 100_000_000
 
 
@@ -166,22 +178,126 @@ def load_pattern(path: str) -> Raises[Image, OSError]:
     data = Array.fromfile(path, u8)
     if len(data) < 24 or _word(data, 20) != _PATTERN:
         raise _damaged("not a pattern file", path)
-    head, version = _word(data, 0), _word(data, 4)
-    width, height, channels = _word(data, 8), _word(data, 12), _word(data, 16)
-    if version != 1:
+    if _word(data, 4) != 1:
         raise _damaged("a pattern file of an unknown version", path)
-    if width < 1 or height < 1 or channels < 1 or channels > 4:
-        raise _damaged("damaged pattern file", path)
+    picture, _ = _picture(data, 0, path)
+    return picture
+
+
+def load_brush(path: str) -> Raises[Stamp, OSError | ValueError]:
+    """The brush in the GBR or GIH file at `path`, with its spacing. One of several pictures lets
+    them take turns, or chooses by chance, pressure, speed or direction, as the file says.
+
+    ```python
+    def main() -> Raises[None, OSError | ValueError]:
+        photo = Image.open("moon.png")
+        chalk = load_brush("Chalk-01.gih")
+        chalk.size = 40.0
+        line = Path.polygon([(40.0, 200.0), (600.0, 180.0)], closed=False)
+        chalk.paint(photo, line, "white").save("chalked.png")
+    ```
+
+    # Errors
+
+    `OSError` when the file cannot be read, is no brush, is damaged, or has more than 100 million
+    pixels, and `ValueError` when it chooses its pictures in a way that is not built: by several
+    things at once, or by the tilt of the pen.
+    """
+    data = Array.fromfile(path, u8)
+    pictures: list[Image] = []
+    if len(data) >= 28 and _word(data, 20) == _BRUSH:
+        picture, _ = _brush(data, 0, path)
+        pictures.append(picture)
+        return Stamp(pictures, spacing=float(_word(data, 24)) / 100.0)
+    name, start = _line(data, 0, path)
+    words, at = _line(data, start, path)
+    spacing = 0.0
+    count = _whole(words.split(" ")[0], path)
+    if count < 1:
+        raise _damaged("a brush needs a picture", path)
+    for k in range(count):
+        if len(data) - at < 28 or _word(data, at + 20) != _BRUSH:
+            raise _damaged("damaged brush file", path)
+        if k == 0:
+            spacing = float(_word(data, at + 24)) / 100.0
+        picture, at = _brush(data, at, path)
+        pictures.append(picture)
+    chosen = _chosen(words, count)
+    if chosen is None:
+        raise ValueError("a brush that chooses its pictures in this way is not built yet")
+    return Stamp(pictures, spacing=spacing, dynamics=chosen)
+
+
+def _chosen(words: str, count: int) -> list[Dynamic] | None:
+    """What chooses among `count` pictures, from the second line of a GIH file, or `None` when that
+    is not built."""
+    dynamics: list[Dynamic] = []
+    for word in words.split(" "):
+        if word.startswith("dim:") and word != "dim:1":
+            return None
+        if not word.startswith("sel0:"):
+            continue
+        how = word.split(":")[1].strip()
+        if how == "random":
+            dynamics.append(Dynamic(Input.RANDOM, Setting.PICTURE))
+        elif how == "pressure":
+            dynamics.append(Dynamic(Input.PRESSURE, Setting.PICTURE))
+        elif how == "velocity":
+            dynamics.append(Dynamic(Input.VELOCITY, Setting.PICTURE, _FAST))
+        elif how == "angular":
+            # GIMP's manual: the first is for upward, the others follow clockwise in even steps.
+            # A direction is 0 to the right, and each picture has its own in the middle.
+            shift = 0.25 + 0.5 / float(count)
+            turn = [(0.0, shift), (1.0 - shift, 1.0), (1.0 - shift + 1e-9, 0.0), (1.0, shift)]
+            dynamics.append(Dynamic(Input.DIRECTION, Setting.PICTURE, 1.0, turn))
+        elif how != "incremental":
+            return None
+    return dynamics
+
+
+def _brush(data: Array[u8, 1], at: int, path: str) -> Raises[tuple[Image, int], OSError]:
+    """The picture of the GBR brush that starts at `at`, and where its bytes end."""
+    if _word(data, at + 4) != 2:
+        raise _damaged("a brush file of an unknown version", path)
+    channels = _word(data, at + 16)
+    if channels != 1 and channels != 4:
+        raise _damaged("damaged brush file", path)
+    return _picture(data, at, path)
+
+
+def _picture(data: Array[u8, 1], at: int, path: str) -> Raises[tuple[Image, int], OSError]:
+    """The picture whose header starts at `at`, and where its bytes end. Brushes and patterns have
+    the same first five numbers: how long the header is, a version, the width, the height and the
+    channels."""
+    head = _word(data, at)
+    width, height, channels = _word(data, at + 8), _word(data, at + 12), _word(data, at + 16)
+    if head < 24 or width < 1 or height < 1 or channels < 1 or channels > 4:
+        raise _damaged("a damaged file", path)
     if width > _MOST_PIXELS or height > _MOST_PIXELS or width * height > _MOST_PIXELS:
-        raise _damaged("a pattern of too many pixels", path)
-    if head < 24 or len(data) - head < width * height * channels:
-        raise _damaged("damaged pattern file", path)
-    pixels = data[head:head + width * height * channels].copy()
+        raise _damaged("a picture of too many pixels", path)
+    start = at + head
+    end = start + width * height * channels
+    if end > len(data):
+        raise _damaged("a damaged file", path)
+    pixels = data[start:end].copy()
     samples = pixels.reshape((height, width, channels)).copy()
     try:
-        return Image.fromarray(samples)
+        return (Image.fromarray(samples), end)
     except ValueError as error:
         raise _damaged(f"{error}", path)
+
+
+def _line(data: Array[u8, 1], at: int, path: str) -> Raises[tuple[str, int], OSError]:
+    """The line of text that starts at `at`, and where the next one does."""
+    end = at
+    while end < len(data) and end - at < _LONGEST_LINE and data[end] != u8(10):
+        end += 1
+    if end == len(data) or end - at == _LONGEST_LINE:
+        raise _damaged("not a brush file", path)
+    try:
+        return (data[at:end].tobytes().decode(), end + 1)
+    except ValueError:
+        raise _damaged("not a brush file", path)
 
 
 def _lines(path: str, magic: str) -> Raises[list[str], OSError]:
