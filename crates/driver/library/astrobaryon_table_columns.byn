@@ -153,7 +153,8 @@ def checked_columns(
     bases: list[str],
 ) -> Raises[tuple[list[int], list[float], list[str]], ValueError]:
     """Which column of the file each wanted one is, the number that converts it, and, for one of
-    times or positions, what the header says of it as one text. The first list goes on past the
+    times or positions, what the header says of it as one text, or `float32` for a column of those
+    that is read as `f64`s, which `ecsv_widened` finishes. The first list goes on past the
     wanted columns with those that hold the further parts of positions."""
     positions: list[int] = []
     factors: list[float] = []
@@ -207,7 +208,9 @@ def checked_columns(
         else:
             factors.append(1.0)
         positions.append(at)
-        kinds.append("")
+        # Its texts are the shortest that read back as the same `f32`, not as the same `f64`.
+        widened = datatypes[index] == "float64" and header.types[at] == "float32"
+        kinds.append("float32" if widened else "")
     for index in range(len(names)):
         kept[index] = positions[index]
     return (kept, factors, kinds)

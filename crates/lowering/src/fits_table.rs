@@ -98,11 +98,11 @@ impl<'db> Builder<'db> {
         self.assign(place, Rvalue::Aggregate(ty, built), node);
     }
 
-    /// The columns of a frame, `columns`, read from the table that the plan at `plan` describes,
-    /// in the file named at `path`; the list at `names` names each, for an error. `converted`
-    /// holds, for a table whose columns have units, the columns as the checker found them, the
-    /// list of the numbers that convert each to its field's unit, and the list of what the file
-    /// says of each column of times or of positions, which a light curve, whose one such column has rules of its
+    /// The columns of a frame, `columns`, read from the table that the plan at `plan` describes, in
+    /// the file named at `path`; the list at `names` names each, for an error. `converted` holds,
+    /// for a table whose columns have units, the columns as the checker found them, the list of the
+    /// numbers that convert each to its field's unit, and the list of what the file says of each
+    /// column of times or of positions, which a light curve, whose one such column has rules of its
     /// own, does not have. `None` after a report.
     pub(crate) fn fits_columns_read(
         &mut self,

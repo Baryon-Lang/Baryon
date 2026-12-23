@@ -47,6 +47,10 @@ _QUESTION: Final = 63
 _OPEN: Final = 91  # `[`
 _COLON: Final = 58
 
+_LARGEST: Final = 2147483647
+"""The most values a row can hold in one column. The product of two such sizes, and the bytes of the
+widest values of one, are still an `i64`."""
+
 
 class VotableFile(Struct):
     """A VOTable whose header is read, and how far its rows are."""
@@ -104,15 +108,18 @@ def _kind(datatype: str) -> str:
 
 def _size(path: str, shape: str) -> Raises[int, ValueError]:
     """How many values the `arraysize` written `shape` says a row holds, -1 for as many as each row
-    says: `2x3` is 6."""
+    says: `2x3` is 6. A size past `_LARGEST` is refused, as no file holds such a row."""
     if shape.endswith("*"):
         return -1
     size = 1
     for part in shape.split("x"):
         try:
-            size = size * int(part)
+            count = int(part)
         except ValueError:
+            count = -1
+        if count < 0 or count > _LARGEST or size * count > _LARGEST:
             raise ValueError(f"{path}: a column has the arraysize '{shape}', which is not a size")
+        size = size * count
     return size
 
 
@@ -174,7 +181,11 @@ def _bytes_of(path: str) -> Raises[Array[u8, 1], OSError]:
     """The bytes of the file `path`, decompressed when they are gzip's."""
     data = Array.fromfile(path, u8)
     if len(data) > 1 and int(data[0]) == 31 and int(data[1]) == 139:
-        return gzip.decompress(data)
+        try:
+            return gzip.decompress(data)
+        except OSError as error:
+            # It says what is wrong with the bytes, and not whose they are.
+            raise OSError(error.kind, error.errno, error.strerror, path.copy())
     return data
 
 
@@ -184,7 +195,10 @@ def votable_open(path: str) -> Raises[VotableFile, OSError | ValueError]:
     holds its rows in a way that is not read."""
     data = _bytes_of(path)
     # The columns of text are built from these bytes, so they must be UTF-8 as a whole.
-    data.decode()
+    try:
+        data.decode()
+    except ValueError as error:
+        raise ValueError(f"{path}: this is not a VOTable: {error.message}")
     reader = xml_reader(False)
     reader.data = data
     reader.close()
@@ -277,7 +291,10 @@ def _finish(path: str, file: InOut[VotableFile]) -> Raises[None, ValueError]:
     which one it means."""
     tables = 1
     while True:
-        event = _next(file)
+        try:
+            event = _next(file)
+        except ValueError as error:
+            raise ValueError(f"{path}: this is not a VOTable: {error.message}")
         if event.kind == DONE:
             break
         if event.kind == START and _local(event.name) == "TABLE":
@@ -372,7 +389,10 @@ def _text_row(
         plain = True
         while not empty:
             byte = int(file.reader.data[at]) if at < len(file.reader.data) else 0
-            if byte == _LESS and at + 1 < len(file.reader.data):
+            if byte == _LESS:
+                if at + 1 == len(file.reader.data):
+                    # The file was cut short inside a tag, which no text can go past.
+                    _fail(path, file.reader, at)
                 second = int(file.reader.data[at + 1])
                 found = scan_markup(file.reader.data, at)
                 if second == _SLASH:
@@ -424,6 +444,7 @@ def votable_row(
     if file.at >= len(file.bytes):
         return False
     file.row += 1
+    start = file.at
     try:
         file.at = binary_row(
             file.bytes, file.at, file.form == MASKED_ROWS, file.datatypes, file.nulls,
@@ -431,6 +452,9 @@ def votable_row(
         )
     except ValueError as error:
         raise ValueError(f"{path}: row {file.row} {error.message}")
+    if file.at == start:
+        # No number of such rows would use the bytes up.
+        raise ValueError(f"{path}: the table's rows hold bytes, and its columns take none")
     return True
 
 

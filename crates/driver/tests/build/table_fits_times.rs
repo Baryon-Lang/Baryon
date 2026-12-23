@@ -63,7 +63,8 @@ def main() -> Raises[None, OSError | ValueError]:
     info = Table.info("elapsed.fits")
     for note in info.meta:
         print(note, info.meta[note])
-    for name in ["mjd", "own", "unit", "old", "iso", "gap", "empty", "site", "gps", "seconds", "sky"]:
+    names = ["mjd", "own", "unit", "old", "iso", "gap", "empty", "site", "gps", "seconds", "sky"]
+    for name in names:
         attempt("dates.fits", name)
     attempt("elapsed.fits", "mjd")
     attempt("elapsed.fits", "iso")

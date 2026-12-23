@@ -118,8 +118,8 @@ fn positions_in_a_fits_file_keep_their_frame() -> io::Result<()> {
     Ok(())
 }
 
-/// Reads columns that say more than a `SkyCoord` holds, or no positions, and writes what a file does
-/// not hold, and prints each error.
+/// Reads columns that say more than a `SkyCoord` holds, or no positions, and writes what a file
+/// does not hold, and prints each error.
 const LOST: &str = r#"
 from astrobaryon import units as u
 from astrobaryon.coordinates import AltAz, EarthLocation, SkyCoord
