@@ -18,6 +18,8 @@ from pathlib import Path
 
 from astrobaryon_table_ecsv_file import ecsv_format
 from astrobaryon_table_stored import written_columns, written_objects
+from astrobaryon_table_text import table_is_text
+from astrobaryon_table_text_write import text_write
 from astrobaryon_table_votable import no_objects, table_is_votable
 from astrobaryon_table_votable_write import votable_write
 from astrobaryon_units_text import unit_factor
@@ -81,27 +83,33 @@ def ecsv_write(
     columns: list[list[str]],
     rows: int,
 ) -> Raises[None, OSError | ValueError]:
-    """Writes the file `path`, a VOTable by `votable_write` when it is one, or ECSV: the header,
-    which gives each column's name, unit and type, the line of names, then `rows` lines of the cells
-    `columns` holds, a list for each column. `kinds` holds the format, scale and precision of each
-    column of times, as `iso tdb 3`, what `ecsv_position_kind` says of each of positions, whose
-    cells are those of one part after another, and an empty text for any other column. The other
-    lists are as `ecsv_cells` takes them. A file that is there already is replaced when `overwrite`.
+    """Writes the file `path`, a VOTable by `votable_write` or a table of text by `text_write` when
+    it is one, or ECSV: the header, which gives each column's name, unit and type, the line of
+    names, then `rows` lines of the cells `columns` holds, a list for each column. `kinds` holds the
+    format, scale and precision of each column of times, as `iso tdb 3`, what `ecsv_position_kind`
+    says of each of positions, whose cells are those of one part after another, and an empty text
+    for any other column. The other lists are as `ecsv_cells` takes them. A file that is there
+    already is replaced when `overwrite`.
 
     Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false, and
     as the operating system does when it cannot be written, and `ValueError` for a format `Table`
     does not have and for two columns of one name.
     """
     votable = table_is_votable(path, format)
-    if not votable:
+    text = table_is_text(format)
+    if not votable and not text:
         ecsv_format(path, format)
     if not overwrite and Path(path).exists():
         message = f"File {path} already exists. If you mean to replace it then use the "
         message = message + "argument \"overwrite=True\"."
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
-    if votable:
-        no_objects(path, names, datatypes)
+    if votable or text:
+        no_objects(path, names, datatypes, "VOTable" if votable else format.copy())
         units_written = [unit_written(units[at], scales[at], bases[at]) for at in range(len(units))]
+        if text:
+            return text_write(
+                path, format, names, datatypes, quantities, units_written, columns, rows
+            )
         return votable_write(path, names, datatypes, quantities, units_written, columns, rows)
     listed: list[YamlNode] = []
     headings: list[str] = []
