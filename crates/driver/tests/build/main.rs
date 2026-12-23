@@ -101,6 +101,7 @@ mod erfa_tranche_two;
 mod errors;
 mod evaluation_order;
 mod examples;
+mod expression_extremes;
 mod extreme_arguments;
 mod fft;
 mod fft_lines;
