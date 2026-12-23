@@ -353,6 +353,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   4.2.17.2).
 - A `SkyCoord` of a million directions goes into `AltAz` at one time in 0.12 s on one core, where it
   took 0.28 s, and in 0.05 s on 4, with the same digits (roadmap 4.2.17.2).
+- `groupby` by one column of whole numbers, text or `bool`s runs on every core and does not sort the
+  rows when each reduction is a sum of floats or a mean: 10 million rows in 1,000 groups take
+  0.035 s on 4 cores and 0.15 s on one, where they took 0.29 s, with the same digits on any number
+  of cores (roadmap 3.13.28).
+- The sum or mean of a group whose running total passes the largest `f64` on the way and comes back
+  is the exact sum, where it was infinite (roadmap 3.13.28).
 
 ### Changed
 
