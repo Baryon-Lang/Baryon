@@ -44,6 +44,11 @@ def line_weights(
     if kernel == Kernel.NEAREST:
         weights[0] = 1.0
         return (min(max(int(floor(center + 0.5)), 0), length - 1), 1)
+    if kernel == Kernel.LINEAR and widened == 1.0 and center >= 0.0 and center < f64(length - 1):
+        left = int(center)
+        weights[1] = center - f64(left)
+        weights[0] = 1.0 - weights[1]
+        return (left, 2)
     if kernel == Kernel.LANCZOS and widened == 1.0:
         return _lanczos_weights(center, length, weights)
     if kernel == Kernel.CUBIC and widened == 1.0 and center >= 1.0 and center < f64(length - 2):

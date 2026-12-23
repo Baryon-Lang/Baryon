@@ -356,7 +356,7 @@ shrinks with the old pixels too. For a turn of a frame of 4096 by 4096 `f32` num
 | Kernel | 4 cores | 1 core | SciPy's `affine_transform`, which uses one core |
 | --- | --- | --- | --- |
 | `NEAREST` | 0.3 s | 0.7 s | 0.4 to 0.6 s, order 0 |
-| `LINEAR` | 0.4 s | 1.3 s | 0.7 to 0.8 s, order 1 |
+| `LINEAR` | 0.3 s | 0.6 s | 0.6 to 0.8 s, order 1 |
 | `CUBIC` | 0.4 s | 1.2 s | 2.2 to 2.7 s, order 3 |
 | `LANCZOS` | 0.9 s | 2.8 s | 4.8 to 5.0 s, order 5, which also reads 6 by 6 pixels |
 

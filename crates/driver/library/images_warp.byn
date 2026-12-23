@@ -85,6 +85,16 @@ def _weighed[T: Number](
     """The mean of the `tall` by `wide` samples from row `top` and column `left` on, by the weights
     `down` and `across`."""
     total = 0.0
+    if clamp == Clamp.NONE and tall == 2 and wide == 2:
+        # `LINEAR` away from the edge, written out, since the loops cost more than the sums.
+        high = load(samples[top, left, channel]) * across[0]
+        high += load(samples[top, left + 1, channel]) * across[1]
+        low = load(samples[top + 1, left, channel]) * across[0]
+        low += load(samples[top + 1, left + 1, channel]) * across[1]
+        total = high * down[0] + low * down[1]
+        if isfinite(total):
+            return total
+        total = 0.0
     if clamp == Clamp.NONE:
         for i in range(tall):
             line = 0.0
