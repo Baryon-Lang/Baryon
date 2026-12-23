@@ -160,6 +160,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `baryon check` refuses `str(value)` of a type parameter's value and says to write `f"{value}"`,
   which builds; only the build stopped (roadmap 1.7.32).
 
+### Faster programs
+
+- `groupby` by one column of whole numbers, text or `bool`s runs on every core and does not sort the
+  rows when each reduction is a sum of floats or a mean: 10 million rows in 1,000 groups take
+  0.035 s on 4 cores and 0.15 s on one, where they took 0.29 s, with the same digits on any number
+  of cores (roadmap 3.13.27).
+
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
 Everything merged since 0.4.2. AstroBaryon and Photutils-Baryon, previews until now, become

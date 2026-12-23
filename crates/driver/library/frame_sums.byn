@@ -1,0 +1,240 @@
+"""The sums and means of `groupby` by one key of whole numbers, on every core, written in Baryon
+(decision 0045, roadmap 3.13.27).
+
+The compiler calls these functions; a program cannot import this file. When each reduction of a
+grouping is the sum or the mean of a column and its key is one column of whole numbers, text or
+`bool`s, no reduction needs the rows sorted by the key. `group_firsts` then gives the first row of
+each group alone, without a sort, and `keyed_sums` adds each row to its key's sum.
+
+Both read the rows in parts, in parallel. How many parts there are follows from the rows and the
+keys, never from the number of cores, and each group's sum is the exact sum of its values rounded
+once, so the result is the same bits on any machine. `bench/dataframe/README.md` has the times.
+"""
+
+from frame_order import ordered_integers
+from math import fsum, nan
+
+
+class _Span(Struct, Copy):
+    """The range of a key column's values, and whether an array may hold one slot for each."""
+
+    low: i64  # the smallest key
+    width: i64  # how many whole numbers there are from the smallest key to the largest
+    dense: bool  # whether that is no more than the rows and 1024 more
+
+
+def _span(key: Array[i64, 1]) -> _Span:
+    """The range of the values of `key`. Cost: one pass, in parallel."""
+    rows = len(key)
+    if rows == 0:
+        return _Span(0, 0, False)
+    low = key[0]
+    high = key[0]
+    for row in prange(rows):
+        low = min(low, key[row])
+        high = max(high, key[row])
+    limit = rows + 1024
+    # Keys this close to 0 cannot overflow the difference.
+    if low < -limit or high > limit or high - low >= limit:
+        return _Span(low, 0, False)
+    return _Span(low, high - low + 1, True)
+
+
+def _parts(rows: int, width: int) -> int:
+    """How many parts to read `rows` rows in, each with `width` slots of its own: at most 64, each
+    of 65,536 rows or more and of four rows or more for each slot, so that joining the parts
+    costs less than reading them."""
+    return max(min(64, rows // 65536, rows // (4 * width)), 1)
+
+
+def _first_rows(key: Array[i64, 1], low: int, begin: int, end: int, first: InOut[Array[i64, 1]]):
+    """Sets each element of `first` to the first row from `begin` to `end` whose key is `low` and
+    the element's position, and leaves it where there is none."""
+    for back in range(end - begin):
+        row = end - 1 - back
+        first[key[row] - low] = row
+
+
+def group_firsts(key: Array[i64, 1]) -> Array[i64, 1]:
+    """The first row of each group of the rows grouped by `key`, the groups in the order of their
+    keys, when the keys lie in a range no wider than the number of rows and 1024 more. Otherwise
+    every row, sorted by `key`, as `ordered_integers` sorts them. `run_starts` finds the groups in
+    either. Cost: two passes over the rows, in parallel, or that sort."""
+    rows = len(key)
+    span = _span(key)
+    if not span.dense:
+        order = Array.fill((rows,), 0)
+        for row in range(rows):
+            order[row] = row
+        return ordered_integers(key, order, True)
+    parts = _parts(rows, span.width)
+    first = Array.fill((parts, span.width), rows)
+    for part in prange(parts):
+        _first_rows(key, span.low, rows * part // parts, rows * (part + 1) // parts, first[part, :])
+    found: list[i64] = []
+    for slot in range(span.width):
+        for part in range(parts):
+            if first[part, slot] < rows:
+                found.append(first[part, slot])
+                break
+    return Array(found)
+
+
+class _Slots(Struct):
+    """The sum of each key's values, kept exactly as two floats while that is possible, as
+    `math.fsum` first keeps one (`_add_pair` of `<std>/math.byn`). One row for each part of the
+    rows, one column for each key of the range."""
+
+    high: Array[f64, 2]  # the sum, rounded
+    low: Array[f64, 2]  # what the rounding left out
+    lost: Array[f64, 2]  # 0.0 while `high + low` is the exact sum, NaN or more once it is not
+    count: Array[i64, 2]  # how many values were added
+
+
+def _add_rows(
+    column: Array[f64, 1],
+    key: Array[i64, 1],
+    base: int,
+    begin: int,
+    end: int,
+    highs: InOut[Array[f64, 1]],
+    lows: InOut[Array[f64, 1]],
+    lost: InOut[Array[f64, 1]],
+    counts: InOut[Array[i64, 1]],
+):
+    """Adds the values of rows `begin` to `end`, NaN left out, each to the slot of its key, `base`
+    less than the key."""
+    for row in range(begin, end):
+        value = column[row]
+        if value == value:
+            slot = key[row] - base
+            above = highs[slot] + value
+            part = above - highs[slot]
+            error = (highs[slot] - (above - part)) + (value - part)
+            below = lows[slot] + error
+            part = below - lows[slot]
+            lost[slot] += abs((lows[slot] - (below - part)) + (error - part))
+            highs[slot] = above
+            lows[slot] = below
+            counts[slot] += 1
+
+
+def _joined(slots: InOut[_Slots], parts: int, width: int):
+    """Adds the slots of every part to the first part's: each pair of floats, as two values."""
+    for part in range(1, parts):
+        for slot in range(width):
+            for value in (slots.high[part, slot], slots.low[part, slot]):
+                above = slots.high[0, slot] + value
+                step = above - slots.high[0, slot]
+                error = (slots.high[0, slot] - (above - step)) + (value - step)
+                below = slots.low[0, slot] + error
+                step = below - slots.low[0, slot]
+                slots.lost[0, slot] += abs((slots.low[0, slot] - (below - step)) + (error - step))
+                slots.high[0, slot] = above
+                slots.low[0, slot] = below
+            slots.lost[0, slot] += slots.lost[part, slot]
+            slots.count[0, slot] += slots.count[part, slot]
+
+
+def _summed_again(
+    column: Array[f64, 1], key: Array[i64, 1], span: _Span, slots: InOut[_Slots]
+):
+    """Sums with `fsum` the values of each slot whose two floats are not the exact sum, into the
+    slot's `high`, and sets its `low` to 0. Cost: none when every slot is exact, and otherwise a
+    pass over the rows, a copy of those slots' values and their `fsum`s, in parallel."""
+    again: list[int] = []
+    place = Array.fill((span.width,), -1)
+    starts = [0]
+    for slot in range(span.width):
+        if slots.lost[0, slot] != 0.0:
+            again.append(slot)
+            place[slot] = starts[len(starts) - 1]
+            starts.append(place[slot] + slots.count[0, slot])
+    if len(again) == 0:
+        return
+    values = Array.zeros(starts[len(starts) - 1])
+    for row in range(len(key)):
+        value = column[row]
+        slot = key[row] - span.low
+        if place[slot] >= 0 and value == value:
+            values[place[slot]] = value
+            place[slot] += 1
+    totals = Array.zeros(len(again))
+    for at in prange(len(again)):
+        totals[at] = fsum(values[starts[at] : starts[at + 1]])
+    for at in range(len(again)):
+        slots.high[0, again[at]] = totals[at]
+        slots.low[0, again[at]] = 0.0
+
+
+def _gathered(
+    column: Array[f64, 1], order: Array[i64, 1], starts: Array[i64, 1], mean: bool
+) -> Array[f64, 1]:
+    """Each group's sum or mean, its values read through `order`, in parallel: for keys too far
+    apart to have a slot each, and for groups that leave rows out."""
+    groups = len(starts) - 1
+    result = Array.zeros(groups)
+    for group in prange(groups):
+        values: list[f64] = []
+        for at in range(starts[group], starts[group + 1]):
+            value = column[order[at]]
+            if value == value:
+                values.append(value)
+        result[group] = fsum(values)
+        if mean:
+            result[group] = result[group] / f64(len(values)) if len(values) > 0 else nan
+    return result
+
+
+def keyed_sums(
+    column: Array[f64, 1],
+    key: Array[i64, 1],
+    order: Array[i64, 1],
+    starts: Array[i64, 1],
+    firsts: bool,
+    how: int,
+) -> Array[f64, 1]:
+    """The sum of each group's values of `column`, when `how` is 0, or their mean, when it is 6,
+    NaN left out: what `group_floats` of `<std>/frames.byn` gives, bit for bit, for rows grouped
+    by the one column `key`, unless a running total passes the largest `f64`, where one of the
+    two may be infinite and the other the exact sum. `order` is the rows of the groups sorted by
+    `key`, or what `group_firsts` gives, which `firsts` says, and `starts` what `run_starts` gives
+    for it.
+
+    When every row is in a group and the keys lie in a range no wider than the number of rows and
+    1024 more, the rows are read once in the order they are stored, and each adds to the sum of
+    its key's slot. A slot's sum is kept exactly as two floats, and one addition of the two is
+    then the exact sum rounded once. A slot that could not stay exact is summed by `fsum`, and so
+    is every group when the keys are too far apart.
+
+    Cost: one pass over the rows, in parallel, and four arrays of one element for each key of the
+    range and each part."""
+    every = firsts or len(order) == len(key)
+    span = _span(key) if every else _Span(0, 0, False)
+    if not span.dense:
+        return _gathered(column, order, starts, how != 0)
+    rows = len(key)
+    width = span.width
+    parts = _parts(rows, width)
+    slots = _Slots(
+        Array.zeros((parts, width)), Array.zeros((parts, width)), Array.zeros((parts, width)),
+        Array.zeros((parts, width), i64),
+    )
+    for part in prange(parts):
+        _add_rows(
+            column, key, span.low, rows * part // parts, rows * (part + 1) // parts,
+            slots.high[part, :], slots.low[part, :], slots.lost[part, :], slots.count[part, :],
+        )
+    _joined(slots, parts, width)
+    _summed_again(column, key, span, slots)
+    groups = len(starts) - 1
+    result = Array.zeros(groups)
+    for group in range(groups):
+        slot = key[order[starts[group]]] - span.low
+        total = slots.high[0, slot] + slots.low[0, slot]
+        count = slots.count[0, slot]
+        if how == 0:
+            result[group] = total
+        else:
+            result[group] = total / f64(count) if count > 0 else nan
+    return result

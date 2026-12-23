@@ -9,10 +9,10 @@
 //! columns are read from the type the checker gave the result.
 
 use crate::builder::Builder;
-use crate::frame_groups::REDUCTIONS;
+use crate::frame_groups::{Groups, REDUCTIONS};
 use mir::{Constant, ConstantValue, Local, Operand, Place, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::Column;
+use types::{Column, Primitive, TypeKind};
 
 impl<'db> Builder<'db> {
     /// The call `frame.groupby(...)` inside the call `node`, a reduction of a grouping:
@@ -59,7 +59,6 @@ impl<'db> Builder<'db> {
             return Some((firsts, None));
         }
         let int = self.int_type();
-        let boolean = self.boolean_type();
         let positions = self.positions_type();
         let count = self.temporary(int, node);
         let length = Rvalue::Length(Place::from(firsts), 0);
@@ -67,11 +66,7 @@ impl<'db> Builder<'db> {
         let start = vec![Place::from(count)];
         let start = self.frame_call("row_positions", Vec::new(), start, positions, node)?;
         self.drop_later(start);
-        let rising = Operand::Constant(Constant {
-            ty: boolean,
-            value: ConstantValue::Bool(true),
-        });
-        let rising = self.held(boolean, rising, node);
+        let rising = self.held_flag(true, node);
         let arguments = vec![Place::from(firsts), Place::from(start), Place::from(rising)];
         let turn = self.frame_call("ordered", vec![int], arguments, positions, node)?;
         self.drop_later(turn);
@@ -139,5 +134,83 @@ impl<'db> Builder<'db> {
             reductions.push((argument, self.written_text(read).to_owned(), how));
         }
         Some(reductions)
+    }
+
+    /// Whether the library's `keyed_sums` makes every one of `reductions`, whose results are the
+    /// columns `made`: each is the sum of a column of floats or the mean of a column of numbers,
+    /// neither of which may hold `None`. `columns` are the frame's.
+    pub(crate) fn only_sums(
+        &self,
+        columns: &[Column<'db>],
+        reductions: &[(NodeId, String, i128)],
+        made: &[Column<'db>],
+    ) -> bool {
+        let is_float = |column: &Column<'db>| {
+            matches!(
+                column.element.kind(self.db),
+                TypeKind::Primitive(Primitive::Float(_))
+            )
+        };
+        reductions.iter().zip(made).all(|((_, read, how), new)| {
+            let read = columns.iter().find(|column| column.name == *read);
+            read.is_some_and(|read| {
+                matches!(read.element.kind(self.db), TypeKind::Primitive(_))
+                    && matches!(how, 0 | 6)
+                    && (is_float(read) || is_float(new))
+            })
+        })
+    }
+
+    /// The place of the key column `key` as whole numbers, when it is one of `i64`, `bool` or
+    /// `str` that may not hold `None`: a `bool` as 0 or 1, a text as the number `text_codes`
+    /// gives it. `None` for any other column.
+    pub(crate) fn whole_key(
+        &mut self,
+        (key, column): &(Place, &Column<'db>),
+        node: NodeId,
+    ) -> Option<Place> {
+        let int = self.int_type();
+        match column.element.kind(self.db) {
+            TypeKind::Str => self.text_codes(key.clone(), node),
+            TypeKind::Primitive(Primitive::Bool) => {
+                Some(self.converted(key.clone(), column.element, int, node))
+            }
+            _ => (column.element == int).then(|| key.clone()),
+        }
+    }
+
+    /// The groups of the `count` rows of a frame by the whole numbers `key`, for `keyed_sums`
+    /// alone: the library's `group_firsts` finds the first row of each without sorting the rows.
+    pub(crate) fn first_groups(
+        &mut self,
+        count: Local,
+        key: Place,
+        node: NodeId,
+    ) -> Option<Groups> {
+        let positions = self.positions_type();
+        let read = vec![key.clone()];
+        let order = self.frame_call("group_firsts", Vec::new(), read, positions, node)?;
+        self.drop_later(order);
+        let read = vec![key.clone(), Place::from(order)];
+        let starts = self.frame_call("run_starts", Vec::new(), read, positions, node)?;
+        self.drop_later(starts);
+        Some(Groups {
+            order,
+            starts,
+            count,
+            gaps: false,
+            key: Some(key),
+            firsts: true,
+        })
+    }
+
+    /// A local that holds `flag`, for a library function that takes it borrowed.
+    pub(crate) fn held_flag(&mut self, flag: bool, node: NodeId) -> Local {
+        let boolean = self.boolean_type();
+        let flag = Operand::Constant(Constant {
+            ty: boolean,
+            value: ConstantValue::Bool(flag),
+        });
+        self.held(boolean, flag, node)
     }
 }

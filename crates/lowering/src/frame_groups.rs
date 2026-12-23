@@ -9,9 +9,11 @@
 //! so a column of another number type is converted here first, and the result converted
 //! back where pandas keeps the column's type. Cost for `n` rows: `n log n` comparisons for
 //! each key column, and one pass for each new column. One key that is sorted as whole
-//! numbers takes two shorter ways, with the same results (roadmap 3.13.21): the library's
+//! numbers takes shorter ways, with the same results (roadmap 3.13.21): the library's
 //! `run_starts` finds where each group starts without reading every row, and its
-//! `keyed_sums` sums floats in one pass over the rows as they are stored. A key of `str`
+//! `keyed_sums` sums floats in one pass over the rows as they are stored, on every core. When
+//! every reduction is such a sum or mean, the rows are not sorted either (roadmap 3.13.27).
+//! A key of `str`
 //! is grouped by the
 //! integers the library's `text_codes` gives for its text, and copied with `text_taken`; a
 //! column of `str` reduced by `agg` is read as those integers too. A row whose key is `None`
@@ -50,6 +52,9 @@ pub(crate) struct Groups {
     /// (roadmap 3.13.21). `None` for several keys, a key of floats, or groups made from
     /// other groups.
     pub(crate) key: Option<Place>,
+    /// Whether `order` holds only the first row of each group, which is all that `keyed_sums`
+    /// needs of it (roadmap 3.13.27).
+    pub(crate) firsts: bool,
 }
 
 impl<'db> Builder<'db> {
@@ -74,7 +79,11 @@ impl<'db> Builder<'db> {
             keys.push((source.clone().project(Projection::Field(position)), column));
         }
         let count = self.counted_rows(frame, &source, node);
-        let Some(groups) = self.groups(count, &keys, node) else {
+        let Some(reductions) = self.group_reductions(node, &result[keys.len()..]) else {
+            return self.unsupported(node, "this reduction of a grouping");
+        };
+        let sums = self.only_sums(columns, &reductions, &result[keys.len()..]);
+        let Some(groups) = self.groups(count, &keys, sums, node) else {
             return;
         };
         let positions = self.positions_type();
@@ -96,9 +105,6 @@ impl<'db> Builder<'db> {
             };
             made.push(taken);
         }
-        let Some(reductions) = self.group_reductions(node, &result[keys.len()..]) else {
-            return self.unsupported(node, "this reduction of a grouping");
-        };
         for ((argument, read, how), new) in reductions.into_iter().zip(&result[keys.len()..]) {
             let found = (0_u32..)
                 .zip(columns)
@@ -136,15 +142,23 @@ impl<'db> Builder<'db> {
 
     /// The `count` rows of a frame sorted into groups by `keys`, each a key column's place
     /// and its column: rows with a missing key left out, the rest sorted by the keys, the
-    /// last key first, and the start of each group found.
+    /// last key first, and the start of each group found. When `sums` says that `keyed_sums`
+    /// makes every reduction, one key of whole numbers is not sorted: the library's
+    /// `group_firsts` finds the first row of each group.
     pub(crate) fn groups(
         &mut self,
         count: Local,
         keys: &[(Place, &Column<'db>)],
+        sums: bool,
         node: NodeId,
     ) -> Option<Groups> {
         let positions = self.positions_type();
         let boolean = self.boolean_type();
+        if let (true, [key]) = (sums, keys)
+            && let Some(key) = self.whole_key(key, node)
+        {
+            return self.first_groups(count, key, node);
+        }
         let start = vec![Place::from(count)];
         let mut order = self.frame_call("row_positions", Vec::new(), start, positions, node)?;
         self.drop_later(order);
@@ -178,11 +192,7 @@ impl<'db> Builder<'db> {
                 _ => (key.clone(), column.element),
             });
         }
-        let rising = Operand::Constant(Constant {
-            ty: boolean,
-            value: mir::ConstantValue::Bool(true),
-        });
-        let rising = self.held(boolean, rising, node);
+        let rising = self.held_flag(true, node);
         for key in &sorted {
             if matches!(
                 key.1.kind(self.db),
@@ -228,6 +238,7 @@ impl<'db> Builder<'db> {
             count,
             gaps: false,
             key,
+            firsts: false,
         })
     }
 
@@ -260,20 +271,16 @@ impl<'db> Builder<'db> {
             .key
             .clone()
             .filter(|_| !whole && matches!(how, 0 | 6));
-        let function = if keyed.is_some() {
-            "keyed_sums"
-        } else {
-            function
-        };
         let how = Operand::Constant(Constant::integer(int, how));
         let how = self.held(int, how, node);
-        let mut arguments = vec![values];
-        arguments.extend(keyed);
-        arguments.extend([
-            Place::from(groups.order),
-            Place::from(groups.starts),
-            Place::from(how),
-        ]);
+        let (order, starts) = (Place::from(groups.order), Place::from(groups.starts));
+        let (function, arguments) = if let Some(key) = keyed {
+            let firsts = Place::from(self.held_flag(groups.firsts, node));
+            let read = vec![values, key, order, starts, firsts, Place::from(how)];
+            ("keyed_sums", read)
+        } else {
+            (function, vec![values, order, starts, Place::from(how)])
+        };
         let array = self.array_of(through);
         let reduced = self.frame_call(function, Vec::new(), arguments, array, node)?;
         if through == new.element {

@@ -85,6 +85,8 @@ What they say:
   where it reached each group's rows through the sorted positions and missed the cache for
   nearly every one; and the start of each group is found without reading every row. What
   is left is mostly the sort of the rows by key, which the result's key column still needs.
+  Since then a grouping whose every reduction is a sum or a mean of numbers does not sort the
+  rows (roadmap 3.13.27, below).
 - `counts` is ahead of pandas. `nunique` numbers the column's values with a sort; `size`
   needs only the groups. How the time divides between them has not been measured.
 - `write` is ahead of pandas and writes the same bytes, 20 million floats among them, each
@@ -100,6 +102,25 @@ What they say:
   that `float` can read the cell as text; a file of prices or measurements written with
   fewer digits gains more. The rest of the gap is that copy and the index of the cells
   the reader builds before the columns.
+
+### `groupby` without a sort, 2026-12-23
+
+The `groupby` row above, before and after roadmap 3.13.27, with pandas 3.1.2 on NumPy 2.5.5, on
+the same machine type, 10 million rows, in seconds, fastest of 3:
+
+| | 1 core | 4 cores |
+| --- | --- | --- |
+| Baryon, before | 0.287 | 0.300 |
+| Baryon, after | 0.152 | 0.035 |
+| pandas | 0.163 | — |
+
+Half the time went to sorting the rows by key, which a sum does not need, and all of it ran on one
+core. Now one pass finds the first row of each key and one pass for each new column adds each row
+to its key's sum, both in up to 64 parts in parallel. The parts follow from the rows and the keys,
+not from the cores, and each sum is the exact sum of its values rounded once, so every machine
+gives the same bits. A grouping with any other reduction, such as `size` or `max`, a key that may
+be `None`, several keys or a key of floats still sorts, on one core; its sums and means by one key
+of whole numbers are added in parallel.
 
 ### With Polars, 2026-11-18
 

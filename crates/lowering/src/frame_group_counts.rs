@@ -102,6 +102,7 @@ impl<'db> Builder<'db> {
             count: groups.count,
             gaps: true,
             key: None,
+            firsts: false,
         })
     }
 }

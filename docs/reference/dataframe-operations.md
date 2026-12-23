@@ -159,7 +159,9 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   column that is not `f64` or `i64` is converted to one of them first, which copies it.
   A `sum` or a `mean` of floats by one key that is not a float reads the rows once in the
   order they are stored when the keys lie close together, which whole numbers counted from
-  a small base, `bool`s and text do.
+  a small base, `bool`s and text do. When every reduction is such a sum or mean and the key
+  is `i64`, `bool` or text and cannot be `None`, the rows are not sorted at all, and every core
+  reads a part of them; the digits do not depend on how many cores there are.
 - **Sums of floats are correctly rounded**: they use `math.fsum`, which loses nothing to
   the order of the values. pandas's sums are compensated but not exact, so a last digit can
   differ; so can that of `var` and `std` of an `f32` column, which are worked out in `f64`
