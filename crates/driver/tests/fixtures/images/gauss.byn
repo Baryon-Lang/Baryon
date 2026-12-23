@@ -1,6 +1,6 @@
 """`gaussian_blur` against slower ways to the same numbers: the paper's filter run far past the
-edges of the picture, `ndimage`, the picture on its side, and each depth against floats. The sizes go past
-the width of the strips that the fast one works in.
+edges of the picture, `ndimage`, the picture on its side, and each depth against floats. The
+sizes go past the width of the strips that the fast one works in.
 """
 
 from math import ceil, sqrt
