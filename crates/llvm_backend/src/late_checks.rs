@@ -18,7 +18,8 @@
 //! - Its statements read, compute and store numbers, and its calls are of mathematical functions.
 //!   A loop with any other check, call or drop is left as it is. Bounds checks are gone from the
 //!   loops worth vectorizing: `bounds_hoisting` makes a copy of the loop without them.
-//! - It is not one of a few passes, as `for c in range(3)` is, which gains nothing.
+//! - It converts at least eight times in all where the source says how often it runs, so
+//!   `for c in range(3)` with one conversion is not one.
 //! - No index depends on a converted value, or on an element of an array, which may be one the loop
 //!   writes. After a lost value those hold any number, which must not become an address.
 //! - No branch tests a number that may come from a lost value. It could lead to a store the program
@@ -34,11 +35,13 @@
 //! 4.9 ns that way, against 3.3 ns with branches and 1.1 ns with one note. So they share the note,
 //! and a lost value runs the loop again from its first pass, one value at a time, to the
 //! conversion that panics. The `late_replay` module adds that second loop, where it can; a loop
-//! it cannot repeat is left as it is.
+//! it cannot repeat is left as it is. The first loop then makes one conversion of the two in
+//! `u8(int(x))`, as the `late_narrowing` module describes.
 
 use crate::eight_lanes::successors;
 use crate::function::{Function, block_label};
 use crate::late_loops::{checked, late_loop};
+use crate::late_narrowing::{Carried, convert_at_once};
 use crate::late_replay::add_replay;
 use crate::ty::Types;
 use mir::{BlockId, Body, Statement};
@@ -107,14 +110,21 @@ impl<'db> LateChecks<'db> {
             }
         }
         let mut loops = Vec::new();
+        let mut carried = None;
         for header in 0..body.blocks.len() {
             let Some((found, conversions)) = late_loop(types, body, header, &predecessors) else {
                 continue;
             };
+            let carried = carried.get_or_insert_with(|| Carried::of(body));
             let replay = match conversions.as_slice() {
                 [_] => None,
                 _ => match add_replay(body, &found, &predecessors[header], &mut written) {
-                    Some(replay) => Some(replay),
+                    Some(replay) => {
+                        for &index in &found.order {
+                            convert_at_once(types, written.to_mut(), carried, index);
+                        }
+                        Some(replay)
+                    }
                     None => continue,
                 },
             };
