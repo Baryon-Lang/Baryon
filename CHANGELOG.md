@@ -546,6 +546,11 @@ None of these is a memory-safety bug, and none gives a wrong result in ordinary 
   makes it, as in `X = 4` and `Y = 1 << 2`. They compare unequal, where Python makes them one
   member. 0.4.2 does the same ([#2356](https://github.com/Baryon-Lang/Baryon/issues/2356), found by
   Claude).
+- A loop that calls `exp`, `sin` or `cos` behind a test that most elements pass, such as `if r <
+  cutoff:`, takes up to 1.4 times as long as in 0.4.2 for `exp`, and up to 1.8 times for a sine
+  with a cosine. The results are right (#2358, found by Claude).
+- `special.sph_harm_y` has the wrong sign for an odd `m` when `theta` lies outside 0 to π where its
+  sine is negative. 0.4.2 does the same (#2377, found by Neon).
 - A power of floats in a `Final` constant, `SCALE: Final = 1.7 ** 0.3`, is worked out by the maths
   library of the machine that builds the program, so its last digit can differ from the same power
   in a function (idea I.98).
