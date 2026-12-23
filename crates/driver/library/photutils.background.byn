@@ -18,13 +18,13 @@ stars = image - bkg.background
 from photutils_background import Background2D as Background2D
 from photutils_estimators import BackgroundEstimator as BackgroundEstimator
 from photutils_estimators import BiweightLocationBackground as BiweightLocationBackground
-from photutils_estimators import BiweightScaleBackgroundRMS as BiweightScaleBackgroundRMS
-from photutils_estimators import MADStdBackgroundRMS as MADStdBackgroundRMS
+from photutils_rms import BiweightScaleBackgroundRMS as BiweightScaleBackgroundRMS
+from photutils_rms import MADStdBackgroundRMS as MADStdBackgroundRMS
 from photutils_estimators import MeanBackground as MeanBackground
 from photutils_estimators import MedianBackground as MedianBackground
 from photutils_estimators import MMMBackground as MMMBackground
 from photutils_estimators import ModeEstimatorBackground as ModeEstimatorBackground
-from photutils_estimators import RMSEstimator as RMSEstimator
+from photutils_rms import RMSEstimator as RMSEstimator
 from photutils_estimators import SExtractorBackground as SExtractorBackground
-from photutils_estimators import StdBackgroundRMS as StdBackgroundRMS
+from photutils_rms import StdBackgroundRMS as StdBackgroundRMS
 from photutils_local import LocalBackground as LocalBackground

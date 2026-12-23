@@ -113,7 +113,7 @@ def _same_clip(clip: SigmaClip | None) -> Raises[SigmaClip | None, ValueError]:
         return None
     return SigmaClip(
         clip.sigma, clip.sigma_lower, clip.sigma_upper, clip.maxiters, clip.cenfunc.copy(),
-        clip.stdfunc.copy(),
+        clip.stdfunc.copy(), clip.grow,
     )
 
 
