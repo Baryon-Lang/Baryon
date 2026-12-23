@@ -21,8 +21,9 @@ use syntax::NodeId;
 /// one decision 0083 gives a struct's computed attributes. `Quantity`, a number with a unit of
 /// measure, and `def_unit`, which names a unit, are decision 0078's. `default_types` is the class
 /// decorator decision 0091 gives a generic class's default type arguments. `Warning` is the base
-/// of a warning category, as `Exception` is of an error type (decision 0082).
-pub const BUILTINS: [&str; 67] = [
+/// of a warning category, as `Exception` is of an error type (decision 0082). `Borrow` marks a
+/// `__getitem__` that hands out the element itself (decision 0101).
+pub const BUILTINS: [&str; 68] = [
     "f64",
     "f32",
     "i64",
@@ -42,6 +43,7 @@ pub const BUILTINS: [&str; 67] = [
     "Fixed",
     "InOut",
     "Owned",
+    "Borrow",
     "Self",
     "Raises",
     "prange",
