@@ -13,8 +13,8 @@ rule for its length.
 
 from math import ceil, hypot, inf, isfinite, sqrt
 
-# The farthest a place may lie from the corner of the picture, to each side, in pixels. No picture is
-# so large, and past it the squares in the formulas run out of digits.
+# The farthest a place may lie from the corner of the picture, to each side, in pixels. No picture
+# is so large, and far past it the formulas run out of digits.
 FARTHEST: Final = 1e9
 
 # The most lines one piece of a curve is drawn with, so a huge one does not fill the memory.
