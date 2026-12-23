@@ -287,7 +287,7 @@ It prints:
 - **Each use of `hdu.data` reads the file again**, so name it once, before a loop:
 
   ```python
-  # Slow: reads the whole image 1,000 times. The compiler warns.
+  # Slow: reads the whole image 1,000 times. `baryon check` warns.
   for row in range(1000):
       total += hdul[1].data[row, 0]
 
@@ -324,6 +324,9 @@ It prints:
   `BinTableHDU` and others. Ask `hdu.is_image`, not `isinstance`. Only `fits.open` makes one.
 - **A compressed image's `header`** holds the cards of the table that stores it, as
   `fits.getheader`'s does. AstroPy shows an image's.
+- **`hdu = hdul[1]` needs a copy**, `hdu = hdul[1].copy()`, since the list keeps its HDUs, and the
+  error says so. The copy holds the header and the HDU's place in the file, and reads no data.
+  `hdul[1].header` and `hdul[1].data` need no copy.
 - **The `hdu` of a `for` loop is borrowed**, as any element is, so it can be read and not changed:
   change a header as `hdul[k].header["OBSERVER"] = "me"`.
 - **A file changed after `fits.open`** gives its new data and keeps its old headers in the list.
@@ -384,10 +387,10 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 
 ### Not built yet
 
-Changing or writing the list of HDUs `fits.open` gives, ASCII tables, `HCOMPRESS_1` tiles (roadmap 4.2.5.4),
-compressed images of more than three dimensions, memory maps, a `(data, header)` pair from
-`getdata(header=True)` and the header methods [FITS headers](fits-headers.md#not-built-yet)
-lists are roadmap 4.2.5's or come later. Each is an error that names it, never silently
+Changing or writing the list of HDUs `fits.open` gives, ASCII tables, `HCOMPRESS_1` tiles
+(roadmap 4.2.5.4), compressed images of more than three dimensions, memory maps, a
+`(data, header)` pair from `getdata(header=True)` and the header methods [FITS
+headers](fits-headers.md#not-built-yet) lists are roadmap 4.2.5's or come later. Each is an error that names it, never silently
 ignored: `getdata` of a table into an array raises `OSError` naming the table, not its bytes as
 pixels.
 

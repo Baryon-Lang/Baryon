@@ -14,8 +14,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`fits.open`** lists the HDUs of a FITS file, for reading, as AstroPy's does: `hdul[1]`,
   `hdul["SCI"]`, `hdul["SCI", 2]`, loops, `with`, and each HDU's `header`, `name`, `ver` and
   `is_image`. `image: Array[f32, 2] = hdul[1].data` reads its image, and
-  `stars: DataFrame[Star] = hdul["CAT"].data` its table, from the file on each use; the compiler
-  warns of one repeated in a loop
+  `stars: DataFrame[Star] = hdul["CAT"].data` its table, from the file on each use; `baryon
+  check` warns of one repeated in a loop
   ([reference](docs/reference/data-files.md#opening-a-file), roadmap 4.2.19.2).
 - `fits.getval`, `fits.setval`, `fits.delval` and `fits.info` (roadmap 4.2.5.8) read or change one
   card of a FITS file and list what a file holds, as AstroPy's do

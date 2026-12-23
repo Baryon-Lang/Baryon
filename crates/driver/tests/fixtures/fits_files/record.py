@@ -120,6 +120,8 @@ def opened():
         hdul[1].header["OBSERVER"] = "me"
         print(exposure, hdul["new", 7].header["OBSERVER"], "SCI" in hdul, hdul[1].name,
               hdul[1].ver)
+        hdul[0].header["EXTNAME"] = "MAIN"
+        print(hdul[0].name, hdul[0].is_image, hdul.index_of("primary"))
 
 
 def main():

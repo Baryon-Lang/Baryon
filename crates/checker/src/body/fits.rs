@@ -54,8 +54,8 @@ impl<'db> Body<'db> {
                     &message,
                     "not built yet",
                     Some(
-                        "`fits.open`, `getdata`, `getheader`, `getval`, `setval` and `writeto` read and \
-                         write files; the rest is roadmap 4.2.5's",
+                        "`fits.open`, `getdata`, `getheader`, `getval`, `setval` and `writeto` read \
+                         and write files; the rest is roadmap 4.2.5's",
                     ),
                 )
             }

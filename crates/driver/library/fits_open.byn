@@ -63,7 +63,7 @@ class HDU(Struct):
         """Whether the HDU holds an image, compressed or not: a primary HDU counts, as in
         AstroPy, though it may be empty."""
         kind = text(value(self.header._cards, "XTENSION"))
-        return self.name == "PRIMARY" or kind == "IMAGE" or self._compressed()
+        return self._place.ext == 0 or kind == "IMAGE" or self._compressed()
 
     def _compressed(self) -> bool:
         """Whether the HDU is a table that holds a compressed image."""
