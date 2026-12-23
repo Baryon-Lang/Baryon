@@ -234,6 +234,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- Repeating a list or a text more often than memory holds, `[0.0] * 10**15`, stops the program at
+  once with `out of memory`, where it first filled the memory, and an empty list repeats at once
+  ([Lists](docs/reference/collection-types.md#lists), issue #2524, roadmap 1.9.1441).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
