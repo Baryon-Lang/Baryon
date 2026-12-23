@@ -60,6 +60,11 @@ to an `Array` with `Array(values)` for numeric work.
 A list display of numbers or `bool`s written out, such as a table of 100,000 measured values,
 compiles to one constant table that is copied into each new list it makes, so its build time
 grows only with its length: 100,000 floats take about 0.1 s of machine code with `--release`. A
+display that its function only reads is not copied at all: a table of coefficients inside a
+function, `table = [0.5, 1.5, 2.5]` then `table[i]`, `len(table)`, a loop over it or a call that
+borrows it, costs nothing to make however long it is, so it need not be passed in from outside.
+Appending to the list, assigning to an element, returning it or moving it into something else
+makes the copy. A
 long display of other values, such as 10,000 short lists, still builds slowly with `--release`,
 49 s for that one ([roadmap](../../ROADMAP.md) idea I.75).
 
@@ -93,7 +98,9 @@ an [array](array-methods.md#methods).
 `sorted(values, reverse=True)` from the largest; the list itself does not change. Numbers sort by
 value and `str`s by code point, as Python orders them. The sort is stable: equal elements keep
 their order, from the largest too. Every float NaN goes last, either way, as `numpy.sort` puts it.
-It copies the list, then takes O(n log n) comparisons.
+It copies the list, then takes O(n log n) comparisons; 4,096 floats or more in no order are sorted
+by their bits instead, in at most seven passes, twice as fast for four million `f64`s and with the
+same result.
 
 ```python
 def main():

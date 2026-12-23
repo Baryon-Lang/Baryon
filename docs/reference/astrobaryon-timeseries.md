@@ -106,5 +106,6 @@ Baryon.
 ## Cost
 
 `fold` takes one time difference per time. `aggregate_downsample` takes one difference per time
-and per bin edge, a binary search per kept row, and one pass over each bin's values; it reads a
-column once. `light_curve_times` reads the two headers and the `TIME` column only.
+and per bin edge, a binary search per kept row and two per gap between bins, and one pass over
+each bin's values; it reads a column once. Times out of order cost a pass over every time per gap
+instead. `light_curve_times` reads the two headers and the `TIME` column only.

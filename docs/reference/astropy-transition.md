@@ -89,7 +89,7 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.wcs` | `astrobaryon.wcs` | [World coordinates](astrobaryon-wcs.md#for-astropy-users) |
 | `astropy.visualization` | `astrobaryon.visualization` | [Stretches](astrobaryon-visualization.md#for-astropy-users) |
 | `astropy.timeseries` | `astrobaryon.timeseries` | [Lomb-Scargle](astrobaryon-lombscargle.md#for-astropy-users), [Box least squares](astrobaryon-bls.md#for-astropy-users) |
-| `astropy.nddata` | `astrobaryon.nddata` | [Cutouts](astrobaryon-nddata.md#for-astropy-users) |
+| `astropy.nddata` | `astrobaryon.nddata` | [Cutouts, CCD images and their arithmetic](astrobaryon-nddata.md#for-astropy-users) |
 | `astropy.utils.iers` | `astrobaryon.utils.iers` | [Earth orientation data](earth-orientation.md#coming-from-astropy), [Settings](astrobaryon-settings.md#coming-from-astropy) |
 | `erfa` | `erfa` | [ERFA](erfa.md#for-astropy-users) |
 

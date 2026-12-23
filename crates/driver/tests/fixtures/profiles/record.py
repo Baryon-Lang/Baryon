@@ -14,6 +14,8 @@ with `repr` so it reads back to the same bits and every image in row order after
 - `circle|square <inputs> m at k ee => normalization area profile profile_error ee_at size_at`
   and `ellipse` the same with `axis_ratio theta` after the sizes; `ee_at` and `size_at` are
   `error` when Photutils raises for fewer than two finite values
+- `fit <inputs> => none`, or `amplitude stddev fwhm profile` of the Gaussian fit then
+  `amplitude gamma alpha fwhm profile` of the Moffat fit
 
 `profile_error` is the word `empty` without an error image.
 """
@@ -116,12 +118,47 @@ def growth_case(rng):
             f"{errors_text(cog.profile_error)} {found}")
 
 
+def fit_case(rng, blank):
+    """One line of `RadialProfile`'s fits, to a star near the middle of the image, or to an
+    image with no finite pixel when `blank`."""
+    side = int(rng.integers(21, 32))
+    y, x = np.mgrid[0:side, 0:side]
+    xc, yc = side / 2 + rng.uniform(-1, 1, 2)
+    squared, width = (x - xc) ** 2 + (y - yc) ** 2, rng.uniform(1.5, 4.0)
+    if rng.random() < 0.5:
+        data = 100.0 * np.exp(-squared / (2 * width**2))
+    else:
+        data = 100.0 * (1 + squared / width**2) ** -rng.uniform(1.5, 5.0)
+    data = np.round(data + rng.normal(0.0, rng.choice([0.01, 0.3, 2.0]), data.shape), 2)
+    mask = None
+    if rng.random() < 0.3:
+        mask = squared < 1.0
+    if blank:
+        data[:] = np.nan
+    sizes = np.cumsum(np.full(int(rng.integers(6, 12)), rng.uniform(0.7, 1.1)))
+    if rng.random() < 0.6:
+        sizes = np.concatenate([[0.0], sizes])
+    norm = str(rng.choice(["max", "sum", "none"]))
+    rp = RadialProfile(data, (xc, yc), sizes, mask=mask)
+    normalized(rp, norm)
+    text = (f"fit {side} {side} {floats(data)} None {'None' if mask is None else ints(mask)} "
+            f"{float(xc)!r} {float(yc)!r} exact 5 {len(sizes)} {floats(sizes)} {norm} => ")
+    if rp.gaussian_fit is None:
+        return text + "none"
+    gaussian, moffat = rp.gaussian_fit, rp.moffat_fit
+    return (f"{text}{floats([gaussian.amplitude.value, gaussian.stddev.value])} "
+            f"{float(rp.gaussian_fwhm)!r} {floats(rp.gaussian_profile)} "
+            f"{floats([moffat.amplitude.value, moffat.gamma.value, moffat.alpha.value])} "
+            f"{float(rp.moffat_fwhm)!r} {floats(rp.moffat_profile)}")
+
+
 def main():
     """Writes `profiles.txt`."""
     warnings.simplefilter("ignore")
     rng = np.random.default_rng(4714)
     lines = [radial_case(rng) for _ in range(50)]
     lines += [growth_case(rng) for _ in range(90)]
+    lines += [fit_case(rng, k == 0) for k in range(40)]
     (HERE / "profiles.txt").write_text("\n".join(lines) + "\n")
 
 

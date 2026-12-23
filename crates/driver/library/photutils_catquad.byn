@@ -18,7 +18,7 @@ from math import isnan, nan
 from linalg_common import LinAlgError, epsilon
 from linalg_svd import svd
 from photutils_catmeasure import Inputs
-from photutils_catpass import dot_pairs
+from photutils_catpass import dot_pairs, error_at
 from photutils_catwin import Centred
 
 BOX_PIXELS: Final = 9  # the pixels of the 3 x 3 box
@@ -106,9 +106,8 @@ def quadratic(
     )
     full = pseudo_inverse()
     has_error = inputs.error is not None
-    errors = _variances(inputs.error, inputs.data)
-    for k in range(count):
-        box = _box(inputs, errors, k)
+    for k in prange(count):
+        box = _box(inputs, k)
         fit = box.status == 0
         if box.status == PEAK_ON_EDGE:
             found.x[k] = float(box.peak_x)
@@ -139,15 +138,7 @@ def quadratic(
     return found
 
 
-def _variances(error: Array[f64, 2] | None, data: Array[f64, 2]) -> Array[f64, 2]:
-    """The square of each pixel's error, or zeros the shape of `data` without an error
-    image."""
-    if error is None:
-        return Array.zeros((data.shape[0], data.shape[1]))
-    return error * error
-
-
-def _box(inputs: Inputs, variances: Array[f64, 2], k: int) -> _Box:
+def _box(inputs: Inputs, k: int) -> _Box:
     """Source `k`'s 3 x 3 box about its brightest unmasked pixel in its bounding box, the
     first in row order among equals, where a pixel of another source or masked counts as 0."""
     box = _Box(
@@ -191,7 +182,8 @@ def _box(inputs: Inputs, variances: Array[f64, 2], k: int) -> _Box:
             box.fitted[j] = False
         else:
             box.values[j] = inputs.data[by, bx]
-            box.variances[j] = variances[by, bx]
+            error = error_at(inputs.error, by, bx)
+            box.variances[j] = error * error
     return box
 
 

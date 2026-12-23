@@ -300,12 +300,57 @@ source 2: RA 150.117721, Dec 2.205541, orientation -89.36 deg
 The first source is drawn out along the image's `y` axis, which is north here, and the second
 along `x`, which is east.
 
+### Choosing sources
+
+`catalog.select_label(3)` is a catalog of the source 3 alone, and `catalog.select_labels([5, 2])`
+one of the sources 5 and 2, in that order; an array of labels does as well as a list. Each source
+keeps the measurements it has, and the methods, such as `flux_radius`, measure the sources chosen. A
+label the catalog lacks raises Photutils' `ValueError`, such as `label [9] is invalid (not in this
+catalog)`. To keep the sources a property picks out, choose their labels:
+
+```python
+from math import exp
+
+from photutils.segmentation import SourceCatalog, detect_sources
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((30, 60))
+    for i in range(30):
+        for j in range(60):
+            for k in range(4):
+                away = (f64(j) - 8.0 - 14.0 * f64(k)) ** 2 + (f64(i) - 15.0) ** 2
+                image[i, j] += 40.0 * f64(k + 1) * exp(-away / 4.0)
+    segm = detect_sources(image, 1.0, 5)
+    if segm is None:
+        return
+    catalog = SourceCatalog(image, segm)
+    flux = catalog.kron_flux
+    labels = catalog.labels
+    bright = catalog.select_labels(labels[flux > 1200.0])
+    print(bright.labels, bright.x_centroid.round(3))
+```
+
+It prints, as Photutils does:
+
+```text
+[2 3] [36. 50.]
+```
+
 ### Cost
 
-Making a catalog passes over each source's bounding box about ten times; the Kron sums and the
-local background cover boxes a few times larger. The windowed centroid needs each half-light
-radius first, so a catalog also runs `flux_radius(0.5)`, about ten partial circle sums per
-source, and up to 16 passes over a Gaussian window per source.
+Making a catalog measures everything at once, the sources shared between the cores; reading a
+property afterwards costs a copy of it. Photutils measures a property when it is first read, so a
+program that reads one or two on one core can be faster there
+([benchmark](../../bench/photutils/README.md)).
+
+`select_labels` copies the catalog's images and the chosen sources' measurements, and measures
+nothing again.
+
+A catalog passes over each source's bounding box about ten times; the Kron sums and the local
+background cover boxes a few times larger. The windowed centroid needs each half-light radius
+first, so a catalog also runs `flux_radius(0.5)`, about ten partial circle sums per source, and
+up to 16 passes over a Gaussian window per source.
 
 ## For Photutils users
 
@@ -323,7 +368,9 @@ source, and up to 16 passes over a Gaussian window per source.
 | `catalog.data_cutout_masked` and the other masked cutouts | `data_cutout` with `cutout_mask` | Baryon has no masked arrays; the mask is the same |
 | `catalog.data_cutout` and the other cutouts | The same | Always a list, even for one source; copies, not views |
 | `catalog.make_cutouts(shape)` | The same | Always a list |
-| `SourceCatalog(data, segm, detection_catalog=detection)` | The same | None |
+| `catalog.select_label(3)`, `catalog.select_labels([5, 2])` | The same | `select_label` gives a catalog of one source, whose properties are arrays |
+| `catalog[i]`, `catalog[mask]` | `catalog.select_labels(labels)` | A class cannot take `[...]` yet |
+| `SourceCatalog(data, segm, detection_catalog=detection)` | The same | A `detection` of some of the sources raises `ValueError` |
 | Quadratic centroids with a masked pixel in the 3 x 3 box | Within 1e-13 | The pseudo-inverse comes from Baryon's singular value decomposition, not LAPACK's |
 | `decode_segmentation_flags(flags, return_bit_values=True)` | Not built | Names only |
 | Photutils' warnings | No warning | The values alone |
@@ -358,10 +405,10 @@ example prints what Photutils prints.
 
 ## Not built yet
 
-Row 4.7.20 of the [roadmap](../../ROADMAP.md) adds these:
+Row 4.7.20 of the [roadmap](../../ROADMAP.md) still has these to add:
 
-- `select_label`, `select_labels` and `catalog[i]`, a catalog of some of the sources: they wait
-  for classes to take indexing (`__getitem__`).
+- `catalog[i]`, `catalog[2:5]` and `catalog[mask]`: they wait for classes to take indexing
+  (`__getitem__`); `select_labels` chooses sources until then.
 - The per-source aperture objects: `kron_aperture`, `make_circular_apertures`,
   `make_kron_apertures` and `local_background_aperture`: a catalog's apertures each have their
   own shape and size, where Baryon's aperture objects hold many positions of one size, so they
@@ -369,5 +416,4 @@ Row 4.7.20 of the [roadmap](../../ROADMAP.md) adds these:
 - `to_table(columns=...)` and extra properties, which need a table whose columns are named when
   the program runs ([idea I.89](../../ROADMAP.md#ideas)).
 
-The fitted-PSF properties come with row 4.7.11.
 Photutils 3.1.1's catalog has no Petrosian radius, so neither does Baryon's.

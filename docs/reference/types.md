@@ -385,12 +385,19 @@ needs no `return` after it.
 N: Final = 64
 ALPHA: Final = 0.1
 DT: Final[f32] = 0.005
+METHOD: Final = "median"
+VERBOSE: Final = False
 ```
 
 A module-level name annotated `Final` is a constant. Its value is computed by the compiler, so it
 must be built from literals, other constants, arithmetic and the `math` functions. Its type is the
 literal's default (`int`, `float`) unless written as `Final[T]`. Constants can be used where the
 compiler needs a compile-time value, such as the shape of a `Fixed` array.
+
+A constant of text or of a truth value is one literal: `"median"`, `True` or `False`. It is read as
+that literal would be, so a function that changes its text changes a copy. An argument that must be
+written as a literal, such as `minimize`'s `method=`, does not take a constant, and the error says
+so.
 
 `Final` is Python's own `typing.Final`, so type checkers and editors already understand it.
 
