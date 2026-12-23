@@ -5,9 +5,9 @@ use super::{baryon_build, package, stderr};
 use std::process::Command;
 
 /// A program that groups tables by a near key, a far one, text and `bool`s, once with the
-/// reductions that need no sort and once with a `first` of text beside them, which makes the compiler
-/// sort the rows, and compares every column. A quarter of the floats are NaN, all of them in one
-/// group, and some are zeros of both signs, whose least and greatest depend on the order.
+/// reductions that need no sort and once with a `first` of text beside them, which makes the
+/// compiler sort the rows, and compares every column. A quarter of the floats are NaN, all of them
+/// in one group, and some are zeros of both signs, whose least and greatest depend on the order.
 const PROGRAM: &str = r#"
 from math import copysign, inf, isnan, nan
 

@@ -3,8 +3,8 @@
 The compiler calls these functions; a program cannot import this file. Each reads the rows of a
 group through `order`, the positions of the rows sorted by the keys, and `starts`, where each group
 starts in it and last where it ends. The groups are reduced in parallel, each from its own rows
-alone. `<std>/frame_sums.byn` reduces groups by one key of whole numbers without sorting the rows, and
-`<std>/frame_middles.byn` finds their medians and how many different values they hold.
+alone. `<std>/frame_sums.byn` reduces groups by one key of whole numbers without sorting the rows,
+and `<std>/frame_middles.byn` finds their medians and how many different values they hold.
 """
 
 from math import fsum, isfinite, nan, sqrt
