@@ -50,7 +50,8 @@ cannot be read from the output, and **Red Eye Removal**. Each waits for a publis
 
 ## Blend modes and compositing (`images_blend`)
 
-How whole stacks of layers go together is in [`../gimp_layers`](../gimp_layers/README.md).
+How whole stacks of layers go together is in [`../gimp_layers`](../gimp_layers/README.md), and
+what GIMP's own files hold in [`../gimp_xcf`](../gimp_xcf/README.md).
 
 | Function | Source |
 | --- | --- |

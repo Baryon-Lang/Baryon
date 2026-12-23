@@ -147,6 +147,7 @@ mod fusion;
 mod generic_methods;
 mod gimp_images;
 mod gimp_layers;
+mod gimp_xcf;
 mod gpu;
 mod grid;
 mod growing_types;

@@ -1,0 +1,116 @@
+"""Opens the XCF files that `record.py` had GIMP save, mixes their layers and compares the pictures
+with what GIMP shows. Then it prints what each file holds, and what becomes of damaged ones."""
+
+from images_layered import Layer, layered
+from images_light import light_of
+from images_xcf import GimpPicture, gimp_picture
+
+SMALL: Final = 26  # how many pictures of 9 by 7 pixels `small.npy` holds
+
+
+def farthest(picture: GimpPicture, theirs: Array[f32, 3]) -> Raises[f64, ValueError]:
+    """How far a colour times its alpha, or an alpha, lies from GIMP's at most."""
+    ours = light_of(layered(picture.layers, picture.width, picture.height, "RGBA;F"))
+    most = 0.0
+    for row in range(picture.height):
+        for column in range(picture.width):
+            here = f64(ours[row, column, 3])
+            there = f64(theirs[row, column, 3])
+            most = max(most, abs(here - there))
+            for channel in range(3):
+                mine = f64(ours[row, column, channel]) * here
+                most = max(most, abs(mine - f64(theirs[row, column, channel]) * there))
+    return most
+
+
+def tell(layers: list[Layer], indent: str):
+    """Prints each layer, the topmost first."""
+    for i in range(len(layers) - 1, -1, -1):
+        tell_one(layers[i], indent)
+
+
+def tell_one(layer: Layer, indent: str):
+    """Prints a layer, and those in it."""
+    size = "group" if layer.is_group else f"{layer.image.width}x{layer.image.height}"
+    mask = " masked" if len(layer.shares) > 0 else ""
+    shown = "" if layer.shown else " hidden"
+    place = f"{layer.left},{layer.top} {layer.opacity:.2f}"
+    print(f"{indent}{layer.name}: {size} at {place}{mask}{shown}")
+    tell(layer.layers, indent + "  ")
+
+
+def large() -> Raises[None, OSError | ValueError]:
+    """The picture of several tiles, packed in each of the three ways. GIMP's own LCh is what keeps
+    it from being closer: every other layer is within 2e-6."""
+    theirs: Array[f32, 3] = Array.load("layers.npy")
+    for name in ["layers", "zlib", "plain"]:
+        picture = gimp_picture(Array.fromfile(name + ".xcf", u8))
+        print(f"{name}: {picture.mode} {farthest(picture, theirs) < 3e-5}")
+        if name == "layers":
+            tell(picture.layers, "  ")
+            for what in picture.left_out:
+                print("  left out:", what)
+
+
+def small() -> Raises[None, OSError | ValueError]:
+    """Every kind of sample. GIMP rounded what it shows of "extras" and "indexed" to 8 bits, which
+    is 0.0044 of light at most."""
+    theirs: Array[f32, 4] = Array.load("small.npy")
+    names = ["extras"]
+    for base in ["gray", "rgb"]:
+        if base == "rgb":
+            names.append("indexed")
+        for kind in ["double", "float", "half", "u16", "u32", "u8"]:
+            names.append(f"{base}-{kind}-linear")
+            names.append(f"{base}-{kind}-non-linear")
+    for i in range(SMALL):
+        picture = gimp_picture(Array.fromfile(names[i] + ".xcf", u8))
+        far = farthest(picture, theirs[i, :, :, :].copy())
+        most = 0.0045 if names[i] in ["extras", "indexed"] else 2e-6
+        print(f"{names[i]}: {picture.mode} {far < most}")
+        for what in picture.left_out:
+            print("  left out:", what)
+
+
+def damaged() -> Raises[None, OSError | ValueError]:
+    """Cuts a file short at every byte, then changes each byte in turn, in three small files. What
+    is read must still be a picture, and what is not must be refused."""
+    for name in ["rgb-u8-non-linear", "indexed", "extras"]:
+        whole = Array.fromfile(name + ".xcf", u8)
+        cut = 0
+        for length in range(len(whole)):
+            cut += refused(whole[0:length].copy())
+        changed = 0
+        for at in range(len(whole)):
+            for new in [1, 127, 255]:
+                other = whole.copy()
+                other[at] = u8(new)
+                changed += refused(other)
+        print(f"{name}: {cut} of {len(whole)} cut and {changed > 0} changed files refused")
+
+
+def refused(data: Owned[Array[u8, 1]]) -> int:
+    """1 when `data` is refused, else 0. Makes the picture when it is not too large."""
+    try:
+        picture = gimp_picture(data)
+        if picture.width <= 100 and picture.height <= 100:
+            layered(picture.layers, picture.width, picture.height, picture.mode)
+    except OSError:
+        return 1
+    except ValueError:
+        return 1000000  # a file must not give layers that the stack refuses
+    return 0
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    large()
+    small()
+    damaged()
+    for name in [
+        "old-mode", "dissolve", "erase", "blend-space", "composite-space", "effect", "floating",
+    ]:
+        try:
+            gimp_picture(Array.fromfile(name + ".xcf", u8))
+            print(name, "was read")
+        except OSError as error:
+            print(f"{name}: {error.strerror}")

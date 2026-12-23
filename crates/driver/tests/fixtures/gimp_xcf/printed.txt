@@ -1,0 +1,88 @@
+layers: RGBA True
+  Clipped: 30x20 at 10,25 0.50
+  Mask turned off: 30x20 at 45,50 1.00
+  Hidden: 30x20 at 0,0 1.00 hidden
+  Empty: group at 0,0 1.00
+  Outer: group at 0,0 1.00
+    Masked: 30x20 at 30,30 0.70 masked
+    Passes: group at 0,0 0.60
+      Deep: 30x20 at 38,10 1.00
+  Group: group at 0,0 0.80 masked
+    Überlay ✓: 30x20 at 20,40 1.00
+    Left of the edge: 30x20 at -5,3 1.00
+  Ground: 70x66 at 0,0 1.00
+  left out: the metadata, such as Exif
+  left out: the mask, which is turned off, of layer "Mask turned off"
+zlib: RGBA True
+plain: RGBA True
+extras: RGBA True
+  left out: the guides
+  left out: the sample points
+  left out: the attached data "gimp-comment"
+  left out: the metadata, such as Exif
+  left out: the paths
+  left out: the channel "Saved"
+  left out: the text, which is kept as pixels, of layer "Text"
+  left out: the colour tag of layer "Below"
+  left out: the alpha lock of layer "Below"
+  left out: the position lock of layer "Below"
+gray-double-linear: LA;F True
+  left out: the metadata, such as Exif
+gray-double-non-linear: LA;F True
+  left out: the metadata, such as Exif
+gray-float-linear: LA;F True
+  left out: the metadata, such as Exif
+gray-float-non-linear: LA;F True
+  left out: the metadata, such as Exif
+gray-half-linear: LA;F True
+  left out: the metadata, such as Exif
+gray-half-non-linear: LA;F True
+  left out: the metadata, such as Exif
+gray-u16-linear: LA;F True
+  left out: the metadata, such as Exif
+gray-u16-non-linear: LA;16 True
+  left out: the metadata, such as Exif
+gray-u32-linear: LA;F True
+  left out: the metadata, such as Exif
+gray-u32-non-linear: LA;F True
+  left out: the metadata, such as Exif
+gray-u8-linear: LA;F True
+  left out: the metadata, such as Exif
+gray-u8-non-linear: LA True
+  left out: the metadata, such as Exif
+indexed: RGBA True
+  left out: the metadata, such as Exif
+rgb-double-linear: RGBA;F True
+  left out: the metadata, such as Exif
+rgb-double-non-linear: RGBA;F True
+  left out: the metadata, such as Exif
+rgb-float-linear: RGBA;F True
+  left out: the metadata, such as Exif
+rgb-float-non-linear: RGBA;F True
+  left out: the metadata, such as Exif
+rgb-half-linear: RGBA;F True
+  left out: the metadata, such as Exif
+rgb-half-non-linear: RGBA;F True
+  left out: the metadata, such as Exif
+rgb-u16-linear: RGBA;F True
+  left out: the metadata, such as Exif
+rgb-u16-non-linear: RGBA;16 True
+  left out: the metadata, such as Exif
+rgb-u32-linear: RGBA;F True
+  left out: the metadata, such as Exif
+rgb-u32-non-linear: RGBA;F True
+  left out: the metadata, such as Exif
+rgb-u8-linear: RGBA;F True
+  left out: the metadata, such as Exif
+rgb-u8-non-linear: RGBA True
+  left out: the metadata, such as Exif
+rgb-u8-non-linear: 1874 of 1874 cut and True changed files refused
+indexed: 1482 of 1482 cut and True changed files refused
+extras: 2925 of 3073 cut and True changed files refused
+old-mode: XCF file: layer "Above" has the blend mode 3 of GIMP 2.8 and before, which is not read
+dissolve: XCF file: layer "Above" has the blend mode Dissolve, which is not read
+erase: XCF file: layer "Above" has the blend mode Erase, which is not read
+blend-space: XCF file: layer "Above" is blended in another space than usual
+composite-space: XCF file: layer "Above" is not composited in linear light
+effect: XCF file: layer "Above" has effects, which are not read: merge them in GIMP
+floating: XCF file: it has a floating selection: anchor it in GIMP and save again

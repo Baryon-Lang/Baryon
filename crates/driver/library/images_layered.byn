@@ -21,6 +21,7 @@ class Layer(Struct):
     """A picture in a stack, or a group of them. `picture_layer`, `group` and `pass_through` make
     one with nothing special about it, and its fields can then be set."""
 
+    name: str  # for people; it changes nothing
     image: Image  # what a layer shows; not used in a group
     layers: list[Layer]  # those of a group, the lowest first
     shares: Array[f32, 2]  # its mask, 0 to 1, as large as what it covers; without rows, none
@@ -37,8 +38,8 @@ class Layer(Struct):
 def picture_layer(image: Image, mode: Blend = Blend.NORMAL) -> Layer:
     """A layer that shows `image`, at the upper left corner."""
     return Layer(
-        image.copy(), [], Array.zeros((0, 0), f32), 1.0, 0, 0, mode, usual_composite(mode), False,
-        False, True,
+        "", image.copy(), [], Array.zeros((0, 0), f32), 1.0, 0, 0, mode, usual_composite(mode),
+        False, False, True,
     )
 
 
