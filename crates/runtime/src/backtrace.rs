@@ -63,7 +63,8 @@ fn render(backtrace: &str) -> String {
 }
 
 /// Each frame of `backtrace` that is the program's, in order: its location is in a `.byn` file,
-/// or it has none and its function is named as the backend names one.
+/// or it has none and its function is named as the backend names one. The function that runs a
+/// chunk of a `prange` loop is left out: the compiler made it, and the loop's body follows it.
 fn frames(backtrace: &str) -> Vec<Frame<'_>> {
     let mut frames = Vec::new();
     let mut lines = backtrace.lines().map(str::trim).peekable();
@@ -76,7 +77,9 @@ fn frames(backtrace: &str) -> Vec<Frame<'_>> {
             Some(location) => source(location.trim_start_matches("at ")),
             None => is_compiled(function).then_some(UNKNOWN),
         };
-        if let Some(location) = location {
+        if let Some(location) = location
+            && !is_chunk(function)
+        {
             frames.push(Frame { function, location });
         }
     }
@@ -99,6 +102,13 @@ fn source(location: &str) -> Option<&str> {
 /// and its name: `main.pick`. Rust's names have `::` and C's have no dot.
 fn is_compiled(function: &str) -> bool {
     function.contains('.') && !function.contains("::")
+}
+
+/// Whether `function` is one that runs a chunk of a `prange` loop, `main.fill.chunk0`.
+fn is_chunk(function: &str) -> bool {
+    function
+        .rsplit_once(".chunk")
+        .is_some_and(|(_, number)| number.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 #[cfg(test)]
@@ -166,6 +176,21 @@ mod tests {
             "backtrace, most recent call last:\n  \
              main.main at an unknown line\n  \
              main.total at /heat/main.byn:7:12\n"
+        );
+    }
+
+    /// The function that runs a chunk of a `prange` loop is not the programmer's.
+    #[test]
+    fn the_chunk_of_a_parallel_loop_is_left_out() {
+        let text = "   0: main.many.body0
+             at /heat/main.byn:4:27
+   1: main.many.chunk0
+             at /heat/main.byn:3:14
+   2: main.other.chunk12
+";
+        assert_eq!(
+            render(text),
+            "backtrace, most recent call last:\n  main.many.body0 at /heat/main.byn:4:27\n"
         );
     }
 

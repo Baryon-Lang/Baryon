@@ -434,6 +434,46 @@ def main():
     }
 }
 
+/// A panic in the body of a `prange` loop ends the list with the body, at the failed check's line, in
+/// a debug build and in a release build, which puts the body into the function that runs a chunk of
+/// the loop; that function is not in the list. The callers are when their own thread ran the chunk.
+#[test]
+fn a_panic_in_a_parallel_loop_keeps_its_line() {
+    let program = "\
+import sys
+
+
+def many(n: int) -> f64:
+    t: Array[f64, 1] = Array.zeros(50)
+    for i in prange(50):
+        t[i] = [1.0, 2.0][i + n]
+    return t[0]
+
+
+def main():
+    print(many(len(sys.argv) + 1))
+";
+    build_runtime();
+    let directory = package("parallel_backtrace", &[("main.byn", program)]).unwrap();
+    for mode in [&[][..], &["--release"][..]] {
+        let ran = Command::new(BARYON)
+            .arg("run")
+            .args(mode)
+            .arg(directory.join("package"))
+            .output()
+            .unwrap();
+        assert_eq!(ran.status.code(), Some(101));
+        let report = stderr(&ran);
+        let (_, backtrace) = report
+            .split_once(BACKTRACE)
+            .expect("the panic has a backtrace");
+        let last = backtrace.lines().last().unwrap().trim();
+        assert!(last.starts_with("main.many.body0 at "), "{report}");
+        assert!(last.ends_with("main.byn:7:27"), "{report}");
+        assert!(!backtrace.contains(".chunk"), "{report}");
+    }
+}
+
 /// A panic ends its report with the `.byn` frames that led to it, most recent last, each with
 /// its function and source position, read from the line tables (roadmap 1.12.3). Inlined calls
 /// keep their frames, and the runtime's own frames are left out.

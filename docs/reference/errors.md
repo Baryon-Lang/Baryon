@@ -246,6 +246,9 @@ In a release build the optimizer can join calls of one function from two lines, 
 its line; a caller whose line was lost this way is listed as `main.main at an unknown line`, and
 one joined from two calls on the same line has no column. A debug build has them all.
 
+The body of a `prange` loop is a function of its own in the list, `main.fill.body0` for the first
+such loop of `main.fill`. It comes without its callers when another thread than theirs ran it.
+
 Panics cannot be caught, by `try` or anything else. A bug that could be caught would be a bug that
 could be ignored, and a simulation that ignores an index error produces wrong numbers that look
 right. This is the largest difference from Python, where every failure is an exception.
