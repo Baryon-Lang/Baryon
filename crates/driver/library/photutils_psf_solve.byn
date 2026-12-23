@@ -1,0 +1,220 @@
+"""The least-squares fit of one group of stars, for Photutils-Baryon's `PSFPhotometry` (roadmap
+4.7.11 and 4.7.30), as Photutils' `PSFFitter.run_fitter`: by Trust Region Reflective, as
+`TRFLSQFitter` fits, or by Levenberg and Marquardt's method, as `LevMarLSQFitter` does.
+
+A group's model is the sum of its stars', and its derivatives are the stars' own, where
+Photutils estimates a group's by differences: fewer evaluations and more digits.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.modeling.fitting import LevMarLSQFitter, TRFLSQFitter
+from astrobaryon_fitting import (
+    DEFAULT_ACC, DEFAULT_EPS, Limits, NonFiniteValueError, Points, derivative_values,
+    free_bounds, free_values, full_values, levmar_fd, levmar_info, levmar_jac, scaled_cov,
+    trf_cov_and_loose, trf_run_fd, trf_run_jac, weighted,
+)
+from astrobaryon_fitting_runs import Options, trf_checked
+from photutils_psf_profile import PSFModel
+
+LOOSE: Final = 1e-8  # the share of a parameter its pixels may leave open; rounding gives 1e-15
+
+# What fits the stars: one of the two fitters that keep to bounds.
+Fitter = TRFLSQFitter | LevMarLSQFitter
+
+
+class FitPlan(Struct):
+    """What every fit of one run shares."""
+
+    fit_shape: tuple[int, int]  # the rows and columns of the box fitted around each star
+    xy_bounds: tuple[f64 | None, f64 | None]  # how far a star may move along `x` and `y`
+    maxiters: int  # the evaluations a fit may make
+    clipping: bool  # whether `LevMarLSQFitter` fits, clipping to bounds, and not `TRFLSQFitter`
+    places: tuple[int, int, int]  # where `x_0`, `y_0` and `flux` are among the parameters
+
+
+class Solved(Struct):
+    """What a fit of a group found."""
+
+    values: Array[f64, 1]  # every parameter's value, those of one star after another's
+    residuals: Array[f64, 1]  # model less data at each pixel, over its error where given
+    weights: Array[f64, 1] | None  # one over each pixel's error, or None for an unweighted fit
+    limits: Limits  # the constraints of the fit
+    status: int  # why it stopped: 1 to 4 converged
+    message: str  # the same in words
+    covariance: Array[f64, 2] | None  # the covariance of the free parameters, if known
+    loose: Array[f64, 1]  # the share of each free parameter that the pixels leave open
+
+
+def solved[M: PSFModel](
+    own: Owned[M], limits: Owned[Limits], points: Owned[Points], count: int, plan: FitPlan
+) -> Raises[tuple[M, Solved], NonFiniteValueError | ValueError]:
+    """The fit of `count` stars together to `points`, from the start `limits` holds. `own` is the
+    thread's copy of the model, given back since only its shape is used."""
+    each = len(limits.start) // count
+    one = (points.x[:1].copy(), points.y[:1].copy(), limits.start[:each].copy())
+    deriving = own.fit_derivatives(one[0], one[1], one[2]) is not None
+    plain = points.weights is None
+    start = free_values(limits)
+    counts = (len(points.measured), len(start))
+    if plan.clipping:
+        return _by_levmar(own, limits, points, count, plan, (start, counts, plain, deriving))
+    options = Options(plan.maxiters, DEFAULT_ACC, DEFAULT_EPS, False, len(points.measured))
+    trf_checked(limits, points, options)
+    bounds = free_bounds(limits)
+    args = (own, points, limits, count)
+    if deriving:
+        settings = (options.maxiter, options.acc)
+        fit = trf_run_jac(_residuals[M], _jacobian[M], start, bounds, settings, args)
+    else:
+        settings_fd = (options.maxiter, options.acc, options.epsilon)
+        fit = trf_run_fd(_residuals[M], start, bounds, settings_fd, args)
+    unscaled, loose = trf_cov_and_loose(fit.jac)
+    covariance = scaled_cov(unscaled, fit.fun, counts, plain)
+    model, used, held, _ = args
+    values = full_values(fit.x, held, False)
+    found = Solved(
+        values, fit.fun.copy(), used.weights, held, fit.status, fit.message.copy(), covariance,
+        loose,
+    )
+    return (model, found)
+
+
+def _by_levmar[M: PSFModel](
+    own: Owned[M], limits: Owned[Limits], points: Owned[Points], count: int, plan: FitPlan,
+    known: Owned[tuple[Array[f64, 1], tuple[int, int], bool, bool]],
+) -> Raises[tuple[M, Solved], NonFiniteValueError | ValueError]:
+    """`solved` as `LevMarLSQFitter` fits. `known` holds the free parameters' start, how many
+    pixels and free parameters there are, whether the fit is unweighted, and whether the model
+    gives its derivatives."""
+    start, counts, plain, deriving = known
+    settings = (plan.maxiters, DEFAULT_ACC)
+    args = (own, points, limits, count)
+    if deriving:
+        state, info, njev = levmar_jac(_residuals[M], _jacobian[M], start, settings, args)
+        fit = levmar_info(state, info, njev, settings)
+        last = state.x.copy()
+    else:
+        step = DEFAULT_EPS * DEFAULT_EPS
+        state, info = levmar_fd(
+            _residuals[M], start, (plan.maxiters, DEFAULT_ACC, step), args
+        )
+        fit = levmar_info(state, info, None, settings)
+        last = state.x.copy()
+    covariance = scaled_cov(fit.cov_x, fit.fvec, counts, plain)
+    # MINPACK gives no covariance when the pixels leave a parameter open, so none is loose.
+    loose: Array[f64, 1] = Array.zeros(len(last))
+    model, used, held, _ = args
+    values = full_values(last, held, held.has_bounds)
+    found = Solved(
+        values, fit.fvec.copy(), used.weights, held, fit.ierr, fit.message.copy(), covariance,
+        loose,
+    )
+    return (model, found)
+
+
+def clips(fitter: Fitter) -> bool:
+    """Whether `fitter` is `LevMarLSQFitter`, which keeps to bounds by clipping."""
+    match fitter:
+        case LevMarLSQFitter():
+            return True
+        case TRFLSQFitter():
+            return False
+
+
+def group_limits(
+    shared: Limits, starts: Array[f64, 2], group: list[int], plan: FitPlan
+) -> Limits:
+    """The constraints of a group's model, whose parameters are each star's in turn: the
+    model's own, with `x_0` and `y_0` kept within `plan.xy_bounds` of where they start."""
+    count = starts.shape[1]
+    n = count * len(group)
+    start: Array[f64, 1] = Array.zeros(n)
+    lower: Array[f64, 1] = Array.zeros(n)
+    upper: Array[f64, 1] = Array.zeros(n)
+    free: list[int] = []
+    has_lower: list[bool] = []
+    has_upper: list[bool] = []
+    has_bounds = shared.has_bounds
+    for g in range(len(group)):
+        for p in range(count):
+            at = g * count + p
+            start[at] = starts[group[g], p]
+            lower[at] = shared.lower[p]
+            upper[at] = shared.upper[p]
+            has_lower.append(shared.has_lower[p])
+            has_upper.append(shared.has_upper[p])
+            reach: f64 | None = None
+            if p == plan.places[0]:
+                reach = plan.xy_bounds[0]
+            elif p == plan.places[1]:
+                reach = plan.xy_bounds[1]
+            if reach is not None:
+                lower[at] = start[at] - reach
+                upper[at] = start[at] + reach
+                has_lower[at] = True
+                has_upper[at] = True
+                has_bounds = True
+        for p in shared.free:
+            free.append(g * count + p)
+    return Limits(
+        start, free, lower, upper, has_lower, has_upper, shared.has_fixed,
+        shared.has_tied, has_bounds, plan.clipping and has_bounds,
+    )
+
+
+def _residuals[M: PSFModel](
+    free: Array[f64, 1], model: M, points: Points, limits: Limits, count: int
+) -> Array[f64, 1]:
+    """The residuals of a group of `count` stars at the free parameter values `free`."""
+    values = full_values(free, limits, limits.clip)
+    each = len(values) // count
+    total = model.fit_evaluate(points.x, points.y, values[:each].copy())
+    for g in range(1, count):
+        star = values[g * each:(g + 1) * each].copy()
+        total += model.fit_evaluate(points.x, points.y, star)
+    return weighted(total, points)
+
+
+def _jacobian[M: PSFModel](
+    free: Array[f64, 1], model: M, points: Points, limits: Limits, count: int
+) -> Array[f64, 2]:
+    """The Jacobian of `_residuals`: each star's derivatives at every pixel of the group."""
+    values = derivative_values(free, limits)
+    each = len(values) // count
+    columns = len(limits.free) // count
+    out: Array[f64, 2] = Array.zeros((len(points.measured), len(limits.free)))
+    for g in range(count):
+        star = values[g * each:(g + 1) * each].copy()
+        rows = model.fit_derivatives(points.x, points.y, star)
+        if rows is None:
+            return out
+        for c in range(columns):
+            row = limits.free[c]
+            for p in range(out.shape[0]):
+                out[p, g * columns + c] = rows[row, p]
+    match points.weights:
+        case None:
+            return out
+        case weights:
+            for p in range(out.shape[0]):
+                for c in range(out.shape[1]):
+                    out[p, c] *= weights[p]
+    return out
+
+
+def own_part(
+    covariance: Array[f64, 2] | None, loose: Array[f64, 1], star: int, free: int
+) -> Array[f64, 2] | None:
+    """The part of a group's `covariance` that is its star number `star`'s, with `free` free
+    parameters; None without one, or when the pixels leave one of the star's parameters open.
+    The covariance counts what they leave open as 0, so its errors would be 0 or arbitrary."""
+    if covariance is None:
+        return None
+    first = star * free
+    for i in range(first, first + free):
+        if loose[i] > LOOSE:
+            return None
+    return covariance[first:first + free, first:first + free].copy()
