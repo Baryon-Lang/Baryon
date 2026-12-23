@@ -9,7 +9,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `modes.byn` | The program that opens each file, converts it to every mode, and saves it and opens it again in each one PNG can hold |
 | `numbers.byn` | The program that changes every 8-bit and 16-bit value to the other types and back, and tries each error |
 | `pieces.byn` | The program that saves and opens pictures larger than one piece of the compressor |
-| `sizes.txt` | What Pillow makes of 527 resizes, crops, pastes and turns of small pictures of noise: a CRC-32 for 8 bits, the samples for 16-bit and float |
+| `sizes.txt` | What Pillow makes of 619 resizes, crops, pastes and turns of small pictures of noise: a CRC-32 for 8 bits, the samples for 16-bit and float |
 | `sizes.byn` | The program that does the same and compares |
 | `shapes.txt` | 617 lines, rectangles and ellipses, and the CRC-32 of a small picture on which Pillow drew each |
 | `colors.txt` | 158 colours written as text, and the samples Pillow gives each in 4 modes |

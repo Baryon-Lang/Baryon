@@ -113,6 +113,12 @@ def main() -> Raises[None, OSError | ValueError]:
                 parts = words[0].split("-")
                 made = picture("u1", int(parts[1])).transpose(method_of(parts[2]))
                 fine = check_of(made) == int(words[1])
+            elif words[0].startswith("shape_"):
+                parts = words[0].split("_")
+                pixels = drawn(int(parts[1]), int(parts[3]), int(parts[4]))
+                image = Image.fromarray((pixels // 256).astype(u8))
+                made = image.resize((int(parts[5]), int(parts[6])), filter_of(parts[2]))
+                fine = check_of(made) == int(words[1])
             elif words[0].startswith("rotate_"):
                 parts = words[0].split("_")
                 image = picture("u1", int(parts[1]))
