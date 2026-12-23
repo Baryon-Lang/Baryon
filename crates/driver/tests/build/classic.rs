@@ -243,3 +243,65 @@ before-first: TGA file: a pixel names a colour that its palette lacks
 52 pictures of long runs read back
 a TGA file is 1 to 65535 pixels wide and high, not 65536 by 1
 ";
+
+/// The same for QOI and farbfeld.
+///
+/// # Errors
+///
+/// Fails when the package cannot be written or the program cannot be run.
+#[test]
+fn qoi_files_hold_what_they_were_made_from() -> io::Result<()> {
+    check(
+        "classic-qoi",
+        &[
+            ("main.byn", include_str!("../fixtures/classic/qoi.byn")),
+            (
+                "farbfeld_files.byn",
+                include_str!("../../library/farbfeld_files.byn"),
+            ),
+            ("qoi_read.byn", include_str!("../../library/qoi_read.byn")),
+            ("qoi_write.byn", include_str!("../../library/qoi_write.byn")),
+        ],
+        &[
+            ("qoi.txt", include_str!("../fixtures/classic/qoi.txt")),
+            (
+                "qoi_damaged.txt",
+                include_str!("../fixtures/classic/qoi_damaged.txt"),
+            ),
+        ],
+        QOI,
+    )
+}
+
+/// What `qoi.byn` prints.
+const QOI: &str = "\
+76 pictures agree
+empty: QOI file: the first bytes are not a QOI file's
+not-qoi: QOI file: the first bytes are not a QOI file's
+cut-header: QOI file: it ends inside the header
+zero-width: QOI file: its width or height is 0
+zero-height: QOI file: its width or height is 0
+two-channels: QOI file: its header is damaged
+strange-space: QOI file: its header is damaged
+past-limit: QOI file: it is 2000 by 2000, more than the limit of 1000000 pixels
+few-bytes: QOI file: its image data is cut short
+cut-pixels: QOI file: its image data is cut short
+cut-whole: QOI file: its image data is cut short
+cut-alpha: QOI file: its image data is cut short
+cut-step: QOI file: its image data is cut short
+farbfeld-cut-header: farbfeld file: it ends inside the header
+farbfeld-zero: farbfeld file: its width or height is 0
+farbfeld-past-limit: farbfeld file: it is 2000 by 2000, more than the limit of 1000000 pixels
+farbfeld-cut: farbfeld file: its image data is cut short
+560 cut files and 24605 changed ones give a picture
+26 files written the same, 74 pictures read back
+[[[7 7 7]
+  [9 9 9]]]
+[[[  7   7   7   0]
+  [  9   9   9 255]]]
+[[[    7     7     7 65535]
+  [  900   900   900 65535]]]
+[[[  7   7   7 300]]]
+a QOI file cannot be 5 by 0 pixels
+a farbfeld file cannot be 0 by 5 pixels
+";

@@ -10,6 +10,7 @@ The files [`../../build/classic.rs`](../../build/classic.rs) reads (roadmap 4.8.
 | `record_bmp.py` | The script that writes both lists |
 | `pnm.txt`, `pnm_damaged.txt`, `pnm.byn`, `record_pnm.py` | The same for PBM, PGM, PPM, PAM and PFM, with 83 pictures |
 | `tga.txt`, `tga_damaged.txt`, `tga.byn`, `record_tga.py` | The same for TGA, with 58 pictures |
+| `qoi.txt`, `qoi_damaged.txt`, `qoi.byn`, `record_qoi.py` | The same for QOI and farbfeld, with 76 pictures |
 | `checks.byn` | What the programs for each format share |
 
 ## Where the expected samples come from
@@ -41,4 +42,5 @@ With NumPy 2.5.3 and Pillow 13.0.0 installed, run a script from this directory:
 python3 record_bmp.py
 python3 record_pnm.py
 python3 record_tga.py
+python3 record_qoi.py
 ```
