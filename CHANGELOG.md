@@ -221,6 +221,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   the CDS and the machine-readable ones of the AAS journals, with their units and missing values, and
   `Table.write` with `"ascii.mrt"` writes them so that every number reads back, which AstroPy's do
   not always ([reference](docs/reference/machine-readable-tables.md), roadmap 4.2.6.16).
+- An enum member's `name`, `Phase.GAS.name`, is the `str` `"GAS"`, and a program copied from Python
+  keeps its line `from enum import Enum` ([Enums](docs/reference/structs.md#enums), roadmap 1.7.52).
 
 ### Changed
 

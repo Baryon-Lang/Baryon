@@ -66,6 +66,17 @@ impl<'db> Lowerer<'db> {
             }
             let written = self.tree.text(base, self.text).to_owned();
             let message = format!("a class cannot inherit from `{written}`");
+            // Which kind a class is was read from the written word `Enum` before names were
+            // resolved, so another spelling of it would make a struct.
+            if self.definition(base) == Some(&Definition::Builtin("Enum")) {
+                self.error(
+                    base,
+                    &message,
+                    "another name for `Enum`",
+                    Some("write `from enum import Enum`, then `Enum` as the base"),
+                );
+                continue;
+            }
             self.error(
                 base,
                 &message,
@@ -98,6 +109,7 @@ impl<'db> Lowerer<'db> {
                 None => false,
                 Some(Definition::Builtin(name)) => {
                     !["Struct", "Copy", "Exception", "Warning", "Enum", "Protocol"].contains(name)
+                        || (*name == "Enum" && self.tree.text(base, self.text) != "Enum")
                 }
                 Some(_) => true,
             })
