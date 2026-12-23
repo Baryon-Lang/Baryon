@@ -6,9 +6,6 @@ linear light, with the colours not multiplied by the alpha, and gives a new one 
 What is around a pixel is the Gaussian blur of the luminance, `luminance` of `images_tones`, in
 which a clear pixel counts for nothing. The alpha stays as it is.
 
-Shadows-Highlights, its neighbour in that menu, is left out. How GIMP does it is known to the author
-only from memory of GPL code, so it waits for a method from a published paper.
-
 Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what the adjustment does. The scale
 bent around the blur was found by trying several against what GIMP 3.2.2 gives for small pictures,
 which `crates/driver/tests/fixtures/gimp` holds. `sources.md` there says for each function where it
@@ -22,7 +19,7 @@ from images_tones import luminance
 
 def locally_thresholded(
     picture: Array[f64, 3], deviation: f64, low: f64, high: f64
-) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+) -> Array[f64, 3]:
     """Local Threshold: white where the luminance is from `low` to `high`, and black elsewhere, on
     a scale of sRGB numbers bent so that 0.5 is the blur with the standard deviation `deviation`.
     This finds writing on a page that is lit unevenly. With a deviation of 0 the scale is straight,
@@ -48,9 +45,7 @@ def locally_thresholded(
     return result
 
 
-def _surroundings(
-    picture: Array[f64, 3], deviation: f64
-) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+def _surroundings(picture: Array[f64, 3], deviation: f64) -> Array[f64, 2]:
     """The luminance of `picture` after a Gaussian blur."""
     light = picture.copy()
     for row in prange(picture.shape[0]):

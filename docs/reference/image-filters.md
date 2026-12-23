@@ -7,7 +7,7 @@ through a blend mode. Both are a first draft; what is still to come is in
 
 | Name | What it does |
 | --- | --- |
-| [Colour adjustments](image-colors.md) | 24 functions, from `levels` and `curves` to `decompose`, which have a page of their own |
+| [Colour adjustments](image-colors.md) | 32 functions, from `levels` and `curves` to `decompose`, which have a page of their own |
 | [`gaussian_blur(image, radius=2.0, exact=False)`](#blurring-and-sharpening) | Puts it out of focus |
 | [`median_blur(image, radius=3)`](#blurring-and-sharpening) | Removes specks and keeps edges |
 | [`unsharp_mask(image, radius=3.0, amount=0.5, threshold=0.0)`](#blurring-and-sharpening) | Sharpens it |

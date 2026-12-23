@@ -76,7 +76,7 @@ def sharpened(
 
 def high_passed(
     picture: Array[f64, 3], deviation: f64, contrast: f64
-) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+) -> Array[f64, 3]:
     """High Pass: what a Gaussian blur of `deviation` pixels takes away, around a middling grey. It
     is the negative of the blur laid over the picture at half its opacity, in sRGB numbers, and then
     `contrast` times as far from the middle of a gamma of 2.2. Laid over the picture in the mode
@@ -173,7 +173,7 @@ def gradient(picture: Array[f64, 3]) -> Array[f64, 3]:
 
 def gaussian_difference(
     picture: Array[f64, 3], narrow: f64, wide: f64
-) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+) -> Array[f64, 3]:
     """Difference of Gaussians: the picture blurred with the deviation `narrow`, less the picture
     blurred with `wide`. What is left are the details of the sizes between, and the sign changes
     along an edge. The alpha is that of the first."""

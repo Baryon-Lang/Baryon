@@ -20,11 +20,20 @@ picture stays grey. Samples are taken to be sRGB numbers, as in most files; each
 whether it works on those or on the light they stand for.
 
 The functions use only what `images` offers every program, so a filter of your own can be written in
-the same way. This file only names them. `images_filters_tones`, `images_filters_hues` and
-`images_filters_blurs` hold them, with their documentation; the maths is in further files, which
-these name, and is compared there with what GIMP gives. `images.layers` puts one picture on another.
+the same way. This file only names them. `images_filters_tones`, `images_filters_hues`,
+`images_filters_auto` and `images_filters_blurs` hold them, with their documentation; the maths is
+in further files, which these name, and is compared there with what GIMP gives. `images.layers` puts
+one picture on another.
 """
 
+from images_filters_auto import color_enhance as color_enhance
+from images_filters_auto import equalize as equalize
+from images_filters_auto import local_threshold as local_threshold
+from images_filters_auto import match_colors as match_colors
+from images_filters_auto import shadows_highlights as shadows_highlights
+from images_filters_auto import stretch_contrast as stretch_contrast
+from images_filters_auto import stretch_contrast_hsv as stretch_contrast_hsv
+from images_filters_auto import white_balance as white_balance
 from images_filters_blurs import gaussian_blur as gaussian_blur
 from images_filters_blurs import median_blur as median_blur
 from images_filters_blurs import unsharp_mask as unsharp_mask

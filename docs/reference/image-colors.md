@@ -1,8 +1,8 @@
 # Image colours
 
 `images.filters` changes the colours of a picture from [`images`](images.md) with the adjustments of
-GIMP's Colors menu. This page has those that change each pixel by itself. [Image filters and
-layers](image-filters.md) has the blurs, sharpening and layers of the same module.
+GIMP's Colors menu. [Image filters and layers](image-filters.md) has the blurs, sharpening and
+layers of the same module.
 
 | Name | What it does |
 | --- | --- |
@@ -26,6 +26,11 @@ layers](image-filters.md) has the blurs, sharpening and layers of the same modul
 | [`channel_mixer(image, red, green, blue, preserve_luminosity=False)`](#tints) | Makes each channel from all three |
 | [`gradient_map(image, colors)`, `palette_map(image, colors)`](#other-colours-by-brightness) | Replaces brightness by colours |
 | [`color_to_alpha(image, color="white", clear=0.0, opaque=1.0)`](#from-a-colour-to-transparency) | Makes a colour transparent |
+| [`stretch_contrast(image, keep_colors=True, perceptual=False)`, `stretch_contrast_hsv(image)`](#by-themselves) | Spreads brightness over the full range |
+| [`white_balance(image)`, `color_enhance(image)`, `equalize(image)`](#by-themselves) | Takes a tint away, strengthens colours, shows faint detail |
+| [`shadows_highlights(image, shadows=0.0, highlights=0.0, radius=50)`](#dark-and-bright-parts) | Opens dark parts and holds back bright ones |
+| [`match_colors(image, sample)`](#dark-and-bright-parts) | Gives it the mood of another picture |
+| [`local_threshold(image, radius=20.0, low=0.5, high=1.0)`](#dark-and-bright-parts) | Black and white, judged against what is around |
 | [`decompose(image, model)`, `compose(parts, model)`](#colours-taken-apart) | Takes colours apart, and puts them together |
 
 Each takes the picture first and gives a new one of the same mode, as
@@ -146,6 +151,56 @@ follows GIMP's manual, but its results have not been compared with GIMP's.
 - `channel_mixer` takes, for each new channel, how much of the old red, green and blue goes into it.
   `preserve_luminosity` divides each three by their sum, so that white stays white.
 
+## By themselves
+
+These look at the whole picture and choose their own settings. They are quick to try, and a single
+odd pixel can mislead them.
+
+- `stretch_contrast` makes the darkest number 0 and the brightest 1. All channels stretch together
+  unless `keep_colors=False`, which also takes away an even tint.
+- `stretch_contrast_hsv` stretches brightness and strength of colour apart, and keeps the hues.
+- `white_balance` stretches each channel after giving up the 0.6% of its pixels at either end, so
+  that the brightest part becomes white and the darkest black. It is wrong for a picture that has
+  neither.
+- `color_enhance` spreads the strength of the colours, and keeps hue and lightness.
+- `equalize` makes every brightness as common as any other. Faint detail shows, in no natural way.
+
+## Dark and bright parts
+
+`shadows_highlights` changes the dark parts of a picture by some stops and the bright parts by
+others. It judges a place without its fine detail, so a face against the light opens evenly, and its
+detail stays. `radius` is how large the parts are, in pixels. For a photograph of 24 million pixels
+50 to 200 suits. The colour of each pixel stays.
+
+`match_colors` gives a picture the average colours of another and the spread around them. Two
+photographs of like scenes in different light can so be made to belong together.
+
+`local_threshold` compares each pixel with the brightness around it. This page is lit from one side:
+
+```python
+from images import Image
+from images.filters import local_threshold, threshold
+
+
+def main() -> Raises[None, ValueError]:
+    page: Array[u8, 2] = Array.zeros((9, 200), u8)
+    for column in range(200):
+        page[:, column] = u8(240 - column)
+        if column % 20 == 10:
+            page[:, column] = u8((240 - column) // 2)
+    scan = Image.fromarray(page)
+    for name, result in [("threshold", threshold(scan)), ("local", local_threshold(scan, 8.0, 0.4))]:
+        row = result.to_array(u8)[4, :, 0].copy()
+        print(name, int((row == u8(0)).sum()), "of 200 are black, where 10 are strokes")
+```
+
+It prints:
+
+```text
+threshold 93 of 200 are black, where 10 are strokes
+local 10 of 200 are black, where 10 are strokes
+```
+
 ## Other colours by brightness
 
 `gradient_map` and `palette_map` take a list of colours, each written
@@ -233,6 +288,9 @@ a scale of 1; `hue_chroma` and the parts of Lab and LCh within 0.01 of a CIEDE20
 - `levels` and `curves` change red, green and blue alike. For one channel, work on
   [the array](images.md#pixels-as-numbers), or use `channel_mixer` or `color_balance`.
 - A curve keeps its points where they are put. GIMP moves each by up to 0.002.
+- `shadows_highlights` and `match_colors` follow published papers and not GIMP, so their results
+  differ from its Shadows-Highlights and Sample Colorize. They are checked against NumPy and SciPy.
+- `local_threshold` does not smooth the line between black and white.
 - `gradient_map` and `palette_map` take a list of colours and no gradient or palette by name.
 - Color Exchange and Alien Map are left out. GIMP's manual does not say what they work out.
 
@@ -252,3 +310,11 @@ Seconds for a photograph of 24 million 8-bit pixels on 4 cores:
 | `hue_chroma` | 1.4 |
 | `color_to_alpha` | 1.8 |
 | `decompose` and `compose` with `Model.LAB` | 2.7 and 2.3 |
+| `white_balance`, `equalize` | 1.3 |
+| `match_colors`, `shadows_highlights` | 2 |
+| `stretch_contrast`, `stretch_contrast_hsv`, `color_enhance` | 2.3 to 2.7 |
+| `local_threshold` | 3.9 |
+
+The last four lines work in 64-bit floats and take up to 3.8 GB of memory for such a picture. The
+rest take one more copy of the picture, but for `decompose`, `compose` and `color_to_alpha`, which
+hold it in 32-bit floats.

@@ -68,12 +68,47 @@ the model has 3 parts, not 1
 below is 0 to 1, not 2.0
 ";
 
+/// The colour filters that look at the whole picture give the same at every depth, keep the alpha
+/// and find every letter on a page lit from one side.
+#[test]
+fn whole_picture_filters_agree_at_every_depth() -> io::Result<()> {
+    let found = printed(
+        "images-balance",
+        include_str!("../fixtures/images/balance.byn"),
+        &[],
+    )?;
+    assert_eq!(found, BALANCE);
+    Ok(())
+}
+
+/// What `balance.byn` prints.
+const BALANCE: &str = "\
+nothing RGBA [ 60  70  90 128] [190 177 151 128]
+stretch_contrast RGBA [  0  52  98 128] [255 236 198 128]
+stretch_contrast apart RGBA [  0   0   0 128] [255 255 255 128]
+stretch_contrast of numbers RGBA [  0  20  59 128] [255 230 179 128]
+stretch_contrast_hsv RGBA [  0   0   0 128] [255 203  98 128]
+color_enhance RGBA [  0  77 209 128] [223 170   0 128]
+white_balance RGBA [  0   0   0 128] [255 255 255 128]
+equalize RGBA [  1   1   1 128] [255 255 255 128]
+shadows RGBA [ 71  83 106 128] [196 183 156 128]
+highlights RGBA [ 58  68  87 128] [165 154 131 128]
+match_colors RGBA [ 74  86  35 128] [214  90  60 128]
+local_threshold RGBA [  0   0   0 128] [255 255 255 128]
+letters: 0 pixels wrong
+shadows is -3 to 3, not 4.0
+highlights is -1.5 to 1.5, not -2.0
+radius must be >= 0
+radius must be >= 0
+low must be <= high
+";
+
 /// Each program of the page on colours prints what the page says.
 #[test]
 fn the_page_on_colours_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-colors",
         include_str!("../../../../docs/reference/image-colors.md"),
-        2,
+        3,
     )
 }
