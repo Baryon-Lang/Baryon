@@ -18,7 +18,7 @@ class Track(Struct):
         self.values[i] = value
 
     def __delitem__(self: InOut[Self], i: slice):
-        self.names = self.names[i].copy()
+        self.names = self.names[i]
 
 
 def show(t: Track):

@@ -4,7 +4,9 @@
 //! The read is recorded as a method call on the attribute's own node, as an operator on a
 //! struct is (the `operator_methods` module), so lowering builds it as it builds any call. A
 //! property gives a new value each time, so reading one moves nothing out of the struct, and
-//! there is nothing to assign to: `t.jd = 2.0` and `t.jd()` are errors.
+//! there is nothing to assign to: `t.jd = 2.0` and `t.jd()` are errors. A property that returns
+//! `Raises[T, E]` is read under a call's rules (decision 0098, roadmap 1.7.42): the read has the
+//! type `T`, and a `try` or the function's own `Raises` must cover `E`.
 
 use super::Body;
 use super::calls::Arguments;
@@ -23,8 +25,10 @@ impl<'db> Body<'db> {
     /// its type parameters and the struct's type arguments, which are substituted into the
     /// method's signature. A property of an embedded struct is read the same way, its path
     /// recorded at `node` by the member lookup, and lowering passes the embedded field as
-    /// `self` (roadmap 1.7.37, card 202). A property that does not fit was reported where it is
-    /// defined and gives an unknown type here.
+    /// `self` (roadmap 1.7.37, card 202). The errors of a property that returns `Raises[T, E]`
+    /// must be handled here as a call's are, and the read has the type `T` (decision 0098). A
+    /// property that does not fit was reported where it is defined and gives an unknown type
+    /// here.
     pub(super) fn property_read(
         &mut self,
         node: NodeId,
@@ -41,10 +45,7 @@ impl<'db> Body<'db> {
             signature.parameters.as_slice(),
             [receiver] if receiver.mode == Mode::Borrow
         );
-        let fits = reads_self
-            && signature.type_parameters.is_empty()
-            && !matches!(signature.returns.kind(self.db), TypeKind::Fallible { .. });
-        if !fits {
+        if !reads_self || !signature.type_parameters.is_empty() {
             return self.lowerer.unknown();
         }
         self.typed.calls.insert(
@@ -60,7 +61,13 @@ impl<'db> Body<'db> {
             mode: Mode::Borrow,
             ty: value.1,
         }]);
-        signature.returns
+        let name = self
+            .tree
+            .child(node, Role::Attribute)
+            .map_or("this property", |name| self.tree.text(name, self.text));
+        let what = format!("reading `{name}` can fail with");
+        self.fallible_at(node, signature.returns, &what);
+        self.operator_value(&signature)
     }
 
     /// Whether `node` is `value.name` where the name is a property of the struct `value` is, or

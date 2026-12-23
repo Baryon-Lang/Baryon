@@ -166,6 +166,18 @@ class StarFinder(Struct):
         """The stars of `data`, as `find_stars`."""
         return self.find_stars(data, mask)
 
+    def find_centroids(
+        self, data: Array[f64, 2], mask: Array[bool, 2] | None = None,
+    ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]] | None, RuntimeError | ValueError]:
+        """The columns `x_centroid` and `y_centroid` of `find_stars`, which every star finder
+        gives in the same form, for code that takes any of them, such as `PSFPhotometry`."""
+        stars = self.find_stars(data, mask)
+        if stars is None:
+            return None
+        x = Array([stars.x_centroid[i] for i in range(len(stars))])
+        y = Array([stars.y_centroid[i] for i in range(len(stars))])
+        return (x, y)
+
     def _catalog(self, data: Array[f64, 2], positions: Positions) -> DataFrame[Star] | None:
         """The measured, filtered catalog, as Photutils' `apply_all_filters` leaves it."""
         rows = self.kernel.shape[0]

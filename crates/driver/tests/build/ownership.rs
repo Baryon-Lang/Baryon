@@ -214,6 +214,7 @@ const SITES: &[&str] = &[
     include_str!("../fixtures/ownership/loops.byn"),
     include_str!("../fixtures/ownership/containers.byn"),
     include_str!("../fixtures/ownership/calls.byn"),
+    include_str!("../fixtures/ownership/call_fields.byn"),
     include_str!("../fixtures/ownership/errors.byn"),
     include_str!("../fixtures/ownership/managers.byn"),
     include_str!("../fixtures/ownership/files.byn"),

@@ -99,6 +99,7 @@ fn parts<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> Vec<Type<'db>> {
         | TypeKind::Unpacked(item)
         | TypeKind::OptionalArray(item)
         | TypeKind::Array { element: item, .. }
+        | TypeKind::DeviceArray { element: item, .. }
         | TypeKind::Fixed { element: item, .. }
         | TypeKind::Quantity { value: item, .. } => vec![*item],
         TypeKind::Dict { key, value } => vec![*key, *value],

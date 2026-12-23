@@ -158,7 +158,7 @@ def main() -> Raises[None, OSError | ValueError]:
 /// checking every CRC-32 and the Adler-32 on the way, or `None` when `svg` holds no PNG. The
 /// encoder writes one row filter of 0 a row, which is all this reads, and compresses the rows
 /// with `zlib`, which [`super::inflate`] decodes.
-fn embedded_png(svg: &str) -> Option<(u32, u32, Vec<u8>)> {
+pub(super) fn embedded_png(svg: &str) -> Option<(u32, u32, Vec<u8>)> {
     let start = svg.find("base64,")? + 7;
     let end = start + svg[start..].find('"')?;
     let bytes = base64(&svg[start..end])?;

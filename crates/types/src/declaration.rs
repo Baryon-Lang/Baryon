@@ -131,6 +131,9 @@ pub struct Field<'db> {
     /// type `T`, and the fields and methods of `T` can also be reached through the outer
     /// struct, `ion.m` for `ion.particle.m`.
     pub embedded: bool,
+    /// Whether the field has a default value, `radius: f64 = 3.0` (decision 0097), so the
+    /// struct's constructor may leave it out, as a call may leave out a parameter with one.
+    pub default: bool,
 }
 
 /// A number the compiler computed: the value of a `Final` constant.

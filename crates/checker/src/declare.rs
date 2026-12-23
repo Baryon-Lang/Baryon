@@ -233,7 +233,12 @@ impl<'db> Lowerer<'db> {
                     if copy && let Some(annotation) = self.tree.child(statement, Role::Annotation) {
                         self.copy_field(class, &name, ty, annotation);
                     }
-                    fields.push(Field { name, ty, embedded });
+                    fields.push(Field {
+                        name,
+                        ty,
+                        embedded,
+                        default: false,
+                    });
                 }
                 SyntaxKind::Assign => {
                     self.error(

@@ -5,7 +5,8 @@ Each transforms along the last axis first, then each axis before it, as NumPy's 
 line of the array along an axis is copied into a contiguous vector, transformed, and copied back.
 """
 
-from fft_engine import transform, transform_2d
+from fft_engine import transform
+from fft_lines import transform_2d
 
 
 def fftn(x: Array[complex128, 1]) -> Array[complex128, 1]:
@@ -52,7 +53,7 @@ def ifftn(x: Array[complex128, 2]) -> Array[complex128, 2]:
     """The inverse of `fftn` of a matrix, `ifft2(x)`, as `numpy.fft.ifftn(x)`: divided by m n."""
     result = transform_2d(x, 1.0)
     scale = 1.0 / (x.shape[0] * x.shape[1])
-    for i in range(x.shape[0]):
+    for i in prange(x.shape[0]):
         for j in range(x.shape[1]):
             result[i, j] = result[i, j] * scale
     return result

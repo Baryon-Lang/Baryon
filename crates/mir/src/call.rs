@@ -4,7 +4,8 @@
 //! call computes live in the `math` module.
 
 use crate::{
-    ArrayFile, FileMethod, MathFunction, Operand, PathMethod, Place, TextArrayStep, TextMethod,
+    ArrayFile, DeviceMethod, FileMethod, MathFunction, Operand, PathMethod, Place, TextArrayStep,
+    TextMethod, WarningsFunction,
 };
 use types::{Item, Type};
 
@@ -342,6 +343,14 @@ pub enum Builtin {
     /// output is not UTF-8. A program that exits with a status other than 0 is not a failure.
     /// Captured output is held in memory whole.
     Run,
+    /// An operation of the `warnings` module (decision 0082), such as `warnings.warn`; the
+    /// [`WarningsFunction`] says which, and what its arguments and destination are. None can
+    /// fail, so the call has no error edge.
+    Warnings(WarningsFunction),
+    /// An operation on an array in a GPU's memory, or on the GPU itself (decision 0093).
+    /// [`DeviceMethod`] says what each takes and gives. Each can fail: its call has an error
+    /// edge.
+    Device(DeviceMethod),
 }
 
 impl Builtin {
@@ -377,6 +386,11 @@ impl Builtin {
     /// assert_eq!(mir::Builtin::Path(mir::PathMethod::Parent).name(), "Path.parent");
     /// assert_eq!(mir::Builtin::ArrayFile(mir::ArrayFile::ToFile).name(), "Array.tofile");
     /// assert_eq!(mir::Builtin::Run.name(), "subprocess.run");
+    /// assert_eq!(
+    ///     mir::Builtin::Warnings(mir::WarningsFunction::Warn).name(),
+    ///     "warnings.warn"
+    /// );
+    /// assert_eq!(mir::Builtin::Device(mir::DeviceMethod::Open).name(), "gpu.device");
     /// ```
     #[must_use]
     pub fn name(self) -> &'static str {
@@ -424,6 +438,8 @@ impl Builtin {
             Self::Path(method) => method.name(),
             Self::ArrayFile(method) => method.name(),
             Self::Run => "subprocess.run",
+            Self::Warnings(function) => function.name(),
+            Self::Device(method) => method.name(),
         }
     }
 }

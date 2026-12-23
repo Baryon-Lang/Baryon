@@ -1,0 +1,81 @@
+"""Prints the message of each error of the simulated-image functions of `photutils.datasets` and
+`photutils.psf`."""
+
+from photutils.datasets import (
+    make_model_image, make_model_params, make_random_models_table, params_table_to_models,
+)
+from photutils.psf import CircularGaussianPRF, make_psf_model_image
+
+
+def image(
+    params: dict[str, Array[f64, 1]], shape: tuple[int, int] = (20, 20),
+    model_shape: tuple[int, int] = (5, 5), x_name: str = "x_0", method: str = "center",
+    factor: int = 10,
+):
+    """Draws an image and prints the error."""
+    try:
+        make_model_image(
+            shape, CircularGaussianPRF(), params, model_shape=model_shape, x_name=x_name,
+            discretize_method=method, discretize_oversample=factor,
+        )
+        print("no error")
+    except ValueError as error:
+        print(error.message)
+
+
+def places(
+    shape: tuple[int, int] = (20, 20), n_sources: int = 5, border_size: tuple[int, int] = (0, 0),
+    name: str = "flux", seed: int = 0,
+):
+    """Draws a table and prints the error."""
+    ranges: dict[str, tuple[f64, f64]] = {}
+    ranges[name.copy()] = (1.0, 2.0)
+    try:
+        make_model_params(shape, n_sources, ranges, border_size=border_size, seed=seed)
+        print("no error")
+    except ValueError as error:
+        print(error.message)
+
+
+def table(count: int = 2) -> dict[str, Array[f64, 1]]:
+    """Two places, with `count` fluxes."""
+    params = {"x_0": Array([5.0, 9.0]), "y_0": Array([5.0, 9.0])}
+    params["flux"] = Array.ones(count)
+    return params
+
+
+def main():
+    """Prints every message."""
+    image(table())
+    image(table(), shape=(0, 20))
+    image(table(), model_shape=(5, 0))
+    image(table(), x_name="x_mean")
+    image({"x_0": Array([5.0])})
+    image(table(), method="nearest")
+    image(table(), method="integrate")
+    image(table(), method="oversample", factor=0)
+    image(table(3))
+    places()
+    places(shape=(20, 0))
+    places(n_sources=-1)
+    places(border_size=(-1, 0))
+    places(border_size=(3, 10))
+    places(name="x_0")
+    places(name="id")
+    places(seed=-1)
+    try:
+        make_random_models_table(-1, {"flux": (1.0, 2.0)})
+    except ValueError as error:
+        print(error.message)
+    try:
+        params_table_to_models({"width": Array([1.0])}, CircularGaussianPRF())
+    except ValueError as error:
+        print(error.message)
+    try:
+        params_table_to_models(table(3), CircularGaussianPRF())
+    except ValueError as error:
+        print(error.message)
+    try:
+        make_psf_model_image((10, 10), CircularGaussianPRF(fwhm=3.0), 2)
+    except ValueError as error:
+        print(error.message)
