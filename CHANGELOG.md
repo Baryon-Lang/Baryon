@@ -45,6 +45,11 @@ Changes merged since 0.4.2. They become the notes of the next release.
   with `iers_degraded_accuracy = "warn"` now gives its end values where it raised.
   `PSFPhotometry` takes `group_warning_threshold`. Renaming a header's card to a long lower-case
   keyword writes it upper case, as AstroPy does (roadmap 1.7.26, #2157; found by Claude).
+- **Tuples and lists compare item by item**, as in Python: `==`, `!=`, `<`, `<=`, `>` and `>=`, as
+  in `a.shape == b.shape`, `pixel == (255, 0, 0)` or `(year, month) < (2026, 6)`; `in` on a tuple
+  and on lists of tuples or lists; and `min` and `max` of a tuple
+  ([Comparing tuples and lists](docs/reference/collection-types.md#comparing-tuples-and-lists),
+  roadmap 1.7.47).
 - A field is read straight off a call's result, `fitted().slope`, or off a conditional expression's,
   where the build stopped before ([Structs](docs/reference/structs.md#structs), roadmap 1.7.43).
 - `with Gate() as g:` binds a `g` declared before with a wider type, `g: Gate | None = None` or a

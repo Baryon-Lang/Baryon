@@ -363,13 +363,14 @@ impl<'db> Body<'db> {
             }
             let (left_type, right_type) = match left {
                 Some(left_type) => {
-                    let right = self.expression(right_node, self.number_context(left_type));
+                    let context = self.compared_context(right_node, left_type);
+                    let right = self.expression(right_node, context);
                     (left_type, right)
                 }
                 None if matches!(operator, Operator::In | Operator::NotIn) => {
                     self.membership_operands(left_node, right_node)
                 }
-                None => self.operands(left_node, right_node),
+                None => self.compared_operands(left_node, right_node),
             };
             let sides = ((left_node, left_type), (right_node, right_type));
             if let Some(contains) = self.header_contains((node, count), operator, sides.0, sides.1)

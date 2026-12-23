@@ -264,6 +264,7 @@ mod root_scalar;
 mod segment_images;
 mod segmentation;
 mod segments;
+mod sequence_comparisons;
 mod shapes;
 mod shown_holders;
 mod signed_literals;

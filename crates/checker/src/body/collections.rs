@@ -66,6 +66,31 @@ impl<'db> Body<'db> {
         Type::new(self.db, TypeKind::List(item))
     }
 
+    /// `(a, b, c)`: a tuple, whose items each take the type the context gives in their place. A
+    /// place the context leaves unknown asks nothing of its item.
+    pub(super) fn tuple(&mut self, node: NodeId, expected: Option<Type<'db>>) -> Type<'db> {
+        let expected_items = match expected.map(|ty| ty.kind(self.db)) {
+            Some(TypeKind::Tuple(items)) => items.clone(),
+            _ => Vec::new(),
+        };
+        let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
+        let items = items
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| {
+                // Building a tuple moves each value into it.
+                let written = expected_items
+                    .get(index)
+                    .copied()
+                    .filter(|ty| !matches!(ty.kind(self.db), TypeKind::Unknown));
+                let ty = self.expression(item, written);
+                self.consume(item, ty);
+                self.tuple_item(item, written, ty)
+            })
+            .collect();
+        Type::new(self.db, TypeKind::Tuple(items))
+    }
+
     /// Binds the targets of a comprehension's `for` clauses and checks its conditions.
     pub(super) fn comprehensions(&mut self, node: NodeId) {
         let clauses: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
@@ -217,7 +242,7 @@ impl<'db> Body<'db> {
     /// union; otherwise `found`. So `return (x, None)` builds a `tuple[f64, f64 | None]` where
     /// the function returns one, and lowering converts the item as it does a list's. A `None`
     /// with no such written type is reported ([`Body::bare_none`]).
-    pub(super) fn tuple_item(
+    fn tuple_item(
         &mut self,
         item: NodeId,
         written: Option<Type<'db>>,
@@ -251,7 +276,7 @@ impl<'db> Body<'db> {
             .error(at, &message, "only ever `None`", Some(&note))
     }
 
-    /// For `left in right`: whether `right` is a list, dict or array, and the type to look for
+    /// For `left in right`: whether `right` is a list, tuple, dict or array, and the type to look for
     /// in it, `None` when there is nothing to look for. A value that may be `None` is looked
     /// for as its value and `None` itself is in no such container, as in Python (card 111);
     /// text and other containers take `left` as it is, so a maybe-`None` value is reported
@@ -259,7 +284,7 @@ impl<'db> Body<'db> {
     pub(super) fn sought(&self, left: Type<'db>, right: Type<'db>) -> (bool, Option<Type<'db>>) {
         let collection = matches!(
             right.kind(self.db),
-            TypeKind::List(_) | TypeKind::Dict { .. } | TypeKind::Array { .. }
+            TypeKind::List(_) | TypeKind::Tuple(_) | TypeKind::Dict { .. } | TypeKind::Array { .. }
         );
         let sought = match left.kind(self.db) {
             TypeKind::Optional(value) if collection => Some(*value),
