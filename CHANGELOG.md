@@ -320,6 +320,13 @@ Changes merged since 0.4.2. They become the notes of the next release.
   optional field inside them: one on four structs of eight parameters each took 24 seconds, and
   one on AstroBaryon's 29 models nearly five minutes (issue #2113, found by Claude, roadmap
   1.9.2114).
+- Fixed: `special.struve` below its order from about 700, `special.modstruve` from about 1,600 and
+  `special.sph_harm_y` at some degrees, those with values near 1 from about 1,950, gave 0 or NaN
+  where the value fits an `f64`. All three are now right to orders and degrees in the thousands,
+  and `struve` no longer takes seconds at a huge order
+  ([#2315](https://github.com/Baryon-Lang/Baryon/issues/2315),
+  [#2322](https://github.com/Baryon-Lang/Baryon/issues/2322), found by Claude, roadmap 1.9.2150
+  and 1.9.2152).
 - Fixed: `linalg.eig` gives accurate eigenvectors again for a matrix with subnormal entries beside
   entries near 1; one could be 33% off (roadmap 1.9.2116; #2124; found by Claude).
 - Fixed: two parts of one value, each indexed by an array or sliced from a list, go into one call

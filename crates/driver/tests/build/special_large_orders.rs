@@ -1,0 +1,101 @@
+//! `special` at orders and degrees in the hundreds and thousands, where the value fits an `f64`
+//! but a part of it does not (roadmap 1.9.2150 and 1.9.2152): `struve`, `modstruve` and
+//! `sph_harm_y`. Each true value is mpmath's at 40 digits or more; each test fails without its
+//! fix.
+
+use super::special_sweep::matches;
+use std::io;
+
+/// `struve` below its order from about 700 (issue #2315): a factor of Neumann's sum overflowed
+/// although its product with the Bessel value is small, so H was 0 or NaN. The last four took
+/// up to 20 seconds for a NaN whose value is 0, or were NaN past x = 1e154.
+#[test]
+fn struve_at_a_large_order() -> io::Result<()> {
+    let program = "\
+from special import struve
+
+
+def main():
+    print(struve(700.5, 700.0))
+    print(struve(770.0, 693.0))
+    print(struve(1500.0, 1100.0))
+    print(struve(20000.0, 14715.0))
+    print(struve(1e6, 735800.0))
+    print(struve(1e6, 1e6))
+    print(struve(1e7, 1e6))
+    print(struve(1e20, 1e15))
+    print(struve(1.92e61, 3.63e43))
+    print(struve(1e301, 1e300))
+";
+    matches(
+        "special-large-orders-struve",
+        program,
+        &[
+            (8.792_058_504_291_275e89, 1e-12),
+            (1.564_750_541_867_654_4e64, 1e-12),
+            (2.896_917_770_795_816_4e-6, 1e-12),
+            (2.403_401_038_735_308e-5, 5e-12),
+            (1.138_521_779_487_889e18, 2e-10),
+            (f64::INFINITY, 0.0),
+            (0.0, 0.0),
+            (0.0, 0.0),
+            (0.0, 0.0),
+            (0.0, 0.0),
+        ],
+    )
+}
+
+/// `modstruve` below its order (issue #2315): the first term of the power series underflowed
+/// from an order of about 1,600, and L was 0 although the later terms grow back, to 1e142 in
+/// the last line.
+#[test]
+fn modstruve_at_a_large_order() -> io::Result<()> {
+    let program = "\
+from special import modstruve
+
+
+def main():
+    print(modstruve(700.0, 200.0))
+    print(modstruve(3287.5, 1892.25))
+    print(modstruve(8926.25, 5996.25))
+    print(modstruve(15617.25, 10536.25))
+    print(modstruve(1e20, 1e18))
+    print(modstruve(1e300, 1e299))
+";
+    matches(
+        "special-large-orders-modstruve",
+        program,
+        &[
+            (5.621_708_217_964_699e-284, 1e-12),
+            (1.304_801_140_874_722_8e-239, 1e-12),
+            (3.345_712_091_580_932e60, 5e-12),
+            (6.339_688_391_801_595e142, 5e-12),
+            (0.0, 0.0),
+            (0.0, 0.0),
+        ],
+    )
+}
+
+/// `sph_harm_y` at a large degree (issue #2322): sinᵐθ, the start of its recurrence, underflowed
+/// to 0, and with it every value above, of ordinary size in the first two lines.
+#[test]
+fn sph_harm_y_at_a_large_degree() -> io::Result<()> {
+    let program = "\
+from special import sph_harm_y
+
+
+def main():
+    print(sph_harm_y(2400, 600, 0.25, 0.0).real)
+    print(sph_harm_y(5000, 1500, 0.35, 0.0).real)
+    print(sph_harm_y(154, -126, 0.0026790004884507247, 0.0).real)
+";
+    matches(
+        "special-large-orders-sph-harm-y",
+        program,
+        &[
+            (0.429_372_110_620_694_5, 5e-12),
+            (0.780_421_716_714_267_2, 5e-12),
+            (1.531_553_680_094_244_5e-305, 1e-12),
+        ],
+    )
+}

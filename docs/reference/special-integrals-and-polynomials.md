@@ -288,11 +288,11 @@ largest value the recurrence passes through, not of the value. The tests measure
 allowing 8 ULP for each degree.
 
 `sph_harm_y` carries the normalized functions √((2n + 1)/(4π) (n − m)!/(n + m)!) Pₙᵐ(cos θ)
-through their own recurrence, starting from sinᵐθ. No factorial is ever formed, so degrees in
-the thousands neither overflow nor underflow before the value does. `lpmv` runs the
-recurrence of Pᵥᵐ itself, as SciPy does, carried under a power of 2 so that a value past the
-`f64` range is ±∞ with its sign, where SciPy gives NaN; that happens from orders of about 140.
-At a negative order the factors of (v − m)!/(v + m)! go into the recurrence's start, so a
+through their own recurrence, starting from sinᵐθ and carried under a power of 2. No factorial
+is ever formed, so degrees in the thousands neither overflow nor underflow before the value
+does. `lpmv` runs the recurrence of Pᵥᵐ itself, as SciPy does, also carried under a power of 2,
+so that a value past the `f64` range is ±∞ with its sign, where SciPy gives NaN; that happens
+from orders of about 140. At a negative order the factors of (v − m)!/(v + m)! go into the recurrence's start, so a
 value such as `lpmv(-100, 100.0, 0.0)`, 8.5e-189, keeps its digits where the ratio alone
 underflows.
 

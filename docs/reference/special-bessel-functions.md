@@ -344,9 +344,13 @@ is small. Elsewhere:
 - H below its order, x < v, is the Bessel series √(x/(2π)) Σ (x/2)ᵏ/(k! (k + ½)) J_{k+v+½}(x)
   (DLMF 11.4.19), whose terms are all positive there. Its J come from Miller's algorithm, the
   recurrence run down from a high order, fixed by Neumann's sum, also of positive terms.
+  Where x²/4 is above about 40 v it is instead the expansion
+  (1/π) Σ Γ(k + ½) (x/2)^{v−2k−1}/Γ(v + ½ − k) (DLMF 11.6.1), also of positive terms there, in
+  a few steps: at an order in the hundreds and up that is every H that is not tiny.
 - H elsewhere is Yᵥ plus the Laplace integral 2(x/2)ᵛ/(√π Γ(v + ½)) ∫₀^∞ e^{−xt} (1 + t²)^{v−½} dt
   (DLMF 11.5.2), whose integrand is smooth and of one sign, by double-exponential quadrature.
-- L from x = 40 and above its order is I₋ᵥ(x) plus its asymptotic series (DLMF 11.6.2).
+- L from x = 40 and above its order is I₋ᵥ(x) plus its asymptotic series (DLMF 11.6.2). Below
+  its order, where the first term of the power series underflows, it is Iᵥ(x) plus that series.
 
 1/Γ(v + 3/2) and the other gamma functions of a shifted order are taken at the exact sum, with
 the rounding of v + 3/2 put back by a step of ψ: Γ is so steep that this rounding alone would
@@ -356,8 +360,8 @@ cost about v ψ(v) ULP.
 modulus √(Jᵥ² + Yᵥ²), since there it is Y plus a smooth part and crosses zero; before it, and L
 everywhere, against itself. The tests reach orders from −10 to 100 and arguments up to 1e9. The
 worst is 57 ULP, near zeros of H at negative orders; SciPy loses up to 13,138 ULP. Past order
-171, where 1/Γ(v + 3/2) leaves the `f64` range, the power-law part is formed by logarithms,
-which keep about 1e-12 of the value: 400 cases from orders 150 to 400 were within that.
+171, where 1/Γ(v + 3/2) leaves the `f64` range, the power-law part is formed by the exponent of
+Stirling's form, which keeps about 1e-12 of the value to order 10,000.
 
 ### At the ends
 

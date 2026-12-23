@@ -14,13 +14,14 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 from math import exp, inf, isinf, isnan, log, log1p, nan, pi, pow, sqrt
 from special_bessel_real import iv, yv
 from special_common import is_integer, is_odd
-from special_gamma import gammaln, gammasgn, psi, rgamma
+from special_gamma import gammaln, gammasgn, psi, rgamma, stirling
 
 _EPSILON: Final = 1.0e-17  # where a series or a quadrature stops
 _STEP: Final = 0.0625  # the step of the double-exponential quadrature
 _CANCEL: Final = 8.0  # the most a series may lose to cancellation: its terms' sum over its own
 _FAR: Final = 40.0  # from here the series of H is not tried, and L takes its asymptotic series
 _ROOT_PI: Final = 1.7724538509055159  # √π
+_LOW: Final = 1.0e-270  # below it the first term of the series of L may have lost digits
 _NORMAL: Final = 2.2250738585072014e-308  # the smallest normal `f64`
 
 
@@ -46,8 +47,9 @@ def _power(base: f64, nu: f64, extra: f64, a: f64, shift: f64) -> f64:
     """base^{ν+extra}/(Γ(a) Γ(ν + shift)) for `base` above 0, `extra` a small whole or half-whole
     number: the power as baseᵛ base^extra, so ν + extra is never rounded, and 1/Γ(ν + shift) by
     `_rgamma_sum`. By `pow` and `rgamma` while every factor stays in range, then with baseᵛ
-    split in two halves, one beside each 1/Γ, and only where even those leave the range by
-    logarithms, which lose about |log| ULP."""
+    split in two halves, one beside each 1/Γ. Where even those leave the range it is
+    `_power_exponent` from order 100, and else a difference of logarithms, which loses about
+    |log| ULP."""
     first = rgamma(a)
     second = _rgamma_sum(nu, shift)
     if (first == 0.0 and _pole(a)) or (second == 0.0 and _pole(nu + shift)):
@@ -71,8 +73,42 @@ def _power(base: f64, nu: f64, extra: f64, a: f64, shift: f64) -> f64:
         split = left * right
         if split != 0.0 and not isinf(split):
             return split
+    if nu >= 100.0 and abs(first) >= _NORMAL:
+        return first * exp(_power_exponent(base, nu, extra, shift))
     size = (nu + extra) * log(base) - gammaln(a) - gammaln(nu + shift)
     return gammasgn(a) * gammasgn(nu + shift) * exp(size)
+
+
+def _power_exponent(base: f64, nu: f64, extra: f64, shift: f64) -> f64:
+    """The logarithm of base^{ν+extra}/Γ(ν + shift) for an order from 100, by Stirling's form
+    with y = ν + shift: (base/y)ᵛ eʸ e^(−S(y)) base^extra y^(½ − shift)/√(2π). It keeps the digits
+    that the logarithms of the power and of Γ, each far larger than their difference, lose
+    (roadmap 1.9.2150)."""
+    y = nu + shift
+    if base / y == 0.0:
+        return -inf
+    rest = extra * log(base) + (0.5 - shift) * log(y) - stirling(y) - 0.5 * log(2.0 * pi)
+    return nu * log(base / y) + y + rest
+
+
+def _modified_far_order(nu: f64, x: f64) -> f64:
+    """Lᵥ(x) for an order from 100 and x up to it. Lᵥ is Iᵥ less the integral of DLMF 11.5.6,
+    whose expansion is `_far_series` with `sign` −1 and which is far below Iᵥ where that
+    settles. Else x²/4 is below about 40 ν, and it is the power series over its first term,
+    a sum of at most e⁴⁰, times that term by its logarithm. The first term alone can be 0 where
+    the terms after it grow back into the `f64` range (roadmap 1.9.2150)."""
+    tail, settled = _far_series(nu, x, -1.0)
+    if settled:
+        return iv(nu, x) + tail
+    half = x / 2.0
+    term = 1.0
+    total = 1.0
+    k = 0.0
+    while term > _EPSILON * total:
+        term *= half / (k + 1.5) * (half / (k + nu + 1.5))
+        total += term
+        k += 1.0
+    return exp(_power_exponent(half, nu, 1.0, 1.5) + log(total)) * 2.0 / _ROOT_PI
 
 
 def _series(nu: f64, x: f64, sign: f64) -> tuple[f64, f64]:
@@ -98,6 +134,9 @@ def _series(nu: f64, x: f64, sign: f64) -> tuple[f64, f64]:
         # The first term has overflowed, where x is too small beside a negative order for the
         # rest to matter; times x² below it gave 0 · ∞ (roadmap 1.9.270).
         return term, inf
+    if term == 0.0:
+        # Every later term is a multiple of it; past x = 1e154 the factor x²/4 is ∞ (1.9.2150).
+        return 0.0, 0.0
     total = term
     size = abs(term)
     for step in range(100000):
@@ -120,7 +159,8 @@ def _bessel_series(nu: f64, x: f64) -> f64:
     direction in which it is stable, gives them up to one factor, which Neumann's sum
     (x/2)ᵃ = Γ(a) Σ (a + 2k) (a)ₖ/k! J_{a+2k}(x) (DLMF 10.23.15), again of positive terms,
     fixes. Every value and every sum is then of one sign. Yᵥ + Kᵥ, the other way, cancels
-    without limit here, where Y is far larger than H."""
+    without limit here, where Y is far larger than H. `_far_series` takes the orders where
+    x²/4 is far above ν, so here (a)ₖ/k! stays far inside the `f64` range."""
     half = x / 2.0
     a = nu + 0.5
     # The start: where J has fallen to 1e-36 of J_a and the terms of both sums to 1e-20 of
@@ -201,23 +241,33 @@ def _laplace(nu: f64, x: f64) -> f64:
     return total * _STEP * _power(x / 2.0, nu, -1.0, 1.0, 0.5) / _ROOT_PI
 
 
-def _asymptotic(nu: f64, x: f64) -> f64:
-    """Lᵥ(x) − I₋ᵥ(x) for large `x` (DLMF 11.6.2):
-    (1/π) Σ (−1)^{k+1} Γ(k + ½) (x/2)^{ν−2k−1}/Γ(ν + ½ − k), summed while its terms fall."""
+def _far_series(nu: f64, x: f64, sign: f64) -> tuple[f64, bool]:
+    """(1/π) Σ sᵏ⁺¹ Γ(k + ½) (x/2)^{ν−2k−1}/Γ(ν + ½ − k) with s = `sign`, summed while its terms
+    fall, and whether they fell to 1e-17 of the sum, or the first is 0 or ∞. With `sign` −1 it is
+    Lᵥ(x) − I₋ᵥ(x) for large `x` (DLMF 11.6.2). With `sign` 1 it is the expansion of Kᵥ(x) from
+    the end t = 0 of its integral (DLMF 11.6.1). For x below ν that integral has a second part,
+    from its integrand's maximum further out, which is −Yᵥ(x): so Hᵥ = Yᵥ + Kᵥ is the expansion
+    alone, all of whose terms are positive there, to about its smallest term. It serves where
+    x²/4 is above about 40 ν, all but the smallest values of H at a large order, in a few
+    steps."""
     half = x / 2.0
-    term = -_power(half, nu, -1.0, 1.0, 0.5) * _ROOT_PI / pi
+    term = sign * _power(half, nu, -1.0, 1.0, 0.5) * _ROOT_PI / pi
+    if term == 0.0 or isinf(term):
+        return term, True
     total = term
     k = 0.0
     for step in range(1000):
-        following = -term * (k + 0.5) * (nu - 0.5 - k) / (half * half)
-        if abs(following) >= abs(term) or following == 0.0:
+        following = sign * term * (k + 0.5) * (nu - 0.5 - k) / (half * half)
+        if following == 0.0:
+            return total, True
+        if abs(following) >= abs(term):
             break
         term = following
         total += term
         k += 1.0
         if abs(term) <= _EPSILON * abs(total):
-            break
-    return total
+            return total, True
+    return total, False
 
 
 def _at_zero(nu: f64) -> f64:
@@ -264,8 +314,10 @@ def _struve(nu: f64, x: f64, modified: bool) -> f64:
             if isinf(bessel):
                 # I₋ᵥ outgrows the rest; its overflow is L's (roadmap 1.9.270).
                 return bessel
-            return bessel + _asymptotic(nu, x)
+            return bessel + _far_series(nu, x, -1.0)[0]
         total, size = _series(nu, x, 1.0)
+        if total < _LOW and nu >= 100.0:
+            return _modified_far_order(nu, x)
         return total
     if x < 1.0e-150 or (x < nu and nu > 1.0e300):
         # The series' first term alone, or 0: Miller's recurrence divides by x, and its start
@@ -273,6 +325,9 @@ def _struve(nu: f64, x: f64, modified: bool) -> f64:
         total, size = _series(nu, x, -1.0)
         return total
     if x < nu:
+        total, settled = _far_series(nu, x, 1.0)
+        if settled:
+            return total
         return _bessel_series(nu, x)
     second = yv(nu, x)
     if x < _FAR or x < abs(nu):

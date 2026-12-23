@@ -303,6 +303,7 @@ mod special_far_arguments;
 mod special_far_ends;
 mod special_huge;
 mod special_hypergeometric;
+mod special_large_orders;
 mod special_mathieu;
 mod special_parabolic;
 mod special_polynomials;
