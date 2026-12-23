@@ -500,6 +500,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `baryon run tool -- 1 2` starts the program with the arguments after `--`, which it reads in
   `sys.argv` ([Arguments for the program](docs/reference/commands.md#arguments-for-the-program),
   roadmap 1.7.86).
+- A `prange` loop reads where each shared array lies once, not again for every element: copying 10
+  million elements by position takes 0.061 s on one core where it took 0.097, and 0.016 s on four
+  where it took 0.026. Star finding on a 4096 by 4096 image is 13% faster on one core, and aperture
+  photometry 11%. The results are the same (roadmap 1.13.32).
 
 ### Changed
 
