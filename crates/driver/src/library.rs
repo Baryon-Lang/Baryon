@@ -389,6 +389,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "stats_select",
     "subprocess",
     "text_lines",
+    "tga_read",
+    "tga_write",
     "ticker",
     "tiff_codes",
     "tiff_encode",
