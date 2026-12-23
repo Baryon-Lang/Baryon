@@ -114,6 +114,31 @@ impl<'db> Body<'db> {
         })
     }
 
+    /// Reports the place `node`, changed by an assignment to part of it, by a method or by a call
+    /// that takes it as `InOut`, when it is what a property gives or part of that, as in
+    /// `t.values[0] = 2.0`, `t.values.append(2.0)` or `grow(t.values)`, and returns whether it
+    /// did. A property gives a new value on every read, so the change would be lost with it. An
+    /// assignment to a whole property is [`property_changed`](Self::property_changed)'s.
+    pub(super) fn property_value_changed(&mut self, node: NodeId) -> bool {
+        let mut place = node;
+        while !self.is_property_read(place) {
+            let steps = matches!(
+                self.tree.kind(place),
+                SyntaxKind::Attribute | SyntaxKind::Subscript
+            );
+            match self.tree.child(place, Role::Value) {
+                Some(value) if steps => place = value,
+                _ => return false,
+            }
+        }
+        let read = self.tree.text(place, self.text);
+        let message = format!("`{read}` is a property, so a change to what it gives would be lost");
+        let hint = format!("name the value first, `value = {read}`, then change `value`");
+        self.lowerer
+            .error(node, &message, "a new value on every read", Some(&hint));
+        true
+    }
+
     /// Reports the place `node` when it is a property, as in `t.jd = 2.0`, and returns
     /// whether it did: a property is computed, so there is nothing to assign to.
     pub(super) fn property_changed(&mut self, node: NodeId) -> bool {
