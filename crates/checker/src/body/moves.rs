@@ -97,7 +97,8 @@ impl<'db> Body<'db> {
             }
             SyntaxKind::Name | SyntaxKind::Attribute
                 if self.borrowed_by_loop(node, "moved")
-                    || self.borrowed_by_capture(node, "moved") => {}
+                    || self.borrowed_by_capture(node, "moved")
+                    || self.lent_to_capture(node, "moved") => {}
             SyntaxKind::Name | SyntaxKind::Attribute
                 if !self.inside_element(node) && self.held_by_with(node, "moved") => {}
             SyntaxKind::Name => self.move_variable(node, node),

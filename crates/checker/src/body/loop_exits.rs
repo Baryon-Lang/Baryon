@@ -13,9 +13,12 @@
 //!         break
 //! print(answer)
 //! ```
+//!
+//! A loop's `else` runs when the loop ends without a `break`, so after `for` or `while` with an
+//! `else`, a variable is assigned when the `else` and every `break` assign it (roadmap 1.7.64).
 
 use super::Body;
-use super::flow::{Skip, State};
+use super::flow::{End, Skip, State};
 use super::loop_moves::Jumps;
 use syntax::{NodeId, Role, SyntaxKind};
 
@@ -29,52 +32,63 @@ impl<'db> Body<'db> {
                 .is_some_and(|condition| self.tree.kind(condition) == SyntaxKind::True)
     }
 
-    /// Whether a `break` inside `node` ends the loop `node`, not a loop nested in it.
-    pub(super) fn breaks(&self, node: NodeId) -> bool {
-        self.tree
-            .children(node)
-            .any(|child| match self.tree.kind(child) {
-                SyntaxKind::Break => true,
-                SyntaxKind::For | SyntaxKind::While => false,
-                kind if kind.is_expression() => false,
-                _ => self.breaks(child),
-            })
-    }
-
-    /// Updates which variables are assigned after the loop `statement`, given what was known
-    /// at the end of its body, `inside`, and at its `break`s. A variable the loop assigns on
-    /// some paths only is skipped by a path the error can point at: from `header`, when the
-    /// body may run zero times, or from the first `break` that leaves without it.
-    pub(super) fn assigned_after_loop(
+    /// Continues after the loop `statement`, from the state in which it runs out: through its
+    /// `else`, if it has one, and from each `break`, which `jumps` recorded. `entry` is what was
+    /// known before the loop, and `inside` what is known at the end of its body.
+    ///
+    /// A variable the loop assigns on some paths only is skipped by a path the error can point
+    /// at: from `header`, when the body may run zero times, or from the first `break` that
+    /// leaves without it. Returns whether any path gets past the loop.
+    pub(super) fn after_loop(
         &mut self,
-        statement: NodeId,
-        header: NodeId,
+        (statement, header): (NodeId, NodeId),
+        entry: State<'db>,
         inside: &State<'db>,
-        jumps: &Jumps<'db>,
-    ) {
-        if !self.runs_forever(statement) {
-            for binding in inside.assigned.difference(&self.state.assigned) {
-                self.state.skipped.entry(*binding).or_insert(Skip {
-                    node: header,
-                    label: "not assigned if the loop runs zero times",
-                });
-            }
-            return;
-        }
-        let at_breaks = jumps.exits.iter().flat_map(|(_, assigned)| assigned);
-        for &binding in at_breaks.chain(&jumps.assigned) {
-            let without = jumps
-                .exits
-                .iter()
-                .find(|(_, assigned)| !assigned.contains(&binding));
-            if let Some(&(node, _)) = without {
-                self.state.skipped.entry(binding).or_insert(Skip {
-                    node,
-                    label: "not assigned when this `break` ends the loop",
-                });
-            } else if !jumps.exits.is_empty() {
-                self.state.assigned.insert(binding);
+        jumps: Jumps<'db>,
+    ) -> bool {
+        let forever = self.runs_forever(statement);
+        let ran_none = Skip {
+            node: header,
+            label: "not assigned if the loop runs zero times",
+        };
+        if !forever {
+            for &binding in inside.assigned.difference(&self.state.assigned) {
+                self.state.skipped.entry(binding).or_insert(ran_none);
             }
         }
+        let mut ends = Vec::new();
+        for (node, exit) in jumps.exits {
+            let skip = Skip {
+                node,
+                label: "not assigned when this `break` ends the loop",
+            };
+            let mut state = self.state.clone();
+            state.assigned.extend(exit.assigned);
+            state.narrowed.extend(exit.narrowed);
+            for &binding in &jumps.assigned {
+                state.skipped.entry(binding).or_insert(skip);
+            }
+            let State {
+                assigned, skipped, ..
+            } = &mut state;
+            skipped.retain(|binding, _| !assigned.contains(binding));
+            for (&binding, &site) in &jumps.breaks {
+                state.moved.entry(binding).or_insert(site);
+            }
+            ends.push(End { state, skip });
+        }
+        let otherwise = self.tree.child(statement, Role::Else);
+        let falls = self.block(statement, Role::Else);
+        if falls && !forever {
+            let skip = otherwise.map_or(ran_none, |node| Skip {
+                node,
+                label: "not assigned in this `else`",
+            });
+            ends.push(End {
+                state: self.state.clone(),
+                skip,
+            });
+        }
+        self.merge(entry, &ends)
     }
 }
