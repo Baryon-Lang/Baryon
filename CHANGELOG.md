@@ -272,6 +272,15 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ULP of SciPy via `special.roots_legendre`); `dblquad` and `tplquad` match SciPy's Linux x86-64
   bits, support callable and constant bounds and propagate `IntegrationError`. `nquad` is left out
   of 1.0.0.
+- `astrobaryon.modeling.models` holds 23 more of AstroPy's models (roadmap 4.2.7.8): `Sine1D`,
+  `Cosine1D`, `Tangent1D` and their inverses, `Exponential1D`, `Logarithmic1D`,
+  `RedshiftScaleFactor`, `SmoothlyBrokenPowerLaw1D`, `Schechter1D`, `KingProjectedAnalytic1D`,
+  `Plummer1D`, `Drude1D`, `Hermite1D`, `RickerWavelet1D`, `RickerWavelet2D`, `Lorentz2D`, `Disk2D`,
+  `Ring2D`, `TrapezoidDisk2D`, `Ellipse2D` and `GeneralSersic2D`
+  ([Models](docs/reference/astrobaryon-modeling.md#what-it-holds)).
+- `astrobaryon.modeling.fitting` gains `SimplexLSQFitter` and `FittingWithOutlierRemoval`, which
+  drops the points far from a fit and fits again
+  ([Fitting](docs/reference/astrobaryon-fitting.md#dropping-outliers), roadmap 4.2.7.8).
 
 ### Changed
 
