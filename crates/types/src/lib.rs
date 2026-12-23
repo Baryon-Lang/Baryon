@@ -82,7 +82,9 @@ mod unit;
 
 pub use body::{Call, Callee, Key, TypedBody, UnitStep};
 pub use callable::{borrowing_callable, spliced_callable};
-pub use declaration::{Checked, Declaration, Field, Mode, Parameter, Signature, TypeDb, Value};
+pub use declaration::{
+    Checked, Declaration, Field, MemberValue, Mode, Parameter, Signature, TypeDb, Value,
+};
 pub use display::Displayed;
 pub use format::{Align, FormatClass, FormatError, FormatSpec, Presentation, Sign};
 pub use interned::{Item, Type};

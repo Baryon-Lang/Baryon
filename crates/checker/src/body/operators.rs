@@ -41,7 +41,9 @@ impl<'db> Body<'db> {
         {
             return path;
         }
-        self.combine(node, operator, left_type, right_type)
+        let result = self.combine(node, operator, left_type, right_type);
+        self.list_joined(node, operator, (left, right), result);
+        result
     }
 
     /// The types of two operands. A number literal takes the other side's type, and a list written

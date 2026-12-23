@@ -20,6 +20,9 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.keyword_builtin(node, name, arguments) {
             return ty;
         }
+        if matches!(name, "min" | "max") && !arguments.keywords.is_empty() {
+            return self.extreme_with(node, name, arguments);
+        }
         let all: Vec<NodeId> = arguments
             .positional
             .iter()
