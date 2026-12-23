@@ -305,7 +305,7 @@ These differ too:
 - Color Exchange and Alien Map are left out. GIMP's manual does not say what they work out.
 
 [Where each function comes from](../../crates/driver/tests/fixtures/gimp/sources.md) lists the
-published source or the measurement behind each. GIMP's source was not read.
+published source or the measurement behind each.
 
 ## Cost
 

@@ -1,6 +1,6 @@
-//! The maths behind the filters of the image library, internal to it (roadmap 4.8.5 to 4.8.8), where
-//! it follows papers, a manual or rules of our own and is not compared with GIMP. What is compared is
-//! in `gimp_images.rs`.
+//! The maths behind the filters of the image library, internal to it (roadmap 4.8.5 to 4.8.8),
+//! where it follows papers, a manual or rules of our own and is not compared with GIMP. What is
+//! compared is in `gimp_images.rs`.
 
 use super::{baryon_build, package, program_command, stderr};
 use std::fs;
@@ -323,4 +323,5 @@ a quarter turn: 0.014 at most, 0.0002 on average
 a whole turn, off centre: 0.007 at most, 0.0001 on average
 a whole turn and the part inside: 0.001 apart
 far away, one colour: True True
+True True True True True True nan inf -1e+30 0.5
 ";

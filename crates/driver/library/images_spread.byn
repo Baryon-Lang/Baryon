@@ -10,7 +10,7 @@ channel, with a single value has no range to spread, and stays as it is.
 Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what each adjustment does. What it
 leaves open was settled by measuring what GIMP 3.2.2 gives for a small picture, which
 `crates/driver/tests/fixtures/gimp` holds. `sources.md` there says for each function where it comes
-from. GIMP's source was not read.
+from.
 """
 
 from images_colors import hsv_to_rgb, rgb_to_hsv

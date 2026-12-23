@@ -9,7 +9,7 @@ which a clear pixel counts for nothing. The alpha stays as it is.
 Sources: GIMP 3.2's manual, <https://docs.gimp.org/3.2/en/>, for what the adjustment does. The scale
 bent around the blur was found by trying several against what GIMP 3.2.2 gives for small pictures,
 which `crates/driver/tests/fixtures/gimp` holds. `sources.md` there says for each function where it
-comes from. GIMP's source was not read.
+comes from.
 """
 
 from images_blur import gaussian_blurred
