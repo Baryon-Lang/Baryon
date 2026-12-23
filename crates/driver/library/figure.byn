@@ -25,7 +25,6 @@ from transforms import autoscale
 WIDTH: Final = 460.8  # the figure's width in points: 6.4 inches
 HEIGHT: Final = 345.6  # the figure's height in points: 4.8 inches
 INCH: Final = 72.0  # points in an inch
-DPI: Final = 100.0  # a PNG file's dots an inch, matplotlib's `figure.dpi`: 640 by 480 pixels
 LEFT: Final = 0.125  # the left edge of the grid of axes, as a fraction of the width
 RIGHT: Final = 0.9  # its right edge
 BOTTOM: Final = 0.11  # its bottom edge, as a fraction of the height from the bottom
@@ -49,9 +48,12 @@ class Figure(Struct):
     ncols: int  # how many axes in each row
     figsize: tuple[f64, f64]  # the figure's width and height, in inches
 
-    def savefig(self: Self, fname: str) -> Raises[None, OSError | ValueError]:
+    def savefig(
+        self: Self, fname: str, dpi: f64 = 100.0
+    ) -> Raises[None, OSError | ValueError]:
         """Writes the figure to the file `fname`, each axes in its place in the grid, as
-        matplotlib's `Figure.savefig`; the extension picks the format.
+        matplotlib's `Figure.savefig`; the extension picks the format, and `dpi` is a PNG file's
+        dots an inch, as `Axes.savefig` says.
 
         # Errors
 
@@ -59,11 +61,12 @@ class Figure(Struct):
         `OSError` when the file cannot be written.
         """
         kind = check_format(fname)
+        check_dpi(dpi)
         # Rounded, since 4.8 inches times 72 is 345.59999999999997 points.
         width = round(self.figsize[0] * INCH, 9)
         height = round(self.figsize[1] * INCH, 9)
         if kind == "png":
-            pixels = renderer_agg(width, height, DPI)
+            pixels = renderer_agg(width, height, dpi)
             self._draw(pixels, width, height)
             pixels.print_png().tofile(fname)
             return
@@ -119,12 +122,13 @@ def subplots(
     return Figure(grid, nrows, ncols, figsize)
 
 
-def save_axes(ax: Axes, fname: str) -> Raises[None, OSError | ValueError]:
+def save_axes(ax: Axes, fname: str, dpi: f64) -> Raises[None, OSError | ValueError]:
     """Writes a figure holding only `ax` to `fname`, as `Axes.savefig` describes."""
     kind = check_format(fname)
+    check_dpi(dpi)
     cell = subplot_box(0, 0, 1, 1, WIDTH, HEIGHT)
     if kind == "png":
-        pixels = renderer_agg(WIDTH, HEIGHT, DPI)
+        pixels = renderer_agg(WIDTH, HEIGHT, dpi)
         draw_axes(ax, cell, pixels)
         pixels.print_png().tofile(fname)
         return
@@ -149,6 +153,11 @@ def check_format(fname: str) -> Raises[str, ValueError]:
             f"Format '{extension}' is not supported (supported formats: pdf, png, svg)"
         )
     return extension
+
+
+def check_dpi(dpi: f64) -> None:
+    """Panics unless `dpi` is a positive number, where matplotlib raises `ValueError`."""
+    assert 0.0 < dpi < inf, f"dpi must be positive, not {dpi}"
 
 
 def _last_dot(path: str) -> int:
