@@ -77,3 +77,33 @@ fn exponent_check_reports_the_exponent() {
     assert!(text.contains("assert(copy _2, non-zero step) -> bb2;"));
     assert!(text.contains("assert(copy _2, non-negative shift count) -> bb3;"));
 }
+
+/// `a, b = xs` checks that the list has two elements, and the check reports how many it has.
+#[test]
+fn unpack_check_reports_the_length() {
+    let database = Database::default();
+    let bool = primitive(&database, Primitive::Bool);
+    let i64 = primitive(&database, Primitive::Integer(Integer::I64));
+    let mut body = Body::new(bool, span());
+    let found = body.push_local(i64, LocalKind::Temporary, span());
+    let same = body.push_local(bool, LocalKind::Temporary, span());
+    let mut check = Check::UnpackLength {
+        expected: 2,
+        found: Operand::Copy(found.into()),
+    };
+    assert_eq!(check.operands().len(), 1);
+    assert_eq!(check.operands_mut().len(), 1);
+    body.push_block(end(TerminatorKind::Assert {
+        condition: Operand::Copy(same.into()),
+        check,
+        target: BlockId::new(1),
+    }));
+    body.push_block(end(TerminatorKind::Return));
+
+    assert_eq!(body.validate(&database), Vec::new());
+    assert!(
+        body.display(&database)
+            .to_string()
+            .contains("assert(copy _2, 2 to unpack: copy _1) -> bb1;")
+    );
+}

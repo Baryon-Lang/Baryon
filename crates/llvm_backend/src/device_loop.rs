@@ -348,6 +348,10 @@ impl<'db> Function<'_, '_, 'db> {
                 size: value(0),
                 elements: value(1),
             },
+            Check::UnpackLength { expected, .. } => Failure::Unpack {
+                expected,
+                found: value(0),
+            },
             Check::NonNegativeExponent { .. } => Failure::Exponent { exponent: value(0) },
             _ => {
                 // The rest name no value, but quote the source they are written in.

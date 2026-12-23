@@ -85,6 +85,15 @@ pub enum Check<'db> {
         /// The number of elements the new shape holds, the product of its lengths.
         elements: Operand<'db>,
     },
+    /// A `list` unpacked into names, `a, b = xs`, has as many elements as there are names, as
+    /// Python requires with a `ValueError` (roadmap 1.9.428). The stage that writes the check
+    /// computes its condition; the panic message names both counts.
+    UnpackLength {
+        /// The number of names.
+        expected: u32,
+        /// The number of elements the list has.
+        found: Operand<'db>,
+    },
     /// A key looked up with `d[k]` or `d.pop(k)` is in the `dict` (decision 0035). A missing key
     /// panics rather than raising `KeyError`, as an index out of range does.
     KeyPresent {
@@ -113,6 +122,7 @@ impl<'db> Check<'db> {
             } => vec![expected, found],
             Self::NonNegativeExponent { exponent } => vec![exponent],
             Self::KeyPresent { key } => vec![key],
+            Self::UnpackLength { found, .. } => vec![found],
             Self::ReshapeSize { size, elements } => vec![size, elements],
             Self::NoOverflow(_)
             | Self::NoPowerOverflow
@@ -157,6 +167,7 @@ impl<'db> Check<'db> {
             } => vec![expected, found],
             Self::NonNegativeExponent { exponent } => vec![exponent],
             Self::KeyPresent { key } => vec![key],
+            Self::UnpackLength { found, .. } => vec![found],
             Self::ReshapeSize { size, elements } => vec![size, elements],
             Self::NoOverflow(_)
             | Self::NoPowerOverflow
