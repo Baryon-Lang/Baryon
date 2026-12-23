@@ -13,6 +13,7 @@ from byplot import Axes
 from photutils_masks import ApertureMask, BoundingBox, aperture_masks, bounding_boxes
 from photutils_masks import overlap_areas
 from photutils_photometry import Shape, polygon_shape
+from photutils_places import chosen_places
 from photutils_placing import PixelAperture
 from photutils_plot import plot_shapes
 from photutils_polygon import Polygon, centroid, corner_column, corner_rows, side_lengths
@@ -87,6 +88,36 @@ class PolygonAperture(Struct, PixelAperture):
         """Polygons with the checked corners `polygon`, for the library's own conversions."""
         self.positions = checked_positions(positions)
         self.vertex_offsets = corner_rows(polygon)
+
+    def __init__(self, other: PolygonAperture, at: Array[int, 1]):
+        """The polygons of `other` at the places `at`. Internal: indexing makes one."""
+        self.positions = other.positions[at]
+        self.vertex_offsets = other.vertex_offsets.copy()
+
+    def __len__(self) -> int:
+        """How many polygons there are."""
+        return self.positions.shape[0]
+
+    def __getitem__(self, index: int) -> PolygonAperture:
+        """The one of the polygons at `index`, counted from the end when negative. Panics past the
+        ends, as an array does."""
+        return PolygonAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: slice) -> PolygonAperture:
+        """The polygons in the slice `index`."""
+        return PolygonAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: list[int]) -> PolygonAperture:
+        """The polygons at the places `index`, in that order."""
+        return PolygonAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[int, 1]) -> PolygonAperture:
+        """The polygons at the places `index`, as an array's `argsort` gives them."""
+        return PolygonAperture(self, chosen_places(len(self), index))
+
+    def __getitem__(self, index: Array[bool, 1]) -> PolygonAperture:
+        """The polygons where the mask `index`, one value each, holds True."""
+        return PolygonAperture(self, chosen_places(len(self), index))
 
     def from_vertices(vertices: Array[f64, 2]) -> Raises[PolygonAperture, ValueError]:
         """The polygon with its corners at the pixels `vertices`, one row `(x, y)` each: its
