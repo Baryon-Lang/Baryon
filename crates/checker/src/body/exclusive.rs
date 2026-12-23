@@ -24,8 +24,8 @@
 //! of a copy type is the exception: it is passed by value, so the function holds its own copy,
 //! and may change it without the caller seeing.
 
+use super::places::{Step, meet};
 use super::{Body, relations};
-use crate::embed;
 use database::Definition;
 use diagnostics::Diagnostic;
 use syntax::{NodeId, Role, SyntaxKind};
@@ -39,15 +39,6 @@ pub(super) struct Passed<'db> {
     pub(super) mode: Mode,
     /// Its type, which says whether an `Owned` argument moves or is copied.
     pub(super) ty: Type<'db>,
-}
-
-/// One step of a place after its variable.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Step<'text> {
-    /// `.name`.
-    Field(&'text str),
-    /// `[...]`, whatever the indices.
-    Index,
 }
 
 impl<'db> Body<'db> {
@@ -211,8 +202,16 @@ impl<'db> Body<'db> {
         if claimed.mode == Mode::Owned && self.reads_new_value(claimed.node, claimed.ty) {
             return false;
         }
-        let (Some((root, steps)), Some((other_root, other_steps))) =
-            (self.place(claimed.node), self.place(other.node))
+        // A claimed part of a conditional, `(a if c else b).name`, is refused by the
+        // `conditionals` module, so only the other argument may be one of several places.
+        let Some((root, steps)) = self.place(claimed.node) else {
+            return false;
+        };
+        let others = self.places(other.node);
+        let same = |(place, _): &&(NodeId, Vec<Step<'_>>)| *place == root;
+        let Some((_, other_steps)) = (others.iter().filter(same))
+            .find(|(_, other)| meet(&steps, other))
+            .or_else(|| others.iter().find(same))
         else {
             return false;
         };
@@ -223,7 +222,7 @@ impl<'db> Body<'db> {
         let whole = claimed.mode == Mode::Owned
             && !steps.is_empty()
             && self.narrowed_root(claimed.node, root);
-        if !(self.overlaps(claimed.node, other.node) || whole && root == other_root) {
+        if !(whole || meet(&steps, other_steps)) {
             return false;
         }
         let name = self.tree.text(claimed.node, self.text);
@@ -240,7 +239,7 @@ impl<'db> Body<'db> {
         };
         let view = self.is_array_view(claimed.node) || self.is_array_view(other.node);
         let label = match steps.len().cmp(&other_steps.len()) {
-            _ if whole && !self.overlaps(claimed.node, other.node) => format!(
+            _ if whole && !meet(&steps, other_steps) => format!(
                 "`{other_name}` is in `{}`, which moving `{name}` takes whole",
                 self.tree.text(root, self.text)
             ),
@@ -279,109 +278,6 @@ impl<'db> Body<'db> {
                 });
         self.lowerer.diagnostics.push(diagnostic);
         true
-    }
-
-    /// Whether the places `first` and `second` overlap: they start at the same variable, and
-    /// one's steps are a prefix of the other's. Not a place, such as `x + 1`, overlaps
-    /// nothing.
-    pub(super) fn overlaps(&self, first: NodeId, second: NodeId) -> bool {
-        let (Some((root, steps)), Some((other_root, other_steps))) =
-            (self.place(first), self.place(second))
-        else {
-            return false;
-        };
-        root == other_root && steps.iter().zip(&other_steps).all(|(a, b)| a == b)
-    }
-
-    /// The variable a place such as `atoms.forces[i]` starts at, and its steps; `None` when
-    /// `node` is not a place, such as `x + 1`.
-    pub(super) fn place(&self, node: NodeId) -> Option<(NodeId, Vec<Step<'_>>)> {
-        if self.is_array_view(node) {
-            // `a.T` and `a.reshape(...)` share every element of `a`, in another order, so a
-            // view is the place of its base: it overlaps whatever `a` overlaps.
-            let attribute = match self.tree.kind(node) {
-                SyntaxKind::Call => self.tree.child(node, Role::Function)?,
-                _ => node,
-            };
-            return self.place(self.tree.child(attribute, Role::Value)?);
-        }
-        match self.tree.kind(node) {
-            SyntaxKind::Name => match self.lowerer.definition(node) {
-                Some(&Definition::Local(binding)) => Some((binding, Vec::new())),
-                _ => None,
-            },
-            // `a.unchecked[i]` is `a[i]` with no bounds check: the same element, so the same
-            // place (roadmap 1.9.143, Neon's 1.9.975). As a field step it overlapped nothing,
-            // and `f(a[0], a.unchecked[0])` gave the backend two `noalias` pointers to one
-            // element. A quantity's `q.value` is its number, the same place as `q` too
-            // (roadmap 1.9.1106).
-            SyntaxKind::Attribute if self.is_unchecked(node) || self.is_quantity_value(node) => {
-                self.place(self.tree.child(node, Role::Value)?)
-            }
-            // A property, `b.key`, calls a getter that reads the whole receiver: it is no place
-            // of its own, and its receiver is a use (roadmap 1.9.1101, Neon's issue #1516).
-            // As a field step it overlapped nothing, and `d[b.key] = take(b.s)` read `b.s`
-            // after the move freed it.
-            SyntaxKind::Attribute if self.is_property_read(node) => None,
-            SyntaxKind::Attribute => {
-                let value = self.tree.child(node, Role::Value)?;
-                let (root, mut steps) = self.place(value)?;
-                // A field found through embedded fields (decision 0031) is spelled out, so
-                // `o.items` is `o.inner.items` (roadmap 1.9.148).
-                steps.extend(self.promoted(node, value).into_iter().map(Step::Field));
-                let field = self.tree.child(node, Role::Attribute)?;
-                steps.push(Step::Field(self.tree.text(field, self.text)));
-                Some((root, steps))
-            }
-            SyntaxKind::Subscript => {
-                let (root, mut steps) = self.place(self.tree.child(node, Role::Value)?)?;
-                // `df["price"]` is the same column as `df.price`, so both are one field step
-                // (roadmap 1.9.109).
-                let column = self
-                    .is_column_read(node)
-                    .then(|| self.tree.child(node, Role::Index))
-                    .flatten()
-                    .and_then(|index| self.literal_text(index));
-                steps.push(column.map_or(Step::Index, Step::Field));
-                Some((root, steps))
-            }
-            _ => None,
-        }
-    }
-
-    /// The names of the embedded fields the attribute `node` on `value` was found through,
-    /// outermost first: `["inner"]` for `o.items` with `inner: Embed[Inner]`, and none for a
-    /// struct's own field.
-    pub(super) fn promoted(&self, node: NodeId, value: NodeId) -> Vec<&'db str> {
-        let path = self.typed.promotion(node);
-        if path.is_empty() {
-            return Vec::new();
-        }
-        let Some(TypeKind::Struct(nominal)) =
-            self.typed.expression(value).map(|ty| ty.kind(self.db))
-        else {
-            return Vec::new();
-        };
-        embed::embedded_names(self.db, self.lowerer.package, nominal, path).unwrap_or_default()
-    }
-
-    /// Whether `node` is `a.unchecked` on an `Array` or a `Fixed` (the reference, "Unchecked
-    /// access"), or on a quantity of one, whose number it reads (roadmap 1.9.1106, Neon's
-    /// issue #1524).
-    pub(super) fn is_unchecked(&self, node: NodeId) -> bool {
-        self.tree
-            .child(node, Role::Attribute)
-            .is_some_and(|name| self.tree.text(name, self.text) == "unchecked")
-            && self
-                .tree
-                .child(node, Role::Value)
-                .and_then(|value| self.typed.expression(value))
-                .is_some_and(|ty| {
-                    matches!(
-                        self.unit_view(ty).0.kind(self.db),
-                        TypeKind::Array { .. } | TypeKind::Fixed { .. }
-                    )
-                })
     }
 
     /// Records that the place `node` is changed: an assignment target, the target of `+=`,

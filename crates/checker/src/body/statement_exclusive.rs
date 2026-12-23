@@ -16,7 +16,7 @@
 //! ```
 
 use super::Body;
-use super::exclusive::Step;
+use super::places::Step;
 use diagnostics::Diagnostic;
 use syntax::{NodeId, Role, SyntaxKind};
 

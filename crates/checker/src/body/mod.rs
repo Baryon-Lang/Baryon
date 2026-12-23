@@ -126,6 +126,7 @@ mod parameter_conversions;
 mod parameter_copies;
 mod paths;
 mod patterns;
+mod places;
 mod private_warnings;
 mod process;
 mod properties;
@@ -342,6 +343,9 @@ struct Body<'db> {
     /// `Owned` argument (the `moves` module), or changed (the `exclusive` module), rather
     /// than only lent.
     kept: BTreeSet<NodeId>,
+    /// The conditional expressions that are changed or moved out of through a borrow, as
+    /// `print(file=...)` does, so they cannot lend in place (the `conditionals` module).
+    not_lendable: BTreeSet<NodeId>,
     /// What the stages after the checker read about this body, filled as it is checked.
     typed: TypedBody<'db>,
     /// Whether an `assert` message is being checked. Lowering does not compute one yet, so

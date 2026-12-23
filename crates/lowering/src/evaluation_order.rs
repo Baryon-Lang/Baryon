@@ -123,6 +123,9 @@ impl<'db> Builder<'db> {
             && !self.substitutes(node)
         {
             let ty = self.local_type(local);
+            if !self.is_copy(ty) && self.body.lent.contains(&local) {
+                self.unsupported(node, "lending a conditional expression here");
+            }
             let operand = self.take(Place::from(local), ty);
             let (operand, ty) = self.through_union(operand, ty, to, node);
             let rvalue = self.coerce(operand, ty, to);
@@ -318,7 +321,7 @@ impl<'db> Builder<'db> {
             }
         }
         let temporary = self.temporary(ty, node);
-        self.build_temporary(temporary, ty, node);
+        self.lend_temporary(temporary, ty, node);
         self.evaluated.insert(node, Evaluated::Value(temporary));
     }
 

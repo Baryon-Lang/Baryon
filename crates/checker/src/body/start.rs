@@ -63,6 +63,7 @@ impl<'db> Body<'db> {
             passed_arguments: Vec::new(),
             conditionals: BTreeSet::new(),
             kept: BTreeSet::new(),
+            not_lendable: BTreeSet::new(),
             typed: TypedBody::default(),
             in_message: false,
             initializer: None,
