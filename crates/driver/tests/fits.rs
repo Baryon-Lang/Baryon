@@ -41,6 +41,29 @@ def main() -> Raises[None, OSError | KeyError]:
     assert_eq!(check_one(program), "");
 }
 
+/// `fits.getval` is typed by where its value goes, as `header[key]` is, and takes no other
+/// arguments than its three.
+#[test]
+fn a_file_s_value_needs_a_type() {
+    let program = r#"
+import fits
+
+def main() -> Raises[None, OSError | KeyError]:
+    exposure: float = fits.getval("in.fits", "EXPTIME", ext=1)
+    print(fits.getval("in.fits", "EXPTIME"))
+    print(exposure)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: the type of a header value comes from where it goes
+ --> main.byn:5:11
+  |
+5 |     print(fits.getval("in.fits", "EXPTIME"))
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ type not known
+  = note: give it a type, such as `exposure: float = header["EXPTIME"]`; a card holds a `str`, an `int`, a `float` or a `bool` (decision 0044)"#
+    );
+}
+
 /// An image type FITS cannot hold, an untyped header value, a value of a type no card holds,
 /// `AstroPy`'s keywords that are not built, a function that is not built, and an unhandled
 /// `KeyError`.

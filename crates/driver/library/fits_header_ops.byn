@@ -193,7 +193,7 @@ def op_where(records: list[str], keyword: str) -> Raises[int, KeyError]:
     none."""
     found = edit_find(records, keyword)
     if found < 0:
-        raise KeyError(f"Keyword '{keyword}' not found.")
+        raise KeyError(f"Keyword '{card_lookup(keyword)}' not found.")
     return found
 
 

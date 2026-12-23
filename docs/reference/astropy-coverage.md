@@ -319,15 +319,15 @@ where.
 | `append` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `compress_image_data` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
 | `decompress_image_data_section` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
-| `delval` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `delval` | Mapped | [`delval`](data-files.md#changing-and-listing-a-file) |
 | `fitsopen` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `getdata` | Mapped | [`getdata`](data-files.md#fits-files) |
 | `getheader` | Mapped | [`getheader`](data-files.md#fits-files) |
-| `getval` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `info` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `getval` | Mapped | [`getval`](data-files.md#changing-and-listing-a-file) |
+| `info` | Mapped | [`info`](data-files.md#changing-and-listing-a-file) |
 | `printdiff` | Not yet built | Roadmap 4.2.5: comparing files |
 | `register_hdu` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `setval` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `setval` | Mapped | [`setval`](data-files.md#changing-and-listing-a-file) |
 | `table_to_hdu` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `tabledump` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `tableload` | Not yet built | Roadmap 4.2.5: `fits.open` and HDU objects; `getdata`, `getheader` and `writeto` read and write meanwhile |

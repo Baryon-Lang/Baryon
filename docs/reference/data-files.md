@@ -258,6 +258,58 @@ as AstroPy's are; keywords match in any case.
 `insert`, `remove`, `rename_keyword`, `count`, `index`, `keys`, the commentary cards,
 `tostring` and `totextfile`, with long strings on `CONTINUE` cards and HIERARCH keywords.
 
+### Changing and listing a file
+
+Four functions work on a file in one call, with AstroPy's names (roadmap 4.2.5.8):
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    fits.writeto("m31.fits", Array.zeros((100, 120)), overwrite=True)
+    fits.setval("m31.fits", "EXPTIME", value=30.0, comment="seconds")
+    fits.setval("m31.fits", "OBJECT", value="M31", before="EXPTIME")
+    fits.setval("m31.fits", "EXPTIME", value=60.0)
+    exposure: float = fits.getval("m31.fits", "EXPTIME")
+    print(exposure)
+    fits.delval("m31.fits", "OBJECT")
+    fits.info("m31.fits")
+```
+
+It prints:
+
+```text
+60.0
+Filename: m31.fits
+No.    Name      Ver    Type      Cards   Dimensions   Format
+  0  PRIMARY       1 PrimaryHDU       7   (120, 100)   float64
+```
+
+| Call | Does |
+| --- | --- |
+| `fits.getval(filename, keyword, ext=0)` | gives the value of the card `keyword`, as `fits.getheader(filename, ext)[keyword]` does: the type comes from where it goes |
+| `fits.setval(filename, keyword, ext=0, *, value, comment=None, before=None, after=None, savecomment=False)` | sets a card to a `str`, `int`, `float` or `bool`. A card that is there keeps its place, and its comment when `comment` is left out or `savecomment=True`; a new one goes at the end. `before` or `after` names the card to put it next to |
+| `fits.setval(filename, keyword, ext=0, *, comment, before=None, after=None)` | sets a card's comment and keeps its value |
+| `fits.delval(filename, keyword, ext=0)` | deletes every card `keyword` |
+| `fits.info(filename)` | prints a line for each HDU: its number, name, version, type, number of cards, size and what it holds |
+
+- **Every other byte stays as it is.** The file is read and written whole, so changing several
+  cards of a large file is faster with `fits.getheader` and one `fits.writeto`.
+- **An error changes nothing.** A missing `before`, `after` or, for `delval`, `keyword` raises
+  `KeyError` with AstroPy's message. AstroPy has by then changed the value, and saves it.
+- **The cards that say how the data is laid out**, from `SIMPLE` or `XTENSION` to the last
+  `NAXISn`, `EXTEND`, `PCOUNT`, `GCOUNT` or `TFIELDS`, cannot be changed, moved or parted:
+  `ValueError`. AstroPy puts some of them back and writes others.
+- **Checksums still hold.** A changed header that has a `CHECKSUM` or `DATASUM` card gets new ones,
+  as in AstroPy, so `fits.getdata(filename, checksum=True)` still passes. AstroPy also writes the
+  time in the cards of the file's other HDUs again; here they keep theirs. `delval` of `CHECKSUM`
+  deletes the card, which AstroPy writes back. In a compressed image AstroPy drops both cards.
+- **A compressed image** changes the cards of the table that holds it, which `fits.getheader`
+  reads.
+- **`ext`** is a number. AstroPy's `extname=` and `extver=`, an index for `before` and `after`,
+  and `info`'s `output=` are not built.
+
 ### Not built yet
 
 `fits.open` and its list of HDUs, ASCII tables, `HCOMPRESS_1` tiles (roadmap 4.2.5.4),
