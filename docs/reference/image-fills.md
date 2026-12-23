@@ -137,7 +137,7 @@ def main() -> Raises[None, ValueError]:
 
 `color_by_brightness(image, stops, repeats=1.0)` gives each pixel the colour that its brightness has
 among `stops`, black the first and white the last. With `repeats` it goes through them that many
-times, which shows bands of equal height or, on a fractal, of equal
+times, which shows bands of equal height or, on a [fractal](image-render.md#fractals), of equal
 count. The simpler [`gradient_map`](image-colors.md#other-colours-by-brightness) of `images.filters`
 takes colours without places, goes by lightness and keeps the picture's mode.
 
