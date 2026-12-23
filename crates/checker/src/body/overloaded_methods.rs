@@ -63,7 +63,7 @@ impl<'db> Body<'db> {
         };
         let mut fitting = fit(&given);
         if fitting.is_empty() {
-            fitting = fit(&Given::climbing(given));
+            fitting = fit(&Given::climbing(&given));
         }
         if let Some(chosen) = nearest(&fitting) {
             return Ok(candidates[chosen].clone());

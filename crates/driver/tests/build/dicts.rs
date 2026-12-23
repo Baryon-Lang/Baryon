@@ -4,6 +4,7 @@
 //! panic for a missing key.
 //! Python prints the same lines for every program here.
 
+use super::examples::prints;
 use super::{baryon_build, package, panic_report, stderr};
 use std::io;
 use std::process::Command;
@@ -424,10 +425,52 @@ def main():
     n += d[\"a\"]
     print(m, n, d[\"a\"] * 2.0)
 ";
-    super::examples::prints(
+    prints(
         "dict-array-slice",
         program,
         "[[1. 4.]\n [2. 8.]] [2. 4.] [2. 4.]\n",
     )?;
     Ok(())
+}
+
+/// `d.update(other)` copies entries of any type that has a copy: lists, structs that may be
+/// `None`, dicts, and keys that hold a `str`. Neither dict changes with the other afterwards, and
+/// Valgrind sees each value freed once, a replaced one too (issue #2582).
+#[test]
+fn update_copies_entries_that_own_memory() -> io::Result<()> {
+    let program = r#"class Star(Struct):
+    name: str
+    tags: list[str]
+
+
+def main():
+    lists = {"x": [1, 2], "y": [3]}
+    more = {"y": [4, 5], "z": [6]}
+    lists.update(more)
+    more["y"].append(7)
+    lists["z"].append(8)
+    print(lists, more)
+    stars: dict[tuple[int, str], Star | None] = {(1, "a"): Star("Vega", ["bright"])}
+    seen: dict[tuple[int, str], Star | None] = {(1, "a"): None, (2, "b"): Star("Deneb", ["far"])}
+    stars.update(seen)
+    stars.update(seen)
+    print(len(stars), stars[(1, "a")] is None, stars[(2, "b")] is None)
+    names: dict[int, str | None] = {1: "one"}
+    names.update({2: None, 1: "uno"})
+    print(names)
+    nested = {"a": {"b": 1}}
+    nested.update({"c": {"d": 2}})
+    nested["c"]["d"] += 1
+    print(nested["a"]["b"], nested["c"]["d"])
+"#;
+    prints(
+        "dict-update-owned",
+        program,
+        "\
+{'x': [1, 2], 'y': [4, 5], 'z': [6, 8]} {'y': [4, 5, 7], 'z': [6]}
+2 True False
+{1: 'uno', 2: None}
+1 3
+",
+    )
 }
