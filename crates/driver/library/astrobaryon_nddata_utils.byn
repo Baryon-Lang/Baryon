@@ -9,7 +9,7 @@ half a pixel before it. AstroPy's `NoOverlapError` and `PartialOverlapError` are
 with its messages here.
 """
 
-from math import ceil, isfinite, nan
+from math import ceil, floor, fmod, isfinite, isnan, nan
 
 from ndimage_measure import ObjectSlice
 
@@ -118,3 +118,53 @@ def extracted(
             pixel = array_large[big.row_start + i, big.column_start + j]
             out[start_row + i, start_column + j] = pixel
     return (out, (row, column))
+
+
+def add_array(
+    array_large: InOut[Array[f64, 2]], array_small: Array[f64, 2], position: tuple[f64, f64],
+) -> Raises[None, ValueError]:
+    """Adds `array_small`, centred at `position` (`y`, `x`), to `array_large` in place, as
+    AstroPy's `add_array`, which also returns the large array: here it is the one the program
+    passed. The part of the small array outside the large one is left out.
+
+    ```
+    from astrobaryon.nddata import add_array
+
+    large: Array[f64, 2] = Array.zeros((5, 5))
+    add_array(large, Array.zeros((3, 3)) + 1.0, (1.0, 2.0))
+    print(large)
+    ```
+
+    Raises `ValueError` with AstroPy's message for a small array that is larger than the large
+    one along an axis, or that does not overlap it."""
+    if array_large.shape[0] < array_small.shape[0] or array_large.shape[1] < array_small.shape[1]:
+        raise ValueError("Can't add array. Small array too large.")
+    large_shape = (array_large.shape[0], array_large.shape[1])
+    small_shape = (array_small.shape[0], array_small.shape[1])
+    big, own = overlap_slices(large_shape, small_shape, position)
+    for i in range(big.row_stop - big.row_start):
+        for j in range(big.column_stop - big.column_start):
+            added = array_small[own.row_start + i, own.column_start + j]
+            array_large[big.row_start + i, big.column_start + j] += added
+
+
+def subpixel_indices(position: Array[f64, 1], subsampling: int) -> Array[f64, 1]:
+    """Which of the `subsampling` equal parts of its pixel each position falls in, counted from
+    0 at the pixel's left edge, as AstroPy's `subpixel_indices`. A pixel's centre is a whole
+    number, so its left edge is half a pixel before it. The indices are floats, as AstroPy's,
+    and a NaN position gives NaN.
+
+    ```
+    from astrobaryon.nddata import subpixel_indices
+
+    print(subpixel_indices(Array([1.2, 3.4, 5.5]), 2))
+    ```
+    """
+    indices: Array[f64, 1] = Array.zeros(len(position))
+    for k in range(len(position)):
+        if isfinite(position[k]):
+            fraction = fmod(position[k] + 0.5, 1.0)
+            indices[k] = float(floor(fraction * float(subsampling)))
+        elif isnan(position[k]):
+            indices[k] = nan
+    return indices
