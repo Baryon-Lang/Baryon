@@ -1,0 +1,128 @@
+"""Internal file of `math` (decision 0103): the functions a loop on a GPU calls for `math.exp` and
+`math.sin` of an `f64`, under the names they have in `math`. A program cannot import this file.
+
+Each gives the `f64` nearest the exact value, as the runtime's `rounded` module does on the
+processor, so a loop gives the same bits on both. It takes the same two steps: a fast one, whose
+result is kept when the whole range of its error rounds to one float, and an accurate one for the
+others. The runtime's files say where each number here comes from and why each step is exact enough.
+
+The compiler finds a function by its name, and a loop on a GPU refuses one that is not here. In
+these files whole numbers wrap in every build, `x._bits()` gives the bits of an `f64` as a `u64`,
+and `n._float()` turns them back.
+"""
+
+import math
+from gpu_math_accurate import accurate_exp, accurate_sin
+from gpu_math_pair import Pair, exact_product, exact_sum, nearest, pair_plus, pair_times
+from gpu_math_reduction import in_turns
+from gpu_math_tables import power_high, power_low, sine_high, sine_low
+from gpu_math_wide import exponent_field, joined
+
+
+def exp(x: f64) -> f64:
+    """e to the power `x`."""
+    largest = 709.782712893384
+    smallest = -745.1332191019412
+    if not (abs(x) > 1.1102230246251565e-16 and x <= largest and x > smallest):
+        if x != x:
+            return math.nan
+        if x > largest:
+            return math.inf
+        return 0.0 if x <= smallest else 1.0 + x
+
+    # x = count * log(2) / 128 + high + low, and `high` has so few bits that its products are exact.
+    count = nearest(x * 184.6649652337873)
+    whole = int(count)
+    rest = x + count * -0.0054152123482253955
+    high = (rest + 6291456.0) - 6291456.0
+    low = (rest - high) + count * 1.0082281460997769e-13
+
+    # power * (1 + high + low + u**2 * polynomial(u)) for u = high + low.
+    power = power_high(whole & 127)
+    upper = (power._bits() & joined(0xFFFFFFFF, 0xC0000000))._float()
+    lower = (power - upper) + power_low(whole & 127)
+    u = high + low
+    first = u * 0.16666666666665889 + 0.49999999999996786
+    second = u * 0.008333335849116903 + 0.041666680840917056
+    tail = low + u * u * (u * u * second + first)
+    value = upper + upper * high
+    small = power * tail + lower * (1.0 + high)
+
+    error = 6.776263578034403e-20
+    above = value + (small + error)
+    below = value + (small - error)
+    doublings = whole >> 7
+    # Below `2**-1022` the result has fewer than 53 bits, which only the accurate step rounds.
+    if above == below and doublings > -1022:
+        return (above._bits() + (u64(doublings + 1022) << 52) - (u64(1022) << 52))._float()
+    return accurate_exp(x)
+
+
+def sin(x: f64) -> f64:
+    """The sine of `x` radians."""
+    field = exponent_field(x)
+    if field < 1019:
+        return small_sin(x, field)
+    if field == 2047:
+        return math.nan
+    steps = 0
+    high = 0.0
+    low = 0.0
+    if field >= 1039:
+        angle = in_turns(x)
+        last = angle.scaled * angle.last + angle.third
+        fraction = exact_sum(angle.first, angle.second.high)
+        fraction = Pair(fraction.high, fraction.low + (angle.second.low + last))
+        small = pair_times(fraction, Pair(0.02454369260617026, 9.567553118338697e-19))
+        steps = angle.steps
+        high = small.high
+        low = small.low
+    else:
+        # pi/128 in three parts, the first two so short that their products with `count` are exact.
+        count = nearest(x * 40.74366543152521)
+        rest = count * -0.024543692605220713 + x
+        high = count * -9.495469541099947e-13 + rest
+        low = count * -9.495469541099947e-13 + (rest - high)
+        low = count * -3.159791013743673e-23 + low
+        steps = int(count) & 255
+
+    # The Taylor series of the sine and the cosine of the small angle `high + low`.
+    square = high * high
+    cube = square * high
+    tail = square * -0.0001984126984126984 + 0.008333333333333333
+    tail = square * tail + -0.16666666666666666
+    slope = square * 0.041666666666666664 + -0.5
+    slope = square * slope + 1.0
+    sine = exact_sum(high, cube * tail + low * slope)
+    half = exact_product(high, -0.5 * high)
+    start = exact_sum(1.0, half.high)
+    tail = square * 2.48015873015873e-05 + -0.001388888888888889
+    tail = square * tail + 0.041666666666666664
+    slope = square * 0.16666666666666666 + -1.0
+    rest = high * low * slope + (start.low + half.low)
+    cosine = exact_sum(start.high, square * square * tail + rest)
+
+    # sin(a + b) = cos(b) * sin(a) + sin(b) * cos(a), for `a` the steps and `b` the small angle.
+    quarter = (steps + 64) & 255
+    first = pair_times(cosine, Pair(sine_high(steps), sine_low(steps)))
+    second = pair_times(sine, Pair(sine_high(quarter), sine_low(quarter)))
+    result = pair_plus(first, second)
+    error = abs(cube) * 4.440892098500626e-16 + 1.9721522630525295e-31
+    above = result.high + (result.low + error)
+    below = result.high + (result.low - error)
+    return above if above == below else accurate_sin(x)
+
+
+def small_sin(x: f64, field: int) -> f64:
+    """The sine of `x`, below `2**-4` in size with the exponent field `field`, by a polynomial."""
+    # `x**3 / 6` is below half a unit in the last place.
+    if field < 997:
+        return x
+    square = x * x
+    first = square * 0.008333333333320677 + -0.16666666666666666
+    second = square * 2.7549179097726733e-06 + -0.00019841269299313875
+    low = (square * square * second + first) * (x * square)
+    error = x * (square * 2.220446049250313e-16 + 3.3881317890172014e-21)
+    above = x + (low + error)
+    below = x + (low - error)
+    return above if above == below else accurate_sin(x)

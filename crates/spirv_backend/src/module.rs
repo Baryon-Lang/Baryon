@@ -228,14 +228,10 @@ impl Module {
 
     /// The float constant `value` of `bits`, 32 or 64. An `f32` one is `value` rounded to the
     /// nearest, which is exact for a constant of the mid-level IR.
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "an `f32` constant holds a value an `f32` represents exactly"
-    )]
     pub(crate) fn float_constant(&mut self, bits: u32, value: f64) -> Id {
         let ty = self.float(bits);
         if bits == 32 {
-            self.constant_words(ty, &[(value as f32).to_bits()])
+            self.constant_words(ty, &[narrowed(value).to_bits()])
         } else {
             self.constant_words(ty, &split(value.to_bits()))
         }
@@ -335,6 +331,15 @@ impl Module {
 )]
 fn split(value: u64) -> [u32; 2] {
     [value as u32, (value >> 32) as u32]
+}
+
+/// The `f32` that a constant of the mid-level IR holds as the `f64` `value`.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "an `f32` constant holds a value an `f32` represents exactly"
+)]
+pub(crate) fn narrowed(value: f64) -> f32 {
+    value as f32
 }
 
 /// The operands of a call to `function` of the instruction set `set` with `arguments`.

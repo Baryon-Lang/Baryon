@@ -63,6 +63,7 @@ mod files;
 mod fits;
 mod fits_header;
 mod fits_table;
+mod float_bits;
 mod flow;
 mod formatted;
 mod frame_agg_forms;

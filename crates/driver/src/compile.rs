@@ -12,6 +12,7 @@
 //! A function lowering or the backend cannot handle yet is reported once, at its name.
 
 pub(crate) mod functions;
+mod gpu_math;
 mod growing;
 mod instances;
 mod kernels;

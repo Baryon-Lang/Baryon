@@ -2,6 +2,7 @@
 
 use crate::Unsupported;
 use crate::function::Function;
+use crate::kernel::Pushed;
 use crate::module::Id;
 use crate::opcode::{Opcode, Storage};
 use crate::ty::{Form, Number, header};
@@ -51,7 +52,13 @@ impl<'db> Function<'_, '_, 'db> {
         let mut ty = self.local_type(place.local);
         let mut location = match self.locals[place.local.index()] {
             Some(variable) => Location::Variable(variable),
-            None => Location::Nowhere,
+            None => match self.tables.get(&place.local) {
+                Some(&start) => {
+                    let arguments = self.pushed(Pushed::Arguments);
+                    Location::Memory(self.offset(arguments, start))
+                }
+                None => Location::Nowhere,
+            },
         };
         for projection in &place.projections {
             let inner = self.step_type(ty, projection)?;

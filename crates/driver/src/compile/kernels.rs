@@ -2,6 +2,7 @@
 //! as a kernel, and the `llvm_backend` crate writes the call that runs it. Neither knows the
 //! other, so this module hands one's result to the other.
 
+use super::gpu_math;
 use super::queries::{Ready, Settings, Wanted, ready_body};
 use database::Package;
 use llvm_backend::{DeviceCheck, DeviceFailure, DeviceKernel, KernelError};
@@ -42,6 +43,7 @@ pub(super) fn compile<'db>(
             Ready::Body(body) => Some(body),
             Ready::Errors(_) => None,
         },
+        math: &|function| gpu_math::function(db, package, function),
         wraps: *settings.wraps(db),
     };
     let kernel = spirv_backend::kernel(db, &spirv_backend::Loop { body, reductions }, &program)
@@ -65,6 +67,7 @@ pub(super) fn compile<'db>(
         group: kernel.group,
         arguments: kernel.arguments,
         size: kernel.size,
+        tables: kernel.tables,
         checks,
     })
 }

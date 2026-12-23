@@ -282,6 +282,13 @@ impl<'db> Builder<'db> {
         self.start(join);
     }
 
+    /// `x._bits()` or `n._float()` into `place`: the bits of `number` as the type of the call
+    /// `node`, which only the library's maths functions for a GPU write (decision 0103).
+    pub(crate) fn reinterpret(&mut self, place: Place, number: NodeId, node: NodeId) {
+        let bits = Rvalue::Reinterpret(self.operand(number), self.ty(node));
+        self.assign(place, bits, node);
+    }
+
     /// `place = base ** exponent` on the integer type `ty`, by repeated squaring: `result`
     /// starts at 1, and for each bit of the exponent, lowest first, `result *= base` when the bit
     /// is set, then `base *= base` while higher bits remain. That takes about `2 * log2(n)`

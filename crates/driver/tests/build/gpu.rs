@@ -8,6 +8,7 @@
 //! says so, unless `BARYON_REQUIRE_GPU` is set, as it is in CI.
 
 mod failures;
+mod math;
 mod slices;
 
 use super::{baryon_build, package, stderr};

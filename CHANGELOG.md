@@ -70,6 +70,9 @@ Changes merged since 0.4.2. They become the notes of the next release.
   today](docs/reference/status.md#arrays-and-loops-on-a-gpu) says what is left out.
 - **`//`, `%`, `math.fmod` and `math.copysign` of floats in a loop on a GPU**, with the bits the
   processor gives (roadmap 4.5.2).
+- **`math.exp` and `math.sin` of an `f64` in a loop on a GPU**, with the bits the processor gives
+  ([Exactness](docs/reference/gpu.md#exactness), roadmap 4.5.8), and tables of constants in
+  `Fixed` arrays stored once on the card instead of in every iteration.
 - **Slices of device arrays** (roadmap 4.5.2): `d[:, 0].to_host()`, `gpu.copy_into(d[0, :], a)`
   and a slice passed to a function copy or read only that part of the array.
 

@@ -27,6 +27,7 @@
 //! | 8 | The device address of the failure record |
 //! | 16 | One device address per reduction, where its results go |
 //! | [`Kernel::arguments`] | Each argument of the loop, laid out as `types::layout` says |
+//! | The end | [`Kernel::tables`], the constants the kernel looks up |
 //!
 //! Every group of [`Kernel::group`] threads computes that many consecutive iterations, so a
 //! dispatch starts at a multiple of the group's size and the host may split a long loop into
@@ -87,6 +88,7 @@
 //!     declared: &|_| unreachable!("the loop names no struct"),
 //!     destructor: &|_| false,
 //!     function: &|_, _| None,
+//!     math: &|_| None,
 //!     wraps: false,
 //! };
 //! let kernel = kernel(&database, &Loop { body: &body, reductions: &[] }, &program)?;
@@ -114,12 +116,13 @@ mod place;
 mod reduce;
 mod remainder;
 mod routine;
+mod tables;
 mod ty;
 
 pub use failure::{FailedCheck, Failure};
 pub use kernel::{Kernel, Loop, kernel};
 
-use mir::Body;
+use mir::{Body, MathFunction};
 use source::Span;
 use std::fmt;
 use types::{Declared, Item, Nominal, Type};
@@ -135,6 +138,9 @@ pub struct Program<'a, 'db> {
     pub destructor: &'a dyn Fn(&Nominal<'db>) -> bool,
     /// The functions the loop's body may call.
     pub function: &'a FindFunction<'a, 'db>,
+    /// The program's function that computes a function of `math` for an `f64`, for those that
+    /// Vulkan lets each device round its own way (decision 0103); `None` when it has none.
+    pub math: &'a dyn Fn(MathFunction) -> Option<Item<'db>>,
     /// Whether integer arithmetic wraps on overflow, as a release build's does, instead of
     /// failing a check.
     pub wraps: bool,

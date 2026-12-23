@@ -5,6 +5,7 @@
 mod failures;
 mod modules;
 mod read;
+mod tables;
 
 use crate::{Kernel, Loop, Program, Unsupported, kernel};
 use database::{Db, File, Package, ParsedFile, Resolution};
@@ -147,6 +148,7 @@ fn compile_with<'db>(
         declared: &|_| unreachable!("no test names a struct"),
         destructor: &|_| false,
         function: &|_, _| None,
+        math: &|_| None,
         wraps,
     };
     kernel(database, &Loop { body, reductions }, &program)

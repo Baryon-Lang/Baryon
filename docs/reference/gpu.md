@@ -215,3 +215,26 @@ Division, `//`, `%`, `math.fmod` and `math.sqrt` give the host's result on every
 lets a card be off in the last bits of these, so Baryon computes them itself, which costs more than
 the card's own: where a loop divides many times by one number, multiply by `1.0 / x` instead if the
 last bit does not matter.
+
+`math.exp` and `math.sin` of an `f64` give the host's result on every card too, from code of
+Baryon's own ([decision 0103](../decisions/0103-maths-functions-for-gpu-loops.md)). The other
+functions of `math` that a card may round its own way, such as `math.log`, and `**` of floats are
+not built yet: the build stops at the call.
+
+```python
+import gpu
+import math
+from gpu import DeviceError
+
+
+def main() -> Raises[None, DeviceError]:
+    time = gpu.to_device(Array([0.0, 0.5, 1.0, 1.5]))
+    signal = gpu.zeros_like(time)
+    for i in prange(len(time)):
+        signal[i] = math.exp(-time[i]) * math.sin(6.0 * time[i])
+    print(signal.to_host())
+```
+
+**A `Fixed` array of constants is a table.** When a loop, or a function it calls, holds 16 or more
+constants in a `Fixed` array and only reads single elements of it, they are stored once on the
+card, so a look-up costs one read of memory however long the array is.

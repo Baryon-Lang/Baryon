@@ -1,0 +1,153 @@
+"""Internal file of `math` for loops on a GPU (decision 0103): `exp` and `sin` right to about 120
+bits, for the arguments the fast step of `gpu_math.byn` leaves undecided. They are `wide_exp` and
+`wide_sine_and_cosine` of the runtime's `rounded` module. A program cannot import this file.
+"""
+
+from gpu_math_pair import nearest
+from gpu_math_reduction import in_turns
+from gpu_math_tables import (
+    turns,
+    wide_power_high,
+    wide_power_low,
+    wide_sine_exponent,
+    wide_sine_high,
+    wide_sine_low,
+    wide_term_high,
+    wide_term_low,
+)
+from gpu_math_wide import (
+    Whole,
+    Wide,
+    add,
+    exponent_field,
+    from_float,
+    full_product,
+    high_product,
+    joined,
+    plus,
+    shifted_down,
+    shifted_up,
+    times,
+    to_float,
+)
+
+
+def accurate_exp(x: f64) -> f64:
+    """e to the power `x`, which is more than `2**-54` and less than `2**10` in size."""
+    size = from_float(x)
+    # The upper 192 bits of |x| * log2(e): `upper` in units of `2**(exponent - 63)`, then `next`.
+    exponent = size.exponent + 64
+    low = full_product(size.high, joined(0xEB577AA8, 0xDD695A59))
+    middle = add(full_product(size.high, joined(0xBE87FED0, 0x691D3E88)), Whole(0, low.high))
+    upper = add(full_product(size.high, joined(0xB8AA3B29, 0x5C17F0BB)), Whole(0, middle.high))
+    next = middle.low
+
+    # The power of 2 as a whole number and a fraction in units of `2**-128`.
+    shift = exponent + 65
+    whole = 0
+    fraction = shifted_down(upper, max(0, -shift))
+    if shift > 0:
+        whole = int(upper.high >> u64(64 - shift))
+        moved = shifted_up(upper, shift)
+        fraction = Whole(moved.high, moved.low | (next >> u64(64 - shift)))
+    if size.negative:
+        if fraction.high == 0 and fraction.low == 0:
+            whole = -whole
+        else:
+            # Off by one unit, like the truncations below.
+            whole = -whole - 1
+            fraction = Whole(~fraction.high, ~fraction.low)
+
+    # 2**fraction = 2**(index / 16) * (1 + u * polynomial(u)).
+    index = int(fraction.high >> 60)
+    u = Whole(fraction.high & 0xFFFFFFFFFFFFFFF, fraction.low)
+    polynomial = Whole(0, 0)
+    for i in range(14, -1, -1):
+        term = Whole(wide_term_high(i), wide_term_low(i))
+        polynomial = add(high_product(polynomial, u), term)
+    power = Whole(wide_power_high(index), wide_power_low(index))
+    result = add(power, high_product(power, high_product(u, polynomial)))
+    if size.negative and shift <= -4:
+        # The truncations leave the result up to 5 units too small. For a tiny `x` the exact one can
+        # lie above a number halfway between two floats by far less than a unit, so the result must
+        # not fall below it.
+        result = add(result, Whole(0, 5))
+    return to_float(Wide(False, whole - 127, result.high, result.low))
+
+
+def accurate_sin(x: f64) -> f64:
+    """The sine of the finite angle `x`."""
+    steps = 0
+    fraction = Wide(False, 0, 0, 0)
+    if exponent_field(x) >= 1039:
+        angle = in_turns(x)
+        low = plus(from_float(angle.third), from_float(angle.scaled * angle.last))
+        low = plus(low, from_float(angle.second.low))
+        high = plus(from_float(angle.first), from_float(angle.second.high))
+        fraction = plus(high, low)
+        steps = angle.steps
+    else:
+        count = nearest(x * 40.74366543152521)
+        size = from_float(x)
+        first = times(size, from_float(turns(12)))
+        second = times(size, from_float(turns(13)))
+        third = times(size, from_float(turns(14)))
+        fraction = plus(plus(first, from_float(-count)), plus(second, third))
+        steps = int(count) & 255
+    # A step is pi/128.
+    step = Wide(False, -133, joined(0xC90FDAA2, 0x2168C234), joined(0xC4C6628B, 0x80DC1CD1))
+    rest = times(fraction, step)
+    square = times(rest, rest)
+    sine = times(rest, sine_series(square))
+    cosine = cosine_series(square)
+    return to_float(plus(times(cosine, step_sine(steps)), times(sine, step_sine(steps + 64))))
+
+
+def step_sine(steps: int) -> Wide:
+    """The sine of `steps` steps of pi/128, from the first quarter of the turn."""
+    within = steps & 63
+    i = within if steps & 64 == 0 else 64 - within
+    negative = steps & 128 != 0
+    return Wide(negative, wide_sine_exponent(i), wide_sine_high(i), wide_sine_low(i))
+
+
+def sine_series(x: Wide) -> Wide:
+    """The Taylor series `1 - x/3! + x**2/5! - ...`, the sine of an angle over the angle for `x` its
+    square.
+    """
+    total = Wide(False, 0, 0, 0)
+    term = Wide(False, -160, joined(0xB092309D, 0x43684BE5), joined(0x1C198E91, 0xD7B4269E))
+    total = plus(times(total, x), term)
+    term = Wide(True, -153, joined(0xD7322B3F, 0xAA271C7F), joined(0x3A3F25C1, 0xBEE38F10))
+    total = plus(times(total, x), term)
+    term = Wide(False, -146, joined(0xB8EF1D2A, 0xB6399C7D), joined(0x560E4472, 0x800B8EF2))
+    total = plus(times(total, x), term)
+    term = Wide(True, -140, joined(0xD00D00D0, 0x0D00D00D), joined(0x00D00D00, 0xD00D00D0))
+    total = plus(times(total, x), term)
+    term = Wide(False, -134, joined(0x88888888, 0x88888888), joined(0x88888888, 0x88888889))
+    total = plus(times(total, x), term)
+    term = Wide(True, -130, joined(0xAAAAAAAA, 0xAAAAAAAA), joined(0xAAAAAAAA, 0xAAAAAAAB))
+    total = plus(times(total, x), term)
+    term = Wide(False, -127, joined(0x80000000, 0x00000000), joined(0x00000000, 0x00000000))
+    total = plus(times(total, x), term)
+    return total
+
+
+def cosine_series(x: Wide) -> Wide:
+    """The Taylor series `1 - x/2! + x**2/4! - ...`, the cosine of an angle for `x` its square."""
+    total = Wide(False, 0, 0, 0)
+    term = Wide(False, -156, joined(0x8F76C77F, 0xC6C4BDAA), joined(0x26D4C3D6, 0x7F425F60))
+    total = plus(times(total, x), term)
+    term = Wide(True, -149, joined(0x93F27DBB, 0xC4FAE397), joined(0x780B69F5, 0x333C725B))
+    total = plus(times(total, x), term)
+    term = Wide(False, -143, joined(0xD00D00D0, 0x0D00D00D), joined(0x00D00D00, 0xD00D00D0))
+    total = plus(times(total, x), term)
+    term = Wide(True, -137, joined(0xB60B60B6, 0x0B60B60B), joined(0x60B60B60, 0xB60B60B6))
+    total = plus(times(total, x), term)
+    term = Wide(False, -132, joined(0xAAAAAAAA, 0xAAAAAAAA), joined(0xAAAAAAAA, 0xAAAAAAAB))
+    total = plus(times(total, x), term)
+    term = Wide(True, -128, joined(0x80000000, 0x00000000), joined(0x00000000, 0x00000000))
+    total = plus(times(total, x), term)
+    term = Wide(False, -127, joined(0x80000000, 0x00000000), joined(0x00000000, 0x00000000))
+    total = plus(times(total, x), term)
+    return total
