@@ -271,6 +271,30 @@ Changes merged since 0.4.2. They become the notes of the next release.
   value when the value holds a call, a property or an operator too, as Python does and as a call
   written there did; it ran before the value, which showed when the two print or panic
   ([#2096](https://github.com/Baryon-Lang/Baryon/issues/2096), roadmap 1.9.2102).
+- `special.hyp2f1` with a b or c next to a negative whole number was up to 1% off, or 0 or an
+  infinity for an ordinary value, at some arguments with another parameter tiny. Where
+  every form cancels it now gives NaN, also at a few points near c = -170 where 0.4.2 happened to
+  be right ([#2105](https://github.com/Baryon-Lang/Baryon/issues/2105),
+  [#2123](https://github.com/Baryon-Lang/Baryon/issues/2123)).
+- `special.ivp` and `special.jvp` with `n` of 2 or more at an order such as 1e-10 and a small `x`
+  give their value, where they were infinite, NaN or the value at order 0
+  ([#2104](https://github.com/Baryon-Lang/Baryon/issues/2104)).
+- `linalg.eig` and `eigvals` keep an entry near 1e-298 beside one near 1e298. The eigenvalues of
+  `[[2, 1e-298], [1e298, 1]]` are 2.618 and 0.382, where they were 2 and 1, as NumPy still gives
+  ([#2107](https://github.com/Baryon-Lang/Baryon/issues/2107)).
+- Inputs that stopped the program or never ended now raise a `ValueError`, or Photutils'
+  `IndexError`: an isophote with a negative `sma` or an ellipticity such as -1e100, `LombScargle`'s
+  fast methods with times near 1e308, `BoxLeastSquares` with an infinite period or times 9e18
+  periods apart, `aggregate_downsample` with a `time_bin_size` just below zero, and
+  `astrobaryon.stats.histogram` with the largest `i64` as its number of bins
+  ([#1964](https://github.com/Baryon-Lang/Baryon/issues/1964),
+  [#1965](https://github.com/Baryon-Lang/Baryon/issues/1965),
+  [#1985](https://github.com/Baryon-Lang/Baryon/issues/1985),
+  [#2027](https://github.com/Baryon-Lang/Baryon/issues/2027),
+  [#2028](https://github.com/Baryon-Lang/Baryon/issues/2028),
+  [#2039](https://github.com/Baryon-Lang/Baryon/issues/2039)).
+- `baryon check` takes one pass over calls nested in an argument beside `[]` or `None`, where each
+  level doubled the time ([#1960](https://github.com/Baryon-Lang/Baryon/issues/1960)).
 
 ### Compiler and runtime
 

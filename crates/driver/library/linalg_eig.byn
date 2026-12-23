@@ -127,9 +127,13 @@ def _eigen_parts[T: Float](
     h = a.copy()
     power = scaling_power(h, 458, 39)
     if power > 0:
-        # Large entries keep all but the room `_balance` needs until it has run: brought to 1 at
-        # once, the small ones they are balanced with became 0 (roadmap 1.9.2085).
-        power = max(power - (100 if epsilon(h[0, 0]) > 1e-10 else 900), 0)
+        # Large entries are brought down only as far as `_balance`'s sums of 2n of them need until
+        # it has run: any further, and the small ones they are balanced with became 0 (roadmap
+        # 1.9.2085 and 1.9.2109).
+        room = 2
+        while 2 ** room < 4 * n:
+            room += 1
+        power = max(power + room - (127 if epsilon(h[0, 0]) > 1e-10 else 1023), 0)
     _divide_by_power(h, power)
     powers = _balance(h)
     rest = scaling_power(h, 458, 39)
@@ -228,8 +232,11 @@ def _balance[T: Float](a: InOut[Array[T, 2]]) -> Array[int, 1]:
                 _, power = split_exponent(factor)
                 powers[i] += power
                 for j in range(n):
-                    a[i, j] /= factor
-                    a[j, i] *= factor
+                    # The diagonal entry keeps its value, and its digits where the quotient is
+                    # subnormal.
+                    if j != i:
+                        a[i, j] /= factor
+                        a[j, i] *= factor
     return powers
 
 

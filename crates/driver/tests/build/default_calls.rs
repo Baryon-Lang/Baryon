@@ -3,6 +3,7 @@
 //! parameters dropped the check of the others against their bounds, so a `list[str]` reached a
 //! class bound by `Copy`, was copied bit for bit and freed twice. The checker's messages are
 //! tested in `tests/default_types.rs`; here the calls it accepts run clean under Valgrind.
+use super::examples::prints;
 use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
@@ -150,3 +151,35 @@ d? 5
 2
 g? 8
 ";
+
+/// Twenty calls, each an argument of the next beside an empty list or a `None`, check in one
+/// pass (roadmap 1.9.2051, issue #1960): each level checked the ones inside it twice, 48 s at 18
+/// levels.
+#[test]
+fn calls_nested_beside_an_empty_list_check_once() {
+    let calls =
+        |open: &str| (0..20).fold(String::from("1"), |inner, _| format!("{open}, {inner}).n"));
+    let program = format!(
+        "\
+@default_types(f64)
+class One[B](Struct):
+    bs: list[B]
+    n: i64
+
+    def __init__(self, bs: Owned[list[B]], n: i64):
+        self.bs = bs
+        self.n = n
+
+    def of(b: B | None, n: i64) -> One[B]:
+        return One[B]([], n + 1)
+
+
+def main():
+    print({})
+    print({})
+",
+        calls("One([]"),
+        calls("One.of(None"),
+    );
+    prints("default-calls-nested-empty", &program, "1\n21\n").unwrap();
+}
