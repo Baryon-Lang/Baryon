@@ -11,7 +11,7 @@ use mir::{
     Rvalue, TerminatorKind,
 };
 use std::collections::HashSet;
-use types::Mode;
+use types::{Complex, Mode, Primitive, Type, TypeKind};
 
 /// SPIR-V's number for the decoration `NoContraction`: a driver may not fuse this operation
 /// with another.
@@ -123,6 +123,34 @@ fn a_float_remainder_is_long_division_written_once() {
     assert_eq!(loops(&[BinaryOperator::Divide]), 0);
     assert_eq!(loops(&[remainder]), 1);
     assert_eq!(loops(&[floor, remainder, floor]), 1);
+}
+
+/// A complex number is a pair of floats in memory and in a value: `x[i] = x[i] * x[i]` loads and
+/// stores each part, and its four products, difference and sum may not be fused.
+#[test]
+fn a_complex_product_is_six_exact_operations_on_parts() {
+    let database = Database::default();
+    let types = Types::new(&database);
+    let element_type = TypeKind::Primitive(Primitive::Complex(Complex::C128));
+    let array = TypeKind::DeviceArray {
+        element: Type::new(&database, element_type),
+        rank: 1,
+    };
+    let array = Type::new(&database, array);
+    let mut body = iteration(&types, &[("x", array, Mode::InOut)]);
+    let x = || Operand::Copy(element(2));
+    let square = Rvalue::Binary(BinaryOperator::Multiply, x(), x());
+    body.blocks
+        .push(block(vec![(element(2), square)], TerminatorKind::Return));
+    let kernel = compile_with(&database, &body, &[], true).unwrap();
+    let read = Read::new(&kernel.words);
+    let counts = [Opcode::FMul, Opcode::FSub, Opcode::FAdd].map(|opcode| read.count(opcode));
+    assert_eq!(counts, [4, 1, 1]);
+    let kept = read
+        .all(Opcode::Decorate)
+        .filter(|decoration| decoration[1] == NO_CONTRACTION)
+        .count();
+    assert_eq!(kept, 6);
 }
 
 /// A loop inside an iteration becomes one of SPIR-V's structured loops, whose header names the

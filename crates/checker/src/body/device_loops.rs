@@ -17,7 +17,7 @@ use super::parallel::Parallel;
 use database::Definition;
 use diagnostics::Diagnostic;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Key, Primitive, Type, TypeKind};
+use types::{Key, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// When the `prange` loop `statement`, whose body has been checked, uses a `DeviceArray`:
@@ -142,9 +142,6 @@ impl<'db> Body<'db> {
     /// takes its place.
     pub(super) fn not_on_device(&self, ty: Type<'db>) -> Option<&'static str> {
         Some(match ty.kind(self.db) {
-            TypeKind::Primitive(Primitive::Complex(_)) => {
-                "complex numbers on a GPU are not built yet"
-            }
             TypeKind::Primitive(_)
             | TypeKind::None
             | TypeKind::Enum(_)

@@ -7,6 +7,7 @@
 //! device each program still builds, and its run is checked to end with the `DeviceError` that
 //! says so, unless `BARYON_REQUIRE_GPU` is set, as it is in CI.
 
+mod complex;
 mod failures;
 mod slices;
 

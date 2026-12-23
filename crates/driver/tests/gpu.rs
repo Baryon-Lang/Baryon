@@ -223,8 +223,8 @@ fn the_calls_check_their_arguments() {
             "`gpu.to_device` takes an `Array`, found `list[str]`",
         ),
         (
-            "x = gpu.zeros(3, dtype=complex128)",
-            "a `DeviceArray` cannot hold `complex128`: complex numbers on a GPU are not built yet",
+            "x = gpu.zeros(3, dtype=str)",
+            "a `DeviceArray` cannot hold `str`: text stays on the host",
         ),
         (
             "x = gpu.zeros()",

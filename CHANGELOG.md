@@ -52,6 +52,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
   processor gives (roadmap 4.5.2).
 - **Slices of device arrays** (roadmap 4.5.2): `d[:, 0].to_host()`, `gpu.copy_into(d[0, :], a)`
   and a slice passed to a function copy or read only that part of the array.
+- **Complex numbers on a GPU** (roadmap 4.5.2): as elements of a `DeviceArray` and in the loops
+  over it, where `+`, `-`, `*`, `/` and `==` give the processor's bits.
 
 ### Changed
 

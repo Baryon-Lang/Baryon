@@ -19,6 +19,19 @@ impl<'db> Function<'_, '_, 'db> {
         to: Type<'db>,
     ) -> Result<Id, Unsupported> {
         let (value, from) = self.operand(operand)?;
+        match self.kernel.complex_part(to) {
+            Some(part) => self.complex_convert(value, from, to, part),
+            None => self.convert_value(value, from, to),
+        }
+    }
+
+    /// The real number `value` of type `from` converted to the real type `to`.
+    pub(crate) fn convert_value(
+        &mut self,
+        value: Id,
+        from: Type<'db>,
+        to: Type<'db>,
+    ) -> Result<Id, Unsupported> {
         let source = self.kernel.number(from)?;
         let target = self.kernel.number(to)?;
         if source == target {

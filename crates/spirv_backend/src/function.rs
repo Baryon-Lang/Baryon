@@ -349,6 +349,16 @@ impl<'db> Function<'_, '_, 'db> {
 
     /// The value of `constant`.
     fn constant(&mut self, constant: &Constant<'db>) -> Result<Id, Unsupported> {
+        if let ConstantValue::Complex { real, imaginary } = constant.value
+            && let Some(bits) = self.kernel.complex_bits(constant.ty)
+        {
+            let parts = [real, imaginary].map(|part| {
+                self.kernel
+                    .module
+                    .float_constant(bits, f64::from_bits(part))
+            });
+            return self.complex_value(constant.ty, parts);
+        }
         let number = self.kernel.number(constant.ty)?;
         match (&constant.value, number) {
             (ConstantValue::Bool(value), Number::Bool) => Ok(self.kernel.module.condition(*value)),

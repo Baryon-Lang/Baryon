@@ -32,7 +32,7 @@ pub(crate) enum Form<'db> {
     Nothing,
     /// One number.
     Number(Number),
-    /// A tuple's items or a struct's fields.
+    /// A tuple's items, a struct's fields, or a complex number's two parts.
     Record(Vec<Type<'db>>),
     /// A `Fixed` array.
     Fixed {
@@ -100,6 +100,10 @@ impl<'db> Writer<'_, 'db> {
             TypeKind::Primitive(Primitive::Float(float)) => {
                 Ok(Form::Number(Number::Float(float.bits())))
             }
+            TypeKind::Primitive(Primitive::Complex(_)) => match self.complex_part(ty) {
+                Some(part) => record(vec![part, part]),
+                None => Err(self.no_type(ty)),
+            },
             TypeKind::Tuple(items) => record(items.clone()),
             TypeKind::Struct(nominal) => match (self.program.declared)(nominal) {
                 Declared::Struct(fields) => record(fields),
