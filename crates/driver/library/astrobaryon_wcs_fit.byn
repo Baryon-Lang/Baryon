@@ -7,7 +7,7 @@ the stars' distances on the sky, then, with a `sip_degree`, over those and the S
 together, by their distances on the projection plane.
 """
 
-from math import ceil, cos, inf, nan, radians
+from math import ceil, cos, fabs, inf, isinf, isnan, nan, radians
 
 from astrobaryon import units as u
 from coordinates_sky import SkyCoord
@@ -21,6 +21,7 @@ from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees
 from astrobaryon_wcs_wcs import WCS
 
 # The projection codes of paper II, which AstroPy takes; those not built here raise when used.
+_LARGEST_PIXEL: Final = 9007199254740992.0  # 2⁵³, past which an `f64` skips whole pixels
 _PROJECTIONS: Final = (
     "AZP, SZP, TAN, STG, SIN, ARC, ZEA, AIR, CYP, CEA, CAR, MER, SFL, PAR, MOL, AIT, COP, COE, "
     "COD, COO, BON, PCO, TSC, CSC, QSC, HPX, XPH"
@@ -42,7 +43,8 @@ def fit_wcs_from_points(
     a code, `projection` takes a system to start from, whose projection and matrix are the first
     guess. `sip_degree` fits SIP distortion polynomials of that degree too.
 
-    Raises `ValueError` for no points, arrays of different lengths, a frame FITS has no name for
+    Raises `ValueError` for no points, arrays of different lengths, a pixel or a position that is
+    NaN or infinite, one star, stars all in one row or one column, a frame FITS has no name for
     and a projection that is unknown or not built.
 
     The time grows with the number of positions, whose pixels are computed again at every step.
@@ -113,6 +115,7 @@ def _fitted(
             f"{xp.shape[0]} x and {yp.shape[0]} y pixels cannot be paired with "
             f"{len(world_coords)} positions"
         )
+    _check_pixels(xp, yp)
     lon = many_longitudes(world_coords.position).degree
     lat = many_latitudes(world_coords.position).degree
     fitted = start
@@ -153,6 +156,20 @@ def _begun(projection: WCS) -> WCS:
     made = WCS(naxis=projection.naxis)
     made.wcs = copied(projection.wcs)
     return made
+
+
+def _check_pixels(x: Array[f64, 1], y: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a pixel no image has: with AstroPy's message for one that is NaN or
+    infinite, its `OverflowError` for the second, and for one past `_LARGEST_PIXEL`, where AstroPy
+    fits numbers that mean nothing."""
+    for values in [x.copy(), y.copy()]:
+        for value in values:
+            if isnan(value):
+                raise ValueError("cannot convert float NaN to integer")
+            if isinf(value):
+                raise ValueError("cannot convert float infinity to integer")
+            if fabs(value) > _LARGEST_PIXEL:
+                raise ValueError(f"the pixel {value} is too far from the image to fit")
 
 
 def _span(largest: f64) -> int:
@@ -244,6 +261,8 @@ def _fit_linear(
     start = Array([cd[0, 0], cd[0, 1], cd[1, 0], cd[1, 1], crpix[0], crpix[1]])
     low = Array([-inf, -inf, -inf, -inf, limits[0], limits[2]])
     high = Array([inf, inf, inf, inf, limits[1], limits[3]])
+    if not (limits[0] <= crpix[0] <= limits[1] and limits[2] <= crpix[1] <= limits[3]):
+        raise ValueError("Initial guess is outside of provided bounds")
     prm = copied(fitted.wcs)
     best = least_squares(
         _linear_residuals, start, bounds=(low, high),
@@ -256,7 +275,7 @@ def _fit_linear(
 def _powers(degree: int) -> list[tuple[int, int]]:
     """The powers `(i, j)` of a SIP polynomial's terms, of order 2 to `degree`."""
     return [
-        (i, j) for i in range(degree + 1) for j in range(degree + 1) if 1 < i + j and i + j <= degree
+        (i, j) for i in range(degree + 1) for j in range(degree + 1) if 1 < i + j <= degree
     ]
 
 

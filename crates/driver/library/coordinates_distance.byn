@@ -149,6 +149,11 @@ def _modulus(parsecs: f64) -> f64:
     return nan if parsecs < 0.0 else 5.0 * log10(parsecs) - 5.0
 
 
+def _parallax(parsecs: f64) -> f64:
+    """The parallax in milliarcseconds of a distance in parsecs, NaN for one below zero."""
+    return nan if parsecs < 0.0 else 1.0 / parsecs * 1000.0
+
+
 def _parallax_allowed(least: f64, allow_negative: bool) -> Raises[None, ValueError]:
     """Raises AstroPy's `ValueError` for a `least` parallax below zero."""
     if least < 0.0 and not allow_negative:
@@ -220,7 +225,8 @@ class Distance[V](Struct):
         self.unit = kept
 
     def __init__(
-        self: Distance[Array[f64, 1]], value: Array[f64, 1], unit: str, *, allow_negative: bool = False,
+        self: Distance[Array[f64, 1]], value: Array[f64, 1], unit: str,
+        *, allow_negative: bool = False,
     ) -> Raises[None, ValueError]:
         """Many distances in `unit`. Raises as one does, for any of them."""
         held, kept = _held_many(value, unit, None, allow_negative)
@@ -256,7 +262,8 @@ class Distance[V](Struct):
         self.unit = kept
 
     def __init__(
-        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.pc], unit: str | None = None, *,
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.pc],
+        unit: str | None = None, *,
         allow_negative: bool = False,
     ) -> Raises[None, ValueError]:
         """The distances of lengths in parsecs."""
@@ -275,7 +282,8 @@ class Distance[V](Struct):
         self.unit = kept
 
     def __init__(
-        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.kpc], unit: str | None = None, *,
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.kpc],
+        unit: str | None = None, *,
         allow_negative: bool = False,
     ) -> Raises[None, ValueError]:
         """The distances of lengths in kiloparsecs."""
@@ -294,7 +302,8 @@ class Distance[V](Struct):
         self.unit = kept
 
     def __init__(
-        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.Mpc], unit: str | None = None, *,
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.Mpc],
+        unit: str | None = None, *,
         allow_negative: bool = False,
     ) -> Raises[None, ValueError]:
         """The distances of lengths in megaparsecs."""
@@ -313,7 +322,8 @@ class Distance[V](Struct):
         self.unit = kept
 
     def __init__(
-        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.lyr], unit: str | None = None, *,
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.lyr],
+        unit: str | None = None, *,
         allow_negative: bool = False,
     ) -> Raises[None, ValueError]:
         """The distances of lengths in light years."""
@@ -332,7 +342,8 @@ class Distance[V](Struct):
         self.unit = kept
 
     def __init__(
-        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.AU], unit: str | None = None, *,
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.AU],
+        unit: str | None = None, *,
         allow_negative: bool = False,
     ) -> Raises[None, ValueError]:
         """The distances of lengths in astronomical units."""
@@ -351,7 +362,8 @@ class Distance[V](Struct):
         self.unit = kept
 
     def __init__(
-        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.km], unit: str | None = None, *,
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.km],
+        unit: str | None = None, *,
         allow_negative: bool = False,
     ) -> Raises[None, ValueError]:
         """The distances of lengths in kilometres."""
@@ -370,7 +382,8 @@ class Distance[V](Struct):
         self.unit = kept
 
     def __init__(
-        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.m], unit: str | None = None, *,
+        self: Distance[Array[f64, 1]], value: Quantity[Array[f64, 1], u.m],
+        unit: str | None = None, *,
         allow_negative: bool = False,
     ) -> Raises[None, ValueError]:
         """The distances of lengths in metres."""
@@ -555,6 +568,29 @@ class Distance[V](Struct):
         for i in range(out.shape[0]):
             out[i] = _modulus(out[i])
         return out * u.mag
+
+    @property
+    def parallax(self: Distance[f64]) -> Quantity[u.mas]:
+        """The parallax, NaN for a negative distance: `Distance(10.0, "pc").parallax` is 100 mas."""
+        return _parallax(self.pc) * u.mas
+
+    @property
+    def parallax(self: Distance[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas]:
+        """The parallaxes."""
+        out = self.pc
+        for i in range(out.shape[0]):
+            out[i] = _parallax(out[i])
+        return out * u.mas
+
+    @property
+    def quantity(self: Distance[f64]) -> Quantity[u.pc]:
+        """The distance as a quantity, which `distance.to(u.lyr)` converts."""
+        return self.pc * u.pc
+
+    @property
+    def quantity(self: Distance[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.pc]:
+        """The distances as one quantity."""
+        return self.pc * u.pc
 
     @property
     def z(self: Distance[f64]) -> f64:

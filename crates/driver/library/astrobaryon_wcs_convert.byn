@@ -1,6 +1,7 @@
 """AstroBaryon's world coordinate systems (roadmap 3.32.1): `pixel_to_skycoord` and
 `skycoord_to_pixel` of AstroPy's `astropy.wcs.utils`, which take the origin and whether to go
-through the distortion, and `pixel_to_pixel`, from one image to another. Internal to `astrobaryon.wcs.utils`, which re-exports them.
+through the distortion, and `pixel_to_pixel`, from one image to another. Internal to
+`astrobaryon.wcs.utils`, which re-exports them.
 
 AstroPy first reorders the system with the longitude axis first (`wcs.sub`), pixel axes
 included, so for a system whose latitude axis comes first these take and give pixels in that
