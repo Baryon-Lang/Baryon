@@ -13,16 +13,17 @@ from math import hypot
 
 from photutils_masks import ApertureMask, BoundingBox, aperture_masks, bounding_boxes
 from photutils_photometry import Shape, polygon_shape, rectangle_shape
+from photutils_placing import PixelAperture
 from photutils_plot import plot_shapes
 from photutils_skyapertures import SkyRectangularAnnulus, SkyRectangularAperture
 from photutils_to_sky import rectangle_to_sky, rectangular_annulus_to_sky
 from photutils_skypolygon import SkyPolygonAperture, polygon_to_sky
 from photutils_polygon import Polygon, numpy_sum, signed_area, simple_polygon
-from photutils_shapes import checked_positions, inner_size, one_position, outer_size
-from photutils_shapes import finite_theta, positive_size
+from photutils_shapes import checked_positions, inner_size, listed_positions, one_position
+from photutils_shapes import finite_theta, outer_size, positive_size
 
 
-class RectangularAperture(Struct):
+class RectangularAperture(Struct, PixelAperture):
     """Rectangles of one size and angle centred on one or more positions, as Photutils'
     `RectangularAperture`."""
 
@@ -47,6 +48,15 @@ class RectangularAperture(Struct):
     ) -> Raises[None, ValueError]:
         """One rectangle about the position `(x, y)`."""
         self.positions = checked_positions(one_position(positions))
+        self.w = positive_size(w, "w")
+        self.h = positive_size(h, "h")
+        self.theta = finite_theta(theta)
+
+    def __init__(
+        self, positions: list[tuple[f64, f64]], w: f64, h: f64, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """Rectangles about each `(x, y)` of `positions`, a list."""
+        self.positions = checked_positions(listed_positions(positions))
         self.w = positive_size(w, "w")
         self.h = positive_size(h, "h")
         self.theta = finite_theta(theta)
@@ -83,12 +93,16 @@ class RectangularAperture(Struct):
         axes or its Jacobian is not finite."""
         return rectangle_to_sky(self.positions, self.w, self.h, self.theta, wcs)
 
+    def _positions(self) -> Array[f64, 2]:
+        """The positions, for the photometry driver."""
+        return self.positions.copy()
+
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
         return rectangle_shape(0.0, 0.0, self.w, self.h, self.theta)
 
 
-class RectangularAnnulus(Struct):
+class RectangularAnnulus(Struct, PixelAperture):
     """Frames between two rectangles of one angle about one or more positions, as Photutils'
     `RectangularAnnulus`."""
 
@@ -121,6 +135,18 @@ class RectangularAnnulus(Struct):
     ) -> Raises[None, ValueError]:
         """One frame about the position `(x, y)`."""
         self.positions = checked_positions(one_position(positions))
+        self.w_in = positive_size(w_in, "w_in")
+        self.w_out = outer_size(w_in, w_out, "w_in", "w_out")
+        self.h_out = positive_size(h_out, "h_out")
+        self.h_in = inner_size(w_in * h_out / w_out, h_in, h_out, "h_in", "h_out")
+        self.theta = finite_theta(theta)
+
+    def __init__(
+        self, positions: list[tuple[f64, f64]], w_in: f64, w_out: f64, h_out: f64,
+        h_in: f64 | None = None, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """Frames about each `(x, y)` of `positions`, a list."""
+        self.positions = checked_positions(listed_positions(positions))
         self.w_in = positive_size(w_in, "w_in")
         self.w_out = outer_size(w_in, w_out, "w_in", "w_out")
         self.h_out = positive_size(h_out, "h_out")
@@ -161,12 +187,16 @@ class RectangularAnnulus(Struct):
             self.positions, self.w_in, self.w_out, self.h_in, self.h_out, self.theta, wcs,
         )
 
+    def _positions(self) -> Array[f64, 2]:
+        """The positions, for the photometry driver."""
+        return self.positions.copy()
+
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
         return rectangle_shape(self.w_in, self.h_in, self.w_out, self.h_out, self.theta)
 
 
-class PolygonAperture(Struct):
+class PolygonAperture(Struct, PixelAperture):
     """Polygons of one shape about one or more positions, as Photutils' `PolygonAperture`. The
     polygon may be convex or not, but its sides must not cross."""
 
@@ -189,6 +219,13 @@ class PolygonAperture(Struct):
     ) -> Raises[None, ValueError]:
         """One polygon about the position `(x, y)`."""
         self.positions = checked_positions(one_position(positions))
+        self.vertex_offsets = _corners(simple_polygon(vertex_offsets, "vertex_offsets"))
+
+    def __init__(
+        self, positions: list[tuple[f64, f64]], vertex_offsets: Array[f64, 2],
+    ) -> Raises[None, ValueError]:
+        """Polygons about each `(x, y)` of `positions`, a list."""
+        self.positions = checked_positions(listed_positions(positions))
         self.vertex_offsets = _corners(simple_polygon(vertex_offsets, "vertex_offsets"))
 
     @property
@@ -240,6 +277,10 @@ class PolygonAperture(Struct):
         """The polygons on the sky through `wcs`, a `SkyPolygonAperture`: the corners about
         the first position go through the system one by one, as Photutils' `to_sky`."""
         return polygon_to_sky(self.positions, self.vertex_offsets, wcs)
+
+    def _positions(self) -> Array[f64, 2]:
+        """The positions, for the photometry driver."""
+        return self.positions.copy()
 
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
