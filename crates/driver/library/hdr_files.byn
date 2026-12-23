@@ -1,0 +1,317 @@
+"""Internal file of the image library (roadmap 4.8.19.6): reads and writes a Radiance HDR file, from
+Ward's "Real Pixels" (Graphics Gems II, 1991) and "Radiance File Formats". A program cannot import
+this file.
+
+A file is lines of text, an empty line, a line with the size, and the pixels: red, green and blue as
+bytes that share a fourth, the power of two they are multiplied by. That gives light of any strength
+with an error of 1% at the most. Rows of 8 to 32767 pixels are run-length encoded, each of the four
+bytes on its own.
+"""
+
+from math import inf
+from os import ErrorKind
+
+from images_limit import MOST_PIXELS, past_limit
+
+_BRIGHTEST: Final = 1.6947656946257677e38  # 255 * 2**119, the most that a pixel can say
+
+
+class HdrImage(Struct):
+    """What a file holds."""
+
+    samples: Array[f32, 3]  # rows by columns by red, green and blue, as they are in the file
+    exposure: f64  # what the light was multiplied by before it was stored; 1 when nothing is said
+
+
+def bad_hdr(problem: str) -> OSError:
+    """The error for a file that breaks the format's description, or uses what is not supported, as
+    `problem` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "Radiance HDR file: " + problem, "")
+
+
+def is_hdr(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as a Radiance file does, with `#?RADIANCE` or, from some programs,
+    `#?RGBE`."""
+    for word in ["#?RADIANCE", "#?RGBE"]:
+        start = word.encode()
+        if len(data) > len(start) and (data[: len(start)] == start).all():
+            return True
+    return False
+
+
+def read_hdr(data: Array[u8, 1], most_pixels: int = MOST_PIXELS) -> Raises[HdrImage, OSError]:
+    """The picture in `data`, the bytes of a whole Radiance file, upright whatever order its pixels
+    have. Divide the samples by the `exposure` to get the light in watts per steradian and square
+    metre. A colour byte stands for the middle of the numbers that are stored as it, as Ward has it:
+    1.0 comes back as 1.0039.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file that is not Radiance's, is damaged or cut
+    short, has colours of CIE XYZ, which are not supported, or more than `most_pixels` pixels.
+    """
+    if not is_hdr(data):
+        raise bad_hdr("the first bytes are not a Radiance file's")
+    exposure = 1.0
+    line, at = _line(data, 0)
+    while line != "":
+        line, at = _line(data, at)
+        if line.startswith("FORMAT="):
+            kind = line[7:].strip()
+            if kind != "32-bit_rle_rgbe":
+                raise bad_hdr(f"pixels of the kind '{kind}' are not supported")
+        elif line.startswith("EXPOSURE="):
+            try:
+                exposure *= float(line[9:].strip())
+            except ValueError as error:
+                raise bad_hdr("its exposure is not a number")
+            if not 0.0 < exposure < inf:
+                raise bad_hdr("its exposure is not above 0")
+    line, at = _line(data, at)
+    words = line.split()
+    if len(words) != 4:
+        raise bad_hdr("its size is damaged")
+    by_rows = words[0].endswith("Y")
+    first = _axis(words[0], "Y" if by_rows else "X")
+    second = _axis(words[2], "X" if by_rows else "Y")
+    lines, length = _whole(words[1]), _whole(words[3])
+    if lines == 0 or length == 0:
+        raise bad_hdr("its width or height is 0")
+    problem = past_limit(length if by_rows else lines, lines if by_rows else length, most_pixels)
+    if problem != "":
+        raise bad_hdr(problem)
+    pixels = _pixels(data, at, lines, length)
+
+    height, width = (lines, length) if by_rows else (length, lines)
+    # -Y goes down and +X to the right, which is how an array is laid out.
+    is_flipped, is_mirrored = (first, not second) if by_rows else (second, not first)
+    powers: Array[f32, 1] = Array.zeros(256, f32)
+    for power in range(1, 256):
+        powers[power] = f32(2.0 ** float(power - 136))
+    out: Array[f32, 3] = Array.zeros((height, width, 3), f32)
+    for row in prange(height):
+        y = height - 1 - row if is_flipped else row
+        for column in range(width):
+            x = width - 1 - column if is_mirrored else column
+            place = y * width + x if by_rows else x * height + y
+            power = int(pixels[place, 3])
+            if power > 0:
+                for channel in range(3):
+                    middle = f32(pixels[place, channel]) + f32(0.5)
+                    out[row, column, channel] = middle * powers[power]
+    return HdrImage(out, exposure)
+
+
+def _line(data: Array[u8, 1], start: int) -> Raises[tuple[str, int], OSError]:
+    """The line of text from byte `start`, without its end, and where the next one starts."""
+    at = start
+    while at < len(data) and data[at] != 10:
+        at += 1
+    if at == len(data) or at - start > 4096:
+        raise bad_hdr("it ends inside the header")
+    stop = at - 1 if at > start and data[at - 1] == 13 else at
+    try:
+        return (data[start:stop].copy().decode(), at + 1)
+    except ValueError as error:
+        raise bad_hdr("its header is damaged")
+
+
+def _axis(word: str, letter: str) -> Raises[bool, OSError]:
+    """Whether the direction `word`, a sign and the `letter` of its axis, is positive."""
+    if word != "+" + letter and word != "-" + letter:
+        raise bad_hdr("its size is damaged")
+    return word.startswith("+")
+
+
+def _whole(word: str) -> Raises[int, OSError]:
+    """The whole number that `word` spells, up to nine digits."""
+    value = 0
+    for digit in word.encode():
+        if not 48 <= digit <= 57 or value >= 100000000:
+            raise bad_hdr("its size is damaged")
+        value = value * 10 + int(digit) - 48
+    return value
+
+
+def _pixels(
+    data: Array[u8, 1], start: int, lines: int, length: int
+) -> Raises[Array[u8, 2], OSError]:
+    """The four bytes of each pixel, line after line, from byte `start`. A line that starts with 2,
+    2 and its length is run-length encoded; in another, three bytes of 1 repeat the pixel before, as
+    often as the fourth says."""
+    # Encoded, 127 pixels take 2 bytes for each of the four; a repeat stands for up to 255 and more.
+    if lines > len(data) - start:
+        raise bad_hdr("its image data is cut short")
+    out: Array[u8, 2] = Array.zeros((lines * length, 4), u8)
+    at = start
+    for line in range(lines):
+        first = line * length
+        if at + 4 > len(data):
+            raise bad_hdr("its image data is cut short")
+        said = int(data[at + 2]) << 8 | int(data[at + 3])
+        if 8 <= length <= 32767 and data[at] == 2 and data[at + 1] == 2 and said < 32768:
+            if said != length:
+                raise bad_hdr("a line is not as long as the picture is wide")
+            at = _runs(data, at + 4, first, length, out)
+        else:
+            at = _repeats(data, at, first, length, out)
+        if at < 0:
+            raise bad_hdr("its image data is damaged or cut short")
+    return out
+
+
+def _runs(
+    data: Array[u8, 1], start: int, first: int, length: int, out: InOut[Array[u8, 2]]
+) -> int:
+    """Fills the line of `length` pixels from the one numbered `first`: all reds, all greens, all
+    blues and all powers. A byte above 128 is a run of so many less 128 of the next; another is how
+    many bytes follow as they are. Gives the place after it, or -1 where it is damaged."""
+    at = start
+    for channel in range(4):
+        done = 0
+        while done < length:
+            if at + 2 > len(data):
+                return -1
+            code = int(data[at])
+            count = code - 128 if code > 128 else code
+            taken = 1 if code > 128 else code
+            if count == 0 or count > length - done or at + 1 + taken > len(data):
+                return -1
+            for i in range(count):
+                out[first + done + i, channel] = data[at + 1 + (0 if code > 128 else i)]
+            done += count
+            at += 1 + taken
+    return at
+
+
+def _repeats(
+    data: Array[u8, 1], start: int, first: int, length: int, out: InOut[Array[u8, 2]]
+) -> int:
+    """The same for a line of whole pixels. Repeats that follow each other are the digits of one
+    number to the base 256, the lowest first."""
+    at, done, shift = start, 0, 0
+    while done < length:
+        if at + 4 > len(data):
+            return -1
+        if data[at] == 1 and data[at + 1] == 1 and data[at + 2] == 1:
+            if first + done == 0 or shift > 24:
+                return -1
+            count = int(data[at + 3]) << shift
+            if count > length - done:
+                return -1
+            for i in range(count):
+                out[first + done + i, :] = out[first + done - 1, :].copy()
+            done += count
+            shift += 8
+        else:
+            for channel in range(4):
+                out[first + done, channel] = data[at + channel]
+            done += 1
+            shift = 0
+        at += 4
+    return at
+
+
+def write_hdr(samples: Array[f32, 3]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of a Radiance HDR file with the picture `samples`, rows by columns by channels: 1
+    for greys or 3 for red, green and blue. What `read_hdr` gives back is stored as the same bytes
+    again. A number below 0, or that is none, becomes 0, and one above 1.69e38 becomes that.
+
+    # Errors
+
+    `ValueError` for a picture with alpha, which the format has no room for, or without pixels.
+    """
+    height, width, channels = samples.shape
+    if channels == 2 or channels == 4:
+        raise ValueError("a Radiance HDR file has no alpha")
+    if height == 0 or width == 0:
+        raise ValueError("a Radiance HDR file needs at least one pixel")
+    is_packed = 8 <= width <= 32767
+    most = 4 + 4 * (width + width // 64 + 2)
+    rows: Array[u8, 2] = Array.zeros((height, most), u8)
+    lengths: Array[int, 1] = Array.zeros(height, int)
+    for row in prange(height):
+        plain: Array[u8, 2] = Array.zeros((4, width), u8)
+        for column in range(width):
+            red = float(samples[row, column, 0])
+            green = float(samples[row, column, 1 if channels == 3 else 0])
+            blue = float(samples[row, column, 2 if channels == 3 else 0])
+            stored = _stored(red, green, blue)
+            for channel in range(4):
+                plain[channel, column] = stored[channel]
+        length = 0
+        if is_packed:
+            for i, value in enumerate([2, 2, width >> 8, width & 255]):
+                rows[row, i] = u8(value)
+            length = 4
+            for channel in range(4):
+                piece = _packed(plain[channel, :])
+                for i in range(len(piece)):
+                    rows[row, length + i] = piece[i]
+                length += len(piece)
+        else:
+            for column in range(width):
+                for channel in range(4):
+                    rows[row, 4 * column + channel] = plain[channel, column]
+            length = 4 * width
+        lengths[row] = length
+    head = f"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y {height} +X {width}\n".encode()
+    out: Array[u8, 1] = Array.zeros(len(head) + int(lengths.sum()), u8)
+    out[: len(head)] = head
+    at = len(head)
+    for row in range(height):
+        out[at : at + lengths[row]] = rows[row, : lengths[row]]
+        at += lengths[row]
+    return out
+
+
+def _stored(red: f64, green: f64, blue: f64) -> Array[u8, 1]:
+    """The four bytes of a colour. The power makes the strongest channel 128 to 255."""
+    out: Array[u8, 1] = Array.zeros(4, u8)
+    channels = [red, green, blue]
+    strongest = 0.0
+    for i in range(3):
+        channels[i] = min(channels[i], _BRIGHTEST) if channels[i] > 0.0 else 0.0
+        strongest = max(strongest, channels[i])
+    if strongest < 1e-32:
+        return out
+    power = 136
+    scale = 1.0
+    while strongest * scale >= 256.0:
+        scale *= 0.5
+        power += 1
+    while strongest * scale < 128.0:
+        scale *= 2.0
+        power -= 1
+    for i in range(3):
+        out[i] = u8(int(channels[i] * scale))
+    out[3] = u8(power)
+    return out
+
+
+def _packed(plain: Array[u8, 1]) -> Array[u8, 1]:
+    """One channel of a row, run-length encoded. Runs of four and more are stored as runs."""
+    out: Array[u8, 1] = Array.zeros(len(plain) + len(plain) // 64 + 2, u8)
+    at, to = 0, 0
+    while at < len(plain):
+        run = _run(plain, at)
+        count = run
+        if run < 4:
+            count = 0
+            while count < 128 and at + count < len(plain) and _run(plain, at + count) < 4:
+                count += 1
+        out[to] = u8(128 + count if run >= 4 else count)
+        to += 1
+        for i in range(1 if run >= 4 else count):
+            out[to] = plain[at + i]
+            to += 1
+        at += count
+    return out[:to].copy()
+
+
+def _run(plain: Array[u8, 1], at: int) -> int:
+    """How many bytes from the one numbered `at` are the same, 127 at most."""
+    count = 1
+    while count < 127 and at + count < len(plain) and plain[at + count] == plain[at]:
+        count += 1
+    return count

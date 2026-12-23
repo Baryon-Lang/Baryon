@@ -1,0 +1,49 @@
+"""Reads the files of `tga.txt` and `tga_damaged.txt`, which `record_tga.py` writes, and writes some
+of the pictures again (roadmap 4.8.19.3).
+"""
+
+from checks import check_damaged, check_hurt, check_pictures, from_hex, picture
+from tga_read import read_tga
+from tga_write import write_tga
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    check_pictures("tga.txt", told)
+    check_damaged("tga_damaged.txt", told)
+    check_hurt("tga.txt", told)
+    written()
+
+
+def told(data: Array[u8, 1]) -> Raises[str, OSError]:
+    """The picture in `data`, in short, where it is not larger than a million pixels."""
+    return picture(read_tga(data, 1000000))
+
+
+def written() -> Raises[None, OSError | ValueError]:
+    """Writes the pictures of the files that have the layout `write_tga` chooses, which must give
+    the same bytes; every picture packed and plain, which must read back the same; and rows whose
+    runs lie around the longest packet."""
+    same, again = 0, 0
+    with open("tga.txt") as file:
+        for line in file:
+            words = line.split()
+            data = from_hex(words[1])
+            made = read_tga(data)
+            if words[0].startswith("write-"):
+                same += int((write_tga(made, words[0].startswith("write-packed")) == data).all())
+            for packed in [False, True]:
+                again += int((read_tga(write_tga(made, packed)) == made).all())
+    print(f"{same} files written the same, {again} pictures read back")
+    again = 0
+    for length in [1, 2, 3, 126, 127, 128, 129, 130, 255, 256, 257, 258, 400]:
+        for channels in range(1, 5):
+            long: Array[u8, 3] = Array.zeros((2, 400, channels), u8)
+            for column in range(400):
+                long[0, column, channels - 1] = u8(column // length % 2)
+                long[1, column, 0] = u8(column % 251 if column > length else 9)
+            again += int((read_tga(write_tga(long, True)) == long).all())
+    print(f"{again} pictures of long runs read back")
+    try:
+        write_tga(Array.zeros((1, 65536, 1), u8))
+    except ValueError as error:
+        print(error.message)
