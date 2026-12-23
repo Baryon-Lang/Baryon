@@ -156,6 +156,14 @@ def _down[T: Number](
         for i in range(weights.counts[row]):
             weight = weights.values[row, i]
             source = weights.firsts[row] + i
+            if channels == 3:
+                # The same with each channel named, which the compiler can do several of at once.
+                # Four channels gained nothing measurable from it.
+                for column in range(columns):
+                    totals[column, 0] += load(samples[source, column, 0]) * weight
+                    totals[column, 1] += load(samples[source, column, 1]) * weight
+                    totals[column, 2] += load(samples[source, column, 2]) * weight
+                continue
             for column in range(columns):
                 for channel in range(channels):
                     totals[column, channel] += load(samples[source, column, channel]) * weight
