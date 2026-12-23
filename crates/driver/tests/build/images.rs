@@ -364,6 +364,11 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
         "image-resources",
         include_str!("../../../../docs/reference/image-resources.md"),
         2,
+    )?;
+    page_holds(
+        "image-retouch",
+        include_str!("../../../../docs/reference/image-retouch.md"),
+        2,
     )
 }
 

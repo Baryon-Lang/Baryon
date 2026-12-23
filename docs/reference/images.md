@@ -12,6 +12,7 @@ paths](image-paths.md) has curves to fill and to draw along, [Image text](image-
 [Image brushes](image-brushes.md) a pencil, a paintbrush and an eraser, and
 [Image fills](image-fills.md) gradients and patterns, which
 [Image resources](image-resources.md) also reads from files.
+[Image retouching](image-retouch.md) repairs a picture with its own parts.
 
 | Name | What it is |
 | --- | --- |
