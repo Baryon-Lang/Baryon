@@ -1,0 +1,259 @@
+"""Photutils-Baryon's Airy-disk models of a star (roadmap 4.7.11): `AiryDiskPSF`, the value at
+a point, and `AiryDiskPRF`, averaged over each pixel.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import pi
+
+from astrobaryon_models_fittable import copied, holding
+from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter
+from astrobaryon_models_radial import AIRY_ZERO_OVER_PI
+from photutils_psf_profile import (
+    BoundingRectangle, PixelNodes, PSFModel, at_point, on_grid, pixel_nodes, pixel_slopes,
+    pixel_values, point_slopes, point_values, square,
+)
+from photutils_psf_shapes import AiryProfile
+
+# The distance, in radius of the first zero units of `pi r'`, where an Airy disk is half its
+# peak, as Photutils has it.
+AIRY_HALF_WIDTH: Final = 1.616339948310703
+
+
+class AiryDiskPSF(Struct, PSFModel):
+    """An Airy disk of total flux `flux`, as Photutils' `AiryDiskPSF`: a star seen through a
+    circular aperture with no atmosphere, as a space telescope sees it, 0 first at distance
+    `radius`. It is the value at a point; `AiryDiskPRF` averages it over a pixel. A fitter moves
+    `flux`, `x_0` and `y_0`; `radius` is `fixed` until a program frees it.
+
+    ```
+    from photutils.psf import AiryDiskPSF
+
+    star = AiryDiskPSF(flux=100.0, x_0=5.0, y_0=4.0, radius=3.0)
+    print(star(5.0, 4.0), star.fwhm)
+    ```
+    """
+
+    flux: Parameter  # the total flux, the model summed over the whole plane
+    x_0: Parameter  # the x of the centre
+    y_0: Parameter  # the y of the centre
+    radius: Parameter  # the radius of the first dark ring
+    bbox_factor: f64  # the half-width of `bounding_box`, in full widths at half maximum
+
+    def __init__(
+        self, *,
+        flux: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, radius: f64 = 1.0, bbox_factor: f64 = 10.0,
+    ):
+        """An Airy disk with Photutils' defaults: flux 1 at the origin, first dark ring at 1."""
+        self.flux = Parameter("flux", flux)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.radius = Parameter("radius", radius, fixed=True, min=FLOAT_EPSILON)
+        self.bbox_factor = bbox_factor
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in Photutils' order."""
+        return ["flux", "x_0", "y_0", "radius"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.flux.value, self.x_0.value, self.y_0.value, self.radius.value])
+
+    @property
+    def fwhm(self) -> f64:
+        """The full width at half maximum."""
+        return _fwhm(self.radius.value)
+
+    @property
+    def bounding_box(self) -> BoundingRectangle:
+        """The rectangle outside which the model is taken as 0, `((y_low, y_high), (x_low,
+        x_high))`: `bbox_factor` full widths at half maximum to each side."""
+        return self.fit_bounding_box(self.parameters)
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The model at `(x, y)`."""
+        return at_point(self, x, y)
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The model at each point `(x[k], y[k])`."""
+        return self.fit_evaluate(x, y, self.parameters)
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The model at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        return on_grid(self, x, y)
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, radius: f64,
+    ) -> Array[f64, 1]:
+        """The model of the parameters given, not the model's own, at each point, as
+        Photutils' `evaluate`."""
+        return point_values(AiryProfile(flux, radius), x, y, x_0, y_0)
+
+    def fit_deriv(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, radius: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the model of the parameters given with respect to each
+        parameter, one row per parameter in the order of `param_names`, one column per point,
+        as Photutils' `fit_deriv`."""
+        return point_slopes(AiryProfile(flux, radius), x, y, x_0, y_0)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.radius)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> AiryDiskPSF:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = AiryDiskPSF(bbox_factor=self.bbox_factor)
+        model.flux = holding(self.flux, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.y_0 = holding(self.y_0, values[2])
+        model.radius = holding(self.radius, values[3])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, y, values[0], values[1], values[2], values[3])
+
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
+        return square(values[1], values[2], self.bbox_factor * _fwhm(values[3]))
+
+
+class AiryDiskPRF(Struct, PSFModel):
+    """`AiryDiskPSF` averaged over each pixel, as Photutils' `AiryDiskPRF`: the flux that falls in
+    the pixel, one unit on a side, whose centre is `(x, y)`. The average is
+    a Gauss-Legendre sum of `n_nodes` points along each side of the pixel, 9 as in Photutils.
+
+    ```
+    from photutils.psf import AiryDiskPRF
+
+    star = AiryDiskPRF(flux=100.0, x_0=5.0, y_0=4.0, radius=3.0)
+    print(star(5.0, 4.0), star.n_nodes)
+    ```
+    """
+
+    flux: Parameter  # the total flux, the model summed over the whole plane
+    x_0: Parameter  # the x of the centre
+    y_0: Parameter  # the y of the centre
+    radius: Parameter  # the radius of the first dark ring
+    bbox_factor: f64  # the half-width of `bounding_box`, in full widths at half maximum
+    _nodes: PixelNodes  # the quadrature points of a pixel
+
+    def __init__(
+        self, *,
+        flux: f64 = 1.0, x_0: f64 = 0.0, y_0: f64 = 0.0, radius: f64 = 1.0, bbox_factor: f64 = 10.0,
+        n_nodes: int = 9,
+    ):
+        """An Airy disk with Photutils' defaults: flux 1 at the origin, first dark ring at 1.
+        Panics when `n_nodes` is below 1, where Photutils raises `ValueError`."""
+        self.flux = Parameter("flux", flux)
+        self.x_0 = Parameter("x_0", x_0)
+        self.y_0 = Parameter("y_0", y_0)
+        self.radius = Parameter("radius", radius, fixed=True, min=FLOAT_EPSILON)
+        self.bbox_factor = bbox_factor
+        self._nodes = pixel_nodes(n_nodes)
+
+    @property
+    def param_names(self) -> list[str]:
+        """The parameters' names, in Photutils' order."""
+        return ["flux", "x_0", "y_0", "radius"]
+
+    @property
+    def parameters(self) -> Array[f64, 1]:
+        """The parameters' values, in the order of `param_names`."""
+        return Array([self.flux.value, self.x_0.value, self.y_0.value, self.radius.value])
+
+    @property
+    def fwhm(self) -> f64:
+        """The full width at half maximum."""
+        return _fwhm(self.radius.value)
+
+    @property
+    def n_nodes(self) -> int:
+        """The number of quadrature points along each side of a pixel."""
+        return len(self._nodes.offsets)
+
+    @property
+    def bounding_box(self) -> BoundingRectangle:
+        """The rectangle outside which the model is taken as 0, `((y_low, y_high), (x_low,
+        x_high))`: `bbox_factor` full widths at half maximum to each side."""
+        return self.fit_bounding_box(self.parameters)
+
+    def __call__(self, x: f64, y: f64) -> f64:
+        """The model at `(x, y)`."""
+        return at_point(self, x, y)
+
+    def __call__(self, x: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+        """The model at each point `(x[k], y[k])`."""
+        return self.fit_evaluate(x, y, self.parameters)
+
+    def __call__(self, x: Array[f64, 2], y: Array[f64, 2]) -> Array[f64, 2]:
+        """The model at each point of a grid, such as the `x` and `y` of `mgrid`."""
+        return on_grid(self, x, y)
+
+    def evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, radius: f64,
+    ) -> Array[f64, 1]:
+        """The model of the parameters given, not the model's own, at each point, as
+        Photutils' `evaluate`."""
+        return pixel_values(AiryProfile(flux, radius), x, y, x_0, y_0, self._nodes)
+
+    def fit_deriv(
+        self, x: Array[f64, 1], y: Array[f64, 1], flux: f64, x_0: f64, y_0: f64, radius: f64,
+    ) -> Array[f64, 2]:
+        """The derivatives of the model of the parameters given with respect to each
+        parameter, one row per parameter in the order of `param_names`, one column per point,
+        as Photutils' `fit_deriv`."""
+        return pixel_slopes(AiryProfile(flux, radius), x, y, x_0, y_0, self._nodes)
+
+    def fit_parameters(self) -> list[Parameter]:
+        """The parameters, with their values and constraints, in the order of `param_names`,
+        for a fitter."""
+        return [copied(self.flux), copied(self.x_0), copied(self.y_0), copied(self.radius)]
+
+    def with_parameters(self, values: Array[f64, 1]) -> AiryDiskPRF:
+        """A copy holding `values`, in the order of `param_names`, with the same constraints,
+        as a fitter gives it."""
+        model = AiryDiskPRF(bbox_factor=self.bbox_factor, n_nodes=self.n_nodes)
+        model.flux = holding(self.flux, values[0])
+        model.x_0 = holding(self.x_0, values[1])
+        model.y_0 = holding(self.y_0, values[2])
+        model.radius = holding(self.radius, values[3])
+        return model
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        """`evaluate` with the parameters' `values` in one array, for a fitter."""
+        return self.evaluate(x, y, values[0], values[1], values[2], values[3])
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        """`fit_deriv` with the parameters' `values` in one array, for a fitter."""
+        return self.fit_deriv(x, y, values[0], values[1], values[2], values[3])
+
+    def fit_bounding_box(self, values: Array[f64, 1]) -> BoundingRectangle:
+        """`bounding_box` of the model of the parameter `values`, for a function that draws any
+        `PSFModel`."""
+        return square(values[1], values[2], self.bbox_factor * _fwhm(values[3]))
+
+
+def _fwhm(radius: f64) -> f64:
+    """The full width at half maximum of an Airy disk whose first dark ring is at `radius`."""
+    return 2.0 * AIRY_HALF_WIDTH * radius / AIRY_ZERO_OVER_PI / pi

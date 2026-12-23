@@ -2,9 +2,10 @@
 `EnsquaredCurveOfGrowth` against the results Photutils 3.1.1 recorded in `profiles.txt` (see
 `record.py`): every value within the relative bound in `tolerance.txt`, 0, the bit, where the C
 library is glibc's, as Photutils' was, NaN matching NaN, except a size found from an enclosed
-flux, to 1e-14 relative. Prints `done`, or each case that differs."""
+flux, to 1e-14 relative, and the values of a fit, to 1e-12. Prints `done`, or each
+case that differs."""
 
-from math import isnan
+from math import isnan, nan
 
 from photutils.profiles import (
     CurveOfGrowth,
@@ -249,11 +250,55 @@ def _growth(reader: InOut[Reader], kind: str) -> Raises[bool, ValueError]:
     return _near(size_at, reader.floats(ee.shape[0])) and good and not failed
 
 
+def _fitted(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+    """Checks one case of the Gaussian and Moffat fits."""
+    given = _inputs(reader, False)
+    reader.at += 1
+    rp = RadialProfile(given.data, (given.x, given.y), given.sizes, mask=given.mask)
+    if given.norm != "none":
+        rp.normalize(given.norm)
+    gaussian = rp.gaussian_fit
+    moffat = rp.moffat_fit
+    if gaussian is None or moffat is None:
+        return reader.words[reader.at] == "none" and gaussian is None and moffat is None
+    count = given.sizes.shape[0] - 1
+    round_star = [gaussian.amplitude.value, gaussian.stddev.value, _held(rp.gaussian_fwhm)]
+    good = _agrees(Array(round_star), reader.floats(3))
+    good = _agrees(_drawn(rp.gaussian_profile), reader.floats(count)) and good
+    winged = [
+        moffat.amplitude.value, moffat.gamma.value, moffat.alpha.value, _held(rp.moffat_fwhm),
+    ]
+    good = _agrees(Array(winged), reader.floats(4)) and good
+    return _agrees(_drawn(rp.moffat_profile), reader.floats(count)) and good
+
+
+def _held(value: f64 | None) -> f64:
+    """`value`, or NaN for None."""
+    if value is None:
+        return nan
+    return value
+
+
+def _drawn(values: Array[f64, 1] | None) -> Array[f64, 1]:
+    """A copy of `values`, or no values for None."""
+    if values is None:
+        return Array.zeros(0)
+    return values.copy()
+
+
+def _agrees(got: Array[f64, 1], want: Array[f64, 1]) -> bool:
+    """Whether a fit's values `got` are `want` to 1e-12 relative: the two fitters take the same
+    steps with different singular value decompositions."""
+    return _matches(got, want, 1e-12)
+
+
 def _checked(reader: InOut[Reader]) -> Raises[bool, ValueError]:
     """Checks one case of any kind."""
     kind = reader.word()
     if kind == "radial":
         return _radial(reader)
+    if kind == "fit":
+        return _fitted(reader)
     return _growth(reader, kind)
 
 
@@ -271,7 +316,7 @@ def main() -> Raises[None, OSError | ValueError]:
             if not _checked(reader):
                 print(f"case {cases - 1} ({reader.words[0]}) differs")
                 wrong += 1
-    if cases != 140:
-        print(f"{cases} cases, want 140")
+    if cases != 180:
+        print(f"{cases} cases, want 180")
     elif wrong == 0:
         print("done")

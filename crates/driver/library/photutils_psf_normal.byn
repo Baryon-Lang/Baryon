@@ -1,0 +1,237 @@
+"""The flux of a Gaussian that falls in a pixel (roadmap 4.7.11), for Photutils-Baryon's pixel
+response functions: exact with error functions where the axes are the image's, and with Owen's T
+function where they are turned, with Photutils' formulas from `psf/functional_models.py`.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import asin, copysign, cos, exp, hypot, inf, pi, sin
+
+from photutils_psf_profile import DEGREE, GAUSSIAN_FWHM_TO_SIGMA, PointProfile
+from special_error import erf, ndtr
+from special_kolmogorov import owens_t
+
+ROOT_TWO: Final = 1.4142135623730951  # sqrt(2)
+DENSITY: Final = 0.3989422804014327  # 1 / sqrt(2 pi), the standard normal density at 0
+SEPARABLE: Final = 1e-12  # the correlation below which the axes count as the image's
+
+
+class RoundPixelProfile(Struct, PointProfile):
+    """A round Gaussian averaged over a pixel, the product of a fraction along each axis."""
+
+    flux: f64  # the total flux
+    sigma: f64  # the standard deviation
+    width_scale: f64  # the standard deviation over the model's own width parameter
+
+    def slope_count(self) -> int:
+        """Four: `flux`, `x_0`, `y_0` and the width."""
+        return 4
+
+    def value(self, dx: f64, dy: f64) -> f64:
+        """The flux in the pixel whose centre is at an offset from the Gaussian's."""
+        width = ROOT_TWO * self.sigma
+        across = erf((dx + 0.5) / width) - erf((dx - 0.5) / width)
+        up = erf((dy + 0.5) / width) - erf((dy - 0.5) / width)
+        return self.flux / 4.0 * (across * up)
+
+    def slopes(self, dx: f64, dy: f64, out: InOut[Array[f64, 1]]) -> None:
+        """The derivatives at an offset."""
+        x = self._axis(dx)
+        y = self._axis(dy)
+        out[0] = x.fraction * y.fraction
+        out[1] = self.flux * x.by_centre * y.fraction
+        out[2] = self.flux * x.fraction * y.by_centre
+        by_sigma = self.flux * (x.by_width * y.fraction + x.fraction * y.by_width)
+        out[3] = by_sigma * self.width_scale
+
+    def _axis(self, offset: f64) -> _Axis:
+        """The fraction along one axis and its derivatives, `by_width` by the deviation."""
+        low = (offset - 0.5) / self.sigma
+        high = (offset + 0.5) / self.sigma
+        at_low = DENSITY * exp(-0.5 * (low * low))
+        at_high = DENSITY * exp(-0.5 * (high * high))
+        return _Axis(
+            0.5 * (erf(high / ROOT_TWO) - erf(low / ROOT_TWO)), (at_low - at_high) / self.sigma,
+            (low * at_low - high * at_high) / self.sigma, at_high - at_low,
+        )
+
+
+class PixelGaussianProfile(Struct, PointProfile):
+    """A Gaussian with turned axes averaged over a pixel, from its standard deviations along the
+    image's axes and their correlation."""
+
+    flux: f64  # the total flux
+    x_sigma: f64  # the standard deviation along the Gaussian's first axis
+    y_sigma: f64  # the standard deviation along its second axis
+    cos_theta: f64  # the cosine of the turn
+    sin_theta: f64  # the sine of the turn
+    x_std: f64  # the standard deviation along `x`
+    y_std: f64  # the standard deviation along `y`
+    rho: f64  # the correlation of `x` and `y`
+    root: f64  # sqrt(1 - rho**2), found from the deviations so that it keeps its digits
+
+    def __init__(self, flux: f64, x_fwhm: f64, y_fwhm: f64, theta: f64):
+        """The Gaussian of the model's parameters, `theta` in degrees."""
+        self.flux = flux
+        self.x_sigma = x_fwhm * GAUSSIAN_FWHM_TO_SIGMA
+        self.y_sigma = y_fwhm * GAUSSIAN_FWHM_TO_SIGMA
+        self.cos_theta = cos(theta * DEGREE)
+        self.sin_theta = sin(theta * DEGREE)
+        self.x_std = hypot(self.cos_theta * self.x_sigma, self.sin_theta * self.y_sigma)
+        self.y_std = hypot(self.sin_theta * self.x_sigma, self.cos_theta * self.y_sigma)
+        product = self.x_std * self.y_std
+        variances = self.x_sigma * self.x_sigma - self.y_sigma * self.y_sigma
+        self.rho = self.cos_theta * self.sin_theta * variances / product
+        self.root = self.x_sigma * self.y_sigma / product
+
+    def slope_count(self) -> int:
+        """Six: `flux`, `x_0`, `y_0`, `x_fwhm`, `y_fwhm` and `theta`."""
+        return 6
+
+    def value(self, dx: f64, dy: f64) -> f64:
+        """The flux in the pixel whose centre is at an offset from the Gaussian's."""
+        return self.flux * self._fraction(self._edges(dx, dy))
+
+    def slopes(self, dx: f64, dy: f64, out: InOut[Array[f64, 1]]) -> None:
+        """The derivatives at an offset, that of `theta` per degree. A Gaussian solves the
+        diffusion equation, so its derivatives by the covariance matrix are integrals along the
+        pixel's edges."""
+        edges = self._edges(dx, dy)
+        separable = abs(self.rho) < SEPARABLE
+        rates = self._separable_rates(edges) if separable else self._turned_rates(edges)
+        c = self.cos_theta
+        s = self.sin_theta
+        variances = self.x_sigma * self.x_sigma - self.y_sigma * self.y_sigma
+        by_x_sigma = 2.0 * self.x_sigma * (
+            c * c * rates.x_var + s * s * rates.y_var + c * s * rates.covariance
+        )
+        by_y_sigma = 2.0 * self.y_sigma * (
+            s * s * rates.x_var + c * c * rates.y_var - c * s * rates.covariance
+        )
+        by_turn = 2.0 * (c * s * variances) * (rates.y_var - rates.x_var)
+        by_theta = by_turn + (c * c - s * s) * variances * rates.covariance
+        out[0] = self._fraction(edges)
+        out[1] = self.flux * rates.x_0
+        out[2] = self.flux * rates.y_0
+        out[3] = self.flux * by_x_sigma * GAUSSIAN_FWHM_TO_SIGMA
+        out[4] = self.flux * by_y_sigma * GAUSSIAN_FWHM_TO_SIGMA
+        out[5] = self.flux * by_theta * DEGREE
+
+    def _edges(self, dx: f64, dy: f64) -> _Edges:
+        """The pixel's edges from the Gaussian's centre, in standard deviations."""
+        return _Edges(
+            (dx - 0.5) / self.x_std, (dx + 0.5) / self.x_std, (dy - 0.5) / self.y_std,
+            (dy + 0.5) / self.y_std,
+        )
+
+    def _fraction(self, edges: _Edges) -> f64:
+        """The fraction of the flux within the pixel's edges."""
+        if abs(self.rho) < SEPARABLE:
+            across = erf(edges.right / ROOT_TWO) - erf(edges.left / ROOT_TWO)
+            up = erf(edges.top / ROOT_TWO) - erf(edges.bottom / ROOT_TWO)
+            return 0.25 * across * up
+        fraction = (
+            self._corner(edges.left, edges.top) + self._corner(edges.right, edges.bottom)
+            - self._corner(edges.right, edges.top) - self._corner(edges.left, edges.bottom)
+        )
+        # Far from the centre, rounding can leave the difference a little below 0.
+        return 0.0 if fraction < 0.0 else fraction
+
+    def _corner(self, h: f64, k: f64) -> f64:
+        """The part of the probability below `(h, k)` that does not cancel over the corners of
+        a rectangle, by Owen's T function (Owen 1956, Annals of Mathematical Statistics 27,
+        1075): `(ndtr(h) + ndtr(k)) / 2` less that probability."""
+        if h == 0.0 and k == 0.0:
+            return 0.25 - asin(self.rho) / (2.0 * pi)
+        slope_h = copysign(inf, k)
+        if h != 0.0:
+            slope_h = (k - self.rho * h) / (h * self.root)
+        slope_k = copysign(inf, h)
+        if k != 0.0:
+            slope_k = (h - self.rho * k) / (k * self.root)
+        product = h * k
+        opposite = product < 0.0 or (product == 0.0 and h + k < 0.0)
+        return owens_t(h, slope_h) + owens_t(k, slope_k) + (0.5 if opposite else 0.0)
+
+    def _separable_rates(self, edges: _Edges) -> _Rates:
+        """The derivatives where the axes are the image's: products of one axis's by the
+        other's."""
+        x = _separable_axis(edges.left, edges.right, self.x_std)
+        y = _separable_axis(edges.bottom, edges.top, self.y_std)
+        return _Rates(
+            x.by_centre * y.fraction, x.fraction * y.by_centre, x.by_width * y.fraction,
+            x.fraction * y.by_width, x.density * y.density,
+        )
+
+    def _turned_rates(self, edges: _Edges) -> _Rates:
+        """The derivatives where the axes are turned: integrals along the pixel's four edges,
+        and the density at its corners."""
+        left = self._along(edges.left, edges.bottom, edges.top, self.x_std)
+        right = self._along(edges.right, edges.bottom, edges.top, self.x_std)
+        bottom = self._along(edges.bottom, edges.left, edges.right, self.y_std)
+        top = self._along(edges.top, edges.left, edges.right, self.y_std)
+        corners = (
+            self._density(edges.right, edges.top) - self._density(edges.left, edges.top)
+            - self._density(edges.right, edges.bottom) + self._density(edges.left, edges.bottom)
+        )
+        return _Rates(
+            left[0] - right[0], bottom[0] - top[0], 0.5 * (right[1] - left[1]),
+            0.5 * (top[1] - bottom[1]),
+            corners / (2.0 * pi * self.x_std * self.y_std * self.root),
+        )
+
+    def _along(self, edge: f64, low: f64, high: f64, std: f64) -> tuple[f64, f64]:
+        """The integral along one pixel edge, from `low` to `high`, of the Gaussian and of its
+        derivative across the edge, `std` the deviation across it."""
+        t_low = (low - self.rho * edge) / self.root
+        t_high = (high - self.rho * edge) / self.root
+        density = DENSITY * exp(-0.5 * (edge * edge))
+        enclosed = ndtr(t_high) - ndtr(t_low)
+        change = DENSITY * (exp(-0.5 * (t_high * t_high)) - exp(-0.5 * (t_low * t_low)))
+        across = -density * (edge * enclosed + self.rho / self.root * change) / (std * std)
+        return (density * enclosed / std, across)
+
+    def _density(self, h: f64, k: f64) -> f64:
+        """The Gaussian at a corner, over its peak."""
+        return exp(-0.5 * ((h * h - 2.0 * self.rho * h * k + k * k) / (self.root * self.root)))
+
+
+class _Edges(Struct, Copy):
+    """A pixel's edges from the Gaussian's centre, in standard deviations."""
+
+    left: f64  # the lower edge along `x`
+    right: f64  # the upper edge along `x`
+    bottom: f64  # the lower edge along `y`
+    top: f64  # the upper edge along `y`
+
+
+class _Axis(Struct, Copy):
+    """The fraction of a Gaussian between a pixel's edges along one axis, and its slopes."""
+
+    fraction: f64  # the fraction
+    by_centre: f64  # its derivative by the Gaussian's centre
+    by_width: f64  # its derivative by the deviation, or by its square
+    density: f64  # the density at the upper edge less that at the lower
+
+
+class _Rates(Struct, Copy):
+    """The derivatives of the flux in a pixel by the centre and the covariance matrix."""
+
+    x_0: f64  # by the centre's x
+    y_0: f64  # by the centre's y
+    x_var: f64  # by the variance along `x`
+    y_var: f64  # by the variance along `y`
+    covariance: f64  # by the covariance of `x` and `y`
+
+
+def _separable_axis(low: f64, high: f64, std: f64) -> _Axis:
+    """The fraction between two edges in deviations and its slopes, `by_width` by the
+    variance `std**2`."""
+    at_low = DENSITY * exp(-0.5 * (low * low)) / std
+    at_high = DENSITY * exp(-0.5 * (high * high)) / std
+    return _Axis(
+        ndtr(high) - ndtr(low), at_low - at_high, 0.5 * (low * at_low - high * at_high) / std,
+        at_high - at_low,
+    )

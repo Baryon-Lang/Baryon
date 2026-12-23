@@ -1,0 +1,358 @@
+"""Checks Photutils-Baryon's `PSFPhotometry` against what Photutils 3.1.1 recorded in
+`photometry.txt` (see `record.py`): every column of the table, the other free parameters, and the
+images of the model and of what it leaves. Prints how many cases agree, and each that differs."""
+
+import sys
+
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from math import isfinite, isnan
+from photutils.background import LocalBackground
+from photutils.detection import DAOStarFinder, IRAFStarFinder, StarFinder
+from photutils.psf import (
+    CircularGaussianPRF, IterativePSFPhotometry, MoffatPSF, PSFInitParams, PSFModel, PSFPhotometry,
+    PSFSource, SourceGrouper, fit_2dgaussian, fit_fwhm,
+)
+
+LINES: Final = 10  # the lines of one case
+
+
+def floats(line: str) -> Raises[Array[f64, 1], ValueError]:
+    """The numbers of one line."""
+    return Array([float(word) for word in line.split()])
+
+
+def maybe(word: str) -> Raises[f64 | None, ValueError]:
+    """The number, or None."""
+    if word == "None":
+        return None
+    return float(word)
+
+
+def grid(line: str, rows: int, columns: int) -> Raises[Array[f64, 2] | None, ValueError]:
+    """The image of one line, or None."""
+    if line == "None":
+        return None
+    values = floats(line)
+    out: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            out[i, j] = values[i * columns + j]
+    return out
+
+
+def flags_of(line: str, rows: int, columns: int) -> Array[bool, 2] | None:
+    """The mask of one line, or None."""
+    if line == "None":
+        return None
+    out: Array[bool, 2] = Array.zeros((rows, columns), dtype=bool)
+    at = 0
+    for digit in line:
+        out[at // columns, at % columns] = digit == "1"
+        at += 1
+    return out
+
+
+def start_of(line: str) -> Raises[PSFInitParams | None, ValueError]:
+    """The starting table of one line, or None."""
+    if line == "None":
+        return None
+    names: list[str] = []
+    values: list[f64] = []
+    known = ["x", "y", "flux", "id", "group_id", "local_bkg", "fwhm"]
+    for word in line.split():
+        if word in known:
+            names.append(word.copy())
+        else:
+            values.append(float(word))
+    extra: dict[str, Array[f64, 1]] = {}
+    if "fwhm" in names:
+        extra["fwhm"] = column(names, values, "fwhm")
+    ids: Array[int, 1] | None = None
+    groups: Array[int, 1] | None = None
+    flux: Array[f64, 1] | None = None
+    sky: Array[f64, 1] | None = None
+    if "flux" in names:
+        flux = column(names, values, "flux")
+    if "id" in names:
+        ids = Array([int(value) for value in column(names, values, "id")])
+        groups = Array([int(value) for value in column(names, values, "group_id")])
+        sky = column(names, values, "local_bkg")
+    return PSFInitParams(
+        column(names, values, "x"), column(names, values, "y"), flux=flux, id=ids,
+        group_id=groups, local_bkg=sky, extra=extra,
+    )
+
+
+def column(names: list[str], values: list[f64], name: str) -> Array[f64, 1]:
+    """The column `name` of the starting table, whose columns follow one another in `values`."""
+    n = len(values) // len(names)
+    first = 0
+    for k in range(len(names)):
+        if names[k] == name:
+            first = k * n
+    return Array([values[first + i] for i in range(n)])
+
+
+def differs(ours: f64, theirs: f64, bound: f64) -> bool:
+    """Whether a value is further than `bound` from the recorded one, NaN being near NaN."""
+    if isnan(ours) or isnan(theirs):
+        return isnan(ours) != isnan(theirs)
+    return ours != theirs and not abs(ours - theirs) <= bound * max(1.0, abs(theirs))
+
+
+def checked(name: str, column: str, ours: Array[f64, 1], theirs: Array[f64, 1], bound: f64) -> bool:
+    """Whether a column agrees; prints its furthest value when it does not."""
+    if len(ours) != len(theirs):
+        print(name, column, "has", len(ours), "values for", len(theirs))
+        return False
+    for k in range(len(ours)):
+        if differs(ours[k], theirs[k], bound):
+            print(name, column, k, ours[k], theirs[k])
+            return False
+    return True
+
+
+def flat(image: Array[f64, 2]) -> Array[f64, 1]:
+    """The pixels of an image, row after row."""
+    return Array([image[i, j] for i in range(image.shape[0]) for j in range(image.shape[1])])
+
+
+def setup(words: list[str]) -> Raises[
+    tuple[
+        DAOStarFinder | IRAFStarFinder | StarFinder | None, SourceGrouper | None,
+        LocalBackground | None,
+    ],
+    ValueError,
+]:
+    """The finder, the grouper and the sky's estimator a case names."""
+    finder: DAOStarFinder | IRAFStarFinder | StarFinder | None = None
+    if words[12] != "None":
+        finder = DAOStarFinder(float(words[12]), float(words[13]))
+    grouper: SourceGrouper | None = None
+    separation = maybe(words[6])
+    if separation is not None:
+        grouper = SourceGrouper(separation)
+    sky: LocalBackground | None = None
+    if words[10] != "None":
+        sky = LocalBackground(float(words[10]), float(words[11]))
+    return (finder, grouper, sky)
+
+
+def box_of(words: list[str], first: int) -> Raises[tuple[int, int] | None, ValueError]:
+    """The two sides at `first`, or None."""
+    if words[first] == "None":
+        return None
+    return (int(words[first]), int(words[first + 1]))
+
+
+def rows_agree(
+    name: str, rows: list[PSFSource], passes: list[int], line: str, bound: f64
+) -> Raises[bool, ValueError]:
+    """Whether every column of a table agrees with its record; `passes` is empty for a table
+    without the pass that found each star."""
+    ours = [
+        ("id", Array([f64(row.id) for row in rows])),
+        ("group_id", Array([f64(row.group_id) for row in rows])),
+        ("group_size", Array([f64(row.group_size) for row in rows])),
+        ("local_bkg", Array([row.local_bkg for row in rows])),
+        ("x_init", Array([row.x_init for row in rows])),
+        ("y_init", Array([row.y_init for row in rows])),
+        ("flux_init", Array([row.flux_init for row in rows])),
+        ("x_fit", Array([row.x_fit for row in rows])),
+        ("y_fit", Array([row.y_fit for row in rows])),
+        ("flux_fit", Array([row.flux_fit for row in rows])),
+        ("x_err", Array([row.x_err for row in rows])),
+        ("y_err", Array([row.y_err for row in rows])),
+        ("flux_err", Array([row.flux_err for row in rows])),
+        ("n_pixels_fit", Array([f64(row.n_pixels_fit) for row in rows])),
+        ("qfit", Array([row.qfit for row in rows])),
+        ("cfit", Array([row.cfit for row in rows])),
+        ("reduced_chi2", Array([row.reduced_chi2 for row in rows])),
+        ("flags", Array([f64(row.flags) for row in rows])),
+    ]
+    if len(passes) > 0:
+        ours.append(("iter_detected", Array([f64(turn) for turn in passes])))
+    recorded = floats(line)
+    n = len(recorded) // len(ours)
+    agree = True
+    for c in range(len(ours)):
+        theirs = recorded[c * n:(c + 1) * n].copy()
+        agree = checked(name, ours[c][0], ours[c][1], theirs, bound) and agree
+    return agree
+
+
+def others_agree(
+    name: str, first: Array[f64, 1], fitted: Array[f64, 1], errors: Array[f64, 1], line: str,
+    bound: f64,
+) -> Raises[bool, ValueError]:
+    """Whether the first and fitted values and the errors of another free parameter agree."""
+    recorded = floats(line)
+    n = len(recorded) // 3
+    agree = checked(name, "init", first, recorded[:n].copy(), bound)
+    agree = checked(name, "fit", fitted, recorded[n:2 * n].copy(), bound) and agree
+    return checked(name, "err", errors, recorded[2 * n:].copy(), bound) and agree
+
+
+def images_agree(
+    name: str, drawn: Array[f64, 2], left: Array[f64, 2], line: str, bound: f64
+) -> Raises[bool, ValueError]:
+    """Whether the image of the stars and what they leave agree."""
+    both = floats(line)
+    n = len(both) // 2
+    agree = checked(name, "model", flat(drawn), both[:n].copy(), bound)
+    return checked(name, "residual", flat(left), both[n:].copy(), bound) and agree
+
+
+def agrees[M: PSFModel](
+    model: M, case: list[str], image: str, words: list[str], bound: f64
+) -> Raises[bool, RuntimeError | ValueError | NonFiniteValueError]:
+    """Whether `PSFPhotometry` agrees with the record of one case."""
+    finder, grouper, sky = setup(words)
+    photometry = PSFPhotometry(
+        model, (int(words[4]), int(words[5])), finder=finder, grouper=grouper,
+        fitter_maxiters=int(words[14]), xy_bounds=(maybe(words[8]), maybe(words[9])),
+        aperture_radius=maybe(words[7]), local_bkg_estimator=sky,
+    )
+    shape = (int(words[2]), int(words[3]))
+    data = grid(image, shape[0], shape[1])
+    if data is None:
+        return False
+    table = photometry(
+        data, mask=flags_of(case[4], shape[0], shape[1]), error=grid(case[5], shape[0], shape[1]),
+        init_params=start_of(case[6]),
+    )
+    if table is None:
+        return False
+    name = words[0].copy()
+    agree = rows_agree(name, photometry.fit_record.rows, [], case[7], bound)
+    if case[8] != "None":
+        other = "alpha" if words[1] == "MoffatPSF" else "fwhm"
+        first = photometry.param_init(other)
+        fitted = photometry.param_fit(other)
+        errors = photometry.param_err(other)
+        agree = others_agree(name, first, fitted, errors, case[8], bound) and agree
+    if case[9] != "None":
+        box = box_of(words, 15)
+        add = words[17] == "1"
+        drawn = photometry.make_model_image(shape, psf_shape=box, include_local_bkg=add)
+        left = photometry.make_residual_image(data, psf_shape=box, include_local_bkg=add)
+        agree = images_agree(name, drawn, left, case[9], bound) and agree
+    return agree
+
+
+def iterates[M: PSFModel](
+    model: M, case: list[str], image: str, words: list[str], bound: f64
+) -> Raises[bool, RuntimeError | ValueError | NonFiniteValueError]:
+    """Whether `IterativePSFPhotometry` agrees with the record of one case."""
+    finder, grouper, sky = setup(words)
+    radius = maybe(words[7])
+    if finder is None or radius is None:
+        return False
+    photometry = IterativePSFPhotometry(
+        model, (int(words[4]), int(words[5])), finder, grouper=grouper,
+        fitter_maxiters=int(words[14]), maxiters=int(words[18]), mode=words[19],
+        aperture_radius=radius, local_bkg_estimator=sky, sub_shape=box_of(words, 20),
+    )
+    shape = (int(words[2]), int(words[3]))
+    data = grid(image, shape[0], shape[1])
+    if data is None:
+        return False
+    table = photometry(data, init_params=start_of(case[6]))
+    if table is None:
+        return False
+    name = words[0].copy()
+    passes = [turn for turn in table.iter_detected]
+    agree = rows_agree(name, photometry.fit_record.rows, passes, case[7], bound)
+    if case[8] != "None":
+        first = photometry.param_init("fwhm")
+        fitted = photometry.param_fit("fwhm")
+        errors = photometry.param_err("fwhm")
+        agree = others_agree(name, first, fitted, errors, case[8], bound) and agree
+    if case[9] != "None":
+        box = box_of(words, 15)
+        add = words[17] == "1"
+        drawn = photometry.make_model_image(shape, psf_shape=box, include_local_bkg=add)
+        left = photometry.make_residual_image(data, psf_shape=box, include_local_bkg=add)
+        agree = images_agree(name, drawn, left, case[9], bound) and agree
+    return agree
+
+
+def fits_agree(
+    case: list[str], words: list[str], bound: f64
+) -> Raises[bool, RuntimeError | ValueError | NonFiniteValueError]:
+    """Whether `fit_2dgaussian`, with the width held and free, and `fit_fwhm` agree with the
+    record of one case."""
+    rows = int(words[2])
+    columns = int(words[3])
+    data = grid(case[2], rows, columns)
+    if data is None:
+        return False
+    mask = flags_of(case[3], rows, columns)
+    error = grid(case[4], rows, columns)
+    places: Array[f64, 2] | None = None
+    if case[1] != "None":
+        places = grid(case[1], len(case[1].split()) // 2, 2)
+    box = box_of(words, 4)
+    width = maybe(words[6])
+    agree = True
+    for fixed in (True, False):
+        fit = fit_2dgaussian(
+            data, xypos=places, fwhm=width, fix_fwhm=fixed, fit_shape=box, mask=mask, error=error
+        )
+        recorded = floats(case[5].copy() if fixed else case[6].copy())
+        ours = [("x_init", fit.param_init("x_0")), ("y_init", fit.param_init("y_0"))]
+        ours.append(("flux_init", fit.param_init("flux")))
+        ours.append(("x_fit", fit.param_fit("x_0")))
+        ours.append(("y_fit", fit.param_fit("y_0")))
+        ours.append(("flux_fit", fit.param_fit("flux")))
+        ours.append(("flags", Array([f64(row.flags) for row in fit.fit_record.rows])))
+        if not fixed:
+            ours.append(("fwhm_fit", fit.param_fit("fwhm")))
+            ours.append(("fwhm_err", fit.param_err("fwhm")))
+        n = len(recorded) // len(ours)
+        for c in range(len(ours)):
+            theirs = recorded[c * n:(c + 1) * n].copy()
+            agree = checked(words[0], ours[c][0], ours[c][1], theirs, bound) and agree
+    widths = fit_fwhm(data, xypos=places, fwhm=width, fit_shape=box, mask=mask, error=error)
+    return checked(words[0], "fwhm", widths, floats(case[7]), bound) and agree
+
+
+def main() -> Raises[None, OSError | RuntimeError | ValueError | NonFiniteValueError]:
+    """Checks every case of the file; another file and bound may be named, as for the record
+    Photutils makes without its groups' derivatives."""
+    path = "photometry.txt" if len(sys.argv) < 2 else sys.argv[1].copy()
+    bound = 1e-9 if len(sys.argv) < 3 else float(sys.argv[2])
+    with open(path) as file:
+        lines = file.read().strip().split("\n")
+    count = 0
+    image = ""
+    for first in range(0, len(lines), LINES):
+        case = lines[first:first + LINES].copy()
+        words = case[0].split()
+        if words[1] == "fit":
+            if fits_agree(case, words, bound):
+                count += 1
+            continue
+        parameters = floats(case[1])
+        if case[3] != "same":
+            image = case[3].copy()
+        agree = False
+        free = case[2].split()
+        if words[1] == "MoffatPSF":
+            star = MoffatPSF(alpha=parameters[3], beta=parameters[4])
+            star.alpha.fixed = "alpha" not in free
+            agree = agrees(star, case, image, words, bound)
+        else:
+            gauss = CircularGaussianPRF(fwhm=parameters[3])
+            gauss.fwhm.fixed = "fwhm" not in free
+            gauss.x_0.fixed = "x_0" not in free
+            if words[0] == "width-bound":
+                gauss.fwhm.min = 2.9
+                gauss.fwhm.max = 4.0
+            if words[18] == "None":
+                agree = agrees(gauss, case, image, words, bound)
+            else:
+                agree = iterates(gauss, case, image, words, bound)
+        if agree:
+            count += 1
+    print(count, "of", len(lines) // LINES)
