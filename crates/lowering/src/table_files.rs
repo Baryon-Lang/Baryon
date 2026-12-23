@@ -349,7 +349,11 @@ impl<'db> Builder<'db> {
     /// its type in ECSV's names, whether it is a quantity, its unit as `AstroPy` writes it, the
     /// unit's scale, and its irreducible units. The last three say nothing of a column with no
     /// unit. `None` after reporting a type no table holds.
-    fn table_fields(&mut self, columns: &[Column<'db>], node: NodeId) -> Option<TableFields> {
+    pub(crate) fn table_fields(
+        &mut self,
+        columns: &[Column<'db>],
+        node: NodeId,
+    ) -> Option<TableFields> {
         let boolean = self.boolean_type();
         let float = self.float_type();
         let renamed = self.renamed_columns(node);
@@ -424,7 +428,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The place of what the call `node` gives as `format=`, and of an empty text without it.
-    fn table_format(&mut self, node: NodeId) -> Place {
+    pub(crate) fn table_format(&mut self, node: NodeId) -> Place {
         if let Some(written) = self.keyword_of(node, "format") {
             return self.borrow(written);
         }

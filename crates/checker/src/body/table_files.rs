@@ -6,6 +6,9 @@
 //! `stars: DataFrame[Star] = Table.read("stars.ecsv")`. A column may have a unit here, which
 //! the file says too: the library checks the two against each other when the program runs, and
 //! converts. Each call can fail with `OSError` and with `ValueError`.
+//!
+//! `TimeSeries.read(path, format="tess.fits")` of `astrobaryon.timeseries` (roadmap 4.2.6.10) is
+//! typed in the same way: it gives a frame too, from a light curve.
 
 use super::Body;
 use super::calls::Arguments;
@@ -13,6 +16,10 @@ use crate::frames::is_time;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Key, Primitive, Type, TypeKind};
 
+/// `Table.read`, as errors and the recorded call name it.
+const READ: &str = "Table.read";
+/// `TimeSeries.read`, as errors and the recorded call name it.
+const READ_SERIES: &str = "TimeSeries.read";
 /// The keywords each function takes, for the hint of an error about another.
 const READ_KEYWORDS: &str = "it takes the path, `format=` and `columns=`";
 /// See [`READ_KEYWORDS`].
@@ -20,7 +27,8 @@ const WRITE_KEYWORDS: &str = "it takes the frame, the path, `format=`, `overwrit
 
 impl<'db> Body<'db> {
     /// The call `node` of `Table.name(arguments)` when `class` is the library's `Table` and
-    /// `name` is `read` or `write`, the two functions whose types depend on the frame's schema.
+    /// `name` is `read` or `write`, or of `TimeSeries.read`: the functions whose types depend on
+    /// the frame's schema.
     /// `None`, with nothing checked, for any other call. `expected` is the type the context
     /// needs, which names the frame `read` gives.
     pub(super) fn table_function(
@@ -31,33 +39,42 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
         expected: Option<Type<'db>>,
     ) -> Option<Type<'db>> {
-        if !matches!(name, "read" | "write")
-            || self.library_class_in("astrobaryon.table", "Table") != Some(class)
-        {
+        if !matches!(name, "read" | "write") {
             return None;
         }
-        Some(if name == "read" {
-            self.table_read(node, arguments, expected)
-        } else {
-            self.table_write(node, arguments)
-        })
+        if self.library_class_in("astrobaryon.table", "Table") == Some(class) {
+            return Some(if name == "read" {
+                self.table_read(node, READ, arguments, expected)
+            } else {
+                self.table_write(node, arguments)
+            });
+        }
+        let series = self.library_class_in("astrobaryon.timeseries", "TimeSeries");
+        (name == "read" && series == Some(class))
+            .then(|| self.table_read(node, READ_SERIES, arguments, expected))
     }
 
-    /// `Table.read(path, format=, columns=)`: the frame `expected` names.
+    /// `Table.read(path, format=, columns=)` or `TimeSeries.read` of the same, whichever
+    /// `function` names: the frame `expected` names. `TimeSeries.read` needs its `format=`, since
+    /// no file's name says that it is a light curve.
     fn table_read(
         &mut self,
         node: NodeId,
+        function: &str,
         arguments: &Arguments,
         expected: Option<Type<'db>>,
     ) -> Type<'db> {
         let &[path] = arguments.positional.as_slice() else {
             self.untyped(arguments);
-            return self.lowerer.error(
-                node,
-                "`Table.read` takes the path of the file",
-                "wrong arguments",
-                Some("for example `stars: DataFrame[Star] = Table.read(\"stars.ecsv\")`"),
-            );
+            let example = if function == READ {
+                "for example `stars: DataFrame[Star] = Table.read(\"stars.ecsv\")`"
+            } else {
+                "for example `curve: DataFrame[Light] = TimeSeries.read(path, format=\"tess.fits\")`"
+            };
+            let message = format!("`{function}` takes the path of the file");
+            return self
+                .lowerer
+                .error(node, &message, "wrong arguments", Some(example));
         };
         self.table_path(path);
         let frame = expected.filter(|ty| matches!(ty.kind(self.db), TypeKind::DataFrame { .. }));
@@ -71,24 +88,36 @@ impl<'db> Body<'db> {
             if expected.is_some_and(|ty| matches!(ty.kind(self.db), TypeKind::Unknown)) {
                 return self.lowerer.unknown();
             }
-            return self.lowerer.error(
-                node,
-                "`Table.read` needs the frame's type from the context",
-                "which columns, of which types?",
-                Some(
-                    "a compiled program must know the columns before it reads the file: write \
-                     them as the fields of a struct and annotate the variable, \
-                     `stars: DataFrame[Star] = Table.read(path)`",
-                ),
+            let message = format!("`{function}` needs the frame's type from the context");
+            let example = if function == READ {
+                "`stars: DataFrame[Star] = Table.read(path)`"
+            } else {
+                "`curve: DataFrame[Light] = TimeSeries.read(path, format=\"tess.fits\")`"
+            };
+            let hint = format!(
+                "a compiled program must know the columns before it reads the file: write \
+                 them as the fields of a struct and annotate the variable, {example}"
             );
+            let label = "which columns, of which types?";
+            return self.lowerer.error(node, &message, label, Some(&hint));
         };
         let mut given = vec![path];
-        if !self.table_keywords(frame, arguments, "Table.read", &mut given)
-            || !self.table_columns(node, frame, "Table.read")
+        if !self.table_keywords(frame, arguments, function, &mut given)
+            || !self.table_columns(node, frame, function)
         {
             return self.lowerer.unknown();
         }
-        self.record_table(node, "Table.read", &given);
+        let named =
+            |&(keyword, _): &(NodeId, NodeId)| self.tree.text(keyword, self.text) == "format";
+        if function == READ_SERIES && !arguments.keywords.iter().any(named) {
+            return self.lowerer.error(
+                node,
+                "`TimeSeries.read` needs `format=`",
+                "which telescope's file?",
+                Some("write `format=\"tess.fits\"` or `format=\"kepler.fits\"`, as in AstroPy"),
+            );
+        }
+        self.record_table(node, function, &given);
         self.raises_library_errors(node, frame, &["OSError", "ValueError"])
     }
 
@@ -136,7 +165,7 @@ impl<'db> Body<'db> {
         self.expect(path, text, found, "a path is");
     }
 
-    /// Checks the keywords of `function`, `Table.read` or `Table.write`, on the frame type
+    /// Checks the keywords of `function`, `Table.read`, `TimeSeries.read` or `Table.write`, on the frame type
     /// `frame`, and adds what each gives to `given`, in the order written. False after
     /// reporting a keyword the function does not take or a mistake in `columns=`.
     fn table_keywords(
