@@ -25,27 +25,35 @@ use types::{FormatSpec, Primitive, StandardType, Type, TypeKind};
 
 /// The path of the standard library's file that defines `Path`.
 const PATHLIB: &str = "<std>/pathlib.byn";
+/// The path of the standard library's file that defines `TableInfo`.
+const TABLE_INFO: &str = "<std>/astrobaryon_table_info.byn";
 
 impl<'db> Builder<'db> {
     /// Whether `ty` is `pathlib.Path`: the struct `Path` of the library's `pathlib` file.
     pub(crate) fn is_path(&self, ty: Type<'db>) -> bool {
+        self.is_library_struct(ty, PATHLIB, "Path")
+    }
+
+    /// Whether `ty` is the struct `name` of the library's file `file`.
+    fn is_library_struct(&self, ty: Type<'db>, file: &str, name: &str) -> bool {
         let TypeKind::Struct(nominal) = ty.kind(self.db) else {
             return false;
         };
         let source = nominal.file.source(self.db);
-        source.name() == PATHLIB
+        source.name() == file
             && self
                 .db
                 .parse(nominal.file)
                 .tree()
                 .text(nominal.name, source.text())
-                == "Path"
+                == name
     }
 
     /// The place to read as text where `place`, holding a value of type `ty`, is printed or
-    /// formatted: a `Path`'s text, and any other value as it is.
+    /// formatted: a `Path`'s text, the listing a `TableInfo` of `astrobaryon.table` holds (decision
+    /// 0100), and any other value as it is. Both structs keep the text in their first field.
     pub(crate) fn text_place(&self, place: Place, ty: Type<'db>) -> Place {
-        if self.is_path(ty) {
+        if self.is_path(ty) || self.is_library_struct(ty, TABLE_INFO, "TableInfo") {
             place.project(Projection::Field(0))
         } else {
             place

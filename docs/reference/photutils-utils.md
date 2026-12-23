@@ -275,7 +275,7 @@ random draws in place of NumPy's: 20 colour tables and 36 depths of noisy images
 masked sources, with padding, overlapping and separated apertures, and the default clipper, none or
 another. Every value has the bits of Photutils on Baryon's [correctly rounded
 functions](array-functions.md#correct-rounding); an ordinary Photutils can round a magnitude's last
-bit differently, and on macOS the test still allows 1e-14 of the value (roadmap 3.31.3).
+bit differently.
 
 `crates/driver/tests/build/sky_apertures.rs` checks `compute_pixel_areas` and
 `compute_pixel_area_map` against 20 systems that `tests/fixtures/sky_apertures/areas.py` recorded

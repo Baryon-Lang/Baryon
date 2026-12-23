@@ -1,8 +1,7 @@
 //! `str` values (decision 0022). Building one: an f-string (the `formatted` module), a `copy()` of
-//! a `str` and `a + b`
-//! all lower to one [`Format`](Rvalue::Format) rvalue, whose pieces are literal text and values
-//! read in place, each with its format specification. Reading one: comparisons, `in` and `len`
-//! call the runtime through [`Builtin::CompareStr`], [`Builtin::ContainsStr`] and
+//! a `str` and `a + b` all lower to one [`Format`](Rvalue::Format) rvalue, whose pieces are literal
+//! text and values read in place, each with its format specification. Reading one: comparisons,
+//! `in` and `len` call the runtime through [`Builtin::CompareStr`], [`Builtin::ContainsStr`] and
 //! [`Builtin::LengthStr`], with each string borrowed where it is (roadmap 1.13.2).
 
 use crate::builder::Builder;

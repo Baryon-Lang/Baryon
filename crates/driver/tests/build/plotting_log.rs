@@ -144,8 +144,7 @@ def main():
     let (ran, _directory) = run("plotting-scale", program).unwrap();
     assert_eq!(ran.status.code(), Some(101));
     assert!(
-        panic_report(&ran)
-            .starts_with("panic: assertion failed: known, f\"{value!r} is not a scale"),
+        panic_report(&ran).starts_with("panic: assertion failed: 'symlog' is not a scale"),
         "{}",
         panic_report(&ran)
     );
@@ -173,9 +172,8 @@ def main():
     let (ran, _directory) = run("plotting-log-past-zero", program).unwrap();
     assert_eq!(ran.status.code(), Some(101));
     assert!(
-        panic_report(&ran).starts_with(
-            "panic: assertion failed: isfinite(high), \"the range of a logarithmic axis must be"
-        ),
+        panic_report(&ran)
+            .starts_with("panic: assertion failed: the range of a logarithmic axis must be"),
         "{}",
         panic_report(&ran)
     );

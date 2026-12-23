@@ -36,6 +36,7 @@ impl<'db> Body<'db> {
                 default: false,
             }],
             returns,
+            borrows: false,
         };
         let builtin = Callee::Builtin(name.to_owned());
         Some(self.check_call(node, name, &signature, None, builtin, arguments))

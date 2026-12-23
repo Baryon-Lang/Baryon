@@ -49,7 +49,7 @@ def checked(x: i64) -> i64:
     assert x < 5, "too big"
     return x
 "#,
-        "panic: assertion failed: x < 5, \"too big\"\n  --> main.byn:12:5\n",
+        "panic: assertion failed: too big\n  --> main.byn:12:5\n",
     )
 }
 

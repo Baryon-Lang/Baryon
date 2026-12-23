@@ -3,7 +3,7 @@
 `astrobaryon.constants` is AstroPy's set of physical and astronomical constants: every constant
 `astropy.constants` gives, with AstroPy's names and values, as a quantity of
 [Units of measure](units.md) in the unit AstroPy keeps it in (roadmap 4.2.3.1).
-[What builds today](status.md#fundamental-astronomy) lists what is in and what is not.
+[What works and what is coming](status.md#fundamental-astronomy) lists what is in and what is not.
 
 ```python
 from astrobaryon import constants as const

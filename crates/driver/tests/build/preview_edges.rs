@@ -410,9 +410,8 @@ def main():
     let ran = program_command(&executable).output().unwrap();
     assert!(!ran.status.success());
     assert!(
-        panic_report(&ran).starts_with(
-            "panic: assertion failed: degrees_ok, \"Error on entry, no approximation returned.\""
-        ),
+        panic_report(&ran)
+            .starts_with("panic: assertion failed: Error on entry, no approximation returned."),
         "{}",
         stderr(&ran)
     );

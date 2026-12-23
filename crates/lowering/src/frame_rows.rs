@@ -25,6 +25,10 @@ pub(crate) struct Rows<'db> {
     pub(crate) row: Type<'db>,
     /// The local holding the number of rows.
     pub(crate) length: Local,
+    /// The local holding the row of the pass. A row that owns text is dropped when the next row
+    /// replaces it, and the last when the loop's statement ends. It is marked for that before the
+    /// loop, so a call of a pass that raises, another sequence's inside `zip`, drops it too.
+    kept: Local,
 }
 
 impl<'db> Builder<'db> {
@@ -290,11 +294,14 @@ impl<'db> Builder<'db> {
         let columns = self.frame_columns(value).unwrap_or_default();
         let frame = self.borrow(value);
         let length = self.counted_rows(value, &frame, node);
+        let kept = self.temporary(row, node);
+        self.drop_later(kept);
         Some(Rows {
             frame,
             columns,
             row,
             length,
+            kept,
         })
     }
 
@@ -310,12 +317,9 @@ impl<'db> Builder<'db> {
                 self.row_field(values, column, at, node)
             })
             .collect();
-        let value = self.temporary(rows.row, node);
-        // A row that owns text is dropped when the next row replaces it, and the last row
-        // when the loop's statement ends.
+        let value = rows.kept;
         if self.needs_drop(rows.row) {
             self.push(StatementKind::Drop(Place::from(value)), node);
-            self.drop_later(value);
         }
         self.assign(
             Place::from(value),

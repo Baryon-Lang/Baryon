@@ -2,8 +2,8 @@
 
 The types a program declares, continuing [Types](types.md): structs with their fields,
 `__init__` and layout, enums, and unions of structs, which `match` takes apart.
-[What builds today](status.md#types) says which parts of this page the compiler builds into
-programs yet.
+[What works and what is coming](status.md#types) says which parts of this page the compiler builds
+into programs yet.
 
 ## Structs
 
@@ -73,7 +73,9 @@ class Particle(Struct):
   the whole value; keep a copy there, `result().names.copy()`. A slice of an array field is a
   view of the result's memory, so it is copied to be kept, as any slice is.
 - A struct answers `+`, `==`, `+=` and the other operators by defining `__add__`, `__eq__`,
-  `__iadd__` and the rest: see [Operators on structs](operators.md).
+  `__iadd__` and the rest: see [Operators on structs](operators.md). It answers `x[i]`, `len(x)`,
+  `in` and `for` by defining `__getitem__` and the rest: see
+  [Indexing, length and loops on classes](class-indexing.md).
 - A method decorated `@property` is read as an attribute, without parentheses: see
   [Properties](properties.md).
 - A struct that defines `__call__` can be called like a function, as a Python object can:
@@ -530,4 +532,5 @@ An array of a union is built from members the program names, with `Array.fill` o
 `Array.zeros` and `Array.ones` of a union are errors, since a union has no zero
 ([Creating arrays](arrays.md#creating-arrays)).
 
-What builds today, and what a union cannot do yet, is in [What builds today](status.md#types).
+What a union can do, and what it will do later, is in [What works and what is
+coming](status.md#types).

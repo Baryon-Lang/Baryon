@@ -4,8 +4,8 @@ cannot import this file.
 
 The file is what AstroPy 8 writes for `Table.write` of the same columns: a primary HDU of
 four cards and no data, then the table's header, `XTENSION` to `TFIELDS` with AstroPy's
-comments and, for each column, `TTYPE`, `TFORM`, then `TNULL` and `TZERO` where it has them,
-then the rows, each the columns' bytes side by side. Each header ends with `END` and blank
+comments and, for each column, `TTYPE`, `TFORM`, then `TUNIT`, `TNULL` and `TZERO` where it has
+them, then the rows, each the columns' bytes side by side. Each header ends with `END` and blank
 cards to a whole block of 2,880 bytes, and the rows with 0 bytes to one.
 
 Cost: the file is built in memory once, the size of the table, then written in one call. The
@@ -123,14 +123,16 @@ def _place(
 def fits_table_write(
     path: str,
     names: list[str],
+    units: list[str],
     columns: list[tuple[Array[u8, 1], list[str]]],
     rows: int,
     overwrite: bool,
 ) -> Raises[None, OSError | ValueError]:
     """Writes the FITS file `path` of one binary table of `rows` rows, the columns `names`,
     each as `<std>/frame_fits_put.byn` gave it: its bytes in memory's order, then its
-    `TFORM`, `TNULL`, `TZERO` and width. A file that is there already is replaced when
-    `overwrite`.
+    `TFORM`, `TNULL`, `TZERO` and width. `units` holds what each column's `TUNIT` card holds,
+    empty for a column without one, or is empty when none has. A file that is there already is replaced
+    when `overwrite`.
 
     Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false,
     and as the operating system does when the file cannot be written, and `ValueError` for
@@ -166,6 +168,8 @@ def fits_table_write(
         cards = columns[column][1].copy()
         table.append(fits_card(f"TTYPE{number}", fits_text(names[column]), ""))
         table.append(fits_card(f"TFORM{number}", fits_text(cards[0]), ""))
+        if column < len(units) and units[column] != "":
+            table.append(fits_card(f"TUNIT{number}", units[column], ""))
         if cards[1] != "":
             table.append(fits_card(f"TNULL{number}", fits_whole(int(cards[1])), ""))
         if cards[2] != "":

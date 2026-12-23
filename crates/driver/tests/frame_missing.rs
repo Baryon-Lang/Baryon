@@ -62,7 +62,7 @@ const EXPECTED: &str = r#"error: a column of a `DataFrame` cannot hold `list[str
    |
 15 |     names: DataFrame[Named] = DataFrame({"name": Array(["a"])})
    |                      ^^^^^ the field `name` would be such a column
-   = note: a column holds numbers, `bool` or `str` today, any of which may be `None`
+   = note: a column holds numbers, `bool` or `str` today, any of which may be `None`, or floats with a unit, `Quantity[u.pc]`, `Time`s or `SkyCoord`s, which may not
 
 error: expected `str`, found `i64`
   --> main.byn:17:27

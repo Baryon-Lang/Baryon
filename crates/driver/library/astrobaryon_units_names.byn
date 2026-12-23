@@ -526,3 +526,40 @@ def unit_prefixes() -> str:
 | Ki 1024.0| Mi 1048576.0| Gi 1073741824.0| Ti 1099511627776.0| Pi 1125899906842624.0|
 | Ei 1.152921504606847e+18| Zi 1.1805916207174113e+21| Yi 1.2089258196146292e+24|
 """
+
+
+def unit_fits_names() -> str:
+    """The units that a FITS file has, by the name AstroPy writes them by, then the name FITS does,
+    `| ct count`, and `+` for one that FITS takes with a prefix (roadmap 4.2.6.7)."""
+    return """
+| A A +| AU AU| Angstrom Angstrom| C C +| D D| F F +| G G +| H H +| Hz Hz +| J J +| Jy Jy +|
+| K K +| N N +| Ohm Ohm +| Pa Pa +| R R +| Ry Ry| S S +| Sun Sun| T T +| V V +| W W +| Wb Wb +|
+| a a +| adu adu| arcmin arcmin| arcsec arcsec| barn barn +| beam beam| bin bin| bit bit +|
+| byte byte +| cd cd +| chan chan| cm cm| ct count| d d| deg deg| deg_C Celsius| eV eV +|
+| erg erg| g g +| h h| ha ha| kg kg| lm lm +| lx lx +| lyr lyr| m m +| mag mag +| mas mas|
+| min min| mol mol +| pc pc +| ph ph| pix pix| rad rad +| s s +| solLum solLum| solMass solMass|
+| solRad solRad| sr sr +| u u| vox voxel| yr yr +|
+"""
+
+
+def unit_fits_sizes() -> str:
+    """What each unit that a FITS file does not have is in those it has: a number, then each unit
+    and its power, `| bar 100000.0 Pa 1`. A unit in neither table, as `electron`, FITS cannot
+    write; a prefixed unit is what its prefix and the unit without it give."""
+    return """
+| % 0.01| AB 3.630780547701003e-20 erg 1 Hz -1 s -1 cm -2| Ba 1.0 g 1 cm -1 s -2|
+| Bi 1.0 cm 1/2 g 1/2 s -1| Bol 3.0128e+28 W 1| Bq 1.0 s -1| Ci 37000000000.0 s -1|
+| Fr 1.0 cm 3/2 g 1/2 s -1| Gal 1.0 cm 1 s -2| Gy 1.0 J 1 kg -1| M_e 9.1093837139e-31 kg 1|
+| M_p 1.67262192595e-27 kg 1| Mx 1e-08 Wb 1| Oe 79.57747154594767 A 1 m -1|
+| P 1.0 g 1 cm -1 s -1| ST 3.6307805477010028e-09 erg 1 Angstrom -1 s -1 cm -2|
+| St 1.0 cm 2 s -1| Sv 1.0 J 1 kg -1| Torr 133.32236842105263 Pa 1| abC 1.0 cm 1/2 g 1/2|
+| attoDa 1e-18 u 1| bar 100000.0 Pa 1| bol 2.3975100627363112e+25 W 1 pc -2| centiday 0.01 d 1|
+| cycle 6.283185307179586 rad 1| decibyte 0.1 byte 1| dekaDa 10.0 u 1| dyn 1.0 cm 1 g 1 s -2|
+| earthMass 5.972167867791379e+24 kg 1| earthRad 6378100.0 m 1| foe 1e+51 cm 2 g 1 s -2|
+| fortnight 14.0 d 1| hectoannum 100.0 a 1| hourangle 15.0 deg 1|
+| jupiterMass 1.8981245973360505e+27 kg 1| jupiterRad 71492000.0 m 1| k 1.0 cm -1|
+| kat 1.0 mol 1 s -1| l 1000.0 cm 3| lsec 299792458.0 m 1| micron 1.0 um 1|
+| petaannum 1000000000000000.0 a 1| picocount 1e-12 ct 1| picohour 1e-12 h 1|
+| sday 86164.09053 s 1| spat 12.566370614359172 sr 1| statA 1.0 cm 3/2 g 1/2 s -2|
+| t 1000.0 kg 1| uas 1e-06 arcsec 1| wk 7.0 d 1| yoctoday 1e-24 d 1|
+"""

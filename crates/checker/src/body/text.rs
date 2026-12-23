@@ -83,6 +83,7 @@ impl<'db> Body<'db> {
                 })
                 .collect(),
             returns,
+            borrows: false,
         };
         let builtin = Callee::Builtin(format!("str.{name}"));
         self.check_call(node, name, &signature, Some(receiver), builtin, arguments)
@@ -134,6 +135,7 @@ impl<'db> Body<'db> {
                 default: false,
             }],
             returns: bytes,
+            borrows: false,
         };
         let builtin = Callee::Builtin("str.encode".to_owned());
         let only_text = Arguments {

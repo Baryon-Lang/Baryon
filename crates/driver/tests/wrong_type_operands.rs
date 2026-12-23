@@ -228,12 +228,6 @@ error: `range` outside a `for` loop is not built yet
             "a, b = xs",
             "error: unpacking a list into names is not built yet",
         ),
-        ("print(3 in t)", "error: `in` on a tuple is not built yet"),
-        ("print(max(t))", "error: `max` of a tuple is not built yet"),
-        (
-            "print(xs < xs)",
-            "error: `<` on `list[i64]` values is not built yet",
-        ),
         (
             "print(xs < names)",
             "error: `<` cannot order `list[i64]` and `list[str]`",
@@ -265,5 +259,169 @@ error: `range` outside a `for` loop is not built yet
         "print([i for i in range(3)], p.copy().x)",
     ] {
         assert_eq!(check_one(&program(statement)), "", "{statement}");
+    }
+}
+
+/// Tuples and lists are compared item by item (roadmap 1.7.47), so an item that its partner can
+/// never equal, that no rule mixes with it or that has no order is an error that names it, as it
+/// is for the two on their own; and so is a value that no item of a tuple can equal.
+#[test]
+fn items_that_do_not_compare_are_errors() {
+    for (statement, header) in [
+        (
+            "print((1, \"a\") == (\"a\", 1))",
+            "error: `==` cannot compare `i64` and `str`",
+        ),
+        (
+            "print(xs == names)",
+            "error: `==` cannot compare `list[i64]` and `list[str]`",
+        ),
+        (
+            "print((u8(1), 2) == (xs[0], 2))",
+            "error: `==` cannot mix `u8` and `i64`",
+        ),
+        (
+            "print((u8(1), 2) == (300, 2))",
+            "error: `300` does not fit in `u8`",
+        ),
+        (
+            "print((1, True) < (1, False))",
+            "error: `<` cannot order `bool` values",
+        ),
+        (
+            "print((red, 1) >= (red, 2))",
+            "error: `>=` cannot order `Color` values",
+        ),
+        (
+            "print([1, None] < [2, None])",
+            "error: `<` cannot order `i64 | None` values",
+        ),
+        (
+            "print((1, 2) == [1, 2])",
+            "error: `==` cannot compare `tuple[i64, i64]` and `list[i64]`",
+        ),
+        (
+            "print(\"a\" in (1, 2))",
+            "error: `in` cannot find a `str` in a `tuple[i64, i64]`",
+        ),
+        (
+            "print((1, \"a\") in [(1, 2)])",
+            "error: `in` cannot find a `tuple[i64, str]` in a `list[tuple[i64, i64]]`",
+        ),
+        (
+            "print(max(()))",
+            "error: `max` of an empty tuple has no value",
+        ),
+        (
+            "print(max((\"a\", \"b\")))",
+            "error: `max` of several values takes numbers, found `str`",
+        ),
+    ] {
+        let report = check_one(&program(statement));
+        assert!(report.starts_with(header), "{statement}: {report}");
+        assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
+    }
+}
+
+/// The list methods and shapes of roadmap 1.7.48 refuse what they cannot do at the check.
+#[test]
+fn list_methods_and_held_shapes_name_what_they_refuse() {
+    for (statement, header) in [
+        (
+            "xs.sort(key=1)",
+            "error: `list.sort` with `key=` is not built yet",
+        ),
+        (
+            "xs.sort(reverse=1)",
+            "error: `reverse=` takes a `bool`, found `i64`",
+        ),
+        (
+            "xs.sort(up=True)",
+            "error: `list.sort` has no parameter `up`",
+        ),
+        ("xs.sort(True)", "error: `list.sort` takes only `reverse=`"),
+        ("xs.reverse(1)", "error: `list.reverse` takes no arguments"),
+        ("xs.count()", "error: `list.count` takes one value"),
+        (
+            "print(xs.count(\"a\"))",
+            "error: `count` cannot find a `str` in a `list[i64]`",
+        ),
+        (
+            "[(1, 2)].sort()",
+            "error: `list.sort` of a `list[tuple[i64, i64]]` is not built yet",
+        ),
+        (
+            "[1j].sort()",
+            "error: `list.sort` is not defined on complex numbers",
+        ),
+        (
+            "for x in xs:\n        xs.reverse()",
+            "error: `xs` cannot be changed while a loop goes over it",
+        ),
+        (
+            "s = (1.5, 2)\n    print(Array.zeros(s))",
+            "error: a shape's lengths are integers, found `tuple[f64, i64]`",
+        ),
+    ] {
+        let report = check_one(&program(statement));
+        assert!(report.starts_with(header), "{statement}: {report}");
+        assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
+    }
+}
+
+/// Joining and repeating a list or a text (roadmap 1.7.51) refuse other operands at the check.
+#[test]
+fn joining_and_repeating_name_what_they_refuse() {
+    for (statement, header) in [
+        (
+            "print(xs * 1.5)",
+            "error: `*` cannot combine `list[i64]` and `f64`",
+        ),
+        (
+            "print(xs * True)",
+            "error: `*` cannot combine `list[i64]` and `bool`",
+        ),
+        (
+            "print(u64(2) * xs)",
+            "error: `*` cannot combine `u64` and `list[i64]`",
+        ),
+        (
+            "print(xs * xs)",
+            "error: `*` cannot combine `list[i64]` and `list[i64]`",
+        ),
+        (
+            "print(\"-\" * 2.0)",
+            "error: `*` cannot combine `str` and `f64`",
+        ),
+        (
+            "print(xs + [1.5])",
+            "error: list items must share one type, found `i64` and `f64`",
+        ),
+        (
+            "print(xs + (1, 2))",
+            "error: `+` cannot combine `list[i64]` and `tuple[i64, i64]`",
+        ),
+        (
+            "xs += (1, 2)",
+            "error: expected `list[i64]`, found `tuple[i64, i64]`",
+        ),
+        ("xs.extend(3)", "error: expected `list[i64]`, found `i64`"),
+        ("xs.extend()", "error: `list.extend` takes one list"),
+        (
+            "xs -= [1]",
+            "error: `-` cannot combine `list[i64]` and `list[i64]`",
+        ),
+        (
+            "for x in xs:\n        xs += [x]",
+            "error: `xs` cannot be changed while a loop goes over it",
+        ),
+        (
+            "for i in prange(3):\n        xs.extend([i])",
+            "error: iterations of this parallel loop all write `xs`",
+        ),
+    ] {
+        let report = check_one(&program(statement));
+        assert!(report.starts_with(header), "{statement}: {report}");
+        assert_eq!(report.matches("error:").count(), 1, "{statement}: {report}");
     }
 }

@@ -33,6 +33,7 @@ mod arrays;
 mod assignment;
 mod axes;
 mod binding;
+mod borrowed_items;
 mod builtin_keywords;
 mod builtin_kinds;
 mod builtins;
@@ -40,6 +41,9 @@ mod bytest;
 mod calls;
 mod captures;
 mod class_functions;
+mod class_hints;
+mod class_items;
+mod class_loops;
 mod class_patterns;
 mod class_values;
 mod clock;
@@ -98,9 +102,11 @@ mod indices;
 mod initializer_calls;
 mod initializers;
 mod integrate;
+mod joining;
 mod keyword_overloads;
 mod lent;
 mod library;
+mod list_methods;
 mod literal_overloads;
 mod loop_moves;
 mod loops;
@@ -136,8 +142,10 @@ mod random;
 mod reductions;
 pub(crate) mod relations;
 mod selection;
+mod sequences;
 mod shared;
 mod shown_parameters;
+mod slice_values;
 mod source_order;
 mod spread_calls;
 mod start;
@@ -149,6 +157,7 @@ mod stored_functions;
 mod streams;
 mod struct_operators;
 mod subprocess;
+mod table_files;
 mod text;
 mod text_arrays;
 mod text_tables;
@@ -232,6 +241,9 @@ struct Body<'db> {
     lowerer: Lowerer<'db>,
     /// The function's signature.
     signature: Signature<'db>,
+    /// The first `return`'s value in a `__getitem__` that returns `Borrow[T]`, and the steps from
+    /// `self` to the part it names (the `borrowed_items` module).
+    borrowed: Option<(NodeId, Vec<String>)>,
     /// The function's definition statement.
     function: NodeId,
     /// The type of each local variable, by the `Name` node of its first binding, which the
@@ -303,12 +315,12 @@ struct Body<'db> {
     /// variable is recorded as moved there when the block ends, and a later read is reported
     /// as a read after the block (the `managers` module).
     with_ends: BTreeSet<NodeId>,
-    /// The `for` statement whose iterator is being checked, while it is, so a loop over a
-    /// class with `__next__` or `__iter__` can record its calls there (the `user_iterators`
-    /// module). `None` in a comprehension and everywhere else.
+    /// The `for` statement or comprehension clause whose iterator is being checked, while it is,
+    /// so a loop over a class can record its calls and errors there (the `user_iterators` and
+    /// `class_loops` modules). `None` everywhere else.
     iterating: Option<NodeId>,
-    /// The `for` statements over a class with `__next__` or `__iter__`, whose loop variable
-    /// owns each value (the `user_iterators` module).
+    /// The `for` statements and comprehension clauses over a class that gives a new value on
+    /// each pass, which the loop variable owns (the `user_iterators` and `class_loops` modules).
     user_loops: BTreeSet<NodeId>,
     /// The errors fetching the next value can fail with, by loop or comprehension clause: a
     /// class's `__next__` or a file's next line. The fetch runs before every pass, so its
@@ -346,9 +358,6 @@ struct Body<'db> {
     kept: BTreeSet<NodeId>,
     /// What the stages after the checker read about this body, filled as it is checked.
     typed: TypedBody<'db>,
-    /// Whether an `assert` message is being checked. Lowering does not compute one yet, so
-    /// what only lowering lacks, such as `!r` in an f-string, is not reported inside it.
-    in_message: bool,
     /// Inside `__init__`, the struct it builds and its `self` (the `initializers` module).
     initializer: Option<initializers::Initializer<'db>>,
     /// Arguments checked ahead of the call that takes them, in source order, with their types

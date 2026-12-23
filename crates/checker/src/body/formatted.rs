@@ -14,9 +14,7 @@ impl<'db> Body<'db> {
         for part in parts {
             match self.tree.kind(part) {
                 SyntaxKind::Interpolation => {
-                    if !self.in_message {
-                        self.unsupported_flags(part);
-                    }
+                    self.unsupported_flags(part);
                     let flags = self.tree.node(part).flags();
                     let converted =
                         flags.contains(Flags::CONVERT_STR) || flags.contains(Flags::CONVERT_REPR);
@@ -46,7 +44,7 @@ impl<'db> Body<'db> {
 
     /// Reports `!a` on the interpolation `part`, which is not built (language reference,
     /// "Strings"), so the error comes from the checker with the rest of the program's errors
-    /// rather than stopping lowering. An `assert` message is not lowered yet, so it passes there.
+    /// rather than stopping lowering.
     fn unsupported_flags(&mut self, part: NodeId) {
         if self.tree.node(part).flags().contains(Flags::CONVERT_ASCII) {
             self.lowerer.error(

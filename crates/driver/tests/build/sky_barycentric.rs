@@ -1,11 +1,9 @@
 //! `get_body_barycentric` and `get_body_barycentric_posvel` (roadmap 4.2.4.10), built and run
 //! beside `AstroPy` 8.0.3: the eleven bodies of ERFA's series at 12 times each from 1980 to 2048
-//! and four bodies of the small kernel in `tests/fixtures/jpl_ephemeris/` at 12 times each,
-//! every digit the same on Linux and, elsewhere, within 1e-13 of itself or of 1, the bound
-//! `sky_coord.rs` gives distances. The program and its expected output are written by
+//! and four bodies of the small kernel in `tests/fixtures/jpl_ephemeris/` at 12 times each, every
+//! digit the same. The program and its expected output are written by
 //! `tests/fixtures/sky_barycentric/generate.py`.
 
-use super::sky_light_time::close_times;
 use super::{baryon_build, package, stderr};
 use std::fs;
 use std::io;
@@ -35,14 +33,7 @@ fn barycentric_positions_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/sky_barycentric/main.byn");
     let expected = include_str!("../fixtures/sky_barycentric/expected.txt");
     let got = printed("sky-barycentric", program)?;
-    if cfg!(target_os = "linux") {
-        assert_eq!(got, expected);
-    } else {
-        assert_eq!(got.lines().count(), expected.lines().count());
-        for (got, want) in got.lines().zip(expected.lines()) {
-            close_times(got, want);
-        }
-    }
+    assert_eq!(got, expected);
     Ok(())
 }
 

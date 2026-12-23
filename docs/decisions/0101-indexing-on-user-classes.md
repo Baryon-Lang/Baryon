@@ -121,17 +121,18 @@ answer: a later build may lift it without breaking a program.
 ## How point 8 can be built
 
 The compiled method does not return a reference. It returns *where* the element is: the indices in
-`self.children[...]`. The caller, which knows the field, then goes there as it goes to a list's
-element, and the bounds check stays with that step. Nothing new should be needed after lowering, and
-no borrow outlives its statement, so decision 0006 keeps its reason. Both options 1 and 2 would be
-built this way, so they should run equally fast.
+`self.children[...]`. The method checks them against the length, so an index out of range panics
+there, at the line that names it. The caller, which knows the field, then goes there as it goes to a
+list's element. For an entry of a dict the method returns the position its lookup found. Nothing new
+is needed after lowering, and no borrow outlives its statement, so decision 0006 keeps its reason.
 
 The caller's lowering, unlike its check, must know which field the method returns. Lowering already
 reads a called function's checked body for its default arguments.
 
 The equivalent program, written by hand as `root.children[root.where(0)].text = "z"`, compiles on
-main today, reads, writes, passes the element as `InOut`, and nests. The compiler work itself has
-not been tried.
+main before this decision, reads, writes, passes the element as `InOut`, and nests. The build of
+roadmap 3.34.3 works this way: measured on 2026-12-23 in a `--release` build, reading the text of
+50,000 tree nodes took 0.7 to 1.4 ms through `root[i]` and the same through the list itself.
 
 ## What the compiler can drop
 
@@ -148,6 +149,11 @@ same under all three options:
 | `exposure: float = header["EXPTIME"]`, `f["temp"]`, `var[:]` | No: the type comes from where the value goes (idea I.503) |
 | `df[i]` and a DataFrame's attributes | No: the row's type comes from the frame's columns |
 | A path's `name` and the like | Not by indexing: they are `@property` methods (decision 0083) |
+
+Building it (roadmap 3.34.4) moved `key in header` only. No union holds a number
+([decision 0032](0032-sum-types-are-unions-of-structs.md)), so the header's writes would be one
+method for each type of key and value, with and without a comment: 16. An HDF5 group takes its type
+from the context, `name in f["runs"]`, so its hook stays for the reason a read's does.
 
 Of the five exceptions, `os.environ`'s can go on that condition, the header's is already a general
 rule, the path's belongs to `@property`, and the frame's two stay.

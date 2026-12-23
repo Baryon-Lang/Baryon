@@ -161,10 +161,11 @@ impl<'db> Body<'db> {
             }
             SyntaxKind::Subscript => {
                 // `df[i]` is a new struct, `a[mask]` a new array, and `header["OBJECT"]` a call
-                // of a library function.
+                // of a library function, as `x[i]` on a struct is of its `__getitem__`, unless that
+                // hands out the element itself.
                 if self.is_frame_row(node)
                     || self.is_selection(node)
-                    || self.typed.calls.contains_key(&Key(node))
+                    || self.typed.calls.contains_key(&Key(node)) && !self.is_class_element(node)
                 {
                     return true;
                 }
@@ -335,7 +336,7 @@ impl<'db> Body<'db> {
             return false;
         };
         let slice =
-            |part: NodeId| matches!(self.tree.kind(part), SyntaxKind::Slice | SyntaxKind::None);
+            |part: NodeId| self.tree.kind(part) == SyntaxKind::None || self.takes_range(part);
         slice(index)
             || (self.tree.kind(index) == SyntaxKind::Tuple
                 && self.tree.children_with(index, Role::Item).any(slice))

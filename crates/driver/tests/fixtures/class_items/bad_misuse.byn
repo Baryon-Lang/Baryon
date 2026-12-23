@@ -1,0 +1,80 @@
+# Every misuse of the methods of decision 0101 that the check explains.
+
+class Point(Struct):
+    xs: list[int]
+
+
+class Book(Struct):
+    points: list[Point]
+    n: int
+
+    def __getitem__(self, i: int) -> Point:
+        return self.points[i].copy()
+
+
+class Full(Struct):
+    xs: list[int]
+
+    def __getitem__(self, i: int) -> int:
+        return self.xs[i]
+
+    def __setitem__(self, i: int, v: int):
+        pass
+
+    def __len__(self) -> f64:
+        return 1.0
+
+    def __contains__(self, v: int) -> int:
+        return 1
+
+
+class Good(Struct):
+    xs: list[int]
+
+    def __getitem__(self, i: int) -> int:
+        return self.xs[i]
+
+    def __setitem__(self: InOut[Self], i: int, v: int):
+        self.xs[i] = v
+
+
+def bump(x: InOut[int]):
+    x += 1
+
+
+def push(g: InOut[Good], v: int):
+    g.xs.append(v)
+
+
+def drop_last(g: InOut[Good]) -> int:
+    return g.xs.pop()
+
+
+def store(g: Good):
+    g[0] = 1
+
+
+def main():
+    book = Book([], 0)
+    book[0] = Point([])
+    book[0].xs.append(3)
+    book[0].xs = [1]
+    del book[0]
+    print(book["a"], len(book), 1 in book)
+    f = Full([1])
+    f[0] = 1
+    print(len(f), 1 in f)
+    g = Good([1])
+    bump(g[0])
+    push(g, g[0])
+    print(g[0] + drop_last(g))
+    g[0], y = 1, 2
+    g[0] = "a"
+    g[0] += 1.5
+    for g[0] in range(3):
+        pass
+    for v in g.xs:
+        g[0] = v
+    g[None] = 1
+    if g:
+        pass
