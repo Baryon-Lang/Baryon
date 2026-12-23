@@ -13,7 +13,7 @@ from astrobaryon_table_ecsv_write import ecsv_text_cells
 from astrobaryon_time_many import numbers_written, texts_written
 from astrobaryon_time_rules import DATETIME
 from frame_csv import csv_floats
-from frame_csv_parts import csv_cell, csv_rows
+from frame_csv_parts import csv_cell, csv_column, csv_rows
 from frame_csv_write import csv_float_cells
 
 
@@ -36,8 +36,9 @@ def times_read(
 ) -> Raises[Time[Array[f64, 1]], OSError | ValueError]:
     """`ecsv_times` for the one format, scale and precision `kind`."""
     rows = csv_rows(bounds)
+    cells = csv_column(bounds, columns, column)
     for row in range(rows):
-        start, end = csv_cell(bounds, rows, columns, row, column)
+        start, end = csv_cell(bounds, cells, row)
         if start == end:
             message = f"column '{name}', row {row + 1}: there is no time here"
             raise ValueError(message + ", and a `Time` cannot be missing")
@@ -53,7 +54,7 @@ def times_read(
             raise ValueError(f"column '{name}': {error.message}")
     texts: list[str] = []
     for row in range(rows):
-        start, end = csv_cell(bounds, rows, columns, row, column)
+        start, end = csv_cell(bounds, cells, row)
         text = data[start:end].decode()
         # AstroPy writes a `datetime` with a `T` here, where its text has a space.
         texts.append(text.replace("T", " ") if format == "datetime" else text.copy())

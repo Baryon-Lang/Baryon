@@ -471,6 +471,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.4.5).
 - Faster: `Array.fromfile` reads a file of more than 4 MiB on every core, 0.05 s for 424 MB where it
   took 0.15 s (roadmap 3.14.4.5).
+- Faster: `DataFrame.read_csv` reads a file of 128 KiB or more on every core, with the same values
+  and the same errors. Ten million rows, 424 MB, take 0.59 s on 4 cores where they took 2.37 s, and
+  pandas 3.1 takes 0.20 s. Floats of seventeen digits are read several times as fast. A file
+  under 128 KiB takes about the same time: up to 5 microseconds more for short decimals, less for
+  long ones ([Cost](docs/reference/csv-files.md#cost), roadmap 3.14.4.5).
 
 ### Changed
 
