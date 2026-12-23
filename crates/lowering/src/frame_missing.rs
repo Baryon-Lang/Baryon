@@ -5,8 +5,8 @@
 //!
 //! The result holds no `None`, so it is stored as a plain array: `dropna` chooses the values
 //! whose validity bit is set, through the mask the library's `missing` makes and the
-//! `masked` every choice of rows uses, and `fillna` copies the values and writes the value
-//! where a bit is clear, in the library's `filled` (`<std>/frame_missing.byn`, decision
+//! [`Builder::chosen_values`] every choice of rows uses, and `fillna` copies the values and
+//! writes the value where a bit is clear, in the library's `filled` (`<std>/frame_missing.byn`, decision
 //! 0038). A frame does the same for each column that may hold `None`, with one mask for all
 //! of them, and copies or chooses from its other columns.
 
@@ -16,7 +16,7 @@ use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Column, Integer, Primitive, Type, TypeKind};
+use types::{Column, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// `values.dropna()` on the array with missing values `array`, into `place`: a new
@@ -239,12 +239,9 @@ impl<'db> Builder<'db> {
             return;
         }
         let gathered = self.array_of(element);
-        let arguments = vec![values, bits];
-        let Some(there) = self.frame_call("present", vec![element], arguments, gathered, node)
-        else {
+        let Some(there) = self.present_values(element, (values, bits), node) else {
             return;
         };
-        self.drop_later(there);
         if method == "sum" {
             return self.sum_of(place, (&Place::from(there), gathered, result), node);
         }
@@ -294,13 +291,7 @@ impl<'db> Builder<'db> {
                 let bits = from.project(Projection::Field(VALIDITY));
                 let arguments = vec![values, by.clone()];
                 let values = self.values_call(function, element, arguments, node)?;
-                let name = format!("{function}_bits");
-                let bytes = self.array_of(Type::new(
-                    self.db,
-                    TypeKind::Primitive(Primitive::Integer(Integer::U8)),
-                ));
-                let arguments = vec![bits, by.clone()];
-                let bits = self.frame_call(&name, Vec::new(), arguments, bytes, node)?;
+                let bits = self.chosen_bitmap(function, bits, by.clone(), node)?;
                 let parts = vec![
                     Operand::Move(Place::from(values)),
                     Operand::Move(Place::from(bits)),
@@ -308,6 +299,9 @@ impl<'db> Builder<'db> {
                 let whole = self.temporary(stored, node);
                 self.assign(Place::from(whole), Rvalue::Aggregate(stored, parts), node);
                 whole
+            }
+            _ if function == "masked" => {
+                self.chosen_values(column.element, from, by.clone(), node)?
             }
             _ => {
                 let types = vec![column.element];

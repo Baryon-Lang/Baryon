@@ -6,7 +6,8 @@ are known when compiling, so the compiler calls a function once for each column,
 column's element type as `T`.
 
 Choosing rows, for `df[mask]`, `df[i:j]`, `df.head(n)` and `df.tail(n)`: `masked` keeps the
-elements of one column where a mask is true. For the others the positions of the rows are
+elements of one column where a mask is true (`<std>/frame_choice.byn` does for a long one).
+For the others the positions of the rows are
 worked out once, by `slice_positions`, `head_positions` or `tail_positions`, and `taken`
 copies those elements of each column.
 

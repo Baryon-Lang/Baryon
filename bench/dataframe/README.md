@@ -72,8 +72,9 @@ read           3.957     2.910    absent  identical
 
 What they say:
 
-- `filter`, `assign` and `missing` are single compiled loops over the columns. The first two
-  are ahead of pandas on one core; `missing` is behind it.
+- `filter`, `assign` and `missing` were single compiled loops over the columns. The first two
+  were ahead of pandas on one core and `missing` was behind it; it and `filter` are faster since
+  [they choose rows on every core](#rows-chosen-on-every-core-2026-12-23).
 - `sort` is ahead of pandas. `sort_values` by a column of `f64` deals the values into buckets and
   sorts each one, and half of what is left is copying the three columns into their new order.
 - `merge` was a little behind pandas, and is faster since
@@ -117,6 +118,39 @@ merge, 1 core              0.735          0.174
 took every column through them. It now looks each key of the left frame up in a table of the right
 one, on every core, and copies the left frame's columns whole when each of its rows is in one pair,
 as here. What is left is mostly the three new columns of 80 MB.
+
+### Rows chosen on every core, 2026-12-23
+
+Before and after roadmap 3.13.29 and 3.13.30, on the machine of the joins above: the time of the
+operation, less that of building the table.
+
+```text
+operation          Baryon before   Baryon after    pandas    Polars
+filter, 4 cores            0.080          0.032     0.115     0.020
+filter, 1 core             0.077          0.075
+missing, 4 cores           0.175          0.083     0.147     0.025
+missing, 1 core            0.163          0.151
+```
+
+Both ran on one core, and most of their time went to copying the rows kept into new columns. The
+mask is now counted in blocks of 65,536 rows, which tells each block its place in the new columns,
+and the blocks are copied at once. What is left of `filter` is mostly the comparison
+`table.value > 0.5`, 0.013 s: an operation on arrays that a program writes runs on one core.
+
+The mask of this table repeats, and a processor learns to guess it. Where the rows kept follow no
+pattern, as in most data, the old copy also lost about 8 ns for each wrong guess. The new one does
+not branch on the mask, so the order of the rows makes no difference. In one process, with values
+from a random generator and half the rows kept:
+
+```text
+10,000,000 rows, seconds             Before    After    After, 1 core
+filter, two columns                   0.131    0.027            0.056
+filter, one of them with gaps         0.202    0.045            0.088
+mean of a column with gaps            0.062    0.031            0.057
+a[mask] on an array, 1 core           0.071    0.035            0.035
+```
+
+Below 262,144 rows a frame's rows are chosen on one core as before.
 
 ### With Polars, 2026-11-18
 

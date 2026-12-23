@@ -118,6 +118,7 @@ mod float_generics;
 mod forwarded_callables;
 mod frame_arguments;
 mod frame_benchmark;
+mod frame_choice;
 mod frame_columns;
 mod frame_csv;
 mod frame_csv_decimals;
