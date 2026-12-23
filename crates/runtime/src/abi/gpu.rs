@@ -21,24 +21,30 @@
 //! use std::ptr::null;
 //!
 //! let mut error = MaybeUninit::<RaisedDeviceError>::uninit();
-//! let mut memory = DeviceMemory::NONE;
+//! /// `d`, as compiled code lays it out.
+//! #[repr(C)]
+//! struct Header { memory: DeviceMemory, length: i64, stride: i64 }
+//! let mut d = Header { memory: DeviceMemory::NONE, length: 4, stride: 1 };
 //! let mut host = [1.0_f64; 4];
 //! let array = ArrayHeader { data: host.as_mut_ptr().cast(), length: 4, stride: 1 };
 //! // SAFETY: every pointer is to a variable above, the memory is freed once, and the text of a
 //! // reported error is left to the end of the program.
 //! unsafe {
 //!     let error = error.as_mut_ptr();
-//!     if !baryon_rt_gpu_allocate(null(), 0, 4, 8, true, &mut memory, error) {
-//!         assert!(!baryon_rt_gpu_read(memory.handle, (&raw const array).cast(), 1, 8, error));
+//!     if !baryon_rt_gpu_allocate(null(), 0, 4, 8, true, &mut d.memory, error) {
+//!         let (from, to) = ((&raw const d).cast(), (&raw const array).cast());
+//!         assert!(!baryon_rt_gpu_read(from, to, 1, 8, error));
 //!         assert_eq!(host, [0.0; 4]);
-//!         baryon_rt_gpu_free(memory.handle);
+//!         baryon_rt_gpu_free(d.memory.handle);
 //!     }
 //! }
 //! ```
 
 use super::strings::text;
 use super::text::{OwnedText, owned};
-use crate::gpu::{self, Buffer, Device, Fault, FaultKind, Kernel, Outcome, Stretches};
+use crate::gpu::{
+    self, Buffer, Device, Elements, Fault, FaultKind, Kernel, Outcome, Section, Stretches,
+};
 
 /// A `DeviceError` as compiled code lays it out: `class DeviceError(Exception)` in
 /// `crates/driver/library/gpu.byn`, its fields in declaration order with C alignment.
@@ -294,7 +300,25 @@ pub unsafe extern "C" fn baryon_rt_gpu_free(handle: *mut DeviceBuffer) {
     }
 }
 
-/// The stretches of neighbouring elements of an array on the host, in row-major order.
+/// How the elements of an array of rank `rank` lie, whose lengths and then strides are at
+/// `shape`.
+///
+/// # Safety
+///
+/// `shape` points to `rank` lengths and `rank` strides, all readable.
+#[allow(
+    unsafe_code,
+    reason = "reads the header of an array compiled code owns"
+)]
+unsafe fn stretches(shape: *const i64, rank: usize, element_size: usize) -> Stretches {
+    // SAFETY: the caller guarantees the lengths.
+    let lengths = unsafe { std::slice::from_raw_parts(shape, rank) };
+    // SAFETY: and the strides, which follow them.
+    let strides = unsafe { std::slice::from_raw_parts(shape.wrapping_add(rank), rank) };
+    Stretches::new(lengths, strides, element_size)
+}
+
+/// The elements of an array on the host.
 ///
 /// # Safety
 ///
@@ -304,109 +328,133 @@ pub unsafe extern "C" fn baryon_rt_gpu_free(handle: *mut DeviceBuffer) {
     unsafe_code,
     reason = "reads the header of an array compiled code owns"
 )]
-unsafe fn stretches(array: *const i64, rank: usize, element_size: usize) -> Stretches {
-    // SAFETY: the caller guarantees the header, whose first word is the pointer.
-    let data = unsafe { array.cast::<*mut u8>().read() };
-    // SAFETY: the header's `rank` lengths follow the pointer.
-    let lengths = unsafe { std::slice::from_raw_parts(array.wrapping_add(1), rank) };
-    // SAFETY: and its `rank` strides follow the lengths.
-    let strides = unsafe { std::slice::from_raw_parts(array.wrapping_add(1 + rank), rank) };
-    Stretches::new(data, lengths, strides, element_size)
+unsafe fn elements(array: *const i64, rank: usize, element_size: usize) -> Elements {
+    Elements {
+        // SAFETY: the caller guarantees the header, whose first word is the pointer.
+        data: unsafe { array.cast::<*mut u8>().read() },
+        // SAFETY: the header's lengths and strides follow the pointer.
+        stretches: unsafe { stretches(array.wrapping_add(1), rank, element_size) },
+    }
 }
 
-/// Copies the elements of the array whose header `array` points to, of rank `rank`, to the start
-/// of the device array `handle` names, in row-major order. Moves about 25 GB/s to a card on
-/// `PCIe` 4.0 x16; an array that skips elements, such as `a[::2]`, costs a pass over them
-/// besides.
-///
-/// # Panics
-///
-/// Panics when the device array has fewer elements, which compiled code checks first.
+/// The elements of an array on a device.
 ///
 /// # Safety
 ///
-/// `handle` came from [`baryon_rt_gpu_allocate`] and has not been freed. `array` points to a
+/// `array` points to the header of a `DeviceArray` of rank `rank` or of a view of one: a
+/// [`DeviceMemory`], then `rank` lengths and `rank` strides, all readable. The memory's handle
+/// came from [`baryon_rt_gpu_allocate`] and has not been freed.
+#[allow(
+    unsafe_code,
+    reason = "reads the header of an array compiled code owns"
+)]
+unsafe fn section<'a>(array: *const i64, rank: usize, element_size: usize) -> Section<'a> {
+    // SAFETY: the caller guarantees the header, which starts with the memory.
+    let memory = unsafe { array.cast::<DeviceMemory>().read() };
+    // SAFETY: the caller guarantees the memory is live.
+    let buffer = unsafe { buffer(memory.handle) };
+    // SAFETY: the lengths and strides follow the memory's two words.
+    let stretches = unsafe { stretches(array.wrapping_add(2), rank, element_size) };
+    Section::new(buffer, memory.address, stretches)
+}
+
+/// Copies the elements of the array on the host whose header `from` points to, of rank `rank`,
+/// to those of the device array whose header `to` points to, in row-major order. Either may be a
+/// view. Moves about 25 GB/s to a card on `PCIe` 4.0 x16; an array on the host that skips
+/// elements, such as `a[::2]`, costs a pass over them besides, and one on the device a list of
+/// where each goes, 24 bytes for each.
+///
+/// # Panics
+///
+/// Panics when the device array has more elements, which compiled code checks first.
+///
+/// # Safety
+///
+/// `to` points to the header of a `DeviceArray` whose memory came from
+/// [`baryon_rt_gpu_allocate`] and has not been freed, or of a view of one. `from` points to a
 /// header whose every element is `element_size` readable bytes, and `error` to a writable
 /// [`RaisedDeviceError`].
 #[allow(unsafe_code, reason = "exported to compiled code")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn baryon_rt_gpu_write(
-    handle: *const DeviceBuffer,
-    array: *const i64,
+    to: *const i64,
+    from: *const i64,
     rank: usize,
     element_size: usize,
-    error: *mut RaisedDeviceError,
-) -> bool {
-    // SAFETY: the caller's promise about `handle`, passed on.
-    let buffer = unsafe { buffer(handle) };
-    // SAFETY: the caller's promise about `array`, passed on.
-    let stretches = unsafe { stretches(array, rank, element_size) };
-    let result = buffer.write(stretches.bytes(), |staging| {
-        // SAFETY: the caller guarantees every element is readable.
-        unsafe { stretches.gather(staging) }
-    });
-    // SAFETY: the caller guarantees `error` is writable.
-    unsafe { finish(result, |()| {}, error) }
-}
-
-/// Copies the start of the device array `handle` names to the elements of the array whose header
-/// `array` points to, in row-major order: [`baryon_rt_gpu_write`] the other way. The elements
-/// need not hold values yet.
-///
-/// # Panics
-///
-/// As for [`baryon_rt_gpu_write`].
-///
-/// # Safety
-///
-/// As for [`baryon_rt_gpu_write`], with every element writable and used by nothing else during
-/// the call.
-#[allow(unsafe_code, reason = "exported to compiled code")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn baryon_rt_gpu_read(
-    handle: *const DeviceBuffer,
-    array: *const i64,
-    rank: usize,
-    element_size: usize,
-    error: *mut RaisedDeviceError,
-) -> bool {
-    // SAFETY: the caller's promise about `handle`, passed on.
-    let buffer = unsafe { buffer(handle) };
-    // SAFETY: the caller's promise about `array`, passed on.
-    let stretches = unsafe { stretches(array, rank, element_size) };
-    let result = buffer.read(stretches.bytes(), |staging| {
-        // SAFETY: the caller guarantees every element is writable.
-        unsafe { stretches.scatter(staging) }
-    });
-    // SAFETY: the caller guarantees `error` is writable.
-    unsafe { finish(result, |()| {}, error) }
-}
-
-/// Copies the first `size` bytes of the array `from` names to the start of the array `to`
-/// names, without passing through the host. Both must be on one device.
-///
-/// # Panics
-///
-/// As for [`baryon_rt_gpu_write`].
-///
-/// # Safety
-///
-/// `to` and `from` came from [`baryon_rt_gpu_allocate`], are two arrays and have not been freed,
-/// and `error` points to a writable [`RaisedDeviceError`].
-#[allow(unsafe_code, reason = "exported to compiled code")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn baryon_rt_gpu_copy(
-    to: *const DeviceBuffer,
-    from: *const DeviceBuffer,
-    size: u64,
     error: *mut RaisedDeviceError,
 ) -> bool {
     // SAFETY: the caller's promise about `to`, passed on.
-    let to = unsafe { buffer(to) };
+    let to = unsafe { section(to, rank, element_size) };
     // SAFETY: the caller's promise about `from`, passed on.
-    let from = unsafe { buffer(from) };
+    let from = unsafe { elements(from, rank, element_size) };
+    let result = to.write(|part| {
+        // SAFETY: the caller guarantees every element is readable.
+        unsafe { from.gather(part) }
+    });
     // SAFETY: the caller guarantees `error` is writable.
-    unsafe { finish(to.copy_from(from, size), |()| {}, error) }
+    unsafe { finish(result, |()| {}, error) }
+}
+
+/// Copies the elements of the device array whose header `from` points to, to those of the array
+/// on the host whose header `to` points to, in row-major order: [`baryon_rt_gpu_write`] the
+/// other way. The elements need not hold values yet.
+///
+/// # Panics
+///
+/// As for [`baryon_rt_gpu_write`].
+///
+/// # Safety
+///
+/// As for [`baryon_rt_gpu_write`], with every element of `to` writable and used by nothing else
+/// during the call.
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_gpu_read(
+    from: *const i64,
+    to: *const i64,
+    rank: usize,
+    element_size: usize,
+    error: *mut RaisedDeviceError,
+) -> bool {
+    // SAFETY: the caller's promise about `from`, passed on.
+    let from = unsafe { section(from, rank, element_size) };
+    // SAFETY: the caller's promise about `to`, passed on.
+    let to = unsafe { elements(to, rank, element_size) };
+    let result = from.read(|part| {
+        // SAFETY: the caller guarantees every element is writable.
+        unsafe { to.scatter(part) }
+    });
+    // SAFETY: the caller guarantees `error` is writable.
+    unsafe { finish(result, |()| {}, error) }
+}
+
+/// Copies the elements of the device array whose header `from` points to, to those of the one
+/// whose header `to` points to, both of rank `rank`, without passing through the host. Either
+/// may be a view, and both must be on one device.
+///
+/// # Panics
+///
+/// As for [`baryon_rt_gpu_write`].
+///
+/// # Safety
+///
+/// `to` and `from` point to headers as `to` does for [`baryon_rt_gpu_write`], of two different
+/// arrays with the same lengths, and `error` points to a writable [`RaisedDeviceError`].
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_gpu_copy(
+    to: *const i64,
+    from: *const i64,
+    rank: usize,
+    element_size: usize,
+    error: *mut RaisedDeviceError,
+) -> bool {
+    // SAFETY: the caller's promise about `to`, passed on.
+    let to = unsafe { section(to, rank, element_size) };
+    // SAFETY: the caller's promise about `from`, passed on.
+    let from = unsafe { section(from, rank, element_size) };
+    // SAFETY: the caller guarantees `error` is writable.
+    unsafe { finish(to.copy_from(&from), |()| {}, error) }
 }
 
 /// The loop ran every iteration.

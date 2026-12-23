@@ -8,9 +8,9 @@ mod squares;
 
 use super::kernels::{lacks, next_length};
 use super::open::{Abilities, pick};
-use super::stretches::{Part, Stretches};
+use super::stretches::{Elements, Part, Stretches};
 use super::structures as vk;
-use super::{Buffer, Device, Fault, FaultKind, Kernel, Outcome, buffers, device, run};
+use super::{Buffer, Device, Fault, FaultKind, Kernel, Outcome, Section, buffers, device, run};
 use squares::SQUARES;
 use std::mem::offset_of;
 use std::time::Duration;
@@ -46,10 +46,16 @@ fn machine() -> Option<&'static Device> {
 #[allow(clippy::cast_possible_wrap, reason = "small counts")]
 fn numbers(buffer: &Buffer, count: usize) -> Vec<u64> {
     let mut numbers = vec![0_u64; count];
-    let whole = Stretches::new(numbers.as_mut_ptr().cast(), &[count as i64], &[1], 8);
-    // SAFETY: the stretches are the vector's own elements.
+    let together = || Stretches::new(&[count as i64], &[1], 8);
+    let whole = Elements {
+        data: numbers.as_mut_ptr().cast(),
+        stretches: together(),
+    };
+    // SAFETY: these are the vector's own elements.
     let take = |part| unsafe { whole.scatter(part) };
-    buffer.read(count * 8, take).unwrap();
+    Section::new(buffer, buffer.address(), together())
+        .read(take)
+        .unwrap();
     numbers
 }
 
@@ -121,17 +127,23 @@ fn copies_keep_every_byte() {
     let mut bytes: Vec<u8> = (0..=250).cycle().take(size).collect();
     let mut back = vec![0; size];
     let lengths = [i64::try_from(size).unwrap()];
-    let from = Stretches::new(bytes.as_mut_ptr(), &lengths, &[1], 1);
-    let to = Stretches::new(back.as_mut_ptr(), &lengths, &[1], 1);
+    let together = || Stretches::new(&lengths, &[1], 1);
+    let elements = |data| Elements {
+        data,
+        stretches: together(),
+    };
+    let from = elements(bytes.as_mut_ptr());
+    let to = elements(back.as_mut_ptr());
     let first = Buffer::new(device, size as u64).unwrap();
-    // SAFETY: the stretches are the vector's own elements.
+    let all = |buffer| Section::new(buffer, buffer.address(), together());
+    // SAFETY: these are the vector's own elements.
     let fill = |part| unsafe { from.gather(part) };
-    first.write(size, fill).unwrap();
+    all(&first).write(fill).unwrap();
     let second = Buffer::new(device, size as u64).unwrap();
-    second.copy_from(&first, size as u64).unwrap();
+    all(&second).copy_from(&all(&first)).unwrap();
     // SAFETY: as above.
     let take = |part| unsafe { to.scatter(part) };
-    second.read(size, take).unwrap();
+    all(&second).read(take).unwrap();
     assert!(back.iter().eq(&bytes), "a byte changed");
     first.clear().unwrap();
     assert_eq!(numbers(&first, 1000), vec![0; 1000]);
@@ -143,11 +155,15 @@ fn a_view_is_copied_in_row_major_order() {
     // `m[1:, ::2]` of a 3 by 5 matrix, then the same elements into every third place.
     let mut matrix: Vec<u16> = (0..15).collect();
     let first = matrix.as_mut_ptr().wrapping_add(5).cast();
-    let view = Stretches::new(first, &[2, 3], &[5, 2], 2);
-    assert_eq!(view.bytes(), 12);
+    let elements = |data, lengths: &[i64], strides: &[i64]| Elements {
+        data,
+        stretches: Stretches::new(lengths, strides, 2),
+    };
+    let view = elements(first, &[2, 3], &[5, 2]);
+    assert_eq!(view.stretches.bytes(), 12);
     let mut together = [0_u16; 6];
     let mut apart = [0_u16; 18];
-    let target = Stretches::new(apart.as_mut_ptr().cast(), &[6], &[3], 2);
+    let target = elements(apart.as_mut_ptr().cast(), &[6], &[3]);
     // Cut in the middle of an element.
     for (start, length) in [(0, 5), (5, 7)] {
         let memory = together.as_mut_ptr().cast::<u8>().wrapping_add(start);
@@ -164,9 +180,9 @@ fn a_view_is_copied_in_row_major_order() {
     assert_eq!(together, [5, 7, 9, 10, 12, 14]);
     assert_eq!(apart[..7], [5, 0, 0, 7, 0, 0, 9]);
     // A matrix with no rows, and one read backwards.
-    assert_eq!(Stretches::new(first, &[0, 3], &[3, 1], 2).bytes(), 0);
+    assert_eq!(Stretches::new(&[0, 3], &[3, 1], 2).bytes(), 0);
     let last = matrix.as_mut_ptr().wrapping_add(14).cast();
-    let backwards = Stretches::new(last, &[6], &[-1], 2);
+    let backwards = elements(last, &[6], &[-1]);
     let part = Part {
         start: 0,
         length: 12,
@@ -177,13 +193,54 @@ fn a_view_is_copied_in_row_major_order() {
     assert_eq!(together, [14, 13, 12, 11, 10, 9]);
 }
 
+/// Views of a device array are written, copied on the device and read where their strides say,
+/// and nothing between their elements changes, however many steps the copy takes.
+#[test]
+#[allow(unsafe_code, reason = "copies from and to vectors")]
+fn a_view_on_the_device_is_copied_in_place() {
+    let Some(device) = machine() else { return };
+    // Columns 1 and 0 of a matrix with more rows than one step moves.
+    let rows = 70_000;
+    let column = || Stretches::new(&[70_000], &[2], 8);
+    let buffer = || {
+        let buffer = Buffer::new(device, 2 * rows * 8).unwrap();
+        buffer.clear().unwrap();
+        buffer
+    };
+    let (first, second) = (buffer(), buffer());
+    let mut host: Vec<u64> = (1..=rows).collect();
+    let elements = Elements {
+        data: host.as_mut_ptr().cast(),
+        stretches: Stretches::new(&[70_000], &[1], 8),
+    };
+    let from = Section::new(&first, first.address() + 8, column());
+    // SAFETY: these are the vector's own elements.
+    from.write(|part| unsafe { elements.gather(part) }).unwrap();
+    let whole = numbers(&first, 140_000);
+    assert!((1..=rows).eq(whole.iter().skip(1).step_by(2).copied()));
+    assert!(whole.iter().step_by(2).all(|&number| number == 0));
+    // The last row first.
+    let last = second.address() + (rows - 1) * 16;
+    let upwards = Stretches::new(&[70_000], &[-2], 8);
+    let to = Section::new(&second, last, upwards);
+    to.copy_from(&from).unwrap();
+    let whole = numbers(&second, 140_000);
+    assert!((1..=rows).rev().eq(whole.iter().step_by(2).copied()));
+    assert!(whole.iter().skip(1).step_by(2).all(|&number| number == 0));
+    host.fill(0);
+    // SAFETY: as above.
+    to.read(|part| unsafe { elements.scatter(part) }).unwrap();
+    assert!((1..=rows).eq(host));
+}
+
 #[test]
 fn an_empty_array_copies_nothing() {
     let Some(device) = machine() else { return };
     let empty = Buffer::new(device, 0).unwrap();
     assert_ne!(empty.address(), 0);
-    empty.write(0, |_| unreachable!()).unwrap();
-    empty.read(0, |_| unreachable!()).unwrap();
+    let nothing = Section::new(&empty, 0, Stretches::new(&[0], &[1], 8));
+    nothing.write(|_| unreachable!()).unwrap();
+    nothing.read(|_| unreachable!()).unwrap();
     empty.clear().unwrap();
 }
 

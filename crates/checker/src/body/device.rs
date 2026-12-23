@@ -319,8 +319,8 @@ impl<'db> Body<'db> {
         })
     }
 
-    /// `d[indices]` on a `DeviceArray` of type `base`: an element, in a `prange` loop, which
-    /// runs on the GPU for it. `None` when `base` is another type.
+    /// `d[indices]` on a `DeviceArray` of type `base`: a view of its memory, when an index is a
+    /// slice or `None`, or an element, in a `prange` loop, which runs on the GPU for it. `None` when `base` is another type.
     pub(super) fn device_item(
         &mut self,
         node: NodeId,
@@ -333,18 +333,30 @@ impl<'db> Body<'db> {
         let part = indices
             .iter()
             .any(|&index| matches!(self.tree.kind(index), SyntaxKind::Slice | SyntaxKind::None));
-        if part {
-            return Some(self.lowerer.error(
-                node,
-                "a slice of a `DeviceArray` is not built yet",
-                "a view of memory on the GPU",
-                Some("index one element at a time in a `prange` loop, or slice `d.to_host()`"),
-            ));
-        }
         let on_device = self
             .parallel
             .iter()
             .any(|parallel| parallel.kind == Kind::Parallel);
+        if part && on_device {
+            return Some(self.lowerer.error(
+                node,
+                "a loop on a GPU cannot take a slice of a `DeviceArray`",
+                "a view in the loop",
+                Some(
+                    "index one element at a time, or take the slice before the loop, in a call \
+                     of a function that holds it",
+                ),
+            ));
+        }
+        if part {
+            let view = self.array_index(node, base, element, rank as usize, indices);
+            return Some(match view.kind(self.db) {
+                &TypeKind::Array { element, rank } => {
+                    Type::new(self.db, TypeKind::DeviceArray { element, rank })
+                }
+                _ => view,
+            });
+        }
         if !on_device {
             return Some(self.lowerer.error(
                 node,
@@ -357,6 +369,44 @@ impl<'db> Body<'db> {
             ));
         }
         Some(self.array_index(node, base, element, rank as usize, indices))
+    }
+
+    /// Whether `target`, an assignment's target of type `held`, is a slice of a `DeviceArray`,
+    /// after reporting it: only a call that can fail copies to a device.
+    pub(super) fn device_slice_assigned(&mut self, target: NodeId, held: Type<'db>) -> bool {
+        let refused = self.is_device_array(held) && self.is_view(target);
+        if refused {
+            let place = self.tree.text(target, self.text);
+            self.lowerer.error(
+                target,
+                "a slice of a `DeviceArray` cannot be assigned to",
+                "a copy to the GPU, which can fail",
+                Some(&format!(
+                    "write the copy as a call, `gpu.copy_into({place}, a)`"
+                )),
+            );
+        }
+        refused
+    }
+
+    /// Whether `argument`, of type `ty` and passed as `InOut`, is a slice of a `DeviceArray`,
+    /// after reporting it. A function may give an `InOut` parameter a new array, which a slice,
+    /// owning nothing, cannot take. An array of the host is passed as a copy that is written
+    /// back; on a device each of those copies could fail, with nothing in the source to say so.
+    pub(super) fn device_slice_changed(&mut self, argument: NodeId, ty: Type<'db>) -> bool {
+        let refused = self.is_device_array(ty) && self.is_view(argument);
+        if refused {
+            self.lowerer.error(
+                argument,
+                "a slice of a `DeviceArray` cannot be passed as `InOut`",
+                "a view of memory on the GPU",
+                Some(
+                    "pass the whole array and the range to change, `fill(d, 1, n)`, or change a \
+                     copy and put it back with `gpu.copy_into`",
+                ),
+            );
+        }
+        refused
     }
 
     /// Whether `ty` is a `DeviceArray`.

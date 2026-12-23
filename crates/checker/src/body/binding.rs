@@ -61,7 +61,10 @@ impl<'db> Body<'db> {
             }
             let held = self.expression(target, None);
             self.change(target);
-            if self.array_element_unassignable(target) || self.frame_attribute_assigned(target) {
+            if self.array_element_unassignable(target)
+                || self.frame_attribute_assigned(target)
+                || self.device_slice_assigned(target, held)
+            {
                 self.expression(value, None);
                 return;
             }
@@ -486,6 +489,7 @@ impl<'db> Body<'db> {
         self.change(target);
         if self.array_element_unassignable(target)
             || self.frame_attribute_assigned(target)
+            || self.device_slice_assigned(target, held)
             || self.path_part_changed(target)
             || self.property_changed(target)
             || (value.is_none() && self.other_unit_unpacked(target, held, ty))

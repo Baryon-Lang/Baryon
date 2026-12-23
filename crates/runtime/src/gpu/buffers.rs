@@ -10,7 +10,7 @@
 )]
 
 use super::open::Device;
-use super::stretches::Part;
+use super::stretches::{Part, Stretches};
 use super::structures as vk;
 use super::work::{Recorder, Work};
 use super::{Fault, FaultKind};
@@ -21,6 +21,9 @@ use std::ptr::null;
 /// How many bytes one step of a copy moves: large enough that starting a step costs little,
 /// small enough to keep.
 const STEP: usize = 16 << 20;
+
+/// How many stretches of an array one step of a copy moves, whose list takes 1.5 MB.
+const SPANS: usize = 1 << 16;
 
 /// A piece of memory of a device, with no owner: whoever made it frees it.
 #[derive(Debug)]
@@ -300,20 +303,69 @@ impl Buffer {
         // SAFETY: the fill stays inside the buffer, which lives until this returns.
         unsafe { work.submit(self.device, write) }
     }
+}
 
-    /// Copies `size` bytes from the host to the start of the array, a part at a time: `fill`
-    /// writes each part's bytes to the memory it is given.
-    ///
-    /// # Errors
-    ///
-    /// As for [`clear`](Self::clear).
+/// Some or all of the elements of a device array: the array itself, or a view of it such as
+/// `d[1:]` or `d[:, 0]`.
+pub(crate) struct Section<'a> {
+    /// The array's memory.
+    buffer: &'a Buffer,
+    /// The byte of the memory its first element starts at.
+    first: u64,
+    /// How its elements lie.
+    stretches: Stretches,
+}
+
+impl<'a> Section<'a> {
+    /// The elements in `buffer` that lie as `stretches` says, the first one at `address` on the
+    /// device.
+    pub(crate) fn new(buffer: &'a Buffer, address: u64, stretches: Stretches) -> Self {
+        // An empty view's address may be anywhere, and nothing reads what follows from it.
+        let first = address.wrapping_sub(buffer.address());
+        Self {
+            buffer,
+            first,
+            stretches,
+        }
+    }
+
+    /// Calls `each` for each stretch the `length` bytes from byte `start` of the elements on
+    /// cover, with its place in the array's memory, its position in those bytes and its size.
     ///
     /// # Panics
     ///
-    /// Panics when `size` is larger than the array: a bug in the compiler.
-    pub(crate) fn write(&self, size: usize, fill: impl Fn(Part)) -> Result<(), Fault> {
-        self.in_parts(size, |work, start, length| {
-            let staging = work.staging(self.device)?;
+    /// Panics when a stretch is not inside the memory: a bug in the compiler.
+    fn cover(&self, start: usize, length: usize, mut each: impl FnMut(u64, usize, usize)) {
+        self.stretches
+            .cover(start, length, |offset, position, size| {
+                let place = self.first.checked_add_signed(offset as i64);
+                let place = place.filter(|place| {
+                    place
+                        .checked_add(size as u64)
+                        .is_some_and(|end| end <= self.buffer.block.size)
+                });
+                assert!(place.is_some(), "a copy outside the GPU array");
+                each(place.unwrap_or_default(), position, size);
+            });
+    }
+
+    /// Copies as many bytes from the host as the elements take, a part at a time: `fill` writes
+    /// each part's bytes to the memory it is given.
+    ///
+    /// Elements that lie apart cost a list of where each stretch of them goes, 24 bytes for
+    /// each.
+    ///
+    /// # Errors
+    ///
+    /// As for [`Buffer::clear`].
+    ///
+    /// # Panics
+    ///
+    /// Panics when an element is outside the array: a bug in the compiler.
+    pub(crate) fn write(&self, fill: impl Fn(Part)) -> Result<(), Fault> {
+        let device = self.buffer.device;
+        self.in_parts(STEP, |work, start, length| {
+            let staging = work.staging(device)?;
             let memory = staging.host(0, length);
             fill(Part {
                 start,
@@ -321,35 +373,43 @@ impl Buffer {
                 memory,
             });
             let shared = staging.buffer;
+            let mut spans = Vec::new();
+            self.cover(start, length, |to, position, size| {
+                spans.push(span(position as u64, to, size));
+            });
             let write = |recorder: &Recorder<'_>| {
-                let to = (self.block.buffer, start as u64);
-                recorder.copy((shared, 0), to, length as u64);
+                recorder.copy_spans(shared, self.buffer.block.buffer, &spans);
             };
-            // SAFETY: the part is inside both buffers, which live until this returns.
-            unsafe { work.submit(self.device, write) }
+            // SAFETY: the spans are inside both buffers, which live until this returns.
+            unsafe { work.submit(device, write) }
         })
     }
 
-    /// Copies the first `size` bytes of the array to the host, a part at a time: `take` reads
-    /// each part's bytes from the memory it is given.
+    /// Copies the elements to the host, a part at a time: `take` reads each part's bytes from
+    /// the memory it is given. Elements that lie apart cost what they do in
+    /// [`write`](Self::write).
     ///
     /// # Errors
     ///
-    /// As for [`clear`](Self::clear).
+    /// As for [`Buffer::clear`].
     ///
     /// # Panics
     ///
-    /// Panics when `size` is larger than the array: a bug in the compiler.
-    pub(crate) fn read(&self, size: usize, take: impl Fn(Part)) -> Result<(), Fault> {
-        self.in_parts(size, |work, start, length| {
-            let shared = work.staging(self.device)?.buffer;
+    /// As for [`write`](Self::write).
+    pub(crate) fn read(&self, take: impl Fn(Part)) -> Result<(), Fault> {
+        let device = self.buffer.device;
+        self.in_parts(STEP, |work, start, length| {
+            let shared = work.staging(device)?.buffer;
+            let mut spans = Vec::new();
+            self.cover(start, length, |from, position, size| {
+                spans.push(span(from, position as u64, size));
+            });
             let write = |recorder: &Recorder<'_>| {
-                let from = (self.block.buffer, start as u64);
-                recorder.copy(from, (shared, 0), length as u64);
+                recorder.copy_spans(self.buffer.block.buffer, shared, &spans);
             };
-            // SAFETY: the part is inside both buffers, which live until this returns.
-            unsafe { work.submit(self.device, write) }?;
-            let memory = work.staging(self.device)?.host(0, length);
+            // SAFETY: the spans are inside both buffers, which live until this returns.
+            unsafe { work.submit(device, write) }?;
+            let memory = work.staging(device)?.host(0, length);
             take(Part {
                 start,
                 length,
@@ -359,59 +419,71 @@ impl Buffer {
         })
     }
 
-    /// Calls `copy` with the start and the length of each part of the first `size` bytes, with
-    /// the device's work held from the first to the last.
-    fn in_parts(
-        &self,
-        size: usize,
-        mut copy: impl FnMut(&mut Work, usize, usize) -> Result<(), Fault>,
-    ) -> Result<(), Fault> {
-        assert!(
-            size as u64 <= self.block.size,
-            "a copy larger than the GPU array"
-        );
-        let mut work = self.device.work()?;
-        for start in (0..size).step_by(STEP) {
-            copy(&mut work, start, STEP.min(size - start))?;
-        }
-        Ok(())
-    }
-
-    /// Copies the first `size` bytes of `from`, on the same device, to the start of the array.
+    /// Copies the elements of `from`, of another array on the same device, to these, without
+    /// passing through the host.
     ///
     /// # Errors
     ///
-    /// As for [`clear`](Self::clear), and [`FaultKind::NotSupported`] when `from` is on another
+    /// As for [`Buffer::clear`], and [`FaultKind::NotSupported`] when `from` is on another
     /// device.
     ///
     /// # Panics
     ///
-    /// Panics when either is smaller than `size` bytes: a bug in the compiler.
-    pub(crate) fn copy_from(&self, from: &Self, size: u64) -> Result<(), Fault> {
-        assert!(
-            size <= self.block.size && size <= from.block.size,
-            "a copy larger than the GPU array"
-        );
-        if !std::ptr::eq(self.device, from.device) {
+    /// As for [`write`](Self::write), and when `from` has fewer bytes than these take.
+    pub(crate) fn copy_from(&self, from: &Section<'_>) -> Result<(), Fault> {
+        let device = self.buffer.device;
+        if !std::ptr::eq(device, from.buffer.device) {
             return Err(Fault::new(
                 FaultKind::NotSupported,
                 format!(
                     "a copy from GPU `{}` to GPU `{}` goes through the host: use `to_host()`",
-                    from.device.name(),
-                    self.device.name()
+                    from.buffer.device.name(),
+                    device.name()
                 ),
             ));
         }
-        let work = self.device.work()?;
-        if size == 0 {
-            return Ok(());
+        self.in_parts(from.stretches.within(SPANS), |work, start, length| {
+            let mut spans = Vec::new();
+            self.cover(start, length, |to, position, size| {
+                from.cover(start + position, size, |from, inside, size| {
+                    spans.push(span(from, to + inside as u64, size));
+                });
+            });
+            let (from, to) = (from.buffer.block.buffer, self.buffer.block.buffer);
+            let write = |recorder: &Recorder<'_>| recorder.copy_spans(from, to, &spans);
+            // SAFETY: the spans are inside both buffers, which live until this returns; two
+            // arrays never share memory.
+            unsafe { work.submit(device, write) }
+        })
+    }
+
+    /// Calls `copy` with the start and the length of each part of the elements' bytes, none
+    /// longer than `most` or in more than [`SPANS`] stretches, with the device's work held from
+    /// the first to the last.
+    fn in_parts(
+        &self,
+        most: usize,
+        mut copy: impl FnMut(&mut Work, usize, usize) -> Result<(), Fault>,
+    ) -> Result<(), Fault> {
+        let mut work = self.buffer.device.work()?;
+        let bytes = self.stretches.bytes();
+        let step = most.min(self.stretches.within(SPANS));
+        let mut start = 0;
+        while start < bytes {
+            let length = step.min(bytes - start);
+            copy(&mut work, start, length)?;
+            start += length;
         }
-        let write = |recorder: &Recorder<'_>| {
-            recorder.copy((from.block.buffer, 0), (self.block.buffer, 0), size);
-        };
-        // SAFETY: the bytes are inside both buffers, which live until this returns; two arrays
-        // never share memory.
-        unsafe { work.submit(self.device, write) }
+        Ok(())
+    }
+}
+
+/// `size` bytes copied from byte `from` of one buffer to byte `to` of another.
+fn span(from: u64, to: u64, size: usize) -> vk::Span {
+    vk::Span {
+        from,
+        to,
+        size: size as u64,
     }
 }
 

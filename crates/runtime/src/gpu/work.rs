@@ -202,10 +202,17 @@ impl Recorder<'_> {
             to: to.1,
             size,
         };
+        self.copy_spans(from.0, to.0, &[span]);
+    }
+
+    /// Copies `spans` of bytes from the buffer `from` to the buffer `to`. There is at least one
+    /// span, and none is empty.
+    pub(super) fn copy_spans(&self, from: u64, to: u64, spans: &[vk::Span]) {
+        let count = u32::try_from(spans.len()).unwrap_or(u32::MAX);
         // SAFETY: the list of commands is being recorded, and whoever submits it vouches that
         // both buffers hold the bytes and live until it finishes.
         unsafe {
-            (self.calls.copy)(self.commands, from.0, to.0, 1, &raw const span);
+            (self.calls.copy)(self.commands, from, to, count, spans.as_ptr());
         }
     }
 }

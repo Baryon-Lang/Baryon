@@ -3,10 +3,12 @@
 //! report when an iteration or the device fails.
 //!
 //! They use the machine's best GPU, or else a Vulkan driver that computes on the processor, as
-//! CI's is, Mesa's lavapipe, which a program gets only by asking for it. On a machine with no device each program still builds, and its run is checked to
-//! end with the `DeviceError` that says so, unless `BARYON_REQUIRE_GPU` is set, as it is in CI.
+//! CI's is, Mesa's lavapipe, which a program gets only by asking for it. On a machine with no
+//! device each program still builds, and its run is checked to end with the `DeviceError` that
+//! says so, unless `BARYON_REQUIRE_GPU` is set, as it is in CI.
 
 mod failures;
+mod slices;
 
 use super::{baryon_build, package, stderr};
 use std::io;
