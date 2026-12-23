@@ -189,6 +189,8 @@ fn a_window_shows_a_picture_and_says_what_happens() -> io::Result<()> {
     let mut running = Command::new(program)
         .env("DISPLAY", &screen.name)
         .env("LC_ALL", "C.UTF-8")
+        // An input method that does not run: the window types without it.
+        .env("XMODIFIERS", "@im=none-of-this-name")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
@@ -222,5 +224,33 @@ fn a_window_shows_a_picture_and_says_what_happens() -> io::Result<()> {
     assert!(running.wait()?.success(), "{error}");
     assert_eq!(colors, [[0, 99, 7], [120, 40, 7], [52, 17, 7], [0, 0, 0]]);
     assert_eq!(seen.join("\n"), SEEN);
+    Ok(())
+}
+
+/// A `Window` that a program makes itself, with a number no open window has.
+const FORGED: &str = r#"
+import window
+
+
+def main() -> Raises[None, ValueError]:
+    numbers: Array[f64, 1] = Array.zeros(6)
+    view = window.Window(width=1, height=1, scale=1.0, _handle=4096, _numbers=numbers)
+    picture: Array[u8, 3] = Array.zeros((4, 4, 3), dtype=u8)
+    view.set_title("none")
+    view.show(picture)
+    print(len(view.events()))
+    view._handle = -1
+    print(len(view.events()))
+"#;
+
+/// Such a window does nothing, where the runtime once took the number for an address.
+#[test]
+fn a_window_with_a_made_up_number_does_nothing() -> io::Result<()> {
+    let directory = package("window-forged", &[("main.byn", FORGED)])?;
+    let (built, program) = baryon_build(&directory)?;
+    assert!(built.status.success(), "{}", stderr(&built));
+    let output = Command::new(&program).output()?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(output.stdout, b"0\n0\n");
     Ok(())
 }
