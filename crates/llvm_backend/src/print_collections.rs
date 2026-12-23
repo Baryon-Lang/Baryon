@@ -58,8 +58,8 @@ impl<'db> Function<'_, '_, 'db> {
         Ok(())
     }
 
-    /// Prints the `dict` `table`, of type `ty`, as `{'a': 1, 'b': 2}`, its entries in insertion
-    /// order. An empty `dict`'s null table needs no check: the runtime finds no entry in it.
+    /// Prints the `dict` or set `table`, of type `ty`, as `{'a': 1, 'b': 2}` or `{1, 2}`, its
+    /// entries in insertion order, and an empty set as `set()`. An empty `dict`'s null table needs no check: the runtime finds no entry in it.
     pub(crate) fn print_dict(
         &mut self,
         stream: u8,
@@ -72,6 +72,17 @@ impl<'db> Function<'_, '_, 'db> {
             "baryon_rt_dict_next",
             "declare i64 @baryon_rt_dict_next(ptr, ptr, i64) nounwind readonly",
         );
+        let empty = shape.value.is_none().then(|| self.fresh_block());
+        if let Some(empty) = &empty {
+            let first = self.emit(&format!(
+                "call i64 @baryon_rt_dict_next(ptr {table}, ptr {}, i64 0)",
+                shape.layout
+            ));
+            let holds = self.emit(&format!("icmp sge i64 {first}, 0"));
+            let filled = self.fresh_block();
+            self.line(&format!("br i1 {holds}, label %{filled}, label %{empty}"));
+            self.line_label(&filled);
+        }
         self.print_text(stream, b"{");
         let [enter, test, body, step, done] = [(); 5].map(|()| self.fresh_block());
         let (from, position, after) = (self.fresh(), self.fresh(), self.fresh());
@@ -96,7 +107,7 @@ impl<'db> Function<'_, '_, 'db> {
         let entry = self.emit(&format!(
             "getelementptr inbounds i8, ptr {entries}, i64 {offset}"
         ));
-        for (field, part) in [(0, shape.key), (1, shape.value)] {
+        for (field, part) in shape.parts() {
             if field == 1 {
                 self.print_text(stream, b": ");
             }
@@ -111,6 +122,14 @@ impl<'db> Function<'_, '_, 'db> {
         self.line(&format!("br label %{test}"));
         self.line_label(&done);
         self.print_text(stream, b"}");
+        if let Some(empty) = empty {
+            let end = self.fresh_block();
+            self.line(&format!("br label %{end}"));
+            self.line_label(&empty);
+            self.print_text(stream, b"set()");
+            self.line(&format!("br label %{end}"));
+            self.line_label(&end);
+        }
         Ok(())
     }
 

@@ -10,6 +10,10 @@ use types::{Type, TypeKind};
 pub(super) const LIST_FIRST: &str = "put its keys in a list first: `[key.copy() for key in d]`, or \
      `[key for key in d]` where the keys are numbers";
 
+/// What to write where only a sequence works and a set stands, for the errors that say so.
+pub(super) const SET_FIRST: &str = "put its elements in a list first: `sorted(s)`, or `list(s)` \
+     in the order they were added";
+
 impl<'db> Body<'db> {
     /// `[a, b, c]`: a list whose items share one type. An empty list takes its type from the
     /// context, and is an error without one.
@@ -124,6 +128,9 @@ impl<'db> Body<'db> {
         };
         let count = "loop over it alone, and count in a variable: `i += 1`";
         match ty.kind(self.db) {
+            _ if ty.set_item(self.db).is_some() => {
+                self.not_walked(name, sequence, "a `set`", SET_FIRST)
+            }
             TypeKind::Dict { .. } => self.not_walked(name, sequence, "a `dict`", LIST_FIRST),
             TypeKind::Standard(types::StandardType::File) => {
                 self.not_walked(name, sequence, "a file", count)

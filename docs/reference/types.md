@@ -410,7 +410,7 @@ This chapter continues on these pages:
 
 | Page | What it covers |
 | --- | --- |
-| [Tuples, lists, dictionaries and optional values](collection-types.md) | `tuple`, `list`, `dict` and `T \| None` |
+| [Tuples, lists, dictionaries, sets and optional values](collection-types.md) | `tuple`, `list`, `dict`, `set` and `T \| None` |
 | [Structs, enums and unions](structs.md) | Structs, `__init__`, field layout, enums, unions of structs and `match` |
 | [Functions as values](function-types.md) | Default parameter values, functions as arguments, overloaded library functions |
 | [Generics and traits](generics.md) | Generic functions and structs, traits, embedded structs |

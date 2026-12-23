@@ -45,7 +45,6 @@ impl<'db> Builder<'db> {
             SyntaxKind::Subscript if self.is_list_slice(node) => self.list_slice(&place, node),
             SyntaxKind::Subscript if self.is_selection(node) => self.selection(place, node),
             SyntaxKind::Name if self.is_class_value(node) => {
-                let ty = self.ty(node);
                 self.assign(place, Rvalue::Aggregate(ty, Vec::new()), node);
             }
             SyntaxKind::Name | SyntaxKind::Attribute if self.is_argv(node) => {
@@ -107,6 +106,7 @@ impl<'db> Builder<'db> {
             SyntaxKind::List => self.list_display(place, node),
             SyntaxKind::Dictionary => self.dict_display(&place, node),
             SyntaxKind::DictionaryComprehension => self.dict_comprehension(&place, node),
+            SyntaxKind::Set | SyntaxKind::SetComprehension => self.new_set(&place, node),
             SyntaxKind::FormattedString => self.formatted(place, node),
             SyntaxKind::ListComprehension => self.list_comprehension(&place, node),
             _ => self.unsupported(node, "this expression"),

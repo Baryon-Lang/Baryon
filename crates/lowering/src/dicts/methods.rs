@@ -36,7 +36,7 @@ impl<'db> Builder<'db> {
         );
     }
 
-    /// A method of a `dict`, such as `d.get(k)`, `d.pop(k, default)` or `d.update(other)`, with
+    /// A method of a `dict` or a set, such as `d.get(k)`, `d.pop(k, default)` or `d.update(other)`, with
     /// `arguments`, the receiver first, into `place`.
     pub(crate) fn dict_method(
         &mut self,
@@ -45,6 +45,11 @@ impl<'db> Builder<'db> {
         arguments: &[NodeId],
         node: NodeId,
     ) {
+        if let Some(&receiver) = arguments.first()
+            && self.ty(receiver).set_item(self.db).is_some()
+        {
+            return self.set_method(place, method, arguments, node);
+        }
         match (method, arguments) {
             ("get", [dict, key, rest @ ..]) if rest.len() <= 1 => {
                 self.dict_get(place, (*dict, *key, rest.first().copied()), node);
@@ -253,7 +258,7 @@ impl<'db> Builder<'db> {
 
     /// `d.clear()`: drops every key and value and leaves `d` empty, as a new empty `dict`
     /// replacing the old one.
-    fn dict_clear(&mut self, dict: NodeId, node: NodeId) {
+    pub(super) fn dict_clear(&mut self, dict: NodeId, node: NodeId) {
         let ty = self.ty(dict);
         let Some(base) = self.changed_place(dict) else {
             return;
@@ -278,8 +283,13 @@ impl<'db> Builder<'db> {
     }
 
     /// Runs `visit` with the position of each entry of the `dict` at `dict`, in insertion order.
-    /// The `dict` must not change while it runs.
-    fn each_entry(&mut self, dict: &Place, node: NodeId, visit: &mut dyn FnMut(&mut Self, Local)) {
+    /// The `dict` must not grow while it runs.
+    pub(super) fn each_entry(
+        &mut self,
+        dict: &Place,
+        node: NodeId,
+        visit: &mut dyn FnMut(&mut Self, Local),
+    ) {
         let int = self.int_type();
         let position = self.temporary(int, node);
         self.next_entry(

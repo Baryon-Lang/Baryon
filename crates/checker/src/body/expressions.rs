@@ -47,14 +47,15 @@ impl<'db> Body<'db> {
             SyntaxKind::DictionaryComprehension => {
                 self.dict_comprehension(node, self.inside_optional(expected))
             }
+            SyntaxKind::Set => self.set_display(node, self.inside_optional(expected)),
+            SyntaxKind::SetComprehension => {
+                self.set_comprehension(node, self.inside_optional(expected))
+            }
             _ => {
                 // Constructs a later slice types, or the syntax check rejects: their parts are
                 // still checked.
                 let children: Vec<NodeId> = self.tree.children(node).collect();
-                if matches!(
-                    self.tree.kind(node),
-                    SyntaxKind::Generator | SyntaxKind::SetComprehension
-                ) {
+                if self.tree.kind(node) == SyntaxKind::Generator {
                     self.comprehensions(node);
                 }
                 for child in children {
@@ -320,6 +321,9 @@ impl<'db> Body<'db> {
         } else {
             vec![index]
         };
+        if base.set_item(self.db).is_some() {
+            return self.set_subscript(node, &indices);
+        }
         if let &TypeKind::Dict { key, value } = base.kind(self.db) {
             return self.dict_subscript(node, (key, value), &indices);
         }

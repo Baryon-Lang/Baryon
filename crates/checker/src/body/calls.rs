@@ -62,6 +62,7 @@ impl<'db> Body<'db> {
                 self.record_open(node, &arguments, ty);
                 ty
             }
+            Some(Definition::Builtin("set")) => self.set_call(node, &arguments, expected),
             Some(Definition::Builtin(builtin)) => self.builtin(node, builtin, &arguments),
             Some(Definition::Standard {
                 module: "math",
@@ -72,10 +73,8 @@ impl<'db> Body<'db> {
                 member: Some(member),
             }) => {
                 let member = member.clone();
-                match self.math(node, &member, &arguments) {
-                    Some(ty) => ty,
-                    None => self.missing_member(node, ("math", &member), &arguments),
-                }
+                let ty = self.math(node, &member, &arguments);
+                ty.unwrap_or_else(|| self.missing_member(node, ("math", &member), &arguments))
             }
             Some(Definition::Standard {
                 module: "random",

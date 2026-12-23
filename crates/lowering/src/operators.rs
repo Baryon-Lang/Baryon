@@ -24,6 +24,9 @@ impl<'db> Builder<'db> {
         if matches!(ty.kind(self.db), TypeKind::Str) && syntax == Operator::Add {
             return self.joined(place, &[left, right], node);
         }
+        if ty.set_item(self.db).is_some() {
+            return self.sets_combined(place, syntax, (left, right), node);
+        }
         if self.is_joining(syntax, ty) {
             return self.joining(place, syntax, (left, right), ty, node);
         }
@@ -378,6 +381,9 @@ impl<'db> Builder<'db> {
             }
             self.unsupported(node, &format!("`{}` on `Path` values", operator.symbol()));
             return None;
+        }
+        if left_type.set_item(self.db).is_some() && left_type == right_type {
+            return self.set_comparison(place, operator, (left, right), previous, node);
         }
         if self.is_sequence(left_type) && self.is_sequence(right_type) {
             return self.sequence_comparison(place, operator, (left, right), previous, node);

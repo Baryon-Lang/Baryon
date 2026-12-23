@@ -35,7 +35,8 @@ impl<'db> Builder<'db> {
         self.clauses(place, ty, &clauses, node);
     }
 
-    /// The dict comprehension `{k: v for ...}` into `place`: an empty `dict`, then, inside the
+    /// The dict comprehension `{k: v for ...}`, or the set comprehension `{x for ...}`, into
+    /// `place`: an empty `dict` or set, then, inside the
     /// innermost loop, the entry for each key and value set as `d[k] = v` sets it, so a key
     /// produced twice keeps its first place and its last value, as in Python.
     pub(crate) fn dict_comprehension(&mut self, place: &Place, node: NodeId) {
@@ -87,8 +88,15 @@ impl<'db> Builder<'db> {
 
     /// Appends the value of the comprehension `node`, converted to the element type of `ty`, to
     /// the list at `place`: [`Builtin::Append`] with the list `InOut` and the value `Owned`. For
-    /// a dict comprehension, sets the entry for its key and value instead.
+    /// a dict comprehension, sets the entry for its key and value instead, and for a set
+    /// comprehension adds the value when it is new.
     fn append_value(&mut self, place: &Place, ty: Type<'db>, node: NodeId) {
+        if ty.set_item(self.db).is_some() {
+            if let Some(value) = self.tree.child(node, Role::Value) {
+                self.add_element(place, ty, value, node);
+            }
+            return;
+        }
         if matches!(ty.kind(self.db), TypeKind::Dict { .. }) {
             return self.dict_comprehension_entry(place, node);
         }

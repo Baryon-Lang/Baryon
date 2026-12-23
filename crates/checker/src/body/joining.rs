@@ -7,8 +7,9 @@ use types::{Integer, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// The type of `left operator right` where it joins two lists or two texts of one type, or
-    /// repeats a list or a text a whole number of times, on either side as in Python. `None` for
-    /// any other pair, which other rules judge.
+    /// repeats a list or a text a whole number of times, on either side as in Python, or
+    /// combines two sets (the `sets` module). `None` for any other pair, which other rules
+    /// judge.
     pub(super) fn joined_or_repeated(
         &self,
         operator: Operator,
@@ -21,7 +22,7 @@ impl<'db> Body<'db> {
             Operator::Add if sequence(left) && left == right => Some(left),
             Operator::Multiply if sequence(left) && self.is_count(right) => Some(left),
             Operator::Multiply if sequence(right) && self.is_count(left) => Some(right),
-            _ => None,
+            _ => self.sets_combined(operator, left, right),
         }
     }
 
@@ -35,13 +36,15 @@ impl<'db> Body<'db> {
 
     /// The type to give a list written out beside a list of type `ty`, as in `xs + [1]` with
     /// `xs` a `list[f64]`, or an operation that may hold one, `[0] * 3`. `None` when `node` is
-    /// neither or `ty` is no list.
+    /// neither or `ty` is no list. The same for what is written beside a set (the `sets`
+    /// module).
     pub(super) fn display_context(&self, node: NodeId, ty: Option<Type<'db>>) -> Option<Type<'db>> {
         let written = matches!(
             self.tree.kind(node),
             SyntaxKind::List | SyntaxKind::BinaryOperation
         );
         ty.filter(|ty| written && matches!(ty.kind(self.db), TypeKind::List(_)))
+            .or_else(|| self.set_context(node, ty?))
     }
 
     /// Checks `xs += other` on a list of type `current`, `other` being the node and type given:
