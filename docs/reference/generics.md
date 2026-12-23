@@ -197,9 +197,25 @@ integer type, so `x * 0.5` needs `[T: Float]`. An integer literal of type `T` is
 `T(300)` is, with the same check at each instance: `value + 300` at `u8` panics, "the value does
 not fit in `u8`". Under `VectorSpace` a literal is an `f64`, which is what scales a vector.
 
-`//`, `%` and their in-place forms `//=` and `%=` wait for checking per instance (roadmap item
-1.7.32), since an integer instance checks its divisor and a float one does not; so does `/`
-under `Number`, which gives an `f64` for integers. Under `Float`, `/` and `/=` build.
+Under `Float`, a value works as an `f32` or `f64` does: `/`, `//`, `%`, `**` and their in-place
+forms, `abs(x)`, `round(x)`, `round(x, 2)`, `min(x, 0.0)`, `max(x, y)` and the `math` functions,
+and `sum`, `min`, `max`, `sorted` and `in` of a `list[T]` or, but for `sorted`, an `Array[T, 1]`.
+Each gives the bits the same code gives when it is written for `f32` or `f64`.
+A start given to `sum` is a `T` too, `sum(xs, T(0))`.
+
+```python
+def spread[T: Float](xs: list[T], step: T) -> T:
+    """The distance from the smallest value to the largest, down to a multiple of `step`."""
+    return abs(max(xs) - min(xs)) // step * step
+
+
+def main():
+    print(spread([0.25, -3.5, 2.0], 0.5))  # 5.5
+```
+
+Under `Number`, `/`, `//`, `%`, `**`, `abs`, `min` and `max` wait for checking per instance
+(roadmap item 1.7.32): an integer instance checks its divisor and a float one does not, `/` gives
+an `f64` for integers, and a complex number has no order.
 
 Two more forms build for most instances and stop the build, with an error naming roadmap item
 1.7.32, for an instance Python refuses with `TypeError`: `T(y)` where `y`'s type parameter is

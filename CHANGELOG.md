@@ -107,6 +107,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   names, patterns and matches, written in Baryon. A pattern that breaks the rules stops the program
   with Python's message, and `re.try_compile` raises instead, for a pattern that a user types. No
   pattern without a backreference takes a time that doubles with each letter (roadmap 3.26).
+- A generic function on `[T: Float]` can use `//`, `%`, `abs(x)`, `round(x, 2)` and `min(x, 0.0)`
+  on a `T`, and `sum`, `min`, `max`, `sorted` and `in` on a `list[T]`, with the results the same
+  code gives for `f32` and `f64`. Each stopped the build ([Generics](docs/reference/generics.md),
+  roadmap 1.7.32, its first part).
 
 ### Changed
 
@@ -149,6 +153,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   Neon, roadmap 1.9.1427).
 - `special.sph_harm_y` gives the right sign for an odd order when the polar angle is below 0 or past
   π ([#2377](https://github.com/Baryon-Lang/Baryon/issues/2377), found by Neon, roadmap 1.9.1439).
+- `baryon check` refuses `str(value)` of a type parameter's value and says to write `f"{value}"`,
+  which builds; only the build stopped (roadmap 1.7.32).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

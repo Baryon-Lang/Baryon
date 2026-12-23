@@ -199,8 +199,9 @@ impl<'db> Body<'db> {
     }
 
     /// The type of `min` or `max`, `name`, of several values, of types `first` and `rest`,
-    /// the arguments `all`: the type the numbers mix to, or two values of one `Float` type
-    /// parameter; anything else is reported by [`Body::several_not_numbers`].
+    /// the arguments `all`: the type the numbers mix to, or a `Float` type parameter that every
+    /// value has, where a number literal takes it as in `x + 1` (roadmap 1.7.32); anything else
+    /// is reported by [`Body::several_not_numbers`].
     pub(super) fn several(
         &mut self,
         name: &str,
@@ -208,8 +209,13 @@ impl<'db> Body<'db> {
         first: Type<'db>,
         rest: &[Type<'db>],
     ) -> Type<'db> {
-        let mut result = first;
+        let types = std::iter::once(&first).chain(rest);
+        let parameter = types
+            .copied()
+            .find(|&ty| self.trait_of(ty) == Some(Trait::Float));
+        let mut result = self.beside_parameter(all[0], first, parameter);
         for (&ty, &argument) in rest.iter().zip(&all[1..]) {
+            let ty = self.beside_parameter(argument, ty, parameter);
             result = match (result.kind(self.db), ty.kind(self.db)) {
                 (TypeKind::Primitive(a), TypeKind::Primitive(b)) => match numbers::common(*a, *b) {
                     Some(common) => Type::new(self.db, TypeKind::Primitive(common)),
@@ -222,6 +228,20 @@ impl<'db> Body<'db> {
             };
         }
         result
+    }
+
+    /// The type of `argument`, checked before as `ty`, beside a value of the type parameter
+    /// `parameter`: a number literal takes the parameter, and anything else keeps its type.
+    fn beside_parameter(
+        &mut self,
+        argument: NodeId,
+        ty: Type<'db>,
+        parameter: Option<Type<'db>>,
+    ) -> Type<'db> {
+        if parameter.is_some() && self.is_number_literal(argument) {
+            return self.expression(argument, parameter);
+        }
+        ty
     }
 
     /// Reports `name`, an iterator such as `range` or `zip`, called at `node` anywhere but as
