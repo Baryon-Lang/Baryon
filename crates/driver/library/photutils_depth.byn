@@ -21,9 +21,11 @@ from math import ceil, inf, isfinite, log10, nan
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_stats_bounds import whole_bounds
 from astrobaryon_stats_clip import SigmaClip, warn_invalid
+from astrobaryon_stats_grow import grown
+from astrobaryon_stats_nan import numbers
 from ndimage_morphology import binary_dilation
+from photutils_calc import default_clip
 from photutils_errors import circular_footprint
-from photutils_estimators import default_clip
 from photutils_noise import generator
 from photutils_photometry import aperture_sums, circle_shape
 from photutils_shapes import CircularAperture
@@ -306,12 +308,15 @@ def _first(positions: Array[f64, 2], count: int) -> Array[f64, 2]:
 
 def _clipped(values: Array[f64, 1], clip: SigmaClip | None) -> Array[f64, 1]:
     """`values` sigma clipped by `clip` as AstroPy's `sigma_clip(..., masked=False)`: the finite
-    values kept by every pass, in order; `values` as they are for None."""
+    values kept by every pass, in order; `values` as they are for None. With `grow` Photutils
+    leaves NaN in each clipped place and so finds NaN limits; the values kept are given here."""
     if clip is None:
         return values.copy()
     finite = _finite(values)
     if len(finite) < len(values):
         warn_invalid()
+    if clip.grow > 0.0:
+        return numbers(grown(values, len(values), clip._clipping()).values)
     kept = whole_bounds(finite, clip._clipping())
     return kept.values.copy()
 

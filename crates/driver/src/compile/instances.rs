@@ -4,7 +4,7 @@
 
 use super::growing::Sizes;
 use diagnostics::Diagnostic;
-use mir::{Body, Callee, Phase, TerminatorKind};
+use mir::{Body, Builtin, Callee, Phase, TerminatorKind};
 use source::Span;
 use syntax::{Role, SyntaxKind};
 use types::{Declaration, Item, Nominal, TypeDb, TypeKind};
@@ -54,7 +54,13 @@ impl<'db> Instances<'db> {
         Some(instance)
     }
 
+    /// Whether every instance found so far has been handed out.
+    pub(crate) fn is_done(&self) -> bool {
+        self.handed == self.found.len()
+    }
+
     /// Adds each instance that `body` or one of its `prange` bodies calls and is not yet found.
+    /// Only the blocks that `runs` says can run count (the `members` module).
     /// The body is an instance's, so its type arguments are concrete. A call of a function
     /// that is not generic finds its root, already found, unless the function is one the roots
     /// leave out, such as a default's.
@@ -66,12 +72,13 @@ impl<'db> Instances<'db> {
         &mut self,
         db: &'db dyn TypeDb,
         body: &Body<'db>,
+        runs: &[bool],
         errors: &mut Vec<Diagnostic>,
     ) {
         for outlined in &body.outlined {
-            self.follow(db, outlined, errors);
+            self.follow(db, outlined, &vec![true; outlined.blocks.len()], errors);
         }
-        for block in &body.blocks {
+        for (block, _) in body.blocks.iter().zip(runs).filter(|(_, runs)| **runs) {
             if let TerminatorKind::Call {
                 callee:
                     Callee::Function {
@@ -113,37 +120,92 @@ impl<'db> Instances<'db> {
         declared: &dyn Fn(&Nominal<'db>) -> types::Declared<'db>,
         destructor: &dyn Fn(&Nominal<'db>) -> Option<Item<'db>>,
     ) {
-        let mut visited = std::collections::HashSet::new();
         let mut pending: Vec<types::Type<'db>> = body.locals.iter().map(|local| local.ty).collect();
         pending.extend(
             body.outlined
                 .iter()
                 .flat_map(|outlined| outlined.locals.iter().map(|local| local.ty)),
         );
-        while let Some(ty) = pending.pop() {
-            if !visited.insert(ty) {
-                continue;
+        each_struct(db, pending, declared, &mut |nominal| {
+            if let Some(item) = destructor(nominal) {
+                self.add(Instance {
+                    item,
+                    arguments: Vec::new(),
+                });
             }
-            match ty.kind(db) {
-                TypeKind::Tuple(members) | TypeKind::Union(members) => pending.extend(members),
-                TypeKind::List(element) | TypeKind::Optional(element) => pending.push(*element),
-                TypeKind::Dict { key, value } => pending.extend([*key, *value]),
-                TypeKind::Struct(nominal) => {
-                    if let Some(item) = destructor(nominal) {
-                        let instance = Instance {
-                            item,
-                            arguments: Vec::new(),
-                        };
-                        if self.seen.insert(instance.clone()) {
-                            self.found.push(instance);
-                        }
-                    }
-                    if let types::Declared::Struct(fields) = declared(nominal) {
-                        pending.extend(fields);
-                    }
+            true
+        });
+    }
+
+    /// Adds the `copy` method of each struct that a copy in `body` or one of its `prange` bodies
+    /// calls for a part of the value and is not yet found (roadmap 1.9.428). The backend calls
+    /// the method from inside [`Builtin::Copy`], which names only the whole value. What such a
+    /// struct holds is that method's to copy, so it is not looked through.
+    pub(crate) fn follow_copies(
+        &mut self,
+        db: &'db dyn TypeDb,
+        body: &Body<'db>,
+        declared: &dyn Fn(&Nominal<'db>) -> types::Declared<'db>,
+        copier: &dyn Fn(&Nominal<'db>) -> Option<Instance<'db>>,
+    ) {
+        for outlined in &body.outlined {
+            self.follow_copies(db, outlined, declared, copier);
+        }
+        let whole = body
+            .blocks
+            .iter()
+            .filter_map(|block| match &block.terminator.kind {
+                TerminatorKind::Call {
+                    callee: Callee::Builtin(Builtin::Copy),
+                    destination,
+                    ..
+                } => Some(body.locals[destination.local.index()].ty),
+                _ => None,
+            })
+            .collect();
+        each_struct(db, whole, declared, &mut |nominal| {
+            let Some(method) = copier(nominal) else {
+                return true;
+            };
+            self.add(method);
+            false
+        });
+    }
+
+    /// Adds `instance`, unless it is found already.
+    fn add(&mut self, instance: Instance<'db>) {
+        if self.seen.insert(instance.clone()) {
+            self.found.push(instance);
+        }
+    }
+}
+
+/// Calls `visit` once with each struct among the types `pending` and the types they hold in a
+/// field, an element or a member, however deep. A struct for which `visit` returns `false` is
+/// not looked through.
+fn each_struct<'db>(
+    db: &'db dyn TypeDb,
+    mut pending: Vec<types::Type<'db>>,
+    declared: &dyn Fn(&Nominal<'db>) -> types::Declared<'db>,
+    visit: &mut dyn FnMut(&Nominal<'db>) -> bool,
+) {
+    let mut visited = std::collections::HashSet::new();
+    while let Some(ty) = pending.pop() {
+        if !visited.insert(ty) {
+            continue;
+        }
+        match ty.kind(db) {
+            TypeKind::Tuple(members) | TypeKind::Union(members) => pending.extend(members),
+            TypeKind::List(element) | TypeKind::Optional(element) => pending.push(*element),
+            TypeKind::Dict { key, value } => pending.extend([*key, *value]),
+            TypeKind::Struct(nominal) => {
+                if visit(nominal)
+                    && let types::Declared::Struct(fields) = declared(nominal)
+                {
+                    pending.extend(fields);
                 }
-                _ => {}
             }
+            _ => {}
         }
     }
 }

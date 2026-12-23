@@ -4,12 +4,9 @@
 //! name, with and without a distance and a proper motion, through the frame properties and
 //! chains of transforms, and for arrays at one time of observation and at one per position.
 //!
-//! On Linux every digit must match. Elsewhere the platform's maths library can differ from
-//! glibc's in the last bit, so each angle must be within the bound `sky_coord.rs` sets, one
-//! microarcsecond, and each distance within its relative bound.
+//! Every digit must match on every platform.
 
 use super::examples::prints;
-use super::sky_coord::close;
 use super::{baryon_build, package, program_command, stderr};
 use std::io;
 
@@ -27,14 +24,7 @@ fn new_frames_match_astropy() -> io::Result<()> {
     assert!(ran.status.success(), "{}", stderr(&ran));
     let printed = String::from_utf8_lossy(&ran.stdout);
     let expected = include_str!("../fixtures/sky_frames/expected.txt");
-    if cfg!(target_os = "linux") {
-        assert_eq!(printed, expected);
-    } else {
-        assert_eq!(printed.lines().count(), expected.lines().count());
-        for (got, want) in printed.lines().zip(expected.lines()) {
-            close(got, want);
-        }
-    }
+    assert_eq!(printed, expected);
     Ok(())
 }
 

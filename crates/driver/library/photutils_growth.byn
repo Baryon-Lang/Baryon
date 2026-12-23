@@ -12,6 +12,7 @@ the full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import isfinite
 
+from astrobaryon.units import rad as _rad
 from byplot import Axes
 from photutils.aperture import CircularAperture, EllipticalAperture, RectangularAperture
 from photutils_photometry import Shape, circle_shape, ellipse_shape, rectangle_shape
@@ -25,7 +26,7 @@ from photutils_profile import (
     sizes_at,
 )
 from photutils_profile_plots import draw_errors, draw_profile
-from photutils_shapes import positive_size
+from photutils_sizes import positive_size
 
 
 class CurveOfGrowth(Struct):
@@ -129,11 +130,19 @@ class CurveOfGrowth(Struct):
         two of its values are finite."""
         return enclosed_at(self.radii, self.profile, radius)
 
+    def calc_ee_at_radius(self, radius: f64) -> Raises[f64, ValueError]:
+        """The same at one radius."""
+        return self.calc_ee_at_radius(Array([radius]))[0]
+
     def calc_radius_at_ee(self, ee: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
         """The smallest radius enclosing each (normalized) flux of `ee`; NaN where the curve
         never reaches it. Raises `ValueError` with Photutils' message when fewer than two of
         the curve's values are finite."""
         return sizes_at(self.radii, self.profile, ee)
+
+    def calc_radius_at_ee(self, ee: f64) -> Raises[f64, ValueError]:
+        """The same at one fraction."""
+        return self.calc_radius_at_ee(Array([ee]))[0]
 
     def plot(
         self, ax: InOut[Axes], *, color: str = "", linewidth: f64 = 1.5, linestyle: str = "-",
@@ -193,16 +202,8 @@ class EllipticalCurveOfGrowth(Struct):
         outside (0, 1], a `theta` that is not finite, and as `CurveOfGrowth`. Cost: the pixels
         of each ellipse's box."""
         positive_sizes(radii, "radii")
-        if not (axis_ratio > 0.0 and axis_ratio <= 1.0):
-            raise ValueError("axis_ratio must be in the range 0 < axis_ratio <= 1")
-        if not isfinite(theta):
-            raise ValueError("'theta' must be a finite angle")
+        shapes = _turned_ellipses(radii, axis_ratio, theta)
         setup = checked_setup(data, error, mask, radii, "radii", method, subpixels)
-        shapes: list[Shape] = []
-        for k in range(radii.shape[0]):
-            a = positive_size(radii[k], "a")
-            b = positive_size(radii[k] * axis_ratio, "b")
-            shapes.append(ellipse_shape(0.0, 0.0, a, b, theta))
         self._measured = measured(data, error, setup, xycen, shapes, 0)
         self.area = self._measured.areas.copy()
         self.data = data.copy()
@@ -210,6 +211,28 @@ class EllipticalCurveOfGrowth(Struct):
         self.radii = setup.radii.copy()
         self.axis_ratio = axis_ratio
         self.theta = theta
+        self.error = _copied(error)
+        self.mask = setup.mask.copy()
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.normalization_value = 1.0
+
+    def __init__(
+        self, data: Array[f64, 2], xycen: tuple[f64, f64], radii: Array[f64, 1],
+        axis_ratio: f64, theta: Quantity[_rad], error: Array[f64, 2] | None = None,
+        mask: Array[bool, 2] | None = None, method: str = "exact", subpixels: int = 5,
+    ) -> Raises[None, ValueError]:
+        """The same with `theta` as an angle with a unit, such as `30.0 * u.deg`."""
+        positive_sizes(radii, "radii")
+        shapes = _turned_ellipses(radii, axis_ratio, theta.value)
+        setup = checked_setup(data, error, mask, radii, "radii", method, subpixels)
+        self._measured = measured(data, error, setup, xycen, shapes, 0)
+        self.area = self._measured.areas.copy()
+        self.data = data.copy()
+        self.xycen = xycen
+        self.radii = setup.radii.copy()
+        self.axis_ratio = axis_ratio
+        self.theta = theta.value
         self.error = _copied(error)
         self.mask = setup.mask.copy()
         self.method = method.copy()
@@ -258,9 +281,17 @@ class EllipticalCurveOfGrowth(Struct):
         """As `CurveOfGrowth.calc_ee_at_radius`, at semimajor axes."""
         return enclosed_at(self.radii, self.profile, radius)
 
+    def calc_ee_at_radius(self, radius: f64) -> Raises[f64, ValueError]:
+        """The same at one radius."""
+        return self.calc_ee_at_radius(Array([radius]))[0]
+
     def calc_radius_at_ee(self, ee: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
         """As `CurveOfGrowth.calc_radius_at_ee`, giving semimajor axes."""
         return sizes_at(self.radii, self.profile, ee)
+
+    def calc_radius_at_ee(self, ee: f64) -> Raises[f64, ValueError]:
+        """The same at one fraction."""
+        return self.calc_radius_at_ee(Array([ee]))[0]
 
     def plot(
         self, ax: InOut[Axes], *, color: str = "", linewidth: f64 = 1.5, linestyle: str = "-",
@@ -384,9 +415,17 @@ class EnsquaredCurveOfGrowth(Struct):
         """As `CurveOfGrowth.calc_ee_at_radius`, at half sides."""
         return enclosed_at(self.half_sizes, self.profile, half_size)
 
+    def calc_ee_at_half_size(self, half_size: f64) -> Raises[f64, ValueError]:
+        """The same at one half side."""
+        return self.calc_ee_at_half_size(Array([half_size]))[0]
+
     def calc_half_size_at_ee(self, ee: Array[f64, 1]) -> Raises[Array[f64, 1], ValueError]:
         """As `CurveOfGrowth.calc_radius_at_ee`, giving half sides."""
         return sizes_at(self.half_sizes, self.profile, ee)
+
+    def calc_half_size_at_ee(self, ee: f64) -> Raises[f64, ValueError]:
+        """The same at one fraction."""
+        return self.calc_half_size_at_ee(Array([ee]))[0]
 
     def plot(
         self, ax: InOut[Axes], *, color: str = "", linewidth: f64 = 1.5, linestyle: str = "-",
@@ -410,3 +449,20 @@ def _copied(image: Array[f64, 2] | None) -> Array[f64, 2] | None:
     if image is None:
         return None
     return image.copy()
+
+
+def _turned_ellipses(
+    radii: Array[f64, 1], axis_ratio: f64, theta: f64
+) -> Raises[list[Shape], ValueError]:
+    """The ellipses of semimajor axes `radii`, turned `theta` radians, with Photutils' errors for a
+    ratio of the axes outside (0, 1] or an angle that is not finite."""
+    if not (axis_ratio > 0.0 and axis_ratio <= 1.0):
+        raise ValueError("axis_ratio must be in the range 0 < axis_ratio <= 1")
+    if not isfinite(theta):
+        raise ValueError("'theta' must be a finite angle")
+    shapes: list[Shape] = []
+    for k in range(radii.shape[0]):
+        a = positive_size(radii[k], "a")
+        b = positive_size(radii[k] * axis_ratio, "b")
+        shapes.append(ellipse_shape(0.0, 0.0, a, b, theta))
+    return shapes

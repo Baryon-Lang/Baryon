@@ -1,8 +1,8 @@
 """`Background2D` against the 120 cases Photutils 3.1.1 recorded in `background.txt` (see
 `record.py`): random images with gradients, stars, NaN and infinite pixels, masks and coverage
 masks, every estimator, clipper and filter setting, and the errors Photutils raises. Every mesh
-value, count, median and sampled map value must have Photutils' bits, NaN matching NaN, except
-that where the C library is not glibc they may stray by the relative bound in `tolerance.txt`.
+value, count, median and sampled map value must have Photutils' bits, NaN matching NaN, to the
+relative bound in `tolerance.txt`, 0.
 
 Boxes `Background2D` fills break ties between equally near known boxes by index, where
 Photutils follows SciPy's tree (the chief designer, 2026-12-14), so the header's `ties` says

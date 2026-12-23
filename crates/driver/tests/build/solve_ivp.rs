@@ -189,7 +189,7 @@ def main():
     assert_eq!(ran.status.code(), Some(101), "{ran:?}");
     assert_eq!(
         panic_report(&ran),
-        "panic: assertion failed: max_step > 0.0, \"`max_step` must be positive.\"\n  \
+        "panic: assertion failed: `max_step` must be positive.\n  \
          --> <std>/integrate_ivp.byn:302:5\n"
     );
 }
@@ -226,7 +226,7 @@ def main():
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "14\n14\n14\n`method` must be one of {'RK45', 'DOP853'} or OdeSolver class.\n"
+        "14\n14\n14\n`method` must be one of {'RK45', 'DOP853', 'Radau', 'BDF'} or OdeSolver class.\n"
     );
 }
 
@@ -256,7 +256,7 @@ error: `\"RK54\"` is not a `method` that `solve_ivp` takes
   |
 9 |     result = solve_ivp(decay, (0.0, 1.0), 1.0, method=\"RK54\")
   |                                                       ^^^^^^ not one of the listed values
-  = note: `method` takes \"RK45\", \"DOP853\"
+  = note: `method` takes \"RK45\", \"DOP853\", \"Radau\", \"BDF\"
 
 "
     );

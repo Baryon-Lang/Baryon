@@ -109,7 +109,7 @@ class XmlReader(Struct):
     def _take_waiting(self: InOut[Self]):
         """Gives up the bytes already read, and puts those fed since after the rest."""
         if self.at > 0:
-            line, column = self._place(self.at)
+            line, column = self.place(self.at)
             self.after_return = int(self.data[self.at - 1]) == 13
             self.line = line
             self.column = column
@@ -122,7 +122,7 @@ class XmlReader(Struct):
         self.waiting = 0
         self.at = 0
 
-    def _place(self, at: int) -> tuple[int, int]:
+    def place(self, at: int) -> tuple[int, int]:
         """The line and column of the byte `at` of `data`."""
         line = self.line
         column = self.column
@@ -141,7 +141,7 @@ class XmlReader(Struct):
 
     def _fail(self, message: str, at: int) -> Raises[None, ValueError]:
         """Raises `ValueError` with `message` and the place of the byte `at`."""
-        line, column = self._place(at)
+        line, column = self.place(at)
         raise ValueError(f"{message}: line {line}, column {column}")
 
     def _wait(self: InOut[Self]) -> XmlEvent:

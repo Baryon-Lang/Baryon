@@ -297,7 +297,7 @@ def main() -> Raises[None, LinAlgError]:
     assert_eq!(ran.status.code(), Some(101));
     assert_eq!(
         panic_report(&ran),
-        "panic: assertion failed: len(b) == a.shape[0], \"solve needs b as long as a has rows\"\n  \
+        "panic: assertion failed: solve needs b as long as a has rows\n  \
          --> <std>/linalg_factor.byn:110:5\n"
     );
 }

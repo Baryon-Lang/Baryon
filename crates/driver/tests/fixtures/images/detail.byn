@@ -1,0 +1,204 @@
+"""The filters of `images.filters` for edges, detail and noise (roadmap 4.8.10.4): what each makes
+of a bright speck on grey, that all depths and a grey picture agree, what holds for the distances,
+the gradient, the wavelet parts and the noise, and that wrong settings raise. The maths behind them
+is compared with GIMP, SciPy or NumPy in other files.
+"""
+
+from images import Image
+from images.filters import (
+    Edge,
+    Metric,
+    deinterlace,
+    difference_of_gaussians,
+    dilate,
+    distance_map,
+    edge,
+    erode,
+    high_pass,
+    hurl,
+    image_gradient,
+    laplace,
+    noise_reduction,
+    normal_map,
+    pick,
+    rgb_noise,
+    slur,
+    sobel,
+    spread,
+    symmetric_nearest_neighbor,
+    wavelet_decompose,
+)
+
+
+def main() -> Raises[None, ValueError]:
+    alike()
+    measured()
+    noise()
+    refused()
+
+
+def names() -> list[str]:
+    """What each case of `changed` is called."""
+    return [
+        "high_pass", "difference_of_gaussians", "edge", "edge PREWITT", "sobel", "sobel signed",
+        "laplace", "dilate", "erode", "normal_map", "symmetric_nearest_neighbor", "deinterlace",
+        "noise_reduction", "rgb_noise", "hurl", "pick", "slur", "spread",
+    ]
+
+
+def changed(case: int, image: Image) -> Raises[Image, ValueError]:
+    """`image` after the filter numbered `case`."""
+    if case == 0:
+        return high_pass(image, 1.5)
+    if case == 1:
+        return difference_of_gaussians(image, 1.0, 2.0)
+    if case == 2:
+        return edge(image)
+    if case == 3:
+        return edge(image, Edge.PREWITT, 0.3)
+    if case == 4:
+        return sobel(image)
+    if case == 5:
+        return sobel(image, down=False, keep_sign=True)
+    if case == 6:
+        return laplace(image)
+    if case == 7:
+        return dilate(image)
+    if case == 8:
+        return erode(image, 2)
+    if case == 9:
+        return normal_map(image)
+    if case == 10:
+        return symmetric_nearest_neighbor(image, 1)
+    if case == 11:
+        return deinterlace(image, keep_even=False)
+    if case == 12:
+        return noise_reduction(image, 2.0, 2)
+    if case == 13:
+        return rgb_noise(image, (0.2, 0.2, 0.2), seed=5)
+    if case == 14:
+        return hurl(image, 0.5, seed=5)
+    if case == 15:
+        return pick(image, 0.9, 2, seed=5)
+    if case == 16:
+        return slur(image, 0.9, 2, seed=5)
+    return spread(image, 2, 2, seed=5)
+
+
+def speck(mode: str) -> Raises[Image, ValueError]:
+    """One bright pixel, a little right of the middle, on a brownish grey, 21 by 21."""
+    pixels: Array[u8, 3] = Array.zeros((21, 21, 3), u8)
+    for row in range(21):
+        for column in range(21):
+            bright = row == 10 and column == 11
+            pixels[row, column, 0] = u8(255 if bright else 100)
+            pixels[row, column, 1] = u8(255 if bright else 90)
+            pixels[row, column, 2] = u8(255 if bright else 80)
+    return Image.fromarray(pixels).convert(mode)
+
+
+def alike() -> Raises[None, ValueError]:
+    """What each filter makes of the speck and of the pixel left of it, and the same from every
+    mode."""
+    for case, name in enumerate(names()):
+        made = changed(case, speck("RGB"))
+        print(name, made.mode, made.to_array(u8)[10, 11, :], made.to_array(u8)[10, 10, :])
+        for mode in ["RGB", "RGBA", "L", "LA"]:
+            deep = "I" if mode == "L" else mode.copy()
+            bytes = changed(case, speck(mode))
+            for other in [deep + ";16", mode + ";F"]:
+                fine = changed(case, speck(mode).convert(other))
+                wide = fine.to_array(f32).clip(0.0, 1.0)
+                most = 255.0 * f64(abs(wide - bytes.to_array(f32)).max())
+                if most > 0.6:
+                    print(f"{name}: {other} differs from {mode} by {most:.1f} steps")
+
+
+def measured() -> Raises[None, ValueError]:
+    """What the filters give that measure: distances in pixels, a slope with its direction, detail
+    below 0, and the parts of a picture that add up to it."""
+    pixels: Array[u8, 2] = Array.fill((9, 9), u8(255))
+    pixels[4, 4] = u8(0)
+    dot = Image.fromarray(pixels)
+    for metric in [Metric.EUCLIDEAN, Metric.MANHATTAN, Metric.CHEBYSHEV]:
+        far = distance_map(dot, metric=metric)
+        print("distance", far.mode, far.to_array(f32)[0, 0, 0])
+    print("nothing dark", distance_map(dilate(dot)).to_array(f32)[0, 0, 0])
+    print("a dark frame", distance_map(dilate(dot), is_open=False).to_array(f32)[4, 4, 0])
+
+    slope: Array[f32, 2] = Array.zeros((9, 9), f32)
+    for row in range(9):
+        for column in range(9):
+            slope[row, column] = f32(0.05 * column + 0.05 * row)
+    steepness, direction = image_gradient(Image.fromarray(slope))
+    print(f"gradient {steepness.mode} {steepness.to_array(f32)[4, 4, 0]:.4f}", end=" ")
+    print(f"towards {direction.to_array(f32)[4, 4, 0]:.4f}")
+
+    fine = difference_of_gaussians(speck("RGB;F"), 1.0, 2.0).to_array(f32)
+    print("detail below 0:", fine.min() < 0.0)
+
+    for mode in ["RGB", "L", "RGBA;16"]:
+        parts = wavelet_decompose(speck(mode), 3)
+        total = parts[0].to_array(f32)
+        for i in range(1, len(parts)):
+            total = total + parts[i].to_array(f32)
+        held = speck(mode).to_array(f32)[:, :, : total.shape[2]].copy()
+        print(mode, len(parts), parts[0].mode, abs(total - held).max() < 1e-6)
+
+
+def noise() -> Raises[None, ValueError]:
+    """How strong the noise is that is added and that is left, and that the seed decides it."""
+    flat = Image.fromarray(Array.fill((300, 400), f32(0.5)))
+    grainy = rgb_noise(flat, (0.2, 0.2, 0.2), seed=1)
+    print(f"added {grainy.to_array(f32).astype(f64).std():.3f}", end=" ")
+    print(f"left {noise_reduction(grainy).to_array(f32).astype(f64).std():.3f}")
+    again = rgb_noise(flat, (0.2, 0.2, 0.2), seed=1).to_array(f32)
+    other = rgb_noise(flat, (0.2, 0.2, 0.2), seed=2).to_array(f32)
+    print((again == grainy.to_array(f32)).all(), (other == grainy.to_array(f32)).all())
+    thrown = hurl(flat, 0.25).to_array(f32) != f32(0.5)
+    print(f"hurled {thrown.astype(f64).mean():.2f}")
+
+
+def refused() -> Raises[None, ValueError]:
+    """Each wrong setting raises an error that names it."""
+    image, nothing = speck("RGB"), 0.0 / 0.0
+    for case in range(18):
+        try:
+            if case == 0:
+                high_pass(image, -1.0)
+            elif case == 1:
+                high_pass(image, contrast=nothing)
+            elif case == 2:
+                difference_of_gaussians(image, 1.0, 1e300)
+            elif case == 3:
+                edge(image, amount=-1.0)
+            elif case == 4:
+                sobel(image, across=False, down=False)
+            elif case == 5:
+                dilate(image, -1)
+            elif case == 6:
+                distance_map(image, 2.0)
+            elif case == 7:
+                distance_map(image, levels=257)
+            elif case == 8:
+                normal_map(image, nothing)
+            elif case == 9:
+                noise_reduction(image, -1.0)
+            elif case == 10:
+                noise_reduction(image, levels=64)
+            elif case == 11:
+                symmetric_nearest_neighbor(image, -1)
+            elif case == 12:
+                wavelet_decompose(image, 0)
+            elif case == 13:
+                rgb_noise(image, (0.1, 0.1, 1.5))
+            elif case == 14:
+                hurl(image, 1.5)
+            elif case == 15:
+                pick(image, 0.5, -1)
+            elif case == 16:
+                slur(image, nothing)
+            else:
+                spread(image, -1)
+        except ValueError as error:
+            print(error.message)

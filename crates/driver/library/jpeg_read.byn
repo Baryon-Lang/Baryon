@@ -1,0 +1,457 @@
+"""Internal file of the image library (roadmap 4.6.4.1 and 4.6.4.2): reads a JPEG file as ITU-T T.81
+lays it out. A program cannot import this file.
+
+`read_jpeg` takes files of 8 bits a sample, grey or in three colours, whose scans are Huffman coded,
+one after another (baseline and extended) or in finer and finer steps (progressive). That is what
+cameras, phones and web pages use. `jpeg_codes` decodes the blocks and `jpeg_pixels` turns their
+coefficients into colours.
+
+A file from a stranger gives a picture or an `OSError`. A scan that is cut short, a code that does
+not exist or scans out of the standard's order are errors, where libjpeg goes on with what it has.
+"""
+
+from os import ErrorKind
+
+from images_limit import MOST_PIXELS, past_limit
+from jpeg_codes import (
+    BAD_CODE,
+    Bits,
+    Codes,
+    codes_of,
+    first_of_ac,
+    first_of_dc,
+    more_of_ac,
+    more_of_dc,
+    whole_block,
+    zigzag,
+)
+from jpeg_pixels import Component, colored, plane
+
+_MOST_SCANS: Final = 100  # encoders write about 10; each costs time however short it is
+
+
+class _Frame(Struct):
+    """What the frame header says, and the coefficients read so far."""
+
+    numbers: Array[i16, 2]  # the 64 coefficients of each block, rows of 8, component by component
+    lows: Array[int, 2]  # for each component and place, its lowest bit read so far, or -1
+    parts: list[Component]
+    width: int
+    height: int
+    across: int  # how many groups of blocks an interleaved scan has in a row
+    down: int  # and how many rows of them
+    progressive: bool
+
+
+class _Tables(Struct):
+    """The tables as the file has defined them so far. Each kind has four places."""
+
+    divisors: Array[int, 2]  # the 64 quantization numbers of each place, in the file's order
+    is_known: Array[bool, 1]  # whether each place of `divisors` is defined
+    codes: list[Array[u8, 1]]  # the Huffman tables: those for first coefficients, then the others
+    interval: int  # the groups of blocks between restart markers, or 0 for no markers
+
+
+class _Scan(Struct):
+    """What a scan header says."""
+
+    parts: list[int]  # the components in the scan, by their place in the frame
+    firsts: list[int]  # for each, which Huffman table its first coefficients use
+    others: list[int]  # and which its other ones
+    band: tuple[int, int]  # the first and last place of the coefficients in the scan
+    high: int  # the lowest bit read before, or 0 in a first scan
+    low: int  # the lowest bit in this scan
+
+
+def bad_jpeg(message: str) -> OSError:
+    """The error for a file that breaks the JPEG standard as `message` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "JPEG file: " + message, "")
+
+
+def is_jpeg(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as every JPEG file does."""
+    return len(data) >= 3 and data[0] == 0xFF and data[1] == 0xD8 and data[2] == 0xFF
+
+
+def _word(data: Array[u8, 1], at: int) -> int:
+    """The big-endian 16-bit number at byte `at` of `data`."""
+    return (int(data[at]) << 8) | int(data[at + 1])
+
+
+def read_jpeg(
+    data: Array[u8, 1], most_pixels: int = MOST_PIXELS
+) -> Raises[Array[u8, 3], OSError]:
+    """The picture in `data`, the bytes of a whole JPEG file: rows by columns by 1 channel, grey, or
+    3, red, green and blue. What follows the end marker is ignored.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file that is not JPEG, is cut short, breaks the
+    standard, or uses a part of it that is not supported: 12 bits a sample, four colours, arithmetic
+    coding, or lossless coding. So is a picture of more than `most_pixels`, before memory is
+    reserved for it: a small file can hold a very large one. A file cannot make this reserve more
+    than a few thousand times its own size, whatever width and height it claims.
+    """
+    if not is_jpeg(data):
+        raise bad_jpeg("the first bytes are not JPEG's marker")
+    tables = _Tables(
+        Array.zeros((4, 64), int),
+        Array.zeros(4, bool),
+        [Array.zeros(0, u8) for _ in range(8)],
+        0,
+    )
+    frame = _Frame(Array.zeros((0, 64), i16), Array.zeros((0, 64), int), [], 0, 0, 0, 0, False)
+    adobe = -1  # the colour transform that Adobe's marker names, or -1 without one
+    is_jfif = False
+    scans = 0
+    at = 2
+    while True:
+        at = _marker(data, at)
+        if at < 0:
+            if scans > 0 and not frame.progressive and _is_whole(frame):
+                break
+            raise bad_jpeg("it ends before its end marker")
+        kind = int(data[at - 1])
+        if kind == 0xD9:
+            break
+        if kind == 0x01 or 0xD0 <= kind <= 0xD8:
+            continue  # markers that stand alone
+        size = _word(data, at) if at + 2 <= len(data) else 0
+        if size < 2 or at + size > len(data):
+            raise bad_jpeg("it ends inside a segment")
+        body = data[at + 2 : at + size].copy()
+        at += size
+        if kind == 0xDB:
+            _read_divisors(body, tables)
+        elif kind == 0xC4:
+            _read_codes(body, tables)
+        elif kind == 0xDD:
+            if len(body) != 2:
+                raise bad_jpeg("its restart interval is the wrong size")
+            tables.interval = _word(body, 0)
+        elif 0xC0 <= kind <= 0xCF and kind != 0xC8:
+            if len(frame.parts) > 0:
+                raise bad_jpeg("it has two frame headers")
+            if kind > 0xC2:
+                raise bad_jpeg("lossless, hierarchical and arithmetic coding are not supported")
+            frame = _frame(body, kind == 0xC2, len(data), most_pixels)
+        elif kind == 0xDA:
+            scans += 1
+            if scans > _MOST_SCANS:
+                raise bad_jpeg(f"it has more than {_MOST_SCANS} scans")
+            scan = _scan(body, frame)
+            _keep_divisors(frame, scan, tables)
+            at = _read_scan(data, at, frame, scan, tables)
+        elif kind == 0xE0 and len(body) >= 5 and _starts_with(body, 0x4A46494600):
+            is_jfif = True
+        elif kind == 0xEE and len(body) >= 12 and _starts_with(body, 0x41646F6265):
+            adobe = int(body[11])
+    if not _is_whole(frame):
+        raise bad_jpeg("it has no image data for one of its colours")
+    planes = [plane(frame.numbers, part) for part in frame.parts]
+    names = [part.name for part in frame.parts]
+    if len(names) == 3 and not is_jfif:
+        if adobe == 0 or (adobe < 0 and names[0] == 82 and names[1] == 71 and names[2] == 66):
+            return colored(planes, frame.parts, frame.height, frame.width, False)
+    return colored(planes, frame.parts, frame.height, frame.width, True)
+
+
+def exif_in(data: Array[u8, 1]) -> Array[u8, 1]:
+    """The Exif note of `data`, the bytes of a JPEG file, which a camera writes before the picture;
+    empty without one."""
+    at = 2
+    while True:
+        at = _marker(data, at)
+        if at < 0 or at + 2 > len(data) or data[at - 1] == 0xDA:
+            return Array.zeros(0, u8)
+        size = _word(data, at)
+        if size < 2 or at + size > len(data):
+            return Array.zeros(0, u8)
+        body = data[at + 2 : at + size].copy()
+        if data[at - 1] == 0xE1 and len(body) >= 6 and _starts_with(body, 0x4578696600):
+            return body[6:].copy()
+        at += size
+
+
+def _marker(data: Array[u8, 1], start: int) -> int:
+    """Where the byte after the next marker from `start` on is, or -1 if there is no more. Bytes
+    that belong to nothing are passed over, as libjpeg does."""
+    at = start
+    while at + 1 < len(data):
+        if data[at] == 0xFF and data[at + 1] != 0x00 and data[at + 1] != 0xFF:
+            return at + 2
+        at += 1
+    return -1
+
+
+def _starts_with(body: Array[u8, 1], letters: int) -> bool:
+    """Whether the first five bytes of `body` are those of the number `letters`."""
+    found = 0
+    for place in range(5):
+        found = (found << 8) | int(body[place])
+    return found == letters
+
+
+def _is_whole(frame: _Frame) -> bool:
+    """Whether there is a frame, and every component has the first coefficient of its blocks."""
+    for part in range(len(frame.parts)):
+        if frame.lows[part, 0] < 0:
+            return False
+    return len(frame.parts) > 0
+
+
+def _read_divisors(body: Array[u8, 1], tables: InOut[_Tables]) -> Raises[None, OSError]:
+    """Reads the quantization tables of a DQT segment (T.81, B.2.4.1)."""
+    at = 0
+    while at < len(body):
+        wide, place = int(body[at]) >> 4, int(body[at]) & 15
+        if wide > 1 or place > 3 or at + 1 + 64 * (wide + 1) > len(body):
+            raise bad_jpeg("a quantization table is damaged")
+        for i in range(64):
+            number = _word(body, at + 1 + 2 * i) if wide == 1 else int(body[at + 1 + i])
+            tables.divisors[place, i] = number
+        tables.is_known[place] = True
+        at += 1 + 64 * (wide + 1)
+
+
+def _read_codes(body: Array[u8, 1], tables: InOut[_Tables]) -> Raises[None, OSError]:
+    """Reads the Huffman tables of a DHT segment (T.81, B.2.4.2), which a scan makes ready."""
+    at = 0
+    while at < len(body):
+        kind, place = int(body[at]) >> 4, int(body[at]) & 15
+        count = 0
+        if at + 17 <= len(body):
+            for i in range(16):
+                count += int(body[at + 1 + i])
+        if kind > 1 or place > 3 or count == 0 or count > 256 or at + 17 + count > len(body):
+            raise bad_jpeg("a Huffman table is damaged")
+        tables.codes[4 * kind + place] = body[at + 1 : at + 17 + count].copy()
+        at += 17 + count
+
+
+def _frame(
+    body: Array[u8, 1], progressive: bool, size: int, most_pixels: int
+) -> Raises[_Frame, OSError]:
+    """The frame that an SOF segment describes (T.81, B.2.2), with every coefficient 0. `size` is
+    that of the file, which must be able to hold the blocks: each takes a bit or more."""
+    if len(body) < 6 or len(body) != 6 + 3 * int(body[5]):
+        raise bad_jpeg("its frame header is the wrong size")
+    if body[0] != 8:
+        raise bad_jpeg(f"{body[0]} bits a sample are not supported")
+    height, width, count = _word(body, 1), _word(body, 3), int(body[5])
+    if width == 0 or height == 0:
+        raise bad_jpeg("its width or height is 0")
+    too_large = past_limit(width, height, most_pixels)
+    if too_large != "":
+        raise bad_jpeg(too_large)
+    if count != 1 and count != 3:
+        raise bad_jpeg(f"{count} colour channels are not supported")
+    most_across, most_down = 1, 1
+    for i in range(count):
+        across, down = int(body[7 + 3 * i]) >> 4, int(body[7 + 3 * i]) & 15
+        if not (1 <= across <= 4 and 1 <= down <= 4) or body[8 + 3 * i] > 3:
+            raise bad_jpeg("its frame header is damaged")
+        for j in range(i):
+            if body[6 + 3 * j] == body[6 + 3 * i]:
+                raise bad_jpeg("two of its colours have one name")
+        if count > 1:  # a single component has a block to itself, whatever its factors are
+            most_across, most_down = max(most_across, across), max(most_down, down)
+    groups_across = (width + 8 * most_across - 1) // (8 * most_across)
+    groups_down = (height + 8 * most_down - 1) // (8 * most_down)
+    parts: list[Component] = []
+    first = 0
+    for i in range(count):
+        across = int(body[7 + 3 * i]) >> 4 if count > 1 else 1
+        down = int(body[7 + 3 * i]) & 15 if count > 1 else 1
+        part = Component(
+            Array.zeros(64, int),
+            first,
+            groups_down * down,
+            groups_across * across,
+            (height * down + most_down - 1) // most_down,
+            (width * across + most_across - 1) // most_across,
+            down,
+            across,
+            int(body[6 + 3 * i]),
+            int(body[8 + 3 * i]),
+        )
+        first += part.blocks_down * part.blocks_across
+        parts.append(part)
+    if first > 8 * size:
+        raise bad_jpeg("its image data is too short for its size")
+    lows = Array.zeros((count, 64), int) - 1
+    numbers: Array[i16, 2] = Array.zeros((first, 64), i16)
+    return _Frame(numbers, lows, parts, width, height, groups_across, groups_down, progressive)
+
+
+def _scan(body: Array[u8, 1], frame: InOut[_Frame]) -> Raises[_Scan, OSError]:
+    """The scan that an SOS segment describes (T.81, B.2.3), once it is checked against what the
+    file has read before: every bit of every coefficient comes once, the highest first."""
+    if len(frame.parts) == 0:
+        raise bad_jpeg("a scan comes before the frame header")
+    count = int(body[0]) if len(body) > 0 else 0
+    if count == 0 or count > len(frame.parts) or len(body) != 4 + 2 * count:
+        raise bad_jpeg("a scan header is the wrong size")
+    scan = _Scan([], [], [], (int(body[1 + 2 * count]), int(body[2 + 2 * count])), 0, 0)
+    scan.high, scan.low = int(body[3 + 2 * count]) >> 4, int(body[3 + 2 * count]) & 15
+    if not frame.progressive:  # these files need not fill in the rest
+        scan.band, scan.high, scan.low = (0, 63), 0, 0
+    first, last = scan.band
+    is_sound = first <= last <= 63 and scan.low <= 13 and scan.high <= 13
+    if frame.progressive and first == 0:
+        is_sound = is_sound and last == 0
+    elif first > 0:
+        is_sound = is_sound and count == 1
+    if not is_sound:
+        raise bad_jpeg("a scan header is damaged")
+    for i in range(count):
+        found = -1
+        for part in range(len(frame.parts)):
+            if frame.parts[part].name == int(body[1 + 2 * i]):
+                found = part
+        first_table, other_table = int(body[2 + 2 * i]) >> 4, int(body[2 + 2 * i]) & 15
+        if found < 0 or first_table > 3 or other_table > 3:
+            raise bad_jpeg("a scan header is damaged")
+        if first > 0 and frame.lows[found, 0] < 0:
+            raise bad_jpeg("its scans are out of order")
+        for place in range(first, last + 1):
+            before = frame.lows[found, place]
+            is_next = before < 0 if scan.high == 0 else before == scan.high == scan.low + 1
+            if not is_next:
+                raise bad_jpeg("its scans are out of order")
+            frame.lows[found, place] = scan.low
+        scan.parts.append(found)
+        scan.firsts.append(first_table)
+        scan.others.append(4 + other_table)
+    return scan
+
+
+def _keep_divisors(
+    frame: InOut[_Frame], scan: _Scan, tables: _Tables
+) -> Raises[None, OSError]:
+    """Gives each component that `scan` starts its quantization table, as it is now: a later table
+    may take its place in the file."""
+    if scan.band[0] > 0 or scan.high > 0:
+        return
+    for part in scan.parts:
+        table = frame.parts[part].table
+        if not tables.is_known[table]:
+            raise bad_jpeg("a quantization table is missing")
+        order = zigzag()
+        for i in range(64):
+            frame.parts[part].divisors[order[i]] = tables.divisors[table, i]
+
+
+def _codes(tables: _Tables, places: list[int], is_used: bool) -> Raises[list[Codes], OSError]:
+    """The Huffman codes at `places` of the tables, ready to decode, or empty ones if the scan does
+    not use them."""
+    result: list[Codes] = []
+    for place in places:
+        if not is_used:
+            result.append(codes_of(Array.zeros(17, u8)))
+            continue
+        if len(tables.codes[place]) == 0:
+            raise bad_jpeg("a Huffman table is missing")
+        codes = codes_of(tables.codes[place])
+        if len(codes.symbols) == 0:
+            raise bad_jpeg("a Huffman table is damaged")
+        result.append(codes)
+    return result
+
+
+def _read_scan(
+    data: Array[u8, 1], start: int, frame: InOut[_Frame], scan: _Scan, tables: _Tables
+) -> Raises[int, OSError]:
+    """Reads the coded data of `scan`, from byte `start` on, into the frame's coefficients. The
+    result is where the marker after it starts."""
+    firsts = _codes(tables, scan.firsts, scan.band[0] == 0 and scan.high == 0)
+    others = _codes(tables, scan.others, scan.band[1] > 0)
+    coded, ends, after = _unstuffed(data, start)
+    order = zigzag()
+    is_alone = len(scan.parts) == 1
+    only = scan.parts[0]
+    across, down = frame.across, frame.down
+    if is_alone:  # then the blocks that only fill up a group are not in the scan
+        across = (frame.parts[only].columns + 7) // 8
+        down = (frame.parts[only].rows + 7) // 8
+    groups = across * down
+    interval = tables.interval if tables.interval > 0 else groups
+    if len(ends) < (groups + interval - 1) // interval:
+        raise bad_jpeg("its image data is cut short")
+    before = [0 for _ in scan.parts]
+    bits = Bits(0, 0, 0, 0, 0)
+    end, piece, left = ends[0], 0, interval
+    for group in range(groups):
+        if left == 0:
+            bits.position, bits.count, bits.run = end, 0, 0
+            piece, left = piece + 1, interval
+            end = ends[piece]
+            for i in range(len(before)):
+                before[i] = 0
+        left -= 1
+        group_row, group_column = group // across, group % across
+        for i in range(len(scan.parts)):
+            part = scan.parts[i]
+            wide = 1 if is_alone else frame.parts[part].across
+            high = 1 if is_alone else frame.parts[part].down
+            stride = frame.parts[part].blocks_across
+            corner = frame.parts[part].first + group_row * high * stride + group_column * wide
+            for place in range(wide * high):
+                block = corner + place // wide * stride + place % wide
+                if not frame.progressive:
+                    before[i] = whole_block(
+                        bits, coded, firsts[i], others[i], order, frame.numbers, block, before[i]
+                    )
+                elif scan.band[0] > 0 and scan.high == 0:
+                    first_of_ac(
+                        bits, coded, others[i], order, frame.numbers, block, scan.band, scan.low
+                    )
+                elif scan.band[0] > 0:
+                    more_of_ac(
+                        bits, coded, others[i], order, frame.numbers, block, scan.band, scan.low
+                    )
+                elif scan.high == 0:
+                    before[i] = first_of_dc(
+                        bits, coded, firsts[i], frame.numbers, block, before[i], scan.low
+                    )
+                else:
+                    more_of_dc(bits, coded, frame.numbers, block, scan.low)
+        if 8 * bits.position - bits.count > 8 * end:
+            raise bad_jpeg("its image data is cut short")
+        if bits.fault != 0:
+            what = "has an unknown code" if bits.fault == BAD_CODE else "has a number out of range"
+            raise bad_jpeg("its image data " + what)
+    return after
+
+
+def _unstuffed(data: Array[u8, 1], start: int) -> tuple[Array[u8, 1], list[int], int]:
+    """The coded data from byte `start` on, up to a marker that is not a restart, without the zeros
+    that follow a byte of 255 and without the restart markers; where each piece between those ends;
+    and where the marker is. Four bytes of zeros follow, so that the last ones can be loaded."""
+    after = start
+    while after + 1 < len(data):
+        if data[after] == 0xFF:
+            kind = int(data[after + 1])
+            if kind != 0x00 and kind != 0xFF and not 0xD0 <= kind <= 0xD7:
+                break
+        after += 1
+    if after + 1 >= len(data):
+        after = len(data)
+    coded: Array[u8, 1] = Array.zeros(after - start + 4, u8)
+    ends: list[int] = []
+    at, size = start, 0
+    while at < after:
+        byte = int(data[at])
+        at += 1
+        if byte == 0xFF and at < after:
+            kind = int(data[at])
+            if kind == 0xFF:
+                continue  # a marker may have more than one byte of 255 before it
+            at += 1
+            if kind != 0x00:
+                ends.append(size)
+                continue
+        coded[size] = u8(byte)
+        size += 1
+    ends.append(size)
+    return (coded, ends, after)

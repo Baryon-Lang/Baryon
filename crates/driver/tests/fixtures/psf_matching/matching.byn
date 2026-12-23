@@ -1,9 +1,8 @@
 """Checks Photutils-Baryon's PSF-matching windows, `make_kernel`, `make_wiener_kernel` and
 `resize_psf` against the results Photutils 3.1.1 recorded in `matching.txt` (see `record.py`):
-resized PSFs to the bit; windows, which go through the C library's `cos`, to the bound in
-`tolerance.txt` times their largest value, 0, the bit, where that library is glibc's, as
-Photutils' was; kernels to 1e-11 of their largest value, since Baryon's Fourier transforms are
-not SciPy's. Prints `done`, or each case that differs."""
+resized PSFs to the bit; windows, which go through `cos`, to the bound in `tolerance.txt` times
+their largest value, 0, the bit; kernels to 1e-11 of their largest value, since Baryon's Fourier
+transforms are not SciPy's. Prints `done`, or each case that differs."""
 
 from math import isnan
 

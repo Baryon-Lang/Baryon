@@ -1,5 +1,5 @@
-//! Differential oracle tests for `Array.interp` (`3.21.1`) and `interpolate` (`3.21.2`–`3.21.4`)
-//! against `NumPy` (`2.5.5`), `SciPy` (`1.18.1`), and `mpmath` (`1.4.1`).
+//! Differential oracle tests for `Array.interp` (`3.21.1`) and `interpolate` (`3.21.2`–`3.21.4`,
+//! `3.21.6`, `3.21.7`) against `NumPy` (`2.5.5`), `SciPy` (`1.18.1`), and `mpmath` (`1.4.1`).
 //!
 //! Excludes `RegularGridInterpolator` and `interpn` (`3.21.5`, in progress). Each submodule runs
 //! compiled Baryon programs via [`crate::harness`] against pre-computed JSON manifests under
@@ -12,6 +12,7 @@ mod bspline_make;
 mod cubic_ppoly;
 mod fitpack_classes;
 mod fitpack_eval;
+mod interp1d;
 mod panics_fitpack;
 mod panics_splines;
 mod rect_bivariate;

@@ -1,0 +1,89 @@
+"""Internal file of the image library (roadmap 4.8.19.4): reads and writes a farbfeld file, as its
+manual page farbfeld(5) describes it. A program cannot import this file.
+
+A file is the word `farbfeld`, the width and the height in 4 bytes each, and then red, green, blue
+and alpha of each pixel in 2 bytes each, the higher byte first. Nothing is compressed.
+"""
+
+from os import ErrorKind
+
+from images_limit import MOST_PIXELS, past_limit
+
+
+def bad_farbfeld(problem: str) -> OSError:
+    """The error for a file that breaks the description, as `problem` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "farbfeld file: " + problem, "")
+
+
+def is_farbfeld(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as a farbfeld file does, with that word."""
+    return len(data) >= 8 and (data[:8] == "farbfeld".encode()).all()
+
+
+def read_farbfeld(
+    data: Array[u8, 1], most_pixels: int = MOST_PIXELS
+) -> Raises[Array[u16, 3], OSError]:
+    """The picture in `data`, the bytes of a whole farbfeld file, as rows by columns by red, green,
+    blue and alpha.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file that is not farbfeld, that ends before its
+    last pixel, or that has no pixels or more than `most_pixels`.
+    """
+    if not is_farbfeld(data):
+        raise bad_farbfeld("the first bytes are not a farbfeld file's")
+    if len(data) < 16:
+        raise bad_farbfeld("it ends inside the header")
+    width, height = 0, 0
+    for i in range(4):
+        width = width << 8 | int(data[8 + i])
+        height = height << 8 | int(data[12 + i])
+    if width == 0 or height == 0:
+        raise bad_farbfeld("its width or height is 0")
+    problem = past_limit(width, height, most_pixels)
+    if problem != "":
+        raise bad_farbfeld(problem)
+    if 8 * width * height > len(data) - 16:
+        raise bad_farbfeld("its image data is cut short")
+    out: Array[u16, 3] = Array.zeros((height, width, 4), u16)
+    for row in prange(height):
+        start = 16 + 8 * width * row
+        for column in range(width):
+            for channel in range(4):
+                at = start + 8 * column + 2 * channel
+                out[row, column, channel] = u16(data[at]) << 8 | u16(data[at + 1])
+    return out
+
+
+def write_farbfeld(samples: Array[u16, 3]) -> Raises[Array[u8, 1], ValueError]:
+    """The bytes of a farbfeld file with the picture `samples`, rows by columns by channels: 1 for
+    greys, 2 for greys with alpha, 3 for red, green and blue, 4 with alpha. `read_farbfeld` gives 4
+    channels always.
+
+    # Errors
+
+    `ValueError` for a picture without pixels, or wider or higher than 4294967295 pixels.
+    """
+    height, width, channels = samples.shape
+    if not 1 <= width <= 4294967295 or not 1 <= height <= 4294967295:
+        raise ValueError(f"a farbfeld file cannot be {width} by {height} pixels")
+    size = 8 * width
+    rows: Array[u8, 2] = Array.zeros((height, size), u8)
+    for row in prange(height):
+        for column in range(width):
+            for channel in range(4):
+                sample = u16(65535)
+                if channel < 3:
+                    sample = samples[row, column, channel if channels >= 3 else 0]
+                elif channels % 2 == 0:
+                    sample = samples[row, column, channels - 1]
+                rows[row, 8 * column + 2 * channel] = u8(sample >> 8)
+                rows[row, 8 * column + 2 * channel + 1] = u8(sample & 255)
+    out: Array[u8, 1] = Array.zeros(16 + size * height, u8)
+    out[:8] = "farbfeld".encode()
+    for i in range(4):
+        out[8 + i] = u8(width >> (24 - 8 * i) & 255)
+        out[12 + i] = u8(height >> (24 - 8 * i) & 255)
+    out[16:] = rows.reshape(size * height)
+    return out

@@ -94,14 +94,7 @@ impl<'db> Body<'db> {
                         .error(argument, &message, "not built yet", Some(hint)),
                 );
             }
-            "min" | "max" if matches!(ty.kind(self.db), TypeKind::Tuple(_)) => {
-                let message = format!("`{name}` of a tuple is not built yet");
-                let hint = "put the values in a list: `max([a, b])` (roadmap 1.9.428)";
-                return Some(
-                    self.lowerer
-                        .error(argument, &message, "not built yet", Some(hint)),
-                );
-            }
+            "min" | "max" if matches!(ty.kind(self.db), TypeKind::Tuple(_)) => return None,
             "bool" if self.ambiguous_truth(ty) => {
                 let message = format!("`bool` of an array has no single answer, found `{shown}`");
                 let hint = "ask `a.any()` or `a.all()`, as NumPy does";
@@ -178,9 +171,37 @@ impl<'db> Body<'db> {
             .error(node, &message, "not a number", Some(hint.as_str()))
     }
 
+    /// Whether `ty` is a number type.
+    pub(super) fn is_number(&self, ty: Type<'db>) -> bool {
+        matches!(ty.kind(self.db), TypeKind::Primitive(primitive) if numbers::is_number(*primitive))
+    }
+
+    /// The type of `min` or `max`, `name`, of the tuple `argument` with items of types `items`:
+    /// what `name` of the items as its arguments gives (roadmap 1.7.47). Reports an empty tuple,
+    /// which has no smallest item, and a single item that is not a number.
+    pub(super) fn extreme_item(
+        &mut self,
+        name: &str,
+        argument: NodeId,
+        items: &[Type<'db>],
+    ) -> Type<'db> {
+        match items {
+            [] => {
+                let message = format!("`{name}` of an empty tuple has no value");
+                self.lowerer.error(argument, &message, "no items", None)
+            }
+            &[only] if self.is_number(only) => only,
+            &[only] => self.several_not_numbers(name, argument, argument, only, only),
+            &[first, ref rest @ ..] => {
+                self.several(name, &vec![argument; items.len()], first, rest)
+            }
+        }
+    }
+
     /// The type of `min` or `max`, `name`, of several values, of types `first` and `rest`,
-    /// the arguments `all`: the type the numbers mix to, or two values of one `Float` type
-    /// parameter; anything else is reported by [`Body::several_not_numbers`].
+    /// the arguments `all`: the type the numbers mix to, or a `Float` type parameter that every
+    /// value has, where a number literal takes it as in `x + 1` (roadmap 1.7.32); anything else
+    /// is reported by [`Body::several_not_numbers`].
     pub(super) fn several(
         &mut self,
         name: &str,
@@ -188,8 +209,13 @@ impl<'db> Body<'db> {
         first: Type<'db>,
         rest: &[Type<'db>],
     ) -> Type<'db> {
-        let mut result = first;
+        let types = std::iter::once(&first).chain(rest);
+        let parameter = types
+            .copied()
+            .find(|&ty| self.trait_of(ty) == Some(Trait::Float));
+        let mut result = self.beside_parameter(all[0], first, parameter);
         for (&ty, &argument) in rest.iter().zip(&all[1..]) {
+            let ty = self.beside_parameter(argument, ty, parameter);
             result = match (result.kind(self.db), ty.kind(self.db)) {
                 (TypeKind::Primitive(a), TypeKind::Primitive(b)) => match numbers::common(*a, *b) {
                     Some(common) => Type::new(self.db, TypeKind::Primitive(common)),
@@ -204,26 +230,27 @@ impl<'db> Body<'db> {
         result
     }
 
-    /// Reports `name`, an iterator such as `range` or `zip`, called at `node` anywhere but as
-    /// what a `for` loop or comprehension walks, which is not built yet (roadmap 1.9.428).
-    pub(super) fn iterator_value(&mut self, node: NodeId, name: &str) -> Type<'db> {
-        let message = format!("`{name}` outside a `for` loop is not built yet");
-        let hint = "loop over it, or make a list: `[i for i in range(n)]` (roadmap 1.9.428)";
-        self.lowerer
-            .error(node, &message, "not built yet", Some(hint))
+    /// The type of `argument`, checked before as `ty`, beside a value of the type parameter
+    /// `parameter`: a number literal takes the parameter, and anything else keeps its type.
+    fn beside_parameter(
+        &mut self,
+        argument: NodeId,
+        ty: Type<'db>,
+        parameter: Option<Type<'db>>,
+    ) -> Type<'db> {
+        if parameter.is_some() && self.is_number_literal(argument) {
+            return self.expression(argument, parameter);
+        }
+        ty
     }
 
-    /// Reports `target`, names that a list is unpacked into, which is not built yet (roadmap
-    /// 1.9.428), and gives each of its `count` names the error type.
-    pub(super) fn list_unpacked(&mut self, target: NodeId, count: usize) -> Vec<Type<'db>> {
-        let hint = "take the elements by index: `a = xs[0]` (roadmap 1.9.428)";
-        self.lowerer.error(
-            target,
-            "unpacking a list into names is not built yet",
-            "not built yet",
-            Some(hint),
-        );
-        vec![self.lowerer.unknown(); count]
+    /// Reports `name`, an iterator such as `range` or `zip`, called at `node` anywhere but as
+    /// what a `for` loop or comprehension walks, which is not built yet (roadmap I.103).
+    pub(super) fn iterator_value(&mut self, node: NodeId, name: &str) -> Type<'db> {
+        let message = format!("`{name}` outside a `for` loop is not built yet");
+        let hint = "loop over it, or make a list: `[i for i in range(n)]` (roadmap I.103)";
+        self.lowerer
+            .error(node, &message, "not built yet", Some(hint))
     }
 
     /// Types `round(value, digits)`: the result has the type `value` has, and `digits`, the

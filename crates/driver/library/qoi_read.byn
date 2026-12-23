@@ -1,0 +1,112 @@
+"""Internal file of the image library (roadmap 4.8.19.4): reads a QOI file, from "The Quite OK Image
+Format" specification 1.0. A program cannot import this file.
+
+A file is a header of 14 bytes and pieces that each give one pixel or a run of them: whole, as a
+small step from the pixel before, or as one of 64 pixels seen lately.
+"""
+
+from os import ErrorKind
+
+from images_limit import MOST_PIXELS, past_limit
+
+
+def bad_qoi(problem: str) -> OSError:
+    """The error for a file that breaks the specification, as `problem` says."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), "QOI file: " + problem, "")
+
+
+def is_qoi(data: Array[u8, 1]) -> bool:
+    """Whether `data` starts as a QOI file does, with `qoif`."""
+    return len(data) >= 4 and (data[:4] == "qoif".encode()).all()
+
+
+def read_qoi(data: Array[u8, 1], most_pixels: int = MOST_PIXELS) -> Raises[Array[u8, 3], OSError]:
+    """The picture in `data`, the bytes of a whole QOI file, as rows by columns by channels: red,
+    green and blue, and alpha when the header says so. The header may also say that the numbers are
+    linear light and not sRGB, which the specification calls informative; it is passed over.
+
+    # Errors
+
+    `OSError` with the kind `INVALID_DATA` for a file that is not QOI, whose header is damaged, that
+    ends before its last pixel, or that has more than `most_pixels` pixels.
+    """
+    if not is_qoi(data):
+        raise bad_qoi("the first bytes are not a QOI file's")
+    if len(data) < 14:
+        raise bad_qoi("it ends inside the header")
+    width, height = _number(data, 4), _number(data, 8)
+    channels = int(data[12])
+    if width == 0 or height == 0:
+        raise bad_qoi("its width or height is 0")
+    if channels < 3 or channels > 4 or data[13] > 1:
+        raise bad_qoi("its header is damaged")
+    problem = past_limit(width, height, most_pixels)
+    if problem != "":
+        raise bad_qoi(problem)
+    if (width * height + 61) // 62 > len(data) - 14:  # the longest run is 62 pixels in a byte
+        raise bad_qoi("its image data is cut short")
+    out: Array[u8, 3] = Array.zeros((height, width, channels), u8)
+    if not _unpack(data, out):
+        raise bad_qoi("its image data is cut short")
+    return out
+
+
+def _number(data: Array[u8, 1], at: int) -> int:
+    """The number in the 4 bytes of `data` from `at`, the highest first."""
+    value = 0
+    for i in range(4):
+        value = value << 8 | int(data[at + i])
+    return value
+
+
+def _unpack(data: Array[u8, 1], out: InOut[Array[u8, 3]]) -> bool:
+    """Fills `out` with the pixels of the file, and says whether there were enough."""
+    height, width, channels = out.shape
+    seen: Array[int, 1] = Array.zeros(64, int)
+    red, green, blue, alpha = 0, 0, 0, 255
+    at, row, column = 14, 0, 0
+    while row < height:
+        if at >= len(data):
+            return False
+        code = int(data[at])
+        at += 1
+        run = 1
+        if code >= 254:
+            if at + code - 251 > len(data):
+                return False
+            red, green, blue = int(data[at]), int(data[at + 1]), int(data[at + 2])
+            if code == 255:
+                alpha = int(data[at + 3])
+            at += code - 251
+        elif code >= 192:
+            run = code - 191
+        elif code >= 128:
+            if at >= len(data):
+                return False
+            step = code - 160
+            red = (red + step + (int(data[at]) >> 4) - 8) & 255
+            green = (green + step) & 255
+            blue = (blue + step + (int(data[at]) & 15) - 8) & 255
+            at += 1
+        elif code >= 64:
+            red = (red + (code >> 4 & 3) - 2) & 255
+            green = (green + (code >> 2 & 3) - 2) & 255
+            blue = (blue + (code & 3) - 2) & 255
+        else:
+            pixel = seen[code]
+            red, green, blue, alpha = pixel >> 24, pixel >> 16 & 255, pixel >> 8 & 255, pixel & 255
+        place = (red * 3 + green * 5 + blue * 7 + alpha * 11) & 63
+        seen[place] = red << 24 | green << 16 | blue << 8 | alpha
+        for _ in range(run):
+            if row == height:
+                return True
+            out[row, column, 0] = u8(red)
+            out[row, column, 1] = u8(green)
+            out[row, column, 2] = u8(blue)
+            if channels == 4:
+                out[row, column, 3] = u8(alpha)
+            column += 1
+            if column == width:
+                column = 0
+                row += 1
+    return True

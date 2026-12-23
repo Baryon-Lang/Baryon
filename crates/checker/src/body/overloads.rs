@@ -29,15 +29,18 @@ pub(super) struct Given<'db> {
     /// The argument's type, checked without an expected type.
     pub(super) ty: Type<'db>,
     /// Whether it is an int literal, a float literal or neither, signs included.
-    literal: Literal,
+    pub(super) literal: Literal,
     /// The literal it is written as, for a `Literal[...]` parameter: a string, an integer or a
     /// `bool`.
     pub(super) value: Option<Value>,
+    /// The items of a tuple or list written out that holds a number literal; empty for any other
+    /// argument.
+    pub(super) parts: Vec<Given<'db>>,
 }
 
 /// The kind of number literal an argument is.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Literal {
+pub(super) enum Literal {
     /// `2` or `-2`.
     Integer,
     /// `2.0` or `-2.0`.
@@ -351,11 +354,11 @@ impl<'db> Body<'db> {
         let units = self.typed.units.clone();
         let mut given = Vec::new();
         for &argument in &arguments.positional {
-            let ty = self.expression(argument, None);
+            let ty = self.given_type(argument);
             given.push((None, self.given_as(argument, ty)));
         }
         for &(name, value) in &arguments.keywords {
-            let ty = self.expression(value, None);
+            let ty = self.given_type(value);
             let name = self.tree.text(name, self.text).to_owned();
             given.push((Some(name), self.given_as(value, ty)));
         }
@@ -366,6 +369,15 @@ impl<'db> Body<'db> {
         (given, failed)
     }
 
+    /// The type of the argument `node`, checked without an expected type: `type[T]` for the name
+    /// of a type, which is an error anywhere but at a parameter that takes one.
+    fn given_type(&mut self, node: NodeId) -> Type<'db> {
+        match self.named_class(node) {
+            Some(ty) => ty,
+            None => self.expression(node, None),
+        }
+    }
+
     /// The argument `node`, already checked to have type `ty`, as a call's overloads are
     /// chosen by: its type, and the literal it is written as, if any.
     pub(super) fn given_as(&self, node: NodeId, ty: Type<'db>) -> Given<'db> {
@@ -373,6 +385,7 @@ impl<'db> Body<'db> {
             ty,
             literal: self.literal_kind(node),
             value: crate::literals::written(self.tree, self.text, node),
+            parts: self.display_parts(node, ty),
         }
     }
 
@@ -395,8 +408,9 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The rank at which each argument fits its parameter of `signature`, in the order given,
-    /// or `None` when one does not fit, a keyword names no parameter, or a parameter without a
+    /// The rank at which each argument, or each item of a display with a number literal in it
+    /// (the `display_overloads` module), fits its parameter of `signature`, in the order given, or
+    /// `None` when one does not fit, a keyword names no parameter, or a parameter without a
     /// default is left out.
     fn ranks(
         &self,
@@ -425,11 +439,14 @@ impl<'db> Body<'db> {
             // A generic overload's other parameters are checked once it is chosen: literals alone
             // choose among generic overloads, which no other argument can tell apart.
             let generic = !signature.type_parameters.is_empty() && listed[index].is_none();
-            ranks.push(if generic {
-                0
+            if generic {
+                ranks.resize(ranks.len() + argument.leaves(), 0);
+            } else if let Some(listed) = &listed[index] {
+                let rank = self.rank(parameters[index].ty, Some(listed), argument)?;
+                ranks.resize(ranks.len() + argument.leaves(), rank);
             } else {
-                self.rank(parameters[index].ty, listed[index].as_deref(), argument)?
-            });
+                ranks.extend(self.display_ranks(parameters[index].ty, argument)?);
+            }
         }
         let complete = parameters
             .iter()

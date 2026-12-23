@@ -3,7 +3,7 @@
 Functions of the [`special` module](special-functions.md): everyday helpers, exponential
 integrals, zeta and the dilogarithm, the Lambert W function, elliptic integrals and functions,
 orthogonal polynomials and Gauss quadrature.
-[What builds today](status.md) says which parts the compiler builds into programs yet.
+[What works and what is coming](status.md) says which parts the compiler builds into programs yet.
 
 ## Everyday helpers
 
@@ -316,7 +316,8 @@ As SciPy gives:
   `eval_hermite(300, 0.0)` are ∞.
 - `lpmv` is NaN for |x| above 1. For |m| above v, it is 0 when m is positive and NaN when m is
   negative.
-- `sph_harm_y` is 0 for |m| above n.
+- `sph_harm_y` is 0 for |m| above n. The polar angle θ runs from 0 to π; any other counts through
+  cos θ alone, as in SciPy, so θ and −θ give one value.
 - The `eval_` functions and `sph_harm_y` are NaN for a degree past 1e9, as `lpmv` is. **This
   differs from SciPy**, which runs its recurrence a step per degree, about a second for each
   billion, and does not return at the largest `int`.

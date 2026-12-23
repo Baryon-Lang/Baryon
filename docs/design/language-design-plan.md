@@ -62,8 +62,8 @@ checks a package, compiles it through LLVM into a native executable, runs its te
 every save and serves an editor through the Language Server Protocol, and all eight example programs
 build and run. Phase 2 has made debug builds and rebuilds fast. Phase 3's native libraries are
 under way, written in Baryon: `stats`, `linalg`, `fft`, `DataFrame`, plotting with `byplot`, the
-common data file formats and compression. [What builds today](../reference/status.md) lists what
-the compiler builds, feature by feature.
+common data file formats and compression. [What works and what is coming](../reference/status.md)
+lists what the compiler builds, feature by feature.
 
 The [roadmap](../../ROADMAP.md) has the item-by-item status.
 

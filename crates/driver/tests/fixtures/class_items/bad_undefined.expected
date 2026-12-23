@@ -1,0 +1,48 @@
+error: a value of type `A` has no length
+ --> main.byn:9:15
+  |
+9 |     print(len(a))
+  |               ^ not a sequence
+  = note: a class has a length once it defines `def __len__(self) -> int` (decision 0101)
+
+error: `in` needs a list, dict, tuple, text or array, found `A`
+  --> main.byn:10:12
+   |
+10 |     print(1 in a)
+   |            ^^^^^ not a container
+   = note: a class answers `v in x` once it defines `def __contains__(self, value: ...) -> bool` (decision 0101)
+
+error: a value of type `A` cannot be indexed
+  --> main.byn:11:11
+   |
+11 |     print(a[0])
+   |           ^^^^ not a sequence
+   = note: a class answers `x[i]` once it defines `def __getitem__(self, index: ...) -> ...` (decision 0101)
+
+error: `A` defines no `__setitem__`
+  --> main.byn:12:5
+   |
+12 |     a[0] = 2
+   |     ^^^^ assigned here
+   = note: `x[i] = v` calls `def __setitem__(self: InOut[Self], index: ..., value: ...)` (decision 0101)
+
+error: `del` removes a dict entry, not an element of `A`
+  --> main.byn:13:9
+   |
+13 |     del a[0]
+   |         ^^^^ not a dict
+   = note: a class answers `del x[i]` once it defines `def __delitem__(self: InOut[Self], index: ...)` (decision 0101)
+
+error: a value of type `A` cannot be looped over
+  --> main.byn:14:14
+   |
+14 |     for v in a:
+   |              ^ not a sequence
+   = note: a class is looped over once it defines `__iter__` or `__next__` (decision 0053), or `__len__` and a `__getitem__` that takes an `int` (decision 0101)
+
+error: a condition must be a `bool`, found `A`
+  --> main.byn:16:8
+   |
+16 |     if a:
+   |        ^ not a `bool`
+   = note: compare explicitly, such as `n != 0` or `x is not None`

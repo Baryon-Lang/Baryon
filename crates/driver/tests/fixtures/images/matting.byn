@@ -1,0 +1,13 @@
+"""`images_matting.byn` (roadmap 4.8.13.4) against `matting.py`, which builds the paper's matrix and
+solves it directly, and against the shares that the picture was made with."""
+
+from images_matting import matted
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    picture: Array[f64, 3] = Array.load("matting_in.npy")
+    known: Array[f64, 3] = Array.load("matting_shares.npy")
+    found = matted(picture, known[0, :, :].copy())
+    far = abs(found - known[2, :, :]).max()
+    print("from the direct solution:", "equal to 0.001" if far < 0.001 else f"{far}")
+    print(f"from the shares it was made with: {abs(found - known[1, :, :]).max():.2f}")

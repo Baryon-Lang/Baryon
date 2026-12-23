@@ -1,0 +1,61 @@
+"""Takes a picture of each mode apart by `getchannel`, gives it another alpha with `putalpha`, and
+compares both with the samples; then what neither takes.
+"""
+
+from images import Image
+
+
+def ramp(channels: int) -> Raises[Image, ValueError]:
+    """A picture of 7 by 5 float samples, all different, a pixel of which has `channels`."""
+    samples: Array[f32, 3] = Array.zeros((5, 7, channels), f32)
+    for row in range(5):
+        for column in range(7):
+            for channel in range(channels):
+                samples[row, column, channel] = f32((row * 7 + column) * channels + channel) / 160
+    return Image.fromarray(samples)
+
+
+def same(first: Array[f32, 2], second: Array[f32, 2]) -> bool:
+    """Whether two arrays of one shape hold the same numbers."""
+    return (first == second).all()
+
+
+def refused(image: Image, alpha: Image) -> None:
+    """Prints why `alpha` cannot be the alpha of `image`."""
+    changed = image.copy()
+    try:
+        changed.putalpha(alpha)
+        print("taken")
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, ValueError]:
+    """Every mode, then the mistakes."""
+    cover = ramp(1)
+    for depth in ["", ";16", ";F"]:
+        for letters in ["L", "LA", "RGB", "RGBA"]:
+            grey = "I;16" if depth == ";16" else "L" + depth
+            mode = grey.copy() if letters == "L" else letters + depth
+            image = ramp(len(letters)).convert(mode)
+            before = image.to_array(f32)
+            right = True
+            for place, letter in enumerate(letters):
+                one = image.getchannel(letter)
+                right = right and one.mode == grey
+                right = right and same(one.to_array(f32)[:, :, 0], before[:, :, place])
+            image.putalpha(cover)
+            after = image.to_array(f32)
+            colors = 1 if len(letters) < 3 else 3
+            for place in range(colors):
+                right = right and same(after[:, :, place], before[:, :, place])
+            wanted = cover.convert(grey).to_array(f32)
+            right = right and same(after[:, :, colors], wanted[:, :, 0])
+            print(mode, image.mode, right)
+
+    try:
+        ramp(3).getchannel("A")
+    except ValueError as error:
+        print(error.message)
+    refused(ramp(3), ramp(3))
+    refused(ramp(3), ramp(1).crop((0, 0, 6, 5)))

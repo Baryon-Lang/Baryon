@@ -149,3 +149,41 @@ fn sums_along_an_axis_are_left_to_array_expansion() {
         )
     );
 }
+
+/// `Min` and `Max` are array expansion's to rewrite into loops (decision 0041, amended), so a
+/// call of one that reaches the backend is reported, not built.
+#[test]
+fn extremes_of_an_expression_are_left_to_array_expansion() {
+    let database = Database::default();
+    let f64 = primitive(&database, Primitive::Float(Float::F64));
+    let vector = Type::new(
+        &database,
+        TypeKind::Array {
+            element: f64,
+            rank: 1,
+        },
+    );
+    let symbol = super::symbol_of(&database);
+    let sources = super::sources();
+    for builtin in [Builtin::Min, Builtin::Max] {
+        let read = Argument::Borrow(Place::from(Local::new(1)));
+        let body = calling(f64, &[vector], builtin, vec![read]);
+        let mut module = crate::Module::new(
+            &database,
+            &sources,
+            &super::no_structs,
+            &super::no_names,
+            &symbol,
+        );
+        assert_eq!(
+            module
+                .define("extreme", &body, &[])
+                .map_err(|error| error.to_string()),
+            Err(
+                "the LLVM backend does not compile a smallest or largest element left by array \
+                 expansion yet"
+                    .to_owned()
+            )
+        );
+    }
+}

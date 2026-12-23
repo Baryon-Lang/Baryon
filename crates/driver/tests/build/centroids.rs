@@ -1,10 +1,10 @@
 //! Photutils-Baryon's centroids, `photutils.centroids` (roadmap 4.7.7), against the centroids
-//! Photutils 3.1.1 recorded in `tests/fixtures/centroids/`, and Photutils' errors. The centres
-//! of mass are `NumPy`'s pairwise sums in `NumPy`'s order, so they are Photutils' to the last
-//! bit on every platform; the quadratic centroids solve their least-squares fits with Baryon's
-//! own decomposition where `NumPy` uses LAPACK, so they agree to 1e-13 pixels; the centres of
-//! symmetry are Photutils' to the last bit where the C library is glibc's; and the Gaussian
-//! centroids, whose fits go through Baryon's own decomposition too, agree to 1e-12 pixels there.
+//! Photutils 3.1.1 recorded in `tests/fixtures/centroids/`, and Photutils' errors. The centres of
+//! mass are `NumPy`'s pairwise sums in `NumPy`'s order, so they are Photutils' to the last bit on
+//! every platform; the quadratic centroids solve their least-squares fits with Baryon's own
+//! decomposition where `NumPy` uses LAPACK, so they agree to 1e-13 pixels; the centres of symmetry
+//! are Photutils' to the last bit; and the Gaussian centroids, whose fits go through Baryon's own
+//! decomposition too, agree to 1e-12 pixels.
 
 use super::examples::prints;
 use super::library_warnings::prints_and_warns;
@@ -14,22 +14,13 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// The bounds `centroids.byn` reads: the centres of mass to the last bit everywhere, the
-/// quadratic centroids within 1e-13 pixels everywhere, and the centres of symmetry to the last
-/// bit on Linux. Elsewhere the Gaussian that fills masked pixels goes through another C
-/// library's `exp`, and a last-bit difference can send Nelder-Mead, which stops within 1e-5
-/// pixels of the minimum, down another path to a point up to that far away.
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0 1e-13 0"
-    } else {
-        "0 1e-13 1e-5"
-    }
-}
+/// The bounds `centroids.byn` reads: the centres of mass to the last bit, the quadratic centroids
+/// within 1e-13 pixels, and the centres of symmetry to the last bit.
+const TOLERANCE: &str = "0 1e-13 0";
 
 /// `centroid_com`, `centroid_quadratic`, `centroid_symmetry` and `centroid_sources` with the
 /// first two give Photutils' centroids in 180 recorded cases: the centres of mass to the last
-/// bit, the quadratic centroids within 1e-13 pixels, the centres of symmetry to [`tolerance`],
+/// bit, the quadratic centroids within 1e-13 pixels, the centres of symmetry to [`TOLERANCE`],
 /// NaN where Photutils gives NaN.
 #[test]
 fn centroids_match_photutils() -> io::Result<()> {
@@ -40,7 +31,7 @@ fn centroids_match_photutils() -> io::Result<()> {
         fixtures.join("centroids.txt"),
         directory.join("centroids.txt"),
     )?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;
@@ -50,9 +41,7 @@ fn centroids_match_photutils() -> io::Result<()> {
 }
 
 /// `centroid_1dg` and `centroid_2dg`, alone and through `centroid_sources`, give Photutils'
-/// centroids and errors in 180 recorded cases, within 1e-12 pixels on Linux. Elsewhere the
-/// Gaussian goes through another C library's `exp`, whose last bits the fits carry: 1e-9 pixels
-/// is the fitters' own bound there, 1e-10 of a parameter, at the images' sizes.
+/// centroids and errors in 180 recorded cases, within 1e-12 pixels.
 #[test]
 fn gaussian_centroids_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/centroids/gaussian.byn");
@@ -62,11 +51,7 @@ fn gaussian_centroids_match_photutils() -> io::Result<()> {
         fixtures.join("gaussian.txt"),
         directory.join("gaussian.txt"),
     )?;
-    let bound = if cfg!(target_os = "linux") {
-        "1e-12"
-    } else {
-        "1e-9"
-    };
+    let bound = "1e-12";
     fs::write(directory.join("tolerance.txt"), bound)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
@@ -123,6 +108,16 @@ fn bad_centroids_raise_photutils_errors() -> io::Result<()> {
          AstropyUserWarning: maximum value is at the edge of the data and its position \
          was returned. No quadratic fit was performed\n",
     )
+}
+
+/// `CentroidQuadratic` with a box of other rows than columns gives Photutils' centroids, errors
+/// and warnings.
+#[test]
+fn quadratic_boxes_match_photutils() -> io::Result<()> {
+    let program = include_str!("../fixtures/centroids/boxes.byn");
+    let shown = include_str!("../fixtures/centroids/boxes.txt");
+    let warned = include_str!("../fixtures/centroids/boxes_warnings.txt");
+    prints_and_warns("photutils-quadratic-boxes", program, shown, warned)
 }
 
 /// The centroids page's examples, read from the page itself, print what the page shows.

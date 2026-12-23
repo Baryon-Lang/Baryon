@@ -44,7 +44,7 @@ fn run() -> io::Result<(String, Scratch)> {
 /// `bytes` with each `CHECKSUM` card's 16 characters and each comment's time, `updated
 /// 2026-12-19T12:00:00`, put out of the comparison: the only bytes the time of writing
 /// changes.
-fn timeless(bytes: &[u8]) -> Vec<u8> {
+pub(super) fn timeless(bytes: &[u8]) -> Vec<u8> {
     let mut bytes = bytes.to_vec();
     for card in bytes.chunks_exact_mut(80) {
         if card.starts_with(b"CHECKSUM= '") {

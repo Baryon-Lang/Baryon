@@ -40,6 +40,25 @@ impl<'db> Builder<'db> {
         self.is_array(self.ty(value)).then_some((value, wanted))
     }
 
+    /// The array `node` as a leaf of a whole-array expression: read where it is, when it names
+    /// an array or is a conditional that lends one, or the new array it computes.
+    pub(crate) fn array_leaf(&mut self, node: NodeId) -> Operand<'db> {
+        if self.typed.lends_in_place(node) {
+            return Operand::Copy(self.borrow(node));
+        }
+        let named = matches!(
+            self.tree.kind(node),
+            SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript
+        ) || self.is_array_view(node);
+        if named
+            && !self.is_selection(node)
+            && let Some(place) = self.place(node)
+        {
+            return Operand::Copy(place);
+        }
+        self.operand(node)
+    }
+
     /// The view `node` names, `a.T` or `a.reshape(...)`: the array's place followed by a
     /// `Transpose` step, or by a `Reshape` step after the check of its lengths. `None` after
     /// an error, or for any other node.

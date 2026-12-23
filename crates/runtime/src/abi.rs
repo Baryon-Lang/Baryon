@@ -56,8 +56,8 @@ pub use complex::{
     baryon_rt_print_complex128,
 };
 pub use dict::{
-    baryon_rt_dict_find, baryon_rt_dict_free, baryon_rt_dict_insert, baryon_rt_dict_length,
-    baryon_rt_dict_next, baryon_rt_dict_remove, baryon_rt_panic_key,
+    baryon_rt_dict_copy, baryon_rt_dict_find, baryon_rt_dict_free, baryon_rt_dict_insert,
+    baryon_rt_dict_length, baryon_rt_dict_next, baryon_rt_dict_remove, baryon_rt_panic_key,
 };
 pub use files::{
     OsError, RaisedError, baryon_rt_file_close, baryon_rt_file_drop, baryon_rt_file_flush,
@@ -76,7 +76,9 @@ pub use hdf5::{
     baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
     baryon_rt_hdf5_open, baryon_rt_hdf5_read,
 };
-pub use lanes::{baryon_rt_cos_f64x8, baryon_rt_exp_f64x8, baryon_rt_sin_f64x8};
+pub use lanes::{
+    baryon_rt_cos_f64x8, baryon_rt_exp_f64x8, baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f64x8,
+};
 pub use memory::{baryon_rt_allocate, baryon_rt_allocate_array, baryon_rt_deallocate};
 pub use netcdf::{
     baryon_rt_netcdf_chunks, baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read,
@@ -95,8 +97,9 @@ pub use pairwise::{
     baryon_rt_pairwise_leaves,
 };
 pub use panics::{
-    baryon_rt_panic, baryon_rt_panic_exponent, baryon_rt_panic_index,
+    baryon_rt_panic, baryon_rt_panic_exponent, baryon_rt_panic_index, baryon_rt_panic_item,
     baryon_rt_panic_length_mismatch, baryon_rt_panic_reshape, baryon_rt_panic_slice,
+    baryon_rt_panic_stepped_slice, baryon_rt_panic_unpack,
 };
 pub use parallel::{baryon_rt_chunk_count, baryon_rt_parallel_for};
 pub use paths::{

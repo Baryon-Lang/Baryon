@@ -51,14 +51,43 @@ class _DeltaManyParts(Struct):
 def deltas_from_seconds(seconds: Array[f64, 1]) -> TimeDelta[Array[f64, 1]]:
     """Intervals of `seconds` in TDB, each as `TimeDelta(seconds[i] * u.s, scale="tdb")`
     splits one, as AstroPy's `light_travel_time` returns them."""
-    n = seconds.shape[0]
+    jd1, jd2 = _split_seconds(seconds)
+    return TimeDelta(_DeltaManyParts(jd1, jd2, 3, _JD))
+
+
+def deltas(jd1: Array[f64, 1], jd2: Array[f64, 1], scale: int) -> TimeDelta[Array[f64, 1]]:
+    """Intervals of the parts `jd1 + jd2` days, already split, in `scale`, printed in days."""
+    return TimeDelta(_DeltaManyParts(jd1.copy(), jd2.copy(), scale, _JD))
+
+
+def deltas_unscaled(seconds: Array[f64, 1]) -> TimeDelta[Array[f64, 1]]:
+    """Intervals of `seconds` in no scale, as `TimeDelta(seconds * u.s)` makes them."""
+    jd1, jd2 = _split_seconds(seconds)
+    return TimeDelta(_DeltaManyParts(jd1, jd2, _NO_SCALE, _JD))
+
+
+def _split_seconds(seconds: Array[f64, 1]) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The days and the rest of a day in each of `seconds`, as one interval's are."""
+    n = len(seconds)
     jd1 = Array.zeros(n)
     jd2 = Array.zeros(n)
     for i in prange(n):
         a, b = _from_sec(seconds[i], 0.0)
         jd1[i] = a
         jd2[i] = b
-    return TimeDelta(_DeltaManyParts(jd1, jd2, 3, _JD))
+    return (jd1, jd2)
+
+
+def _split_days(days: Array[f64, 1]) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The whole days and the rest in each of `days`, as one interval's are."""
+    n = len(days)
+    jd1 = Array.zeros(n)
+    jd2 = Array.zeros(n)
+    for i in prange(n):
+        a, b = _from_delta_jd(days[i], 0.0)
+        jd1[i] = a
+        jd2[i] = b
+    return (jd1, jd2)
 
 
 @default_types(f64)
@@ -260,6 +289,50 @@ class TimeDelta[V](Struct, Copy):
         self.scale_code = parts.scale_code
         self.format_code = parts.format_code
 
+    def __init__(
+        self: TimeDelta[Array[f64, 1]], val: Quantity[Array[f64, 1], _second],
+        scale: str | None = None,
+    ) -> Raises[None, ValueError]:
+        """An interval for each of `val`, in any unit of time, `TimeDelta(steps * u.min)`, each as
+        one interval is made. Raises `ValueError` for a scale an interval cannot have."""
+        code = _delta_scale_code(scale)
+        jd1, jd2 = _split_seconds(val.value)
+        self.jd1 = jd1
+        self.jd2 = jd2
+        self.scale_code = code
+        self.format_code = _JD
+
+    def __init__(
+        self: TimeDelta[Array[f64, 1]], val: Array[f64, 1], format: str | None = None,
+        scale: str | None = None,
+    ) -> Raises[None, ValueError]:
+        """An interval for each of `val`, in days, or seconds for `format="sec"`, each as one
+        interval is made. Raises `ValueError` as one interval does."""
+        code = _delta_scale_code(scale)
+        in_seconds = format is not None and format == "sec"
+        if format is not None and format != "jd" and format != "sec":
+            raise _bad_format(format, "['jd', 'sec']")
+        jd1, jd2 = _split_seconds(val) if in_seconds else _split_days(val)
+        self.jd1 = jd1
+        self.jd2 = jd2
+        self.scale_code = code
+        self.format_code = _SEC if in_seconds else _JD
+
+    @property
+    def format(self: TimeDelta[Array[f64, 1]]) -> str:
+        """The format the intervals were given in: `"jd"` or `"sec"`."""
+        return "sec" if self.format_code == _SEC else "jd"
+
+    @property
+    def value(self: TimeDelta[Array[f64, 1]]) -> Array[f64, 1]:
+        """The intervals in their format: `jd` for days, `sec` for seconds."""
+        return self.sec if self.format_code == _SEC else self.jd
+
+    @property
+    def quantity(self: TimeDelta[Array[f64, 1]]) -> Quantity[Array[f64, 1], _day]:
+        """The intervals in days: `dt.quantity.to(u.s)` is AstroPy's `dt.to(u.s)`."""
+        return (self.jd1 + self.jd2) * _day
+
     @property
     def scale(self: TimeDelta[Array[f64, 1]]) -> str | None:
         """The time scale, or `None` for intervals of no scale."""
@@ -290,3 +363,34 @@ class TimeDelta[V](Struct, Copy):
         end."""
         i = index if index >= 0 else self.jd1.shape[0] + index
         return delta(self.jd1[i], self.jd2[i], self.scale_code, self.format_code)
+
+    def __len__(self: TimeDelta[Array[f64, 1]]) -> int:
+        """How many intervals there are."""
+        return len(self.jd1)
+
+    def __getitem__(self: TimeDelta[Array[f64, 1]], index: int) -> TimeDelta[f64]:
+        """The interval at `index`, as `at`: `intervals[-1]` is the last."""
+        return self.at(index)
+
+    def __getitem__(self: TimeDelta[Array[f64, 1]], rows: slice) -> TimeDelta[Array[f64, 1]]:
+        """The intervals in a range, `intervals[1:3]`, holding arrays of their own."""
+        return self._kept(self.jd1[rows].copy(), self.jd2[rows].copy())
+
+    def __getitem__(
+        self: TimeDelta[Array[f64, 1]], mask: Array[bool, 1],
+    ) -> TimeDelta[Array[f64, 1]]:
+        """The intervals where `mask`, one `bool` for each, is true."""
+        return self._kept(self.jd1[mask], self.jd2[mask])
+
+    def __getitem__(
+        self: TimeDelta[Array[f64, 1]], positions: Array[i64, 1],
+    ) -> TimeDelta[Array[f64, 1]]:
+        """The intervals at `positions`, in their order."""
+        return self._kept(self.jd1[positions], self.jd2[positions])
+
+    def _kept(
+        self: TimeDelta[Array[f64, 1]], jd1: Owned[Array[f64, 1]],
+        jd2: Owned[Array[f64, 1]],
+    ) -> TimeDelta[Array[f64, 1]]:
+        """Intervals of the parts `jd1 + jd2`, in this one's scale and format."""
+        return TimeDelta(_DeltaManyParts(jd1, jd2, self.scale_code, self.format_code))

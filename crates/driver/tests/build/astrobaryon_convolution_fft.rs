@@ -1,9 +1,9 @@
-//! The rest of `AstroBaryon`'s convolution (roadmap 4.2.9.4) against `AstroPy` 8.0.3, recorded
-//! in `tests/fixtures/astrobaryon_convolution/`: the ring, trapezoid, Ricker wavelet, Airy and
-//! Moffat kernels, kernel arithmetic, `convolve_fft` and `interpolate_replace_nans`, and
-//! `AstroPy`'s errors. The kernels and the arithmetic are `AstroPy`'s to the last bit where the
-//! C library is glibc, but for `AiryDisk2DKernel`, which goes through Baryon's `j1`; the
-//! transforms of `convolve_fft` are Baryon's, so its values agree to a bound, not to the bit.
+//! The rest of `AstroBaryon`'s convolution (roadmap 4.2.9.4) against `AstroPy` 8.0.3, recorded in
+//! `tests/fixtures/astrobaryon_convolution/`: the ring, trapezoid, Ricker wavelet, Airy and Moffat
+//! kernels, kernel arithmetic, `convolve_fft` and `interpolate_replace_nans`, and `AstroPy`'s
+//! errors. The kernels and the arithmetic are `AstroPy`'s to the last bit, but for
+//! `AiryDisk2DKernel`, which goes through Baryon's `j1`; the transforms of `convolve_fft` are
+//! Baryon's, so its values agree to a bound, not to the bit.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -12,19 +12,12 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// The bounds `shapes.byn` reads. The first is how far, relative to the weight, a kernel
-/// weight may stray from `AstroPy`'s: 0 on Linux, every bit, and elsewhere 1e-14, the bound
-/// the chief designer approved for the platform's last-bit differences in its maths functions
-/// (2026-12-13). The second is `AiryDisk2DKernel`'s on every platform, relative to its largest
-/// weight: Baryon's `j1` and `SciPy`'s differ in their last bits, and the recorded weights
-/// differ by under 1e-15 of the largest.
-pub(super) fn kernel_bounds() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0\n1e-14\n"
-    } else {
-        "1e-14\n1e-14\n"
-    }
-}
+/// The bounds `shapes.byn` reads. The first is how far, relative to the weight, a kernel weight
+/// may stray from `AstroPy`'s: 0, every bit, on every platform, since Baryon's maths functions are
+/// correctly rounded (roadmap 3.31.3). The second is `AiryDisk2DKernel`'s, relative to its largest
+/// weight: Baryon's `j1` and `SciPy`'s differ in their last bits, and the recorded weights differ
+/// by under 1e-15 of the largest.
+pub(super) const KERNEL_BOUNDS: &str = "0\n1e-14\n";
 
 /// How far a value of `convolve_fft` may stray from `AstroPy`'s, relative to the largest value
 /// of its case: Baryon's transforms and `NumPy`'s pocketfft round differently, and the recorded
@@ -64,7 +57,7 @@ pub(super) fn printed(
 #[test]
 fn other_kernels_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/astrobaryon_convolution/shapes.byn");
-    let shapes = printed("astrobaryon-shapes", program, "shapes.txt", kernel_bounds())?;
+    let shapes = printed("astrobaryon-shapes", program, "shapes.txt", KERNEL_BOUNDS)?;
     assert_eq!(shapes, "done\n");
     Ok(())
 }
@@ -90,6 +83,28 @@ fn fft_convolution_matches_astropy() -> io::Result<()> {
     let out = printed("astrobaryon-fft", program, "fft.txt", TRANSFORM_BOUND)?;
     assert!(out.starts_with("done "), "{out}");
     Ok(())
+}
+
+/// `convolve_fft` transforms rows that are equal once and keeps its transforms in blocks (roadmap
+/// 2.24), and gives the bits of `AstroPy`'s steps written out with `fftn` and `ifftn` of whole
+/// padded images: for images of fewer rows than are transformed together, one group of them and
+/// more, a kernel as large as the image, lines, and rows with values missing, all of them, some
+/// and none, with zeros and with a `fill_value` around the data.
+#[test]
+fn fft_convolution_has_the_bits_of_its_steps_on_whole_images() {
+    let program = include_str!("../fixtures/astrobaryon_convolution/steps.byn");
+    let printed = "\
+5 9 True
+5 9 True
+32 40 True
+45 70 True
+40 33 True
+1 77 True
+1 50 True
+70 3 True
+1 70000 True
+";
+    prints("astrobaryon-fft-steps", program, printed).unwrap();
 }
 
 /// `interpolate_replace_nans` gives `AstroPy`'s values in 60 cases: to the bit by `convolve`,
