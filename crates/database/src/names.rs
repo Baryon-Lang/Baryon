@@ -153,8 +153,9 @@ pub const BUILTINS: [&str; 67] = [
 /// `warnings` is roadmap 1.7.23's warnings, named as Python's `warnings` is (decision 0082), and
 /// `bytest` roadmap 1.7.25's test helpers, with `pytest`'s names and no "py" in its own (the
 /// chief designer, 2026-12-09).
-/// `hashlib` is roadmap 1.13.22's SHA-1, SHA-256 and SHA-512, with Python's names.
-pub const STANDARD_MODULES: [&str; 58] = [
+/// `hashlib` is roadmap 1.13.22's SHA-1, SHA-256 and SHA-512, with Python's names, and
+/// `xml.etree.ElementTree` roadmap 3.28.1's XML reader and writer.
+pub const STANDARD_MODULES: [&str; 59] = [
     "math",
     "random",
     "sys",
@@ -183,6 +184,7 @@ pub const STANDARD_MODULES: [&str; 58] = [
     "time",
     "base64",
     "hashlib",
+    "xml.etree.ElementTree",
     "erfa",
     "astrobaryon.utils.exceptions",
     "astrobaryon.utils.iers",
