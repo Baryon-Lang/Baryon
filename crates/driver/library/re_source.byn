@@ -1,0 +1,135 @@
+"""Internal file of `re` (roadmap 3.26): the text of a pattern as the parser reads it, and the error
+for a pattern that breaks the rules. A program cannot import this file.
+"""
+
+
+class PatternError(Exception):
+    """A pattern that breaks the rules of regular expressions, as Python's `re.PatternError`."""
+
+    message: str
+    """Python's message, with the place: `missing ), unterminated subpattern at position 0`."""
+    msg: str
+    """The message without the place."""
+    pattern: str
+    """The pattern."""
+    pos: int
+    """The character of the pattern the message is about, counted from 0, or -1."""
+
+
+def pattern_error(msg: str, pattern: str, pos: int) -> PatternError:
+    """The error `msg` about the character `pos` of `pattern`, or about all of it for -1. A
+    pattern of several lines gets the line and column too, as Python writes them."""
+    if pos < 0:
+        return PatternError(msg.copy(), msg.copy(), pattern.copy(), pos)
+    message = f"{msg} at position {pos}"
+    lines = 1
+    column = 1
+    at = 0
+    several = False
+    for character in pattern:
+        if character == "\n":
+            several = True
+        if at < pos:
+            column += 1
+            if character == "\n":
+                lines += 1
+                column = 1
+        at += 1
+    if several:
+        message += f" (line {lines}, column {column})"
+    return PatternError(message, msg.copy(), pattern.copy(), pos)
+
+
+class Source(Struct):
+    """A pattern or a replacement text, read a token at a time: one character, or a backslash and
+    the character after it. `next` is the token to come, `""` at the end."""
+
+    text: str
+    next: str
+    _characters: list[str]  # the characters of `text`
+    _index: int  # the place after `next`
+
+    def _advance(self: InOut[Self]) -> Raises[None, PatternError]:
+        """Reads the next token into `next`."""
+        if self._index >= len(self._characters):
+            self.next = ""
+            return
+        self.next = self._characters[self._index].copy()
+        self._index += 1
+        if self.next == "\\":
+            if self._index == len(self._characters):
+                raise pattern_error("bad escape (end of pattern)", self.text, self._index - 1)
+            self.next += self._characters[self._index]
+            self._index += 1
+
+    def get(self: InOut[Self]) -> Raises[str, PatternError]:
+        """Takes the next token, `""` at the end."""
+        this = self.next.copy()
+        self._advance()
+        return this
+
+    def match(self: InOut[Self], token: str) -> Raises[bool, PatternError]:
+        """Takes the next token if it is `token`, and says whether it was."""
+        if self.next != token:
+            return False
+        self._advance()
+        return True
+
+    def get_while(self: InOut[Self], count: int, allowed: str) -> Raises[str, PatternError]:
+        """Takes up to `count` characters that are all in `allowed`."""
+        result = ""
+        for _ in range(count):
+            if self.next == "" or self.next not in allowed:
+                break
+            result += self.get()
+        return result
+
+    def get_until(
+        self: InOut[Self], end: str, name: str
+    ) -> Raises[str, PatternError]:
+        """Takes the text before the token `end`, and `end` too. `name` says in an error what the
+        text is."""
+        result = ""
+        while True:
+            token = self.get()
+            if token == "":
+                if result == "":
+                    raise self.error("missing " + name)
+                raise self.error(f"missing {end}, unterminated name", len(result))
+            if token == end:
+                if result == "":
+                    raise self.error("missing " + name, 1)
+                return result
+            result += token
+
+    def tell(self) -> int:
+        """The place of `next` in the text, in characters."""
+        return self._index - len(self.next)
+
+    def seek(self: InOut[Self], index: int) -> Raises[None, PatternError]:
+        """Goes back to the token at the character `index`."""
+        self._index = index
+        self._advance()
+
+    def error(self, msg: str, back: int = 0) -> PatternError:
+        """The error `msg` about the character `back` before the next token."""
+        return pattern_error(msg, self.text, self.tell() - back)
+
+
+def read(text: str) -> Raises[Source, PatternError]:
+    """The pattern or replacement `text`, read from its start."""
+    source = Source(text.copy(), "", [character.copy() for character in text], 0)
+    source._advance()
+    return source
+
+
+def character_code(character: str) -> int:
+    """The code point of the one character of `character`: Python's `ord`."""
+    data = character.encode()
+    first = int(data[0])
+    if first < 128:
+        return first
+    code = first & (63 >> (len(data) - 1))
+    for i in range(1, len(data)):
+        code = code * 64 + (int(data[i]) & 63)
+    return code

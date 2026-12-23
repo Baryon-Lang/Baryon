@@ -2,7 +2,8 @@
 
 Operators and comparisons on whole [arrays](arrays.md), element by element: arithmetic,
 broadcasting, comparisons that give masks, and choosing elements with a mask or positions.
-[What builds today](status.md#arrays) says which parts the compiler builds into programs yet.
+[What works and what is coming](status.md#arrays) says which parts the compiler builds into programs
+yet.
 ## Whole-array arithmetic
 
 Arithmetic operators work element by element on whole arrays and views:

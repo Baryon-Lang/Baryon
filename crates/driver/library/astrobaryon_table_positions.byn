@@ -1,0 +1,288 @@
+"""A `DataFrame`'s column of sky positions (roadmap 4.2.6.5, decision 0100, rule 7): what each
+operation on a frame does to a `SkyCoord` of many positions, one for each row.
+
+The compiler calls these functions by name for a column whose field is a `SkyCoord`, as it calls
+those of `<std>/astrobaryon_table_times.byn` for a column of times; a program cannot import this
+file. A column has one frame of reference. Positions of another frame put into it stop the program,
+where AstroPy raises an error: which frame both should be in is the program's to say.
+"""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.time import Time
+from astrobaryon_table_times import gathered as times_gathered
+from astrobaryon_table_times import joined as times_joined
+from coordinates_angles import angle_to
+from coordinates_dated import Carried, DatedFrame, same_frame
+from coordinates_dated_many import HeldMany
+from coordinates_dated_paths import Held
+from coordinates_frames import GALACTOCENTRIC_FRAME, ITRS_FRAME
+from coordinates_lengths import LENGTH_PC
+from coordinates_sky_many import degrees_many, many_lengths, many_parsecs
+from coordinates_sky_parts import held_parsecs, unit_name
+from frames import shown
+from math import isnan, nan
+
+
+def length(positions: SkyCoord[Array[f64, 1]]) -> int:
+    """How many rows the column has."""
+    return len(positions)
+
+
+def copied(positions: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+    """A copy of the column."""
+    return SkyCoord(positions)
+
+
+def masked(
+    positions: SkyCoord[Array[f64, 1]], mask: Array[bool, 1],
+) -> SkyCoord[Array[f64, 1]]:
+    """The rows where `mask` is true."""
+    return positions[mask]
+
+
+def taken(positions: SkyCoord[Array[f64, 1]], rows: Array[i64, 1]) -> SkyCoord[Array[f64, 1]]:
+    """The rows at the positions `rows`, in that order."""
+    return positions[rows]
+
+
+def element(positions: SkyCoord[Array[f64, 1]], row: int) -> SkyCoord[f64]:
+    """The position in one row."""
+    return positions.at(row)
+
+
+def repeated(rows: int, position: SkyCoord[f64]) -> SkyCoord[Array[f64, 1]]:
+    """A column of `rows` rows that each hold `position`."""
+    return SkyCoord(position, rows)
+
+
+def _carried_differ(first: Carried | None, second: Carried | None) -> bool:
+    """Whether two positions keep different places or airs of the `AltAz` frames they came
+    through."""
+    if first is None or second is None:
+        return (first is None) != (second is None)
+    a = first.place
+    b = second.place
+    c = first.air
+    d = second.air
+    return (
+        a.x != b.x or a.y != b.y or a.z != b.z or c.pressure != d.pressure
+        or c.temperature != d.temperature or c.humidity != d.humidity
+        or c.wavelength != d.wavelength or c.given != d.given
+    )
+
+
+def _attributes_differ(first: SkyCoord[f64], second: SkyCoord[f64]) -> bool:
+    """Whether two positions were given different attributes, or carry different ones from the
+    frames they came through."""
+    for row in range(2):
+        for part in range(3):
+            if first.attributes.observer[row, part] != second.attributes.observer[row, part]:
+                return True
+    return (
+        first.attributes.given != second.attributes.given
+        or _carried_differ(first.attributes.carried, second.attributes.carried)
+    )
+
+
+def _dated_differ(first: DatedFrame | None, second: DatedFrame | None) -> bool:
+    """Whether two positions are in frames of different times or places."""
+    if first is None or second is None:
+        return (first is None) != (second is None)
+    return not same_frame(first, second)
+
+
+def _one_frame(first: SkyCoord[f64], second: SkyCoord[f64]):
+    """Stops the program when `second` is not in the frame of `first`. As in AstroPy, two positions
+    are in one frame when everything that sets it is equal."""
+    same = first.frame_code == second.frame_code
+    assert same, "a column of positions has one frame: use `transform_to` on the others first"
+    same = first.equinox1 == second.equinox1 and first.equinox2 == second.equinox2
+    assert same, "a column of positions has one frame, and these have different equinoxes"
+    same = (first.obstime is None) == (second.obstime is None)
+    assert same, "a column of positions has times of observation for all of them or for none"
+    apart = _dated_differ(first.attributes.dated, second.attributes.dated)
+    assert not apart, "a column of positions has one frame, and these differ in time or place"
+    apart = _attributes_differ(first, second)
+    assert not apart, "a column of positions has one frame, and these have different attributes"
+
+
+def gathered(positions: list[SkyCoord[f64]]) -> SkyCoord[Array[f64, 1]]:
+    """The column of `positions`, all in the frame of the first. A frame of no rows has a column of
+    no positions in ICRS."""
+    rows = len(positions)
+    if rows == 0:
+        return _none()
+    first = positions[0]
+    many = SkyCoord(first, rows)
+    alike = True
+    moved = True
+    whole = True
+    for row in range(rows):
+        one = positions[row]
+        _one_frame(first, one)
+        held = one.position
+        alike = (
+            alike and held.unit_code == first.position.unit_code
+            and held.length_unit == first.position.length_unit
+            and held.is_vector == first.position.is_vector
+        )
+        moved = moved and one.moved
+        whole = whole and one.attributes.whole_velocity
+    if not alike:
+        many.position.unit_code = 0
+        many.position.length_unit = LENGTH_PC
+        many.position.is_vector = False
+    many.moved = moved
+    many.attributes.whole_velocity = whole
+    for row in range(rows):
+        one = positions[row]
+        held = one.position
+        if alike:
+            many.position.lon[row] = held.lon
+            many.position.lat[row] = held.lat
+            many.position.distance[row] = held.distance
+            many.position.x[row] = held.x
+            many.position.y[row] = held.y
+            many.position.z[row] = held.z
+        else:
+            unit = unit_name(held.unit_code)
+            many.position.lon[row] = angle_to(held.lon, unit, "deg")
+            many.position.lat[row] = angle_to(held.lat, unit, "deg")
+            many.position.distance[row] = held_parsecs(held, held.distance)
+        # A transform leaves a position no velocity, though it keeps the numbers it had.
+        gone = one.moved and not moved
+        many.pm_lon_coslat[row] = nan if gone else one.pm_lon_coslat
+        many.pm_lat[row] = nan if gone else one.pm_lat
+        many.radial_velocity_km_s[row] = nan if gone else one.radial_velocity_km_s
+    if first.obstime is not None:
+        times: list[Time[f64]] = []
+        for one in positions:
+            obstime = one.obstime
+            if obstime is not None:
+                times.append(obstime)
+        many.obstime = times_gathered(times)
+    return many
+
+
+def _none() -> SkyCoord[Array[f64, 1]]:
+    """No positions, in ICRS."""
+    origin: SkyCoord[f64] | None = None
+    try:
+        origin = SkyCoord(0.0 * u.deg, 0.0 * u.deg)
+    except ValueError as error:
+        assert False, error.message
+    assert origin is not None
+    return SkyCoord(origin, 0)
+
+
+def _restated(held: HeldMany) -> HeldMany:
+    """`held` in degrees and parsecs, so that positions a transform made can stand beside those a
+    program made."""
+    rows = len(held.lon)
+    return Held(
+        degrees_many(held.lon, held.unit_code), degrees_many(held.lat, held.unit_code), 0,
+        many_parsecs(held), LENGTH_PC, False, Array.zeros(rows), Array.zeros(rows),
+        Array.zeros(rows),
+    )
+
+
+def _both(first: Array[f64, 1], second: Array[f64, 1]) -> Array[f64, 1]:
+    """The values of `first`, then those of `second`."""
+    many = Array.zeros(len(first) + len(second))
+    many[:len(first)] = first
+    many[len(first):] = second
+    return many
+
+
+def _held_joined(a: HeldMany, b: HeldMany) -> HeldMany:
+    """The positions `a`, then `b`, as they are held when both are held alike."""
+    if a.unit_code != b.unit_code or a.length_unit != b.length_unit or a.is_vector != b.is_vector:
+        return _held_joined(_restated(a), _restated(b))
+    return Held(
+        _both(a.lon, b.lon), _both(a.lat, b.lat), a.unit_code, _both(a.distance, b.distance),
+        a.length_unit, a.is_vector, _both(a.x, b.x), _both(a.y, b.y), _both(a.z, b.z),
+    )
+
+
+def _times_joined(
+    first: Time[Array[f64, 1]] | None, second: Time[Array[f64, 1]] | None,
+) -> Time[Array[f64, 1]] | None:
+    """The times `first`, then `second`, or `None` when the positions have none."""
+    if first is None or second is None:
+        return None
+    return times_joined(first, second)
+
+
+def joined(
+    first: SkyCoord[Array[f64, 1]], second: SkyCoord[Array[f64, 1]],
+) -> SkyCoord[Array[f64, 1]]:
+    """The rows of `first`, then those of `second`, which must be in one frame. A column of no rows
+    has no frame to keep, so the other's is kept."""
+    if len(first) == 0:
+        return SkyCoord(second)
+    if len(second) == 0:
+        return SkyCoord(first)
+    single = first.rows is None and second.rows is None
+    assert single, "positions in a frame at many times cannot be stacked yet"
+    _one_frame(first.at(0), second.at(0))
+    many = SkyCoord(first, _held_joined(first.position, second.position))
+    many.pm_lon_coslat = _both(first.pm_lon_coslat, second.pm_lon_coslat)
+    many.pm_lat = _both(first.pm_lat, second.pm_lat)
+    many.radial_velocity_km_s = _both(first.radial_velocity_km_s, second.radial_velocity_km_s)
+    if first.moved != second.moved:
+        # A transform leaves positions no velocity, though they keep the numbers they had.
+        start = 0 if first.moved else len(first)
+        end = len(first) if first.moved else len(many)
+        many.pm_lon_coslat[start:end] = nan
+        many.pm_lat[start:end] = nan
+        many.radial_velocity_km_s[start:end] = nan
+        many.moved = False
+    if not second.attributes.whole_velocity:
+        many.attributes.whole_velocity = False
+    many.obstime = _times_joined(first.obstime, second.obstime)
+    return many
+
+
+def _has_distances(positions: SkyCoord[Array[f64, 1]]) -> bool:
+    """Whether any of `positions` has a distance."""
+    for distance in positions.position.distance:
+        if not isnan(distance):
+            return True
+    return False
+
+
+def _is_vector(positions: SkyCoord[Array[f64, 1]]) -> bool:
+    """Whether the frame of `positions` has x, y and z where others have angles."""
+    return positions.frame_code == ITRS_FRAME or positions.frame_code == GALACTOCENTRIC_FRAME
+
+
+def _parts(held: HeldMany, vector: bool) -> list[Array[f64, 1]]:
+    """What `cells` writes of the positions `held`: x, y and z in parsecs when `vector`, else the
+    longitudes and latitudes in degrees and the distances in parsecs."""
+    if vector:
+        return [many_lengths(held, 0), many_lengths(held, 1), many_lengths(held, 2)]
+    return [
+        degrees_many(held.lon, held.unit_code), degrees_many(held.lat, held.unit_code),
+        many_parsecs(held),
+    ]
+
+
+def cells(positions: SkyCoord[Array[f64, 1]]) -> list[str]:
+    """Each position of the rows that `print` shows, as AstroPy prints a column of a table: its
+    longitude and latitude in degrees, and its distance when any row has one, with commas."""
+    far = _has_distances(positions)
+    chosen = positions[Array(shown(len(positions)))]
+    parts = _parts(chosen.position, far and _is_vector(positions))
+    written: list[str] = []
+    for row in range(len(chosen)):
+        text = f"{parts[0][row]},{parts[1][row]}"
+        written.append(f"{text},{parts[2][row]}" if far else text)
+    return written
+
+
+def unit(positions: SkyCoord[Array[f64, 1]]) -> str:
+    """The units of what `cells` writes, for the second line of headings."""
+    if not _has_distances(positions):
+        return "deg,deg"
+    return "pc,pc,pc" if _is_vector(positions) else "deg,deg,pc"

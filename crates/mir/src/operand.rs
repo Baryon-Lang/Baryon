@@ -180,7 +180,8 @@ pub enum Piece {
     /// Text written as it is.
     Text(String),
     /// The number, `bool` or `str` at the place, written as the specification says; the
-    /// default specification writes it as `print` does.
+    /// default specification writes it as `print` does. With that one the place may hold any value
+    /// `print` writes, and be a view of an array, `f"{a[1, :]}"`.
     Value(Place, FormatSpec),
 }
 

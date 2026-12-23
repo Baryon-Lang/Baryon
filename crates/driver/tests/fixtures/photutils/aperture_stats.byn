@@ -1,11 +1,11 @@
 """`ApertureStats` with each aperture shape against every statistic Photutils 3.1.1 recorded in
-`aperture_stats.txt`, on the images with NaN and infinite pixels `record.py` describes, with
-and without an error image, a mask, sigma clipping, `ddof` and a local background. Each flag
-and bounding box must be Photutils', and each value must equal Photutils' to within the
-relative bound in `tolerance.txt`: 0, the last bit, where the C library is glibc, as
-Photutils' was. Then prints Photutils' message for each argument `ApertureStats` refuses, and
-the flags of three small cases the recorded calls do not reach, centroids off the box and
-every pixel clipped, with the names of two of them, and `done`, or each value that differs."""
+`aperture_stats.txt`, on the images with NaN and infinite pixels `record.py` describes, with and
+without an error image, a mask, sigma clipping, `ddof` and a local background. Each flag and
+bounding box must be Photutils', and each value must equal Photutils' to within the relative bound
+in `tolerance.txt`: 0, the last bit. Then prints Photutils' message for each argument
+`ApertureStats` refuses, and the flags of three small cases the recorded calls do not reach,
+centroids off the box and every pixel clipped, with the names of two of them, and `done`, or each
+value that differs."""
 
 from math import inf, isnan, nan
 

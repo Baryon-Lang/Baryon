@@ -131,6 +131,22 @@ fn reflected_forms_mirror_and_keep_source_order() {
     );
 }
 
+/// Comparison methods that give an array, a struct, a text or a list (roadmap 3.34.5, decision
+/// 0081, point 3): printed, combined, reflected, kept, assigned again, in a comprehension, as an
+/// index and as an argument, with everything they own dropped once, and one that raises.
+#[test]
+fn a_comparison_gives_what_its_method_gives() {
+    let printed = run(
+        "operators-comparison-results",
+        include_str!("../fixtures/operators/comparison_results.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/operators/comparison_results.txt")
+    );
+}
+
 /// Properties (roadmap 3.34.2, decision 0083): read without parentheses on a `Copy` struct, a
 /// struct that owns text and a list, and a generic struct; one property read from another, in
 /// a method, through a field, on a list element and on a new struct; a property's value kept,

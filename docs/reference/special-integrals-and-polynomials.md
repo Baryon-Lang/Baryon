@@ -3,7 +3,7 @@
 Functions of the [`special` module](special-functions.md): everyday helpers, exponential
 integrals, zeta and the dilogarithm, the Lambert W function, elliptic integrals and functions,
 orthogonal polynomials and Gauss quadrature.
-[What builds today](status.md) says which parts the compiler builds into programs yet.
+[What works and what is coming](status.md) says which parts the compiler builds into programs yet.
 
 ## Everyday helpers
 

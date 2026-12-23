@@ -14,30 +14,22 @@ use std::process::Command;
 /// derivatives, `TRFLSQFitter`'s with them, `TRFLSQFitter`'s with derivatives by differences,
 /// whether `LevMarLSQFitter`'s counts are compared, and `LevMarLSQFitter`'s with differences.
 ///
-/// The bounds are those of the fits without ties (`astrobaryon_fitting.rs`): on Linux
-/// `LevMarLSQFitter` is `AstroPy`'s to the last bit with its counts, `TRFLSQFitter` agrees to
-/// 1e-11 with derivatives and 5e-7 with differences. Elsewhere the platform's last bits
-/// (1e-14) are carried on by the iterations: 1e-8 with derivatives and 5e-6 with differences,
-/// as the chief designer approved for macOS (card 215).
-fn tolerances() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0\n1e-11\n5e-7\n1\n0\n"
-    } else {
-        "1e-8\n1e-10\n5e-6\n0\n5e-6\n"
-    }
-}
+/// The bounds are those of the fits without ties (`astrobaryon_fitting.rs`): `LevMarLSQFitter` is
+/// `AstroPy`'s to the last bit with its counts, `TRFLSQFitter` agrees to 1e-11 with derivatives
+/// and 5e-7 with differences.
+const TOLERANCES: &str = "0\n1e-11\n5e-7\n1\n0\n";
 
 /// Each recorded fit, by either fitter, of two lines with a shared width, a fixed ratio or a
 /// fixed separation and a spot with a fixed axis ratio, with weights, a fixed parameter, a
 /// bound and estimated derivatives, gives `AstroPy`'s parameters, `param_cov` and counts to
-/// [`tolerances`].
+/// [`TOLERANCES`].
 #[test]
 fn tied_fits_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/astrobaryon_tied/ties.byn");
     let directory = package("astrobaryon-ties", &[("main.byn", program)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/astrobaryon_tied");
     fs::copy(fixtures.join("ties.txt"), directory.join("ties.txt"))?;
-    fs::write(directory.join("tolerances.txt"), tolerances())?;
+    fs::write(directory.join("tolerances.txt"), TOLERANCES)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;

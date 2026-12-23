@@ -222,9 +222,8 @@ def main():
     let (ran, _directory) = run("plotting-lengths", program).unwrap();
     assert_eq!(ran.status.code(), Some(101));
     assert!(
-        panic_report(&ran).starts_with(
-            "panic: assertion failed: len(x) == len(y), \"plot needs x and y of the same length\""
-        ),
+        panic_report(&ran)
+            .starts_with("panic: assertion failed: plot needs x and y of the same length"),
         "{}",
         panic_report(&ran)
     );
@@ -245,7 +244,7 @@ def main():
     let (ran, _directory) = run("plotting-colors", program).unwrap();
     assert_eq!(ran.status.code(), Some(101));
     assert!(
-        panic_report(&ran).starts_with("panic: assertion failed: False, f\"{c!r} is not a color"),
+        panic_report(&ran).starts_with("panic: assertion failed: 'navy' is not a color"),
         "{}",
         panic_report(&ran)
     );
@@ -298,10 +297,7 @@ def main():
     let (ran, _directory) = run("plotting-nan-limits", program).unwrap();
     assert_eq!(ran.status.code(), Some(101));
     assert!(
-        panic_report(&ran).starts_with(
-            "panic: assertion failed: isfinite(bottom) and isfinite(top), \
-             \"Axis limits cannot be NaN or Inf\""
-        ),
+        panic_report(&ran).starts_with("panic: assertion failed: Axis limits cannot be NaN or Inf"),
         "{}",
         panic_report(&ran)
     );

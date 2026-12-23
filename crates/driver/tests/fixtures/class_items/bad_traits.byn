@@ -1,0 +1,45 @@
+class Lends(Protocol):
+    def __getitem__(self, i: int) -> Borrow[str]: ...
+
+    def __len__(self) -> int: ...
+
+
+class Gives(Protocol):
+    def __getitem__(self, i: int) -> str: ...
+
+    def __len__(self) -> int: ...
+
+
+class A(Struct, Lends):
+    xs: list[str]
+
+    def __getitem__(self, i: int) -> Borrow[str]:
+        return self.xs[i]
+
+    def __len__(self) -> int:
+        return len(self.xs)
+
+
+class B(Struct, Gives):
+    xs: list[str]
+
+    def __getitem__(self, i: int) -> Borrow[str]:
+        return self.xs[i]
+
+    def __len__(self) -> int:
+        return len(self.xs)
+
+
+def f[T: Lends](x: T) -> int:
+    return len(x[0])
+
+
+def g[T: Gives](x: T):
+    for v in x:
+        print(v)
+    print([v for v in x], x["a"], "a" in x)
+    del x[0]
+
+
+def main():
+    print(f(A(["a"])))

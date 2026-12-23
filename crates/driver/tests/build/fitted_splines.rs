@@ -95,82 +95,82 @@ fn fitted_splines_give_scipys_bits() {
 const BAD_INPUT: [(&str, &str); 16] = [
     (
         "print(make_lsq_spline(Array([0.0, 1.0, 2.0]), Array([1.0, 2.0, 0.0]), Array([0.0, 0.0, 0.0, 0.0, 2.0, 2.0, 2.0, 2.0]))(0.5))",
-        "panic: assertion failed: m >= k + 1, \"Need more x points.\"\n  \
+        "panic: assertion failed: Need more x points.\n  \
          --> <std>/interpolate_lsq.byn:67:5\n",
     ),
     (
         "print(make_lsq_spline(Array([0.0, 1.0, 2.0, 3.0]), Array([1.0, 2.0, 0.0, 1.0]), Array([0.0, 0.0, 3.0, 3.0]), 1, method=\"lu\")(0.5))",
-        "panic: assertion failed: normal or qr, f\"Unknown method ='{method}'.\"\n  \
+        "panic: assertion failed: Unknown method ='lu'.\n  \
          --> <std>/interpolate_lsq.byn:84:5\n",
     ),
     (
         "print(make_lsq_spline(Array([0.0, 2.0, 1.0, 3.0]), Array([1.0, 2.0, 0.0, 1.0]), Array([0.0, 0.0, 3.0, 3.0]), 1)(0.5))",
-        "panic: assertion failed: not (x[i + 1] - x[i] < 0.0), \"Expect x to be a 1D non-decreasing sequence.\"\n  \
+        "panic: assertion failed: Expect x to be a 1D non-decreasing sequence.\n  \
          --> <std>/interpolate_lsq.byn:83:13\n",
     ),
     (
         "print(make_lsq_spline(Array([0.0, 1.0, 1.0, 3.0]), Array([1.0, 2.0, 0.0, 1.0]), Array([0.0, 0.0, 3.0, 3.0]), 1, method=\"norm-eq\")(0.5))",
-        "panic: assertion failed: x[i + 1] - x[i] > 0.0, \"Expect x to be a 1D strictly increasing sequence.\"\n  \
+        "panic: assertion failed: Expect x to be a 1D strictly increasing sequence.\n  \
          --> <std>/interpolate_lsq.byn:80:13\n",
     ),
     (
         "print(make_lsq_spline(Array([0.0, 1.0, 2.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0]), Array([0.0, 0.0, 3.0, 3.0]), 1)(0.5))",
-        "panic: assertion failed: not (x[i] < t[k] or x[i] > t[len(t) - k - 1]), f\"Out of bounds w/ x = {x}.\"\n  \
+        "panic: assertion failed: Out of bounds w/ x = [0. 1. 2. 4.].\n  \
          --> <std>/interpolate_lsq.byn:74:9\n",
     ),
     (
         "print(make_lsq_spline(Array([-0.5, 0.5, 1.5, 2.5]), Array([1.0, 2.0, 3.0, 4.0]), Array([0.0, 1.0, 2.0, 3.0, 4.0]), 0)(0.5))",
-        "panic: assertion failed: not (x[i] < t[k] or x[i] > t[len(t) - k - 1]), f\"Out of bounds w/ x = {x}.\"\n  \
+        "panic: assertion failed: Out of bounds w/ x = [-0.5  0.5  1.5  2.5].\n  \
          --> <std>/interpolate_lsq.byn:74:9\n",
     ),
     (
         "print(make_lsq_spline(Array([0.0, 0.5, 1.0, 1.5, 2.5]), Array([1.0, 2.0, 3.0, 4.0, 5.0]), Array([0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0]), 2)(0.5))",
-        "panic: assertion failed: not (x[i] < t[k] or x[i] > t[len(t) - k - 1]), f\"Out of bounds w/ x = {x}.\"\n  \
+        "panic: assertion failed: Out of bounds w/ x = [0.  0.5 1.  1.5 2.5].\n  \
          --> <std>/interpolate_lsq.byn:74:9\n",
     ),
     (
         "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0]), Array([1.0, 2.0, 0.0, 1.0]))(0.5))",
-        "panic: assertion failed: n > 4, \"``x`` and ``y`` length must be at least 5\"\n  \
+        "panic: assertion failed: ``x`` and ``y`` length must be at least 5\n  \
          --> <std>/interpolate_smoothing.byn:64:5\n",
     ),
     (
         "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]), lam=-1.0)(0.5))",
-        "panic: assertion failed: lam >= 0.0, \"Regularization parameter should be non-negative\"\n  \
+        "panic: assertion failed: Regularization parameter should be non-negative\n  \
          --> <std>/interpolate_smoothing.byn:79:9\n",
     ),
     (
         "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]), Array([1.0, 1.0, 0.0, 1.0, 1.0]))(0.5))",
-        "panic: assertion failed: weights[i] > 0.0, \"Invalid vector of weights\"\n  \
+        "panic: assertion failed: Invalid vector of weights\n  \
          --> <std>/interpolate_smoothing.byn:63:13\n",
     ),
     (
         "print(make_smoothing_spline(Array([0.0, 1.0, 1.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]))(0.5))",
-        "panic: assertion failed: x[i + 1] - x[i] > 0.0, \"``x`` should be an ascending array\"\n  \
+        "panic: assertion failed: ``x`` should be an ascending array\n  \
          --> <std>/interpolate_smoothing.byn:57:9\n",
     ),
     (
         "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]), Array([1.0, 1.0]))(0.5))",
-        "panic: assertion failed: len(weights) == n, ( f\"operands could not be broadcast together with shapes ({n},) ({len(weights)},) \" )\n  \
+        "panic: assertion failed: operands could not be broadcast together with shapes (5,) (2,) \n  \
          --> <std>/interpolate_smoothing.byn:66:5\n",
     ),
     (
         "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]), Array.ones(7))(0.5))",
-        "panic: assertion failed: len(weights) == n, ( f\"operands could not be broadcast together with shapes ({n},) ({len(weights)},) \" )\n  \
+        "panic: assertion failed: operands could not be broadcast together with shapes (5,) (7,) \n  \
          --> <std>/interpolate_smoothing.byn:66:5\n",
     ),
     (
         "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, nan, 0.0, 1.0, 3.0]), lam=0.5)(0.5))",
-        "panic: assertion failed: finite, \"array must not contain infs or NaNs\"\n  \
+        "panic: assertion failed: array must not contain infs or NaNs\n  \
          --> <std>/interpolate_smoothing.byn:85:9\n",
     ),
     (
         "print(make_smoothing_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 3.0]), Array([1.0, 1.0, inf, 1.0, 1.0]))(0.5))",
-        "panic: assertion failed: finite, \"array must not contain infs or NaNs\"\n  \
+        "panic: assertion failed: array must not contain infs or NaNs\n  \
          --> <std>/interpolate_smoothing.byn:85:9\n",
     ),
     (
         "print(make_lsq_spline(Array([0.0, 1.0, 2.0, 3.0, 4.0]), Array([1.0, 2.0, 0.0, 1.0, 2.0]), Array([0.0, 0.0, 0.0, 0.0, 1.5, 2.5, 4.0, 4.0, 4.0, 4.0]), 3, method=\"qr\")(0.5))",
-        "panic: assertion failed: count <= m, f\"nc = {count} > m = {m}\"\n  \
+        "panic: assertion failed: nc = 6 > m = 5\n  \
          --> <std>/interpolate_lsq.byn:106:5\n",
     ),
 ];

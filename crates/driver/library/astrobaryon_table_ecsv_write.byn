@@ -1,0 +1,144 @@
+"""ECSV tables written from the columns of a `DataFrame` (roadmap 4.2.6.2 and 4.2.6.3, decision
+0100). `<std>/astrobaryon_table_ecsv.byn` reads them.
+
+The compiler calls these functions for `Table.write(frame, path)`; a program cannot import this
+file. It asks for each column's cells as text, by the column's type, and hands them to `ecsv_write`
+with the names, types and units.
+
+The file is what AstroPy's `Table.write(path)` writes for the same columns, byte for byte, but for
+two things, so that every text reads back as it was. A text that starts with `#` is put in quotes:
+AstroPy leaves it bare, and skips its row when it reads the file, if it is the row's first. The
+spaces and tabs at the ends of a text are kept, in quotes, where AstroPy drops them.
+
+Cost: one text for each cell, all held until the file is written.
+"""
+
+from os import ErrorKind
+from pathlib import Path
+
+from astrobaryon_table_ecsv_file import ecsv_format
+from astrobaryon_table_stored import written_columns, written_objects
+from astrobaryon_units_text import unit_factor
+from frame_csv import csv_there
+from yaml_nodes import MAPPING, SEQUENCE, YamlNode, collection, scalar, shared
+from yaml_writer import yaml_lines
+
+
+def _quoted(text: str) -> str:
+    """`text` in double quotes, each double quote inside written twice."""
+    return "\"" + text.replace("\"", "\"\"") + "\""
+
+
+def _cell(text: str) -> str:
+    """`text` as a field of a row: in quotes when it is empty or when it would otherwise be read as
+    something else."""
+    bare = text != "" and not text.startswith("#") and text.strip() == text
+    if bare and not (" " in text or "\"" in text or "\n" in text or "\r" in text):
+        return text.copy()
+    return _quoted(text)
+
+
+def ecsv_text_cells(column: Array[str, 1]) -> list[str]:
+    """The cells of a column of `str`."""
+    return [_cell(text) for text in column]
+
+
+def ecsv_gaps(cells: list[str], bits: Array[u8, 1]) -> list[str]:
+    """`cells`, those of the values of a column that may hold `None`, with the cell of a missing
+    value, `""`, where the validity bitmap `bits` says there is none."""
+    out: list[str] = []
+    for row in range(len(cells)):
+        out.append(cells[row].copy() if csv_there(bits, row) else "\"\"")
+    return out
+
+
+def _unit_written(unit: str, scale: float, bases: str) -> Raises[str, ValueError]:
+    """How the file names the unit AstroPy writes as `unit`, which is `scale` times the
+    irreducible units `bases`: that name when it means the unit to a reader too, and the scale and
+    irreducible units for one the program defined itself, `1.7 m`, which no reader would know."""
+    try:
+        factor = unit_factor(unit, scale, bases)
+    except ValueError:
+        factor = None
+    if factor is not None and abs(factor - 1.0) < 1e-12:
+        return unit.copy()
+    return f"{scale} {bases}".strip()
+
+
+def ecsv_write(
+    path: str,
+    format: str,
+    overwrite: bool,
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    scales: list[float],
+    bases: list[str],
+    kinds: list[str],
+    columns: list[list[str]],
+    rows: int,
+) -> Raises[None, OSError | ValueError]:
+    """Writes the ECSV file `path`: the header, which gives each column's name, unit and type, the
+    line of names, then `rows` lines of the cells `columns` holds, a list for each column. `kinds`
+    holds the format, scale and precision of each column of times, as `iso tdb 3`, what
+    `ecsv_position_kind` says of each of positions, whose cells are those of one part after another,
+    and an empty text for any other column. The other lists are as `ecsv_cells` takes them. A file
+    that is there already is replaced when `overwrite`.
+
+    Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false, and
+    as the operating system does when it cannot be written, and `ValueError` for a format `Table`
+    does not have and for two columns of one name.
+    """
+    ecsv_format(path, format)
+    if not overwrite and Path(path).exists():
+        message = f"File {path} already exists. If you mean to replace it then use the "
+        message = message + "argument \"overwrite=True\"."
+        raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
+    listed: list[YamlNode] = []
+    headings: list[str] = []
+    parts_of: list[int] = []
+    for index in range(len(names)):
+        entries = [(names[index].copy(), datatypes[index].copy(), "")]
+        if kinds[index] != "":
+            entries = written_columns(names[index], datatypes[index], kinds[index])
+        elif quantities[index]:
+            entries[0][2] = _unit_written(units[index], scales[index], bases[index])
+        parts_of.append(len(entries))
+        for name, datatype, unit in entries:
+            if name in headings:
+                raise ValueError(f"{path}: two columns would be named '{name}'")
+            headings.append(name.copy())
+            entry = [scalar("name"), scalar(name)]
+            if unit != "" or quantities[index]:
+                entry.append(scalar("unit"))
+                entry.append(scalar(unit))
+            entry.append(scalar("datatype"))
+            entry.append(scalar(datatype))
+            listed.append(collection(MAPPING, "", entry))
+    parts = [scalar("datatype"), collection(SEQUENCE, "", listed)]
+    objects = written_objects(names, datatypes, kinds)
+    if len(objects.items) > 0:
+        # AstroPy keeps what one column cannot say in the table's notes, an ordered mapping.
+        stored = [scalar("__serialized_columns__"), objects]
+        parts.append(scalar("meta"))
+        parts.append(collection(SEQUENCE, "!!omap", [collection(MAPPING, "", stored)]))
+    parts.append(scalar("schema"))
+    parts.append(scalar("astropy-2.0"))
+    # AstroPy quotes the whole line of names when one of them would be misread.
+    every = headings[0].startswith("#")
+    for name in headings:
+        every = every or name.strip() != name
+    with open(path, "w") as out:
+        out.write("# %ECSV 1.0\n# ---\n")
+        for line in yaml_lines(shared(collection(MAPPING, "", parts))):
+            out.write("# " + line + "\n")
+        out.write(" ".join([_quoted(name) if every else _cell(name) for name in headings]) + "\n")
+        for row in range(rows):
+            # Each cell goes to the file as it is, as `csv_write` does.
+            for position in range(len(columns)):
+                for part in range(parts_of[position]):
+                    if position > 0 or part > 0:
+                        out.write(" ")
+                    out.write(columns[position][part * rows + row])
+            out.write("\n")

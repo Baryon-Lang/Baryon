@@ -1,7 +1,7 @@
 //! Photutils-Baryon's source catalog, `photutils.segmentation.SourceCatalog` (roadmap 4.7.10),
-//! against the catalogs Photutils 3.1.1 recorded in `tests/fixtures/catalog/`, and its errors.
-//! Its sums run in Photutils' order, `NumPy`'s pairwise sums and two-lane `einsum` included,
-//! so every property is Photutils' to the last bit on Linux on x86-64.
+//! against the catalogs Photutils 3.1.1 recorded in `tests/fixtures/catalog/`, and its errors. Its
+//! sums run in Photutils' order, `NumPy`'s pairwise sums and two-lane `einsum` included, so every
+//! property is Photutils' to the last bit.
 
 use super::examples::prints;
 use super::{baryon_build, package, stderr};
@@ -10,33 +10,25 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
-/// How far, relative to the value, a result may stray from Photutils' where the C library is
-/// not glibc, as Photutils' was when it recorded them: 1e-14, the bound the chief designer
-/// approved for the platform's last-bit differences in its maths functions (2026-12-13). On
-/// Linux it is 0, every bit.
-fn tolerance() -> &'static str {
-    if cfg!(target_os = "linux") {
-        "0"
-    } else {
-        "1e-14"
-    }
-}
+/// How far, relative to the value, a property may stray from Photutils': 0, every bit, on every
+/// platform, since Baryon's maths functions are correctly rounded (roadmap 3.31.3).
+const TOLERANCE: &str = "0";
 
-/// `SourceCatalog` gives Photutils' properties, on Linux to the last bit and elsewhere to
-/// [`tolerance`], in 60 recorded catalogs of blended sources: masks, non-finite pixels, error and
-/// background images, convolved data, local backgrounds, every aperture mask method and Kron
-/// parameters; its Kron, circular and flux-radius photometry agree too, as do its cutouts,
-/// `make_cutouts` and 35 catalogs of a second image measured with a detection catalog. Quadratic
-/// centroids whose 3 x 3 box has a masked pixel, whose pseudo-inverse comes from a singular value
-/// decomposition, agree within 1e-13. `select_labels` gives each source of every catalog, in
-/// another order and without one of them, the values it has in the whole catalog.
+/// `SourceCatalog` gives Photutils' properties, to [`TOLERANCE`], in 60 recorded catalogs of
+/// blended sources: masks, non-finite pixels, error and background images, convolved data, local
+/// backgrounds, every aperture mask method and Kron parameters; its Kron, circular and flux-radius
+/// photometry agree too, as do its cutouts, `make_cutouts` and 35 catalogs of a second image
+/// measured with a detection catalog. Quadratic centroids whose 3 x 3 box has a masked pixel,
+/// whose pseudo-inverse comes from a singular value decomposition, agree within 1e-13.
+/// `select_labels` gives each source of every catalog, in another order and without one of them,
+/// the values it has in the whole catalog.
 #[test]
 fn catalogs_match_photutils() -> io::Result<()> {
     let program = include_str!("../fixtures/catalog/catalog.byn");
     let directory = package("photutils-catalog", &[("main.byn", program)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/catalog");
     fs::copy(fixtures.join("catalog.txt"), directory.join("catalog.txt"))?;
-    fs::write(directory.join("tolerance.txt"), tolerance())?;
+    fs::write(directory.join("tolerance.txt"), TOLERANCE)?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
     let ran = Command::new(&executable).current_dir(&directory).output()?;

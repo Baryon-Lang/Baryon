@@ -53,7 +53,7 @@ fn programs_build_and_run() {
     assert_eq!(ran.status.code(), Some(101));
     assert_eq!(
         panic_report(&ran),
-        "panic: assertion failed: n * 6 == 41, \"arithmetic\"\n  --> main.byn:3:5\n"
+        "panic: assertion failed: arithmetic\n  --> main.byn:3:5\n"
     );
 }
 

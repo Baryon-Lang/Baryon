@@ -24,6 +24,11 @@ use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Primitive, Type, TypeKind};
 
+/// The field of a `Time` that holds its Julian date's whole days, `jd1`.
+const DAYS: u32 = 0;
+/// The field of a `Time` that holds the rest of its Julian date, `jd2`.
+const PART_OF_DAY: u32 = 1;
+
 impl<'db> Builder<'db> {
     /// The call `node` of `sort_values` on the frame `frame`, into `place`. The checker has
     /// made sure of the columns named and of `ascending`.
@@ -129,9 +134,19 @@ impl<'db> Builder<'db> {
         &mut self,
         values: Place,
         element: Type<'db>,
-        (order, direction, first): (Local, Local, bool),
+        (mut order, direction, first): (Local, Local, bool),
         key: NodeId,
     ) -> Option<Local> {
+        if self.is_object(element) {
+            // A time is a whole or half day and the rest of one, from -0.5 to 0.5, so the days
+            // decide and the rest orders equal days: a stable sort by the rest, then by the days.
+            let float = self.float_type();
+            for part in [PART_OF_DAY, DAYS] {
+                let values = values.clone().project(Projection::Field(part));
+                order = self.ordered_by(values, float, (order, direction, first), key)?;
+            }
+            return Some(order);
+        }
         let positions = self.positions_type();
         let (mut values, mut element, mut order) = (values, element, order);
         let mut gone = None;
