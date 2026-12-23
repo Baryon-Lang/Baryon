@@ -101,8 +101,8 @@ def main() -> Raises[None, ValueError]:
         print(body.bolometric_flux.value, star.lambda_max.value, body.nu_max.value)
 ";
 
-/// [`NOT_FINITE`] prints `AstroPy`'s numbers, and warns of its NaN wavelength. A NaN temperature stopped the program with the
-/// error for one below zero (roadmap 1.9.1426).
+/// [`NOT_FINITE`] prints `AstroPy`'s numbers, and warns of its NaN wavelength. A NaN
+/// temperature stopped the program with the error for one below zero (roadmap 1.9.1426).
 #[test]
 fn a_nan_temperature_gives_nan_as_astropy_does() -> io::Result<()> {
     prints_and_warns(
