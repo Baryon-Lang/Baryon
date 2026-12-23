@@ -4,8 +4,8 @@
 are those of [Pillow](https://pillow.readthedocs.io), the image library of Python, so a Pillow
 program needs a changed import and the few changes
 [listed below](#differences-from-pillow)
-([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG today;
-JPEG and TIFF are [roadmap](../../ROADMAP.md) 4.6.4 and later. [Image filters and
+([decision 0102](../decisions/0102-image-library-named-images.md)). It reads and writes PNG,
+JPEG and TIFF files, and writes GIF. [Image filters and
 layers](image-filters.md) has the adjustments, blurs and blend modes, and
 [Image selections](image-selections.md) limits them to a part of a picture.
 
@@ -14,7 +14,7 @@ its names and forms, and will say so in the [change log](../../CHANGELOG.md).
 
 | Name | What it is |
 | --- | --- |
-| [`Image.open(fp)`](#opening-a-file) | The picture in the PNG file at `fp` |
+| [`Image.open(fp, upright=True, max_pixels=178956970, page=0)`](#opening-a-file) | The picture in the PNG, JPEG or TIFF file at `fp` |
 | [`Image.fromarray(obj)`](#from-an-array) | A picture from an array of `u8`, `u16` or `f32` |
 | [`image.to_array(dtype)`](#pixels-as-numbers) | The pixels as an array of `u8`, `u16` or `f32` |
 | [`image.size`, `image.width`, `image.height`](#pixels-as-numbers) | The size in pixels; `size` is `(width, height)` |
@@ -27,7 +27,7 @@ its names and forms, and will say so in the [change log](../../CHANGELOG.md).
 | [`image.transpose(method)`](#turning) | The picture turned by quarters or mirrored |
 | [`image.crop(box)`](#cropping-and-pasting) | A rectangle of it |
 | [`image.paste(im, box=(0, 0), mask=None)`](#cropping-and-pasting) | Puts another picture into this one |
-| [`image.save(fp, compress_level=6)`](#saving) | Writes a PNG file |
+| [`image.save(fp, compress_level=6, quality=75)`](#saving) | Writes a PNG, JPEG, TIFF or GIF file, as the name says |
 
 ## A first picture
 
@@ -98,18 +98,59 @@ average of the light. An operation that gives linear light is roadmap 4.8.2.
 ## Opening a file
 
 `Image.open(fp)` reads the whole file at once, unlike Pillow, which waits until the pixels are
-needed. It takes every PNG file the specification allows:
+needed. The first bytes of the file say what it is, so a wrong extension does no harm:
 
-- 16-bit samples stay 16-bit, in colour too. Samples of 1, 2 or 4 bits become 8-bit, 0 to 255.
+| Format | What opens |
+| --- | --- |
+| PNG | Every file the specification allows |
+| JPEG | Grey and colour, baseline and progressive: what cameras, phones and web pages use. Files in four inks (CMYK), of 12 bits or without loss are an `OSError` that says so |
+| TIFF | Grey, RGB and palettes, with alpha, of 1 to 16 bits or in floats of 16 and 32; stored plainly or as PackBits, LZW or deflate; strips or tiles; BigTIFF too. Other kinds, such as JPEG inside TIFF or 32-bit whole numbers, are an `OSError` that names them |
+
+- 16-bit samples stay 16-bit, in colour too, and floats stay floats. Samples of 1, 2 or 4 bits
+  become 8-bit, 0 to 255.
 - A palette gives its colours, as `"RGB"`, or `"RGBA"` when some are transparent. The palette
-  itself is not kept.
+  itself is not kept yet; a later release will open such a file in Pillow's mode `"P"`.
 - One colour marked transparent, a PNG file's `tRNS` chunk, becomes an alpha channel.
 - Text, colour profiles and other notes in the file are not kept.
 
-It raises `OSError` when the file cannot be read, is not PNG, is damaged, or holds more than
-178,956,970 pixels, the size at which Pillow refuses one too; `error.strerror` says how, as `PNG
-file: it ends before its IEND chunk`. A small file can hold an enormous picture, so the limit keeps
-one from a stranger from taking all your memory. A program cannot raise it yet.
+**Photographs come upright.** A phone often stores a picture as its sensor saw it, with a note that
+says how to turn it. `Image.open` turns it, as every photo viewer does, so the width and the height
+can be swapped against Pillow, which ignores the note. `Image.open("photo.jpg", upright=False)`
+gives the picture as stored; use it when places or masks were made with Pillow for the same file.
+The note counts in JPEG and TIFF files. A saved picture has no note and needs none.
+
+**A picture over 178,956,970 pixels is refused**, the size at which Pillow refuses one too, before
+any memory is taken for it: a small file can hold an enormous picture, and one from a stranger could
+take all your memory. A mosaic of the sky can honestly be larger. Then say how large it may be:
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    counts: Array[u16, 2] = Array.zeros((3000, 4000), u16)
+    counts[1500, 2000] = u16(40000)
+    Image.fromarray(counts).save("mosaic.tif")
+
+    try:
+        Image.open("mosaic.tif", max_pixels=10_000_000)
+    except OSError as error:
+        print(error.strerror)
+    mosaic = Image.open("mosaic.tif", max_pixels=1_000_000_000)
+    print(mosaic.size, mosaic.mode, mosaic.to_array(u16)[1500, 2000, 0])
+```
+
+It prints:
+
+```text
+TIFF file: it is 4000 by 3000, more than the limit of 10000000 pixels
+(4000, 3000) I;16 40000
+```
+
+**A TIFF file can hold several pages.** `page=1` opens the second.
+
+`OSError` is raised, too, when the file cannot be read, is of another kind, is damaged, or has no
+such page. `error.strerror` says which, as `PNG file: it ends before its IEND chunk`.
 
 ## From an array
 
@@ -331,21 +372,61 @@ It prints:
 
 ## Saving
 
-`image.save(fp, compress_level=6)` writes a PNG file, 8-bit or 16-bit as the picture is, replacing a
-file already at `fp`, or [a GIF file](#animations) when the name ends in `.gif`. A PNG picture read
-back is the same to the last bit at every `compress_level`, from 0, stored without compression, to
-9, the smallest and slowest.
+`image.save(fp)` writes a file, replacing one already at `fp`. The end of the name, in small letters
+or capitals, says what kind:
+
+| Name ends in | Holds | Read back |
+| --- | --- | --- |
+| `.png` | 8 and 16 bits, with or without alpha | The same to the last bit |
+| `.tif`, `.tiff` | Every mode, floats too | The same to the last bit |
+| `.jpg`, `.jpeg` | `"L"` and `"RGB"` | Nearly the same, in a much smaller file |
+| `.gif` | 256 colours | [One picture of an animation](#animations) |
+
+- `compress_level` is for PNG and TIFF: from 0, stored without compression, to 9, the smallest and
+  slowest. The picture is the same at each.
+- `quality` is for JPEG: from 1, small and rough, to 100, large and nearly exact. 75 is Pillow's
+  default, too. Each save loses a little, so keep the work in PNG or TIFF and save JPEG last.
+- JPEG keeps one colour sample for every 2 by 2 pixels, as Pillow does by default. Few eyes notice
+  it in a photograph; thin coloured lines, as in a plot, get soft edges.
+
+This saves one gradient three ways and opens each again:
+
+```python
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    sky: Array[f32, 2] = Array.zeros((200, 300), f32)
+    for row in range(200):
+        for column in range(300):
+            sky[row, column] = f32(row * column) / 59501
+    image = Image.fromarray(sky)
+    image.save("sky.tif")
+    image.convert("I;16").save("sky.png")
+    image.convert("L").save("sky.jpg", quality=90)
+    for name in ["sky.tif", "sky.png", "sky.jpg"]:
+        again = Image.open(name)
+        print(name, again.mode, abs(again.to_array(f32)[:, :, 0] - sky).max() < 0.01)
+```
+
+It prints:
+
+```text
+sky.tif L;F True
+sky.png I;16 True
+sky.jpg L True
+```
 
 | What went wrong | Error |
 | --- | --- |
-| A name that does not end in `.png` or `.gif`, in small letters or capitals | `ValueError`: `unknown file extension: .abc` |
-| A float picture, which PNG cannot hold | `OSError`: `cannot write mode RGB;F as PNG` |
+| Another extension, or none | `ValueError`: `unknown file extension: .abc` |
+| A mode the format cannot hold: floats in PNG; alpha, 16 bits or floats in JPEG | `OSError`: `cannot write mode RGBA as JPEG` |
 | A picture with no pixels | `ValueError`: `cannot write empty image` |
-| A `compress_level` outside 0 to 9 | `ValueError` |
+| A `compress_level` outside 0 to 9, or a `quality` outside 1 to 100 | `ValueError` |
 | A folder that does not exist, a full disk | `OSError` |
 
-Convert a float picture first and say how many bits to keep:
-`image.convert("RGB;16").save("out.png")`.
+Nothing is dropped without a word. Say yourself what to give up: `image.convert("RGB")` drops the
+alpha and the finer steps, and `image.convert("RGB;16")` turns floats into 16 bits.
 
 ## Animations
 
@@ -400,6 +481,16 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
 - **An animation is saved by `Image.save_all(fp, frames, ...)`**, where Pillow has
   `frames[0].save(fp, save_all=True, append_images=frames[1:], ...)`. Each frame keeps its own table
   of colours and covers the whole picture.
+- **Photographs are turned upright**, where Pillow needs `ImageOps.exif_transpose`. The width and
+  the height can then be swapped against Pillow's; `upright=False` leaves them.
+- **The limit on the size is an argument**, `max_pixels`, where Pillow has the global
+  `Image.MAX_IMAGE_PIXELS`. **A page of a TIFF file is one too**, `page=1`, where Pillow has
+  `image.seek(1)`.
+- **TIFF is compressed**, with deflate, where Pillow stores it plainly unless told otherwise.
+- **JPEG pixels are near Pillow's, not equal:** within 4 of 255 steps, and half a step on average,
+  as the standard allows. Files with a quarter of the colour samples (4:1:1, rare) can differ by up
+  to 45 steps at sharp colour edges, where Pillow repeats a sample and `images` draws a line between
+  two.
 - **16-bit colour is kept.** Pillow opens such a file as 8-bit without saying so, and has no mode
   for it.
 - **16 bits become 8 by scaling.** Pillow cuts 16-bit grey off at 255, so 1000 of 65535 becomes
@@ -433,5 +524,6 @@ are changed to the other types and back. Pictures of noise are resized with ever
 cropped and pasted in 473 cases: Pillow's 8-bit results are met exactly, and its 16-bit and float
 ones to one step and to the rounding of `f32`. 617 lines, rectangles and ellipses,
 which reach past every side, cover exactly Pillow's pixels, and every colour name gives Pillow's
-samples. Animations are read back by a second
+samples. JPEG and TIFF files with each of the eight notes are turned as Pillow turns them, and TIFF
+gives all 12 modes back exactly. Animations are read back by a second
 decoder, exactly when a frame has at most 256 colours. Every program on this page is run.

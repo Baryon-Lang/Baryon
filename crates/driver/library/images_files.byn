@@ -1,0 +1,179 @@
+"""Internal file of the image library (roadmap 4.6.4.4 and 4.6.13.3): picks the reader for a picture
+file and the writer for a name, for `Image.open` and `Image.save`. A program cannot import it.
+
+A reader is chosen by the first bytes of the file, as in Pillow, so a wrong extension does no harm.
+A writer is chosen by the extension. Each format's own files know nothing of the others or of `Image`;
+a new format is one more branch here.
+"""
+
+from os import ErrorKind
+
+from images_modes import mode_name
+from images_turn import Transpose, turned
+from jpeg_read import exif_in, is_jpeg, read_jpeg
+from jpeg_write import write_jpeg
+from png_read import GREY, GREY_ALPHA, RGB, RGBA, PngImage, is_png, read_png
+from png_samples import expanded8, expanded16
+from png_write import packed8, packed16, write_png
+from tiff_read import TiffPage, is_tiff, orientation_in, read_tiff, tiff_pages
+from tiff_samples import tiff_bytes, tiff_floats, tiff_words
+from tiff_write import page_of_bytes, page_of_floats, page_of_words, write_tiff
+
+
+class Samples(Struct):
+    """The samples of a picture, height by width by channel, in the array of their type. The other
+    two are empty."""
+
+    bytes: Array[u8, 3]
+    words: Array[u16, 3]
+    floats: Array[f32, 3]
+    depth: int  # bits a sample, 8, 16 or 32, which says which array holds them
+
+
+def of_bytes(samples: Owned[Array[u8, 3]]) -> Samples:
+    """The 8-bit `samples`."""
+    return Samples(samples, Array.zeros((0, 0, 0), u16), Array.zeros((0, 0, 0), f32), 8)
+
+
+def of_words(samples: Owned[Array[u16, 3]]) -> Samples:
+    """The 16-bit `samples`."""
+    return Samples(Array.zeros((0, 0, 0), u8), samples, Array.zeros((0, 0, 0), f32), 16)
+
+
+def of_floats(samples: Owned[Array[f32, 3]]) -> Samples:
+    """The float `samples`."""
+    return Samples(Array.zeros((0, 0, 0), u8), Array.zeros((0, 0, 0), u16), samples, 32)
+
+
+def _bad_file(problem: Owned[str]) -> OSError:
+    """The error for a file that no reader takes, or that lacks what was asked for."""
+    return OSError(ErrorKind.INVALID_DATA, i32(0), problem, "")
+
+
+def samples_in(
+    data: Array[u8, 1], upright: bool, max_pixels: int, page: int
+) -> Raises[Samples, OSError]:
+    """The picture in `data`, the bytes of a whole file of any format known here. With `upright` it
+    is turned as the file's orientation note says. `page` counts from 0, and only TIFF has more than
+    one.
+
+    # Errors
+
+    `OSError` for another format, a page the file does not have, a damaged file, or a picture of
+    more than `max_pixels`.
+    """
+    if is_tiff(data):
+        pages = tiff_pages(data)
+        _check_page(page, len(pages))
+        held = read_tiff(data, pages[page], max_pixels)
+        return _turned(_tiff_samples(held), held.orientation if upright else 1)
+    if is_png(data):
+        _check_page(page, 1)
+        image = read_png(data, max_pixels)
+        if image.depth == 16:
+            return of_words(expanded16(image))
+        return of_bytes(expanded8(image))
+    if is_jpeg(data):
+        _check_page(page, 1)
+        return _turned(of_bytes(read_jpeg(data, max_pixels)), _exif_turn(data) if upright else 1)
+    raise _bad_file("cannot identify image file")
+
+
+def _check_page(page: int, count: int) -> Raises[None, OSError]:
+    """Raises unless a file of `count` pages has the page numbered `page`."""
+    if page < 0 or page >= count:
+        held = "1 page" if count == 1 else f"{count} pages"
+        raise _bad_file(f"it has {held}, counted from 0, and page {page} was asked for")
+
+
+def _tiff_samples(page: TiffPage) -> Samples:
+    """The samples of a TIFF page, as stored."""
+    if page.is_float:
+        return of_floats(tiff_floats(page))
+    if page.bits == 16:
+        return of_words(tiff_words(page))
+    return of_bytes(tiff_bytes(page))
+
+
+def _exif_turn(data: Array[u8, 1]) -> int:
+    """The orientation that a JPEG file's Exif note gives, or 1, upright, without a readable one: a
+    damaged note does not spoil the picture. The note is laid out as a small TIFF file."""
+    note = exif_in(data)
+    if not is_tiff(note):
+        return 1
+    try:
+        return orientation_in(note, tiff_pages(note)[0])
+    except OSError as error:
+        return 1
+
+
+def _turned(samples: Owned[Samples], orientation: int) -> Samples:
+    """`samples` turned upright, when `orientation`, 1 to 8 as TIFF and Exif count, says how they
+    lie: 6, a phone held upright, needs a quarter turn clockwise."""
+    if orientation == 1:
+        return samples
+    method = [
+        Transpose.FLIP_LEFT_RIGHT,
+        Transpose.ROTATE_180,
+        Transpose.FLIP_TOP_BOTTOM,
+        Transpose.TRANSPOSE,
+        Transpose.ROTATE_270,
+        Transpose.TRANSVERSE,
+        Transpose.ROTATE_90,
+    ][orientation - 2]
+    if samples.depth == 8:
+        return of_bytes(turned(samples.bytes, method))
+    if samples.depth == 16:
+        return of_words(turned(samples.words, method))
+    return of_floats(turned(samples.floats, method))
+
+
+def file_of(
+    extension: str,
+    bytes: Array[u8, 3],
+    words: Array[u16, 3],
+    floats: Array[f32, 3],
+    depth: int,
+    compress_level: int,
+    quality: int,
+) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """The bytes of a file in the format that `extension` names, `.png` or another in small letters,
+    of the picture in one of the three arrays, which `depth` picks as in `Samples`.
+
+    # Errors
+
+    `ValueError` for an unknown extension, a `compress_level` outside 0 to 9, a `quality` outside 1
+    to 100, or an empty picture. `OSError` for samples that the format cannot hold.
+    """
+    if extension not in [".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".tif", ".tiff"]:
+        raise ValueError("unknown file extension: " + extension)
+    if compress_level < 0 or compress_level > 9:
+        raise ValueError(f"compress_level is 0 to 9, not {compress_level}")
+    if quality < 1 or quality > 100:
+        raise ValueError(f"quality is 1 to 100, not {quality}")
+    height, width, channels = bytes.shape
+    if depth == 16:
+        height, width, channels = words.shape
+    elif depth == 32:
+        height, width, channels = floats.shape
+    is_tiff_name = extension.startswith(".t")
+    is_jpeg_name = extension.startswith(".j")
+    if is_jpeg_name and (depth != 8 or channels % 2 == 0):
+        raise _bad_file("cannot write mode " + mode_name(depth, channels) + " as JPEG")
+    if depth == 32 and not is_tiff_name:
+        raise _bad_file("cannot write mode " + mode_name(depth, channels) + " as PNG")
+    if height == 0 or width == 0:
+        raise ValueError("cannot write empty image")
+    if is_jpeg_name:
+        return write_jpeg(bytes, quality, True)
+    if is_tiff_name:
+        if depth == 8:
+            return write_tiff([page_of_bytes(bytes)], level=compress_level)
+        if depth == 16:
+            return write_tiff([page_of_words(words)], level=compress_level)
+        return write_tiff([page_of_floats(floats)], level=compress_level)
+    rows = packed8(bytes, 8) if depth == 8 else packed16(words)
+    layout = [GREY, GREY_ALPHA, RGB, RGBA][channels - 1]
+    none: Array[u8, 1] = Array.zeros(0, u8)
+    held = PngImage(rows, none.copy(), none, [], width, height, depth, layout)
+    return write_png(held, compress_level)
