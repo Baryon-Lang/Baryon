@@ -4,13 +4,14 @@ turns it into colours, palettes chosen for a photograph, and the errors.
 
 from images import Image, Resampling, Transpose
 from images.filters import box_blur, edge, invert, median_blur, posterize
-from images.layers import Blend, with_layer
+from images.layers import Blend, Layer, merge_layers, open_layers, save_layers, with_layer
 
 
 def main() -> Raises[None, OSError | ValueError]:
     files()
     kept()
     colored()
+    layered()
     chosen()
     refused()
 
@@ -121,6 +122,35 @@ def colored() -> Raises[None, ValueError]:
     under.paste(mark, (0, 0), mark)
     under_colors.paste(mark, (0, 0), mark.convert("RGBA"))
     print("pasted through its alpha:", (under.to_array(u8) == under_colors.to_array(u8)).all())
+
+
+def layered() -> Raises[None, OSError | ValueError]:
+    """Layers and channels of a picture with a palette are those of its colours, in a file too."""
+    for channels in [3, 4]:
+        image = picture(40, channels)
+        colors = image.convert("RGB" if channels == 3 else "RGBA")
+        layers = [Layer(image, name="one"), Layer(image, name="two", mode=Blend.SCREEN)]
+        wanted = [Layer(colors, name="one"), Layer(colors, name="two", mode=Blend.SCREEN)]
+        merged = merge_layers(layers, image.size)
+        same = (merged.to_array(u8) == merge_layers(wanted, image.size).to_array(u8)).all()
+        save_layers("held.xcf", layers, image.size)
+        save_layers("wanted.xcf", wanted, image.size)
+        held, sound = Array.fromfile("held.xcf", u8), Array.fromfile("wanted.xcf", u8)
+        same_file = len(held) == len(sound) and (held == sound).all()
+        opened = open_layers("held.xcf").layers[0].image.copy()
+        same_colors = (opened.to_array(u8) == colors.to_array(u8)).all()
+        print("layers:", merged.mode, same, same_file, opened.mode, same_colors)
+    image = picture(40, 4)
+    colors = image.convert("RGBA")
+    red, alpha = image.getchannel("R"), image.getchannel("A")
+    print("channels:", red.mode, (red.to_array(u8)[:, :, 0] == colors.to_array(u8)[:, :, 0]).all())
+    plain = picture(40, 3)
+    plain.putalpha(alpha)
+    print(plain.mode, (plain.to_array(u8)[:, :, 3] == colors.to_array(u8)[:, :, 3]).all())
+    try:
+        plain.putalpha(picture(40, 3))
+    except ValueError as error:
+        print(error.message)
 
 
 def chosen() -> Raises[None, ValueError]:

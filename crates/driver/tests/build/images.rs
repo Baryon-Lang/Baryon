@@ -196,6 +196,38 @@ fn palettes_are_kept_and_chosen() -> io::Result<()> {
     Ok(())
 }
 
+/// A channel of a picture in any mode is its samples, an alpha put in leaves the colours as they
+/// are, and what does not fit is refused with Pillow's words.
+#[test]
+fn channels_come_out_and_an_alpha_goes_in() -> io::Result<()> {
+    let found = printed(
+        "images-channels",
+        include_str!("../fixtures/images/channels.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        "\
+L LA True
+LA LA True
+RGB RGBA True
+RGBA RGBA True
+I;16 LA;16 True
+LA;16 LA;16 True
+RGB;16 RGBA;16 True
+RGBA;16 RGBA;16 True
+L;F LA;F True
+LA;F LA;F True
+RGB;F RGBA;F True
+RGBA;F RGBA;F True
+The image has no channel \"A\"
+illegal image mode
+images do not match
+"
+    );
+    Ok(())
+}
+
 /// Pictures of noise resized with every filter, turned, cropped and pasted are Pillow's: exactly in
 /// 8 bits, to one step in 16, and to the rounding of `f32` in float.
 #[test]
@@ -255,7 +287,7 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
     page_holds(
         "images",
         include_str!("../../../../docs/reference/images.md"),
-        9,
+        10,
     )
 }
 
