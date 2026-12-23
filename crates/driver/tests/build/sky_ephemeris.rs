@@ -111,8 +111,8 @@ def main() -> Raises[None, ValueError]:
     let report = panic_report(&ran);
     assert!(
         report.starts_with(
-            "panic: assertion failed: made is not None, \"the configured \
-             solar_system_ephemeris has no Sun at this obstime\""
+            "panic: assertion failed: the configured \
+             solar_system_ephemeris has no Sun at this obstime"
         ),
         "{report}"
     );

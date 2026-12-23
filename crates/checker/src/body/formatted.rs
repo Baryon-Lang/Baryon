@@ -14,11 +14,11 @@ impl<'db> Body<'db> {
         for part in parts {
             match self.tree.kind(part) {
                 SyntaxKind::Interpolation => {
-                    if !self.in_message {
-                        self.unsupported_flags(part);
-                    }
                     let value = self.tree.child(part, Role::Value);
                     let ty = value.map(|value| self.expression(value, None));
+                    if let Some(ty) = ty {
+                        self.conversion(part, ty);
+                    }
                     if let (Some(value), Some(ty)) = (value, ty) {
                         self.shown(value, ty);
                     }
@@ -28,7 +28,10 @@ impl<'db> Body<'db> {
                         if let (Some(value), Some(ty)) = (value, ty)
                             && !self.maybe_none(value, ty)
                         {
-                            self.format_spec(format, ty);
+                            let converted = self.tree.node(part).flags();
+                            let text = Type::new(self.db, TypeKind::Str);
+                            let repr = converted.contains(Flags::CONVERT_REPR);
+                            self.format_spec(format, if repr { text } else { ty });
                         }
                     }
                 }
@@ -38,32 +41,55 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Reports `{value=}`, `!r` and `!a` on the interpolation `part`, which are not built yet
-    /// (language reference, "Strings"), so the error comes from the checker with the rest of
-    /// the program's errors rather than stopping lowering. `!s` is what an interpolation does
-    /// anyway, so it is allowed. An `assert` message is not lowered yet, so they pass there.
-    fn unsupported_flags(&mut self, part: NodeId) {
+    /// Reports the conversion of the interpolation `part`, of a value of type `ty`, that is not
+    /// built yet (language reference, "Strings"): `!a`, and `!r` or `{value=}` of a value whose
+    /// `repr` in Python is not what `print` shows, such as an array's. `!s` is what an
+    /// interpolation does anyway, so it is allowed, and so is `{value=:.2f}`, which formats the
+    /// value and takes no `repr` of it.
+    fn conversion(&mut self, part: NodeId, ty: Type<'db>) {
         let flags = self.tree.node(part).flags();
-        let (message, note) = if flags.contains(Flags::DEBUG) {
+        let formatted =
+            flags.contains(Flags::CONVERT_STR) || self.tree.child(part, Role::Format).is_some();
+        let (written, hint) = if flags.contains(Flags::CONVERT_ASCII) {
             (
-                "`{value=}` in an f-string is not supported yet",
-                "write the name before the value: `f\"xs={xs}\"`",
-            )
-        } else if flags.contains(Flags::CONVERT_REPR) {
-            (
-                "`!r` in an f-string is not supported yet",
-                "leave out `!r`; for text, write the quotes: `f\"'{name}'\"`",
-            )
-        } else if flags.contains(Flags::CONVERT_ASCII) {
-            (
-                "`!a` in an f-string is not supported yet",
+                "`!a` in an f-string",
                 "leave out `!a`; the value is shown as `print` shows it",
+            )
+        } else if flags.contains(Flags::CONVERT_REPR) && !self.has_repr(ty) {
+            (
+                "`!r`",
+                "leave out `!r`; the value is shown as `print` shows it",
+            )
+        } else if flags.contains(Flags::DEBUG) && !formatted && !self.has_repr(ty) {
+            (
+                "`{value=}`",
+                "write `{value=!s}`, which shows the value as `print` does",
             )
         } else {
             return;
         };
+        let message = if flags.contains(Flags::CONVERT_ASCII) {
+            format!("{written} is not supported yet")
+        } else {
+            let shown = ty.display(self.db);
+            format!("{written} of a value of type `{shown}` is not supported yet")
+        };
         self.lowerer
-            .error(part, message, "not supported yet", Some(note));
+            .error(part, &message, "not supported yet", Some(hint));
+    }
+
+    /// Whether lowering can write a value of type `ty` as Python's `repr` does: a `str`, a
+    /// number, a `bool` or `None`, and a tuple, a list, a dict or a `T | None` of them, which
+    /// `print` writes the same way but for a `str`'s quotes. An unknown type was reported
+    /// where it arose.
+    fn has_repr(&self, ty: Type<'db>) -> bool {
+        match ty.kind(self.db) {
+            TypeKind::Str | TypeKind::Primitive(_) | TypeKind::None | TypeKind::Unknown => true,
+            &TypeKind::Optional(inner) | &TypeKind::List(inner) => self.has_repr(inner),
+            TypeKind::Tuple(items) => items.iter().all(|&item| self.has_repr(item)),
+            &TypeKind::Dict { key, value } => self.has_repr(key) && self.has_repr(value),
+            _ => false,
+        }
     }
 
     /// Checks the format specification `format` against `ty`, the type of the value it formats,

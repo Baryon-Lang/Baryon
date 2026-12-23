@@ -246,7 +246,7 @@ impl<'db> Builder<'db> {
     /// `str` or a `str | None` is put in quotes by the library, as Python writes one inside
     /// a tuple; any other item is read where it is, and the backend writes it. `None`
     /// after a report.
-    fn item_text(
+    pub(crate) fn item_text(
         &mut self,
         place: Place,
         ty: Type<'db>,
