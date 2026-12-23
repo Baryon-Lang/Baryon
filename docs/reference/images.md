@@ -68,6 +68,11 @@ It prints:
 `size` is the width first, as in Pillow. An array's shape is the height first, then the width, then
 the channels.
 
+Calculated numbers are usually `f64`. Give them as `f32`, where 0 is black and 1 is white, and
+choose the 8 or 16 bits that a PNG file holds:
+`Image.fromarray(values.astype(f32)).convert("RGB;16").save("scaled.png")`. A TIFF file keeps the
+floats.
+
 ## Pixels as numbers
 
 `image.to_array(dtype)` gives a new array of the number type named, always height by width by
@@ -541,7 +546,7 @@ sky.jpg L True
 | What went wrong | Error |
 | --- | --- |
 | Another extension, or none | `ValueError`: `unknown file extension: .abc` |
-| A mode the format cannot hold, as in the table above | `OSError`: `cannot write mode RGBA as JPEG` |
+| A mode the format cannot hold, as in the table above | `OSError`: ``cannot write mode RGBA as JPEG: change it first, `image.convert("RGB")` `` |
 | Samples the format has no room for: greys in XBM, half-clear pixels in XPM, an icon over 256 pixels | `ValueError` that says so |
 | A picture with no pixels | `ValueError`: `cannot write empty image` |
 | A `compress_level` outside 0 to 9, or a `quality` outside 1 to 100 | `ValueError` |
@@ -647,6 +652,14 @@ and enlarging the result back 0.25 and 0.28. Rotating it takes 0.6 seconds with 
   `ImageDraw.Draw(image)` object, which would have to keep hold of the image. Colours are text, not
   numbers, and `"hsl(...)"` and `"hsv(...)"` are not read yet. Points are whole numbers, and `line`
   has no `joint`. `offset` is a method, where Pillow has `ImageChops.offset`.
+- **There is no `Image.new`.** An array of zeros is a black picture,
+  `image = Image.fromarray(Array.zeros((100, 100, 3), u8))`, and
+  `image.rectangle((0, 0, 99, 99), fill="red")` colours it, where Pillow has
+  `Image.new("RGB", (100, 100), "red")`.
+- **There is no `getpixel` or `putpixel`.** Take the array once, `pixels = image.to_array(u8)`, and
+  read `pixels[y, x, 0]`, the row first. After changing it, `Image.fromarray(pixels)` is the
+  picture.
+- **There is no `show`, and `format` is not kept.** Save the picture and open the file in a viewer.
 
 Smaller ones: `Resampling` is imported from `images`, where Pillow has `Image.Resampling`; `resize`
 has no `box` or `reducing_gap`, and `thumbnail` weighs every pixel, as Pillow's does with
