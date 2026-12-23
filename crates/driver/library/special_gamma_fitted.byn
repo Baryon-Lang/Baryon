@@ -1,0 +1,235 @@
+"""The fitted formulas of the gamma family of `special` (roadmap 3.18.39): 1/Γ within half a unit
+of 1 and of 2, for `special_gamma` and the incomplete functions, and log Γ and ψ up to 160 and 128,
+where one ratio of polynomials takes the place of a logarithm and a series.
+
+`gammaln` and `psi` add to each ratio a number near the middle of the function's range, written
+into them, so that the ratio is a part of the result and its rounding a part of an ULP. The script
+in `crates/driver/tests/fixtures/special/README.md` computed the coefficients with mpmath, to within
+4e-17 of the result.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+
+def rgamma_near_one(p: f64) -> f64:
+    """1/Γ(1 + p) − 1 for `p` from −0.5 to 0.5: p times a fitted polynomial of degree 14."""
+    c = 5.012871942505546e-09
+    c = c * p - 2.0089029426546426e-07
+    c = c * p + 1.1334404156830634e-06
+    c = c * p - 1.2522789061953959e-06
+    c = c * p - 2.0134933638703093e-05
+    b = 0.00012805062395872252
+    b = b * p - 0.00021524166605274466
+    b = b * p - 0.0011651676268270008
+    b = b * p + 0.007218943246239921
+    b = b * p - 0.009621971526040088
+    a = -0.04219773455553454
+    a = a * p + 0.16653861138224896
+    a = a * p - 0.0420026350340953
+    a = a * p - 0.6558780715202536
+    a = a * p + 0.5772156649015329
+    p5 = p * p
+    p5 = p5 * p5 * p
+    return p * (a + p5 * (b + p5 * c))
+
+
+def rgamma_near_two(p: f64) -> f64:
+    """1/Γ(2 + p) − 1 for `p` from −0.5 to 0.5: p times a fitted polynomial of degree 14."""
+    c = 6.359961453438231e-09
+    c = c * p - 1.3470895109326859e-09
+    c = c * p - 2.0550566861712992e-07
+    c = c * p + 1.3389460843001934e-06
+    c = c * p - 2.588989066547115e-06
+    b = -1.7545944572155978e-05
+    b = b * p + 0.00014559614153151335
+    b = b * p - 0.000360837807584258
+    b = b * p - 0.0008043297755723532
+    b = b * p + 0.008023273021812273
+    a = -0.01764524455014506
+    a = a * p - 0.024552490005389484
+    a = a * p + 0.1910911013876915
+    a = a * p - 0.23309373642178682
+    a = a * p - 0.42278433509846713
+    p5 = p * p
+    p5 = p5 * p5 * p
+    return p * (a + p5 * (b + p5 * c))
+
+
+def gammaln_near_zeros(u: f64) -> f64:
+    """log Γ(x) / ((x − 1)(x − 2)) for `x` from 0.5 to 2.5, in u = x − 0.5: what is left of
+    log Γ once its two zeros are divided out. Every coefficient is above 0, so no term cancels."""
+    top = 2.2616985219467598e-05
+    top = top * u + 0.008714793488272619
+    top = top * u + 0.23043609149674427
+    top = top * u + 1.889532848209988
+    top = top * u + 6.662091936788654
+    top = top * u + 11.558244569473468
+    top = top * u + 10.300466872566345
+    top = top * u + 4.504454090852632
+    top = top * u + 0.7631532572329335
+    bottom = 0.002335043229098037
+    bottom = bottom * u + 0.10281217900520849
+    bottom = bottom * u + 1.2790695215698769
+    bottom = bottom * u + 6.675896095283664
+    bottom = bottom * u + 17.237960172628995
+    bottom = bottom * u + 23.729659236841577
+    bottom = bottom * u + 17.6487026515276
+    bottom = bottom * u + 6.666278441509984
+    bottom = bottom * u + 1.0
+    return top / bottom
+
+
+def gammaln_rest_to_10(u: f64) -> f64:
+    """log Γ(x) / (x − 2) − 1 for `x` from 2.5 to 10, in u = x − 2.5."""
+    top = 9.75062245065206e-09
+    top = top * u + 2.094158230127595e-06
+    top = top * u + 0.00010638554454272847
+    top = top * u + 0.0020279036979326246
+    top = top * u + 0.01678138011015195
+    top = top * u + 0.056713188489811696
+    top = top * u + 0.017060651666818305
+    top = top * u - 0.29006298400740255
+    top = top * u - 0.4306342590541617
+    bottom = 1.902167962216257e-09
+    bottom = bottom * u + 6.944719101685446e-07
+    bottom = bottom * u + 5.4724417411376344e-05
+    bottom = bottom * u + 0.0016377580581888383
+    bottom = bottom * u + 0.023121135342588743
+    bottom = bottom * u + 0.16953131103176208
+    bottom = bottom * u + 0.6609678924972597
+    bottom = bottom * u + 1.2949382722847316
+    bottom = bottom * u + 1.0
+    return top / bottom
+
+
+def gammaln_rest_to_40(u: f64) -> f64:
+    """log Γ(x) / x − 2 for `x` from 10 to 40, in u = x − 10."""
+    top = 2.7969273176640537e-13
+    top = top * u + 2.3180947221122148e-10
+    top = top * u + 4.477038199199938e-08
+    top = top * u + 3.1821213117550946e-06
+    top = top * u + 9.433771920685632e-05
+    top = top * u + 0.0009753536064752643
+    top = top * u - 0.004974915649224767
+    top = top * u - 0.15277082067768807
+    top = top * u - 0.719817251991853
+    bottom = 5.1338995558535145e-14
+    bottom = bottom * u + 7.014229876125156e-11
+    bottom = bottom * u + 2.060895021634935e-08
+    bottom = bottom * u + 2.2944701647466926e-06
+    bottom = bottom * u + 0.00012038602752529405
+    bottom = bottom * u + 0.0032808901706565096
+    bottom = bottom * u + 0.047583491552921936
+    bottom = bottom * u + 0.3472100787970191
+    bottom = bottom * u + 1.0
+    return top / bottom
+
+
+def gammaln_rest_to_160(u: f64) -> f64:
+    """log Γ(x) / x − 4 for `x` from 40 to 160, in u = x − 40."""
+    top = 1.6025676041039615e-17
+    top = top * u + 4.444326074740954e-14
+    top = top * u + 2.69396968719625e-11
+    top = top * u + 4.989227560282296e-09
+    top = top * u + 9.270523803550758e-08
+    top = top * u - 5.405218792361709e-05
+    top = top * u - 0.0050008654049667174
+    top = top * u - 0.15297987619060335
+    top = top * u - 1.3342059934839134
+    bottom = 3.3657352915307493e-18
+    bottom = bottom * u + 1.702261744221698e-14
+    bottom = bottom * u + 1.8309566996660176e-11
+    bottom = bottom * u + 7.351536396307011e-09
+    bottom = bottom * u + 1.362402856786185e-06
+    bottom = bottom * u + 0.00012725968680863536
+    bottom = bottom * u + 0.006041627210451468
+    bottom = bottom * u + 0.13359497052860547
+    bottom = bottom * u + 1.0
+    return top / bottom
+
+
+def psi_over_distance(u: f64) -> f64:
+    """ψ(x) / (x − x₀) for `x` from 1 to 3, in u = x − 1, where x₀ ≈ 1.4616 is the zero of ψ. Every
+    coefficient is above 0, so no term cancels."""
+    top = 7.753535269777253e-07
+    top = top * u + 0.0004712013429528646
+    top = top * u + 0.017528742662399163
+    top = top * u + 0.2004627121494069
+    top = top * u + 0.9333717681511327
+    top = top * u + 1.8389287250873882
+    top = top * u + 1.2503801375034054
+    bottom = 9.579555441991185e-05
+    bottom = bottom * u + 0.005255144020917044
+    bottom = bottom * u + 0.08300753646025742
+    bottom = bottom * u + 0.5408100515356804
+    bottom = bottom * u + 1.6172044267599948
+    bottom = bottom * u + 2.1542425418460662
+    bottom = bottom * u + 1.0
+    return top / bottom
+
+
+def psi_rest_to_8(u: f64) -> f64:
+    """ψ(x) − 1.5 for `x` from 3 to 8, in u = x − 3."""
+    top = 7.333350935986648e-08
+    top = top * u + 1.2607373925937319e-05
+    top = top * u + 0.000519421438779081
+    top = top * u + 0.007975316971418811
+    top = top * u + 0.05026521305996763
+    top = top * u + 0.09852546006833186
+    top = top * u - 0.16669829079905993
+    top = top * u - 0.5772156649015329
+    bottom = 1.3677638782206965e-08
+    bottom = bottom * u + 3.879489477209468e-06
+    bottom = bottom * u + 0.0002421723665951188
+    bottom = bottom * u + 0.005791226923135953
+    bottom = bottom * u + 0.06473827374781468
+    bottom = bottom * u + 0.36154514430893986
+    bottom = bottom * u + 0.9730026258783099
+    bottom = bottom * u + 1.0
+    return top / bottom
+
+
+def psi_rest_to_32(u: f64) -> f64:
+    """ψ(x) − 2.75 for `x` from 8 to 32, in u = x − 8."""
+    top = 1.2636854125239794e-12
+    top = top * u + 8.711324903283307e-10
+    top = top * u + 1.4078044566816992e-07
+    top = top * u + 8.450377289452292e-06
+    top = top * u + 0.00021549306021226004
+    top = top * u + 0.0020622510751006555
+    top = top * u - 0.003827234529251124
+    top = top * u - 0.17388535997157825
+    top = top * u - 0.73435852204439
+    bottom = 2.295722967571018e-13
+    bottom = bottom * u + 2.588256604391072e-10
+    bottom = bottom * u + 6.290326339593413e-08
+    bottom = bottom * u + 5.804115240145194e-06
+    bottom = bottom * u + 0.00025274551037511133
+    bottom = bottom * u + 0.005721785530241129
+    bottom = bottom * u + 0.06895772470890438
+    bottom = bottom * u + 0.4180824017822872
+    bottom = bottom * u + 1.0
+    return top / bottom
+
+
+def psi_rest_to_128(u: f64) -> f64:
+    """ψ(x) − 4.25 for `x` from 32 to 128, in u = x − 32."""
+    top = 1.8249448164077437e-17
+    top = top * u + 4.9788757035698214e-14
+    top = top * u + 3.173782468065952e-11
+    top = top * u + 7.447238999817467e-09
+    top = top * u + 7.237934472707115e-07
+    top = top * u + 2.31656355529272e-05
+    top = top * u - 0.0006117009121686054
+    top = top * u - 0.05126005252951899
+    top = top * u - 0.7999704694650127
+    bottom = 3.3838257608623368e-18
+    bottom = bottom * u + 1.529686753443034e-14
+    bottom = bottom * u + 1.4910125001892532e-11
+    bottom = bottom * u + 5.519797566861147e-09
+    bottom = bottom * u + 9.649052966676492e-07
+    bottom = bottom * u + 8.775139054005698e-05
+    bottom = bottom * u + 0.004252099523603068
+    bottom = bottom * u + 0.10375810385267126
+    bottom = bottom * u + 1.0
+    return top / bottom

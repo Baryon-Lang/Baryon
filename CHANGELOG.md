@@ -270,6 +270,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **`special.gammaln` and `special.digamma` are twice as fast**, and now faster than SciPy's, and
+  `gamma` is a third faster. Fitted formulas take the place of series and logarithms, so last bits
+  differ from 0.5.0's, in every function built on them too
+  ([How each is computed](docs/reference/special-gamma-functions.md), roadmap 3.18.39).
 - **`special.ndtri` is 5 times faster**, and now faster than SciPy's: its fitted formulas need no
   refining step. Its last bits differ from 0.5.0's; `ndtri(0.975)` is 1.9599639845400538, the
   nearest `f64` to the true value, where it was 1.959963984540054, as SciPy gives

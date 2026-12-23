@@ -92,3 +92,87 @@ def main():
         ],
     )
 }
+
+/// The gamma family on both sides of the points where one fitted formula takes over from the
+/// next (roadmap 3.18.39).
+#[test]
+fn gamma_family_where_its_formulas_meet() -> io::Result<()> {
+    let program = "\
+from special import digamma, gamma, gammaln, rgamma
+
+
+def main():
+    print(gamma(2.4999))
+    print(gamma(2.5))
+    print(gamma(3.5))
+    print(gamma(5.51))
+    print(gamma(23.99))
+    print(gamma(24.0))
+    print(gamma(170.6))
+    print(gammaln(0.4999))
+    print(gammaln(0.5))
+    print(gammaln(1.0000001))
+    print(gammaln(1.9999999))
+    print(gammaln(2.4999))
+    print(gammaln(2.5))
+    print(gammaln(9.999))
+    print(gammaln(10.0))
+    print(gammaln(39.99))
+    print(gammaln(40.0))
+    print(gammaln(159.9))
+    print(gammaln(160.0))
+    print(digamma(0.9999))
+    print(digamma(1.0))
+    print(digamma(1.4616))
+    print(digamma(2.9999))
+    print(digamma(3.0))
+    print(digamma(7.999))
+    print(digamma(8.0))
+    print(digamma(31.99))
+    print(digamma(32.0))
+    print(digamma(127.9))
+    print(digamma(128.0))
+    print(rgamma(1.4999))
+    print(rgamma(1.5001))
+    print(rgamma(9.7))
+";
+    matches(
+        "special-fitted-gamma",
+        program,
+        &[
+            (1.329_246_921_272_306_1, 5e-15),
+            (1.329_340_388_179_137, 5e-15),
+            (3.323_350_970_447_842_6, 5e-15),
+            (53.193_428_252_500_8, 5e-15),
+            (2.504_865_125_756_576_8e22, 5e-15),
+            (2.585_201_673_888_498e22, 5e-15),
+            (9.295_995_953_500_918e305, 5e-15),
+            (0.572_561_318_604_118_4, 5e-15),
+            (0.572_364_942_924_700_1, 5e-15),
+            (-5.772_155_829_918_507e-8, 5e-15),
+            (-4.227_843_030_986_129_6e-8, 5e-15),
+            (0.284_612_557_260_682_63, 5e-15),
+            (0.284_682_870_472_919_2, 5e-15),
+            (12.799_575_780_077_413, 5e-15),
+            (12.801_827_480_081_469, 5e-15),
+            (106.594_998_252_765_12, 5e-15),
+            (106.631_760_260_643_46, 5e-15),
+            (649.902_509_694_064_4, 5e-15),
+            (650.409_682_895_655_2, 5e-15),
+            (-0.577_380_170_329_869_1, 5e-15),
+            (-0.577_215_664_901_532_9, 5e-15),
+            (-3.110_625_123_034_165e-5, 5e-15),
+            (0.922_744_840_921_193_4, 5e-15),
+            (0.922_784_335_098_467_1, 5e-15),
+            (2.015_508_332_090_348, 5e-15),
+            (2.015_641_477_955_61, 5e-15),
+            (3.449_712_046_481_284_5, 5e-15),
+            (3.450_029_530_534_987_3, 5e-15),
+            (4.847_334_310_252_445, 5e-15),
+            (4.848_118_927_687_639, 5e-15),
+            (1.128_383_279_281_437_7, 5e-15),
+            (1.128_375_044_376_498_8, 5e-15),
+            (5.389_355_730_058_136e-6, 5e-15),
+        ],
+    )
+}
