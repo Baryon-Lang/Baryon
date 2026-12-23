@@ -72,7 +72,7 @@ view can skip elements or pick a column without copying.
 | `Array.fill(shape, value)` | Every element `value`; the element type is `value`'s type |
 | `Array(values)` | A rank-1 array with the elements of the list `values` |
 | `Array([[1.0, 2.0], [3.0, 4.0]])` | An array of rank 2 or more from nested lists, written out or held in variables; see [From nested lists](#from-nested-lists) |
-| `a.copy()` | A new contiguous array with `a`'s elements |
+| `a.copy()` | A new contiguous array with `a`'s elements; one move of memory, or one a row for a part cut out, unless `a` skips elements |
 | `Array.fromfile(path, dtype)` | A rank-1 array of the elements in a binary file; see [Array files](files-and-processes.md#array-files) |
 | `Array.frombuffer(data, dtype)` | A rank-1 array of the elements held in bytes, an `Array[u8, 1]`; see [Bytes as numbers](array-functions.md#bytes-as-numbers) |
 | `Array.arange(start, stop, step)` | A rank-1 array of the numbers from `start` up to but not including `stop`, `step` apart; see [Evenly spaced numbers](array-ranges.md#evenly-spaced-numbers) |
