@@ -239,7 +239,7 @@ class BlackBodyNu(Struct, Fittable1DModel):
         """The black body at `frequency` in Hz, panicking with `AstroPy`'s message when the
         temperature was set below zero after the model was built."""
         temperature = self.temperature.value
-        assert temperature >= 0.0, temperature_error(temperature).message
+        assert not temperature < 0.0, temperature_error(temperature).message
         if not usable(frequency):
             warn_invalid_light()
         value = per_frequency(frequency, temperature, self.scale.value)
@@ -250,7 +250,7 @@ class BlackBodyNu(Struct, Fittable1DModel):
     ) -> Quantity[Array[f64, 1], u.erg / (u.cm ** 2 * u.Hz * u.s * u.sr)]:
         """The black body at each of `frequencies` in Hz, checked as `_at` checks."""
         temperature = self.temperature.value
-        assert temperature >= 0.0, temperature_error(temperature).message
+        assert not temperature < 0.0, temperature_error(temperature).message
         values = self.evaluate(frequencies, temperature, self.scale.value)
         return values * (u.erg / (u.cm ** 2 * u.Hz * u.s * u.sr))
 

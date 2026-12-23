@@ -101,7 +101,11 @@ const OPTIMIZE: &[&str] = &[
 /// (decision 0048). A 4,706-line program's object file took 9.0 s at `-O2` and 1.8 s at `-O0`.
 /// Results are the same to the bit: `-O0` never reorders arithmetic, and [`OPTIMIZE`] keeps
 /// float sums in order.
-const DEBUG: &[&str] = &["-O0"];
+///
+/// `-fno-global-isel` keeps one instruction selector for every function. On an Arm CPU `-O0` has
+/// two, and on macOS they pass a tuple's small values on the stack at different places, so a
+/// function that the first cannot compile misreads its caller's (roadmap 1.9.2120).
+const DEBUG: &[&str] = &["-O0", "-fno-global-isel"];
 
 /// The C math library, linked before the runtime. LLVM calls `floor` and `trunc` for those
 /// operations on CPUs without an instruction for them, and the runtime, a Rust static library,
