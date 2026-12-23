@@ -111,6 +111,8 @@ impl<'db> Body<'db> {
                     || self.unit_view(held).1.is_some());
             if !read_into && filled.is_none() {
                 self.consume(value, ty);
+            } else if read_into && filled.is_none() {
+                self.slice_takes_copies(target, held);
             }
             match filled {
                 Some(element) if self.is_scalar(ty) => {

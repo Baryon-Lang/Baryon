@@ -54,7 +54,11 @@ if image.shape == model.shape and pixel != (255, 0, 0):
 A pair of items follows the rules of the two on their own. An `i64` beside a `str`, or a variable
 `u8` beside an `i64`, is a compile error, and number literals take the type of the item across from
 them, so `pixel == (255, 0, 0)` works for a tuple of `u8`s. Items may be tuples, lists and
-`T | None` themselves. Structs, dicts and arrays inside a tuple or a list are not compared yet.
+`T | None` themselves. Two structs of one type are compared by the
+[`__eq__`](operators.md) their class defines for them, `def __eq__(self, other: Star) -> bool`, so
+`star in stars` and `stars.count(star)` call it for each star until they have the answer. A struct
+without one, one inside an ordering such as `<`, and dicts and arrays inside a tuple or a list are a
+compile error.
 
 A NaN equals nothing, itself included, and so a tuple or a list that holds one is not equal to
 itself. Python first asks whether the two items are the same object, so its answer there depends on
@@ -108,7 +112,8 @@ building up data of unknown length; convert it to an `Array` with `Array(values)
   list, one pass over both. A slice with a step, `values[::2] = more`, writes over the elements
   it takes, in place, so `more` must have as many: any other length panics, where Python raises a
   `ValueError`, `attempt to assign sequence of size 3 to extended slice of size 2`.
-  `values[::-1] = values` turns a list round.
+  `values[::-1] = values` turns a list round. The elements must be of a type that `+` copies too:
+  for a list of lists or of structs that move, assign them one by one.
 - **Unpacking**, `y, x = position`, gives each name an element, in assignments and as the target
   of a loop, `for y, x in positions`. The list's length is checked when it runs, and a list of
   another length panics with both counts: `too many values to unpack (expected 2, got 3)`. A

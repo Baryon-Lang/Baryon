@@ -354,6 +354,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- `star in stars`, `stars.count(star)`, `index`, `remove` and `==` on lists and tuples of structs
+  call the struct's `__eq__`, in Python's order; the check passed them and the build stopped. For
+  items no comparison is built for, and for a slice `stars[0:1] = more` of structs that move, the
+  check now says so ([Comparing tuples and
+  lists](docs/reference/collection-types.md#comparing-tuples-and-lists), issue #2525, roadmap
+  1.9.1442).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

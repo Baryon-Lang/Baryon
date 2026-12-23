@@ -101,6 +101,7 @@ mod indices;
 mod initializer_calls;
 mod initializers;
 mod integrate;
+mod item_equality;
 mod joining;
 mod keyword_overloads;
 mod lent;

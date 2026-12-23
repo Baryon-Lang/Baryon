@@ -116,6 +116,31 @@ impl<'db> Body<'db> {
         }
     }
 
+    /// Reports `target`, a slice `xs[i:j]` of a list of type `held` that a list is assigned to,
+    /// when its elements are not copied by themselves, as numbers and texts are: the slice takes
+    /// copies, and moving the elements into it is not built.
+    pub(super) fn slice_takes_copies(&mut self, target: NodeId, held: Type<'db>) {
+        let &TypeKind::List(element) = held.kind(self.db) else {
+            return;
+        };
+        let copied = matches!(
+            element.kind(self.db),
+            TypeKind::Str | TypeKind::Parameter { .. }
+        );
+        if copied || !self.moves(element) {
+            return;
+        }
+        let message = format!(
+            "a slice of `{}` cannot be assigned to: it takes copies, and `{}` moves",
+            self.show(held),
+            self.show(element)
+        );
+        let hint = "assign the elements one by one, `xs[i] = value`, or change the list with \
+                    `insert` and `pop`";
+        self.lowerer
+            .error(target, &message, "not built yet", Some(hint));
+    }
+
     /// Checks `value`, which the method `name` looks for in `base`, a list of `item`s, as
     /// `value in xs` does: a value no element can equal is an error.
     fn looked_for(&mut self, value: NodeId, name: &str, base: Type<'db>, item: Type<'db>) {

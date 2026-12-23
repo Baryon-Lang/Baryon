@@ -376,6 +376,7 @@ mod statistics;
 mod stats;
 mod streams;
 mod struct_copies;
+mod struct_items;
 mod struct_operators;
 mod structs;
 mod subprocess;
