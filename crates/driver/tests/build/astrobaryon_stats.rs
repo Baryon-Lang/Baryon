@@ -6,6 +6,7 @@
 //! bit; `tests/fixtures/astrobaryon_stats/record.py` says how the files were recorded.
 
 use super::examples::prints;
+use super::library_warnings::prints_and_warns;
 use super::{baryon_build, package, stderr};
 use std::fs;
 use std::io;
@@ -109,13 +110,15 @@ def main():
 /// digit: the plain, clipped and robust sky and the stars found after smoothing.
 #[test]
 fn sky_background_example_prints_astropys_numbers() {
-    prints(
+    prints_and_warns(
         "example-sky-background",
         include_str!("../../../../docs/examples/sky_background.byn"),
         "plain:    mean 108.6697  std 59.4417\n\
          clipped:  mean 100.1421  median 100.0000  std 3.3887\n\
          robust:   biweight 100.2123  mad_std 4.4478\n\
          smoothed: 274 pixels above 10 sigma, peak 603.8266\n",
+        "AstropyUserWarning: Input data contains invalid values (NaNs or infs), which \
+         were automatically clipped.\n",
     )
     .unwrap();
 }

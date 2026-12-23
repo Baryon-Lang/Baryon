@@ -9,6 +9,7 @@ from astrobaryon.utils.iers import IERS_A, IERSRangeError
 from coordinates_dated import DatedFrame, altaz_frame, cirs_frame, frame_at, gcrs_frame
 from coordinates_dated_many import HeldMany, held_at, held_many
 from coordinates_dated_paths import Held, from_icrs, to_icrs
+from coordinates_lengths import LENGTH_PC
 from coordinates_dated_times import from_icrs_at_times, to_icrs_at_times
 from coordinates_earth import EarthLocation
 from coordinates_frames import CIRS_FRAME, ITRS_FRAME
@@ -55,19 +56,19 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
         distance[i] = 1.0 + ((i * 0.7548776662466927) % 1.0) * 5000.0 if i % 2 == 0 else nan
         jd1[i] = 2460735.5
         jd2[i] = float((i * 7) % 37) / 1440.0
-    start = held_many(lon, lat, 0, distance, False)
+    start = held_many(lon, lat, 0, distance, LENGTH_PC)
     wrong = 0
     for frame in frames:
         many = from_icrs_at_times(start, frame, jd1, jd2, table)
         one: list[Held[f64]] = []
         for i in range(n):
-            at = frame_at(frame, Time(jd1[i], jd2[i], format="jd", scale="utc"), table)
+            at = frame_at(frame, Time(jd1[i], jd2[i], format="jd", scale="utc"), table, None)
             one.append(from_icrs(held_at(start, i), at))
         wrong += differs(many, one)
         back = to_icrs_at_times(many, frame, jd1, jd2, table)
         back_one: list[Held[f64]] = []
         for i in range(n):
-            at = frame_at(frame, Time(jd1[i], jd2[i], format="jd", scale="utc"), table)
+            at = frame_at(frame, Time(jd1[i], jd2[i], format="jd", scale="utc"), table, None)
             back_one.append(to_icrs(one[i], at))
         wrong += differs(back, back_one)
     if wrong == 0:

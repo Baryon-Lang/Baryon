@@ -1,0 +1,20 @@
+daofind_none
+    NoDetectionsWarning: No sources were found.
+daofind_all_refused
+    NoDetectionsWarning: Sources were found, but none pass the filtering criteria
+daofind
+daofind_flat
+    NoDetectionsWarning: No sources were found.
+iraffind_none
+    NoDetectionsWarning: No sources were found.
+iraffind_all_refused
+    NoDetectionsWarning: Sources were found, but none pass the filtering criteria
+starfinder_none
+    NoDetectionsWarning: No sources were found.
+starfinder_all_refused
+    NoDetectionsWarning: Sources were found, but none pass the filtering criteria
+peaks_none
+    NoDetectionsWarning: No local peaks were found.
+peaks_flat
+    NoDetectionsWarning: Input data is constant. No local peaks can be found.
+peaks

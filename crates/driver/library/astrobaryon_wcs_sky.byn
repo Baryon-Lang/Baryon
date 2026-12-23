@@ -8,6 +8,7 @@ them. Internal to `astrobaryon.wcs`; `WCS.pixel_to_world` and `WCS.world_to_pixe
 from astrobaryon import units as u
 from coordinates_frames import FK5, Galactic, ICRS
 from coordinates_sky import SkyCoord
+from coordinates_sky_many import many_latitudes, many_longitudes
 from coordinates_sky_parts import held_latitude, held_longitude
 from math import isnan
 
@@ -86,6 +87,24 @@ def _moved(frame: CelestialFrame, coordinate: SkyCoord) -> Raises[SkyCoord, Valu
     if frame.name == "galactic":
         return coordinate.transform_to(Galactic())
     return coordinate.transform_to(ICRS())
+
+
+def framed_many(
+    frame: CelestialFrame, ready: Setup, coordinates: SkyCoord[Array[f64, 1]],
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """`coordinates` transformed to `frame` together, on every core, their angles in degrees and
+    in the system's axis order."""
+    if frame.name == "fk5":
+        moved = coordinates.transform_to(FK5(equinox=frame.equinox))
+    elif frame.name == "galactic":
+        moved = coordinates.transform_to(Galactic())
+    else:
+        moved = coordinates.transform_to(ICRS())
+    lon = many_longitudes(moved.position)
+    lat = many_latitudes(moved.position)
+    if ready.lng == 1:
+        return (lat.degree, lon.degree)
+    return (lon.degree, lat.degree)
 
 
 def axis_order(ready: Setup, lon: f64, lat: f64) -> tuple[f64, f64]:

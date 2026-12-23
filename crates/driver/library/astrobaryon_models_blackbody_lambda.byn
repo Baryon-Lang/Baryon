@@ -15,7 +15,7 @@ from astrobaryon import units as u
 from astrobaryon_models_blackbody import HC, JOULE_IN_ELECTRONVOLTS, METRE_IN_ANGSTROMS
 from astrobaryon_models_blackbody import BlackBodyNu, bolometric, from_length
 from astrobaryon_models_blackbody import peak_frequency, peak_wavelength, per_wavelength
-from astrobaryon_models_blackbody import temperature_error
+from astrobaryon_models_blackbody import temperature_error, usable, warn_invalid_light
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
 from astrobaryon_units_equivalencies import C
@@ -154,8 +154,10 @@ class BlackBodyLambda(Struct, Fittable1DModel):
         """The black body at the wavelength `angstroms` in Å, panicking with `AstroPy`'s
         message when the temperature was set below zero after the model was built."""
         temperature = self.temperature.value
-        assert temperature >= 0.0, temperature_error(temperature).message
+        assert not temperature < 0.0, temperature_error(temperature).message
         frequency = from_length(angstroms, METRE_IN_ANGSTROMS)
+        if not usable(frequency):
+            warn_invalid_light()
         value = per_wavelength(frequency, temperature, self.scale.value)
         return value * (u.erg / (u.cm ** 2 * u.AA * u.s * u.sr))
 
@@ -165,7 +167,7 @@ class BlackBodyLambda(Struct, Fittable1DModel):
         """The black body at each of the wavelengths `angstroms` in Å, checked as `_at`
         checks."""
         temperature = self.temperature.value
-        assert temperature >= 0.0, temperature_error(temperature).message
+        assert not temperature < 0.0, temperature_error(temperature).message
         values = self.evaluate(angstroms, temperature, self.scale.value)
         return values * (u.erg / (u.cm ** 2 * u.AA * u.s * u.sr))
 
@@ -174,11 +176,16 @@ class BlackBodyLambda(Struct, Fittable1DModel):
     ) -> Array[f64, 1]:
         """The black body of the parameters given, not the model's, at each wavelength of `x`
         in Å, in `erg / (cm2 AA s sr)` as plain numbers, as `AstroPy`'s `evaluate` gives them
-        during a fit."""
+        during a fit. Gives an `AstropyUserWarning` for a wavelength that is not above 0 and
+        finite."""
         out: Array[f64, 1] = Array.zeros(x.shape[0])
+        whole = True
         for k in range(x.shape[0]):
             frequency = from_length(x[k], METRE_IN_ANGSTROMS)
+            whole = whole and usable(frequency)
             out[k] = per_wavelength(frequency, temperature, scale)
+        if not whole:
+            warn_invalid_light()
         return out
 
     def fit_parameters(self) -> list[Parameter]:

@@ -121,18 +121,18 @@ where.
 | `ICRS` | Mapped | [`ICRS`](sky-coordinates.md) |
 | `ITRS` | Mapped | [`ITRS`](sky-coordinates.md) |
 | `IllegalHourError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
-| `IllegalHourWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IllegalHourWarning` | Mapped | [`IllegalHourWarning`](angles-and-locations.md) |
 | `IllegalMinuteError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
-| `IllegalMinuteWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IllegalMinuteWarning` | Mapped | [`IllegalMinuteWarning`](angles-and-locations.md) |
 | `IllegalSecondError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
-| `IllegalSecondWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `IllegalSecondWarning` | Mapped | [`IllegalSecondWarning`](angles-and-locations.md) |
 | `LSR` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `LSRD` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `LSRK` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `Latitude` | Mapped | [`Latitude`](angles-and-locations.md) |
 | `Longitude` | Mapped | [`Longitude`](angles-and-locations.md) |
 | `NonRotationTransformationError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
-| `NonRotationTransformationWarning` | Not provided | A warning class: Baryon has no run-time warnings |
+| `NonRotationTransformationWarning` | Not provided | A warning class: nothing here gives it |
 | `PhysicsSphericalDifferential` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `PhysicsSphericalRepresentation` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `PrecessedGeocentric` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
@@ -171,22 +171,22 @@ where.
 | `frame_transform_graph` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `galactocentric_frame_defaults` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `get_body` | Mapped | [`get_body`](sky-coordinates.md) |
-| `get_body_barycentric` | Not yet built | Roadmap 4.2.4.7 |
-| `get_body_barycentric_posvel` | Not yet built | Roadmap 4.2.4.7 |
+| `get_body_barycentric` | Mapped | [`get_body_barycentric`](sky-bodies.md#where-a-body-is-from-the-barycentre); always in au |
+| `get_body_barycentric_posvel` | Mapped | [`get_body_barycentric_posvel`](sky-bodies.md#where-a-body-is-from-the-barycentre); always in au and au a day |
 | `get_constellation` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `get_icrs_coordinates` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `get_sun` | Mapped | [`get_sun`](sky-coordinates.md) |
 | `golden_spiral_grid` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `is_rotation_or_reflection` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `make_transform_graph_docs` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
-| `match_coordinates_3d` | Not yet built | Roadmap 4.2.4.5 |
-| `match_coordinates_sky` | Not yet built | Roadmap 4.2.4.5 |
+| `match_coordinates_3d` | Not yet built | Roadmap 4.2.4; `match_coordinates_sky` matches by angle |
+| `match_coordinates_sky` | Mapped | [Matching catalogs](sky-matching.md) |
 | `offset_by` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `position_angle` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `rotation_matrix` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
-| `search_around_3d` | Not yet built | Roadmap 4.2.4.5 |
-| `search_around_sky` | Not yet built | Roadmap 4.2.4.5 |
-| `solar_system_ephemeris` | Not yet built | Roadmap 4.2.4.7 |
+| `search_around_3d` | Not yet built | Roadmap 4.2.4; `search_around_sky` searches by angle |
+| `search_around_sky` | Mapped | [Matching catalogs](sky-matching.md) |
+| `solar_system_ephemeris` | Not provided | Program-wide state; the settings file's `solar_system_ephemeris` line and `get_body`'s `ephemeris=` name the file ([JPL ephemeris files](jpl-ephemeris.md)) |
 | `spherical_to_cartesian` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `uniform_spherical_random_surface` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
 | `uniform_spherical_random_volume` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |

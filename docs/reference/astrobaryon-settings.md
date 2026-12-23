@@ -38,6 +38,7 @@ iers_degraded_accuracy = error
 
 [coordinates]
 openngc = /data/catalogs/openngc.csv
+solar_system_ephemeris = /data/jpl/de440s.bsp
 
 [coordinates.catalogs.hipparcos]
 path = /data/catalogs/hip_main.fits
@@ -54,8 +55,9 @@ epoch = 1991.25
 | Section | Key | What it sets |
 | --- | --- | --- |
 | `[utils.iers.iers]` | `iers_file` | A `finals2000A` file to use instead of the table the release carries ([Earth orientation data](earth-orientation.md)) |
-| `[utils.iers.iers]` | `iers_degraded_accuracy` | AstroPy's setting: `error`, the default, raises for a time past the table's end; `ignore` uses the table's end values; `warn` raises, as Baryon has no warnings |
+| `[utils.iers.iers]` | `iers_degraded_accuracy` | AstroPy's setting: `error`, the default, raises for a time past the table's end; `ignore` uses the table's end values; `warn` does too, with an `IERSDegradedAccuracyWarning` |
 | `[coordinates]` | `openngc` | Where the OpenNGC catalog extract is, searched after every other catalog (roadmap 4.2.4.4) |
+| `[coordinates]` | `solar_system_ephemeris` | A JPL ephemeris file every frame and `get_body` take the Earth and the bodies from, or `builtin`, the default, for ERFA's series ([JPL ephemeris files](jpl-ephemeris.md)) |
 | `[coordinates.catalogs.<label>]` | The keywords of `Catalog` | One catalog, searched in the order the sections are written; the label is a name for people and is not used (decision 0080) |
 
 A catalog section takes the keywords `Catalog` takes in code, with the same meanings: `path`,
@@ -76,6 +78,11 @@ A setting given in code always wins, and then the file is not read at all:
   catalogs given, `SkyCoord.from_name(name)`, reads the file's catalogs, then OpenNGC
   (decision 0080), and `Catalogs.from_config()` gives them to a program that keeps them
   ([Star catalogs](catalogs.md#catalogs-in-the-settings-file)).
+- **Solar system ephemeris.** `get_body(..., ephemeris=)` names a file, or `"builtin"`, for one
+  call. The frames have no such argument: every `GCRS`, `CIRS`, `ITRS` and `AltAz` frame reads
+  the file's `solar_system_ephemeris` when it is made, as AstroPy's frames read the ephemeris
+  `solar_system_ephemeris.set` chose, so a frame raises `ValueError` when the line names a file
+  that cannot be read ([JPL ephemeris files](jpl-ephemeris.md)).
 
 Nothing is kept between calls: each call that wants the file's settings reads it again, so
 nothing in a program is global and two runs with different
@@ -103,7 +110,7 @@ iers_file, iers_degraded_accuracy
 | AstroPy | Baryon |
 | --- | --- |
 | `~/.astropy/config/astropy.cfg`, or under `$XDG_CONFIG_HOME/astropy/` | `~/.config/baryon/astrobaryon.cfg`, or under `$XDG_CONFIG_HOME/baryon/`, or the file `BARYON_ASTROBARYON_CONFIG` names |
-| `astropy.utils.iers.conf.iers_degraded_accuracy = "warn"` in code | `table.iers_degraded_accuracy = "ignore"` on the table |
+| `astropy.utils.iers.conf.iers_degraded_accuracy = "warn"` in code | `table.iers_degraded_accuracy = "warn"` on the table |
 | Unknown sections and keys are passed over | They are errors that name the line |
 | No setting for a local IERS file | `iers_file` in `[utils.iers.iers]` |
 | No catalogs; `SkyCoord.from_name` asks an online service | One `[coordinates.catalogs.<label>]` section per catalog |

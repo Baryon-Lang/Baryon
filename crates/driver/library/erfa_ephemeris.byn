@@ -5,7 +5,7 @@ position and velocity, the ephemerides AstroPy's `"builtin"` setting uses.
 `epv00` sums the harmonic series in `erfa_epv_earth_x`, `_y`, `_z` and `erfa_epv_sun`, fitted
 to JPL's DE405: its errors against DE405 are under 4.6 km in position and 1.4 mm/s in velocity
 from 1900 to 2100, and about 7 km and 1.6 mm/s over 1000 to 3000 years. Past ±100 years of
-J2000.0 `pyerfa` warns that the date is outside 1900 to 2100; the result is returned as usual.
+J2000.0 it issues an `ErfaWarning`, as in `pyerfa`; the result is returned as usual.
 `moon98` is Meeus's (1998) series from Chapront's ELP-2000/82, good to about 10 arcseconds in
 longitude and 4 in latitude, and 15 km in distance. Positions are in au and velocities in au a
 day, in the BCRS or GCRS.
@@ -16,9 +16,9 @@ Copyright (C) 2013-2021, NumFOCUS Foundation. Derived, with permission, from the
 The full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import cos, fmod, sin
+from math import cos, fabs, fmod, sin
 
-from erfa_common import DAU, DD2R, DJ00, DJC, DJY, PV, Vec3
+from erfa_common import DAU, DD2R, DJ00, DJC, DJY, PV, Vec3, notice
 from erfa_epv_earth_x import e0x, e1x, e2x
 from erfa_epv_earth_y import e0y, e1y, e2y
 from erfa_epv_earth_z import e0z, e1z, e2z
@@ -43,7 +43,7 @@ def _rotated(x: f64, y: f64, z: f64) -> Vec3:
 def epv00(date1: f64, date2: f64) -> tuple[PV, PV]:
     """The Earth's heliocentric and barycentric position and velocity, as `eraEpv00`: `(pvh,
     pvb)`, in au and au a day, in the BCRS, at the TDB date `date1 + date2` (TT serves as
-    well).
+    well). A date more than 100 years from J2000.0 gives the result with an `ErfaWarning`.
 
     ```python
     from erfa import epv00
@@ -52,6 +52,16 @@ def epv00(date1: f64, date2: f64) -> tuple[PV, PV]:
     print(pvh[0, 0])  # −0.7757238809297706813, au
     ```
     """
+    status, pvh, pvb = epv00_status(date1, date2)
+    if status > 0:
+        # `pyerfa`'s text, its missing space included.
+        notice("epv00", "warning: date outsidethe range 1900-2100 AD")
+    return (pvh, pvb)
+
+
+def epv00_status(date1: f64, date2: f64) -> tuple[int, PV, PV]:
+    """`eraEpv00` with its status: `(status, pvh, pvb)`. The status is 1 for a date more than
+    100 years from J2000.0, or 0."""
     t = ((date1 - DJ00) + date2) / DJY
     x = e2x(t, e1x(t, e0x(t, (0.0, 0.0))))
     y = e2y(t, e1y(t, e0y(t, (0.0, 0.0))))
@@ -64,6 +74,7 @@ def epv00(date1: f64, date2: f64) -> tuple[PV, PV]:
     pb = _rotated(bx[0], by[0], bz[0])
     vb = _rotated(bx[1] / DJY, by[1] / DJY, bz[1] / DJY)
     return (
+        0 if fabs(t) <= 100.0 else 1,
         PV((ph[0], ph[1], ph[2]), (vh[0], vh[1], vh[2])),
         PV((pb[0], pb[1], pb[2]), (vb[0], vb[1], vb[2])),
     )

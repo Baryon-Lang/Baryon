@@ -1,0 +1,288 @@
+"""Photutils-Baryon's `EPSFStar` and `EPSFStars` (roadmap 4.7.12): the small images of single
+stars that `EPSFBuilder` makes a model of a star from.
+
+Internal to the standard library: `photutils.psf` re-exports the public names. Photutils is
+copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the full notice
+is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import warnings
+
+from math import isfinite
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from astrobaryon_nddata_cutout import moved_wcs
+from astrobaryon_wcs_wcs import WCS
+from photutils_missing import interpolate_missing
+from photutils_psf_image import ImagePSF
+
+FITTED: Final = 0  # the last fit of a star found its place
+OUTSIDE_CUTOUT: Final = 1  # its fitting box leaves its image
+LEFT_CUTOUT: Final = 3  # the place found is outside its image
+NO_PIXELS: Final = 4  # its fitting box has no unmasked pixel
+
+
+class EPSFStar(Struct):
+    """The image of one star, cut from a larger one, as Photutils' `EPSFStar`: its pixels, the
+    weight of each in a fit, where the star's centre is and its flux.
+
+    ```
+    from photutils.psf import CircularGaussianPRF, EPSFStar
+
+
+    def main() -> Raises[None, ValueError]:
+        shape = CircularGaussianPRF(flux=100.0, x_0=5.2, y_0=4.9, fwhm=2.5)
+        cutout: Array[f64, 2] = Array.zeros((11, 11))
+        for i in range(11):
+            for j in range(11):
+                cutout[i, j] = shape(f64(j), f64(i))
+        star = EPSFStar(cutout, cutout_center=(5.2, 4.9), origin=(40, 60))
+        print(star.center, round(star.flux, 3))
+    ```
+    """
+
+    data: Array[f64, 2]  # its pixels
+    weights: Array[f64, 2]  # each pixel's weight in a fit, 0 for one left out
+    mask: Array[bool, 2]  # True where a pixel is left out
+    cutout_center: tuple[f64, f64]  # the star's centre, `(x, y)` in the cutout's pixels
+    _center_original: tuple[f64, f64]  # the centre it was made with, in the larger image
+    origin: tuple[int, int]  # the cutout's first pixel, `(x, y)` in the larger image
+    flux: f64  # the star's flux
+    id_label: int | None  # the star's number, or None without one
+    image: int  # which image it was cut from, for stars linked between images
+    fit_status: int  # how its last fit ended: 0 for a place found, else why there is none
+    excluded: bool  # whether the builder gave up fitting it
+
+    def __init__(
+        self, data: Array[f64, 2], *, weights: Array[f64, 2] | None = None,
+        cutout_center: tuple[f64, f64] | None = None, flux: f64 | None = None,
+        origin: tuple[int, int] = (0, 0), id_label: int | None = None, image: int = 0,
+    ) -> Raises[None, ValueError]:
+        """The star of `data`, whose centre is the middle of the image and whose flux is the sum
+        of its pixels unless given. A pixel that is not finite, or whose weight is 0, less or not
+        finite, is left out, and filled from its neighbours for the sum. Raises `ValueError` with
+        Photutils' messages for an empty image, weights of another shape, a centre or flux that
+        is not finite, or no pixel to sum. Gives an `AstropyUserWarning` for a weight or a pixel
+        that is not finite, a centre off the cutout, and pixels to sum that are all 0."""
+        rows, columns = data.shape
+        if rows == 0 or columns == 0:
+            raise ValueError("Input data cannot be empty")
+        if weights is not None and (weights.shape[0] != rows or weights.shape[1] != columns):
+            raise ValueError(
+                f"Weights shape ({weights.shape[0]}, {weights.shape[1]}) must match data shape "
+                + f"({rows}, {columns})"
+            )
+        kept: Array[f64, 2] = Array.ones((rows, columns))
+        masked: Array[bool, 2] = Array.zeros((rows, columns), bool)
+        good = 0
+        bad_weights = False
+        bad_pixels = False
+        for i in range(rows):
+            for j in range(columns):
+                if weights is not None:
+                    bad_weights = bad_weights or not isfinite(weights[i, j])
+                    kept[i, j] = weights[i, j] if isfinite(weights[i, j]) else 0.0
+                if not isfinite(data[i, j]):
+                    bad_pixels = True
+                    kept[i, j] = 0.0
+                masked[i, j] = kept[i, j] <= 0.0
+                good += 0 if masked[i, j] else 1
+        if bad_weights:
+            warnings.warn(
+                "Nonfinite weight values detected. These will be set to zero.", AstropyUserWarning,
+            )
+        if bad_pixels:
+            warnings.warn(
+                "Input data array contains invalid data that will be masked.", AstropyUserWarning,
+            )
+        middle = (f64(columns - 1) / 2.0, f64(rows - 1) / 2.0)
+        centre = middle if cutout_center is None else cutout_center
+        if not (isfinite(centre[0]) and isfinite(centre[1])):
+            raise ValueError("All cutout_center coordinates must be finite")
+        _warn_outside(centre, (rows, columns))
+        if flux is None and good == 0:
+            raise ValueError("Star cutout is completely masked. No valid data available")
+        if flux is not None and not isfinite(flux):
+            raise ValueError("flux must be a finite value")
+        if flux is None and all_zero(data, masked):
+            warnings.warn(
+                "All unmasked data values in star cutout are zero", AstropyUserWarning,
+            )
+        self.flux = _summed(data, masked) if flux is None else flux
+        self.data = data.copy()
+        self.weights = kept
+        self.mask = masked
+        self.cutout_center = centre
+        self._center_original = (centre[0] + f64(origin[0]), centre[1] + f64(origin[1]))
+        self.origin = origin
+        self.id_label = id_label
+        self.image = image
+        self.fit_status = FITTED
+        self.excluded = False
+
+    def __init__(self, other: EPSFStar):
+        """A copy of `other`."""
+        self.data = other.data.copy()
+        self.weights = other.weights.copy()
+        self.mask = other.mask.copy()
+        self.cutout_center = other.cutout_center
+        self._center_original = other._center_original
+        self.origin = other.origin
+        self.flux = other.flux
+        self.id_label = other.id_label
+        self.image = other.image
+        self.fit_status = other.fit_status
+        self.excluded = other.excluded
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        """The cutout's rows and columns."""
+        return self.data.shape
+
+    @property
+    def center(self) -> tuple[f64, f64]:
+        """The star's centre, `(x, y)` in the larger image's pixels."""
+        x, y = self.cutout_center
+        return (x + f64(self.origin[0]), y + f64(self.origin[1]))
+
+    def register_epsf(self, epsf: ImagePSF) -> Array[f64, 2]:
+        """The model `epsf` moved to the star's centre and multiplied by its flux, at each pixel
+        of the cutout, as Photutils' `register_epsf`."""
+        rows, columns = self.data.shape
+        x: Array[f64, 1] = Array.zeros(rows * columns)
+        y: Array[f64, 1] = Array.zeros(rows * columns)
+        for k in range(rows * columns):
+            x[k] = f64(k % columns)
+            y[k] = f64(k // columns)
+        found = epsf.evaluate(x, y, self.flux, self.cutout_center[0], self.cutout_center[1])
+        return found.reshape(rows, columns).copy()
+
+    def compute_residual_image(self, epsf: ImagePSF) -> Array[f64, 2]:
+        """The cutout less `register_epsf(epsf)`."""
+        return self.data - self.register_epsf(epsf)
+
+
+class EPSFStars(Struct):
+    """The stars a model is built from, as Photutils' `EPSFStars`. Stars that are one star seen
+    in several images are linked: `linked` holds the places in `all_stars` of each such group,
+    in place of Photutils' `LinkedEPSFStar`.
+
+    ```
+    from photutils.psf import EPSFStar, EPSFStars
+
+
+    def main() -> Raises[None, ValueError]:
+        cutout: Array[f64, 2] = Array.ones((11, 11))
+        stars = EPSFStars([EPSFStar(cutout), EPSFStar(cutout, origin=(20, 0))])
+        print(stars.n_stars, stars.center_flat[1, 0])
+    ```
+    """
+
+    all_stars: list[EPSFStar]  # every star's image
+    linked: list[list[int]]  # the groups that are one star in several images
+    wcs: list[WCS]  # the world coordinate system of each image, for linked stars
+    not_extracted: list[int]  # the places in its catalog of the stars `extract_stars` left out
+
+    def __init__(
+        self, stars: Owned[list[EPSFStar]], *, linked: Owned[list[list[int]]] = [],
+        wcs: Owned[list[WCS]] = [],
+    ) -> Raises[None, ValueError]:
+        """The stars `stars`. `wcs` holds the world coordinate system of each image, by which
+        linked stars are held to one place on the sky; a star's `image` is its place there.
+        Raises `ValueError` for a place in `linked` that no star has, or that is there twice."""
+        seen: Array[bool, 1] = Array.zeros(len(stars), bool)
+        for group in linked:
+            for k in group:
+                if k < 0 or k >= len(stars) or seen[k]:
+                    raise ValueError("linked must name each star at most once, by its place")
+                seen[k] = True
+        self.all_stars = stars
+        self.linked = linked
+        self.wcs = wcs
+        self.not_extracted = []
+
+    def __init__(self, other: EPSFStars) -> Raises[None, ValueError]:
+        """A copy of `other`."""
+        self.all_stars = [EPSFStar(star) for star in other.all_stars]
+        self.linked = [group.copy() for group in other.linked]
+        self.wcs = []
+        for frame in other.wcs:
+            self.wcs.append(moved_wcs(frame, 0.0, 0.0))
+        self.not_extracted = other.not_extracted.copy()
+
+    @property
+    def n_stars(self) -> int:
+        """How many stars there are, linked ones counted once."""
+        extra = 0
+        for group in self.linked:
+            extra += max(len(group) - 1, 0)
+        return len(self.all_stars) - extra
+
+    @property
+    def n_all_stars(self) -> int:
+        """How many images of stars there are."""
+        return len(self.all_stars)
+
+    @property
+    def n_good_stars(self) -> int:
+        """How many of them the builder has not given up fitting."""
+        count = 0
+        for star in self.all_stars:
+            count += 0 if star.excluded else 1
+        return count
+
+    @property
+    def cutout_center_flat(self) -> Array[f64, 2]:
+        """Each star's centre in its own cutout, a row `(x, y)` each."""
+        out: Array[f64, 2] = Array.zeros((len(self.all_stars), 2))
+        for k in range(len(self.all_stars)):
+            out[k, 0] = self.all_stars[k].cutout_center[0]
+            out[k, 1] = self.all_stars[k].cutout_center[1]
+        return out
+
+    @property
+    def center_flat(self) -> Array[f64, 2]:
+        """Each star's centre in the image it was cut from, a row `(x, y)` each."""
+        out: Array[f64, 2] = Array.zeros((len(self.all_stars), 2))
+        for k in range(len(self.all_stars)):
+            x, y = self.all_stars[k].center
+            out[k, 0] = x
+            out[k, 1] = y
+        return out
+
+    @property
+    def flux(self) -> Array[f64, 1]:
+        """Each star's flux."""
+        return Array([star.flux for star in self.all_stars])
+
+    def copied(self) -> Raises[EPSFStars, ValueError]:
+        """A copy, which costs the memory of the cutouts."""
+        return EPSFStars(self)
+
+
+def all_zero(data: Array[f64, 2], mask: Array[bool, 2]) -> bool:
+    """Whether every pixel of `data` not in `mask` is 0."""
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            if not mask[i, j] and data[i, j] != 0.0:
+                return False
+    return True
+
+
+def _warn_outside(centre: tuple[f64, f64], shape: tuple[int, int]) -> None:
+    """Photutils' warning of each coordinate of `centre`, `(x, y)`, off a cutout of `shape`."""
+    if not (0.0 <= centre[0] and centre[0] < f64(shape[1])):
+        warnings.warn(
+            f"cutout_center x-coordinate {centre[0]} is outside the cutout bounds "
+            + f"[0, {shape[1]})", AstropyUserWarning,
+        )
+    if not (0.0 <= centre[1] and centre[1] < f64(shape[0])):
+        warnings.warn(
+            f"cutout_center y-coordinate {centre[1]} is outside the cutout bounds "
+            + f"[0, {shape[0]})", AstropyUserWarning,
+        )
+
+
+def _summed(data: Array[f64, 2], mask: Array[bool, 2]) -> f64:
+    """The sum of `data` with the pixels of `mask` filled."""
+    return interpolate_missing(data, mask).sum()

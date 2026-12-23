@@ -25,7 +25,8 @@ accurate to within about one ulp, but not always the nearest one.
   against MPFR on 200,000 inputs each. With FMA they are faster than glibc for `sin`, `cos`,
   `atan2`, `exp`, `asin` and `atan` (0.54 to 0.75 of glibc's time) and slower for `log` (1.3) and
   `pow` (1.8). In a Baryon loop of sines, cosines and arctangents the whole loop took 1.35 times
-  as long; ERFA's large routines took the same time within the machine's noise.
+  as long; ERFA's large routines took the same time within the machine's noise. These figures are
+  for random arguments; [the corrected ones](#corrected-figures-2026-12-23) are less kind.
 - **Exact validation survives.** pyerfa, run with the correctly rounded functions loaded in place
   of glibc's, gives the same bits as ERFA built against them, for every routine tested. Recording
   AstroPy's reference values that way keeps the bit-for-bit check and makes it independent of the
@@ -115,6 +116,58 @@ processors, FMA is always present.
   functions under libm's names gave exactly the bits of ERFA built against them, for `nut00a`,
   `epv00`, `pnm06a`, `dtdb` and `c2s`, and differed from stock pyerfa in 134 to 3,272 values.
 
+### Corrected figures, 2026-12-23
+
+The runtime's own functions (row 1.13.25), timed in Baryon release programs over 100,000
+elements on a Xeon at 2.10 GHz, show that the figures above flatter the new functions in three
+ways.
+
+- **The study timed random arguments only.** glibc's trigonometric functions branch on the
+  argument, so they are up to three times faster when it rises smoothly, as a time series or a
+  grid does. The new functions take the same time for both.
+- **`exp` was timed over -700 to 700.** Over -10 to 10 glibc takes 5.4 ns and not 10.5.
+- **`f32` was not timed.** glibc has shorter functions for it. With short steps of their own the
+  new `sin` takes 1.6 times as long, `exp` and `pow` 2.0, `log` 2.4 and `atan2` 0.86.
+
+New time over glibc's, with FMA; below 1 is faster:
+
+| Function | Study | Random arguments | Rising arguments |
+| --- | --- | --- | --- |
+| `sin` | 0.71 | 0.50 | 1.31 |
+| `cos` | 0.60 | 0.55 | 1.26 |
+| `atan2` | 0.54 | 0.60 | 1.13 |
+| `exp` | 0.57 | 1.12 | 1.10 |
+| `log` | 1.30 | 1.14 | 1.12 |
+| `pow` | 1.80 | 1.28 | 1.29 |
+| `asin` | 0.65 | 0.72 | 1.92 |
+| `atan` | 0.75 | 1.09 | 2.07 |
+
+`hypot`, which the study left out, takes 0.35 times as long as glibc's for random arguments and 1.54
+for rising ones, with FMA. glibc's is wrong in the last place for 0.6% of random arguments. Python's
+own `math.hypot` was right for all of 100,000, so here Baryon comes to agree with Python.
+
+In whole programs, with FMA: the ERFA routines take 0.82 to 1.04 times as long, ICRS to AltAz 1.10
+and ICRS to Galactic 1.18. The survey catalog pipeline takes the same time. The time series
+pipeline takes 1.21 times as long on one core and 1.13 on four, nearly all of it in UTC to TDB, a
+sum of 787 sines a row at times that rise smoothly. Without FMA the ERFA routines take 1.14 to 1.54
+times as long and the time series 1.71. LLVM also stops vectorising the arithmetic around a call of
+`exp`, since it does not know the new function: such a loop took 1.31 to 1.42 times as long.
+
+Row 1.13.26 wins both back. The compiler calls functions of eight numbers in loops of `exp`, `sin`
+and `cos`, whose results have the same bits: the prototype gave no different result in 3.7 billion
+comparisons with the functions of one number. On one core of a 2.3 GHz Xeon with FMA, in
+nanoseconds a value:
+
+| | glibc | Row 1.13.25 | With row 1.13.26 |
+| --- | ---: | ---: | ---: |
+| A Gaussian, `exp` in light arithmetic | 3.97 | 5.22 | 1.64 |
+| `exp` in heavy arithmetic | 3.98 | 5.84 | 2.16 |
+| A sum of `exp`, added in order | 3.97 | 4.69 | 1.53 |
+| `sin` | 4.82 | 7.38 | 2.43 |
+
+The time series pipeline, 200,000 rows on one core, takes 1.55 s with glibc, 1.77 with row 1.13.25
+and 1.18 with both; 500,000 rows on four cores take 1.11, 1.25 and 0.87.
+
 ## What it buys and what it costs
 
 | | Today | Correctly rounded |
@@ -172,6 +225,10 @@ The chief designer answered all three on 2026-12-10, each with the recommended o
 160 to 162): correctly rounded by default on every platform (row 1.13.25); validation bit for
 bit against references re-recorded with correctly rounded maths (row 3.31.3); vectorised
 functions when a benchmark shows the need (row 1.13.26). The questions stay below as asked.
+
+On 2026-12-23, with the slowdowns of the finished functions measured, the chief designer chose to
+switch the compiler to them at once, `hypot` included, rather than wait for row 1.13.26 (card
+244).
 
 1. **Should Baryon's mathematics functions be correctly rounded by default?**
    - **Yes, by default, on every platform** (recommended). Why I recommend: the same bits on

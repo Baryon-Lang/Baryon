@@ -1,0 +1,241 @@
+"""Calls that make Photutils warn, with the warnings ours give (roadmap 1.7.26): epsf.
+Written by `record_warnings.py`, whose Photutils 3.1.1 gives `warnings_epsf.txt`."""
+
+import warnings
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from math import exp, inf, nan, sin
+from photutils.psf import EPSFBuilder, EPSFStar, extract_stars
+from photutils.psf import EPSFStars, PSFInitParams
+
+
+def stars(places: list[tuple[f64, f64]], shape: tuple[int, int]) -> Array[f64, 2]:
+    """An image of `shape` with a round star of height 100 at each of `places`, `(x, y)`."""
+    image: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            for x, y in places:
+                far = (f64(j) - x) ** 2 + (f64(i) - y) ** 2
+                image[i, j] += 100.0 * exp(-far / 4.5)
+    return image
+
+
+def numbered(shape: tuple[int, int]) -> Array[f64, 2]:
+    """An image of `shape` whose pixels are all different, and small."""
+    image: Array[f64, 2] = Array.zeros((shape[0], shape[1]))
+    for i in range(shape[0]):
+        for j in range(shape[1]):
+            image[i, j] = sin(f64(7 * i + 13 * j)) + 2.0
+    return image
+
+def image_data(image: Array[f64, 2]) -> Array[f64, 2]:
+    """`image`, which Photutils takes as an `NDData`."""
+    return image.copy()
+
+
+def catalog(x: list[f64], y: list[f64]) -> Raises[PSFInitParams, ValueError]:
+    """Where stars are."""
+    places: Array[f64, 1] = Array.zeros(len(x))
+    others: Array[f64, 1] = Array.zeros(len(x))
+    for k in range(len(x)):
+        places[k] = x[k]
+        others[k] = y[k]
+    return PSFInitParams(places, others)
+
+
+def sample() -> Raises[EPSFStars, ValueError]:
+    """Cutouts of nine stars, each at another place in its pixel."""
+    places: list[tuple[f64, f64]] = []
+    x: list[f64] = []
+    y: list[f64] = []
+    for i in range(3):
+        for j in range(3):
+            x.append(30.0 * f64(j) + 20.0 + 0.3 * f64(j) + 0.1 * f64(i))
+            y.append(30.0 * f64(i) + 20.0 + 0.3 * f64(i) + 0.05 * f64(j))
+            places.append((x[len(x) - 1], y[len(y) - 1]))
+    return extract_stars(stars(places, (101, 101)), catalog(x, y), size=(25, 25))
+
+
+def show(name: str, log: list[warnings.WarningMessage]) -> None:
+    """Prints the name of a case, and the category and text of each of its warnings."""
+    print(name)
+    for warning in log:
+        print(f"    {warning.category}: {warning.message}")
+
+
+def case_star() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `star`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        EPSFStar(stars([(5.0, 5.0)], (11, 11)))
+    show("star", log.records())
+
+
+def case_star_bad_weights() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `star_bad_weights`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        weights: Array[f64, 2] = Array.ones((11, 11))
+        weights[1, 1] = nan
+        EPSFStar(stars([(5.0, 5.0)], (11, 11)), weights=weights)
+    show("star_bad_weights", log.records())
+
+
+def case_star_bad_pixel() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `star_bad_pixel`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(5.0, 5.0)], (11, 11))
+        image[1, 1] = inf
+        EPSFStar(image)
+    show("star_bad_pixel", log.records())
+
+
+def case_star_zero() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `star_zero`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        EPSFStar(Array.zeros((11, 11)))
+    show("star_zero", log.records())
+
+
+def case_star_zero_with_flux() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `star_zero_with_flux`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        EPSFStar(Array.zeros((11, 11)), flux=5.0)
+    show("star_zero_with_flux", log.records())
+
+
+def case_star_outside() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `star_outside`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        EPSFStar(stars([(5.0, 5.0)], (11, 13)), cutout_center=(-0.5, 11.25))
+    show("star_outside", log.records())
+
+
+def case_extract() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `extract`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(20.0, 20.0)], (41, 41))
+        extract_stars(image_data(image), catalog([20.0], [20.0]), size=(11, 11))
+    show("extract", log.records())
+
+
+def case_extract_left_out() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `extract_left_out`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(20.0, 20.0)], (61, 61))
+        for i in range(11):
+            for j in range(11):
+                image[45 + i, 45 + j] = 0.0
+        x = [20.0, nan, 1.0, 60.0, 50.0]
+        y = [20.0, 5.0, 30.0, 30.0, 50.0]
+        extract_stars(image_data(image), catalog(x, y), size=(11, 11))
+    show("extract_left_out", log.records())
+
+
+def case_extract_bad_pixels() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `extract_bad_pixels`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        image = stars([(20.0, 20.0), (40.0, 40.0)], (61, 61))
+        image[18, 18] = nan
+        for i in range(11):
+            for j in range(11):
+                image[35 + i, 35 + j] = nan
+        places = catalog([20.0, 40.0], [20.0, 40.0])
+        extract_stars(image_data(image), places, size=(11, 11))
+    show("extract_bad_pixels", log.records())
+
+
+def case_builder() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `builder`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        EPSFBuilder(oversampling=4)
+    show("builder", log.records())
+
+
+def case_builder_settings() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `builder_settings`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        EPSFBuilder(oversampling=4, shape=(50, 61), center_accuracy=1.5, maxiters=101)
+    show("builder_settings", log.records())
+
+
+def case_builder_small_box() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `builder_small_box`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        EPSFBuilder(oversampling=1, recentering_boxsize=(3, 3), maxiters=1)
+    show("builder_small_box", log.records())
+
+
+def case_build() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `build`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        EPSFBuilder(oversampling=1, maxiters=6)(sample())
+    show("build", log.records())
+
+
+def case_build_excluded() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `build_excluded`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        found = sample()
+        found.all_stars[3].cutout_center = (1.5, 12.0)
+        EPSFBuilder(oversampling=1, maxiters=6)(found)
+    show("build_excluded", log.records())
+
+
+def case_build_unmeasured() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `build_unmeasured`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        builder = EPSFBuilder(oversampling=1, maxiters=2)
+        flat = image_data(Array.ones((101, 101)))
+        builder(extract_stars(flat, catalog([30.0, 60.0], [30.0, 60.0]), size=(11, 11)))
+    show("build_unmeasured", log.records())
+
+
+def case_build_same_phase() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """The case `build_same_phase`."""
+    with warnings.catch_warnings(record=True) as log:
+        warnings.simplefilter("always")
+        places: list[tuple[f64, f64]] = []
+        x: list[f64] = []
+        y: list[f64] = []
+        for k in range(36):
+            x.append(20.0 * f64(k % 6) + 20.0)
+            y.append(20.0 * f64(k // 6) + 20.0)
+            places.append((x[k], y[k]))
+        found = extract_stars(
+            image_data(stars(places, (141, 141))), catalog(x, y), size=(15, 15)
+        )
+        EPSFBuilder(oversampling=1, maxiters=2)(found)
+    show("build_same_phase", log.records())
+
+
+def main() -> Raises[None, IndexError | RuntimeError | ValueError | NonFiniteValueError]:
+    """Every case."""
+    case_star()
+    case_star_bad_weights()
+    case_star_bad_pixel()
+    case_star_zero()
+    case_star_zero_with_flux()
+    case_star_outside()
+    case_extract()
+    case_extract_left_out()
+    case_extract_bad_pixels()
+    case_builder()
+    case_builder_settings()
+    case_builder_small_box()
+    case_build()
+    case_build_excluded()
+    case_build_unmeasured()
+    case_build_same_phase()

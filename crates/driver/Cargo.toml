@@ -25,6 +25,7 @@ diagnostics.workspace = true
 documentation.workspace = true
 drop_elaboration.workspace = true
 llvm_backend.workspace = true
+spirv_backend.workspace = true
 lowering.workspace = true
 mir.workspace = true
 monomorphize.workspace = true

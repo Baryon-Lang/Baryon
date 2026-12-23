@@ -6,8 +6,11 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
+import warnings
+
 from math import inf, isnan, pi
 
+from astrobaryon.utils.exceptions import AstropyUserWarning
 from photutils_isofit import Settings, fit, fit_central
 from photutils_isogeometry import EllipseGeometry, check_usable, duplicate
 from photutils_isointegrate import is_area
@@ -99,12 +102,12 @@ class Ellipse(Struct):
         inward to `minsma`, and the central pixel when `minsma` is 0. An isophote with too few
         samples to be kept ends the way out, and so does one measured past `maxrit` that no
         longer meets the image when `maxsma` is None or infinite; Photutils never returns from
-        either. With everything fixed, or no meaningful first fit, the list is empty, where
-        Photutils also warns.
+        either. With everything fixed, or no meaningful first fit, the list is empty, with an
+        `AstropyUserWarning`.
 
-        `ValueError` for an unknown `integrmode`, `maxit` below 1, a `step` that does not take
-        the first axis outward (0, negative or NaN), an `eps` of 1 with an area integrator, or a
-        `minsma` of NaN; `IndexError` where the first isophote cannot
+        `ValueError` for an unknown `integrmode`, `maxit` below 1, a first axis below 0, a `step`
+        that does not take it outward (0, negative or NaN), an `eps` of 1 with an area
+        integrator, or a `minsma` of NaN; `IndexError` where the first isophote cannot
         be fitted or the central pixel is masked or off the image, as in Photutils."""
         _check(integrmode, maxit)
         found: list[Isophote] = []
@@ -117,10 +120,13 @@ class Ellipse(Struct):
             self.geometry.linear_growth = linear
             growth = linear
         if fix_center and fix_pa and fix_eps:
+            warnings.warn(": Everything is fixed. Fit not possible.", AstropyUserWarning)
             return IsophoteList(isophotes=found)
         next_sma = sma + step if growth else sma * (1.0 + step)
         if not next_sma > sma:
             raise ValueError(f"step must take sma, {sma}, outward, got {step}")
+        if sma < 0.0:
+            raise ValueError(f"the first sma must not be negative, got {sma}")
         if isnan(minsma):
             raise ValueError("minsma must not be NaN")
         check_usable(self.geometry, is_area(integrmode))
@@ -139,6 +145,7 @@ class Ellipse(Struct):
             )
             if iso.stop_code < 0 or iso.stop_code == 1:
                 if len(found) == 1:
+                    warnings.warn("No meaningful fit was possible.", AstropyUserWarning)
                     return IsophoteList(isophotes=[])
                 _fix_last(self, found, -1)
                 count = len(found)

@@ -2,7 +2,7 @@
 //! and colorbar labels matplotlib 3.11.2 and Photutils 3.1.1 recorded in
 //! `tests/fixtures/segment_images/`, and `byplot`'s tables of colours and named ticks.
 
-use super::examples::prints;
+use super::library_warnings::prints_and_warns;
 use super::plotting_images::embedded_png;
 use super::{baryon_build, package, panic_report, stderr};
 use std::fs;
@@ -50,10 +50,12 @@ fn label_images_match_photutils() -> io::Result<()> {
 /// label's own colour; an image with no labels has no colours and no colorbar.
 #[test]
 fn colours_follow_their_labels() -> io::Result<()> {
-    prints(
+    prints_and_warns(
         "photutils-segment-colours",
         include_str!("../fixtures/segment_images/colours.byn"),
         "True False\nTrue\nTrue\nTrue True\nTrue\n",
+        "AstropyUserWarning: The colorbar was not plotted because the number of labels \
+         is greater than max_labels=1.\n",
     )
 }
 

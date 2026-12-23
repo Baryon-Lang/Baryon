@@ -2,7 +2,7 @@
 //! weights to a whole row at a time, on every core, and cuts a long line into pieces; every value
 //! must keep the bits of the plain sum, one weight after another.
 
-use super::examples::prints;
+use super::library_warnings::prints_and_warns;
 
 /// A line as long as a piece, one longer, of three pieces and far shorter than its kernel, and an
 /// image, convolved with kernels of one weight, of a few and of more than a piece, for each
@@ -100,5 +100,8 @@ def main() -> Raises[None, ValueError | KernelSizeError | IndexError]:
                     wrong += 1
     print(checked, wrong)
 "#;
-    prints("convolution-plain-sums", program, "169384 0\n").unwrap();
+    let warning = "AstropyUserWarning: nan_treatment='interpolate', however, NaN values detected \
+                   post convolution. A contiguous region of NaN values, larger than the kernel \
+                   size, are present in the input array. Increase the kernel size to avoid this.\n";
+    prints_and_warns("convolution-plain-sums", program, "169384 0\n", warning).unwrap();
 }
