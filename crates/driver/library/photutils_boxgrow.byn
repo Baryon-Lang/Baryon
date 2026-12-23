@@ -56,15 +56,16 @@ def grown_stats(values: Array[f64, 1], columns: int, spec: BoxSpec) -> BoxStats:
     return result
 
 
-def grown_box(
+def unrolled_box(
     data: Array[f64, 2], bad: Array[bool, 2], rows: tuple[int, int], columns: tuple[int, int],
-    box: tuple[int, int], spec: BoxSpec,
-) -> BoxStats:
-    """The statistics of the box of `data` from the first of `rows` and `columns` up to the
-    second, `bad` pixels left out. Photutils unrolls a box into a line before it clips it, so a
-    clipped pixel takes with it the ones beside it in that line: row after row for a whole box,
-    and column after column for one cut short by one edge. The box at the corner, cut by both,
-    it clips as an image. The same is done here."""
+    box: tuple[int, int],
+) -> tuple[Array[f64, 1], int]:
+    """The box of `data` from the first of `rows` and `columns` up to the second, laid out as
+    Photutils clips it, NaN for `bad` pixels, and the columns of that layout.
+    Photutils unrolls a box into a line before it clips it, so a clipped pixel takes with it the
+    ones beside it in that line: row after row for a whole box, and column after column for one
+    cut short by one edge. The box at the corner, cut by both, it clips as an image. The same is
+    done here."""
     top, bottom = rows
     left, right = columns
     height = bottom - top
@@ -76,4 +77,14 @@ def grown_box(
             if not bad[top + i, left + j]:
                 values[j * height + i if down else i * width + j] = data[top + i, left + j]
     corner = height < box[0] and width < box[1]
-    return grown_stats(values, width if corner else height * width, spec)
+    return (values, width if corner else height * width)
+
+
+def grown_box(
+    data: Array[f64, 2], bad: Array[bool, 2], rows: tuple[int, int], columns: tuple[int, int],
+    box: tuple[int, int], spec: BoxSpec,
+) -> BoxStats:
+    """The statistics of the box of `data` from the first of `rows` and `columns` up to the
+    second, `bad` pixels left out, clipped with `grow` in the layout of `unrolled_box`."""
+    values, width = unrolled_box(data, bad, rows, columns, box)
+    return grown_stats(values, width, spec)

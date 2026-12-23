@@ -405,7 +405,7 @@ fn interp1d_matches_scipy() {
 }
 
 /// The text the panic of the case `key` must hold: `SciPy`'s own message `raw`, apart from
-/// `bad_fill_str`, whose message ends with how NumPy writes a text of its own type.
+/// `bad_fill_str`, whose message ends with how `NumPy` writes a text of its own type.
 fn expected_panic_needle<'a>(key: &str, raw: &'a str) -> &'a str {
     if key == "bad_fill_str" {
         "could not convert string to float:"

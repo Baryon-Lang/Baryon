@@ -14,6 +14,7 @@ from astrobaryon.modeling.fitting import TRFLSQFitter
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_fitting import NonFiniteValueError
 from photutils_local import LocalBackground
+from photutils_nddata import AnyImage, image_parts
 from photutils_psf_engine import FitImage, PSFFitInfo, StarFit, fit_stars
 from photutils_psf_flags import NO_CONVERGENCE
 from photutils_psf_groupers import SourceGrouper
@@ -153,6 +154,21 @@ class PSFPhotometry[M: PSFModel](Struct):
         found = self._fitted(data, masked, error, given)
         self._warn_unconverged()
         return found
+
+    def __call__(
+        self: InOut[Self], data: AnyImage, *, init_params: PSFInitParams | None = None
+    ) -> Raises[DataFrame[PSFSource] | None, RuntimeError | ValueError | NonFiniteValueError]:
+        """The table of the stars of an `NDData` or `CCDData`, with its own mask, and its own
+        errors as standard deviations, whichever kind they are. Costs a copy of them more."""
+        parts = image_parts(data, True)
+        return self(parts.data, mask=parts.mask, error=parts.error, init_params=init_params)
+
+    def __call__[F: PSFFinder](
+        self: InOut[Self], data: AnyImage, *, finder: F
+    ) -> Raises[DataFrame[PSFSource] | None, RuntimeError | ValueError | NonFiniteValueError]:
+        """The same, starting where `finder`, a star finder of the program's own, says."""
+        parts = image_parts(data, True)
+        return self(parts.data, finder=finder, mask=parts.mask, error=parts.error)
 
     def _begun(
         self: InOut[Self], data: Array[f64, 2], mask: Array[bool, 2] | None,
