@@ -20,6 +20,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A comprehension goes over such a class, and so do `enumerate`, `zip` and `reversed`. A trait may
   list the methods, so a function with a type parameter uses `x[i]`, `len(x)` and `v in x`
   ([reference](docs/reference/class-indexing.md#through-a-trait), roadmap 3.34.4).
+- **A Python name Baryon does without says what to use**: `import numpy`, `pandas`, `scipy`,
+  `matplotlib`, `astropy` and fourteen more modules, built-ins such as `isinstance` and
+  `FileNotFoundError`, and calls such as `random.random()` and `plt.xlabel()`
+  ([reference](docs/reference/differences-from-python.md#names-that-look-like-pythons-modules),
+  roadmap 1.7.89).
 - **`{name!r}` and `{x=}` in f-strings**, as in Python, for text, numbers, and tuples, lists,
   dicts and optionals of them, and a string literal in several parts, `"a" "b"`
   ([Text](docs/reference/types.md#strings), roadmap 1.7.45).

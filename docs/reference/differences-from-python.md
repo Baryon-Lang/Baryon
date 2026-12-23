@@ -153,3 +153,7 @@ CPython's. They follow Python's names where Python has the function, so `from ma
 reads as expected, but `random` provides counter-based generators such as `Philox` that Python's
 module does not. Running a program under CPython therefore needs a small shim library; roadmap
 idea I.11 proposes one, to use CPython as a reference for checking the compiler's output.
+
+A Python name Baryon does without is an error that names its replacement: `import numpy` says that
+arrays are built in, `import pandas` that `DataFrame` is, and `FileNotFoundError`, `isinstance`,
+`repr`, `random.random()` and `plt.xlabel()` each say what to write.
