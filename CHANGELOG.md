@@ -760,6 +760,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `re` refuses the flags that Python refuses, `re.A | re.U` and the flag 4, given with the pattern or
   written in it, `(?u)` ([Regular expressions](docs/reference/regular-expressions.md), issue #2527,
   roadmap 1.9.1443).
+- `star in stars`, `stars.count(star)`, `index`, `remove` and `==` on lists and tuples of structs
+  call the struct's `__eq__`, in Python's order; the check passed them and the build stopped. For
+  items no comparison is built for, and for a slice `stars[0:1] = more` of structs that move, the
+  check now says so ([Comparing tuples and
+  lists](docs/reference/collection-types.md#comparing-tuples-and-lists), issue #2525, roadmap
+  1.9.1442).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

@@ -108,6 +108,7 @@ mod indices;
 mod initializer_calls;
 mod initializers;
 mod integrate;
+mod item_equality;
 mod iterable_lists;
 mod joining;
 mod keyword_overloads;

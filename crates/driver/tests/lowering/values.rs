@@ -310,8 +310,8 @@ fn(_1: i64) -> None {
     );
 }
 
-/// `==` on a dict, or on a tuple or a list that holds a struct or a dict, is not built yet, and
-/// the error names the comparison and the item's type at the comparison (roadmap 1.9.224).
+/// `==` on a dict, or on a tuple or a list that holds a dict, is not built yet, and
+/// the check names the comparison and the item's type (roadmap 1.9.224).
 #[test]
 fn comparisons_of_items_not_built_are_errors_that_name_the_type() {
     let program = "\
@@ -320,19 +320,19 @@ fn comparisons_of_items_not_built_are_errors_that_name_the_type() {
     assert_eq!(
         lower(program, "compare"),
         "\
-error: lowering does not handle `==` on values of type `dict[i64, i64]` yet
+error: `==` cannot compare `dict[i64, i64]` values
  --> main.byn:2:12
   |
 2 |     print(a == a, b != b)
-  |            ^^^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues
+  |            ^^^^^ not built yet
+  = note: values of this type are not compared yet; loop over them and compare the values you need
 
-error: lowering does not handle `!=` on values of type `dict[i64, i64]` yet
+error: `!=` cannot compare `dict[i64, i64]` values
  --> main.byn:2:20
   |
 2 |     print(a == a, b != b)
-  |                    ^^^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
+  |                    ^^^^^ not built yet
+  = note: values of this type are not compared yet; loop over them and compare the values you need"
     );
 }
 
