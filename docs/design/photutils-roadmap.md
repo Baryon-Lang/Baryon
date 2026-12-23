@@ -278,6 +278,10 @@ table: DataFrame[Shapes] = catalog.to_table(columns=["label", "xcentroid", "ycen
 name and type. `catalog.to_table()` with no columns gives Photutils' default set, in a schema
 the library defines.
 
+As built (roadmap 4.7.44), a table of other columns names them with their values, which needs no
+struct and takes units: `DataFrame({"label": catalog.label, "area": catalog.area * u.pix**2})`.
+Whether `to_table(columns=...)` is wanted beside it is an open question.
+
 ## The second comparison
 
 Rows 4.7.2 to 4.7.23 were planned from Photutils' 197 public names. On 2026-12-23, with every name

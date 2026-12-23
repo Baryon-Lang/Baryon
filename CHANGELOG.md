@@ -12,6 +12,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- A table of any columns of a Photutils-Baryon catalogue, with units:
+  `DataFrame({"label": catalog.label, "flux": catalog.kron_flux * u.electron})`, which `Table.write`
+  saves for AstroPy
+  ([reference](docs/reference/photutils-catalog.md#choosing-the-tables-columns), roadmap 4.7.44).
 - Fitting a model to an image is faster: `TRFLSQFitter` and `optimize.least_squares` with
   `method="trf"` factor the derivatives of 1,000 points or more to a small matrix first, and
   `Sersic2D` uses every core. Nine Sérsic fits of about 50,000 pixels take 0.8 s on four cores and

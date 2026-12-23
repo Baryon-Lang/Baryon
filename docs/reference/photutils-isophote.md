@@ -310,7 +310,7 @@ area integrators; an ellipse of semimajor axis `a` takes about `2 pi a` samples,
 | `iso.sample` | `iso.values`, `iso.geometry`, `iso.sampled_coordinates()` | An isophote keeps its samples, not the image |
 | `isolist.to_table()`, `iso.to_table()` | The same, a `DataFrame[IsophoteRow]` | The main columns only, read as `table.sma`; angles are plain numbers of degrees; None is NaN |
 | `print(iso)` | `print(iso.to_table())` | `print` shows a struct's fields |
-| `isolist.to_table(columns="all")` | `isolist.rms` and the other properties | See below |
+| `isolist.to_table(columns="all")` | `DataFrame({"sma": isolist.sma, "rms": isolist.rms})`, with the columns wanted | [The columns are named with their values](photutils-catalog.md#choosing-the-tables-columns) |
 | `INTEGRATORS` | Not provided | A dictionary of Photutils' internal classes; `integrmode` takes their names |
 | `build_ellipse_model(image.shape, isolist)` | The same | A spline the knots do not suit panics, where SciPy raises `ValueError` |
 | `geometry.find_center(image)` near an edge | `ValueError` | Photutils raises `MaskError` |
@@ -372,7 +372,7 @@ as the chief designer approved (2026-12-21), allow:
 
 ## Not built yet
 
-`to_table(columns=...)` beyond the main columns: a table's columns are fixed when the program
-compiles, and one whose columns are named by strings waits for a design (idea I.89 of the
-[roadmap](../../ROADMAP.md)). Until then each quantity is an array, such as `isolist.rms`, and a
-struct of your own holds the ones you want as a row of a `DataFrame`.
+Nothing of the fit's results. A table of other columns than the main ones is a `DataFrame` that names
+them, such as `DataFrame({"sma": isolist.sma, "rms": isolist.rms})`, where Photutils writes
+`isolist.to_table(columns=["sma", "rms"])`:
+[Choosing the table's columns](photutils-catalog.md#choosing-the-tables-columns).
