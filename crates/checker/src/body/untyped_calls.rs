@@ -171,14 +171,25 @@ impl<'db> Body<'db> {
         self.lowerer.error(node, &message, "not built", Some(&hint))
     }
 
-    /// The error for `module.member` read as a value at `node`, where `member` is no constant
-    /// the compiler builds in: `zlib.nothing`, or `math.sqrt` without its call. Only a call of
-    /// a built-in function has a type (roadmap 1.9.56).
-    pub(super) fn standard_value(&mut self, node: NodeId, module: &str, member: &str) -> Type<'db> {
+    /// The type of `module.member` read as a value at `node`, where `member` is no constant the
+    /// compiler builds in and `expected` is the type wanted there. A function of `math` is one
+    /// ([`math_value`](Self::math_value)). Anything else, such as `zlib.nothing`, is an error,
+    /// as only a call of another built-in function has a type (roadmap 1.9.56).
+    pub(super) fn standard_value(
+        &mut self,
+        node: NodeId,
+        (module, member): (&str, &str),
+        expected: Option<Type<'db>>,
+    ) -> Type<'db> {
+        if module == "math"
+            && let Some(ty) = self.math_value(member, expected)
+        {
+            return ty;
+        }
         let message = format!("`{module}.{member}` is not a value in Baryon");
         let hint = format!(
-            "only a module's constants are read without a call, such as `math.pi`; the language \
-             reference lists what `{module}` has"
+            "only a module's constants, such as `math.pi`, and most functions of `math` are read \
+             without a call; the language reference lists what `{module}` has"
         );
         self.lowerer
             .error(node, &message, "not a constant", Some(&hint))

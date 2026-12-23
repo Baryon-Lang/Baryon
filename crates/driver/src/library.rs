@@ -272,6 +272,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "lzma_sha256",
     "lzma_writer",
     "math",
+    "math_functions",
     "ndimage",
     "ndimage_filters",
     "ndimage_interpolation",
