@@ -368,7 +368,7 @@ fn the_reference_programs_print_what_the_page_says() -> io::Result<()> {
     page_holds(
         "image-retouch",
         include_str!("../../../../docs/reference/image-retouch.md"),
-        3,
+        5,
     )
 }
 

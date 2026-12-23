@@ -11,6 +11,7 @@ marks so close to each other that they look like a line. It is a first draft;
 | [`paint(image, along, color, mode=Blend.NORMAL, seed=0)`](#painting) | The picture with a stroke of a colour |
 | [`erase(image, along, seed=0)`](#erasing) | The picture made clear along a stroke |
 | [`stroke(size, along, seed=0)`](#a-stroke-as-a-selection) | What a stroke covers, as a [selection](image-selections.md) |
+| [`smudge(image, along, rate=0.5, seed=0)`](image-retouch.md#smudge) | The picture with its colours dragged along |
 | [`Touch(x, y, pressure=1.0, tilt=0.0, time=0.0)`](#a-pen) | Where a pen was, and how it was held |
 | [`Stamp(pictures, size=0.0, angle=0.0, spacing=0.25, jitter=0.0, opacity=1.0, flow=1.0, dynamics=[], rate=0.0)`](#marks-from-pictures) | A brush whose marks are pictures |
 | [`Dynamic(input, setting, full=1.0, curve=[(0.0, 0.0), (1.0, 1.0)])`](#dynamics) | How the hand changes the brush |
@@ -289,4 +290,5 @@ that all marks cover together, so a wide brush with a small `spacing` is the slo
 
 ## Not built yet
 
-The MyPaint engine, clone, heal and smudge (roadmap 4.8.17).
+The MyPaint engine (roadmap 4.8.17). Clone, heal, dodge and burn are under
+[Image retouching](image-retouch.md).

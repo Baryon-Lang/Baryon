@@ -1,7 +1,7 @@
 # Image retouching
 
-`images.retouch` repairs a picture from [`images`](images.md) with its own parts, as GIMP's Clone
-and Heal tools do. Each tool works in a [selection](image-selections.md), which is most often the stroke of
+`images.retouch` repairs a picture from [`images`](images.md) with its own parts, as GIMP's Clone,
+Heal, and Dodge/Burn tools do. Each tool works in a [selection](image-selections.md), which is most often the stroke of
 a [brush](image-brushes.md). It is a first draft; [roadmap](../../ROADMAP.md) 4.8.17 lists what
 follows.
 
@@ -9,6 +9,9 @@ follows.
 | --- | --- |
 | [`clone(image, selection, source, target, picture=None, plane=[])`](#clone) | The picture with a part of it copied elsewhere |
 | [`heal(image, selection, source, target, picture=None, plane=[])`](#heal) | The same, but the copy takes on the light and colour of its new place |
+| [`dodge(image, selection, stops=0.5, tones=Tones.ALL)`](#dodge-and-burn) | The picture lighter there, or darker |
+| [`Brush.smudge(image, along, rate=0.5, seed=0)`](#smudge) | Colours dragged along by a brush |
+| [`selection.apply(image, changed)`](#blur-and-sharpen-by-hand) | Any filter, only along a stroke |
 
 Places are `(x, y)` in pixels from the top left corner, so the middle of the first pixel is at
 `(0.5, 0.5)`.
@@ -116,10 +119,86 @@ blemish: a stroke that ends in the middle of a dark spot pulls the dark in.
 
 Healing changes colours, not alpha, and works on the sRGB numbers as they are.
 
+## Dodge and burn
+
+`dodge` adds light by stops, as a photographer counts them: 1 is twice the light, 0.5 about 1.4
+times. With `stops` below 0 it burns, which is to darken. `tones` keeps to a part of the picture:
+
+| `tones` | How much a pixel changes, by its lightness L from 0 to 1 |
+| --- | --- |
+| `Tones.ALL` | In full |
+| `Tones.SHADOWS` | (1 - L)², in full at black |
+| `Tones.MIDTONES` | 2 L (1 - L), at most by half, where L is 0.5 |
+| `Tones.HIGHLIGHTS` | L², in full at white |
+
+The last three add up to the first. L is the lightness L* of CIE 15.
+
+```python
+from images import Image
+from images.brushes import Brush
+from images.paths import Path
+from images.retouch import Tones, dodge
+
+
+def main() -> Raises[None, ValueError]:
+    samples: Array[u8, 2] = Array.zeros((60, 90), u8)
+    for column in range(90):
+        samples[:, column] = u8(40 + 80 * (column // 30))
+    photo = Image.fromarray(samples)
+    stroke = Brush(30.0, hardness=0.5).stroke(photo.size, Path.from_svg("M 0 30.5 H 90"))
+    for name, lit in [
+        ("before", photo.copy()),
+        ("lighter", dodge(photo, stroke, 0.5)),
+        ("darker", dodge(photo, stroke, -0.5)),
+        ("shadows", dodge(photo, stroke, 0.5, Tones.SHADOWS)),
+    ]:
+        print(name, lit.to_array(u8)[30, 15::30, 0])
+```
+
+```text
+before [ 40 120 200]
+lighter [ 48 141 233]
+darker [ 33 102 171]
+shadows [ 46 125 201]
+```
+
+## Smudge
+
+`smudge` is a method of [`Brush`](image-brushes.md), since it follows the marks of one. Each mark
+takes the share `rate` of the colour a step behind it. With `rate=1.0` the colour under the brush
+goes along to the end, as with a finger in wet paint; with less it is left behind on the way.
+
+```python
+from images import Image
+from images.brushes import Brush, Touch
+
+
+def main() -> Raises[None, ValueError]:
+    samples: Array[u8, 2] = Array.zeros((20, 60), u8)
+    samples[:, :20] = 255
+    ground = Image.fromarray(samples)
+    pull = [Touch(10.5, 10.5), Touch(45.5, 10.5)]
+    for rate in [0.5, 0.9, 1.0]:
+        print(rate, Brush(10.0).smudge(ground, pull, rate).to_array(u8)[10, 15:60:5, 0])
+```
+
+```text
+0.5 [255 255 228 165 102  55   3   0   0]
+0.9 [255 255 255 254 251 246 198  27   0]
+1.0 [255 255 255 255 254 253 233  52   0]
+```
+
+## Blur and sharpen by hand
+
+A stroke is a selection, so any [filter](image-filters.md) can follow a brush:
+`stroke.apply(photo, gaussian_blur(photo, 3.0))` softens along it, and
+`stroke.apply(photo, unsharp_mask(photo, 2.0, 0.8))` sharpens.
+
 ## Errors
 
 | What went wrong | Error |
 | --- | --- |
+| A `rate` outside 0 to 1, or `stops` that are not finite or beyond 20 either way | `ValueError` |
 | A selection of another size than the picture | `ValueError` |
 | A place that is not finite | `ValueError` |
 | A `plane` without exactly 4 corners, or whose corners do not go around it once | `ValueError` |
@@ -131,6 +210,9 @@ On 4 cores and 24 million pixels `clone` takes 3 seconds, along a plane or not, 
 mixes the whole picture whatever the size of the selection. `heal` adds to that 1.4 seconds for a
 disc 1,000 pixels wide; the time grows with the area of the box around the selection.
 
+On 6 million pixels `dodge` takes 0.4 seconds, and `smudge` around an ellipse 2,000 pixels wide 0.9
+with a brush of 20 pixels and 1.6 with one of 200.
+
 ## Not built yet
 
-Smudging, and dodging and burning (roadmap 4.8.17).
+The brushes of MyPaint (roadmap 4.8.17).

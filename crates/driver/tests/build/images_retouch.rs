@@ -31,6 +31,19 @@ fn a_healed_copy_leaves_no_seam() -> io::Result<()> {
     Ok(())
 }
 
+/// Smudging takes the shares worked out by hand at each step, and light goes by stops.
+#[test]
+fn colour_is_dragged_and_light_goes_by_stops() -> io::Result<()> {
+    let found = printed_beside(
+        "images-smudge",
+        include_str!("../fixtures/images/smudge.byn"),
+        &[],
+        &[],
+    )?;
+    assert_eq!(found, SMUDGED);
+    Ok(())
+}
+
 /// What `retouch.byn` prints.
 const CLONED: &str = "\
 clone
@@ -65,5 +78,35 @@ True
 True
 True
 RGB
+images and selection do not match
+";
+
+/// What `smudge.byn` prints.
+const SMUDGED: &str = "\
+smudge
+[65535 65535 65535 65535 65535 65535 65535 65535 65535 65535     0     0]
+[65535 65535 65535 61793 55541 48192 40705 33639 18173  5552     0     0]
+[65535 65535 65535     0     0     0     0     0     0     0     0     0]
+0.0
+[[255   0   0 255]
+ [255   0   0 255]
+ [255   0   0 255]
+ [255   0   0 223]
+ [255   0   0 128]
+ [255   0   0  32]
+ [  0   0   0   0]
+ [  0   0   0   0]]
+dodge
+[0.         0.28538418 0.55235213 0.81932014 1.0862881  1.353256  ]
+[0.         0.2500228  0.44444636 0.62609327 0.80799717 1.        ]
+[0.         0.22587627 0.46928012 0.69415206 0.8759348  1.        ]
+[0.         0.20334637 0.42518783 0.68015105 0.9834818  1.353256  ]
+[0.         0.13603416 0.28586486 0.6        0.8        1.        ]
+what is refused
+rate is 0 to 1, not -0.1
+rate is 0 to 1, not 1.1
+rate is 0 to 1, not nan
+stops is -20 to 20, not nan
+stops is -20 to 20, not 21.0
 images and selection do not match
 ";

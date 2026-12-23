@@ -32,6 +32,8 @@ from images_brushes_strokes import Dynamic as Dynamic
 from images_brushes_strokes import Input as Input
 from images_brushes_strokes import Setting as Setting
 from images_brushes_strokes import Touch as Touch
+from images_light import divided, light_of, multiplied, of_light
+from images_retouch_light import dragged
 from images_brushes_paint import (
     check, check_touches, checked_dynamics, cleared, painted, touches_on,
 )
@@ -181,6 +183,53 @@ class Brush(Struct):
         As above.
         """
         return cleared(image, self.stroke(image.size, touches, seed))
+
+    def smudge(
+        self, image: Image, path: Path, rate: f64 = 0.5, seed: int = 0
+    ) -> Raises[Image, ValueError]:
+        """`image` with its colours dragged along `path`, as a finger does in wet paint. `rate` is
+        how much of the colour under the brush goes along at each mark: with 1 it goes to the end,
+        with less it is left behind on the way. Along each curve of `path` in turn.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            photo = Image.open("moon.png")
+            pull = Path.from_svg("M 100 100 C 140 80 180 120 220 100")
+            Brush(24.0, hardness=0.4).smudge(photo, pull, 0.8).save("smudged.png")
+        ```
+
+        # Errors
+
+        As for `stroke`, and `ValueError` when `rate` is outside 0 to 1.
+        """
+        check("rate", rate, 0.0, 1.0)
+        light = multiplied(light_of(image))
+        bristles = self._bristles()
+        for k, curve in enumerate(path.curves):
+            dragged(light, self.tip, dabs_along(bristles, touches_on(curve), seed + k), rate)
+        return of_light(image, divided(light))
+
+    def smudge(
+        self, image: Image, touches: list[Touch], rate: f64 = 0.5, seed: int = 0
+    ) -> Raises[Image, ValueError]:
+        """The same as a pen moves.
+
+        ```python
+        def main() -> Raises[None, OSError | ValueError]:
+            photo = Image.open("moon.png")
+            pen = [Touch(100.0, 100.0), Touch(160.0, 110.0, pressure=0.4)]
+            Brush(24.0).smudge(photo, pen).save("smudged.png")
+        ```
+
+        # Errors
+
+        As above.
+        """
+        check("rate", rate, 0.0, 1.0)
+        check_touches(touches)
+        light = multiplied(light_of(image))
+        dragged(light, self.tip, dabs_along(self._bristles(), touches, seed), rate)
+        return of_light(image, divided(light))
 
     def _bristles(self) -> Raises[Bristles, ValueError]:
         """The brush as the maths needs it, once every setting is in its range."""
