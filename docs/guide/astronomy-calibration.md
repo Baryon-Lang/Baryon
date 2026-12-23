@@ -154,7 +154,7 @@ File `crowded/main.byn`:
 from astrobaryon.modeling.fitting import NonFiniteValueError
 from astrobaryon.nddata import CCDData, Uncertainty
 from math import log, log10
-from photutils.background import LocalBackground, MedianBackground
+from photutils.background import MedianBackground
 from photutils.detection import DAOStarFinder
 from photutils.psf import CircularGaussianPRF, IterativePSFPhotometry, SourceGrouper
 
