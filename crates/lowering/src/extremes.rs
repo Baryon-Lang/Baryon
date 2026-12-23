@@ -4,14 +4,18 @@
 //!
 //! The scan keeps the best element so far. For floats, one that decides at each element whether
 //! to replace it cannot take several elements at a time: a NaN and the sign of a zero make the
-//! answer depend on the order. The plain scan of 64-bit
-//! integers has no such trouble but was measured at half the speed of the one below. So a row of
-//! either is taken a stretch of [`STRETCH`] elements at a time (roadmap 1.14.28). A first loop,
-//! which has no branch and so becomes vector instructions, asks whether any element would
-//! replace the best so far. A stretch with one is asked again about its last element, which is
-//! the answer where the values keep rising, and only then scanned one by one, so the result has
-//! the bits of the plain scan. A `Fixed` array
-//! and a row shorter than a stretch are only scanned.
+//! answer depend on the order. The plain scan
+//! of 64-bit integers has no such trouble but is slower too. So a row of either is taken a
+//! stretch of [`STRETCH`] elements at a time (roadmap 1.14.28), in up to three steps:
+//!
+//! 1. A loop without a branch, which becomes vector instructions, asks whether any element would
+//!    replace the best so far. Mostly none does, and the stretch is done.
+//! 2. Otherwise [`LANES`] running bests share the elements, and the best of them is the answer.
+//! 3. Where the order matters, after a NaN or when the answer is a zero, the elements are scanned
+//!    one by one, so the result has the bits of the plain scan.
+//!
+//! A row shorter than a stretch starts at step 2, and one shorter than [`SHORT`], or a `Fixed`
+//! array, is only scanned.
 
 use crate::builder::Builder;
 use mir::{
@@ -25,6 +29,12 @@ use types::{Primitive, TypeKind};
 /// array of a few hundred elements gains most from short stretches, since fewer of its elements
 /// are scanned again, and one of millions loses nothing by them.
 const STRETCH: i128 = 64;
+
+/// How many running bests a search of a stretch keeps: a power of two.
+const LANES: i128 = 4;
+
+/// The length below which a row is only scanned one by one, the quickest for so few.
+const SHORT: i128 = 8;
 
 /// A scan in progress: the array, the best element so far, the comparison that replaces it with
 /// whether the elements are floats, and the locals [`Builder::keep_extreme`] works in.
@@ -173,10 +183,26 @@ impl<'db> Builder<'db> {
             source.clone().project(Projection::Index(indices))
         };
         let int = self.int_type();
-        let ty = self.body.locals[best.index()].ty;
         let first = self.zero_index(node);
+        let (short, long, end) = (self.new_block(), self.new_block(), self.new_block());
+        let few = Operand::Constant(Constant::integer(int, SHORT));
+        self.branch_if(
+            (BinaryOperator::Less, length.clone(), &few),
+            (short, long),
+            node,
+        );
+        self.start(short);
+        let last = self.temporary(int, node);
+        self.assign(Place::from(last), Rvalue::Use(length.clone()), node);
+        self.stretch_loop((first, last, 1), node, &mut |builder, index| {
+            let at = element(index);
+            builder.keep_extreme(Place::from(best), at, (test, float), scratch, node);
+        });
+        self.terminate(TerminatorKind::Goto(end), node);
+
+        self.start(long);
         let (header, stretch) = (self.new_block(), self.new_block());
-        let (search, next, end) = (self.new_block(), self.new_block(), self.new_block());
+        let (search, next) = (self.new_block(), self.new_block());
         self.terminate(TerminatorKind::Goto(header), node);
         self.start(header);
         self.branch_if(
@@ -198,7 +224,7 @@ impl<'db> Builder<'db> {
         );
         self.start(shorten);
         self.assign(Place::from(stop), Rvalue::Use(length.clone()), node);
-        // A row shorter than a stretch is quicker to scan than to ask about first.
+        // A row shorter than a stretch is quicker to search than to ask about first.
         let zero = Operand::Constant(Constant::integer(int, 0));
         self.branch_if(
             (BinaryOperator::Equal, copy(first), &zero),
@@ -208,39 +234,11 @@ impl<'db> Builder<'db> {
 
         self.start(ask);
         let within = self.none_better((&element, best, test), (first, stop), node);
-        let guess = self.new_block();
-        self.branch(copy(within), (next, guess), node);
-
-        // The last element is the answer when the values keep rising (for `max`), so it is tried
-        // before the scan. Not a zero, whose sign depends on which zero comes first.
-        self.start(guess);
-        let (last, trial) = (self.temporary(int, node), self.temporary(ty, node));
-        let one = Operand::Constant(Constant::integer(int, 1));
-        let before = Rvalue::Binary(BinaryOperator::Subtract, copy(stop), one);
-        self.assign(Place::from(last), before, node);
-        let value = Rvalue::Use(Operand::Copy(element(last)));
-        self.assign(Place::from(trial), value, node);
-        let (nonzero, sure, take) = (self.new_block(), self.new_block(), self.new_block());
-        self.branch_if((test, copy(trial), &copy(best)), (nonzero, search), node);
-        self.start(nonzero);
-        let zero = Operand::Constant(self.number_constant(ty, 0));
-        self.branch_if(
-            (BinaryOperator::NotEqual, copy(trial), &zero),
-            (sure, search),
-            node,
-        );
-        self.start(sure);
-        let within = self.none_better((&element, trial, test), (first, stop), node);
-        self.branch(copy(within), (take, search), node);
-        self.start(take);
-        self.assign(Place::from(best), Rvalue::Use(copy(trial)), node);
-        self.terminate(TerminatorKind::Goto(next), node);
+        self.branch(copy(within), (next, search), node);
 
         self.start(search);
-        self.stretch_loop((first, stop), node, &mut |builder, index| {
-            let at = element(index);
-            builder.keep_extreme(Place::from(best), at, (test, float), scratch, node);
-        });
+        let row = (&element as &dyn Fn(Local) -> Place, best, (test, float));
+        self.search_stretch(row, scratch, (first, stop), node);
         self.terminate(TerminatorKind::Goto(next), node);
 
         self.start(next);
@@ -249,13 +247,115 @@ impl<'db> Builder<'db> {
         self.start(end);
     }
 
+    /// Takes the elements from `first` up to `stop` into `best`.
+    ///
+    /// Each of [`LANES`] running bests takes every fourth element, so four comparisons need not
+    /// wait for each other, and the best of the four is the answer unless there was a NaN, or it
+    /// is a zero that `best` was not: then the order matters, and the elements are scanned one by
+    /// one.
+    fn search_stretch(
+        &mut self,
+        (element, best, (test, float)): (&dyn Fn(Local) -> Place, Local, (BinaryOperator, bool)),
+        scratch: (Local, Local, Local),
+        (first, stop): (Local, Local),
+        node: NodeId,
+    ) {
+        let copy = |local: Local| Operand::Copy(Place::from(local));
+        let int = self.int_type();
+        let ty = self.body.locals[best.index()].ty;
+        let number = |value| Operand::Constant(Constant::integer(int, value));
+        let (scan, end) = (self.new_block(), self.new_block());
+        let count = self.temporary(int, node);
+        let difference = Rvalue::Binary(BinaryOperator::Subtract, copy(stop), copy(first));
+        self.assign(Place::from(count), difference, node);
+        let lanes: Vec<Local> = (0..LANES).map(|_| self.temporary(ty, node)).collect();
+        for &lane in &lanes {
+            self.assign(Place::from(lane), Rvalue::Use(copy(best)), node);
+        }
+        // The first index past the last whole group of lanes.
+        let whole = self.temporary(int, node);
+        let groups = Rvalue::Binary(BinaryOperator::BitAnd, copy(count), number(-LANES));
+        self.assign(Place::from(whole), groups, node);
+        let sum = Rvalue::Binary(BinaryOperator::Add, copy(first), copy(whole));
+        self.assign(Place::from(whole), sum, node);
+        self.stretch_loop((first, whole, LANES), node, &mut |builder, index| {
+            for (&lane, offset) in lanes.iter().zip(0..) {
+                let at = builder.temporary(int, node);
+                let sum = Rvalue::Binary(BinaryOperator::Add, copy(index), number(offset));
+                builder.assign(Place::from(at), sum, node);
+                builder.keep_extreme(lane.into(), element(at), (test, false), scratch, node);
+            }
+        });
+        self.stretch_loop((whole, stop, 1), node, &mut |builder, index| {
+            let at = element(index);
+            builder.keep_extreme(lanes[0].into(), at, (test, false), scratch, node);
+        });
+        for &lane in &lanes[1..] {
+            self.keep_extreme(lanes[0].into(), lane.into(), (test, false), scratch, node);
+        }
+        let take = self.new_block();
+        if float {
+            let boolean = self.boolean_type();
+            let missing = self.any_missing(element, (first, stop), node);
+            let zero = Operand::Constant(self.number_constant(ty, 0));
+            let (now, before) = (self.temporary(boolean, node), self.temporary(boolean, node));
+            let equal = Rvalue::Binary(BinaryOperator::Equal, copy(lanes[0]), zero.clone());
+            self.assign(Place::from(now), equal, node);
+            let unequal = Rvalue::Binary(BinaryOperator::NotEqual, copy(best), zero);
+            self.assign(Place::from(before), unequal, node);
+            let both = Rvalue::Binary(BinaryOperator::BitAnd, copy(now), copy(before));
+            self.assign(Place::from(now), both, node);
+            let either = Rvalue::Binary(BinaryOperator::BitOr, copy(now), copy(missing));
+            self.assign(Place::from(now), either, node);
+            self.branch(copy(now), (scan, take), node);
+        } else {
+            self.terminate(TerminatorKind::Goto(take), node);
+        }
+        self.start(take);
+        self.assign(Place::from(best), Rvalue::Use(copy(lanes[0])), node);
+        self.terminate(TerminatorKind::Goto(end), node);
+
+        self.start(scan);
+        self.stretch_loop((first, stop, 1), node, &mut |builder, index| {
+            let at = element(index);
+            builder.keep_extreme(Place::from(best), at, (test, float), scratch, node);
+        });
+        self.terminate(TerminatorKind::Goto(end), node);
+        self.start(end);
+    }
+
+    /// A `bool` local that says whether any float from `first` up to `stop` is a NaN.
+    fn any_missing(
+        &mut self,
+        element: &dyn Fn(Local) -> Place,
+        (first, stop): (Local, Local),
+        node: NodeId,
+    ) -> Local {
+        let copy = |local: Local| Operand::Copy(Place::from(local));
+        let boolean = self.boolean_type();
+        let (any, holds) = (self.temporary(boolean, node), self.temporary(boolean, node));
+        let no = Operand::Constant(Constant {
+            ty: boolean,
+            value: ConstantValue::Bool(false),
+        });
+        self.assign(Place::from(any), Rvalue::Use(no), node);
+        self.stretch_loop((first, stop, 1), node, &mut |builder, index| {
+            let value = Operand::Copy(element(index));
+            let unequal = Rvalue::Binary(BinaryOperator::NotEqual, value.clone(), value);
+            builder.assign(Place::from(holds), unequal, node);
+            let either = Rvalue::Binary(BinaryOperator::BitOr, copy(any), copy(holds));
+            builder.assign(Place::from(any), either, node);
+        });
+        any
+    }
+
     /// A `bool` local that says no element from `first` up to `stop` would replace `best`: none
     /// is better, as `test` compares, or a NaN. Every element is read and nothing is decided
     /// along the way, so the loop becomes vector instructions.
     fn none_better(
         &mut self,
         (element, best, test): (&dyn Fn(Local) -> Place, Local, BinaryOperator),
-        stretch: (Local, Local),
+        (first, stop): (Local, Local),
         node: NodeId,
     ) -> Local {
         let copy = |local: Local| Operand::Copy(Place::from(local));
@@ -270,7 +370,7 @@ impl<'db> Builder<'db> {
             self.temporary(self.body.locals[best.index()].ty, node),
             self.temporary(boolean, node),
         );
-        self.stretch_loop(stretch, node, &mut |builder, index| {
+        self.stretch_loop((first, stop, 1), node, &mut |builder, index| {
             let read = Rvalue::Use(Operand::Copy(element(index)));
             builder.assign(Place::from(value), read, node);
             for (test, other) in [(test, best), (BinaryOperator::NotEqual, value)] {
@@ -285,10 +385,10 @@ impl<'db> Builder<'db> {
         within
     }
 
-    /// Runs `each` with an index that counts from `first` up to `stop`, not included.
+    /// Runs `each` with an index that counts from `first` up to `stop`, not included, by `stride`.
     fn stretch_loop(
         &mut self,
-        (first, stop): (Local, Local),
+        (first, stop, stride): (Local, Local, i128),
         node: NodeId,
         each: &mut dyn FnMut(&mut Self, Local),
     ) {
@@ -306,8 +406,8 @@ impl<'db> Builder<'db> {
         );
         self.start(body);
         each(self, index);
-        let one = Operand::Constant(Constant::integer(int, 1));
-        let sum = Rvalue::Binary(BinaryOperator::Add, copy(index), one);
+        let stride = Operand::Constant(Constant::integer(int, stride));
+        let sum = Rvalue::Binary(BinaryOperator::Add, copy(index), stride);
         self.assign(Place::from(index), sum, node);
         self.terminate(TerminatorKind::Goto(header), node);
         self.start(end);
