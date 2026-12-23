@@ -53,7 +53,7 @@ pub use array_files::{
     ArrayHeader, ElementLayout, baryon_rt_array_from_file, baryon_rt_array_to_file,
 };
 pub use blas::{Gemm, baryon_rt_matrix_product_f32, baryon_rt_matrix_product_f64};
-pub use clock::{baryon_rt_monotonic_clock, baryon_rt_wall_clock};
+pub use clock::{baryon_rt_monotonic_clock, baryon_rt_sleep, baryon_rt_wall_clock};
 pub use complex::{
     baryon_rt_power_complex64, baryon_rt_power_complex128, baryon_rt_print_complex64,
     baryon_rt_print_complex128,

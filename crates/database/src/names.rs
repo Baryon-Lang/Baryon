@@ -22,8 +22,10 @@ use syntax::{NodeId, SyntaxTree};
 /// measure, and `def_unit`, which names a unit, are decision 0078's. `default_types` is the class
 /// decorator decision 0091 gives a generic class's default type arguments. `Warning` is the base
 /// of a warning category, as `Exception` is of an error type (decision 0082). `Borrow` marks a
-/// `__getitem__` that hands out the element itself (decision 0101).
-pub const BUILTINS: [&str; 74] = [
+/// `__getitem__` that hands out the element itself (decision 0101). `next` takes one value from an
+/// iterator, as decision 0053's loops do (roadmap 1.7.93). `Hashable` bounds a type parameter that
+/// is the key of a `dict` (roadmap 1.7.94).
+pub const BUILTINS: [&str; 76] = [
     "f64",
     "f32",
     "i64",
@@ -74,6 +76,7 @@ pub const BUILTINS: [&str; 74] = [
     "zip",
     "sorted",
     "reversed",
+    "next",
     "int",
     "float",
     "complex",
@@ -91,6 +94,7 @@ pub const BUILTINS: [&str; 74] = [
     "Number",
     "Float",
     "VectorSpace",
+    "Hashable",
     "Protocol",
     "Embed",
     "Dyn",
@@ -184,11 +188,14 @@ pub const BUILTINS: [&str; 74] = [
 /// frames.
 /// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
 /// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
-pub const STANDARD_MODULES: [&str; 86] = [
+/// `os.path` is roadmap 1.7.92's questions about paths, `csv` roadmap 1.7.93's reader of CSV
+/// files by row and `collections` roadmap 1.7.94's `Counter`, all with Python's names.
+pub const STANDARD_MODULES: [&str; 89] = [
     "math",
     "random",
     "sys",
     "os",
+    "os.path",
     "subprocess",
     "pathlib",
     "linalg",
@@ -268,6 +275,8 @@ pub const STANDARD_MODULES: [&str; 86] = [
     "regions",
     "argparse",
     "enum",
+    "collections",
+    "csv",
     "warnings",
     "bytest",
     "gpu",
