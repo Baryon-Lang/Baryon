@@ -26,14 +26,17 @@ def main() -> Raises[None, ValueError]:
 
 Given paths instead of arrays, `stack` reads some rows of every file at a time, so that the frames
 need not fit in memory. The loop over the pixels is in `images_stack`, the reading in
-`images_stack_files`, what `match_levels` measures in
-`images_stack_levels`, and three of the rules for what to throw out in `images_stack_rules`.
+`images_stack_files`, what `match_levels` measures in `images_stack_levels`, three of the rules for
+what to throw out in `images_stack_rules`, and the drops of `drizzle` in `images_drizzle`.
 """
 
 from math import inf, isfinite
 
 from astrobaryon.stats import SigmaClip
+from images.transforms import Transform
 from images_depth import from_float
+from images_drizzle import Drizzled as Drizzled
+from images_drizzle import Drops, Fallen, Grid, divided, dropped, empty, grid_of
 from images_stack import Method as Method
 from images_stack import Plan, Rule, stacked
 from images_stack_files import FrameFile, frame_file, read_rows
@@ -242,6 +245,98 @@ def _matched[T: Number](
         offsets[i] = offset_between(base, found, scale)
         noise[i] = scale * found.noise
     return _weighed(scales, offsets, noise, reference)
+
+
+def drizzle(
+    frames: list[Array[f64, 2]], transforms: list[Transform], *, scale: f64 = 2.0,
+    pixfrac: f64 = 1.0, shape: tuple[int, int] | None = None, weights: Array[f64, 1] | None = None,
+    scales: Array[f64, 1] | None = None, offsets: Array[f64, 1] | None = None,
+    color: str | None = None, mosaic: str = "RGGB",
+) -> Raises[Drizzled, ValueError]:
+    """Makes one frame of `frames` on a grid `scale` times as fine, by the method of Fruchter and
+    Hook (2002), drizzle. Each of `transforms` takes its frame onto the field of the first, as for
+    `resample`. No frame is resampled, so nothing rings around a star or a missing pixel.
+
+    Each pixel is shrunk to `pixfrac` of its side, laid where it belongs on the new grid, and shared
+    out by area. A smaller `pixfrac` gives sharper stars and more noise in each pixel, and needs
+    more frames, each shifted by another part of a pixel, to leave no holes.
+
+    The values stay brightness for one pixel of a frame: divide by `scale` squared for sums over the
+    new pixels. A value that is not finite does not count. `weights`, `scales` and `offsets` are
+    those of `stack`. The new frame has `shape`, rows and columns, or covers the first of `frames`.
+
+    With `color`, `"R"`, `"G"` or `"B"`, the frames come straight from a colour camera, and only its
+    pixels of that colour are dropped. `mosaic` names the colours of the first two pixels of the
+    first row, then of the second.
+
+    # Errors
+
+    `ValueError` when there are no frames, or not one transform for each; for a `scale` that is not
+    from 0.1 to 10 or a `pixfrac` that is not above 0 and at most 1; for a side of `shape` below 1;
+    for a colour or mosaic of other letters; and for `weights`, `scales` and `offsets` as in
+    `stack`.
+    """
+    plan = _plan(len(frames), Method.MEAN, None, weights, scales, offsets)
+    grid = grid_of(len(frames), len(transforms), scale, pixfrac, color, mosaic)
+    made = empty(shape, frames[0].shape[0], frames[0].shape[1], scale)
+    for i in range(len(frames)):
+        _pour(frames[i], transforms[i], grid, plan, i, made, _same)
+    return divided(made, scale)
+
+
+def drizzle(
+    frames: list[Array[f32, 2]], transforms: list[Transform], *, scale: f64 = 2.0,
+    pixfrac: f64 = 1.0, shape: tuple[int, int] | None = None, weights: Array[f64, 1] | None = None,
+    scales: Array[f64, 1] | None = None, offsets: Array[f64, 1] | None = None,
+    color: str | None = None, mosaic: str = "RGGB",
+) -> Raises[Drizzled, ValueError]:
+    """The same for frames of `f32`, which take half the memory. The new frame is of `f64`."""
+    plan = _plan(len(frames), Method.MEAN, None, weights, scales, offsets)
+    grid = grid_of(len(frames), len(transforms), scale, pixfrac, color, mosaic)
+    made = empty(shape, frames[0].shape[0], frames[0].shape[1], scale)
+    for i in range(len(frames)):
+        _pour(frames[i], transforms[i], grid, plan, i, made, from_float)
+    return divided(made, scale)
+
+
+def drizzle(
+    frames: list[str], transforms: list[Transform], *, scale: f64 = 2.0, pixfrac: f64 = 1.0,
+    shape: tuple[int, int] | None = None, weights: Array[f64, 1] | None = None,
+    scales: Array[f64, 1] | None = None, offsets: Array[f64, 1] | None = None,
+    color: str | None = None, mosaic: str = "RGGB",
+) -> Raises[Drizzled, OSError | ValueError]:
+    """The same for the files `frames`, `.npy` or FITS as for `stack`, read one after another, so
+    that one frame is in memory at a time.
+
+    # Errors
+
+    Those for arrays, and `OSError` when a file cannot be read or is no frame.
+    """
+    plan = _plan(len(frames), Method.MEAN, None, weights, scales, offsets)
+    grid = grid_of(len(frames), len(transforms), scale, pixfrac, color, mosaic)
+    first = frame_file(frames[0])
+    made = empty(shape, first.height, first.width, scale)
+    for i in range(len(frames)):
+        file = frame_file(frames[i])
+        frame: Array[f64, 2] = Array.zeros((file.height, file.width))
+        read_rows(file, 0, file.height, frame)
+        _pour(frame, transforms[i], grid, plan, i, made, _same)
+    return divided(made, scale)
+
+
+def _pour[T: Number](
+    frame: Array[T, 2], transform: Transform, grid: Grid, plan: Plan, i: int,
+    made: InOut[Fallen], load: Callable[[T], f64],
+) -> Raises[None, ValueError]:
+    """Drops frame `i` on what is made so far."""
+    if plan.weights[i] == 0.0:
+        return
+    finer = Transform.scaling(grid.scale, grid.scale, center=(-0.5, -0.5))
+    drops = Drops(
+        transform.then(finer)._forward, grid.half, plan.weights[i], plan.scales[i],
+        plan.offsets[i], grid.counted.copy(),
+    )
+    dropped(frame, drops, made.sums, made.shares, made.height, load)
 
 
 def _loaded[T: Number](frame: Array[T, 2], load: Callable[[T], f64]) -> Array[f64, 2]:

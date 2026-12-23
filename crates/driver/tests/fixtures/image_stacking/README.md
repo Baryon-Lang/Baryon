@@ -18,9 +18,12 @@ What [`../../build/image_stacking.rs`](../../build/image_stacking.rs) checks `im
 | `levels.txt` | The scale, offset, weight and noise of five small frames with stars, one of them variable, one saturated and one with a missing pixel, by three calls |
 | `record_levels.py` | The program that writes `levels.txt`, by the published methods in NumPy |
 | `levels.byn` | The program that makes the same frames and works out the same numbers from arrays and files, then tries each misuse of `match_levels` |
+| `drizzle.npy` | Four frames, moved, turned and mirrored, drizzled in four cases by STScI's `drizzle` 3.1.0: pictures and weights |
+| `record_drizzle.py` | The program that writes `drizzle.npy` |
+| `drizzle.byn` | The program that drizzles the same frames and compares, then what must hold for any frames, and each misuse. [`image_drizzle.rs`](../../build/image_drizzle.rs) runs it (roadmap 4.9.12) |
 | `misuse.byn` | The program that tries each misuse |
 
 ## Regenerating
 
-With AstroPy and ccdproc installed, run `python3 record.py`, `python3 record_files.py`, `python3 record_rules.py`
-and `python3 record_levels.py` in this directory.
+With AstroPy, ccdproc and `drizzle` installed, run `python3 record.py`, `python3 record_files.py`, `python3 record_rules.py`,
+`python3 record_levels.py` and `python3 record_drizzle.py` in this directory.

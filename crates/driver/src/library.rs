@@ -224,6 +224,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "images.stacking",
     "images.transforms",
     "images_depth",
+    "images_drizzle",
     "images_kernels",
     "images_match",
     "images_modes",

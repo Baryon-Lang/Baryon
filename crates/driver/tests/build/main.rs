@@ -156,6 +156,7 @@ mod hashlib;
 mod hoisting;
 mod holding_itself;
 mod iers;
+mod image_drizzle;
 mod image_stacking;
 mod image_transforms;
 mod images;

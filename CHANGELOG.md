@@ -12,6 +12,10 @@ Changes merged since 0.4.2. They become the notes of the next release.
 
 ### Added
 
+- `images.stacking.drizzle` puts shifted frames together on a finer grid without resampling them, by
+  the method of Fruchter and Hook. With `color="R"` it takes raw frames of a colour camera and fills
+  in no colours, which made drawn red stars a fifth narrower. The numbers are those of STScI's
+  `drizzle` ([reference](docs/reference/images-drizzle.md), roadmap 4.9.12).
 - `images.stacking.match_levels` works out the scale, the sky level and the weight of each frame of a
   stack from its stars, its sky and its noise
   ([reference](docs/reference/images-stacking.md#frames-that-differ), roadmap 4.9.10.6).
