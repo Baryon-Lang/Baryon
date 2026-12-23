@@ -205,18 +205,18 @@ Baryon and in what order the rows are built.
 | `CircularGaussianPRF` | Mapped | [`CircularGaussianPRF`](photutils-psf.md#the-functional-models); numbers without units |
 | `CircularGaussianPSF` | Mapped | [`CircularGaussianPSF`](photutils-psf.md#the-functional-models); numbers without units |
 | `CircularGaussianSigmaPRF` | Mapped | [`CircularGaussianSigmaPRF`](photutils-psf.md#the-functional-models); numbers without units |
-| `EPSFBuildResults` | Not yet built | 4.7.12 |
-| `EPSFBuilder` | Not yet built | 4.7.12 |
-| `EPSFFitter` | Not yet built | 4.7.12 |
-| `EPSFStar` | Not yet built | 4.7.12 |
-| `EPSFStars` | Not yet built | 4.7.12 |
+| `EPSFBuildResults` | Mapped | [`EPSFBuildResults`](photutils-epsf.md#building-the-model) |
+| `EPSFBuilder` | Mapped | [`EPSFBuilder`](photutils-epsf.md#building-the-model); no `fitter`, and `recentering_func` by name |
+| `EPSFFitter` | Not provided | Deprecated in Photutils 3.0 and removed in 4.0; `EPSFBuilder` fits |
+| `EPSFStar` | Mapped | [`EPSFStar`](photutils-epsf.md#choosing-the-stars) |
+| `EPSFStars` | Mapped | [`EPSFStars`](photutils-epsf.md#choosing-the-stars) |
 | `GaussianPRF` | Mapped | [`GaussianPRF`](photutils-psf.md#the-functional-models); numbers without units |
 | `GaussianPSF` | Mapped | [`GaussianPSF`](photutils-psf.md#the-functional-models); numbers without units |
 | `GriddedPSFModel` | Mapped | [`GriddedPSFModel`](photutils-psf.md#models-from-images); images and places as arguments, not an `NDData`; no `read` |
 | `GriddedPSFModelRead` | Not provided | The class behind `GriddedPSFModel.read`; call `stdpsf_reader` or `webbpsf_reader` |
 | `ImagePSF` | Mapped | [`ImagePSF`](photutils-psf.md#models-from-images); no `interpolator` |
 | `IterativePSFPhotometry` | Mapped | [`IterativePSFPhotometry`](photutils-psf-photometry.md#stars-that-overlap); no `fit_results`, units or `fitter` |
-| `LinkedEPSFStar` | Not yet built | 4.7.12 |
+| `LinkedEPSFStar` | Not provided | [`EPSFStars.linked`](photutils-epsf.md#choosing-the-stars) says which images are of one star |
 | `MoffatPRF` | Mapped | [`MoffatPRF`](photutils-psf.md#the-functional-models); numbers without units |
 | `MoffatPSF` | Mapped | [`MoffatPSF`](photutils-psf.md#the-functional-models); numbers without units |
 | `ONE_PLANE` | Not provided | A constant inside `GriddedPSFModel` |
@@ -231,11 +231,11 @@ Baryon and in what order the rows are built.
 | `UNIT_WEIGHT` | Not provided | A constant inside `GriddedPSFModel` |
 | `ZERO_WEIGHT` | Not provided | A constant inside `GriddedPSFModel` |
 | `decode_psf_flags` | Mapped | [`decode_psf_flags`](photutils-psf-photometry.md#the-table); no `return_bit_values` |
-| `extract_stars` | Not yet built | 4.7.12 |
+| `extract_stars` | Mapped | [`extract_stars`](photutils-epsf.md#choosing-the-stars); places in a `PSFInitParams` or a `SkyCoord` |
 | `fit_2dgaussian` | Mapped | [`fit_2dgaussian`](photutils-psf-photometry.md#one-star-or-its-width) |
 | `fit_fwhm` | Mapped | [`fit_fwhm`](photutils-psf-photometry.md#one-star-or-its-width) |
-| `grid_from_epsfs` | Not yet built | 4.7.12 |
-| `make_epsf_from_psf` | Not yet built | 4.7.12 |
+| `grid_from_epsfs` | Not provided | Deprecated in Photutils 3.0 and removed in 4.0; use `GriddedPSFModel` |
+| `make_epsf_from_psf` | Mapped | [`make_epsf_from_psf`](photutils-epsf.md#from-a-finely-drawn-psf) |
 | `make_psf_model` | Not provided | Deprecated in Photutils 3.1 and removed in 4.0 |
 | `make_psf_model_image` | Mapped | [`make_psf_model_image`](photutils-datasets.md#simulated-images); ranges in a `dict` |
 | `stdpsf_reader` | Mapped | [`stdpsf_reader`](photutils-psf.md#reading-hubble-and-webb-models) |

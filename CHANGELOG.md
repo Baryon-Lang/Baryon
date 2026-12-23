@@ -72,6 +72,12 @@ Changes merged since 0.4.2. They become the notes of the next release.
   declination, or any two celestial coordinates, along its edges and their grid over it, with
   AstroPy's ticks and labels, and marks `SkyCoord` positions on it
   ([Plots with sky axes](docs/reference/astrobaryon-sky-axes.md), roadmap 4.2.10.3).
+- Effective PSFs in `photutils.psf`: `extract_stars` cuts stars out of an image, or the same stars
+  out of several through their world coordinates, and `EPSFBuilder` makes from them a model of a
+  star's image finer than the pixels, for `PSFPhotometry` to measure with. `make_epsf_from_psf`
+  makes one from a finely drawn PSF. Given the same filling of gaps, models match Photutils
+  3.1.1 to 1e-8 of their peak ([Photutils' effective PSFs](docs/reference/photutils-epsf.md),
+  roadmap 4.7.12).
 - A compound model holds models a program writes itself: `CompoundModel1D(MyModel(...))` puts one
   in, `CompoundModel2D` one of two inputs, and the operators join it to AstroBaryon's models on
   either side, with AstroPy's parameter names, values, derivatives and fits. A `BlackBody` joins a
@@ -153,8 +159,8 @@ Changes merged since 0.4.2. They become the notes of the next release.
   `convolve`, `maximum_filter`, `minimum_filter` and `zoom`
   ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 4.7.15).
 - Plots in `photutils.psf`: `GriddedPSFModel.plot_grid` and `STDPSFGrid`, which reads every image of
-  an STScI `STDPSF` file, draw a grid of star images, and `SourceGroups.plot` the groups of
-  overlapping stars
+  an STScI `STDPSF` file, draw a grid of star images, `SourceGroups.plot` the groups of overlapping
+  stars and `EPSFBuildResults.plot_iterations` how an effective PSF settled
   ([Photutils' PSF models](docs/reference/photutils-psf.md#looking-at-a-grid-of-models), roadmap
   4.7.15).
 - `byplot`: `set_xticks` and `set_yticks` put an axis's ticks where you say and name them,

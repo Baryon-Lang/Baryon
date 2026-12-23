@@ -12,7 +12,8 @@ fixed ripple stands in for noise so that both programs see the same pixels. To r
 image, start from [FITS files](../reference/fits-headers.md).
 
 Fitting the shape of a star to many stars at once, crowded ones included, has its own page with its
-own example: [PSF photometry](../reference/photutils-psf-photometry.md).
+own example: [PSF photometry](../reference/photutils-psf-photometry.md). Building that shape from
+the image's own stars is in [Effective PSFs](../reference/photutils-epsf.md).
 
 ## 1. Take away the sky and measure every source
 
