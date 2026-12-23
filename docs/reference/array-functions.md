@@ -317,7 +317,13 @@ On an x86-64 processor without AVX2 and fused multiply-add, those from before 20
 as long as the calls.
 
 A loop that makes such a call only behind a test, `if r < cutoff: total += math.exp(-r)`, makes it
-only for the elements that pass, one at a time.
+only for the elements that pass. It makes eight at a time where the loop calls nothing but
+mathematical functions and every element read behind the test is read by the test too, as in
+`if x[i] < c: total += math.exp(-x[i])`. It makes one at a time where only the elements that pass
+read `x[i]`, as in `if u[i] < c: total += math.exp(-x[i])`; where the test guards two stores or
+more; for a sine and a cosine behind one test; and with a `clang` older than 17. Eight at a time is
+two to three times as fast where half the elements pass, and up to 0.3 nanoseconds an element slower
+where one in fifty does.
 
 LLVM, the compiler behind Baryon, runs a loop that way when each iteration does not need the one
 before it. One that ends early, with `break` or a `raise`, is run one iteration at a time. When only
