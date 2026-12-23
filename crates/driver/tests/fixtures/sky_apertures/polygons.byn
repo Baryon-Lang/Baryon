@@ -40,7 +40,7 @@ def _lon_lat(c: SkyCoord) -> tuple[f64, f64]:
     return (c.ra.degree, c.dec.degree)
 
 
-def _sky(worst: InOut[Worst], positions: list[SkyCoord], want: Array[f64, 1]) -> None:
+def _sky(worst: InOut[Worst], positions: SkyCoord[Array[f64, 1]], want: Array[f64, 1]) -> None:
     """Folds positions on the sky, `want` from its start, into `worst`."""
     for k in range(len(positions)):
         lon, lat = _lon_lat(positions[k])

@@ -205,3 +205,30 @@ fn the_datasets_page_s_make_wcs_example_runs() -> io::Result<()> {
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("photutils-make-wcs-page", program, shown)
 }
+
+/// Every position on the sky that comes back is one `SkyCoord` of many (roadmap 4.7.56): it has a
+/// length, an index, a slice and a loop, goes as it is into a sky aperture and a match with a
+/// catalog, and holds one position or none for a catalog of one source or none. The numbers are
+/// what Photutils 3.1.1 prints. A list of positions in two frames is an error, as in `AstroPy`.
+#[test]
+fn sky_positions_come_back_as_one_coordinate() -> io::Result<()> {
+    let program = include_str!("../fixtures/sky_apertures/chains.byn");
+    prints(
+        "photutils-sky-chains",
+        program,
+        "\
+4 [150.117801 150.114999 150.112197 150.120603] [2.2056 2.2056 2.2056 2.2056]
+150.117801 150.114999 150.112197 150.120603 
+[150.114999 150.112197] 2.205600
+[ 989.056 1483.585 1978.113  494.528]
+[150.117801 150.114999 150.112197 150.120603]
+[1 3] [0.506 0.517]
+1 [150.112197]
+0 []
+2 [150.120603 150.117801]
+[150.120597 150.117795] [150.120603 150.117801]
+[2.2  2.2  2.21]
+'positions' must have one frame: use `transform_to` on the others first
+",
+    )
+}

@@ -339,6 +339,18 @@ Changes merged since 0.5.0. They become the notes of the next release.
   | `aperture_photometry(image, aperture, None, None, "exact", 5, wcs)` | `aperture_photometry(image, aperture, wcs=wcs)` |
   | `table.sky_center` of a call without a `wcs`, which was `None` | the column is there only with `wcs=` |
   | `PhotometryTable` | `DataFrame[ApertureRow]`, or `DataFrame[SkyApertureRow]` with `wcs=` |
+- **Positions on the sky come back from Photutils as one `SkyCoord` of many**, as in Photutils, so
+  `catalog.sky_centroid.ra.degree` is an array and the positions go as they are into a sky aperture
+  or `match_to_catalog_sky`. They were a `list[SkyCoord]`: in the ten sky positions of
+  `SourceCatalog` and `ApertureStats`, `AperturePhotometry.sky_center`, and `positions` and each
+  polygon of `vertices` of the sky apertures. `places[k]`, `len(places)` and `for place in places`
+  stay as they were. A list of positions in different frames is now a `ValueError`
+  ([reference](docs/reference/photutils-catalog.md#sky-properties), roadmap 4.7.56):
+
+  | 0.5.0 | Now |
+  | --- | --- |
+  | `Array([place.ra.degree for place in places])` | `places.ra.degree`; the old line works too |
+  | `def show(places: list[SkyCoord])` | `def show(places: SkyCoord[Array[f64, 1]])`, or pass `places.each()` |
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is

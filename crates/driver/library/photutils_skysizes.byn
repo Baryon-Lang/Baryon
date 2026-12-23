@@ -6,6 +6,7 @@ under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon.units import arcsec as _arcsec
+from astrobaryon_table_positions import frame_fault
 from astrobaryon_wcs_wcs import WCS
 from coordinates_sky import SkyCoord
 from photutils_skywcs import DEGREES_TO_RADIANS, Ellipse, mean_scale, principal_axes
@@ -47,9 +48,14 @@ def carried_shape(
 
 
 def some_positions(positions: Owned[list[SkyCoord]]) -> Raises[list[SkyCoord], ValueError]:
-    """`positions`, which must hold at least one position."""
+    """`positions`, which must hold at least one position, all in one frame, as the one
+    `SkyCoord` that an aperture gives back."""
     if len(positions) == 0:
         raise ValueError("'positions' must hold at least one position")
+    for k in range(1, len(positions)):
+        fault = frame_fault(positions[0], positions[k])
+        if len(fault) > 0:
+            raise ValueError(f"'positions' must have {fault}")
     return positions
 
 
