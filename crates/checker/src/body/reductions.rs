@@ -85,6 +85,19 @@ impl<'db> Body<'db> {
             }
             return Some(element);
         }
+        if self.complex(element).is_some() {
+            let kind = if matches!(ty.kind(self.db), TypeKind::List(_)) {
+                "a list"
+            } else {
+                "an array"
+            };
+            let message = format!("`sum` of {kind} of complex numbers is not built yet");
+            let hint = "add them in a loop: `total += z`";
+            return Some(
+                self.lowerer
+                    .error(sequence, &message, "complex numbers", Some(hint)),
+            );
+        }
         let element = Type::new(self.db, TypeKind::Primitive(primitive));
         Some(self.sum_start(node, (arguments, types), primitive, element))
     }
