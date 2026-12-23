@@ -46,6 +46,9 @@ def gaussian_blurred(
     Without `exact`, a deviation of 1 or more uses a recursive filter, as GIMP does by default. Its
     cost does not depend on the deviation, but it is only near a Gaussian: it spreads a dot wider,
     by a quarter at a deviation of 1 and a tenth at 4. With `exact` the cost grows with the
+    deviation, 13 products a pixel for each pixel of it. The Gaussian is cut at the pixel
+    nearest to 3.25 deviations."""
+    result = _weighed(picture)
     deviation, 12 products a pixel for each pixel of it. The Gaussian is cut at the pixel
     nearest to 3 deviations."""
     result = weighed(picture)
@@ -58,7 +61,7 @@ def gaussian_blurred(
                 else:
                     plane = _recursive(plane.T.copy(), deviation).T.copy()
             elif deviation > 0.0:
-                reach = int(3.0 * deviation + 0.5)
+                reach = int(ceil(3.25 * deviation - 0.5))
                 plane = gaussian_filter1d(plane, deviation, axis, mode="nearest", radius=reach)
         result[:, :, channel] = plane
     return unweighed(result)
