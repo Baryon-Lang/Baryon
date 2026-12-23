@@ -32,8 +32,9 @@ pub enum Invalid {
     /// does not have.
     UnknownOutlined(BlockId, u32),
     /// A block's [`ParallelFor`](TerminatorKind::ParallelFor) passes a different number of
-    /// values than its outlined body has parameters: the iteration, the arguments and the
-    /// reductions and the accumulations.
+    /// values than its outlined body has parameters: the iteration, the arguments, the
+    /// reductions and the accumulations, then the end of the chunk when the body runs one
+    /// ([`Body::chunk_end`]), which a device's never does.
     OutlinedParameters(BlockId),
     /// A block's [`Accumulate`](crate::StatementKind::Accumulate) adds into a place whose local is
     /// not an accumulated parameter: one the [`ParallelFor`](TerminatorKind::ParallelFor) that
@@ -316,6 +317,7 @@ impl Body<'_> {
             arguments,
             reductions,
             accumulations,
+            device,
             ..
         } = terminator
         else {
@@ -324,8 +326,16 @@ impl Body<'_> {
         match self.outlined.get(*body as usize) {
             None => problems.push(Invalid::UnknownOutlined(id, *body)),
             Some(outlined) => {
-                let values = 1 + arguments.len() + reductions.len() + accumulations.len();
-                if outlined.parameter_count as usize != values {
+                let passed = 1 + arguments.len() + reductions.len() + accumulations.len();
+                let count = outlined.parameter_count as usize;
+                let holds = match outlined.chunk_end {
+                    None => count == passed,
+                    // A device runs one iteration at a time.
+                    Some(end) => {
+                        count == passed + 1 && end == Local::new(count) && device.is_none()
+                    }
+                };
+                if !holds {
                     problems.push(Invalid::OutlinedParameters(id));
                 }
             }
@@ -334,8 +344,8 @@ impl Body<'_> {
 
     /// The parameters of outlined body `position` that the
     /// [`ParallelFor`](TerminatorKind::ParallelFor) running it accumulates into: the last ones,
-    /// after the iteration, the arguments and the reductions. Empty when no `ParallelFor` runs
-    /// it.
+    /// after the iteration, the arguments and the reductions, apart from the end of a chunk.
+    /// Empty when no `ParallelFor` runs it.
     fn accumulated(&self, position: u32) -> Vec<Local> {
         let mut accumulated = Vec::new();
         for block in &self.blocks {

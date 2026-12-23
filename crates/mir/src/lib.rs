@@ -27,8 +27,9 @@
 //!   [`Raise`](TerminatorKind::Raise) (decision 0005).
 //! - **Argument modes**: each call [`Argument`] is a read-only borrow, an `InOut` borrow or an
 //!   owned value, as decision 0006 defines. References never become values.
-//! - **Parallel loops**: a `prange` loop's body is a separate [outlined](Body::outlined) body,
-//!   run by a [`ParallelFor`](TerminatorKind::ParallelFor) that lists every place it shares,
+//! - **Parallel loops**: a `prange` loop's body is a separate [outlined](Body::outlined) body
+//!   that runs one iteration, or a chunk of them ([`Body::chunk_end`]). A
+//!   [`ParallelFor`](TerminatorKind::ParallelFor) runs it, and lists every place it shares,
 //!   every value it reduces into and every array it accumulates into, which the body adds to
 //!   only through [`Accumulate`](StatementKind::Accumulate) statements. One that runs on a GPU
 //!   can fail, so it has an error edge too.
@@ -163,6 +164,12 @@ pub struct Body<'db> {
     /// Empty in a function with no `prange`, and in an outlined body itself, since `prange`
     /// loops do not nest.
     pub outlined: Vec<Body<'db>>,
+    /// In an outlined body that runs a chunk of iterations in order rather than one, its last
+    /// parameter, an `Owned` `i64`: the body runs the iterations from its first parameter up to,
+    /// not including, this one (roadmap 2.20). With the loop inside the body, the passes that
+    /// make a loop faster see it. `None` in a body that runs one iteration, as a device does, and
+    /// in a function.
+    pub chunk_end: Option<Local>,
     /// The header block of each `simd` loop, in the order lowering wrote them: the block whose
     /// test decides whether another iteration runs. The loop stays an ordinary loop (decision
     /// 0018); the mark asks the backend to vectorize it, and the checker has already proved
@@ -220,6 +227,7 @@ impl<'db> Body<'db> {
             blocks: Vec::new(),
             span,
             outlined: Vec::new(),
+            chunk_end: None,
             vectorized: Vec::new(),
             unit_strides: Vec::new(),
         }
