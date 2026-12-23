@@ -4,8 +4,8 @@
 use crate::eight_lanes::{loop_blocks, mathematics, successors};
 use crate::ty::{Number, Types};
 use mir::{
-    BinaryOperator, BlockId, Body, ConstantValue, Local, Operand, Place, Projection, Rvalue,
-    Statement, StatementKind, TerminatorKind,
+    Argument, BinaryOperator, BlockId, Body, ConstantValue, Local, Operand, Place, Projection,
+    Rvalue, Statement, StatementKind, TerminatorKind,
 };
 use source::Span;
 use std::collections::{BTreeMap, BTreeSet};
@@ -136,7 +136,9 @@ pub(crate) fn late_loop<'db>(
         .flat_map(|&index| &body.blocks[index].statements)
         .filter_map(|held| checked(types, body, held).map(|to| (held.span, to)))
         .collect();
-    let late = !conversions.is_empty() && addresses_are_known(body, &blocks);
+    let late = !conversions.is_empty()
+        && addresses_are_known(body, &blocks)
+        && branches_are_known(types, body, &blocks);
     late.then_some((Loop { header, order }, conversions))
 }
 
@@ -315,6 +317,59 @@ fn addresses_are_known(body: &Body<'_>, blocks: &BTreeSet<usize>) -> bool {
         }
         _ => false,
     })
+}
+
+/// Whether no branch in `blocks` tests a number that may come from a lost value. After one, such a
+/// branch could go where the program never would, and there store past the end of an array it
+/// indexes with `unchecked`, or move an index on.
+fn branches_are_known<'db>(
+    types: Types<'_, 'db>,
+    body: &Body<'db>,
+    blocks: &BTreeSet<usize>,
+) -> bool {
+    // The locals that hold such a number, and the arrays that hold one in any element.
+    let mut lost: BTreeSet<Local> = BTreeSet::new();
+    let reads = |operand: &Operand<'_>, lost: &BTreeSet<Local>| match operand {
+        Operand::Copy(place) | Operand::Move(place) => lost.contains(&place.local),
+        Operand::Constant(_) => false,
+    };
+    loop {
+        let before = lost.len();
+        for block in blocks.iter().map(|&index| &body.blocks[index]) {
+            for statement in &block.statements {
+                if let StatementKind::Assign(place, rvalue) = &statement.kind
+                    && (checked(types, body, statement).is_some()
+                        || operands(rvalue)
+                            .iter()
+                            .any(|from| lost.contains(&from.local)))
+                {
+                    lost.insert(place.local);
+                }
+            }
+            if let TerminatorKind::Call {
+                arguments,
+                destination,
+                ..
+            } = &block.terminator.kind
+                && arguments.iter().any(|argument| match argument {
+                    Argument::Owned(operand) => reads(operand, &lost),
+                    _ => true,
+                })
+            {
+                lost.insert(destination.local);
+            }
+        }
+        if lost.len() == before {
+            break;
+        }
+    }
+    blocks
+        .iter()
+        .all(|&index| match &body.blocks[index].terminator.kind {
+            TerminatorKind::Branch { condition: on, .. }
+            | TerminatorKind::Switch { value: on, .. } => !reads(on, &lost),
+            _ => true,
+        })
 }
 
 /// The places `rvalue` reads, for the steps [`computes`] allows.

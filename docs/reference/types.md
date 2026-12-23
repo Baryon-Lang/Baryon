@@ -95,7 +95,8 @@ loop. A value that does not fit stops the program with the same message at the s
 the first to fail where a loop converts several. [`astype`](array-ranges.md#converting-elements) is
 always one of these loops. Any of the following makes a loop check each value at once instead:
 
-- it uses the result as an index, prints, or calls a function that is not a mathematical one;
+- it uses the result as an index or in an `if`, prints, or calls a function that is not a
+  mathematical one;
 - it ends early, or runs only a few times, as `for c in range(3)` does;
 - it converts more than once each time round and reads an array it also stores into.
 

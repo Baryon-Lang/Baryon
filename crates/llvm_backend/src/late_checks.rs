@@ -21,6 +21,8 @@
 //! - It is not one of a few passes, as `for c in range(3)` is, which gains nothing.
 //! - No index depends on a converted value, or on an element of an array, which may be one the loop
 //!   writes. After a lost value those hold any number, which must not become an address.
+//! - No branch tests a number that may come from a lost value. It could lead to a store the program
+//!   would never reach, which `unchecked` may let past the end of an array.
 //!
 //! A converted value that did not fit is frozen: LLVM calls the result of such a conversion
 //! *poison*, which would make every branch on it undefined, and freezing makes it some number.
