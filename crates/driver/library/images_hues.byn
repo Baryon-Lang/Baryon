@@ -28,10 +28,6 @@ from images_colors import (
 from images_tones import luminance
 
 _NO_HUE: Final = 1e-6  # the chroma up to which a colour is a grey; rounding alone gives 1e-13
-# Colour balance's three ranges meet a third of the way up and down, over a quarter of the scale.
-_MEETING: Final = 0.333
-_WIDTH: Final = 0.25
-_REACH: Final = 0.7  # how far a setting of 1 moves a channel
 
 
 def hue_weight(hue: f64, middle: f64, overlap: f64) -> f64:
@@ -72,16 +68,19 @@ def color_balanced(
     highlights: tuple[f64, f64, f64],
     keep: bool,
 ) -> tuple[f64, f64, f64]:
-    """Color Balance: moves red, green and blue by the settings, -1 to 1 each, of the ranges the
-    colour's HSL lightness lies in, and clips to 0 to 1. With `keep`, GIMP's Preserve Luminosity,
-    the colour then gets its old HSL lightness back."""
+    """Color Balance: moves red, green and blue by the settings, -1 to 1 each, and clips to 0 to 1.
+    Each range counts by a smooth curve of the colour's HSL lightness: the shadows most in black,
+    the highlights most in white, and the midtones most, by a half, midway. The three curves are
+    Bernstein's polynomials of degree 2, which add up to 1 everywhere, so the same setting in all
+    ranges moves every colour alike. With `keep`, GIMP's Preserve Luminosity, the colour then gets
+    its old HSL lightness back."""
     _, _, lightness = rgb_to_hsl(rgb[0], rgb[1], rgb[2])
-    dark = _part(0.5 - (lightness - _MEETING) / _WIDTH)
-    bright = _part(0.5 + (lightness - (1.0 - _MEETING)) / _WIDTH)
-    middle = (1.0 - dark) * (1.0 - bright)
-    red = rgb[0] + _REACH * (shadows[0] * dark + midtones[0] * middle + highlights[0] * bright)
-    green = rgb[1] + _REACH * (shadows[1] * dark + midtones[1] * middle + highlights[1] * bright)
-    blue = rgb[2] + _REACH * (shadows[2] * dark + midtones[2] * middle + highlights[2] * bright)
+    dark = (1.0 - lightness) * (1.0 - lightness)
+    middle = 2.0 * lightness * (1.0 - lightness)
+    bright = lightness * lightness
+    red = rgb[0] + shadows[0] * dark + midtones[0] * middle + highlights[0] * bright
+    green = rgb[1] + shadows[1] * dark + midtones[1] * middle + highlights[1] * bright
+    blue = rgb[2] + shadows[2] * dark + midtones[2] * middle + highlights[2] * bright
     red, green, blue = _part(red), _part(green), _part(blue)
     if not keep:
         return (red, green, blue)

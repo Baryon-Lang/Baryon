@@ -4,7 +4,6 @@ the order of `hues.py`: `marks.byn` compares them with what GIMP gave.
 
 from images_colors import encoded, linear, rgb_to_hsl
 from images_hues import (
-    color_balanced,
     color_to_alpha,
     colorized,
     hue_chroma,
@@ -17,9 +16,9 @@ from images_hues import (
 def hue_names() -> list[str]:
     """What each case is called in the output."""
     return [
-        "hue", "hue and lighter", "hue and darker", "reds with overlap", "cyans", "balance shadows",
-        "balance midtones", "balance highlights", "balance, preserving", "colorize, lighter",
-        "colorize, darker", "hue in LCh", "less chroma", "hue and chroma", "colder", "warmer",
+        "hue", "hue and lighter", "hue and darker", "reds with overlap", "cyans",
+        "colorize, lighter", "colorize, darker", "hue in LCh", "less chroma", "hue and chroma",
+        "colder", "warmer",
     ]
 
 
@@ -40,24 +39,17 @@ def hue_changed(case: int, rgb: tuple[f64, f64, f64]) -> tuple[f64, f64, f64]:
         if case == 3:
             return hue_saturated(rgb, 0.0, 0.6, 0.4, hue_weight(hue, 0.0, 0.5))
         return hue_saturated(rgb, 1.0, -0.6, -0.4, hue_weight(hue, 180.0, 0.0))
-    if case >= 5 and case <= 8:
-        none, moved = (0.0, 0.0, 0.0), (0.5, -0.3, 0.2)
-        if case == 5:
-            return color_balanced(rgb, moved, none, none, False)
-        if case == 7:
-            return color_balanced(rgb, none, none, moved, False)
-        return color_balanced(rgb, none, moved, none, case == 8)
-    if case == 9:
+    if case == 5:
         return glass(light, (0.6, 0.2, 0.2))
-    if case == 10:
+    if case == 6:
         return glass(light, (0.1, 0.05, 0.02))
-    if case == 11:
+    if case == 7:
         return hue_chroma(light, 40.0, 0.0, 0.0)
-    if case == 12:
+    if case == 8:
         return hue_chroma(light, 0.0, -20.0, 0.0)
-    if case == 13:
+    if case == 9:
         return hue_chroma(light, -30.0, 10.0, -10.0)
-    gains = temperature_gains(6500.0, 4500.0) if case == 14 else temperature_gains(5000.0, 9000.0)
+    gains = temperature_gains(6500.0, 4500.0) if case == 10 else temperature_gains(5000.0, 9000.0)
     return (light[0] * gains[0], light[1] * gains[1], light[2] * gains[2])
 
 

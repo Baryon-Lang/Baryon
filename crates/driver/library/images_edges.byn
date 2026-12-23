@@ -101,8 +101,8 @@ def high_passed(
 
 
 def edges(picture: Array[f64, 3], edge: Edge, amount: f64, border: Border) -> Array[f64, 3]:
-    """Edge: how much the sRGB numbers of each channel change around each pixel, times `amount`, or
-    times its root for the kinds that join two directions. `border` says what is past the picture.
+    """Edge: how much the sRGB numbers of each channel change around each pixel, times `amount`.
+    `border` says what is past the picture. The masks have the plain numbers of the book.
 
     SOBEL compares the pixels on the two sides, the nearest counting double. PREWITT takes the
     strongest of eight directions. GRADIENT compares a pixel with the next, ROBERTS along the
@@ -187,7 +187,7 @@ def gaussian_difference(
 def laplace_lines(picture: Array[f64, 3]) -> Array[f64, 3]:
     """Laplace: lines a pixel wide where the picture is steepest. A line is where the difference
     from the eight pixels around turns negative: on a pixel where it is positive, next to one where
-    it is not. Its strength is half the largest difference from the four nearest, in sRGB numbers.
+    it is not. Its strength is the largest difference from the four nearest, in sRGB numbers.
     The edge pixels repeat outwards."""
     rows, columns = picture.shape[0], picture.shape[1]
     numbers = Array.zeros((rows, columns, 3), f64)
@@ -215,7 +215,7 @@ def laplace_lines(picture: Array[f64, 3]) -> Array[f64, 3]:
                     j = max(0, min(columns - 1, column + place % 3 - 1))
                     crosses = crosses or turns[i, j, channel] < 0.0
                     if place % 2 == 1:
-                        strength = max(strength, abs(numbers[i, j, channel] - own) / 2.0)
+                        strength = max(strength, abs(numbers[i, j, channel] - own))
                 is_line = crosses and turns[row, column, channel] > 0.0
                 result[row, column, channel] = linear(strength) if is_line else 0.0
     return result
@@ -234,13 +234,13 @@ def _edge(near: Array[f64, 2], edge: Edge, amount: f64) -> f64:
         y = near[2, 0] + 2.0 * near[2, 1] + near[2, 2]
         y -= near[0, 0] + 2.0 * near[0, 1] + near[0, 2]
     elif edge == Edge.GRADIENT:
-        x, y = 4.0 * (near[1, 2] - near[1, 1]), 4.0 * (near[2, 1] - near[1, 1])
+        x, y = near[1, 2] - near[1, 1], near[2, 1] - near[1, 1]
     elif edge == Edge.ROBERTS:
-        x, y = 4.0 * (near[1, 1] - near[2, 2]), 4.0 * (near[1, 2] - near[2, 1])
+        x, y = near[1, 1] - near[2, 2], near[1, 2] - near[2, 1]
     else:
-        x = 2.0 * (near[1, 2] + near[2, 2] - near[1, 1] - near[2, 1])
-        y = 2.0 * (near[2, 1] + near[2, 2] - near[1, 1] - near[1, 2])
-    return sqrt(amount) * hypot(x, y)
+        x = near[1, 2] + near[2, 2] - near[1, 1] - near[2, 1]
+        y = near[2, 1] + near[2, 2] - near[1, 1] - near[1, 2]
+    return amount * hypot(x, y)
 
 
 def _strongest(near: Array[f64, 2]) -> f64:

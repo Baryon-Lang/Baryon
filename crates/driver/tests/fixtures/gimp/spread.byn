@@ -2,16 +2,15 @@
 of `spread.py`: `marks.byn` compares them with what GIMP gave.
 """
 
-from images_colors import encoded, linear
-from images_spread import enhanced, equalized, hsv_stretched, stretched, white_balanced
+from images_colors import linear
+from images_spread import enhanced, equalized, hsv_stretched, stretched
 
 
 def spread_names() -> list[str]:
     """What each case is called in the output."""
     return [
         "stretch together", "stretch apart", "stretch together, perceptual",
-        "stretch apart, perceptual", "stretch in HSV", "colour enhance", "white balance",
-        "white balance, 8 bits", "equalize, 8 bits",
+        "stretch apart, perceptual", "stretch in HSV", "colour enhance", "equalize, 8 bits",
     ]
 
 
@@ -22,7 +21,7 @@ def spread(case: int, samples: Array[f64, 3]) -> Array[f64, 3]:
         return stretched(samples, case == 2)
     if case == 4:
         return hsv_stretched(samples)
-    if case == 8:
+    if case == 6:
         return rounded(equalized(samples, 256))
     light = samples.copy()
     for row in range(light.shape[0]):
@@ -31,15 +30,6 @@ def spread(case: int, samples: Array[f64, 3]) -> Array[f64, 3]:
                 light[row, column, channel] = linear(samples[row, column, channel])
     if case == 5:
         return enhanced(light)
-    if case == 6:
-        return white_balanced(light, 1024)
-    if case == 7:
-        light = white_balanced(light, 256)
-        for row in range(light.shape[0]):
-            for column in range(light.shape[1]):
-                for channel in range(3):
-                    light[row, column, channel] = encoded(light[row, column, channel])
-        return rounded(light)
     return stretched(light, case == 0)
 
 

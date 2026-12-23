@@ -2,6 +2,8 @@
 `edges.py`: `marks.byn` compares them with what GIMP gave.
 """
 
+from math import sqrt
+
 from images_blur import Border
 from images_edges import (
     Edge,
@@ -9,7 +11,6 @@ from images_edges import (
     gaussian_difference,
     gradient,
     high_passed,
-    laplace_lines,
     sharpened,
     sobel,
 )
@@ -18,38 +19,33 @@ from images_edges import (
 def edge_names() -> list[str]:
     """What each case of `EDGES` is called in the output."""
     return [
-        "edge, sobel", "edge, prewitt", "edge, gradient", "edge, roberts",
-        "edge, differential", "edge, laplace", "edge, border loop", "edge, border white",
-        "unsharp mask", "high pass", "difference of gaussians", "laplace", "sobel",
+        "edge, sobel", "edge, prewitt", "edge, laplace", "edge, border loop",
+        "edge, border white", "unsharp mask", "high pass", "difference of gaussians", "sobel",
         "sobel, across", "sobel, down", "image gradient", "image gradient, direction",
     ]
 
 
 def edged(case: int, soft: Array[f64, 3]) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
     """The case numbered `case` of `EDGES` on the picture `soft`."""
-    if case < 8:
-        kinds = [
-            Edge.SOBEL, Edge.PREWITT, Edge.GRADIENT, Edge.ROBERTS, Edge.DIFFERENTIAL,
-            Edge.LAPLACE, Edge.SOBEL, Edge.SOBEL,
-        ]
-        amounts = [2.0, 1.4, 2.0, 3.0, 2.0, 1.4, 1.0, 1.0]
-        border = Border.CLAMP if case < 6 else Border.LOOP if case == 6 else Border.WHITE
+    if case < 5:
+        kinds = [Edge.SOBEL, Edge.PREWITT, Edge.LAPLACE, Edge.SOBEL, Edge.SOBEL]
+        # Where `amount` is 2, GIMP multiplies what Sobel gives by its root.
+        amounts = [sqrt(2.0), 1.4, 1.4, 1.0, 1.0]
+        border = Border.CLAMP if case < 3 else Border.LOOP if case == 3 else Border.WHITE
         return edges(soft, kinds[case], amounts[case], border)
-    if case == 8:
+    if case == 5:
         return sharpened(soft.astype(f32), 0.8, 1.5, 0.0).astype(f64)
-    if case == 9:
+    if case == 6:
         return high_passed(soft, 0.8, 1.0)
-    if case == 10:
+    if case == 7:
         return gaussian_difference(soft, 0.6, 0.9)
-    if case == 11:
-        return laplace_lines(soft)
-    if case < 15:
-        return sobel(soft, case != 14, case != 13, case == 13)
+    if case < 11:
+        return sobel(soft, case != 10, case != 9, case == 9)
     # GIMP shows the size or the direction as an opaque grey.
     size_and_direction = gradient(soft)
     result = Array.ones((soft.shape[0], soft.shape[1], 4), f64)
     for channel in range(3):
-        result[:, :, channel] = size_and_direction[:, :, case - 15]
+        result[:, :, channel] = size_and_direction[:, :, case - 11]
     return result
 
 

@@ -2,7 +2,7 @@
 //! behind them is compared with GIMP in `gimp_images.rs`; these check that each filter hands its
 //! settings on, treats every mode alike and refuses wrong settings.
 
-use super::images::{page_holds, printed};
+use super::images::{page_holds, printed, printed_beside};
 use std::io;
 
 /// The colour adjustments give what their formulas say for one pixel, agree between 8 bits, 16 bits
@@ -35,7 +35,7 @@ channel_mixer RGB [204 128  51] L [114]
 hue_saturation RGB [204  51 128] L [114]
 hue_saturation of others RGB [ 51 128 204] L [114]
 hue_chroma RGB [123 123 123] L [114]
-color_balance RGB [140  74 240] L [113]
+color_balance RGB [115  90 230] L [114]
 color_temperature RGB [ 45 130 250] L [115]
 colorize RGB [  0 123 169] L [85]
 gradient_map RGB [246 131   0] L [140]
@@ -171,7 +171,7 @@ edge RGB [0 0 0] [255 255 255]
 edge PREWITT RGB [0 0 0] [47 49 53]
 sobel RGB [0 0 0] [151 153 154]
 sobel signed RGB [188 188 188] [220 221 222]
-laplace RGB [0 0 0] [77 82 87]
+laplace RGB [0 0 0] [155 165 175]
 dilate RGB [255 255 255] [255 255 255]
 erode RGB [100  90  80] [100  90  80]
 normal_map RGB [128 128 255] [  6 128 166]
@@ -245,3 +245,82 @@ fn the_page_on_detail_prints_what_it_says() -> io::Result<()> {
         2,
     )
 }
+
+/// The filters that follow published rules or our own, not GIMP's, give what those rules say.
+#[test]
+fn own_rules_give_the_numbers_worked_out() -> io::Result<()> {
+    let found = printed_beside(
+        "images-rules",
+        include_str!("../fixtures/images/rules.byn"),
+        &[
+            (
+                "images_blur.byn",
+                include_str!("../../library/images_blur.byn"),
+            ),
+            (
+                "images_colors.byn",
+                include_str!("../../library/images_colors.byn"),
+            ),
+            (
+                "images_edges.byn",
+                include_str!("../../library/images_edges.byn"),
+            ),
+            (
+                "images_gauss.byn",
+                include_str!("../../library/images_gauss.byn"),
+            ),
+            (
+                "images_hues.byn",
+                include_str!("../../library/images_hues.byn"),
+            ),
+            (
+                "images_lens.byn",
+                include_str!("../../library/images_lens.byn"),
+            ),
+            (
+                "images_spread.byn",
+                include_str!("../../library/images_spread.byn"),
+            ),
+            (
+                "images_tables.byn",
+                include_str!("../../library/images_tables.byn"),
+            ),
+            (
+                "images_tones.byn",
+                include_str!("../../library/images_tones.byn"),
+            ),
+        ],
+        &["motion_in.npy", "motion_out.npy"],
+    )?;
+    assert_eq!(found, RULES);
+    Ok(())
+}
+
+/// What `rules.byn` prints.
+const RULES: &str = "\
+brighter: 0.6000 1.0000
+darker: 0.1000 0.0000
+contrast 0.5: 0.2000 0.5000 0.8000
+contrast -0.5: 0.4000 0.5000 0.6000
+contrast 1: 0.0000 0.5000 1.0000
+contrast -1: 0.5000 0.5000 0.5000
+there and back: 0.4500
+red of grey 0.0: 0.4000 0.0000 0.0000
+red of grey 0.5: 0.6000 0.7000 0.6000
+red of grey 1.0: 1.0000 1.0000 0.6000
+alike in all: 0.5000 0.5000 0.3000
+lightness kept: 0.6250 0.3750 0.3750 0.5000
+5 given up: 0.0000 0.5000 1.0000
+6 are not: 0.2500 0.6250 1.0000
+three pixels: 0.0000 0.3333 1.0000
+gradient: 0.0000 0.2500 0.0000 0.0000 0.5000 0.0000
+roberts: 0.0000 0.3536 0.0000 0.0000 0.7071 0.0000
+differential: 0.0000 0.5000 0.0000 0.0000 1.0000 0.0000
+laplace: 0.0000 0.2500 0.0000 0.0000
+zoom: 0.002 at most, 0.0002 on average
+zoom outwards, off centre: 0.011 at most, 0.0005 on average
+a quarter turn: 0.014 at most, 0.0002 on average
+a whole turn, off centre: 0.007 at most, 0.0001 on average
+a whole turn and the part inside: 0.001 apart
+far away, one colour: True True
+";

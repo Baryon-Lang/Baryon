@@ -61,7 +61,7 @@ def color_enhance(image: Image) -> Raises[Image, ValueError]:
 
 def white_balance(image: Image) -> Raises[Image, ValueError]:
     """The picture without a tint, on the guess that something in it is white and something black:
-    each channel is stretched by itself, after giving up the darkest and the brightest 0.6% of its
+    each channel is stretched by itself, after giving up the darkest and the brightest 0.05% of its
     pixels. For the light of a lamp whose temperature you know, `color_temperature` is surer.
 
     ```python
@@ -69,8 +69,7 @@ def white_balance(image: Image) -> Raises[Image, ValueError]:
         white_balance(Image.open("room.png")).save("neutral.png")
     ```
     """
-    steps = 256 if depth_in(image.mode) == 8 else 1024
-    return closed(image, white_balanced(opened(image, True, 3), steps), True)
+    return closed(image, white_balanced(opened(image, True, 3)), True)
 
 
 def equalize(image: Image) -> Raises[Image, ValueError]:

@@ -22,7 +22,7 @@ from blend import blend, blend_names
 from blur import blur, blur_names, recursive
 from edges import edge_names, edged, sharpen, sharpen_names
 from hues import cleared, hue_changed, hue_names
-from lens import is_fair, lens, lens_names
+from lens import lens, lens_names
 from local import soft_names, softly, spot_names, spotted
 from maps import map_names, mapped
 from images_parts import Model
@@ -163,13 +163,13 @@ def hues() -> Raises[None, OSError | ValueError]:
                     f64(given[case, row, column, 1]),
                     f64(given[case, row, column, 2]),
                 )
-                if case >= 11:
+                if case >= 7:
                     worst = max(worst, ciede2000(lab_of_light(ours), lab_of_light(wanted)))
                     continue
                 worst = max(worst, abs(ours[0] - wanted[0]))
                 worst = max(worst, abs(ours[1] - wanted[1]))
                 worst = max(worst, abs(ours[2] - wanted[2]))
-        judged(name, worst, POINTWISE if case < 11 else COLORS if case < 14 else GLOW)
+        judged(name, worst, POINTWISE if case < 7 else COLORS if case < 10 else GLOW)
     clear: Array[f32, 4] = Array.load("clear.npy")
     for case in range(clear.shape[0]):
         worst = 0.0
@@ -294,13 +294,7 @@ def blurs() -> Raises[None, OSError | RuntimeError | ValueError]:
     seen: Array[f32, 4] = Array.load("lens.npy")
     assert seen.shape[0] == len(lens_names()), "every case has a name"
     for case, name in enumerate(lens_names()):
-        ours = lens(case, soft)
-        theirs = seen[case, :, :, :].astype(f64)
-        for row in range(soft.shape[0]):
-            for column in range(soft.shape[1]):
-                if not is_fair(case, row, column, soft):
-                    theirs[row, column, :] = ours[row, column, :]
-        judged(name, seen_apart(ours, theirs), POINTWISE)
+        judged(name, seen_apart(lens(case, soft), seen[case, :, :, :].astype(f64)), POINTWISE)
     fast: Array[f32, 4] = Array.load("recursive.npy")
     for case, name in enumerate(["even", "uneven"]):
         apart = seen_apart(recursive(case, spot), fast[case, :, :, :].astype(f64))
@@ -321,7 +315,7 @@ def outlines() -> Raises[None, OSError | RuntimeError | ValueError]:
         for row in range(ours.shape[0]):
             for column in range(ours.shape[1]):
                 for channel in range(3):
-                    if case < 8:
+                    if case < 5:
                         ours[row, column, channel] = encoded(ours[row, column, channel])
         if name.startswith("sobel"):
             ours = ours[:-1, :-1, :].copy()

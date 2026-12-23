@@ -14,9 +14,6 @@ EDGES = [
     for algorithm, amount, border in [
         ("sobel", 2.0, "clamp"),
         ("prewitt", 1.4, "clamp"),
-        ("gradient", 2.0, "clamp"),
-        ("roberts", 3.0, "clamp"),
-        ("differential", 2.0, "clamp"),
         ("laplace", 1.4, "clamp"),
         ("sobel", 1.0, "loop"),
         ("sobel", 1.0, "white"),
@@ -26,7 +23,6 @@ EDGES += [
     (UNSHARP, {"std-dev": 0.8, "scale": 1.5}),
     (HIGH_PASS, {"std-dev": 0.8, "contrast": 1.0}),
     ("gegl:difference-of-gaussians", {"radius1": 0.6, "radius2": 0.9}),
-    ("gegl:edge-laplace", {}),
     (SOBEL, {"horizontal": True, "vertical": True}),
     (SOBEL, {"horizontal": True, "vertical": False, "keep-sign": True}),
     (SOBEL, {"horizontal": False, "vertical": True, "keep-sign": False}),

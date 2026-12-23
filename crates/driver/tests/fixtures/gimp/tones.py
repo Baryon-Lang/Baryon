@@ -13,8 +13,6 @@ TONES = [
     ("gimp:levels", RANGE | {"trc": "PERCEPTUAL"}, SRGB),
     ("gimp:levels", RANGE | {"trc": "LINEAR"}, LIGHT),
     ("gimp:levels", {"low-input": 0.8, "high-input": 0.2, "trc": "PERCEPTUAL"}, SRGB),
-    ("gimp:brightness-contrast", {"brightness": 0.3, "contrast": 0.4}, LIGHT),
-    ("gimp:brightness-contrast", {"brightness": -0.3, "contrast": -0.4}, LIGHT),
     ("gegl:exposure", {"black-level": 0.05, "exposure": 1.0}, LIGHT),
     ("gegl:exposure", {"black-level": -0.05, "exposure": -1.5}, LIGHT),
     ("gimp:posterize", {"levels": 3}, SRGB),

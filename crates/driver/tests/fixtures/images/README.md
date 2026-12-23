@@ -39,6 +39,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `scissors.py` | The script that writes those two with NumPy and SciPy |
 | `focus.byn` | The program that compares the blurs of `images_focus.byn` with the `focus_*.npy` files, and checks the shapes of Focus Blur and what must hold for any picture |
 | `focus_in.npy`, `focus_shares.npy`, `focus_varied.npy`, `focus_tiled.npy` | A picture of random numbers with alpha, how much to blur each pixel, and the picture after Variable Blur and after Tileable Blur |
+| `rules.byn` | The program that holds the filters that follow published rules or our own, not GIMP's, against numbers worked out by hand, and the slower Zoom and Circular Motion Blur against `motion_out.npy` |
 | `fast_blurs.byn` | The program that compares Zoom and Circular Motion Blur of `images_motion.byn` with `motion_out.npy`, and checks what must hold for these and for those of `images_areas.byn` |
 | `motion.py` | Writes `motion_in.npy`, a soft picture with alpha, and `motion_out.npy`, the two blurs of it as means of 4000 samples |
 | `focus.py` | The script that writes those four with NumPy and SciPy |

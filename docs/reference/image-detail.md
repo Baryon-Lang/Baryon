@@ -86,10 +86,12 @@ The strongest is not the closest here: it also rounds the step in the middle a l
 
 - `edge` compares the sRGB numbers around each pixel, for each channel by itself. `Edge` names the
   ways: `SOBEL`, `PREWITT`, `GRADIENT`, `ROBERTS`, `DIFFERENTIAL` and `LAPLACE`. The first two look
-  at all eight pixels around and are least disturbed by noise.
+  at all eight pixels around and are least disturbed by noise. Each adds up the pixels with the
+  plain weights of the textbooks and multiplies by `amount`, so `GRADIENT` beside a step of 10
+  numbers gives 10 at an `amount` of 1, and `SOBEL` 40.
 - `sobel` gives the slope of the light. With one direction and `keep_sign` a rise is lighter than
   the middle and a fall darker.
-- `laplace` draws lines one pixel wide. Blur a noisy picture first.
+- `laplace` draws lines one pixel wide, as bright as the step they follow is high. Blur a noisy picture first.
 - `difference_of_gaussians` finds spots of about the size between its two radii. Those darker than
   what is around them are below 0, which only a mode that ends in `";F"` can hold.
 - `image_gradient` measures, and gives two pictures of the mode `"L;F"`: the difference between the
@@ -153,10 +155,15 @@ cores, and another seed another picture.
 
 ## What differs from GIMP
 
-The filters under [Edges](#edges) and [Shapes](#shapes), `unsharp_mask` and `high_pass` are compared
+Most filters under [Edges](#edges), those under [Shapes](#shapes), `unsharp_mask` and `high_pass` are compared
 with what GIMP 3.2.2 makes of small pictures, and agree within 0.00001 on a scale of 1. The others
 follow published methods and GIMP's manual, and give other results than GIMP:
 
+- `edge` multiplies the plain sums of the masks in Gonzalez and Woods, "Digital Image Processing",
+  by `amount`. `PREWITT` and `LAPLACE` give what GIMP gives, `SOBEL` does at an `amount` of 1, and
+  `GRADIENT`, `ROBERTS` and `DIFFERENTIAL` are weaker than GIMP's for the same `amount`.
+- `laplace` finds the zero crossings of Marr and Hildreth (1980), and its lines are twice as bright
+  as GIMP's.
 - `noise_reduction` is Donoho's way with wavelets, and `wavelet_decompose` the B3 spline transform
   that astronomers use. Both are checked against NumPy.
 - `symmetric_nearest_neighbor` looks at every pair in its square, where GIMP takes one or two.

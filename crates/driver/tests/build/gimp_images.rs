@@ -22,8 +22,6 @@ CMYK: within 1e-05
 levels: within 1e-05
 levels, linear: within 1e-05
 levels, backwards: within 1e-05
-brighter, more contrast: within 1e-05
-darker, less contrast: within 1e-05
 exposure up: within 1e-05
 exposure down: within 1e-05
 posterize to 3: within 1e-05
@@ -57,10 +55,6 @@ hue and lighter: within 1e-05
 hue and darker: within 1e-05
 reds with overlap: within 1e-05
 cyans: within 1e-05
-balance shadows: within 1e-05
-balance midtones: within 1e-05
-balance highlights: within 1e-05
-balance, preserving: within 1e-05
 colorize, lighter: within 1e-05
 colorize, darker: within 1e-05
 hue in LCh: within 0.01
@@ -77,8 +71,6 @@ stretch together, perceptual: within 1e-05
 stretch apart, perceptual: within 1e-05
 stretch in HSV: within 1e-05
 colour enhance: within 0.01
-white balance: within 1e-05
-white balance, 8 bits: within 1e-05
 equalize, 8 bits: within 1e-05
 normal: within 1e-05
 lighten: within 1e-05
@@ -152,25 +144,17 @@ mean curvature, repeated: within 1e-05
 lens blur: within 1e-05
 lens blur, wide: within 1e-05
 lens blur, highlights: within 1e-05
-zoom blur: within 1e-05
-zoom blur, off centre: within 1e-05
-circular blur: within 1e-05
-circular blur, off centre: within 1e-05
 gaussian blur, recursive, even: within 1e-05
 gaussian blur, recursive, uneven: within 1e-05
 gaussian blur, recursive, turned: within 1e-12
 edge, sobel: within 1e-05
 edge, prewitt: within 1e-05
-edge, gradient: within 1e-05
-edge, roberts: within 1e-05
-edge, differential: within 1e-05
 edge, laplace: within 1e-05
 edge, border loop: within 1e-05
 edge, border white: within 1e-05
 unsharp mask: within 1e-05
 high pass: within 1e-05
 difference of gaussians: within 1e-05
-laplace: within 1e-05
 sobel: within 1e-05
 sobel, across: within 1e-05
 sobel, down: within 1e-05

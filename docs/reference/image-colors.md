@@ -76,7 +76,7 @@ It prints:
 
 ```text
 before ['#203060', '#408040', '#e0b090', '#d0d0d0']
-warm   ['#203060', '#408040', '#fab076', '#f4d0ac']
+warm   ['#23305d', '#4a853b', '#fbb075', '#f2d0ae']
 blue   ['#25323b', '#5a7286', '#94bbd9', '#b9d0e4']
 heat   ['#510000', '#b33900', '#ffb632', '#ffcd72']
 ```
@@ -91,8 +91,10 @@ Brightness runs from 0, black, to 1, white, whatever the mode.
 - `curves` takes a list of points, each a brightness and what it becomes, from dark to light, and
   draws a smooth curve through them. `[(0.0, 0.0), (0.4, 0.6), (1.0, 1.0)]` brightens the middle.
   The curve is level before its first point and after its last.
-- `brightness_contrast` takes two settings from -1 to 1. A brightness of 1 goes half the way to
-  white. A contrast of -1 leaves one grey, and 1 leaves only black and white.
+- `brightness_contrast` takes two settings from -1 to 1. A brightness of 0.5 goes half the
+  way to white and -0.5 half the way to black. A contrast of 0.5 makes the light three times as far
+  from middle grey, -0.5 a third as far; -1 leaves one grey, and 1 only black and white. The factor
+  is `(1 + contrast) / (1 - contrast)`.
 - `exposure` counts in stops of a camera. Each doubles the light, so 1.0 shows twice as much, and
   -1.0 half. `black` is the light that becomes black.
 - `posterize` leaves `count` steps in each channel.
@@ -102,7 +104,8 @@ Brightness runs from 0, black, to 1, white, whatever the mode.
   bright and bright ones dark and keeps their hues.
 
 `levels`, `curves`, `posterize`, `threshold` and the two negatives work on the sRGB numbers that a
-file holds. `brightness_contrast` and `exposure` work on light. Each is as GIMP does it.
+file holds. `brightness_contrast` and `exposure` work on light. All but
+`brightness_contrast` [give what GIMP gives](#what-differs-from-gimp).
 
 ## Into greys
 
@@ -143,7 +146,10 @@ follows GIMP's manual, but its results have not been compared with GIMP's.
 ## Tints
 
 - `color_balance` moves red, green and blue by up to 1 either way, in the dark, middling and bright
-  parts. It is what turns a photograph's shadows blue and its light warm.
+  parts. It is what turns a photograph's shadows blue and its light warm. Each part fades smoothly
+  into the next: with the lightness `L` from 0 to 1, the shadows count by `(1 - L) ** 2`, the
+  midtones by `2 * L * (1 - L)` and the highlights by `L ** 2`. These are Bernstein's polynomials,
+  which add up to 1, so the same amount in all three moves every colour alike.
 - `color_temperature` takes the kelvins of the light the picture was taken in, `original`, and those
   to show it as, `intended`. For a room lit by lamps, `original=3000.0` takes the orange away.
 - `colorize` gives everything one hue. `sepia` uses the weights in common use for an old photograph.
@@ -158,7 +164,7 @@ odd pixel can mislead them.
 - `stretch_contrast` makes the darkest number 0 and the brightest 1. All channels stretch together
   unless `keep_colors=False`, which also takes away an even tint.
 - `stretch_contrast_hsv` stretches brightness and strength of colour apart, and keeps the hues.
-- `white_balance` stretches each channel after giving up the 0.6% of its pixels at either end, so
+- `white_balance` stretches each channel after giving up the 0.05% of its pixels at either end, so
   that the brightest part becomes white and the darkest black. It is wrong for a picture that has
   neither.
 - `color_enhance` spreads the strength of the colours, and keeps hue and lightness.
@@ -275,7 +281,16 @@ clipped.
 
 The maths is compared with what GIMP 3.2.2 makes of a chart of colours. It agrees within 0.00001 on
 a scale of 1; `hue_chroma` and the parts of Lab and LCh within 0.01 of a CIEDE2000 difference, where
-1 is about the least an eye can see; and `color_temperature` within half of one.
+1 is about the least an eye can see; and `color_temperature` within half of one. Three functions
+do what GIMP's do by other rules, so the same settings give another picture:
+
+- `brightness_contrast` moves light the whole share given towards white or black, and contrast has
+  the simple slope [above](#light-and-dark). Both are stronger than GIMP's for the same setting.
+- `color_balance` weighs the three parts with Bernstein's polynomials.
+- `white_balance` gives up the 0.05% that GIMP's manual states. A channel of fewer than 2000 pixels
+  gives up none.
+
+These differ too:
 
 - Settings are the ones GIMP shows, but shares run from 0 to 1 or -1 to 1 and not from 0 to 100, 127
   or 255.

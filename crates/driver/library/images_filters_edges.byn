@@ -72,8 +72,7 @@ def edge(
     border: Border = Border.CLAMP,
 ) -> Raises[Image, ValueError]:
     """How much each channel changes around each pixel, bright where there is an edge, times
-    `amount` or, for `SOBEL`, `GRADIENT` and `ROBERTS`, its root. `border` says what is past the
-    edges of the picture. Works on the sRGB numbers.
+    `amount`. `border` says what is past the edges of the picture. Works on the sRGB numbers.
 
     ```python
     def main() -> Raises[None, OSError | ValueError]:

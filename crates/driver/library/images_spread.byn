@@ -16,9 +16,8 @@ from. GIMP's source was not read.
 from images_colors import hsv_to_rgb, rgb_to_hsv
 from images_hues import lch_to_light, light_to_lch
 
-# The share of the pixels white balance gives up at each end. GIMP's manual says 0.05%, but its
-# results are those of 0.6%.
-_CUT: Final = 0.006
+_CUT: Final = 0.0005  # the share of the pixels white balance gives up at each end, by GIMP's manual
+_PLACES: Final = 65536  # how many places from 0 to 1 white balance can put an end at
 _ALIKE: Final = 0.01  # chromas no further apart than this differ by rounding, as those of greys do
 
 
@@ -91,13 +90,13 @@ def enhanced(light: Array[f64, 3]) -> Array[f64, 3]:
     return colors
 
 
-def white_balanced(light: Array[f64, 3], steps: int) -> Array[f64, 3]:
+def white_balanced(light: Array[f64, 3]) -> Array[f64, 3]:
     """White Balance: each channel stretched by itself, after giving up the darkest and the
-    brightest 0.6% of its pixels, which leave 0 to 1. The ends of the range are found to one of
-    `steps` places: GIMP takes 256 for a picture of 8 bits and 1024 for any other."""
+    brightest 0.05% of its pixels, which leave 0 to 1. A channel of fewer than 2000 pixels gives up
+    none."""
     result = light.copy()
     for channel in range(3):
-        counts = _counted(light, channel, steps)
+        counts = _counted(light, channel, _PLACES)
         low = _end(counts, False)
         high = _end(counts, True)
         if low < high:
@@ -156,16 +155,13 @@ def _counted(samples: Array[f64, 3], channel: int, steps: int) -> Array[int, 1]:
 
 def _end(counts: Array[int, 1], top: bool) -> f64:
     """Where the range that white balance keeps starts, or with `top` where it ends, 0 to 1: the
-    place after the one up to which the share of the pixels is nearest to what it gives up."""
+    first place, counted from that side, by which more pixels have passed than it gives up."""
     steps = counts.shape[0]
-    pixels = f64(counts.sum())
+    given_up = _CUT * f64(counts.sum())
     passed = 0
-    for step in range(steps - 1):
+    for step in range(steps):
         place = steps - 1 - step if top else step
-        following = place - 1 if top else place + 1
         passed += counts[place]
-        share = f64(passed) / pixels
-        wider = f64(passed + counts[following]) / pixels
-        if abs(share - _CUT) < abs(wider - _CUT):
-            return f64(following) / f64(steps - 1)
-    return 0.0 if top else 1.0
+        if f64(passed) > given_up:
+            return f64(place) / f64(steps - 1)
+    return 1.0 if top else 0.0

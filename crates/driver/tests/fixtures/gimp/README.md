@@ -42,20 +42,20 @@ because they came from memory of that source.
 | --- | --- | --- |
 | Linear light, HSV, HSL, CMYK | 1e-5 | 1.1e-6, the rounding of GIMP's `f32` |
 | Lab, LCh | 0.01 in CIEDE2000 | 0.0025 |
-| The Colors menu: 27 adjustments and 6 curves | 1e-5 | 4.2e-6 |
-| Hue-saturation, colour balance, colorize and colour to alpha | 1e-5 | 1.5e-6 |
+| The Colors menu: 25 adjustments and 6 curves | 1e-5 | 4.2e-6 |
+| Hue-saturation, colorize and colour to alpha | 1e-5 | 1.5e-6 |
 | Hue-chroma | 0.01 in CIEDE2000 | 0.0072 |
 | Colour temperature | 0.5 in CIEDE2000 | 0.24 |
 | Decompose into HSV, HSL, CMYK, BT.601 and BT.709, Gradient Map and Palette Map | 1e-5 | 1.1e-6 |
 | Decompose into Lab and LCh | 0.01 in CIEDE2000 | 0.0024 |
-| Stretch contrast, white balance and equalize, the last two on 8 bits as well | 1e-5 | 1.4e-6 |
+| Stretch contrast, and equalize on 8 bits | 1e-5 | 1.4e-6 |
 | Colour enhance | 0.01 in CIEDE2000 | 0.0005 |
 | The layer modes: 29 of the 33, and 8 cases of compositing at 60% | 1e-5 | 9.2e-6 in Dodge, 7.4e-6 in the rest |
 | The four layer modes that work in LCh | 0.01 in CIEDE2000 | 0.0043 |
 | Gaussian, box and motion blur, the convolution matrix and Pixelize: 21 cases | 1e-5 | 7.5e-6 |
 | Median, selective Gaussian and mean curvature blur: 9 cases | 1e-5 | 1.1e-6 |
-| Lens, zoom and circular motion blur: 7 cases | 1e-5 | 9.4e-6 |
-| Unsharp mask, high pass, difference of Gaussians and the filters that find edges: 20 cases | 1e-5 | 9.1e-6 |
+| Lens blur: 3 cases | 1e-5 | 9.4e-6 |
+| Unsharp mask, high pass, difference of Gaussians and the filters that find edges: 16 cases | 1e-5 | 9.1e-6 |
 | Local threshold: 3 cases | 1e-5 | 3.0e-8, the rounding of the alpha |
 | Dilate, erode, distance map and normal map: 12 cases | 1e-5 | 2.0e-6 |
 | The seven files | Equal | None |
@@ -70,8 +70,11 @@ GIMP differs in these places, by choice of definition:
   eye can see.
 - It draws a curve from 256 places and moves each point to the nearest, by up to 0.002. Ours keeps
   the points where they are, so the cases here have theirs on those places.
-- White balance gives up 0.6% of the pixels at each end, where its manual says 0.05%. Ours does what
-  GIMP does.
+- Contrast, colour balance, white balance, zoom and circular motion blur, the lines of Laplace, and
+  the `GRADIENT`, `ROBERTS` and `DIFFERENTIAL` kinds of Edge follow published rules or our own, as
+  `sources.md` says. They give other results than GIMP and have no case here.
+  `../images/rules.byn` checks them.
+- Edge multiplies what Sobel gives by the root of its amount. Ours multiplies by the amount.
 - Equalizing a picture of more than 8 bits, it counts each number at the nearest of 1024 places but
   looks it up at the place below, so a number can miss the pixels that share its own place. Ours
   counts and looks up alike. On `dull.png` that differs by up to 0.033, so it has no case here.
@@ -91,12 +94,6 @@ GIMP differs in these places, by choice of definition:
   Ours leaves the direction alone, as GIMP does by default.
 
 - Its Median is exact only with High Precision, and else off by up to 0.003. Ours is always exact.
-
-- Where a sample of its circular blur falls exactly on a pixel, it takes the next pixel at times, in
-  about one pixel in fifty. That can only happen with an even number of samples, so the cases leave
-  those pixels out, about half.
-- Its zoom blur with a negative factor repeats one pixel past the left and top edges and none past
-  the others. Ours is clear past every edge. No case has a negative factor.
 
 - Sobel comes out one pixel too far right and down, and loses the last row and column. Ours stays in
   place, and the cases take GIMP's back by one.

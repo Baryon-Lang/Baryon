@@ -15,7 +15,5 @@ SPREADS = [
     (STRETCH, {"keep-colors": False, "perceptual": True}, False, SRGB),
     ("gegl:stretch-contrast-hsv", {}, False, SRGB),
     ("gegl:color-enhance", {}, False, LIGHT),
-    ("levels_stretch", [], False, LIGHT),
-    ("levels_stretch", [], True, SRGB),
     ("equalize", [False], True, SRGB),
 ]
