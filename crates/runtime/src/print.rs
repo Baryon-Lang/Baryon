@@ -134,30 +134,46 @@ pub(crate) fn float(shortest: &str) -> String {
 /// `-2.1474836e+09`, not `-2147483600.0` with digits the value does not hold (roadmap 1.9.188).
 /// `NumPy` compares the value itself, so `f32(1e-4)`, just below `1e-4`, prints `1e-04`.
 pub(crate) fn float32(value: f32, shortest: &str) -> String {
-    let magnitude = f64::from(value.abs());
-    let scientific = value != 0.0 && !(1e-4..1e6).contains(&magnitude);
+    let scientific = float32_is_scientific(value);
     place(shortest, |_| scientific)
+}
+
+/// Whether [`float32`] writes `value` in exponent form.
+pub(crate) fn float32_is_scientific(value: f32) -> bool {
+    value != 0.0 && !(1e-4..1e6).contains(&f64::from(value.abs()))
 }
 
 /// `shortest`, a float's `{:e}` form, written as `d.ddde±XX`, with at least two exponent
 /// digits, where `scientific` says so for its decimal exponent `X`, and as plain digits with `.0`
 /// after a whole number otherwise. `inf` and `NaN` are written `inf` and `nan`.
 fn place(shortest: &str, scientific: impl Fn(i32) -> bool) -> String {
+    let mut text = String::with_capacity(shortest.len() + 8);
+    place_into(&mut text, shortest, scientific);
+    text
+}
+
+/// [`place`], appending to `text` without a buffer of its own, for callers that build one text
+/// from many numbers.
+pub(crate) fn place_into(text: &mut String, shortest: &str, scientific: impl Fn(i32) -> bool) {
     let (sign, unsigned) = match shortest.strip_prefix('-') {
         Some(rest) => ("-", rest),
         None => ("", shortest),
     };
     let Some((mantissa, exponent)) = unsigned.split_once('e') else {
         // `inf` and `NaN`, which have no exponent.
-        return format!("{sign}{}", unsigned.to_lowercase());
+        text.push_str(sign);
+        text.push_str(&unsigned.to_lowercase());
+        return;
     };
     let Ok(exponent) = exponent.parse::<i32>() else {
-        return shortest.to_owned();
+        text.push_str(shortest);
+        return;
     };
-    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-    let mut text = String::from(sign);
+    // `d` or `d.ddd`: the first digit, then the rest after the point.
+    let (first, rest) = mantissa.split_at(1);
+    let rest = rest.strip_prefix('.').unwrap_or(rest);
+    text.push_str(sign);
     if scientific(exponent) {
-        let (first, rest) = digits.split_at(1);
         text.push_str(first);
         if !rest.is_empty() {
             text.push('.');
@@ -171,27 +187,114 @@ fn place(shortest: &str, scientific: impl Fn(i32) -> bool) -> String {
             '0',
             exponent.unsigned_abs() as usize - 1,
         ));
-        text.push_str(&digits);
+        text.push_str(first);
+        text.push_str(rest);
     } else {
         let whole = exponent.unsigned_abs() as usize + 1;
-        if digits.len() <= whole {
-            text.push_str(&digits);
-            text.extend(std::iter::repeat_n('0', whole - digits.len()));
+        let count = 1 + rest.len();
+        if count <= whole {
+            text.push_str(first);
+            text.push_str(rest);
+            text.extend(std::iter::repeat_n('0', whole - count));
             text.push_str(".0");
         } else {
-            let (integer, fraction) = digits.split_at(whole);
+            let (integer, fraction) = rest.split_at(whole - 1);
+            text.push_str(first);
             text.push_str(integer);
             text.push('.');
             text.push_str(fraction);
         }
     }
-    text
 }
 
 #[cfg(test)]
 mod tests {
     use super::{bool, captured, float, float32, quoted, write};
+    use crate::format::{FormatSpec, float as formatted, signed};
     use crate::shortest::shortest;
+    use std::fmt::Write;
+
+    /// The placing of digits as it was written before it appended to one buffer, kept to check
+    /// the new one against: it collects the digits into a text of their own.
+    fn reference_place(shortest: &str, scientific: impl Fn(i32) -> bool) -> String {
+        let (sign, unsigned) = match shortest.strip_prefix('-') {
+            Some(rest) => ("-", rest),
+            None => ("", shortest),
+        };
+        let Some((mantissa, exponent)) = unsigned.split_once('e') else {
+            // `inf` and `NaN`, which have no exponent.
+            return format!("{sign}{}", unsigned.to_lowercase());
+        };
+        let Ok(exponent) = exponent.parse::<i32>() else {
+            return shortest.to_owned();
+        };
+        let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+        let mut text = String::from(sign);
+        if scientific(exponent) {
+            let (first, rest) = digits.split_at(1);
+            text.push_str(first);
+            if !rest.is_empty() {
+                text.push('.');
+                text.push_str(rest);
+            }
+            let exponent_sign = if exponent < 0 { '-' } else { '+' };
+            let _ = write!(text, "e{exponent_sign}{:02}", exponent.unsigned_abs());
+        } else if exponent < 0 {
+            text.push_str("0.");
+            text.extend(std::iter::repeat_n(
+                '0',
+                exponent.unsigned_abs() as usize - 1,
+            ));
+            text.push_str(&digits);
+        } else {
+            let whole = exponent.unsigned_abs() as usize + 1;
+            if digits.len() <= whole {
+                text.push_str(&digits);
+                text.extend(std::iter::repeat_n('0', whole - digits.len()));
+                text.push_str(".0");
+            } else {
+                let (integer, fraction) = digits.split_at(whole);
+                text.push_str(integer);
+                text.push('.');
+                text.push_str(fraction);
+            }
+        }
+        text
+    }
+
+    #[test]
+    fn numbers_are_placed_as_before_and_the_plain_path_matches_the_general_one() {
+        let mut state: u64 = 0x2545_f491_4f6c_dd1d;
+        // A width of 0 pads nothing but takes the general path.
+        let general = FormatSpec {
+            width: 0,
+            ..FormatSpec::DEFAULT
+        };
+        #[allow(clippy::cast_possible_truncation, reason = "a test value, any f32")]
+        let single = |value: f64| f64::from(value as f32);
+        for _ in 0..200_000 {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            let value = f64::from_bits(state);
+            let digits = shortest(value);
+            let expected = reference_place(&digits, |exponent| !(-4..16).contains(&exponent));
+            assert_eq!(float(&digits), expected, "{state:#x}");
+            assert_eq!(
+                formatted(value, false, &FormatSpec::DEFAULT),
+                formatted(value, false, &general),
+                "{state:#x}"
+            );
+            let whole = i64::from_ne_bytes(state.to_ne_bytes()) >> (state % 64);
+            assert_eq!(signed(whole, &FormatSpec::DEFAULT), signed(whole, &general));
+            assert_eq!(signed(whole, &FormatSpec::DEFAULT), whole.to_string());
+            assert_eq!(
+                formatted(single(value), true, &FormatSpec::DEFAULT),
+                formatted(single(value), true, &general),
+                "{state:#x}"
+            );
+        }
+    }
 
     #[test]
     fn stream_three_holds_text_until_it_is_taken() {

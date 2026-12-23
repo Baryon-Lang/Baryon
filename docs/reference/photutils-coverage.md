@@ -60,7 +60,7 @@ Baryon and in what order the rows are built.
 | `SkyAperture` | Not provided | An abstract base class, as for `Aperture` |
 | `SkyCircularAnnulus` | Mapped | [`SkyCircularAnnulus`](photutils-sky-apertures.md) |
 | `SkyCircularAperture` | Mapped | [`SkyCircularAperture`](photutils-sky-apertures.md) |
-| `SkyCoordPositions` | Not provided | A descriptor that checks positions: a sky aperture takes one `SkyCoord` or a list of them |
+| `SkyCoordPositions` | Not provided | A descriptor that checks positions: a sky aperture takes one `SkyCoord`, of one position or many, or a list of them |
 | `SkyEllipticalAnnulus` | Mapped | [`SkyEllipticalAnnulus`](photutils-sky-apertures.md) |
 | `SkyEllipticalAperture` | Mapped | [`SkyEllipticalAperture`](photutils-sky-apertures.md) |
 | `SkyPolygonAperture` | Mapped | [Sky apertures](photutils-sky-apertures.md); offsets in arcseconds, `vertices()` a method; `from_vertices`, `from_regular_polygon` and the regular-polygon properties wait for class methods |

@@ -34,6 +34,9 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_fitting",
     "astrobaryon_fitting_linear",
     "astrobaryon_fitting_runs",
+    "astrobaryon_ephemeris",
+    "astrobaryon_ephemeris_earth",
+    "astrobaryon_ephemeris_many",
     "astrobaryon_frames",
     "astrobaryon_frames_bodies",
     "astrobaryon_frames_dated",
@@ -259,6 +262,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "photutils_starfinder",
     "photutils_starkernel",
     "photutils_symmetry",
+    "photutils_to_sky",
     "photutils_watershed",
     "photutils_windows",
 };
