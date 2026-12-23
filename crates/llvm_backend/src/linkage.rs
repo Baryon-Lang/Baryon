@@ -56,7 +56,7 @@ impl Module<'_, '_> {
 
 /// Defines each function but the C `main` as [`DEFINE`] says, unless its definition already names
 /// a linkage, as one in a cycle of calls does.
-pub(crate) fn define_private(definitions: &mut [Definition]) {
+pub(crate) fn define_private<'d>(definitions: impl IntoIterator<Item = &'d mut Definition>) {
     for definition in definitions {
         let text = &mut definition.text;
         let linked = ["define internal ", "define weak_odr "];
