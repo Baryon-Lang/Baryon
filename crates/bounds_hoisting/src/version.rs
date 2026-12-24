@@ -3,17 +3,18 @@
 
 use crate::affine::{Affine, Factor, Term};
 use crate::loops::{CountedLoop, for_each_target, statement_writes};
-use crate::values::{Hoisted, Length, overflow_flag};
+use crate::values::{Hoisted, Length, Range, overflow_flag};
 use mir::{
     BinaryOperator, BlockId, Body, Check, Constant, ConstantValue, Local, LocalKind, Operand,
-    Place, Rvalue, Statement, StatementKind, Terminator, TerminatorKind,
+    Place, Rvalue, Statement, StatementKind, Terminator, TerminatorKind, UnaryOperator,
 };
 use source::Span;
 use types::{Primitive, Type, TypeKind};
 
 /// Rewrites `body` so control enters `counted` through a new block that tests the `hoisted`
-/// checks for every pass at once, and goes to a copy of the loop without them when they all
-/// pass, or to the loop as it was when one does not.
+/// checks for every pass at once, given the `ranges` of the counters of the loops inside it. It
+/// goes to a copy of the loop without them when they all pass, or to the loop as it was when one
+/// does not.
 ///
 /// Adds the copy's headers, and the copies of headers already in `done`, to `done`, with the
 /// loop's own header, so no loop is versioned twice. A copied `simd` header keeps its mark.
@@ -21,7 +22,7 @@ pub(crate) fn version<'db>(
     db: &'db dyn salsa::Database,
     body: &mut Body<'db>,
     counted: &CountedLoop<'db>,
-    hoisted: &[Hoisted],
+    (hoisted, ranges): (&[Hoisted], &[Range]),
     done: &mut Vec<usize>,
 ) {
     let first = body.blocks.len();
@@ -78,6 +79,7 @@ pub(crate) fn version<'db>(
     let int = body.locals[counted.counter.index()].ty;
     let mut checker = PreCheck {
         body,
+        ranges,
         statements: Vec::new(),
         int,
         boolean: Type::new(db, TypeKind::Primitive(Primitive::Bool)),
@@ -139,6 +141,8 @@ const LARGEST_LENGTH: i128 = 1 << 62;
 struct PreCheck<'b, 'db> {
     /// The body, for new temporaries.
     body: &'b mut Body<'db>,
+    /// The range of each inner loop's counter an index may hold.
+    ranges: &'b [Range],
     /// The statements built so far.
     statements: Vec<Statement<'db>>,
     /// The type of the counter and the indices, `i64`.
@@ -151,11 +155,21 @@ struct PreCheck<'b, 'db> {
 
 impl<'db> PreCheck<'_, 'db> {
     /// A `bool` that is `True` when every check of `hoisted` passes on every pass of
-    /// `counted`, given its counter's value on entry.
+    /// `counted`, given its counter's value on entry, or is behind a guard that skips it.
     fn all(&mut self, counted: &CountedLoop<'db>, hoisted: &[Hoisted]) -> Operand<'db> {
         let mut all = None;
         for check in hoisted {
-            let holds = self.holds(counted, check);
+            let mut holds = self.holds(counted, check);
+            for guard in &check.guards {
+                let [left, right] = &guard.sides;
+                let (left, right) = (self.length(left), self.length(right));
+                let mut skipped = self.compare(guard.operator, left, right);
+                if guard.expected {
+                    let not = Rvalue::Unary(UnaryOperator::Not, skipped);
+                    skipped = self.assign(self.boolean, not);
+                }
+                holds = self.compare(BinaryOperator::BitOr, skipped, holds);
+            }
             all = Some(match all {
                 None => holds,
                 Some(earlier) => self.both(earlier, holds),
@@ -176,7 +190,10 @@ impl<'db> PreCheck<'_, 'db> {
     /// - for a constant, `k`, which is not negative: `k < L`;
     /// - for the counter multiplied or taken away: the index at `start` and the one at
     ///   `stop - 1` both lie in `0..L`. It rises or falls by one step from pass to pass, so
-    ///   every other lies between them. A loop of no passes may fail this, and runs as it was.
+    ///   every other lies between them. A loop of no passes may fail this, and runs as it was;
+    /// - with the counter of an inner loop: the sum of the least value of each term and the sum of
+    ///   the largest both lie in `0..L`. A local that multiplies a counter must not be negative,
+    ///   so that the counter's first value gives the least.
     ///
     /// Each value in a sum or a product must lie within its [limit](Term::limits) and `L` within
     /// [`LARGEST_LENGTH`], or they could overflow and pass a check that fails in the loop. A
@@ -189,11 +206,12 @@ impl<'db> PreCheck<'_, 'db> {
             return self.compare(BinaryOperator::Less, index, length);
         }
         let counts = index.terms.iter().filter(|term| term.counts()).count();
+        let inner = index.terms.iter().any(|term| term.is_inner());
         let lead = index
             .terms
             .iter()
             .position(|term| term.is_plain() && term.counts() == (counts > 0))
-            .filter(|_| counts <= 1);
+            .filter(|_| counts <= 1 && !inner);
         let mut rest = index.clone();
         let mut holds = if let Some(lead) = lead {
             let lead = rest.terms.remove(lead);
@@ -203,18 +221,20 @@ impl<'db> PreCheck<'_, 'db> {
                     counted.stop.clone(),
                     BinaryOperator::LessEqual,
                 ),
-                Factor::Invariant(local) => {
+                Factor::Invariant(local) | Factor::Inner(local) => {
                     let value = Operand::Copy(Place::from(local));
                     (value.clone(), value, BinaryOperator::Less)
                 }
             };
             self.led(&rest, &first, last, operator, length.clone())
+        } else if inner {
+            self.corners(counted, index, &length)
         } else {
             self.ends(counted, index, &length)
         };
-        let ends = counts > 0 && lead.is_none();
+        let ends = (counts > 0 || inner) && lead.is_none();
         for term in &rest.terms {
-            holds = self.within(counted, *term, holds, ends);
+            holds = self.within(counted, *term, holds, (ends, inner));
         }
         if check.computed.is_empty() && rest.terms.is_empty() {
             return holds;
@@ -255,7 +275,7 @@ impl<'db> PreCheck<'_, 'db> {
         index: &Affine,
         length: &Operand<'db>,
     ) -> Operand<'db> {
-        let [first, last] = self.counter_ends(counted);
+        let [first, last] = self.counter_ends(counted, Factor::Counter);
         let [first, last] = [first, last].map(|counter| {
             let offset = self.integer(index.offset);
             let index = self.sum(offset, &index.terms, false, &counter);
@@ -267,14 +287,52 @@ impl<'db> PreCheck<'_, 'db> {
         self.both(first, last)
     }
 
-    /// The counter on the first pass and on the last.
-    fn counter_ends(&mut self, counted: &CountedLoop<'db>) -> [Operand<'db>; 2] {
-        let one = self.integer(1);
-        let last = self.binary(BinaryOperator::Subtract, counted.stop.clone(), one);
-        [Operand::Copy(Place::from(counted.counter)), last]
+    /// Whether `index`, which holds the counter of a loop inside `counted`, lies in `0..length`
+    /// with each counter at the end of its range that makes the index least, and with each at the
+    /// other end.
+    fn corners(
+        &mut self,
+        counted: &CountedLoop<'db>,
+        index: &Affine,
+        length: &Operand<'db>,
+    ) -> Operand<'db> {
+        let mut low_end = self.integer(index.offset);
+        let mut high_end = low_end.clone();
+        for &term in &index.terms {
+            let [first, last] = self.counter_ends(counted, term.factor);
+            let (low, high) = if term.constant > 0 {
+                (first, last)
+            } else {
+                (last, first)
+            };
+            low_end = self.sum(low_end, &[term], false, &low);
+            high_end = self.sum(high_end, &[term], false, &high);
+        }
+        let zero = self.integer(0);
+        let above = self.compare(BinaryOperator::GreaterEqual, low_end, zero);
+        let below = self.compare(BinaryOperator::Less, high_end, length.clone());
+        self.both(above, below)
     }
 
-    /// `value` plus each of `terms`, or less each when `negated`, with `counter` for the counter.
+    /// The values of `factor`, the counter of `counted` or of a loop inside it, on the first pass
+    /// and on the last. A local the loop does not change is the same on both.
+    fn counter_ends(&mut self, counted: &CountedLoop<'db>, factor: Factor) -> [Operand<'db>; 2] {
+        let value_of = |local: Local| Operand::Copy(Place::from(local));
+        let ranges = self.ranges;
+        let (first, stop) = match factor {
+            Factor::Counter => (value_of(counted.counter), counted.stop.clone()),
+            Factor::Invariant(local) => return [value_of(local), value_of(local)],
+            Factor::Inner(local) => match ranges.iter().find(|range| range.counter == local) {
+                Some(range) => (self.length(&range.start), self.length(&range.stop)),
+                // No range: ends past every limit, so that the loop runs as it was.
+                None => return [i64::MIN, i64::MAX].map(|end| self.integer(i128::from(end))),
+            },
+        };
+        let one = self.integer(1);
+        [first, self.binary(BinaryOperator::Subtract, stop, one)]
+    }
+
+    /// `value` plus each of `terms`, or less each when `negated`, with `counter` for a counter.
     fn sum(
         &mut self,
         value: Operand<'db>,
@@ -284,7 +342,7 @@ impl<'db> PreCheck<'_, 'db> {
     ) -> Operand<'db> {
         terms.iter().fold(value, |value, term| {
             let mut product = match term.factor {
-                Factor::Counter => counter.clone(),
+                Factor::Counter | Factor::Inner(_) => counter.clone(),
                 Factor::Invariant(local) => Operand::Copy(Place::from(local)),
             };
             if let Some(times) = term.times {
@@ -305,13 +363,14 @@ impl<'db> PreCheck<'_, 'db> {
     }
 
     /// Whether `holds`, and every value of `term` lies within its limit. The counter's ends are
-    /// tested when `ends` says that the index is computed at them.
+    /// tested when `ends` says that the index is computed at them, and a local that multiplies it
+    /// must not be negative when `rises` says so.
     fn within(
         &mut self,
         counted: &CountedLoop<'db>,
         term: Term,
         mut holds: Operand<'db>,
-        ends: bool,
+        (ends, rises): (bool, bool),
     ) -> Operand<'db> {
         let (first_limit, second_limit) = term.limits();
         let mut bound = |checker: &mut Self, value: Operand<'db>, operator, limit| {
@@ -320,12 +379,12 @@ impl<'db> PreCheck<'_, 'db> {
             holds = checker.both(holds.clone(), inside);
         };
         match term.factor {
-            Factor::Counter if ends => {
-                let [first, last] = self.counter_ends(counted);
+            Factor::Counter | Factor::Inner(_) if ends => {
+                let [first, last] = self.counter_ends(counted, term.factor);
                 bound(self, first, BinaryOperator::GreaterEqual, -first_limit);
                 bound(self, last, BinaryOperator::LessEqual, first_limit);
             }
-            Factor::Counter => {}
+            Factor::Counter | Factor::Inner(_) => {}
             Factor::Invariant(local) => {
                 let value = Operand::Copy(Place::from(local));
                 bound(
@@ -339,12 +398,8 @@ impl<'db> PreCheck<'_, 'db> {
         }
         if let Some(times) = term.times {
             let value = Operand::Copy(Place::from(times));
-            bound(
-                self,
-                value.clone(),
-                BinaryOperator::GreaterEqual,
-                -second_limit,
-            );
+            let least = if rises { 0 } else { -second_limit };
+            bound(self, value.clone(), BinaryOperator::GreaterEqual, least);
             bound(self, value, BinaryOperator::LessEqual, second_limit);
         }
         holds

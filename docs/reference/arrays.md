@@ -232,6 +232,14 @@ not change, alone or multiplied by a constant or by another value the loop does 
 `a[n - 1 - i]` all qualify. If those checks pass for the first and last pass, the loop runs without
 them; if one fails, the loop runs with every check and panics at the same element, with the same
 message, as it would otherwise. So most loops pay nothing.
+
+A nest of loops makes such checks once for all its loops. In `for row in range(rows):` around
+`for column in range(columns):`, `a[row, column]` is checked before the outer loop, since the inner
+one goes through the same columns for every row. An inner loop that stops elsewhere on each pass,
+such as `for column in range(row)`, makes its checks each time it starts. A check behind a test of
+two integers that never change, such as `if colors < channels:`, is made once too, and only counts
+when the test holds.
+
 Indices into `Fixed` arrays are checked when compiling wherever the index is a compile-time value,
 a literal or a `Final` constant: one past its dimension's length, counting from the end when
 negative, is a compile error, such as `index 5 is out of range for dimension 0 of length 3`
