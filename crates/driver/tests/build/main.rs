@@ -522,6 +522,7 @@ mod unit_functions;
 mod unit_scales;
 mod units;
 mod units_close;
+mod units_integral;
 mod univariate_splines;
 mod unused_names;
 mod unwind_leaks;
