@@ -47,6 +47,21 @@ fn run(name: &str, program: &str) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
 }
 
+/// Builds `program` as the package `name` and runs it without Valgrind, as a program with a
+/// parallel loop needs. Returns what it printed.
+///
+/// # Errors
+///
+/// When writing the package or starting `baryon` or the program fails.
+fn run_on_threads(name: &str, program: &str) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
+
 /// Single numbers with units: arithmetic that multiplies and divides units, sums and
 /// comparisons that convert the right side, conversion at a parameter, a return type, a
 /// struct's field and an annotation, `to`, `to_value`, `value` and `unit`, and printing.
@@ -171,12 +186,30 @@ fn quantities_convert_once_in_a_parallel_loop() -> io::Result<()> {
         def main():\n    totals = Array.zeros(2)\n    for name in [\"a\"]:\n        \
         for i in prange(2):\n            totals[i] = degrees(60.0 * u.arcmin)\n    \
         print(totals)\n";
-    let directory = package("units-in-prange", &[("main.byn", program)])?;
-    let (output, executable) = baryon_build(&directory)?;
-    assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&executable).output()?;
-    assert!(ran.status.success(), "{}", stderr(&ran));
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "[1. 1.]\n");
+    assert_eq!(run_on_threads("units-in-prange", program)?, "[1. 1.]\n");
+    Ok(())
+}
+
+/// Each iteration of a parallel loop writes its own element of an array with a unit, converted
+/// to the array's unit, as it does for a plain array (roadmap 3.35.5).
+#[test]
+fn a_parallel_loop_writes_an_array_with_a_unit() -> io::Result<()> {
+    let program = "\
+from astrobaryon import units as u
+
+
+def main():
+    apart = Array.arange(5.0) * u.km
+    total = Array.zeros(5) * u.m
+    for i in prange(5):
+        total[i] = apart[i]
+        total[i] += 0.5 * u.m
+    print(total)
+";
+    assert_eq!(
+        run_on_threads("quantities-parallel-writes", program)?,
+        "[5.0000e-01 1.0005e+03 2.0005e+03 3.0005e+03 4.0005e+03] m\n"
+    );
     Ok(())
 }
 

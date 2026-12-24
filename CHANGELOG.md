@@ -51,6 +51,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`Table.info(path)`** lists a file's columns with their types, units, missing values and
   descriptions, and its notes. `info.struct("Star")` writes the struct and the `Table.read` call that
   read the file, to paste into a program (roadmap 4.2.6.8).
+- **Quantities keep their unit inside a list, a tuple, a dictionary or a struct**:
+  `print([3.0 * u.km])` writes `[3.0 km]`, where it wrote `[3.0]` (roadmap 3.35.4).
+- **A parallel loop writes the elements of an array with a unit**, `total[i] = apart[i]`, which was
+  refused as if every iteration wrote one element (roadmap 3.35.5).
 - **`df.take(rows)`, `df.round(decimals)`, `df.equals(other)` and `df.to_string()`**: rows by position,
   numbers rounded, two frames compared, and the text of a whole frame. The new page
   [Coming from AstroPy's tables](docs/guide/astropy-tables.md) follows AstroPy's guide to data
