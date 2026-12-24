@@ -2,7 +2,8 @@
 `c[order]` (roadmap 4.2.6.5). The compiler reads this file for `coordinates_sky`; a program cannot
 import it.
 
-A position repeated, for a column of a frame that holds one position in every row, is made here too.
+One position of them, all of them one at a time, and a position repeated, for a column of a
+frame that holds one position in every row, are made here too.
 
 Every array the coordinate holds is read at the same places, so a position keeps its distance,
 motion and time, and in a frame at many times its own time's values.
@@ -12,7 +13,9 @@ from astrobaryon.time import Time
 from coordinates_dated_many import HeldMany
 from coordinates_dated_paths import Held
 from coordinates_dated_rows import Rows
+from coordinates_sky import SkyCoord
 from coordinates_sky_many import times_filled
+from coordinates_sky_steps import many_frames
 
 
 def held_chosen(h: HeldMany, places: Array[i64, 1]) -> HeldMany:
@@ -57,3 +60,29 @@ def times_repeated(obstime: Time[f64] | None, n: int) -> Time[Array[f64, 1]] | N
     if obstime is None:
         return None
     return times_filled(obstime, n)
+
+
+def sky_at(c: SkyCoord[Array[f64, 1]], index: int) -> SkyCoord[f64]:
+    """The position of `c` at `index`, from the end when it is negative."""
+    i = index if index >= 0 else c.position.lon.shape[0] + index
+    here = c.attributes.dated
+    if here is None or c.rows is None:
+        return SkyCoord(c, i, here)
+    # Only this position's frame is made, so a loop over `c` makes one for each and no more.
+    alone = SkyCoord(c, Array([i]))
+    return SkyCoord(alone, 0, many_frames(alone, here).frames[0])
+
+
+def sky_each(c: SkyCoord[Array[f64, 1]]) -> list[SkyCoord[f64]]:
+    """Every position of `c`, in order, each in its own time's frame when `c` is in a frame at
+    many times."""
+    found: list[SkyCoord[f64]] = []
+    here = c.attributes.dated
+    if here is None or c.rows is None:
+        for i in range(c.position.lon.shape[0]):
+            found.append(SkyCoord(c, i, here))
+        return found
+    each = many_frames(c, here)
+    for i in range(c.position.lon.shape[0]):
+        found.append(SkyCoord(c, i, each.frames[each.group[i]]))
+    return found

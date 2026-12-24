@@ -3,11 +3,14 @@
 //! made ready for a backend.
 
 use super::growing::Sizes;
-use diagnostics::Diagnostic;
-use mir::{Body, Builtin, Callee, Phase, TerminatorKind};
+use diagnostics::{Diagnostic, Severity};
+use mir::{
+    Argument, Body, Builtin, Callee, Operand, Phase, Piece, Place, Rvalue, StatementKind,
+    TerminatorKind,
+};
 use source::Span;
 use syntax::{Role, SyntaxKind};
-use types::{Declaration, Item, Nominal, TypeDb, TypeKind};
+use types::{Declaration, Item, Nominal, TypeDb, TypeKind, TypedBody};
 
 /// A function and the type arguments it is compiled at: none for a function that is not
 /// generic (decision 0018).
@@ -210,6 +213,87 @@ fn each_struct<'db>(
     }
 }
 
+impl<'db> Instances<'db> {
+    /// Adds the `__str__` and `__repr__` of each struct that writing a value of one of the types
+    /// `pending` as text may reach and is not yet found (decision 0108): the struct itself, or one
+    /// it holds, however deep. The backend calls the method where it writes the value, which no
+    /// call in a body names, as with a drop's `__del__`.
+    pub(crate) fn follow_shown(
+        &mut self,
+        db: &'db dyn TypeDb,
+        mut pending: Vec<types::Type<'db>>,
+        declared: &dyn Fn(&Nominal<'db>) -> types::Declared<'db>,
+        shown_by: &dyn Fn(&Nominal<'db>, bool) -> Option<Item<'db>>,
+    ) {
+        let mut visited = std::collections::HashSet::new();
+        while let Some(ty) = pending.pop() {
+            if !visited.insert(ty) {
+                continue;
+            }
+            match ty.kind(db) {
+                TypeKind::Tuple(members) | TypeKind::Union(members) => pending.extend(members),
+                TypeKind::List(element)
+                | TypeKind::Optional(element)
+                | TypeKind::Array { element, .. }
+                | TypeKind::Fixed { element, .. } => pending.push(*element),
+                TypeKind::Dict { key, value } => pending.extend([*key, *value]),
+                TypeKind::Struct(nominal) => {
+                    for item in [false, true]
+                        .into_iter()
+                        .filter_map(|inside| shown_by(nominal, inside))
+                    {
+                        let instance = Instance {
+                            item,
+                            arguments: nominal.arguments.clone(),
+                        };
+                        if self.seen.insert(instance.clone()) {
+                            self.found.push(instance);
+                        }
+                    }
+                    if let types::Declared::Struct(fields) = declared(nominal) {
+                        pending.extend(fields);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The types of the variables whose value, or a part of it, `body` or one of its `prange` bodies
+/// writes as text: with `print`, to a stream or a file, or in an f-string.
+pub(crate) fn shown_types<'db>(body: &Body<'db>) -> Vec<types::Type<'db>> {
+    let mut types: Vec<types::Type<'db>> = body.outlined.iter().flat_map(shown_types).collect();
+    let shown = |place: &Place| body.locals[place.local.index()].ty;
+    for block in &body.blocks {
+        for statement in &block.statements {
+            if let StatementKind::Assign(_, Rvalue::Format(pieces)) = &statement.kind {
+                types.extend(pieces.iter().filter_map(|piece| match piece {
+                    Piece::Value(place, _) | Piece::Formatted(place, _) | Piece::Repr(place) => {
+                        Some(shown(place))
+                    }
+                    Piece::Text(_) => None,
+                }));
+            }
+        }
+        if let TerminatorKind::Call {
+            callee: Callee::Builtin(Builtin::Print | Builtin::PrintError | Builtin::File(_)),
+            arguments,
+            ..
+        } = &block.terminator.kind
+        {
+            types.extend(arguments.iter().filter_map(|argument| match argument {
+                Argument::Borrow(place) | Argument::InOut(place) | Argument::Spread(place) => {
+                    Some(shown(place))
+                }
+                Argument::Owned(Operand::Copy(place) | Operand::Move(place)) => Some(shown(place)),
+                Argument::Owned(Operand::Constant(_)) => None,
+            }));
+        }
+    }
+    types
+}
+
 /// The error for the call at `span` of the generic function `item`, at the end of a chain of
 /// calls whose types only grow.
 fn endless(db: &dyn TypeDb, item: Item<'_>, span: Span) -> Diagnostic {
@@ -244,8 +328,9 @@ pub(crate) fn ready<'db>(
     destructor: &dyn Fn(&Nominal<'db>) -> bool,
     implementation: &monomorphize::Implementation<'_, 'db>,
     copy_method: &monomorphize::CopyMethod<'_, 'db>,
+    checked_at: &dyn Fn() -> &'db TypedBody<'db>,
 ) -> Result<Body<'db>, Vec<Diagnostic>> {
-    let mut body = lowering::lower(db, instance.item)?;
+    let mut body = lowered(db, instance, checked_at)?;
     if !instance.arguments.is_empty() {
         let Declaration::Function(signature) = &db.declaration(instance.item).declaration else {
             return Err(Vec::new());
@@ -291,6 +376,31 @@ pub(crate) fn ready<'db>(
     drop_elaboration::share_exits(db, &mut body, declared, destructor);
     body.phase = Phase::Ready;
     Ok(body)
+}
+
+/// The body of `instance` as lowering builds it: once for all the instances of a generic
+/// function, or, where its body holds a form that has no such body, such as `==` on two values
+/// of a `T`, from `checked_at`, its body checked with the instance's types in place (roadmap
+/// 1.7.32).
+fn lowered<'db>(
+    db: &'db dyn TypeDb,
+    instance: &Instance<'db>,
+    checked_at: &dyn Fn() -> &'db TypedBody<'db>,
+) -> Result<Body<'db>, Vec<Diagnostic>> {
+    let errors = match lowering::lower(db, instance.item) {
+        Ok(body) => return Ok(body),
+        Err(errors) if instance.arguments.is_empty() || errors.is_empty() => return Err(errors),
+        Err(errors) => errors,
+    };
+    let typed = checked_at();
+    if typed
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.severity() == Severity::Error)
+    {
+        return Err(errors);
+    }
+    lowering::lower_instance(db, instance.item, typed, &instance.arguments)
 }
 
 /// The type parameters of the class that declares the method `item`, as types, in order: `T`

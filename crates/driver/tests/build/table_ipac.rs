@@ -371,7 +371,7 @@ y.txt: the line of names would be a comment in this format, and be lost; write a
 y.txt: a fixed-width file cannot have a column named ' x'; give it another with `columns=`
 u.txt: the column 'x' has the unit 'm', which a fixed-width file has no place for; write an IPAC or ECSV file, or its numbers alone, `frame.x.value`
 u.txt: a file without a header cannot hold a table of no rows
-u.txt: the column 'x' holds times, which `Table` reads and writes in ECSV and FITS files, not in ascii.ipac files
+u.txt: the column 'x' holds times, which `Table` reads and writes in ECSV, FITS and VOTable files, not in ascii.ipac files
 z.txt.gz: `Table` reads compressed tables of text and does not write them
 File x.txt already exists. If you mean to replace it then use the argument "overwrite=True".
 x.txt: the column 'col1' has no unit, and its field is a quantity in 'm'; declare the field as a plain number to read it

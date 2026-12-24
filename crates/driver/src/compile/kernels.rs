@@ -34,13 +34,14 @@ pub(super) fn compile<'db>(
     let program = spirv_backend::Program {
         declared,
         destructor: &|nominal| checker::destructor(db, package, nominal).is_some(),
-        function: &|item: Item<'db>, arguments: &[Type<'db>]| match ready_body(
-            db,
-            settings,
-            Wanted::new(db, item, arguments.to_vec()),
-        ) {
-            Ready::Body(body) => Some(body),
-            Ready::Errors(_) => None,
+        function: &|item: Item<'db>, arguments: &[Type<'db>]| {
+            if checker::is_builtin(db, item.file(db), item.name(db)) {
+                return None;
+            }
+            match ready_body(db, settings, Wanted::new(db, item, arguments.to_vec())) {
+                Ready::Body(body) => Some(body),
+                Ready::Errors(_) => None,
+            }
         },
         wraps: *settings.wraps(db),
     };

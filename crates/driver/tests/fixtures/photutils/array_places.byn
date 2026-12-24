@@ -1,0 +1,79 @@
+"""Centres in an array of two numbers, as `centroid_2dg` gives, whole-number radii, as
+`Array.arange` gives, in every profile and every pixel aperture, and whole-pixel places, as
+`find_peaks` gives, in `extract_stars`. Photutils 3.1.1 prints the same numbers for the same
+calls. The last lines are the errors of an array that is not one place."""
+
+from math import exp
+
+import astrobaryon.units as u
+from photutils.aperture import (
+    CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture, PolygonAperture,
+    RectangularAnnulus, RectangularAperture, aperture_photometry,
+)
+from photutils.profiles import (
+    CurveOfGrowth, EllipticalCurveOfGrowth, EnsquaredCurveOfGrowth, RadialProfile,
+)
+from photutils.psf import PSFInitParams, extract_stars
+
+
+def _star() -> Array[f64, 2]:
+    """A Gaussian star of 3 pixels about (20, 19.5)."""
+    data: Array[f64, 2] = Array.zeros((41, 41))
+    for i in range(41):
+        for j in range(41):
+            data[i, j] = 100.0 * exp(-((float(j) - 20.0) ** 2 + (float(i) - 19.5) ** 2) / 18.0)
+    return data
+
+
+def _profiles(data: Array[f64, 2], centre: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Each profile about `centre` at whole-number sizes, read at whole numbers."""
+    print(RadialProfile(data, centre, Array.arange(5)).profile)
+    growth = CurveOfGrowth(data, centre, Array.arange(1, 5))
+    print(growth.profile)
+    print(growth.calc_ee_at_radius(Array([2, 3])), growth.calc_radius_at_ee(Array([1000, 2000])))
+    radii = Array.arange(1, 4)
+    print(EllipticalCurveOfGrowth(data, centre, radii, axis_ratio=0.5, theta=0.5).profile)
+    print(EllipticalCurveOfGrowth(data, centre, radii, 0.5, theta=30.0 * u.deg).profile)
+    square = EnsquaredCurveOfGrowth(data, centre, radii)
+    print(square.profile, square.calc_ee_at_half_size(Array([2])))
+
+
+def _apertures(data: Array[f64, 2], centre: Array[f64, 1]) -> Raises[None, ValueError]:
+    """The sum inside each kind of aperture about `centre`."""
+    table = aperture_photometry(data, CircularAperture(centre, 3.0))
+    print(table)
+    print(table["aperture_sum"])
+    print(aperture_photometry(data, CircularAnnulus(centre, 3.0, 5.0)).aperture_sum)
+    print(aperture_photometry(data, EllipticalAperture(centre, 3.0, 2.0, theta=0.5)).aperture_sum)
+    ring = EllipticalAnnulus(centre, 3.0, 5.0, 4.0, theta=0.5)
+    print(aperture_photometry(data, ring).aperture_sum)
+    print(aperture_photometry(data, RectangularAperture(centre, 3.0, 2.0)).aperture_sum)
+    print(aperture_photometry(data, RectangularAnnulus(centre, 3.0, 5.0, 4.0)).aperture_sum)
+    corners = [(0.0, 0.0), (4.0, 0.0), (0.0, 4.0)]
+    print(aperture_photometry(data, PolygonAperture(centre, corners)).aperture_sum)
+
+
+def _cutouts(data: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Boxes of one size on both sides about whole-pixel places, as `find_peaks` gives."""
+    places = PSFInitParams(Array([20, 12]), Array([19, 15]))
+    stars = extract_stars(data, places, size=5)
+    print(len(stars), stars[0].data.shape, stars[1].data[2, 2] == data[15, 12])
+
+
+def main() -> None:
+    data = _star()
+    centre = Array([20.0, 19.5])
+    try:
+        _profiles(data, centre)
+        _apertures(data, centre)
+        _cutouts(data)
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(len(CircularAperture(Array([1.0, 2.0, 3.0]), 3.0)))
+    except ValueError as error:
+        print(error.message)
+    try:
+        print(CurveOfGrowth(data, Array([1.0]), Array.arange(1, 5)).profile)
+    except ValueError as error:
+        print(error.message)

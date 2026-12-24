@@ -19,6 +19,7 @@ from coordinates_angles import angle_floor_division
 from coordinates_sites import site_key, site_rows
 from erfa import ErfaError, Vec3, eform, gc2gde, gd2gce
 from math import isnan, nan
+from shown_numbers import shown_number
 
 # AstroPy's factors from degrees to radians and back, and its whole turn in radians, which is
 # 360 times the first: the numbers its unit system multiplies by, to the last bit.
@@ -201,7 +202,7 @@ def _location(xyz: tuple[f64, f64, f64], ellipsoid: str) -> EarthLocation:
 class EarthLocation(Struct):
     """A place on Earth, AstroPy's `EarthLocation`: its geocentric position, and the ellipsoid
     its geodetic coordinates are read on. `EarthLocation(x, y, z)` with lengths is geocentric,
-    and `EarthLocation(lon, lat, height)` with numbers is geodetic, as in AstroPy."""
+    and `EarthLocation(lon, lat, height)` with angles, or numbers, is geodetic, as in AstroPy."""
 
     x: Quantity[_m]  # toward the prime meridian on the equator
     y: Quantity[_m]  # toward 90° east on the equator
@@ -225,6 +226,20 @@ class EarthLocation(Struct):
         self.y = xyz[1] * _m
         self.z = xyz[2] * _m
         self.ellipsoid = "WGS84"
+
+    def __init__(
+        self, lon: Quantity[_deg], lat: Quantity[_deg], height: Quantity[_m] = 0.0 * _m,
+        ellipsoid: str = "WGS84",
+    ) -> Raises[None, ValueError]:
+        """The place at east longitude `lon`, latitude `lat` and `height` above the ellipsoid
+        `ellipsoid`, in any units of angle and length, in order or by name, as AstroPy users
+        write it: `EarthLocation(lat=31.96 * u.deg, lon=-111.6 * u.deg, height=2120.0 * u.m)`
+        (roadmap 4.2.18.10). Raises as `from_geodetic` does."""
+        xyz = earth_geocentric(lon.value, lat.value, height.value, ellipsoid)
+        self.x = xyz[0] * _m
+        self.y = xyz[1] * _m
+        self.z = xyz[2] * _m
+        self.ellipsoid = ellipsoid.copy()
 
     def from_geodetic(
         lon: f64, lat: f64, height: f64 = 0.0, ellipsoid: str = "WGS84"
@@ -322,6 +337,17 @@ class EarthLocation(Struct):
             return earth_geodetic(self.x.value, self.y.value, self.z.value, self.ellipsoid)
         except ValueError:
             return (nan, nan, nan)
+
+    def __str__(self) -> str:
+        """What `print` writes, AstroPy's text: the geocentric place, `(x, y, z) m`."""
+        return f"({self.x.value}, {self.y.value}, {self.z.value}) m"
+
+    def __repr__(self) -> str:
+        """The class and the place, eight digits past the point: `<EarthLocation (x, y, z) m>`."""
+        x = shown_number(self.x.value)
+        y = shown_number(self.y.value)
+        z = shown_number(self.z.value)
+        return f"<EarthLocation ({x}, {y}, {z}) m>"
 
     @property
     def lon(self) -> Longitude[f64]:

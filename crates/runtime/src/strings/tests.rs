@@ -23,6 +23,7 @@ fn take_counts_characters() {
 fn split_matches_python() {
     assert_eq!(split("a,,b", ","), ["a", "", "b"]);
     assert_eq!(split("", ","), [""]);
+    assert_eq!(split("é,ß,", ","), ["é", "ß", ""]);
     assert_eq!(split("1.0 :: 2.0", " :: "), ["1.0", "2.0"]);
     assert_eq!(split_whitespace("  1.0\t2.0\n 3 "), ["1.0", "2.0", "3"]);
     assert!(split_whitespace(" \t\n").is_empty());
@@ -233,4 +234,17 @@ fn zero_fill_matches_python() {
         assert_eq!(zero_fill(text, width).unwrap(), filled);
     }
     assert!(zero_fill("1", i64::MAX).is_err());
+}
+
+/// The quick way through ASCII text agrees with the general one for every ASCII character.
+#[test]
+fn every_ascii_character_splits_the_same_either_way() {
+    for character in (0..128_u8).map(char::from) {
+        let text = format!("{character}a{character}{character}b");
+        let general: Vec<&str> = text
+            .split(is_python_whitespace)
+            .filter(|word| !word.is_empty())
+            .collect();
+        assert_eq!(split_whitespace(&text), general, "{character:?}");
+    }
 }

@@ -241,16 +241,17 @@ def ordered_floats(
     """`ordered` for a column of floats, in the same stable order, on every core (roadmap
     3.13.26).
 
-    The rows are sorted in pieces of 65,536, which fit in the processor's cache, each by
-    `_bucketed`. `_cuts` then divides the values into parts of about that size, and each part
-    is gathered from every piece, in the order of the pieces, and sorted. Only one order is
-    stable, so the result does not depend on the pieces. A column of one piece is sorted at
-    once.
+    Up to 100,000 rows are sorted at once by `_bucketed`, on one core: splitting them would do
+    twice the work, which four cores win back only from about there (roadmap 3.13.34). More are
+    sorted in pieces of 65,536, which fit in the processor's cache, each by `_bucketed`. `_cuts`
+    then divides the values into parts of about that size, and each part is gathered from every
+    piece, in the order of the pieces, and sorted. Only one order is stable, so the result does
+    not depend on the pieces.
 
     Cost: about `n` steps, twice for more than one piece, and up to six arrays of `n`
     numbers."""
     count = len(start)
-    size = 65536 if count > 65536 else max(count, 1)
+    size = 65536 if count > 100000 else max(count, 1)
     pieces = (count + size - 1) // size
     keys = Array.zeros((pieces, size))
     order: Array[i64, 2] = Array.zeros((pieces, size), i64)

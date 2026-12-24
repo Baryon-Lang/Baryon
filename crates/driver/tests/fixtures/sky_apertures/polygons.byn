@@ -40,7 +40,7 @@ def _lon_lat(c: SkyCoord) -> tuple[f64, f64]:
     return (c.ra.degree, c.dec.degree)
 
 
-def _sky(worst: InOut[Worst], positions: list[SkyCoord], want: Array[f64, 1]) -> None:
+def _sky(worst: InOut[Worst], positions: SkyCoord[Array[f64, 1]], want: Array[f64, 1]) -> None:
     """Folds positions on the sky, `want` from its start, into `worst`."""
     for k in range(len(positions)):
         lon, lat = _lon_lat(positions[k])
@@ -110,10 +110,9 @@ def main() -> Raises[None, OSError | KeyError | ValueError]:
         worst.pixels = max(worst.pixels, _table(pixels.positions, want, 0))
         worst.pixels = max(worst.pixels, _table(pixels.vertex_offsets, want, 4))
         table = aperture_photometry(data, sky, wcs=w)
-        sums = table.aperture_sum
         want_sums = _floats(lines[first + 4])
         for k in range(2):
-            worst.sums = max(worst.sums, abs(sums[k] / want_sums[k] - 1.0))
+            worst.sums = max(worst.sums, abs(table.aperture_sum[k] / want_sums[k] - 1.0))
         pixel = _floats(lines[first + 5])
         shape = (len(pixel) - 4) // 2
         polygon = PolygonAperture(_rows(pixel, 0, 2), _rows(pixel, 4, shape))

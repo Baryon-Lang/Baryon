@@ -64,8 +64,12 @@ def load_float(sample: f32, tables: Tables) -> f64:
 def store_byte(light: f64, tables: Tables) -> u8:
     """The 8-bit sample nearest to `light`."""
     kept = max(0.0, min(light, 1.0))
-    near = tables.starts[int(kept * 4096.0)]
-    return u8(near + int(near < 255 and kept >= tables.ends[near]))
+    # Both places are inside, so the two checks are left out, a quarter of the time: `kept` is 0 to
+    # 1, for a NaN too, and `starts` holds samples. The light of 255.5, the last in `ends`, is above
+    # 1, so that the sum is at most 255.
+    with unsafe:
+        near = tables.starts.unchecked[int(kept * 4096.0)]
+        return u8(near + int(kept >= tables.ends.unchecked[near]))
 
 
 def store_word(light: f64, tables: Tables) -> u16:

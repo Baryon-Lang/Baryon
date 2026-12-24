@@ -13,7 +13,7 @@ use super::calls::Arguments;
 use super::exclusive::Passed;
 use super::methods::copy_signature;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Callee, Complex, Primitive, Type, TypeKind};
+use types::{Callee, Complex, Key, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// The complex type of `ty`, if it is one.
@@ -25,7 +25,7 @@ impl<'db> Body<'db> {
     }
 
     /// The float type of a part of the complex type `complex`.
-    fn part(&self, complex: Complex) -> Type<'db> {
+    pub(super) fn part(&self, complex: Complex) -> Type<'db> {
         Type::new(
             self.db,
             TypeKind::Primitive(Primitive::Float(complex.part())),
@@ -96,7 +96,7 @@ impl<'db> Body<'db> {
         let complex = self
             .typed
             .expressions
-            .get(&types::Key(value))
+            .get(&Key(value))
             .is_some_and(|&ty| self.complex(ty).is_some());
         if complex {
             self.lowerer.error(
@@ -141,15 +141,24 @@ impl<'db> Body<'db> {
     }
 
     /// The type of the built-in call `name(arguments…)` when an argument is a complex number
-    /// and the call means something else than for real numbers: `abs(z)` is a float, and
-    /// `round`, `min` and `max` are errors, as Python's `TypeError` says, since a complex number
-    /// has no nearest whole number and no order. `None` when no argument is complex.
+    /// and the call means something else than for real numbers: `abs(z)` is a float, or an
+    /// array of them for an array, and `round`, `min` and `max` are errors, as Python's
+    /// `TypeError` says, since a complex number has no nearest whole number and no order. `None`
+    /// when no argument is complex.
     pub(super) fn complex_builtin(
         &mut self,
+        node: NodeId,
         name: &str,
         arguments: &[NodeId],
         types: &[Type<'db>],
     ) -> Option<Type<'db>> {
+        if let ("abs", &[argument], &[ty]) = (name, arguments, types)
+            && self.is_any_array(ty)
+            && let Some(complex) = self.complex(self.element_of(ty))
+        {
+            let part = self.part(complex);
+            return Some(self.complex_elements(node, ("abs", "modulus"), (argument, ty), part));
+        }
         let position = types.iter().position(|&ty| self.complex(ty).is_some())?;
         let complex = self.complex(types[position])?;
         let hint = match (name, types.len()) {

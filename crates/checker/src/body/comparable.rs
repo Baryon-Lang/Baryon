@@ -19,7 +19,9 @@ impl<'db> Body<'db> {
         if self.compares_no_function(node, symbol, (left, right)) {
             return;
         }
-        if self.compared_sequences(node, operator, left, right) {
+        if self.compared_sequences(node, operator, left, right)
+            || self.compared_sets(node, operator, left, right)
+        {
             return;
         }
         let ordering = matches!(
@@ -61,6 +63,14 @@ impl<'db> Body<'db> {
         let dict = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Dict { .. });
         if !containment && dict(left) && dict(right) {
             self.never_compared(node, (symbol, operator), (left, right));
+            return;
+        }
+        let optional = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Optional(_));
+        if !containment
+            && !ordering
+            && (optional(left) || optional(right))
+            && self.never_compared(node, (symbol, operator), (left, right))
+        {
             return;
         }
         match (left.kind(self.db), right.kind(self.db)) {

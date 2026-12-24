@@ -3,7 +3,8 @@
 The compiler calls these functions; a program cannot import this file. Each reads the rows of a
 group through `order`, the positions of the rows sorted by the keys, and `starts`, where each group
 starts in it and last where it ends. The groups are reduced in parallel, each from its own rows
-alone. `<std>/frame_sums.byn` reduces groups by one key of whole numbers without sorting the rows.
+alone. `<std>/frame_sums.byn` reduces groups by one key of whole numbers without sorting the rows,
+and `<std>/frame_middles.byn` finds their medians and how many different values they hold.
 """
 
 from math import fsum, isfinite, nan, sqrt
@@ -75,9 +76,6 @@ def _reduced(values: list[f64], how: int) -> f64:
         return values[0]
     if how == 4:
         return values[count - 1]
-    if how == 9:
-        middle = sorted(values)
-        return (middle[(count - 1) // 2] + middle[count // 2]) / 2.0
     mean = exact_sum(values) / f64(count)
     if how == 6:
         return mean
@@ -92,7 +90,7 @@ def group_floats(
 ) -> Array[f64, 1]:
     """One value for each group from the values of `column` in it, NaN left out, as pandas
     leaves it out. `how` numbers the reduction: 0 sum, 1 min, 2 max, 3 first, 4 last,
-    5 count, 6 mean, 7 var, 8 std, 9 median. `var` and `std` divide by one less than the
+    5 count, 6 mean, 7 var, 8 std. `var` and `std` divide by one less than the
     count, and are NaN for a group of one value; a group with no values gives NaN, except
     that its sum and its count are 0. The groups of a long frame are reduced in parallel."""
     groups = len(starts) - 1
@@ -143,21 +141,3 @@ def group_integers(
     for group in prange(groups):
         result[group] = _reduced_integers(column, order, starts[group], starts[group + 1], how)
     return result
-
-
-def group_distinct[T: Number](
-    column: Array[T, 1], ids: Array[i64, 1], order: Array[i64, 1], starts: Array[i64, 1]
-) -> Array[i64, 1]:
-    """How many different values each group holds in `column`, NaN left out, as pandas's
-    `nunique` leaves it out. `ids` numbers the values: two rows have one number exactly when
-    they hold the same value, and no number reaches the count of rows. `seen` remembers the
-    last group each number was counted in, so the cost is one pass over the rows."""
-    seen = Array.fill((len(ids),), -1)
-    result = [0 for group in range(len(starts) - 1)]
-    for group in range(len(starts) - 1):
-        for at in range(starts[group], starts[group + 1]):
-            row = order[at]
-            if column[row] == column[row] and seen[ids[row]] != group:
-                seen[ids[row]] = group
-                result[group] += 1
-    return Array(result)

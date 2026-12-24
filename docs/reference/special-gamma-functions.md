@@ -23,19 +23,22 @@ them.
 
 How each is computed:
 
-- **Near 1 and 2**, from −0.5 to 2.5, 1/Γ(x) − 1 is summed from its Taylor series around 1 or
-  2, about 22 terms. `gamma` is 1 over 1 plus it, and `gammaln` is minus its `log1p`, so
-  `gammaln` keeps its relative precision near its zeros at 1 and 2.
-- **From 2.5 to 10** the recurrence Γ(x + 1) = x Γ(x) brings the argument down into that
-  range, and whole numbers up to 23 give the exact factorial.
-- **From 10 up**, Stirling's series with ten Bernoulli terms. `gamma` raises x to the power
-  x/2 − 1/4 twice, so neither power overflows before e^(−x) scales it down.
+- **`gamma`** from −0.5 to 2.5 is 1 over 1 plus a polynomial for 1/Γ(x) − 1 around 1 or 2, fitted
+  with mpmath like every polynomial here (roadmap 3.18.39). From 2.5 to 24 the recurrence
+  Γ(x + 1) = x Γ(x) brings the argument down into that range, and whole numbers up to 23 give
+  the exact factorial. From 24 up it is Stirling's formula, with x raised to the power
+  x/2 − 1/4 twice, so that neither power overflows before e^(−x) scales it down.
+- **`gammaln`** from 0.5 to 2.5 is (x − 1)(x − 2) times a ratio of polynomials, so it keeps its
+  relative precision near its zeros at 1 and 2. From there to 160 it is x − 2 or x times a
+  number near the middle of the range plus such a ratio, in three pieces, and beyond, Stirling's
+  formula, whose remainder is a polynomial of 6 terms in 1/x².
 - **Below 0**, the reflection formula Γ(x) Γ(−x) = −π / (x sin(πx)). The sine is taken of x
   reduced modulo 2 first, so it is exact at whole and half numbers and keeps its precision far
   from 0, where `sin(pi * x)` loses every digit.
-- **`psi`** sums its Taylor series around its zero at 1.4616 between 1 and 2, so it keeps its
-  relative precision there, and uses the recurrence ψ(x + 1) = ψ(x) + 1/x to reach that range
-  from below 10, and its asymptotic series above.
+- **`psi`** from 1 to 3 is the distance from its zero at 1.4616, carried as two `f64`s, times a
+  ratio of polynomials, so it keeps its relative precision there. From 3 to 128 it is a number
+  plus such a ratio, in three pieces, and beyond, its asymptotic series. Below 1 the recurrence
+  ψ(x + 1) = ψ(x) + 1/x reaches that range.
 - **`polygamma`** is (−1)ⁿ⁺¹ n! ζ(n + 1, x), with the Hurwitz zeta function summed by the
   Euler–Maclaurin formula. At a negative x it is the reflection
   (−1)ⁿ ψ⁽ⁿ⁾(1 − x) − π dⁿ/dxⁿ cot(πx), with the cotangent's derivative a polynomial in
@@ -127,30 +130,31 @@ from special import erfc, ndtr, ndtri
 def main():
     print(erfc(10.0))       # 2.088487583762545e-45, where 1 - erf(10.0) is 0
     print(ndtr(1.96))       # 0.9750021048517795
-    print(ndtri(0.975))     # 1.959963984540054
+    print(ndtri(0.975))     # 1.9599639845400538
 ```
 
 How each is computed:
 
-- **`erf` below 0.5** sums its Taylor series in x², 14 terms, so it keeps its relative precision
-  near 0.
-- **`erfcx` from 0.5 to 3** sums the Taylor series of erfcx itself around the middle of each
-  half-unit interval, 16 to 19 terms; **from 3 up**, (1 + z S(z)) / (x√π) with z = 1/x²
-  and S a rational function of degree 6 fitted with mpmath, which replaced Laplace's continued
-  fraction of 10 to 40 levels (roadmap 3.18.17).
-- **`erfc` from 0.5 up** is exp(−x²) erfcx(x). The square x² is carried as two `f64`s, its
-  rounded value and the rounding error found with `fma`, so the rounding does not reach the
-  exponential; a rounded square alone would cost 2x² ULP, about 1,400 at x = 26. `erf` above
-  0.5 is 1 − erfc(x), and below 0 both use their symmetry.
+- **`erf` below 1** is x plus x times a polynomial in x² fitted with mpmath (roadmap 3.18.41), so it
+  keeps its relative precision near 0. **From 1 to 6** it is 1 less the fourth power of another,
+  which needs neither an exponential nor a division, and 1 from there.
+- **`erfcx` from 0.5 up** is 1 over 2x plus a fitted correction, a ratio of polynomials in x below
+  4 and x times one in 1/x² above. That sum is close to a straight line, so its rounding stays
+  below an ULP.
+- **`erfc` from 0.5 up** is exp(−x²) over the same sum. The square x² is carried as two `f64`s,
+  its rounded value and the rounding error found by Dekker's method, so the rounding does not
+  reach the exponential; a rounded square alone would cost 2x² ULP, about 1,400 at x = 26.
+  Below 0 both `erf` and `erfc` use their symmetry.
 - **`ndtr`** is erfc(−x/√2) / 2 with −x/√2 carried as two `f64`s in the same way, so the lower
   tail keeps its digits down to the underflow near −38.5.
 - **`erfinv`** refines a first guess by Halley's method. Above |y| = 0.5 it is
   `erfcinv(1 − |y|)`, where the subtraction is exact. **`erfcinv`** below 0.5 solves
   −x² + log erfcx(x) = log q by Newton's method, which stays finite for the smallest `q`.
-- **`ndtri`** starts from a rational function fitted with mpmath: of 0.180625 − q² times
-  q = p − ½ for |q| up to 0.425, and of t = √(−log p) beyond, in two pieces split at t = 5,
-  with p taken as 1 − p above ½. One Halley step on erf(x/√2) = 2q in the centre, or one Newton
-  step on −v² + log erfcx(v) = log 2p in the tails, takes the fit's 6 ULP to 2.
+- **`ndtri`** is one of three rational functions fitted with mpmath, each a correction to a term
+  that is exact or nearly so, which keeps the result within 3 ULP without a refining step
+  (roadmap 3.18.38). For q = p − ½ up to 0.45 in size it is 2q plus q times a function of q².
+  Beyond, with p taken as 1 − p above ½, it is r = √(−2 log p) less a function of r, in two
+  pieces split at r = 8, and what rounding lost in r is found with `fma` and put back.
 - **`log_ndtr`** is log1p(−Φ(−x)) above 0, log Φ(x) down to −20, and log(erfcx(u) / 2) − u²
   with u = −x/√2 below, so it is finite where Φ underflows.
 - **`dawsn`** below 8 is the continued fraction x / (1 + 2x² / (3 − 4x² / (5 + ⋯))), from a
@@ -197,15 +201,18 @@ def main():
 How each is computed:
 
 - **P and Q** share a prefix xᵃ e⁻ˣ / Γ(a). Below x = a + 1, P is the series
-  Σ xⁿ / ((a + 1)⋯(a + n)) times the prefix; above, Q is Legendre's continued fraction,
-  evaluated by Lentz's method. The other is 1 minus the one computed. For `a` below 1 and `x`
+  Σ xⁿ / ((a + 1)⋯(a + n)) times the prefix, four terms to a division; above, Q is Legendre's
+  continued fraction, whose convergents are carried as numerator and denominator so that only the
+  last step divides (roadmap 3.18.42). The other is 1 minus the one computed. For `a` below 1
+  and `x`
   below 2, where P is near 1, both come from a series in which 1 − P has no cancellation.
   From a = 1e7 up, where the series and the fraction would need several √a steps near the
   mean, both come from Temme's uniform expansion (DLMF 8.12.3), ½ erfc(η √(a/2)) plus
   e^(−aη²/2)/√(2πa) (c₀(η) + c₁(η)/a), whose next term is below 1e-16 of the last.
-- **Iₓ(a, b)** is the continued fraction of Abramowitz and Stegun 26.5.8 times the prefix
-  xᵃ (1 − x)ᵇ / (a B(a, b)), below the mean (a + 1)/(a + b + 2); above it, the same fraction of
-  the mirrored shapes gives the complement. For a shape below 1 with `x` close to its own end,
+- **Iₓ(a, b)** is the continued fraction of DiDonato and Morris (Algorithm 708, equation 9), carried
+  the same way, times the prefix xᵃ (1 − x)ᵇ / B(a, b), below the mean
+  (a + 1)/(a + b + 2); above it, the same fraction of the mirrored shapes
+  gives the complement. For a shape below 1 with `x` close to its own end,
   where the value is near 1, a power series in `x` gives both the value and its complement.
   With one shape from 1e6 and the other below 2e-3 times it, its square at most 100 times it,
   the value is near Q(b, u) with u = −(a + (b − 1)/2) log x, for `a` the large shape: past

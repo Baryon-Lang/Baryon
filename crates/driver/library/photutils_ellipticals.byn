@@ -57,6 +57,15 @@ class EllipticalAperture(Struct, PixelAperture):
         self.theta = finite_theta(theta)
 
     def __init__(
+        self, positions: Array[f64, 1], a: f64, b: f64, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """One ellipse about the position of an array `[x, y]`."""
+        self.positions = checked_positions(one_position(positions))
+        self.a = positive_size(a, "a")
+        self.b = positive_size(b, "b")
+        self.theta = finite_theta(theta)
+
+    def __init__(
         self, positions: list[tuple[f64, f64]], a: f64, b: f64, theta: f64 = 0.0,
     ) -> Raises[None, ValueError]:
         """Ellipses about each `(x, y)` of `positions`, a list."""
@@ -78,6 +87,15 @@ class EllipticalAperture(Struct, PixelAperture):
         self, positions: tuple[f64, f64], a: f64, b: f64, theta: Quantity[_rad],
     ) -> Raises[None, ValueError]:
         """The same about one position."""
+        self.positions = checked_positions(one_position(positions))
+        self.a = positive_size(a, "a")
+        self.b = positive_size(b, "b")
+        self.theta = finite_theta(theta.value)
+
+    def __init__(
+        self, positions: Array[f64, 1], a: f64, b: f64, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same, the position in an array `[x, y]`."""
         self.positions = checked_positions(one_position(positions))
         self.a = positive_size(a, "a")
         self.b = positive_size(b, "b")
@@ -221,6 +239,18 @@ class EllipticalAnnulus(Struct, PixelAperture):
         self.theta = finite_theta(theta)
 
     def __init__(
+        self, positions: Array[f64, 1], a_in: f64, a_out: f64, b_out: f64,
+        b_in: f64 | None = None, theta: f64 = 0.0,
+    ) -> Raises[None, ValueError]:
+        """One ring about the position of an array `[x, y]`."""
+        self.positions = checked_positions(one_position(positions))
+        self.a_in = positive_size(a_in, "a_in")
+        self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
+        self.b_out = positive_size(b_out, "b_out")
+        self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
+        self.theta = finite_theta(theta)
+
+    def __init__(
         self, positions: list[tuple[f64, f64]], a_in: f64, a_out: f64, b_out: f64,
         b_in: f64 | None = None, theta: f64 = 0.0,
     ) -> Raises[None, ValueError]:
@@ -249,6 +279,18 @@ class EllipticalAnnulus(Struct, PixelAperture):
         b_in: f64 | None = None, *, theta: Quantity[_rad],
     ) -> Raises[None, ValueError]:
         """The same about one position."""
+        self.positions = checked_positions(one_position(positions))
+        self.a_in = positive_size(a_in, "a_in")
+        self.a_out = outer_size(a_in, a_out, "a_in", "a_out")
+        self.b_out = positive_size(b_out, "b_out")
+        self.b_in = inner_size(b_out * a_in / a_out, b_in, b_out, "b_in", "b_out")
+        self.theta = finite_theta(theta.value)
+
+    def __init__(
+        self, positions: Array[f64, 1], a_in: f64, a_out: f64, b_out: f64,
+        b_in: f64 | None = None, *, theta: Quantity[_rad],
+    ) -> Raises[None, ValueError]:
+        """The same, the position in an array `[x, y]`."""
         self.positions = checked_positions(one_position(positions))
         self.a_in = positive_size(a_in, "a_in")
         self.a_out = outer_size(a_in, a_out, "a_in", "a_out")

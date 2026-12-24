@@ -41,6 +41,9 @@ pub(crate) struct Types<'a, 'db> {
     pub(crate) destructor: &'a dyn Fn(&Nominal<'db>) -> Option<crate::Destructor<'db>>,
     /// The `copy` method of each struct whose class defines one, by its symbol.
     pub(crate) copier: &'a dyn Fn(&Nominal<'db>) -> Option<String>,
+    /// The method that writes each struct whose class has `__str__` or `__repr__` (decision
+    /// 0108): the one for a value inside another when the flag is set.
+    pub(crate) shown_by: &'a crate::ShownBy<'a, 'db>,
     /// The compiler of `prange` loops that run on a device (decision 0093).
     pub(crate) compile: &'a crate::CompileKernel<'a, 'db>,
     /// Which functions LLVM can compute eight at a time in a loop that calls them.

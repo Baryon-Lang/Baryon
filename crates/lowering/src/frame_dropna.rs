@@ -49,25 +49,26 @@ impl<'db> Builder<'db> {
         let Some(mask) = self.kept_rows(&source, &gaps, count, all, node) else {
             return;
         };
-        let mut chosen = Vec::with_capacity(columns.len());
-        for ((position, column), result) in (0_u32..).zip(columns).zip(results) {
-            let from = source.clone().project(Projection::Field(position));
-            let by = Place::from(mask);
-            let kept = match self.gap_element(column.element) {
-                // The column lost its `None`: only its values are kept, as a plain array.
-                Some(element) if column.element != result.element => {
-                    let values = from.project(Projection::Field(VALUES));
-                    self.values_call("masked", element, vec![values, by], node)
-                        .map(|values| Operand::Move(Place::from(values)))
-                }
-                _ => self.chosen_column(from, column, ("masked", &by), node),
-            };
-            let Some(kept) = kept else {
-                return;
-            };
-            chosen.push(kept);
+        let by = Place::from(mask);
+        let chosen = self.with_counted(&by, node, |builder| {
+            let mut chosen = Vec::with_capacity(columns.len());
+            for ((position, column), result) in (0_u32..).zip(columns).zip(results) {
+                let from = source.clone().project(Projection::Field(position));
+                chosen.push(match builder.gap_element(column.element) {
+                    // The column lost its `None`: only its values are kept, as a plain array.
+                    Some(element) if column.element != result.element => {
+                        let arguments = vec![from.project(Projection::Field(VALUES)), by.clone()];
+                        let values = builder.values_call("masked", element, arguments, node)?;
+                        Operand::Move(Place::from(values))
+                    }
+                    _ => builder.chosen_column(from, column, ("masked", &by), node)?,
+                });
+            }
+            Some(chosen)
+        });
+        if let Some(chosen) = chosen {
+            self.assign(place, Rvalue::Aggregate(self.ty(node), chosen), node);
         }
-        self.assign(place, Rvalue::Aggregate(self.ty(node), chosen), node);
     }
 
     /// The `T` of a column whose elements are `T | None`, and `None` for any other column.

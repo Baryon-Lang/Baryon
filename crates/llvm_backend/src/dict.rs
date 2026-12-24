@@ -8,6 +8,9 @@
 //! `entries + position * entry_size + 8`, laid out as the LLVM structure `{ K, V }`, and reading
 //! or writing a value costs no call.
 //!
+//! A `set[T]` is a `dict` whose values take no memory (roadmap 1.7.97, [`Type::set`]). Such a
+//! pair is the structure `{ T }`, and nothing reads, writes, copies or drops a value.
+//!
 //! The runtime knows nothing of the key type, so each `dict` type gets a layout constant,
 //! `@baryon.dict.N`, that describes it: the entry's size, the key's size, and each part of the
 //! key that hashes and compares, an integer of 1, 2, 4 or 8 bytes or a `str`. A `bool` is an
@@ -31,16 +34,24 @@ use types::{Layout, Primitive, Type, TypeKind};
 
 /// What the backend needs to know about one `dict` type.
 pub(crate) struct Shape<'db> {
-    /// The type of an entry's `(K, V)` pair, `tuple[K, V]`.
+    /// The type of an entry's `(K, V)` pair, `tuple[K, V]`, or `tuple[K]` for a set.
     pub(crate) pair: Type<'db>,
-    /// The type of the values.
-    pub(crate) value: Type<'db>,
+    /// The type of the values, or `None` for a set.
+    pub(crate) value: Option<Type<'db>>,
     /// The type of the keys.
     pub(crate) key: Type<'db>,
     /// The size of an entry in bytes, the record `(u64, K, V)`.
     pub(crate) entry_size: u64,
     /// The layout constant, `@baryon.dict.N`.
     pub(crate) layout: String,
+}
+
+impl<'db> Shape<'db> {
+    /// The parts of an entry's pair, each by its field in the pair and its type: the key, then
+    /// the value when there is one.
+    pub(crate) fn parts(&self) -> impl Iterator<Item = (u32, Type<'db>)> + use<'db> {
+        (0..).zip([Some(self.key), self.value].into_iter().flatten())
+    }
 }
 
 impl<'db> Function<'_, '_, 'db> {
@@ -181,14 +192,16 @@ impl<'db> Function<'_, '_, 'db> {
         let shape = self.dict_shape(ty)?;
         let (pair, _) = self.dict_entry(&address, ty, &[position.local])?;
         let llvm = self.types.value(shape.pair)?;
-        let value_at = self.emit(&format!(
-            "getelementptr inbounds {llvm}, ptr {pair}, i32 0, i32 1"
-        ));
-        if let Some(value) = self.load(&value_at, shape.value)? {
-            let (out, _) = self.place(destination)?;
-            let value_type = self.types.value(shape.value)?;
-            self.line(&format!("store {value_type} {value}, ptr {out}"));
-            self.zero_padding(&out, shape.value)?;
+        if let Some(held) = shape.value {
+            let value_at = self.emit(&format!(
+                "getelementptr inbounds {llvm}, ptr {pair}, i32 0, i32 1"
+            ));
+            if let Some(value) = self.load(&value_at, held)? {
+                let (out, _) = self.place(destination)?;
+                let value_type = self.types.value(held)?;
+                self.line(&format!("store {value_type} {value}, ptr {out}"));
+                self.zero_padding(&out, held)?;
+            }
         }
         if self.owns_memory(shape.key) {
             let key_at = self.emit(&format!(
@@ -217,14 +230,14 @@ impl<'db> Function<'_, '_, 'db> {
     pub(crate) fn free_dict(&mut self, address: &str, ty: Type<'db>) -> Result<(), Unsupported> {
         let shape = self.dict_shape(ty)?;
         let table = self.emit(&format!("load ptr, ptr {address}"));
-        let (key_owns, value_owns) = (self.owns_memory(shape.key), self.owns_memory(shape.value));
-        if key_owns || value_owns {
-            self.each_entry(&table, &shape, &mut |function, key, value| {
-                if key_owns {
-                    function.drop_value(key, shape.key)?;
-                }
-                if value_owns {
-                    function.drop_value(value, shape.value)?;
+        let parts: Vec<_> = (shape.parts())
+            .filter(|&(_, ty)| self.owns_memory(ty))
+            .collect();
+        if !parts.is_empty() {
+            self.each_entry(&table, &shape, &mut |function, pair| {
+                for &(field, ty) in &parts {
+                    let at = function.pair_part(pair, &shape, field)?;
+                    function.drop_value(&at, ty)?;
                 }
                 Ok(())
             })?;
@@ -238,19 +251,17 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// Runs `body` once for each entry of the table `table`, a `dict` of `shape`, in insertion
-    /// order, passing the addresses of the entry's key and value. `body` must not add or remove
-    /// an entry.
+    /// order, passing the address of the entry's pair. `body` must not add or remove an entry.
     pub(crate) fn each_entry(
         &mut self,
         table: &str,
         shape: &Shape<'db>,
-        body: &mut dyn FnMut(&mut Self, &str, &str) -> Result<(), Unsupported>,
+        body: &mut dyn FnMut(&mut Self, &str) -> Result<(), Unsupported>,
     ) -> Result<(), Unsupported> {
         self.declare(
             "baryon_rt_dict_next",
             "declare i64 @baryon_rt_dict_next(ptr, ptr, i64) nounwind readonly",
         );
-        let llvm = self.types.value(shape.pair)?;
         let [enter, test, inside, step, done] = [(); 5].map(|()| self.fresh_block());
         let (from, position, after) = (self.fresh(), self.fresh(), self.fresh());
         self.line(&format!("br label %{enter}"));
@@ -273,18 +284,26 @@ impl<'db> Function<'_, '_, 'db> {
         let pair = self.emit(&format!(
             "getelementptr inbounds i8, ptr {entries}, i64 {offset}"
         ));
-        let [key, value] = [0, 1].map(|field| {
-            self.emit(&format!(
-                "getelementptr inbounds {llvm}, ptr {pair}, i32 0, i32 {field}"
-            ))
-        });
-        body(self, &key, &value)?;
+        body(self, &pair)?;
         self.line(&format!("br label %{step}"));
         self.line_label(&step);
         self.line(&format!("{after} = add i64 {position}, 1"));
         self.line(&format!("br label %{test}"));
         self.line_label(&done);
         Ok(())
+    }
+
+    /// The address of the part `field` of the entry's pair at `pair`, in a `dict` of `shape`.
+    pub(crate) fn pair_part(
+        &mut self,
+        pair: &str,
+        shape: &Shape<'db>,
+        field: u32,
+    ) -> Result<String, Unsupported> {
+        let llvm = self.types.value(shape.pair)?;
+        Ok(self.emit(&format!(
+            "getelementptr inbounds {llvm}, ptr {pair}, i32 0, i32 {field}"
+        )))
     }
 
     /// Stores the `i64` `position` at `destination` and goes to `target`.
@@ -307,7 +326,9 @@ impl<'db> Function<'_, '_, 'db> {
         let &TypeKind::Dict { key, value } = ty.kind(db) else {
             return Err(self.types.unsupported(ty));
         };
-        let pair = Type::new(db, TypeKind::Tuple(vec![key, value]));
+        let value = ty.set_item(db).is_none().then_some(value);
+        let parts = [Some(key), value].into_iter().flatten().collect();
+        let pair = Type::new(db, TypeKind::Tuple(parts));
         let layout_of = |ty: Type<'db>| {
             types::layout(db, ty, self.types.declared).map_err(|_| self.types.unsupported(ty))
         };

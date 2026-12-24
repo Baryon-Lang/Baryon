@@ -9,6 +9,7 @@ Internal to the standard library: `photutils.aperture` re-exports it. Photutils 
 
 from coordinates_sky import SkyCoord
 
+from astrobaryon_table_positions import gathered
 from astrobaryon_wcs_wcs import WCS
 
 from photutils_anyaperture import AnyPixelAperture, AnySkyAperture, every_mixed_placed
@@ -388,10 +389,10 @@ class AperturePhotometry[V, F](Struct):
         return _column(self.positions, 1)
 
     @property
-    def sky_center(self) -> list[SkyCoord] | None:
+    def sky_center(self) -> SkyCoord[Array[f64, 1]] | None:
         """Each aperture's position on the sky: a sky aperture's own positions, or the pixel
         positions through `wcs`; `None` with neither."""
-        return _copied(self.sky)
+        return _together(self.sky)
 
     @property
     def flux(self) -> V:
@@ -452,6 +453,13 @@ class AperturePhotometry[V, F](Struct):
                 flags=self._flags[k],
             ))
         return DataFrame(rows)
+
+
+def _together(sky: list[SkyCoord] | None) -> SkyCoord[Array[f64, 1]] | None:
+    """The positions as one `SkyCoord`, or `None`."""
+    if sky is None:
+        return None
+    return gathered(sky)
 
 
 def _copied(sky: list[SkyCoord] | None) -> list[SkyCoord] | None:

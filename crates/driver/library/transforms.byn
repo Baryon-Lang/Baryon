@@ -71,6 +71,8 @@ def autoscale(
                 high = max(high, last)
                 sticky.append(last)
             continue
+        if artist.kind == Kind.ACROSS and along_x or artist.kind == Kind.UPRIGHT and not along_x:
+            continue  # a line across the axes, whatever range they show
         bars = artist.kind == Kind.BARS
         for i in range(len(artist.x)):
             if isfinite(artist.x[i]) and isfinite(artist.y[i]):

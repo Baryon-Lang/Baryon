@@ -224,6 +224,7 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::LengthStr => self.text_builtin(&LENGTH, arguments, destination, target),
             Builtin::CharacterStr => self.text_character(arguments, destination, target),
             Builtin::TextArray(step) => self.text_array_step(step, arguments, destination, target),
+            Builtin::Text(TextMethod::Append) => self.text_append(arguments, target),
             Builtin::Text(method) => self.text_method(method, arguments, destination, target),
             Builtin::DictFind => self.dict_find(arguments, destination, target),
             Builtin::DictInsert => self.dict_insert(arguments, destination, target),

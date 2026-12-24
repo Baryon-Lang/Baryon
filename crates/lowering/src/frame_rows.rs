@@ -42,7 +42,9 @@ impl<'db> Builder<'db> {
         (frame, rest): (NodeId, &[NodeId]),
         node: NodeId,
     ) {
-        if self.schema_method(&place, method, frame, node) {
+        if self.schema_method(&place, method, frame, node)
+            || self.frame_whole(&place, method, frame, node)
+        {
             return;
         }
         match (method, rest) {
@@ -242,15 +244,22 @@ impl<'db> Builder<'db> {
         let (ty, Some(columns)) = (self.ty(node), self.frame_columns(value)) else {
             return;
         };
-        let mut chosen = Vec::with_capacity(columns.len());
-        for (position, column) in (0_u32..).zip(columns) {
-            let from = source.clone().project(Projection::Field(position));
-            let Some(result) = self.chosen_column(from, column, (function, by), node) else {
-                return;
-            };
-            chosen.push(result);
+        let choose = |builder: &mut Self| {
+            let mut chosen = Vec::with_capacity(columns.len());
+            for (position, column) in (0_u32..).zip(columns) {
+                let from = source.clone().project(Projection::Field(position));
+                chosen.push(builder.chosen_column(from, column, (function, by), node)?);
+            }
+            Some(chosen)
+        };
+        let chosen = if function == "masked" {
+            self.with_counted(by, node, choose)
+        } else {
+            choose(self)
+        };
+        if let Some(chosen) = chosen {
+            self.assign(place, Rvalue::Aggregate(ty, chosen), node);
         }
-        self.assign(place, Rvalue::Aggregate(ty, chosen), node);
     }
 
     /// A temporary of type `ty` holding `operand`, for an argument a library function

@@ -372,11 +372,8 @@ impl<'db> Builder<'db> {
     ) -> Option<Local> {
         let mut gathered = Vec::with_capacity(leaves.arrays.len());
         for (values, own) in &leaves.arrays {
-            let arguments = vec![values.clone(), Place::from(bits)];
-            let ty = self.array_of(*own);
-            let dense = self.frame_call("present", vec![*own], arguments, ty, node)?;
-            self.drop_later(dense);
-            gathered.push(dense);
+            let parts = (values.clone(), Place::from(bits));
+            gathered.push(self.present_values(*own, parts, node)?);
         }
         let operands: Vec<Operand<'db>> = leaves
             .operands

@@ -3,8 +3,9 @@
 among its neighbours, the lowest having rank 0.
 
 An image collects the neighbours of each pixel and partitions them around the rank, as SciPy's
-`NI_RankFilter` does. A line keeps its window sorted and moves it one value at a time. The lowest
-and the highest rank go to the minimum and maximum filters, as in SciPy.
+`NI_RankFilter` does. A line keeps a narrow window sorted and moves it one value at a time, and
+leaves a wide one to `ndimage_running.byn`. The lowest and the highest rank go to the minimum and
+maximum filters, as in SciPy.
 
 A NaN counts as higher than every number, as NumPy sorts it. SciPy compares NaN as it comes, so
 there the result depends on where in the window it lies.
@@ -19,8 +20,10 @@ from math import isnan
 from ndimage_lines import OUTSIDE, SHARED_STEPS, extended, mapped, mapping, mode_code
 from ndimage_lines import origin_inside
 from ndimage_rank import maximum_filter, maximum_filter1d, minimum_filter, minimum_filter1d
+from ndimage_running import above, ranked_run
 
 _RUN: Final = 16384  # the fewest values of a line worth handing to a core of its own
+_WIDE: Final = 64  # the window from which linked lists beat moving the values, as measured
 
 
 def _percentile_rank(percentile: f64, points: int) -> Raises[int, RuntimeError | ValueError]:
@@ -55,11 +58,6 @@ def _checked_window(size: int, origin: int, ndim: int) -> Raises[None, RuntimeEr
         raise ValueError("invalid origin")
 
 
-def _above(a: f64, b: f64) -> bool:
-    """Whether `a` sorts after `b`, a NaN after every number."""
-    return a > b or (isnan(a) and not isnan(b))
-
-
 def _ranked(values: InOut[Array[f64, 1]], rank: int) -> f64:
     """The value of `rank` among `values`, by Hoare's selection: the values are partitioned about
     the one in the middle, and then the part that holds the rank. Reorders `values`. Cost: about
@@ -71,9 +69,9 @@ def _ranked(values: InOut[Array[f64, 1]], rank: int) -> f64:
         i = low
         j = high
         while i <= j:
-            while _above(pivot, values[i]):
+            while above(pivot, values[i]):
                 i += 1
-            while _above(values[j], pivot):
+            while above(values[j], pivot):
                 j -= 1
             if i <= j:
                 swap = values[i]
@@ -97,7 +95,7 @@ def _place(window: Array[f64, 1], value: f64) -> int:
     high = len(window)
     while low < high:
         middle = (low + high) // 2
-        if _above(value, window[middle]):
+        if above(value, window[middle]):
             low = middle + 1
         else:
             high = middle
@@ -123,8 +121,10 @@ def _ranked_line(
 
 def _ranked_run(buffer: Array[f64, 1], size: int, rank: int) -> Array[f64, 1]:
     """The value of `rank` in each window of `size` values of `buffer`, which holds one or more.
-    The window stays sorted: each step closes the place of the value that leaves and opens one
-    for the value that enters. Cost: at most `size` moves per value."""
+    A narrow window stays sorted: each step closes the place of the value that leaves and opens
+    one for the value that enters. Cost: at most `size` moves per value."""
+    if size >= _WIDE:
+        return ranked_run(buffer, size, rank)
     first = buffer[:size].copy()
     window = first[first.argsort()]
     result: Array[f64, 1] = Array.zeros(len(buffer) - size + 1)
@@ -246,8 +246,8 @@ def rank_filter(
     """The value of `rank` in each window of `size` values along `input`, 0 the lowest and -1 the
     highest, the window centred at `size // 2 + origin`. Past the ends the line is extended by
     `mode`. Raises `RuntimeError` for a rank outside the window, a size of 0 or an unknown mode
-    and `ValueError` for a negative size or an origin outside it, with SciPy's messages. Cost: at
-    most `size` moves per value, far fewer on a line that changes slowly."""
+    and `ValueError` for a negative size or an origin outside it, with SciPy's messages. Cost: up to
+    63 moves per value, and a sort of every `size` values from a window of 64 on."""
     _checked_window(size, origin, 1)
     at = _rank_inside(rank, size)
     if at == 0:

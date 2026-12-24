@@ -1,0 +1,12 @@
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    names = ["group_a", "group_b", "group_c"]
+    values = Array([1.0, 10.0, 100.0])
+    fig = plt.subplots(1, 3, figsize=(9.0, 3.0))
+    fig.axes[0].bar(names, values)
+    fig.axes[1].scatter(names, values)
+    fig.axes[2].plot(names, values)
+    fig.suptitle("Categorical Plotting")
+    fig.savefig("categories.svg")

@@ -14,6 +14,11 @@
 //!   main.pick at /home/ada/heat/main.byn:2:19
 //! ```
 //!
+//! In a release build LLVM can join two calls of one function into one, and the joined call has a
+//! line only when both were on the same one. The backend forbids it for the calls that panic, so
+//! the innermost frame always has its line; a caller whose line is lost this way keeps its place
+//! in the list, as `main.main at an unknown line`.
+//!
 //! A program built without debug information has no `.byn` frames, and its report has no
 //! backtrace. Capturing and resolving one reads the program's debug information from disk, which
 //! takes milliseconds; it happens once, as the program ends.
@@ -25,9 +30,13 @@ use std::fmt::Write as _;
 struct Frame<'text> {
     /// The function's symbol, such as `main.pick`.
     function: &'text str,
-    /// The file, line and column, such as `/home/ada/heat/main.byn:2:19`.
+    /// The file, line and column, such as `/home/ada/heat/main.byn:2:19`, with no column when
+    /// calls from several columns of the line were joined, or [`UNKNOWN`].
     location: &'text str,
 }
+
+/// The location of a frame whose line LLVM dropped when it joined calls from several lines.
+const UNKNOWN: &str = "an unknown line";
 
 /// The backtrace of the calling thread, as the lines a panic report ends with, or nothing when
 /// no frame is the program's.
@@ -35,15 +44,15 @@ pub(crate) fn capture() -> String {
     render(&std::backtrace::Backtrace::force_capture().to_string())
 }
 
-/// The report's lines for the `.byn` frames of `backtrace`, the standard library's text of a
-/// captured backtrace, or nothing when there are none.
+/// The report's lines for the program's frames of `backtrace`, the standard library's text of a
+/// captured backtrace, or nothing when none of them has a location.
 ///
 /// That text gives each frame's function on one line, `  2: main.pick`, and its location on the
 /// next, `             at /home/ada/heat/main.byn:2:19`. A function inlined into another is a
 /// line of its own, with or without a number, so every function line is read the same way.
 fn render(backtrace: &str) -> String {
     let frames = frames(backtrace);
-    if frames.is_empty() {
+    if frames.iter().all(|frame| frame.location == UNKNOWN) {
         return String::new();
     }
     let mut text = String::from("backtrace, most recent call last:\n");
@@ -53,38 +62,68 @@ fn render(backtrace: &str) -> String {
     text
 }
 
-/// Each frame of `backtrace` whose location is in a `.byn` file, in order.
+/// Each frame of `backtrace` that is the program's, in order: its location is in a `.byn` file,
+/// or it has none and its function is named as the backend names one. The functions that run a
+/// chunk of a `prange` loop are left out: the compiler made them, and the loop's body follows them.
 fn frames(backtrace: &str) -> Vec<Frame<'_>> {
     let mut frames = Vec::new();
-    let mut function = None;
-    for line in backtrace.lines() {
-        let line = line.trim();
-        if let Some(location) = line.strip_prefix("at ") {
-            if let Some(function) = function.take()
-                && is_source(location)
-            {
-                frames.push(Frame { function, location });
-            }
-        } else {
-            function = Some(match line.split_once(": ") {
-                Some((number, name)) if number.bytes().all(|byte| byte.is_ascii_digit()) => name,
-                _ => line,
-            });
+    let mut inner = "";
+    let mut lines = backtrace.lines().map(str::trim).peekable();
+    while let Some(line) = lines.next() {
+        let function = match line.split_once(": ") {
+            Some((number, name)) if number.bytes().all(|byte| byte.is_ascii_digit()) => name,
+            _ => line,
+        };
+        let location = match lines.next_if(|next| next.starts_with("at ")) {
+            Some(location) => source(location.trim_start_matches("at ")),
+            None => is_compiled(function).then_some(UNKNOWN),
+        };
+        if let Some(location) = location
+            && !is_chunk(function, inner)
+        {
+            frames.push(Frame { function, location });
         }
+        inner = function;
     }
     frames
 }
 
-/// Whether `location`, written `file:line:column`, is in a `.byn` file.
-fn is_source(location: &str) -> bool {
-    let mut parts = location.rsplitn(3, ':');
-    let (Some(_column), Some(_line), Some(file)) = (parts.next(), parts.next(), parts.next())
-    else {
-        return false;
+/// `location`, written `file:line:column` or `file:line`, when it is in a `.byn` file, without a
+/// column of 0, which stands for none.
+fn source(location: &str) -> Option<&str> {
+    let location = location.strip_suffix(":0").unwrap_or(location);
+    let file = location.trim_end_matches(|part: char| part == ':' || part.is_ascii_digit());
+    let is_source = file.len() < location.len()
+        && std::path::Path::new(file)
+            .extension()
+            .is_some_and(|extension| extension == "byn");
+    is_source.then_some(location)
+}
+
+/// Whether `function` is named as the backend names a function of the program, its module, a dot
+/// and its name: `main.pick`. Rust's names have `::` and C's have no dot.
+fn is_compiled(function: &str) -> bool {
+    function.contains('.') && !function.contains("::")
+}
+
+/// Whether `function` is one that runs a chunk of a `prange` loop, `main.fill.chunk0` or the
+/// `main.fill.loop0` it may call. `inner` is the function that it called: one of these calls the
+/// loop's body or the other, which tells it from a function a programmer named `chunk0`.
+fn is_chunk(function: &str, inner: &str) -> bool {
+    let numbered = |name: &str, kinds: &[&str]| {
+        kinds.iter().any(|kind| {
+            name.strip_prefix(kind).is_some_and(|number| {
+                !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+            })
+        })
     };
-    std::path::Path::new(file)
-        .extension()
-        .is_some_and(|extension| extension == "byn")
+    function.rsplit_once('.').is_some_and(|(parent, name)| {
+        numbered(name, &["chunk", "loop"])
+            && inner
+                .strip_prefix(parent)
+                .and_then(|inner| inner.strip_prefix('.'))
+                .is_some_and(|inner| numbered(inner, &["body", "loop"]))
+    })
 }
 
 #[cfg(test)]
@@ -125,11 +164,57 @@ mod tests {
     }
 
     #[test]
-    fn a_location_needs_a_line_and_a_column() {
-        assert!(is_source("main.byn:2:19"));
-        assert!(is_source("C:/heat/main.byn:2:19"));
-        assert!(!is_source("main.byn"));
-        assert!(!is_source("./crates/runtime/src/panic.rs:138:36"));
+    fn a_location_needs_a_line_of_a_source_file() {
+        assert_eq!(source("main.byn:2:19"), Some("main.byn:2:19"));
+        assert_eq!(
+            source("C:/heat/main.byn:2:19"),
+            Some("C:/heat/main.byn:2:19")
+        );
+        assert_eq!(source("main.byn:20"), Some("main.byn:20"));
+        assert_eq!(source("main.byn:20:0"), Some("main.byn:20"));
+        assert_eq!(source("main.byn"), None);
+        assert_eq!(source("./crates/runtime/src/panic.rs:138:36"), None);
+    }
+
+    /// LLVM joined the two calls of `main.total` in `main.main`, which were on different lines.
+    #[test]
+    fn a_caller_without_a_line_keeps_its_place() {
+        let text = "   0: core::ops::function::FnOnce::call_once{{vtable.shim}}
+   1: main.total
+             at /heat/main.byn:7:12
+   2: main.main
+   3: main
+   4: __libc_start_main
+";
+        assert_eq!(
+            render(text),
+            "backtrace, most recent call last:\n  \
+             main.main at an unknown line\n  \
+             main.total at /heat/main.byn:7:12\n"
+        );
+    }
+
+    /// The functions that run a chunk of a `prange` loop are not the programmer's, with a location
+    /// or without; one the programmer named `chunk0` stays.
+    #[test]
+    fn the_chunk_of_a_parallel_loop_is_left_out() {
+        let text = "   0: main.many.body0
+             at /heat/main.byn:4:27
+   1: main.many.loop0
+             at /heat/main.byn:3:14
+   2: main.many.chunk0
+   3: main.other.body12
+             at /heat/main.byn:8:9
+   4: main.other.chunk12
+             at /heat/main.byn:7:14
+   5: main.chunk0
+             at /heat/main.byn:12:5
+";
+        assert_eq!(
+            render(text),
+            "backtrace, most recent call last:\n  main.chunk0 at /heat/main.byn:12:5\n  \
+             main.other.body12 at /heat/main.byn:8:9\n  main.many.body0 at /heat/main.byn:4:27\n"
+        );
     }
 
     #[test]

@@ -53,6 +53,9 @@ impl<'db> Builder<'db> {
             let name = format!("text_{function}");
             return self.frame_call(&name, Vec::new(), arguments, returns, node);
         }
+        if let ("masked", [values, mask]) = (function, arguments.as_slice()) {
+            return self.chosen_values(element, values.clone(), mask.clone(), node);
+        }
         self.frame_call(function, vec![element], arguments, returns, node)
     }
 

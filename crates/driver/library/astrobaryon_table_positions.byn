@@ -16,7 +16,7 @@ from coordinates_angles import angle_to
 from coordinates_dated import Carried, DatedFrame, same_frame
 from coordinates_dated_many import HeldMany
 from coordinates_dated_paths import Held
-from coordinates_frames import GALACTOCENTRIC_FRAME, ITRS_FRAME
+from coordinates_frames import is_cartesian
 from coordinates_lengths import LENGTH_PC
 from coordinates_offset import ORIGIN, same_offset
 from coordinates_sky_many import degrees_many, many_lengths, many_parsecs
@@ -94,21 +94,28 @@ def _dated_differ(first: DatedFrame | None, second: DatedFrame | None) -> bool:
     return not same_frame(first, second)
 
 
+def frame_fault(first: SkyCoord[f64], second: SkyCoord[f64]) -> str:
+    """Why `second` is not in the frame of `first`, or no text when it is. As in AstroPy, two
+    positions are in one frame when everything that sets it is equal."""
+    if first.frame_code != second.frame_code:
+        return "one frame: use `transform_to` on the others first"
+    if first.equinox1 != second.equinox1 or first.equinox2 != second.equinox2:
+        return "one frame, and these have different equinoxes"
+    if (first.obstime is None) != (second.obstime is None):
+        return "times of observation for all of them or for none"
+    if _dated_differ(first.attributes.dated, second.attributes.dated):
+        return "one frame, and these differ in time or place"
+    if not same_offset(first.attributes.offset, second.attributes.offset):
+        return "one frame, and these are offsets from two origins"
+    if _attributes_differ(first, second):
+        return "one frame, and these have different attributes"
+    return ""
+
+
 def _one_frame(first: SkyCoord[f64], second: SkyCoord[f64]):
-    """Stops the program when `second` is not in the frame of `first`. As in AstroPy, two positions
-    are in one frame when everything that sets it is equal."""
-    same = first.frame_code == second.frame_code
-    assert same, "a column of positions has one frame: use `transform_to` on the others first"
-    same = first.equinox1 == second.equinox1 and first.equinox2 == second.equinox2
-    assert same, "a column of positions has one frame, and these have different equinoxes"
-    same = (first.obstime is None) == (second.obstime is None)
-    assert same, "a column of positions has times of observation for all of them or for none"
-    apart = _dated_differ(first.attributes.dated, second.attributes.dated)
-    assert not apart, "a column of positions has one frame, and these differ in time or place"
-    same = same_offset(first.attributes.offset, second.attributes.offset)
-    assert same, "a column of positions has one frame, and these are offsets from two origins"
-    apart = _attributes_differ(first, second)
-    assert not apart, "a column of positions has one frame, and these have different attributes"
+    """Stops the program when `second` is not in the frame of `first`."""
+    fault = frame_fault(first, second)
+    assert len(fault) == 0, f"a column of positions has {fault}"
 
 
 def gathered(positions: list[SkyCoord[f64]]) -> SkyCoord[Array[f64, 1]]:
@@ -258,7 +265,7 @@ def _has_distances(positions: SkyCoord[Array[f64, 1]]) -> bool:
 
 def _is_vector(positions: SkyCoord[Array[f64, 1]]) -> bool:
     """Whether the frame of `positions` has x, y and z where others have angles."""
-    return positions.frame_code == ITRS_FRAME or positions.frame_code == GALACTOCENTRIC_FRAME
+    return is_cartesian(positions.frame_code)
 
 
 def _parts(held: HeldMany, vector: bool) -> list[Array[f64, 1]]:

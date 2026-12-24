@@ -112,6 +112,14 @@ AstroPy does:
   measured values, `P` for a prediction, or a space for a day whose flag the file leaves blank.
   `table.predictive_mjd()` gives the first day that is a prediction, or the day after the
   table's last when none is.
+- **`return_status=True` adds where the value came from**: `ut1, status = table.ut1_utc(jd1, jd2,
+  return_status=True)` and `x, y, status = table.pm_xy(jd1, jd2, return_status=True)`, with
+  AstroPy's codes, `FROM_IERS_B` (0), `FROM_IERS_A` (1) and `FROM_IERS_A_PREDICTION` (2). Outside
+  the table the status is `TIME_BEFORE_IERS_RANGE` (-1) or `TIME_BEYOND_IERS_RANGE` (-2), the value
+  the first or last day's, and nothing is raised, as in AstroPy.
+- **`table.mjd_utc(jd1, jd2)`** gives the modified Julian date of a UTC time in two parts, the whole
+  day and the fraction, as AstroPy splits it to look a value up, and **`table.data_path`** the file
+  the table was read from, `"bundled"` for the one in the release.
 - **A leap second is taken out of the step.** UT1-UTC jumps by a whole second where UTC gains a
   leap second, so the step between two days loses its whole seconds before the line is drawn,
   and a time on the day of a leap second gets a value without the jump.
@@ -166,13 +174,14 @@ few tenths of an arcsecond. `"warn"` gives the same values, with an
 | `iers.IERS_A.open(path)` | `IERS_A.read(path)` | `read` as in AstroPy; Baryon reads the file every call, where AstroPy's `open` keeps the first table it read |
 | `table.ut1_utc(jd1, jd2)` | `table.ut1_utc(jd1, jd2)` | An `f64` of seconds, not a `Quantity`, until units are built (roadmap 4.2.3.1); one time a call |
 | `table.pm_xy(jd1, jd2)` | `table.pm_xy(jd1, jd2)` | A tuple of two `f64` of arcseconds |
+| `table.ut1_utc(jd1, jd2, return_status=True)` | The same | The status is an `int` of the same codes |
 | `table.meta["predictive_mjd"]` | `table.predictive_mjd()` | |
 | `iers.conf.iers_degraded_accuracy = "warn"` | `table.iers_degraded_accuracy = "warn"` | A field of the table, not a global setting, or the same key in the settings file |
 | `IERSRangeError` | `IERSRangeError` | Baryon's message names the table's dates and the file to read |
 
 ## What is not built yet
 
-Arrays of times in one call; `return_status=True` and the per-day source of a value;
+Arrays of times in one call;
 `IERS_B` and the EOP C04 file; `IERS_Auto` and downloading, which wait for networking (roadmap
 3.30); the nutation corrections `dX` and `dY`, which AstroPy's transforms do not use either; the
 leap-second table, which comes with ERFA (roadmap 3.31.1); and AstroPy's other settings in

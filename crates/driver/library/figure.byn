@@ -9,7 +9,7 @@ program cannot, so a program's own `figure.byn` is never hidden by it.
 draws everything in it through the renderer.
 """
 
-from artist import Kind, Text, Ticks, View
+from artist import Kind, Text, Ticks, View, is_line
 from axis import XAxis, YAxis
 from backend_agg import renderer_agg
 from backend_bases import RendererBase
@@ -20,21 +20,16 @@ from image import draw_image
 from legend import draw_legend
 from math import inf, isfinite
 from byplot import Axes, axes
+from tight_layout import Overhang, SubplotParams, default_params, extent, tight_edges
 from transforms import autoscale
 
 WIDTH: Final = 460.8  # the figure's width in points: 6.4 inches
 HEIGHT: Final = 345.6  # the figure's height in points: 4.8 inches
 INCH: Final = 72.0  # points in an inch
-DPI: Final = 100.0  # a PNG file's dots an inch, matplotlib's `figure.dpi`: 640 by 480 pixels
-LEFT: Final = 0.125  # the left edge of the grid of axes, as a fraction of the width
-RIGHT: Final = 0.9  # its right edge
-BOTTOM: Final = 0.11  # its bottom edge, as a fraction of the height from the bottom
-TOP: Final = 0.88  # its top edge
-WSPACE: Final = 0.2  # the gap between columns, as a fraction of a column's width
-HSPACE: Final = 0.2  # the gap between rows, as a fraction of a row's height
 FONT_SIZE: Final = 10.0  # tick labels and axis labels, in points
 LABEL_PAD: Final = 4.0  # the gap between the tick labels and the axis label
 TITLE_PAD: Final = 6.0  # the gap between the axes and the title's baseline
+LINE_SPACING: Final = 1.2  # from one line of a title to the next, in font sizes
 
 
 class Figure(Struct):
@@ -48,10 +43,64 @@ class Figure(Struct):
     nrows: int  # how many rows of axes
     ncols: int  # how many axes in each row
     figsize: tuple[f64, f64]  # the figure's width and height, in inches
+    title: str  # above every axes; "" for none
+    title_size: f64  # its font size, in points
+    subplotpars: SubplotParams  # where the grid of axes lies
 
-    def savefig(self: Self, fname: str) -> Raises[None, OSError | ValueError]:
+    def suptitle(self: InOut[Self], t: str, fontsize: f64 = 12.0) -> None:
+        """Sets the title of the whole figure, centred at the top, `fontsize` points tall, as
+        matplotlib's `suptitle`."""
+        self.title = t.copy()
+        self.title_size = fontsize
+
+    def tight_layout(
+        self: InOut[Self], pad: f64 = 1.08, h_pad: f64 | None = None, w_pad: f64 | None = None,
+    ) -> None:
+        """Moves and resizes the axes so that their labels and titles fit in the figure and do not
+        overlap, as matplotlib's `Figure.tight_layout`. Call it after the last label is set.
+
+        `pad` is the space left around the grid, `h_pad` that between rows and `w_pad` that between
+        columns, in font sizes of 10 points; the last two are `pad` when left out. A figure too
+        small for its labels stays as it was, with matplotlib's `UserWarning`. Costs a pass over
+        what each axes draws outside its box, its labels.
+        """
+        width, height = self._size()
+        overhangs: list[Overhang] = []
+        for k in range(len(self.axes)):
+            left, top, right, bottom = self._cell(k)
+            drawn = extent()
+            draw_axes(self.axes[k], (left, top, right, bottom), drawn)
+            overhangs.append(
+                Overhang(
+                    left - drawn.left, top - drawn.top, drawn.right - right, drawn.bottom - bottom
+                )
+            )
+        heading = 0.0
+        if self.title != "":
+            lines = f64(len(self.title.split("\n")) - 1)
+            heading = (1.0 + lines * LINE_SPACING) * self.title_size
+        pads = (pad, pad if h_pad is None else h_pad, pad if w_pad is None else w_pad)
+        found = tight_edges(overhangs, (self.nrows, self.ncols), (width, height), heading, pads)
+        if found is not None:
+            self.subplotpars = found
+
+    def _size(self: Self) -> tuple[f64, f64]:
+        """The figure's width and height in points, rounded, since 4.8 inches times 72 is
+        345.59999999999997 points."""
+        return (round(self.figsize[0] * INCH, 9), round(self.figsize[1] * INCH, 9))
+
+    def _cell(self: Self, k: int) -> tuple[f64, f64, f64, f64]:
+        """The cell of the axes numbered `k`, as `subplot_box` gives it."""
+        width, height = self._size()
+        place = (k // self.ncols, k % self.ncols)
+        return subplot_box(place, (self.nrows, self.ncols), self.subplotpars, width, height)
+
+    def savefig(
+        self: Self, fname: str, dpi: f64 = 100.0
+    ) -> Raises[None, OSError | ValueError]:
         """Writes the figure to the file `fname`, each axes in its place in the grid, as
-        matplotlib's `Figure.savefig`; the extension picks the format.
+        matplotlib's `Figure.savefig`; the extension picks the format, and `dpi` is a PNG file's
+        dots an inch, as `Axes.savefig` says.
 
         # Errors
 
@@ -59,11 +108,10 @@ class Figure(Struct):
         `OSError` when the file cannot be written.
         """
         kind = check_format(fname)
-        # Rounded, since 4.8 inches times 72 is 345.59999999999997 points.
-        width = round(self.figsize[0] * INCH, 9)
-        height = round(self.figsize[1] * INCH, 9)
+        check_dpi(dpi)
+        width, height = self._size()
         if kind == "png":
-            pixels = renderer_agg(width, height, DPI)
+            pixels = renderer_agg(width, height, dpi)
             self._draw(pixels, width, height)
             pixels.print_png().tofile(fname)
             return
@@ -83,10 +131,12 @@ class Figure(Struct):
         """Draws each axes in its cell of the grid, `width` by `height` points, through
         `renderer`."""
         for k in range(len(self.axes)):
-            cell = subplot_box(
-                k // self.ncols, k % self.ncols, self.nrows, self.ncols, width, height,
-            )
-            draw_axes(self.axes[k], cell, renderer)
+            draw_axes(self.axes[k], self._cell(k), renderer)
+        if self.title != "":
+            _, line, descent = renderer.get_text_width_height_descent("0", self.title_size)
+            lines = f64(len(self.title.split("\n")) - 1)
+            last = 0.02 * height + line - descent + lines * LINE_SPACING * self.title_size
+            draw_heading(renderer, self.title, self.title_size, 0.5 * width, last)
 
 
 def subplots(
@@ -116,15 +166,16 @@ def subplots(
     grid: list[Axes] = []
     for _ in range(nrows * ncols):
         grid.append(axes())
-    return Figure(grid, nrows, ncols, figsize)
+    return Figure(grid, nrows, ncols, figsize, "", 12.0, default_params())
 
 
-def save_axes(ax: Axes, fname: str) -> Raises[None, OSError | ValueError]:
+def save_axes(ax: Axes, fname: str, dpi: f64) -> Raises[None, OSError | ValueError]:
     """Writes a figure holding only `ax` to `fname`, as `Axes.savefig` describes."""
     kind = check_format(fname)
-    cell = subplot_box(0, 0, 1, 1, WIDTH, HEIGHT)
+    check_dpi(dpi)
+    cell = subplot_box((0, 0), (1, 1), default_params(), WIDTH, HEIGHT)
     if kind == "png":
-        pixels = renderer_agg(WIDTH, HEIGHT, DPI)
+        pixels = renderer_agg(WIDTH, HEIGHT, dpi)
         draw_axes(ax, cell, pixels)
         pixels.print_png().tofile(fname)
         return
@@ -151,6 +202,11 @@ def check_format(fname: str) -> Raises[str, ValueError]:
     return extension
 
 
+def check_dpi(dpi: f64) -> None:
+    """Panics unless `dpi` is a positive number, where matplotlib raises `ValueError`."""
+    assert 0.0 < dpi < inf, f"dpi must be positive, not {dpi}"
+
+
 def _last_dot(path: str) -> int:
     """The position of the dot that starts the file name's extension in `path`, or -1 when the
     name has none: a dot in a directory's name, `runs.d/plot`, does not count."""
@@ -163,22 +219,6 @@ def _last_dot(path: str) -> int:
             found = -1
         position += 1
     return found
-
-
-def _dashes(style: str, linewidth: f64) -> list[f64]:
-    """The on and off lengths, in points, of a matplotlib line style: its pattern for a line
-    one point wide, scaled by `linewidth`. Empty for a solid line. Panics on an unknown style."""
-    pattern: list[f64] = []
-    if style == "--" or style == "dashed":
-        pattern = [3.7, 1.6]
-    elif style == ":" or style == "dotted":
-        pattern = [1.0, 1.65]
-    elif style == "-." or style == "dashdot":
-        pattern = [6.4, 1.6, 1.0, 1.6]
-    else:
-        known = style == "-" or style == "solid"
-        assert known, f"{style!r} is not a line style: use '-', '--', ':', '-.' or ''"
-    return [length * linewidth for length in pattern]
 
 
 def shown_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
@@ -219,18 +259,20 @@ def _copied(ticks: Ticks | None) -> Ticks | None:
 
 
 def subplot_box(
-    row: int, column: int, nrows: int, ncols: int, across: f64, down: f64,
+    place: tuple[int, int], grid: tuple[int, int], params: SubplotParams, across: f64, down: f64,
 ) -> tuple[f64, f64, f64, f64]:
-    """The box of the axes at `row` and `column` of a grid of `nrows` by `ncols` in a figure
+    """The box of the axes at the row and column `place` of a `grid` of rows and columns in a figure
     `across` by `down` points, left, top, right and bottom in points from its top left corner,
-    as matplotlib's `GridSpec.get_grid_positions` places it with the default subplot parameters:
-    the grid fills 0.125 to 0.9 of the width and 0.11 to 0.88 of the height, with gaps of 0.2 of
-    a cell between cells. One axes alone fills the whole grid.
+    as matplotlib's `GridSpec.get_grid_positions` places it with the subplot parameters `params`. By
+    default the grid fills 0.125 to 0.9 of the width and 0.11 to 0.88 of the height, with gaps of
+    0.2 of a cell between cells. One axes alone fills the whole grid.
     """
-    width = (RIGHT - LEFT) / (f64(ncols) + WSPACE * f64(ncols - 1))
-    height = (TOP - BOTTOM) / (f64(nrows) + HSPACE * f64(nrows - 1))
-    left = LEFT + f64(column) * (1.0 + WSPACE) * width
-    top = TOP - f64(row) * (1.0 + HSPACE) * height
+    row, column = place
+    nrows, ncols = grid
+    width = (params.right - params.left) / (f64(ncols) + params.wspace * f64(ncols - 1))
+    height = (params.top - params.bottom) / (f64(nrows) + params.hspace * f64(nrows - 1))
+    left = params.left + f64(column) * (1.0 + params.wspace) * width
+    top = params.top - f64(row) * (1.0 + params.hspace) * height
     right = (left + width) * across
     return (left * across, (1.0 - top) * down, right, (1.0 - (top - height)) * down)
 
@@ -281,8 +323,7 @@ def draw_axes[R: RendererBase](
     for image in ax.images:
         draw_image(image, view, renderer)
     for artist in ax.artists:
-        px = view.to_x(artist.x)
-        py = view.to_y(artist.y)
+        px, py = view.points(artist)
         if artist.kind == Kind.BARS:
             base = view.to_y(Array([0.0]))[0] if not ax.ylog else bottom
             ends = view.to_x(artist.x + artist.widths)
@@ -292,14 +333,17 @@ def draw_axes[R: RendererBase](
                 if not (isfinite(px[i]) and isfinite(width) and isfinite(height)):
                     continue  # a bar with a NaN or infinite side draws nothing, as in matplotlib
                 renderer.draw_rectangle(
-                    px[i], py[i], width, height, artist.color, 1.0, "none", 0.0, True
+                    px[i], py[i], width, height, artist.color, artist.alpha, "none", 0.0, True
                 )
         elif artist.kind == Kind.MARKERS and artist.markersize > 0.0:
-            renderer.draw_markers(px, py, artist.marker, artist.markersize, artist.color, 1.5, True)
+            size = artist.markersize
+            renderer.draw_markers(
+                px, py, artist.marker, size, artist.color, 1.5, artist.alpha, True
+            )
         elif artist.kind == Kind.FILL or artist.kind == Kind.FILLED:
             renderer.draw_polygon(px, py, artist.color, artist.alpha, True)
         elif artist.kind == Kind.PATCH:
-            renderer.draw_path(px, py, artist.color, artist.linewidth, [], "butt", True)
+            renderer.draw_path(px, py, artist.color, artist.linewidth, [], "butt", 1.0, True)
     xaxis = XAxis(x0, x1, left, right, bottom, ax.xlog, _copied(ax.xticks))
     yaxis = YAxis(y0, y1, bottom, top, left, ax.ylog, _copied(ax.yticks))
     if ax.grid_on:
@@ -308,23 +352,30 @@ def draw_axes[R: RendererBase](
             if min(x0, x1) <= tick and tick <= max(x0, x1):
                 at = view.to_x(Array([tick]))[0]
                 line = Array([at, at])
-                renderer.draw_path(line, Array([top, bottom]), gray, 0.8, [], "projecting", True)
+                ends = Array([top, bottom])
+                renderer.draw_path(line, ends, gray, 0.8, [], "projecting", 1.0, True)
         for tick in yaxis.get_majorticklocs():
             if min(y0, y1) <= tick and tick <= max(y0, y1):
                 at = view.to_y(Array([tick]))[0]
                 line = Array([at, at])
-                renderer.draw_path(Array([left, right]), line, gray, 0.8, [], "projecting", True)
+                ends = Array([left, right])
+                renderer.draw_path(ends, line, gray, 0.8, [], "projecting", 1.0, True)
     for artist in ax.artists:
-        if artist.kind == Kind.LINE or artist.kind == Kind.ERRORS or artist.kind == Kind.CONTOUR:
-            px = view.to_x(artist.x)
-            py = view.to_y(artist.y)
-            solid = artist.kind == Kind.LINE and len(artist.dashes) == 0
+        joined = is_line(artist.kind)
+        if joined or artist.kind == Kind.ERRORS or artist.kind == Kind.CONTOUR:
+            px, py = view.points(artist)
+            solid = joined and len(artist.dashes) == 0
             cap = "projecting" if solid else "butt"  # matplotlib's dash_capstyle is "butt"
             if artist.linewidth > 0.0:
-                renderer.draw_path(px, py, artist.color, artist.linewidth, artist.dashes, cap, True)
+                width = artist.linewidth
+                renderer.draw_path(
+                    px, py, artist.color, width, artist.dashes, cap, artist.alpha, True
+                )
             if artist.marker != "" and artist.markersize > 0.0:
                 size = artist.markersize
-                renderer.draw_markers(px, py, artist.marker, size, artist.color, 1.0, True)
+                renderer.draw_markers(
+                    px, py, artist.marker, size, artist.color, 1.0, artist.alpha, True
+                )
     width = right - left
     renderer.draw_rectangle(left, top, width, bottom - top, "none", 1.0, "#000000", 0.8, False)
     below = xaxis.draw(renderer)
@@ -341,7 +392,7 @@ def draw_axes[R: RendererBase](
     if ax.title != "":
         middle = (left + right) / 2.0
         above = top - TITLE_PAD
-        renderer.draw_text(middle, above, ax.title, ax.title_size, "middle", False, "#000000")
+        draw_heading(renderer, ax.title, ax.title_size, middle, above)
     for text in ax.texts:
         _draw_text(text, view, renderer)
     if ax.legend_loc != "":
@@ -359,6 +410,17 @@ def draw_axes[R: RendererBase](
             ax.colorbars[len(ax.colorbars) - 1],
             renderer,
         )
+
+
+def draw_heading[R: RendererBase](
+    renderer: InOut[R], text: str, size: f64, middle: f64, baseline: f64
+) -> None:
+    """Writes a title centred at `middle`, its last line's baseline at `baseline`, both in points,
+    and each line of `text` before it above that."""
+    lines = text.split("\n")
+    for k in range(len(lines)):
+        at = baseline - f64(len(lines) - 1 - k) * LINE_SPACING * size
+        renderer.draw_text(middle, at, lines[k], size, "middle", False, "#000000")
 
 
 def _draw_text[R: RendererBase](text: Text, view: View, renderer: InOut[R]) -> None:

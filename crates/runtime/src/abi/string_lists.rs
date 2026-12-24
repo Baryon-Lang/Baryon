@@ -27,7 +27,7 @@
 //! ```
 
 use super::string_methods::text;
-use super::text::{OwnedText, owned};
+use super::text::{OwnedText, handed_over, owned};
 use crate::memory;
 use crate::panic::panic;
 use crate::strings::{self, Origin};
@@ -327,7 +327,7 @@ pub unsafe extern "C" fn baryon_rt_str_join(
         // SAFETY: the caller guarantees each piece points to `length` readable bytes of UTF-8.
         joined.push_str(unsafe { text(piece.bytes, length) });
     }
-    owned(&joined)
+    handed_over(joined)
 }
 
 #[cfg(test)]

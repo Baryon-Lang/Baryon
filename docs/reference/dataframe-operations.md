@@ -5,7 +5,7 @@ its rows. The operations here read every row of a frame and build a new frame:
 `sort_values` puts the rows in order, `groupby(...)` with `agg(...)` or a reduction such as
 `sum()` reduces the rows that share a key to one row, `merge` pairs the rows of two frames,
 `drop_duplicates` leaves out the rows that repeat, `value_counts` counts them, `describe`
-sums up each column of numbers,
+sums up each column of numbers, `df.mean()` and the like reduce every column to one value,
 and `concat` stacks frames. Each keeps
 pandas's name and arguments ([decision 0045](../decisions/0045-dataframe.md)), and the
 compiler works out the columns of each result.
@@ -71,9 +71,11 @@ print(trades.sort_values(["price", "volume"], ascending=[False, True]))
   sorting, and one copy of every column. A sort takes about `n` steps for a column of `f64`
   whose values are spread evenly between the smallest and the largest, and for a column of
   `i64`, `str` or `bool` whose values lie in a range not much wider than `n`. Any other
-  column takes about `n log n` comparisons.
+  column takes about `n log n` comparisons. Copying the columns takes half of a long sort or
+  more. From 100,000 rows every core copies a part, and above 100,000 every core also sorts a
+  part of a column of floats.
 - **A complex column has no order**, so sorting by one is a compile error. pandas's other
-  arguments, such as `na_position=`, `key=` and `inplace=`, are not built.
+  arguments, such as `key=` and `inplace=`, are not built.
 
 ## Grouping
 
@@ -160,9 +162,10 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   A `sum` or a `mean` of floats by one key that is not a float reads the rows once in the
   order they are stored when the keys lie close together, which whole numbers counted from
   a small base, `bool`s and text do. When the one key is such a whole number, `bool` or text and
-  cannot be `None`, and no reduction is a `median` or `nunique`, the `min`, `max`, `first` or
-  `last` of text, or any but `size` of a column that may hold `None`, the rows are not sorted at
-  all, and every core reads a part of them; the digits do not depend on how many cores there are.
+  cannot be `None`, and no reduction is the `min`, `max`, `first` or `last` of text, or any but
+  `size` of a column that may hold `None`, the rows are not sorted at all, and every core reads a
+  part of them; the digits do not depend on how many cores there are. A `median` or a `nunique`
+  also copies its column, to put the values of each group side by side.
 - **Sums of floats are correctly rounded**: they use `math.fsum`, which loses nothing to
   the order of the values. pandas's sums are compensated but not exact, so a last digit can
   differ; so can that of `var` and `std` of an `f32` column, which are worked out in `f64`
@@ -239,6 +242,44 @@ does.
   key, and a frame has one column of each name. For the same reason `size()` of a frame
   with a key named `size` is a compile error.
 
+## Reducing every column
+
+A reduction called on the frame itself reduces each column over all the rows: `df.sum()`,
+`df.mean()`, `df.min()`, `df.max()`, `df.count()`, `df.var()`, `df.std()`, `df.median()` and
+`df.nunique()`. The result is a frame of one row whose columns keep their names:
+
+```python
+df = DataFrame({"a": Array([1.5, 2.5, 4.0]), "b": Array([1, 2, 6])})
+print(df.mean())
+print(df.max())
+print(df.mean()["b"][0], df["b"].mean())
+```
+
+```text
+          a    b
+0  2.666667  3.0
+     a  b
+0  4.0  6
+3.0 3.0
+```
+
+- **The numbers are pandas's, the shape is not.** pandas gives a `Series`, one value under
+  another, with the names of the columns as its index. A frame here has no index, and a frame of
+  one row lets each column keep its own type. So `df.mean()["b"]` is a column of one value, an
+  `Array[f64, 1]`, where pandas gives the number. For the number, reduce the column:
+  `df["b"].mean()`.
+- **The rules are those of a [grouping](#reductions-as-methods)** with every row in one group.
+  NaN and `None` are left out, and a column's unit is kept. A column of `str` has `min`, `max`,
+  `count` and `nunique`; `df.mean()` of a frame with one is a compile error, as pandas raises
+  `TypeError`, and `df.mean(numeric_only=True)` leaves it out. pandas joins the texts for `sum`,
+  which is an error here too.
+- **A frame with no rows** has sums and counts of 0 and a mean, spread and median of NaN, as in
+  pandas. Its `min` and `max` have no value to give and panic, where pandas gives NaN.
+- **To reduce each row**, pandas's `df.mean(axis=1)`, make a matrix of the columns:
+  `Array.stack([df["a"], df["b"]], axis=1).mean(axis=1)`.
+- **Cost:** one or two passes over each column, a copy of it for `median`, and a sort of it for
+  `nunique`.
+
 ## Joining
 
 `left.merge(right, on=keys)` joins two frames: the result has one row for each pair of a row
@@ -296,8 +337,12 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
   left out. [The other joins](#left-right-and-outer-joins) keep such rows.
 - **pandas's other arguments**, such as `sort=`, `indicator=` and `validate=`, are not
   built.
-- **Cost:** for `n` rows in the two frames together and `k` pairs, a sort of `n` rows for
-  each key column, then `n + k` steps and one copy of each column of the result.
+- **Cost:** for `n` rows in the two frames together and `k` pairs, about `n + k` steps, on every
+  core for the lookups, and one copy of each column of the result. One key of numbers is looked
+  up as it is, straight by value when the keys are whole numbers in a range not much wider than
+  `n`, and through a hash of them otherwise. A key of `str`, a key that may hold `None`, several
+  keys and `how="outer"` first sort the `n` rows by each key column. The result is the same on
+  any number of cores.
 
 ### Left, right and outer joins
 

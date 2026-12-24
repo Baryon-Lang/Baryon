@@ -8,7 +8,7 @@
 //! error: a value of type `str` has no absolute value
 //! ```
 
-use super::collections::LIST_FIRST;
+use super::collections::{LIST_FIRST, SET_FIRST};
 use super::{Body, numbers, relations};
 use crate::traits::Trait;
 use syntax::NodeId;
@@ -28,13 +28,16 @@ impl<'db> Body<'db> {
             return None;
         };
         // A value of a `Number` or `Float` type parameter is judged as a number is; one of any
-        // other bound may stand for a sequence, and a list or tuple of parameters is judged by
-        // its outer kind (roadmap 1.9.430).
+        // other bound promises neither a number nor a sequence (the `open_values` module), and a
+        // list or tuple of parameters is judged by its outer kind (roadmap 1.9.430).
         let scalar = self.scalar_parameter(ty);
-        if relations::is_unknown(self.db, ty)
-            || matches!(ty.kind(self.db), TypeKind::Optional(_))
-            || (matches!(ty.kind(self.db), TypeKind::Parameter { .. }) && !scalar)
-        {
+        if relations::is_unknown(self.db, ty) || matches!(ty.kind(self.db), TypeKind::Optional(_)) {
+            return None;
+        }
+        if !scalar && let Some(refused) = self.outside_bound(name, argument, ty) {
+            return Some(refused);
+        }
+        if matches!(ty.kind(self.db), TypeKind::Parameter { .. }) && !scalar {
             return None;
         }
         let number = scalar || matches!(ty.kind(self.db), TypeKind::Primitive(_));
@@ -72,6 +75,9 @@ impl<'db> Body<'db> {
                     "not built yet",
                     Some("loop over it and append each value (roadmap 1.9.442)"),
                 ));
+            }
+            "min" | "max" if ty.set_item(self.db).is_some() => {
+                return Some(self.not_walked(name, argument, "a `set`", SET_FIRST));
             }
             "min" | "max" if matches!(ty.kind(self.db), TypeKind::Dict { .. }) => {
                 return Some(self.not_walked(name, argument, "a `dict`", LIST_FIRST));
@@ -199,9 +205,10 @@ impl<'db> Body<'db> {
     }
 
     /// The type of `min` or `max`, `name`, of several values, of types `first` and `rest`,
-    /// the arguments `all`: the type the numbers mix to, or a `Float` type parameter that every
-    /// value has, where a number literal takes it as in `x + 1` (roadmap 1.7.32); anything else
-    /// is reported by [`Body::several_not_numbers`].
+    /// the arguments `all`: the type the numbers mix to, or a type parameter that is a number
+    /// and that every value has, where a number literal takes it as in `x + 1` (roadmap 1.7.32).
+    /// A type parameter with no order is an error, and anything else is reported by
+    /// [`Body::several_not_numbers`].
     pub(super) fn several(
         &mut self,
         name: &str,
@@ -209,10 +216,15 @@ impl<'db> Body<'db> {
         first: Type<'db>,
         rest: &[Type<'db>],
     ) -> Type<'db> {
+        for (&ty, &argument) in std::iter::once(&first).chain(rest).zip(all) {
+            if let Some(refused) = self.without_order(name, argument, ty) {
+                return refused;
+            }
+        }
         let types = std::iter::once(&first).chain(rest);
         let parameter = types
             .copied()
-            .find(|&ty| self.trait_of(ty) == Some(Trait::Float));
+            .find(|&ty| self.trait_of(ty).is_some_and(Trait::is_numeric) || self.stands_in(ty));
         let mut result = self.beside_parameter(all[0], first, parameter);
         for (&ty, &argument) in rest.iter().zip(&all[1..]) {
             let ty = self.beside_parameter(argument, ty, parameter);
@@ -221,9 +233,10 @@ impl<'db> Body<'db> {
                     Some(common) => Type::new(self.db, TypeKind::Primitive(common)),
                     None => self.mixing_error(argument, name, *a, *b),
                 },
-                // Two values of one `Float` type parameter, `max(x, y)` in
-                // `def f[T: Float]`, compare as `f32` or `f64` do.
-                _ if result == ty && self.trait_of(ty) == Some(Trait::Float) => ty,
+                // Two values of one type parameter that is a number, `max(x, y)` in
+                // `def f[T: Number]`, compare as the numbers of each instance do; an instance
+                // that makes it complex is an error at its call (the `instances` module).
+                _ if result == ty && self.trait_of(ty).is_some_and(Trait::is_numeric) => ty,
                 _ => self.several_not_numbers(name, all[0], argument, result, ty),
             };
         }
@@ -231,17 +244,36 @@ impl<'db> Body<'db> {
     }
 
     /// The type of `argument`, checked before as `ty`, beside a value of the type parameter
-    /// `parameter`: a number literal takes the parameter, and anything else keeps its type.
+    /// `parameter`, or of the number type it stands for in an instance: a number literal takes
+    /// that type, and anything else keeps its own. So does a literal with a fraction beside a
+    /// whole number, which is no value of that type.
     fn beside_parameter(
         &mut self,
         argument: NodeId,
         ty: Type<'db>,
         parameter: Option<Type<'db>>,
     ) -> Type<'db> {
-        if parameter.is_some() && self.is_number_literal(argument) {
-            return self.expression(argument, parameter);
+        let Some(parameter) = parameter else {
+            return ty;
+        };
+        let fraction = matches!(
+            ty.kind(self.db),
+            TypeKind::Primitive(Primitive::Float(_) | Primitive::Complex(_))
+        );
+        let whole = matches!(
+            parameter.kind(self.db),
+            TypeKind::Primitive(Primitive::Integer(_))
+        );
+        if self.is_number_literal(argument) && !(fraction && whole) {
+            return self.expression(argument, Some(parameter));
         }
         ty
+    }
+
+    /// Whether `ty` is a number type that a type parameter in scope stands for, in a body
+    /// checked for one choice of its type parameters.
+    fn stands_in(&self, ty: Type<'db>) -> bool {
+        self.is_number(ty) && self.lowerer.fixes(ty)
     }
 
     /// Reports `name`, an iterator such as `range` or `zip`, called at `node` anywhere but as

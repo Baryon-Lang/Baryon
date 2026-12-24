@@ -140,7 +140,7 @@ impl<'db> Body<'db> {
 
     /// The field of `self` that `node` names inside `__init__`, `self.offset`: its name,
     /// declaring node and type. `None` for anything else.
-    fn initialized_field(&self, node: NodeId) -> Option<(String, NodeId, Type<'db>)> {
+    pub(super) fn initialized_field(&self, node: NodeId) -> Option<(String, NodeId, Type<'db>)> {
         let initializer = self.initializer.as_ref()?;
         if self.tree.kind(node) != SyntaxKind::Attribute {
             return None;
@@ -159,7 +159,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `node` is `self.something` inside `__init__`, a field or not.
-    fn on_receiver(&self, node: NodeId) -> bool {
+    pub(super) fn on_receiver(&self, node: NodeId) -> bool {
         let Some(initializer) = &self.initializer else {
             return false;
         };
