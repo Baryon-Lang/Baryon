@@ -36,3 +36,12 @@ def of_floats(samples: Owned[Array[f32, 3]]) -> Samples:
     """The float `samples`."""
     none: Array[u8, 3] = Array.zeros((0, 0, 0), u8)
     return Samples(none, Array.zeros((0, 0, 0), u16), samples, Array.zeros((0, 0), u8), 32)
+
+
+def pixels_of(held: Samples) -> int:
+    """How many pixels `held` has."""
+    if held.depth == 8:
+        return held.bytes.shape[0] * held.bytes.shape[1]
+    if held.depth == 16:
+        return held.words.shape[0] * held.words.shape[1]
+    return held.floats.shape[0] * held.floats.shape[1]

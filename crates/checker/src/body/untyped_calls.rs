@@ -197,10 +197,10 @@ impl<'db> Body<'db> {
             return ty;
         }
         let message = format!("`{module}.{member}` is not a value in Baryon");
-        let hint = format!(
+        let hint = python_member_note(module, member).unwrap_or_else(|| format!(
             "only a module's constants, such as `math.pi`, and most functions of `math` are read \
              without a call; the language reference lists what `{module}` has"
-        );
+        ));
         self.lowerer
             .error(node, &message, "not a constant", Some(&hint))
     }
@@ -229,7 +229,7 @@ impl<'db> Body<'db> {
 
 /// What to write instead of `module.member`, a function Python programmers reach for first and
 /// Baryon does another way: `random`'s functions on a generator nobody named, pyplot's functions
-/// on the current axes, and `csv`'s writers. `None` for any other member.
+/// on the current axes, `csv`'s writers, and Pillow's other modules. `None` for any other member.
 fn python_member_note(module: &str, member: &str) -> Option<String> {
     match (module, member) {
         (
@@ -260,6 +260,7 @@ fn python_member_note(module: &str, member: &str) -> Option<String> {
              `df.to_csv(path)`"
                 .to_owned(),
         ),
+        ("images", _) => crate::pillow_names::module_note(member).map(str::to_owned),
         _ => None,
     }
 }
