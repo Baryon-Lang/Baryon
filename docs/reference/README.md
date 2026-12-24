@@ -69,7 +69,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Arrays and loops on a GPU](gpu.md) | The `gpu` module: `DeviceArray`, copies between the host and a graphics card, `prange` loops that run there, `DeviceError`, and what is exact |
 | [Windows, the mouse and the keyboard](window.md) | The `window` module: opening a window, showing pixels, and what a person does, as a list of events |
 | [Buttons, sliders and text fields](gui.md) | The `gui` module: controls in a window, the loop that shows them, the keyboard, and controls with the same label |
-| [Python's everyday modules](python-modules.md) | `itertools`, combinations, products and runs of values, and `string`, named sets of characters, with Python's names and answers |
+| [Python's everyday modules](python-modules.md) | `itertools`, combinations, products and runs of values, `string`, named sets of characters and `functools.reduce`, with Python's names and answers |
 | [Tests](tests.md) | `@test` functions and how `baryon test` runs and reports them |
 
 ### Arrays

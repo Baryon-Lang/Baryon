@@ -12,3 +12,14 @@ fn string_has_pythons_characters() {
     )
     .unwrap();
 }
+
+/// `functools.reduce` with and without a start, over lists, a `range` and a text (roadmap 1.7.116).
+#[test]
+fn reduce_combines_as_pythons() {
+    prints(
+        "module-functools",
+        include_str!("../fixtures/everyday_modules/functools.byn"),
+        include_str!("../fixtures/everyday_modules/functools.txt"),
+    )
+    .unwrap();
+}

@@ -1587,6 +1587,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Grouping](docs/reference/collection-types.md#grouping-with-defaultdict), roadmap 1.7.112).
 - **`string`**: `ascii_letters`, `digits`, `punctuation` and Python's other named sets of
   characters, and `capwords` ([`string`](docs/reference/python-modules.md#string), roadmap 1.7.114).
+- **`functools.reduce`**, with and without `initial`
+  ([`functools`](docs/reference/python-modules.md#functools), roadmap 1.7.116).
 
 ### Fixed
 
