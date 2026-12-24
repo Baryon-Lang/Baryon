@@ -1,6 +1,7 @@
 //! `special` at arguments next to the least and the largest numbers an `f64` holds, where an
 //! intermediate value left its range and the answer came out NaN, ∞ or wrong (roadmap 1.9.1411
-//! to 1.9.1415, 1.9.1418, 1.9.1419, 1.9.2086 and 1.9.2090). Each true value is mpmath's at 60
+//! to 1.9.1415, 1.9.1418, 1.9.1419, 1.9.2086 and 1.9.2090), and the waves of `fresnel` and `airy`
+//! at large ones, whose phase was lost (1.9.2205 and 1.9.2206). Each true value is mpmath's at 60
 //! digits; each test fails without its fix.
 
 use super::special_sweep::matches;
@@ -229,4 +230,81 @@ def main():
         (std::f64::consts::FRAC_1_SQRT_2, 1e-15),
     ];
     matches("special-far-ends-mathieu", program, &expected)
+}
+
+/// `fresnel` from 1e9 to 1e13, where x² needs all of its 106 bits for the phase of a wave that
+/// still shows beside ½: off by up to 5e-13 before (roadmap 1.9.2205, issue #2934).
+#[test]
+fn fresnel_at_large_arguments() -> io::Result<()> {
+    let program = "\
+from special import fresnel
+
+
+def main():
+    for x in [1.2345678912e9, 9777798807.75525, 76543210987.6, 1499962787119.5, -5.4321987654e12]:
+        s, c = fresnel(x)
+        print(s)
+        print(c)
+";
+    let expected = [
+        (0.499_999_999_929_013_44, 4e-16),
+        (0.499_999_999_752_133_6, 4e-16),
+        (0.500_000_000_027_010_5, 4e-16),
+        (0.500_000_000_018_171_9, 4e-16),
+        (0.499_999_999_999_166_3, 4e-16),
+        (0.499_999_999_995_925_86, 4e-16),
+        (0.499_999_999_999_803_94, 4e-16),
+        (0.500_000_000_000_081_2, 4e-16),
+        (-0.499_999_999_999_941_4, 4e-16),
+        (-0.5, 4e-16),
+    ];
+    matches("special-far-ends-fresnel", program, &expected)
+}
+
+/// `airy` far below 0, where the part of the phase one `f64` does not hold is no longer small: off
+/// by 1e-9 at −1e8 before, and by more than its size past −1e13. Below −1e20 no value is right, and it
+/// gives NaN (roadmap 1.9.2206, issue #2943).
+#[test]
+fn airy_far_below_zero() -> io::Result<()> {
+    let program = "\
+from special import airy, airye
+
+
+def main():
+    for x in [-5945788.644478248, -1e8, -2.5e10, -1e11]:
+        ai, ai_slope, bi, bi_slope = airy(x)
+        print(ai)
+        print(ai_slope)
+        print(bi)
+        print(bi_slope)
+    print(airye(-1e8)[0])
+    print(airy(-1.1e20)[0])
+    print(airye(-1e149)[2])
+    print(airye(1e12)[0])
+    print(airye(1e150)[2])
+";
+    let expected = [
+        (-0.004_868_755_649_951_402, 1e-14),
+        (25.203_627_104_462_147, 1e-14),
+        (-0.010_336_138_304_760_527, 1e-14),
+        (-11.871_967_871_510_615, 1e-14),
+        (-0.005_554_128_800_056_995, 1e-14),
+        (9.912_829_519_132_075, 1e-14),
+        (-0.000_991_282_951_914_596, 1e-14),
+        (-55.541_288_000_572_42, 1e-14),
+        (0.000_707_098_751_848_782_1, 1e-14),
+        (194.498_061_642_871_9, 1e-14),
+        (-0.001_230_113_750_558_612_3, 1e-14),
+        (111.802_129_325_217_4, 1e-14),
+        (0.000_244_934_322_780_362_64, 1e-14),
+        (307.667_258_513_782_4, 1e-14),
+        (-0.000_972_929_298_363_383_6, 1e-14),
+        (77.455_033_713_681_17, 1e-14),
+        (-0.005_554_128_800_056_995, 1e-14),
+        (f64::NAN, 0.0),
+        (f64::NAN, 0.0),
+        (0.000_282_094_791_773_878_14, 1e-14),
+        (1.784_124_116_152_771e-38, 1e-14),
+    ];
+    matches("special-far-ends-airy", program, &expected)
 }

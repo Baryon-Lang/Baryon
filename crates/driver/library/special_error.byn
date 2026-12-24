@@ -21,7 +21,7 @@ def square(x: f64) -> tuple[f64, f64]:
     1e150 in size. exp(−x²) of a rounded square is off by 2x² times its rounding, about 1,400 ULP
     at x = 26; exp(−high) (1 − low) is not.
 
-    It is Dekker's method, x split into a part of 26 bits, whose square is exact, and the rest:
+    It is Dekker's method, x split into two parts of 26 bits, whose three products are exact:
     where a program is built for processors without a fused multiply-add, `fma` is a call."""
     if abs(x) > 1.0e150:
         high = x * x
@@ -29,7 +29,8 @@ def square(x: f64) -> tuple[f64, f64]:
     high = x * x
     scaled = _SPLITTER * x
     top = scaled - (scaled - x)
-    return (high, (top * top - high) + (x + top) * (x - top))
+    rest = x - top
+    return (high, ((top * top - high) + 2.0 * top * rest) + rest * rest)
 
 
 def _erf_small(x: f64) -> f64:
