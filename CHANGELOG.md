@@ -1104,6 +1104,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   Baryon was 1.25 times slower, and 1.93 s against 3.63 with `objective="snr"`
   ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap 4.2.14.9, 4.2.14.11 and
   4.2.14.12).
+- **`_` holds nothing, and reading it is an error.** A program that reads it, as `print(_)` in
+  `for _ in range(3):` or `_ += 1` do, no longer builds: write a name such as `value` in place of
+  `_`. In return each `_` may be given a value of any type, so `for _ in range(3):` and
+  `slope, _ = line` go together in one function. A value given to `_` is now dropped at once, not
+  at the end of the function
+  ([The name `_`](docs/reference/syntax.md#the-name-_),
+  [decision 0113](docs/decisions/0113-underscore-holds-nothing.md), roadmap 1.7.103).
 
 ### Fixed
 

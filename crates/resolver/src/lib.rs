@@ -107,6 +107,7 @@
 //! # Ok::<(), source::SourceError>(())
 //! ```
 
+mod collect;
 mod imports;
 mod items;
 mod python_names;
