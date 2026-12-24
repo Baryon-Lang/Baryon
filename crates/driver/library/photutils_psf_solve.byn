@@ -17,6 +17,7 @@ from astrobaryon_fitting import (
     trf_cov_and_loose, trf_run_fd, trf_run_jac, weighted,
 )
 from astrobaryon_fitting_runs import Options, trf_checked
+from math import floor, isfinite, log2
 from photutils_psf_profile import PSFModel
 
 LOOSE: Final = 1e-8  # the share of a parameter its pixels may leave open; rounding gives 1e-15
@@ -71,15 +72,41 @@ def solved[M: PSFModel](
     else:
         settings_fd = (options.maxiter, options.acc, options.epsilon)
         fit = trf_run_fd(_residuals[M], start, bounds, settings_fd, args)
-    unscaled, loose = trf_cov_and_loose(fit.jac)
-    covariance = scaled_cov(unscaled, fit.fun, counts, plain)
     model, used, held, _ = args
     values = full_values(fit.x, held, False)
+    unscaled, loose = _covariance(fit.jac, values, held.free, (each, plan.places[2]))
+    covariance = scaled_cov(unscaled, fit.fun, counts, plain)
     found = Solved(
         values, fit.fun.copy(), used.weights, held, fit.status, fit.message.copy(), covariance,
         loose,
     )
     return (model, found)
+
+
+def _covariance(
+    jac: Array[f64, 2], values: Array[f64, 1], free: list[int], flux: tuple[int, int]
+) -> Raises[tuple[Array[f64, 2], Array[f64, 1]], ValueError]:
+    """`trf_cov_and_loose` of a fit that ended at `values`, with the fluxes in units of the
+    brightest one's power of two, so that what the pixels leave open does not depend on the
+    image's unit: with fluxes near 1e-17 the derivatives by the flux are some 1e17 times those by
+    the place, which were then dropped as rounding. `free` holds which values are free, and
+    `flux` how many each star has and which of them is its flux."""
+    each, place = flux
+    brightest = 0.0
+    for i in range(place, len(values), each):
+        brightest = max(brightest, abs(values[i]))
+    if not (brightest > 0.0 and isfinite(brightest)):
+        return trf_cov_and_loose(jac)
+    unit = 2.0 ** floor(log2(brightest))
+    units: Array[f64, 1] = Array.ones(len(free))
+    for k in range(len(free)):
+        if free[k] % each == place:
+            units[k] = unit
+    covariance, loose = trf_cov_and_loose(jac * units)
+    for i in range(len(free)):
+        for j in range(len(free)):
+            covariance[i, j] *= units[i] * units[j]
+    return (covariance, loose)
 
 
 def _by_levmar[M: PSFModel](

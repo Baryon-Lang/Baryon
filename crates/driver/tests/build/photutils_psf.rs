@@ -124,6 +124,34 @@ fn psf_photometry_matches_photutils() -> io::Result<()> {
     )
 }
 
+/// The errors of a fit are the same share of the flux in every unit, from 1e-30 to 1e30, and the
+/// places' errors the same. With a unit factor such as 1e-17 the star was said to have no known
+/// error; Photutils gives errors of 0 there.
+#[test]
+fn psf_errors_do_not_depend_on_the_image_s_unit() -> io::Result<()> {
+    let program = "\
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from photutils.psf import CircularGaussianPRF, PSFInitParams, PSFPhotometry
+
+
+def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+    star = CircularGaussianPRF(flux=20.0, x_0=9.3, y_0=8.8, fwhm=2.7)
+    image: Array[f64, 2] = Array.zeros((18, 19))
+    for i in range(18):
+        for j in range(19):
+            image[i, j] = star(f64(j), f64(i))
+    for unit in [1.0, 1.0e-30, 1.0e-17, 1.0e17, 1.0e30]:
+        start = PSFInitParams(Array([9.3]), Array([8.8]), flux=Array([20.0]) * unit)
+        photometry = PSFPhotometry(CircularGaussianPRF(fwhm=2.7), (5, 5), aperture_radius=4.0)
+        found = photometry(image * unit, error=image * 0.0 + 0.02 * unit, init_params=start)
+        if found is not None:
+            errors = f\"{found.x_err[0]:.6f} {found.y_err[0]:.6f} {found.flux_err[0] / unit:.6f}\"
+            print(errors, found.flags[0])
+";
+    let line = "0.007133 0.007113 0.084060 0\n";
+    prints("photutils-psf-errors-unit", program, &line.repeat(5))
+}
+
 /// Arguments PSF photometry cannot use raise Photutils' messages, and `SourceGroups` and
 /// `decode_psf_flags` give Photutils' groups and names.
 #[test]

@@ -342,7 +342,13 @@ free parameter. Photutils drops the smallest of them, those at most 2.2e-16 time
 the number of pixels, before it forms the errors, and so counts the directions they stand for as
 known exactly: a star that ran off the image has errors of 0, or of a number like 1e40, and no
 flag for it. Baryon gives a star no errors when more than 1e-8 of any of its parameters lies along
-those directions. For a star that is measured that share is 0 to rounding.
+those directions. For a star that is measured that share is 0 to rounding. The fluxes are counted
+in units of the group's brightest for this, so the errors are the same share of the flux in every
+unit; Photutils gives errors of 0 for the place of a star of flux 1e-17.
+
+The fit itself follows Photutils: without `error=`, an image of values near 1e-17 stops at the
+[starting places](astrobaryon-fitting.md#data-in-small-units). Give the errors, or multiply the
+image by a round number first.
 
 ## Images of the fit
 

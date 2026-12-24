@@ -1448,6 +1448,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- `PSFPhotometry` gives the errors of its fits in every unit. With fluxes near 1e-17 or 1e17 it
+  said that no error was known
+  ([#2929](https://github.com/Baryon-Lang/Baryon/issues/2929), found by Claude, roadmap 1.9.2204).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

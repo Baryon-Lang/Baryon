@@ -104,6 +104,15 @@ without converging raises nothing but gives an `AstropyUserWarning`, as in Astro
 one that left points out; a program reads `fit_info.ierr` (1 to 4 for success) or
 `fit_info.success`.
 
+### Data in small units
+
+`TRFLSQFitter` and `DogBoxLSQFitter` also stop, and report success, once every derivative of the
+sum of squares is below 1e-8, whatever the data's unit, as in SciPy and AstroPy. For data near
+1e-17, such as fluxes in erg/s/cm², that is so at the start: without weights the fit gives back the
+model it was given. Fit `y * 1.0e17` and scale the amplitude back, or use `LevMarLSQFitter`, which
+has no such limit. With `TRFLSQFitter`, `weights` of one over each error do as well, since the
+residuals are then numbers of order 1.
+
 ### What `fit_info` holds
 
 `LevMarLSQFitter`'s `fit_info` is a `LevMarFitInfo` with the names of AstroPy's dictionary:
