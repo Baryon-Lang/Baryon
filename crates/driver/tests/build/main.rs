@@ -296,6 +296,7 @@ mod number_constants;
 mod numbered_loops;
 mod numpy_methods;
 mod one_pass;
+mod one_way_arguments;
 mod openngc;
 mod optimize;
 mod optional_arguments;
