@@ -340,7 +340,8 @@ one that does not hold one frame that can be read by rows.
 | `combine(paths, mem_limit=...)` | `stack(paths, memory=...)` |
 | `combiner.weights`, `combiner.scaling` | `weights`, `scales`, which `match_levels` works out |
 
-ccdproc ignores weights in a median, where `stack` raises an error.
+ccdproc ignores weights in a median, where `stack` raises an error. ccdproc's own functions, for
+frames with units, uncertainties and masks, are in [`ccdproc`](ccdproc.md#combining-frames).
 
 ## Cost
 

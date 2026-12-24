@@ -275,6 +275,33 @@ unless `uncertainty_correlation=1.0` says otherwise.
 out. Two images in different units, with different kinds of uncertainty or of shapes that do not
 broadcast raise `ValueError`.
 
+### Slices
+
+`ccd[10:50, 20:]` is the frame's rows 10 to 49 and its columns from 20 on, a `CCDData` with the
+pixels, the uncertainty and the mask there, all the cards, and the world coordinate system moved so
+that every pixel keeps its place on the sky:
+
+```python
+from astrobaryon.nddata import CCDData
+
+
+def main() -> Raises[None, ValueError]:
+    ccd = CCDData(Array.fill((4, 6), 300.0), unit="adu")
+    overscan = ccd[:, 4:]
+    overscan.data[0, 0] = 7.0
+    print(overscan.shape, overscan.unit, ccd.data[0, 4])
+```
+
+```text
+(4, 2) adu 300.0
+```
+
+**It is a copy**: writing to the part never changes the frame, where AstroPy's slice shares its
+pixels and the example would end with 7.0. To change a part of a frame, write to its pixels,
+`ccd.data[:, 4:] = 0.0`. Both a range of rows and one of columns are given, `ccd[10:50, :]`. A range
+past the frame's edge ends the program, as an array's does. A step other than 1, `ccd[::2, ::2]`,
+raises `ValueError` when the frame has a world coordinate system.
+
 ### Reading and writing FITS files
 
 `ccd.write(filename, hdu_mask="MASK", hdu_uncertainty="UNCERT", overwrite=False)` writes what

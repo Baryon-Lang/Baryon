@@ -78,6 +78,7 @@ mod callable_defaults;
 mod callable_modes;
 mod calls_side_by_side;
 mod catalogs;
+mod ccdproc;
 mod centroids;
 mod changed_parameters;
 mod chosen_rows;

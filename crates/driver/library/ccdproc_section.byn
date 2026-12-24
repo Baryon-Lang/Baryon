@@ -6,14 +6,16 @@ Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-N
 """
 
 
-def fits_slices(section: str) -> Raises[tuple[slice, slice], ValueError]:
-    """The rows and the columns that `section` names, as FITS and IRAF write them in cards such as
-    `BIASSEC` and `TRIMSEC`: the columns first, counted from 1, the last one included. `:` or `*` is
-    all of them, `-*` all backwards, and `1:9:2` every second one. A range from high to low runs
-    backwards.
+def fits_slices(
+    section: str, shape: tuple[int, int]
+) -> Raises[tuple[slice, slice], ValueError]:
+    """The rows and the columns of a frame of `shape` that `section` names, as FITS and IRAF write
+    them in cards such as `BIASSEC` and `TRIMSEC`: the columns first, counted from 1, the last one
+    included. `:` or `*` is all of them, `-*` all backwards, and `1:9:2` every second one. A range
+    from high to low runs backwards.
 
-    Raises `ValueError` when it is not two such ranges in square brackets, or counts from below
-    1."""
+    Raises `ValueError` when it is not two such ranges in square brackets, counts from below 1, or
+    names a pixel that the frame does not have, which ccdproc passes over."""
     packed = section.replace(" ", "")
     if not (packed.startswith("[") and packed.endswith("]")):
         raise ValueError("Slice string must be enclosed in square brackets.")
@@ -21,11 +23,11 @@ def fits_slices(section: str) -> Raises[tuple[slice, slice], ValueError]:
     ranges = packed.split(",")
     if len(ranges) != 2:
         raise ValueError(f"a section of a frame has two ranges, and '{section}' has {len(ranges)}")
-    return _range(ranges[1]), _range(ranges[0])
+    return _range(ranges[1], shape[0]), _range(ranges[0], shape[1])
 
 
-def _range(written: str) -> Raises[slice, ValueError]:
-    """The places that the range `written` names, counted from 0."""
+def _range(written: str, size: int) -> Raises[slice, ValueError]:
+    """The places among `size` that the range `written` names, counted from 0."""
     parts = written.split(":")
     if len(parts) < 2 or len(parts) > 3:
         raise ValueError(f"'{written}' is not a range of a section, such as '1:100'")
@@ -36,6 +38,10 @@ def _range(written: str) -> Raises[slice, ValueError]:
         raise ValueError("Smallest permissible FITS index is 1")
     if stop is not None and stop < 0:
         raise ValueError("Negative final index not allowed for FITS slice")
+    if (start is not None and start > size) or (stop is not None and stop > size):
+        raise ValueError(f"the range '{written}' of a section goes past the frame's {size} pixels")
+    if step is not None and step == 0:
+        raise ValueError("the step of a FITS section must not be 0")
     if start is None:
         return slice(None, stop, step)
     if stop is None or start <= stop:

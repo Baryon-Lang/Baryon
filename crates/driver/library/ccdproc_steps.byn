@@ -26,7 +26,7 @@ def subtract_overscan(
     *, add_keyword: bool = True,
 ) -> Raises[CCDData, ValueError]:
     """The frame `ccd` without the level of its overscan, the columns or rows a camera reads after
-    the light-sensitive ones. The overscan is given as a part of the frame, `overscan=ccd[:, 2055:]`,
+    the light-sensitive ones. It is given as a part of the frame, `overscan=ccd[:, 2055:]`,
     or as the FITS header writes it, `fits_section="[2056:2080, :]"`.
 
     With `overscan_axis` 1, the mean of each row's overscan is subtracted from that row, or its
@@ -52,7 +52,7 @@ def subtract_overscan(
         words = words + ", overscan=<CCDData>"
         levels = _levels(overscan.data, overscan_axis, median)
     elif fits_section is not None:
-        rows, columns = fits_slices(fits_section)
+        rows, columns = fits_slices(fits_section, ccd.data.shape)
         levels = _levels(ccd.data[rows, columns], overscan_axis, median)
     else:
         raise ValueError("specify either overscan or fits_section, but not both.")
@@ -121,7 +121,7 @@ def trim_image(
     if fits_section is None:
         out = ccd[:, :]
     else:
-        out = ccd[fits_slices(fits_section)]
+        out = ccd[fits_slices(fits_section, ccd.data.shape)]
         words = words + f", fits_section={fits_section}"
     _log(out.meta, add_keyword, "trim_image", "trimim", words)
     return out
