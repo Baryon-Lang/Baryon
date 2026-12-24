@@ -91,7 +91,7 @@ error: a view of an array cannot be kept
   |
 8 |     c = a.reshape(3, 2)
   |         ^^^^^^^^^^^^^^^ a view of the array's memory
-  = note: a view can be passed to a call or assigned to, but to keep it, copy it: `a.reshape(3, 2).copy()`
+  = note: `a` still holds this array, so to keep it in another shape, copy it: `a.reshape(3, 2).copy()`; only an array made in the same expression, as in `Array.arange(6).reshape(2, 3)`, needs no copy
 
 error: only one length of `reshape` may be `-1`
  --> main.byn:9:26
@@ -214,6 +214,33 @@ error: `a.reshape(4)` cannot be changed while a loop goes over it
 18 |     for x in a.reshape(4):
    |              ------------ the loop goes over `a.reshape(4)` here
    = note: loop over the indices instead: `for i in range(len(a.reshape(4))):`";
+
+/// Only an array made in the same expression is kept in its new shape: its transpose, a second
+/// reshape, and a conditional that may lend an array with a name are still views (decision 0074).
+#[test]
+fn only_the_reshape_of_a_new_array_is_kept() {
+    let program = r"def main():
+    a = Array.arange(6)
+    kept = (a + 1).reshape(2, 3)
+    turned = a.copy().reshape(2, 3).T
+    either = (a if len(a) > 2 else a.copy()).reshape(2, 3)
+    print(kept, turned, either)
+";
+    let expected = "error: a view of an array cannot be kept
+ --> main.byn:4:14
+  |
+4 |     turned = a.copy().reshape(2, 3).T
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^ a view of the array's memory
+  = note: a view can be passed to a call or assigned to, but to keep it, copy it: `a.copy().reshape(2, 3).T.copy()`
+
+error: a view of an array cannot be kept
+ --> main.byn:5:14
+  |
+5 |     either = (a if len(a) > 2 else a.copy()).reshape(2, 3)
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a view of the array's memory
+  = note: a view can be passed to a call or assigned to, but to keep it, copy it: `(a if len(a) > 2 else a.copy()).reshape(2, 3).copy()`";
+    assert_eq!(check(program), expected);
+}
 
 /// A `case` capture has a name of its own, so `reshape` of one took it for an array the function
 /// owns (roadmap 1.9.1045, Neon's issue #1444): `case x:` of a borrowed `a`, or of an optional
