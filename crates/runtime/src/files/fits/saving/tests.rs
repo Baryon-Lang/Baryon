@@ -3,7 +3,6 @@
 
 use super::super::tests::{block, data, file};
 use super::*;
-use std::path::Path;
 
 /// A header of `count` cards `K0000001 = <value>` and `END`, in whole blocks.
 fn header(count: usize, value: impl Fn(usize) -> usize) -> Vec<u8> {
@@ -20,7 +19,7 @@ fn cards(header: &[u8]) -> Option<Vec<&[u8]>> {
     Some((0..end).map(|slot| card(header, slot)).collect())
 }
 
-/// A plan of `parts`, as `<std>/fits_save.byn` writes one.
+/// A plan of `parts`, as `<std>/fits_plan.byn` writes one.
 fn plan(parts: &[Part<'_>]) -> Vec<u8> {
     let mut lines = String::new();
     let mut held = Vec::new();
