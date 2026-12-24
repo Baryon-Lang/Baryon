@@ -7,7 +7,9 @@
 //! result ([`Body::with_unit`]). Anything whose unit is not built yet is reported rather than
 //! computed without one: a built-in such as `f64(distance)`, or a method such as `var`.
 
+mod closeness;
 mod equivalencies;
+mod standing;
 
 use super::Body;
 use super::operator_methods::Operand;
@@ -17,8 +19,17 @@ use syntax::{NodeId, Operator, Role};
 use types::{Declaration, Integer, Item, Key, Primitive, Type, TypeKind, Unit, UnitStep};
 
 /// The array methods whose result is in the array's own unit.
-const KEEPS_UNIT: [&str; 8] = [
-    "sum", "mean", "min", "max", "std", "cumsum", "copy", "reshape",
+const KEEPS_UNIT: [&str; 10] = [
+    "sum",
+    "mean",
+    "min",
+    "max",
+    "std",
+    "cumsum",
+    "copy",
+    "reshape",
+    "transpose",
+    "flatten",
 ];
 
 /// The array methods whose result has no unit.

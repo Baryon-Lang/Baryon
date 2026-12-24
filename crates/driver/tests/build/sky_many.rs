@@ -23,7 +23,7 @@ macro_rules! library {
 }
 
 /// The array forms, the scalar transforms and everything they import from the library.
-const LIBRARY: [(&str, &str); 34] = library!(
+const LIBRARY: [(&str, &str); 42] = library!(
     "astrobaryon_config.byn",
     "astrobaryon_ephemeris.byn",
     "astrobaryon_ephemeris_earth.byn",
@@ -32,7 +32,9 @@ const LIBRARY: [(&str, &str); 34] = library!(
     "astrobaryon_frames_dated.byn",
     "astrobaryon_time_arithmetic.byn",
     "astrobaryon_time_deltas.byn",
+    "astrobaryon_time_rules.byn",
     "astrobaryon_time_scales.byn",
+    "astrobaryon_time_ut1.byn",
     "coordinates_altaz_blocks.byn",
     "coordinates_angle.byn",
     "coordinates_angle_many.byn",
@@ -40,6 +42,7 @@ const LIBRARY: [(&str, &str); 34] = library!(
     "coordinates_angle_text.byn",
     "coordinates_angle_warnings.byn",
     "coordinates_angles.byn",
+    "coordinates_apparent.byn",
     "coordinates_dated.byn",
     "coordinates_dated_frames.byn",
     "coordinates_dated_many.byn",
@@ -50,14 +53,19 @@ const LIBRARY: [(&str, &str); 34] = library!(
     "coordinates_earth.byn",
     "coordinates_frame_paths.byn",
     "coordinates_frames.byn",
+    "coordinates_frames_lsr.byn",
     "coordinates_frames_more.byn",
     "coordinates_galactocentric.byn",
+    "coordinates_latitude.byn",
     "coordinates_lengths.byn",
+    "coordinates_observed.byn",
     "coordinates_offset.byn",
+    "coordinates_sexagesimal.byn",
     "coordinates_sites.byn",
     "coordinates_sky_many.byn",
     "coordinates_sky_parts.byn",
     "coordinates_sky_paths.byn",
+    "shown_numbers.byn",
 );
 
 /// Builds `program` as the package `name` with [`LIBRARY`], runs it and checks it printed `done`.

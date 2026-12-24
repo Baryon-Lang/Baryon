@@ -64,6 +64,14 @@ class HeliocentricMeanEcliptic(Struct, Copy):
         self.has_equinox = equinox is not None
         self.obstime = obstime
 
+    def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
+        """The frame at the time `equinox`, and at `obstime`:
+        `HeliocentricMeanEcliptic(equinox=Time("J1975"))`."""
+        self.equinox1 = equinox.tt.jd1
+        self.equinox2 = equinox.tt.jd2
+        self.has_equinox = True
+        self.obstime = obstime
+
     @property
     def name(self) -> str:
         """The frame's name, `"heliocentricmeanecliptic"`."""
@@ -88,6 +96,14 @@ class HeliocentricTrueEcliptic(Struct, Copy):
         self.equinox1 = parts[0]
         self.equinox2 = parts[1]
         self.has_equinox = equinox is not None
+        self.obstime = obstime
+
+    def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
+        """The frame at the time `equinox`, and at `obstime`:
+        `HeliocentricTrueEcliptic(equinox=Time("J1975"))`."""
+        self.equinox1 = equinox.tt.jd1
+        self.equinox2 = equinox.tt.jd2
+        self.has_equinox = True
         self.obstime = obstime
 
     @property
@@ -116,6 +132,14 @@ class GeocentricMeanEcliptic(Struct, Copy):
         self.has_equinox = equinox is not None
         self.obstime = obstime
 
+    def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
+        """The frame at the time `equinox`, and at `obstime`:
+        `GeocentricMeanEcliptic(equinox=Time("J1975"))`."""
+        self.equinox1 = equinox.tt.jd1
+        self.equinox2 = equinox.tt.jd2
+        self.has_equinox = True
+        self.obstime = obstime
+
     @property
     def name(self) -> str:
         """The frame's name, `"geocentricmeanecliptic"`."""
@@ -142,6 +166,14 @@ class GeocentricTrueEcliptic(Struct, Copy):
         self.has_equinox = equinox is not None
         self.obstime = obstime
 
+    def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
+        """The frame at the time `equinox`, and at `obstime`:
+        `GeocentricTrueEcliptic(equinox=Time("J1975"))`."""
+        self.equinox1 = equinox.tt.jd1
+        self.equinox2 = equinox.tt.jd2
+        self.has_equinox = True
+        self.obstime = obstime
+
     @property
     def name(self) -> str:
         """The frame's name, `"geocentrictrueecliptic"`."""
@@ -166,6 +198,14 @@ class PrecessedGeocentric(Struct, Copy):
         self.equinox1 = parts[0]
         self.equinox2 = parts[1]
         self.has_equinox = equinox is not None
+        self.obstime = obstime
+
+    def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
+        """The frame at the time `equinox`, and at `obstime`:
+        `PrecessedGeocentric(equinox=Time("J1975"))`."""
+        self.equinox1 = equinox.tt.jd1
+        self.equinox2 = equinox.tt.jd2
+        self.has_equinox = True
         self.obstime = obstime
 
     @property

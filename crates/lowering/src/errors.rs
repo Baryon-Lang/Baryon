@@ -16,6 +16,7 @@
 //! error with the [`Error`](mir::Projection::Error) projection.
 
 use crate::builder::{Builder, Clause, Handler};
+use crate::finally::Leaving;
 use database::Definition;
 use mir::{
     BlockId, Constant, ErrorEdge, Local, Operand, Place, Projection, Rvalue, TerminatorKind,
@@ -77,10 +78,9 @@ impl<'db> Builder<'db> {
         }
         let which = self.temporary(self.int_type(), node);
         self.assign(Place::from(which), Rvalue::ErrorIndex(place.clone()), node);
-        let blocks: Vec<BlockAndType<'db>> =
-            errors.iter().map(|&ty| (self.new_block(), ty)).collect();
+        let blocks: Vec<BlockId> = errors.iter().map(|_| self.new_block()).collect();
         self.switch(which, &blocks, node);
-        for (position, &(block, ty)) in blocks.iter().enumerate() {
+        for (position, (&block, &ty)) in blocks.iter().zip(errors).enumerate() {
             self.start(block);
             fail(self, position, ty);
         }
@@ -88,12 +88,9 @@ impl<'db> Builder<'db> {
 
     /// Ends the current block with a switch on the `i64` in `which`: value `n` goes to the
     /// `n`th block, and any other value cannot happen.
-    fn switch(&mut self, which: Local, blocks: &[BlockAndType<'db>], node: NodeId) {
+    pub(crate) fn switch(&mut self, which: Local, blocks: &[BlockId], node: NodeId) {
         let otherwise = self.new_block();
-        let cases = (0..)
-            .zip(blocks)
-            .map(|(position, &(block, _))| (position, block))
-            .collect();
+        let cases = (0..).zip(blocks.iter().copied()).collect();
         self.terminate(
             TerminatorKind::Switch {
                 value: Operand::Copy(Place::from(which)),
@@ -118,7 +115,8 @@ impl<'db> Builder<'db> {
                     Some((index, handler.depth, clause.clone(), position))
                 })
             });
-        // The `with` blocks the error leaves call `__exit__` first (decision 0053): those
+        // The `with` blocks the error leaves call `__exit__` first (decision 0053), and a
+        // `finally` block on the way takes the error on from there: those
         // inside the catching `try`, or all of them. The error waits in a temporary that an
         // error from `__exit__`, which replaces it, drops.
         let inside = found.as_ref().map_or(0, |&(index, ..)| {
@@ -132,8 +130,11 @@ impl<'db> Builder<'db> {
             self.assign(Place::from(held), Rvalue::Use(error), node);
             self.enter();
             self.drop_later(held);
-            self.exit_from(inside);
+            let finally = self.exit_from(inside);
             self.forget();
+            if let Some(finally) = finally {
+                return self.run_finally(finally, Leaving::Error(ty, held), node);
+            }
             Operand::Move(Place::from(held))
         } else {
             error
@@ -182,22 +183,18 @@ impl<'db> Builder<'db> {
         let Some(which) = clause.which else {
             return self.fail(error(0), clause.errors[0], statement);
         };
-        let blocks: Vec<BlockAndType<'db>> = clause
-            .errors
-            .iter()
-            .map(|&ty| (self.new_block(), ty))
-            .collect();
+        let blocks: Vec<BlockId> = clause.errors.iter().map(|_| self.new_block()).collect();
         self.switch(which, &blocks, statement);
-        for (position, &(block, ty)) in blocks.iter().enumerate() {
+        for (position, (&block, &ty)) in blocks.iter().zip(&clause.errors).enumerate() {
             self.start(block);
             self.fail(error(position), ty, statement);
         }
     }
 
-    /// `try:` with its `except` clauses. The body runs with the clauses as the innermost
-    /// handler; each clause's body starts in its own block, and every path that finishes joins
-    /// after the statement.
-    pub(crate) fn try_statement(&mut self, statement: NodeId) {
+    /// The body and the `except` clauses of the `try` `statement`; the `finally` module lowers
+    /// the rest. The body runs with the clauses as the innermost handler; each clause's body
+    /// starts in its own block, and every path that finishes joins after them.
+    pub(crate) fn try_clauses(&mut self, statement: NodeId) {
         let nodes: Vec<NodeId> = self.tree.children_with(statement, Role::Handler).collect();
         let mut clauses = Vec::with_capacity(nodes.len());
         for node in nodes {
@@ -284,6 +281,3 @@ impl<'db> Builder<'db> {
         Some(errors)
     }
 }
-
-/// A block and the error type it handles.
-type BlockAndType<'db> = (BlockId, Type<'db>);

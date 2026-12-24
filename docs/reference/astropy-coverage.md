@@ -6,11 +6,11 @@ the test `every_astropy_name_is_in_the_coverage_list` in
 `crates/driver/tests/build/astropy_coverage.rs` fails when a name of
 `tests/fixtures/astropy_names/public_names.txt`, which the recorder writes from AstroPy's
 source, is missing here, so an AstroPy release that adds a name shows up as an entry to write.
-The names are those in a literal `__all__` of AstroPy's source outside its tests, 867 of them,
-in fourteen subpackages: `astropy.constants` to `astropy.nddata` below, and `astropy.stats` to
-`astropy.wcs` on [AstroPy coverage: stats to wcs](astropy-coverage-stats-to-wcs.md). Another
-subpackage, such as `astropy.table`, joins the list when the recorder's list of subpackages
-grows.
+The names are those in a literal `__all__` of AstroPy's source outside its tests, 919 of them,
+in fifteen subpackages: `astropy.constants` to `astropy.nddata` below, `astropy.stats` to
+`astropy.wcs` on [AstroPy coverage: stats to wcs](astropy-coverage-stats-to-wcs.md), and
+`astropy.table` on [AstroPy coverage: table](astropy-coverage-table.md). Another subpackage joins
+the list when the recorder's list of subpackages grows.
 
 Each name is one of:
 
@@ -96,7 +96,7 @@ where.
 | `CylindricalDifferential` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `CylindricalRepresentation` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `DifferentialAttribute` | Not provided | A descriptor for a frame's attributes: each frame takes its attributes as `__init__` keywords |
-| `Distance` | Not yet built | Roadmap 4.2.4; a distance is a `Quantity` of length meanwhile |
+| `Distance` | Mapped | [`Distance`](angles-and-locations.md#distances) |
 | `DynamicMatrixTransform` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `EarthLocation` | Mapped | [`EarthLocation`](angles-and-locations.md) |
 | `EarthLocationAttribute` | Not provided | A descriptor for a frame's attributes: each frame takes its attributes as `__init__` keywords |
@@ -113,7 +113,7 @@ where.
 | `GenericFrame` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `GeocentricMeanEcliptic` | Mapped | [`GeocentricMeanEcliptic`](sky-frames.md) |
 | `GeocentricTrueEcliptic` | Mapped | [`GeocentricTrueEcliptic`](sky-frames.md) |
-| `HADec` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `HADec` | Mapped | [`HADec`](sky-pointing.md) |
 | `HCRS` | Mapped | [`HCRS`](sky-frames.md) |
 | `HeliocentricEclipticIAU76` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
 | `HeliocentricMeanEcliptic` | Mapped | [`HeliocentricMeanEcliptic`](sky-frames.md) |
@@ -126,9 +126,9 @@ where.
 | `IllegalMinuteWarning` | Mapped | [`IllegalMinuteWarning`](angles-and-locations.md) |
 | `IllegalSecondError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
 | `IllegalSecondWarning` | Mapped | [`IllegalSecondWarning`](angles-and-locations.md) |
-| `LSR` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
-| `LSRD` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
-| `LSRK` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `LSR` | Mapped | [`LSR`](sky-frames.md#at-rest-among-the-stars) |
+| `LSRD` | Mapped | [`LSRD`](sky-frames.md#at-rest-among-the-stars) |
+| `LSRK` | Mapped | [`LSRK`](sky-frames.md#at-rest-among-the-stars) |
 | `Latitude` | Mapped | [`Latitude`](angles-and-locations.md) |
 | `Longitude` | Mapped | [`Longitude`](angles-and-locations.md) |
 | `NonRotationTransformationError` | Not yet built | Roadmap 4.2.4: a bad angle raises `ValueError` and an unknown site `KeyError` meanwhile |
@@ -153,8 +153,8 @@ where.
 | `StokesCoord` | Not yet built | Roadmap 4.2.4: spectral and Stokes coordinates |
 | `StokesSymbol` | Not yet built | Roadmap 4.2.4: spectral and Stokes coordinates |
 | `Supergalactic` | Mapped | [`Supergalactic`](sky-frames.md) |
-| `TEME` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
-| `TETE` | Not yet built | Roadmap 4.2.4: the frames beyond the prototype's closed set |
+| `TEME` | Mapped | [`TEME`](sky-of-date.md) |
+| `TETE` | Mapped | [`TETE`](sky-of-date.md) |
 | `TimeAttribute` | Not provided | A descriptor for a frame's attributes: each frame takes its attributes as `__init__` keywords |
 | `TransformGraph` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
 | `UnitSphericalCosLatDifferential` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
@@ -165,7 +165,7 @@ where.
 | `WGS84GeodeticRepresentation` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `angular_separation` | Mapped | [Angles and points on the sky](sky-functions.md#between-two-points) |
 | `cartesian_to_spherical` | Mapped | [Angles and points on the sky](sky-functions.md#points-in-space) |
-| `concatenate` | Not yet built | Roadmap 4.2.4; `SkyCoord.separation`, `position_angle` and `from_name` do the coordinate's own forms |
+| `concatenate` | Mapped | [`concatenate`](sky-coordinate-arrays.md#joining-positions) |
 | `concatenate_representations` | Not yet built | Roadmap 4.2.4: representations; `SkyCoord` gives `x`, `y`, `z`, `unit_vector` and the spherical parts meanwhile |
 | `custom_stokes_symbol_mapping` | Not yet built | Roadmap 4.2.4: spectral and Stokes coordinates |
 | `frame_transform_graph` | Not provided | The transform graph: the frames are a closed set that `transform_to` connects directly (roadmap 4.2.4.2), so a program cannot add a frame or a transform |
@@ -239,7 +239,7 @@ where.
 | `all_parameters` | Not provided | Machinery for defining a cosmology class: the models are a closed set, each parameter a field of `FLRW` |
 | `available` | Not provided | The list and module of built-in sets: each set is a function of `astrobaryon.cosmology`, `Planck18()` |
 | `convert_registry` | Not yet built | Roadmap 4.2.8: reading and writing cosmologies in files and other forms |
-| `cosmology_equal` | Not yet built | Roadmap 4.2.8 |
+| `cosmology_equal` | Mapped | [`cosmology_equal`](astrobaryon-cosmology.md#comparing-two-cosmologies) |
 | `default_cosmology` | Not yet built | Roadmap 4.2.8; name the set, `Planck18()`, meanwhile |
 | `dimensionless_redshift` | Not yet built | Roadmap 4.2.3: equivalencies |
 | `ellipkinc` | Not provided | SciPy functions AstroPy re-exports for its own use: Baryon's `special` and `integrate` modules have them |
@@ -316,7 +316,7 @@ where.
 | `_bintable_header_to_image_header` | Not provided | Private: the name starts with `_` |
 | `_image_header_to_empty_bintable` | Not provided | Private: the name starts with `_` |
 | `_validate_tile_shape` | Not provided | Private: the name starts with `_` |
-| `append` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `append` | Mapped | [`fits.append`](data-files.md#changing-the-hdus-of-a-file) |
 | `compress_image_data` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
 | `decompress_image_data_section` | Not provided | The codecs behind `CompImageHDU`: `compression_type` names them ([Compressed images](fits-compressed.md#compressed-images)) |
 | `delval` | Mapped | [`delval`](data-files.md#changing-and-listing-a-file) |
@@ -332,7 +332,7 @@ where.
 | `tabledump` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `tableload` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
 | `unregister_hdu` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
-| `update` | Not yet built | Roadmap 4.2.5: HDUs made or changed in the program; `fits.open`, `getdata`, `getheader` and `writeto` read and write meanwhile |
+| `update` | Mapped | [`fits.update`](data-files.md#changing-the-hdus-of-a-file) |
 | `writeto` | Mapped | [`writeto`](data-files.md#fits-files) |
 
 ## `astropy.modeling`
@@ -492,8 +492,8 @@ The names of `astropy.modeling` and its modules `models`, `fitting`, `physical_m
 | `NDIOMixin` | Not provided | A base class: Baryon has no class inheritance, so each container is its own struct |
 | `NDSlicingMixin` | Not provided | A base class: Baryon has no class inheritance, so each container is its own struct |
 | `NDUncertainty` | Not provided | A base class: Baryon has no class inheritance, so [`Uncertainty`](astrobaryon-nddata.md#uncertainties) is one struct for every kind |
-| `NoOverlapError` | Not yet built | Roadmap 4.2.15: `extract_array` and `Cutout2D` raise `ValueError` with AstroPy's message meanwhile |
-| `PartialOverlapError` | Not yet built | Roadmap 4.2.15: `extract_array` and `Cutout2D` raise `ValueError` with AstroPy's message meanwhile |
+| `NoOverlapError` | Mapped | [`NoOverlapError`](astrobaryon-nddata.md#cutout2d) |
+| `PartialOverlapError` | Mapped | [`PartialOverlapError`](astrobaryon-nddata.md#cutout2d) |
 | `StdDevUncertainty` | Mapped | [`StdDevUncertainty`](astrobaryon-nddata.md#nddata-and-ccddata) |
 | `UnknownUncertainty` | Not yet built | Roadmap 4.2.15: arithmetic, uncertainty propagation and the other containers |
 | `VarianceUncertainty` | Mapped | [`VarianceUncertainty`](astrobaryon-nddata.md#nddata-and-ccddata) |

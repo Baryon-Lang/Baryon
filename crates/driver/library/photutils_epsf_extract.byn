@@ -11,7 +11,9 @@ import warnings
 from math import isfinite, nan, sqrt
 
 from astrobaryon.coordinates import SkyCoord
-from astrobaryon.nddata import CCDData, NDData, overlap_slices
+from astrobaryon.nddata import (
+    CCDData, NDData, NoOverlapError, PartialOverlapError, overlap_slices,
+)
 from astrobaryon.utils.exceptions import AstropyUserWarning
 from astrobaryon_nddata_data import Uncertainty
 from astrobaryon_nddata_cutout import moved_wcs
@@ -91,6 +93,34 @@ def extract_stars(
         weights = _weights(data[k].data, data[k].uncertainty)
         _cut(data[k].data, weights, data[k].mask, catalogs[k], box, k, found)
     return _gathered(found, [k for k in range(len(found.stars))], [])
+
+
+def extract_stars(
+    data: Array[f64, 2], catalogs: PSFInitParams, *, size: int,
+) -> Raises[EPSFStars, ValueError]:
+    """`extract_stars` with boxes of `size` pixels on each side."""
+    return extract_stars(data, catalogs, size=(size, size))
+
+
+def extract_stars(
+    data: NDData, catalogs: PSFInitParams, *, size: int,
+) -> Raises[EPSFStars, ValueError]:
+    """The same from an image with its uncertainty and mask."""
+    return extract_stars(data, catalogs, size=(size, size))
+
+
+def extract_stars(
+    data: CCDData, catalogs: PSFInitParams, *, size: int,
+) -> Raises[EPSFStars, ValueError]:
+    """The same from a camera's image."""
+    return extract_stars(data, catalogs, size=(size, size))
+
+
+def extract_stars(
+    data: list[CCDData], catalogs: list[PSFInitParams], *, size: int,
+) -> Raises[EPSFStars, ValueError]:
+    """The same from several images of different stars."""
+    return extract_stars(data, catalogs, size=(size, size))
 
 
 def extract_stars(
@@ -302,7 +332,7 @@ def _box_about(
     try:
         large, _ = overlap_slices(shape, size, place, "strict")
         return _Box(large.row_start, large.row_stop, large.column_start, large.column_stop)
-    except ValueError:
+    except (ValueError, NoOverlapError, PartialOverlapError):
         return None
 
 

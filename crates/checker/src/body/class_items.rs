@@ -319,7 +319,7 @@ impl<'db> Body<'db> {
 
     /// The methods `name` of the class of `ty`, one for each type of index, or of the trait of
     /// the type parameter `ty`; empty for a type that has none.
-    fn class_methods(&self, ty: Type<'db>, name: &str) -> Vec<Method<'db>> {
+    pub(super) fn class_methods(&self, ty: Type<'db>, name: &str) -> Vec<Method<'db>> {
         if self.is_path(ty) {
             Vec::new()
         } else {

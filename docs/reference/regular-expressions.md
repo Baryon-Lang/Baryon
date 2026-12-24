@@ -125,6 +125,8 @@ but `\N{name}`:
 | `re.DOTALL`, `re.S` | `.` matches a newline too |
 | `re.VERBOSE`, `re.X` | Spaces and `#` comments in the pattern are skipped |
 | `re.ASCII`, `re.A` | `\w`, `\d`, `\s` and `\b` go by ASCII alone, not all of Unicode |
+| `re.UNICODE`, `re.U` | They go by all of Unicode, as every pattern does by itself |
+| `re.NOFLAG` | No flag, the default: 0 |
 
 Join flags with `|`, as in `re.I | re.M`, or write them in the pattern, `(?im)...`.
 `re.A` together with `re.U`, which asks for all of Unicode as every pattern does by itself, breaks the

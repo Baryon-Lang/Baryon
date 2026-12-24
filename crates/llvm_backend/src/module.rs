@@ -3,7 +3,9 @@
 //! writes them out as one textual LLVM IR module (decision 0020). Each function body is written
 //! by the `function` module and the modules beside it; this one only gathers their text.
 
-use crate::{ClassNames, Test, Unsupported, constants, debug, entry, function, parts, split, ty};
+use crate::{
+    ClassNames, Test, Unsupported, constants, debug, entry, function, linkage, parts, split, ty,
+};
 use mir::{Body, TerminatorKind};
 use std::collections::{BTreeMap, BTreeSet};
 use types::{Declared, Item, Nominal, Type};
@@ -15,13 +17,14 @@ pub struct Module<'a, 'db> {
     pub(crate) types: ty::Types<'a, 'db>,
     /// The symbol of a function instance: an item with its type arguments.
     symbol: &'a dyn Fn(&Item<'db>, &[Type<'db>]) -> String,
-    /// Each definition, in the order they were made: a function with the outlined `prange`
-    /// bodies only it calls, or the C `main`.
+    /// Each definition, in order: a function with the `prange` bodies only it calls, or `main`.
     pub(crate) definitions: Vec<Definition>,
     /// The messages and source locations failed checks point to.
     pub(crate) constants: constants::Constants<'a>,
     /// The declaration of each symbol called, written from the call, by symbol.
     pub(crate) declarations: BTreeMap<String, String>,
+    /// Whether a program written as one module keeps its functions to itself (`linkage`).
+    pub(crate) private: bool,
 }
 
 impl<'a, 'db> Module<'a, 'db> {
@@ -44,6 +47,7 @@ impl<'a, 'db> Module<'a, 'db> {
                 names,
                 destructor: &crate::destructors::none,
                 copier: &crate::copies::none,
+                shown_by: &crate::shown::none,
                 compile: &crate::device_loop::none,
                 helper: &crate::helpers::none,
             },
@@ -51,6 +55,7 @@ impl<'a, 'db> Module<'a, 'db> {
             definitions: Vec::new(),
             constants: constants::Constants::new(sources),
             declarations: BTreeMap::new(),
+            private: false,
         }
     }
 
@@ -368,6 +373,9 @@ impl<'a, 'db> Module<'a, 'db> {
     /// 35 ms on one core and 12 ms on four (roadmap 2.2.2).
     fn split(mut self, assigned: &[Vec<usize>]) -> Vec<String> {
         self.define_cycles();
+        if self.private && assigned.len() == 1 {
+            linkage::define_private(&mut self.definitions);
+        }
         let (header, reserved) = self.constants.header();
         let definitions = &self.definitions;
         let declarations = &self.declarations;

@@ -1,0 +1,95 @@
+"""The continued fractions of the incomplete gamma and beta functions for `special` (roadmap
+3.18.42), for `special_incomplete_gamma` and `special_incomplete_beta`.
+
+Each carries its convergents p/q as numerator and denominator, by the same recurrence, so that no
+step divides; Lentz's method takes two divisions a step, and those were most of the time.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+_END: Final = 2.0e-17  # a continued fraction ends where two convergents are this close
+_LARGE: Final = 1.0e100  # past this its convergents' parts are scaled down
+_SHRINK: Final = 4.909093465297727e-91  # 2⁻³⁰⁰, what they are scaled by
+
+
+def gamma_fraction(a: f64, x: f64) -> f64:
+    """Q(a, x) / (xᵃ e⁻ˣ / Γ(a)) for `x` from a + 1 up, by Legendre's continued fraction
+    1 / (x + 1 − a − 1(1 − a) / (x + 3 − a − 2(2 − a) / (x + 5 − a − ⋯))).
+
+    Its convergents p/q are carried as numerator and denominator, each by the same recurrence,
+    so the only division is the last one. `gap` is |p q′ − p′ q| of a convergent and the one
+    before, which is the product of the numerators: it says how far apart the two are without
+    their difference, whose digits would cancel."""
+    b = x + 1.0 - a
+    before_top = 0.0
+    before_bottom = 1.0
+    top = 1.0
+    bottom = b
+    gap = 1.0
+    for i in range(1, 1000000):
+        numerator = i * (a - i)
+        b += 2.0
+        next_top = b * top + numerator * before_top
+        next_bottom = b * bottom + numerator * before_bottom
+        gap *= abs(numerator)
+        if not gap > _END * abs(next_top * bottom):
+            return next_top / next_bottom
+        before_top = top
+        before_bottom = bottom
+        top = next_top
+        bottom = next_bottom
+        if abs(bottom) > _LARGE:
+            before_top *= _SHRINK
+            before_bottom *= _SHRINK
+            top *= _SHRINK
+            bottom *= _SHRINK
+            gap *= _SHRINK * _SHRINK
+    return top / bottom
+
+
+def beta_fraction(a: f64, b: f64, x: f64, y: f64) -> f64:
+    """The continued fraction of Iₓ(a, b) / (xᵃ yᵇ / B(a, b)), for `x` below
+    (a + 1)/(a + b + 2) and y = 1 − x: DiDonato and Morris's (TOMS 708, equation 9),
+    1 / (β₀ + α₁/(β₁ + α₂/(β₂ + ⋯))) with
+    αₘ = (a + m − 1)(a + b + m − 1) m (b − m) x² / (a + 2m − 1)² and
+    βₘ = m + m (b − m) x/(a + 2m − 1) + (a + m)(a y − b x + 1 + m (2 − x))/(a + 2m + 1),
+    each step of which is worth two of Abramowitz and Stegun's 26.5.8.
+
+    Every step is multiplied through by its denominators, over (a + 1)² to keep them in range,
+    and the convergents are carried as numerator and denominator as in `gamma_fraction`,
+    so the only divisions are the first and the last."""
+    inverse = 1.0 / (a + 1.0)
+    total = a + b
+    margin = a * y - b * x + 1.0
+    before_top = 0.0
+    before_bottom = 1.0
+    top = 1.0
+    bottom = a * inverse * margin
+    gap = 1.0
+    last = 1.0
+    here = 1.0
+    for m in range(1, 1000000):
+        after = (a + (2 * m + 1)) * inverse
+        part = m * (b - m) * x
+        numerator = (a + (m - 1)) * inverse * ((total + (m - 1)) * x * inverse) * part
+        numerator *= last * after
+        b_part = (m * here + part * inverse) * after
+        b_part += (a + m) * inverse * (margin + m * (2.0 - x)) * here
+        next_top = b_part * top + numerator * before_top
+        next_bottom = b_part * bottom + numerator * before_bottom
+        gap *= abs(numerator)
+        if not gap > _END * abs(next_top * bottom):
+            return next_top / next_bottom
+        before_top = top
+        before_bottom = bottom
+        top = next_top
+        bottom = next_bottom
+        last = here
+        here = after
+        if abs(bottom) > _LARGE:
+            before_top *= _SHRINK
+            before_bottom *= _SHRINK
+            top *= _SHRINK
+            bottom *= _SHRINK
+            gap *= _SHRINK * _SHRINK
+    return top / bottom

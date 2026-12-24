@@ -120,7 +120,7 @@ impl<'db> Body<'db> {
                 .collect();
             return self.misfit(node, &parameters, argument.ty);
         }
-        match missing(candidates, given) {
+        match missing(candidates, given, fits) {
             Some(missing) => format!("with these arguments it also needs {missing}"),
             None => format!("no one overload takes these together; the parameters are {names}"),
         }
@@ -155,15 +155,17 @@ impl<'db> Body<'db> {
 }
 
 /// The parameters without a default that `given` leaves out of the overload it comes nearest to
-/// calling, the one with the fewest: `newton(f, 1.0, fprime2=g)` lacks `fprime`. `None` when no
-/// overload has a parameter for every argument.
+/// calling, the one with the fewest among those whose parameters the arguments fit, as `fits`
+/// says: `newton(f, 1.0, fprime2=g)` lacks `fprime`, and `SkyCoord(ra=10.68, dec=41.27)` lacks
+/// `unit`. `None` when no overload has a parameter that fits for every argument.
 fn missing<'db>(
     candidates: &[Candidate<'db>],
     given: &[(Option<String>, Given<'db>)],
+    fits: impl Fn(usize, usize, &Given<'db>) -> bool,
 ) -> Option<String> {
-    let lacking = |candidate: &Candidate<'db>| {
+    let lacking = |(index, candidate): (usize, &Candidate<'db>)| {
         let mut filled = vec![false; candidate.parameters.len()];
-        for (position, (keyword, _)) in given.iter().enumerate() {
+        for (position, (keyword, argument)) in given.iter().enumerate() {
             let place = match keyword {
                 Some(name) => candidate
                     .parameters
@@ -172,6 +174,9 @@ fn missing<'db>(
                 None => position,
             };
             *filled.get_mut(place)? = true;
+            if !fits(index, place, argument) {
+                return None;
+            }
         }
         let lacking: Vec<String> = candidate
             .parameters
@@ -184,6 +189,7 @@ fn missing<'db>(
     };
     candidates
         .iter()
+        .enumerate()
         .filter_map(lacking)
         .min_by_key(Vec::len)
         .map(|lacking| lacking.join(" and "))

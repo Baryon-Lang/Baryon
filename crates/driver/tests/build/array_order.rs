@@ -1,0 +1,158 @@
+//! `Array.sort`, `a.sort()`, `Array.flip`, `Array.searchsorted` and `Array.unique` (roadmap
+//! 1.14.29), built and run: each program prints what the same lines print in `NumPy` 2.5.5, but
+//! where a comment says why not.
+
+use super::examples::prints;
+use super::{baryon_build, package};
+use std::process::Command;
+
+/// Sorting and reversing by both axes, of floats with NaN, infinities and both zeros, of a slice
+/// in place, through an `InOut` parameter and a type parameter, of `bool`s, bytes, a frame's
+/// column and nothing. The two zeros keep the order they stand in, where `NumPy`'s default sort
+/// may turn them round.
+#[test]
+fn sorted_and_flipped_arrays_are_numpys() {
+    let program = "\
+from math import inf, nan
+
+
+def order(a: InOut[Array[f64, 1]]) -> None:
+    a.sort()
+
+
+def middle[T: Number](a: Array[T, 1]) -> T:
+    return Array.sort(a)[len(a) // 2]
+
+
+def main() -> None:
+    x = Array([3.0, nan, -0.0, 0.0, -inf, 2.5, nan, inf])
+    print(Array.sort(x), Array.unique(x))
+    order(x)
+    print(x)
+    part = Array([9, 8, 7, 6, 5])
+    part[1:4].sort()
+    print(part, middle(part[::-1]))
+    m = Array([[3, 1, 2], [9, 0, 4]])
+    print(Array.sort(m), Array.sort(m, axis=-1), Array.sort(m, -2))
+    print(Array.flip(m), Array.flip(m, axis=0), Array.flip(m, axis=1))
+    print(Array.flip(Array([True, False])))
+    small = Array([3, 1, 3]).astype(u8)
+    print(Array.sort(small), Array.unique(small, return_index=False))
+    empty: Array[f64, 1] = Array.zeros(0)
+    print(len(Array.sort(empty)), len(Array.unique(empty)), len(Array.flip(empty)))
+    print(Array.searchsorted(empty, 1.0), len(Array.unique(empty, return_counts=True)[1]))
+    df = DataFrame({\"a\": Array([3, 1, 2])})
+    print(Array.sort(df.a), Array.unique(m.reshape(m.size)))
+";
+    let expected = "\
+[-inf -0.   0.   2.5  3.   inf  nan  nan] [-inf -0.   2.5  3.   inf  nan]
+[-inf -0.   0.   2.5  3.   inf  nan  nan]
+[9 6 7 8 5] 7
+[[1 2 3]
+ [0 4 9]] [[1 2 3]
+ [0 4 9]] [[3 0 2]
+ [9 1 4]]
+[[4 0 9]
+ [2 1 3]] [[9 0 4]
+ [3 1 2]] [[2 1 3]
+ [4 0 9]]
+[False  True]
+[1 3 3] [1 3]
+0 0 0
+0 0
+[1 2 3] [0 1 2 3 4 9]
+";
+    prints("array-order-sorted", program, expected).unwrap();
+}
+
+/// Every combination of the three arrays `unique` can add, in the order `NumPy` gives them, and
+/// `searchsorted` on both sides, past both ends, of one number and of several, NaN included.
+#[test]
+fn distinct_elements_and_positions_are_numpys() {
+    let program = "\
+from math import nan
+
+
+def main() -> None:
+    a = Array([11, 11, 12, 13, 14, 15, 16, 17, 12, 13, 11, 14, 18, 19, 20])
+    print(Array.unique(a, return_index=True)[1])
+    print(Array.unique(a, return_inverse=True)[1])
+    print(Array.unique(a, return_counts=True)[1])
+    values, first, inverse = Array.unique(a, return_index=True, return_inverse=True)
+    print(values, first, (values[inverse] == a).all())
+    values, first, counts = Array.unique(a, return_counts=True, return_index=True)
+    print(values, first, counts)
+    values, inverse, counts = Array.unique(a, return_inverse=True, return_counts=True)
+    print(values, inverse.max(), counts.sum())
+    values, first, inverse, counts = Array.unique(
+        a, return_index=True, return_inverse=True, return_counts=True
+    )
+    print(values, first, inverse, counts)
+    s = Array([1.0, 2.0, 2.0, 3.5, nan])
+    print(Array.searchsorted(s, 2.0), Array.searchsorted(s, 2.0, side=\"right\"))
+    print(Array.searchsorted(s, 9), Array.searchsorted(s, nan), Array.searchsorted(s, v=2.0))
+    print(Array.searchsorted(s, Array([0.0, 2.0, 3.5, nan]), side=\"right\"))
+";
+    let expected = "\
+[ 0  2  3  4  5  6  7 12 13 14]
+[0 0 1 2 3 4 5 6 1 2 0 3 7 8 9]
+[3 2 2 2 1 1 1 1 1 1]
+[11 12 13 14 15 16 17 18 19 20] [ 0  2  3  4  5  6  7 12 13 14] True
+[11 12 13 14 15 16 17 18 19 20] [ 0  2  3  4  5  6  7 12 13 14] [3 2 2 2 1 1 1 1 1 1]
+[11 12 13 14 15 16 17 18 19 20] 9 15
+[11 12 13 14 15 16 17 18 19 20] [ 0  2  3  4  5  6  7 12 13 14] [0 0 1 2 3 4 5 6 1 2 0 3 7 8 9] [3 2 2 2 1 1 1 1 1 1]
+1 3
+4 4 1
+[0 3 4 5]
+";
+    prints("array-order-unique", program, expected).unwrap();
+}
+
+/// The examples of the reference page print what it says.
+#[test]
+fn the_reference_examples_print_what_they_say() {
+    let page = include_str!("../../../../docs/reference/array-order.md");
+    let blocks: Vec<&str> = page
+        .split("```")
+        .filter_map(|block| {
+            block
+                .strip_prefix("python\n")
+                .or_else(|| block.strip_prefix("text\n"))
+        })
+        .collect();
+    assert_eq!(blocks.len(), 4);
+    for (index, example) in blocks.chunks(2).enumerate() {
+        prints(&format!("array-order-page-{index}"), example[0], example[1]).unwrap();
+    }
+}
+
+/// An axis a matrix does not have and a `side` that is neither panic with `NumPy`'s messages.
+#[test]
+fn an_axis_or_side_that_is_not_one_panics() {
+    let calls = [
+        (
+            "Array.sort(m, axis=2)",
+            "axis 2 is out of bounds for array of dimension 2",
+        ),
+        (
+            "Array.flip(m, axis=-3)",
+            "axis -3 is out of bounds for array of dimension 2",
+        ),
+        (
+            "Array.searchsorted(m[0, :], 1, side=\"middle\")",
+            "side must be 'left' or 'right' (got 'middle')",
+        ),
+    ];
+    for (index, (call, message)) in calls.into_iter().enumerate() {
+        let program = format!("def main() -> None:\n    m = Array([[1, 2]])\n    print({call})\n");
+        let name = format!("array-order-refused-{index}");
+        let directory = package(&name, &[("main.byn", &program)]).unwrap();
+        let (output, executable) = baryon_build(&directory).unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let ran = Command::new(&executable).output().unwrap();
+        assert_eq!(ran.status.code(), Some(101), "{call}");
+        let errors = String::from_utf8_lossy(&ran.stderr).into_owned();
+        let expected = format!("panic: assertion failed: {message}");
+        assert_eq!(errors.lines().next(), Some(expected.as_str()), "{call}");
+    }
+}

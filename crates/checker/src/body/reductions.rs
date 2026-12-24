@@ -68,7 +68,7 @@ impl<'db> Body<'db> {
                 types::Primitive::Integer(types::Integer::I64)
             }
             _ if name != "sum" => return Some(self.extreme_of(name, (sequence, ty), element)),
-            _ if self.trait_of(element) == Some(Trait::Float) => {
+            _ if self.trait_of(element).is_some_and(Trait::is_numeric) => {
                 return Some(self.parameter_sum(arguments, types, element));
             }
             _ => return Some(self.not_numbers(sequence, ty)),
@@ -85,13 +85,26 @@ impl<'db> Body<'db> {
             }
             return Some(element);
         }
+        if self.complex(element).is_some() {
+            let kind = if matches!(ty.kind(self.db), TypeKind::List(_)) {
+                "a list"
+            } else {
+                "an array"
+            };
+            let message = format!("`sum` of {kind} of complex numbers is not built yet");
+            let hint = "add them in a loop: `total += z`";
+            return Some(
+                self.lowerer
+                    .error(sequence, &message, "complex numbers", Some(hint)),
+            );
+        }
         let element = Type::new(self.db, TypeKind::Primitive(primitive));
         Some(self.sum_start(node, (arguments, types), primitive, element))
     }
 
-    /// The type of `sum(values)` or `sum(values, start)` whose elements are of the `Float` type
-    /// parameter `element`: that type. The start has it too, since the number type that holds
-    /// both would depend on the instance (roadmap 1.7.32).
+    /// The type of `sum(values)` or `sum(values, start)` whose elements are of the type
+    /// parameter `element`, a number: that type. The start has it too, since the number type that
+    /// holds both would depend on the instance (roadmap 1.7.32).
     fn parameter_sum(
         &mut self,
         arguments: &Arguments,

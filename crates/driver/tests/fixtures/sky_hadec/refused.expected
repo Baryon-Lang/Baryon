@@ -1,0 +1,5 @@
+ValueError(message='Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 91.0 deg')
+ValueError(message="Distance must be >= 0. To allow negative distance values, you must explicitly pass in a `Distance` object with the argument 'allow_negative=True'.")
+ValueError(message='Input parameters lon and lat cannot be broadcast')
+ValueError(message='3 positions cannot be paired with a frame of 2 times')
+True altaz

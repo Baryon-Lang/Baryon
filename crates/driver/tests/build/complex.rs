@@ -197,3 +197,47 @@ def main():
     )
     .unwrap();
 }
+
+/// `abs` of an array of complex numbers is the array of their moduli (roadmap 1.9.2165): of
+/// `complex128` and `complex64`, of a matrix, a slice, a transpose and a `Fixed` array, inside a
+/// larger expression and a reduction, and of the spectrum of a wave. Every line is `NumPy` 2.5.5's:
+/// (1 + 1j) 1e200 does not overflow, and an infinite part wins over a NaN. Before, the checker gave
+/// the call the complex type, so it fitted no annotation, and the build stopped.
+#[test]
+fn abs_of_a_complex_array_is_an_array_of_floats() {
+    let program = "\
+from fft import fft
+from math import inf, nan, pi, sin
+
+
+def power(z: Array[complex128, 2]) -> Array[f64, 2]:
+    return abs(z) ** 2
+
+
+def main():
+    z = Array([3.0 + 4.0j, 12.0j, complex(1e200, 1e200), complex(inf, nan), complex(nan, 1.0)])
+    sizes: Array[f64, 1] = abs(z)
+    print(sizes)
+    print(2.0 * abs(z[:2]) + 1.0, abs(z[:2]).sum(), abs(z[:3:2] - 1.0))
+    narrow: Array[f32, 1] = abs(z[:2].astype(complex64))
+    print(narrow)
+    m = Array([[3.0 + 4.0j, 1.0], [0.0, 2.0j]])
+    print(power(m), abs(m.T), abs(m[:, 0]), abs(m).sum(axis=0), abs(m @ m - m).max())
+    print(abs(Fixed[complex128, (2,)].zeros()))
+    t = Array.arange(64) / 64.0
+    strengths = abs(fft(sin(2.0 * pi * 5.0 * t).astype(complex128)))
+    print(strengths.argmax(), round(strengths[5], 6), (strengths > 1.0).sum())
+";
+    super::examples::prints(
+        "complex-array-abs",
+        program,
+        "[5.00000000e+000 1.20000000e+001 1.41421356e+200             inf\n\
+         \x20            nan]\n\
+         [11. 25.] 17.0 [4.47213595e+000 1.41421356e+200]\n\
+         [ 5. 12.]\n\
+         [[25.  1.]\n [ 0.  4.]] [[5. 0.]\n [1. 2.]] [5. 0.] [5. 3.] 22.360679774997898\n\
+         [0. 0.]\n\
+         5 32.0 2\n",
+    )
+    .unwrap();
+}

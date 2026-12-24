@@ -61,16 +61,15 @@ impl<'db> Body<'db> {
                 self.record_open(node, &arguments, ty);
                 ty
             }
+            Some(Definition::Builtin("set")) => self.set_call(node, &arguments, expected),
             Some(Definition::Builtin(builtin)) => self.builtin(node, builtin, &arguments),
             Some(Definition::Standard {
                 module: "math",
                 member: Some(member),
             }) => {
                 let member = member.clone();
-                match self.math(node, &member, &arguments) {
-                    Some(ty) => ty,
-                    None => self.missing_member(node, ("math", &member), &arguments),
-                }
+                let ty = self.math(node, &member, &arguments);
+                ty.unwrap_or_else(|| self.missing_member(node, ("math", &member), &arguments))
             }
             Some(Definition::Standard {
                 module: "random",
@@ -156,7 +155,8 @@ impl<'db> Body<'db> {
 
     /// The type of a call of the item `name` of `file`, written as `callee`, checked as the
     /// library function its arguments route it to: the events form of `solve_ivp`
-    /// (decision 0065). A call that cannot be routed is reported, and has the unknown type.
+    /// (decision 0065). The quantities of `u.allclose` and `u.isclose` become numbers in one
+    /// unit first (`closeness.rs`). One that cannot be routed is reported, and is unknown.
     fn routed_call(
         &mut self,
         node: NodeId,
@@ -165,7 +165,7 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Type<'db> {
         match self.ode_method(file, name, arguments) {
-            Ok((file, name)) => self.call_item(node, callee, file, name, arguments),
+            Ok(item) => self.call_in_one_unit(node, callee, item, arguments),
             Err(error) => error,
         }
     }

@@ -1,7 +1,8 @@
 //! `a.T` and `a.reshape(shape)`, views of an array's memory under the rules slices follow
 //! (decision 0074, roadmap 1.14.8).
 //!
-//! - `a.T` of a rank-2 `Array`, `Fixed` or slice is its transpose, an `Array` of rank 2.
+//! - `a.T` of a rank-2 `Array`, `Fixed` or slice is its transpose, an `Array` of rank 2, and
+//!   `a.transpose()` is the same view (roadmap 1.14.30).
 //! - `a.reshape(n, m)` or `a.reshape((n, m))`, of 1 to 4 `int` lengths, reads the elements of
 //!   an array in a new shape, an `Array` of that rank. It is a view of a variable or a `Fixed`
 //!   array, and of a new array such as `a.copy()` it views that array for the statement.
@@ -43,6 +44,44 @@ impl<'db> Body<'db> {
         Type::new(self.db, TypeKind::Array { element, rank: 2 })
     }
 
+    /// The type of `a.transpose()`, the call `node` of the array `base`: the view `a.T` is.
+    pub(super) fn transpose_call(
+        &mut self,
+        node: NodeId,
+        base: Type<'db>,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        if arguments.positional.is_empty() && arguments.keywords.is_empty() {
+            return self.transpose(node, base);
+        }
+        self.untyped(arguments);
+        self.lowerer.error(
+            node,
+            "`transpose` takes no arguments yet",
+            "an order of axes is not built yet",
+            Some("`a.transpose()` turns a matrix, as `a.T` does"),
+        )
+    }
+
+    /// The type of `a.flatten()`, the call `node` of the array `base` of `element`s: a new
+    /// `Array` of rank 1, never a view.
+    pub(super) fn flattened(
+        &mut self,
+        node: NodeId,
+        element: Type<'db>,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        if arguments.positional.is_empty() && arguments.keywords.is_empty() {
+            return Type::new(self.db, TypeKind::Array { element, rank: 1 });
+        }
+        self.untyped(arguments);
+        let hint = "it reads the elements row by row, `NumPy`'s `order=\"C\"`; for column by \
+                    column, flatten the transpose: `m.T.flatten()`";
+        let message = "`flatten` takes no arguments";
+        self.lowerer
+            .error(node, message, "arguments given", Some(hint))
+    }
+
     /// The type of `a.reshape(...)`, the call `node` of the array `base` of `element`s with
     /// `arguments`: an `Array` with one dimension per length.
     pub(super) fn reshape(
@@ -56,9 +95,18 @@ impl<'db> Body<'db> {
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),
         );
         let lengths = self.reshape_lengths(arguments);
+        // One tuple held in a variable or read from another array, `a.reshape(b.shape)`, gives
+        // as many dimensions as it has items (roadmap 1.7.100).
+        let mut dimensions = lengths.len();
         let mut failed = false;
         for &length in &lengths {
             let found = self.expression(length, Some(int));
+            if let (TypeKind::Tuple(items), 1) = (found.kind(self.db), lengths.len())
+                && items.iter().all(|&item| item == int)
+            {
+                dimensions = items.len();
+                continue;
+            }
             failed |= !relations::compatible(self.db, int, found);
             self.expect(length, int, found, "each length is");
             if self.is_minus_one(length) {
@@ -82,9 +130,8 @@ impl<'db> Body<'db> {
                 None,
             );
         }
-        if lengths.is_empty() || lengths.len() > 4 {
-            let found = lengths.len();
-            let message = format!("`reshape` takes 1 to 4 lengths, found {found}");
+        if dimensions == 0 || dimensions > 4 {
+            let message = format!("`reshape` takes 1 to 4 lengths, found {dimensions}");
             return self.lowerer.error(
                 node,
                 &message,
@@ -110,7 +157,7 @@ impl<'db> Body<'db> {
         if failed {
             return self.lowerer.unknown();
         }
-        let rank = u32::try_from(lengths.len()).unwrap_or(4);
+        let rank = u32::try_from(dimensions).unwrap_or(4);
         Type::new(self.db, TypeKind::Array { element, rank })
     }
 
@@ -181,8 +228,8 @@ impl<'db> Body<'db> {
             .is_none_or(|parameter| parameter.mode == Mode::Owned)
     }
 
-    /// Whether `node` is a view `a.T` or `a.reshape(...)` gives, which cannot be kept, of an
-    /// array or of a quantity's array.
+    /// Whether `node` is a view `a.T`, `a.transpose()` or `a.reshape(...)` gives, which cannot
+    /// be kept, of an array or of a quantity's array.
     pub(in crate::body) fn is_array_view(&self, node: NodeId) -> bool {
         let (attribute, value) = match self.tree.kind(node) {
             SyntaxKind::Attribute => (Some(node), self.tree.child(node, Role::Value)),
@@ -199,11 +246,17 @@ impl<'db> Body<'db> {
         if self.tree.kind(attribute) != SyntaxKind::Attribute {
             return false;
         }
-        let wanted = if node == attribute { "T" } else { "reshape" };
+        let wanted = |name: &str| {
+            if node == attribute {
+                name == "T"
+            } else {
+                matches!(name, "reshape" | "transpose")
+            }
+        };
         let named = self
             .tree
             .child(attribute, Role::Attribute)
-            .is_some_and(|name| self.tree.text(name, self.text) == wanted);
+            .is_some_and(|name| wanted(self.tree.text(name, self.text)));
         // A quantity's array has the same views, in its unit (roadmap 1.9.983, Neon's #1228).
         named
             && self.typed.expression(value).is_some_and(|ty| {

@@ -7,7 +7,7 @@
 //! static flag masked off, and a new [`OwnedText`] the caller owns.
 
 use super::string_methods::text;
-use super::text::{OwnedText, owned};
+use super::text::{OwnedText, handed_over, owned};
 use crate::panic::{Failure, panic};
 use crate::strings::{self, Kind, Side};
 
@@ -72,7 +72,7 @@ pub unsafe extern "C" fn baryon_rt_str_is_digit(text: *const u8, length: usize) 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn baryon_rt_str_title(text: *const u8, length: usize) -> OwnedText {
     // SAFETY: the caller guarantees the text is readable UTF-8.
-    owned(&strings::title(unsafe { self::text(text, length) }))
+    handed_over(strings::title(unsafe { self::text(text, length) }))
 }
 
 /// The text at `text` made `width` characters long with the character of the text at `fill`, as
@@ -117,7 +117,7 @@ pub unsafe extern "C" fn baryon_rt_str_pad(
     let fill = unsafe { self::text(fill, fill_length) };
     let fill = fill.chars().next().unwrap_or(' ');
     match strings::pad(text, width, fill, Side::from_code(side)) {
-        Ok(padded) => owned(&padded),
+        Ok(padded) => handed_over(padded),
         Err(bytes) => panic(Failure::OutOfMemory { bytes }, None),
     }
 }

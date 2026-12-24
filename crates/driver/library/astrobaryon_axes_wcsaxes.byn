@@ -146,15 +146,17 @@ class WCSAxes(Struct):
         """Joins `coordinates`, in whatever frame they are, with straight lines on the page, as
         `Axes.plot` joins pixels. Raises `ValueError` as `WCS.world_to_pixel`."""
         x, y = self.wcs.world_to_pixel(coordinates)
-        self.axes.plot(x, y, color, linewidth, linestyle, marker, markersize, label)
+        self.axes.plot(x, y, "", color, linewidth, linestyle, marker, markersize, label)
 
-    def savefig(self: InOut[Self], fname: str) -> Raises[None, OSError | ValueError]:
-        """Writes a figure holding this plot to `fname`, as `Axes.savefig`, with the ticks,
+    def savefig(
+        self: InOut[Self], fname: str, dpi: f64 = 100.0
+    ) -> Raises[None, OSError | ValueError]:
+        """Writes a figure holding this plot to `fname` at `dpi`, as `Axes.savefig`, with the ticks,
         labels and grid of the range it shows. Raises `ValueError` too when no pixel shown is on
         the sky."""
         marks = self._mark()
         try:
-            self.axes.savefig(fname)
+            self.axes.savefig(fname, dpi)
         except OSError as error:
             _unmark(self.axes, marks)
             raise error

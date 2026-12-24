@@ -108,8 +108,6 @@ impl Checker<'_> {
         matches!(
             kind,
             SyntaxKind::Lambda
-                | SyntaxKind::Set
-                | SyntaxKind::SetComprehension
                 | SyntaxKind::Generator
                 | SyntaxKind::NamedExpression
                 | SyntaxKind::Await
@@ -128,12 +126,6 @@ impl Checker<'_> {
                 span,
                 "",
                 &["pass a function defined with `def` at the top level of the module instead"],
-            ),
-            SyntaxKind::Set | SyntaxKind::SetComprehension => self.error(
-                "sets are not supported yet",
-                span,
-                "",
-                &["sets are not in version 0; use a `list`"],
             ),
             SyntaxKind::Generator => {
                 let suggestion = self.list_comprehension(id);

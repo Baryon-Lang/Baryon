@@ -1,0 +1,16 @@
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.arange(0.125, 8.0, 0.125)
+    fig = plt.subplots(2, 2)
+    fig.axes[0].plot(x, x * x)
+    fig.axes[0].axhline(20.0, color="gray", linestyle="--", label="limit")
+    fig.axes[0].axvline(4.0, ymax=0.5, color="crimson")
+    fig.axes[0].legend()
+    fig.axes[1].semilogy(x, x * x, "g")
+    fig.axes[2].semilogx(x, x * x, "k:")
+    fig.axes[3].loglog(x, x * x, linewidth=3)
+    fig.axes[3].axhline(1.0)
+    fig.axes[3].grid()
+    fig.savefig("scales.svg")

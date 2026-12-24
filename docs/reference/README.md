@@ -26,10 +26,10 @@ A union that a library defines, such as [`Model1D`](astrobaryon-modeling.md), ma
 The promise covers the names this reference describes. A name that starts with an underscore, or a
 library field, function or module that no reference page lists, may change in any release.
 
-Two parts are previews and may change in any release: the image library, and the
-[`gpu` module](gpu.md) with the loops that run on a graphics card. Each preview says so at the top
-of its page. The promise and its limits are
-[decision 0105](../decisions/0105-what-1-0-0-promises.md).
+Three parts are previews and may change in any release: the image library, the
+[`gpu` module](gpu.md) with the loops that run on a graphics card, and windows with their controls,
+the [`window`](window.md) and [`gui`](gui.md) modules. Each preview says so at the top of its page.
+The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-promises.md).
 
 ## How it relates to the other documents
 
@@ -50,7 +50,7 @@ of its page. The promise and its limits are
 | [Syntax](syntax.md) | Source files, which Python constructs the language accepts, and the names it adds |
 | [Types](types.md) | Numbers, number mixing, `bool`, strings, type aliases, type inference, scope, constants |
 | [Everyday built-in functions](built-in-functions.md) | `str(x)`, the text of any value; `any` and `all`; generators in `sum`, `any` and `all`; `divmod` and `pow` |
-| [Tuples, lists, dictionaries and optional values](collection-types.md) | `tuple`, `list`, `dict` and `T \| None`, a value that may be missing |
+| [Tuples, lists, dictionaries, sets and optional values](collection-types.md) | `tuple`, `list`, `dict`, `set` and `T \| None`, a value that may be missing |
 | [Structs, enums and unions](structs.md) | Structs, `__init__`, field layout, enums, unions of structs and `match` |
 | [Field defaults](field-defaults.md) | A struct field left out when the struct is built: how its default is written, checked and computed |
 | [Properties](properties.md) | A struct's read-only computed attributes, `@property`, read without parentheses |
@@ -66,6 +66,8 @@ of its page. The promise and its limits are
 | [Warnings](warnings.md) | The `warnings` module: `warn`, categories, filters and `catch_warnings`, with Python's names and lines, and the categories `erfa`, AstroBaryon and Photutils-Baryon warn with, `astrobaryon.utils.exceptions` among them |
 | [Parallel and vector loops](parallel-loops.md) | `prange`, reductions, the disjoint-write rule, adding into shared arrays with `accumulate=`, and `simd` |
 | [Arrays and loops on a GPU](gpu.md) | The `gpu` module: `DeviceArray`, copies between the host and a graphics card, `prange` loops that run there, `DeviceError`, and what is exact |
+| [Windows, the mouse and the keyboard](window.md) | The `window` module: opening a window, showing pixels, and what a person does, as a list of events |
+| [Buttons, sliders and text fields](gui.md) | The `gui` module: controls in a window, the loop that shows them, the keyboard, and controls with the same label |
 | [Tests](tests.md) | `@test` functions and how `baryon test` runs and reports them |
 
 ### Arrays
@@ -76,6 +78,7 @@ of its page. The promise and its limits are
 | [Arithmetic on whole arrays](array-arithmetic.md) | Operators on whole arrays, broadcasting, comparisons that give masks, and choosing elements with a mask or positions |
 | [Array methods](array-methods.md) | `sum`, `min`, `max`, `mean`, `var` and `std`, whole or along an axis, `argsort`, `unique`, `dot`, and the matrix product `@` |
 | [Bytes, printing and functions of arrays](array-functions.md) | `Array.frombuffer` and `a.tobytes()`, how `print` writes an array, the math functions, exact sums, `Array.interp` and random numbers |
+| [Sorting, searching and distinct elements](array-order.md) | `Array.sort`, `a.sort()`, `Array.flip`, `Array.searchsorted` and `Array.unique`, with NumPy's results |
 | [Ranges and conversions of arrays](array-ranges.md) | `Array.arange` and `Array.linspace` with NumPy's bits, `a.astype(dtype)`, and `Array.concatenate` and `Array.stack` |
 | [Arrays of text](text-arrays.md) | `Array[str, 1]`: an array of strings stored end to end as Arrow stores text, built from a list, read by borrowing, looped over and copied |
 | [Missing values](missing-values.md) | `Array[f64 \| None, 1]`: an array whose elements may be `None`, stored as its values and one validity bit each as Arrow stores a nullable column, built from a list, read as `T \| None`, copied, with `isna` and `notna` |
@@ -92,13 +95,17 @@ of its page. The promise and its limits are
 | [Star catalogs](catalogs.md) | `Catalog` and `Catalogs` of the `astrobaryon.coordinates` module: describing a catalog file by its columns, looking names up offline in six formats, what a lookup gives, the errors and the cost |
 | [Column maps for the big catalogs](catalog-maps.md) | How to write a `Catalog` map for any catalog file, and the maps and download pages for Hipparcos, Tycho-2, Gaia DR3, 2MASS, SDSS, the Yale Bright Star Catalogue and OpenNGC |
 | [Angles and places on Earth](angles-and-locations.md) | `Angle`, `Longitude`, `Latitude` and `EarthLocation` of the `astrobaryon.coordinates` module: angles from text, numbers and quantities, written as AstroPy writes them, wrapping, geodetic and geocentric places on three ellipsoids, and the built-in observatory list with each site's source |
+| [What sky positions, angles and times print](printing-sky-values.md) | The text `print` and f-strings write for a `SkyCoord`, an `Angle`, a `Time`, a `Distance` and an `EarthLocation`, AstroPy's, and the few places it differs |
 | [Positions on the sky](sky-coordinates.md) | `SkyCoord` and the frames `ICRS`, `FK5`, `Galactic` and `BarycentricMeanEcliptic` of the `astrobaryon.coordinates` module: positions from quantities, angles or sexagesimal text, with a distance, proper motion and radial velocity, transformed between frames and into `AltAz` at a place and time with refraction and airmass, separations, position angles and space motion, AstroPy's to the last bit |
-| [More sky frames](sky-frames.md) | `FK4` and `FK4NoETerms` with their E-terms and time of observation, `Supergalactic`, `BarycentricTrueEcliptic`, `HCRS`, the heliocentric and geocentric ecliptics, `PrecessedGeocentric` and `Galactocentric` for `SkyCoord`, the path AstroPy takes between frames and the attributes it gives each, AstroPy's to the last bit |
+| [More sky frames](sky-frames.md) | `FK4` and `FK4NoETerms` with their E-terms and time of observation, `Supergalactic`, `BarycentricTrueEcliptic`, `HCRS`, the heliocentric and geocentric ecliptics, `PrecessedGeocentric`, `Galactocentric` and the standards of rest `LSRK`, `LSRD` and `LSR` for `SkyCoord`, proper motions and radial velocities in the fixed frames, the path AstroPy takes between frames and the attributes it gives each, AstroPy's to the last bit |
+| [Velocities of stars](sky-velocities.md) | Proper motions and radial velocities in every fixed frame and in the Galaxy, `v_x`, `v_y` and `v_z`, and `radial_velocity_correction` for the telescope's motion, one or many, as AstroPy names them |
 | [The Sun, the Moon and the planets](sky-bodies.md) | `get_body` and `get_sun`, where a body is seen from the Earth's centre or a place on it, and `get_body_barycentric` and `get_body_barycentric_posvel`, where it is and how fast it moves |
 | [Many positions on the sky](sky-coordinate-arrays.md) | `SkyCoord` holding an array of positions, `SkyCoord[Array[f64, 1]]`: made from arrays by the same keywords as one position, read as `Longitude` and `Latitude` arrays, and transformed into every frame one position takes, in parallel, each element with one position's bits |
 | [Faster transforms at many times](sky-interpolation.md) | `erfa_astrom=ErfaAstromInterpolator(300 * u.s)` on `SkyCoord.transform_to`: what it saves when every row has its own time, how far it moves stars, the Moon and satellites, and the paths it refuses |
 | [Matching catalogs](sky-matching.md) | `match_to_catalog_sky` and `search_around_sky` of `SkyCoord` arrays and AstroPy's functions of those names: each position's nearest catalog position, or every pair within an angle, on a k-d tree searched in parallel, AstroPy's to the last bit |
 | [Angles and points on the sky](sky-functions.md) | `angular_separation`, `position_angle`, `offset_by`, `get_constellation`, `cartesian_to_spherical`, `spherical_to_cartesian`, `rotation_matrix`, `golden_spiral_grid` and matching in space with `match_to_catalog_3d` and `search_around_3d`, as AstroPy names them and to its last bit |
+| [Hour angles and pointing directions](sky-pointing.md) | `HADec`, the frame an equatorial mount points by, and `SkyCoord` made from azimuth and altitude or hour angle and declination, one or many, as AstroPy names them and to its last bit |
+| [Apparent places and satellites](sky-of-date.md) | `TETE`, the apparent right ascension and declination of almanacs, `TEME`, the frame of satellite orbits, and `SkyCoord` made in any frame of a time from angles or from x, y and z, one or many, as AstroPy names them |
 | [Offsets from a target](sky-offsets.md) | `SkyOffsetFrame`, `skyoffset_frame`, `spherical_offsets_to`, `spherical_offsets_by` and `directional_offset_by`: a frame centered on a target, for finder charts, dithers and slits, as AstroPy names them and to its last bit |
 | [FITS headers](fits-headers.md) | `fits.Header`: `fits.Header()`, `append`, `insert`, `remove`, `rename_keyword`, `count`, `index`, `keys`, commentary cards, `tostring` and `totextfile`; long strings on `CONTINUE` cards, HIERARCH keywords, cards that bend the standard, the errors and the differences from AstroPy |
 | [FITS compressed images and checksums](fits-compressed.md) | Tile-compressed images read by `fits.getdata` and written by `fits.CompImageHDU` (`RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1`, `NOCOMPRESS`, quantized floats), and the `CHECKSUM` and `DATASUM` cards, as AstroPy writes and checks them |
@@ -133,9 +140,12 @@ of its page. The promise and its limits are
 | [Times and intervals](astrobaryon-time.md) | AstroBaryon's `Time` and `TimeDelta`: ISO, ISOT, JD and MJD in, UTC, TAI, TT, TDB, TCG and TCB out, arithmetic and comparisons across leap seconds, AstroPy's bits, and what differs from AstroPy |
 | [Time series](astrobaryon-timeseries.md) | `astrobaryon.timeseries`: `TimeSeries.read` of a TESS or Kepler light curve into a `DataFrame` with a column of times, and `fold` and `aggregate_downsample` as functions on times and arrays, AstroPy's bits, and what differs from AstroPy |
 | [AstroPy's constants](astrobaryon-constants.md) | `astrobaryon.constants`: every constant `astropy.constants` gives, `const.G`, `const.c`, `const.M_sun`, as quantities with AstroPy's values, and what is not in it yet |
+| [Three AstroPy table programs](astropy-table-programs.md) | Whole programs with AstroPy and with Baryon, side by side, that print the same text: a VizieR catalog cleaned and matched to Gaia, an observing log grouped by night, and a table with times and positions kept in ECSV, FITS and VOTable |
 | [Moving from AstroPy](astropy-transition.md) | The transition guide: the ten changes every AstroPy user meets, the AstroPy user's table for each subpackage, and the side-by-side programs |
+| [Five AstroPy programs in Baryon](astropy-programs.md) | An observing plan, proper motions, a catalog match, a light curve and image cutouts as AstroPy's users write them, beside the Baryon programs that print the same, with every line that changes and why |
 | [AstroPy coverage](astropy-coverage.md) | Every public name of the AstroPy 8.0.3 subpackages AstroBaryon has started and what Baryon has for it: mapped, not yet built with its roadmap row, or not provided and why |
 | [AstroPy coverage: stats to wcs](astropy-coverage-stats-to-wcs.md) | The coverage list's second part: `astropy.stats`, `astropy.time`, `astropy.timeseries`, `astropy.units`, `astropy.utils.iers`, `astropy.visualization` and `astropy.wcs` |
+| [AstroPy coverage: table](astropy-coverage-table.md) | The coverage list's third part: `astropy.table`, whose abilities a `DataFrame` has mostly under pandas's names |
 | [AstroPy's units](astrobaryon-units.md) | `astrobaryon.units`: every unit `astropy.units` names, `u.Mpc`, `u.solMass`, `u.mJy`, with AstroPy's names and conversion factors, and what is not in it yet |
 | [Sigma clipping and robust statistics](astrobaryon-stats.md) | `astrobaryon.stats`: `sigma_clip`, `SigmaClip`, `sigma_clipped_stats`, `mad_std` and the biweight statistics, with AstroPy's bits, the two ways AstroPy clips, and what differs from AstroPy |
 | [Box least-squares periodograms](astrobaryon-bls.md) | `astrobaryon.timeseries`: `BoxLeastSquares`, the transit search by AstroPy's fast and slow methods, with the transit statistics, and what differs from AstroPy |
@@ -267,5 +277,5 @@ reference leaves the feature out.
 
 These are planned and will get their sections as the work that needs them starts: column-major
 array layout ([decision 0008](../decisions/0008-row-major-arrays.md) promises an opt-in), the
-`stencil` loop form, `with fastmath:`, closures, generators as values, `set` and its comprehensions,
-and the full method lists of the standard library types.
+`stencil` loop form, `with fastmath:`, closures, generators as values, and the full method lists of the
+standard library types.

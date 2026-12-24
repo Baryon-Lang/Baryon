@@ -19,7 +19,7 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import nan, pi
+from math import log10, nan, pi, sqrt
 from astrobaryon_units_physical import physical_type
 
 # The speed of light in m / s and Planck's constant in J s, AstroPy's CODATA 2018 values.
@@ -225,6 +225,31 @@ def _applied_density(code: int, x: f64, pair: Pair) -> f64:
         return x / pair.a / pair.b
     if code == 73:
         return x * pair.a / pair.c
+    return _applied_scale(code, x, pair)
+
+
+def _applied_scale(code: int, x: f64, pair: Pair) -> f64:
+    """`_applied` for the equivalencies of `astrobaryon_units_equivalency_scales`: a Doppler
+    redshift and its velocity in km / s, the permeability in `a`, and in `b` and `c` the
+    medium's and the vacuum's, logarithms, and a plate scale in rad / m in `a`."""
+    if code == 80:
+        shifted = (1.0 + x) * (1.0 + x)
+        return CKMS * (shifted - 1.0) / (shifted + 1.0)
+    if code == 81:
+        beta = x / CKMS
+        return sqrt((1.0 + beta) / (1.0 - beta)) - 1.0
+    if code == 82:
+        return x / pair.a
+    if code == 83:
+        return x * pair.b * pair.c
+    if code == 84:
+        return log10(x)
+    if code == 85:
+        return 10.0**x
+    if code == 86:
+        return x * pair.a
+    if code == 87:
+        return x / pair.a
     return x
 
 

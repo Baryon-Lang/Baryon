@@ -1,12 +1,12 @@
 //! The joins that keep rows without a partner (decision 0045, roadmap 3.13.8):
 //! `left.merge(right, on=..., how="left")`, `"right"` and `"outer"`.
 //!
-//! [`Builder::frame_merge`] numbers the keys as it does for an inner join. The library's
-//! `outer_pairs` (`<std>/frame_outer.byn`, decision 0038) then lists the pairs of rows, with
-//! -1 for the frame that has no row for a pair, and this module builds the columns that such
-//! pairs need: a column of the frame that may have no row becomes one that may hold `None`
-//! ([`Builder::gap_column`]), and a key of an outer join takes its value from whichever
-//! frame has the row ([`Builder::either_key`]).
+//! [`Builder::frame_merge`] lists the pairs of rows with the library's `matched_rows`
+//! (`<std>/frame_lookup.byn`), or for an outer join with its `outer_pairs`
+//! (`<std>/frame_outer.byn`, decision 0038), with -1 for the frame that has no row for a pair.
+//! This module builds the columns that such pairs need: a column of the frame that may have no row
+//! becomes one that may hold `None` ([`Builder::gap_column`]), and a key of an outer join takes its
+//! value from whichever frame has the row ([`Builder::either_key`]).
 
 use crate::builder::Builder;
 use crate::optional_arrays::{VALIDITY, VALUES};
@@ -14,7 +14,7 @@ use mir::{Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, SyntaxKind};
 use types::{Column, Integer, Primitive, Type, TypeKind};
 
-/// The join `how=` names, by the number the library's `outer_pairs` knows it by.
+/// The join `how=` names, by the number the library's `matched_rows` knows it by.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Join {
     /// Rows with a partner only.
@@ -56,28 +56,6 @@ impl<'db> Builder<'db> {
             Some("right") => Join::Right,
             Some("outer") => Join::Outer,
             _ => Join::Inner,
-        }
-    }
-
-    /// A key column of a join of kind `kind`, from the key's column `column` in each frame,
-    /// `sides` with the left frame's first, and the positions `rows` of the pairs in each. An
-    /// inner or left join has a left row in every pair, so the key is the left frame's; a
-    /// right join has a right row in every pair, so it is the right frame's; an outer join
-    /// takes it from whichever frame has the row ([`Builder::either_key`]). The caller owns
-    /// the column. `None` after a report.
-    pub(crate) fn key_column(
-        &mut self,
-        kind: Join,
-        sides: [Place; 2],
-        column: &Column<'db>,
-        rows: &[Place; 2],
-        node: NodeId,
-    ) -> Option<Operand<'db>> {
-        let [left, right] = sides;
-        match kind {
-            Join::Inner | Join::Left => self.chosen_column(left, column, ("taken", &rows[0]), node),
-            Join::Right => self.chosen_column(right, column, ("taken", &rows[1]), node),
-            Join::Outer => self.either_key([left, right], column, rows, node),
         }
     }
 
@@ -160,7 +138,7 @@ impl<'db> Builder<'db> {
     /// none (the library's `either`, `text_either` for text, and `either_bits` for the
     /// validity bitmap of a key that may hold `None`). The caller owns it. `None` after a
     /// report.
-    fn either_key(
+    pub(crate) fn either_key(
         &mut self,
         sides: [Place; 2],
         column: &Column<'db>,

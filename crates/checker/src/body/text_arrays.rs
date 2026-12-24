@@ -10,7 +10,7 @@ use types::{Integer, Primitive, Type, TypeKind};
 /// What an array of `str` can do, for messages.
 const BUILT: &str = "an array of `str` has `len`, indexing, slices, masks, comparisons, \
                      `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, \
-                     `nunique`, `argsort`, `min` and `max`; the rest is roadmap idea I.60";
+                     `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60";
 
 impl<'db> Body<'db> {
     /// `names[i]` on a text array: the element, a `str` borrowed from the array. A slice,
@@ -47,8 +47,13 @@ impl<'db> Body<'db> {
     /// which does not have it yet, and gives the unknown type.
     pub(super) fn text_array_unbuilt(&mut self, node: NodeId, what: &str) -> Type<'db> {
         let message = format!("{what} is not built for an array of `str` yet");
+        // pandas's `names.str.lower()` (roadmap 1.7.99).
+        let hint = match what {
+            "`str`" => "call the method on each element: `Array([name.lower() for name in names])`",
+            _ => BUILT,
+        };
         self.lowerer
-            .error(node, &message, "an array of `str`", Some(BUILT))
+            .error(node, &message, "an array of `str`", Some(hint))
     }
 
     /// A method call on a text array: `copy()` gives a new array with its own bytes,

@@ -52,7 +52,7 @@ its own:
 | `ax.scatter_coord(coordinates, s, color, marker, label)` | Marks the positions of a `SkyCoord` holding many, in whatever frame they are |
 | `ax.plot_coord(coordinates, color, linewidth, linestyle, ...)` | Joins them with lines, straight on the page |
 | `ax.grid(draw_grid, color, linestyle, linewidth)` | Draws the grid of both coordinates, over images and markers and under lines |
-| `ax.savefig(fname)` | Writes the plot, as `Axes.savefig`. `ValueError` when no pixel shown is on the sky |
+| `ax.savefig(fname, dpi=100.0)` | Writes the plot, as `Axes.savefig`. `ValueError` when no pixel shown is on the sky |
 | `ax.finished()` | The plot as plain `Axes`, for a figure of several |
 
 ## The two coordinates

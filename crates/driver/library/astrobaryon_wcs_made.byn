@@ -1,0 +1,87 @@
+"""AstroBaryon's world coordinate systems (roadmap 4.2.18.5): `celestial_frame_to_wcs` of AstroPy's
+`astropy.wcs.utils`, an empty system whose axes are a frame's. Internal to
+`astrobaryon.wcs.utils`, which re-exports it.
+"""
+
+from coordinates_frames import FK4_FRAME, FK4_NO_E_FRAME, FK5, FK5_FRAME, Galactic
+from coordinates_frames import GALACTIC_FRAME, ICRS, ICRS_FRAME
+from coordinates_frames_fk4 import FK4, FK4NoETerms
+from erfa_calendar import epb, epj
+
+from astrobaryon_wcs_wcs import WCS
+
+
+def celestial_frame_to_wcs(frame: ICRS, projection: str = "TAN") -> WCS:
+    """A two-axis system for an image of the sky in `frame` under `projection`, AstroPy's
+    three-letter code: `CTYPE`, `RADESYS` and `EQUINOX` are set, and the reference pixel, the
+    position and the scale are left to fill in.
+
+    ```
+    from astrobaryon.coordinates import ICRS
+    from astrobaryon.wcs.utils import celestial_frame_to_wcs
+
+    w = celestial_frame_to_wcs(ICRS(), projection="SIN")
+    w.wcs.crval = Array([150.1, 2.2])
+    print(w.wcs.ctype, w.wcs.radesys)
+    ```
+    """
+    return _equatorial("ICRS", projection)
+
+
+def celestial_frame_to_wcs(frame: FK5, projection: str = "TAN") -> WCS:
+    """The system for an image in FK5 at the frame's equinox, J2000 unless it has one."""
+    made = _equatorial("FK5", projection)
+    made.wcs.equinox = epj(frame.equinox1, frame.equinox2)
+    return made
+
+
+def celestial_frame_to_wcs(frame: FK4, projection: str = "TAN") -> WCS:
+    """The system for an image in FK4 at the frame's equinox, B1950 unless it has one."""
+    made = _equatorial("FK4", projection)
+    made.wcs.equinox = epb(frame.equinox1, frame.equinox2)
+    return made
+
+
+def celestial_frame_to_wcs(frame: FK4NoETerms, projection: str = "TAN") -> WCS:
+    """The system for an image in FK4 without the E-terms, as for `FK4`."""
+    made = _equatorial("FK4-NO-E", projection)
+    made.wcs.equinox = epb(frame.equinox1, frame.equinox2)
+    return made
+
+
+def celestial_frame_to_wcs(frame: Galactic, projection: str = "TAN") -> WCS:
+    """The system for an image in Galactic longitude and latitude."""
+    made = WCS(naxis=2)
+    made.wcs.ctype = ["GLON-" + projection, "GLAT-" + projection]
+    return made
+
+
+def _equatorial(system: str, projection: str) -> WCS:
+    """The system with right ascension and declination in the frame `RADESYS` calls `system`."""
+    made = WCS(naxis=2)
+    made.wcs.ctype = ["RA---" + projection, "DEC--" + projection]
+    made.wcs.radesys = system.copy()
+    return made
+
+
+def wcs_of_code(
+    code: int, equinox1: f64, equinox2: f64, projection: str,
+) -> Raises[WCS, ValueError]:
+    """The system for the frame numbered `code` in `coordinates_frames`, at the equinox
+    `equinox1 + equinox2`, a Julian date. Raises AstroPy's `ValueError` for a frame FITS headers
+    have no name for."""
+    if code == GALACTIC_FRAME:
+        return celestial_frame_to_wcs(Galactic(), projection)
+    if code == ICRS_FRAME:
+        return _equatorial("ICRS", projection)
+    if code == FK5_FRAME:
+        made = _equatorial("FK5", projection)
+        made.wcs.equinox = epj(equinox1, equinox2)
+        return made
+    if code == FK4_FRAME or code == FK4_NO_E_FRAME:
+        made = _equatorial("FK4" if code == FK4_FRAME else "FK4-NO-E", projection)
+        made.wcs.equinox = epb(equinox1, equinox2)
+        return made
+    raise ValueError(
+        "Could not determine WCS corresponding to the specified coordinate frame."
+    )

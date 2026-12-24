@@ -296,7 +296,13 @@ impl<'db> Body<'db> {
     /// Makes the operand `from`, a quantity in `unit`, a quantity in `target`, by recording
     /// the factor lowering multiplies it by, and returns whether it could: `false` after
     /// reporting, at `node`, two units of different kinds.
-    fn converts(&mut self, node: NodeId, from: Operand<'db>, unit: &Unit, target: &Unit) -> bool {
+    pub(super) fn converts(
+        &mut self,
+        node: NodeId,
+        from: Operand<'db>,
+        unit: &Unit,
+        target: &Unit,
+    ) -> bool {
         if unit == target {
             return true;
         }
@@ -391,6 +397,25 @@ impl<'db> Body<'db> {
                 Some((unknown, unknown, unknown))
             }
             _ => None,
+        }
+    }
+
+    /// `ty`, the type of a variable given a new value, with every quantity in a tuple left unknown,
+    /// so that the value's quantities keep their units: a variable never converts what it is
+    /// given (decision 0078 point 4), and `bind` reports another unit.
+    pub(super) fn without_units(&self, ty: Type<'db>) -> Type<'db> {
+        match ty.kind(self.db) {
+            TypeKind::Tuple(items) => {
+                let items = items
+                    .iter()
+                    .map(|&item| match item.kind(self.db) {
+                        TypeKind::Quantity { .. } => self.lowerer.unknown(),
+                        _ => self.without_units(item),
+                    })
+                    .collect();
+                Type::new(self.db, TypeKind::Tuple(items))
+            }
+            _ => ty,
         }
     }
 
