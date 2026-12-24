@@ -2053,6 +2053,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- `Ellipse(image)` without a `geometry` starts from the middle of the image at 0 degrees, as in
+  Photutils 3.2.0, not half a pixel off at 90 degrees, so a noisy image can give other isophotes
+  (issue #3104, roadmap 1.9.2222).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

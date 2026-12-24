@@ -35,6 +35,10 @@ def shown(name: str, isolist: IsophoteList) -> None:
 
 def main() -> Raises[None, ValueError]:
     image = galaxy(61, 30.3, 29.8, 0.35, 0.7)
+    iso = Ellipse(image).fit_isophote(10.0, noniterate=True)
+    angle = iso.orientation.to(u.rad).value
+    print(f"no geometry {iso.x_center} {iso.y_center} {angle} {iso.intensity:.4f}")
+    shown("fitted from it", Ellipse(image).fit_image(max_sma=20.0))
     geometry = EllipseGeometry(30.0, 30.0, 8.0, 0.3, 0.75 * u.rad)
     for mode in ["bilinear", "nearest_neighbor", "mean", "median"]:
         iso = Ellipse(image, geometry).fit_isophote(15.0, step=0.3, integration_mode=mode)
