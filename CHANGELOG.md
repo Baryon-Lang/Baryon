@@ -827,6 +827,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `2.0 * a`, `-a` and `d1 - d2`, one or many, with AstroPy's numbers, and a `Distance`, two
   longitudes or two latitudes compare
   ([reference](docs/reference/angles-and-locations.md#arithmetic), roadmap 4.2.18.24).
+- **`w.calc_footprint()`** gives the four corners of an image on the sky, and a `WCS` keeps the date of
+  the observation, `w.wcs.dateobs` and `w.wcs.mjdobs`, which `to_header` writes, as in AstroPy
+  ([reference](docs/reference/astrobaryon-wcs.md#writing-a-header), roadmap 4.2.18.25).
 
 ### Changed
 

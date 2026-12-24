@@ -1,0 +1,94 @@
+"""AstroBaryon's world coordinate systems (roadmap 3.32.1): the date of an observation, which a FITS
+header writes as text, `DATE-OBS`, as a Modified Julian Date, `MJD-OBS`, or as both. AstroPy fills
+in the one that is missing from the other, and so does `astrobaryon.wcs`. Internal to it.
+
+The rules are those AstroPy 8.0.3 follows: a date is `YYYY-MM-DD`, with a time `hh:mm:ss` after a
+`T` or a space, or the `DD/MM/YY` of headers written before 1999, whose year is in the 1900s. Text
+of another form is kept as it is and has no Modified Julian Date.
+"""
+
+from erfa_calendar import cal2jd_status, jd2cal_status
+from math import floor, nan
+
+
+def _number(text: str) -> int:
+    """The whole number the digits `text` write, or -1 for text with anything else, or none."""
+    if text == "" or not text.isdigit():
+        return -1
+    try:
+        return int(text)
+    except ValueError:
+        return -1
+
+
+def _seconds(text: str) -> f64:
+    """The seconds of the day of the time `hh:mm:ss` at the start of `text`, NaN without one. What
+    follows the seconds, such as a `Z`, is passed over."""
+    parts = text.split(":")
+    if len(parts) != 3:
+        return nan
+    hour, minute = _number(parts[0]), _number(parts[1])
+    size = 0
+    for letter in parts[2]:
+        if not (letter.isdigit() or letter == "."):
+            break
+        size += 1
+    if hour < 0 or minute < 0:
+        return nan
+    try:
+        return float(hour) * 3600.0 + float(minute) * 60.0 + float(parts[2][:size])
+    except ValueError:
+        return nan
+
+
+def whole_date(text: str) -> str:
+    """The date `text` as FITS writes it now: `DD/MM/YY` and `YYYY/MM/DD` as `YYYY-MM-DD`, and a `T`
+    for a space before the time. Any other text is given back as it is."""
+    kept = text.rstrip()
+    if len(kept) == 8 and kept[2] == "/" and kept[5] == "/":
+        return f"19{kept[6:8]}-{kept[3:5]}-{kept[0:2]}"
+    if len(kept) < 10:
+        return kept.copy()
+    date, rest = kept[0:10].copy(), kept[10:].copy()
+    if date[4] == "/" and date[7] == "/":
+        date = date.replace("/", "-")
+    if rest.startswith(" "):
+        rest = "T" + rest[1:]
+    return date + rest
+
+
+def date_mjd(text: str) -> f64:
+    """The Modified Julian Date of `text`, a date as `whole_date` gives it, or NaN for text that is
+    not `YYYY-MM-DD` with or without a `T` and a time. A day past the month's end counts on into the
+    next month, as in AstroPy."""
+    if len(text) < 10 or text[4] != "-" or text[7] != "-":
+        return nan
+    year, month, day = _number(text[0:4]), _number(text[5:7]), _number(text[8:10])
+    if year < 0 or day < 0:
+        return nan
+    status, _, mjd = cal2jd_status(year, month, day)
+    if status in [-1, -2]:
+        return nan
+    if len(text) == 10 or text[10] != "T":
+        return mjd
+    return mjd + _seconds(text[11:]) / 86400.0
+
+
+def mjd_date(mjd: f64) -> str:
+    """The date of the Modified Julian Date `mjd`, `YYYY-MM-DD` for a whole number and with its time
+    to the millisecond otherwise; empty for NaN or a date out of range."""
+    if not -2500000.0 < mjd < 900000000.0:
+        return ""
+    start = float(floor(mjd))
+    status, year, month, day, _ = jd2cal_status(2400000.5, start)
+    if status != 0:
+        return ""
+    date = f"{year:04d}-{month:02d}-{day:02d}"
+    if mjd == start:
+        return date
+    milliseconds = int(floor((mjd - start) * 86400000.0 + 0.5))
+    seconds = milliseconds // 1000
+    time = f"T{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
+    if milliseconds % 1000 != 0:
+        time = time + f".{milliseconds % 1000:03d}"
+    return date + time

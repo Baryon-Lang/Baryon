@@ -1,14 +1,14 @@
 """AstroBaryon's world coordinate systems (roadmap 3.32.1): writing a `Wcsprm` back into FITS
 header cards, for `WCS.to_header`. Internal to `astrobaryon.wcs`.
 
-The cards are the ones AstroPy 8.0.3 writes, in its order, so a header written here reads back
-in AstroPy as the same system: `WCSAXES`, `CRPIXi`, each `PCi_j` that is not the identity's,
-`CDELTi`, `CUNITi` and `CTYPEi` where they are set, `CRVALi`, `PVi_m`, `LONPOLE` for celestial
-axes, `LATPOLE`, `MJDREF`, then `RADESYS` and `EQUINOX` for equatorial and ecliptic axes. As
-AstroPy does, a `CD` matrix is written as `PCi_j` with `CDELTi` 1, celestial axes are in
-degrees, `LONPOLE` and `LATPOLE` are the ones the transformation uses, and `RADESYS` and
-`EQUINOX` take FITS WCS paper II's defaults, section 3.1: ICRS without an equinox, FK4 before
-1984 and FK5 after, with an equinox of 1950 for FK4 and 2000 for FK5.
+The cards are the ones AstroPy 8.0.3 writes, in its order, so a header written here reads back in
+AstroPy as the same system: `WCSAXES`, `CRPIXi`, each `PCi_j` that is not the identity's, `CDELTi`,
+`CUNITi` and `CTYPEi` where they are set, `CRVALi`, `PVi_m`, `LONPOLE` for celestial axes,
+`LATPOLE`, `MJDREF`, `DATE-OBS` and `MJD-OBS` when known, then `RADESYS` and `EQUINOX` for
+equatorial and ecliptic axes. As AstroPy does, a `CD` matrix is written as `PCi_j` with `CDELTi` 1,
+celestial axes are in degrees, `LONPOLE` and `LATPOLE` are the ones the transformation uses, and
+`RADESYS` and `EQUINOX` take FITS WCS paper II's defaults, section 3.1: ICRS without an equinox, FK4
+before 1984 and FK5 after, with an equinox of 1950 for FK4 and 2000 for FK5.
 
 The values are written whole, each float as Python's shortest text for it, where AstroPy
 rounds to 14 significant digits, and the comments are Baryon's own words (the chief designer,
@@ -16,6 +16,7 @@ card 203).
 """
 
 import fits
+from math import isnan
 
 from astrobaryon_wcs_prm import (
     Wcsprm, linear_matrix, projection_of, reference_frame, setup, takes_frame,
@@ -122,6 +123,10 @@ def wcs_header(prm: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Header,
         latpole = ready.rotation.delta
     header["LATPOLE"] = (latpole, "[deg] Celestial latitude of the native pole")
     header["MJDREF"] = (0.0, "[d] Reference time, MJD")
+    if prm.dateobs != "":
+        header["DATE-OBS"] = (prm.dateobs.copy(), "Date of the observation")
+    if not isnan(prm.mjdobs):
+        header["MJD-OBS"] = (prm.mjdobs, "[d] Date of the observation, MJD")
     if takes_frame(prm):
         system, equinox = reference_frame(prm)
         header["RADESYS"] = (system.copy(), "Reference frame of the coordinates")
