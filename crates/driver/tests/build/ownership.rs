@@ -30,32 +30,15 @@
 //! and print every site's name, so a double free that the system allocator catches fails here
 //! too.
 
-use super::gpu::on_device;
-use super::{baryon_build, package, stderr};
+use super::ownership_program::{DEVICE_ARRAY, Kind, Site, run_sites};
 use std::io;
-use std::process::Command;
-
-/// A kind of value that owns memory, and how the sweep builds, reads and measures one.
-struct Kind {
-    /// The kind's name, which names its test's scratch package.
-    name: &'static str,
-    /// The type that replaces `ITEM` in the sites.
-    annotation: &'static str,
-    /// An expression for a new value, with `@` where the number it is built from goes.
-    new: &'static str,
-    /// The body of `show(v)`, which reads the value through every pointer it holds, one line per
-    /// entry, indented by the test.
-    show: &'static [&'static str],
-    /// The expression `size(v)` returns.
-    size: &'static str,
-}
 
 /// Every kind the sweep covers: text, lists, dicts, sets and arrays, structs, unions and tuples that
 /// hold them, an optional, containers nested two deep, a struct whose class has `__del__`
 /// (decision 0063), alone and in a list, a generic `Copy` struct holding a list, which moves
 /// (decision 0090), and an array on a GPU (decision 0093), whose program builds everywhere and
 /// runs where there is one.
-const KINDS: &[Kind] = &[
+pub(super) const KINDS: &[Kind] = &[
     Kind {
         name: "str",
         annotation: "str",
@@ -221,9 +204,6 @@ const KINDS: &[Kind] = &[
     },
 ];
 
-/// The types and helpers every site uses.
-const PRELUDE: &str = include_str!("../fixtures/ownership/prelude.byn");
-
 /// The sites, one file per theme.
 const SITES: &[&str] = &[
     include_str!("../fixtures/ownership/values.byn"),
@@ -250,16 +230,6 @@ const SITES: &[&str] = &[
 /// the sweep then checks the site for every kind. Empty while no bug the sweep found is open.
 const KNOWN: &[(&str, &str)] = &[];
 
-/// One site: a `# site:` block of a sites file.
-struct Site {
-    /// The name of the function `main` calls.
-    name: String,
-    /// Whether the site does not use `ITEM`, so it runs only in the first kind's program.
-    once: bool,
-    /// The block's text: its comments, helpers and the site function.
-    text: String,
-}
-
 /// Every site in [`SITES`], in file order. A block starts at a line `# site: <name>`, followed
 /// by ` once` for a site that does not depend on the kind.
 fn sites() -> Vec<Site> {
@@ -285,92 +255,12 @@ fn sites() -> Vec<Site> {
     sites
 }
 
-/// The program sweeping `kind` through `sites`, and the first line of each site's block in it,
-/// so a build error's line names the site it is in.
-fn program(kind: &Kind, sites: &[&Site]) -> (String, Vec<(usize, String)>) {
-    let new = |number: &str| kind.new.replace('@', number);
-    let mut lines = vec![format!("def show(v: {}):", kind.annotation)];
-    lines.extend(kind.show.iter().map(|line| format!("    {line}")));
-    lines.extend([
-        String::new(),
-        String::new(),
-        format!("def size(v: {}) -> int:", kind.annotation),
-        format!("    return {}", kind.size),
-        String::new(),
-        String::new(),
-        format!("def make(k: int) -> {}:", kind.annotation),
-        format!("    return {}", new("k")),
-        String::new(),
-    ]);
-    lines.extend(PRELUDE.lines().map(str::to_owned));
-    let mut starts = Vec::with_capacity(sites.len());
-    for site in sites {
-        lines.extend([String::new(), String::new()]);
-        starts.push((lines.len() + 1, site.name.clone()));
-        lines.extend(site.text.lines().map(str::to_owned));
-    }
-    lines.extend([String::new(), String::new(), "def main():".to_owned()]);
-    for site in sites {
-        lines.push(format!("    print(\"-- {}\")", site.name));
-        lines.push(format!("    {}()", site.name));
-    }
-    lines.push(String::new());
-    let text = lines
-        .join("\n")
-        .replace("ITEM", kind.annotation)
-        .replace("NEW1", &new("1"))
-        .replace("NEW2", &new("2"))
-        .replace("NEW3", &new("3"));
-    (text, starts)
-}
-
-/// The names of the sites that the build errors in `errors` point into: each `--> main.byn:L:C`
-/// line, mapped to the last site starting at or before line `L`.
-fn sites_named(errors: &str, starts: &[(usize, String)]) -> Vec<String> {
-    let mut named: Vec<String> = Vec::new();
-    for line in errors.lines() {
-        let Some(location) = line.trim_start().strip_prefix("--> main.byn:") else {
-            continue;
-        };
-        let Some(number) = location
-            .split(':')
-            .next()
-            .and_then(|number| number.parse::<usize>().ok())
-        else {
-            continue;
-        };
-        if let Some((_, name)) = starts.iter().rev().find(|(start, _)| *start <= number)
-            && !named.contains(name)
-        {
-            named.push(name.clone());
-        }
-    }
-    named
-}
-
 /// The fewest sites a kind's program may build. Most kinds build about 90 of the 108; the
 /// optional builds about 50, since borrowing a `str | None` is not built yet. Fewer means the
 /// harness, not the compiler, has gone wrong.
 const MINIMUM_BUILT: usize = 40;
 
-/// The kind whose values are in a GPU's memory.
-const DEVICE_ARRAY: &str = "device-array";
-
-/// What the prelude's `on_device` asserts, seen where a machine has no GPU. Those pass without
-/// running unless `BARYON_REQUIRE_GPU` is set, as it is in CI.
-const NO_DEVICE: &str = "this machine has no GPU";
-
-/// Whether Valgrind can run here.
-fn valgrind() -> bool {
-    Command::new("valgrind")
-        .arg("--version")
-        .output()
-        .is_ok_and(|output| output.status.success())
-}
-
-/// Sweeps `kind`: builds its program, dropping each site the compiler does not build yet, then
-/// runs it, under Valgrind where there is one, and checks that every site ran and nothing was
-/// read after it was freed, freed twice, read uninitialised or leaked.
+/// Sweeps the kind at `index` of [`KINDS`] through every site that applies to it.
 ///
 /// # Errors
 ///
@@ -378,86 +268,20 @@ fn valgrind() -> bool {
 ///
 /// # Panics
 ///
-/// Panics, failing the test, when a site fails or the harness has dropped so many sites that
-/// it, not the compiler, has gone wrong.
+/// Panics, failing the test, as [`run_sites`] does.
 fn sweep(index: usize) -> io::Result<()> {
     let kind = &KINDS[index];
-    let all = sites();
-    let mut kept: Vec<&Site> = all
-        .iter()
+    let all: Vec<Site> = sites()
+        .into_iter()
         .filter(|site| !site.once || index == 0)
         .filter(|site| KNOWN.iter().all(|(name, _)| *name != site.name))
         .collect();
-    let mut skipped: Vec<String> = Vec::new();
-    let directory = package(&format!("ownership-{}", kind.name), &[])?;
-    let source = directory.join("package").join("main.byn");
-    std::fs::create_dir_all(directory.join("package"))?;
-    let program = loop {
-        let (text, starts) = program(kind, &kept);
-        std::fs::write(&source, text)?;
-        let (output, program) = baryon_build(&directory)?;
-        if output.status.success() {
-            break program;
-        }
-        let errors = stderr(&output);
-        let named = sites_named(&errors, &starts);
-        assert!(
-            !named.is_empty(),
-            "the `{}` sweep failed outside any site:\n{errors}",
-            kind.name
-        );
-        kept.retain(|site| !named.contains(&site.name));
-        skipped.extend(named);
-    };
-    let checked = valgrind();
-    let mut command = if checked {
-        let mut command = Command::new("valgrind");
-        command
-            .args([
-                "--quiet",
-                "--error-exitcode=99",
-                "--leak-check=full",
-                "--errors-for-leak-kinds=definite",
-                "--show-leak-kinds=definite",
-            ])
-            .arg(&program);
-        command
-    } else {
-        Command::new(&program)
-    };
-    if kind.name == DEVICE_ARRAY {
-        command = on_device(command)?;
-    }
-    let ran = command.current_dir(&directory).output()?;
-    let printed = String::from_utf8_lossy(&ran.stdout);
-    let required = std::env::var_os("BARYON_REQUIRE_GPU").is_some();
-    if !required && stderr(&ran).contains(NO_DEVICE) {
-        return Ok(());
-    }
-    assert_eq!(
-        ran.status.code(),
-        Some(0),
-        "the `{}` sweep failed{}:\n{}",
-        kind.name,
-        if checked { " under Valgrind" } else { "" },
-        stderr(&ran)
-    );
-    let ran_sites: Vec<&str> = printed
-        .lines()
-        .filter_map(|line| line.strip_prefix("-- "))
-        .collect();
-    let expected: Vec<&str> = kept.iter().map(|site| site.name.as_str()).collect();
-    assert_eq!(
-        ran_sites, expected,
-        "the `{}` sweep stopped early",
-        kind.name
-    );
-    assert!(
-        kept.len() >= MINIMUM_BUILT,
-        "the `{}` sweep built only {} sites; skipped: {skipped:?}",
-        kind.name,
-        kept.len()
-    );
+    run_sites(
+        kind,
+        &format!("ownership-{}", kind.name),
+        &all,
+        MINIMUM_BUILT,
+    )?;
     Ok(())
 }
 
