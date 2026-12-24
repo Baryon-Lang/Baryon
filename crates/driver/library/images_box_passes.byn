@@ -1,0 +1,155 @@
+"""Internal file of `images` (roadmap 4.8.39): Pillow's box blur, and its Gaussian blur, which is
+three box blurs in a row, to the same numbers. A program cannot import this file.
+
+A box may reach a part of a pixel further to each side. The sum in the box moves along a line, so
+the time does not grow with the radius. The arithmetic is that of Pillow's `BoxBlur.c`, in whole
+numbers with 24 bits after the point; `THIRD-PARTY-NOTICES.md` has its license. The radius for a
+Gaussian is that of Gwosdek, Grewenig, Bruhn and Weickert, "Theoretical foundations of Gaussian
+convolution by extended box filtering" (SSVM, 2011).
+
+`images.filters.gaussian_blur` is nearer to a Gaussian and works on light, not on the sRGB numbers.
+"""
+
+from math import floor, sqrt
+
+_HALF: Final = 8388608  # half of 2²⁴, which rounds to the nearest
+_TOGETHER: Final = 64  # the samples of a row that are blurred down the picture together
+
+
+class _Reach(Struct, Copy):
+    """How far a box reaches to each side: `whole` pixels, whose samples count `inner` each, and a
+    part of the next, which counts `outer`. All the weights add up to 2²⁴."""
+
+    whole: int
+    inner: int
+    outer: int
+
+
+def _reach_of(radius: f32) -> _Reach:
+    """The reach of a box of `radius`, worked out in `f32` as Pillow does."""
+    whole = int(radius)
+    inner = int(f32(16777216) / (radius * f32(2) + f32(1)))
+    return _Reach(whole, inner, (16777216 - (2 * whole + 1) * inner) // 2)
+
+
+def box_blurred(
+    samples: Array[u8, 3], across: f32, down: f32, passes: int
+) -> Array[u8, 3]:
+    """8-bit `samples` with each replaced by the mean of its channel in a box that reaches `across`
+    pixels to both sides and `down` pixels up and down, each at least 0, `passes` times over. The
+    edge pixels repeat outwards."""
+    return _box_blurred(samples, across, down, passes, _from_byte, _to_byte)
+
+
+def box_blurred(
+    samples: Array[u16, 3], across: f32, down: f32, passes: int
+) -> Array[u16, 3]:
+    """The same for 16-bit `samples`."""
+    return _box_blurred(samples, across, down, passes, _from_word, _to_word)
+
+
+def box_radius(deviation: f32) -> f32:
+    """The reach of the box that, three times over, is nearest to a Gaussian of the standard
+    `deviation`."""
+    variance = deviation * deviation / f32(3)
+    length = f32(sqrt(12.0 * f64(variance) + 1.0))
+    whole = f32(floor((f64(length) - 1.0) / 2.0))
+    two, one = f32(2), f32(1)
+    part = (two * whole + one) * (whole * (whole + one) - f32(3) * variance)
+    part = part / (f32(6) * (variance - (whole + one) * (whole + one)))
+    return whole + part
+
+
+def _box_blurred[T: Number](
+    samples: Array[T, 3], across: f32, down: f32, passes: int, load: Callable[[T], int],
+    store: Callable[[int], T],
+) -> Array[T, 3]:
+    """`box_blurred` for any whole number type: the rows first, then the columns."""
+    rows, columns, channels = samples.shape
+    out = samples.copy()
+    width = columns * channels
+    if across > 0:
+        reach = _reach_of(across)
+        for row in prange(rows):
+            line: Array[int, 1] = Array.zeros(width, int)
+            for column in range(columns):
+                for channel in range(channels):
+                    line[column * channels + channel] = load(samples[row, column, channel])
+            for _ in range(passes):
+                line = _blurred_line(line, channels, reach)
+            for column in range(columns):
+                for channel in range(channels):
+                    out[row, column, channel] = store(line[column * channels + channel])
+    if down > 0:
+        reach = _reach_of(down)
+        groups = (columns + _TOGETHER - 1) // _TOGETHER
+        # Each group of columns on a core of its own.
+        parts: Array[T, 3] = Array.zeros((groups, rows, _TOGETHER * channels), T)
+        for group in prange(groups):
+            first = group * _TOGETHER
+            held = min(columns - first, _TOGETHER)
+            each = held * channels
+            line: Array[int, 1] = Array.zeros(rows * each, int)
+            for row in range(rows):
+                for column in range(held):
+                    for channel in range(channels):
+                        line[row * each + column * channels + channel] = load(
+                            out[row, first + column, channel]
+                        )
+            for _ in range(passes):
+                line = _blurred_line(line, each, reach)
+            for row in range(rows):
+                for i in range(each):
+                    parts[group, row, i] = store(line[row * each + i])
+        for row in prange(rows):
+            for column in range(columns):
+                group, start = column // _TOGETHER, column % _TOGETHER * channels
+                for channel in range(channels):
+                    out[row, column, channel] = parts[group, row, start + channel]
+    return out
+
+
+def _blurred_line(line: Array[int, 1], each: int, reach: _Reach) -> Array[int, 1]:
+    """`line`, places of `each` samples that are blurred side by side, after one box blur of
+    `reach`."""
+    count = len(line) // each
+    last = (count - 1) * each
+    out: Array[int, 1] = Array.zeros(len(line), int)
+    # What the box holds one place before the first.
+    held: Array[int, 1] = Array.zeros(each, int)
+    near = min(reach.whole, count)
+    for i in range(each):
+        held[i] = line[i] * (reach.whole + 1) + line[last + i] * (reach.whole - near)
+    for place in range(near):
+        for i in range(each):
+            held[i] += line[place * each + i]
+    for place in range(count):
+        behind = max(place - reach.whole - 1, 0) * each
+        ahead = min((place + reach.whole) * each, last)
+        beyond = min((place + reach.whole + 1) * each, last)
+        for i in range(each):
+            total = held[i] + line[ahead + i] - line[behind + i]
+            held[i] = total
+            edges = line[behind + i] + line[beyond + i]
+            out[place * each + i] = (total * reach.inner + edges * reach.outer + _HALF) >> 24
+    return out
+
+
+def _from_byte(sample: u8) -> int:
+    """An 8-bit sample as an `int`."""
+    return int(sample)
+
+
+def _from_word(sample: u16) -> int:
+    """The same for a 16-bit sample."""
+    return int(sample)
+
+
+def _to_byte(number: int) -> u8:
+    """A mean of 8-bit samples as one."""
+    return u8(number)
+
+
+def _to_word(number: int) -> u16:
+    """A mean of 16-bit samples as one."""
+    return u16(number)

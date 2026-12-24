@@ -1,0 +1,147 @@
+"""Puts one picture of noise through the filters and functions of Pillow's modules in 8 bits, 16 bits
+and floats, and prints how far apart the results are in steps of 8 bits. Pillow has no colour of 16
+bits or floats to compare with. Then the errors, and a filter that a program writes itself.
+"""
+
+from images import Filter, Image, ImageChops, ImageEnhance, ImageFilter, ImageOps
+
+
+class Halved(Struct, Filter):
+    """A filter of the program's own."""
+
+    def filter(self, image: Image) -> Raises[Image, ValueError]:
+        """Every sample halved."""
+        return Image.fromarray(image.to_array(u8) // 2)
+
+
+def noise() -> Raises[Image, ValueError]:
+    """A picture of noise with alpha."""
+    pixels: Array[u8, 3] = Array.zeros((19, 27, 4), u8)
+    state = 11
+    for row in range(19):
+        for column in range(27):
+            for channel in range(4):
+                state = (state * 1103515245 + 12345) & 0x7FFFFFFF
+                pixels[row, column, channel] = u8(state >> 23)
+    return Image.fromarray(pixels)
+
+
+def apart(bytes: Image, deep: Image) -> f64:
+    """The largest difference of two samples, in steps of 8 bits, rounded up to a half. Floats are
+    not clipped by the library, so they are here."""
+    first, second = bytes.to_array(f32).astype(f64), deep.to_array(f32).astype(f64)
+    most = 0.0
+    for row in range(first.shape[0]):
+        for column in range(first.shape[1]):
+            for channel in range(first.shape[2]):
+                seen = min(max(second[row, column, channel], 0.0), 1.0)
+                most = max(most, abs(first[row, column, channel] - seen) * 255.0)
+    return 0.0 if most < 1e-4 else f64(int(most * 2.0 + 0.999)) / 2.0
+
+
+def changed(image: Image, name: str) -> Raises[Image, ValueError]:
+    """`image` after the change called `name`."""
+    if name == "sharpen":
+        return image.filter(ImageFilter.SHARPEN)
+    if name == "kernel":
+        return image.filter(ImageFilter.Kernel((3, 3), [1.0 for _ in range(9)], 12.0, 10.0))
+    if name == "median":
+        return image.filter(ImageFilter.MedianFilter(5))
+    if name == "smallest":
+        return image.filter(ImageFilter.MinFilter(3))
+    if name == "largest":
+        return image.filter(ImageFilter.MaxFilter(7))
+    if name == "contrast":
+        return ImageEnhance.Contrast(image).enhance(1.5)
+    if name == "color":
+        return ImageEnhance.Color(image).enhance(0.5)
+    if name == "fit":
+        return ImageOps.fit(image.getchannel("G"), (12, 12))
+    if name == "invert":
+        return ImageOps.invert(image)
+    if name == "expand":
+        return ImageOps.expand(image, 2, "orange")
+    if name == "blur":
+        return image.filter(ImageFilter.GaussianBlur(1.5))
+    if name == "unsharp":
+        return image.filter(ImageFilter.UnsharpMask(1.5, 80, 0))
+    return image.point(half)
+
+
+def half(value: int) -> f64:
+    """Half of a sample."""
+    return f64(value) / 2.0
+
+
+def attempt(name: str, image: Image) -> None:
+    """Prints the error of a call that must fail."""
+    try:
+        if name == "gray":
+            Image.new("GRAY", (1, 1))
+        elif name == "bands":
+            Image.merge("RGB", [image.getchannel("R")])
+        elif name == "band":
+            Image.merge("RGB", (image.copy(), image.copy(), image.copy()))
+        elif name == "sizes":
+            Image.blend(image, image.crop((0, 0, 3, 3)), 0.5)
+        elif name == "even":
+            image.filter(ImageFilter.MedianFilter(4))
+        elif name == "rank":
+            image.filter(ImageFilter.RankFilter(3, 9))
+        elif name == "radius":
+            image.filter(ImageFilter.GaussianBlur(-1.0))
+        elif name == "weights":
+            image.filter(ImageFilter.Kernel((3, 3), [1.0, 2.0]))
+        elif name == "nothing":
+            image.filter(ImageFilter.Kernel((3, 3), [0.0 for _ in range(9)]))
+        elif name == "name":
+            image.filter("SHARP")
+        elif name == "float":
+            image.convert("RGB;F").filter(ImageFilter.BoxBlur(1.0))
+        elif name == "mode":
+            image.convert("RGB;16").filter(ImageFilter.ModeFilter(3))
+        elif name == "deep":
+            ImageOps.equalize(image.convert("RGB;16"))
+        elif name == "chops":
+            ImageChops.add(image, image.convert("RGB"))
+        elif name == "bits":
+            ImageOps.posterize(image, 9)
+        elif name == "box":
+            image.resize((5, 5), box=(0.0, 0.0, 28.0, 5.0))
+        elif name == "pixel":
+            image.getpixel((27, 0))
+        elif name == "sample":
+            copy = image.copy()
+            copy.putpixel((0, 0), (1, 2, 3, 256))
+        elif name == "paste":
+            copy = image.copy()
+            copy.paste(image, (0, 0, 5, 5))
+    except ValueError as error:
+        print(name, "->", error)
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints the differences, the errors and the program's own filter."""
+    image = noise()
+    words, floats = image.convert("RGBA;16"), image.convert("RGBA;F")
+    names = [
+        "sharpen", "kernel", "median", "smallest", "largest", "contrast", "color", "fit", "invert",
+        "expand",
+    ]
+    for name in names:
+        plain = changed(image, name)
+        print(name, apart(plain, changed(words, name)), apart(plain, changed(floats, name)))
+    for name in ["blur", "unsharp", "point"]:
+        print(name, apart(changed(image, name), changed(words, name)))
+    tries = [
+        "gray", "bands", "band", "sizes", "even", "rank", "radius", "weights", "nothing", "name",
+        "float", "mode", "deep", "chops", "bits", "box", "pixel", "sample", "paste",
+    ]
+    for name in tries:
+        attempt(name, image)
+    print(image.getpixel((3, 4)), image.filter(Halved()).getpixel((3, 4)))
+    clear = Image.new("RGBA", (6, 5))
+    print(clear.getpixel((0, 0)), clear.getbbox(), clear.format)
+    clear.putpixel((2, 1), (9, 8, 7, 200))
+    clear.putpixel((-1, -1), [1, 2, 3, 4])
+    print(clear.getbbox(), clear.convert("RGB").getbbox())

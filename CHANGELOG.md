@@ -422,6 +422,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   reads GIMP's palettes, gradients, patterns and brushes,
   [`images.retouch`](docs/reference/image-retouch.md) clones, heals, dodges and burns, and
   [`images.symmetry`](docs/reference/image-symmetry.md) repeats a path (roadmap 4.8.16, 4.8.17).
+- **Pillow's tutorial in Baryon.** `images` has `ImageFilter`, `ImageOps`, `ImageEnhance` and
+  `ImageChops`, [with Pillow's results exactly](docs/reference/image-pillow.md), and `Image` has
+  `new`, `split`, `merge`, `blend`, `point`, `filter`, `histogram`, `getbbox`, `getpixel`,
+  `putpixel` and `format`. `save` takes a format, `resize` a box and `paste` a colour. A module's
+  submodule can be imported by name, `from images import filters` (roadmap 4.8.38, 4.8.39).
 - **Text on pictures.** [`images.fonts`](docs/reference/image-text.md) turns text into a path, in
   the built-in font or any TrueType or OpenType file, with kerning, ligatures and accents, broken
   into lines or along a curve. Scripts that need shaping, such as Arabic, are an error for now

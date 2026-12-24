@@ -1,0 +1,258 @@
+"""Internal file of `images` (roadmap 4.8.39): filters that put the samples of a square around each
+pixel in order, with Pillow's results. A program cannot import this file.
+
+Smallest and largest samples are found along the rows and then down the columns, each line cut into
+pieces as long as the square is wide, so the time does not grow with it (van Herk, "A fast algorithm
+for local minimum and maximum filters", Pattern Recognition Letters 13, 1992; Gil and Werman, 1993).
+Other ranks of 8 and 16 bits are counted: from one pixel to the next only the samples that leave the
+square and those that enter it are counted again (Huang, Yang and Tang, 1979). Floats are sorted in
+part.
+"""
+
+_TOGETHER: Final = 64  # the pixels of a row that are gone through down the picture together
+
+
+def ranked(samples: Array[u8, 3], size: int, rank: int) -> Array[u8, 3]:
+    """8-bit `samples`, each replaced by the one at `rank`, from 0, among those of its channel in
+    the square of `size` by `size` pixels around it, `size` odd. The edge pixels repeat outwards."""
+    if rank == 0 or rank == size * size - 1:
+        return _extremes(samples, size, rank == 0)
+    return _counted(samples, size, rank, 4, _from_byte, _to_byte)
+
+
+def ranked(samples: Array[u16, 3], size: int, rank: int) -> Array[u16, 3]:
+    """The same for 16-bit `samples`."""
+    if rank == 0 or rank == size * size - 1:
+        return _extremes(samples, size, rank == 0)
+    return _counted(samples, size, rank, 8, _from_word, _to_word)
+
+
+def ranked(samples: Array[f32, 3], size: int, rank: int) -> Array[f32, 3]:
+    """The same for float `samples`."""
+    if rank == 0 or rank == size * size - 1:
+        return _extremes(samples, size, rank == 0)
+    return _sorted_out(samples, size, rank)
+
+
+def _extremes[T: Number](samples: Array[T, 3], size: int, is_least: bool) -> Array[T, 3]:
+    """The smallest or largest samples of each square."""
+    rows, columns, channels = samples.shape
+    out = samples.copy()
+    if size == 1 or rows == 0 or columns == 0:
+        return out
+    for row in prange(rows):
+        line: Array[T, 1] = Array.zeros(columns * channels, T)
+        for column in range(columns):
+            for channel in range(channels):
+                line[column * channels + channel] = samples[row, column, channel]
+        line = _extreme_line(line, channels, size, is_least)
+        for column in range(columns):
+            for channel in range(channels):
+                out[row, column, channel] = line[column * channels + channel]
+    groups = (columns + _TOGETHER - 1) // _TOGETHER
+    # Each group of columns on a core of its own.
+    parts: Array[T, 3] = Array.zeros((groups, rows, _TOGETHER * channels), T)
+    for group in prange(groups):
+        first = group * _TOGETHER
+        held = min(columns - first, _TOGETHER)
+        each = held * channels
+        line: Array[T, 1] = Array.zeros(rows * each, T)
+        for row in range(rows):
+            for column in range(held):
+                for channel in range(channels):
+                    at = row * each + column * channels + channel
+                    line[at] = out[row, first + column, channel]
+        line = _extreme_line(line, each, size, is_least)
+        for row in range(rows):
+            for i in range(each):
+                parts[group, row, i] = line[row * each + i]
+    for row in prange(rows):
+        for column in range(columns):
+            group, start = column // _TOGETHER, column % _TOGETHER * channels
+            for channel in range(channels):
+                out[row, column, channel] = parts[group, row, start + channel]
+    return out
+
+
+def _extreme_line[T: Number](
+    line: Array[T, 1], each: int, size: int, is_least: bool
+) -> Array[T, 1]:
+    """The smallest or largest of the `size` places around each place of `line`, places of `each`
+    samples that are gone through side by side."""
+    count = len(line) // each
+    reach = size // 2
+    length = count + 2 * reach
+    # `ahead` runs from the start of each piece to a place, `behind` from a place to its end.
+    ahead: Array[T, 1] = Array.zeros(length * each, T)
+    for place in range(length):
+        source = min(max(place - reach, 0), count - 1) * each
+        for i in range(each):
+            ahead[place * each + i] = line[source + i]
+    behind = ahead.copy()
+    for place in range(1, length):
+        if place % size != 0:
+            _keep_extremes(ahead, place * each, (place - 1) * each, each, is_least)
+    for place in range(length - 2, -1, -1):
+        if place % size != size - 1:
+            _keep_extremes(behind, place * each, (place + 1) * each, each, is_least)
+    out: Array[T, 1] = Array.zeros(len(line), T)
+    for place in range(count):
+        for i in range(each):
+            first, last = behind[place * each + i], ahead[(place + 2 * reach) * each + i]
+            if is_least:
+                out[place * each + i] = first if first < last else last
+            else:
+                out[place * each + i] = first if first > last else last
+    return out
+
+
+def _keep_extremes[T: Number](
+    line: InOut[Array[T, 1]], at: int, other: int, each: int, is_least: bool
+) -> None:
+    """Gives the `each` samples of `line` from `at` on the smaller or larger of themselves and those
+    from `other` on."""
+    for i in range(each):
+        first, last = line[at + i], line[other + i]
+        if is_least:
+            line[at + i] = first if first < last else last
+        else:
+            line[at + i] = first if first > last else last
+
+
+def _counted[T: Number](
+    samples: Array[T, 3], size: int, rank: int, half: int, number: Callable[[T], int],
+    sample: Callable[[int], T],
+) -> Array[T, 3]:
+    """The samples at `rank` of twice `half` bits, which `number` and `sample` change to and from
+    whole numbers. Beside the count of each value are those of groups of values."""
+    rows, columns, channels = samples.shape
+    out = samples.copy()
+    reach = size // 2
+    group = 1 << half
+    for row in prange(rows):
+        for channel in range(channels):
+            counts, sums = Array.zeros(group * group, i32), Array.zeros(group, i32)
+            place, before = 0, 0  # the group of the last result, and what is counted before it
+            for step in range(-reach - 1, reach):
+                for i in range(-reach, reach + 1):
+                    y, x = min(max(row + i, 0), rows - 1), min(max(step, 0), columns - 1)
+                    value = number(samples[y, x, channel])
+                    counts[value] += 1
+                    sums[value >> half] += 1
+                    before += 1 if value >> half < place else 0
+            for column in range(columns):
+                left, right = max(column - reach - 1, 0), min(column + reach, columns - 1)
+                for i in range(-reach, reach + 1):
+                    y = min(max(row + i, 0), rows - 1)
+                    old, new = number(samples[y, left, channel]), number(samples[y, right, channel])
+                    counts[old] -= 1
+                    counts[new] += 1
+                    sums[old >> half] -= 1
+                    sums[new >> half] += 1
+                    before -= 1 if old >> half < place else 0
+                    before += 1 if new >> half < place else 0
+                while before > rank:
+                    place -= 1
+                    before -= int(sums[place])
+                while before + int(sums[place]) <= rank:
+                    before += int(sums[place])
+                    place += 1
+                value = place * group
+                so_far = before + int(counts[value])
+                while so_far <= rank:
+                    value += 1
+                    so_far += int(counts[value])
+                out[row, column, channel] = sample(value)
+    return out
+
+
+def _sorted_out(samples: Array[f32, 3], size: int, rank: int) -> Array[f32, 3]:
+    """The samples at `rank`, each found by Hoare's selection."""
+    rows, columns, channels = samples.shape
+    out = samples.copy()
+    reach = size // 2
+    for row in prange(rows):
+        held: Array[f32, 1] = Array.zeros(size * size, f32)
+        for column in range(columns):
+            for channel in range(channels):
+                at = 0
+                for i in range(-reach, reach + 1):
+                    y = min(max(row + i, 0), rows - 1)
+                    for j in range(-reach, reach + 1):
+                        held[at] = samples[y, min(max(column + j, 0), columns - 1), channel]
+                        at += 1
+                out[row, column, channel] = _selected(held, rank)
+    return out
+
+
+def _selected(held: InOut[Array[f32, 1]], rank: int) -> f32:
+    """The number at `rank` of `held` in order, which it sorts in part."""
+    low, high = 0, len(held) - 1
+    while low < high:
+        middle = held[rank]
+        i, j = low, high
+        while i <= j:
+            while held[i] < middle:
+                i += 1
+            while middle < held[j]:
+                j -= 1
+            if i <= j:
+                kept = held[i]
+                held[i] = held[j]
+                held[j] = kept
+                i += 1
+                j -= 1
+        if j < rank:
+            low = i
+        if rank < i:
+            high = j
+    return held[rank]
+
+
+def commonest(samples: Array[u8, 3], size: int) -> Array[u8, 3]:
+    """8-bit `samples`, each replaced by the value found most often in its channel among the pixels
+    up to `size // 2` away that lie in the picture, the smallest of several. One found only once or
+    twice does not count, and where there is no other the sample stays."""
+    rows, columns, channels = samples.shape
+    out = samples.copy()
+    reach = size // 2
+    for row in prange(rows):
+        top, bottom = max(row - reach, 0), min(row + reach + 1, rows)
+        for channel in range(channels):
+            counts = Array.zeros(256, i32)
+            for y in range(top, bottom):
+                for x in range(min(reach, columns)):
+                    counts[int(samples[y, x, channel])] += 1
+            for column in range(columns):
+                for y in range(top, bottom):
+                    if column + reach < columns:
+                        counts[int(samples[y, column + reach, channel])] += 1
+                    if column - reach - 1 >= 0:
+                        counts[int(samples[y, column - reach - 1, channel])] -= 1
+                best = 0
+                for value in range(1, 256):
+                    if counts[value] > counts[best]:
+                        best = value
+                if counts[best] > 2:
+                    out[row, column, channel] = u8(best)
+    return out
+
+
+def _from_byte(sample: u8) -> int:
+    """An 8-bit sample as an `int`."""
+    return int(sample)
+
+
+def _from_word(sample: u16) -> int:
+    """The same for a 16-bit sample."""
+    return int(sample)
+
+
+def _to_byte(value: int) -> u8:
+    """An 8-bit sample from its number."""
+    return u8(value)
+
+
+def _to_word(value: int) -> u16:
+    """The same for 16 bits."""
+    return u16(value)

@@ -282,11 +282,19 @@ impl<'a> Importer<'a> {
         if (module, member) == ("enum", "Enum") {
             return Definition::Builtin("Enum");
         }
-        self.library_at(module, member, depth)
-            .unwrap_or_else(|| Definition::Standard {
+        if let Some(found) = self.library_at(module, member, depth) {
+            return found;
+        }
+        match standard(&format!("{module}.{member}")) {
+            Some(submodule) => Definition::Standard {
+                module: submodule,
+                member: None,
+            },
+            None => Definition::Standard {
                 module,
                 member: Some(member.to_owned()),
-            })
+            },
+        }
     }
 
     /// The definition of `name` in the standard library's source file for `module`, if the

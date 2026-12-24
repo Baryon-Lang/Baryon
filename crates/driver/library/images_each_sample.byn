@@ -1,0 +1,156 @@
+"""Internal file of `images` (roadmap 4.8.38): changes the samples of a picture one at a time, by a
+table or together with those of another picture, with Pillow's rounding. A program cannot import
+this file. `images_each` does the like for `images.filters`, which keep the alpha.
+"""
+
+from math import isnan
+
+
+def looked_up_each(samples: Array[u8, 3], table: Array[u8, 1]) -> Array[u8, 3]:
+    """8-bit `samples`, each replaced by its entry in `table`: one of 256 entries for all channels,
+    or 256 for each channel, the first one's first."""
+    return _looked_up(samples, table, 256, _byte)
+
+
+def looked_up_each(samples: Array[u16, 3], table: Array[u16, 1]) -> Array[u16, 3]:
+    """The same for 16-bit `samples` and tables of 65,536 entries."""
+    return _looked_up(samples, table, 65536, _word)
+
+
+def _looked_up[T: Number](
+    samples: Array[T, 3], table: Array[T, 1], values: int, place: Callable[[T], int]
+) -> Array[T, 3]:
+    """`looked_up_each` for samples of so many `values`, which `place` makes an index."""
+    rows, columns, channels = samples.shape
+    step = values if len(table) > values else 0
+    out: Array[T, 3] = Array.zeros((rows, columns, channels), T)
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                out[row, column, channel] = table[
+                    channel * step + place(samples[row, column, channel])
+                ]
+    return out
+
+
+def _byte(sample: u8) -> int:
+    """An 8-bit sample as an index."""
+    return int(sample)
+
+
+def _word(sample: u16) -> int:
+    """A 16-bit sample as an index."""
+    return int(sample)
+
+
+def rounded(number: f64, top: int) -> int:
+    """The whole number from 0 to `top` nearest to `number`, the even one of two as near; 0 for
+    NaN."""
+    if isnan(number):
+        return 0
+    return round(min(max(number, 0.0), f64(top)))
+
+
+def blended(first: Array[u8, 3], second: Array[u8, 3], share: f32) -> Array[u8, 3]:
+    """`first` with `share` of the way to `second`, two arrays of one shape. The arithmetic is that
+    of Pillow's `Blend.c`, in `f32`, with the fraction cut off."""
+    return _blended(first, second, share, _from_byte, _cut_to_byte)
+
+
+def blended(first: Array[u16, 3], second: Array[u16, 3], share: f32) -> Array[u16, 3]:
+    """The same for 16-bit samples."""
+    return _blended(first, second, share, _from_word, _cut_to_word)
+
+
+def blended(first: Array[f32, 3], second: Array[f32, 3], share: f32) -> Array[f32, 3]:
+    """The same for float samples, neither cut off nor clipped."""
+    return _blended(first, second, share, _same, _same)
+
+
+def _blended[T: Number](
+    first: Array[T, 3], second: Array[T, 3], share: f32, load: Callable[[T], f32],
+    store: Callable[[f32], T],
+) -> Array[T, 3]:
+    """`blended` for any number type."""
+    if share == 0:
+        return first.copy()
+    if share == 1:
+        return second.copy()
+    rows, columns, channels = first.shape
+    out: Array[T, 3] = Array.zeros((rows, columns, channels), T)
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                old = load(first[row, column, channel])
+                new = load(second[row, column, channel])
+                out[row, column, channel] = store(old + share * (new - old))
+    return out
+
+
+def _from_byte(sample: u8) -> f32:
+    """An 8-bit sample as a float, its number unchanged."""
+    return f32(sample)
+
+
+def _from_word(sample: u16) -> f32:
+    """The same for a 16-bit sample."""
+    return f32(sample)
+
+
+def _same(sample: f32) -> f32:
+    """A float sample as it is."""
+    return sample
+
+
+def _cut_to_byte(number: f32) -> u8:
+    """`number` clipped to 0 to 255, its fraction cut off."""
+    return u8(int(min(max(number, f32(0)), f32(255))))
+
+
+def _cut_to_word(number: f32) -> u16:
+    """`number` clipped to 0 to 65535, its fraction cut off."""
+    return u16(int(min(max(number, f32(0)), f32(65535))))
+
+
+def sharpened(
+    samples: Array[u8, 3], soft: Array[u8, 3], percent: int, threshold: int
+) -> Array[u8, 3]:
+    """8-bit `samples` with `percent` of what sets them apart from `soft`, their blurred copy, added
+    where that is more than `threshold`, as Pillow's `UnsharpMask.c` does."""
+    return _sharpened(samples, soft, percent, threshold, 255, _byte, _to_byte)
+
+
+def sharpened(
+    samples: Array[u16, 3], soft: Array[u16, 3], percent: int, threshold: int
+) -> Array[u16, 3]:
+    """The same for 16-bit `samples`, with `threshold` on the scale of 0 to 255."""
+    return _sharpened(samples, soft, percent, threshold * 257, 65535, _word, _to_word)
+
+
+def _sharpened[T: Number](
+    samples: Array[T, 3], soft: Array[T, 3], percent: int, threshold: int, top: int,
+    number: Callable[[T], int], sample: Callable[[int], T],
+) -> Array[T, 3]:
+    """`sharpened` for whole samples from 0 to `top`. The part added is cut off towards 0."""
+    rows, columns, channels = samples.shape
+    out = samples.copy()
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(channels):
+                old = number(samples[row, column, channel])
+                apart = old - number(soft[row, column, channel])
+                if abs(apart) > threshold:
+                    part = abs(apart * percent) // 100
+                    part = part if apart * percent >= 0 else -part
+                    out[row, column, channel] = sample(min(max(old + part, 0), top))
+    return out
+
+
+def _to_byte(number: int) -> u8:
+    """An 8-bit sample from its number."""
+    return u8(number)
+
+
+def _to_word(number: int) -> u16:
+    """The same for 16 bits."""
+    return u16(number)
