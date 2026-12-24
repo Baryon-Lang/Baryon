@@ -2270,6 +2270,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - The [install page](docs/guide/install.md) covers Red Hat Enterprise Linux 9 and its relatives, on
   which the download runs too, and says what to do on an older Linux or an ARM processor (roadmap
   0.8.41, [#3128](https://github.com/Baryon-Lang/Baryon/pull/3128)).
+- **`curve_fit` takes SciPy's models**, `def decay(t, A, tau)` with one number for each parameter,
+  up to six of them, with or without `bounds=`, and `p0` may be left out
+  ([reference](docs/reference/optimize.md#fitting-curves), decision 0071, roadmap 3.20.18).
 
 ### Fixed
 

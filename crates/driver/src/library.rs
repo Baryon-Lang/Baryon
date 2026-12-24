@@ -666,6 +666,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "optimize_assignment",
     "optimize_bounded_fit",
     "optimize_bracket",
+    "optimize_curve_fit",
     "optimize_descent",
     "optimize_evolution",
     "optimize_gradient",

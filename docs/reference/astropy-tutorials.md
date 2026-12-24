@@ -225,8 +225,8 @@ def reduced_chi_square(residual: Array[f64, 1], error: f64, free: int) -> f64:
     return ((residual / error) ** 2).sum() / (len(residual) - free)
 
 
-def bell(x: Array[f64, 1], p: Array[f64, 1]) -> Array[f64, 1]:
-    return p[0] * exp(-((x - p[1]) ** 2) / (2.0 * p[2] ** 2))
+def bell(x: Array[f64, 1], a: f64, b: f64, c: f64) -> Array[f64, 1]:
+    return a * exp(-((x - b) ** 2) / (2.0 * c**2))
 
 
 class Wave(Struct, Fittable1DModel):
@@ -339,7 +339,7 @@ own
 - A compound model's parameter is taken out by name, changed and put back:
   `held.parameter("mean_0")`, then `held.set_parameter("mean_0", mean)`. A single model's is changed
   where it is, `line.slope.fixed = True`, as in AstroPy.
-- `curve_fit` passes the parameters as one array, `p[0]` to `p[2]`, and needs `p0`.
+- `curve_fit` takes its first guess as an array, `p0=Array([10.0, 6563.0, 10.0])`.
 - A model of the program's own names its trait and has four methods
   ([a model of your own](astrobaryon-fitting.md#a-model-of-your-own)). `@custom_model` is not built.
 - `show` takes the names and values, since the models it is given are of two types.
