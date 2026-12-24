@@ -102,6 +102,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   **`next(rows)`** and **comprehensions over iterators**, `[row for row in rows]`. `text.split(",")`
   and every other `split` at one character searches up to five times faster
   ([Rows as text](docs/reference/csv-files.md#rows-as-text-the-csv-module), roadmap 1.7.93).
+- **`print(counter)`** gives Python's text, `Counter({'a': 3, 'b': 1})`, and a `Counter` is made
+  from a `dict` and combined with `&` and `|`; a `deque` prints as Python's too
+  ([Counting](docs/reference/collection-types.md#counting-with-counter), roadmap 1.7.108).
 - **`next(it, default)`**, which gives the default at the end of an iterator, and
   `next((s for s in stars if s.hot), None)`, the first value that passes a test
   ([Iterators](docs/reference/syntax.md#iterators), roadmap 1.7.109).

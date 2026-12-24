@@ -47,3 +47,14 @@ fn a_deque_moves_as_pythons() -> io::Result<()> {
         include_str!("../fixtures/collections/deques.txt"),
     )
 }
+
+/// A `deque`, with and without `maxlen`, as Python prints it, and a `defaultdict` by its entries
+/// alone, where Python names the factory too.
+#[test]
+fn both_are_written_by_their_entries() -> io::Result<()> {
+    prints_soundly(
+        "collections-written",
+        include_str!("../fixtures/collections/written.byn"),
+        include_str!("../fixtures/collections/written.txt"),
+    )
+}

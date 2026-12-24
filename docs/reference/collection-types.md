@@ -369,8 +369,8 @@ display are not in the language yet.
 
 ### Counting with `Counter`
 
-`collections.Counter` counts equal values, with Python's names (roadmap 1.7.94). It is a struct
-that holds a `dict[K, int]`, and a value never seen has the count 0:
+`collections.Counter` counts equal values, with Python's names (roadmap 1.7.94 and 1.7.108). It is a
+struct that holds a `dict[K, int]`, and a value never seen has the count 0:
 
 ```python
 from collections import Counter
@@ -378,6 +378,7 @@ from collections import Counter
 
 def main():
     counts = Counter("the cat and the dog and the bird".split())
+    print(counts)  # Counter({'the': 3, 'and': 2, 'cat': 1, 'dog': 1, 'bird': 1})
     print(counts["the"], counts["fish"])  # 3 0
     print(counts.most_common(2))          # [('the', 3), ('and', 2)]
     for word, n in counts.items():        # in the order first seen
@@ -392,6 +393,7 @@ def main():
 | Operation | Meaning |
 | --- | --- |
 | `Counter(xs)`, `Counter(text)` | The counts of a list's elements, or of the characters of a `str` |
+| `Counter(d)` | The counts a `dict` gives, copied |
 | `Counter()`, `Counter[str]()` | No counts yet, with the type from where it is stored, or written |
 | `c[x]`, `c[x] = n`, `c[x] += n`, `del c[x]` | The count of `x`, read, written, updated, forgotten. A missing `x` reads as 0 and is not added, and `del` of one does nothing |
 | `x in c`, `len(c)`, `for x in c` | Whether `x` has a count, how many values have one, and each value in the order first seen |
@@ -401,12 +403,13 @@ def main():
 | `c.update(xs)`, `c.subtract(xs)` | Counts the elements of a list, or adds another `Counter`'s counts; `subtract` takes them away, below 0 too |
 | `c.total()`, `c.elements()` | The sum of the counts, and a list with each value as many times as its count |
 | `a + b`, `a - b`, `a == b` | The counts added or taken away, keeping those above 0; whether every count is equal, one not there being 0 |
+| `a & b`, `a \| b` | The smaller or the larger of the two counts of each value, keeping those above 0 |
+| `print(c)`, `str(c)` | Python's text, the largest counts first |
 
 Values are what a `dict` key may be. Counting costs what the loop
-`counts[x] = counts.get(x, 0) + 1` costs over a `dict`. Differences from Python: `print(c)` shows
-the struct, `Counter(counts={'the': 3, ...})`, in the order first seen; `elements()`, `keys()`,
-`values()` and `items()` are lists; and `Counter(d)` of a `dict`, keyword counts, `a & b` and
-`a | b` are not built. `c.counts` is the `dict` itself, for what only a `dict` does.
+`counts[x] = counts.get(x, 0) + 1` costs over a `dict`. Differences from Python: `elements()`,
+`keys()`, `values()` and `items()` are lists, and keyword counts, `Counter(cats=4)`, are not built.
+`c.counts` is the `dict` itself, for what only a `dict` does.
 
 ### Grouping with `defaultdict`
 
@@ -441,6 +444,8 @@ def main():
   `InOut[...]`, or ask `key in groups` and `groups.get(key)`, which add nothing.
 - It has the `dict`'s `in`, `len`, `del`, `get`, `keys()`, `values()`, `items()`, `clear()` and
   loops, and `dict(groups)` is a plain `dict` with copies of its entries.
+- **`print(groups)`** shows the entries, `defaultdict({'A': ['Vega']})`; Python names the factory
+  too.
 - **Cost:** two lookups for a key that is there, where a `dict` takes one.
 
 ### A queue with `deque`
@@ -463,9 +468,9 @@ def main():
 ```
 
 `append`, `appendleft`, `pop`, `popleft`, `extend`, `extendleft`, `rotate`, `reverse`, `clear`,
-`len(d)`, `d[i]`, `d[i] = x`, loops and `maxlen` work as in Python. `d[i]` gives a copy. An index
-past either end, and `pop` of an empty one, panic as a list's do. Not built: `insert`, `remove`,
-`index`, `count`, `x in d` and `==`; put the items in a list, `list(d)`, for those.
+`len(d)`, `d[i]`, `d[i] = x`, `print(d)`, loops and `maxlen` work as in Python. `d[i]` gives a copy.
+An index past either end, and `pop` of an empty one, panic as a list's do. Not built: `insert`,
+`remove`, `index`, `count`, `x in d` and `==`; put the items in a list, `list(d)`, for those.
 
 ## Optional values
 

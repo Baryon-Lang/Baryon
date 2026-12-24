@@ -238,7 +238,8 @@ impl<'db> Body<'db> {
             TypeKind::Parameter { .. }
             | TypeKind::Array { .. }
             | TypeKind::DeviceArray { .. }
-            | TypeKind::List(_) => self.unifies(parameter, argument),
+            | TypeKind::List(_)
+            | TypeKind::Dict { .. } => self.unifies(parameter, argument),
             _ => true,
         }
     }

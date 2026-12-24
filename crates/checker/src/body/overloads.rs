@@ -329,6 +329,13 @@ impl<'db> Body<'db> {
                 },
             ) => rank == their_rank && self.unifies(*element, *theirs),
             (TypeKind::List(element), TypeKind::List(theirs)) => self.unifies(*element, *theirs),
+            (
+                TypeKind::Dict { key, value },
+                TypeKind::Dict {
+                    key: their_key,
+                    value: their_value,
+                },
+            ) => self.unifies(*key, *their_key) && self.unifies(*value, *their_value),
             _ => generic == concrete,
         }
     }
