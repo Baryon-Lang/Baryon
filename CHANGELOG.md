@@ -1064,6 +1064,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([reference](docs/reference/angles-and-locations.md#many-angles), roadmap 4.2.18.42).
 - `print(w)` of a `WCS` writes AstroPy's list of its keywords
   ([reference](docs/reference/astrobaryon-wcs.md#mapping-points), roadmap 4.2.18.41).
+- `if __name__ == "__main__": main()` may end a file, as in Python
+  ([Source files](docs/reference/syntax.md#source-files), roadmap 1.7.121.5).
 
 ### Changed
 

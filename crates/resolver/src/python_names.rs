@@ -175,6 +175,11 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
             "use a `set`: a function that takes one cannot change it, unless its parameter is \
              `InOut[set[T]]`"
         }
+        "__name__" => {
+            "a program always starts at `main`, so nothing needs to ask: `if __name__ == \
+             \"__main__\": main()` is accepted as a file's last lines, in only that shape. Put \
+             other code in `main`, which ends with `sys.exit(status)` to give a status"
+        }
         "exit" | "quit" => "write `sys.exit()`, after `import sys`",
         _ => return None,
     };
