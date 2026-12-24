@@ -797,7 +797,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   before. So is a method that is stricter than its trait's, and a function used as a value that
   needs an argument by name
   ([reference](docs/reference/function-types.md#parameters-passed-only-by-position-or-only-by-name),
-  [decision 0109](docs/decisions/0109-parameters-passed-in-one-way.md), issue #2707, roadmap
+  [decision 0117](docs/decisions/0117-parameters-passed-in-one-way.md), issue #2707, roadmap
   1.9.2168).
 
 ### Fixed

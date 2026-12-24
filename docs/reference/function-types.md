@@ -86,7 +86,7 @@ declares the error in its `Raises[...]` and the caller handles it as one the cal
 
 As in Python, a `/` in the parameter list ends the parameters that are passed by position only, and
 a `*` starts those that are passed by name only
-([decision 0109](../decisions/0109-parameters-passed-in-one-way.md)). Any other may be passed either
+([decision 0117](../decisions/0117-parameters-passed-in-one-way.md)). Any other may be passed either
 way:
 
 ```python
