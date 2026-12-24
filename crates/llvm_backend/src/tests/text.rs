@@ -147,6 +147,24 @@ declare void @baryon_rt_text_str(ptr, ptr, i64, ptr) nounwind
     );
 }
 
+/// `def label(name: str) -> str: return name.copy()`: one call, with no builder.
+#[test]
+fn a_text_alone_is_copied_in_one_call() {
+    let database = Database::default();
+    let str = Type::new(&database, TypeKind::Str);
+    let mut body = Body::new(str, span());
+    let name = body.push_local(str, parameter("name", Mode::Borrow), span());
+    let pieces = vec![Piece::Value(name.into(), FormatSpec::default())];
+    let first = body.push_block(end(TerminatorKind::Return));
+    body.blocks[first.index()].statements = vec![assign(Local::RETURN, Rvalue::Format(pieces))];
+    let written = module(&database, &[("label", body)]);
+    assert!(
+        written.contains("call { ptr, i64 } @baryon_rt_text_copy("),
+        "{written}"
+    );
+    assert!(!written.contains("baryon_rt_text_new"), "{written}");
+}
+
 /// `def facts(name: str) -> bool`: compares `name` with the literal `"heat"`, counts its
 /// characters and asks whether `"ea"` is in it, each through the runtime with the strings'
 /// byte pointers and lengths, the bit masked off; the comparison's C `int` widens to `i64`.
