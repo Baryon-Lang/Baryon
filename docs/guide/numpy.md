@@ -4,7 +4,8 @@ This page is for a NumPy user moving to Baryon. It puts NumPy code beside the Ba
 the same: first one short analysis in each, then the everyday calls, one table at a time, and
 last what NumPy does that Baryon does not do yet, with what to write instead. Every Baryon
 program here is built and run in CI, and each prints what the NumPy code prints. It assumes you
-have read [Arrays and numbers](arrays-and-numbers.md), which introduces `Array`.
+have read [Arrays and numbers](arrays-and-numbers.md), which introduces `Array`. If you know
+NumPy from its page for beginners, [that page line by line](beginner-guides.md) is quicker.
 
 Two things carry over unchanged. Arrays are stored row by row, as NumPy stores them, and results
 follow NumPy's rules: broadcasting, `/` of integers giving floats, NaN and infinity from float

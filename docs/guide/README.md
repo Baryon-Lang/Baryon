@@ -22,6 +22,7 @@ Read them in order:
 | [What is checked when a program runs](runtime-checks.md) | Index bounds, integer overflow and the other checks that wait for values, and what a panic prints |
 | [Arrays and numbers](arrays-and-numbers.md) | `Array`, parallel and vector loops, `math`, exact sums, random numbers, `linalg`, `fft` and `stats` |
 | [Coming from NumPy](numpy.md) | NumPy code beside the Baryon that does the same: making arrays, slicing, broadcasting, reductions, and what is not built yet |
+| [NumPy's and pandas's beginner guides, line by line](beginner-guides.md) | Each line of "the absolute basics for beginners" and "10 minutes to pandas", with what you type here and what differs |
 | [Data, files and plots](data-files-and-plots.md) | `DataFrame`, files and paths, text tables and `.npy`, NetCDF, HDF5 and FITS, compression, and plots with `byplot` |
 | [A worked analysis with DataFrame](dataframes.md) | One pandas analysis written again in Baryon, from a CSV file with missing values to a CSV file, and how fast `DataFrame` runs beside pandas and Polars |
 | [Special functions](special-functions.md) | `scipy.special`'s functions: probability, elliptic integrals, Bessel functions and Gauss quadrature; moving from SciPy; speed against SciPy |

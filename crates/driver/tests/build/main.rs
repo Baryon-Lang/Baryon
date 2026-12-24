@@ -63,6 +63,7 @@ mod astropy_coverage;
 mod axes;
 mod background;
 mod base64;
+mod beginner_guides;
 mod boolean_targets;
 mod borrowed_fillers;
 mod borrowed_names;
