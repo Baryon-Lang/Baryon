@@ -190,7 +190,10 @@ pub const BUILTINS: [&str; 76] = [
 /// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
 /// `os.path` is roadmap 1.7.92's questions about paths, `csv` roadmap 1.7.93's reader of CSV
 /// files by row and `collections` roadmap 1.7.94's `Counter`, all with Python's names.
-pub const STANDARD_MODULES: [&str; 89] = [
+/// `itertools` is roadmap 1.7.111's loops over products and combinations, and `statistics`,
+/// `string`, `textwrap`, `functools` and `shutil` are other modules that short Python programs use
+/// most (roadmap 1.7.113 to 1.7.117), with Python's names and answers.
+pub const STANDARD_MODULES: [&str; 95] = [
     "math",
     "random",
     "sys",
@@ -277,6 +280,12 @@ pub const STANDARD_MODULES: [&str; 89] = [
     "enum",
     "collections",
     "csv",
+    "itertools",
+    "statistics",
+    "string",
+    "textwrap",
+    "functools",
+    "shutil",
     "warnings",
     "bytest",
     "gpu",

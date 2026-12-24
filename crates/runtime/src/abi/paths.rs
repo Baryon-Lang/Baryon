@@ -225,6 +225,58 @@ pub unsafe extern "C" fn baryon_rt_path_make_directory(
     unsafe { finish(result, |()| {}, error) }
 }
 
+/// `os.rmdir(path)`, or `shutil.rmtree(path)` when `tree`: removes the empty directory at `path`,
+/// or a directory with everything in it. Returns `true`, with the error at `error`, when it is
+/// no directory, holds something without `tree`, or the operating system refuses.
+///
+/// # Safety
+///
+/// `path` points to `length` readable bytes of UTF-8 and `error` to a writable [`RaisedError`].
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_path_remove_directory(
+    path: *const u8,
+    length: usize,
+    tree: bool,
+    error: *mut RaisedError,
+) -> bool {
+    // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
+    let path = unsafe { text(path, length) };
+    let result = if tree {
+        paths::remove_tree(path)
+    } else {
+        paths::remove_directory(path)
+    };
+    // SAFETY: the caller guarantees `error` is writable.
+    unsafe { finish(result, |()| {}, error) }
+}
+
+/// `shutil.copyfile(source, destination)`, `copy` and `copy2`: copies what `what` adds up, 1 for
+/// the bytes, 2 for the permissions, 4 for the times. Returns `true`, with the error at `error`,
+/// when it fails.
+///
+/// # Safety
+///
+/// `source` points to `length` readable bytes of UTF-8 and `destination` to
+/// `destination_length`, and `error` points to a writable [`RaisedError`].
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_path_copy(
+    source: *const u8,
+    length: usize,
+    destination: *const u8,
+    destination_length: usize,
+    what: i64,
+    error: *mut RaisedError,
+) -> bool {
+    // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `source`.
+    let source = unsafe { text(source, length) };
+    // SAFETY: as for `source`.
+    let destination = unsafe { text(destination, destination_length) };
+    // SAFETY: the caller guarantees `error` is writable.
+    unsafe { finish(paths::copy(source, destination, what), |()| {}, error) }
+}
+
 /// `os.getcwd()`: writes the directory the program runs in to `*out` as a new owned `str`.
 /// Returns `true`, with the error at `error`, when the directory is gone or its path is not
 /// UTF-8.

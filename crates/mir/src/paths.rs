@@ -68,6 +68,19 @@ pub enum PathMethod {
     /// destination has type `None`. It makes every missing directory on the way. A path that
     /// is already a directory fails with the kind `FILE_EXISTS` unless the `bool` is true.
     MakeDirectories,
+    /// `os.rmdir(path)`: one argument, an empty directory; the destination has type `None`. One
+    /// that holds something fails.
+    RemoveDirectory,
+    /// `shutil.rmtree(path)`: one argument, a directory; the destination has type `None`. It
+    /// removes everything inside first, and of a symbolic link inside only the link. A `path`
+    /// that is itself a link or a file fails.
+    RemoveTree,
+    /// `shutil.copyfile(source, destination)` and the like: three arguments, two paths and an
+    /// `i64` constant passed `Owned`, the sum of what to copy: 1 for the bytes, 2 for who may
+    /// read, write and run it, 4 for when it was read and changed. The destination has type
+    /// `None`. A file at the new path is replaced; the file itself, and a directory where the
+    /// bytes are asked for, fail before anything is written.
+    Copy,
     /// `os.getcwd()`: no arguments; the destination is a new `str`, the directory the program
     /// runs in. One that is not UTF-8 fails with the kind `INVALID_DATA`.
     CurrentDirectory,
@@ -104,6 +117,9 @@ impl PathMethod {
             Self::Rename => "os.rename",
             Self::MakeDirectory => "os.mkdir",
             Self::MakeDirectories => "os.makedirs",
+            Self::RemoveDirectory => "os.rmdir",
+            Self::RemoveTree => "shutil.rmtree",
+            Self::Copy => "shutil.copy",
             Self::CurrentDirectory => "os.getcwd",
             Self::FileSize => "os.path.getsize",
         }
@@ -126,6 +142,9 @@ impl PathMethod {
                 | Self::Rename
                 | Self::MakeDirectory
                 | Self::MakeDirectories
+                | Self::RemoveDirectory
+                | Self::RemoveTree
+                | Self::Copy
                 | Self::CurrentDirectory
                 | Self::FileSize
         )

@@ -16,6 +16,8 @@
 //! | [`Remove`](PathMethod::Remove) | `baryon_rt_path_remove(path, length, error)` |
 //! | [`Rename`](PathMethod::Rename) | `baryon_rt_path_rename(source, length, destination, destination_length, error)` |
 //! | [`MakeDirectory`](PathMethod::MakeDirectory), [`MakeDirectories`](PathMethod::MakeDirectories) | `baryon_rt_path_make_directory(path, length, parents, exist_ok, error)`, `parents` for `makedirs` |
+//! | [`RemoveDirectory`](PathMethod::RemoveDirectory), [`RemoveTree`](PathMethod::RemoveTree) | `baryon_rt_path_remove_directory(path, length, tree, error)`, `tree` for `rmtree` |
+//! | [`Copy`](PathMethod::Copy) | `baryon_rt_path_copy(source, length, destination, destination_length, what, error)` |
 //! | [`CurrentDirectory`](PathMethod::CurrentDirectory) | `baryon_rt_current_directory(out, error)` |
 //! | [`FileSize`](PathMethod::FileSize) | `baryon_rt_path_size(path, length, out, error)` |
 
@@ -23,6 +25,28 @@ use crate::Unsupported;
 use crate::function::{Function, block_label};
 use crate::text::TEXT;
 use mir::{Argument, BlockId, ErrorEdge, PathMethod, Place};
+
+/// How many texts the arguments of `method` start with: two for a join, a rename and a copy, none
+/// for the current directory, one for the rest.
+const fn texts(method: PathMethod) -> usize {
+    match method {
+        PathMethod::Join | PathMethod::Rename | PathMethod::Copy => 2,
+        PathMethod::CurrentDirectory => 0,
+        _ => 1,
+    }
+}
+
+/// The number the runtime knows `method` by, among those that give a part of a path and among
+/// those that ask what a path is.
+const fn part(method: PathMethod) -> u8 {
+    match method {
+        PathMethod::New | PathMethod::Exists => 0,
+        PathMethod::Name | PathMethod::IsFile => 1,
+        PathMethod::Stem | PathMethod::IsDirectory => 2,
+        PathMethod::Suffix => 3,
+        _ => 4,
+    }
+}
 
 impl<'db> Function<'_, '_, 'db> {
     /// Writes a call of the path operation `method`, storing its result at `destination` and
@@ -38,14 +62,11 @@ impl<'db> Function<'_, '_, 'db> {
     ) -> Result<(), Unsupported> {
         let name = method.name();
         let wrong = || Unsupported::new(format!("`{name}` with these arguments"));
-        // The texts every method starts with: two for a join and a rename, none for the
-        // current directory, one for the rest.
-        let texts = match method {
-            PathMethod::Join | PathMethod::Rename => 2,
-            PathMethod::CurrentDirectory => 0,
-            _ => 1,
-        };
-        let flags = usize::from(method == PathMethod::MakeDirectories);
+        let texts = texts(method);
+        let flags = usize::from(matches!(
+            method,
+            PathMethod::MakeDirectories | PathMethod::Copy
+        ));
         if arguments.len() != texts + flags {
             return Err(wrong());
         }
@@ -60,24 +81,13 @@ impl<'db> Function<'_, '_, 'db> {
             | PathMethod::Stem
             | PathMethod::Suffix
             | PathMethod::Parent => {
-                let part = match method {
-                    PathMethod::New => 0,
-                    PathMethod::Name => 1,
-                    PathMethod::Stem => 2,
-                    PathMethod::Suffix => 3,
-                    _ => 4,
-                };
+                let part = part(method);
                 parameters.push(format!("i8 zeroext {part}"));
                 ("baryon_rt_path_part", Some(TEXT))
             }
             PathMethod::Join => ("baryon_rt_path_join", Some(TEXT)),
             PathMethod::Exists | PathMethod::IsFile | PathMethod::IsDirectory => {
-                let what = match method {
-                    PathMethod::Exists => 0,
-                    PathMethod::IsFile => 1,
-                    _ => 2,
-                };
-                parameters.push(format!("i8 zeroext {what}"));
+                parameters.push(format!("i8 zeroext {}", part(method)));
                 ("baryon_rt_path_is", Some("i1"))
             }
             PathMethod::ListDirectory | PathMethod::IterateDirectory => {
@@ -102,6 +112,19 @@ impl<'db> Function<'_, '_, 'db> {
                     format!("i1 zeroext {exist_ok}"),
                 ]);
                 ("baryon_rt_path_make_directory", None)
+            }
+            PathMethod::RemoveDirectory | PathMethod::RemoveTree => {
+                let tree = method == PathMethod::RemoveTree;
+                parameters.push(format!("i1 zeroext {tree}"));
+                ("baryon_rt_path_remove_directory", None)
+            }
+            PathMethod::Copy => {
+                let Argument::Owned(what) = &arguments[texts] else {
+                    return Err(wrong());
+                };
+                let (what, _) = self.value(what)?;
+                parameters.push(format!("i64 {what}"));
+                ("baryon_rt_path_copy", None)
             }
             PathMethod::CurrentDirectory => {
                 let (out, _) = self.place(destination)?;

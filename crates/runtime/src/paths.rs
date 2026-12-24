@@ -12,7 +12,8 @@
 //! an [`OsFailure`], which compiled code receives as an `OSError`.
 
 use crate::files::{ErrorKind, OsFailure};
-use std::fs;
+use std::os::unix::fs::MetadataExt;
+use std::{fs, io};
 
 /// How many bytes at the start of `text` are its root: 2 for exactly two slashes, which POSIX
 /// lets a system give a meaning of its own and `pathlib` therefore keeps, 1 for one slash or
@@ -212,6 +213,90 @@ pub(crate) fn make_directories(path: &str, exist_ok: bool) -> Result<(), OsFailu
         Err(_) if exist_ok && is_directory(path) => Ok(()),
         other => other,
     }
+}
+
+/// `os.rmdir(path)`: removes the empty directory `path`.
+///
+/// # Errors
+///
+/// Fails when `path` is not a directory, when it holds anything, or when the operating system
+/// refuses.
+pub(crate) fn remove_directory(path: &str) -> Result<(), OsFailure> {
+    fs::remove_dir(path).map_err(|error| OsFailure::from_io(&error, path))
+}
+
+/// `shutil.rmtree(path)`: removes the directory `path` and everything in it. Of a symbolic link
+/// inside, the link goes and what it names stays.
+///
+/// # Errors
+///
+/// Fails, removing nothing, when `path` is not a directory or is a symbolic link to one, as
+/// Python's does, since what a link names may be anywhere. Fails with part of the tree removed
+/// when the operating system refuses on the way.
+pub(crate) fn remove_tree(path: &str) -> Result<(), OsFailure> {
+    let failed = |error| OsFailure::from_io(&error, path);
+    let metadata = fs::symlink_metadata(path).map_err(failed)?;
+    if metadata.is_symlink() {
+        let message = "it is a symbolic link, whose directory is not removed through it";
+        return Err(OsFailure::new(ErrorKind::Other, message, path));
+    }
+    if !metadata.is_dir() {
+        return Err(OsFailure::new(
+            ErrorKind::NotADirectory,
+            "not a directory",
+            path,
+        ));
+    }
+    fs::remove_dir_all(path).map_err(failed)
+}
+
+/// What [`copy`] copies, added up: the bytes of a file.
+const COPY_BYTES: i64 = 1;
+/// What [`copy`] copies, added up: who may read, write and run it.
+const COPY_PERMISSIONS: i64 = 2;
+/// What [`copy`] copies, added up: when it was last read and changed.
+const COPY_TIMES: i64 = 4;
+
+/// `shutil.copyfile(source, destination)`, `copy` and `copy2`, by what `what` adds up. Links are
+/// followed, and a file at `destination` is replaced.
+///
+/// # Errors
+///
+/// Fails, naming the path at fault, when `source` cannot be read or `destination` written. Before
+/// anything is written it fails when the two are one file, which opening it to write would
+/// empty, and when the bytes of a directory are asked for.
+pub(crate) fn copy(source: &str, destination: &str, what: i64) -> Result<(), OsFailure> {
+    let unread = |error| OsFailure::from_io(&error, source);
+    let unwritten = |error| OsFailure::from_io(&error, destination);
+    let from = fs::metadata(source).map_err(unread)?;
+    if what & COPY_BYTES != 0 {
+        if from.is_dir() {
+            let message = "is a directory";
+            return Err(OsFailure::new(ErrorKind::IsADirectory, message, source));
+        }
+        let same = fs::metadata(destination)
+            .is_ok_and(|to| (from.dev(), from.ino()) == (to.dev(), to.ino()));
+        if same {
+            let message = "the source and the destination are the same file";
+            return Err(OsFailure::new(ErrorKind::Other, message, destination));
+        }
+        let mut reader = fs::File::open(source).map_err(unread)?;
+        let mut writer = fs::File::create(destination).map_err(unwritten)?;
+        io::copy(&mut reader, &mut writer).map_err(unwritten)?;
+    }
+    if what & COPY_TIMES != 0 {
+        let read = from.accessed().map_err(unread)?;
+        let changed = from.modified().map_err(unread)?;
+        let times = fs::FileTimes::new()
+            .set_accessed(read)
+            .set_modified(changed);
+        let copied = fs::File::open(destination).map_err(unwritten)?;
+        copied.set_times(times).map_err(unwritten)?;
+    }
+    if what & COPY_PERMISSIONS != 0 {
+        fs::set_permissions(destination, from.permissions()).map_err(unwritten)?;
+    }
+    Ok(())
 }
 
 /// `os.getcwd()`: the directory the program runs in.
