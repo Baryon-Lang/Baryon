@@ -108,3 +108,60 @@ fn a_one_sided_distance_of_large_samples_is_exact() -> io::Result<()> {
         1e-12,
     )
 }
+
+/// Runs the first program of a reference page, which prints what the page shows under it.
+///
+/// # Errors
+///
+/// When writing the package or starting `baryon` or the program fails.
+fn page_example_runs(name: &str, page: &str) -> io::Result<()> {
+    let block = |fence: &str| {
+        let start = page.split(fence).nth(1).unwrap_or_default();
+        start.split("```").next().unwrap_or_default().to_owned()
+    };
+    matches_scipy(name, &block("```python\n"), &block("```text\n"), 0.0)
+}
+
+/// Filters designed by `butter`, `cheby1`, `cheby2`, `ellip` and `iirfilter` for every kind of
+/// band and form of result, the orders `iirdesign` and the rest choose, and the conversions.
+#[test]
+fn filter_design_matches_scipy() -> io::Result<()> {
+    matches_scipy(
+        "filter-design",
+        include_str!("../fixtures/scipy/filter_design.byn"),
+        include_str!("../fixtures/scipy/filter_design.txt"),
+        3e-11,
+    )
+}
+
+/// The windows of `signal.windows`, symmetric and periodic, of odd, even and tiny lengths.
+#[test]
+fn windows_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "windows",
+        include_str!("../fixtures/scipy/windows.byn"),
+        include_str!("../fixtures/scipy/windows.txt"),
+        1e-11,
+    )
+}
+
+/// Filters run along a noisy signal, with states and paddings, their responses, and filters
+/// without feedback.
+#[test]
+fn filtering_matches_scipy() -> io::Result<()> {
+    matches_scipy(
+        "filtering",
+        include_str!("../fixtures/scipy/filtering.byn"),
+        include_str!("../fixtures/scipy/filtering.txt"),
+        1e-11,
+    )
+}
+
+/// The program of the filters page prints what the page shows.
+#[test]
+fn the_filters_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "filters-page",
+        include_str!("../../../../docs/reference/signal-filters.md"),
+    )
+}

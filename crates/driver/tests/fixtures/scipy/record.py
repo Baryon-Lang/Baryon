@@ -62,12 +62,13 @@ def record(name):
     """Runs `<name>.byn` as Python and writes what it prints to `<name>.txt`."""
     PREPARE.get(name, lambda: None)()
     random.default_rng = np.random.default_rng
-    for module in ("stats", "signal", "optimize", "integrate", "fft"):
+    for module in ("stats", "signal", "signal.windows", "optimize", "integrate", "fft"):
         sys.modules[module] = importlib.import_module(f"scipy.{module}")
     lines = []
     scope = {
         "Array": Array,
         "f64": float,
+        "complex128": complex,
         "print": lambda *values: lines.append(" ".join(str(plain(v)) for v in values)),
         "Raises": {(None, ValueError): None},
         "str": lambda value: str(plain(value)),

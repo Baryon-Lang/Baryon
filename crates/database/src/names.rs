@@ -184,7 +184,9 @@ pub const BUILTINS: [&str; 74] = [
 /// frames.
 /// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
 /// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
-pub const STANDARD_MODULES: [&str; 86] = [
+/// `signal` is roadmap 3.36's signal processing and `signal.windows` its windows, named as
+/// `scipy.signal` and `scipy.signal.windows` are (decision 0115).
+pub const STANDARD_MODULES: [&str; 88] = [
     "math",
     "random",
     "sys",
@@ -216,6 +218,8 @@ pub const STANDARD_MODULES: [&str; 86] = [
     "images.transforms",
     "images.vectors",
     "spatial",
+    "signal",
+    "signal.windows",
     "optimize",
     "fits",
     "netCDF4",
