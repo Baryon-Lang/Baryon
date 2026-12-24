@@ -53,9 +53,9 @@ outside it.
 | `erfc` | 8 ULP | 3 ULP | 3 ULP, and 486 at 24.93; 0 from 26.64 up, where the true value is still above 1e-310 |
 | `erfcx` | 8 ULP | 1 ULP | 443 ULP at −25.8 |
 | `erfinv`, `erfcinv` | 8 ULP | 2 ULP | 3 ULP |
-| `ndtr` | 8 ULP | 3 ULP | 0 from −37.68 down, where the true value is still above 1e-310 |
+| `ndtr` | 8 ULP | 2 ULP | 0 from −37.68 down, where the true value is still above 1e-310 |
 | `ndtri` | 8 ULP | 1 ULP | 2 ULP |
-| `log_ndtr` | 8 ULP | 3 ULP | 52 ULP at 9.76 |
+| `log_ndtr` | 8 ULP | 2 ULP | 52 ULP at 9.76 |
 | `dawsn` | 8 ULP | 6 ULP | 10 ULP |
 | `wofz`, each part | 16 ULP of \|w(z)\| | 13 ULP near Im z = 0.8 | 62 ULP |
 | `j0`, `j1` | 16 ULP of the larger of the value and its envelope | 4 ULP | 4 ULP |
