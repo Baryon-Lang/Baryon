@@ -3934,7 +3934,7 @@ def main() -> Raises[None, ValueError]:
     )
     text_refused(
         "abc", "nonsense", None,
-        "Format 'nonsense' is not one of the allowed formats ['byear', 'byear_str', 'cxcsec', 'datetime', 'decimalyear', 'fits', 'gps', 'iso', 'isot', 'jd', 'jyear', 'jyear_str', 'mjd', 'unix', 'unix_tai', 'yday']",
+        "Format 'nonsense' is not one of the allowed formats ['byear', 'byear_str', 'cxcsec', 'datetime', 'decimalyear', 'fits', 'galexsec', 'gps', 'iso', 'isot', 'jd', 'jyear', 'jyear_str', 'mjd', 'stardate', 'unix', 'unix_tai', 'yday']",
     )
     number_refused(
         1.0, "yday",

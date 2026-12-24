@@ -41,6 +41,12 @@ impl Value {
     }
 }
 
+/// The text of the plain string literal `node`, without its quotes; `None` for any other node, and
+/// for a literal with a prefix, a backslash or a quote inside.
+pub(crate) fn text(tree: &SyntaxTree, text: &str, node: NodeId) -> Option<String> {
+    crate::body::string_literal(tree, text, node)
+}
+
 /// The literal `node` is, when it is a plain string literal, an integer literal, possibly
 /// negated, or `True` or `False`; `None` for any other expression.
 pub(crate) fn written(tree: &SyntaxTree, text: &str, node: NodeId) -> Option<Value> {

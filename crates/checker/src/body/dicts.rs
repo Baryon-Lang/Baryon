@@ -86,7 +86,16 @@ impl<'db> Body<'db> {
                             "dict {what} must share one type, found {}",
                             self.found_pair(first, found)
                         );
-                        self.lowerer.error(part, &message, "a different type", None);
+                        let named = self
+                            .tree
+                            .child(item, Role::Key)
+                            .is_some_and(|key| self.tree.kind(key) == SyntaxKind::StringLiteral);
+                        let record = named && role == Role::Value;
+                        let hint = record.then_some(
+                            "a dict maps every key to one type; for facts about one thing, write a \
+                             class with a field for each: `class Star(Struct):`",
+                        );
+                        self.lowerer.error(part, &message, "a different type", hint);
                     }
                     Some(_) => {}
                 }
@@ -207,60 +216,6 @@ impl<'db> Body<'db> {
         let found = self.expression(*index, Some(key));
         self.expect(*index, key, found, "the dict's keys are");
         value
-    }
-
-    /// `del d[k]`, which removes `k`'s entry from the `dict` `d` and drops its key and value; a
-    /// missing key panics, as `d[k]` does. The syntax check allows `del` only on one subscript,
-    /// and here the subscript must be of a `dict`: a list or an array keeps its length.
-    pub(super) fn delete(&mut self, statement: NodeId) {
-        let Some(target) = self.tree.child(statement, Role::Target) else {
-            return;
-        };
-        let (Some(receiver), Some(index)) = (
-            self.tree.child(target, Role::Value),
-            self.tree.child(target, Role::Index),
-        ) else {
-            return;
-        };
-        if self.environ_changed(target) {
-            return;
-        }
-        let base = self.expression(receiver, None);
-        if self.class_delete(target, (receiver, base), index) {
-            return;
-        }
-        let &TypeKind::Dict { key, .. } = base.kind(self.db) else {
-            self.expression(index, None);
-            if !matches!(base.kind(self.db), TypeKind::Unknown) {
-                let message = format!(
-                    "`del` removes a dict entry, not an element of `{}`",
-                    self.show(base)
-                );
-                let hint = self
-                    .class_hint(base, "__delitem__")
-                    .unwrap_or("a list shrinks with `xs.pop()`; an array keeps its length");
-                self.lowerer
-                    .error(target, &message, "not a dict", Some(hint));
-            }
-            return;
-        };
-        let found = self.expression(index, Some(key));
-        if base.set_item(self.db).is_some() {
-            let hint = "remove an element with `s.remove(x)`";
-            let message = "`del` removes a dict entry, not an element of a set";
-            self.lowerer
-                .error(target, message, "not a dict", Some(hint));
-            return;
-        }
-        self.expect(index, key, found, "the dict's keys are");
-        self.change(receiver);
-        // The parallel-loop rule reads writes off the places it visits, and it visits `d[k]`,
-        // not the `d` inside it, so the entry removed is the write it sees (roadmap 1.9.875).
-        // Before, `del d[k]` in a `prange` or `simd` loop counted as a read of `d`, and the
-        // workers removed entries of one dict at once.
-        for parallel in &mut self.parallel {
-            parallel.writes.insert(target);
-        }
     }
 
     /// Checks `left in right` or `left not in right` when `right` is a `dict` or a `set`: `left`
@@ -444,6 +399,7 @@ impl<'db> Body<'db> {
             return None;
         }
         let dict = self.expression(value, None);
+        let dict = self.dict_within(dict)?;
         let &TypeKind::Dict { key, value: held } = dict.kind(self.db) else {
             return None;
         };
@@ -472,10 +428,10 @@ impl<'db> Body<'db> {
                 self.tree.text(attribute, self.text),
                 "keys" | "values" | "items"
             )
-            && matches!(
-                self.typed.expression(receiver).map(|ty| ty.kind(self.db)),
-                Some(TypeKind::Dict { .. })
-            );
+            && self
+                .typed
+                .expression(receiver)
+                .is_some_and(|ty| self.dict_within(ty).is_some());
         is_view.then_some(receiver)
     }
 }

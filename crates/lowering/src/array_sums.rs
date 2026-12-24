@@ -4,6 +4,7 @@
 //! `int`, counting the `True` elements, as `NumPy` does (roadmap 1.9.36). `a.mean()` and
 //! `a.var()` sum through here too, and sums along one axis are in the `axes` module.
 
+use crate::axes::Reduced;
 use crate::builder::Builder;
 use mir::{
     Argument, BinaryOperator, Builtin, Callee, LocalKind, Operand, Place, Projection, Rvalue,
@@ -203,6 +204,32 @@ impl<'db> Builder<'db> {
             place,
             Rvalue::Binary(BinaryOperator::Equal, count, size),
             node,
+        );
+    }
+
+    /// `mask.any(axis=k)`, or `mask.all(axis=k)` when `all` is set, of the `bool`s `reduced`
+    /// names: each place of the result starts at `False` for `any` and `True` for `all`, and
+    /// every element is joined into its place with `|` or `&`, in row-major order. So a line
+    /// without elements gives `False` for `any` and `True` for `all`, as in `NumPy`. Cost: one
+    /// pass over the whole array, with no branch, so the backend vectorizes it.
+    pub(crate) fn truth_along(&mut self, reduced: &Reduced<'_, 'db>, all: bool, node: NodeId) {
+        let operator = if all {
+            BinaryOperator::BitAnd
+        } else {
+            BinaryOperator::BitOr
+        };
+        self.zero_each(reduced, self.boolean_type(), i64::from(all), node);
+        self.loop_nest(
+            reduced.lengths,
+            &mut Vec::new(),
+            node,
+            &mut |builder, indices| {
+                let at = reduced.at(&reduced.without_axes(indices));
+                let element = Projection::Index(indices.to_vec());
+                let element = Operand::Copy(reduced.source.clone().project(element));
+                let joined = Rvalue::Binary(operator, Operand::Copy(at.clone()), element);
+                builder.assign(at, joined, node);
+            },
         );
     }
 

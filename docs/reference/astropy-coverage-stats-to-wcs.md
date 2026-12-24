@@ -94,7 +94,7 @@ first part says what each status means and how the list is checked.
 | `TimeFormat` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeFromEpoch` | Not provided | A base class: Baryon has no class inheritance, so each format is its own struct: `Time` takes a format by name |
 | `TimeGPS` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
-| `TimeGalexSec` | Not yet built | Roadmap 4.2.2: the format, taken by name, `format="..."`; its class is not provided, as for the built formats |
+| `TimeGalexSec` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeISO` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeISOT` | Not provided | A format class: `Time` and `TimeDelta` take the format by name, `format="iso"`, and this one is built ([Time](astrobaryon-time.md)) |
 | `TimeInfo` | Not provided | The `info` attribute of AstroPy's mixin columns: tables of times are roadmap 4.2.6 |
@@ -342,7 +342,7 @@ first part says what each status means and how the list is checked.
 | `BaseHighLevelWCS` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `BaseLowLevelWCS` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `Celprm` | Not yet built | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
-| `DistortionLookupTable` | Not yet built | Roadmap 3.32: the parts of wcslib's structure beyond the celestial slice |
+| `DistortionLookupTable` | Not yet built | Roadmap 3.32: `WCS(header, hdul)` reads a file's tables; one made by hand is not built |
 | `FITSFixedWarning` | Not provided | A warning class: nothing here gives it |
 | `FITSWCSAPIMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |
 | `HighLevelWCSMixin` | Not provided | A base class: Baryon has no class inheritance, so each WCS is its own struct: `WCS` has the shared API's methods itself |

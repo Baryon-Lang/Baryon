@@ -1,0 +1,58 @@
+"""The triangles between scattered points with the values at their corners (roadmap 3.21.13), which
+the interpolators over triangles share. Internal to the standard library: `interpolate_scattered`
+and `interpolate_clough` use it.
+"""
+
+from spatial_mesh import Mesh, mesh_of
+
+BLOCK: Final = 1024
+"""How many places one core takes at a time, each search walking on from the last."""
+
+
+class Net(Struct):
+    """Triangles with a value at each corner."""
+
+    mesh: Mesh
+    """The triangles between the moved points."""
+    values: Array[f64, 1]
+    """The value at each point, in the mesh's order."""
+    shift_x: f64
+    """What is taken off the first coordinate."""
+    shift_y: f64
+    """And off the second."""
+    scale_x: f64
+    """What the first is then divided by."""
+    scale_y: f64
+    """And the second."""
+
+
+def net_of(
+    points: Array[f64, 2], values: Array[f64, 1], rescale: bool
+) -> Raises[Net, ValueError]:
+    """The triangles between `points`, with both coordinates brought to one size where `rescale`.
+    Raises `ValueError` for points without triangles and for as many values as there are not
+    points."""
+    if points.shape[0] != len(values):
+        raise ValueError("different number of values and points")
+    moved = points.copy()
+    shift = [0.0, 0.0]
+    scale = [1.0, 1.0]
+    if rescale and points.shape[1] == 2 and len(values) > 0:
+        for k in range(2):
+            shift[k] = points[:, k].mean()
+            size = points[:, k].max() - points[:, k].min()
+            scale[k] = size if size > 0.0 else 1.0
+            moved[:, k] = (points[:, k] - shift[k]) / scale[k]
+    mesh = mesh_of(moved)
+    ordered = Array.zeros(len(values))
+    for i in range(len(values)):
+        ordered[i] = values[mesh.order[i]]
+    return Net(mesh, ordered, shift[0], shift[1], scale[0], scale[1])
+
+
+def unblocked(table: Array[f64, 2], count: int) -> Array[f64, 1]:
+    """The first `count` values of the blocks, in one row."""
+    result = Array.zeros(count)
+    for i in range(count):
+        result[i] = table[i // BLOCK, i % BLOCK]
+    return result

@@ -149,6 +149,8 @@ def _present(
             if byte < 128:
                 break
             shift += 7
+        if head < 2:
+            return -1
         if head & 1 == 1:
             packed = (head >> 1) * 8
             take = min(packed, values - done)

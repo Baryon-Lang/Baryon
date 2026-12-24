@@ -76,7 +76,8 @@ costs what they cost.
 | Operation | What happens to the unit |
 | --- | --- |
 | `stars[mask]`, a slice, `head`, `itertuples`, `df[["a", "b"]]`, `drop`, `rename` | Kept |
-| `sort_values`, `take`, `round`, `drop_duplicates`, `dropna`, a loop over groups | Kept |
+| `sort_values`, `take`, `round`, `drop_duplicates`, a loop over groups | Kept |
+| `dropna`, `fillna` | Kept. A NaN is a missing quantity: `dropna` drops its row, and `fillna({"parallax": 0.0 * u.mas})` fills it with a quantity, which converts |
 | `concat`, `merge` | Kept; a column that both frames have must have the same unit in both. A left, right or outer join and `concat(..., join="outer")` leave NaN where a row has no value |
 | `groupby(...).agg(...)` with `sum`, `mean`, `min`, `max`, `first`, `last`, `median`, `std` | Kept |
 | `agg` with `var` | Squared |
@@ -90,7 +91,8 @@ These are compile errors:
 
 - **`describe` of a frame with such a column.** Its result puts a count, a mean and a minimum in
   one column, and a count has no unit. Choose the plain columns first.
-- **A field `Quantity[u.mas] | None`.** A missing quantity is NaN.
+- **A field `Quantity[u.mas] | None`.** A missing quantity is NaN, which `isna`, `dropna` and
+  `fillna` take as missing.
 - **`read_csv`, `to_csv`, `read_parquet`, `to_parquet`, `fits.getdata` and `fits.writeto`** of a
   frame with such a column. Those files hold plain numbers, and the unit would be lost. The error
   names `Table`.
@@ -478,7 +480,7 @@ section. In short:
 | `t["seen"] = Time(...)`, `t[t["seen"] > t0]` | `seen: Time` in the struct, `t[t.seen > t0]` | The same |
 | `t["place"] = SkyCoord(...)`, `t["place"].galactic` | `place: SkyCoord` in the struct, `t.place.galactic` | The same |
 | `t[t["place"].separation(c) < r]` | `t[t.place.separation(c).degree < 1.0]` | An `Angle` is compared by its number of degrees |
-| `t["parallax"].mask` | `isnan(stars.parallax.value)` | A missing quantity is NaN |
+| `t["parallax"].mask` | `stars.parallax.isna()` | A missing quantity is NaN |
 | `t.group_by("kind").groups.aggregate(np.mean)` | `stars.groupby("kind").mean()` | [pandas's names](dataframe-operations.md) |
 | `vstack([a, b])` | `concat([a, b], join="outer")` | `concat([a, b])` alone is for tables with the same columns, and finds a misspelled one. AstroPy's `join_type="inner"` is `join="inner"` |
 | `hstack([a, b])` | `concat([a, b], axis=1)` | Columns with one name are renamed first, where AstroPy adds `_1` and `_2` |

@@ -202,6 +202,8 @@ def main() -> Raises[None, ValueError | IntegrationError]:
   `lambda w: w.copy()`.
 - **An error** the expression raises goes through the call when the `Callable` declares it,
   `Raises[f64, ValueError]`, as a named function's does.
+- **Overloads** that take different functions are told apart by what the lambda gives, as
+  [Overloaded functions and methods](overloads.md) says.
 - **Cost:** what a named function costs there. The call is direct, and the compiler writes a small
   lambda into the loop that calls it. A lambda that reads variables is passed them by reference; one
   that reads none is passed nothing.

@@ -1,13 +1,15 @@
 """Reading and writing a two-part date as a count of seconds from an epoch or as a year, for
 AstroBaryon's `Time` (roadmap 4.2.2.3): AstroPy 8's `TimeUnix`, `TimeUnixTai`, `TimeGPS`,
-`TimeCxcSec`, `TimeJulianEpoch`, `TimeBesselianEpoch`, their text forms
-`TimeJulianEpochString` and `TimeBesselianEpochString`, and `TimeDecimalYear`, step for step.
+`TimeCxcSec`, `TimeGalexSec`, `TimeStardate`, `TimeJulianEpoch`, `TimeBesselianEpoch`, their text
+forms `TimeJulianEpochString` and `TimeBesselianEpochString`, and `TimeDecimalYear`, step for step.
 
 A count of seconds is measured from its format's epoch in the epoch's own scale: Unix time from
-1970-01-01 00:00:00 UTC, `unix_tai` from the same moment in TAI, GPS time from 1980-01-06
-00:00:19 TAI and Chandra's `cxcsec` from 1998-01-01 00:00:00 TT. A day of the count is always
-86,400 seconds, so Unix time skips the leap seconds that `unix_tai` and GPS time count. A time
-in another scale changes to the epoch's scale first, as AstroPy changes it.
+1970-01-01 00:00:00 UTC, `unix_tai` from the same moment in TAI, GPS time from 1980-01-06 00:00:19
+TAI, Chandra's `cxcsec` from 1998-01-01 00:00:00 TT and GALEX's `galexsec` from 1980-01-06 00:00:00
+UTC. A stardate's unit is 0.397766856 days, counted from 2318-07-05 11:00:00 TAI (roadmap
+4.2.18.45). A day of a count of seconds is always 86,400 seconds, so Unix time skips the leap
+seconds that `unix_tai` and GPS time count. A time in another scale changes to the epoch's scale
+first, as AstroPy changes it.
 
 A Julian year, `jyear`, and a Besselian year, `byear`, go through `erfa`'s `epj` and `epb`; a
 decimal year places the time between the starts of its calendar year and the next, so a leap
@@ -28,7 +30,7 @@ from astrobaryon_time_arithmetic import (
     day_frac, day_frac_over, day_frac_times, round_half_even, two_sum,
 )
 from astrobaryon_time_rules import (
-    UNIX, UNIX_TAI, GPS, JYEAR, BYEAR, JYEAR_STR, at_geocentre, scale_name,
+    UNIX, UNIX_TAI, GPS, JYEAR, BYEAR, JYEAR_STR, GALEXSEC, STARDATE, at_geocentre, scale_name,
 )
 from astrobaryon_time_scales import convert_marked, notices
 
@@ -36,6 +38,7 @@ TAI: Final = 0  # the scale code of TAI, as `scale_name` numbers scales
 TT: Final = 4  # the scale code of TT
 UTC: Final = 6  # the scale code of UTC
 DAY_SECONDS: Final = 86400.0  # AstroPy's `1.0 / unit` for a count of seconds, exact
+STARDATE_DAY: Final = 2.5140355082777437  # AstroPy's `1.0 / 0.397766856`, a stardate's units a day
 
 
 class Epoch(Struct, Copy):
@@ -48,15 +51,25 @@ class Epoch(Struct, Copy):
 
 
 def epoch(format: int) -> Epoch:
-    """The epoch of the count `format`, `UNIX`, `UNIX_TAI`, `GPS` or `CXCSEC`: the parts
+    """The epoch of the count `format`, one that `per_day` knows: the parts
     AstroPy's `Time(epoch_val, scale=epoch_scale, format="iso")` holds."""
     if format == UNIX:
         return Epoch(2440588.0, -0.5, UTC)
     if format == UNIX_TAI:
         return Epoch(2440588.0, -0.5, TAI)
+    if format == GALEXSEC:
+        return Epoch(2444244.0, 0.5, UTC)
+    if format == STARDATE:
+        return Epoch(2567877.0, -0.041666666666666685, TAI)
     if format == GPS:
         return Epoch(2444245.0, -0.4997800925925926, TAI)
     return Epoch(2450814.0, 0.5, TT)
+
+
+def per_day(format: int) -> f64:
+    """How much the count `format` grows in a day, AstroPy's `1.0 / unit`: about 2.514 for a
+    stardate, and the seconds in a day for every other."""
+    return STARDATE_DAY if format == STARDATE else DAY_SECONDS
 
 
 def count_scale(format: int) -> int:
@@ -70,7 +83,7 @@ def from_count(val1: f64, val2: f64, format: int, scale: int) -> tuple[f64, f64]
     `format`, as AstroPy's `TimeFromEpoch.set_jds`. A change from the epoch's scale to UT1
     reads the default Earth orientation table and panics past its end, as `at_geocentre`."""
     start = epoch(format)
-    day, frac = day_frac_over(val1, val2, DAY_SECONDS)
+    day, frac = day_frac_over(val1, val2, per_day(format))
     jd1 = start.jd1 + day
     jd2 = start.jd2 + frac
     if start.scale == scale:
@@ -86,8 +99,9 @@ def to_count(jd1: f64, jd2: f64, scale: int, format: int) -> f64:
     `TimeFromEpoch.to_value`: the date changes to the epoch's scale first."""
     start = epoch(format)
     a, b = at_geocentre(jd1, jd2, scale, start.scale)
-    first = (a - start.jd1) * DAY_SECONDS
-    second = (b - start.jd2) * DAY_SECONDS
+    factor = per_day(format)
+    first = (a - start.jd1) * factor
+    second = (b - start.jd2) * factor
     return first + second
 
 

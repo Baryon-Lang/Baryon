@@ -6,7 +6,7 @@
 
 use super::Body;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Primitive, Type, TypeKind};
+use types::{Integer, Primitive, Type, TypeKind};
 
 /// The most characters of the program's own text a note repeats; a longer value is written
 /// `value` in its place.
@@ -42,6 +42,19 @@ impl<'db> Body<'db> {
                 }
             });
         }
+        if let Some((number, unit)) = self.quantity_parts(found)
+            && self.quantity_parts(wanted).is_none()
+            && number == wanted
+        {
+            let value = match self.tree.kind(node) {
+                SyntaxKind::BinaryOperation => format!("({value})"),
+                _ => value,
+            };
+            return Some(format!(
+                "`{value}.value` is the number alone, in `{unit}`; `.to_value(...)` gives it in a \
+                 unit you name"
+            ));
+        }
         match (wanted.kind(self.db), found.kind(self.db)) {
             (TypeKind::Array { element, rank: 1 }, TypeKind::List(item)) => {
                 if element == item {
@@ -69,6 +82,37 @@ impl<'db> Body<'db> {
                 TypeKind::Primitive(Primitive::Float(_)),
                 TypeKind::Primitive(Primitive::Integer(_)),
             ) => Some(format!("convert it: `{}({value})`", self.show(wanted))),
+            // `n: int = 3.0`: Python keeps the float under an `int` annotation without a word.
+            (
+                TypeKind::Primitive(Primitive::Integer(Integer::I64)),
+                TypeKind::Primitive(Primitive::Float(_)),
+            ) => Some(format!(
+                "say how it becomes whole: `int({value})` drops the fraction, `round({value})` rounds"
+            )),
+            (
+                TypeKind::Array { element, rank },
+                TypeKind::Array {
+                    element: item,
+                    rank: given,
+                },
+            ) if rank == given
+                && self.is_arithmetic_number(*item)
+                && matches!(
+                    element.kind(self.db),
+                    TypeKind::Primitive(Primitive::Float(_))
+                ) =>
+            {
+                let value = match self.tree.kind(node) {
+                    // A call that makes the array is better told the type to make.
+                    SyntaxKind::Call => return None,
+                    SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript => value,
+                    _ => format!("({value})"),
+                };
+                Some(format!(
+                    "convert it: `{value}.astype({})`",
+                    self.show(*element)
+                ))
+            }
             _ => None,
         }
     }
@@ -110,7 +154,10 @@ impl<'db> Body<'db> {
             && (text(left) && self.is_arithmetic_number(right)
                 || self.is_arithmetic_number(left) && text(right))
         {
-            return Some("write the number inside an f-string: `f\"n = {n}\"`");
+            return Some(
+                "write the number inside an f-string, `f\"n = {n}\"`, or turn text that holds a \
+                 number into one: `int(text)`",
+            );
         }
         let arithmetic = matches!(
             operator,
@@ -165,8 +212,9 @@ impl<'db> Body<'db> {
         text
     }
 
-    /// How to index an array of `rank` dimensions that `node` indexes with too few or too many
-    /// of `indices`, `new_axes` of them `None`: `a[0]` on a grid is its first row, `a[0, :]`.
+    /// How to index an array of `rank` dimensions that `node` indexes with too many of `indices`,
+    /// `new_axes` of them `None`, or with too few beside a `...`, or a `DeviceArray` indexed
+    /// with too few, whose rows are views only when written `d[0:2, :]` (roadmap 1.14.39).
     pub(super) fn missing_slices(
         &self,
         node: NodeId,
@@ -180,10 +228,14 @@ impl<'db> Body<'db> {
                 .to_owned();
         }
         let array = self.tree.child(node, Role::Value);
+        let sliced = indices.iter().any(|&index| self.takes_range(index));
         let mut written: Vec<String> = indices.iter().map(|&index| self.quoted(index)).collect();
         // Two `...` say nothing about where the missing dimensions go; NumPy refuses them too.
         let dots = written.iter().filter(|index| *index == "...").count();
         match array {
+            Some(_) if indices.len() < rank && dots == 0 && !sliced => format!(
+                "a loop on a GPU reads and writes one element at a time: write all {rank} indices"
+            ),
             Some(array) if indices.len() < rank && dots < 2 => {
                 // NumPy's `c[1, ...]` stands for as many `:` as the array has dimensions left.
                 if let Some(at) = written.iter().position(|index| index == "...") {

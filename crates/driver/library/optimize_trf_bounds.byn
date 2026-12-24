@@ -230,6 +230,39 @@ def step_size_to_bound(
     return (min_step, hits)
 
 
+def difference_step(
+    x: Array[f64, 1],
+    j: int,
+    lb: Array[f64, 1],
+    ub: Array[f64, 1],
+    has_bounds: bool,
+    diff_step: f64 | None,
+) -> f64:
+    """The step of the parameter `j` of `x` for a finite difference, backward where a forward one
+    would cross a bound, as SciPy 1.18.1's `approx_derivative(..., method='2-point')` takes it."""
+    xj = x[j]
+    sign = 1.0 if xj >= 0.0 else -1.0
+    default_h = ROOT_EPSILON * sign * max(1.0, abs(xj))
+    if diff_step is None:
+        h = default_h
+    else:
+        h = diff_step * sign * abs(xj)
+        if (xj + h) - xj == 0.0:
+            h = default_h
+    if has_bounds:
+        lower_dist = xj - lb[j]
+        upper_dist = ub[j] - xj
+        xt = xj + h
+        violated = xt < lb[j] or xt > ub[j]
+        max_dist = lower_dist if lower_dist >= upper_dist else upper_dist
+        fitting = abs(h) <= max_dist
+        if violated and fitting:
+            h = -h
+        elif not fitting:
+            h = upper_dist if upper_dist >= lower_dist else -lower_dist
+    return h
+
+
 def approx_jacobian_2pt[*Ts](
     fun: Callable[[Array[f64, 1], *Ts], Array[f64, 1]],
     x: Array[f64, 1],
@@ -249,25 +282,7 @@ def approx_jacobian_2pt[*Ts](
         return jac
     for j in range(n):
         xj = x[j]
-        sign = 1.0 if xj >= 0.0 else -1.0
-        default_h = ROOT_EPSILON * sign * max(1.0, abs(xj))
-        if diff_step is None:
-            h = default_h
-        else:
-            h = diff_step * sign * abs(xj)
-            if (xj + h) - xj == 0.0:
-                h = default_h
-        if has_bounds:
-            lower_dist = xj - lb[j]
-            upper_dist = ub[j] - xj
-            xt = xj + h
-            violated = xt < lb[j] or xt > ub[j]
-            max_dist = lower_dist if lower_dist >= upper_dist else upper_dist
-            fitting = abs(h) <= max_dist
-            if violated and fitting:
-                h = -h
-            elif not fitting:
-                h = upper_dist if upper_dist >= lower_dist else -lower_dist
+        h = difference_step(x, j, lb, ub, has_bounds, diff_step)
         shifted = x.copy()
         shifted[j] = xj + h
         dx = (xj + h) - xj

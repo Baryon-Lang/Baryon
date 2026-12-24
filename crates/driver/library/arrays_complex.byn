@@ -4,7 +4,7 @@
 takes `complex64` and computes in `f32`. A program cannot import this file.
 """
 
-from math import hypot
+from math import atan2, hypot, pi
 
 LANES: Final = 4  # the running totals of a block, and what a split is a multiple of
 BLOCK: Final = 64  # the most numbers added as one block, NumPy's 128 parts
@@ -57,6 +57,19 @@ def conjugate(z: complex128) -> complex128:
 def conjugate64(z: complex64) -> complex64:
     """`z.conjugate()` of a `complex64`."""
     return z.conjugate()
+
+
+@elementwise
+def angle(z: complex128) -> f64:
+    """`Array.angle(z)`: the angle of `z` from the positive real axis, in radians from -pi to pi, as
+    `numpy.angle`."""
+    return atan2(z.imag, z.real)
+
+
+@elementwise
+def angle_degrees(z: complex128) -> f64:
+    """`Array.angle(z, deg=True)`: the angle in degrees."""
+    return atan2(z.imag, z.real) * (180.0 / pi)
 
 
 def total(z: Array[complex128, 1]) -> complex128:

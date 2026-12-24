@@ -79,7 +79,7 @@ def f962b():
    |
 25 |         x = eat_and_fail(x)
    |                          - `x` moved here
-   = note: to keep both, move a copy: `x.copy()`
+   = note: a value has one owner, so once it is moved `x` no longer holds it; to keep both, move a copy: `x = eat_and_fail(x.copy())`
 
 error: `a` was moved
   --> main.byn:38:11
@@ -90,7 +90,7 @@ error: `a` was moved
    |
 33 |         eat(a)
    |             - `a` moved here
-   = note: to keep both, move a copy: `a.copy()`"
+   = note: a value has one owner, so once it is moved `a` no longer holds it; to keep both, move a copy: `eat(a.copy())`"
     );
 }
 
@@ -165,21 +165,21 @@ def fbreak():
    |
 25 |         y = x
    |             ^ moved here, inside a loop
-   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+   = note: the first pass moves the value on, so the next has none; move a copy: `y = x.copy()`, or give `x` a new value on every path before the next pass
 
 error: `x` is moved in one pass of the loop and read in the next
   --> main.byn:34:13
    |
 34 |         y = x
    |             ^ moved here, inside a loop
-   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+   = note: the first pass moves the value on, so the next has none; move a copy: `y = x.copy()`, or give `x` a new value on every path before the next pass
 
 error: `x` is moved in one pass of the loop and read in the next
   --> main.byn:47:17
    |
 47 |             eat(x)
    |                 ^ moved here, inside a loop
-   = note: move a copy, `.copy()`, or assign the variable a new value on every path before the loop's next pass
+   = note: the first pass moves the value on, so the next has none; move a copy: `eat(x.copy())`, or give `x` a new value on every path before the next pass
 
 error: `x` was moved
   --> main.byn:58:11
@@ -190,7 +190,7 @@ error: `x` was moved
    |
 56 |             eat(x)
    |                 - `x` moved here
-   = note: to keep both, move a copy: `x.copy()`"
+   = note: a value has one owner, so once it is moved `x` no longer holds it; to keep both, move a copy: `eat(x.copy())`"
     );
 }
 
@@ -239,7 +239,7 @@ def f971():
    |
 26 |         case 1 if eat_false(a):
    |                             - `a` moved here
-   = note: to keep both, move a copy: `a.copy()`"#
+   = note: a value has one owner, so once it is moved `a` no longer holds it; to keep both, move a copy: `case 1 if eat_false(a.copy()):`"#
     );
 }
 
@@ -380,6 +380,6 @@ error: `x` was moved
   |
 3 |     while (x, 1)[1] == 999:
   |            - `x` moved here
-  = note: to keep both, move a copy: `x.copy()`"
+  = note: a value has one owner, so once it is moved `x` no longer holds it; to keep both, move a copy: `while (x.copy(), 1)[1] == 999:`"
     );
 }

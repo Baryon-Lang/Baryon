@@ -166,11 +166,11 @@ def main():
     assert_eq!(
         stderr(&built),
         "\
-error: the LLVM backend does not compile calls of `Callable` values yet
+error: the compiler cannot handle calls of `Callable` values yet
  --> main.byn:9:5
   |
 9 | def pick(f: Callable[[f64], f64], g: Callable[[f64], f64], first: bool) -> f64:
-  |     ^^^^ the LLVM backend does not compile calls of `Callable` values yet
+  |     ^^^^ the compiler cannot handle calls of `Callable` values yet
 
 "
     );
@@ -180,7 +180,7 @@ error: the LLVM backend does not compile calls of `Callable` values yet
 /// `Owned[T]` argument moves a `list[int]`, an `Array[f64, 1]` or an `int` widened to the `f64`
 /// that `T` stands for, an `Owned[T]` method parameter of a generic struct takes the struct's
 /// `T`, and a borrowed `T | None` receives an `int | None`. Before, the caller built a temporary
-/// of type `T` itself: each `Owned` call failed with "the LLVM backend does not compile values
+/// of type `T` itself: each `Owned` call failed with "the compiler cannot handle values
 /// of type `T` yet" after `baryon check` passed, and `present(3)` returned `False`.
 #[test]
 fn arguments_take_the_instantiated_parameter_type() {

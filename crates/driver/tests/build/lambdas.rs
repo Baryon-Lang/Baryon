@@ -106,3 +106,21 @@ del 4
     )
     .unwrap();
 }
+
+/// A lambda chooses between overloads that take functions of as many values by what it gives: an
+/// `int`, an `f64` or a `str` (the decision 0026 amendment of 2026-12-24, roadmap 1.7.119).
+#[test]
+fn a_lambda_chooses_an_overload_by_what_it_gives() {
+    prints(
+        "lambda-overloads",
+        include_str!("../fixtures/lambdas/overloads.byn"),
+        "\
+[20, 40, 60]
+[1.5, 3.0, 4.5]
+[0.5, 1.0, 1.5]
+1,2,3,
+[0.5, 1.0, 1.5]
+",
+    )
+    .unwrap();
+}

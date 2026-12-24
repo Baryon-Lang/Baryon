@@ -76,10 +76,10 @@ impl<'db> Body<'db> {
         Some(self.typed_constructor((node, &callee), (built, nominal), arguments))
     }
 
-    /// The type of `Counter()` at `node`, a call with no arguments of the generic struct `name`
-    /// of `file` where a `Counter[str]`, the type `expected`, is needed: nothing in the call says
-    /// what its type arguments are, so they are the ones needed, as `[]` is the list needed
-    /// (roadmap 1.7.94). `None` for any other call.
+    /// The type of `Counter()` at `node`, a call with no positional arguments of the generic
+    /// struct `name` of `file` where a `Counter[str]`, the type `expected`, is needed: nothing in
+    /// the call says what its type arguments are, so they are the ones needed, as `[]` is the
+    /// list needed (roadmap 1.7.94). `None` for any other call.
     pub(super) fn expected_constructor(
         &mut self,
         node: NodeId,
@@ -87,15 +87,24 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
         expected: Option<Type<'db>>,
     ) -> Option<Type<'db>> {
-        if !arguments.positional.is_empty() || !arguments.keywords.is_empty() {
+        let factory = self.is_default_dict((file, name));
+        if !factory && !arguments.positional.is_empty() {
             return None;
         }
-        let built = expected?;
-        let TypeKind::Struct(nominal) = built.kind(self.db) else {
-            return None;
+        let needed = expected.and_then(|built| match built.kind(self.db) {
+            TypeKind::Struct(nominal)
+                if (nominal.file, nominal.name) == (file, name)
+                    && !nominal.arguments.is_empty() =>
+            {
+                Some((built, nominal))
+            }
+            _ => None,
+        });
+        let Some((built, nominal)) = needed else {
+            return factory.then(|| self.untyped_default_dict(node, arguments));
         };
-        if (nominal.file, nominal.name) != (file, name) || nominal.arguments.is_empty() {
-            return None;
+        if factory {
+            self.default_factory(nominal, arguments);
         }
         let callee = self.show(built);
         Some(self.typed_constructor((node, &callee), (built, nominal), arguments))

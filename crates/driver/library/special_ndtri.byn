@@ -1,5 +1,6 @@
-"""`ndtri` for `special`, the inverse of the standard normal cumulative distribution
-(roadmap 3.18.17 and 3.18.38), from one of three fitted rational functions.
+"""The inverses of the normal distribution and the error functions for `special`: `ndtri`
+(roadmap 3.18.17 and 3.18.38), `erfinv` and `erfcinv` (roadmap 3.18.47), from one of three fitted
+rational functions.
 
 Each is the ratio of two polynomials whose coefficients were fitted with mpmath by the script in
 `crates/driver/tests/fixtures/special/README.md`, to within 2e-17 of the answer. What is fitted
@@ -20,6 +21,9 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 from math import fma, inf, isnan, log, nan, sqrt
 
 _CENTRE: Final = 0.2025  # the square of 0.45, the widest q the centre's formula takes
+_ONE_OVER_SQRT_TWO: Final = 0.7071067811865476  # 1/√2, rounded to f64
+_TWO_LOG_TWO: Final = 1.3862943611198906  # 2 log 2
+_HALF_SQRT_PI: Final = 0.886226925452758  # √π/2, the slope of `erfinv` at 0
 _SLOPE: Final = 0.5066282746310005  # √(2π) − 2: x / q at q = 0, less 2
 
 
@@ -92,6 +96,16 @@ def _far_tail(u: f64) -> f64:
     return top / bottom
 
 
+def _tail(size: f64) -> f64:
+    """|x| for a p below 0.05, given as `size`, −2 log p."""
+    r = sqrt(size)
+    # √`size` is r + (`size` − r²) / 2r; the rounding of r alone would be 1 ULP of x at p = 0.05.
+    lost = fma(-r, r, size) / (2.0 * r)
+    if r <= 8.0:
+        return (r - 0.75) - (_near_tail(r - 2.75) - lost)
+    return r - (_far_tail(r - 8.0) - lost)
+
+
 def ndtri(p: f64) -> f64:
     """The inverse of `ndtr`, as `scipy.special.ndtri`: the `x` with Φ(x) = p, for `p`
     from 0 to 1. −∞ at 0, ∞ at 1 and NaN outside [0, 1].
@@ -117,14 +131,68 @@ def ndtri(p: f64) -> f64:
     smaller = p
     if q > 0.0:
         smaller = 1.0 - p
-    size = -2.0 * log(smaller)
-    r = sqrt(size)
-    # √`size` is r + (`size` − r²) / 2r; the rounding of r alone would be 1 ULP of x at p = 0.05.
-    lost = fma(-r, r, size) / (2.0 * r)
-    if r <= 8.0:
-        x = (r - 0.75) - (_near_tail(r - 2.75) - lost)
-    else:
-        x = r - (_far_tail(r - 8.0) - lost)
+    x = _tail(-2.0 * log(smaller))
     if q < 0.0:
+        return -x
+    return x
+
+
+def erfinv(y: f64) -> f64:
+    """The inverse of the error function, as `scipy.special.erfinv`: the `x` with
+    erf(x) = y, for `y` from −1 to 1.
+
+    ±∞ at ±1 and NaN outside [−1, 1]. It is `ndtri` at p = (1 + y)/2, over √2, by the formulas of
+    `ndtri` with p − ½ = y/2 and 1 − p = (1 − |y|)/2, which are exact where 1 + y would not be: so
+    values near 0 and near ±1 keep their digits.
+
+    ```python
+    from special import erfinv
+
+    print(erfinv(0.5))  # 0.4769362762044699
+    ```
+    """
+    size = abs(y)
+    if isnan(y) or size > 1.0:
+        return nan
+    if size < 1.0e-8:
+        return y * _HALF_SQRT_PI
+    if size <= 0.9:
+        return _centre(0.5 * y) * _ONE_OVER_SQRT_TWO
+    if size == 1.0:
+        return y * inf
+    x = _tail(-2.0 * log(0.5 * (1.0 - size))) * _ONE_OVER_SQRT_TWO
+    if y < 0.0:
+        return -x
+    return x
+
+
+def erfcinv(q: f64) -> f64:
+    """The inverse of the complementary error function, as `scipy.special.erfcinv`: the `x`
+    with erfc(x) = q, for `q` from 0 to 2.
+
+    ∞ at 0, −∞ at 2 and NaN outside [0, 2]. It is −`ndtri` at p = q/2, over √2, by the formulas of
+    `ndtri`, with log p taken as log q − log 2, since half of the smallest `f64` is 0: so
+    `erfcinv(1e-300)` keeps its digits.
+
+    ```python
+    from special import erfcinv
+
+    print(erfcinv(1e-10))   # 4.572824967389486
+    ```
+    """
+    if isnan(q) or q < 0.0 or q > 2.0:
+        return nan
+    y = 1.0 - q
+    if abs(y) <= 0.9:
+        return erfinv(y)
+    if q == 0.0:
+        return inf
+    if q == 2.0:
+        return -inf
+    smaller = q
+    if q > 1.0:
+        smaller = 2.0 - q
+    x = _tail(_TWO_LOG_TWO - 2.0 * log(smaller)) * _ONE_OVER_SQRT_TWO
+    if q > 1.0:
         return -x
     return x

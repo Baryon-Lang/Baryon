@@ -38,7 +38,8 @@ from astrobaryon_frames_dated import scales_in, site_at
 from coordinates_apparent import tete_at
 from coordinates_earth import EarthLocation
 from coordinates_frames import ALTAZ_FRAME, CIRS_FRAME, GALACTOCENTRIC_FRAME, GCRS_FRAME
-from coordinates_frames import HADEC_FRAME, ITRS_FRAME, TEME_FRAME, TETE_FRAME, is_observed
+from coordinates_frames import HADEC_FRAME, ITRS_FRAME, PRECESSED_FRAME, TEME_FRAME, TETE_FRAME
+from coordinates_frames import is_observed
 from coordinates_lengths import LENGTH_AU
 from coordinates_observed import itrs_to_altaz, itrs_to_hadec
 from erfa import Astrom, ErfaError, Mat3, PV, Vec3, anpm, apio, c2ixys, era00, ir, s06, sp00
@@ -110,10 +111,10 @@ def _same_shift(a: DatedFrame, b: DatedFrame) -> bool:
 
 
 def same_place(a: DatedFrame, b: DatedFrame) -> bool:
-    """Whether two frames of one kind are at one place: for GCRS, the same observer's
-    barycentric position and velocity in its `apcs`, which `obsgeoloc` and `obsgeovel` set,
-    else the same place on the Earth."""
-    if a.code == GCRS_FRAME:
+    """Whether two frames of one kind are at one place: for GCRS and `PrecessedGeocentric`, the
+    same observer's barycentric position and velocity in its `apcs`, which `obsgeoloc` and
+    `obsgeovel` set, else the same place on the Earth."""
+    if a.code == GCRS_FRAME or a.code == PRECESSED_FRAME:
         return (
             a.astrom.eb[0] == b.astrom.eb[0] and a.astrom.eb[1] == b.astrom.eb[1]
             and a.astrom.eb[2] == b.astrom.eb[2] and a.astrom.v[0] == b.astrom.v[0]
@@ -123,11 +124,11 @@ def same_place(a: DatedFrame, b: DatedFrame) -> bool:
 
 
 def seen_from(frame: DatedFrame, observer: PV) -> DatedFrame:
-    """The GCRS `frame` with its observer at the GCRS position and velocity `observer`, metres
-    and metres a second, AstroPy's `obsgeoloc` and `obsgeovel`, which a coordinate from
-    `get_body` carries into each GCRS frame it moves to: `apcs` for that observer. Zeros, the
-    default, leave the frame at the Earth's centre. Stops the program for one that is not a
-    number, which many times have together where each has its own."""
+    """The GCRS or `PrecessedGeocentric` `frame` with its observer at the GCRS position and
+    velocity `observer`, metres and metres a second, AstroPy's `obsgeoloc` and `obsgeovel`, which
+    a coordinate from `get_body` carries into each such frame it moves to: `apcs` for that
+    observer. Zeros, the default, leave the frame at the Earth's centre. Stops the program for
+    one that is not a number, which many times have together where each has its own."""
     assert not isnan(observer[0, 0]), (
         "positions `get_body` found from a place at many times cannot move to another GCRS frame"
     )
@@ -148,10 +149,10 @@ def instant_of(
     from its UTC as AstroPy's `erfa_astrom` gathers them, and the Earth's place from
     `ephemeris`; a time in UT1 reaches UTC through `table` too."""
     utc = obstime.to_scale("utc", table)
-    dut1 = table.ut1_utc(utc.jd1, utc.jd2)
+    dut1 = table.ut1_utc(utc.jd1, utc.jd2).value
     xp, yp = table.pm_xy(utc.jd1, utc.jd2)
     try:
-        return instant_in(utc.jd1, utc.jd2, dut1, xp, yp, ephemeris)
+        return instant_in(utc.jd1, utc.jd2, dut1, xp.value, yp.value, ephemeris)
     except ErfaError as error:
         raise ValueError(error.message)
 
@@ -162,10 +163,10 @@ def scales_of(
     """`instant_of` without the Earth's place, zeros, which costs most of it, for a caller that
     needs the scales and the pole on the Earth alone."""
     utc = obstime.to_scale("utc", table)
-    dut1 = table.ut1_utc(utc.jd1, utc.jd2)
+    dut1 = table.ut1_utc(utc.jd1, utc.jd2).value
     xp, yp = table.pm_xy(utc.jd1, utc.jd2)
     try:
-        return scales_in(utc.jd1, utc.jd2, dut1, xp, yp)
+        return scales_in(utc.jd1, utc.jd2, dut1, xp.value, yp.value)
     except ErfaError as error:
         raise ValueError(error.message)
 

@@ -32,6 +32,8 @@ BYEAR_STR: Final = 12  # the `byear_str` format, text such as `B1950.000`
 YDAY: Final = 13  # the `yday` format, text such as `2000:001:00:00:00.000`
 FITS: Final = 14  # the `fits` format, text such as `2000-01-01T00:00:00.000`
 DATETIME: Final = 15  # the `datetime` format, as text such as `2000-01-01 00:00:00`
+GALEXSEC: Final = 16  # the `galexsec` format, GALEX's seconds from 1980-01-06 in UTC
+STARDATE: Final = 17  # the `stardate` format, units of 0.397766856 days from 2318-07-05 in TAI
 SEC: Final = 1  # a `TimeDelta`'s `sec` format; its `jd` format is `JD`
 NO_SCALE: Final = -1  # a `TimeDelta` with no scale, AstroPy's `scale=None`
 TDB_TT: Final = 10  # the engine's step from TT to TDB, which reads `dtdb`'s table
@@ -134,7 +136,8 @@ def format_names() -> list[str]:
     """The names of the `Time` formats, each at the place of its number."""
     return [
         "jd", "mjd", "iso", "isot", "unix", "unix_tai", "gps", "cxcsec", "decimalyear", "jyear",
-        "byear", "jyear_str", "byear_str", "yday", "fits", "datetime",
+        "byear", "jyear_str", "byear_str", "yday", "fits", "datetime", "galexsec",
+        "stardate",
     ]
 
 
@@ -158,8 +161,9 @@ def format_code(name: str) -> int:
 def known_formats() -> str:
     """The formats a `Time` reads, sorted as AstroPy lists them in its error."""
     return (
-        "['byear', 'byear_str', 'cxcsec', 'datetime', 'decimalyear', 'fits', 'gps', 'iso', "
-        + "'isot', 'jd', 'jyear', 'jyear_str', 'mjd', 'unix', 'unix_tai', 'yday']"
+        "['byear', 'byear_str', 'cxcsec', 'datetime', 'decimalyear', 'fits', 'galexsec', "
+        + "'gps', 'iso', 'isot', 'jd', 'jyear', 'jyear_str', 'mjd', 'stardate', 'unix', "
+        + "'unix_tai', 'yday']"
     )
 
 
@@ -173,6 +177,14 @@ def checked_precision(precision: int) -> Raises[int, ValueError]:
     if precision < 0 or precision > 9:
         raise ValueError("precision attribute must be an int between 0 and 9")
     return precision
+
+
+def number_digits(precision: int | None, format: str | None) -> Raises[int, ValueError]:
+    """The `precision` of a time read from a number in `format`, checked, or AstroPy's
+    `_default_precision` for the format when none is given: 0 for `galexsec`, 3 for the rest."""
+    if precision is not None:
+        return checked_precision(precision)
+    return 0 if format == "galexsec" else 3
 
 
 def checked_finite(val: float, val2: float, format: str) -> Raises[None, ValueError]:

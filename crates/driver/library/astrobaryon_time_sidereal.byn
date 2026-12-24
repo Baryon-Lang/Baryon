@@ -145,8 +145,8 @@ def turned_hours(
     xp, yp = table.pm_xy(utc.jd1, utc.jd2)
     r = matmul(
         rotation_matrix_radians(angle_to(turn.longitude, "deg", "rad"), 2),
-        rotation_matrix_radians(-yp * ARCSEC_TO_RAD, 0))
-    r = matmul(r, rotation_matrix_radians(-xp * ARCSEC_TO_RAD, 1))
+        rotation_matrix_radians(-yp.value * ARCSEC_TO_RAD, 0))
+    r = matmul(r, rotation_matrix_radians(-xp.value * ARCSEC_TO_RAD, 1))
     r = matmul(r, rotation_matrix_radians(theta + sp00(tt.jd1, tt.jd2), 2))
     return angle_to(atan2(r[0, 1], r[0, 0]), "rad", "hourangle")
 

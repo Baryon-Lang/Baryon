@@ -4,6 +4,9 @@
 wait for it (decision 0036).
 """
 
+import subprocess
+import sys
+
 
 class CompletedProcess(Struct):
     """A program that `subprocess.run` ran to its end (decision 0036, part 8), with the fields
@@ -16,3 +19,57 @@ class CompletedProcess(Struct):
     returncode: int  # the exit status; minus the signal's number when a signal ended the program
     stdout: str  # what the program wrote to standard output, "" unless `capture_output=True`
     stderr: str  # what the program wrote to standard error, "" unless `capture_output=True`
+
+    def check_returncode(self) -> Raises[None, CalledProcessError]:
+        """Nothing when the program ended with the status 0, else a `CalledProcessError`: what
+        `check=True` does in Python."""
+        if self.returncode != 0:
+            raise CalledProcessError(
+                self.returncode, self.args.copy(), self.stdout.copy(), self.stderr.copy()
+            )
+
+
+class CalledProcessError(Exception):
+    """A program ended with a status other than 0, as `check_returncode`, `check_output` and
+    `check_call` report it."""
+
+    returncode: int
+    """The exit status; minus the signal's number when a signal ended the program."""
+    cmd: list[str]
+    """The program and its arguments."""
+    output: str
+    """What the program wrote to standard output, or `""` when that was not captured."""
+    stderr: str
+    """What the program wrote to standard error, or `""` when that was not captured."""
+
+    def __str__(self) -> str:
+        """Python's message: `Command '['ls', 'none']' returned non-zero exit status 2.`,
+        or `died with signal 9.`, where Python also names the signal."""
+        if self.returncode < 0:
+            return f"Command '{self.cmd}' died with signal {-self.returncode}."
+        return f"Command '{self.cmd}' returned non-zero exit status {self.returncode}."
+
+
+def check_output(
+    args: list[str], *, text: bool = True
+) -> Raises[str, OSError | CalledProcessError]:
+    """Runs a program, waits for it and gives what it wrote to standard output:
+    `check_output(["git", "rev-parse", "HEAD"])`. What it writes to standard error is written to
+    the program's own once it has ended. A status other than 0 is a `CalledProcessError`, and a
+    program that cannot be started an `OSError`. The output is always a `str`, which Python gives
+    with `text=True`.
+    """
+    assert text, "check_output gives output as text: leave out text=False"
+    done = subprocess.run(args, capture_output=True)
+    if done.stderr != "":
+        sys.stderr.write(done.stderr)
+    done.check_returncode()
+    return done.stdout.copy()
+
+
+def check_call(args: list[str]) -> Raises[int, OSError | CalledProcessError]:
+    """Runs a program with the streams of this one, waits for it and gives its status, which is 0:
+    any other is a `CalledProcessError`."""
+    done = subprocess.run(args)
+    done.check_returncode()
+    return 0

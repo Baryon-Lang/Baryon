@@ -1,9 +1,9 @@
-"""Record Photutils 3.1.1's elliptical isophote sampling for the tests of `photutils.isophote`
+"""Record Photutils 3.2.0's elliptical isophote sampling for the tests of `photutils.isophote`
 (roadmap 4.7.13).
 
 Usage: NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR" python3 -I record.py
 
-Run it with Photutils 3.1.1, SciPy 1.18.1 and NumPy 2.5.5 installed. The variable turns off
+Run it with Photutils 3.2.0, SciPy 1.18.1 and NumPy 2.5.5 installed. The variable turns off
 NumPy's AVX-512 code, whose `exp`, `sin` and `cos` can round the last bit differently from the
 C library's, so the values are the same on any processor; the script checks that it is off. It
 writes `sample.txt` beside itself: 60 cases of `EllipseSample` on random images, 16 to 48
@@ -31,18 +31,20 @@ otherwise) and each of centre, angle and ellipticity sometimes fixed. Per case: 
 columns`; the image; the mask or `None`; the settings `x0 y0 sma eps pa sma0 minsma maxsma step
 minit maxit sclip n_clip integrmode linear maxrit fix_center fix_pa fix_eps`, `None` where not
 given; then the count of isophotes and one line each of the 34 quantities in `QUANTITIES`, or
-`error` and the exception's class.
+`error` and the exception's class. An isophote that Photutils itself gives otherwise when the
+image's last digits change, by 1 part in 1e14, is the line `unsteady`: a fit iterates, so where
+the image says little of the shape, or a pixel falls on a sector's edge, a last bit steers it.
 
-Every fifth fit, where SciPy's splines take its isophotes, also goes to `model.txt` as
-`build_ellipse_model` of it with a random fill, high harmonics or not, and a random interval:
+Every fifth fit, where no isophote is unsteady and SciPy's splines take them, also goes to
+`model.txt` as `build_ellipse_model` of it with a random fill, high harmonics or not, and a random interval:
 two lines, `model case fill high_harmonics sma_interval` and the model image in row order.
 
 Each fit's image also goes to `EllipseGeometry.find_center` from five starts about the fit's
-first centre (see `CENTRE_STARTS`), some near or past the edge, which Photutils refuses; five
-lines per case in `centre.txt`, the centre found or `error` and the message.
+first centre (see `CENTRE_STARTS`), some near or past the edge; five lines per case in
+`centre.txt`, the centre found.
 
-Last, `names.txt` holds what `names.byn` prints: a sample by each integrator's name and
-`IsophoteList.get_names`.
+Last, `names.txt` holds what `names.byn` prints before the list of names, a sample by
+each integrator's name, and `faults.txt` what `faults.byn` prints.
 
 Every float is written with `repr`, so it reads back to the same bits.
 
@@ -57,10 +59,6 @@ from pathlib import Path
 import numpy as np
 import photutils
 from photutils.isophote import (
-    BILINEAR,
-    MEAN,
-    MEDIAN,
-    NEAREST_NEIGHBOR,
     Ellipse,
     EllipseGeometry,
     EllipseSample,
@@ -212,18 +210,44 @@ CENTRE_STARTS = ((0, 0, 0.1), (3, -2, 0.1), (-4, 4, 2.0), (-20, 0, 0.1), (None, 
 
 
 def centre_lines(data, x0, y0):
-    """`find_center` of `data` from five starts about (`x0`, `y0`): the centre found, or the
-    error's message. A start's x of None is one past the image's right edge."""
+    """`find_center` of `data` from five starts about (`x0`, `y0`): the centre found. A start's x
+    of None is one past the image's right edge."""
     lines = []
     for dx, dy, threshold in CENTRE_STARTS:
         x = data.shape[1] + x0 if dx is None else x0 + dx
         geometry = EllipseGeometry(x, y0 + dy, 5.0, 0.2, 0.0)
-        try:
-            geometry.find_center(data, threshold=threshold, verbose=False)
-            lines.append(f"{geometry.x0!r} {geometry.y0!r}")
-        except np.ma.MaskError as error:
-            lines.append(f"error {error}")
+        geometry.find_center(data, threshold=threshold, verbose=False)
+        lines.append(f"{float(geometry.x0)!r} {float(geometry.y0)!r}")
     return lines
+
+
+NUDGES = 3  # how many times a fit is tried again with other last bits
+
+
+def steady_isophotes(found, others):
+    """Which isophotes of a fit, the lines `found`, come out the same within 1e-7 in the fits
+    `others`, whose images differ by rounding alone."""
+    steady = [True] * len(found)
+    for other in others:
+        assert len(other) == len(found)
+        for k, iso in enumerate(other):
+            got = np.array([float(getattr(iso, q)) for q in QUANTITIES])
+            want = np.array([float(word) for word in found[k].split()])
+            size = np.maximum(np.abs(want), np.nan_to_num(stated_errors(want)))
+            size[size == 0.0] = 1.0
+            steady[k] &= bool(np.allclose(got / size, want / size, rtol=0, atol=1e-7,
+                                          equal_nan=True))
+    return steady
+
+
+def stated_errors(values):
+    """For each of the `QUANTITIES` its stated error, 0 for one without."""
+    errors = np.zeros(len(QUANTITIES))
+    for name in ("intens", "eps", "pa", "x0", "y0", "a3", "b3", "a4", "b4", "grad"):
+        error = {"intens": "int_err", "eps": "ellip_err", "grad": "gradient_err"}
+        errors[QUANTITIES.index(name)] = values[
+            QUANTITIES.index(error.get(name, name + "_err"))]
+    return errors
 
 
 def fit_case(rng, mode, case, models, centres):
@@ -261,15 +285,24 @@ def fit_case(rng, mode, case, models, centres):
     settings = [x0, y0, sma, eps, pa, sma0, minsma, maxsma, step, minit, maxit, sclip, n_clip,
                 mode, linear, maxrit, *fixes]
     centres += centre_lines(data, x0, y0)
-    geometry = EllipseGeometry(x0, y0, sma, eps, pa)
-    try:
-        isolist = Ellipse(image, geometry).fit_image(
+    unlike = np.random.default_rng(case)
+    nudges = [1.0 + 1e-14 * unlike.normal(size=data.shape) for _ in range(NUDGES)]
+
+    def fitted(pixels):
+        """The fit of the image `pixels` with the case's settings."""
+        geometry = EllipseGeometry(x0, y0, sma, eps, pa)
+        return Ellipse(pixels, geometry).fit_image(
             sma0=sma0, minsma=minsma, maxsma=maxsma, step=step, minit=minit, maxit=maxit,
             sclip=sclip, n_clip=n_clip, integrmode=mode, linear=linear, maxrit=maxrit,
             fix_center=fixes[0], fix_pa=fixes[1], fix_eps=fixes[2])
+
+    try:
+        isolist = fitted(image)
         found = [" ".join(text(getattr(iso, q)) for q in QUANTITIES) for iso in isolist]
+        steady = steady_isophotes(found, [fitted(image * noise) for noise in nudges])
+        found = [line if same else "unsteady" for line, same in zip(found, steady, strict=True)]
         result = [str(len(found)), *found]
-        if case % 5 == 0 and len(found) > 0:
+        if case % 5 == 0 and len(found) > 0 and all(steady):
             models += model_lines(rng, case, data.shape, isolist)
     except Exception as error:  # the error is the recorded result
         result = [f"error {type(error).__name__}"]
@@ -279,22 +312,80 @@ def fit_case(rng, mode, case, models, centres):
 
 
 def name_lines():
-    """What `names.byn` prints: a sample by each integrator's name, then the names of an
-    `IsophoteList`'s properties."""
+    """What `names.byn` prints: a sample by each integrator's name."""
     i, j = np.mgrid[:40, :40]
     image = ((7 * i + 3 * j) % 11).astype(float)
     lines = []
-    for mode in [NEAREST_NEIGHBOR, BILINEAR, MEAN, MEDIAN]:
+    for mode in ["nearest_neighbor", "bilinear", "mean", "median"]:
         sample = EllipseSample(image, 14.0, astep=0.3, eps=0.25, integrmode=mode)
         sample.update(np.array([False] * 4))
         lines.append(f"{mode} {sample.total_points} {float(sample.mean)!r}")
-    return [*lines, " ".join(IsophoteList([]).get_names())]
+    return lines
+
+
+def level_galaxy(size, x0, y0, eps, pa):
+    """`faults.byn`'s `galaxy`."""
+    y, x = np.mgrid[:size, :size].astype(float)
+    u = (x - x0) * np.cos(pa) + (y - y0) * np.sin(pa)
+    v = ((y - y0) * np.cos(pa) - (x - x0) * np.sin(pa)) / (1.0 - eps)
+    return 1000.0 * np.exp(-np.sqrt(u * u + v * v) / 10.0)
+
+
+def shown(name, isolist):
+    """`faults.byn`'s `shown`."""
+    if len(isolist) == 0:
+        return f"{name} 0"
+    iso = isolist[-1]
+    return (f"{name} {len(isolist)} {iso.sma:.4f} {iso.x0:.4f} {iso.y0:.4f} {iso.eps:.4f} "
+            f"{iso.pa:.4f}")
+
+
+def fault_lines():
+    """What `faults.byn` prints."""
+    image = level_galaxy(61, 30.3, 29.8, 0.35, 0.7)
+    geometry = EllipseGeometry(30.0, 30.0, 8.0, 0.3, 0.75)
+    lines = []
+    for mode in ["bilinear", "nearest_neighbor", "mean", "median"]:
+        iso = Ellipse(image, geometry).fit_isophote(15.0, step=0.3, integrmode=mode)
+        lines.append(f"{mode} {iso.x0:.4f} {iso.y0:.4f} {iso.intens:.4f}")
+    for name, x, y in [("centre", 28.0, 32.0), ("near an edge", 3.0, 58.0)]:
+        start = EllipseGeometry(x, y, 8.0, 0.3, 0.75)
+        start.find_center(image, verbose=False)
+        lines.append(f"{name} {start.x0} {start.y0}")
+    sample = EllipseSample(image, 8.0, x0=0.0, y0=29.8)
+    lines.append(f"x0 of 0 stays {sample.geometry.x0} {sample.geometry.y0}")
+    ellipse = Ellipse(image, geometry)
+    lines.append(shown("fixed", ellipse.fit_image(maxsma=20.0, fix_center=True, fix_pa=True)))
+    lines.append(shown("free again", ellipse.fit_image(maxsma=20.0)))
+    start = EllipseGeometry(30.0, 30.0, 8.0, 0.0, 0.0)
+    lines.append(shown("eps held at 0", Ellipse(image, start).fit_image(maxsma=20.0,
+                                                                        fix_eps=True)))
+    lines.append(shown("from a circle", Ellipse(image, start).fit_image(maxsma=20.0)))
+    mask = np.zeros(image.shape, dtype=bool)
+    mask[30, 30] = True
+    found = Ellipse(np.ma.masked_array(image, mask=mask), geometry).fit_image(maxsma=20.0)
+    lines.append(f"masked centre {len(found)} {found[0].intens} {found[0].stop_code}")
+    broken = image.copy()
+    broken[35, 38] = np.nan
+    found = Ellipse(broken, geometry).fit_image(maxsma=20.0)
+    lines.append(shown("a pixel of NaN", found))
+    lines.append(f"flux {found[-1].tflux_e:.3f} {float(found[-1].npix_e)}")
+    lines.append(shown("flat", Ellipse(np.full((61, 61), 5.0), geometry).fit_image()))
+    away = EllipseGeometry(500.0, 500.0, 8.0, 0.3, 0.75)
+    lines.append(shown("off the image", Ellipse(image, away).fit_image()))
+    level = level_galaxy(61, 30.0, 30.0, 0.35, 0.0)
+    start = EllipseGeometry(30.0, 30.0, 8.0, 0.3, 0.05)
+    model = build_ellipse_model((61, 61), Ellipse(level, start).fit_image(maxsma=20.0))
+    worst = np.abs(model / level - 1.0)[20:41, 20:41].max()
+    lines.append(f"model of a level galaxy within {worst:.4f}, centre {model[30, 30]:.3f}")
+    return lines
 
 
 def main():
-    """Writes `sample.txt`, `fit.txt`, `model.txt`, `centre.txt` and `names.txt`."""
+    """Writes `sample.txt`, `fit.txt`, `model.txt`, `centre.txt`, `names.txt` and
+    `faults.txt`."""
     assert os.environ.get("NPY_DISABLE_CPU_FEATURES"), "turn off AVX-512 (see the docstring)"
-    assert photutils.__version__ == "3.1.1", photutils.__version__
+    assert photutils.__version__ == "3.2.0", photutils.__version__
     warnings.simplefilter("ignore")
     rng = np.random.default_rng(20261223)
     modes = ["bilinear", "nearest_neighbor", "mean", "median"]
@@ -312,6 +403,7 @@ def main():
     (HERE / "model.txt").write_text("\n".join(models) + "\n")
     (HERE / "centre.txt").write_text("\n".join(centres) + "\n")
     (HERE / "names.txt").write_text("\n".join(name_lines()) + "\n")
+    (HERE / "faults.txt").write_text("\n".join(fault_lines()) + "\n")
 
 
 if __name__ == "__main__":

@@ -38,7 +38,8 @@ compares the two.
 
 An array's elements are all of one copy type: a number, `bool`, a `Fixed` array, or a struct
 declared `Copy`. `Array[Vec3, 1]` with `Vec3 = Fixed[f64, (3,)]` stores N positions as 3N
-consecutive `f64`s, with no pointers between them.
+consecutive `f64`s, with no pointers between them. An operator on the whole of such an array,
+`positions * 2.0`, is not built yet: write a loop, `positions[i] *= 2.0`.
 
 Elements are copy types so that reading an element is always a copy and never a borrow, which keeps
 array code free of ownership questions. Arrays of non-copy values (an array of lists) are not in
@@ -228,7 +229,7 @@ A rank-1 `Fixed` array unpacks like a tuple of its elements: `x, y, z = up`. So 
 `x, y = positions[0, :]`: its elements are read and the array stays usable. Its length is checked
 when the line runs, and another length panics with both counts, `too many values to unpack
 (expected 2, got 3)`, where NumPy raises `ValueError`. An array of rank 2 does not unpack into
-its rows, since a name cannot hold a view: write `first = grid[0, :].copy()`.
+its rows, since a name cannot hold a view: write `first = grid[0].copy()`.
 
 ## Shape
 
@@ -244,6 +245,32 @@ compile-time values.
 `a[i, j, k]` takes one integer index per dimension and gives the element, by copy. Assigning to it,
 `a[i, j, k] = 1.0`, changes the element, which requires that `a` can be changed: a local variable or
 an `InOut` parameter.
+
+**Dimensions left out at the end are read whole**, as in NumPy: `m[0]` is `m[0, :]`, the first row
+of a matrix, `c[0]` the first image of a stack, and `m[1:3]` the rows 1 and 2. What they give is a
+view, as a [slice](#slicing) is, so nothing is copied, writing to it changes the array, and keeping
+it under a name needs `.copy()`:
+
+```python
+def main():
+    m = Array.arange(6.0).reshape(2, 3)
+    print(m[0], m[1].sum(), len(m[0]))
+    m[0] = 7.0
+    m[1] += m[0]
+    m[1][2] = -1.0
+    first = m[0].copy()
+    print(m, first)
+```
+
+```text
+[0. 1. 2.] 12.0 3
+[[ 7.  7.  7.]
+ [10. 11. -1.]] [7. 7. 7.]
+```
+
+`m[i][j]` is the element `m[i, j]`, compiled to the same code, so neither is faster. A
+[`DeviceArray`](gpu.md) on a GPU needs every index written. A loop over the rows, `for row in m`,
+is not built yet: write `for i in range(len(m))` and read `m[i]`.
 
 Indices count from 0. A negative literal counts from the end, as in Python: `a[-1]` is the last
 element, and `a[:-1]` all but the last; `-0` is 0, the first. So does any negative constant, a
@@ -308,7 +335,8 @@ is treated as the bug it usually is. Negative literals and constants count from 
 indices.
 
 `None` among the indices adds a dimension of length 1 to the view, for
-[broadcasting](array-arithmetic.md#broadcasting): `x[:, None]` is a vector seen as a column.
+[broadcasting](array-arithmetic.md#broadcasting): `x[:, None]` is a vector seen as a column, and
+`x[None]` as a row.
 
 A view, a frame's column `df["a"]`, the elements an array chooses, `a[a < 0.0]`, or an element
 of an array with missing values is not yet a target of unpacking or of a `for` loop, as in
@@ -318,7 +346,8 @@ refuses, such as an element of a text array or a property, is refused the same w
 
 ### Transpose and reshape
 
-`a.T` is the transpose of a rank-2 array, and `a.reshape(n, m)`, or `a.reshape((n, m))`, reads
+`a.T` is the transpose of an array of two or more dimensions, all its axes the other way round,
+and `a.reshape(n, m)`, or `a.reshape((n, m))`, reads
 the elements of an array in a new shape of 1 to 4 dimensions, in row-major order. Both are views,
 as in NumPy ([decision 0074](../decisions/0074-transpose-and-reshape-views.md)): they copy
 nothing, and writing through one changes `a`. They follow the rules of a slice, in
@@ -375,10 +404,31 @@ Baryon name owns its array alone. The transpose of a new array, `Array.arange(6)
 still needs a copy to be kept, and so does the reshape of a quantity array: reshape first and
 multiply by the unit last, `x = Array.arange(6.0).reshape(2, 3) * u.m`.
 
-Current limits, each a compile error that says it is not built yet: `.T` of an array that is not
-rank 2; `reshape` of a slice, a parameter or a field, or of a `case` capture of one, which may
-not lie in memory in the order the new shape reads (NumPy copies then), so copy it first,
-`a[1:].copy().reshape(2, 3)`; an order of axes, `a.transpose((2, 0, 1))`; and `order=`.
+#### An order of axes
+
+`c.transpose(1, 2, 0)`, or `c.transpose((1, 2, 0))`, puts the axes of an array in the order you
+write (roadmap 1.14.40): axis 0 of the view is axis 1 of `c`, axis 1 is axis 2, and axis 2 is
+axis 0. It is a view under the same rules as `c.T`. Name every axis once, each as a constant, a
+literal or a `Final`; a negative one counts from the last. A colour picture is the usual reason:
+files hold it as rows, columns and channels, and many calculations want the channels first.
+
+```python
+def main():
+    picture = Array.zeros((480, 640, 3))              # rows, columns, channels
+    planes = picture.transpose(2, 0, 1).copy()        # channels, rows, columns
+    print(planes.shape, picture.T.shape)              # (3, 480, 640) (3, 640, 480)
+    picture.transpose(2, 0, 1)[0, :, :] = 1.0         # writes picture[:, :, 0]
+    print(picture[0, 0, :])                           # [1. 0. 0.]
+```
+
+An array lies in memory with its last axis next to each other, and a view does not move it, so a
+long calculation over a transpose may run faster on a copy.
+
+Current limits, each a compile error that says it is not built yet: `reshape` of a slice, a
+parameter or a field, or of a `case` capture of one, which may not lie in memory in the order the
+new shape reads (NumPy copies then), so copy it first, `a[1:].copy().reshape(2, 3)`; and `order=`.
+The transpose of an array of one dimension, which NumPy gives as the array itself, is a compile
+error that says so.
 
 `a.flatten()` is the elements of an array of any rank, or of a view of one, as a new rank-1 array,
 row by row (roadmap 1.14.30). It always copies, so it can be kept in a name and changed without
@@ -403,5 +453,6 @@ This chapter continues on these pages:
 | [Arithmetic on whole arrays](array-arithmetic.md) | Operators on whole arrays, broadcasting, comparisons and masks, choosing elements |
 | [Array methods](array-methods.md) | `sum`, `min`, `max`, `mean`, `var`, `std`, whole or along an axis, `argsort`, `unique`, `dot`, and the matrix product `@` |
 | [Sorting, searching and distinct elements](array-order.md) | `Array.sort`, `a.sort()`, `Array.flip`, `Array.searchsorted` and `Array.unique` |
+| [NumPy's functions of arrays](numpy-functions.md) | `Array.eye`, `diag`, `zeros_like`, `roll`, `gradient`, `outer`, `kron`, `bincount`, `isclose`, `sign`, `roots` and others |
 | [Ranges and conversions of arrays](array-ranges.md) | `Array.arange`, `Array.linspace`, `a.astype(dtype)`, `Array.concatenate` and `Array.stack` |
 | [Bytes, printing and functions of arrays](array-functions.md) | `Array.frombuffer` and `tobytes`, `print(a)`, math functions, exact sums, `Array.interp` and random numbers |

@@ -294,7 +294,10 @@ impl<'db> Lowerer<'db> {
         else {
             let message = format!("`{name}` is not a type");
             let hint = match name {
-                "Final" => "`Final` marks a module-level constant: `N: Final = 64`",
+                "Final" => {
+                    "`Final` marks a constant at the top level of a module, outside every class \
+                     and function: `N: Final = 64`"
+                }
                 "Number" | "Float" | "VectorSpace" | "Copy" | "Hashable" => {
                     "a trait bounds a type parameter: `def f[T: Number](x: T)`"
                 }
@@ -328,7 +331,11 @@ impl<'db> Lowerer<'db> {
             ("Array", &[element, rank]) => self.array(element, rank),
             ("Fixed", &[element, shape]) => self.fixed(element, shape),
             ("Callable", &[parameters, returns]) => self.callable(parameters, returns),
-            ("Raises", &[value, errors]) => self.raises(value, errors),
+            ("Raises", &[value, errors]) => self.raises(value, &[errors]),
+            ("Raises", &[value, ref errors @ ..]) if !errors.is_empty() => {
+                self.separate_errors(node, value, errors);
+                self.raises(value, errors)
+            }
             ("Literal", values) => self.literal(node, values),
             ("InOut" | "Owned" | "Borrow", &[inner]) => {
                 self.misplaced(node, name);

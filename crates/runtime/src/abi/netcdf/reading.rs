@@ -14,7 +14,6 @@ use crate::files::hdf5::Inflate;
 use crate::files::netcdf::{self, Header, Item, Selection, SubscriptFailure, Variable};
 use crate::files::{ErrorKind, OsFailure};
 use crate::memory;
-use crate::panic::panic;
 
 /// Writes to `out` a new `list[str]` with one line for each deflated chunk that holds a value
 /// `items` pick of the variable whose name is the `name_length` bytes at `name`, in the
@@ -121,7 +120,7 @@ pub unsafe extern "C" fn baryon_rt_netcdf_chunks(
 /// # Panics
 ///
 /// Ends the program with a panic for an element number that is not a number type, which the
-/// checker never passes, or when the variable does not fit in memory.
+/// checker never passes.
 ///
 /// # Safety
 ///
@@ -243,11 +242,14 @@ fn read(
     }
     let count = i64::try_from(selection.count()).unwrap_or(i64::MAX);
     let size = pixel.size();
-    let (pointer, layout) = match memory::array_layout(count, size, size)
+    // A small damaged file can claim values no machine holds, so this is the file's error to
+    // catch, and not the end of the program.
+    let Ok((pointer, layout)) = memory::array_layout(count, size, size)
         .and_then(|layout| Ok((memory::allocate_zeroed(layout)?, layout)))
-    {
-        Ok(memory) => memory,
-        Err(failure) => panic(failure, None),
+    else {
+        return Err(invalid(format!(
+            "the values picked of the NetCDF variable {name} do not fit in memory"
+        )));
     };
     // SAFETY: the allocation holds `layout.size()` zeroed bytes that nothing else refers to; an
     // empty one is an aligned pointer that is never read through.

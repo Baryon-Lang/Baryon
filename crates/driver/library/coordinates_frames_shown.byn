@@ -13,9 +13,9 @@ from astrobaryon_frames_dated import Site
 from coordinates_dated import Air
 from coordinates_frames import (
     ALTAZ_FRAME, CIRS_FRAME, ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME,
-    GCRS_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME, HADEC_FRAME, HCRS_FRAME, HELIO_MEAN_FRAME,
-    HELIO_TRUE_FRAME, ITRS_FRAME, LSR_FRAME, PRECESSED_FRAME, TEME_FRAME,
-    TETE_FRAME, TRUE_ECLIPTIC_FRAME,
+    GALACTIC_LSR_FRAME, GCRS_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME, HADEC_FRAME, HCRS_FRAME,
+    HELIO_IAU76_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ITRS_FRAME, LSR_FRAME, PRECESSED_FRAME,
+    TEME_FRAME, TETE_FRAME, TRUE_ECLIPTIC_FRAME,
 )
 from coordinates_galactocentric import Centre, merged_centre
 from shown_numbers import shown_number
@@ -84,12 +84,12 @@ def default_texts(code: int) -> list[str]:
         return ["equinox=J2000.000", "obstime=J2000.000"] + observer_texts()
     if code == GCRS_FRAME:
         return ["obstime=J2000.000"] + observer_texts()
-    if code == HCRS_FRAME or code == TEME_FRAME:
+    if code in [HCRS_FRAME, TEME_FRAME, HELIO_IAU76_FRAME]:
         return ["obstime=J2000.000"]
     if code in [CIRS_FRAME, ITRS_FRAME, TETE_FRAME]:
         return ["obstime=J2000.000", "location=(0.0, 0.0, 0.0) km"]
     if code == ALTAZ_FRAME or code == HADEC_FRAME:
         return ["obstime=None", "location=None", air_text(Air(0.0, 0.0, 0.0, 1.0, 0))]
-    if code == LSR_FRAME:
+    if code == LSR_FRAME or code == GALACTIC_LSR_FRAME:
         return [bary_velocity_text()]
     return []

@@ -117,9 +117,9 @@ pub(super) unsafe fn keep(block: *mut u8, whole: Layout, size: usize) {
     }
 }
 
-/// Frees every kept block, for an array the system has no memory for otherwise. Whether there
+/// Frees every kept block, for a request the system has no memory for otherwise. Whether there
 /// were any.
-pub(super) fn release() -> bool {
+pub(crate) fn release() -> bool {
     let kept = std::mem::take(&mut KEPT.lock().unwrap_or_else(PoisonError::into_inner).0);
     let any = !kept.is_empty();
     kept.into_iter().for_each(Kept::free);

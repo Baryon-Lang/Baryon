@@ -39,7 +39,9 @@ use std::alloc::Layout;
 use std::ptr::NonNull;
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) use elsewhere::{LARGE, allocate, deallocate, plain, whole};
+pub(crate) use elsewhere::{LARGE, allocate, deallocate, plain, release, whole};
+#[cfg(target_os = "linux")]
+pub(crate) use kept::release;
 #[cfg(target_os = "linux")]
 pub(crate) use linux::{LARGE, allocate, deallocate, plain, whole};
 
@@ -115,11 +117,7 @@ mod linux {
                 System.dealloc(block, whole);
             }
         }
-        let mut block = system_block(whole, zeroed);
-        if block.is_null() && kept::release() {
-            block = system_block(whole, zeroed);
-        }
-        place(block, whole, layout)
+        place(system_block(whole, zeroed), whole, layout)
     }
 
     /// A new block of the layout `whole` from the system, null when it has none.
@@ -244,6 +242,11 @@ mod elsewhere {
         std::ptr::null_mut()
     }
 
+    /// `false`: no block is kept.
+    pub(crate) fn release() -> bool {
+        false
+    }
+
     /// The block, whose pages the system chose.
     pub(crate) fn plain(block: *mut u8, _: Layout) -> *mut u8 {
         block
@@ -261,7 +264,8 @@ mod elsewhere {
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::linux::{LARGE, LINE, STARTS, STEP, whole};
-    use crate::memory::{allocate, allocate_zeroed, array_layout, deallocate};
+    use super::{Layout, kept};
+    use crate::memory::{allocate, allocate_zeroed, array_layout, deallocate, resize};
 
     #[test]
     fn only_a_large_array_gets_a_larger_block() {
@@ -308,6 +312,45 @@ mod tests {
                 unsafe {
                     deallocate(array, layout);
                 }
+            }
+        }
+    }
+
+    /// Whatever the system has no memory for, an array of numbers or of bytes or a longer text,
+    /// every kept block goes back to it before the request fails.
+    #[test]
+    fn kept_blocks_go_back_when_memory_runs_out() {
+        // A size of its own, so no other test takes the block.
+        let layout = array_layout(1, 35 << 20, 8).unwrap();
+        let most = isize::MAX.cast_unsigned() - 64;
+        let ask = |align: usize| array_layout(1, most, align).unwrap();
+        let requests: [fn(Layout) -> bool; 3] = [
+            |layout| allocate(layout).is_err(),
+            |layout| allocate_zeroed(layout).is_err(),
+            |layout| {
+                let text = array_layout(1, 10, 1).unwrap();
+                let bytes = allocate(text).unwrap();
+                // SAFETY: the ten bytes came from `allocate` with an alignment of 1.
+                #[allow(unsafe_code, reason = "grows the text under test")]
+                let refused = unsafe { resize(bytes.as_ptr(), 10, layout.size()) }.is_err();
+                // SAFETY: a refused request leaves the text as it was.
+                #[allow(unsafe_code, reason = "frees the text under test")]
+                unsafe {
+                    deallocate(bytes, text);
+                }
+                refused
+            },
+        ];
+        for request in requests {
+            for align in [1, 8] {
+                let array = allocate(layout).unwrap();
+                // SAFETY: the array came from this layout and is freed once.
+                #[allow(unsafe_code, reason = "frees the array under test")]
+                unsafe {
+                    deallocate(array, layout);
+                }
+                assert!(request(ask(align)));
+                assert_eq!(kept::take(whole(layout).unwrap()), None);
             }
         }
     }

@@ -405,6 +405,20 @@ def stdtr(df: f64, t: f64) -> f64:
     return 0.5 + 0.5 * upper
 
 
+def _student_quantile(df: f64, p: f64) -> f64:
+    """A first value for `stdtrit(df, p)`, for `p` below ½ and not far in the tail: the normal
+    quantile and the first terms of its expansion in 1/`df` (Abramowitz and Stegun 26.7.5), within
+    about a percent from 3 degrees of freedom up. NaN below, where the expansion is no guide."""
+    if df < 3.0:
+        return nan
+    z = ndtri(p)
+    square = z * z
+    first = 0.25 * (square + 1.0)
+    second = ((5.0 * square + 16.0) * square + 3.0) / 96.0
+    third = (((3.0 * square + 19.0) * square + 17.0) * square - 15.0) / 384.0
+    return z * (1.0 + (first + (second + third / df) / df) / df)
+
+
 def stdtrit(df: f64, p: f64) -> f64:
     """The inverse of `stdtr` in `t`, as `scipy.special.stdtrit`: the `t` with
     `stdtr(df, t)` = `p`.
@@ -427,8 +441,13 @@ def stdtrit(df: f64, p: f64) -> f64:
         return -stdtrit(df, 1.0 - p)
     if p == 0.0:
         return -inf
-    w = beta_inverse(0.5 * df, 0.5, 2.0 * p, 1.0 - 2.0 * p)
-    if w <= 0.5:
-        return -sqrt(df * (1.0 - w) / w)
-    rest = beta_inverse(0.5, 0.5 * df, 1.0 - 2.0 * p, 2.0 * p)
+    t = _student_quantile(df, p)
+    start = t * t / (df + t * t)
+    if isnan(start) or start >= 0.5:
+        # In the tail the search's own first guess, the leading term, is the better one.
+        w = beta_inverse(0.5 * df, 0.5, 2.0 * p, 1.0 - 2.0 * p)
+        if w <= 0.5:
+            return -sqrt(df * (1.0 - w) / w)
+        start = 1.0 - w
+    rest = beta_inverse(0.5, 0.5 * df, 1.0 - 2.0 * p, 2.0 * p, start)
     return -sqrt(df * rest / (1.0 - rest))

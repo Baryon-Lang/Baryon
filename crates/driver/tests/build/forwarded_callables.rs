@@ -129,7 +129,7 @@ def main():
     assert!(!output.status.success());
     assert!(
         stderr(&output).starts_with(
-            "error: the LLVM backend does not compile values of type `Callable[[f64], f64]` yet\n"
+            "error: the compiler cannot handle values of type `Callable[[f64], f64]` yet\n"
         ),
         "{}",
         stderr(&output)
@@ -298,7 +298,7 @@ fn an_expression_that_gives_a_function_is_computed() {
 /// (issue #1959).
 #[test]
 fn a_value_that_may_be_two_functions_is_reported() {
-    let backend = "error: the LLVM backend does not compile";
+    let backend = "error: the compiler cannot handle";
     let programs = [
         (
             "chosen",
