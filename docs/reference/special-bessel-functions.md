@@ -255,14 +255,16 @@ def main():
 Elsewhere they are Bessel functions of order ⅓ and ⅔ at ζ = ⅔|x|^{3/2} (DLMF 9.6): Kᵥ and Iᵥ,
 scaled, above 0, where every term has one sign, and Jᵥ and Yᵥ below it, from the methods of the
 [Bessel functions of real order](#bessel-functions-of-real-order). ζ is formed as two `f64`s
-and the part rounding would drop is put back by a first-order step, so the phase of the
-oscillation below 0 and the exponent above it are as exact as x itself. Rounding ζ to one `f64`
-would lose up to ζ ULP: 1,900 at x = −200.
+and the part rounding would drop is put back, so the phase of the oscillation below 0 and the
+exponent above it are as exact as x itself. Rounding ζ to one `f64` would lose up to ζ ULP: 1,900 at
+x = −200.
 
 **Accuracy.** Below 0 each value is tested against its envelope, √(Ai² + Bi²) for Ai and Bi and
 √(Ai′² + Bi′²) for the derivatives, since it crosses zero; above 0 against itself. The worst
 is 36 ULP, from x = −8 to −12, where Steed's method passes the turning point; SciPy loses up to
-394,000 ULP far below 0.
+394,000 ULP far below 0. Below x = −1e11 two `f64`s no longer hold the whole phase: the error is
+1e-11 of the envelope at −1e14 and 1 part in 100 near −1e20, from where every value is NaN (roadmap
+1.9.2206).
 
 ### At the ends
 
@@ -275,7 +277,7 @@ Where SciPy gives NaN, these give the limits and the true values:
 - At x = ∞, `airy` is (0, 0, ∞, ∞) and `airye` (0, −∞, 0, ∞); at x = −∞, Ai and Bi are 0 and
   Ai′ and Bi′, which oscillate without bound, NaN. SciPy gives NaN at both.
 - Past |x| = 1.5e205, where ζ overflows, `airye` above 0 is the first term of each asymptotic
-  expansion, which is exact there, and below 0 every value is NaN, since the phase is lost.
+  expansion, which is exact there.
 
 ## Kelvin functions
 
