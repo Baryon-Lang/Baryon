@@ -181,7 +181,6 @@ impl<'db> Builder<'db> {
     /// The call `node` of the built-in `name`, such as `len` or `list.append`, with
     /// `arguments`, the receiver first for a method, its result written into `place`.
     fn named_builtin(&mut self, place: Place, name: &str, arguments: &[NodeId], node: NodeId) {
-        let ty = self.ty(node);
         match (name.split_once('.'), arguments) {
             (None, [argument]) if name == "len" => self.len(place, *argument, node),
             (None, [value]) if name == "round" => self.round(place, *value, node),
@@ -222,6 +221,7 @@ impl<'db> Builder<'db> {
             }
             (None, _) if name == "open" => self.open(place, arguments, node),
             (None, [value]) if name == "str" => self.text_of_value(place, *value, node),
+            (None, [value]) if name == "repr" => self.quoted_text_of_value(place, *value, node),
             (Some(("pathlib", "Path")), _) => self.path_new(place, arguments, node),
             (None, [] | [_]) if name == "input" => {
                 self.input(place, arguments.first().copied(), node);
@@ -230,7 +230,7 @@ impl<'db> Builder<'db> {
                 self.reduce(place, name, (*values, rest), node);
             }
             (Some((owner @ ("Array" | "Fixed"), function @ ("zeros" | "ones" | "fill"))), _)
-                if !matches!(ty.kind(self.db), TypeKind::None) =>
+                if !matches!(self.ty(node).kind(self.db), TypeKind::None) =>
             {
                 if owner == "Array" {
                     self.new_array(&place, function, arguments, node);

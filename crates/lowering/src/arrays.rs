@@ -530,6 +530,11 @@ impl<'db> Builder<'db> {
         if self.optional_array_element(argument).is_some() {
             return self.optional_array_len(place, argument, node);
         }
+        // The checker's own type: a frame or a unit's value is a tuple only from here on.
+        let written = self.typed.expression(argument).map(|ty| ty.kind(self.db));
+        if let Some(TypeKind::Tuple(items)) = written {
+            return self.tuple_length(place, items.len(), argument, node);
+        }
         if !self.has_length(ty) {
             return self.unsupported(node, "`len` of this type");
         }
