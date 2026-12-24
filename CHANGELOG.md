@@ -1804,6 +1804,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `stats.truncnorm`, a normal distribution cut off at two ends, and `stats.hypergeom`;
   `special.jn_zeros`, `yn_zeros`, `jnp_zeros` and `ynp_zeros`; and `ifft`, `ifft2`, `fftn` and
   `ifftn` of real arrays (roadmap 3.23.4).
+- An error for a NumPy name without its import says where that name lives: `np.isnan(a)` shows
+  `from math import isnan`, `np.sum(a)` shows `a.sum(...)`, and `sqrt` or `stats` alone shows its
+  import. `a.ravel()` shows `a.flatten()`, which takes a parameter too, and `Array.mgrid[...]` shows
+  `Array.indices` (roadmap 1.14.46).
 
 ### Fixed
 
