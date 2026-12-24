@@ -1,0 +1,423 @@
+"""Pictures turned, stretched and sheared for the `images.analysis` module (roadmap 4.8.47):
+scikit-image 0.26.0's `AffineTransform`, `SimilarityTransform`, `ProjectiveTransform`, `warp`,
+`rotate`, `resize` and `rescale`.
+
+A point here is a column and then a row, `x` and `y`, as in scikit-image; everywhere else in
+`images.analysis` it is a row and then a column.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, cos, inf, pi, sin, tan
+
+from images_analysis_levels import checked_pixels, img_as_float
+from images_analysis_sampling import checked_edges, sampled
+from linalg import LinAlgError, inv
+from ndimage_gaussian import gaussian_filter
+from ndimage_transform import zoom
+
+
+class ProjectiveTransform(Struct):
+    """A way to move the points of a picture: 3 by 3 numbers, `params`, that a point's column, row
+    and a 1 are multiplied by, the first two results then divided by the third. `AffineTransform`
+    and `SimilarityTransform` make those that keep parallel lines parallel. Two are joined with
+    `+`, the left one first.
+
+    ```
+    turned = AffineTransform(rotation=0.2) + AffineTransform(translation=(30.0, 0.0))
+    result = warp(image, turned.inverse)
+    ```
+    """
+
+    params: Array[f64, 2]  # the 3 by 3 numbers, row by row
+
+    def __init__(self, matrix: Array[f64, 2]) -> None:
+        """The transform of the 3 by 3 numbers of `matrix`. Another shape is refused when the
+        transform is used."""
+        self.params = matrix.copy()
+
+    def __call__(self, coords: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+        """Where the points `coords`, a column and a row in each line, go. Raises `ValueError`
+        unless each line has two numbers and the transform 3 by 3."""
+        _three_by_three(self.params)
+        if coords.shape[1] != 2:
+            raise ValueError(f"a point must have 2 numbers, not {coords.shape[1]}")
+        result = coords.copy()
+        for k in range(coords.shape[0]):
+            x, y = _moved(self.params, coords[k, 0], coords[k, 1])
+            result[k, 0] = x
+            result[k, 1] = y
+        return result
+
+    def __add__(self, other: ProjectiveTransform) -> ProjectiveTransform:
+        """The transform that does this one and then `other`."""
+        return ProjectiveTransform(other.params @ self.params)
+
+    @property
+    def inverse(self) -> Raises[ProjectiveTransform, LinAlgError]:
+        """The transform that undoes this one. Raises `LinAlgError` when points have fallen
+        together, as with a scale of 0, so that none does."""
+        return ProjectiveTransform(inv(self.params))
+
+    @property
+    def translation(self) -> tuple[f64, f64]:
+        """How many columns and rows the first pixel is moved by."""
+        return self.params[0, 2], self.params[1, 2]
+
+    @property
+    def rotation(self) -> f64:
+        """The angle in radians the columns are turned by, clockwise as a picture is seen."""
+        return atan2(self.params[1, 0], self.params[0, 0])
+
+
+def _moved(params: Array[f64, 2], x: f64, y: f64) -> tuple[f64, f64]:
+    """Where the point `x`, `y` goes."""
+    below = params[2, 0] * x + params[2, 1] * y + params[2, 2]
+    column = params[0, 0] * x + params[0, 1] * y + params[0, 2]
+    row = params[1, 0] * x + params[1, 1] * y + params[1, 2]
+    return column / below, row / below
+
+
+def _three_by_three(matrix: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Raises `ValueError`, with scikit-image's message, unless `matrix` is 3 by 3."""
+    if matrix.shape[0] != 3 or matrix.shape[1] != 3:
+        raise ValueError("Invalid shape of transformation matrix")
+
+
+def AffineTransform(matrix: Array[f64, 2]) -> ProjectiveTransform:
+    """The transform of the 3 by 3 numbers of `matrix`, as `ProjectiveTransform` makes it."""
+    return ProjectiveTransform(matrix)
+
+
+def AffineTransform(
+    scale: tuple[f64, f64] = (1.0, 1.0), rotation: f64 = 0.0, shear: f64 = 0.0,
+    translation: tuple[f64, f64] = (0.0, 0.0),
+) -> ProjectiveTransform:
+    """The transform that stretches by `scale` along the columns and rows, slants by `shear`, turns
+    by `rotation` and moves by `translation`, in that order. Angles are in radians, and turn
+    clockwise as a picture is seen."""
+    params: Array[f64, 2] = Array.zeros((3, 3))
+    params[0, 0] = scale[0] * cos(rotation)
+    params[0, 1] = -scale[1] * (tan(shear) * cos(rotation) + sin(rotation))
+    params[0, 2] = translation[0]
+    params[1, 0] = scale[0] * sin(rotation)
+    params[1, 1] = -scale[1] * (tan(shear) * sin(rotation) - cos(rotation))
+    params[1, 2] = translation[1]
+    params[2, 2] = 1.0
+    return ProjectiveTransform(params)
+
+
+def SimilarityTransform(
+    scale: f64 = 1.0, rotation: f64 = 0.0, translation: tuple[f64, f64] = (0.0, 0.0),
+) -> ProjectiveTransform:
+    """The transform that keeps shapes and changes their size by `scale`, turns them by `rotation`
+    radians and moves them by `translation`."""
+    return AffineTransform((scale, scale), rotation, 0.0, translation)
+
+
+def _bounds(image: Array[f64, 2]) -> tuple[f64, f64]:
+    """The darkest and the brightest pixel, of those that are not NaN."""
+    low = image.min()
+    high = image.max()
+    if low == low and high == high:
+        return low, high
+    low = inf
+    high = -inf
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            if image[i, j] < low:
+                low = image[i, j]
+            if image[i, j] > high:
+                high = image[i, j]
+    return low, high
+
+
+def _clip(
+    result: InOut[Array[f64, 2]], bounds: tuple[f64, f64], mode: str, cval: f64,
+) -> None:
+    """Keeps `result` within the darkest and brightest pixel it was made from, `bounds`, or `cval`
+    where that lies outside them and shows in the picture."""
+    low, high = bounds
+    if mode == "constant" and not (low <= cval and cval <= high):
+        least, most = _bounds(result)
+        if least <= cval and cval <= most:
+            low = min(low, cval)
+            high = max(high, cval)
+    if low > high:
+        return
+    columns = result.shape[1]
+    for i in prange(result.shape[0]):
+        for j in range(columns):
+            value = result[i, j]
+            value = low if value < low else value
+            result[i, j] = high if value > high else value
+
+
+def _color_bounds(image: Array[f64, 3]) -> tuple[f64, f64]:
+    """The darkest and the brightest number of all the channels."""
+    low = inf
+    high = -inf
+    for k in range(image.shape[2]):
+        least, most = _bounds(image[:, :, k].copy())
+        low = min(low, least)
+        high = max(high, most)
+    return low, high
+
+
+def _size(output_shape: tuple[int, int]) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a size below 1."""
+    if output_shape[0] < 1 or output_shape[1] < 1:
+        raise ValueError("the output shape must be 1 or more on both axes")
+
+
+def warp(
+    image: Array[f64, 2], inverse_map: ProjectiveTransform,
+    output_shape: tuple[int, int] | None = None, order: int = 1, mode: str = "constant",
+    cval: f64 = 0.0, clip: bool = True,
+) -> Raises[Array[f64, 2], ValueError]:
+    """A picture whose pixel at column `x` and row `y` is the one of `image` at `inverse_map(x,
+    y)`, so that `warp(image, t.inverse)` moves `image` by `t`. An `order` of 0 takes the nearest
+    pixel, 1 weighs the four about the place and 3 the sixteen (Keys, 1981). Past the edges the
+    picture is `cval`, or for a `mode` of `"edge"`, `"symmetric"`, `"reflect"` or `"wrap"` goes on
+    as `numpy.pad` continues it. `output_shape` is that of `image` unless given. `clip` keeps the
+    result within the darkest and brightest pixel. Raises `ValueError` for another `order` or
+    `mode` and for a picture without a pixel."""
+    checked_pixels(image.shape[0], image.shape[1])
+    checked_edges(order, mode)
+    _three_by_three(inverse_map.params)
+    shape = output_shape
+    if shape is None:
+        shape = (image.shape[0], image.shape[1])
+    _size(shape)
+    result = sampled(image, inverse_map.params, shape, order, mode, cval)
+    if clip:
+        _clip(result, _bounds(image), mode, cval)
+    return result
+
+
+def warp(
+    image: Array[u8, 2], inverse_map: ProjectiveTransform,
+    output_shape: tuple[int, int] | None = None, order: int = 1, mode: str = "constant",
+    cval: f64 = 0.0, clip: bool = True,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a picture of bytes, as brightness from 0 to 1."""
+    return warp(img_as_float(image), inverse_map, output_shape, order, mode, cval, clip)
+
+
+def warp(
+    image: Array[f64, 3], inverse_map: ProjectiveTransform,
+    output_shape: tuple[int, int] | None = None, order: int = 1, mode: str = "constant",
+    cval: f64 = 0.0, clip: bool = True,
+) -> Raises[Array[f64, 3], ValueError]:
+    """The same for a colour picture, all its channels moved alike."""
+    rows, columns, channels = image.shape
+    checked_pixels(rows, columns * channels)
+    shape = output_shape
+    if shape is None:
+        shape = (rows, columns)
+    _size(shape)
+    result: Array[f64, 3] = Array.zeros((shape[0], shape[1], channels))
+    bounds = _color_bounds(image)
+    for k in range(channels):
+        moved = warp(image[:, :, k].copy(), inverse_map, output_shape, order, mode, cval, False)
+        if clip:
+            _clip(moved, bounds, mode, cval)
+        result[:, :, k] = moved
+    return result
+
+
+def warp(
+    image: Array[u8, 3], inverse_map: ProjectiveTransform,
+    output_shape: tuple[int, int] | None = None, order: int = 1, mode: str = "constant",
+    cval: f64 = 0.0, clip: bool = True,
+) -> Raises[Array[f64, 3], ValueError]:
+    """The same for a colour picture of bytes, as brightness from 0 to 1."""
+    return warp(img_as_float(image), inverse_map, output_shape, order, mode, cval, clip)
+
+
+def _turning(
+    rows: int, columns: int, angle: f64, resize: bool, center: tuple[f64, f64] | None,
+) -> Raises[tuple[ProjectiveTransform, tuple[int, int]], ValueError]:
+    """The transform `rotate` hands `warp`, and the rows and columns of its result."""
+    middle = center
+    if middle is None:
+        middle = (f64(columns) / 2.0 - 0.5, f64(rows) / 2.0 - 0.5)
+    if not (abs(angle) < inf and abs(middle[0]) < 1.0e9 and abs(middle[1]) < 1.0e9):
+        raise ValueError("the angle must be finite and the center below 1e9")
+    turn = SimilarityTransform(translation=(-middle[0], -middle[1]))
+    turn = turn + SimilarityTransform(rotation=angle * (pi / 180.0))
+    turn = turn + SimilarityTransform(translation=middle)
+    if not resize:
+        return turn, (rows, columns)
+    # The corners go where the turn undone takes them, and the new picture just holds them.
+    back = SimilarityTransform(translation=(-middle[0], -middle[1]))
+    back = back + SimilarityTransform(rotation=-angle * (pi / 180.0))
+    back = back + SimilarityTransform(translation=middle)
+    left, top, right, bottom = inf, inf, -inf, -inf
+    for corner in range(4):
+        across = f64(columns - 1) if corner % 2 == 1 else 0.0
+        down = f64(rows - 1) if corner // 2 == 1 else 0.0
+        x, y = _moved(back.params, across, down)
+        left = min(left, x)
+        right = max(right, x)
+        top = min(top, y)
+        bottom = max(bottom, y)
+    shape = (int(round(bottom - top + 1.0)), int(round(right - left + 1.0)))
+    return SimilarityTransform(translation=(left, top)) + turn, shape
+
+
+def rotate(
+    image: Array[f64, 2], angle: f64, resize: bool = False, center: tuple[f64, f64] | None = None,
+    order: int = 1, mode: str = "constant", cval: f64 = 0.0, clip: bool = True,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`image` turned by `angle` degrees against the clock about its middle, or about the column
+    and row of `center`. With `resize` the result is made large enough to hold all of it. The other
+    arguments are those of `warp`. Raises `ValueError` as `warp` does, for an angle that is not
+    finite and for a `center` past 1e9."""
+    checked_pixels(image.shape[0], image.shape[1])
+    turn, shape = _turning(image.shape[0], image.shape[1], angle, resize, center)
+    return warp(image, turn, shape, order, mode, cval, clip)
+
+
+def rotate(
+    image: Array[u8, 2], angle: f64, resize: bool = False, center: tuple[f64, f64] | None = None,
+    order: int = 1, mode: str = "constant", cval: f64 = 0.0, clip: bool = True,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a picture of bytes, as brightness from 0 to 1."""
+    return rotate(img_as_float(image), angle, resize, center, order, mode, cval, clip)
+
+
+def rotate(
+    image: Array[f64, 3], angle: f64, resize: bool = False, center: tuple[f64, f64] | None = None,
+    order: int = 1, mode: str = "constant", cval: f64 = 0.0, clip: bool = True,
+) -> Raises[Array[f64, 3], ValueError]:
+    """The same for a colour picture."""
+    checked_pixels(image.shape[0], image.shape[1])
+    turn, shape = _turning(image.shape[0], image.shape[1], angle, resize, center)
+    return warp(image, turn, shape, order, mode, cval, clip)
+
+
+def rotate(
+    image: Array[u8, 3], angle: f64, resize: bool = False, center: tuple[f64, f64] | None = None,
+    order: int = 1, mode: str = "constant", cval: f64 = 0.0, clip: bool = True,
+) -> Raises[Array[f64, 3], ValueError]:
+    """The same for a colour picture of bytes, as brightness from 0 to 1."""
+    return rotate(img_as_float(image), angle, resize, center, order, mode, cval, clip)
+
+
+def _spline_edges(mode: str) -> str:
+    """The name `ndimage` has for a `mode` of `numpy.pad`."""
+    if mode == "edge":
+        return "nearest"
+    if mode == "symmetric":
+        return "reflect"
+    if mode == "reflect":
+        return "mirror"
+    return f"grid-{mode}"
+
+
+def resize(
+    image: Array[f64, 2], output_shape: tuple[int, int], order: int = 1, mode: str = "reflect",
+    cval: f64 = 0.0, clip: bool = True, anti_aliasing: bool | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`image` in `output_shape` rows and columns, by splines of `order`, 0 to 5. Before it is made
+    smaller it is blurred, so that fine patterns do not turn into coarse ones, unless
+    `anti_aliasing` is False. The other arguments are those of `warp`. Raises `ValueError` for a
+    size below 1, another `order` or `mode` and a picture without a pixel."""
+    checked_pixels(image.shape[0], image.shape[1])
+    checked_edges(1, mode)
+    _size(output_shape)
+    down = f64(image.shape[0]) / f64(output_shape[0])
+    along = f64(image.shape[1]) / f64(output_shape[1])
+    edges = _spline_edges(mode)
+    smooth = down > 1.0 or along > 1.0
+    if anti_aliasing is not None:
+        smooth = anti_aliasing
+    source = image.copy()
+    if smooth:
+        spread = (max(0.0, (down - 1.0) / 2.0), max(0.0, (along - 1.0) / 2.0))
+        source = gaussian_filter(image, spread, mode=edges, cval=cval)
+    result = zoom(source, (1.0 / down, 1.0 / along), order, edges, cval, grid_mode=True)
+    if clip:
+        _clip(result, _bounds(image), mode, cval)
+    return result
+
+
+def resize(
+    image: Array[u8, 2], output_shape: tuple[int, int], order: int = 1, mode: str = "reflect",
+    cval: f64 = 0.0, clip: bool = True, anti_aliasing: bool | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The same for a picture of bytes, as brightness from 0 to 1."""
+    return resize(img_as_float(image), output_shape, order, mode, cval, clip, anti_aliasing)
+
+
+def resize(
+    image: Array[f64, 3], output_shape: tuple[int, int], order: int = 1, mode: str = "reflect",
+    cval: f64 = 0.0, clip: bool = True, anti_aliasing: bool | None = None,
+) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+    """The same for a colour picture."""
+    checked_pixels(image.shape[0], image.shape[1] * image.shape[2])
+    _size(output_shape)
+    channels = image.shape[2]
+    result: Array[f64, 3] = Array.zeros((output_shape[0], output_shape[1], channels))
+    bounds = _color_bounds(image)
+    for k in range(channels):
+        sized = resize(
+            image[:, :, k].copy(), output_shape, order, mode, cval, False, anti_aliasing,
+        )
+        if clip:
+            _clip(sized, bounds, mode, cval)
+        result[:, :, k] = sized
+    return result
+
+
+def resize(
+    image: Array[u8, 3], output_shape: tuple[int, int], order: int = 1, mode: str = "reflect",
+    cval: f64 = 0.0, clip: bool = True, anti_aliasing: bool | None = None,
+) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+    """The same for a colour picture of bytes, as brightness from 0 to 1."""
+    return resize(img_as_float(image), output_shape, order, mode, cval, clip, anti_aliasing)
+
+
+def _scaled(rows: int, columns: int, scale: tuple[f64, f64]) -> Raises[tuple[int, int], ValueError]:
+    """The rows and columns times `scale`, each the nearest whole number and at least 1."""
+    if not (abs(scale[0]) < 1.0e9 and abs(scale[1]) < 1.0e9):
+        raise ValueError("the scale must be a number below 1e9")
+    height = int(round(scale[0] * f64(rows)))
+    return max(1, height), max(1, int(round(scale[1] * f64(columns))))
+
+
+def rescale(
+    image: Array[f64, 2], scale: f64, order: int = 1, mode: str = "reflect", cval: f64 = 0.0,
+    clip: bool = True, anti_aliasing: bool | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """`image` with `scale` times as many rows and columns: `resize`, with its other arguments."""
+    shape = _scaled(image.shape[0], image.shape[1], (scale, scale))
+    return resize(image, shape, order, mode, cval, clip, anti_aliasing)
+
+
+def rescale(
+    image: Array[u8, 2], scale: f64, order: int = 1, mode: str = "reflect", cval: f64 = 0.0,
+    clip: bool = True, anti_aliasing: bool | None = None,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The same for a picture of bytes, as brightness from 0 to 1."""
+    return rescale(img_as_float(image), scale, order, mode, cval, clip, anti_aliasing)
+
+
+def rescale(
+    image: Array[f64, 3], scale: f64, order: int = 1, mode: str = "reflect", cval: f64 = 0.0,
+    clip: bool = True, anti_aliasing: bool | None = None,
+) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+    """The same for a colour picture, as scikit-image does it with `channel_axis=-1`."""
+    shape = _scaled(image.shape[0], image.shape[1], (scale, scale))
+    return resize(image, shape, order, mode, cval, clip, anti_aliasing)
+
+
+def rescale(
+    image: Array[u8, 3], scale: f64, order: int = 1, mode: str = "reflect", cval: f64 = 0.0,
+    clip: bool = True, anti_aliasing: bool | None = None,
+) -> Raises[Array[f64, 3], RuntimeError | ValueError]:
+    """The same for a colour picture of bytes, as brightness from 0 to 1."""
+    return rescale(img_as_float(image), scale, order, mode, cval, clip, anti_aliasing)

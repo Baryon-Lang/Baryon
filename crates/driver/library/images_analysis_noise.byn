@@ -1,0 +1,190 @@
+"""Noise, put in and taken out, for the `images.analysis` module (roadmap 4.8.46): scikit-image
+0.26.0's `random_noise` and `denoise_tv_chambolle`.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import log, sqrt
+from random import Philox
+
+from images_analysis_levels import checked_pixels, img_as_float
+
+
+def _bells(draws: InOut[Philox]) -> tuple[f64, f64]:
+    """Two numbers from the bell curve about 0 of standard deviation 1, by Marsaglia's polar method
+    ("A convenient method for generating normal variables", SIAM Review 6, 1964): a point drawn
+    evenly in the unit circle, pushed outward."""
+    while True:
+        x = 2.0 * draws.uniform() - 1.0
+        y = 2.0 * draws.uniform() - 1.0
+        square = x * x + y * y
+        if square < 1.0 and square > 0.0:
+            size = sqrt(-2.0 * log(square) / square)
+            return x * size, y * size
+
+
+def random_noise(
+    image: Array[f64, 2], mode: str = "gaussian", rng: int = 0, clip: bool = True,
+    mean: f64 = 0.0, var: f64 = 0.01, amount: f64 = 0.05, salt_vs_pepper: f64 = 0.5,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`image` with noise in it. A `mode` of `"gaussian"` adds to each pixel a number from the bell
+    curve about `mean` of variance `var`, and `"speckle"` adds such a share of the pixel itself.
+    `"s&p"` turns a share `amount` of the pixels white or black, `salt_vs_pepper` of them white;
+    `"salt"` turns them white only and `"pepper"` black only. `clip` keeps the result from 0 to 1,
+    or from -1 when `image` goes below 0. Raises `ValueError` for another `mode`, a variance or
+    seed below 0 and a share outside 0 to 1.
+
+    `rng` is the seed: the same one gives the same noise on any number of cores. The noise has
+    scikit-image's statistics but is not the same noise, which comes from NumPy's generator."""
+    checked_pixels(image.shape[0], image.shape[1])
+    if mode not in ["gaussian", "speckle", "s&p", "salt", "pepper"]:
+        raise ValueError(
+            f"mode must be 'gaussian', 'speckle', 's&p', 'salt' or 'pepper', not '{mode}'"
+        )
+    if rng < 0:
+        raise ValueError(f"rng must be 0 or more, not {rng}")
+    if not var >= 0.0:
+        raise ValueError(f"var must be 0 or more, not {var}")
+    if not (amount >= 0.0 and amount <= 1.0 and salt_vs_pepper >= 0.0 and salt_vs_pepper <= 1.0):
+        raise ValueError("amount and salt_vs_pepper must be from 0 to 1")
+    low = -1.0 if image.min() < 0.0 else 0.0
+    white = 1.0 if mode == "salt" else 0.0 if mode == "pepper" else salt_vs_pepper
+    spread = sqrt(var)
+    result = image.copy()
+    bell = mode == "gaussian" or mode == "speckle"
+    share = mode == "speckle"
+    for i in prange(image.shape[0]):
+        draws = Philox(rng, i)
+        spare = 0.0
+        for j in range(image.shape[1]):
+            if bell:
+                number = spare
+                if j % 2 == 0:
+                    number, spare = _bells(draws)
+                noise = mean + spread * number
+                result[i, j] = image[i, j] + (image[i, j] * noise if share else noise)
+            elif draws.uniform() < amount:
+                result[i, j] = 1.0 if draws.uniform() < white else low
+            if clip:
+                value = result[i, j]
+                value = low if value < low else value
+                result[i, j] = 1.0 if value > 1.0 else value
+    return result
+
+
+def random_noise(
+    image: Array[u8, 2], mode: str = "gaussian", rng: int = 0, clip: bool = True,
+    mean: f64 = 0.0, var: f64 = 0.01, amount: f64 = 0.05, salt_vs_pepper: f64 = 0.5,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a picture of bytes, as brightness from 0 to 1."""
+    return random_noise(
+        img_as_float(image), mode, rng, clip, mean, var, amount, salt_vs_pepper,
+    )
+
+
+def random_noise(
+    image: Array[f64, 3], mode: str = "gaussian", rng: int = 0, clip: bool = True,
+    mean: f64 = 0.0, var: f64 = 0.01, amount: f64 = 0.05, salt_vs_pepper: f64 = 0.5,
+) -> Raises[Array[f64, 3], ValueError]:
+    """The same for a colour picture, each channel with its own noise."""
+    rows, columns, channels = image.shape
+    checked_pixels(rows, columns * channels)
+    wide: Array[f64, 2] = Array.zeros((rows, columns * channels))
+    for k in range(channels):
+        wide[:, k * columns:(k + 1) * columns] = image[:, :, k]
+    noisy = random_noise(wide, mode, rng, clip, mean, var, amount, salt_vs_pepper)
+    result = image.copy()
+    for k in range(channels):
+        result[:, :, k] = noisy[:, k * columns:(k + 1) * columns]
+    return result
+
+
+def random_noise(
+    image: Array[u8, 3], mode: str = "gaussian", rng: int = 0, clip: bool = True,
+    mean: f64 = 0.0, var: f64 = 0.01, amount: f64 = 0.05, salt_vs_pepper: f64 = 0.5,
+) -> Raises[Array[f64, 3], ValueError]:
+    """The same for a colour picture of bytes, as brightness from 0 to 1."""
+    return random_noise(
+        img_as_float(image), mode, rng, clip, mean, var, amount, salt_vs_pepper,
+    )
+
+
+def denoise_tv_chambolle(
+    image: Array[f64, 2], weight: f64 = 0.1, eps: f64 = 2.0e-4, max_num_iter: int = 200,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`image` with its noise smoothed away and its edges kept: the picture near it whose
+    brightness changes least in sum, by the steps of Chambolle ("An algorithm for total variation
+    minimization and applications", 2004). A larger `weight` smooths more. The steps end when one
+    changes the sum by less than a share `eps` of the first one's, or after `max_num_iter`. Raises
+    `ValueError` for a `weight` that is not above 0 and fewer than one step."""
+    rows = image.shape[0]
+    columns = image.shape[1]
+    checked_pixels(rows, columns)
+    if not weight > 0.0:
+        raise ValueError(f"weight must be above 0, not {weight}")
+    if max_num_iter < 1:
+        raise ValueError(f"max_num_iter must be 1 or more, not {max_num_iter}")
+    down: Array[f64, 2] = Array.zeros((rows, columns))
+    along: Array[f64, 2] = Array.zeros((rows, columns))
+    result = image.copy()
+    energies: Array[f64, 1] = Array.zeros(rows)
+    first = 0.0
+    previous = 0.0
+    for step in range(max_num_iter):
+        if step > 0:
+            for i in prange(rows):
+                energy = 0.0
+                for j in range(columns):
+                    change = -(down[i, j] + along[i, j])
+                    if i > 0:
+                        change += down[i - 1, j]
+                    if j > 0:
+                        change += along[i, j - 1]
+                    energy += change * change
+                    result[i, j] = image[i, j] + change
+                energies[i] = energy
+        for i in prange(rows):
+            total = 0.0
+            for j in range(columns):
+                fall = result[i + 1, j] - result[i, j] if i + 1 < rows else 0.0
+                rise = result[i, j + 1] - result[i, j] if j + 1 < columns else 0.0
+                steepness = sqrt(fall * fall + rise * rise)
+                total += steepness
+                share = steepness * (0.25 / weight) + 1.0
+                down[i, j] = (down[i, j] - 0.25 * fall) / share
+                along[i, j] = (along[i, j] - 0.25 * rise) / share
+            energies[i] += weight * total
+        energy = energies.sum() / f64(rows * columns)
+        if step == 0:
+            first = energy
+        elif abs(previous - energy) < eps * first:
+            break
+        previous = energy
+    return result
+
+
+def denoise_tv_chambolle(
+    image: Array[u8, 2], weight: f64 = 0.1, eps: f64 = 2.0e-4, max_num_iter: int = 200,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a picture of bytes, as brightness from 0 to 1."""
+    return denoise_tv_chambolle(img_as_float(image), weight, eps, max_num_iter)
+
+
+def denoise_tv_chambolle(
+    image: Array[f64, 3], weight: f64 = 0.1, eps: f64 = 2.0e-4, max_num_iter: int = 200,
+) -> Raises[Array[f64, 3], ValueError]:
+    """Each channel of a colour picture by itself, as scikit-image does it with
+    `channel_axis=-1`."""
+    result = image.copy()
+    for k in range(image.shape[2]):
+        result[:, :, k] = denoise_tv_chambolle(image[:, :, k].copy(), weight, eps, max_num_iter)
+    return result
+
+
+def denoise_tv_chambolle(
+    image: Array[u8, 3], weight: f64 = 0.1, eps: f64 = 2.0e-4, max_num_iter: int = 200,
+) -> Raises[Array[f64, 3], ValueError]:
+    """The same for a colour picture of bytes, as brightness from 0 to 1."""
+    return denoise_tv_chambolle(img_as_float(image), weight, eps, max_num_iter)
