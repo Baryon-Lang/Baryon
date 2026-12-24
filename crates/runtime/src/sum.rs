@@ -30,8 +30,8 @@ const BLOCK: usize = 128;
 ///
 /// `zero` is `0.0` and `negative_zero` is `-0.0` of the float type.
 pub(crate) fn sum<T: Copy + Add<Output = T>>(values: &[T], zero: T, negative_zero: T) -> T {
-    if values.is_empty() {
-        return zero;
+    if values.len() < LANES {
+        return few(values.iter().copied(), zero);
     }
     zero + pairwise(0..values.len(), &|leaf| {
         let (groups, rest) = values[leaf].as_chunks();
@@ -53,8 +53,9 @@ pub(crate) fn dot<T: Copy + Add<Output = T> + Mul<Output = T>>(
     negative_zero: T,
 ) -> T {
     let count = left.len().min(right.len());
-    if count == 0 {
-        return zero;
+    if count < LANES {
+        let products = left.iter().zip(right).map(|(&left, &right)| left * right);
+        return few(products, zero);
     }
     zero + pairwise(0..count, &|leaf| {
         let (left, left_rest) = left[leaf.clone()].as_chunks::<LANES>();
@@ -67,6 +68,16 @@ pub(crate) fn dot<T: Copy + Add<Output = T> + Mul<Output = T>>(
             negative_zero,
         )
     })
+}
+
+/// The sum of fewer than [`LANES`] `values`, one at a time, with nothing of the tree around it: a
+/// program sums the three numbers of a position a million times (roadmap 2.56).
+///
+/// It starts at `zero`, where the module's order starts at `-0.0` and adds `0.0` last. The bits
+/// are the same: the two differ only while every value is `-0.0`, and both end at `0.0` then.
+#[inline]
+fn few<T: Add<Output = T>>(values: impl Iterator<Item = T>, zero: T) -> T {
+    values.fold(zero, |total, value| total + value)
 }
 
 /// The sum of a run of values in `NumPy`'s pairwise order, from `leaf`, which gives the sum of each
@@ -241,6 +252,25 @@ mod tests {
             total += value;
         }
         total
+    }
+
+    /// Every run of up to four of these values, zeros of both signs among them, gives the bits of
+    /// the order as described, though [`few`](super::few) starts it at another zero.
+    #[test]
+    fn a_few_values_keep_the_sign_of_zero() {
+        let choices = [-0.0, 0.0, 1.0, -1.0, 1e-300, f64::INFINITY];
+        for count in 0..=4_u32 {
+            for number in 0..choices.len().pow(count) {
+                let values: Vec<f64> = (0..count)
+                    .map(|place| choices[number / choices.len().pow(place) % choices.len()])
+                    .collect();
+                let expected = (0.0 + described(&values)).to_bits();
+                assert_eq!(sum_f64(&values).to_bits(), expected, "{values:?}");
+                let ones = vec![1.0; values.len()];
+                let product = dot(&values, &ones, 0.0, -0.0);
+                assert_eq!(product.to_bits(), expected, "dot of {values:?}");
+            }
+        }
     }
 
     /// Every length up to 600, which meets each count of whole groups and of values left over, and
