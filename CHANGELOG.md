@@ -407,7 +407,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([reference](docs/reference/operators.md), roadmap 3.34.1).
 - **Regular expressions**: the [`re`](docs/reference/regular-expressions.md) module with Python's
   names, patterns and matches, written in Baryon. A pattern that breaks the rules stops the program
-  with Python's message, and `re.try_compile` raises instead, for a pattern that a user types. No
+  with Python's message, and `re.try_compile` raises instead, for a pattern that a user types.
+  `m[1]` and `m["name"]` give plain text, and stop the program for a group that matched nothing. No
   pattern without a backreference takes a time that doubles with each letter (roadmap 3.26).
 - A generic function on `[T: Float]` can use `//`, `%`, `abs(x)`, `round(x, 2)` and `min(x, 0.0)`
   on a `T`, and `sum`, `min`, `max`, `sorted` and `in` on a `list[T]`, with the results the same
