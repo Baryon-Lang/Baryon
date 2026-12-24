@@ -8,7 +8,7 @@ fuzzy sets do in Zadeh (1965), "Fuzzy Sets": the largest counts. That a mark may
 the way there, by its flow, is our own.
 """
 
-from math import ceil, cos, floor, hypot, sin, sqrt
+from math import ceil, cos, floor, hypot, inf, sin, sqrt
 
 # The least half width that is drawn as it is. A thinner tip is drawn this wide and lighter.
 _THINNEST: Final = 0.5
@@ -43,6 +43,8 @@ def stroked(shape: tuple[int, int], tip: Tip, dabs: list[Dab], hard: bool) -> Ar
     Each dab aims at its opacity times how much of the pixel it covers, and moves a pixel that is
     below that by the share `flow` of the way. So the edge of a stroke is as soft as the brush,
     however close its dabs are. The rows are worked out side by side, each through all dabs."""
+    if tip == Tip.ROUND and not hard and _are_even(dabs):
+        return _even(shape, dabs)
     mask = Array.zeros((shape[0], shape[1]), f32)
     turns = [(cos(dab.angle), sin(dab.angle)) for dab in dabs]
     for row in prange(shape[0]):
@@ -65,6 +67,49 @@ def stroked(shape: tuple[int, int], tip: Tip, dabs: list[Dab], hard: bool) -> Ar
                 now, aim = f64(mask[row, column]), dab.opacity * covered
                 if aim > now:
                     mask[row, column] = f32(now + dab.flow * (aim - now))
+    return mask
+
+
+def _are_even(dabs: list[Dab]) -> bool:
+    """Whether `dabs` are circles that differ only in their places and paint in full."""
+    for dab in dabs:
+        if dab.aspect != 1.0 or dab.flow != 1.0 or dab.radius != dabs[0].radius:
+            return False
+        if dab.hardness != dabs[0].hardness or dab.opacity != dabs[0].opacity:
+            return False
+    return True
+
+
+def _even(shape: tuple[int, int], dabs: list[Dab]) -> Array[f32, 2]:
+    """`stroked` for such dabs, the commonest. A circle covers less the further out, so of all
+    those over a pixel only the nearest counts, and how much it covers is worked out once."""
+    mask = Array.zeros((shape[0], shape[1]), f32)
+    for row in prange(shape[0]):
+        # For each column the square of the distance to the nearest middle, and whose that is.
+        nearest = Array.fill(shape[1], inf)
+        owners = Array.zeros(shape[1], int)
+        start, stop = shape[1], 0
+        for k, dab in enumerate(dabs):
+            below = float(row) + 0.5 - dab.y
+            across, down = _reach(dab, (1.0, 0.0))
+            if abs(below) > down:
+                continue
+            first = max(0, int(floor(max(dab.x - across, 0.0))))
+            last = min(shape[1], int(ceil(max(min(dab.x + across, float(shape[1])), 0.0))))
+            start, stop = min(start, first), max(stop, last)
+            middle, high = dab.x, below * below
+            for column in range(first, last):
+                right = float(column) + 0.5 - middle
+                square = right * right + high
+                is_nearer = square < nearest[column]
+                nearest[column] = square if is_nearer else nearest[column]
+                owners[column] = k if is_nearer else owners[column]
+        for column in range(start, stop):
+            if nearest[column] < inf:
+                dab = dabs[owners[column]]
+                right, below = float(column) + 0.5 - dab.x, float(row) + 0.5 - dab.y
+                aim = dab.opacity * cover(Tip.ROUND, dab, (1.0, 0.0), right, below)
+                mask[row, column] = f32(aim)
     return mask
 
 
