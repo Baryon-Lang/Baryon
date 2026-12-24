@@ -240,7 +240,7 @@ pub(crate) fn check<'db>(
     if body.block(entry.statement, Role::Body) {
         if initializer {
             body.initializer_end(entry.name);
-        } else {
+        } else if !crate::is_builtin(db, file, entry.name) {
             body.missing_return(entry.name);
         }
     }

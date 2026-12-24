@@ -158,6 +158,7 @@
 
 mod bases;
 mod body;
+mod builtin_functions;
 mod callables;
 mod classes;
 mod conformance;
@@ -194,6 +195,7 @@ mod traits;
 mod units;
 mod written_bounds;
 
+pub use builtin_functions::is_builtin;
 pub use copies::copier;
 pub use destructors::destructor;
 pub use fields::{FieldReading, FieldShape, field_reading, fields_file};
@@ -456,6 +458,7 @@ pub fn check_file(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnost
                         .clone()
                 }),
         )
+        .chain(builtin_functions::check(db, package, file))
         .chain(classes::check(db, package, file))
         .chain(deprecated::check(db, file))
         .chain(destructors::check(db, package, file))

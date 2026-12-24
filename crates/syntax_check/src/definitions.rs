@@ -10,10 +10,11 @@ use syntax::{Flags, NodeId, Role, SyntaxKind};
 const KIND_BASES: [&str; 6] = ["Struct", "Copy", "Exception", "Warning", "Enum", "Protocol"];
 
 /// The function decorators the language has: `@test` and `@bench` mark functions for the test
-/// runner, and `@elementwise` marks a standard-library function that applies to arrays element
-/// by element (decision 0073). The type checker reports `@elementwise` outside the standard
-/// library, so the note below names only the first two.
-const DECORATORS: [&str; 3] = ["test", "bench", "elementwise"];
+/// runner, `@elementwise` marks a standard-library function that applies to arrays element by
+/// element (decision 0073), and `@builtin` one that the runtime implements (decision 0072). The
+/// type checker reports the last two outside the standard library, so the note below names only
+/// the first two.
+const DECORATORS: [&str; 4] = ["test", "bench", "elementwise", "builtin"];
 
 impl Checker<'_> {
     /// Checks a function definition: where it is, `async`, and its decorators.
@@ -62,8 +63,8 @@ impl Checker<'_> {
                 })
     }
 
-    /// Checks a function's decorators: only `@test`, `@bench`, `@elementwise` and
-    /// `@deprecated` exist, and `@property` on a method (decision 0083). A setter, `@jd.setter`,
+    /// Checks a function's decorators: only `@test`, `@bench`, `@elementwise`,
+    /// `@builtin` and `@deprecated` exist, and `@property` on a method (decision 0083). A setter, `@jd.setter`,
     /// gets an error of its own: a property is read-only.
     fn decorators(&mut self, id: NodeId, scope: Scope) {
         let decorators: Vec<NodeId> = self.tree.children_with(id, Role::Decorator).collect();
