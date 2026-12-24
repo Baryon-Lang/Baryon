@@ -1,0 +1,255 @@
+"""How far apart two points are, by each measure of `spatial.distance` (roadmap 3.22.9). An internal
+file: a program imports from `spatial.distance`.
+"""
+
+from math import inf, log, nan, sqrt
+
+_LENGTHS: Final = "the two points must have as many coordinates"
+"""The message for points of different lengths."""
+
+
+class Measure(Struct):
+    """A measure, with what it needs beside the points."""
+
+    kind: int
+    """Its place in the list of `measure_kind`."""
+    p: f64
+    """The power of "minkowski"."""
+    scale: Array[f64, 1]
+    """The variance of each coordinate for "seuclidean", or nothing."""
+    inverse: Array[f64, 2]
+    """The inverse of the covariance for "mahalanobis", or nothing."""
+
+    def between(self, u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+        """How far apart `u` and `v`, of one length, are."""
+        match self.kind:
+            case 0:  # euclidean
+                return sqrt(_squares(u, v))
+            case 1:  # sqeuclidean
+                return _squares(u, v)
+            case 2:  # cityblock
+                return _powers(u, v, 1.0)
+            case 3:  # chebyshev
+                return _powers(u, v, inf)
+            case 4:  # minkowski
+                return _powers(u, v, self.p)
+            case 5:  # cosine
+                return _angle(u, v, 0.0, 0.0)
+            case 6:  # correlation
+                return _angle(u, v, u.mean(), v.mean())
+            case 7:  # canberra
+                return _shares(u, v)
+            case 8:  # braycurtis
+                return _share(u, v)
+            case 9:  # hamming
+                return _unequal(u, v)
+            case 10:  # jensenshannon
+                return _surprise(u, v)
+            case 11:  # seuclidean
+                return _scaled(u, v, self.scale)
+            case _:  # mahalanobis
+                return _leaning(u, v, self.inverse)
+
+
+def measure_kind(name: str) -> int:
+    """The `kind` of the measure with this SciPy name, or -1."""
+    names = [
+        "euclidean", "sqeuclidean", "cityblock", "chebyshev", "minkowski", "cosine", "correlation",
+        "canberra", "braycurtis", "hamming", "jensenshannon", "seuclidean", "mahalanobis",
+    ]
+    for kind in range(len(names)):
+        if names[kind] == name:
+            return kind
+    return -1
+
+
+def _squares(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+    """The sum of the squared differences."""
+    total = 0.0
+    for k in range(len(u)):
+        apart = u[k] - v[k]
+        total += apart * apart
+    return total
+
+
+def _powers(u: Array[f64, 1], v: Array[f64, 1], p: f64) -> f64:
+    """The sum of the differences to the power `p`, to the power `1 / p`."""
+    if p == 2.0:
+        return sqrt(_squares(u, v))
+    total = 0.0
+    for k in range(len(u)):
+        apart = abs(u[k] - v[k])
+        if p == 1.0:
+            total += apart
+        elif p == inf:
+            total = apart if apart > total or apart != apart else total
+        else:
+            total += apart**p
+    return total if p == 1.0 or p == inf else total ** (1.0 / p)
+
+
+def _angle(u: Array[f64, 1], v: Array[f64, 1], u_center: f64, v_center: f64) -> f64:
+    """1 less the cosine of the angle between the points, seen from the centers."""
+    uv = 0.0
+    uu = 0.0
+    vv = 0.0
+    for k in range(len(u)):
+        a = u[k] - u_center
+        b = v[k] - v_center
+        uv += a * b
+        uu += a * a
+        vv += b * b
+    if uu == 0.0 or vv == 0.0:
+        return nan
+    return min(max(1.0 - uv / sqrt(uu * vv), 0.0), 2.0)
+
+
+def _shares(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+    """The sum of each difference over the sizes of the two."""
+    total = 0.0
+    for k in range(len(u)):
+        size = abs(u[k]) + abs(v[k])
+        if size != 0.0:
+            total += abs(u[k] - v[k]) / size
+    return total
+
+
+def _share(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+    """The sum of the differences over the sum of the sums."""
+    apart = 0.0
+    size = 0.0
+    for k in range(len(u)):
+        apart += abs(u[k] - v[k])
+        size += abs(u[k] + v[k])
+    return apart / size
+
+
+def _unequal(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+    """The part of the coordinates that differ."""
+    count = 0
+    for k in range(len(u)):
+        if u[k] != v[k]:
+            count += 1
+    return f64(count) / f64(len(u))
+
+
+def _surprise(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+    """The Jensen-Shannon distance of two lists of chances, each made to sum to 1."""
+    u_sum = u.sum()
+    v_sum = v.sum()
+    total = 0.0
+    for k in range(len(u)):
+        p = u[k] / u_sum
+        q = v[k] / v_sum
+        middle = (p + q) / 2.0
+        if p > 0.0:
+            total += p * log(p / middle)
+        if q > 0.0:
+            total += q * log(q / middle)
+    return sqrt(max(total, 0.0) / 2.0)
+
+
+def _scaled(u: Array[f64, 1], v: Array[f64, 1], variance: Array[f64, 1]) -> f64:
+    """The straight distance with each squared difference over the coordinate's variance."""
+    total = 0.0
+    for k in range(len(u)):
+        apart = u[k] - v[k]
+        total += apart * apart / variance[k]
+    return sqrt(total)
+
+
+def _leaning(u: Array[f64, 1], v: Array[f64, 1], inverse: Array[f64, 2]) -> f64:
+    """The straight distance seen through the inverse of the covariance."""
+    total = 0.0
+    for i in range(len(u)):
+        row = 0.0
+        for j in range(len(u)):
+            row += inverse[i, j] * (u[j] - v[j])
+        total += (u[i] - v[i]) * row
+    return sqrt(total)
+
+
+def euclidean(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+    """The straight distance, the square root of the sum of the squared differences."""
+    assert len(u) == len(v), _LENGTHS
+    return sqrt(_squares(u, v))
+
+
+def sqeuclidean(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+    """The sum of the squared differences."""
+    assert len(u) == len(v), _LENGTHS
+    return _squares(u, v)
+
+
+def cityblock(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+    """The sum of the differences, as a taxi drives among blocks."""
+    assert len(u) == len(v), _LENGTHS
+    return _powers(u, v, 1.0)
+
+
+def chebyshev(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+    """The largest difference."""
+    assert len(u) == len(v), _LENGTHS
+    return _powers(u, v, inf)
+
+
+def minkowski(u: Array[f64, 1], v: Array[f64, 1], p: f64 = 2.0) -> f64:
+    """The sum of the differences to the power `p`, to the power `1 / p`: `cityblock` for 1,
+    `euclidean` for 2 and `chebyshev` for `inf`. Panics unless `p` is above 0."""
+    assert len(u) == len(v), _LENGTHS
+    assert p > 0.0, "p must be greater than 0"
+    return _powers(u, v, p)
+
+
+def cosine(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+    """1 less the cosine of the angle between `u` and `v`: 0 for one direction, 1 for a right angle
+    and 2 for opposite ones. NaN where one is all 0."""
+    assert len(u) == len(v), _LENGTHS
+    return _angle(u, v, 0.0, 0.0)
+
+
+def correlation(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+    """1 less Pearson's correlation of `u` and `v`. NaN where all values of one are equal."""
+    assert len(u) == len(v), _LENGTHS
+    return _angle(u, v, u.mean(), v.mean())
+
+
+def canberra(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+    """The sum of each difference over the sizes of the two values, 0 where both are 0."""
+    assert len(u) == len(v), _LENGTHS
+    return _shares(u, v)
+
+
+def braycurtis(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+    """The sum of the differences over the sum of the sums, for counts: 0 for the same counts and 1
+    for none in common."""
+    assert len(u) == len(v), _LENGTHS
+    return _share(u, v)
+
+
+def hamming(u: Array[f64, 1], v: Array[f64, 1]) -> f64:
+    """The part of the coordinates that differ, 0 to 1."""
+    assert len(u) == len(v), _LENGTHS
+    return _unequal(u, v)
+
+
+def jensenshannon(p: Array[f64, 1], q: Array[f64, 1], base: f64 | None = None) -> f64:
+    """How far apart two distributions are: the root of the mean of what each tells against their
+    middle, in units of e, or of `base`. `p` and `q` are chances or counts, made to sum to 1."""
+    assert len(p) == len(q), _LENGTHS
+    found = _surprise(p, q)
+    return found if base is None else found / sqrt(log(base))
+
+
+def seuclidean(u: Array[f64, 1], v: Array[f64, 1], V: Array[f64, 1]) -> f64:
+    """The straight distance with each squared difference over the variance `V` of the
+    coordinate."""
+    assert len(u) == len(v) and len(V) == len(u), _LENGTHS
+    return _scaled(u, v, V)
+
+
+def mahalanobis(u: Array[f64, 1], v: Array[f64, 1], VI: Array[f64, 2]) -> f64:
+    """The distance counted in standard deviations along each direction, by `VI`, the inverse of the
+    covariance."""
+    assert len(u) == len(v) and VI.shape[0] == len(u) and VI.shape[1] == len(u), _LENGTHS
+    return _leaning(u, v, VI)

@@ -2,6 +2,7 @@
 //! is a Python program too: `record.py` ran it with `SciPy` and wrote `<name>.txt`, the output it
 //! must have here.
 
+use super::examples::prints;
 use super::{baryon_build, package, stderr};
 use std::io;
 use std::process::Command;
@@ -388,5 +389,58 @@ fn the_resampling_page_s_example_runs() -> io::Result<()> {
     page_example_runs(
         "resampling-page",
         include_str!("../../../../docs/reference/statistical-resampling.md"),
+    )
+}
+
+/// Triangles, outlines and cells of random points, of grids and of a cloud far from 0.
+#[test]
+fn triangles_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "triangles",
+        include_str!("../fixtures/scipy/triangles.byn"),
+        include_str!("../fixtures/scipy/triangles.txt"),
+        1e-9,
+    )
+}
+
+/// Every measure of `spatial.distance`, of two points, of two arrays and of pairs of rows.
+#[test]
+fn distances_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "distances",
+        include_str!("../fixtures/scipy/distances.byn"),
+        include_str!("../fixtures/scipy/distances.txt"),
+        1e-12,
+    )
+}
+
+/// The program of the page on triangles and distances prints what the page shows.
+#[test]
+fn the_triangles_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "triangles-page",
+        include_str!("../../../../docs/reference/spatial-triangles.md"),
+    )
+}
+
+/// Points nearly on one line, whole numbers, and doubled points, where rounding errors would leave
+/// holes: the triangles cover the outline, turn left and hold each place once. Points that have no
+/// triangles are errors.
+#[test]
+fn points_nearly_in_line_have_whole_triangulations() -> io::Result<()> {
+    prints(
+        "spatial-near",
+        include_str!("../fixtures/scipy/near_lines.byn"),
+        "\
+line 1 0
+whole 1 31
+tenths 1 31
+near 1 0
+the points are all on one line, so they have no triangles
+a triangulation needs at least 3 points
+only points in the plane, rows of 2, can be triangulated
+Points cannot contain NaN
+the points are all on one line, so they have no ConvexHull
+",
     )
 }

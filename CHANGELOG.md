@@ -1635,6 +1635,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `stats.bootstrap`, `permutation_test` and `monte_carlo_test` for any function of a sample,
   `gaussian_kde` for a smooth density, and `odds_ratio`
   ([reference](docs/reference/statistical-resampling.md), roadmap 3.23.3).
+- `spatial.Delaunay`, `ConvexHull` and `Voronoi` for points in the plane, and `spatial.distance`
+  with `cdist`, `pdist`, `squareform` and 13 measures. A million points take 0.9 s to triangulate,
+  where SciPy takes 8.4 s ([reference](docs/reference/spatial-triangles.md), roadmap 3.22.9).
 
 ### Fixed
 
