@@ -17,9 +17,11 @@ import fits
 from math import isnan, nan
 
 from astrobaryon_wcs_dates import date_mjd, mjd_date, whole_date
-from astrobaryon_wcs_plate import has_plate, plate_wcsprm
-from astrobaryon_wcs_prm import Wcsprm, in_standard_units, reference_frame
-from astrobaryon_wcs_prm import sky_axes, take_ncp, takes_frame
+from astrobaryon_wcs_plate import has_plate, plate_sip, plate_wcsprm
+from astrobaryon_wcs_prm import Wcsprm, has_scamp, in_standard_units, reference_frame
+from astrobaryon_wcs_prm import sky_axes, take_ncp, take_tpv, takes_frame
+from astrobaryon_wcs_sip import Sip, header_sip
+from astrobaryon_wcs_sub import sub_keywords
 from astrobaryon_wcs_trig import cosd, sind
 from astrobaryon_wcs_types import axis_kind
 
@@ -27,8 +29,8 @@ from astrobaryon_wcs_types import axis_kind
 def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
     """The keywords of `header`'s world coordinate system. Raises `KeyError` for a card of the
     wrong type and `ValueError` for a number of axes below 1 or above 99, for a celestial
-    axis in a unit that is not an angle, and for the distortion paper's lookup tables, which are
-    arrays in the file's other parts."""
+    axis in a unit that is not an angle, and for a distortion after the linear
+    step, `CQDISi`."""
     size: int = header.get("NAXIS", 0)
     axes: int = header.get("WCSAXES", 0)
     # As wcslib, the most of the three; 2 for a header that says nothing.
@@ -38,9 +40,8 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
     if naxis < 1 or naxis > 99:
         raise ValueError(f"a world coordinate system has 1 to 99 axes, not {naxis}")
     for i in range(1, naxis + 1):
-        for name in [f"CPDIS{i}", f"CQDIS{i}"]:
-            if name in header:
-                raise ValueError(f"the distortion {name} names, a table in the file, is not built")
+        if f"CQDIS{i}" in header:
+            raise ValueError(f"the distortion CQDIS{i} names, of world coordinates, is not built")
     prm = Wcsprm(naxis)
     has_pc = False
     has_cd = False
@@ -97,6 +98,27 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
             prm.equinox = header["EPOCH"]
         prm.radesys, prm.equinox = reference_frame(prm)
     return prm
+
+
+def header_system(
+    header: fits.Header, naxis: int | None,
+) -> Raises[tuple[Wcsprm, Sip | None, list[int]], KeyError | ValueError]:
+    """The keywords, the SIP distortion and each axis's `NAXISi`, 0 without, of the system `header`
+    describes, or of its first `naxis` axes."""
+    prm = header_wcsprm(header)
+    sizes: list[int] = [header.get(f"NAXIS{i + 1}", 0) for i in range(prm.naxis)]
+    if naxis is not None:
+        prm = sub_keywords(prm, [i + 1 for i in range(naxis)])
+        sizes = sizes[:naxis]
+    sip: Sip | None = plate_sip(header) if has_plate(header) else header_sip(header, prm)
+    named = all([kind.endswith("-SIP") for kind in prm.ctype])
+    if sip is not None and named and has_scamp(prm):
+        # SIP is SCAMP's distortion written again: AstroPy keeps SIP alone.
+        prm.pv = []
+    if take_tpv(prm) and not named:
+        # SIP cards beside a TPV distortion the types do not name: AstroPy keeps TPV alone.
+        sip = None
+    return (prm, sip, sizes)
 
 
 def _highest_axis(header: fits.Header) -> int:

@@ -147,7 +147,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `WCS(header).celestial` is the image's (roadmap 4.2.18.51).
 - `WCS(header)` raises `ValueError` for a header with a lookup-table distortion, `CPDIS1`, as in
   AstroPy, where it left the distortion out: images of the Hubble Space Telescope's ACS and WFC3
-  cameras have one (roadmap 4.2.18.51).
+  cameras have one. `WCS(header, hdul)` reads the tables (roadmap 4.2.18.51 and 4.2.18.57).
 
 ### Added
 
@@ -1898,6 +1898,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `usecols=1` gives that column as a rank-1 array. `Array.savetxt(path, x, fmt="%.3f")` chooses how
   the numbers are written, with one `%` format or one for each column. Both do what NumPy does
   ([Text tables](docs/reference/data-files.md#text-tables), roadmap 1.14.48).
+- **`WCS(header, hdul)` reads the lookup-table distortions** of Hubble's images, `CPDISi` and
+  `D2IMDISi`, with `minerr=` to leave out small ones; every method that goes through SIP goes
+  through them, and `Cutout2D` moves them with its corner
+  ([reference](docs/reference/astrobaryon-wcs.md#lookup-tables), roadmap 4.2.18.57).
 
 ### Fixed
 
