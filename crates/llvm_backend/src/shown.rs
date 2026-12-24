@@ -1,0 +1,109 @@
+//! Values a class writes itself (decision 0108): where `print`, `str` or an f-string writes a
+//! struct whose class has `__str__` or `__repr__`, however deep inside another value, it calls
+//! the method and writes the `str` it returns.
+//!
+//! The method takes the value by pointer, as any borrowed struct. It may build text of its own,
+//! so the text held so far for an f-string is set aside while it runs. A method that shows its
+//! own value again would call itself until the stack ran out, so the runtime counts the calls
+//! inside one another, and past 1000, Python's limit, the program panics:
+//!
+//! ```text
+//! panic: writing a `Node` as text went more than 1000 values deep; does its `__str__` or `__repr__` show the value itself?
+//! ```
+
+use crate::function::Function;
+use crate::panic::Failure;
+use crate::text::TEXT;
+use crate::{Module, Unsupported};
+use types::{Nominal, Type, TypeKind};
+
+/// What a module without [`Module::shown_by`](crate::Module::shown_by) uses: no class has
+/// `__str__` or `__repr__`.
+pub(crate) fn none(_: &Nominal<'_>, _: bool) -> Option<String> {
+    None
+}
+
+impl<'a, 'db> Module<'a, 'db> {
+    /// Writes a struct whose class has `__str__` or `__repr__` with that method (decision 0108).
+    /// `method` gives the symbol of the one that writes a struct: for a value inside another one
+    /// when its flag is set, and for one `print` is given otherwise. Without it every struct is
+    /// written as its fields. Call it before [`define`](Self::define).
+    ///
+    /// Cost: one call for each such value written, and the text the method returns.
+    ///
+    /// ```
+    /// # #[salsa::db]
+    /// # #[derive(Clone, Default)]
+    /// # struct Database { storage: salsa::Storage<Self> }
+    /// # #[salsa::db]
+    /// # impl salsa::Database for Database {}
+    /// # #[salsa::db]
+    /// # impl database::Db for Database {
+    /// #     fn parse(&self, _: database::File) -> &database::ParsedFile { unreachable!() }
+    /// #     fn resolve(&self, _: database::Package, _: database::File) -> &database::Resolution {
+    /// #         unreachable!()
+    /// #     }
+    /// # }
+    /// let database = Database::default();
+    /// let sources = source::SourceMap::new();
+    /// let declared = |_: &types::Nominal<'_>| types::Declared::Struct(Vec::new());
+    /// let symbol = |_: &types::Item<'_>, _: &[types::Type<'_>]| String::new();
+    /// let names = |_: &types::Nominal<'_>| llvm_backend::ClassNames::default();
+    /// let shown_by = |_: &types::Nominal<'_>, _: bool| None;
+    /// let mut module =
+    ///     llvm_backend::Module::new(&database, &sources, &declared, &names, &symbol);
+    /// module.shown_by(&shown_by);
+    /// assert!(!module.finish().contains("__repr__"));
+    /// ```
+    pub fn shown_by(&mut self, method: &'a crate::ShownBy<'a, 'db>) {
+        self.types.shown_by = method;
+    }
+}
+
+impl<'db> Function<'_, '_, 'db> {
+    /// Prints the struct `value`, of type `ty`, to `stream` as the `str` the method `symbol` of
+    /// its class returns, and frees that text.
+    pub(crate) fn print_shown(
+        &mut self,
+        stream: u8,
+        value: &str,
+        ty: Type<'db>,
+        symbol: &str,
+    ) -> Result<(), Unsupported> {
+        let llvm = self.types.value(ty)?;
+        let address = self.slot(&llvm);
+        self.line(&format!("store {llvm} {value}, ptr {address}"));
+        self.declare(
+            "baryon_rt_show_begin",
+            "declare zeroext i1 @baryon_rt_show_begin() nounwind",
+        );
+        let shallow = self.emit("call zeroext i1 @baryon_rt_show_begin()");
+        let class = match ty.kind(self.types.db) {
+            TypeKind::Struct(nominal) => (self.types.names)(nominal).class,
+            _ => String::new(),
+        };
+        let failure = self.failure_block(&Failure::Message(format!(
+            "writing a `{class}` as text went more than 1000 values deep; does its `__str__` or \
+             `__repr__` show the value itself?"
+        )));
+        let shown = self.fresh_block();
+        self.line(&format!(
+            "br i1 {shallow}, label %{shown}, label %{failure}"
+        ));
+        self.line_label(&shown);
+        let callee = crate::literal::global(symbol);
+        self.declare(symbol, &format!("declare {TEXT} {callee}(ptr)"));
+        let text = self.emit(&format!("call {TEXT} {callee}(ptr {address})"));
+        self.declare(
+            "baryon_rt_show_end",
+            "declare void @baryon_rt_show_end() nounwind",
+        );
+        self.line("call void @baryon_rt_show_end()");
+        let (bytes, length) = self.text_parts(&text);
+        self.print_bytes(stream, &bytes, &length);
+        let held = self.slot(TEXT);
+        self.line(&format!("store {TEXT} {text}, ptr {held}"));
+        self.free_text(&held);
+        Ok(())
+    }
+}
