@@ -460,7 +460,7 @@ fn every_photutils_name_is_in_the_coverage_list() -> io::Result<()> {
         let (name, rest) = row.split_once("` |").unwrap_or((row, ""));
         let status = rest.split(" | ").next().unwrap_or("").trim();
         assert!(
-            ["Mapped", "Not provided", "Not yet built"].contains(&status),
+            ["Mapped", "Not provided", "Coming"].contains(&status),
             "`{name}` has status `{status}`"
         );
         let entry = format!("{subpackage} {name}");

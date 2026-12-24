@@ -386,7 +386,7 @@ revised 2008), and ferns Barnsley, "Fractals Everywhere" (1988). The random numb
 own, so a seed gives another pattern than in GIMP. Settings are GIMP's as its manual describes them,
 except that its Cell Noise also has octaves.
 
-## Not built yet
+## Coming
 
 Motion for flames, the other rules of GIMP's CML Explorer, and its Qbist and Sphere Designer
 (roadmap 4.8.11).

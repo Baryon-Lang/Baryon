@@ -90,7 +90,7 @@ def main():
 | `stdev(xs, xbar=None)`, `variance(xs, xbar=None)` | The spread of the population a sample is from: `ddof=1` in NumPy |
 | `pstdev(xs, mu=None)`, `pvariance(xs, mu=None)` | The spread of a whole population: `ddof=0` in NumPy |
 | `quantiles(xs, n=4, method="exclusive")` | The `n - 1` values that cut the data into `n` equal parts |
-| `covariance(x, y)`, `correlation(x, y, method="linear")` | How two lists vary together; `method="ranked"` for Spearman's |
+| `covariance(x, y)`, `correlation(x, y, *, method="linear")` | How two lists vary together; `method="ranked"` for Spearman's |
 | `linear_regression(x, y, *, proportional=False)` | The `slope` and `intercept` of the line of least squares |
 
 They take a list, or whatever `list` makes one of, such as a `range`, an array or `d.values()`.

@@ -215,7 +215,7 @@ One thing AstroPy does that a program should avoid is the same here: a string to
 card after a HIERARCH keyword of more than 65 characters makes a card that no reader reads back,
 because the keyword leaves no room for the string's opening quote and `&` in 80 characters.
 
-## Not built yet
+## Coming
 
 These wait on decisions or on parts of Baryon that are still to come:
 

@@ -282,14 +282,14 @@ The compiler provides `Quantity` and `def_unit`, so they need no import. `u.Quan
 `u.def_unit`, as AstroPy spells them, are the same two names, and so are
 `from astrobaryon.units import Quantity` and `def_unit`.
 
-## Not built yet
+## Coming
 
 Each of these is a compile error that says so, never a number without its unit
 (roadmap 3.35.7):
 
 - a unit of a new kind, `def_unit("smoot")` with no definition;
 - the array method `prod`, whose unit depends on how many elements there are, and what
-  [Functions of quantities](quantity-functions.md#not-built-yet) lists;
+  [Functions of quantities](quantity-functions.md#coming) lists;
 - a tuple beside a unit, `(1, 2) * u.m`, a list beside a quantity, `[1, 2] * (3.0 * u.m)`, and a unit
   divided by a list: write `Array([1, 2])`;
 - an array quantity borrowed from the caller, returned where another unit is named: write
