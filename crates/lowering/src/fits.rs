@@ -12,6 +12,9 @@
 //!   as `fits.table`, a binary table that the `fits_table` module reads (decision 0079).
 //!   `fits.writeto` of a frame the checker recorded as `fits.write_table`, a binary table that
 //!   module writes (roadmap 4.2.5.2).
+//!   For the `data` of an `HDU`, `<std>/fits_open.byn`'s `hdu_held` stands in for `_tiles`: of one
+//!   the program made, whose path is empty, it gives a FITS file in memory for the runtime to read
+//!   in the file's place (roadmap 4.2.19.4).
 //! - `fits.writeto(filename, data, header, overwrite, checksum=checksum)` borrows the array
 //!   and the header's cards; an `overwrite` or `checksum` left out is `False`, and a header
 //!   left out passes no cards, which tells the runtime to write `AstroPy`'s `EXTEND` card.
@@ -27,7 +30,7 @@ use mir::{
     Argument, ArrayFile, Builtin, Callee, Constant, ConstantValue, Operand, Place, Projection,
 };
 use syntax::{NodeId, SyntaxKind};
-use types::{Integer, Item, Primitive, Type, TypeKind};
+use types::{Item, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// The call `node` of the `fits` built-in `name` into `place`; `arguments` are as the
@@ -49,6 +52,14 @@ impl<'db> Builder<'db> {
             }
             ("fits.getdata", &[Some(path), ext, checksum]) => {
                 return self.fits_getdata(place, path, (ext, checksum), node);
+            }
+            ("fits.PrimaryHDU" | "fits.ImageHDU", &[data, header, name_given, version]) => {
+                let primary = name == "fits.PrimaryHDU";
+                let named = (header, name_given, version);
+                return self.fits_image_hdu(place, (data, primary), named, node);
+            }
+            ("fits.BinTableHDU", &[Some(frame), header, name, version]) => {
+                return self.fits_table_hdu(place, frame, (header, name, version), node);
             }
             _ => {}
         }
@@ -114,7 +125,9 @@ impl<'db> Builder<'db> {
         ) else {
             return self.unsupported(node, "`fits.getdata` without the standard library");
         };
-        let (path, given) = self.fits_place(path, ext, node);
+        // An HDU that the program made has no file; the library function gives its bytes.
+        let (hdu, path, given) = self.fits_place(path, ext, node);
+        let held = hdu.and_then(|hdu| Some((self.library_item("fits_open", "hdu_held")?, hdu)));
         if checksum.is_some() {
             let checking = Argument::Owned(self.fits_flag(checksum));
             let nothing = Type::new(self.db, TypeKind::None);
@@ -124,27 +137,17 @@ impl<'db> Builder<'db> {
             self.raising_call(verify, given, checked, node);
         }
         let ext = given.unwrap_or_else(|| self.fits_first_hdu(first, path.clone(), node));
-        let byte = Type::new(
-            self.db,
-            TypeKind::Primitive(Primitive::Integer(Integer::U8)),
-        );
-        let bytes = Type::new(
-            self.db,
-            TypeKind::Array {
-                element: byte,
-                rank: 1,
-            },
-        );
-        let decoded = self.temporary(bytes, node);
+        let decoded = self.temporary(self.fits_bytes_type(), node);
         self.drop_later(decoded);
+        let (item, given) = match held {
+            Some((held, hdu)) => (held, vec![hdu]),
+            None => (tiles, vec![path.clone(), ext.clone()]),
+        };
         let callee = Callee::Function {
-            item: tiles,
+            item,
             type_arguments: Vec::new(),
         };
-        let given = vec![
-            Argument::Borrow(path.clone()),
-            Argument::Borrow(ext.clone()),
-        ];
+        let given = given.into_iter().map(Argument::Borrow).collect();
         self.raising_callee(callee, given, Place::from(decoded), node);
         let given = vec![
             Argument::Borrow(path),
@@ -156,20 +159,21 @@ impl<'db> Builder<'db> {
 
     /// The path and the HDU number, held in a temporary, that a read of `node` names: the
     /// arguments `path` and `ext`, or for `hdu.data`, whose two arguments are both the `HDU`, the
-    /// two fields of its first, `_place` (`<std>/fits_open.byn`).
+    /// first two fields of its first, `_place` (`<std>/fits_open.byn`), after the `HDU` itself.
     pub(crate) fn fits_place(
         &mut self,
         path: NodeId,
         ext: Option<NodeId>,
         node: NodeId,
-    ) -> (Place, Option<Place>) {
+    ) -> (Option<Place>, Place, Option<Place>) {
         if ext == Some(path) {
-            let held = self.borrow(path).project(Projection::Field(0));
+            let hdu = self.borrow(path);
+            let held = hdu.clone().project(Projection::Field(0));
             let number = held.clone().project(Projection::Field(1));
-            return (held.project(Projection::Field(0)), Some(number));
+            return (Some(hdu), held.project(Projection::Field(0)), Some(number));
         }
         let given = self.fits_given_hdu(ext, node);
-        (self.borrow(path), given)
+        (None, self.borrow(path), given)
     }
 
     /// The HDU number that `ext`, the argument of the `fits.getdata` call `node`, gives, held in

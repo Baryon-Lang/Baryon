@@ -306,20 +306,16 @@ impl<'db> Body<'db> {
         expected: Option<Type<'db>>,
         base: Type<'db>,
     ) -> Type<'db> {
-        if let Some(value) = self.tree.child(node, Role::Value)
-            && self.maybe_none(value, base)
-        {
-            return self.lowerer.unknown();
-        }
-        if let Some(value) = self.tree.child(node, Role::Value)
-            && self.is_header(base)
-        {
-            return self.header_item(node, value, base, expected);
-        }
-        if let Some(value) = self.tree.child(node, Role::Value)
-            && let Some(ty) = self.class_item(node, value, base)
-        {
-            return ty;
+        if let Some(value) = self.tree.child(node, Role::Value) {
+            if self.maybe_none(value, base) {
+                return self.lowerer.unknown();
+            }
+            if self.is_header(base) {
+                return self.header_item(node, value, base, expected);
+            }
+            if let Some(ty) = self.class_item(node, value, base) {
+                return ty;
+            }
         }
         if let Some(ty) = self.frame_or_state_item(node, base) {
             return ty;
@@ -339,6 +335,9 @@ impl<'db> Body<'db> {
         }
         let is_none = |index: NodeId| self.tree.kind(index) == SyntaxKind::None;
         let new_axes = indices.iter().any(|&index| is_none(index));
+        if self.unknown_item(base, &indices) {
+            return self.lowerer.unknown();
+        }
         for &index in indices.iter().filter(|&&index| !is_none(index)) {
             self.index(index);
         }
@@ -439,11 +438,7 @@ impl<'db> Body<'db> {
                 node,
                 &message,
                 "one index per dimension",
-                Some(if new_axes > 0 {
-                    "`None` adds a dimension and takes none: write `:` for each of the array's, such as `x[None, :]`"
-                } else {
-                    "take a row or column with a slice, such as `a[i, :]`"
-                }),
+                Some(&self.missing_slices(node, rank, indices, new_axes)),
             );
         }
         let slices = indices

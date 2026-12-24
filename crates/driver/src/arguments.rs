@@ -1,6 +1,7 @@
 //! Reading the command line's options: the flags `build`, `run`, `test` and `watch` take
-//! anywhere after the command, `-k` for `test`, and `-W` for `run` and `test`, which reaches
-//! the program as its `BARYON_WARNINGS` environment variable.
+//! anywhere after the command, `-k` for `test`, `-W` for `run` and `test`, which reaches
+//! the program as its `BARYON_WARNINGS` environment variable, and what follows `--`, which `run`
+//! hands to the program.
 
 use std::env;
 use std::process::Command;
@@ -12,6 +13,28 @@ const WARNINGS: &str = "-W";
 /// The option that makes `test` run only the tests whose name contains the text after it, as
 /// pytest's `-k` does at its simplest (roadmap 2.4.3).
 const FILTER: &str = "-k";
+
+/// What separates the options of `run` from the arguments of the program it runs, as in
+/// `cargo run -- <argument>` (roadmap 1.7.86).
+const PROGRAM_ARGUMENTS: &str = "--";
+
+/// Removes the first `--` and everything after it from `arguments` when the command is `run`, and
+/// returns what followed it, for the program's `sys.argv[1:]`. Later `--`s are the program's own.
+/// Any other command keeps them, so they are reported as wrong usage.
+pub(crate) fn take_program_arguments(arguments: &mut Vec<String>) -> Vec<String> {
+    if arguments.first().is_none_or(|command| command != "run") {
+        return Vec::new();
+    }
+    let separator = arguments
+        .iter()
+        .position(|argument| argument == PROGRAM_ARGUMENTS);
+    let Some(at) = separator else {
+        return Vec::new();
+    };
+    let given = arguments.split_off(at + 1);
+    arguments.pop();
+    given
+}
 
 /// Removes every `flag` from `arguments` and says whether there was one, when `builds`, the
 /// command being `build`, `run` or `test`; otherwise leaves `arguments` alone and says no, so a

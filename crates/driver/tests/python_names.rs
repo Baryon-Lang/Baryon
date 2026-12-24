@@ -1,0 +1,133 @@
+//! The notes under errors about names a Python programmer expects: modules, built-ins and
+//! module functions that Baryon has under another name or does another way (roadmap 1.7.89).
+
+use driver::Session;
+
+/// Checks `main.byn` and returns every diagnostic, rendered and joined by blank lines. The
+/// program's first newline is dropped.
+fn check_one(text: &str) -> String {
+    let mut session = Session::new();
+    if let Err(error) = session.add_file("main.byn", text.strip_prefix('\n').unwrap_or(text)) {
+        return error.to_string();
+    }
+    session
+        .check()
+        .iter()
+        .map(|diagnostic| diagnostics::render(diagnostic, &session).to_string())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// The first lines of a data program say where each module's work is done here. A `from` line
+/// that asks a missing module for two names is one error, not two.
+#[test]
+fn a_python_module_says_what_to_use_instead() {
+    let program = r"
+import pandas as pd
+from numpy import array, linspace
+from astropy.table import Table
+";
+    let expected = r#"
+error: no module named `pandas`
+ --> main.byn:1:18
+  |
+1 | import pandas as pd
+  |                  ^^ no such module
+  = note: `DataFrame` is built in, with no import: `DataFrame.read_csv(path)` for `pd.read_csv(path)` (guide, "A worked analysis with DataFrame")
+
+error: no module named `numpy`
+ --> main.byn:2:6
+  |
+2 | from numpy import array, linspace
+  |      ^^^^^ no such module
+  = note: arrays are built in, with no import: `Array([1.0, 2.0])` for `np.array([1.0, 2.0])`, and `sin` and the like come from `math` (guide, "Coming from NumPy")
+
+error: no module named `astropy.table`
+ --> main.byn:3:6
+  |
+3 | from astropy.table import Table
+  |      ^^^^^^^^^^^^^ no such module
+  = note: the module is `astrobaryon.table` here"#;
+    assert_eq!(check_one(program), expected.trim_start());
+}
+
+/// A Python built-in Baryon does without says what does its job.
+#[test]
+fn a_python_built_in_says_what_to_write() {
+    let program = r"
+def main():
+    try:
+        print(1)
+    except FileNotFoundError:
+        print(repr(2))
+";
+    let expected = r#"
+error: undefined name `FileNotFoundError`
+ --> main.byn:4:12
+  |
+4 |     except FileNotFoundError:
+  |            ^^^^^^^^^^^^^^^^^ not defined in this scope
+  = note: catch `OSError` and look at its kind: `except OSError as error:`, then `if error.kind == ErrorKind.FILE_NOT_FOUND:`, after `from os import ErrorKind`
+
+error: undefined name `repr`
+ --> main.byn:5:15
+  |
+5 |         print(repr(2))
+  |               ^^^^ not defined in this scope
+  = note: write it in an f-string: `f"{value!r}"`"#;
+    assert_eq!(check_one(program), expected.trim_start());
+}
+
+/// `random.random()` and pyplot's functions on the current axes say how the same is written.
+#[test]
+fn a_module_function_done_another_way_says_which() {
+    let program = r#"
+import byplot as plt
+import random
+
+
+def main():
+    print(random.random())
+    plt.xlabel("time")
+"#;
+    let expected = r#"
+error: `random.random` is not in Baryon yet
+ --> main.byn:6:11
+  |
+6 |     print(random.random())
+  |           ^^^^^^^^^^^^^^^ not built
+  = note: every random number comes from a generator you make with its seed: `from random import Philox`, `rng = Philox(42)`, then `rng.uniform()` is the next number from 0 up to 1
+
+error: `byplot.xlabel` is not in Baryon yet
+ --> main.byn:7:5
+  |
+7 |     plt.xlabel("time")
+  |     ^^^^^^^^^^^^^^^^^^ not built
+  = note: write it on the axes: `ax = plt.axes()`, then `ax.set_xlabel(...)`"#;
+    assert_eq!(check_one(program), expected.trim_start());
+}
+
+/// The programs the notes describe pass the check, so the advice can be followed.
+#[test]
+fn the_advice_passes_the_check() {
+    let program = r#"
+import byplot as plt
+from os import ErrorKind
+from random import Philox
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    rng = Philox(42)
+    ax = plt.axes()
+    ax.plot(Array([1.0, 2.0]), Array([rng.uniform(), rng.uniform()]))
+    ax.set_xlabel("time")
+    try:
+        with open("notes.txt") as file:
+            print(file.read())
+    except OSError as error:
+        if error.kind == ErrorKind.FILE_NOT_FOUND:
+            print("missing")
+    ax.savefig("plot.png")
+"#;
+    assert_eq!(check_one(program), "");
+}

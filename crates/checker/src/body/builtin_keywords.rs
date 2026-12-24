@@ -13,7 +13,7 @@
 
 use super::calls::Arguments;
 use super::{Body, relations};
-use syntax::{NodeId, Role};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Key, Primitive, Type};
 
 impl<'db> Body<'db> {
@@ -179,6 +179,24 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
         let taken = dtype_position(name) + 1;
+        // `Array.zeros(20, 30)`: the second length would be read as the `dtype`.
+        if name != "fill"
+            && let Some(&second) = arguments.positional.get(1)
+            && self.tree.kind(second) == SyntaxKind::Integer
+        {
+            let lengths: Vec<String> = arguments
+                .positional
+                .iter()
+                .map(|&length| self.quoted(length))
+                .collect();
+            let message = format!("`Array.{name}` takes the shape as one tuple");
+            let hint = format!("write `Array.{name}(({}))`", lengths.join(", "));
+            self.untyped(arguments);
+            return Some(
+                self.lowerer
+                    .error(second, &message, "a second length", Some(&hint)),
+            );
+        }
         if let Some(&extra) = arguments.positional.get(taken) {
             let message = format!(
                 "`Array.{name}(...)` takes {taken} arguments, found {}",

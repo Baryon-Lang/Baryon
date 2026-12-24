@@ -72,7 +72,9 @@ impl<'db> Body<'db> {
             if self.class_store(target, value) {
                 return;
             }
+            let reported = self.lowerer.diagnostics.len();
             let held = self.expression(target, None);
+            self.advise_new_column(target, reported);
             if self.property_changed(target) {
                 self.expression(value, None);
                 return;
@@ -112,6 +114,8 @@ impl<'db> Body<'db> {
                     || self.unit_view(held).1.is_some());
             if !read_into && filled.is_none() {
                 self.consume(value, ty);
+            } else if read_into && filled.is_none() {
+                self.slice_takes_copies(target, held);
             }
             match filled {
                 Some(element) if self.is_scalar(ty) => {
@@ -498,8 +502,12 @@ impl<'db> Body<'db> {
                             self.show(ty),
                             targets.len()
                         );
+                        let hint = (self.show(ty) == "Figure").then_some(
+                            "a figure owns its axes: for one set write `ax = plt.axes()`, and for \
+                             a grid `fig = plt.subplots(2, 2)`, then `fig.axes[0].plot(x, y)`",
+                        );
                         self.lowerer
-                            .error(target, &message, "does not match the value", None);
+                            .error(target, &message, "does not match the value", hint);
                         vec![self.lowerer.unknown(); targets.len()]
                     }
                 };

@@ -196,7 +196,7 @@ def rest[T](values: list[T]) -> list[T]:
 def main():
     stars = [Star(1.0)] + [Star(2.0)]
     stars += [Star(3.0)]
-    stars[:1] = [Star(4.0)]
+    stars[0] = Star(4.0)
     print(len(stars), rest([1, 2]), [\"a\"] * 2, [\"a\", \"b\"][1:])
 ";
     assert_eq!(check_one(fine), "");

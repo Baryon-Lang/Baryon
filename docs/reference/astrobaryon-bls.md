@@ -60,6 +60,20 @@ odd 0.00973, even 0.00990
 | `.transit_mask(t, period, duration, transit_time)` | Whether each time falls in transit |
 | `.compute_stats(period, duration, transit_time)` | A `BoxLeastSquaresStats`: the depth, the depths of odd and even transits, at half the period and half a period away, each transit's time, count and log likelihood, and the best sinusoid at the period |
 
+The fields of a `BoxLeastSquaresStats`, each depth a pair of the depth and its uncertainty:
+
+| Field | Holds |
+| --- | --- |
+| `depth` | The depth of the transits |
+| `depth_odd`, `depth_even` | The depth of the odd or the even transits alone |
+| `depth_half` | The depth of a transit at half the period |
+| `depth_phased` | The depth half a period away from the transits |
+| `transit_times` | The middle of each transit, from the first to the last |
+| `per_transit_count` | The observations in each transit |
+| `per_transit_log_likelihood` | Each transit's log likelihood over a constant |
+| `harmonic_amplitude` | The amplitude of the best sinusoid at the period |
+| `harmonic_delta_log_likelihood` | Its log likelihood less the box's |
+
 - **`duration`** is one number or an array; `power` tries each.
 - **`objective`** is `"likelihood"` (the default), the log likelihood of the box over a
   constant, or `"snr"`, the depth over its uncertainty.

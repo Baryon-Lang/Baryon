@@ -408,6 +408,7 @@ impl<'db> Builder<'db> {
             "frame_order",
             "frame_distinct",
             "frame_holders",
+            "fits_open",
             "frame_fits",
             "frame_fits_columns",
             "frame_fits_put",
