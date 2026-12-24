@@ -200,6 +200,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Photutils-Baryon coverage](photutils-coverage.md) | Every public name of Photutils 3.1.1 and what Baryon has for it: mapped, not yet built with its roadmap row, or not provided and why |
 | [Photutils' user guide, in Baryon](photutils-user-guide.md) | Every code example of Photutils' user guide run in both languages: how close the numbers are, the lines that read differently, and the examples left out and why |
 | [Root finding and curve fitting](optimize.md) | The `optimize` module: SciPy's root finders, `root_scalar`, `minimize_scalar`, `minimize` by Nelder-Mead and L-BFGS-B, `curve_fit` and `least_squares` by TRF and Levenberg-Marquardt |
+| [Gradients, equations and assignment](optimize-methods.md) | `minimize` by BFGS, conjugate gradients and Newton-CG, `root` and `fsolve` for systems of equations, and `linear_sum_assignment` |
 | [Differences from `scipy.optimize`](optimize-differences.md) | Every signature, error-handling, and measured numerical accuracy difference between `optimize` and SciPy 1.18.1 |
 
 ### Files, data and plots
