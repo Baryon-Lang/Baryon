@@ -190,17 +190,22 @@ impl<'db> Body<'db> {
         if let Some(exact) = self.exact_for_lambdas(&parameters, arguments) {
             return Ok(tied[exact].0);
         }
+        let message = format!("this call of `{callee}` fits more than one overload");
+        let hint = self
+            .def_for_lambda(&parameters, arguments)
+            .unwrap_or_else(|| self.overloads_shown(file, &fitting));
+        Err(self
+            .lowerer
+            .error(node, &message, "ambiguous call", Some(&hint)))
+    }
+
+    /// The headers of the overloads `fitting`, defined in `file`, for a call that fits them all.
+    fn overloads_shown(&self, file: File, fitting: &[(NodeId, Vec<u8>)]) -> String {
         let shown: Vec<String> = fitting
             .iter()
             .map(|&(overload, _)| format!("`{}`", self.header(file, overload)))
             .collect();
-        let message = format!("this call of `{callee}` fits more than one overload");
-        let hint = self
-            .def_for_lambda(&parameters, arguments)
-            .unwrap_or_else(|| format!("the overloads are {}", shown.join(", ")));
-        Err(self
-            .lowerer
-            .error(node, &message, "ambiguous call", Some(&hint)))
+        format!("the overloads are {}", shown.join(", "))
     }
 
     /// The nearest of the overloads `fitting`, defined in `file`, that is `@elementwise`; `None`
