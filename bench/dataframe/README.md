@@ -75,8 +75,9 @@ What they say:
 - `filter`, `assign` and `missing` were single compiled loops over the columns. The first two
   were ahead of pandas on one core and `missing` was behind it; it and `filter` are faster since
   [they choose rows on every core](#rows-chosen-on-every-core-2026-12-23).
-- `sort` is ahead of pandas. `sort_values` by a column of `f64` deals the values into buckets and
-  sorts each one, and half of what is left is copying the three columns into their new order.
+- `sort` is ahead of pandas. `sort_values` by a column of `f64` dealt the values into buckets and
+  sorted each one here; since roadmap 1.14.45 it sorts them by their bits, in 0.72 of the time.
+  Half of what is left is copying the three columns into their new order.
   Since roadmap 3.13.32 every core copies a part: with four cores a sort of a table of four
   columns took 0.32 s, from 0.58, where one core takes 0.93.
 - `merge` was a little behind pandas, and is faster since
