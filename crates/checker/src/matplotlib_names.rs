@@ -78,9 +78,8 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
         ("Axes" | "WCSAxes", "hlines") => "`ax.axhline(y)` draws one line from side to side",
         ("Axes" | "WCSAxes", "annotate") => "`ax.text(x, y, \"M31\")` writes at a data point",
         ("Axes" | "WCSAxes", "add_artist") => "a shape is drawn with `ax.add_patch(...)`",
-        ("Axes" | "WCSAxes", "pcolormesh" | "pcolor" | "matshow") => {
-            "`ax.imshow(grid, origin=\"lower\", extent=(x0, x1, y0, y1))` draws an even grid"
-        }
+        ("Axes" | "WCSAxes", "pcolor") => "`ax.pcolormesh(X, Y, C)` draws the same cells",
+        ("Axes" | "WCSAxes", "matshow") => "`ax.imshow(matrix)` draws the same picture",
         ("Axes" | "WCSAxes", "set_aspect") => {
             "an image's pixels are square unless `ax.imshow(data, aspect=\"auto\")` says otherwise"
         }
@@ -111,8 +110,8 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
             ));
         }
         "plot" | "scatter" | "hist" | "imshow" | "errorbar" | "legend" | "grid" | "axhline"
-        | "axvline" | "bar" | "contour" | "contourf" | "fill_between" | "hist2d" | "loglog"
-        | "semilogx" | "semilogy" | "text" | "axis" => {
+        | "axvline" | "bar" | "pcolormesh" | "quiver" | "contour" | "contourf" | "fill_between"
+        | "hist2d" | "loglog" | "semilogx" | "semilogy" | "text" | "axis" => {
             return Some(format!(
                 "write it on the axes: `ax = plt.axes()`, then `ax.{member}(...)`"
             ));
