@@ -57,8 +57,9 @@ def drawn_in[M: Fittable2DModel](
     boxes: list[SourceBox], sampling: Sampling,
 ) -> Array[f64, 2]:
     """An image of `shape` with a source in each of `boxes`: `model` with the source's row of
-    `values`, plus its `background`. The rows are drawn on every core, each adding its sources
-    in order, so the image does not depend on how many."""
+    `values`, plus the mean `background` of the sources whose boxes hold the pixel, NaN ones left
+    out. The rows are drawn on every core, each adding its sources in order, so the image does not
+    depend on how many."""
     rows, columns = shape
     crossing: list[list[int]] = [[] for _ in range(rows)]
     for b in range(len(boxes)):
@@ -66,11 +67,20 @@ def drawn_in[M: Fittable2DModel](
             crossing[i].append(b)
     image: Array[f64, 2] = Array.zeros((rows, columns))
     for i in prange(rows):
+        levels: Array[f64, 1] = Array.zeros(columns)
+        counts: Array[int, 1] = Array.zeros(columns, int)
         for b in crossing[i]:
             box = boxes[b]
+            level = background[box.source]
             light = _row(model, values[box.source, :].copy(), box, i, sampling)
             for k in range(len(light)):
-                image[i, box.x_first + k] += light[k] + background[box.source]
+                image[i, box.x_first + k] += light[k]
+                if isfinite(level):
+                    levels[box.x_first + k] += level
+                    counts[box.x_first + k] += 1
+        for j in range(columns):
+            if counts[j] > 0:
+                image[i, j] += levels[j] / f64(counts[j])
     return image
 
 
@@ -144,7 +154,8 @@ def make_model_image[M: Bounded2DModel](
 
     - `x_name`, `y_name`: the model's parameters for the place, such as `"x_mean"`.
     - `params_map`: the name in `params` for a parameter of the model, where it has another.
-    - `params["local_bkg"]`, where given: a level added over each source's box.
+    - `params["local_bkg"]`, where given: a level added over each source's box, and where boxes
+      overlap the mean of theirs. One that is not finite is left out.
     - `discretize_method`: a pixel is the model at its centre (`"center"`), the mean at its
       corners (`"interp"`), the mean over `discretize_oversample` points along each side
       (`"oversample"`), or the integral over the pixel (`"integrate"`).
@@ -157,7 +168,8 @@ def make_model_image[M: Bounded2DModel](
     table = _table(shape, model, params, names)
     boxes: list[SourceBox] = []
     for k in table.kept:
-        _add(boxes, table, k, _sides(model.fit_bounding_box(table.values[k, :].copy())), shape)
+        _add(boxes, table, k, _sides(model.fit_bounding_box(table.values[k, :].copy()), table, k),
+            shape)
     sampling = _sampling(discretize_method, discretize_oversample)
     return drawn_in(model, shape, table.values, table.background, boxes, sampling)
 
@@ -175,7 +187,7 @@ def make_model_image[M: Scaled2DModel](
     boxes: list[SourceBox] = []
     for k in table.kept:
         around = model.fit_bounding_box_at(table.values[k, :].copy(), bbox_factor)
-        _add(boxes, table, k, _sides(around), shape)
+        _add(boxes, table, k, _sides(around, table, k), shape)
     sampling = _sampling(discretize_method, discretize_oversample)
     return drawn_in(model, shape, table.values, table.background, boxes, sampling)
 
@@ -266,7 +278,7 @@ def _table[M: Fittable2DModel](
     if "local_bkg" in params:
         for k in range(count):
             background[k] = params["local_bkg"][k]
-    kept = [k for k in range(count) if _finite(values, k) and isfinite(background[k])]
+    kept = [k for k in range(count) if _finite(values, k)]
     return _Table(values, background, kept, _place(own, names.x), _place(own, names.y))
 
 
@@ -281,10 +293,22 @@ def _add(
         boxes.append(box)
 
 
-def _sides(around: tuple[tuple[f64, f64], tuple[f64, f64]]) -> tuple[f64, f64]:
-    """The rows and columns of the rectangle `around` a source, rounded up."""
+def _sides(
+    around: tuple[tuple[f64, f64], tuple[f64, f64]], table: _Table, source: int
+) -> tuple[f64, f64]:
+    """The rows and columns of a box about the place of `source` that holds `around`."""
     y_side, x_side = around
-    return (ceil_of(y_side[1] - y_side[0]), ceil_of(x_side[1] - x_side[0]))
+    place = (table.values[source, table.y], table.values[source, table.x])
+    return (side_about(y_side, place[0]), side_about(x_side, place[1]))
+
+
+def side_about(limits: tuple[f64, f64], place: f64) -> f64:
+    """The length, a whole number, of an interval centred on `place` that holds `limits`, those of
+    a model's bounding box. An image whose origin is not its middle has a box to one side."""
+    size = limits[1] - limits[0]
+    offset = abs(0.5 * (limits[0] + limits[1]) - place)
+    # Rounding alone would add a pixel.
+    return ceil_of(size + 2.0 * offset if offset > 1e-6 else size)
 
 
 def _map(given: dict[str, str] | None) -> dict[str, str]:
