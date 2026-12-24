@@ -6,7 +6,19 @@ standard deviation are array methods, `a.mean()`, `a.var()` and `a.std()`, as in
 
 from math import isfinite, nan, sqrt, trunc
 
+from stats_beta import beta as beta
+from stats_binom import binom as binom
+from stats_chi2 import chi2 as chi2
+from stats_expon import expon as expon
+from stats_f import f as f
+from stats_gamma import gamma as gamma
+from stats_lognorm import lognorm as lognorm
+from stats_norm import norm as norm
+from stats_poisson import poisson as poisson
 from stats_select import unmoved_median, unmoved_quantile
+from stats_t import t as t
+from stats_uniform import uniform as uniform
+from stats_weibull_min import weibull_min as weibull_min
 
 
 def median(a: Array[f64, 1]) -> f64:

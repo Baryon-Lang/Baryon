@@ -385,6 +385,7 @@ mod reductions;
 mod reference_edges;
 mod regular_expressions;
 mod root_scalar;
+mod scipy;
 mod segment_images;
 mod segment_regions;
 mod segmentation;
