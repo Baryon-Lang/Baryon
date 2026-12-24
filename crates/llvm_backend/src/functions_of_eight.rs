@@ -223,7 +223,7 @@ impl Function<'_, '_, '_> {
     /// in.
     pub(crate) fn in_lanes(&mut self, name: &str, suffix: &str) -> (Option<String>, String) {
         let parameters: &[&str] = match name {
-            "exp" | "sin" | "cos" | "atan" if suffix == "f64" => &["x"],
+            "exp" | "log" | "log2" | "log10" | "sin" | "cos" | "atan" if suffix == "f64" => &["x"],
             "pow" | "atan2" | "hypot" if suffix == "f64" => &["x", "y"],
             _ => return (None, String::new()),
         };
