@@ -255,7 +255,10 @@ impl<'db> Body<'db> {
                 node,
                 "`sys.exit` takes one status",
                 "wrong arguments",
-                Some("for example `sys.exit(2)`, an `int` from 0 to 255, or `sys.exit(\"no such file\")`"),
+                Some(
+                    "for example `sys.exit(2)`, an `int` from 0 to 255, or \
+                     `sys.exit(\"no such file\")`",
+                ),
             );
         }
         for &status in &arguments.positional {
