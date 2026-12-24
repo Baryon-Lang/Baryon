@@ -1047,6 +1047,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   name, and `plt.figure`, `ax.colorbar(picture)`, `t.write(...)`, `t.colnames`, `QTable`,
   `Time(..., location=...)` and an `Array[i64, 2]` given for an `Array[f64, 2]` with the line that
   works (roadmap 4.2.19.32).
+- Some 130 names of SciPy that are not in Baryon say what to write instead: `fmin` is
+  `minimize(f, x0, method="Nelder-Mead").x`, `Bounds` a tuple of two arrays, `ShortTimeFFT` is `stft`,
+  and `options={...}` arguments of their own (roadmap 3.20.16).
 
 ### Changed
 

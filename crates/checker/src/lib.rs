@@ -194,6 +194,7 @@ mod pillow_names;
 mod properties;
 mod quantity_constants;
 mod receivers;
+mod scipy_names;
 mod shown;
 mod standard_types;
 mod traits;
