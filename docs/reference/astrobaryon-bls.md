@@ -96,9 +96,10 @@ for each phase of each duration of each period.
 `"fast"` is faster than AstroPy's C with the same answers to the bit. AstroPy bins one period at a
 time, and each point waits for the sum of the point before it in its bin. AstroBaryon bins eight
 periods at a time, which fills that wait, and works out the bins of 128 points at once with the
-processor's vector instructions. It takes 128 bytes on each core for each bin of the longest period,
-where AstroPy takes 16. On one star's light curve from TESS (16,556 points every 2 minutes, 33,301
-periods from 0.5 to 13 days, 7 durations), one core of a 2.1 GHz Xeon, release build, best of four:
+processor's vector instructions. It takes 128 bytes on each core for each bin of the longest of
+those eight periods, where AstroPy takes 16 for each bin of the longest period of the search. On one
+star's light curve from TESS (16,556 points every 2 minutes, 33,301 periods from 0.5 to 13 days, 7
+durations), one core of a 2.1 GHz Xeon, release build, best of four:
 
 | Objective | AstroBaryon | AstroPy 8.0.3 |
 | --- | --- | --- |
