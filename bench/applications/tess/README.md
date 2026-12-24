@@ -76,8 +76,8 @@ one with [#2639](https://github.com/Baryon-Lang/Baryon/pull/2639) and
 The steps are summed over the cores, so on four cores they add up to about four times the run. On
 four cores the two programs ran in turn, twice each, and the faster run of each counts; the slower
 ones took 1,040 s and 579 s. A Baryon run an hour earlier took 500 s, but with no AstroPy run beside
-it: the machine's speed drifts, so it does not count. On one core each ran once, both at the same time on cores of their
-own, while a third and fourth core did other work for part of it.
+it: the machine's speed drifts, so it does not count. On one core each ran once, both at the same
+time on cores of their own, while a third and fourth core did other work for part of it.
 
 - **On four cores Baryon takes 56% of the time** that AstroPy takes on four processes, which is how
   an astronomer would run 20,000 independent stars. On one core it takes 58%. Against the AstroPy
