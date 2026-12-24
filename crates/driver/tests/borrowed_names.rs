@@ -124,8 +124,8 @@ error: `Array[f64, 1]` has no method `median` taking these arguments
     );
 }
 
-/// The rank by `len(a.shape)`, the elements at the positions `nonzero` gives, and whole numbers
-/// saved as text.
+/// The elements at the positions `nonzero` gives, and whole numbers saved as text. The rank by
+/// `len(a.shape)` is no error (roadmap 1.7.121.4).
 #[test]
 fn numpy_habits_get_their_own_notes() {
     let program = r#"
@@ -137,14 +137,7 @@ def main() -> None:
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: `len` of `tuple[i64, i64]` is not built yet
- --> main.byn:3:15
-  |
-3 |     print(len(m.shape))
-  |               ^^^^^^^ not built yet
-  = note: a tuple's length is part of its type, so write the number; an array's number of dimensions is `a.ndim`
-
-error: an index must be an integer, found `tuple[Array[i64, 1], Array[i64, 1]]`
+        r#"error: an index must be an integer, found `tuple[Array[i64, 1], Array[i64, 1]]`
  --> main.byn:4:13
   |
 4 |     print(m[m.nonzero(), :])

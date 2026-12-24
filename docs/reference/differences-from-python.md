@@ -169,6 +169,6 @@ CPython as a reference for checking the compiler's output.
 
 A Python name Baryon does without is an error that names its replacement: `import numpy` says that
 arrays are built in, `import pandas` that `DataFrame` is, and `FileNotFoundError`, `isinstance`,
-`repr`, `random.random()` and `plt.xlabel()` each say what to write. So do the names of NumPy and
+`format`, `random.random()` and `plt.xlabel()` each say what to write. So do the names of NumPy and
 pandas that are written another way here: `Array.square(a)` says to write `a ** 2`, `df.iloc[1:3]`
 to write `df[1:3]`, and `df * 2.0` to work on one column.

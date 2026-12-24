@@ -94,10 +94,6 @@ fn built_in_calls_that_no_stage_builds_are_errors() {
             "print(max(df))",
             "`max` of `DataFrame[Row]` is not built yet",
         ),
-        (
-            "print(len(pair))",
-            "`len` of `tuple[i64, i64]` is not built yet",
-        ),
         ("print(len(f))", "a value of type `File` has no length"),
         ("print(f)", "`print` of a file is not built yet"),
         ("print(len())", "`len` of 0 values is not built"),
