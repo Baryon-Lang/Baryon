@@ -452,6 +452,7 @@ mod text;
 mod text_arrays;
 mod text_methods;
 mod text_searches;
+mod text_stores;
 mod unions;
 mod unit_equivalencies;
 mod units;
