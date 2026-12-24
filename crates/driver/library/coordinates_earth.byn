@@ -250,7 +250,7 @@ class EarthLocation(Struct):
         `"4:29:01"`, or `"70d48mW"`. Raises `ValueError` for text that is not an angle, and as the
         form with quantities does."""
         place = earth_geocentric(
-            Angle(lon, "deg").degree, Angle(lat, "deg").degree, height.value, ellipsoid,
+            Angle(lon, "deg").degree, Latitude(lat, "deg").degree, height.value, ellipsoid,
         )
         self.x = place[0] * _m
         self.y = place[1] * _m

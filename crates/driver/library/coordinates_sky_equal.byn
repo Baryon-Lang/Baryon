@@ -228,12 +228,21 @@ def equal_one(a: SkyCoord[f64], b: SkyCoord[f64]) -> Raises[bool, ValueError]:
     return equal_many(SkyCoord(a, 1), SkyCoord(b, 1))[0]
 
 
+def _one_time(positions: SkyCoord[Array[f64, 1]]) -> bool:
+    """Whether every position was observed at the same time, or none has one."""
+    times = _times(positions)
+    return times is None or bool((times == times.at(0)).all())
+
+
 def frames_equal(a: SkyCoord[Array[f64, 1]], b: SkyCoord[Array[f64, 1]]) -> bool:
     """Whether the two are in one frame, with every attribute the same, the ones their frame does
     not have included: AstroPy's `is_equivalent_frame`."""
-    counts_agree = len(a) == len(b) or min(len(a), len(b)) == 1
-    if a._frame_code != b._frame_code or not counts_agree:
+    if a._frame_code != b._frame_code:
         return False
+    shorter = min(len(a), len(b))
+    if len(a) != len(b) and shorter != 1:
+        # The lengths say nothing of the frame, unless the times are one for each position.
+        return shorter > 0 and _one_time(a) and _one_time(b) and frames_equal(a[:1], b[:1])
     equal_times = _same_times(a, b)
     try:
         _outside_checked(a, b, equal_times)

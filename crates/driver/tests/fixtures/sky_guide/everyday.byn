@@ -36,6 +36,8 @@ def _frames() -> Raises[None, ValueError]:
     print(stars.is_equivalent_frame(stars[1]), stars.is_equivalent_frame(later))
     print(stars[0].is_equivalent_frame(stars), stars[0].is_equivalent_frame(stars[1]))
     print(dated.is_equivalent_frame(stars[0]), dated.is_equivalent_frame(dated))
+    three = SkyCoord([1.0, 2.0, 3.0] * u.deg, [4.0, 5.0, 6.0] * u.deg)
+    print(three.is_equivalent_frame(stars), three.is_equivalent_frame(later))
     print(old.is_equivalent_frame(new), new.is_equivalent_frame(later[0]))
 
 
@@ -64,6 +66,11 @@ def _sites() -> Raises[None, ValueError]:
     leiden = EarthLocation(lat="52d09m16s", lon="4d29m01s", height=6.0 * u.m)
     print(leiden, leiden.lon, leiden.lat)
     print(EarthLocation.from_geodetic("4:29:01", "52 09 16"))
+    for latitude in ["47.22E", "95d"]:
+        try:
+            print(EarthLocation.from_geodetic("10d", latitude))
+        except ValueError:
+            print(latitude, "is no latitude")
     print(EarthLocation(lon="70d48mW", lat="-30.17", height=2241.0 * u.m))
 
 
