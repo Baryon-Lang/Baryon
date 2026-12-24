@@ -136,9 +136,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`math.exp` and `math.sin` of an `f64` in a loop on a GPU**, with the bits the processor gives
   ([Exactness](docs/reference/gpu.md#exactness), roadmap 4.5.8), and tables of constants in
   `Fixed` arrays stored once on the card instead of in every iteration.
-- `Array.zeros` of less than 4 MiB writes its zeros at once again, so that the threads of a `prange`
-  loop do not wait for each other to get its pages: finding and measuring the sources of a 512 by
-  512 image takes 0.040 s on four cores, 0.050 in 0.5.0 (roadmap 2.49).
 - **Faster image tools.** On a photo of 24 megapixels, text and `equalize` take an eighth of the
   time, a brush stroke, `dilate` and `erode` a fifth, `sobel` less than half, and a layer half on
   one core. `sobel` can differ by one level where a result lay in the middle between two, and
@@ -294,6 +291,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `root`, `parse` and `iterparse` take `source`, `tree.write` takes `file_or_filename`, each of
   which was `path`, and `fromstring` of bytes takes `text`, which was `data`. Only calls that write
   the name change; the field `tree.root` stays (roadmap 1.14.58).
+- **`Array.indices(dimensions=...)` and `Array.unravel_index(indices=...)`** have NumPy's names; the
+  arguments were `shape` and `index`. Calls by position stay as they are (roadmap 1.14.60).
 
 ### Added
 
@@ -2211,13 +2210,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A guide page sets [SciPy's user guide](docs/guide/scipy-guide.md) beside Baryon, line by line:
   integration, optimization, interpolation, Fourier transforms, filters, spatial data, statistics,
   images and linear algebra, with what differs (roadmap 0.8.34).
-- **`hashlib.md5`**, with Python's name and digests, for finding equal files and not for security,
-  and `sha256` uses the processor's own instructions where it has them, several times as fast
-  ([reference](docs/reference/hashlib.md), roadmap 1.7.138).
-- **`defaultdict[str, list[int]](list)`** with its types written in the call, and
-  `defaultdict(set)`; before, the first passed `baryon check` and stopped at the build. The
-  errors for `d.setdefault(k, []).append(x)` and `" ".join("ABC")` say what to write, and
-  `datetime.fromisoformat` takes half the time (roadmap 1.7.141).
 - **Complex numbers on a GPU** (roadmap 4.5.2): as elements of a `DeviceArray` and in the loops
   over it, where `+`, `-`, `*`, `/` and `==` give the processor's bits.
 - **Plots look as journals ask**: `ax.tick_params(direction="in", top=True, right=True)`,

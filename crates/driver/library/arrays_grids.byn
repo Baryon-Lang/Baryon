@@ -6,11 +6,13 @@ to the function here that fits, as for those of `arrays`.
 """
 
 
-def indices[T: Number](shape: tuple[int, int], dtype: type[T]) -> tuple[Array[T, 2], Array[T, 2]]:
+def indices[T: Number](
+    dimensions: tuple[int, int], dtype: type[T],
+) -> tuple[Array[T, 2], Array[T, 2]]:
     """`Array.indices((rows, columns), dtype)`: the row and the column of each element of an array
     of that shape, two arrays of `dtype`, as `numpy.indices` gives. The columns are an image's
     `x` and the rows its `y`. Cost: two new arrays of the shape."""
-    rows, columns = shape
+    rows, columns = dimensions
     i_of: Array[T, 2] = Array.zeros((rows, columns), T)
     j_of: Array[T, 2] = Array.zeros((rows, columns), T)
     for i in range(rows):
@@ -20,9 +22,9 @@ def indices[T: Number](shape: tuple[int, int], dtype: type[T]) -> tuple[Array[T,
     return i_of, j_of
 
 
-def indices(shape: tuple[int, int]) -> tuple[Array[int, 2], Array[int, 2]]:
+def indices(dimensions: tuple[int, int]) -> tuple[Array[int, 2], Array[int, 2]]:
     """`Array.indices((rows, columns))`: whole numbers, as NumPy gives without a `dtype`."""
-    return indices(shape, int)
+    return indices(dimensions, int)
 
 
 def meshgrid[T: Number](

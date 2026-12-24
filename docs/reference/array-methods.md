@@ -24,7 +24,7 @@ set.
 | `a.dot(b)` | The dot product of two rank-1 arrays or vectors of numbers of the same length |
 | `a.argmax()`, `a.argmin()` | The position of the largest and of the smallest element of an `Array`, an `i64`. See [Positions and running totals](#positions-and-running-totals) |
 | `a.argmax(axis=k)`, `a.argmin(axis=k)` | The position along axis `k` for each place of the other axes. See [Positions in an image](#positions-in-an-image) |
-| `Array.unravel_index(position, a.shape)` | The row and the column of a position. See [Positions in an image](#positions-in-an-image) |
+| `Array.unravel_index(indices, a.shape)` | The row and the column of a position. See [Positions in an image](#positions-in-an-image) |
 | `Array.where(condition, x, y)` | `x`'s element where `condition` is true and `y`'s where it is not. See [Choosing between two arrays](#choosing-between-two-arrays) |
 | `a.cumsum()`, `a.cumprod()`, each with `axis=k` | The running sums and products of an `Array` of rank 1 to 3, a new array: of `a`'s elements in order, or along axis `k` in `a`'s shape. See [Positions and running totals](#positions-and-running-totals) |
 | `Array.diff(a)` | Each element of a rank-1 `Array` less the one before it, a new array one element shorter. See [Positions and running totals](#positions-and-running-totals) |
@@ -161,7 +161,7 @@ def main() -> None:
   in the program, and one that the array does not have is a compile error.
 - **Ties and NaNs** follow the rule above, along each line too: the first of equal elements, and
   the first NaN before every number.
-- **`Array.unravel_index(position, shape)`** takes a shape of one, two or three dimensions and
+- **`Array.unravel_index(indices, shape)`** takes a shape of one, two or three dimensions and
   gives a tuple of that many `int`s. With an `Array[int, 1]` of positions and a shape of two it
   gives the rows and the columns, as `image[rows, columns]` takes them in NumPy. A position
   outside the shape panics, where NumPy raises `ValueError`.
