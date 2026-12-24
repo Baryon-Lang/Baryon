@@ -31,7 +31,7 @@ reads HDU 1, as AstroPy does.
 | `GZIP_2` | the same with each pixel's bytes shuffled first, most significant bytes together |
 | `PLIO_1` | IRAF's run-length code for masks: whole numbers from 0 to 16,777,215 |
 | `NOCOMPRESS` | the pixels big-endian, as they are |
-| `HCOMPRESS_1` | not read or written yet (roadmap 4.2.5.4): raises `OSError` on reading, `ValueError` on writing |
+| `HCOMPRESS_1` | sums and differences of ever larger blocks of pixels, a bit plane at a time: small for smooth sky, and smaller still when a scale above 1 drops detail |
 
 - **Floats are quantized**: a tile of floats is stored as whole numbers,
   `round((F - ZZERO) / ZSCALE)`, with the tile's `ZSCALE` and `ZZERO`, and read back as
@@ -46,8 +46,10 @@ reads HDU 1, as AstroPy does.
   type, a tile whose bytes are no whole number for each of its pixels, a setting that is not a
   whole number, a missing `ZSCALE` or `ZZERO` column, a dithered image without its `ZDITHER0`,
   columns whose widths do not add up to `NAXIS1`, more or fewer rows than tiles, and an image of
-  more than 2,048 pixels for each byte of its table and heap, more than any codec read here packs,
-  which is refused before its memory is asked for. A header
+  more than 2,048 pixels for each byte of its table and heap, more than any codec but
+  `HCOMPRESS_1` packs, which is refused before its memory is asked for. An `HCOMPRESS_1` tile
+  whose pixels are all the same takes 25 bytes whatever its size, so there the limit is 4,194,304
+  pixels a byte. A header
   byte past ASCII reads as `?`, as AstroPy reads it. Codes that no coder writes, a `PLIO_1`
   instruction past 7 or a `RICE_1` split past 25, read as AstroPy reads them.
 - **Cost.** The table and its heap are read in one piece, and each tile is decoded once, in
@@ -55,7 +57,12 @@ reads HDU 1, as AstroPy does.
   Tiles are decoded on every core, and a gzipped tile is unpacked no further than 8 bytes for each
   of its pixels: one that holds more raises `OSError`. A 2048 by 2048 image of `f32`s, dithered and
   `RICE_1`-coded, reads in 0.06 s on four cores and 0.09 s on one, where AstroPy takes 0.07 s; one
-  of `i16`s coded `GZIP_2` in 0.10 s and 0.17 s, AstroPy's 0.15 s.
+  of `i16`s coded `GZIP_2` in 0.10 s and 0.17 s, AstroPy's 0.15 s. A 4096 by 4096 one of
+  `i16`s coded `HCOMPRESS_1` reads in 0.36 s on four cores, AstroPy's 0.88 s; stored as one tile, which one core
+  decodes, in 1.6 s, AstroPy's 1.2 s.
+- **`SMOOTH = 1` is not read yet.** A header may ask the reader to smooth an `HCOMPRESS_1` image
+  that lost detail, to hide its blocks. The rule for it is not in the convention, so such a tile
+  raises `OSError`. A tile that lost nothing reads whatever its header says, as in AstroPy.
 
 ### The header of a compressed image
 
@@ -101,8 +108,8 @@ def main() -> Raises[None, OSError | ValueError]:
 | Argument | Default | Means |
 | --- | --- | --- |
 | `data` | | an array of one, two or three dimensions of `u8`, `i8`, `i16`, `u16`, `i32`, `u32`, `i64`, `u64`, `f32` or `f64` |
-| `compression_type` | `"RICE_1"` | the codec: `RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1` or `NOCOMPRESS` |
-| `tile_shape` | one row | the tiles' shape in the image's axis order, such as `(rows, columns)`; tiles at the far edges are cut short |
+| `compression_type` | `"RICE_1"` | the codec: `RICE_1`, `GZIP_1`, `GZIP_2`, `PLIO_1`, `HCOMPRESS_1` or `NOCOMPRESS` |
+| `tile_shape` | one row; for `HCOMPRESS_1`, AstroPy's 16 rows or so | the tiles' shape in the image's axis order, such as `(rows, columns)`; tiles at the far edges are cut short |
 | `quantize_level` | `16.0` | for floats: steps per unit of the tile's noise; below 0, the step itself; 0 keeps floats whole (gzip or `NOCOMPRESS` only) |
 | `quantize_method` | `-1` | for floats: -1 rounds, 1 and 2 dither (`SUBTRACTIVE_DITHER_1` and `_2`) |
 | `dither_seed` | `0` | the dither's start, 1 to 10,000; 0 takes it from the clock, -1 from the first tile's bytes |
@@ -110,13 +117,13 @@ def main() -> Raises[None, OSError | ValueError]:
 `hdu.writeto(filename, overwrite=False, checksum=False)` writes an empty primary HDU, then the
 compressed image, with AstroPy's header cards in AstroPy's order, and with
 [checksum cards](#checksums) in both HDUs when `checksum=True`. `u16`, `u32`, `u64` and `i8`
-images are stored with `BZERO`, as AstroPy stores them, and `RICE_1` and `PLIO_1` keep 64-bit
-whole numbers in 32 bits, raising `ValueError` when one does not fit.
+images are stored with `BZERO`, as AstroPy stores them, and `RICE_1`, `PLIO_1` and `HCOMPRESS_1`
+keep 64-bit whole numbers in 32 bits, raising `ValueError` when one does not fit.
 
-- **Every file is written byte for byte as AstroPy writes it** with `RICE_1`, `PLIO_1` and
-  `NOCOMPRESS`, quantized floats included. Gzip tiles hold the same bytes before compressing,
-  but the compressor is Baryon's own, so the files differ by about a per cent in size either
-  way.
+- **Every file is written byte for byte as AstroPy writes it** with `RICE_1`, `PLIO_1`,
+  `HCOMPRESS_1` and `NOCOMPRESS`, quantized floats included. Gzip tiles hold the same bytes before
+  compressing, but the compressor is Baryon's own, so the files differ by about a per cent in size
+  either way.
 - **The same file twice needs a fixed seed.** As in AstroPy, `dither_seed=0` takes the dither
   from the clock, and gzip records the time of writing in each tile, so a file with dithered
   floats or gzip tiles differs from one run to the next. Give `dither_seed` and a codec other
@@ -129,17 +136,22 @@ whole numbers in 32 bits, raising `ValueError` when one does not fit.
   pixels or without noise is gzipped whole, as AstroPy does; a NaN is stored as `ZBLANK`.
   A tile whose values are too many steps from zero to count in 32 bits, such as 1e20 in steps
   of 1, is gzipped whole too, where AstroPy writes numbers that read back wrong.
-- **Not written yet:** `HCOMPRESS_1` (roadmap 4.2.5.4), images of more than three dimensions,
+- **`HCOMPRESS_1` codes rows together**, so its tiles have 4 pixels or more on each side, and one
+  plane. Without a `tile_shape`, or with one of a single row, they are 16 rows high, or 14 to 30
+  when the last tile would have fewer than 4 rows, and the whole image up to 30 rows, as AstroPy
+  chooses. Every pixel is kept: AstroPy's `hcomp_scale` and `hcomp_smooth` are not taken yet.
+- **Not written yet:** `HCOMPRESS_1` that loses detail, images of more than three dimensions,
   HDU lists made in the program, headers of the image's own and heaps of more than 2 GiB, roadmap
   4.2.5's later work.
 - **Cost.** Each tile is cut from the image once and compressed once, and the file is built in
   memory, then written in one call. Tiles are compressed on every core. On four cores a 2048 by
   2048 image of `i16`s writes in 0.06 s coded `RICE_1`, AstroPy's 0.07 s, the same bytes; in
-  0.38 s coded `GZIP_2`, AstroPy's 0.61 s; and in 0.23 s coded `GZIP_1`, AstroPy's 0.28 s.
+  0.38 s coded `GZIP_2`, AstroPy's 0.61 s; and in 0.23 s coded `GZIP_1`, AstroPy's 0.28 s. A
+  4096 by 4096 one coded `HCOMPRESS_1` writes in 0.43 s, AstroPy's 0.90 s.
   AstroPy compresses on one core, where its C library is faster than Baryon's gzip at level 9.
 - **Refusals raise `ValueError`** where AstroPy warns and writes something else, or writes a
   wrong file: an unknown codec, a tile or dither method AstroPy does not take, floats kept
-  whole by `RICE_1` or `PLIO_1`, which AstroPy would cut to whole numbers, and a
+  whole by `RICE_1`, `PLIO_1` or `HCOMPRESS_1`, which AstroPy would cut to whole numbers, and a
   `quantize_level` that is NaN or past the largest `f32`.
 
 ## Checksums

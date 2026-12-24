@@ -127,6 +127,25 @@ CASES = {
         (integers((10, 30), 0, 12, np.int32), {"tile_shape": (2, 30)}),
         (mask((2, 9000), longest=6000), {"tile_shape": (2, 9000)}),
     ],
+    # `hcomp_scale` above 1 loses detail; tiles are 4 pixels or more on each of two sides.
+    "HCOMPRESS_1": [
+        (smooth((20, 31), 2000.0, np.int16), {"tile_shape": (20, 31)}),
+        (smooth((45, 38), 300.0, np.int32), {"tile_shape": (16, 38), "hcomp_scale": 4}),
+        (smooth((45, 38), 300.0, np.int32), {"tile_shape": (15, 17), "hcomp_scale": 25}),
+        (integers((9, 11), -(2**31), 2**31, np.int32), {"tile_shape": (9, 6)}),
+        (integers((13, 17), 0, 256, np.uint8), {"tile_shape": (13, 17), "hcomp_scale": 3}),
+        (integers((13, 17), 0, 65536, np.uint16), {"tile_shape": (9, 13)}),
+        (np.full((64, 70), -7, np.int32), {"tile_shape": (64, 70)}),
+        (np.zeros((6, 6), np.int16), {"tile_shape": (6, 6), "hcomp_smooth": 1}),
+        (integers((3, 5, 7), -500, 500, np.int32), {"tile_shape": (1, 5, 7)}),
+        (floats((12, 20), np.float32, nans=9), {"tile_shape": (6, 20)}),
+        (
+            floats((12, 20), np.float64),
+            {"tile_shape": (12, 20), "quantize_method": 1, "dither_seed": 1},
+        ),
+        # The header keeps the 3.5, the tiles 3.
+        (smooth((21, 26), 900.0, np.int32), {"tile_shape": (21, 26), "hcomp_scale": 3.5}),
+    ],
 }
 
 
@@ -153,10 +172,11 @@ def main():
             ]
             shape = ",".join(str(n) for n in read.shape)
             lines.append(f"{path} {ext} {kind} {read.ndim} {shape} " + " ".join(values))
-    # An image coded with HCOMPRESS_1, which is not read yet: the test expects its error.
+    # Smoothing on reading, of a tile that lost detail, is not read: the test expects its error.
     image = np.arange(64, dtype=np.int16).reshape(8, 8)
-    hdu = fits.CompImageHDU(image, compression_type="HCOMPRESS_1", tile_shape=(8, 8))
-    hdu.writeto("HCOMPRESS_1.fits", overwrite=True)
+    keywords = {"tile_shape": (8, 8), "hcomp_scale": 5, "hcomp_smooth": 1}
+    hdu = fits.CompImageHDU(image, compression_type="HCOMPRESS_1", **keywords)
+    hdu.writeto("smoothed.fits", overwrite=True)
     with open("compressed.txt", "w") as out:
         out.write("\n".join(lines) + "\n")
 

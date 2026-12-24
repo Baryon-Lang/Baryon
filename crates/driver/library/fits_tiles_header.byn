@@ -49,7 +49,6 @@ class Tiled(Struct):
     codec: str  # `ZCMPTYPE`, such as `RICE_1`
     blocksize: int  # Rice's pixels to a block, `BLOCKSIZE`
     bytepix: int  # Rice's bytes to a pixel, `BYTEPIX`
-    scale: int  # HCOMPRESS's scale, `SCALE`
     dither: int  # `ZQUANTIZ`: -1 `NO_DITHER` or none, 0 `NONE`, 1 or 2 `SUBTRACTIVE_DITHER_n`
     seed: int  # `ZDITHER0`, 0 when the header has none
     blank: int  # `ZBLANK`, else `BLANK`, the whole number that marks a missing pixel
@@ -394,7 +393,7 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
     axes: list[int] = []
     tiles: list[int] = []
     nothing = Tiled(
-        0, 0, 0, 0, 0, 0, axes.copy(), tiles.copy(), "", 32, 4, 0, -1, 0, 0,
+        0, 0, 0, 0, 0, 0, axes.copy(), tiles.copy(), "", 32, 4, -1, 0, 0,
         _none(), _none(), _none(), _none(), _none(), _none(), False, False,
     )
     is_table = text(value(cards, "XTENSION")) == "BINTABLE"
@@ -456,7 +455,6 @@ def tiled_header(path: str, ext: int) -> Raises[tuple[Tiled, bool], OSError]:
         codec,
         _setting(cards, "BLOCKSIZE", 32, path),
         _setting(cards, "BYTEPIX", 4, path),
-        _setting(cards, "SCALE", 0, path),
         dithers[quantize],
         whole(cards, "ZDITHER0", 0, path),
         whole(cards, blank_card, 0, path),

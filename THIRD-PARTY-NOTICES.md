@@ -1339,7 +1339,12 @@ The writer follows AstroPy's `compressed.py`, `header.py`, `_tiled_compression.p
 seed from the clock or the first tile's bytes, the gzip fallback and the conversions of unsigned
 and 64-bit numbers. The two choices of the Rice and PLIO coders that the convention leaves open,
 a Rice block's split and the order of PLIO's instructions, were found from the bytes of
-AstroPy's own tiles, again without CFITSIO's code.
+AstroPy's own tiles, again without CFITSIO's code. The transform, the rounding and the bytes of
+`HCOMPRESS_1` (roadmap 4.2.5.4) were worked out from the published description, by R. White, in the
+convention's appendix B, and from test files that AstroPy wrote and read, without consulting
+existing source: of CFITSIO's files for it, only the notices and the first line of one function
+were looked at. An AI model did this work and has very likely seen that source in its training,
+so it is not claimed to be fully independent.
 
 | File | Holds |
 | --- | --- |

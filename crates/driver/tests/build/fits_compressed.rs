@@ -1,6 +1,6 @@
 //! Tile-compressed FITS images (roadmap 4.2.5.3), built and run: `fits.getdata` reads the
-//! images `AstroPy` 8.0.3 wrote in `tests/fixtures/fits_compressed/`, with every codec but
-//! `HCOMPRESS_1`, every pixel type, dithered and plain quantized floats, NaNs and tiles cut
+//! images `AstroPy` 8.0.3 wrote in `tests/fixtures/fits_compressed/`, with every
+//! codec, every pixel type, dithered and plain quantized floats, NaNs and tiles cut
 //! short at the edges, as the pixels `AstroPy` reads, to the bit; and `fits.CompImageHDU`
 //! writes the images of `tests/fixtures/fits_compressed_write/` as `AstroPy` writes them.
 
@@ -47,7 +47,7 @@ fn run(name: &str, program: &str) -> io::Result<(Output, Scratch)> {
     run_in("fits_compressed", name, program)
 }
 
-/// Every image `record.py` wrote, 103 in five files, reads as `AstroPy` reads it.
+/// Every image `record.py` wrote, 115 in six files, reads as `AstroPy` reads it.
 #[test]
 fn astropy_s_compressed_images_are_read_to_the_bit() -> io::Result<()> {
     let program = include_str!("../fixtures/fits_compressed/compressed.byn");
@@ -59,7 +59,7 @@ fn astropy_s_compressed_images_are_read_to_the_bit() -> io::Result<()> {
 
 /// A compressed image reads into an array of its own type, or of a type `BZERO` shifts it to,
 /// as a plain image does; an `ext` left out is `AstroPy`'s choice, HDU 1 when the primary HDU
-/// is empty; and `HCOMPRESS_1`, a plain table and a missing HDU raise `OSError`.
+/// is empty; and a tile to smooth on reading, a plain table and a missing HDU raise `OSError`.
 #[test]
 fn compressed_images_read_as_their_types_and_errors_say_why() -> io::Result<()> {
     let program = r#"
@@ -85,7 +85,7 @@ def main() -> Raises[None, OSError]:
     except OSError as error:
         print(error.strerror)
     try:
-        coded: Array[i16, 2] = fits.getdata("HCOMPRESS_1.fits")
+        coded: Array[i16, 2] = fits.getdata("smoothed.fits")
         print(coded[0, 0])
     except OSError as error:
         print(error.strerror)
@@ -106,16 +106,16 @@ def main() -> Raises[None, OSError]:
          1.9096029 -16.459782\n\
          5\n\
          the FITS image has BITPIX = 32, which does not read as `i16`; read it as a float array\n\
-         HCOMPRESS_1.fits: HCOMPRESS_1 tiles are not read yet (roadmap 4.2.5.4)\n\
+         smoothed.fits: HCOMPRESS_1 tiles that ask for smoothing are not read yet\n\
          there is no HDU 9; the file has 9\n"
     );
     Ok(())
 }
 
 /// Every image `fits_compressed_write/record.py` lists, of one, two or three dimensions, is
-/// written as `AstroPy` writes it: byte for byte with `RICE_1`, `PLIO_1` and `NOCOMPRESS` tiles
-/// of whole numbers, including 64-bit ones narrowed to 32 bits, and of quantized floats,
-/// dithered or not, with NaNs and exact zeros (the chief designer, card 205); pixel for pixel
+/// written as `AstroPy` writes it: byte for byte with `RICE_1`, `PLIO_1`, `HCOMPRESS_1` and
+/// `NOCOMPRESS` tiles of whole numbers, including 64-bit ones narrowed to 32 bits, and of
+/// quantized floats, dithered or not, with NaNs and exact zeros (the chief designer, card 205); pixel for pixel
 /// with gzip, whose tiles carry the time, quantized floats reading back bit for bit as
 /// `AstroPy`'s own file does; and with the dither seed `AstroPy` takes from the first tile's
 /// bytes.
@@ -152,7 +152,9 @@ def main() -> Raises[None, OSError | ValueError]:
     image = Array.fill((4, 9), i16(3))
     image[1, 2] = i16(-1)
     attempt(fits.CompImageHDU(image, compression_type="RICE_2"))
-    attempt(fits.CompImageHDU(image, compression_type="HCOMPRESS_1"))
+    attempt(fits.CompImageHDU(image[0:3, :].copy(), compression_type="HCOMPRESS_1"))
+    attempt(fits.CompImageHDU(image, compression_type="HCOMPRESS_1", tile_shape=(2, 9)))
+    attempt(fits.CompImageHDU(image, compression_type="HCOMPRESS_1", tile_shape=(4, 8)))
     attempt(fits.CompImageHDU(image, tile_shape=(0, 3)))
     attempt(fits.CompImageHDU(image, compression_type="PLIO_1"))
     attempt(fits.CompImageHDU(Array.fill((4, 9), u16(3)), compression_type="PLIO_1"))
@@ -189,7 +191,9 @@ def main() -> Raises[None, OSError | ValueError]:
         String::from_utf8_lossy(&ran.stdout),
         "Unknown compression type provided (supported are 'NOCOMPRESS', 'RICE_1', 'GZIP_1', \
          'GZIP_2', 'PLIO_1', 'HCOMPRESS_1')\n\
-         HCOMPRESS_1 tiles are not written yet (roadmap 4.2.5.4)\n\
+         Hcompress minimum image dimension is 4 pixels\n\
+         Hcompress minimum tile dimension is 4 pixels\n\
+         Last tile along 1st dimension has less than 4 pixels\n\
          tile_shape must be positive\n\
          data out of range for PLIO compression (0 - 2**24)\n\
          PLIO_1 compression does not support unsigned integers larger than 8 bits\n\
