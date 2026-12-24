@@ -363,6 +363,7 @@ mod plotting_pdf;
 mod plotting_png;
 mod plotting_tight;
 mod plotting_tutorial;
+mod plotting_values;
 mod png;
 mod polynomial_fit;
 mod position_columns;

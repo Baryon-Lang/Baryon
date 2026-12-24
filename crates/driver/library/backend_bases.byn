@@ -56,9 +56,10 @@ class RendererBase(Protocol):
         edgewidth: f64,
         opacity: f64,
         clip: bool,
+        colors: list[str],
     ) -> None:
         """Draws the marker `marker`, `size` points across, centred on each finite point, at
-        `opacity`."""
+        `opacity`: in `color`, or each in its own of `colors` when that is not empty."""
         ...
 
     def draw_rectangle(
