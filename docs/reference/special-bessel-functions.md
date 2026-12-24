@@ -92,12 +92,13 @@ def main():
     print(spherical_jn(0, 1.0))     # 0.8414709848078965, which is sin(1)
 ```
 
-**How they work.** For an order of 0 or more, by the method of Temme and Steed (as Numerical
-Recipes §6.7 sets it out): a continued fraction gives Jᵥ′/Jᵥ, the recurrence carries it down
-to an order μ within ½ of 0, Temme's series (below x = 2) or Steed's complex continued fraction
-(above) gives Y there, the Wronskian fixes the scale, and the recurrence carries Y back up.
-K alone needs neither the continued fraction of I nor the Wronskian, so `kv` and `kve` start from
-Temme's series or Steed's fraction at once (roadmap 3.18.40).
+**How they work.** For an order of 0 or more, by the methods of Temme and of Steed, ported from
+Boost.Math's `bessel_jy.hpp` and `bessel_ik.hpp`
+([its license](../../THIRD-PARTY-NOTICES.md#boostmaths-bessel-functions)). At an order μ within ½
+of 0, Temme's series (below x = 2) or a continued fraction (above) gives Y or K, and the recurrence
+carries it up to v. A second continued fraction gives Jᵥ₊₁/Jᵥ or Iᵥ₊₁/Iᵥ, and the Wronskian then
+gives J or I. From x = 2 the fraction for Y needs Jμ₊₁/Jμ too, which the recurrence carries down
+from v. K alone needs neither the second fraction nor the Wronskian (roadmap 3.18.40).
 Three other methods take over where they are more accurate:
 
 - Below x² = 6(v + 1) for J, and 100(v + 1) for I, the power series, which keeps each value's
@@ -135,12 +136,12 @@ yₙ, and jₙ where x is above n, climb from orders 0 and 1, which are sines an
 
 **Accuracy.** J and Y oscillate past the turning point x = |v|, so there they are tested
 against the modulus √(J² + Y²), the envelope they oscillate under, and elsewhere against
-themselves. The worst errors, about 100 ULP, come at orders above 200, where the recurrences
-of Steed's method run for v steps; up to order 60 these are within about 60 ULP, and often
-closer to the true value than SciPy: `jv(2.5, 3.0)` is correctly rounded here and 2 ULP off in
-SciPy, and `spherical_jn(2, 1.5)` 1 ULP here and 9 there. Each factor of those recurrences is
-formed afresh rather than carried down by steps of 1/x, and 1/Γ(v + 1) is taken as
-(1/Γ(v))/v, since v + 1 can round and Γ is steep enough there to turn that into v ψ(v) ULP.
+themselves. The worst errors, about 100 ULP, come at orders above 200, where the recurrences run
+for v steps; up to order 60 these are within about 60 ULP, and often closer to the true value than
+SciPy: `jv(2.5, 3.0)` is correctly rounded here and 2 ULP off in SciPy, and `spherical_jn(2, 1.5)` 1
+ULP here and 9 there. Each factor of those recurrences is formed afresh rather than carried down by
+steps of 1/x, and 1/Γ(v + 1) is taken as (1/Γ(v))/v, since v + 1 can round and Γ is steep enough
+there to turn that into v ψ(v) ULP.
 
 The orders recorded in the tests reach 250, and the arguments 1e8. A larger order works, at a
 cost of about v + x steps; above about 170 the power series gives way to the recurrence.
@@ -197,15 +198,15 @@ def main():
     z = complex(3.0, 1.0)
     print(jv(2.5, z))           # (0.5034283583875775+0.16193901353757242j)
     print(kv(0.0, complex(0.0, 2.0)))   # (-0.8016962318836947-0.3516868134783002j)
-    print(hankel1(0.5, 3.0))    # (0.06500818287737567+0.4560488207946332j)
+    print(hankel1(0.5, 3.0))    # (0.06500818287737586+0.45604882079463316j)
 ```
 
 **How they work.** As Amos's algorithms, which SciPy uses, work: everything comes from
 Iᵥ(w) e^−w and Kᵥ(w) eʷ at a w in the right half plane, by the method of the real functions
-carried over to complex w. A continued fraction gives Iᵥ′/Iᵥ, the recurrence carries it down to
-an order within ½ of 0, Temme's series (below |w| = 2) or Steed's continued fraction (above)
-gives K there, and the Wronskian fixes the scale of I. Below |w|² = 6(v + 1) the power series
-gives I, and from |w| = 30 and above v², Hankel's expansions give both, I with the second
+carried over to complex w. Temme's series (below |w| = 2) or a continued fraction (above) gives K
+at an order within ½ of 0, the recurrence carries it up to v, and the Wronskian with a second
+continued fraction, for Iᵥ₊₁/Iᵥ, gives I. Below |w|² = 6(v + 1) the power series gives I
+instead, and from |w| = 30 and above v², Hankel's expansions give both, I with the second
 exponential that matters near the imaginary axis. The rest of the plane is reached by rotation:
 
 - I and K of a z in the left half plane by I(w e^(±iπ)) = e^(±ivπ) I(w) and
@@ -266,10 +267,9 @@ x = −200.
 
 **Accuracy.** Below 0 each value is tested against its envelope, √(Ai² + Bi²) for Ai and Bi and
 √(Ai′² + Bi′²) for the derivatives, since it crosses zero; above 0 against itself. The worst
-is 36 ULP, from x = −8 to −12, where Steed's method passes the turning point; SciPy loses up to
-394,000 ULP far below 0. Below x = −1e11 two `f64`s no longer hold the whole phase: the error is
-1e-11 of the envelope at −1e14 and 1 part in 100 near −1e20, from where every value is NaN (roadmap
-1.9.2206).
+is 18 ULP; SciPy loses up to 394,000 ULP far below 0. Below x = −1e11 two `f64`s no longer hold the
+whole phase: the error is 1e-11 of the envelope at −1e14 and 1 part in 100 near −1e20, from where
+every value is NaN (roadmap 1.9.2206).
 
 ### At the ends
 
@@ -307,7 +307,7 @@ def main():
 ```
 
 **How they work.** They are modified Bessel functions of order 0 on the ray at 45°: up to
-x = 2 their power series give I₀, I₁, K₀ and K₁ there, and above it Steed's continued fraction
+x = 2 their power series give I₀, I₁, K₀ and K₁ there, and above it a continued fraction
 gives K₀ eᶻ and K₁ eᶻ, a second continued fraction gives I₁/I₀, and the Wronskian gives I₀ e⁻ᶻ,
 all in complex arithmetic. The factor e^{±z} is applied last: its size in two halves, so a value
 overflows only when it is too large itself, and its phase x/√2 carried as two `f64`s. The
