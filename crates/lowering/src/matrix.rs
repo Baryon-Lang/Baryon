@@ -90,7 +90,7 @@ impl<'db> Builder<'db> {
         {
             let nothing = self.temporary(Type::new(self.db, TypeKind::None), node);
             self.then(node, |target| TerminatorKind::Call {
-                callee: Callee::Builtin(Builtin::MatrixProduct),
+                callee: Callee::Builtin(Builtin::MatrixProduct { blas: true }),
                 arguments: vec![
                     Argument::Borrow(left),
                     Argument::Borrow(right),
