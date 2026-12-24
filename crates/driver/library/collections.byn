@@ -25,6 +25,10 @@ class Counter[K: Hashable](Struct):
         """No counts yet: `counts = Counter[str]()`."""
         self.counts = {}
 
+    def __init__(self, mapping: dict[K, int]):
+        """The counts that `mapping` gives, which is copied."""
+        self.counts = {value.copy(): count for value, count in mapping.items()}
+
     def __init__(self: Counter[str], text: str):
         """The counts of the characters of `text`."""
         counts: dict[str, int] = {}
@@ -52,6 +56,12 @@ class Counter[K: Hashable](Struct):
     def __len__(self) -> int:
         """How many different values have a count."""
         return len(self.counts)
+
+    def __repr__(self) -> str:
+        """Python's text, the largest counts first: `Counter({'a': 3, 'b': 1})`."""
+        if len(self.counts) == 0:
+            return "Counter()"
+        return f"Counter({ {value: count for value, count in self.most_common()} })"
 
     def __eq__(self, other: Counter[K]) -> bool:
         """Whether every value has the same count in both, a value with no count having 0."""
@@ -143,6 +153,20 @@ class Counter[K: Hashable](Struct):
         left.subtract(other)
         return _positive(left)
 
+    def __and__(self, other: Counter[K]) -> Counter[K]:
+        """The smaller count of each value in both, without the values left at 0 or below."""
+        smaller = Counter[K]()
+        for value, count in self.counts.items():
+            smaller.counts[value] = min(count, other[value])
+        return _positive(smaller)
+
+    def __or__(self, other: Counter[K]) -> Counter[K]:
+        """The larger count of each value in either, without the values left at 0 or below."""
+        larger = self.copy()
+        for value, count in other.counts.items():
+            larger.counts[value] = max(count, self[value])
+        return _positive(larger)
+
 
 class _Values[K: Hashable](Struct):
     """The iterator a loop over a `Counter` uses: the values not yet visited, the next one last."""
@@ -226,6 +250,11 @@ class defaultdict[K: Hashable, V](Struct):
         keys.reverse()
         return _Values(keys)
 
+    def __repr__(self) -> str:
+        """The entries, as `defaultdict({'a': [1, 2]})`. Python names the factory too, which is
+        not kept here."""
+        return f"defaultdict({self._items!r})"
+
     def get(self, key: K) -> V | None:
         """A copy of the value of `key`, `None` when it has none; asking makes none."""
         if key in self._items:
@@ -273,6 +302,14 @@ class deque[T](Struct):
         self._left = []
         self._right = []
         self.maxlen = maxlen
+
+    def __repr__(self) -> str:
+        """Python's text: `deque([1, 2])`, with `maxlen=` when there is one."""
+        items = [self[i] for i in range(len(self))]
+        limit = self.maxlen
+        if limit is None:
+            return f"deque({items!r})"
+        return f"deque({items!r}, maxlen={limit})"
 
     def append(self: InOut[Self], x: Owned[T]) -> None:
         """Adds `x` at the right end."""

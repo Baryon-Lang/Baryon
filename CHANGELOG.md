@@ -1594,6 +1594,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   1.7.122).
 - **`shutil`**: `copy`, `copy2`, `copyfile`, `copytree`, `move` and `rmtree`, and `os.rmdir`
   ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.7.117).
+- **`print(counter)`** gives Python's text, `Counter({'a': 3, 'b': 1})`, and a `Counter` is made
+  from a `dict` and combined with `&` and `|`; a `deque` prints as Python's too
+  ([Counting](docs/reference/collection-types.md#counting-with-counter), roadmap 1.7.108).
 
 ### Fixed
 
