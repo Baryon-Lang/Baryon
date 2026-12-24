@@ -2,8 +2,10 @@
 decision 0045), which reads the file's columns from them. A program cannot import this file.
 
 - `csv_record` finds the fields of one record and rewrites its quoted ones in place.
+- `csv_position` finds a column's name among the header's fields.
 - `csv_skip_blank` passes over blank lines and lines of only spaces and tabs.
 - `csv_skip_lines` passes over the lines `skiprows=` names.
+- `csv_drop_comments` takes out what `comment=` marks, before the records are found.
 - `csv_unclosed` is pandas' error for a quote that is never closed.
 
 Each scans the file's bytes once from where it is asked to start, as pandas' tokenizer does.
@@ -77,6 +79,24 @@ def csv_record(
         return at
 
 
+def csv_position(data: Array[u8, 1], header: list[int], name: str) -> int:
+    """Which field of the header, whose bounds are `header`, is `name`; -1 when none is. The
+    first one counts when a name is there twice."""
+    wanted = name.encode()
+    for field in range(len(header) // 2):
+        start = header[2 * field]
+        if header[2 * field + 1] - start != len(wanted):
+            continue
+        same = True
+        for at in range(len(wanted)):
+            if data[start + at] != wanted[at]:
+                same = False
+                break
+        if same:
+            return field
+    return -1
+
+
 def csv_skip_blank(data: Array[u8, 1], start: int, split: u8) -> int:
     """Where the first line at or after byte `start` that holds more than spaces and tabs
     begins: blank lines, and lines of only spaces and tabs, are skipped, as pandas skips
@@ -97,12 +117,72 @@ def csv_skip_blank(data: Array[u8, 1], start: int, split: u8) -> int:
         at = end + 1
 
 
-def csv_unclosed(path: str, first: int, start: int, split: u8) -> Raises[ValueError, OSError]:
-    """pandas' error for a quote opened in the record that starts at byte `start` of the file
-    at `path` and never closed. pandas names the record's row by the records and lines before
-    it, from byte `first` on, blank and skipped lines included, counting from 0. The file is
-    read again, since reading it rewrote its quoted fields in place."""
+def csv_drop_comments(data: InOut[Array[u8, 1]], start: int, mark: u8, split: u8):
+    """Takes every comment out of the bytes of `data` from `start` on, in place: what stands from
+    the byte `mark` to the end of its line, as pandas does. The line ends stay, so a line that is
+    all comment becomes a blank one, which readers skip, and lines keep their numbers. What is
+    then left over at the end of `data` is filled with line ends.
+
+    `mark` inside a quoted field is text, and so is one right after the closing quote, which
+    pandas reads as the field's next character. `split` separates the fields.
+
+    Cost: one pass over the bytes. The bytes compared are 34, a double quote, 10, `"\\n"`, and 13,
+    `"\\r"`."""
+    count = len(data)
+    write = start
+    at = start
+    opening = True
+    while at < count:
+        byte = data[at]
+        if opening and byte == u8(34):
+            # A quoted field, copied with its quotes and the byte after them.
+            closed = False
+            while not closed and at < count:
+                data[write] = data[at]
+                write += 1
+                at += 1
+                while at < count and data[at] != u8(34):
+                    data[write] = data[at]
+                    write += 1
+                    at += 1
+                if at < count:
+                    data[write] = data[at]
+                    write += 1
+                    at += 1
+                closed = at >= count or data[at] != u8(34)
+            opening = False
+            if at < count and data[at] == mark:
+                data[write] = mark
+                write += 1
+                at += 1
+            continue
+        if byte == mark:
+            while at < count and data[at] != u8(10) and data[at] != u8(13):
+                at += 1
+            opening = True
+            continue
+        opening = byte == split or byte == u8(10) or byte == u8(13)
+        data[write] = byte
+        write += 1
+        at += 1
+    for rest in range(write, count):
+        data[rest] = u8(10)
+
+
+def csv_unclosed(
+    path: str, bounds: tuple[int, int, int], split: u8, comment: str
+) -> Raises[ValueError, OSError]:
+    """pandas' error for a quote opened in a record of the file at `path` and never closed.
+    pandas names the record's row by the records and lines before it, blank and skipped lines
+    included, counting from 0. The file is read again, since reading it rewrote its quoted
+    fields in place.
+
+    `bounds` holds where the file's text starts, where its header may start after `skiprows=`,
+    and where the record starts, once the comments that `comment` marks are taken out."""
+    first, after, start = bounds
     data = Array.fromfile(path, u8)
+    if len(comment) > 0:
+        csv_drop_comments(data, after, comment.encode()[0], split)
     row = 0
     at = first
     while at < start:
