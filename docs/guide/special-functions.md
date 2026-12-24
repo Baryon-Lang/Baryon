@@ -43,7 +43,7 @@ def main():
 
 ```text
 $ baryon run probability
-z: 1.959963984540054
+z: 1.9599639845400538
 check: 0.95
 t: 0.9499871544975453
 P(520 heads): 0.011340982371196602
@@ -212,7 +212,7 @@ means SciPy was faster.
 | `digamma(x)` | 0.1 to 100 | 0.20 | 0.12 | 1.6 |
 | `erf(x)` | −5 to 5 | 0.23 | 0.14 | 1.7 |
 | `erfc(x)` | −5 to 25 | 0.23 | 0.13 | 1.8 |
-| `ndtri(p)` | 0 to 1 | 0.59 | 0.15 | 4.0 |
+| `ndtri(p)` | 0 to 1 | 0.12 | 0.15 | 0.8 |
 | `j0(x)` | 0 to 100 | 0.36 | 0.29 | 1.2 |
 | `jv(2.5, x)` | 0 to 100 | 2.00 | 3.24 | 0.6 |
 | `kv(1.3, x)` | 0.01 to 50 | 3.45 | 2.69 | 1.3 |
@@ -245,6 +245,7 @@ calls; the first six rows were measured on another machine.
 | `hyp1f1` | 20.5 | 1.81 | Below 0, goes straight to Kummer's transformation, whose terms do not cancel |
 | `hyp2f1` | 13.5 | 5.98 | Below 0, tries Pfaff's transformation first |
 | `zeta` | 2.13 | 0.12 | Four fitted polynomials in place of a sum of powers |
+| `ndtri` | 0.59 | 0.12 | Fitted formulas that need no refining step |
 
 [`bench/special`](../../bench/special/README.md) holds both programs, to run on your own machine.
 
