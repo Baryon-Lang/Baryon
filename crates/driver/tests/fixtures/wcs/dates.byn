@@ -1,0 +1,60 @@
+"""Reads the date of an observation from `DATE-OBS`, `MJD-OBS` or both, writes it with `to_header`,
+and prints the corners of each system's image as `dates.py` prints AstroPy's."""
+
+import fits
+from astrobaryon.wcs import WCS
+
+
+def shown(date: str | None, mjd: float | None) -> Raises[None, KeyError | ValueError]:
+    """The date a header with the cards `date` and `mjd` gives, in both forms, read and written."""
+    header = fits.Header()
+    header["CTYPE1"] = "RA---TAN"
+    header["CTYPE2"] = "DEC--TAN"
+    if date is not None:
+        header["DATE-OBS"] = date.copy()
+    if mjd is not None:
+        header["MJD-OBS"] = mjd
+    w = WCS(header)
+    written = w.to_header()
+    text: str = written.get("DATE-OBS", "none")
+    number: float = written.get("MJD-OBS", -1.0)
+    print(f"{w.wcs.dateobs!r} {w.wcs.mjdobs:.9f} {text!r} {number:.9f}")
+
+
+def corners(file: str) -> Raises[None, OSError | KeyError | ValueError]:
+    """The four corners of the image of `file`, each way `calc_footprint` gives them."""
+    header = fits.getheader(file)
+    w = WCS(header)
+    given = [
+        w.calc_footprint(axes=(200, 100)), w.calc_footprint(axes=(200, 100), center=False),
+        w.calc_footprint(axes=(200, 100), undistort=False),
+    ]
+    for each in given:
+        for i in range(4):
+            print(f"{file} {each[i, 0]:.9f} {each[i, 1]:.9f}")
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    dates = [
+        "", "2026-01-10", "2026-01-10T03:00:00", "2026-01-10 03:00:00", "2026-01-10T3:00:00",
+        "2026-01-10T03:00:00.123456789", "2026-01-10T23:59:59.999", "2026-01-10T24:00:00",
+        "2026-01-10T03:00:60.5", "2026-01-10T03:00:00Z", "2026-01-10T03:00:00.5Z", "2026-01-10Z",
+        "2026-01-10T03:00", "2026-01-10T03", "2026-1-10", "2026/01/10", "10/01/98", "31/12/99",
+        "1/2/98", "1999-02-30", "-0001-01-10", "12026-01-10", "J2026.0", "nonsense",
+    ]
+    for date in dates:
+        shown(date.copy(), None)
+    days = [
+        61050.0, 61050.125, 61050.1257, 61050.123456789, 61050.9999999, 61050.0000001, 0.0, -1.0,
+        -0.25, 100000.7, 51544.5, 61051.33333333333, -678000.0,
+    ]
+    for day in days:
+        shown(None, day)
+    shown("2026-01-10T03:00:00", 61050.0)
+    shown(None, None)
+    for file in ["cd.fits", "crota.fits", "pc.fits", "sip.fits"]:
+        corners(file)
+    sized = fits.Header()
+    sized["NAXIS1"] = 30
+    sized["NAXIS2"] = 20
+    print(WCS(naxis=2).calc_footprint(sized)[2, 0], WCS(sized).calc_footprint()[2, 1])
