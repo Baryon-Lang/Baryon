@@ -22,6 +22,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   l = star.galactic.l.degree          # the same number in both
   ```
 
+- **The errors of blended stars grow.** `PSFPhotometry` counts a pixel in the boxes of several stars
+  of a group once, as Photutils 3.2.0 does, not once for each star. Where boxes overlap the errors
+  were too small, by an eighth in the reference page's example, and places and fluxes move by
+  less than their errors. Stars fitted alone keep every digit
+  ([page](docs/reference/photutils-coverage.md#faults-fixed-in-photutils-320), roadmap 4.7.64).
+
 ### Added
 
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
@@ -1568,6 +1574,22 @@ Changes merged since 0.5.0. They become the notes of the next release.
   unit that is not an angle now raises `ValueError` when the header is read
   ([#2788](https://github.com/Baryon-Lang/Baryon/issues/2788), found by Claude, roadmap
   4.2.19.25).
+- `PSFPhotometry` with a `grouper` gave errors that were too small for stars whose boxes overlap
+  ([#2913](https://github.com/Baryon-Lang/Baryon/issues/2913), found by Claude, roadmap 4.7.64).
+- `find_peaks` leaves out infinite pixels, and finds no peak in an image that is constant but for
+  masked or NaN pixels, where every pixel was one
+  ([#2912](https://github.com/Baryon-Lang/Baryon/issues/2912), found by Claude, roadmap 4.7.64).
+- A model image has the sky of overlapping stars once, as the mean of theirs, where the skies added
+  up
+  ([#2914](https://github.com/Baryon-Lang/Baryon/issues/2914), found by Claude, roadmap 4.7.64),
+  and all of an `ImagePSF` whose `origin` is not its middle
+  ([#2915](https://github.com/Baryon-Lang/Baryon/issues/2915), found by Claude, roadmap 4.7.64).
+- With a `detection_catalog`, `gini` is about the catalog's own image, and a source wholly masked in
+  that image alone keeps its apertures and cutouts
+  ([#2916](https://github.com/Baryon-Lang/Baryon/issues/2916), found by Claude, roadmap 4.7.64).
+- `Background2D` uses a box with exactly `exclude_percentile` percent of its pixels masked for every
+  percentage ([#2917](https://github.com/Baryon-Lang/Baryon/issues/2917), found by Claude, roadmap
+  4.7.64).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

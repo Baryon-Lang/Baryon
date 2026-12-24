@@ -1088,7 +1088,8 @@ SOFTWARE.
 
 ## Photutils
 
-Photutils-Baryon (roadmap 4.7) ports Photutils 3.1.1, keeping its names. `photutils.datasets`
+Photutils-Baryon (roadmap 4.7) ports Photutils 3.1.1, keeping its names, with corrections from
+Photutils 3.2.0, whose notice is the same. `photutils.datasets`
 follows Photutils' `photutils/datasets` step for step and carries the source parameters of its
 two example images, copied from `datasets/data/4gaussians_params.ecsv` and
 `100gaussians_params.ecsv`. `photutils.aperture` follows Photutils' `photutils/geometry` overlap

@@ -61,9 +61,9 @@ It prints, as Photutils does:
 2: (15.275, 16.368) flux 5201.3
 brightest pixel left 69.6
 1: (34.700, 12.100) flux 1999.6 +/- 36.5, pass 1
-2: (15.198, 16.400) flux 4996.1 +/- 55.1, pass 1
-3: (17.991, 15.505) flux 704.1 +/- 36.5, pass 2
-brightest pixel left 1.2
+2: (15.199, 16.400) flux 4997.0 +/- 62.6, pass 1
+3: (17.992, 15.507) flux 703.8 +/- 40.0, pass 2
+brightest pixel left 1.1
 ```
 
 The finder sees two stars, since the faint one hides in the bright one's wing, and the bright one's
@@ -201,8 +201,8 @@ def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
 ```
 
 ```text
-(15.198, 16.401) flux 4998.7
-(17.995, 15.498) flux 703.3
+(15.199, 16.401) flux 4999.1
+(17.996, 15.501) flux 703.2
 ```
 
 The same program with Photutils, where a finder is anything that is called with an image and gives a
@@ -313,6 +313,10 @@ groups; `SourceGroups(x, y, groups)` makes one from the numbers:
 | `.group_centers` | A `dict` from each group's number to the mean place of its stars, `(x, y)` |
 | `.get_group_sources(group_id)` | The `x` and `y` of one group's stars, or `ValueError` for a number there is not |
 
+A pixel in the boxes of several stars is one measurement, so it counts once in their fit, with the
+mean of the skies measured around them taken off, [as in Photutils 3.2.0](photutils-coverage.md#faults-fixed-in-photutils-320).
+Photutils 3.1.1 counts it once for each box, which gives errors that are too small.
+
 In a dense field groups grow long chains, and a fit's cost rises steeply with its group:
 keep `min_separation` as small as the field allows. `groups.plot(ax, radius)` on a `SourceGroups`
 draws a circle about each star on a [`byplot`](plotting.md) axes, one color to a group, and with
@@ -347,7 +351,9 @@ those directions. For a star that is measured that share is 0 to rounding.
 ## Images of the fit
 
 `photometry.make_model_image(shape, psf_shape=..., include_local_bkg=...)` draws the fitted stars,
-each on a box of `psf_shape` or, without it, of its model's bounding box, and
+each on a box of `psf_shape` or, without it, one that holds its model's bounding box. With
+`include_local_bkg=True` the sky measured around each star is added over its box, and where boxes
+overlap the mean of theirs.
 `make_residual_image(data, ...)` gives `data` less that image. What stands out in the residuals is
 what the fit did not explain: a missed star, a galaxy, or a model of the wrong width.
 
@@ -385,12 +391,12 @@ Photutils 3.1.1 took as long with `n_threads=4` as without:
 | `init_params["fwhm_init"]` | `PSFInitParams(x, y, extra={"fwhm": widths})` | The same values |
 | `fitter=LevMarLSQFitter()` | The same | `TRFLSQFitter`, the default, or `LevMarLSQFitter`; `DogBoxLSQFitter`, `LMLSQFitter` and the fitters without errors are not taken here. The fitter's own `fit_info` is not filled in |
 | A PSF model with a `tied` parameter | `ValueError` that says so | Photutils does not fit one either: it stops with `cannot reshape array` |
-| A group's fit | The same method with exact derivatives | Photutils' model of a group has none, so its fitter estimates them. Places and fluxes agree to 1e-6 of their value; a star with no useful pixels can differ more |
+| A group's fit | The same method with exact derivatives, and [each pixel once](photutils-coverage.md#faults-fixed-in-photutils-320), as in 3.2.0 | Photutils' model of a group has none, so its fitter estimates them. Places and fluxes agree to 1e-6 of their value; a star with no useful pixels can differ more |
 | `PSFPhotometry(model, shape, finder=mine)(data)` | `PSFPhotometry(model, shape)(data, finder=mine)` | Only a finder [of your own](#a-fitter-or-a-finder-of-your-own-choice) goes in the call. It is a struct with the trait `PSFFinder`, not a function |
 | `xy_bounds=0.5` | `xy_bounds=(0.5, 0.5)` | Always a pair, as is `fit_shape` |
 | `x_err` of a star its pixels do not measure: 0, or a number of no meaning | NaN, and flag 16 | [No error is known](#stars-the-pixels-do-not-measure) |
 | `PSF_FLAGS.NO_CONVERGENCE` | The bits in the table above | `decode_psf_flags` names them |
-| `make_model_image`, `make_residual_image` | The same | None |
+| `make_model_image`, `make_residual_image` | The same | The skies of overlapping boxes, and a model to one side of its place, [as in 3.2.0](photutils-coverage.md#faults-fixed-in-photutils-320) |
 | `results_to_init_params(remove_invalid=, reset_ids=)` | The same | A `PSFInitParams`; `None`, not an empty table, when no star is left |
 | `results_to_model_params(remove_invalid=)` | The same | A `dict` of arrays by name, so no `id` column and no `reset_ids`: the ids are in `results` |
 | `IterativePSFPhotometry.fit_results` | `photometry`, the last pass | Earlier passes are in the table, by `iter_detected` |
@@ -404,7 +410,7 @@ Photutils 3.1.1 took as long with `n_threads=4` as without:
 ## Validation
 
 `crates/driver/tests/build/photutils_psf.rs` checks 49 cases that
-`tests/fixtures/psf_photometry/record.py` recorded with Photutils 3.1.1: single stars and groups,
+`tests/fixtures/psf_photometry/record.py` recorded with Photutils 3.2.0: single stars and groups,
 with and without errors, a sky, bounds, a free width, masked and missing pixels, stars off the edge,
 fits stopped early, Gaussian and Moffat stars, a field of 150 stars from a finder, both modes of
 `IterativePSFPhotometry`, model and residual images, `fit_2dgaussian` and `fit_fwhm`, both fitters,
