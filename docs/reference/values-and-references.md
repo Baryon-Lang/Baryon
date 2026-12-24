@@ -506,9 +506,15 @@ A loop variable that borrows a non-copy element cannot be changed or moved eithe
 copy. A loop over a temporary, such as `range(n)` or a call's result,
 borrows no collection, so the body may change any variable. Its elements are borrowed all the
 same, because the loop frees the temporary when it ends: in `for word in words(3):`, keeping
-`word` takes `kept.append(word.copy())`. A string literal is the exception: it is never freed
-([decision 0022](../decisions/0022-str-values.md)), so
-`for c in "aeiou":` may keep, change or move each `c`.
+`word` takes `kept.append(word.copy())`.
+
+The characters of a text are different. `for c in text:` lends each `c` too, but no `str` of one
+character is part of `text`, so keeping one always makes a new `str`, and the program need not say
+so: `found.append(c)`, `[c for c in text if c.isdigit()]` and `return c` work as they are, also in a
+loop over `enumerate`, `zip` or `reversed` of a text. Keeping an ASCII character asks for no memory,
+and any other a small block. An element of a `list[str]` still takes `word.copy()`. A string literal
+is never freed ([decision 0022](../decisions/0022-str-values.md)), so `for c in "aeiou":` may also
+change each `c`.
 
 The borrow ends with the loop. In Python, `name` still holds the last element after
 `for name in names:`; here a variable that borrowed a non-copy element holds nothing after its

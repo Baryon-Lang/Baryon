@@ -36,6 +36,9 @@ pub(super) struct Loop {
     /// `v` in `for v in names:`, `name` in `for name, mass in species:`, each with its `Name`
     /// node in the target, where its borrow ends.
     pub(super) elements: Vec<(NodeId, NodeId)>,
+    /// Those of them that hold a character of a `str`, which keeping copies (the
+    /// `loop_characters` module).
+    pub(super) characters: Vec<NodeId>,
 }
 
 impl<'db> Body<'db> {
@@ -86,6 +89,7 @@ impl<'db> Body<'db> {
                 collections: collections.clone(),
                 iterator: iterator.unwrap_or(statement),
                 elements: borrowed.clone(),
+                characters: body.loop_characters(target, iterator),
             });
             let falls = body.block(statement, Role::Body);
             if falls {
@@ -207,6 +211,7 @@ impl<'db> Body<'db> {
                 collections: collections.clone(),
                 iterator: iterator.unwrap_or(clause),
                 elements: borrowed,
+                characters: body.loop_characters(target, iterator),
             });
             let conditions: Vec<NodeId> =
                 body.tree.children_with(clause, Role::Condition).collect();
@@ -433,6 +438,7 @@ impl<'db> Body<'db> {
                 collections: collections.to_vec(),
                 iterator,
                 elements: Vec::new(),
+                characters: Vec::new(),
             });
         }
         self.bind(target, element, None);

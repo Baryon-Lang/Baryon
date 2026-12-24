@@ -129,6 +129,7 @@ mod library;
 mod list_copies;
 mod list_methods;
 mod literal_overloads;
+mod loop_characters;
 mod loop_exits;
 mod loop_moves;
 mod loops;

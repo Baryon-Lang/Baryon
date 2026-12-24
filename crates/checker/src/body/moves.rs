@@ -82,6 +82,9 @@ impl<'db> Body<'db> {
         if !self.moves(ty) || self.initializer_field_moved(node) || self.reads_new_value(node, ty) {
             return;
         }
+        if self.tree.kind(node) == SyntaxKind::Name && self.is_loop_character(node) {
+            return;
+        }
         self.claimed.push((node, false));
         match self.tree.kind(node) {
             // `a.T` and `a.reshape(...)` borrow the array, as a slice does (decision 0074).
