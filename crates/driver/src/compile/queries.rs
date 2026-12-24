@@ -157,6 +157,9 @@ pub(super) fn written<'db>(
     module.helpers(&helper);
     if let Some(root) = settings.root(db) {
         module.debug_info(root);
+        if !*settings.wraps(db) {
+            module.trace_errors();
+        }
     }
     if *settings.wraps(db) {
         module.wrap_on_overflow();

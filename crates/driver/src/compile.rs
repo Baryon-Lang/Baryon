@@ -270,6 +270,9 @@ impl Session {
         module.shown_by(&shown_by);
         if let Some(root) = root {
             module.debug_info(root);
+            if profile == Profile::Debug {
+                module.trace_errors();
+            }
         }
         if profile == Profile::Release {
             module.wrap_on_overflow();

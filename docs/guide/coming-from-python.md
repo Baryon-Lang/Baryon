@@ -468,7 +468,7 @@ second line
 | Python | Baryon |
 | --- | --- |
 | `"{} and {}".format(a, b)`, `"%d" % n` | an f-string: `f"{a} and {b}"` |
-| an unhandled error ends the program with a traceback | `Raises[...]` on `main` does the same: `def main() -> Raises[None, OSError]:` |
+| an unhandled error ends the program with a traceback | `Raises[...]` on `main` does the same: `def main() -> Raises[None, OSError]:`. A program built with `--release` prints only the error |
 
 ## 6. Errors
 

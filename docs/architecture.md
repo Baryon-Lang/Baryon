@@ -52,6 +52,22 @@ The type checker reads `syntax` trees; it does not know which parser built them.
 parser, write a new implementation crate that produces `syntax` trees and point the driver at it.
 Nothing else changes.
 
+## How an error remembers its calls
+
+An error is a value that a function returns ([0005](decisions/0005-error-handling.md)), so when one
+reaches the end of `main` the calls it came through are over. A debug build therefore notes them as
+they end, and prints them before the error ([`main`](reference/errors.md#main)):
+
+- The driver asks for it with `Module::trace_errors` in debug builds only. A release build's code is
+  the same, byte for byte, as if this did not exist.
+- `llvm_backend`'s `trail` module writes a call to the runtime at each `raise`, and at each place an
+  error comes back from a call. The mid-level IR knows nothing of it.
+- The runtime's `trail` module keeps the last 256 steps of each thread in a ring: which place, and
+  which step came before. Nothing is allocated, so there is nothing to free when an error is caught.
+- Beside an error that a function may raise again, its code keeps where the error's trail ends and
+  where it began, so the first `raise` is known even after the ring has moved on.
+- Names, files and lines are constants in the program. They are read only when the trail is printed.
+
 ## Rules every stage follows
 
 - **Inputs in, outputs out.** A stage returns its results and its diagnostics. It does not print,

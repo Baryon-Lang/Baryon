@@ -47,6 +47,9 @@ pub(crate) struct Constants<'a> {
     /// [`Assert`](mir::TerminatorKind::Assert)s are not written, and `prange` reductions
     /// combine with wrapping arithmetic (decision 0030).
     pub(crate) wraps: bool,
+    /// Whether functions note where an error is raised and the calls it leaves (the `trail`
+    /// module).
+    pub(crate) traces: bool,
     /// The number and loop metadata node of each `simd` loop, in the order they were made.
     /// They share the numbering of the debug information's nodes, after which they are written.
     loops: Vec<(usize, String)>,
@@ -72,6 +75,7 @@ impl<'a> Constants<'a> {
             numbers: BTreeMap::new(),
             debug: None,
             wraps: false,
+            traces: false,
             loops: Vec::new(),
         }
     }
@@ -166,6 +170,7 @@ impl<'a> Constants<'a> {
             numbers: BTreeMap::new(),
             debug: self.debug.as_ref().map(Debug::local),
             wraps: self.wraps,
+            traces: self.traces,
             loops: Vec::new(),
         }
     }
@@ -330,6 +335,22 @@ impl<'a> Constants<'a> {
              i32 {reductions} }}"
         );
         self.constant(&initializer)
+    }
+
+    /// The runtime's `Site`, `{ ptr location, ptr function, i64 length, ptr directory, i64
+    /// length }`, of the `span` in the function `name`, as `@baryon.table.N`.
+    pub(crate) fn site(&mut self, span: Span, name: &str) -> String {
+        let location = self.location(span);
+        let directory =
+            (self.debug.as_ref()).map_or_else(String::new, |debug| debug.directory.clone());
+        let function = self.bytes(name.as_bytes());
+        let root = self.bytes(directory.as_bytes());
+        self.constant(&format!(
+            "{{ ptr, ptr, i64, ptr, i64 }} {{ ptr {location}, ptr {function}, i64 {}, \
+             ptr {root}, i64 {} }}",
+            name.len(),
+            directory.len()
+        ))
     }
 
     /// The constant holding `bytes`, as `@baryon.str.N`, made the first time it is asked for.

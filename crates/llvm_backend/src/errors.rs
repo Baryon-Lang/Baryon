@@ -88,6 +88,7 @@ impl<'db> Function<'_, '_, 'db> {
         ));
         let llvm = self.types.value(ty)?;
         self.store_from(&payload, (ty, &llvm), &value, from.as_deref())?;
+        self.note_raise(operand);
         let returns = self.returns()?;
         match self.returned()? {
             Repr::Empty => self.line("ret i1 true"),

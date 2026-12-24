@@ -50,7 +50,7 @@ pub(crate) const FIRST_SUBPROGRAM: usize = 3;
 /// subprogram so far.
 pub(crate) struct Debug {
     /// The absolute directory the source files' names are relative to: the package's root.
-    directory: String,
+    pub(crate) directory: String,
     /// Each subprogram node's number and definition, in order. The numbers count up from
     /// [`FIRST_SUBPROGRAM`], skipping those loop metadata nodes took.
     subprograms: Vec<(usize, String)>,

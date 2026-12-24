@@ -224,6 +224,7 @@ mod tested_memory;
 mod tested_sums;
 mod text;
 mod text_arrays;
+mod trail;
 mod ty;
 mod unchanging;
 mod unions;

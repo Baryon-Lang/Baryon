@@ -126,6 +126,7 @@ mod end_indices;
 mod enums;
 mod erfa;
 mod erfa_tranche_two;
+mod error_calls;
 mod errors;
 mod evaluation_order;
 mod everyday_built_ins;
