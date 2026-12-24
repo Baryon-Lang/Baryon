@@ -604,6 +604,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "linalg_eigh_tridiagonal",
     "linalg_expm",
     "linalg_factor",
+    "linalg_lstsq",
     "linalg_norm",
     "linalg_qr",
     "linalg_schur",

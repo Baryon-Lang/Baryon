@@ -1,0 +1,44 @@
+"""`lstsq`, `pinv` and `matrix_rank` of `linalg` (roadmap 3.10.21). `record.py` records the lines of
+NumPy and SciPy."""
+
+from linalg import LinAlgError, lstsq, matrix_rank, pinv
+from math import cos, sin
+
+
+def show(name: str, values: Array[f64, 1]):
+    """The values, moved off 0."""
+    print(name, " ".join([f"{value + 10.0:.10f}" for value in values]))
+
+
+def solve_all(name: str, a: Array[f64, 2]) -> Raises[None, LinAlgError]:
+    """Every answer for one matrix."""
+    m, n = a.shape
+    b = cos(Array.arange(f64(m)) * 1.7) + 0.5
+    x, residuals, rank, s = lstsq(a, b)
+    print(name, m, n, rank, len(residuals), matrix_rank(a), matrix_rank(a, rtol=0.3))
+    show("x", x)
+    show("residuals", residuals)
+    show("s", s)
+    y, sums, _, _ = lstsq(a, Array([[value, value**2, 1.0] for value in b]))
+    for i in range(n):
+        show("row", y[i, :].copy())
+    show("sums", sums)
+    z, _, kept, _ = lstsq(a, b, rcond=0.3)
+    print(kept)
+    show("z", z)
+    inverse = pinv(a)
+    for i in range(n):
+        show("inverse", inverse[i, :].copy())
+    inverse = pinv(a, rtol=0.3)
+    show("few", inverse[0, :].copy())
+
+
+def main() -> Raises[None, LinAlgError]:
+    x = Array.linspace(0.0, 3.0, 40)
+    solve_all("line", Array([[value, 1.0] for value in x]))
+    solve_all("waves", Array([[1.0, sin(value), cos(value), value**2] for value in x]))
+    solve_all("same", Array([[value, 1.0, 2.0 * value - 3.0] for value in x]))
+    solve_all("square", Array([[4.0, 1.0, 2.0], [1.0, 5.0, 3.0], [0.5, 2.0, 6.0]]))
+    solve_all("wide", Array([[1.0, 2.0, 3.0, 4.0], [2.0, -1.0, 0.5, 1.0]]))
+    solve_all("one", Array([[1.0, 2.0, 3.0], [2.0, 4.0, 6.0], [3.0, 6.0, 9.0], [4.0, 8.0, 12.0]]))
+    solve_all("nothing", Array.zeros((3, 2)))

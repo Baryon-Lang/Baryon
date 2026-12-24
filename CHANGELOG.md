@@ -2143,6 +2143,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   with `select="i"`; and **`linalg.eigh(K, M)`**, the
   frequencies and shapes of vibrating masses
   ([reference](docs/reference/banded-matrices.md), roadmap 3.10.20).
+- **`linalg.lstsq`**, the least squares fit of any sum of curves, with **`linalg.pinv`** and
+  **`linalg.matrix_rank`**
+  ([reference](docs/reference/linear-algebra.md#linalglstsq-linalgpinv-and-linalgmatrix_rank),
+  roadmap 3.10.21).
 
 ### Fixed
 

@@ -222,7 +222,18 @@ def name_linear_algebra():
     take_arrays_in_math()
 
 
+def take_numpys_least_squares():
+    """Gives `linalg` the least squares and ranks of `numpy.linalg`, which Baryon follows there."""
+    from scipy import linalg
+
+    for name in ("LinAlgError", "lstsq", "matrix_rank", "pinv"):
+        setattr(linalg, name, getattr(np.linalg, name))
+    sys.modules["linalg"] = linalg
+    take_arrays_in_math()
+
+
 PREPARE = {
+    "least_squares_of_matrices": take_numpys_least_squares,
     "histograms": take_numpys_histogram,
     "distributions": draw_by_inverse,
     "more_functions": draw_by_inverse,

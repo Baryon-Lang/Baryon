@@ -15,7 +15,8 @@ cores and every run.
 NumPy calls LAPACK, which adds in its own order, so the last bits of a result can differ from
 NumPy's; the tests compare to 12 significant digits.
 
-Every `linalg` function takes `f64` or `f32` matrices and computes in that type: an `f32` matrix
+Every `linalg` function takes `f64` or `f32` matrices, but for `lstsq`, `pinv`, `matrix_rank` and
+`expm`, which take no `f32`, and computes in that type: an `f32` matrix
 gives an `f32` result, at half the memory and with about seven significant digits, as NumPy's
 `float32` does, and `eig` of an `f32` matrix gives `complex64`. Most functions are
 [generic](generics.md#generics) over `T: Float`; the rest have one overload for each type
@@ -480,6 +481,49 @@ after the rows and columns are balanced; it costs six matrix products, a `solve`
 for each doubling of the balanced norm past 5.4. Against 60 digits, 60 matrices with norms from 0.1
 to 10⁷ were off by at most 5e-13 of the largest entry. A 4 by 4 matrix takes about 1.5 µs.
 
+## `linalg.lstsq`, `linalg.pinv` and `linalg.matrix_rank`
+
+```python
+def lstsq(a: Array[f64, 2], b: Array[f64, 1], rcond: f64 | None = None) -> Raises[tuple[Array[f64, 1], Array[f64, 1], int, Array[f64, 1]], LinAlgError]: ...
+def lstsq(a: Array[f64, 2], b: Array[f64, 2], rcond: f64 | None = None) -> Raises[tuple[Array[f64, 2], Array[f64, 1], int, Array[f64, 1]], LinAlgError]: ...
+def pinv(a: Array[f64, 2], rtol: f64 | None = None) -> Raises[Array[f64, 2], LinAlgError]: ...
+def matrix_rank(a: Array[f64, 2], rtol: f64 | None = None) -> Raises[int, LinAlgError]: ...
+```
+
+`x, residuals, rank, s = lstsq(a, b)` finds the `x` for which the squares of `a @ x - b` add up to
+the least: a fit of any sum of known curves, one column of `a` for each. This fits a straight line
+and a wave to five measurements:
+
+```python
+from linalg import LinAlgError, lstsq
+from math import sin
+
+
+def main() -> Raises[None, LinAlgError]:
+    times = Array([0.0, 1.0, 2.0, 3.0, 4.0])
+    heights = Array([1.0, 3.7, 4.8, 4.3, 3.5])
+    curves = Array([[1.0, t, sin(t)] for t in times])
+    x, residuals, rank, s = lstsq(curves, heights)
+    print(x.round(3), residuals.round(4), rank)
+```
+
+```text
+[1.006 1.001 1.992] [0.0008] 3
+```
+
+`residuals` holds the least sum of squares, one for each column of `b`. As in NumPy, it is empty
+when `a` has no more rows than columns or when some columns follow from the others. Then many `x`
+do equally well, and `lstsq` gives the shortest. `s` holds the singular values of `a`, and `rank`
+counts those above `rcond` times the largest; the rest are taken as 0. Left out, `rcond` is the
+machine epsilon times the longer side of `a`. SciPy names it `cond`.
+
+`pinv(a)` is the matrix that gives that `x` for any `b`, `pinv(a) @ b`, and is `inv(a)` where that
+exists. To solve for one `b`, `lstsq` does less work. `matrix_rank(a)` is the `rank` alone.
+
+All three stand on `svd`, `lstsq` after `qr` when `a` has more rows than columns: 100 points and 3
+curves take about 6 µs, 100,000 points and 4 curves 9 ms. They raise `LinAlgError` as `svd` does,
+and `lstsq` panics when `b` has not one row for each of `a`. They take `f64` only.
+
 ## Files under `linalg`
 
 `linalg` is one public file, `<std>/linalg.byn`, that re-exports each function and
@@ -503,6 +547,7 @@ for those working on the library. A panic inside a function names the file it is
 | `linalg_svd` | `svd` and `svdvals`: one-sided Jacobi rotations |
 | `linalg_eig` | `eig` and `eigvals`: balancing and Hessenberg reduction |
 | `linalg_expm` | `expm` |
+| `linalg_lstsq` | `lstsq`, `pinv` and `matrix_rank`, by singular values |
 | `linalg_norm` | `norm`: one overload for each type, and the generic functions behind them |
 | `linalg_schur` | The shifted double QR iteration and back-substitution that `eig` ends with |
 
