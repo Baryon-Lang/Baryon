@@ -87,6 +87,9 @@ impl<'db> Body<'db> {
         left: Operand<'db>,
         right: Operand<'db>,
     ) -> Option<Type<'db>> {
+        if let Some(listed) = self.listed_quantity(node, operator, left, right) {
+            return Some(listed);
+        }
         let sides = (self.side(left.1), self.side(right.1));
         if !matches!(sides.0, Side::Unit(_) | Side::Quantity(..))
             && !matches!(sides.1, Side::Unit(_) | Side::Quantity(..))
