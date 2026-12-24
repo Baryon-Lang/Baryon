@@ -234,7 +234,6 @@ fn a_window_shows_a_picture_and_says_what_happens() -> io::Result<()> {
     let Some(screen) = Screen::start(&directory)? else {
         return Ok(());
     };
-    screen.use_keyboard(KEYBOARD, &directory)?;
     let mut running = Command::new(program)
         .env("DISPLAY", &screen.name)
         .env("LC_ALL", "C.UTF-8")
@@ -244,9 +243,12 @@ fn a_window_shows_a_picture_and_says_what_happens() -> io::Result<()> {
         .stderr(Stdio::piped())
         .spawn()?;
     let mut lines = BufReader::new(running.stdout.take().ok_or(io::ErrorKind::Other)?).lines();
+    screen.act("search --sync --onlyvisible --name Nébuleuse windowfocus --sync")?;
+    // The keyboard changes while the window is open, as when a person picks another layout.
+    screen.use_keyboard(KEYBOARD, &directory)?;
     screen.act(
-        "search --sync --onlyvisible --name Nébuleuse windowfocus --sync mousemove 50 60 \
-         click 1 click 4 click 7 key a key shift+b key ctrl+eacute key alt+F5 key U1F600 mousemove 400 300",
+        "mousemove 50 60 click 1 click 4 click 7 key a key shift+b key ctrl+eacute key alt+F5 \
+         key U1F600 mousemove 400 300",
     )?;
     screen.act("search --name Nébuleuse windowsize 300 150")?;
     // The new size is the last thing that happens before Escape.
