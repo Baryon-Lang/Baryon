@@ -14,9 +14,9 @@ limits and what a click measured; the circles in the image mark the star.](image
 
 Put the program in a directory of its own as `main.byn`, and give it a file:
 
-```text
-$ baryon build --release viewer look
-$ ./look m31.fits
+```sh
+baryon build --release viewer look
+./look m31.fits
 ```
 
 Without a file it shows Photutils' made-up image of 100 stars, so you can try it at once. It shows
@@ -88,6 +88,37 @@ Know what the numbers leave out before you use them:
   flux is then too small and the middle is moved, by 0.4 pixels for a star 3.5 pixels wide whose
   middle is in column 1.
 - **"No star stands out there"** means that the flux is less than 5 times its error.
+
+The measurement needs no window. This program does it to one star of Photutils' image of four
+sources, whose sky is 5.
+
+File `one/main.byn`:
+
+```python
+"""Measure one star as a click in the viewer does."""
+
+from astrobaryon.stats import SigmaClip
+from photutils.aperture import ApertureStats, CircularAnnulus, CircularAperture
+from photutils.datasets import make_4gaussians_image
+
+
+def main() -> Raises[None, ValueError]:
+    image = make_4gaussians_image(noise=False)
+    x = 150.0
+    y = 25.0
+    radius = 10.0
+    around = CircularAnnulus((x, y), 2.0 * radius, 3.0 * radius)
+    sky = ApertureStats(image, around, sigma_clip=SigmaClip(3.0)).median[0]
+    light = ApertureStats(image, CircularAperture((x, y), radius), local_bkg=Array([sky]))
+    print(f"star at {light.x_centroid[0]:.2f}, {light.y_centroid[0]:.2f}")
+    print(f"flux {light.sum[0]:.1f}, sky {sky:.3f}, width {light.fwhm[0]:.2f} pixels")
+```
+
+```text
+$ baryon run one
+star at 150.00, 25.00
+flux 8447.6, sky 5.000, width 6.98 pixels
+```
 
 For a whole catalog use [Photutils' finders](astronomy-photometry.md) instead of clicking.
 
