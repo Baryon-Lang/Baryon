@@ -19,14 +19,15 @@ of a level lie as `[h y / x c]` in the place of that level's image. Some of thei
 follow from the others, so level `k`, counted from 1, keeps only multiples of `2**(k + 1)` of
 `h`, of `2**k` of `y` and `x`, and of `2**(k - 1)` of `c`, rounded half away from zero, and a
 rounded `h` goes on to the next level. A scale above 1 then divides every number, half rounded
-toward zero, which loses detail; at 0 or 1 every pixel comes back. A tile holds the scale it was
-made with, so a reader leaves the header's `SCALE`, which need not be whole, unread.
+toward zero, which loses detail; at 1 or below, negative ones too, every pixel comes back. A tile
+holds the scale it was made with, so a reader leaves the header's `SCALE`, which need not be
+whole, unread.
 
-**The bytes**, all big-endian: `DD 99`; the rows, the columns and the scale in 4 bytes each; the
-last sum in 8; the number of bit planes of three parts of the numbers in a byte each: the
-sums' quarter, both difference quarters, and the `c` quarter. Then bits: the four quarters `h`,
-`y`, `x`, `c`, each from its highest plane down; the four bits 0000, and zeros up to a full
-byte; and a sign, 1 for negative, for every number that is not 0, row by row over the tile.
+**The bytes**, all big-endian: `DD 99`; the rows, the columns and the scale in 4 bytes each,
+signed; the last sum in 8; the number of bit planes of three parts of the numbers in a byte each:
+the sums' quarter, both difference quarters, and the `c` quarter. Then bits: the four quarters `h`,
+`y`, `x`, `c`, each from its highest plane down; the four bits 0000, and zeros up to a full byte;
+and a sign, 1 for negative, for every number that is not 0, row by row over the tile.
 
 **A bit plane** starts with 1111 when it is a tree, or with 0000 when its bits are written as they
 are, four at a time for each block of 2 by 2. A tree says of each quarter of the plane whether it
@@ -287,7 +288,8 @@ def hcompress_decoded(
         raise damaged(path, "an HCOMPRESS_1 tile does not start as one")
     if _whole(coded, 2, 4) != rows or _whole(coded, 6, 4) != columns:
         raise damaged(path, "an HCOMPRESS_1 tile is of another size than its header gives")
-    scale = max(_whole(coded, 10, 4), 1)
+    asked = _whole(coded, 10, 4)
+    scale = 1 if asked == 0 or asked >= 1 << 31 else asked  # the highest bit is the sign
     if smooth and scale > 1:
         raise damaged(path, "HCOMPRESS_1 tiles that ask for smoothing are not read yet")
     planes = max(int(coded[22]), int(coded[23]), int(coded[24]))

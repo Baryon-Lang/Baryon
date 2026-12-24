@@ -47,7 +47,7 @@ fn run(name: &str, program: &str) -> io::Result<(Output, Scratch)> {
     run_in("fits_compressed", name, program)
 }
 
-/// Every image `record.py` wrote, 115 in six files, reads as `AstroPy` reads it.
+/// Every image `record.py` wrote, 116 in six files, reads as `AstroPy` reads it.
 #[test]
 fn astropy_s_compressed_images_are_read_to_the_bit() -> io::Result<()> {
     let program = include_str!("../fixtures/fits_compressed/compressed.byn");
@@ -246,6 +246,11 @@ def main() -> None:
     except OSError as error:
         print(error.kind, error.strerror)
     try:
+        blank: Array[i16, 2] = fits.getdata("blank_and_huge.fits", ext=1)
+        print(blank.shape)
+    except OSError as error:
+        print(error.kind, error.strerror)
+    try:
         b: Array[u8, 1] = fits.getdata("too_many_axes.fits", ext=1)
         print(b)
     except OSError as error:
@@ -275,6 +280,8 @@ def main() -> None:
         String::from_utf8_lossy(&ran.stdout),
         "ErrorKind.INVALID_DATA Checksum verification failed for HDU ('A/B', 1).\n\
          ErrorKind.INVALID_DATA too_many_pixels.fits: the compressed image is larger than its 8 \
+         bytes hold\n\
+         ErrorKind.INVALID_DATA blank_and_huge.fits: the compressed image is larger than its 34 \
          bytes hold\n\
          ErrorKind.INVALID_DATA too_many_axes.fits: the FITS header has NAXIS = 999999999\n\
          ErrorKind.INVALID_DATA short_row.fits: the compressed image's column COMPRESSED_DATA \

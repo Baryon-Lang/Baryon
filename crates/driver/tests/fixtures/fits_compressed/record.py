@@ -145,6 +145,11 @@ CASES = {
         ),
         # The header keeps the 3.5, the tiles 3.
         (smooth((21, 26), 900.0, np.int32), {"tile_shape": (21, 26), "hcomp_scale": 3.5}),
+        # Below 2, a negative one too, nothing is lost, so there is nothing to smooth.
+        (
+            smooth((19, 22), 900.0, np.int32),
+            {"tile_shape": (19, 22), "hcomp_scale": -3, "hcomp_smooth": 1},
+        ),
     ],
 }
 

@@ -41,19 +41,19 @@ reads HDU 1, as AstroPy does.
   quantize well is kept gzipped as it is. A missing pixel, stored as `ZBLANK`, reads as NaN.
 - **Every pixel is AstroPy's**, to the last bit, for every codec read here, every pixel type,
   dithered and plain floats, and tiles cut short at the edges of the image.
-- **A damaged file raises `OSError`** with the kind `INVALID_DATA` before its sizes are trusted:
-  a table whose rows, columns or descriptors point outside its data, a `TFORMn` that names no
-  type, a tile whose bytes are no whole number for each of its pixels, a setting that is not a
-  whole number, a missing `ZSCALE` or `ZZERO` column, a dithered image without its `ZDITHER0`,
-  columns whose widths do not add up to `NAXIS1`, more or fewer rows than tiles, and an image of
-  more than 2,048 pixels for each byte of its table and heap, more than any codec but
-  `HCOMPRESS_1` packs, which is refused before its memory is asked for. An `HCOMPRESS_1` tile
-  whose pixels are all the same takes 25 bytes whatever its size, so there the limit is 4,194,304
-  pixels a byte. That leaves room for a file of 1.3 KB to claim an image of 60,000 by 60,000 pixels,
-  which stops the program where the computer has too little memory for it: look at the size in
-  `fits.getheader` first when you do not trust a file. A header
-  byte past ASCII reads as `?`, as AstroPy reads it. Codes that no coder writes, a `PLIO_1`
-  instruction past 7 or a `RICE_1` split past 25, read as AstroPy reads them.
+- **A damaged file raises `OSError`** with the kind `INVALID_DATA` before its sizes are trusted: a
+  table whose rows, columns or descriptors point outside its data, a `TFORMn` that names no type, a
+  tile whose bytes are no whole number for each of its pixels, a setting that is not a whole
+  number, a missing `ZSCALE` or `ZZERO` column, a dithered image without its `ZDITHER0`, columns
+  whose widths do not add up to `NAXIS1`, more or fewer rows than tiles, and an image of more than
+  2,048 pixels for each byte of its table and heap, more than any codec but `HCOMPRESS_1` packs,
+  which is refused before its memory is asked for. An `HCOMPRESS_1` tile whose pixels are all the
+  same takes 25 bytes whatever its size, so there the limit is 16,384 pixels a byte, or 8192 by
+  8192 pixels where that is more. AstroPy reads a larger blank image stored as one tile, which
+  raises here; in the tiles of 16 rows that AstroPy writes by itself, a blank image reads up to
+  about 34,000 pixels wide. A header byte past ASCII reads as `?`, as AstroPy reads it. Codes that
+  no coder writes, a `PLIO_1` instruction past 7 or a `RICE_1` split past 25, read as AstroPy reads
+  them.
 - **Cost.** The table and its heap are read in one piece, and each tile is decoded once, in
   Baryon code of the standard library, before the pixels are converted as a plain image's are.
   Tiles are decoded on every core, and a gzipped tile is unpacked no further than 8 bytes for each

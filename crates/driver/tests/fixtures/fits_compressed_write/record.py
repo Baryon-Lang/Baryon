@@ -125,7 +125,8 @@ for number, (name, data, codec, tile, level, method, seed) in enumerate(cases, s
     if quantized:
         with fits.open("astropy.fits", disable_image_compression=True) as written:
             whole = bool(np.all(written[1].data["ZSCALE"] != 0))
-    if codec in ("RICE_1", "PLIO_1", "HCOMPRESS_1", "NOCOMPRESS") and (data.dtype.kind != "f" or whole):
+    whole_numbers = data.dtype.kind != "f" or whole
+    if codec in ("RICE_1", "PLIO_1", "HCOMPRESS_1", "NOCOMPRESS") and whole_numbers:
         check = f"crc {zlib.crc32(raw)} {len(raw)}"
     elif not quantized:
         check = "exact"

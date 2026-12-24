@@ -373,8 +373,12 @@ def tile_counts(tiled: Tiled, path: str) -> Raises[list[int], OSError]:
     # No codec read here packs more than 2,048 pixels into a byte (`PLIO_1`'s 12-bit runs, 4,095
     # to a 2-byte word, the most), so an image larger than that is damaged; it is refused before
     # its memory is asked for (roadmap 1.9.1215, Neon's issue #1734).
-    # A tile of `HCOMPRESS_1` whose pixels are all the same takes 25 bytes whatever its size.
-    most = (4194304 if tiled.codec == "HCOMPRESS_1" else 2048) * tiled.size
+    # A tile of `HCOMPRESS_1` whose pixels are all the same takes 25 bytes whatever its size, so
+    # there any 8192 by 8192 pixels may be in the file, and more at 16,384 to a byte: AstroPy's
+    # tiles of 16 rows stay below that in a blank image up to 34,000 pixels wide.
+    most = 2048 * tiled.size
+    if tiled.codec == "HCOMPRESS_1":
+        most = max(16384 * tiled.size, 67108864)
     pixels = 1
     for axis in range(rank):
         if pixels > most // tiled.axes[axis]:
