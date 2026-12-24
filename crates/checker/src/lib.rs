@@ -191,6 +191,7 @@ mod outline;
 mod packs;
 mod padding;
 mod passing;
+mod photutils_names;
 mod pillow_names;
 mod properties;
 mod quantity_constants;
