@@ -1670,6 +1670,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A tab or a line end inside a text no longer breaks a printed frame: it prints as `\t`, `\n` or
   `\r`, as in pandas, and so does one in a column's name
   ([#2840](https://github.com/Baryon-Lang/Baryon/issues/2840), found by Claude, roadmap 1.9.2194).
+- `linalg.norm` of an empty array with a negative `ord` that asks for the smallest value, such as
+  `norm(m, -2)` of a matrix with no rows, panics, where NumPy raises; it gave 0 or `inf`
+  ([#2858](https://github.com/Baryon-Lang/Baryon/issues/2858), found by Claude, roadmap 1.9.2197).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
