@@ -14,6 +14,9 @@ from cm import Colormap
 from colors import find_color
 from math import inf, isfinite, log10, nan
 
+BELOW: Final = 1e5  # points past the axes for a value a logarithmic axis cannot show, near
+# matplotlib's 1,000 decades: a line there looks upright, and any viewer can still place it
+
 
 class Kind(Enum):
     """What an `Artist` draws."""
@@ -137,7 +140,7 @@ class View(Struct):
     and y from `y0` to `y1`, as matplotlib's `transData` maps them. `x0` larger than `x1`, or
     `y0` larger than `y1`, turns that axis around. With `log_x` or `log_y` set, that axis is
     laid out by the logarithm of the value, as matplotlib's `"log"` scale lays it; a value at
-    or below 0 then maps to no point, so a line breaks there.
+    or below 0 then maps to no point, or for lines, areas and bars to one far past the low end.
     """
 
     left: f64  # the box's left edge, in points
@@ -152,14 +155,34 @@ class View(Struct):
     log_y: bool  # whether y is laid out by its logarithm
 
     def points(self: Self, artist: Artist) -> tuple[Array[f64, 1], Array[f64, 1]]:
-        """Where the points of `artist` fall on the page, in points: across, then down."""
+        """Where the points of `artist` fall on the page, in points: across, then down. Markers
+        at or below 0 on a logarithmic axis have no point; anything else goes past its low end."""
+        if artist.kind == Kind.MARKERS or artist.kind == Kind.POINTS:
+            return (self.to_x(artist.x), self.to_y(artist.y))
         if artist.kind == Kind.ACROSS or artist.kind == Kind.ROW:
             across = self.left + artist.x * (self.right - self.left)
-            return (across, self.to_y(artist.y))
+            return (across, self.end_y(artist.y))
         if artist.kind == Kind.UPRIGHT or artist.kind == Kind.COLUMN:
             down = self.bottom - artist.y * (self.bottom - self.top)
-            return (self.to_x(artist.x), down)
-        return (self.to_x(artist.x), self.to_y(artist.y))
+            return (self.end_x(artist.x), down)
+        return (self.end_x(artist.x), self.end_y(artist.y))
+
+    def end_x(self: Self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`to_x` for the ends of lines, areas and bars: on a logarithmic axis a value at or below
+        0 is `BELOW` past the end the values fall towards, so an error bar or a line down to 0
+        leaves the axes there, as with matplotlib's `nonpositive="clip"`."""
+        places = self.to_x(x)
+        if self.log_x:
+            sink = self.left - BELOW if self.x0 < self.x1 else self.right + BELOW
+            _sink(places, x, sink)
+        return places
+
+    def end_y(self: Self, y: Array[f64, 1]) -> Array[f64, 1]:
+        """`to_y` for the ends of lines, areas and bars, as `end_x` is `to_x`."""
+        places = self.to_y(y)
+        if self.log_y:
+            _sink(places, y, self.bottom + BELOW if self.y0 < self.y1 else self.top - BELOW)
+        return places
 
     def to_x(self: Self, x: Array[f64, 1]) -> Array[f64, 1]:
         """Where the data `x` fall across the page, in points."""
@@ -176,6 +199,13 @@ class View(Struct):
             scale = (self.bottom - self.top) / (log10(self.y1) - low)
             return self.bottom - (_log10(y) - low) * scale
         return self.bottom - (y - self.y0) * ((self.bottom - self.top) / (self.y1 - self.y0))
+
+
+def _sink(places: InOut[Array[f64, 1]], values: Array[f64, 1], low: f64) -> None:
+    """Puts each of `places` whose value is at or below 0 at `low`."""
+    for i in range(len(values)):
+        if values[i] <= 0.0:
+            places[i] = low
 
 
 def _log10(values: Array[f64, 1]) -> Array[f64, 1]:
@@ -325,9 +355,12 @@ def error_bars(
     `across` is set and up and down in y otherwise, in `color` at opacity `alpha`, with caps
     `capsize` points long on each side, as matplotlib's `errorbar` draws them: three points a bar,
     the low end, the high end and a NaN to lift the pen. Panics when `error` and `x` differ in
-    length."""
+    length or an error is below 0, where matplotlib raises `ValueError`."""
     count = len(error)
     assert count == len(x), f"errorbar needs an error for each point: {len(x)}, not {count}"
+    which = "xerr" if across else "yerr"
+    for each in error:
+        assert not each < 0.0, f"'{which}' must not contain negative values"
     ends_x = Array.fill(3 * len(x), nan)
     ends_y = Array.fill(3 * len(x), nan)
     for i in range(len(x)):

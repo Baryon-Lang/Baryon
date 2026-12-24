@@ -100,7 +100,7 @@ moved script is never drawn wrong in silence.
 | `ax.scatter(x, y, c=values, cmap="viridis", vmin=None, vmax=None, *, norm="log", ...)` | Colors each marker [by its value](#markers-colored-by-a-value) | `Axes.scatter`, with an array as `c` |
 | `ax.scatter(x, y, s=areas, edgecolors="k", linewidths=None, facecolors="", ...)` | Gives each marker [its own size](#sizes-and-edges), and all of them an edge of one color | `Axes.scatter` |
 | `ax.bar(x, height, width=0.8, color="", label="", alpha=1.0, *, edgecolor="", linewidth=1.0)` | Draws a bar from 0 to `height[i]` centred on each `x[i]`, with an edge when `edgecolor` is given; `x` may be names, a list or a column of `str`, each written under its bar | `Axes.bar` |
-| `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0, *, histtype="bar", edgecolor="", linewidth=1.0)` | Draws the histogram of `x` in `bins` equal bins, or between the edges `bins` holds when it is an array or a list, and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges | `Axes.hist`, which also returns the bars |
+| `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0, *, histtype="bar", edgecolor="", linewidth=1.0)` | Draws the histogram of `x` in `bins` equal bins, or between the edges `bins` holds when it is an array or a list, and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges. NaN elements are left out | `Axes.hist`, which also returns the bars |
 | `counts, xedges, yedges = ax.hist2d(x, y, bins=10, cmap="viridis", vmin=None, vmax=None, alpha=1.0, norm="linear")` | Draws how many points fall in each cell of a [grid of `bins` by `bins`](#points-counted-on-a-grid), or of `bins=(across, up)`, and returns [`stats.histogram2d`](statistics.md#histogram2d)'s counts and edges | `Axes.hist2d`, which also returns the image |
 | `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="", alpha=1.0, markersize=6.0)` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps | `Axes.errorbar`, with errors of the data's length |
 | `ax.errorbar(x, y, yerr, xerr=0.0, ...)` with numbers | The same error at every point; 0 draws no bars. To give `xerr` alone, write `yerr=0.0` too | `Axes.errorbar`, with numbers |
@@ -259,8 +259,8 @@ Names along y are not offered.
 
 `imshow` draws `X[i, j]` as a cell centred on x = `j` and y = `i`, colored by its colormap from
 `vmin`, the first color, to `vmax`, the last; they default to the smallest and largest finite
-element, and a value outside them takes the end color, as matplotlib's does. A NaN is left
-transparent. Row 0 is at the top, so the y axis runs downwards, until `origin="lower"` puts it
+element, and a value outside them takes the end color, as matplotlib's does. NaN and infinity
+are left transparent. On a logarithmic axis each cell keeps its place on the scale. Row 0 is at the top, so the y axis runs downwards, until `origin="lower"` puts it
 at the bottom; `extent=(left, right, bottom, top)` stretches the image over that rectangle of
 data instead. With `aspect="equal"`, the default, a unit of x and of y have the same length, so
 the axes narrow about their centre as matplotlib's do; `aspect="auto"` lets the image fill them.
@@ -416,7 +416,7 @@ as `plot`'s [short form](#short-forms) does: `""` or `"-"` joins them with a lin
 `"o"` marks each one, `"o-"` does both, and `"none"` draws the bars alone. An error is an array with
 one value a point, or one number for them all. `capsize` puts a cap across each end of each bar,
 `capsize` points long on each side; the default, 0, draws none, as matplotlib's default does. The
-range shown covers the ends of the bars. A legend shows the bars, caps and points together.
+range shown covers the ends of the bars. An error below 0 panics, with matplotlib's words. A legend shows the bars, caps and points together.
 
 `fill_between` fills the polygon that runs along `y1` and back along `y2`, with no edge, in the
 next color of the cycle bars take from, as matplotlib's does; `alpha` from 0 to 1 sets its
@@ -658,8 +658,8 @@ dashes.
 ### Ranges and ticks
 
 Each axis shows the finite data with a margin of 5% of its spread on each side, as matplotlib's
-default, until `set_xlim` or `set_ylim` fixes it. With no data an axis shows 0 to 1, and a line
-whose values are all equal is widened by 5% of its value. Fixed limits too close to tell apart
+default, until `set_xlim` or `set_ylim` fixes it. With nothing drawn an axis shows 0 to 1, with
+no finite point in what is drawn -0.055 to 0.055, as matplotlib's does, and a line whose values are all equal is widened by 5% of its value. Fixed limits too close to tell apart
 are widened by 5% each way, as matplotlib widens them, and a NaN or infinite limit panics with
 matplotlib's message, `Axis limits cannot be NaN or Inf`. An axis can reach the largest `f64`,
 about 1.8e308, where matplotlib fails with `OverflowError`; a range wider than that panics.
@@ -699,8 +699,11 @@ def main() -> Raises[None, OSError | ValueError]:
 `ax.set_xscale("log")` or `ax.set_yscale("log")`, or drawing with `loglog`, `semilogx` or
 `semilogy` in place of `plot`, lays an axis out by the logarithm of the value,
 base 10, as matplotlib's `"log"` scale does. The range follows the data above 0, with a margin of
-5% of its logarithm on each side; with no such data it is 1 to 10. Points at or below 0 are left
-out, so a line breaks there. Ticks fall at powers of ten, every second or third one when many
+5% of its logarithm on each side; with no such data it is 1 to 10 and the margin. Such an axis has
+no place for 0: a marker there is left out, and a line, an area, a bar or an error bar that reaches 0
+or less leaves the axes at the low end, as matplotlib's do. So `hist`, whose bars start at 0, works
+on one, and an error bar longer than its value shows its upper half. A limit or a tick at or below 0
+is ignored, as in matplotlib: `set_ylim(0, 100)` starts where the data do. Ticks fall at powers of ten, every second or third one when many
 decades show, labelled `10⁻²`, `10⁰`, `10³` with the exponent raised; shorter minor ticks mark 2
 to 9 times each power when fewer than ten decades show. Inside one decade the minor ticks carry
 the labels instead, `2×10⁰`, `3×10⁰`, as matplotlib's do.

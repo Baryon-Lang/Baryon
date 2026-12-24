@@ -11,7 +11,7 @@ from backend_bases import RendererBase
 
 def draw_steps[R: RendererBase](bars: Artist, view: View, renderer: InOut[R]) -> None:
     """Draws the line from the base at the left of the first of `bars` over the top of each to the
-    base at the right of the last, where a logarithmic axis has its base at the bottom."""
+    base at the right of the last. On a logarithmic axis the base is far past the low end."""
     count = len(bars.x)
     x = Array.zeros(2 * count + 2)
     y = Array.zeros(2 * count + 2)
@@ -22,10 +22,6 @@ def draw_steps[R: RendererBase](bars: Artist, view: View, renderer: InOut[R]) ->
         y[2 * k + 2] = bars.y[k]
     x[0] = bars.x[0]
     x[2 * count + 1] = x[2 * count]
-    across = view.to_x(x)
-    down = view.to_y(y)
-    if view.log_y:
-        for k in range(len(down)):
-            if y[k] <= 0.0:
-                down[k] = view.bottom
+    across = view.end_x(x)
+    down = view.end_y(y)
     renderer.draw_path(across, down, bars.color, bars.linewidth, [], "butt", bars.alpha, True)
