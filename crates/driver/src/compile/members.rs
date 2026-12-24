@@ -86,7 +86,7 @@ impl<'a, 'db> Made<'a, 'db> {
                         {
                             self.structs.insert(*ty);
                         }
-                        Rvalue::NewArray(ty, _) => self.hold(*ty),
+                        Rvalue::NewArray(ty, _) | Rvalue::Reshaped(ty, _) => self.hold(*ty),
                         _ => {}
                     }
                 }

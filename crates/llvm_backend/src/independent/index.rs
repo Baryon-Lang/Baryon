@@ -460,7 +460,8 @@ fn replaced(statement: &Statement<'_>, local: Local) -> bool {
                 }
                 Rvalue::Aggregate(_, operands)
                 | Rvalue::NewArray(_, operands)
-                | Rvalue::ZeroedArray(_, operands) => operands.iter().any(moved),
+                | Rvalue::ZeroedArray(_, operands)
+                | Rvalue::Reshaped(_, operands) => operands.iter().any(moved),
                 _ => false,
             }
         }
