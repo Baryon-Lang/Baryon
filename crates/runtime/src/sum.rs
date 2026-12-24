@@ -18,7 +18,7 @@
 //! The tree's result is then added to `0.0`, `NumPy`'s identity for `+`, so an empty array, or one
 //! holding only `-0.0`, sums to `0.0`, as `numpy.sum` gives.
 
-use std::ops::{Add, Mul};
+use std::ops::{Add, Mul, Range};
 
 /// The number of running totals in a block, and the step the split point is a multiple of.
 const LANES: usize = 8;
@@ -33,7 +33,10 @@ pub(crate) fn sum<T: Copy + Add<Output = T>>(values: &[T], zero: T, negative_zer
     if values.is_empty() {
         return zero;
     }
-    zero + pairwise(0, values.len(), &|index| values[index], negative_zero)
+    zero + pairwise(0..values.len(), &|leaf| {
+        let (groups, rest) = values[leaf].as_chunks();
+        block(groups.iter().copied(), rest.iter().copied(), negative_zero)
+    })
 }
 
 /// The dot product of `left` and `right`, which have the same length: each product rounded to
@@ -53,36 +56,53 @@ pub(crate) fn dot<T: Copy + Add<Output = T> + Mul<Output = T>>(
     if count == 0 {
         return zero;
     }
-    zero + pairwise(0, count, &|index| left[index] * right[index], negative_zero)
+    zero + pairwise(0..count, &|leaf| {
+        let (left, left_rest) = left[leaf.clone()].as_chunks::<LANES>();
+        let (right, right_rest) = right[leaf].as_chunks::<LANES>();
+        let groups = left.iter().zip(right);
+        let rest = left_rest.iter().zip(right_rest);
+        block(
+            groups.map(|(left, right)| std::array::from_fn(|lane| left[lane] * right[lane])),
+            rest.map(|(&left, &right)| left * right),
+            negative_zero,
+        )
+    })
 }
 
-/// The pairwise sum of the `count` values `value(start)`, `value(start + 1)`, …, as `NumPy`'s
-/// `pairwise_sum` computes it. `value` is called once per index, so a product is rounded once.
-fn pairwise<T: Copy + Add<Output = T>>(
-    start: usize,
-    count: usize,
-    value: &impl Fn(usize) -> T,
-    negative_zero: T,
-) -> T {
-    if count < LANES {
-        return (start..start + count).fold(negative_zero, |total, index| total + value(index));
-    }
+/// The sum of a run of values in `NumPy`'s pairwise order, from `leaf`, which gives the sum of each
+/// leaf of the tree, a run of at most [`BLOCK`] values, by its indices.
+fn pairwise<T: Add<Output = T>>(run: Range<usize>, leaf: &impl Fn(Range<usize>) -> T) -> T {
+    let count = run.len();
     if count <= BLOCK {
-        let whole = count - count % LANES;
-        let mut totals: [T; LANES] = std::array::from_fn(|lane| value(start + lane));
-        for block in (start + LANES..start + whole).step_by(LANES) {
-            for (lane, total) in totals.iter_mut().enumerate() {
-                *total = *total + value(block + lane);
-            }
-        }
-        let [t0, t1, t2, t3, t4, t5, t6, t7] = totals;
-        let combined = ((t0 + t1) + (t2 + t3)) + ((t4 + t5) + (t6 + t7));
-        return (start + whole..start + count).fold(combined, |total, index| total + value(index));
+        return leaf(run);
     }
     let half = count / 2;
-    let split = half - half % LANES;
-    pairwise(start, split, value, negative_zero)
-        + pairwise(start + split, count - split, value, negative_zero)
+    let split = run.start + half - half % LANES;
+    pairwise(run.start..split, leaf) + pairwise(split..run.end, leaf)
+}
+
+/// The sum of one leaf: `groups` of [`LANES`] values, each value added into the running total of its
+/// place, then the fewer than [`LANES`] values of `rest` one at a time.
+///
+/// The groups are arrays, so no index is checked and the compiler adds two or more places with one
+/// instruction. With an index checked for every value, a sum of 64 values or more took 1.6 times as
+/// long and a dot product 1.8 times (roadmap 2.54).
+#[inline]
+fn block<T: Copy + Add<Output = T>>(
+    mut groups: impl Iterator<Item = [T; LANES]>,
+    rest: impl Iterator<Item = T>,
+    negative_zero: T,
+) -> T {
+    let first = match groups.next() {
+        None => negative_zero,
+        Some(first) => {
+            let [t0, t1, t2, t3, t4, t5, t6, t7] = groups.fold(first, |totals, group| {
+                std::array::from_fn(|lane| totals[lane] + group[lane])
+            });
+            ((t0 + t1) + (t2 + t3)) + ((t4 + t5) + (t6 + t7))
+        }
+    };
+    rest.fold(first, |total, value| total + value)
 }
 
 /// The end of the leaf of the pairwise tree of `count` values that starts at `start`: the
@@ -198,6 +218,45 @@ mod tests {
         small.extend(std::iter::repeat_n(1e-16, 1000));
         let running = small.iter().fold(0.0_f64, |total, value| total + value);
         assert!(dot(&ones, &small, 0.0, -0.0) > running);
+    }
+
+    /// The sum of `values` as the module's documentation describes the order, one value at a time.
+    fn described(values: &[f64]) -> f64 {
+        let count = values.len();
+        if count > 128 {
+            let half = count / 2;
+            let (left, right) = values.split_at(half - half % 8);
+            return described(left) + described(right);
+        }
+        let whole = count - count % 8;
+        let mut total = -0.0;
+        if whole > 0 {
+            let mut t = [-0.0; 8];
+            for (index, value) in values[..whole].iter().enumerate() {
+                t[index % 8] += value;
+            }
+            total = ((t[0] + t[1]) + (t[2] + t[3])) + ((t[4] + t[5]) + (t[6] + t[7]));
+        }
+        for value in &values[whole..] {
+            total += value;
+        }
+        total
+    }
+
+    /// Every length up to 600, which meets each count of whole groups and of values left over, and
+    /// each depth of the tree up to four, gives the bits of the order as described.
+    #[test]
+    fn every_length_adds_in_the_order_described() {
+        let values: Vec<f64> = (0..600_u32)
+            .map(|i| f64::from(i * 7919 % 601) / 3.0 - 100.0)
+            .collect();
+        let ones = vec![1.0; values.len()];
+        for count in 0..=values.len() {
+            let expected = (0.0 + described(&values[..count])).to_bits();
+            assert_eq!(sum_f64(&values[..count]).to_bits(), expected, "{count}");
+            let product = dot(&values[..count], &ones[..count], 0.0, -0.0);
+            assert_eq!(product.to_bits(), expected, "dot of {count}");
+        }
     }
 
     /// `numpy.sum(1.0 / numpy.arange(1, 1001, dtype=numpy.float64))`.
