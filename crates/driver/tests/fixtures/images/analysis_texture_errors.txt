@@ -1,0 +1,31 @@
+0 ValueError(message='the image has no pixels')
+1 ValueError(message='levels must be from 1 to 65536, not 0')
+2 ValueError(message='levels must be from 1 to 65536, not 65537')
+3 ValueError(message='The maximum grayscale value in the image should be smaller than the number of levels.')
+4 ValueError(message='Negative-valued images are not supported.')
+5 ValueError(message='distances must be at most a billion pixels, not nan')
+6 ValueError(message='angles must be finite, not inf')
+7 ValueError(message='the pairs of 65536 levels in 1 steps would take more than 8 GB; ask for fewer or shrink the picture')
+8 ValueError(message='num_level and num_level2 must be equal.')
+9 ValueError(message='num_dist must be positive.')
+10 ValueError(message='num_angle must be positive.')
+11 ValueError(message='size is an invalid property')
+12 ValueError(message='P must be from 1 to 52, not 0')
+13 ValueError(message='P must be from 1 to 52, not 53')
+14 ValueError(message='R must be a number up to a billion, not nan')
+15 ValueError(message='method must be default, ror, uniform, nri_uniform or var, not round')
+16 ValueError(message='orientations, pixels_per_cell and cells_per_block must be 1 or more')
+17 ValueError(message='orientations, pixels_per_cell and cells_per_block must be 1 or more')
+18 ValueError(message='Selected block normalization method is invalid.')
+19 ValueError(message='The input image is too small given the values of pixels_per_cell and cells_per_block: it needs 3 by 3 cells of 8 by 8 pixels')
+20 ValueError(message='pixels must be at most 1e150, not 9e+200')
+21 ValueError(message='transform_sqrt needs pixels of 0 or more, not -1.0')
+22 ValueError(message='the votes for 9000000000000000000 directions would take more than 8 GB; ask for fewer or shrink the picture')
+0
+[[0.]]
+[[1.]]
+True
+(0, 3)
+0.0
+True
+90.0
