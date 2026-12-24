@@ -2176,6 +2176,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `datetime.fromisoformat` takes half the time (roadmap 1.7.141).
 - **Complex numbers on a GPU** (roadmap 4.5.2): as elements of a `DeviceArray` and in the loops
   over it, where `+`, `-`, `*`, `/` and `==` give the processor's bits.
+- **Plots look as journals ask**: `ax.tick_params(direction="in", top=True, right=True)`,
+  `ax.minorticks_on()`, `fig.subplots_adjust(hspace=0)`, `ax.legend(frameon=False, fontsize=8)`,
+  `ax.hist(x, histtype="step")`, bars with an `edgecolor`, `ax.text(..., rotation=90)`, star markers
+  `"*"`, and contour `levels` in a list
+  ([Laying plots out](docs/reference/plot-layout.md#ticks), roadmap 3.15.18).
 
 ### Fixed
 

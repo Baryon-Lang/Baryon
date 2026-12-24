@@ -40,27 +40,40 @@ def location_code(loc: str) -> int:
     return -1
 
 
+class LegendStyle(Struct):
+    """How `Axes.legend` asked for its legend."""
+
+    loc: str = ""  # where it goes, `"best"` or a place `location_code` knows; "" for no legend
+    title: str = ""  # over its labels; "" for none
+    ncols: int = 1  # how many columns the labels stand in
+    framed: bool = True  # whether it has a box behind it
+    size: f64 = FONT_SIZE  # the labels' font size, in points, which the spacing grows with
+
+
 def draw_legend[R: RendererBase](
-    artists: list[Artist], loc: str, layout: tuple[str, int], view: View, renderer: InOut[R]
+    artists: list[Artist], style: LegendStyle, view: View, renderer: InOut[R]
 ) -> None:
-    """Draws a legend of the `artists` with a label at `loc`, inside the axes `view` shows, as
+    """Draws a legend of the `artists` with a label at `style.loc`, inside the axes `view` shows, as
     matplotlib's `Legend` draws one with its default spacing: 4 points of padding, a 20 point
     sample of each artist, 8 points before its label and 5 between rows, 5 points in from the
-    axes' edge, in a white box at 80% opacity with a light gray edge. `layout` is its title, `""`
-    for none, centred over the rest, and how many columns the labels stand in, 20 points apart, each
-    filled before the next. Draws nothing when no artist has a label.
+    axes' edge, in a white box at 80% opacity with a light gray edge. `style` holds its title,
+    centred over the rest, how many columns the labels stand in, 20 points apart, each filled before
+    the next, whether it has the box, and the labels' size, which all of these lengths grow with.
+    Draws nothing when no artist has a label.
 
-    `loc` is `"best"` or one of the places `location_code` knows; `"best"` costs ten passes
+    `style.loc` is `"best"` or one of the places `location_code` knows; `"best"` costs ten passes
     over every point drawn.
     """
     order = legend_order(artists)
     if len(order) == 0:
         return
-    title = layout[0].copy()
-    columns = min(layout[1], len(order))
+    title = style.title.copy()
+    size = style.size
+    em = size / 10.0  # the spacing is matplotlib's for labels of 10 points, times this
+    columns = min(style.ncols, len(order))
     rows = (len(order) + columns - 1) // columns  # in the first column, the longest
     longer = len(order) - (rows - 1) * columns  # how many columns have that many
-    _, row, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
+    _, row, descent = renderer.get_text_width_height_descent("0", size)
     starts: list[f64] = []  # where each column starts, from the left of the first
     inside = 0.0
     k = 0
@@ -69,37 +82,39 @@ def draw_legend[R: RendererBase](
         widest = 0.0
         for _ in range(rows if column < longer else rows - 1):
             label = artists[order[k]].label.copy()
-            width, _, _ = renderer.get_text_width_height_descent(label, FONT_SIZE)
+            width, _, _ = renderer.get_text_width_height_descent(label, size)
             widest = max(widest, width)
             k += 1
-        inside += 20.0 + 8.0 + widest + (20.0 if column < columns - 1 else 0.0)
+        inside += 28.0 * em + widest + (20.0 * em if column < columns - 1 else 0.0)
     heading = 0.0
+    over = 0.0  # what the title takes, with the gap under it
     if title != "":
-        heading, _, _ = renderer.get_text_width_height_descent(title, FONT_SIZE)
-    width = 2.0 * 4.0 + max(inside, heading)
-    lines = rows if title == "" else rows + 1
-    height = 2.0 * 4.0 + f64(lines) * row + f64(lines - 1) * 5.0
-    code = location_code(loc)
+        heading, over, _ = renderer.get_text_width_height_descent(title, FONT_SIZE)
+        over += 5.0 * em
+    width = 2.0 * 4.0 * em + max(inside, heading)
+    height = 2.0 * 4.0 * em + over + f64(rows) * row + f64(rows - 1) * 5.0 * em
+    code = location_code(style.loc)
     if code == 0:
         code = _best(artists, view, width, height)
-    left, top = _corner(code, view, width, height)
-    renderer.draw_rectangle(left, top, width, height, "#ffffff", 0.8, "#cccccc", 1.0, False)
-    above = top + 4.0
+    left, top = _corner(code, view, width, height, 5.0 * em)
+    if style.framed:
+        renderer.draw_rectangle(left, top, width, height, "#ffffff", 0.8, "#cccccc", 1.0, False)
+    above = top + 4.0 * em
     if title != "":
         middle = left + 0.5 * width
-        baseline = above + row - descent
+        baseline = above + (over - 5.0 * em) * (1.0 - 492.0 / 2048.0)
         renderer.draw_text(middle, baseline, title, FONT_SIZE, "middle", False, "#000000")
-        above += row + 5.0
+        above += over
     k = 0
     for column in range(columns):
         for line in range(rows if column < longer else rows - 1):
             start = left + 0.5 * (width - inside) + starts[column]
-            middle = above + f64(line) * (row + 5.0) + 0.5 * row
-            _draw_sample(artists, order[k], start, middle, renderer)
+            middle = above + f64(line) * (row + 5.0 * em) + 0.5 * row
+            _draw_sample(artists, order[k], start, middle, em, renderer)
             baseline = middle + 0.5 * row - descent
             label = artists[order[k]].label.copy()
             renderer.draw_text(
-                start + 28.0, baseline, label, FONT_SIZE, "start", False, "#000000"
+                start + 28.0 * em, baseline, label, size, "start", False, "#000000"
             )
             k += 1
 
@@ -116,18 +131,24 @@ def legend_order(artists: list[Artist]) -> list[int]:
 
 
 def _draw_sample[R: RendererBase](
-    artists: list[Artist], index: int, start: f64, middle: f64, renderer: InOut[R]
+    artists: list[Artist], index: int, start: f64, middle: f64, em: f64, renderer: InOut[R]
 ) -> None:
-    """Draws the sample of `artists[index]`, 20 points long from `start` and centred on the height
-    `middle`."""
+    """Draws the sample of `artists[index]`, `20 * em` points long from `start` and centred on the
+    height `middle`."""
     artist = artists[index].copy()
     if artist.kind == Kind.BARS or is_area(artist.kind):
         renderer.draw_rectangle(
-            start, middle - 3.5, 20.0, 7.0, artist.color, artist.alpha, "none", 0.0, False
+            start, middle - 3.5 * em, 20.0 * em, 7.0 * em, artist.color, artist.alpha, artist.edge,
+            artist.linewidth, False,
         )
-    _draw_errors(artists, index, start + 10.0, middle, renderer)
+    elif artist.kind == Kind.STEPS:
+        renderer.draw_rectangle(
+            start, middle - 3.5 * em, 20.0 * em, 7.0 * em, "none", 1.0, artist.color,
+            artist.linewidth, False,
+        )
+    _draw_errors(artists, index, start + 10.0 * em, middle, renderer)
     if is_line(artist.kind) and artist.linewidth > 0.0:
-        across = Array([start, start + 20.0])
+        across = Array([start, start + 20.0 * em])
         level = Array([middle, middle])
         width = artist.linewidth
         cap = "projecting" if len(artist.dashes) == 0 else "butt"
@@ -137,7 +158,7 @@ def _draw_sample[R: RendererBase](
     if artist.marker != "" and artist.markersize > 0.0:
         edge = 1.5 if artist.kind == Kind.MARKERS else 1.0
         marker, size, around = pixel_or(artist.marker, artist.markersize, edge)
-        at = Array([start + 10.0])
+        at = Array([start + 10.0 * em])
         level = Array([middle])
         renderer.draw_markers(
             at, level, marker, size, artist.color, around, artist.alpha, False, []
@@ -166,10 +187,11 @@ def _draw_errors[R: RendererBase](
             renderer.draw_markers(ends_x, ends_y, cap, size, hue, 1.0, 1.0, False, [])
 
 
-def _corner(code: int, view: View, width: f64, height: f64) -> tuple[f64, f64]:
+def _corner(
+    code: int, view: View, width: f64, height: f64, inset: f64 = 5.0
+) -> tuple[f64, f64]:
     """The top left corner of a legend `width` by `height` points at matplotlib's location
-    `code`, 5 points inside the axes."""
-    inset = 5.0
+    `code`, `inset` points inside the axes."""
     left_edge = view.left
     right_edge = view.right
     top_edge = view.top

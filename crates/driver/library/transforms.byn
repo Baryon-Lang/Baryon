@@ -75,7 +75,7 @@ def autoscale(
             continue  # a line or a band across the axes, whatever range they show
         if not along_x and (artist.kind == Kind.UPRIGHT or artist.kind == Kind.COLUMN):
             continue
-        bars = artist.kind == Kind.BARS
+        bars = artist.kind == Kind.BARS or artist.kind == Kind.STEPS
         for i in range(len(artist.x)):
             if isfinite(artist.x[i]) and isfinite(artist.y[i]):
                 if bars and not isfinite(artist.widths[i]):
