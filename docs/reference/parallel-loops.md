@@ -26,6 +26,9 @@ The runtime splits the iterations into chunks and hands them to a thread pool si
 machine's cores, started on the first parallel loop. A program starts no threads without a
 `prange`, unless it calls a library function that runs one or reads an
 [array file](files-and-processes.md#array-files) of more than 4 MiB.
+Inside a chunk the iterations run in order, as a `range` loop does and as fast: the compiler checks
+the indices once for the whole chunk where it can, and runs several iterations at once where the
+processor allows, [mathematical functions](array-functions.md#in-loops) included.
 
 **Use `prange` for work that lasts a millisecond or more.** Handing the chunks to the cores costs up
 to 0.2 milliseconds for each loop, however little the loop does: on four cores 1,000 square roots
