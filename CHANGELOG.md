@@ -631,6 +631,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **Grids of coordinates**: `y, x = Array.indices(image.shape, f64)` and `Array.meshgrid(x, y)`, as
   NumPy's, and `Array.interp` at one number
   ([Grids of coordinates](docs/reference/array-ranges.md#grids-of-coordinates), roadmap 4.7.52).
+- `groupby`, `sort_values`, `merge` and `drop_duplicates` by a column of text that repeats, such as
+  names, sort only its distinct texts: for 300,000 rows with 200 names a `mean` by name takes 6 ms,
+  from 53, and a sort by name 28 ms, from 76
+  ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.37).
 - `df.sort_values` by a column of floats takes less time for tables of 65,537 to 100,000 rows, which
   were sorted in two pieces for no gain
   ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.34).

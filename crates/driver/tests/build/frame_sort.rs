@@ -112,3 +112,58 @@ def main():
     assert_eq!((code, report.as_str()), (Some(0), ""));
     assert_eq!(stdout, expected.concat());
 }
+
+/// A column of `str` whose texts repeat is put in order by its distinct texts, numbered with a
+/// dict, and one whose texts mostly differ by a sort of every row (roadmap 3.13.37). For tables
+/// on both sides of the 256 rows and of the one distinct text in 32 rows where the way changes,
+/// with empty text, texts that begin alike and texts past ASCII, a sort by the column is in the
+/// order of `<`, keeps the order of equal rows, and the groups' sums are those a dict gives.
+#[test]
+fn a_column_of_text_is_put_in_order_by_its_distinct_texts() {
+    let program = r#"
+class Row(Struct):
+    name: str
+    at: i64
+
+
+def text(number: i64) -> str:
+    if number == 0:
+        return ""
+    if number % 7 == 3:
+        return f"é{number}"
+    if number % 5 == 2:
+        return "star" + f"{number}" + "\0"
+    return f"star{number}"
+
+
+def main():
+    for rows, names in [
+        (255, 3), (256, 1), (256, 8), (256, 9), (640, 19), (640, 20), (640, 21), (640, 640),
+        (5000, 156), (5000, 157), (5000, 2500),
+    ]:
+        for step in [1, 7919]:
+            frame = DataFrame([Row(text(at * step % names), at) for at in range(rows)])
+            wrong = 0
+            done = frame.sort_values("name")
+            for at in range(1, rows):
+                if done.name[at] < done.name[at - 1]:
+                    wrong += 1
+                if done.name[at] == done.name[at - 1] and done.at[at] <= done.at[at - 1]:
+                    wrong += 1
+            sums: dict[str, i64] = {}
+            for at in range(rows):
+                sums[frame.name[at].copy()] = sums.get(frame.name[at], 0) + at
+            groups = frame.groupby("name").agg(total=("at", "sum"))
+            for at in range(len(groups)):
+                if groups.total[at] != sums[groups.name[at]]:
+                    wrong += 1
+                if at > 0 and not (groups.name[at - 1] < groups.name[at]):
+                    wrong += 1
+            if wrong > 0 or len(groups) != len(sums):
+                print(rows, names, step, wrong, len(groups), len(sums))
+    print("done")
+"#;
+    let (code, stdout, report) = run("frames-sorted-by-text", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(stdout, "done\n");
+}

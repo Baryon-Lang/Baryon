@@ -58,8 +58,10 @@ print(trades.sort_values(["price", "volume"], ascending=[False, True]))
   apart. It is `"first"` or `"last"`, written out.
 - **A column of `str` is sorted by code point**, the order of Python's `<` on `str`, as in
   pandas: `"Zed"` comes before `"apple"`, and the empty text comes first. The text is
-  turned into whole numbers in that order first, which costs one more sort of that column
-  and an array of `n` integers.
+  turned into whole numbers in that order first. In a table of 256 rows or more where at most one
+  row in 32 brings a new text, as in a column of names, that costs one pass over the column, which
+  finds the distinct texts, and a sort of those alone; otherwise it costs a sort of the whole
+  column, comparing text. Either way it makes one array of `n` integers or two.
 - **The result is a new frame**, and the frame sorted stays as it was. To keep only the
   sorted rows, assign the result back: `trades = trades.sort_values("price")`.
 - **Rows are numbered again from 0**, since a frame has no row index. pandas would print each
@@ -135,7 +137,8 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   an `i64`, and `first`, `last`, `min` and `max`, which give a `str`, the smallest and
   largest by `<`. The
   others are compile errors. pandas's `sum` of text, which joins the texts of a group, is
-  not built. `min` and `max` cost one sort of the column, comparing text.
+  not built. `min` and `max` put the column's texts in order first, at the cost given under
+  [Sorting](#sorting).
 - **NaN is left out, as in pandas.** A row whose key is NaN belongs to no group. A NaN
   value is skipped by every reduction but `size`, so `count` counts the values that are
   numbers and `nunique` the different numbers. A
@@ -292,7 +295,8 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
 - **`None` joins `None`** in a key that
   [may hold `None`](missing-values.md#in-a-dataframe), and no number.
 - **A key of `str` joins texts that are exactly equal**: `"IBM"` and `"ibm"` are no
-  partners. It costs one copy of the key's text from both frames and a sort of it.
+  partners. It costs one copy of the key's text from both frames, put in order as for a
+  [sort](#sorting).
 - **Both frames are read, not taken**, and the result is a new frame, with no struct for
   its rows until it meets one.
 - **This is the inner join**, which `how="inner"` also names: a row with no partner is
@@ -377,8 +381,8 @@ With four trades of the symbols 7, 3, 7 and 5, this prints the first trade of ea
 - **The rows kept stay in the frame's order**, and the result has the frame's type.
 - **Two NaN are the same value here**, as in pandas, though the two are not equal. `0.0`
   and `-0.0` are the same value too.
-- **Text is compared exactly**: `"IBM"` and `"ibm"` are two values. A column of `str` costs
-  one more sort of that column, comparing text.
+- **Text is compared exactly**: `"IBM"` and `"ibm"` are two values. A column of `str` is
+  put in order first, at the cost given under [Sorting](#sorting).
 - **The frame is read, not taken.**
 - **A complex column cannot be compared yet**: leave it out with `subset`.
 - **`keep` is written out**, as `"first"`, `"last"` or `False`; anything else is a compile
