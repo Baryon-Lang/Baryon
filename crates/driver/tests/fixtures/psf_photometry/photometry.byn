@@ -316,7 +316,7 @@ def agrees[M: PSFModel](
     if photometry.results is None:
         return False
     name = words[0].copy()
-    agree = rows_agree(name, photometry.fit_record.rows, [], case[7], bound)
+    agree = rows_agree(name, photometry._fit_record.rows, [], case[7], bound)
     if case[8] != "None":
         other = "alpha" if words[1] == "MoffatPSF" else "fwhm"
         first = photometry.param_init(other)
@@ -359,7 +359,7 @@ def iterates[M: PSFModel](
         return False
     name = words[0].copy()
     passes = [turn for turn in table.iter_detected]
-    agree = rows_agree(name, photometry.fit_record.rows, passes, case[7], bound)
+    agree = rows_agree(name, photometry._fit_record.rows, passes, case[7], bound)
     if case[8] != "None":
         first = photometry.param_init("fwhm")
         fitted = photometry.param_fit("fwhm")
@@ -402,7 +402,7 @@ def fits_agree(
         ours.append(("x_fit", fit.param_fit("x_0")))
         ours.append(("y_fit", fit.param_fit("y_0")))
         ours.append(("flux_fit", fit.param_fit("flux")))
-        ours.append(("flags", Array([f64(row.flags) for row in fit.fit_record.rows])))
+        ours.append(("flags", Array([f64(row.flags) for row in fit._fit_record.rows])))
         if not fixed:
             ours.append(("fwhm_fit", fit.param_fit("fwhm")))
             ours.append(("fwhm_err", fit.param_err("fwhm")))
