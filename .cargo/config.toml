@@ -5,5 +5,8 @@ kernels = "run --quiet --package bench --"
 # `baryon run` keeps the programs it builds in the user's cache folder. Everything cargo starts
 # here, the tests above all, gets a folder that cannot be one, so that each run builds and none
 # leaves a program behind. The tests of kept programs set a folder of their own.
+# Mesa, whose driver runs the GPU tests on the processor, keeps its shaders in the same folder and
+# prints a line when it cannot, so it is told not to.
 [env]
 XDG_CACHE_HOME = { value = "/dev/null", force = true }
+MESA_SHADER_CACHE_DISABLE = { value = "true", force = true }

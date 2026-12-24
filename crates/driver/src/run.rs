@@ -1,5 +1,5 @@
 //! `baryon run`: builds a package into a scratch directory and runs it, or runs the program that an
-//! earlier run kept when nothing it was built from has changed ([`kept`]).
+//! earlier run kept when nothing it was built from has changed ([`kept`](crate::kept)).
 
 use crate::arguments::with_warnings;
 use crate::kept::{Inputs, PROGRAM, Programs};

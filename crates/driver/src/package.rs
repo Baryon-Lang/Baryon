@@ -41,7 +41,7 @@ pub(crate) fn list(root: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 /// Every source file of the package rooted at `root`, as its name in the package
-/// ([`module_path`]) and its text.
+/// ([`module_path()`]) and its text.
 ///
 /// # Errors
 ///
