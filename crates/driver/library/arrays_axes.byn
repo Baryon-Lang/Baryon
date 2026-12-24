@@ -1,0 +1,75 @@
+"""The running sums and products of a matrix, or along an axis of an array of rank 1 or 2:
+`m.cumsum()`, `m.cumsum(axis=1)` and `m.cumprod(axis=0)` (roadmap 1.14.32).
+
+Programs call them as methods, and none can import this file. The checker picks the function by
+the array and the arguments: a function ending in `_axis` takes a matrix and an axis, one in
+`_whole` a matrix alone, which it reads row by row as one long array, and one in `_line` a rank-1
+array and its one axis. `arrays.byn` holds the methods of a rank-1 array with no axis.
+"""
+
+from arrays import cumprod, cumsum
+
+
+def _check_axis(axis: int, rank: int) -> None:
+    """Panics when an array of `rank` dimensions has no `axis`, with NumPy's message."""
+    assert (
+        -rank <= axis and axis < rank
+    ), f"axis {axis} is out of bounds for array of dimension {rank}"
+
+
+def cumsum_line[T: Number](a: Array[T, 1], axis: int) -> Array[T, 1]:
+    """`a.cumsum(axis=0)` of a rank-1 array: `a.cumsum()`."""
+    _check_axis(axis, 1)
+    return cumsum(a)
+
+
+def cumprod_line[T: Number](a: Array[T, 1], axis: int) -> Array[T, 1]:
+    """`a.cumprod(axis=0)` of a rank-1 array: `a.cumprod()`."""
+    _check_axis(axis, 1)
+    return cumprod(a)
+
+
+def cumsum_whole[T: Number](a: Array[T, 2]) -> Array[T, 1]:
+    """`m.cumsum()`: the running sums of a matrix read row by row, a rank-1 array."""
+    values = a.flatten()
+    return cumsum(values)
+
+
+def cumprod_whole[T: Number](a: Array[T, 2]) -> Array[T, 1]:
+    """`m.cumprod()`: the running products of a matrix read row by row, a rank-1 array."""
+    values = a.flatten()
+    return cumprod(values)
+
+
+def cumsum_axis[T: Number](a: Array[T, 2], axis: int) -> Array[T, 2]:
+    """`m.cumsum(axis=k)`: a matrix of `m`'s shape with the running sums down each column for
+    axis 0, and along each row for axis 1. It keeps the element type, as `a.cumsum()` does."""
+    _check_axis(axis, 2)
+    rows, columns = a.shape
+    result = a.copy()
+    if axis == 1 or axis == -1:
+        for i in range(rows):
+            for j in range(1, columns):
+                result[i, j] += result[i, j - 1]
+        return result
+    for i in range(1, rows):
+        for j in range(columns):
+            result[i, j] += result[i - 1, j]
+    return result
+
+
+def cumprod_axis[T: Number](a: Array[T, 2], axis: int) -> Array[T, 2]:
+    """`m.cumprod(axis=k)`: a matrix of `m`'s shape with the running products down each column
+    for axis 0, and along each row for axis 1. It keeps the element type."""
+    _check_axis(axis, 2)
+    rows, columns = a.shape
+    result = a.copy()
+    if axis == 1 or axis == -1:
+        for i in range(rows):
+            for j in range(1, columns):
+                result[i, j] *= result[i, j - 1]
+        return result
+    for i in range(1, rows):
+        for j in range(columns):
+            result[i, j] *= result[i - 1, j]
+    return result

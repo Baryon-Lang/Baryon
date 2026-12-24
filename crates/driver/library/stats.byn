@@ -22,6 +22,33 @@ def median(a: Array[f64, 1]) -> f64:
     return unmoved_median(a, len(a))
 
 
+def median(a: Array[f64, 2]) -> f64:
+    """The median of every element of the matrix `a`, as `numpy.median` with no axis: the median
+    of its rows put end to end. Copies `a` once."""
+    values = a.flatten()
+    return median(values)
+
+
+def median(a: Array[f64, 2], axis: int) -> Array[f64, 1]:
+    """The median along one axis of the matrix `a`, as `numpy.median(a, axis=k)`: of each column
+    for axis 0, and of each row for axis 1. An axis counts from the end when it is negative, and
+    one the matrix does not have panics, where NumPy raises `AxisError`.
+
+    Copies one row or column at a time, so it needs the memory of one of them besides the result.
+    """
+    assert -2 <= axis and axis < 2, f"axis {axis} is out of bounds for array of dimension 2"
+    rows, columns = a.shape
+    if axis == 0 or axis == -2:
+        result = Array.zeros(columns)
+        for j in range(columns):
+            result[j] = median(a[:, j])
+        return result
+    result = Array.zeros(rows)
+    for i in range(rows):
+        result[i] = median(a[i, :])
+    return result
+
+
 def quantile(a: Array[f64, 1], q: f64) -> f64:
     """The `q` quantile of `a`, for `q` from 0 to 1, as `numpy.quantile` with its default
     method, "linear": the element at the fractional position `(n - 1) * q` of `a` sorted,

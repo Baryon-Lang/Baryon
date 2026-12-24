@@ -8,6 +8,7 @@ the rest of NumPy's statistics functions, with NumPy's names and results ([decis
 | Function | Result | NumPy |
 | --- | --- | --- |
 | `median(a)` | The middle value of `a` sorted, or the mean of the two middle values | `numpy.median(a)` |
+| `median(m, axis=k)` | The median of each column of a matrix for `k = 0`, of each row for `k = 1` | `numpy.median(m, axis=k)` |
 | `quantile(a, q)` | The value below which a fraction `q` of `a` lies, `q` from 0 to 1 | `numpy.quantile(a, q)` |
 | `percentile(a, q)` | The same with `q` in percent, from 0 to 100 | `numpy.percentile(a, q)` |
 | `average(a, weights)` | The mean of `a` weighted by `weights` | `numpy.average(a, weights=weights)` |
@@ -16,7 +17,7 @@ the rest of NumPy's statistics functions, with NumPy's names and results ([decis
 | `cov(x, y)` | The 2 by 2 covariance matrix of `x` and `y` | `numpy.cov(x, y)` |
 | `corrcoef(x, y)` | The 2 by 2 matrix of correlation coefficients of `x` and `y` | `numpy.corrcoef(x, y)` |
 
-Each takes rank-1 `Array[f64, 1]`s, and each gives the bits NumPy gives for the same arrays: it
+Each takes rank-1 `Array[f64, 1]`s, and `median` a matrix too; and each gives the bits NumPy gives for the same arrays: it
 rounds in the same places, not just to the same precision, so a test can compare a result with
 NumPy's using `==`. The one exception is the last bit of `cov` and `corrcoef`, where NumPy's
 order depends on the machine; see [`cov` and `corrcoef`](#cov-and-corrcoef).
@@ -44,6 +45,22 @@ of the middle values, and a mean starts from `0.0`.
 
 A NaN anywhere in `a` makes the median NaN, as in NumPy, since a NaN has no place in the sorted
 order. An empty array's median is NaN too; NumPy also warns.
+
+`median(m)` of an `Array[f64, 2]` is the median of all its elements, such as the pixels of an
+image, and `median(m, axis=0)` and `median(m, axis=1)` give one for each column and each row
+(roadmap 1.14.32). An axis may count from the end, and one a matrix does not have panics, where
+NumPy raises `AxisError`. With an axis, one row or column is copied at a time.
+
+```python
+from stats import median
+
+
+def main() -> None:
+    image = Array([[3.0, 1.0, 2.0], [0.0, 5.0, 4.0]])
+    print(median(image))          # 2.5
+    print(median(image, axis=0))  # [1.5 3.  3. ]
+    print(median(image, axis=1))  # [2. 4.]
+```
 
 ## `quantile` and `percentile`
 

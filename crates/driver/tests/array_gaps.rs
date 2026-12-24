@@ -61,11 +61,11 @@ def main() -> None:
    |                ^^^^^^ not an integer or a float
    = note: `levels.dropna()` leaves the missing values out, and `levels.fillna(nan)`, after `from math import nan`, puts NaN in their place
 
-error: `a` has type `Array[f64, 1]`, found `Array[f64 | None, 1]`
-  --> main.byn:23:32
+error: no overload of `median` takes these arguments
+  --> main.byn:23:25
    |
 23 |     print(sqrt(levels), median(levels), first(counts), longest(names))
-   |                                ^^^^^^ type `Array[f64 | None, 1]`
+   |                         ^^^^^^^^^^^^^^ no overload fits
    = note: `levels.dropna()` leaves the missing values out, and `levels.fillna(nan)`, after `from math import nan`, puts NaN in their place
 
 error: `counts` has type `Array[i64, 1]`, found `Array[i64 | None, 1]`
