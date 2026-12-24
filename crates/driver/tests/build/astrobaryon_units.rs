@@ -37,11 +37,11 @@ fn every_unit_name_is_on_the_page() {
         .lines()
         .filter_map(|line| Some(line.split_once(": Final = ")?.0))
         .filter(|name| {
-            let prefixed = |prefix: &&str| {
+            let starts = |prefix: &&str| {
                 name.strip_prefix(prefix)
                     .is_some_and(|rest| names.contains(rest))
             };
-            !names.contains(name) && !prefixes.iter().any(prefixed)
+            !names.contains(name) && !prefixes.iter().any(starts)
         })
         .collect();
     assert_eq!(lacking, [""; 0], "run page.py");
