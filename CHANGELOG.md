@@ -1279,6 +1279,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   Baryon was 1.25 times slower, and 1.93 s against 3.63 with `objective="snr"`
   ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap 4.2.14.9, 4.2.14.11 and
   4.2.14.12).
+- **FITS images read on every core.** `hdu.data`, `fits.getdata` and the rows of `hdu.section[...]`
+  go from the file into the array in one step: on 4 cores a 256 MB image takes 40 ms, from 90, and
+  2,000 of its 8,000 rows 12 ms, from 48
+  ([reference](docs/reference/data-files.md#reading-a-part-of-an-image), roadmap 4.2.19.15).
 
 ### Fixed
 

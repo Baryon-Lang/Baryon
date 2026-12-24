@@ -3,7 +3,7 @@
 //! reads the `data` of an HDU the program made.
 
 use crate::builder::Builder;
-use mir::{Argument, ArrayFile, Builtin, Callee, Constant, Operand, Place};
+use mir::{Argument, ArrayFile, Builtin, Callee, Constant, Operand, Place, Projection};
 use syntax::NodeId;
 use types::{Type, TypeKind};
 
@@ -36,7 +36,10 @@ impl Builder<'_> {
             .collect();
         let words = Place::from(self.table_list(int, words, node));
         let rank = Operand::Constant(Constant::integer(int, i128::from(rank)));
-        let image = self.temporary(self.fits_bytes_type(), node);
+        let Some(cut) = self.library_class("fits_section", "Cut") else {
+            return self.unsupported(node, "a section of a FITS image without the library");
+        };
+        let image = self.temporary(cut, node);
         self.drop_later(image);
         let image = Place::from(image);
         let callee = Callee::Function {
@@ -49,14 +52,14 @@ impl Builder<'_> {
             Argument::Borrow(words),
         ];
         self.raising_callee(callee, given, image.clone(), node);
-        // An empty path says that the image is in memory.
+        // An empty path says that the image, or its header, is in memory.
         let text = Type::new(self.db, TypeKind::Str);
         let empty = self.table_text_constant("");
         let path = Place::from(self.held(text, empty, node));
         let given = vec![
             Argument::Borrow(path),
-            Argument::Owned(Operand::Constant(Constant::integer(int, 0))),
-            Argument::Borrow(image),
+            Argument::Owned(Operand::Copy(image.clone().project(Projection::Field(1)))),
+            Argument::Borrow(image.project(Projection::Field(0))),
         ];
         let errors: Vec<_> = self.typed.errors(node).iter().take(1).copied().collect();
         let read = Callee::Builtin(Builtin::ArrayFile(ArrayFile::FitsData));
