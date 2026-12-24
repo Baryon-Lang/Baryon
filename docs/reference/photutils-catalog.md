@@ -103,7 +103,7 @@ one source. The names are Photutils':
 | Quality | `flags` |
 | Apertures | `kron_aperture`, `local_background_aperture`: [one per source](#the-sources-apertures) |
 | Cutouts | `segment_cutout`, `data_cutout`, `conv_data_cutout`, `error_cutout`, `background_cutout`, `cutout_mask` |
-| Sky, with `wcs=` | `sky_centroid`, `sky_centroid_icrs`, `sky_centroid_win`, `sky_centroid_quad`, `sky_centroid_err`, `sky_centroid_ra_err`, `sky_centroid_dec_err` and the `win` and `quad` errors, `sky_bbox_ll`, `sky_bbox_ul`, `sky_bbox_lr`, `sky_bbox_ur`, `sky_orientation` |
+| Sky, with `wcs=` | `sky_centroid`, `sky_centroid_icrs`, `sky_centroid_win`, `sky_centroid_quad`, `sky_centroid_err`, `sky_centroid_ra_err`, `sky_centroid_dec_err`, `sky_centroid_win_err`, `sky_centroid_win_ra_err`, `sky_centroid_win_dec_err`, `sky_centroid_quad_err`, `sky_centroid_quad_ra_err`, `sky_centroid_quad_dec_err`, `sky_bbox_ll`, `sky_bbox_ul`, `sky_bbox_lr`, `sky_bbox_ur`, `sky_orientation` |
 
 And these methods:
 

@@ -411,9 +411,10 @@ def main() -> Raises[None, OSError | ValueError | StopIteration]:
   quote written twice; a quote inside a bare cell is a character like any other.
 - Line ends are read as `"\n"`, inside quotes too. To keep those of a quoted cell as they are, open
   the file with `newline=""`, as Python programs do.
-- A reader is an [iterator](syntax.md#iterators): a `for` loop, a comprehension such as
-  `rows = [row for row in csv.reader(f)]`, and `next(rows)` take its rows. `reader.line_num` counts
-  the lines read so far, and `DictReader(f).fieldnames` holds the names.
+- `csv.reader` gives a `csv.Reader`, the type to write for a parameter, and `csv.writer` below a
+  `csv.Writer`. A reader is an [iterator](syntax.md#iterators): a `for` loop, a comprehension such
+  as `rows = [row for row in csv.reader(f)]`, and `next(rows)` take its rows. `reader.line_num`
+  counts the lines read so far, and `DictReader(f).fieldnames` holds the names.
 
 **Cost.** The rest of the file is read into memory when the reader is made. Then each row costs one
 `split` of its line, or a few when it has quotes. A file of a million rows and 44 MB takes about as

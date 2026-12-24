@@ -211,7 +211,8 @@ def cholesky(a: Array[complex128, 2]) -> Raises[Array[complex128, 2], LinAlgErro
 ```
 
 The lower triangular matrix `l` with `l @ lᵀ == a`, for a symmetric positive definite `a`, such
-as a covariance or a stiffness matrix. It reads only `a`'s lower triangle, as NumPy does, and
+as a covariance or a stiffness matrix. It is `numpy.linalg.cholesky`; SciPy's gives the upper
+triangle, `l.T`, unless `lower=True`. It reads only `a`'s lower triangle, as NumPy does, and
 costs about n³/3 multiply-adds, half of `lu_factor`'s. Raises
 `LinAlgError("Matrix is not positive definite")` when `a` is not; panics when `a` is not square.
 

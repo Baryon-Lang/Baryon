@@ -149,6 +149,16 @@ pub(crate) fn member_note(wanted: &str) -> Option<&'static str> {
 /// The note for a function or class of `photutils` that has no parameter `wanted`, when
 /// `Photutils`' has one. `has` says whether it has a parameter of a name.
 pub(crate) fn parameter_note(wanted: &str, has: impl Fn(&str) -> bool) -> Option<String> {
+    // What 0.5.0 called an argument that `Photutils` has always had under one name (1.14.58).
+    let own = match wanted {
+        "params" => "params_table",
+        "isophotes" => "iso_list",
+        "stars" => "stars_list",
+        _ => "",
+    };
+    if !own.is_empty() && has(own) {
+        return Some(format!("write `{own}`, its name in Photutils"));
+    }
     renamed_value_note(wanted, has).or_else(|| {
         let note = match wanted {
             "maxgerr" | "going_inwards" => "leave it out: Photutils takes it and does not use it",

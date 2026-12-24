@@ -38,7 +38,7 @@ class PSFFitInfo(Struct):
     param_cov: Array[f64, 2] | None  # the covariance of the star's free parameters, if known
 
     def copied(self) -> PSFFitInfo:
-        """A copy."""
+        """A copy. For the library's own use: it may change in any release."""
         return PSFFitInfo(self.status, self.message.copy(), _copied(self.param_cov))
 
 
