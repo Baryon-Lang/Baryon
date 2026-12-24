@@ -10,7 +10,7 @@ use super::calls::Arguments;
 use super::overloads::Given;
 use database::File;
 use syntax::NodeId;
-use types::{Parameter, Signature, Type};
+use types::{Parameter, Signature, Type, TypeKind};
 
 /// The most characters a list of overloads may take before the note says instead what is wrong.
 const LONGEST: usize = 700;
@@ -165,6 +165,9 @@ impl<'db> Body<'db> {
                 *filled.get_mut(place)? = true;
                 if !fits(index, place, argument) {
                     let wanted = candidate.parameters[place].ty;
+                    if self.takes_arrays_elsewhere(candidates, place, wanted, argument.ty) {
+                        return None;
+                    }
                     let note = self.conversion_note(node, wanted, argument.ty)?;
                     if !notes.contains(&note) {
                         notes.push(note);
@@ -184,6 +187,27 @@ impl<'db> Body<'db> {
             .filter_map(conversions)
             .min_by_key(Vec::len)
             .map(|notes| notes.join("; "))
+    }
+
+    /// Whether `found` is an array, one number is `wanted` at `place`, and another overload of
+    /// `candidates` takes an array there, as `isclose` does: the function then does not take one
+    /// number at a time, and the list of its overloads says more.
+    fn takes_arrays_elsewhere(
+        &self,
+        candidates: &[Candidate<'db>],
+        place: usize,
+        wanted: Type<'db>,
+        found: Type<'db>,
+    ) -> bool {
+        let is_array = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Array { .. });
+        is_array(found)
+            && !is_array(wanted)
+            && candidates.iter().any(|candidate| {
+                candidate
+                    .parameters
+                    .get(place)
+                    .is_some_and(|parameter| is_array(parameter.ty))
+            })
     }
 
     /// The note for a call that gives an array with missing values where some overload among
