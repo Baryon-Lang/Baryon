@@ -80,6 +80,9 @@ pub(crate) struct Lowerer<'a> {
     pub(crate) builder: TreeBuilder,
     /// The source text, for the few nodes whose range Ruff does not record.
     pub(crate) text: &'a str,
+    /// The range of the generator expression that the call being added reads whole, until that
+    /// argument is added.
+    pub(crate) whole_generator: Option<TextRange>,
 }
 
 impl<'a> Lowerer<'a> {
@@ -88,6 +91,7 @@ impl<'a> Lowerer<'a> {
         Self {
             builder: TreeBuilder::new(file),
             text,
+            whole_generator: None,
         }
     }
 
