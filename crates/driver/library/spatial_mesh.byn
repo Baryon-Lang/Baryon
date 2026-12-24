@@ -18,6 +18,8 @@ from spatial_predicates import turn, within
 
 GHOST: Final = -1
 """The corner at infinity."""
+_EDGE: Final = 2.220446049250313e-14
+"""How far outside a triangle, as a part of it, counts as on its side: SciPy's 100 roundings."""
 
 
 class Mesh(Struct):
@@ -149,7 +151,7 @@ class _Hole(Struct):
 
 
 def _insert(mesh: InOut[Mesh], hole: InOut[_Hole], p: int, start: int) -> int:
-    """Puts point `p` in, looking for its place from triangle `start`; gives a triangle beside it."""
+    """Puts point `p` in, looking for its place from triangle `start`; gives a triangle at it."""
     home = found_from(mesh, mesh.x[p], mesh.y[p], start)
     for k in range(3):
         corner = mesh.corners[3 * home + k]
@@ -247,3 +249,37 @@ def found_from(mesh: Mesh, x: f64, y: f64, start: int) -> int:
         for k in range(3):
             if mesh.corners[3 * t + k] == GHOST:
                 return t
+
+
+def held_by(mesh: Mesh, x: f64, y: f64, start: int) -> int:
+    """`found_from`, but a place outside by no more than rounding is in the triangle beside it."""
+    t = found_from(mesh, x, y, start)
+    for k in range(3):
+        if mesh.corners[3 * t + k] == GHOST:
+            u = mesh.across[3 * t + k]
+            a, b, c = shares(mesh, u, x, y)
+            return u if min(a, min(b, c)) >= -_EDGE else t
+    return t
+
+
+def is_ghost(mesh: Mesh, t: int) -> bool:
+    """Whether triangle `t` lies outside, with a corner at infinity."""
+    return min(mesh.corners[3 * t], min(mesh.corners[3 * t + 1], mesh.corners[3 * t + 2])) < 0
+
+
+def shares(mesh: Mesh, t: int, x: f64, y: f64) -> tuple[f64, f64, f64]:
+    """The weights of the three corners of triangle `t` whose mean is the place `(x, y)`, summing to
+    1: all 0 or above inside it."""
+    a = mesh.corners[3 * t]
+    b = mesh.corners[3 * t + 1]
+    c = mesh.corners[3 * t + 2]
+    ax = mesh.x[a] - mesh.x[c]
+    ay = mesh.y[a] - mesh.y[c]
+    bx = mesh.x[b] - mesh.x[c]
+    by = mesh.y[b] - mesh.y[c]
+    dx = x - mesh.x[c]
+    dy = y - mesh.y[c]
+    whole = ax * by - ay * bx
+    first = (dx * by - dy * bx) / whole
+    second = (ax * dy - ay * dx) / whole
+    return first, second, 1.0 - first - second

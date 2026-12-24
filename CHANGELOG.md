@@ -20,9 +20,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `shapiro`, `chi2_contingency`, `describe` and 28 more
   ([reference](docs/reference/statistical-tests.md), roadmap 3.23.2).
 - A `signal` module with the filters of `scipy.signal`, under SciPy's names: `butter`, `cheby1`,
-  `ellip`, `iirdesign`, `firwin`, `lfilter`, `filtfilt`, `sosfiltfilt`, `freqz` and the rest, and
-  the 23 windows of `signal.windows` ([reference](docs/reference/signal-filters.md), roadmap 3.36.1
-  and 3.36.2).
+  `ellip`, `iirdesign`, `firwin`, `lfilter`, `filtfilt`, `sosfiltfilt`, `freqz` and the rest, and the
+  23 windows of `signal.windows`
+  ([reference](docs/reference/signal-filters.md), roadmap 3.36.1 and 3.36.2).
 - The rest of `scipy.signal` that its guide uses, in `signal`: spectra with `welch`, `spectrogram`,
   `stft` and `lombscargle`, `find_peaks`, smoothing with `savgol_filter` and `medfilt`, `resample`,
   `hilbert`, `convolve`, `correlate` and test waves
@@ -31,9 +31,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `jac`, `hess` and `hessp`; `root` and `fsolve` for systems of equations; `linear_sum_assignment`;
   and `rosen` with its derivatives
   ([reference](docs/reference/optimize-methods.md), roadmap 3.20.9 and 3.20.10).
-- A guide page on [sharing a program you built](docs/guide/sharing-programs.md): which notices to
-  put beside it. Releases up to 0.5.0 left out MINPACK's notice, which `curve_fit` and
-  `least_squares` need; `THIRD-PARTY-NOTICES.md` now has it (roadmap 0.8.28).
+- A guide page on [sharing a program you built](docs/guide/sharing-programs.md): which notices to put
+  beside it. Releases up to 0.5.0 left out MINPACK's notice, which `curve_fit` and `least_squares`
+  need; `THIRD-PARTY-NOTICES.md` now has it (roadmap 0.8.28).
 - `optimize.minimize` with constraints, by SLSQP: `ineq=` and `eq=` are functions that return an
   array of values to keep at 0 or above, or at 0. `optimize.nnls` finds least squares with no value
   below zero ([reference](docs/reference/optimize-methods.md#constraints), roadmap 3.20.4).
@@ -80,9 +80,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Lists have `sort`, with `reverse=`, `reverse` and `count`
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.48).
 - A function that can raise may be passed where a `Callable` takes fewer parameters, when the rest
-  have defaults ([A function with defaulted extra
-  parameters](docs/reference/function-types.md#a-function-with-defaulted-extra-parameters), roadmap
-  1.7.49).
+  have defaults
+  ([A function with defaulted extra parameters](docs/reference/function-types.md#a-function-with-defaulted-extra-parameters),
+  roadmap 1.7.49).
 - Lists join and repeat, `xs + ys`, `[0.0] * n`, `xs += ys`, `xs *= n` and `xs.extend(ys)`, and
   text repeats, `"-" * 40` ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.51).
 - A class's comparison method may give anything, not only a `bool`: `fluxes > 2.0` can give an
@@ -92,12 +92,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   stacking and the inner join keep it, assigning converts to it, and `print` shows it in a second
   heading line ([decision 0100](docs/decisions/0100-frames-with-units-times-and-positions.md),
   roadmap 4.2.6.3).
-- **[`astrobaryon.table`](docs/reference/astrobaryon-table.md)**: `Table.read` and `Table.write`
-  read and write AstroPy's ECSV files, units included, and convert the file's unit to the field's.
+- **[`astrobaryon.table`](docs/reference/astrobaryon-table.md)**: `Table.read` and `Table.write` read
+  and write AstroPy's ECSV files, units included, and convert the file's unit to the field's.
   `columns={"color": "B-V"}` ties a field to a column of any name (roadmap 4.2.6.2 and 4.2.6.3).
 - **`Table.info(path)`** lists a file's columns with their types, units, missing values and
-  descriptions, and its notes. `info.struct("Star")` writes the struct and the `Table.read` call
-  that read the file, to paste into a program (roadmap 4.2.6.8).
+  descriptions, and its notes. `info.struct("Star")` writes the struct and the `Table.read` call that
+  read the file, to paste into a program (roadmap 4.2.6.8).
 - **`Time`, `TimeDelta` and `SkyCoord` of many** answer `len(t)`, `t[i]`, `t[1:3]`, `t[mask]` and
   `t[order]`, and a `for` loop visits each. `times > start` and the other comparisons give one
   `bool` for each time (roadmap 4.2.6.9). `t.at(i)` stays.
@@ -106,20 +106,19 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `Table.write` keep the three in an ECSV file as AstroPy does, and a time that says more than a
   `Time` holds is an error ([reference](docs/reference/astrobaryon-table.md#columns-of-times),
   roadmap 4.2.6.4).
-- **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to
-  the field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the
-  columns. A unit, a time's scale or a position's frame that would be lost is an error
+- **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to the
+  field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the columns.
+  A unit, a time's scale or a position's frame that would be lost is an error
   ([reference](docs/reference/astrobaryon-table.md#fits-files), roadmap 4.2.6.7).
 - **`TimeSeries.read(path, format="tess.fits")`**, and `"kepler.fits"`, reads a light curve into a
   `DataFrame` whose `time` column holds times, with the rows that have none dropped, as AstroPy does
   ([reference](docs/reference/astrobaryon-timeseries.md#timeseriesread), roadmap 4.2.6.10).
-- **A `DataFrame` column of sky positions**, `place: SkyCoord`: one frame of reference, with
-  distances, motions and times of observation kept row by row through every operation. Two frames of
-  reference in one column stop the program. `Table.read` and `Table.write` keep the frame, equinox
-  and time of observation in an ECSV file as AstroPy does, and positions that say more than the file
-  or a `SkyCoord` holds are an error
-  ([reference](docs/reference/astrobaryon-table.md#columns-of-positions), roadmap 4.2.6.5 and
-  4.2.6.12).
+- **A `DataFrame` column of sky positions**, `place: SkyCoord`: one frame of reference, with distances,
+  motions and times of observation kept row by row through every operation. Two frames of reference in
+  one column stop the program. `Table.read` and `Table.write` keep the frame, equinox and time of
+  observation in an ECSV file as AstroPy does, and positions that say more than the file or a
+  `SkyCoord` holds are an error
+  ([reference](docs/reference/astrobaryon-table.md#columns-of-positions), roadmap 4.2.6.5 and 4.2.6.12).
 - **`separation` and `position_angle` of many positions**, with one position, from one, or pair by
   pair, so `stars[stars.place.separation(center).degree < 1.0]` is a cone search. Each angle has
   AstroPy's bits, and 1,000,000 take 0.03 s on 4 cores against AstroPy's 0.10 s
@@ -172,12 +171,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   Gaia archive and VizieR, `.vot.gz` included, with its units. 300,000 rows of five columns read in
   0.52 s against AstroPy's 2.22, and write in 0.85 s against 5.2
   ([reference](docs/reference/votable-files.md), roadmap 4.2.6.6).
-- **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to
-  the field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the
-  columns. A unit, a time's scale or a position's frame that would be lost is an error
+- **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to the
+  field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the columns.
+  A unit, a time's scale or a position's frame that would be lost is an error
   ([reference](docs/reference/astrobaryon-table-fits.md), roadmap 4.2.6.7).
-- **A column of times in a FITS table**: `Table.read` and `Table.write` keep every bit of each time
-  and its scale, as AstroPy stores them, and read the dates other programs write
+- **A column of times in a FITS table**: `Table.read` and `Table.write` keep every bit of each time and
+  its scale, as AstroPy stores them, and read the dates other programs write
   ([reference](docs/reference/astrobaryon-table-fits.md#times-in-fits-files), roadmap 4.2.6.11).
 - **A column of sky positions in a FITS table**: `Table.read` and `Table.write` keep the frame,
   equinox, distances, motions and times of observation, as AstroPy stores them
@@ -265,10 +264,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   AstroPy's `ascii.fixed_width`, `ascii.fixed_width_two_line` and `ascii.fixed_width_no_header`. A
   character outside the columns is an error, where AstroPy drops it
   ([reference](docs/reference/fixed-width-tables.md), roadmap 4.2.6.15).
-- **CDS and AAS tables**: `Table.read(path, format="ascii.cds")` and `"ascii.mrt"` take the tables
-  of the CDS and the machine-readable ones of the AAS journals, with their units and missing values,
-  and `Table.write` with `"ascii.mrt"` writes them so that every number reads back, which AstroPy's
-  do not always ([reference](docs/reference/machine-readable-tables.md), roadmap 4.2.6.16).
+- **CDS and AAS tables**: `Table.read(path, format="ascii.cds")` and `"ascii.mrt"` take the tables of
+  the CDS and the machine-readable ones of the AAS journals, with their units and missing values, and
+  `Table.write` with `"ascii.mrt"` writes them so that every number reads back, which AstroPy's do
+  not always ([reference](docs/reference/machine-readable-tables.md), roadmap 4.2.6.16).
 - An enum member's `name`, `Phase.GAS.name`, is the `str` `"GAS"`, and a program copied from Python
   keeps its line `from enum import Enum` ([Enums](docs/reference/structs.md#enums), roadmap 1.7.52).
 - **Images.** The [`images`](docs/reference/images.md) module opens, converts and saves PNG,
@@ -355,18 +354,18 @@ Changes merged since 0.5.0. They become the notes of the next release.
   with a value, `Phase(2)`, which raises `ValueError` when there is none, all as in Python
   ([Enums](docs/reference/structs.md#enums), roadmap 1.7.52).
 - `min` and `max` of a list of `bool`s, `str`s or tuples, `max(words, key=len)`, and
-  `min(times, default=0.0)` or `default=None` for a list that may be empty ([The smallest and
-  largest element](docs/reference/collection-types.md#the-smallest-and-largest-element), roadmap
-  1.7.57).
+  `min(times, default=0.0)` or `default=None` for a list that may be empty
+  ([The smallest and largest element](docs/reference/collection-types.md#the-smallest-and-largest-element),
+  roadmap 1.7.57).
 - A slice, `+` or `*` of a list of structs, arrays or lists is a compile error that shows the
   copies to write, such as `[stars[i].copy() for i in range(1, len(stars))]`, where the build
   stopped with "not lowered yet" ([Lists](docs/reference/collection-types.md#lists), roadmap
   1.7.83).
-- **CDS and AAS tables**: `Table.read(path, format="ascii.cds")` and `"ascii.mrt"` take the tables
-  of the CDS and the machine-readable ones of the AAS journals, with their units and missing values,
-  and `Table.write` with `"ascii.mrt"` writes them so that every number reads back, which AstroPy's
-  do not always. `readme="ReadMe"` reads a table that the `ReadMe` of its catalog describes, as most
-  of VizieR has them ([reference](docs/reference/machine-readable-tables.md), roadmap 4.2.6.16 and
+- **CDS and AAS tables**: `Table.read(path, format="ascii.cds")` and `"ascii.mrt"` take the tables of
+  the CDS and the machine-readable ones of the AAS journals, with their units and missing values, and
+  `Table.write` with `"ascii.mrt"` writes them so that every number reads back, which AstroPy's do
+  not always. `readme="ReadMe"` reads a table that the `ReadMe` of its catalog describes, as most of
+  VizieR has them ([reference](docs/reference/machine-readable-tables.md), roadmap 4.2.6.16 and
   4.2.6.17).
 - `str(x)` of any value `print` writes, such as `str(1.5)`, `str([1, 2])` or `str(None)`
   ([Everyday built-in functions](docs/reference/built-in-functions.md#str), roadmap 1.7.68).
@@ -442,8 +441,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   the method of Fruchter and Hook. With `color="R"` it takes raw frames of a colour camera and fills
   in no colours, which made drawn red stars a fifth narrower. The numbers are those of STScI's
   `drizzle` ([reference](docs/reference/image-drizzle.md), roadmap 4.9.12).
-- `images.stacking.match_levels` works out the scale, the sky level and the weight of each frame of
-  a stack from its stars, its sky and its noise
+- `images.stacking.match_levels` works out the scale, the sky level and the weight of each frame of a
+  stack from its stars, its sky and its noise
   ([reference](docs/reference/image-stacking.md#frames-that-differ), roadmap 4.9.10.6).
 - `images.stacking` has three more rules for throwing out satellites and cosmic rays:
   `WinsorizedClip()`, the best choice from 8 frames on, `DriftClip()`, for a sky that brightens or
@@ -604,19 +603,18 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([The sources' apertures](docs/reference/photutils-catalog.md#the-sources-apertures), roadmap
   4.7.20).
 - `SigmaClip`, `sigma_clip` and `sigma_clipped_stats` take `grow=`, which clips the neighbours of a
-  clipped value too ([Clipping that
-  grows](docs/reference/astrobaryon-stats.md#clipping-that-grows)), in every part of
-  Photutils-Baryon that takes a clipper. The background and RMS estimators take `axis=`;
-  `Background2D` takes `filter_size=3` and draws its boxes with `plot_meshes`; and `LocalBackground`
-  takes lists of positions and runs on every core: 20,000 rings take 0.10 s on 4 cores, where
-  Photutils takes 0.20 s with 4 threads ([Background
-  estimation](docs/reference/photutils-background.md), roadmap 4.7.27).
+  clipped value too ([Clipping that grows](docs/reference/astrobaryon-stats.md#clipping-that-grows)),
+  in every part of Photutils-Baryon that takes a clipper. The background and RMS estimators take
+  `axis=`; `Background2D` takes `filter_size=3` and draws its boxes with `plot_meshes`; and
+  `LocalBackground` takes lists of positions and runs on every core: 20,000 rings take 0.10 s on 4
+  cores, where Photutils takes 0.20 s with 4 threads
+  ([Background estimation](docs/reference/photutils-background.md), roadmap 4.7.27).
 - `make_model_image` draws each source on its own bounding box, on one of `bbox_factor` widths, or
-  on one from `model_shapes` ([The box of each
-  source](docs/reference/photutils-datasets.md#the-box-of-each-source)). It and the kernels of
-  `astrobaryon.convolution` take `"integrate"`, the model integrated over each pixel, with AstroPy's
-  bits for a smooth model: 1,000 stars in boxes of 25 by 25 take 2.8 s on 4 cores. `Gaussian2D` and
-  `Box2D` have `bounding_box` (roadmap 4.7.28).
+  on one from `model_shapes`
+  ([The box of each source](docs/reference/photutils-datasets.md#the-box-of-each-source)). It and the
+  kernels of `astrobaryon.convolution` take `"integrate"`, the model integrated over each pixel,
+  with AstroPy's bits for a smooth model: 1,000 stars in boxes of 25 by 25 take 2.8 s on 4 cores.
+  `Gaussian2D` and `Box2D` have `bounding_box` (roadmap 4.7.28).
 - Polygon apertures from corners in an image or on the sky, `PolygonAperture.from_vertices`, and
   regular ones, `from_regular_polygon`, with their radii, side and angles; `to_polygon` of circles,
   ellipses and rectangles; `area_overlap`, the area of an aperture that lies on an image; and
@@ -626,8 +624,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   your own, a struct with the trait `PSFFinder`, as `finder=` when they are called. Their
   `results_to_init_params` can keep the stars without a fit and the stars' numbers, and
   `results_to_model_params` gives the fitted parameters by the model's names ([A fitter or a finder
-  of your own
-  choice](docs/reference/photutils-psf-photometry.md#a-fitter-or-a-finder-of-your-own-choice),
+  of your own choice](docs/reference/photutils-psf-photometry.md#a-fitter-or-a-finder-of-your-own-choice),
   roadmap 4.7.30).
 - `AperturePhotometry`, `ApertureStats`, `PSFPhotometry` and `IterativePSFPhotometry` take an
   `NDData` or a `CCDData` and use its own mask, errors and world coordinate system ([Images that
@@ -648,9 +645,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Faster: a loop that converts floats to an integer type, or integers to a narrower one, `astype`
   included, converts several elements at once in a release build and checks them after its last one:
   `f32` to `u8`, `u16` and `i32` takes 0.15 to 0.25 times as long, `f64` to them 0.35 to 0.55 times,
-  and three `f32`s to three arrays of `u8` each time round 0.2 times. A value that does not fit
-  stops the program with the same message at the same line
-  ([Conversions](docs/reference/types.md#conversions), roadmap 2.14).
+  and three `f32`s to three arrays of `u8` each time round 0.2 times. A value that does not fit stops
+  the program with the same message at the same line ([Conversions](docs/reference/types.md#conversions), roadmap 2.14).
 - Faster: a loop over the pixels of an image, an array whose last dimension holds two to four
   channels, that names each channel, `out[y, x, 0]` and so on, in a release build: brightening a
   `u8` image takes 0.65 times as long, turning one to gray 0.65 times and writing `f32` colors as
@@ -723,10 +719,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   processor's cache better, with the same digits. On 4 cores `fft` of 2²⁰ points takes 20 ms, where
   it took 72, and of 2²² points 0.14 s, where it took 0.48; NumPy takes 36 ms and 0.20 s
   ([`fft`](docs/reference/linear-algebra.md#fft), roadmap 3.10.12).
-- Faster: `convolve_fft` does less work twice, with the same digits. On one core a 2048 by 2048
-  image takes 0.84 s, where it took 1.36 (AstroPy 0.73), and on four 0.33 s, where it took 0.59
-  (0.80). A line of a million values takes 0.45 s on one core, where it took 2.5 ([Convolution by
-  transforms](docs/reference/astrobaryon-convolution.md#cost), roadmap 2.24).
+- Faster: `convolve_fft` does less work twice, with the same digits. On one core a 2048 by 2048 image
+  takes 0.84 s, where it took 1.36 (AstroPy 0.73), and on four 0.33 s, where it took 0.59 (0.80). A
+  line of a million values takes 0.45 s on one core, where it took 2.5
+  ([Convolution by transforms](docs/reference/astrobaryon-convolution.md#cost), roadmap 2.24).
 - **Programs that use a wide union compile faster.** An arm of a `match`, or of a method called on
   a union, for a struct that the program never makes is left out, with whatever only that arm
   calls. A program that adds two AstroBaryon models compiled every model there is and now
@@ -788,14 +784,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   π ([#2377](https://github.com/Baryon-Lang/Baryon/issues/2377), found by Neon, roadmap 1.9.1439).
 - `baryon check` refuses `str(value)` of a type parameter's value and says to write `f"{value}"`,
   which builds; only the build stopped (roadmap 1.7.32).
-- A FITS header that holds a character past ASCII, such as `é` in a comment, reads with a `?` for
-  each of its bytes, as in AstroPy. A table's header stopped the program with an index out of range,
-  and `fits.getheader` kept the character and then could not read the card's value (issue #2464,
+- A FITS header that holds a character past ASCII, such as `é` in a comment, reads with a `?` for each
+  of its bytes, as in AstroPy. A table's header stopped the program with an index out of range, and
+  `fits.getheader` kept the character and then could not read the card's value (issue #2464,
   roadmap 1.9.2190).
 - Two functions of a class without `self` may share a name when only their first parameter differs,
   `make(pixels: Array[u8, 3])` and `make(pixels: Array[u16, 3])`; they were refused as defined twice
-  ([Methods defined more than
-  once](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
+  ([Methods defined more than once](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
   [#2186](https://github.com/Baryon-Lang/Baryon/issues/2186), found by Claude, roadmap 1.9.2121).
 - Fixed: two functions of a class, which take no `self`, may share a name when only their first
   parameter's type differs, as `Image.make` for an `Array[u8, 3]` and for an `Array[u16, 3]`
@@ -805,9 +800,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `struve` no longer takes seconds at a huge order
   ([#2315](https://github.com/Baryon-Lang/Baryon/issues/2315), found by Claude, roadmap
   1.9.2150).
-- A change to part of what a property gives, as `a.values[0] = 5.0`, `a.values.append(2.0)` or a
-  call that takes `a.values` as `InOut`, is an error that says to name the value first. A property
-  gives a new value on every read, so the change was lost without a word
+- A change to part of what a property gives, as `a.values[0] = 5.0`, `a.values.append(2.0)` or a call
+  that takes `a.values` as `InOut`, is an error that says to name the value first. A property gives
+  a new value on every read, so the change was lost without a word
   ([#2501](https://github.com/Baryon-Lang/Baryon/issues/2501), found by Claude, roadmap 4.2.19.1).
 - A `Final` constant may be computed from those of `math`: with `from math import pi`,
   `G: Final = 4.0 * pi * pi` is a number in every use, and so is one built with `math.sqrt`
@@ -824,12 +819,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Repeating a list or a text more often than memory holds, `[0.0] * 10**15`, stops the program at
   once with `out of memory`, where it first filled the memory, and an empty list repeats at once
   ([Lists](docs/reference/collection-types.md#lists), issue #2524, roadmap 1.9.1441).
-- `Image.rectangle` and `Image.ellipse` with a `fill` and a wrong `outline` raise before they draw,
-  so the picture stays as it was ([Drawing](docs/reference/images.md), issue #2542, roadmap
-  1.9.1444).
-- `re` refuses the flags that Python refuses, `re.A | re.U` and the flag 4, given with the pattern
-  or written in it, `(?u)` ([Regular expressions](docs/reference/regular-expressions.md), issue
-  #2527, roadmap 1.9.1443).
+- `Image.rectangle` and `Image.ellipse` with a `fill` and a wrong `outline` raise before they draw, so
+  the picture stays as it was ([Drawing](docs/reference/images.md), issue #2542, roadmap 1.9.1444).
+- `re` refuses the flags that Python refuses, `re.A | re.U` and the flag 4, given with the pattern or
+  written in it, `(?u)` ([Regular expressions](docs/reference/regular-expressions.md), issue #2527,
+  roadmap 1.9.1443).
 - `star in stars`, `stars.count(star)`, `index`, `remove` and `==` on lists and tuples of structs
   call the struct's `__eq__`, in Python's order; the check passed them and the build stopped. For
   items no comparison is built for, and for a slice `stars[0:1] = more` of structs that move, the
@@ -3077,21 +3071,23 @@ New since 0.4.0. Each is tested and documented, and each may still change before
 - Added: the `ITRS` frame in `astrobaryon.coordinates`, axes fixed to the turning Earth:
   `ITRS(obstime=t)` takes any `SkyCoord` in, read as `x`, `y` and `z` in parsecs or as a
   `unit_vector`, and out, through CIRS, and straight to and from `AltAz` with AstroPy's own
-  refraction, each matching AstroPy 8.0.2 to the last bit ([Axes that turn with the
-  Earth](docs/reference/sky-coordinates.md#axes-that-turn-with-the-earth-itrs), roadmap 4.2.4.2).
-- Added: the `GCRS` and `CIRS` frames in `astrobaryon.coordinates`, the sky seen from the Earth's
-  centre at a time and the same on the celestial intermediate pole: `GCRS(obstime=t)` and
-  `CIRS(obstime=t)`, with `table=` for many frames, take any `SkyCoord` in and out with a distance
-  and its parallax, by AstroPy's own steps between them and to `AltAz`, each matching AstroPy 8.0.2
-  to the last bit. A frame takes the place and air of the `AltAz` frame a coordinate came through
-  where the program leaves them out, as AstroPy's `transform_to` does ([The sky from the Earth's
-  centre](docs/reference/sky-coordinates.md#the-sky-from-the-earths-centre-gcrs-and-cirs), roadmap
-  4.2.4.2).
-- Added: the `AltAz` frame in `astrobaryon.coordinates`. `AltAz(obstime=t, location=site)`, with
-  refraction when `pressure=` is given and an Earth orientation `table=` for many frames, takes any
-  `SkyCoord` into azimuth and altitude, its parallax included, and back, with `az`, `alt` and
-  `secz`, each matching AstroPy 8.0.2 to the last bit ([Seeing a position from the
-  ground](docs/reference/sky-coordinates.md#seeing-a-position-from-the-ground), roadmap 4.2.4.2).
+  refraction, each matching AstroPy 8.0.2 to the last bit
+  ([Axes that turn with the Earth](docs/reference/sky-coordinates.md#axes-that-turn-with-the-earth-itrs),
+  roadmap 4.2.4.2).
+- Added: the `GCRS` and `CIRS` frames in `astrobaryon.coordinates`, the sky seen from the
+  Earth's centre at a time and the same on the celestial intermediate pole: `GCRS(obstime=t)`
+  and `CIRS(obstime=t)`, with `table=` for many frames, take any `SkyCoord` in and out with a
+  distance and its parallax, by AstroPy's own steps between them and to `AltAz`, each matching
+  AstroPy 8.0.2 to the last bit. A frame takes the place and air of the `AltAz` frame a
+  coordinate came through where the program leaves them out, as AstroPy's `transform_to` does
+  ([The sky from the Earth's centre](docs/reference/sky-coordinates.md#the-sky-from-the-earths-centre-gcrs-and-cirs),
+  roadmap 4.2.4.2).
+- Added: the `AltAz` frame in `astrobaryon.coordinates`. `AltAz(obstime=t, location=site)`,
+  with refraction when `pressure=` is given and an Earth orientation `table=` for many frames,
+  takes any `SkyCoord` into azimuth and altitude, its parallax included, and back, with `az`,
+  `alt` and `secz`, each matching AstroPy 8.0.2 to the last bit
+  ([Seeing a position from the ground](docs/reference/sky-coordinates.md#seeing-a-position-from-the-ground),
+  roadmap 4.2.4.2).
 - Added: `Angle`, `Longitude`, `Latitude` and `EarthLocation` in `astrobaryon.coordinates`:
   angles from sexagesimal text, a number and its unit or a quantity, written with `to_string` in
   every style AstroPy's takes, `wrap_at`, latitudes refused past the poles, places from
@@ -3169,12 +3165,12 @@ New since 0.4.0. Each is tested and documented, and each may still change before
   prints with AstroPy's name and converts with AstroPy's factor, checked to the last bit; the
   dimensionless and logarithmic units and AstroPy's constants are not in it yet
   ([AstroPy's units](docs/reference/astrobaryon-units.md), roadmap 4.2.3.1).
-- Added: a struct's methods and `__init__` may be defined more than once, with different parameter
-  types, in a program's own code too. A call picks the definition its arguments fit, by the rules
-  overloaded library functions use, so `Time("J2000")` and `Time(2451545.0)` can both be AstroPy's
-  spelling; a trait takes the definition with its signature ([Overloaded functions and
-  methods](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once), decision 0086,
-  roadmap 1.7.27).
+- Added: a struct's methods and `__init__` may be defined more than once, with different
+  parameter types, in a program's own code too. A call picks the definition its arguments fit,
+  by the rules overloaded library functions use, so `Time("J2000")` and `Time(2451545.0)` can
+  both be AstroPy's spelling; a trait takes the definition with its signature
+  ([Overloaded functions and methods](docs/reference/overloads.md#methods-and-__init__-defined-more-than-once),
+  decision 0086, roadmap 1.7.27).
 - Added: a struct's `__init__` may raise. `def __init__(self, ...) -> Raises[None, E]` makes
   calling the class raise `E`, caught or passed on as any raising call is, so `Latitude(91.0)`
   can be refused without a panic. A raise part way builds nothing: the fields already set are
@@ -3224,12 +3220,12 @@ New since 0.4.0. Each is tested and documented, and each may still change before
   Final = 299792.458 * u.km / u.s` is computed by the compiler in the unit written, an
   annotation in another unit of its kind converts it, and a body reads it as a quantity
   ([Constants with units](docs/reference/units.md#constants-with-units), roadmap 3.35.2).
-- Added: a generic struct's `__init__`, method or property may be written for one receiver type,
-  `def iso(self: Time[f64]) -> str`, and exists only for it; an `__init__` written that way decides
-  the struct's type arguments, so `Time("2024-01-01")` is a `Time[f64]` and `Time(["2024-01-01"])` a
-  `Time[list[f64]]`, and `t.iso` reads the definition for `t`'s type ([Definitions for one receiver
-  type](docs/reference/overloads.md#definitions-for-one-receiver-type), decision 0087, roadmap
-  1.7.33).
+- Added: a generic struct's `__init__`, method or property may be written for one receiver
+  type, `def iso(self: Time[f64]) -> str`, and exists only for it; an `__init__` written that
+  way decides the struct's type arguments, so `Time("2024-01-01")` is a `Time[f64]` and
+  `Time(["2024-01-01"])` a `Time[list[f64]]`, and `t.iso` reads the definition for `t`'s type
+  ([Definitions for one receiver type](docs/reference/overloads.md#definitions-for-one-receiver-type),
+  decision 0087, roadmap 1.7.33).
 
 ### Bugs fixed
 
@@ -4414,10 +4410,10 @@ that built and went wrong into a compile error that names the problem.
   again is a compile error instead of a use of freed memory or a second `__del__`. Found by
   the 0.4.0 bug scan
   ([Moves](docs/reference/values-and-references.md#moves), roadmap 1.9.120).
-- A value half built when a call inside it raises is dropped, `__del__` included. A dict or list
-  display, a comprehension, a tuple, a nested array literal, a `return` of one, and a value bound
-  for a variable, element or default argument leaked what was already built and skipped its
-  `__del__`. Found by Neon's bug scan
+- A value half built when a call inside it raises is dropped, `__del__` included. A
+  dict or list display, a comprehension, a tuple, a nested array literal, a `return` of one,
+  and a value bound for a variable, element or default argument leaked what was already built
+  and skipped its `__del__`. Found by Neon's bug scan
   ([`__del__`](docs/reference/values-and-references.md#code-that-runs-when-a-value-is-dropped-__del__),
   roadmap 1.9.108).
 - Fixed two ways a view could reach memory it does not own, both found by Neon's bug scan:
@@ -4677,17 +4673,17 @@ that built and went wrong into a compile error that names the problem.
   as `curve_fit(..., method="trf")`, is now a compile error too, as it is for overloaded names
   ([Least squares](docs/reference/optimize.md#least-squares), decision 0071, roadmap 3.20.2).
 - `optimize.minimize` with `method="Nelder-Mead"` finds the minimum of a function of several
-  variables by the simplex method, with SciPy's options as keyword arguments, giving SciPy's result
-  to the last bit in a `MinimizeResult` ([Minimizing a function of several
-  variables](docs/reference/optimize.md#minimizing-a-function-of-several-variables), decision 0071,
-  roadmap 3.20.3).
-- `optimize.minimize_scalar` finds the minimum of a function of one variable by Brent's method, the
-  golden-section search or the bounded method, from SciPy's bracket walk, two or three points, or
-  `bounds`, giving SciPy's result to the last bit in a `MinimizeScalarResult`. A positional argument
-  no longer fits an overload's keyword-only parameter, which made `minimize_scalar(f, [0.0, 1.0])`
-  ambiguous ([Minimizing a function of one
-  variable](docs/reference/optimize.md#minimizing-a-function-of-one-variable), decision 0071,
-  roadmap 3.20.1).
+  variables by the simplex method, with SciPy's options as keyword arguments, giving SciPy's
+  result to the last bit in a `MinimizeResult`
+  ([Minimizing a function of several variables](docs/reference/optimize.md#minimizing-a-function-of-several-variables),
+  decision 0071, roadmap 3.20.3).
+- `optimize.minimize_scalar` finds the minimum of a function of one variable by Brent's
+  method, the golden-section search or the bounded method, from SciPy's bracket walk, two or
+  three points, or `bounds`, giving SciPy's result to the last bit in a `MinimizeScalarResult`.
+  A positional argument no longer fits an overload's keyword-only parameter, which made
+  `minimize_scalar(f, [0.0, 1.0])` ambiguous
+  ([Minimizing a function of one variable](docs/reference/optimize.md#minimizing-a-function-of-one-variable),
+  decision 0071, roadmap 3.20.1).
 - `optimize.root_scalar` reaches every built root finder through one name, with the method
   written as a literal: `"bisect"`, `"brentq"`, `"brenth"` and `"ridder"` with `bracket=`, and
   `"secant"`, `"newton"` and `"halley"` with `x0=`. `"newton"` without `fprime` finds the
@@ -4760,9 +4756,8 @@ that built and went wrong into a compile error that names the problem.
 - `linalg.eig` and `eigvals` take an `f32` matrix and give `complex64` eigenvalues and vectors,
   computed in `f32` as NumPy does for `float32`
   ([`linalg.eig`](docs/reference/linear-algebra.md#linalgeig-and-linalgeigvals)).
-- `linalg.solve`, `lu_factor`, `lu_solve`, `det`, `inv`, `cholesky`, `qr`, `eigh` and `eigvalsh`
-  take `complex128` matrices, with NumPy's results
-  ([`linalg.solve`](docs/reference/linear-algebra.md#linalgsolve)).
+- `linalg.solve`, `lu_factor`, `lu_solve`, `det`, `inv`, `cholesky`, `qr`, `eigh` and
+  `eigvalsh` take `complex128` matrices, with NumPy's results ([`linalg.solve`](docs/reference/linear-algebra.md#linalgsolve)).
 - `integrate.solve_ivp` solves an ordinary differential equation with SciPy's default method,
   RK45, on an `f64`, `Fixed` or `Array[f64, 1]` state, with `args=`, `rtol=`, `atol=`,
   `first_step=` and `max_step=`, and with `t_eval=` for the state at chosen times. `method=` is
@@ -5294,10 +5289,10 @@ by the 0.4.0 bug hunts and Neon's oracle suites.
   with an infinite or NaN entry raises `LinAlgError`; and `lu_solve` checks `lu` and `piv`
   when `b` has no columns ([Linear algebra](docs/reference/linear-algebra.md), roadmap
   1.9.141).
-- `special.beta`, `binom` and `poch` at large negative non-whole arguments give the value instead of
-  −∞, 0 or NaN, and `eval_gegenbauer` at a negative α near ±1 keeps its digits. Found by the 0.4.0
-  bug hunt ([Orthogonal
-  polynomials](docs/reference/special-integrals-and-polynomials.md#orthogonal-polynomials-and-spherical-harmonics),
+- `special.beta`, `binom` and `poch` at large negative non-whole arguments give the
+  value instead of −∞, 0 or NaN, and `eval_gegenbauer` at a negative α near ±1 keeps its
+  digits. Found by the 0.4.0 bug hunt
+  ([Orthogonal polynomials](docs/reference/special-integrals-and-polynomials.md#orthogonal-polynomials-and-spherical-harmonics),
   roadmap 1.9.179 and 1.9.182).
 - `fft`, `rfft` and the other transforms give a finite result for values near the largest
   `f64` at a length with a prime factor above 23, such as 97 or 4099. Bluestein's algorithm

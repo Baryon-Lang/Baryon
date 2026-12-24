@@ -71,7 +71,8 @@ def pdist(
     VI: Array[f64, 2] | None = None,
 ) -> Array[f64, 1]:
     """How far apart every two rows of `X` are, in one list: row 0 from rows 1, 2 and so on, then
-    row 1 from rows 2, 3 and so on. `squareform` makes a table of it. The arguments are `cdist`'s."""
+    row 1 from rows 2, 3 and so on. `squareform` makes a table of it. The arguments are
+    `cdist`'s."""
     n = X.shape[0]
     count = X.shape[1]
     variance = Array.zeros(count) if V is None else V.copy()

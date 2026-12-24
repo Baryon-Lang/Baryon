@@ -6,7 +6,7 @@ Delaunay triangulation, and a side lies between two cells whose points share a s
 whose four points are on one circle, but for rounding, share a corner.
 """
 
-from spatial_mesh import GHOST, Mesh, mesh_of
+from spatial_mesh import GHOST, Mesh, is_ghost, mesh_of
 from spatial_predicates import circle
 
 _SAME_CIRCLE: Final = 1e-13
@@ -90,7 +90,7 @@ def _corners(mesh: Mesh) -> Array[int, 1]:
     for first in range(mesh.count):
         if corner[first] != -2:
             continue
-        if _is_ghost(mesh, first):
+        if is_ghost(mesh, first):
             corner[first] = -1
             continue
         corner[first] = count
@@ -99,16 +99,11 @@ def _corners(mesh: Mesh) -> Array[int, 1]:
             t = waiting.pop()
             for k in range(3):
                 u = mesh.across[3 * t + k]
-                if corner[u] == -2 and not _is_ghost(mesh, u) and _on_circle(mesh, t, u):
+                if corner[u] == -2 and not is_ghost(mesh, u) and _on_circle(mesh, t, u):
                     corner[u] = count
                     waiting.append(u)
         count += 1
     return corner
-
-
-def _is_ghost(mesh: Mesh, t: int) -> bool:
-    """Whether a corner of triangle `t` is at infinity."""
-    return min(mesh.corners[3 * t], min(mesh.corners[3 * t + 1], mesh.corners[3 * t + 2])) < 0
 
 
 def _on_circle(mesh: Mesh, t: int, u: int) -> bool:

@@ -2,7 +2,7 @@
 the plane. An internal file: a program imports from `spatial`.
 """
 
-from spatial_mesh import GHOST, Mesh, found_from, mesh_of
+from spatial_mesh import GHOST, Mesh, held_by, mesh_of
 
 
 class Delaunay(Struct):
@@ -66,7 +66,7 @@ class Delaunay(Struct):
         coplanar = Array.zeros((len(mesh.twins), 3), dtype=int)
         for i in range(len(mesh.twins)):
             twin, _, other = mesh.twins[i]
-            home = found_from(mesh, mesh.x[twin], mesh.y[twin], 0)
+            home = held_by(mesh, mesh.x[twin], mesh.y[twin], 0)
             coplanar[i, 0] = mesh.order[twin]
             coplanar[i, 1] = numbers[home]
             coplanar[i, 2] = mesh.order[other]
@@ -79,7 +79,8 @@ class Delaunay(Struct):
         self.numbers = numbers
 
     def find_simplex(self, xi: Array[f64, 2]) -> Array[int, 1]:
-        """The triangle that holds each row of `xi`, -1 outside them all. Each search walks from the
+        """The triangle that holds each row of `xi`, -1 outside them all; a place outside by no more
+        than rounding, 2e-14 of a triangle, is in it. Each search walks from the
         last one's triangle, so places in an order that keeps neighbours together, such as the rows
         of a grid, take a few steps each and others about the square root of the number of
         triangles. NaN is outside. Panics unless `xi` has two columns."""
@@ -88,7 +89,7 @@ class Delaunay(Struct):
         last = 0
         for i in range(xi.shape[0]):
             if xi[i, 0] - xi[i, 0] == 0.0 and xi[i, 1] - xi[i, 1] == 0.0:
-                last = found_from(self.mesh, xi[i, 0], xi[i, 1], last)
+                last = held_by(self.mesh, xi[i, 0], xi[i, 1], last)
                 found[i] = self.numbers[last]
         return found
 
