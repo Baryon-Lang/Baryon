@@ -202,19 +202,19 @@ def main():
 ";
     assert_eq!(
         check_one(program),
-        "error: a value cannot be moved out of an element
+        "error: `groups[-1]` belongs to `groups`, so it cannot be moved out
  --> main.byn:5:16
   |
 5 |     named[0] = groups[-1]
   |                ^^^^^^^^^^ moved out of an element
-  = note: move a copy instead: `groups[-1].copy()`
+  = note: move a copy instead: `named[0] = groups[-1].copy()`; changing the copy leaves `groups` as it is
 
-error: a value cannot be moved out of an element
+error: `named[0]` belongs to `named`, so it cannot be moved out
  --> main.byn:6:17
   |
 6 |     groups[1] = named[0]
   |                 ^^^^^^^^ moved out of an element
-  = note: move a copy instead: `named[0].copy()`
+  = note: move a copy instead: `groups[1] = named[0].copy()`; changing the copy leaves `named` as it is
 
 error: `names` was moved
  --> main.byn:9:11
@@ -225,7 +225,7 @@ error: `names` was moved
   |
 7 |     groups[0] = names
   |                 ----- `names` moved here
-  = note: to keep both, move a copy: `names.copy()`"
+  = note: a value has one owner, so once it is moved `names` no longer holds it; to keep both, move a copy: `groups[0] = names.copy()`"
     );
 }
 
