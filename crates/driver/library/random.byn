@@ -24,9 +24,12 @@ from random_seed import fresh, words
 from random_stream import Stream, stream
 
 
-def default_rng(seed: int) -> Raises[Generator, ValueError]:
-    """A generator for `seed`, 0 or more, which draws what NumPy's `default_rng(seed)` draws.
-    Raises `ValueError` for a negative seed."""
+def default_rng(seed: int | None) -> Raises[Generator, ValueError]:
+    """A generator for `seed`, 0 or more, which draws what NumPy's `default_rng(seed)` draws, or,
+    for `None`, one with a seed from the operating system. Raises `ValueError` for a negative
+    seed."""
+    if seed is None:
+        return default_rng()
     return default_rng([seed])
 
 

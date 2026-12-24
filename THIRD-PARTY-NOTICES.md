@@ -1074,7 +1074,6 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_morph.byn`](crates/driver/library/photutils_morph.byn) | `gini` and `data_properties`, from `morphology/non_parametric.py` and `morphology/core.py` |
 | [`crates/driver/library/photutils_mesh.byn`](crates/driver/library/photutils_mesh.byn) | The mesh of box statistics, its median filter and its resampling to every pixel, from `background/background_2d.py` |
 | [`crates/driver/library/photutils_nddata.byn`](crates/driver/library/photutils_nddata.byn) | `unpack_nddata`, from `aperture/_common.py`, and `_coerce_nddata`, from `psf/photometry.py` |
-| [`crates/driver/library/photutils_noise.byn`](crates/driver/library/photutils_noise.byn) | NumPy's Poisson methods, which Photutils' noise calls |
 | [`crates/driver/library/photutils_outline.byn`](crates/driver/library/photutils_outline.byn) | The outlines of `SegmentationImage.polygons` and `Segment.polygon`, which `segmentation/core.py` takes from rasterio's `shapes` |
 | [`crates/driver/library/photutils_peakcentres.byn`](crates/driver/library/photutils_peakcentres.byn) | `find_peaks`' centroids, from `detection/peakfinder.py` |
 | [`crates/driver/library/photutils_peaks.byn`](crates/driver/library/photutils_peaks.byn) | The peak finding, plateau collapsing and tie thinning of `detection/peakfinder.py` |
@@ -1234,9 +1233,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Photutils-Baryon repeats some of NumPy 2.5's own arithmetic step for step where Photutils calls
 it, so that its results round as Photutils' do: the pairwise summation of
-`numpy/_core/src/umath/loops_utils.h.src`, the NaN-ignoring statistics of
-`numpy/lib/_nanfunctions_impl.py` and the two Poisson samplers of
-`numpy/random/src/distributions/distributions.c`. The `random` module's `default_rng` repeats NumPy's
+`numpy/_core/src/umath/loops_utils.h.src` and the NaN-ignoring statistics of
+`numpy/lib/_nanfunctions_impl.py`. The `random` module's `default_rng` repeats NumPy's
 random number generation in the same way (roadmap 1.14.31), whose parts have licenses of their own,
 in [NumPy's random numbers](#numpys-random-numbers). NumPy is under the BSD 3-clause license below.
 
@@ -1244,7 +1242,6 @@ in [NumPy's random numbers](#numpys-random-numbers). NumPy is under the BSD 3-cl
 | --- | --- |
 | [`crates/driver/library/astrobaryon_stats_nan.byn`](crates/driver/library/astrobaryon_stats_nan.byn) | NumPy's `nansum`, `nanmean`, `nanmedian` and `nanstd`, which AstroPy's clipping calls |
 | [`crates/driver/library/photutils_calc.byn`](crates/driver/library/photutils_calc.byn) | NumPy's `nanmean`, `nanmedian` and `nanstd`, which Photutils' estimators call |
-| [`crates/driver/library/photutils_noise.byn`](crates/driver/library/photutils_noise.byn) | NumPy's Poisson methods, which Photutils' noise calls |
 | [`crates/driver/library/photutils_polygon.byn`](crates/driver/library/photutils_polygon.byn) | NumPy's pairwise `sum`, which Photutils' polygon overlap calls |
 
 ```text

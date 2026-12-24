@@ -39,8 +39,8 @@ It prints what the same calls print in Python with NumPy:
 - `default_rng(seed)` takes an `int` of 0 or more, or a list of them, as `default_rng([run, chip])`.
   A negative one is a `ValueError`. A seed past an `int`'s range is the list of its 32-bit words,
   the lowest first: NumPy's `default_rng(2**64 + 5)` is `default_rng([5, 0, 1])`.
-- `default_rng()` takes its seed from the operating system, so every run draws other numbers and
-  no run can be repeated.
+- `default_rng()`, or `default_rng(None)`, takes its seed from the operating system, so every run
+  draws other numbers and no run can be repeated.
 - Each draw changes the generator, so it is a variable or an `InOut[Generator]` parameter. It moves
   and never copies, since two copies would draw the same numbers.
 - One statement may draw from a generator once, or several times as here in one `print`, where the

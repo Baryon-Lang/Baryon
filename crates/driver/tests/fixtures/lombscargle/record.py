@@ -7,9 +7,6 @@ and `pow` are glibc's. Each line is one case, its parts split by " ; ": the call
 inputs, then AstroPy's results, every float written as Python's shortest text for it, or
 `error` and AstroPy's message.
 
-The bootstrap cases draw their resamplings as AstroBaryon does, `floor(n * u)` for the
-uniform draws `u` of NumPy's `Generator(Philox(key=seed))`, in place of AstroPy's PCG64.
-
 Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
 library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """
@@ -198,16 +195,6 @@ def statistics_case(lines):
     )
 
 
-class Draws:
-    """AstroBaryon's resampling, standing in for `np.random.default_rng`."""
-
-    def __init__(self, seed):
-        self.generator = np.random.Generator(np.random.Philox(key=seed))
-
-    def integers(self, low, high, size):
-        return np.floor(high * self.generator.random(size)).astype(int)
-
-
 def bootstrap_case(lines, seed):
     """`false_alarm_probability` and `false_alarm_level` by bootstrap, 20 resamplings."""
     n = int(RNG.choice([10, 30]))
@@ -216,13 +203,8 @@ def bootstrap_case(lines, seed):
     powers = np.sort(RNG.uniform(0.05, 0.6, 4))
     probabilities = np.array([0.01, 0.2, 0.5, 0.9])
     kwds = {"n_bootstraps": 20, "random_seed": seed}
-    original = np.random.default_rng
-    np.random.default_rng = Draws
-    try:
-        fap = ls.false_alarm_probability(powers, method="bootstrap", method_kwds=kwds)
-        level = ls.false_alarm_level(probabilities, method="bootstrap", method_kwds=kwds)
-    finally:
-        np.random.default_rng = original
+    fap = ls.false_alarm_probability(powers, method="bootstrap", method_kwds=kwds)
+    level = ls.false_alarm_level(probabilities, method="bootstrap", method_kwds=kwds)
     call = f"bootstrap {kind} {seed}"
     lines.append(
         " ; ".join(
