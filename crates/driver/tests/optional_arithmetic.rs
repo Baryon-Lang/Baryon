@@ -153,7 +153,8 @@ error: expected `Array[f64, 1]`, found `Array[f64 | None, 1]`
   --> main.byn:17:28
    |
 17 |     plain: Array[f64, 1] = bids + 1.0
-   |                            ^^^^^^^^^^ the annotation says `Array[f64, 1]`"#;
+   |                            ^^^^^^^^^^ the annotation says `Array[f64, 1]`
+   = note: `(bids + 1.0).dropna()` leaves the missing values out, and `(bids + 1.0).fillna(nan)`, after `from math import nan`, puts NaN in their place"#;
 
 #[test]
 fn mistakes_in_arithmetic_are_reported() {
