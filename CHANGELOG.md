@@ -1008,6 +1008,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   shows four whole programs beside AstroPy's. For them, `fits.open` accepts `memmap=`, `Linear1D`
   has its `inverse`, and `imshow` on a sky plot takes `origin="lower"`
   ([reference](docs/reference/astropy-tutorials.md), roadmap 4.2.19.21).
+- `integrate.trapezoid` of quantities gives the integral in the product of their units, as NumPy's
+  does with AstroPy's ([The rules](docs/reference/integration.md#the-rules), roadmap 4.2.19.24).
 
 ### Changed
 

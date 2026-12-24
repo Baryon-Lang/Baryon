@@ -11,6 +11,7 @@ mod closeness;
 mod equivalencies;
 mod formats;
 mod functions;
+mod integrals;
 mod members;
 mod methods;
 mod operators;
