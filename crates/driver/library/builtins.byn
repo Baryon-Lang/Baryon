@@ -31,7 +31,7 @@ class ValueError(Exception):
     Python's words where Python has them.
     """
 
-    message: str
+    message: str = ""
 
 
 class IndexError(Exception):
@@ -41,7 +41,7 @@ class IndexError(Exception):
     `message` says which index, and which dimension.
     """
 
-    message: str
+    message: str = ""
 
 
 class KeyError(Exception):
@@ -50,7 +50,7 @@ class KeyError(Exception):
     which key, and why.
     """
 
-    message: str
+    message: str = ""
 
 
 class AttributeError(Exception):
@@ -59,7 +59,7 @@ class AttributeError(Exception):
     or one that does not hold the type the program reads. `message` says which, and why.
     """
 
-    message: str
+    message: str = ""
 
 
 class RuntimeError(Exception):
@@ -69,7 +69,7 @@ class RuntimeError(Exception):
     did not finish.
     """
 
-    message: str
+    message: str = ""
 
 
 class StopIteration(Exception):

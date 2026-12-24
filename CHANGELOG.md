@@ -33,6 +33,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   roadmap 1.7.47).
 - `Array.zeros(image.shape)`, and `ones` and `fill`, take a shape held in a tuple
   ([Creating arrays](docs/reference/arrays.md#creating-arrays), roadmap 1.7.48).
+- `raise ValueError`, the class alone, raises the error built with no arguments, and the built-in
+  errors that hold a message may leave it out
+  ([Errors](docs/reference/errors.md#functions-that-can-fail), roadmap 1.7.121.3).
 - Lists have `sort`, with `reverse=`, `reverse` and `count`
   ([Lists](docs/reference/collection-types.md#lists), roadmap 1.7.48).
 - A function that can raise may be passed where a `Callable` takes fewer parameters, when the rest
