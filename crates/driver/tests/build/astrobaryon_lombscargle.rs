@@ -87,3 +87,14 @@ fn degenerate_periodograms_raise_instead_of_panicking() -> io::Result<()> {
          cannot convert float NaN to integer\n",
     )
 }
+
+/// A long light curve far above zero keeps its digits: the height of its peak is as close to the
+/// exact one as `AstroPy`'s, which sums added in order are not.
+#[test]
+fn a_long_light_curve_keeps_its_digits() -> io::Result<()> {
+    prints(
+        "astrobaryon-lombscargle-long",
+        include_str!("../fixtures/lombscargle/long.byn"),
+        "fast True\nslow True\ncython True\nchi2 True\n",
+    )
+}

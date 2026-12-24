@@ -1,0 +1,72 @@
+"""`images.vectors` (roadmap 4.8.14.4) as a program calls it, and every error it raises."""
+
+from math import nan
+
+from images import Image
+from images.layers import Blend
+from images.paths import Cap, Path
+from images.vectors import VectorLayer
+
+
+def main() -> Raises[None, ValueError]:
+    size = (4, 1)
+    layer = VectorLayer(Path.rectangle((0.0, 0.0, 2.5, 1.0)))
+    show("black by itself", layer.render(size))
+    layer.fill = "#ff000080"
+    show("half clear", layer.render(size))
+    layer.fill = None
+    show("nothing", layer.render(size))
+    layer.stroke = "white"
+    show("a pen", layer.render(size))
+    layer.fill = "blue"
+    layer.stroke = "#ffffff80"
+    layer.width = 2.0
+    show("a pen that is half clear on blue", layer.render(size))
+
+    line = VectorLayer(Path.polygon([(0.0, 0.5), (4.0, 0.5)], closed=False), None, "red")
+    line.dashes = [1.0, 1.0]
+    line.dash_offset = 1.0
+    show("dashes", line.render(size))
+    line.dashes = [0.0, 2.0]
+    line.cap = Cap.SQUARE
+    show("squares", line.render(size))
+
+    greys: Array[u8, 2] = Array.zeros((1, 4), u8)
+    black = Image.fromarray(greys).convert("RGB")
+    sheet = VectorLayer(Path.rectangle((0.0, 0.0, 3.0, 1.0)), "white", "red", 2.0)
+    show("on black", sheet.draw_on(black))
+    show("by half", sheet.draw_on(black, opacity=0.5))
+    show("times black", sheet.draw_on(black, Blend.MULTIPLY))
+    ring = Path.rectangle((0.0, 0.0, 3.0, 1.0))
+    ring.append(Path.rectangle((1.0, 0.0, 2.0, 1.0)))
+    hole = VectorLayer(ring, "white", even_odd=True)
+    show("a hole", hole.draw_on(black))
+
+    for case in range(5):
+        try:
+            wrong(case, black)
+            print(case, "no error")
+        except ValueError as error:
+            print(case, error.message)
+
+
+def show(name: str, image: Image) -> Raises[None, ValueError]:
+    """Prints the pixels of a picture one row high."""
+    print(name, image.mode)
+    pixels = image.convert("RGBA").to_array(u8)
+    for column in range(image.width):
+        print("  ", pixels[0, column, :])
+
+
+def wrong(case: int, image: Image) -> Raises[None, ValueError]:
+    """Raises the error of each `case`."""
+    layer = VectorLayer(Path.rectangle((0.0, 0.0, 2.0, 1.0)), stroke="red")
+    if case == 0:
+        layer.fill = "blurple"
+    elif case == 1:
+        layer.stroke = ""
+    elif case == 2:
+        layer.width = nan
+    elif case == 3:
+        print(layer.render((0, 1)).size)
+    print(layer.draw_on(image, opacity=1.5).size)

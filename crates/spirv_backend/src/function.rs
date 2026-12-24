@@ -324,7 +324,9 @@ impl<'db> Function<'_, '_, 'db> {
             }
             Rvalue::Length(place, dimension) => self.length(place, *dimension),
             Rvalue::Stride(place, dimension) => self.stride(place, *dimension),
-            Rvalue::NewArray(..) => Err(Unsupported::new("making an array")),
+            Rvalue::NewArray(..) | Rvalue::ZeroedArray(..) => {
+                Err(Unsupported::new("making an array"))
+            }
             Rvalue::Elementwise(_) => Err(Unsupported::new("a whole-array operation")),
             Rvalue::Format(_) => Err(Unsupported::new("text")),
             Rvalue::IsPresent(_) | Rvalue::ErrorIndex(_) | Rvalue::MemberIndex(_) => {

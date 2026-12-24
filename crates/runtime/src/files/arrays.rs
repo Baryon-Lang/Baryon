@@ -7,18 +7,28 @@
 //! written on one reads on any other, and in `NumPy`.
 //!
 //! Cost: one pass over the bytes. A read goes straight into the array's own memory and a write
-//! comes straight from it, a system call per large block and no work per element. The two
-//! exceptions are an array with `bool`s in its elements, which a read visits once more to make
-//! each one 0 or 1, and a file that is not a regular file, such as a pipe, whose length is not
-//! known until its end, so it is read into a buffer first and copied.
+//! comes straight from it, a system call per large block and no work per element. A file of
+//! more than [`PIECE`] bytes is read in pieces of that size on every core, since most of the time
+//! goes to copying from the system's cache and to the array's fresh pages. The two exceptions are
+//! an array with `bool`s in its elements, which a read visits once more to make each one 0 or 1,
+//! and a file that is not a regular file, such as a pipe, whose length is not known until its end,
+//! so it is read into a buffer first and copied.
 
 use super::{BUFFER, EISDIR, ErrorKind, OsFailure};
+#[cfg(unix)]
+use crate::parallel;
 use std::fs;
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
+#[cfg(unix)]
+use std::sync::{Mutex, PoisonError};
 
 /// `EINVAL`, the error number Linux and macOS both give for an argument that makes no sense,
 /// such as a negative offset.
 const EINVAL: i32 = 22;
+
+/// The bytes one core reads at a time, 4 MiB: small enough that every core has work in a file of
+/// some tens of megabytes, and far more than starting a system call costs.
+const PIECE: usize = 1 << 22;
 
 /// What a read needs to know about one element of the array.
 #[derive(Clone, Copy, Debug)]
@@ -90,7 +100,7 @@ pub(crate) fn read<'a>(
     let memory = allocate(elements);
     match piped {
         Some(bytes) => memory.copy_from_slice(&bytes[..memory.len()]),
-        None => file.read_exact(memory).map_err(failed)?,
+        None => fill(&mut file, offset, memory).map_err(failed)?,
     }
     // Only an element with `bool`s needs a pass over the bytes; skipping it otherwise keeps a
     // read of plain numbers to the copy from the file.
@@ -102,6 +112,46 @@ pub(crate) fn read<'a>(
         }
     }
     Ok(elements)
+}
+
+/// Fills `memory` from the bytes of `file`, a regular file, from `offset` on, which is where it
+/// stands. Several [`PIECE`]s are read on every core, each at its own place in the file.
+///
+/// # Errors
+///
+/// Fails with the error of the first piece that cannot be read, as one read in order does.
+#[cfg(unix)]
+fn fill(file: &mut fs::File, offset: u64, memory: &mut [u8]) -> io::Result<()> {
+    use std::os::unix::fs::FileExt;
+    if memory.len() <= PIECE {
+        return file.read_exact(memory);
+    }
+    let file: &fs::File = file;
+    // Each lock is taken once, by the chunk that reads the piece: it only proves to the compiler
+    // that no two threads write one piece.
+    let pieces: Vec<Mutex<(&mut [u8], io::Result<()>)>> = memory
+        .chunks_mut(PIECE)
+        .map(|piece| Mutex::new((piece, Ok(()))))
+        .collect();
+    let count = i64::try_from(pieces.len()).unwrap_or(i64::MAX);
+    parallel::run(count, &|chunk| {
+        for index in chunk.start..chunk.end {
+            let index = usize::try_from(index).unwrap_or(usize::MAX);
+            let mut piece = pieces[index].lock().unwrap_or_else(PoisonError::into_inner);
+            let at = offset + bytes_of(index, PIECE);
+            piece.1 = file.read_exact_at(piece.0, at);
+        }
+    });
+    pieces.into_iter().try_for_each(|piece| {
+        let piece = piece.into_inner().unwrap_or_else(PoisonError::into_inner);
+        piece.1
+    })
+}
+
+/// Fills `memory` from the bytes of `file` from where it stands, `offset`, on, in one read.
+#[cfg(not(unix))]
+fn fill(file: &mut fs::File, _offset: u64, memory: &mut [u8]) -> io::Result<()> {
+    file.read_exact(memory)
 }
 
 /// The size in bytes of `count` elements of `size` bytes, or the largest number when it does not

@@ -1,0 +1,28 @@
+"""Reads the files of `dds.txt` and `dds_damaged.txt`, DDS, which `record_dds.py` writes (roadmap
+4.8.19.6).
+"""
+
+from zlib import crc32
+
+from checks import check_damaged, check_hurt, check_pictures, picture
+from dds_read import dds_bytes, dds_floats, dds_words, read_dds
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    check_pictures("dds.txt", told)
+    check_damaged("dds_damaged.txt", told)
+    check_hurt("dds.txt", told)
+
+
+def told(data: Array[u8, 1]) -> Raises[str, OSError]:
+    """The picture in `data`, in short, where it is not larger than a million pixels."""
+    image = read_dds(data, 1000000)
+    if image.depth == 8:
+        return picture(dds_bytes(image, data))
+    if image.depth == 16:
+        words = dds_words(image, data)
+        rows, columns, channels = words.shape
+        return f"{rows} {columns} {channels} 16 {crc32(words.tobytes())}"
+    floats = dds_floats(image, data)
+    rows, columns, channels = floats.shape
+    return f"{rows} {columns} {channels} 32 {crc32(floats.tobytes())}"

@@ -1,0 +1,308 @@
+"""Internal file of the image library (roadmap 4.8.14.1): how much of each pixel lies inside
+outlines that may cross themselves and each other. A program cannot import this file.
+
+`coverage` in the file `raster` gives exact areas too, but adds up what overlaps, so an edge pixel
+that two shapes share counts twice, and it knows no even-odd rule. Here each pixel an edge crosses
+is cut into level strips at every corner and crossing in it. No two edges cross inside a strip, so
+they lie in one order from left to right, and counting how often the outlines go round tells what
+lies between them, by the rules of PDF (ISO 32000-1, 8.5.3.3). The areas of the strips are exact.
+
+What lies left of a pixel matters only by how often the outlines go round its left side. That is
+kept as the heights at which the count changes. Edges that meet change it at the same height in
+opposite ways, which cancels, so a row costs about as much as the pixels its edges cross.
+"""
+
+from math import ceil, floor, isfinite
+
+from raster import bounds
+
+
+class _Edges(Struct):
+    """The sides of the outlines but the level ones, each from its upper end to its lower."""
+
+    x0: list[f64]
+    y0: list[f64]
+    x1: list[f64]
+    y1: list[f64]
+    turn: list[int]  # 1 when the outline goes down along it, and -1 when it goes up
+
+
+class _Parts(Struct):
+    """The parts of edges in one row of pixels, each within one pixel."""
+
+    x0: list[f64]  # its upper end
+    y0: list[f64]
+    x1: list[f64]  # its lower end
+    y1: list[f64]
+    turn: list[int]
+    following: list[int]  # the next part in the same pixel, or -1
+
+
+class _Changes(Struct):
+    """How the count of turns round a pixel's left side changes from the row's top downwards."""
+
+    y: list[f64]
+    turn: list[int]
+
+
+def inside(
+    size: tuple[int, int], x: list[f64], y: list[f64], even_odd: bool
+) -> Array[f32, 2]:
+    """The mask of `size`, rows by columns, of the outlines through the places `x` and `y`, each
+    closed by a NaN: how much of each pixel lies inside, from 0 to 1. A place is inside when the
+    outlines go round it, counted with their direction, or with `even_odd` when they do so an odd
+    number of times. The rows share the cores. The time grows with the size of the box around the
+    outlines and with the pixels their edges cross."""
+    rows, columns = size
+    mask = Array.zeros((rows, columns), f32)
+    x0, x1, y0, y1 = bounds(x, y)
+    if x1 <= 0.0 or y1 <= 0.0 or x0 >= columns or y0 >= rows or not (x0 <= x1):
+        return mask
+    left, right = floor(max(x0, 0.0)), ceil(min(x1, float(columns)))
+    top, bottom = floor(max(y0, 0.0)), ceil(min(y1, float(rows)))
+    edges = _edges(x, y)
+    # The edges in each row: those of row r are at first[r - top] up to first[r - top + 1].
+    first = Array.zeros(bottom - top + 1, i64)
+    for k in range(len(edges.x0)):
+        reached, past = _rows(edges, k, top, bottom)
+        for row in range(reached, past):
+            first[row - top + 1] += 1
+    for row in range(bottom - top):
+        first[row + 1] += first[row]
+    free = first.copy()
+    held = Array.zeros(first[bottom - top], i64)
+    for k in range(len(edges.x0)):
+        reached, past = _rows(edges, k, top, bottom)
+        for row in range(reached, past):
+            held[free[row - top]] = k
+            free[row - top] += 1
+    for row in prange(top, bottom):
+        parts = _Parts([], [], [], [], [], [])
+        changes = _Changes([], [])
+        heads = Array.fill(right - left, -1)
+        for at in range(first[row - top], first[row - top + 1]):
+            _add_edge(parts, changes, heads, edges, held[at], float(row), left)
+        share = _share_beside(changes, float(row), even_odd)
+        for column in range(left, right):
+            k = heads[column - left]
+            if k >= 0:
+                mask[row, column] = f32(
+                    _share_of(parts, k, changes, float(row), float(column), even_odd)
+                )
+                while k >= 0:
+                    _change(changes, parts.y0[k], parts.turn[k])
+                    _change(changes, parts.y1[k], -parts.turn[k])
+                    k = parts.following[k]
+                share = _share_beside(changes, float(row), even_odd)
+            else:
+                mask[row, column] = f32(share)
+    return mask
+
+
+def _edges(x: list[f64], y: list[f64]) -> _Edges:
+    """The sides of the outlines through `x` and `y`."""
+    edges = _Edges([], [], [], [], [])
+    first = 0
+    for k in range(len(x) + 1):
+        if k == len(x) or not isfinite(x[k]):
+            for j in range(first, k):
+                after = j + 1 if j + 1 < k else first
+                if y[j] == y[after]:
+                    continue
+                down = y[j] < y[after]
+                upper, lower = (j, after) if down else (after, j)
+                edges.x0.append(x[upper])
+                edges.y0.append(y[upper])
+                edges.x1.append(x[lower])
+                edges.y1.append(y[lower])
+                edges.turn.append(1 if down else -1)
+            first = k + 1
+    return edges
+
+
+def _rows(edges: _Edges, k: int, top: int, bottom: int) -> tuple[int, int]:
+    """The first row edge `k` reaches into and the one after its last, from `top` to `bottom`."""
+    if edges.y1[k] <= top or edges.y0[k] >= bottom:
+        return (top, top)
+    return (floor(max(edges.y0[k], float(top))), ceil(min(edges.y1[k], float(bottom))))
+
+
+def _add_edge(
+    parts: InOut[_Parts],
+    changes: InOut[_Changes],
+    heads: InOut[Array[i64, 1]],
+    edges: _Edges,
+    k: int,
+    top: f64,
+    left: int,
+) -> None:
+    """Cuts what edge `k` has in the row from `top` to `top + 1` into a part for each pixel, from
+    column `left` on. `heads` holds the first part in each pixel, or -1. What lies left of `left`
+    goes into `changes`, and what lies right of the last pixel changes nothing."""
+    x0, y0, x1, y1 = edges.x0[k], edges.y0[k], edges.x1[k], edges.y1[k]
+    upper, lower = max(y0, top), min(y1, top + 1.0)
+    low, high = min(x0, x1), max(x0, x1)
+    slope = (x1 - x0) / (y1 - y0)
+    start = min(max(x0 + slope * (upper - y0), low), high)
+    end = min(max(x0 + slope * (lower - y0), low), high)
+    low, high = min(start, end), max(start, end)
+    right = left + heads.size
+    turn = edges.turn[k]
+    if low >= right:
+        return
+    if high <= left:
+        _change(changes, upper, turn)
+        _change(changes, lower, -turn)
+        return
+    first = max(floor(max(low, float(left))), left)
+    last = max(ceil(min(high, float(right))), first + 1)
+    if last == first + 1 and low >= first and high <= last:
+        _add_part(parts, heads, first - left, (start, upper), (end, lower), turn)
+        return
+    # The heights at which the edge goes from pixel to pixel; it gets there from above when it goes
+    # right on its way down, and else from below.
+    steep = (lower - upper) / (end - start)
+    before = upper if end > start else lower
+    for column in range(first, last + 1):
+        at = min(max(upper + (float(column) - start) * steep, upper), lower)
+        if column == last and high <= last:
+            at = lower if end > start else upper
+        if column == first:
+            if low < first:
+                _change(changes, min(before, at), turn)
+                _change(changes, max(before, at), -turn)
+                before = at
+            continue
+        near = max(float(column - 1), low)
+        far = min(float(column), high)
+        if end > start:
+            _add_part(parts, heads, column - 1 - left, (near, before), (far, at), turn)
+        else:
+            _add_part(parts, heads, column - 1 - left, (far, at), (near, before), turn)
+        before = at
+
+
+def _add_part(
+    parts: InOut[_Parts],
+    heads: InOut[Array[i64, 1]],
+    pixel: int,
+    upper: tuple[f64, f64],
+    lower: tuple[f64, f64],
+    turn: int,
+) -> None:
+    """Adds the part of an edge from `upper` to `lower` to those in `pixel`."""
+    if upper[1] == lower[1]:
+        return
+    parts.x0.append(upper[0])
+    parts.y0.append(upper[1])
+    parts.x1.append(lower[0])
+    parts.y1.append(lower[1])
+    parts.turn.append(turn)
+    parts.following.append(heads[pixel])
+    heads[pixel] = len(parts.x0) - 1
+
+
+def _change(changes: InOut[_Changes], y: f64, turn: int) -> None:
+    """Notes that from `y` downwards the outlines go round `turn` times more."""
+    for k in range(len(changes.y)):
+        if changes.y[k] == y:
+            changes.turn[k] += turn
+            if changes.turn[k] == 0:
+                last_y = changes.y.pop()
+                last_turn = changes.turn.pop()
+                if k < len(changes.y):
+                    changes.y[k] = last_y
+                    changes.turn[k] = last_turn
+            return
+    changes.y.append(y)
+    changes.turn.append(turn)
+
+
+def _is_inside(turns: int, even_odd: bool) -> bool:
+    """Whether a place the outlines go round `turns` times is inside."""
+    return turns % 2 != 0 if even_odd else turns != 0
+
+
+def _share_beside(changes: _Changes, top: f64, even_odd: bool) -> f64:
+    """How much of a pixel no edge crosses is inside: the share of its left side that is."""
+    if len(changes.y) == 0:
+        return 0.0
+    cuts = sorted(changes.y)
+    share = 0.0
+    turns = 0
+    for k in range(len(cuts)):
+        for j in range(len(cuts)):
+            if changes.y[j] == cuts[k]:
+                turns += changes.turn[j]
+        if _is_inside(turns, even_odd):
+            share += (cuts[k + 1] if k + 1 < len(cuts) else top + 1.0) - cuts[k]
+    return min(share, 1.0)
+
+
+def _share_of(
+    parts: _Parts, first: int, changes: _Changes, top: f64, left: f64, even_odd: bool
+) -> f64:
+    """How much of the pixel at `top` and `left` is inside. Its parts of edges start with `first`,
+    and `changes` tells how often the outlines go round its left side."""
+    members: list[int] = []
+    k = first
+    while k >= 0:
+        members.append(k)
+        k = parts.following[k]
+    cuts: list[f64] = [top, top + 1.0]
+    for y in changes.y:
+        cuts.append(y)
+    for j in range(len(members)):
+        k = members[j]
+        cuts.append(parts.y0[k])
+        cuts.append(parts.y1[k])
+        for i in range(j):
+            _add_crossing(parts, k, members[i], cuts)
+    cuts = sorted(cuts)
+    share = 0.0
+    for strip in range(len(cuts) - 1):
+        above, below = cuts[strip], cuts[strip + 1]
+        if above == below:
+            continue
+        turns = 0
+        for j in range(len(changes.y)):
+            if changes.y[j] <= above:
+                turns += changes.turn[j]
+        middle = 0.5 * (above + below)
+        crossed: list[tuple[f64, int]] = []
+        for k in members:
+            if parts.y0[k] <= above and parts.y1[k] >= below:
+                along = (middle - parts.y0[k]) / (parts.y1[k] - parts.y0[k])
+                x = parts.x0[k] + along * (parts.x1[k] - parts.x0[k])
+                # Sorted by insertion: a strip of a pixel holds few edges.
+                at = len(crossed)
+                crossed.append((x, parts.turn[k]))
+                while at > 0 and crossed[at - 1][0] > x:
+                    crossed[at] = crossed[at - 1]
+                    at -= 1
+                crossed[at] = (x, parts.turn[k])
+        # An edge is straight, so its middle gives the area beside it in the strip.
+        width = 0.0
+        before = left
+        for x, turn in crossed:
+            if _is_inside(turns, even_odd):
+                width += x - before
+            turns += turn
+            before = x
+        if _is_inside(turns, even_odd):
+            width += left + 1.0 - before
+        share += width * (below - above)
+    return min(max(share, 0.0), 1.0)
+
+
+def _add_crossing(parts: _Parts, a: int, b: int, cuts: InOut[list[f64]]) -> None:
+    """Adds to `cuts` the height at which the parts `a` and `b` cross, if they do."""
+    above, below = max(parts.y0[a], parts.y0[b]), min(parts.y1[a], parts.y1[b])
+    if above >= below:
+        return
+    slope_a = (parts.x1[a] - parts.x0[a]) / (parts.y1[a] - parts.y0[a])
+    slope_b = (parts.x1[b] - parts.x0[b]) / (parts.y1[b] - parts.y0[b])
+    apart = parts.x0[b] + slope_b * (above - parts.y0[b])
+    apart -= parts.x0[a] + slope_a * (above - parts.y0[a])
+    if slope_a != slope_b and 0.0 < apart / (slope_a - slope_b) < below - above:
+        cuts.append(above + apart / (slope_a - slope_b))

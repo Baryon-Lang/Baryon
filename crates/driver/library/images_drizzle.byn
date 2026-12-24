@@ -1,0 +1,259 @@
+"""Internal file of `images.stacking` (roadmap 4.9.12): drops the pixels of moved frames onto a
+finer grid. A program cannot import this file.
+
+The method is that of Fruchter and Hook, PASP 114, 144, 2002, called drizzle. Each pixel is shrunk
+about its middle, laid on the new grid by its frame's transform, and shared out among the pixels it
+falls on by the area it covers of each. The area is exact: by Green's theorem it is the sum, over
+the drop's edges, of the area under the part of an edge that crosses the pixel. STScI's `drizzle`
+(BSD-3-Clause) finds it the same way, and gives the same picture to the rounding of its `f32`.
+"""
+
+from math import ceil, floor, isfinite, nan
+
+from images_warp import Matrix, inverted
+
+
+class Drops(Struct):
+    """How the pixels of one frame are dropped."""
+
+    to: Matrix  # takes a place in the frame, x, y and 1, to the new grid
+    half: f64  # half the side of a drop, in pixels of the frame
+    weight: f64  # what each counts
+    scale: f64  # what each value is multiplied by
+    offset: f64  # and what is then added
+    counted: Array[bool, 2]  # 2 by 2: whether a pixel counts, by its row and column modulo 2
+
+
+class Drizzled(Struct):
+    """What `drizzle` made."""
+
+    image: Array[f64, 2]  # the new frame, NaN where no drop fell
+    weight: Array[f64, 2]  # how much fell on each pixel: one frame of weight 1 gives 1 on average
+
+
+class Grid(Struct):
+    """The settings of `drizzle`, checked."""
+
+    scale: f64
+    half: f64  # half the side of a drop
+    counted: Array[bool, 2]  # which pixels count, by their row and column modulo 2
+
+
+def grid_of(
+    frames: int, transforms: int, scale: f64, pixfrac: f64, color: str | None, mosaic: str
+) -> Raises[Grid, ValueError]:
+    """What `drizzle` was given, checked."""
+    if transforms != frames:
+        raise ValueError(f"each frame needs a transform: {transforms} for {frames} frames")
+    if not (scale >= 0.1 and scale <= 10.0):
+        raise ValueError("scale must be from 0.1 to 10")
+    if not (pixfrac > 0.0 and pixfrac <= 1.0):
+        raise ValueError("pixfrac must be > 0 and at most 1")
+    counted: Array[bool, 2] = Array.fill((2, 2), True)
+    if color is not None:
+        if color != "R" and color != "G" and color != "B":
+            raise ValueError("color must be \"R\", \"G\" or \"B\"")
+        if len(mosaic) != 4 or color not in mosaic:
+            raise ValueError("mosaic must be four letters, such as \"RGGB\"")
+        for i, letter in enumerate(mosaic):
+            counted[i // 2, i % 2] = letter == color
+    return Grid(scale, 0.5 * pixfrac, counted)
+
+
+class Fallen(Struct):
+    """What has fallen on the new picture so far. It is kept in bands of rows, one after another in
+    the first index, since each core may only write at an index of its own."""
+
+    sums: Array[f64, 3]  # each value times its weight and the part of its drop, summed
+    shares: Array[f64, 3]  # and that weight times that part
+    height: int  # the rows of the new picture; the last band may have more
+
+
+def empty(
+    shape: tuple[int, int] | None, rows: int, columns: int, scale: f64
+) -> Raises[Fallen, ValueError]:
+    """A new picture on which nothing has fallen, of `shape` or for frames of `rows` by
+    `columns`."""
+    across, down = int(ceil(f64(columns) * scale - 1e-9)), int(ceil(f64(rows) * scale - 1e-9))
+    height, width = (down, across) if shape is None else shape
+    if height < 1 or width < 1:
+        raise ValueError("height and width must be > 0")
+    bands = (height + _BAND - 1) // _BAND
+    sums: Array[f64, 3] = Array.zeros((bands, _BAND, width))
+    shares: Array[f64, 3] = Array.zeros((bands, _BAND, width))
+    return Fallen(sums, shares, height)
+
+
+def divided(fallen: Fallen, scale: f64) -> Drizzled:
+    """The new picture of what has fallen, on a grid `scale` times as fine as the frames'."""
+    width = fallen.sums.shape[2]
+    image: Array[f64, 2] = Array.zeros((fallen.height, width))
+    weight: Array[f64, 2] = Array.zeros((fallen.height, width))
+    for row in prange(fallen.height):
+        band, line = row // _BAND, row % _BAND
+        for column in range(width):
+            share = fallen.shares[band, line, column]
+            image[row, column] = fallen.sums[band, line, column] / share if share > 0.0 else nan
+            weight[row, column] = share * scale * scale
+    return Drizzled(image, weight)
+
+
+# The rows of the new picture that a core works on at once, in memory of its own.
+_BAND: Final = 64
+
+
+def dropped[T: Number](
+    frame: Array[T, 2], drops: Drops, sums: InOut[Array[f64, 3]], shares: InOut[Array[f64, 3]],
+    height: int, load: Callable[[T], f64],
+) -> None:
+    """Drops the pixels of `frame` on the new picture, of `height` rows, adding to the `sums` and
+    `shares` of a `Fallen`. A value that is not finite adds nothing. Every core takes bands of rows,
+    and the sums do not depend on how many cores there are."""
+    bands, _, width = sums.shape
+    rows, columns = frame.shape
+    back = inverted(drops.to)
+    middle = _depth(drops.to, 0.5 * f64(columns - 1), 0.5 * f64(rows - 1))
+    for band in prange(bands):
+        first = band * _BAND
+        tall = min(_BAND, height - first)
+        sum_here: Array[f64, 2] = Array.zeros((tall, width))
+        share_here: Array[f64, 2] = Array.zeros((tall, width))
+        left, top, right, bottom = _reach(back, first, tall, width, rows, columns, drops.half)
+        for row in range(top, bottom):
+            begin, end = _across(drops, f64(row), first, tall, left, right)
+            for column in range(begin, end):
+                if not drops.counted[row % 2, column % 2]:
+                    continue
+                value = load(frame[row, column])
+                if isfinite(value):
+                    _drop(
+                        value * drops.scale + drops.offset, f64(column), f64(row), middle, first,
+                        drops, sum_here, share_here,
+                    )
+        for row in range(tall):
+            for column in range(width):
+                sums[band, row, column] += sum_here[row, column]
+                shares[band, row, column] += share_here[row, column]
+
+
+def _depth(to: Matrix, x: f64, y: f64) -> f64:
+    """What the place that `to` gives for `x` and `y` is divided by."""
+    return to[2, 0] * x + to[2, 1] * y + to[2, 2]
+
+
+def _reach(
+    back: Matrix, first: int, tall: int, width: int, rows: int, columns: int, half: f64
+) -> tuple[int, int, int, int]:
+    """The columns and rows of a frame, the last ones left out, whose drops can fall on the `tall`
+    rows of the new picture from `first` on. `back` takes a new place to one in the frame."""
+    low_x, high_x, low_y, high_y = f64(columns), -1.0, f64(rows), -1.0
+    side = 0
+    for corner in range(4):
+        x = -0.5 if corner % 2 == 0 else f64(width) - 0.5
+        y = f64(first) - 0.5 if corner < 2 else f64(first + tall) - 0.5
+        depth = _depth(back, x, y)
+        side += 1 if depth > 0.0 else -1
+        across = (back[0, 0] * x + back[0, 1] * y + back[0, 2]) / depth
+        down = (back[1, 0] * x + back[1, 1] * y + back[1, 2]) / depth
+        low_x, high_x = min(low_x, across), max(high_x, across)
+        low_y, high_y = min(low_y, down), max(high_y, down)
+    if abs(side) != 4 or not isfinite(low_x + high_x + low_y + high_y):
+        return (0, 0, columns, rows)  # the horizon of a perspective crosses these rows
+    left = int(min(max(floor(low_x - half), 0.0), f64(columns)))
+    top = int(min(max(floor(low_y - half), 0.0), f64(rows)))
+    right = int(min(max(ceil(high_x + half) + 1.0, 0.0), f64(columns)))
+    bottom = int(min(max(ceil(high_y + half) + 1.0, 0.0), f64(rows)))
+    return (left, top, right, bottom)
+
+
+def _across(
+    drops: Drops, y: f64, first: int, tall: int, left: int, right: int
+) -> tuple[int, int]:
+    """The columns from `left` to `right` of the frame's row `y` whose drops can fall on the `tall`
+    rows of the new picture from `first` on. A turned frame has far fewer of them than `_reach`
+    gives. In a perspective it is all of them."""
+    to = drops.to
+    if to[2, 0] != 0.0 or to[2, 1] != 0.0 or to[1, 0] == 0.0:
+        return (left, right)
+    size = drops.half * (abs(to[1, 0]) + abs(to[1, 1])) / abs(to[2, 2]) + 1.0
+    offset = to[1, 1] * y + to[1, 2]
+    one = ((f64(first) - size) * to[2, 2] - offset) / to[1, 0]
+    other = ((f64(first + tall) + size) * to[2, 2] - offset) / to[1, 0]
+    low = min(max(floor(min(one, other)), f64(left)), f64(right))
+    high = min(max(ceil(max(one, other)) + 1.0, low), f64(right))
+    return (int(low), int(high))
+
+
+def _drop(
+    value: f64, x: f64, y: f64, middle: f64, first: int, drops: Drops,
+    sums: InOut[Array[f64, 2]], shares: InOut[Array[f64, 2]],
+) -> None:
+    """Shares out `value`, of the pixel at `x` and `y` of a frame, among the pixels of the new
+    picture's rows from `first` on. `middle` is the depth in the middle of the frame, on whose
+    other side a perspective shows nothing."""
+    to, half = drops.to, drops.half
+    corner_x: Fixed[f64, (4,)] = Fixed[f64, (4,)].zeros()
+    corner_y: Fixed[f64, (4,)] = Fixed[f64, (4,)].zeros()
+    for corner in range(4):
+        at_x = x - half if corner == 0 or corner == 3 else x + half
+        at_y = y - half if corner < 2 else y + half
+        depth = _depth(to, at_x, at_y)
+        if not depth * middle > 0.0:
+            return
+        corner_x[corner] = (to[0, 0] * at_x + to[0, 1] * at_y + to[0, 2]) / depth + 0.5
+        corner_y[corner] = (to[1, 0] * at_x + to[1, 1] * at_y + to[1, 2]) / depth + 0.5 - f64(first)
+    tall, width = sums.shape
+    low = min(min(corner_y[0], corner_y[1]), min(corner_y[2], corner_y[3]))
+    high = max(max(corner_y[0], corner_y[1]), max(corner_y[2], corner_y[3]))
+    left = min(min(corner_x[0], corner_x[1]), min(corner_x[2], corner_x[3]))
+    right = max(max(corner_x[0], corner_x[1]), max(corner_x[2], corner_x[3]))
+    if not (high > 0.0 and low < f64(tall) and right > 0.0 and left < f64(width)):
+        return
+    twice = (corner_x[2] - corner_x[0]) * (corner_y[3] - corner_y[1])
+    twice -= (corner_x[3] - corner_x[1]) * (corner_y[2] - corner_y[0])
+    if twice == 0.0:
+        return
+    whole = 0.5 * twice
+    for row in range(int(max(floor(low), 0.0)), int(min(ceil(high), f64(tall)))):
+        for column in range(int(max(floor(left), 0.0)), int(min(ceil(right), f64(width)))):
+            area = 0.0
+            for corner in range(4):
+                after = (corner + 1) % 4
+                area -= _under(
+                    corner_x[corner] - f64(column), corner_y[corner] - f64(row),
+                    corner_x[after] - f64(column), corner_y[after] - f64(row),
+                )
+            part = drops.weight * area / whole
+            if part > 0.0:
+                sums[row, column] += part * value
+                shares[row, column] += part
+
+
+def _under(x0: f64, y0: f64, x1: f64, y1: f64) -> f64:
+    """The area of the unit square under the line from (`x0`, `y0`) to (`x1`, `y1`), above y = 0. It
+    is less than 0 for a line that goes to the left."""
+    if x0 > x1:
+        return -_under(x1, y1, x0, y0)
+    if x1 <= 0.0 or x0 >= 1.0 or x0 == x1:
+        return 0.0
+    if y0 <= 0.0 and y1 <= 0.0:
+        return 0.0
+    slope = (y1 - y0) / (x1 - x0)
+    start, end = max(x0, 0.0), min(x1, 1.0)
+    low = y0 + slope * (start - x0) if x0 < 0.0 else y0
+    high = y0 + slope * (end - x0) if x1 > 1.0 else y1
+    if slope < 0.0:
+        low, high = high, low  # the mirror image has the same area
+    if low >= 1.0:
+        return end - start
+    if high <= 0.0:
+        return 0.0
+    wide = end - start
+    steep = abs(slope)
+    if low >= 0.0 and high <= 1.0:
+        return 0.5 * wide * (low + high)
+    # The line leaves the square below, above or both: a part at 0, a slope, and a part at 1.
+    full = (high - 1.0) / steep if high > 1.0 else 0.0
+    none = -low / steep if low < 0.0 else 0.0
+    between = wide - full - none
+    return full + 0.5 * between * (max(low, 0.0) + min(high, 1.0))

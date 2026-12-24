@@ -1,0 +1,14 @@
+"""Internal file of the image library (roadmap 4.8.2.3): the mode in which a filter gives its
+result. A program cannot import it.
+"""
+
+from images import Image
+
+
+def solid_mode(image: Image) -> str:
+    """The mode of `image`, or of its colours when it has a palette: a filter makes colours that the
+    palette does not hold."""
+    try:
+        return "RGB" if image.palette().shape[1] == 3 else "RGBA"
+    except ValueError as error:
+        return image.mode

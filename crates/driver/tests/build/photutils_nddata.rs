@@ -19,8 +19,8 @@ fn images_with_their_own_errors_match_photutils() -> io::Result<()> {
     )
 }
 
-/// The results of an `NDData` and a `CCDData` name the image's unit, and those of an array none, also
-/// after a call that had one.
+/// The results of an `NDData` and a `CCDData` name the image's unit, and those of an array none,
+/// also after a call that had one.
 #[test]
 fn results_name_the_image_s_unit() -> io::Result<()> {
     prints(
