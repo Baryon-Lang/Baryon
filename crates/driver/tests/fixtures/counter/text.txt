@@ -1,0 +1,11 @@
+Counter({'i': 4, 's': 4, 'p': 2, 'm': 1})
+Counter({'i': 4, 's': 4, 'p': 2, 'm': 1}) Counter({'i': 4, 's': 4, 'p': 2, 'm': 1}) [Counter({'i': 4, 's': 4, 'p': 2, 'm': 1})]
+Counter()
+Counter({'q': 5, 'a': 3, 'b': 1, 'z': -2}) 4
+Counter({3: 3, 1: 2, 2: 1})
+Counter({(1, 'x'): 2, (2, 'y'): 1})
+Counter({'a': 1, 'b': 1})
+Counter({'q': 5, 'b': 4, 'a': 3, 'c': 2})
+Counter({'b': 5, 'q': 5, 'a': 4, 'c': 2}) Counter({'q': 5, 'a': 2})
+Counter({True: 2, False: 1})
+Counter({'i': 4, 's': 4, 'p': 2, 'm': 1}) holds 4
