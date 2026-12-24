@@ -24,6 +24,7 @@ mod paths;
 mod print;
 mod process;
 mod registers;
+mod reinterpret;
 mod sorting;
 mod streams;
 mod string_methods;
