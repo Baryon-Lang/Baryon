@@ -342,3 +342,24 @@ fn the_searches_page_s_example_runs() -> io::Result<()> {
         include_str!("../../../../docs/reference/optimize-global.md"),
     )
 }
+
+/// `bootstrap`, `permutation_test` and `monte_carlo_test` with every method, type and alternative,
+/// and the same seeds; densities in one, two and three dimensions; and odds ratios.
+#[test]
+fn resampling_matches_scipy() -> io::Result<()> {
+    matches_scipy(
+        "resampling",
+        include_str!("../fixtures/scipy/resampling.byn"),
+        include_str!("../fixtures/scipy/resampling.txt"),
+        1e-10,
+    )
+}
+
+/// The program of the page on resampling prints what the page shows.
+#[test]
+fn the_resampling_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "resampling-page",
+        include_str!("../../../../docs/reference/statistical-resampling.md"),
+    )
+}

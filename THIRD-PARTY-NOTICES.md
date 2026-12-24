@@ -127,14 +127,16 @@ The exact distribution of Kendall's tau, `_kendall_p_exact` of SciPy 1.18.1's
 `scipy/stats/_mstats_basic.py`, and the choice between methods and the Pelz-Good series of its
 `scipy/stats/_ksstats.py`, and the steps and constants of `shapiro` from its
 `scipy/stats/_ansari_swilk_statistics.pyx`, ported to Baryon for the `stats` module (roadmap
-3.23.2). They are part of SciPy, under the BSD 3-clause license whose text is given under
+3.23.2), with the resampling of its `scipy/stats/_resampling.py` (roadmap 3.23.3). They are part of SciPy, under the BSD 3-clause license whose text is given under
 [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
 
 | File | Holds |
 | --- | --- |
+| [`crates/driver/library/stats_bootstrap.byn`](crates/driver/library/stats_bootstrap.byn) | The draws and intervals of `bootstrap`, from `scipy/stats/_resampling.py` |
 | [`crates/driver/library/stats_kendall.byn`](crates/driver/library/stats_kendall.byn) | `exact_pvalue`, from `_kendall_p_exact` |
 | [`crates/driver/library/stats_kolmogorov.byn`](crates/driver/library/stats_kolmogorov.byn) | `two_sided` and `_pelz_good`, from `_select_and_clip_prob`, `_kolmogn` and `_kolmogn_PelzGood` |
 | [`crates/driver/library/stats_normality.byn`](crates/driver/library/stats_normality.byn) | `shapiro`, from `swilk` |
+| [`crates/driver/library/stats_resampling.byn`](crates/driver/library/stats_resampling.byn) | The order of the draws and the p-values of `permutation_test` and `monte_carlo_test`, from `scipy/stats/_resampling.py` |
 | [`crates/driver/tests/fixtures/scipy/`](crates/driver/tests/fixtures/scipy/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
 
 ## SciPy's signal
