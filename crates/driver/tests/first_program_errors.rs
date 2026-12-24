@@ -248,9 +248,17 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(
         listed.last().map(String::as_str),
         Some(
-            "write a function that gives it, `def names() -> list[str]:` with `return [\"a\"]`, and \
-             call `names()` where `NAMES` is used; in a loop, call it once before"
+            "write a function that gives it, `def make_names() -> list[str]:` with `return [\"a\"]`, \
+             and call `make_names()` where `NAMES` is used; in a loop, call it once before"
         )
+    );
+    // In small letters the name is a built-in's, which a function of that name would hide.
+    let hiding = notes("LIST = [1]\n");
+    assert!(
+        hiding
+            .last()
+            .is_some_and(|last| last.contains("`def make_list() -> list[int]:`")),
+        "{hiding:?}"
     );
 }
 

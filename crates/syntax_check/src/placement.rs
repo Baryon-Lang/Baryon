@@ -97,13 +97,9 @@ impl Checker<'_> {
         }) else {
             return format!("mark a constant with `Final`: `{name}: Final = ...`");
         };
-        let function = name.to_lowercase();
-        // The function cannot have the name of the variable it replaces, which may stay in use.
-        let function = if function == name {
-            format!("make_{name}")
-        } else {
-            function
-        };
+        // The variable's own name may stay in use, and in small letters it may be a built-in's or a
+        // keyword, as `LIST` and `CLASS` are.
+        let function = format!("make_{}", name.to_lowercase());
         let gives = self.written_type(value);
         let gives = gives.as_deref().unwrap_or(match self.tree.kind(value) {
             SyntaxKind::Dictionary | SyntaxKind::DictionaryComprehension => "dict[...]",
