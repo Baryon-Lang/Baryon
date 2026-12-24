@@ -34,15 +34,10 @@ def ecsv_times(
 def times_read(
     data: Array[u8, 1], bounds: Array[i64, 2], kind: str, column: int, columns: int, name: str
 ) -> Raises[Time[Array[f64, 1]], OSError | ValueError]:
-<<<<<<< Updated upstream
-    """`ecsv_times` for the one format, scale and precision `kind`."""
-    rows = csv_rows(bounds)
-    cells = csv_column(bounds, columns, column)
-=======
     """`ecsv_times` for the one format, scale and precision `kind`, which in a VOTable may go on
     with the Julian date that the numbers count from and how many of them make a day."""
-    rows = len(bounds) // (2 * columns)
->>>>>>> Stashed changes
+    rows = csv_rows(bounds)
+    cells = csv_column(bounds, columns, column)
     for row in range(rows):
         start, end = csv_cell(bounds, cells, row)
         if start == end:
