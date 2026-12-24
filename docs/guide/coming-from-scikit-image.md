@@ -26,6 +26,8 @@ The gallery's "Label image regions": a threshold parts the coins from the ground
 gaps, `clear_border` drops what the edge cuts, `label` numbers the rest and `regionprops` measures
 them. The program draws its own coins, so that it runs as it is. Yours starts at `Image.open`.
 
+File `coins/main.byn`:
+
 ```python
 from images import Image
 from images.analysis import (
@@ -56,6 +58,7 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
 ```
 
 ```text
+$ baryon run coins
 above 40.0: 3 coins
 1: 1313 pixels at (35.0, 30.0), 40.9 across, brightness 200
 2: 749 pixels at (35.0, 85.0), 30.9 across, brightness 180
@@ -70,6 +73,8 @@ SciPy's does not.
 The user guide's segmentation tutorial finds coins two ways. Canny's edges, filled in, work when
 each outline closes. The watershed always gives whole objects: mark what is surely ground and what
 is surely coin, and let the two grow until they meet on the steepest line.
+
+File `edges/main.byn`:
 
 ```python
 from images import Image
@@ -108,6 +113,7 @@ def main() -> Raises[None, IndexError | OSError | RuntimeError | ValueError]:
 ```
 
 ```text
+$ baryon run edges
 from edges: 3 coins
 by watershed: 4 coins and specks, 3396 pixels
 ```
@@ -117,6 +123,8 @@ by watershed: 4 coins and specks, 3396 pixels
 The gallery's "Watershed segmentation": two discs that overlap are one object to `label`. The
 distance to the ground has a peak in the middle of each, and a watershed from the peaks cuts between
 them.
+
+File `touching/main.byn`:
 
 ```python
 from images import Image
@@ -141,6 +149,7 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
 ```
 
 ```text
+$ baryon run touching
 objects touching: 1
 1 (28, 32, 69, 73) 1286
 2 (12, 12, 45, 45) 801
@@ -152,6 +161,8 @@ objects touching: 1
 
 The gallery's "Histogram Equalization" and "Gamma and log contrast adjustment". A stretch between
 two percentiles, an even histogram and a gamma curve each make a dull picture clearer.
+
+File `dull/main.byn`:
 
 ```python
 from images import Image
@@ -179,6 +190,7 @@ def main() -> Raises[None, OSError | ValueError]:
 ```
 
 ```text
+$ baryon run dull
 dull      100 135
 stretched 0 255
 even      4 255
@@ -190,6 +202,8 @@ darker    39 71
 `find_contours` gives the outlines as points, `label2rgb` a colour for each object, and
 `mark_boundaries` lines round them. The last two give floats from 0 to 1, as in scikit-image;
 `img_as_ubyte` makes bytes of them for `Image.fromarray`.
+
+File `drawn/main.byn`:
 
 ```python
 from images import Image
@@ -213,6 +227,7 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
 ```
 
 ```text
+$ baryon run drawn
 125 points from 40.588235294117645 26.0
 125 points from 50.46153846153846 80.0
 (90, 60) RGB [255, 255, 0]

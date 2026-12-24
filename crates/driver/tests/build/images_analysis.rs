@@ -41,13 +41,3 @@ fn the_analysis_page_prints_what_it_says() -> io::Result<()> {
         2,
     )
 }
-
-/// Each program of the guide "Coming from scikit-image" prints what the page says.
-#[test]
-fn the_scikit_image_guide_prints_what_it_says() -> io::Result<()> {
-    page_holds(
-        "coming-from-scikit-image",
-        include_str!("../../../../docs/guide/coming-from-scikit-image.md"),
-        5,
-    )
-}
