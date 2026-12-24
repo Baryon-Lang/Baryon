@@ -72,6 +72,7 @@ impl Lowerer<'_> {
             ast::Expr::Compare(comparison) => self.comparison(comparison, role),
             ast::Expr::Call(call) => self.node(SyntaxKind::Call, role, range, |this| {
                 this.expression(&call.func, Role::Function);
+                this.whole_generator = whole_generator(call).map(Ranged::range);
                 this.arguments(&call.arguments);
             }),
             ast::Expr::FString(string) => self.formatted_string(string, role),
@@ -197,10 +198,17 @@ impl Lowerer<'_> {
         });
     }
 
-    /// Adds `(value for ...)`.
+    /// Adds `(value for ...)`: a `Generator`, or a `ListComprehension` when it is the
+    /// [`whole_generator`] of the call being added.
     fn generator(&mut self, generator: &ast::ExprGenerator, role: Role) {
         let range = generator.range();
-        self.node(SyntaxKind::Generator, role, range, |this| {
+        let whole = self.whole_generator.take() == Some(range);
+        let kind = if whole {
+            SyntaxKind::ListComprehension
+        } else {
+            SyntaxKind::Generator
+        };
+        self.node(kind, role, range, |this| {
             if generator.parenthesized {
                 this.builder.set_flags(Flags::PARENTHESIZED);
             }
@@ -400,4 +408,27 @@ impl Lowerer<'_> {
             },
         );
     }
+}
+
+/// The generator expression that `call` reads to its end before it does anything with a value:
+/// the first argument of `list`, `sorted`, `set`, `min` or `max`, and the text that `join` joins.
+///
+/// `CPython` builds a list of the generator's values first for `list`, `sorted` and `join`, and
+/// nothing a program does can tell that the others did not, so the generator is the list
+/// comprehension of the same clauses, `", ".join(str(n) for n in ns)` being
+/// `", ".join([str(n) for n in ns])` (roadmap 1.7.121.1). `sum`, `any` and `all` are not here:
+/// they use each value as the loop makes it, with no list.
+fn whole_generator(call: &ast::ExprCall) -> Option<&ast::ExprGenerator> {
+    let reads_all = match &*call.func {
+        ast::Expr::Name(name) => {
+            matches!(name.id.as_str(), "list" | "sorted" | "set" | "min" | "max")
+        }
+        ast::Expr::Attribute(method) => method.attr.as_str() == "join",
+        _ => false,
+    };
+    call.arguments
+        .args
+        .first()
+        .filter(|_| reads_all)?
+        .as_generator_expr()
 }

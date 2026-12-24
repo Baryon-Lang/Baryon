@@ -191,7 +191,7 @@ they do whatever else a `for` loop goes over: `max(masses.values())`, `sum(range
 list first, 8 bytes for each number: `sum(range(n))` for 200 million takes 1.6 GB, and the
 generator `sum(i for i in range(n))` takes none.
 `sum` of `bool`s counts the `True`s, and `sum` also takes a
-[generator](built-in-functions.md#generators-in-sum-any-all-and-next), `sum(x * x for x in xs)`.
+[generator](built-in-functions.md#generators), `sum(x * x for x in xs)`.
 [`min` and `max`](#the-smallest-and-largest-element) also take a list of `bool`s, `str`s or tuples,
 and Python's `key=` and `default=`.
 `sum(values, start)`, or `sum(values, start=...)`, starts from `start`, and its type is the common

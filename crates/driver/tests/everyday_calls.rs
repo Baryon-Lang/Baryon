@@ -38,7 +38,7 @@ def main():
     ws = ["a", "b"]
     print(any(xs), any(w for w in ws), any([1.0, None]), any("abc"), any())
     print(any(Array.zeros((2, 2)) > 0.0), any(iterable=[True]))
-    print(all(x > 1 for x in xs), max(x for x in xs))
+    print(all(x > 1 for x in xs), len(x for x in xs))
     print(sum(w for w in ws), sum((x for x in xs), len(ws)))
 "#;
     assert_eq!(
@@ -46,9 +46,9 @@ def main():
         r#"error: generator expressions are not supported
   --> main.byn:10:39
    |
-10 |     print(all(x > 1 for x in xs), max(x for x in xs))
+10 |     print(all(x > 1 for x in xs), len(x for x in xs))
    |                                       ^^^^^^^^^^^^^
-   = note: only `sum`, `any`, `all` and `next` take one, as their first argument
+   = note: `sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `min`, `max` and `join` take one, as their first argument
    = note: write a list comprehension instead: `[x for x in xs]`
 
 error: `any` needs `bool`s, found `list[i64]`
@@ -101,7 +101,7 @@ error: `any` takes no keyword arguments
 error: generator expressions are not supported
   --> main.byn:10:15
    |
-10 |     print(all(x > 1 for x in xs), max(x for x in xs))
+10 |     print(all(x > 1 for x in xs), len(x for x in xs))
    |               ^^^^^^^^^^^^^^^^^
    = note: only the built-in `sum`, `any`, `all` and `next` take one: write a list, in `[` and `]`
 
