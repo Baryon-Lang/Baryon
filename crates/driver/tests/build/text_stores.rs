@@ -115,6 +115,83 @@ fn chosen_elements_of_text_are_set() {
     assert_eq!((code, report.as_str()), (Some(0), ""));
 }
 
+/// One element set by its position: longer, shorter and as long, empty, first and last, through a
+/// parameter and a frame's column, from another element of the same array and from a variable
+/// that stays usable, and with `None`. The value is computed before the index.
+const ELEMENTS: &str = r#"class Star(Struct):
+    name: str
+    kind: str | None
+
+
+def place(i: int) -> int:
+    print("index", i)
+    return i
+
+
+def label(text: str) -> str:
+    print("value", text)
+    return text + "!"
+
+
+def rename(names: InOut[Array[str, 1]], i: int, name: str):
+    names[i] = name
+
+
+def main():
+    names = Array(["vega", "", "rigel", "deneb"])
+    names[0] = "Vega (α Lyrae)"
+    names[1] = "new"
+    names[2] = "Rigel"
+    names[-1] = ""
+    print(names, len(names))
+    rename(names, 3, "x")
+    names[0] = names[2]
+    names[2] = names[2] + names[1]
+    kept = "kept"
+    names[1] = kept
+    print(names, kept)
+    names[place(3)] = label("last")
+    print(names)
+    gaps = Array(["a", None, "c"])
+    gaps[1] = "there"
+    gaps[0] = None
+    gaps[2] = gaps[1]
+    print(gaps, gaps.count())
+    stars = DataFrame([Star("a", None), Star("b", "k")])
+    stars.name[1] = "beta"
+    stars.kind[0] = "found"
+    stars.kind[1] = None
+    print(stars)
+    names[place(4)] = label("late")
+"#;
+
+/// One element changes and the others stay, an index outside the array stops the program before
+/// anything changes, and nothing is lost or freed twice.
+#[test]
+fn one_element_of_text_is_set() {
+    let (code, stdout, report) = run("text-element-stores", ELEMENTS).unwrap();
+    assert_eq!(stdout, ELEMENTS_SET);
+    assert_eq!(code, Some(101));
+    assert_eq!(
+        report,
+        "panic: index 4 is out of range for dimension 0 of length 4\n  --> main.byn:45:11\n"
+    );
+}
+
+/// What [`ELEMENTS`] prints.
+const ELEMENTS_SET: &str = r"['Vega (α Lyrae)' 'new' 'Rigel' ''] 4
+['Rigel' 'kept' 'Rigelnew' 'x'] kept
+value last
+index 3
+['Rigel' 'kept' 'Rigelnew' 'last!']
+[None 'there' 'there'] 2
+   name   kind
+0     a  found
+1  beta   <NA>
+value late
+index 4
+";
+
 /// Another number of texts, a mask of another length and a position outside the array stop the
 /// program.
 #[test]

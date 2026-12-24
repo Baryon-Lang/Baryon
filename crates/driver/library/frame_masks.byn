@@ -156,3 +156,35 @@ def picked_bits(bits: InOut[Array[u8, 1]], picks: Array[i64, 1], item: str | Non
                 bits[at // 8] = bits[at // 8] | bit
             else:
                 bits[at // 8] = bits[at // 8] & (u8(255) ^ bit)
+
+
+def set_text(
+    data: InOut[Array[u8, 1]], starts: InOut[Array[i64, 1]], at: int, text: Array[u8, 1]
+) -> None:
+    """`names[at] = text` on an array of text stored as its bytes, `data`, and where each text
+    starts, `starts`, one more than the texts. The compiler has checked that `at` is in range.
+    Cost: a text as long as the old one is written in place; any other length copies `data` and
+    moves every later start."""
+    first = starts[at]
+    last = starts[at + 1]
+    grown = len(text) - (last - first)
+    if grown == 0:
+        data[first:last] = text
+        return
+    moved: Array[u8, 1] = Array.zeros((len(data) + grown,))
+    moved[:first] = data[:first]
+    moved[first:last + grown] = text
+    moved[last + grown:] = data[last:]
+    data = moved
+    for later in range(at + 1, len(starts)):
+        starts[later] += grown
+
+
+def set_text_bit(bits: InOut[Array[u8, 1]], at: int, item: str | None) -> None:
+    """Marks element `at` as there in the validity bitmap `bits`, or, when `item` is `None`, as
+    missing."""
+    bit = u8(1) << u8(at % 8)
+    if item is not None:
+        bits[at // 8] = bits[at // 8] | bit
+    else:
+        bits[at // 8] = bits[at // 8] & (u8(255) ^ bit)
