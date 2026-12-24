@@ -57,6 +57,7 @@ mod complex;
 mod conditionals;
 mod default_calls;
 mod default_dicts;
+mod deletes;
 mod device;
 mod device_loops;
 mod dicts;
