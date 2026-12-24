@@ -4,8 +4,10 @@
 //! A table is two arrays. The **entries** hold the keys and values in insertion order, each
 //! entry laid out by the compiler as the record `(u64 hash, K, V)`, so an entry is a whole number
 //! of 64-bit words and the `(K, V)` pair starts 8 bytes in. The **index** is an open-addressing
-//! hash table of positions into the entries, probed linearly from the key's hash. Iterating is a
-//! walk over the dense entries array, and the index, 8 bytes a slot, stays small.
+//! hash table of positions into the entries, probed linearly from the key's hash. Each
+//! slot also holds 24 bits of the hash, so a probe reads an entry only when it is almost surely the
+//! one wanted: in a large table every entry read is a trip to memory. Iterating is a walk over the
+//! dense entries array, and the index, 8 bytes a slot, stays small.
 //!
 //! Removing a key leaves a hole: its entry's hash becomes [`HOLE`], which iteration skips, and its
 //! index slot becomes [`DELETED`], which probing steps over. Holes are reclaimed when the entries
@@ -22,6 +24,11 @@
 //! drops a key or value: compiled code drops what an entry owns before it removes the entry or
 //! frees the table.
 
+mod key;
+
+pub(crate) use self::key::Key;
+
+use self::key::short_word;
 use crate::panic::Failure;
 
 /// The hash word of an entry that was removed. Real hashes have their top bit clear, so no key
@@ -29,17 +36,18 @@ use crate::panic::Failure;
 pub(crate) const HOLE: u64 = u64::MAX;
 
 /// An index slot that never held a position: probing stops here.
-const EMPTY: i64 = -1;
+const EMPTY: u64 = u64::MAX;
 
 /// An index slot whose entry was removed: probing steps over it, and an insertion may reuse it.
-const DELETED: i64 = -2;
+const DELETED: u64 = u64::MAX - 1;
+
+/// How many low bits of an index slot hold the position: enough for a million million entries,
+/// more than any machine has memory for. The 24 bits above them are the top bits of the hash,
+/// the **tag**.
+const POSITION_BITS: u32 = 40;
 
 /// The smallest index, in slots. A power of two, so a hash picks a slot with a mask.
 const MINIMUM_SLOTS: usize = 8;
-
-/// The fixed seed every hash starts from (the fractional part of the golden ratio), so hashes,
-/// and therefore probe sequences, are the same on every run.
-const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 
 /// The [`KeyPart::kind`] of a `str` part: 16 bytes, a pointer and a length word whose top bit is
 /// the "not owned" flag of decision 0022.
@@ -93,106 +101,16 @@ pub struct Table {
     entries: *mut u64,
     /// The number of keys, `len(d)`.
     live: i64,
-    /// The entries, `capacity` of them, the first `used` written.
+    /// The entries written so far, with memory reserved for `capacity` of them, so adding one
+    /// never moves the others.
     storage: Vec<u64>,
     /// How many entries have been written since the last rebuild, holes included.
     used: usize,
     /// How many entries `storage` has room for: two thirds of the slots, rounded down.
     capacity: usize,
-    /// The index: for each slot, a position into the entries, [`EMPTY`] or [`DELETED`].
-    index: Vec<i64>,
-}
-
-/// A key the runtime reads: its bytes and the parts that say how to hash and compare them.
-#[derive(Clone, Copy)]
-pub(crate) struct Key<'a> {
-    /// The key's bytes, as compiled code lays the key out.
-    bytes: &'a [u8],
-    /// Its parts.
-    parts: &'a [KeyPart],
-}
-
-impl<'a> Key<'a> {
-    /// The key in `bytes`, described by `parts`.
-    ///
-    /// # Safety
-    ///
-    /// Every [`STR_PART`] of `bytes` holds a pointer to as many readable bytes as its length word
-    /// says, with the top bit masked off, that stay readable while the key is used.
-    #[allow(unsafe_code, reason = "the caller vouches for the key's `str` parts")]
-    pub(crate) unsafe fn new(bytes: &'a [u8], parts: &'a [KeyPart]) -> Self {
-        Self { bytes, parts }
-    }
-
-    /// The hash of the key: each part mixed into a state that starts at [`SEED`], then
-    /// finalized so every bit of the input moves the low bits a slot is picked with. The top bit
-    /// is always clear, so the hash is never [`HOLE`].
-    fn hash(self) -> u64 {
-        let mut state = SEED;
-        for part in self.parts {
-            if part.kind == STR_PART {
-                let text = self.text(*part);
-                for chunk in text.chunks(8) {
-                    let mut word = [0; 8];
-                    word[..chunk.len()].copy_from_slice(chunk);
-                    state = mix(state, u64::from_le_bytes(word));
-                }
-                state = mix(state, text.len() as u64);
-            } else {
-                state = mix(state, self.integer(*part));
-            }
-        }
-        finish(state) >> 1
-    }
-
-    /// Whether this key equals `other`, part by part: integers bit for bit, `str`s by their
-    /// characters.
-    fn equals(self, other: Key<'_>) -> bool {
-        self.parts.iter().all(|&part| {
-            if part.kind == STR_PART {
-                self.text(part) == other.text(part)
-            } else {
-                self.integer(part) == other.integer(part)
-            }
-        })
-    }
-
-    /// The integer part `part`, zero-extended to 64 bits. Zero-extending a signed integer keeps
-    /// equal values equal, which is all hashing and comparing need.
-    fn integer(self, part: KeyPart) -> u64 {
-        let start = offset(part.offset);
-        let mut word = [0; 8];
-        let width = offset(part.kind).min(8);
-        if let Some(bytes) = self.bytes.get(start..start + width) {
-            word[..width].copy_from_slice(bytes);
-        }
-        u64::from_ne_bytes(word)
-    }
-
-    /// The characters of the `str` part `part`, as UTF-8 bytes.
-    fn text(self, part: KeyPart) -> &'a [u8] {
-        let start = offset(part.offset);
-        let Some(header) = self.bytes.get(start..start + 16) else {
-            return &[];
-        };
-        let mut word = [0; 8];
-        word.copy_from_slice(&header[8..]);
-        // The top bit flags a literal's bytes as not owned (decision 0022).
-        let length = offset(u64::from_ne_bytes(word) & (u64::MAX >> 1));
-        if length == 0 {
-            return &[];
-        }
-        // SAFETY: `header` holds 16 readable bytes, and the first 8 are the `str`'s pointer;
-        // reading it unaligned keeps its provenance whatever the key's alignment.
-        #[allow(unsafe_code, reason = "reads the pointer of a `str` key part")]
-        let pointer = unsafe { header.as_ptr().cast::<*const u8>().read_unaligned() };
-        // SAFETY: `Key::new`'s caller guarantees a `str` part points to `length` readable bytes
-        // for as long as the key is used.
-        #[allow(unsafe_code, reason = "reads the characters of a `str` key part")]
-        unsafe {
-            std::slice::from_raw_parts(pointer, length)
-        }
-    }
+    /// The index: for each slot, an entry's tag and position ([`slot_word`]), [`EMPTY`] or
+    /// [`DELETED`].
+    index: Vec<u64>,
 }
 
 impl Table {
@@ -222,21 +140,34 @@ impl Table {
     /// The position of the entry whose key equals `key`, or -1 when there is none.
     ///
     /// Cost: one hash of the key, then one comparison per entry in its probe sequence that has
-    /// the same hash; constant time on average.
+    /// the same tag; constant time on average.
     pub(crate) fn find(&self, layout: &DictLayout, key: Key<'_>) -> i64 {
         let hash = key.hash();
+        let words = words_per_entry(layout);
+        if let Some(word) = key.word() {
+            return self.probe(hash, |at| self.storage.get(at * words + 1) == Some(&word));
+        }
+        self.probe(hash, |at| {
+            self.storage[at * words] == hash
+                && self.key_at(layout, position_of(at), key.parts).equals(key)
+        })
+    }
+
+    /// The first position in `hash`'s probe sequence that has its tag and passes `matches`, or
+    /// -1 when an empty slot comes first.
+    fn probe(&self, hash: u64, matches: impl Fn(usize) -> bool) -> i64 {
         let mask = self.index.len() - 1;
         let mut slot = slot_of(hash, mask);
         loop {
-            match self.index[slot] {
-                EMPTY => return -1,
-                DELETED => {}
-                position => {
-                    if self.hash_at(layout, position) == hash
-                        && self.key_at(layout, position, key.parts).equals(key)
-                    {
-                        return position;
-                    }
+            let word = self.index[slot];
+            // An empty or deleted slot can share the tag, so both are told apart first.
+            if word == EMPTY {
+                return -1;
+            }
+            if word ^ slot_word(hash, 0) < 1 << POSITION_BITS && word != DELETED {
+                let at = position_in(word);
+                if matches(at) {
+                    return position_of(at);
                 }
             }
             slot = (slot + 1) & mask;
@@ -265,15 +196,20 @@ impl Table {
         let hash = key.hash();
         let position = self.used;
         let words = words_per_entry(layout);
-        let entry = &mut self.storage[position * words..(position + 1) * words];
-        entry[0] = hash;
-        let bytes = bytes_of_mut(&mut entry[1..]);
-        bytes[..key.bytes.len()].copy_from_slice(key.bytes);
+        // Within the memory `rebuild` reserved, so the entries stay where they are.
+        self.storage.push(hash);
+        let (key_words, rest) = key.bytes.as_chunks::<8>();
+        for &word in key_words {
+            self.storage.push(u64::from_ne_bytes(word));
+        }
+        if !rest.is_empty() {
+            self.storage.push(u64::from_le(short_word(rest)));
+        }
+        self.storage.resize((position + 1) * words, 0);
         self.used += 1;
         self.live += 1;
-        let position = position_of(position);
         self.place(hash, position);
-        Ok(position)
+        Ok(position_of(position))
     }
 
     /// Removes the entry at `position`, which holds a key: marks the entry a hole and its slot
@@ -282,7 +218,8 @@ impl Table {
         let hash = self.hash_at(layout, position);
         let mask = self.index.len() - 1;
         let mut slot = slot_of(hash, mask);
-        while self.index[slot] != position {
+        let wanted = slot_word(hash, at(position));
+        while self.index[slot] != wanted {
             if self.index[slot] == EMPTY {
                 return;
             }
@@ -304,13 +241,14 @@ impl Table {
     ///
     /// Fails when the memory cannot be allocated.
     pub(crate) fn duplicate(&self) -> Result<Self, Failure<'static>> {
-        let mut storage = same_words(&self.storage)?;
+        // The same room too, so a key added to the copy moves no entry.
+        let mut storage = same_words(&self.storage, self.storage.capacity())?;
         Ok(Self {
             entries: storage.as_mut_ptr(),
             live: self.live,
             used: self.used,
             capacity: self.capacity,
-            index: same_words(&self.index)?,
+            index: same_words(&self.index, self.index.len())?,
             storage,
         })
     }
@@ -343,48 +281,46 @@ impl Table {
     fn rebuild(&mut self, layout: &DictLayout, slots: usize) -> Result<(), Failure<'static>> {
         let words = words_per_entry(layout);
         let capacity = slots * 2 / 3;
-        let mut storage = Vec::new();
         let total = capacity.saturating_mul(words);
-        storage
-            .try_reserve_exact(total)
-            .map_err(|_| Failure::OutOfMemory {
-                bytes: total.saturating_mul(8),
-            })?;
-        let mut index = Vec::new();
-        index
-            .try_reserve_exact(slots)
-            .map_err(|_| Failure::OutOfMemory {
-                bytes: slots.saturating_mul(8),
-            })?;
-        for entry in self.storage.chunks(words).take(self.used) {
-            if entry[0] != HOLE {
+        let mut index = same_words(&[], slots)?;
+        // With no holes every entry stays at its position, and the array grows where it is when
+        // the system can do that.
+        if at(self.live) == self.used {
+            let more = total.saturating_sub(self.storage.len());
+            self.storage
+                .try_reserve_exact(more)
+                .map_err(|_| Failure::OutOfMemory {
+                    bytes: total.saturating_mul(8),
+                })?;
+        } else {
+            let mut storage = same_words(&[], total)?;
+            for entry in self.entries(words) {
                 storage.extend_from_slice(entry);
             }
+            self.storage = storage;
         }
-        let used = storage.len() / words;
-        storage.resize(total, 0);
+        let used = self.storage.len() / words;
         index.resize(slots, EMPTY);
-        self.storage = storage;
         self.index = index;
         self.used = used;
         self.capacity = capacity;
         self.entries = self.storage.as_mut_ptr();
         for position in 0..used {
             let hash = self.storage[position * words];
-            self.place(hash, position_of(position));
+            self.place(hash, position);
         }
         Ok(())
     }
 
     /// Puts `position` in the first empty or deleted slot of `hash`'s probe sequence. There is
     /// always one: at most two thirds of the slots hold a position or are deleted.
-    fn place(&mut self, hash: u64, position: i64) {
+    fn place(&mut self, hash: u64, position: usize) {
         let mask = self.index.len() - 1;
         let mut slot = slot_of(hash, mask);
-        while self.index[slot] >= 0 {
+        while self.index[slot] < DELETED {
             slot = (slot + 1) & mask;
         }
-        self.index[slot] = position;
+        self.index[slot] = slot_word(hash, position);
     }
 
     /// The hash word of the entry at `position`.
@@ -404,40 +340,35 @@ impl Table {
     }
 }
 
-/// A new vector of the same `words`, each 8 bytes.
+/// A new vector of the same `words`, each 8 bytes, with room for `capacity` of them.
 ///
 /// # Errors
 ///
 /// Fails when the memory cannot be allocated.
-fn same_words<Word: Copy>(words: &[Word]) -> Result<Vec<Word>, Failure<'static>> {
+fn same_words<Word: Copy>(words: &[Word], capacity: usize) -> Result<Vec<Word>, Failure<'static>> {
     let mut same = Vec::new();
-    same.try_reserve_exact(words.len())
+    same.try_reserve_exact(capacity)
         .map_err(|_| Failure::OutOfMemory {
-            bytes: words.len().saturating_mul(8),
+            bytes: capacity.saturating_mul(8),
         })?;
     same.extend_from_slice(words);
     Ok(same)
 }
 
-/// Mixes `word` into the hash `state`: the step of the Fx hash, which multiplies by an odd
-/// constant so every input bit reaches the high bits.
-fn mix(state: u64, word: u64) -> u64 {
-    (state.rotate_left(5) ^ word).wrapping_mul(0x517C_C1B7_2722_0A95)
-}
-
-/// The 64-bit finalizer of `MurmurHash3`, which spreads the high bits [`mix`] fills into the low
-/// bits the index is probed with.
-fn finish(mut state: u64) -> u64 {
-    state ^= state >> 33;
-    state = state.wrapping_mul(0xFF51_AFD7_ED55_8CCD);
-    state ^= state >> 33;
-    state = state.wrapping_mul(0xC4CE_B9FE_1A85_EC53);
-    state ^ (state >> 33)
-}
-
 /// The first slot `hash` probes in an index of `mask + 1` slots.
 fn slot_of(hash: u64, mask: usize) -> usize {
     offset(hash) & mask
+}
+
+/// The index slot of the entry at `position` with `hash`: the hash's top 24 bits, the tag, above
+/// the position. A hash's top bit is clear, so the tag is the 24 bits below that one.
+fn slot_word(hash: u64, position: usize) -> u64 {
+    (hash << 1 >> POSITION_BITS << POSITION_BITS) | position as u64
+}
+
+/// The position an index slot holds that is neither [`EMPTY`] nor [`DELETED`].
+fn position_in(word: u64) -> usize {
+    offset(word & ((1 << POSITION_BITS) - 1))
 }
 
 /// The position `at` as compiled code holds it, an `i64`. A table never has more entries than
@@ -468,16 +399,6 @@ fn bytes_of(words: &[u64]) -> &[u8] {
     #[allow(unsafe_code, reason = "views an entry's words as bytes")]
     unsafe {
         std::slice::from_raw_parts(words.as_ptr().cast::<u8>(), size_of_val(words))
-    }
-}
-
-/// The bytes of `words`, in memory order, to write.
-fn bytes_of_mut(words: &mut [u64]) -> &mut [u8] {
-    // SAFETY: as in `bytes_of`; any byte pattern is a valid `u64`, so writing bytes keeps the
-    // words valid, and the borrow is exclusive.
-    #[allow(unsafe_code, reason = "views an entry's words as bytes to write a key")]
-    unsafe {
-        std::slice::from_raw_parts_mut(words.as_mut_ptr().cast::<u8>(), size_of_val(words))
     }
 }
 
