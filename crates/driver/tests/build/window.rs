@@ -34,8 +34,10 @@ impl Screen {
             return Ok(missing("xdotool"));
         }
         // The server chooses a number no other server has, and writes it once it is ready.
+        // It would start anew, with its own keyboard, whenever the last program leaves it.
         let started = Command::new("Xvfb")
-            .args(["-displayfd", "1", "-screen", "0", "640x480x24", "-fbdir"])
+            .args(["-noreset", "-displayfd", "1"])
+            .args(["-screen", "0", "640x480x24", "-fbdir"])
             .arg(directory)
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -63,6 +65,20 @@ impl Screen {
             .env("DISPLAY", &self.name)
             .output()?;
         assert!(output.status.success(), "{words}: {}", stderr(&output));
+        Ok(())
+    }
+
+    /// Gives the screen the keyboard that `keyboard` describes, by way of a file in `directory`.
+    /// `Xvfb` itself needs `xkbcomp`, so it is there.
+    fn use_keyboard(&self, keyboard: &str, directory: &Path) -> io::Result<()> {
+        let file = directory.join("keyboard.xkb");
+        std::fs::write(&file, keyboard)?;
+        let output = Command::new("xkbcomp")
+            .args(["-w", "0"])
+            .arg(&file)
+            .arg(&self.name)
+            .output()?;
+        assert!(output.status.success(), "{}", stderr(&output));
         Ok(())
     }
 
@@ -195,6 +211,21 @@ fn plain(line: &str) -> String {
     line.trim_start_matches("EventKind.").trim_end().to_owned()
 }
 
+/// The American keyboard with a key for `é` and one for an emoji. `xdotool` types a character that
+/// the keyboard lacks by giving it a key and taking that away at once, and a program that a busy
+/// machine holds up asks too late what the key was (issue #3166).
+const KEYBOARD: &str = r#"xkb_keymap {
+    xkb_keycodes { include "evdev+aliases(qwerty)" };
+    xkb_types { include "complete" };
+    xkb_compat { include "complete" };
+    xkb_symbols {
+        include "pc+us+inet(evdev)"
+        key <AB11> { [ eacute ] };
+        key <AE13> { [ U1F600 ] };
+    };
+};
+"#;
+
 /// Everything a person does arrives, in order and with what goes with it; the picture is on the
 /// screen, its part too; and the program ends by itself.
 #[test]
@@ -203,6 +234,7 @@ fn a_window_shows_a_picture_and_says_what_happens() -> io::Result<()> {
     let Some(screen) = Screen::start(&directory)? else {
         return Ok(());
     };
+    screen.use_keyboard(KEYBOARD, &directory)?;
     let mut running = Command::new(program)
         .env("DISPLAY", &screen.name)
         .env("LC_ALL", "C.UTF-8")
