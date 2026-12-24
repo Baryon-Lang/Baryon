@@ -73,6 +73,7 @@ the spelling to use instead.
 | --- | --- | --- |
 | Expression statement | yes | Only a call or a documentation string. A bare `x == 1` is an error, which catches it written for `x = 1` |
 | Assignment `x = e` | yes | Moves or copies; see [Values and references](values-and-references.md) |
+| Assignment to several targets `x = y = e` | yes | Computes `e` once; only for a value [copied by its bits](values-and-references.md#several-targets) |
 | Annotated assignment `x: T = e` | yes | Declares the variable's type |
 | Augmented assignment `x += e` | yes | Every operator Python has: `+= -= *= /= //= %= **= @= &= \|= ^= <<= >>=` |
 | Tuple assignment `a, b = e` | yes | Evaluates the whole right side before assigning; see [moves](values-and-references.md#tuple-assignment) |
