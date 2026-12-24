@@ -113,6 +113,12 @@ unsafe impl Send for Task {}
 unsafe impl Sync for Task {}
 
 /// One loop being run: its task, the next chunk to take, and how many chunks are finished.
+///
+/// It has its cache lines to itself, two at a time as processors fetch them. Every core reads it
+/// for each chunk, so a value of the program beside it, written for each element, would take the
+/// line from them each time: `ndimage.affine_transform` of 256 by 256 pixels took 2.5 or 4.1 ms,
+/// by where the system had put the loop's memory (roadmap 2.48).
+#[repr(align(128))]
 struct Job {
     /// The loop.
     task: Task,
