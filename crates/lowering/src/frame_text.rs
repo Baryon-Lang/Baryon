@@ -323,6 +323,9 @@ impl<'db> Builder<'db> {
             }
         }
         let (name, type_arguments, arguments) = call;
+        if name == "taken" {
+            return self.taken(type_arguments, arguments, returns, node);
+        }
         let Some(item) = self.frame_function(name) else {
             self.unsupported(node, "a `DataFrame` as text without the standard library");
             return None;
@@ -339,6 +342,25 @@ impl<'db> Builder<'db> {
             error: None,
         });
         Some(result)
+    }
+
+    /// The elements of a column at the positions an array holds, `arguments`, as a new array of
+    /// the type `returns`: the library's `taken` fills an array that is allocated and not filled
+    /// first, since writing ten million elements twice costs a third more than writing them once.
+    fn taken(
+        &mut self,
+        types: Vec<Type<'db>>,
+        arguments: Vec<Place>,
+        returns: Type<'db>,
+        node: NodeId,
+    ) -> Option<Local> {
+        let length = self.length(arguments.last()?, returns, 0, node);
+        let chosen = self.temporary(returns, node);
+        let new = Rvalue::NewArray(returns, vec![length]);
+        self.assign(Place::from(chosen), new, node);
+        let changed = vec![Place::from(chosen)];
+        self.frame_update("taken", types, (changed, arguments), node);
+        Some(chosen)
     }
 
     /// Calls the procedure `name` of the same files with `type_arguments`, which changes
