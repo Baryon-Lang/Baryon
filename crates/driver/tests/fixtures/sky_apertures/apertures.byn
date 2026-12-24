@@ -48,7 +48,7 @@ class Worst(Struct):
 
 
 def _sky(
-    worst: InOut[Worst], positions: list[SkyCoord], sizes: list[f64], theta: f64,
+    worst: InOut[Worst], positions: SkyCoord[Array[f64, 1]], sizes: list[f64], theta: f64,
     want: Array[f64, 1],
 ) -> None:
     """Folds one `to_sky` result into `worst`; `theta` below 0 means none."""

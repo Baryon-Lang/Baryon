@@ -5,6 +5,7 @@ case that differs."""
 
 from math import isnan
 
+from astrobaryon.nddata import NoOverlapError, PartialOverlapError
 from photutils.morphology import data_properties, gini
 from photutils.utils import (
     CutoutImage,
@@ -12,6 +13,10 @@ from photutils.utils import (
     calc_total_error,
     circular_footprint,
 )
+
+
+# What placing a cutout on an image raises.
+OverlapErrors = ValueError | NoOverlapError | PartialOverlapError
 
 
 class Reader(Struct):
@@ -152,7 +157,7 @@ def _footprint(reader: InOut[Reader]) -> Raises[bool, ValueError]:
     return _matches(got, want)
 
 
-def _cutout(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+def _cutout(reader: InOut[Reader]) -> Raises[bool, OverlapErrors]:
     """Checks one `CutoutImage` case: its data and origin, or its error's message."""
     rows = reader.whole()
     columns = reader.whole()
@@ -167,6 +172,10 @@ def _cutout(reader: InOut[Reader]) -> Raises[bool, ValueError]:
         try:
             CutoutImage(data, (y, x), shape, mode, fill)
         except ValueError as error:
+            return error.message == expected
+        except NoOverlapError as error:
+            return error.message == expected
+        except PartialOverlapError as error:
             return error.message == expected
         return False
     want = reader.rest()
@@ -204,7 +213,7 @@ def _shepard(reader: InOut[Reader]) -> Raises[bool, ValueError]:
     return _matches(idw(positions, k, 0.0, power, regularization, conf), want)
 
 
-def _checked(reader: InOut[Reader]) -> Raises[bool, ValueError]:
+def _checked(reader: InOut[Reader]) -> Raises[bool, OverlapErrors]:
     """Checks the case `reader` holds."""
     kind = reader.word()
     if kind == "gini":
@@ -220,7 +229,7 @@ def _checked(reader: InOut[Reader]) -> Raises[bool, ValueError]:
     return _shepard(reader)
 
 
-def main() -> Raises[None, OSError | ValueError]:
+def main() -> Raises[None, OSError | OverlapErrors]:
     wrong = 0
     cases = 0
     with open("utils.txt") as file:

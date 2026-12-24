@@ -1,0 +1,92 @@
+"""Positions on the sky as Photutils gives them back, one `SkyCoord` of many, passed on as they
+are: into a sky aperture, a match with a catalog and a loop."""
+
+from math import exp
+
+import astrobaryon.units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+from photutils.aperture import (
+    AperturePhotometry, ApertureStats, CircularAperture, SkyCircularAperture, SkyPolygonAperture,
+    aperture_photometry,
+)
+from photutils.segmentation import SourceCatalog, detect_sources
+
+
+def _system() -> Raises[WCS, ValueError]:
+    """0.72 arcseconds a pixel about right ascension 150.1163, declination 2.2055 degrees."""
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([30.5, 15.5])
+    w.wcs.crval = Array([150.1163, 2.2055])
+    w.wcs.cdelt = Array([-0.0002, 0.0002])
+    return w
+
+
+def _stars() -> Array[f64, 2]:
+    """Four stars, each brighter than the last."""
+    image: Array[f64, 2] = Array.zeros((30, 60))
+    for i in range(30):
+        for j in range(60):
+            for k in range(4):
+                away = (float(j) - 8.0 - 14.0 * float(k)) ** 2 + (float(i) - 15.0) ** 2
+                image[i, j] += 40.0 * float(k + 1) * exp(-away / 4.0)
+    return image
+
+
+def _catalog(image: Array[f64, 2], w: WCS) -> Raises[None, IndexError | ValueError]:
+    """The centroids of every source, of one and of none, and what they go into."""
+    segm = detect_sources(image, 1.0, 5)
+    if segm is None:
+        return
+    catalog = SourceCatalog(image, segm, wcs=w)
+    places = catalog.sky_centroid
+    if places is None:
+        return
+    print(len(places), places.ra.degree.round(6), places.dec.degree.round(6))
+    for place in places:
+        print(f"{place.ra.degree:.6f}", end=" ")
+    print()
+    print(places[1:3].ra.degree.round(6), f"{places[-1].dec.degree:.6f}")
+
+    light = AperturePhotometry(image, SkyCircularAperture(places, r=3.0 * u.arcsec), wcs=w)
+    print(light.flux.round(3))
+    table = aperture_photometry(image, SkyCircularAperture(places, r=3.0 * u.arcsec), wcs=w)
+    print(table.sky_center.ra.degree.round(6))
+    known = SkyCoord(ra=Array([150.1149, 150.1205]) * u.deg, dec=Array([2.2055, 2.2055]) * u.deg)
+    index, apart, _ = known.match_to_catalog_sky(places)
+    print(index, (apart.degree * 3600.0).round(3))
+
+    one = catalog[2:3].sky_centroid
+    if one is not None:
+        print(len(one), one.ra.degree.round(6))
+    none = catalog[catalog.area > 1000].sky_centroid
+    if none is not None:
+        print(len(none), none.ra.degree)
+
+
+def _apertures(image: Array[f64, 2], w: WCS) -> Raises[None, ValueError]:
+    """The positions of apertures."""
+    pixels = CircularAperture([(8.0, 15.0), (22.0, 15.0)], 3.0)
+    on_sky = pixels.to_sky(w)
+    print(len(on_sky.positions), on_sky.positions.ra.degree.round(6))
+    middles = ApertureStats(image, on_sky, wcs=w).sky_centroid_icrs
+    centres = AperturePhotometry(image, pixels, wcs=w).sky_center
+    if middles is not None and centres is not None:
+        print(middles.ra.degree.round(6), centres.ra.degree.round(6))
+    corner = SkyCoord(
+        ra=Array([150.11, 150.12, 150.12]) * u.deg, dec=Array([2.20, 2.20, 2.21]) * u.deg,
+    )
+    print(SkyPolygonAperture.from_vertices(corner).vertices[0].dec.degree.round(6))
+    galactic = on_sky.positions[0].transform_to("galactic")
+    try:
+        print(len(SkyCircularAperture([on_sky.positions[0], galactic], r=3.0 * u.arcsec)))
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, IndexError | ValueError]:
+    w = _system()
+    image = _stars()
+    _catalog(image, w)
+    _apertures(image, w)

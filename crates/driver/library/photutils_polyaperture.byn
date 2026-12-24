@@ -57,6 +57,13 @@ class PolygonAperture(Struct, PixelAperture):
         self.vertex_offsets = corner_rows(simple_polygon(vertex_offsets, "vertex_offsets"))
 
     def __init__(
+        self, positions: Array[f64, 1], vertex_offsets: Array[f64, 2],
+    ) -> Raises[None, ValueError]:
+        """One polygon about the position of an array `[x, y]`."""
+        self.positions = checked_positions(one_position(positions))
+        self.vertex_offsets = corner_rows(simple_polygon(vertex_offsets, "vertex_offsets"))
+
+    def __init__(
         self, positions: list[tuple[f64, f64]], vertex_offsets: Array[f64, 2],
     ) -> Raises[None, ValueError]:
         """Polygons about each `(x, y)` of `positions`, a list."""
@@ -74,6 +81,13 @@ class PolygonAperture(Struct, PixelAperture):
         self, positions: tuple[f64, f64], vertex_offsets: list[tuple[f64, f64]],
     ) -> Raises[None, ValueError]:
         """One polygon about the position `(x, y)`, its corners a list of `(dx, dy)`."""
+        self.positions = checked_positions(one_position(positions))
+        self.vertex_offsets = _listed(vertex_offsets)
+
+    def __init__(
+        self, positions: Array[f64, 1], vertex_offsets: list[tuple[f64, f64]],
+    ) -> Raises[None, ValueError]:
+        """One polygon about the position of an array `[x, y]`, its corners a list of `(dx, dy)`."""
         self.positions = checked_positions(one_position(positions))
         self.vertex_offsets = _listed(vertex_offsets)
 

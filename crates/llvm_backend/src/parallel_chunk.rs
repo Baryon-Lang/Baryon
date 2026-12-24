@@ -11,6 +11,7 @@
 //! twice as long as the same loop with `range` (roadmap 1.13.32).
 
 use crate::accumulate;
+use crate::debug::UNWIND_TABLE;
 use crate::literal::global;
 use std::fmt::Write as _;
 
@@ -29,18 +30,53 @@ pub(crate) enum Passed {
     Value(String),
 }
 
+/// Where a function written here is in the source, for the line tables: at its loop.
+///
+/// LLVM can put the outlined body into the function that calls it. Without these it would drop
+/// the body's own lines then, and a backtrace could not say where the body panicked. The runtime
+/// leaves the functions written here out of a backtrace, since no programmer wrote them.
+pub(crate) struct Debug {
+    /// The function's subprogram, `!N`.
+    pub(crate) scope: String,
+    /// The location of its call.
+    pub(crate) location: String,
+}
+
+impl Debug {
+    /// What `debug` adds to its function's definition and to the call in it, nothing when there
+    /// is no debug information.
+    fn written(debug: Option<&Self>) -> [String; 2] {
+        debug.map_or_else(Default::default, |debug| {
+            [
+                format!(" {UNWIND_TABLE} !dbg {}", debug.scope),
+                format!(", !dbg {}", debug.location),
+            ]
+        })
+    }
+}
+
+/// The first line of the chunk function `symbol`, up to its debug information.
+pub(crate) fn signature(symbol: &str) -> String {
+    format!(
+        "define internal void {}(ptr %context, i64 %chunk, i64 %first, i64 %last)",
+        global(symbol)
+    )
+}
+
 /// The chunk function `symbol`, which the runtime calls with `(context, chunk, first, last)`: it
 /// loads each argument from the context as `passed` says, starts each reduction's private copy at
 /// its identity, calls `body` for iterations `first..last` in order, and stores each copy in the
 /// chunk's place among the reduction's partials. `reductions` holds each reduced value's LLVM type
 /// and identity, and `accumulated` each accumulated array's header type: the body gets a view of
 /// each array, and the runtime hears when the chunk is done. For a loop that shares an array the
-/// calls stand in the function `looped`, whose text comes first.
+/// calls stand in the function `looped`, whose text comes first. `debug` is for
+/// the chunk function and for `looped`, in this order, when the module has debug information.
 pub(crate) fn chunk_function(
     [symbol, looped, body]: [&str; 3],
     passed: &[Passed],
     reductions: &[(String, String)],
     accumulated: &[String],
+    debug: Option<&[Debug; 2]>,
 ) -> String {
     let slots = passed.len() + reductions.len() + 2 * accumulated.len();
     let mut entry = String::new();
@@ -98,33 +134,33 @@ pub(crate) fn chunk_function(
     finish.push_str(&done);
     let handed = arguments.iter().map(|argument| format!(", {argument}"));
     let handed: String = handed.collect();
+    let [chunk_defined, chunk_called] = Debug::written(debug.map(|[chunk, _]| chunk));
+    let [loop_defined, loop_called] = Debug::written(debug.map(|[_, looped]| looped));
+    let shared = passed.iter().any(|how| matches!(how, Passed::Pointer(_)));
+    let shared = shared || !accumulated.is_empty();
+    let called = if shared { &loop_called } else { &chunk_called };
     let calls = format!(
         "  br label %test\n\
          test:\n  %iteration = phi i64 [ %first, %entry ], [ %next, %step ]\n  \
          %more = icmp slt i64 %iteration, %last\n  br i1 %more, label %step, label %done\n\
-         step:\n  call void {}(i64 %iteration{handed})\n  %next = add i64 %iteration, 1\n  \
+         step:\n  call void {}(i64 %iteration{handed}){called}\n  %next = add i64 %iteration, 1\n  \
          br label %test\n\
          done:\n",
         global(body),
     );
-    let shared = passed.iter().any(|how| matches!(how, Passed::Pointer(_)));
-    if shared || !accumulated.is_empty() {
+    let signature = signature(symbol);
+    if shared {
         return format!(
-            "define internal void {looped}(i64 %first, i64 %last, {}) {{\n\
+            "define internal void {looped}(i64 %first, i64 %last, {}){loop_defined} {{\n\
              entry:\n{calls}  ret void\n}}\n\n\
-             define internal void {}(ptr %context, i64 %chunk, i64 %first, i64 %last) {{\n\
-             entry:\n{entry}  call void {looped}(i64 %first, i64 %last{handed})\n\
+             {signature}{chunk_defined} {{\n\
+             entry:\n{entry}  call void {looped}(i64 %first, i64 %last{handed}){chunk_called}\n\
              {finish}  ret void\n}}\n",
             parameters.join(", "),
-            global(symbol),
             looped = global(looped),
         );
     }
-    format!(
-        "define internal void {}(ptr %context, i64 %chunk, i64 %first, i64 %last) {{\n\
-         entry:\n{entry}{calls}{finish}  ret void\n}}\n",
-        global(symbol),
-    )
+    format!("{signature}{chunk_defined} {{\nentry:\n{entry}{calls}{finish}  ret void\n}}\n")
 }
 
 #[cfg(test)]
@@ -140,7 +176,7 @@ mod tests {
             Passed::Nothing,
             Passed::Value("double".to_owned()),
         ];
-        let text = chunk_function(["f.chunk0", "f.loop0", "f.body0"], &passed, &[], &[]);
+        let text = chunk_function(["f.chunk0", "f.loop0", "f.body0"], &passed, &[], &[], None);
         assert_eq!(
             text,
             "define internal void @f.loop0(i64 %first, i64 %last, \

@@ -12,7 +12,7 @@
 //!   as `fits.table`, a binary table that the `fits_table` module reads (decision 0079).
 //!   `fits.writeto` of a frame the checker recorded as `fits.write_table`, a binary table that
 //!   module writes (roadmap 4.2.5.2).
-//!   For the `data` of an `HDU`, `<std>/fits_open.byn`'s `hdu_held` stands in for `_tiles`: of one
+//!   For the `data` of an `HDU`, `<std>/fits_made.byn`'s `hdu_held` stands in for `_tiles`: of one
 //!   the program made, whose path is empty, it gives a FITS file in memory for the runtime to read
 //!   in the file's place (roadmap 4.2.19.4).
 //! - `fits.writeto(filename, data, header, overwrite, checksum=checksum)` borrows the array
@@ -61,6 +61,15 @@ impl<'db> Builder<'db> {
             ("fits.BinTableHDU", &[Some(frame), header, name, version]) => {
                 return self.fits_table_hdu(place, frame, (header, name, version), node);
             }
+            ("fits.append", &[Some(path), Some(data), header, checksum]) => {
+                return self.fits_append(place, path, (data, header), checksum, node);
+            }
+            ("fits.update", &[Some(path), Some(data), header, Some(ext), version]) => {
+                return self.fits_update(place, path, (data, header), (ext, version), node);
+            }
+            ("fits.set_data", &[Some(hdu), Some(data)]) => {
+                return self.fits_set_data(place, hdu, data, node);
+            }
             _ => {}
         }
         let given = match (name, arguments) {
@@ -91,7 +100,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The value of a flag of `fits.writeto` or `fits.getdata`, `False` when left out.
-    fn fits_flag(&mut self, flag: Option<NodeId>) -> Operand<'db> {
+    pub(crate) fn fits_flag(&mut self, flag: Option<NodeId>) -> Operand<'db> {
         let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
         flag.map_or_else(
             || {
@@ -127,7 +136,7 @@ impl<'db> Builder<'db> {
         };
         // An HDU that the program made has no file; the library function gives its bytes.
         let (hdu, path, given) = self.fits_place(path, ext, node);
-        let held = hdu.and_then(|hdu| Some((self.library_item("fits_open", "hdu_held")?, hdu)));
+        let held = hdu.and_then(|hdu| Some((self.library_item("fits_made", "hdu_held")?, hdu)));
         if checksum.is_some() {
             let checking = Argument::Owned(self.fits_flag(checksum));
             let nothing = Type::new(self.db, TypeKind::None);
@@ -224,6 +233,7 @@ impl<'db> Builder<'db> {
                     matches!(
                         name.as_str(),
                         "fits.getdata"
+                            | "fits.set_data"
                             | "fits.table"
                             | "netCDF4.read"
                             | "netCDF4.write"

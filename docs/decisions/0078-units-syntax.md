@@ -178,6 +178,15 @@ approves it:
 6. **Later.** Equivalencies such as `u.spectral()`, logarithmic units such as magnitudes, and a
    function generic over a unit are later records. The run-time unit of row 4.2.3 is its own
    record and converts to and from these types.
+7. **A class that stands for a quantity** (added 2026-12-23 with roadmap 4.2.18.18). `Angle`,
+   `TimeDelta` and `Distance` hold a number whose unit is chosen while the program runs, so they
+   are classes and not quantities, and AstroPy's `angle.to(u.arcsec)` had no meaning: a method
+   cannot take a unit, which only the compiler knows. When a class has a property `quantity` and no
+   method of the name, `x.to(unit)` and `x.to_value(unit)` are `x.quantity.to(unit)` and
+   `x.quantity.to_value(unit)`. The rule covers the standard library's classes only: there it was
+   needed, and a property named `quantity` in a program's own class, such as how many of an item
+   were ordered, need not be what `to` should convert. It can be widened to programs' classes
+   later without breaking one, since `x.to(unit)` on such a class is a compile error today.
 
 ## Consequences
 

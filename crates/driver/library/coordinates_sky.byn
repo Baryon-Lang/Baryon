@@ -19,6 +19,7 @@ steps behind each method live in `coordinates_sky_parts`, `coordinates_sky_many`
 
 from astrobaryon import units as u
 from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
 from coordinates_angle import Angle, Latitude, Longitude
 from coordinates_angles import angle_to
 from coordinates_catalog import Catalogs, NameResolveError
@@ -28,40 +29,61 @@ from coordinates_dated_many import held_at
 from coordinates_dated_more import is_dated_more
 from coordinates_dated_interpolator import ErfaAstromInterpolator
 from coordinates_dated_frames import CIRS, GCRS, ITRS, AltAz
-from coordinates_dated_rows import Rows
+from coordinates_hadec import HADec
+from coordinates_dated_rows import Rows, observer_of_row
 from coordinates_dated_paths import Attributes, Held, attributes_made, held_degrees
 from coordinates_dated_paths import held_radians, merged
+from coordinates_earth import EarthLocation
 from coordinates_frames import (
     ALTAZ_FRAME, BarycentricMeanEcliptic, BarycentricTrueEcliptic, ECLIPTIC_FRAME, FK4_FRAME,
     FK4_NO_E_FRAME, FK5, FK5_FRAME, GALACTIC_FRAME, GALACTOCENTRIC_FRAME, GEO_MEAN_FRAME,
-    GEO_TRUE_FRAME, Galactic, HCRS_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ICRS, ICRS_FRAME,
-    ITRS_FRAME, PRECESSED_FRAME, SUPERGALACTIC_FRAME, Supergalactic, TRUE_ECLIPTIC_FRAME,
-    OFFSET_FRAME, default_equinox, frame_code,
+    GEO_TRUE_FRAME, Galactic, HADEC_FRAME, HCRS_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, ICRS,
+    ICRS_FRAME, ITRS_FRAME, LSRD_FRAME, LSRK_FRAME, LSR_FRAME, OFFSET_FRAME, PRECESSED_FRAME,
+    SUPERGALACTIC_FRAME, Supergalactic, TRUE_ECLIPTIC_FRAME, default_equinox, frame_code,
+    is_cartesian,
 )
 from coordinates_frames_fk4 import FK4, FK4NoETerms
 from coordinates_frames_galactocentric import Galactocentric
+from coordinates_frames_lsr import LSR, LSRD, LSRK
 from coordinates_frames_solar import GeocentricMeanEcliptic, GeocentricTrueEcliptic, HCRS
 from coordinates_frames_solar import HeliocentricMeanEcliptic, HeliocentricTrueEcliptic
 from coordinates_frames_solar import PrecessedGeocentric
-from coordinates_angle_text import latitude_text, longitude_text
 from coordinates_sky_parts import bearing, equinox_time, held_latitude, held_length
 from coordinates_sky_parts import held_longitude, held_parsecs, held_unit, keyword_family
 from coordinates_sky_parts import ecliptic_frames, equatorial_frames, new_place, no_attribute
 from coordinates_sky_parts import frame_target, many_place_frame, place_frame, sides, unit_name
 from coordinates_sky_parts import keyword_parts, latitude_given, longitude_given, one_time
 from coordinates_sky_parts import ordered_motion, vincenty
+from coordinates_radial_velocity import correction, corrections, corrections_toward
 from coordinates_sky_apart import as_many, compared, frame_time, in_degrees
-from coordinates_sky_chosen import held_chosen, held_repeated, rows_chosen, times_chosen
+from coordinates_sky_chosen import held_chosen, held_repeated, rows_chosen, sky_at, sky_each
+from coordinates_sky_chosen import times_chosen
 from coordinates_sky_chosen import times_repeated
 from coordinates_sky_match import catalog_checked, direction, directions, limits_checked
 from coordinates_sky_match import matched, one_held, pairs_within
+from coordinates_sky_motion import SkyMotion, velocity_along, velocity_vector
 from coordinates_sky_offset import SkyOffsetFrame, coord_frame_name, directed, each_directed
 from coordinates_sky_offset import like_many, many_directed, many_offsets_by, not_matching
 from coordinates_sky_offset import offset_longitude, offset_longitudes, offset_made
 from coordinates_sky_offset import offset_sides, offsets_by, offsets_made, same_frames
+from coordinates_sky_numbers import arrays_made, numbers_made, text_made, texts_made
+from coordinates_sky_numbers import units_named
+from coordinates_apparent_frames import ApparentFrame, ApparentFrames, apparent_frame
+from coordinates_distance import Distance
+from coordinates_sky_dated import CartesianFrame, CartesianFrames, EquatorialFrame
+from coordinates_sky_dated import EquatorialFrames, cartesian_made, each_cartesian_made
+from coordinates_sky_dated import apparent_count, each_equatorial_made, equatorial_frame
+from coordinates_sky_dated import first_apparent, many_apparent_to, many_cartesian_made
+from coordinates_sky_dated import placed_location
+from coordinates_sky_observed import ObservedFrame, ObservedFrames, each_observed_made
+from coordinates_sky_observed import first_observed, hour_angle, hour_angles, observed_count
+from coordinates_sky_observed import many_observed_between, many_observed_made
+from coordinates_sky_observed import many_observed_to, observed_frame, observed_made
+from coordinates_sky_text import SkyText, sky_text, sky_texts
 from coordinates_sky_steps import many_offset_to, sky_offset_to
 from coordinates_space_match import space_matched, space_pairs
 from coordinates_dated_many import HeldMany
+from coordinates_sky_many import degrees_many
 from coordinates_sky_many import held_copy, many_angles, many_latitudes, many_longitudes
 from coordinates_sky_many import many_lengths, many_made, many_parsecs, many_rates, rows_copy
 from coordinates_sky_many import many_times, moved_many, secz_many, times_copy
@@ -72,7 +94,7 @@ from coordinates_sky_interpolated import sky_interpolated_to, sky_start
 from coordinates_sky_paths import time_at
 from coordinates_sky_steps import many_dated_to, many_rows_to, many_to, sky_dated_to
 from coordinates_sky_steps import many_more_to, sky_more_to, sky_space_moved, sky_to
-from coordinates_sky_steps import many_centre_to, one_at_each, sky_at, sky_centre_to, sky_each
+from coordinates_sky_steps import many_centre_to, one_at_each, sky_centre_to
 from math import isnan, nan, sin
 
 
@@ -81,6 +103,7 @@ UndatedFrame = (
     ICRS | FK5 | Galactic | BarycentricMeanEcliptic | Supergalactic | BarycentricTrueEcliptic
     | FK4 | FK4NoETerms | HCRS | HeliocentricMeanEcliptic | HeliocentricTrueEcliptic
     | GeocentricMeanEcliptic | GeocentricTrueEcliptic | PrecessedGeocentric | Galactocentric
+    | LSRK | LSRD | LSR
 )
 
 
@@ -102,7 +125,7 @@ class SkyCoord[V](Struct, Copy):
     obstime: Time[V] | None  # when the position was observed, AstroPy's `obstime`
     rows: Rows[V] | None  # for positions in a frame at many times, each time's values
     attributes: Attributes  # its dated frame, the place and air it carries, what is set
-    moved: bool  # whether the coordinate came from a transform, which drops the velocity
+    moved: bool  # whether a transform dropped the velocity, one not built for it
 
     def __init__(
         self: SkyCoord[f64],
@@ -300,33 +323,138 @@ class SkyCoord[V](Struct, Copy):
 
     def __init__(
         self: SkyCoord[f64],
-        lon: str,
-        lat: str,
+        ra: str,
+        dec: str,
         frame: str = "icrs",
         distance: Quantity[u.pc] | None = None,
         equinox: str | None = None,
         obstime: Time[f64] | None = None,
+        unit: str = "",
+        pm_ra_cosdec: Quantity[u.mas / u.yr] | None = None,
+        pm_dec: Quantity[u.mas / u.yr] | None = None,
+        radial_velocity: Quantity[u.km / u.s] | None = None,
     ) -> Raises[None, ValueError]:
-        """The position the sexagesimal texts `lon` and `lat` write, each with its unit, as
-        `SkyCoord("0h42m44.3s", "+41d16m09s")` reads them. Raises `ValueError` for text
-        `Longitude` or `Latitude` refuses, and as the keyword form does."""
-        longitude_text(lon)
-        latitude_text(lat)
-        first = Angle(lon)
-        second = Angle(lat)
-        where = new_place(frame, equinox, first.degree, second.degree)
-        self.frame_code = where.frame_code
-        self.equinox1 = where.equinox1
-        self.equinox2 = where.equinox2
-        self.position = held_degrees(where.lon, where.lat, distance)
-        self.moved = False
-        self.pm_lon_coslat = nan
-        self.pm_lat = nan
-        self.radial_velocity_km_s = nan
-        self.obstime = obstime
+        """The position the sexagesimal texts `ra` and `dec` write, in order or by name, each with
+        its unit, as `SkyCoord("0h42m44.3s", "+41d16m09s")` reads them, or in `unit`, as for one
+        text. Raises `ValueError` for text `Longitude` or `Latitude` refuses, and as the keyword
+        form does."""
+        made = texts_made(ra, dec, units_named(unit), frame, distance, equinox, obstime)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = made.position
+        motion = ordered_motion(
+            frame, [pm_ra_cosdec, pm_dec, None, None, None, None, None, None],
+        )
+        self.pm_lon_coslat = motion[0]
+        self.pm_lat = motion[1]
+        self.radial_velocity_km_s = nan if radial_velocity is None else radial_velocity.value
+        self.obstime = made.obstime
         self.rows = None
-        self.attributes = attributes_made(obstime is not None, equinox is not None)
-        self.attributes.dated = place_frame(where, obstime)
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[f64], ra: str, dec: str, distance: Distance[f64], *, unit: str = "",
+        pm_ra_cosdec: Quantity[u.mas / u.yr] | None = None,
+        pm_dec: Quantity[u.mas / u.yr] | None = None,
+        radial_velocity: Quantity[u.km / u.s] | None = None,
+        frame: str = "icrs", equinox: str | None = None, obstime: Time[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The position two texts write at the distance of a `Distance`, as a catalog gives a
+        star: `SkyCoord(ra="17h57m48.5s", dec="+4d41m36.2s", distance=Distance(parallax=548.31 *
+        u.mas), pm_ra_cosdec=...)` (roadmap 4.2.18.19). Raises as the form without one does."""
+        made = SkyCoord(
+            ra, dec, frame, distance.pc * u.pc, equinox, obstime, unit, pm_ra_cosdec, pm_dec,
+            radial_velocity,
+        )
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = made.position
+        self.pm_lon_coslat = made.pm_lon_coslat
+        self.pm_lat = made.pm_lat
+        self.radial_velocity_km_s = made.radial_velocity_km_s
+        self.obstime = made.obstime
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[f64], ra: Quantity[u.deg], dec: Quantity[u.deg], distance: Distance[f64],
+        pm_ra_cosdec: Quantity[u.mas / u.yr] | None = None,
+        pm_dec: Quantity[u.mas / u.yr] | None = None,
+        radial_velocity: Quantity[u.km / u.s] | None = None,
+        frame: str = "icrs", equinox: str | None = None, obstime: Time[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The position at a `Distance`, `SkyCoord(ra=a, dec=b, distance=Distance(parallax=p))`
+        (roadmap 4.2.18.11). In a frame with other names for its angles give the three in order;
+        a proper motion there goes with `distance=d.pc * u.pc`. Raises `ValueError` as the form
+        with quantities does."""
+        made = SkyCoord(
+            ra, dec, distance.pc * u.pc, pm_ra_cosdec, pm_dec, radial_velocity, frame, equinox,
+            obstime,
+        )
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = made.position
+        self.pm_lon_coslat = made.pm_lon_coslat
+        self.pm_lat = made.pm_lat
+        self.radial_velocity_km_s = made.radial_velocity_km_s
+        self.obstime = made.obstime
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[f64], ra: f64, dec: f64, *, unit: str,
+        frame: str = "icrs", distance: Quantity[u.pc] | None = None,
+        equinox: str | None = None, obstime: Time[f64] | None = None,
+        pm_ra_cosdec: Quantity[u.mas / u.yr] | None = None,
+        pm_dec: Quantity[u.mas / u.yr] | None = None,
+        radial_velocity: Quantity[u.km / u.s] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The position at two plain numbers in `unit`, `"deg"` for both or `"hourangle,deg"`:
+        `SkyCoord(ra=10.684, dec=41.269, unit="deg")` (roadmap 4.2.18.10). In a frame with
+        other names for its angles give them in order. Raises `ValueError` for a unit that is not
+        an angle's, and as the form with quantities does."""
+        made = numbers_made(ra, dec, units_named(unit), frame, distance, equinox, obstime)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = made.position
+        motion = ordered_motion(
+            frame, [pm_ra_cosdec, pm_dec, None, None, None, None, None, None],
+        )
+        self.pm_lon_coslat = motion[0]
+        self.pm_lat = motion[1]
+        self.radial_velocity_km_s = nan if radial_velocity is None else radial_velocity.value
+        self.obstime = made.obstime
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[f64], text: str, *, unit: str = "",
+        frame: str = "icrs", distance: Quantity[u.pc] | None = None,
+        equinox: str | None = None, obstime: Time[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The position one text writes, as AstroPy reads it: `SkyCoord("0h42m44.3s +41d16m09s")`,
+        or with `unit` numbers, `"00 42 44.3 +41 16 09"`, and names, `"J004244.3+411609"`. Raises
+        `ValueError` for text without two angles, or without their units."""
+        made = text_made(text, units_named(unit), frame, distance, equinox, obstime)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = made.position
+        self.pm_lon_coslat = made.pm_lon_coslat
+        self.pm_lat = made.pm_lat
+        self.radial_velocity_km_s = made.radial_velocity_km_s
+        self.obstime = made.obstime
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
 
     def __init__(
         self: SkyCoord[f64], lon: Quantity[u.deg], lat: Quantity[u.deg], *,
@@ -336,6 +464,108 @@ class SkyCoord[V](Struct, Copy):
         u.arcmin, -1.0 * u.arcmin, frame=target.skyoffset_frame())` (roadmap 4.2.18.3). Raises
         `ValueError` for a latitude past ±90° and a negative distance."""
         made = offset_made(lon.value, lat.value, distance, frame)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = made.position
+        self.pm_lon_coslat = made.pm_lon_coslat
+        self.pm_lat = made.pm_lat
+        self.radial_velocity_km_s = made.radial_velocity_km_s
+        self.obstime = made.obstime
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[f64], lon: Quantity[u.deg], lat: Quantity[u.deg], *,
+        frame: ObservedFrame, distance: Quantity[u.pc] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The position at the azimuth `lon` and altitude `lat` of an `AltAz` `frame`, or the hour
+        angle and declination of an `HADec`, as AstroPy's `SkyCoord(az, alt, frame=frame)` reads two
+        angles in order (roadmap 4.2.18.7): where an instrument at the frame's place points at
+        its time. Raises `ValueError` for a latitude past ±90° and a negative distance."""
+        made = observed_made(lon.value, lat.value, distance, observed_frame(frame))
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = made.position
+        self.pm_lon_coslat = made.pm_lon_coslat
+        self.pm_lat = made.pm_lat
+        self.radial_velocity_km_s = made.radial_velocity_km_s
+        self.obstime = made.obstime
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[f64], *, az: Quantity[u.deg], alt: Quantity[u.deg],
+        frame: AltAz, distance: Quantity[u.pc] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The position at the azimuth `az` and altitude `alt` of `frame`:
+        `SkyCoord(az=120.0 * u.deg, alt=45.0 * u.deg, frame=AltAz(obstime=t, location=site))`.
+        Raises as the form with two angles in order does."""
+        made = observed_made(az.value, alt.value, distance, frame.frame)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = made.position
+        self.pm_lon_coslat = made.pm_lon_coslat
+        self.pm_lat = made.pm_lat
+        self.radial_velocity_km_s = made.radial_velocity_km_s
+        self.obstime = made.obstime
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[f64], *, ha: Quantity[u.deg], dec: Quantity[u.deg],
+        frame: HADec, distance: Quantity[u.pc] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The position at the hour angle `ha`, west of the meridian, and declination `dec` of
+        `frame`: `SkyCoord(ha=-1.5 * u.hourangle, dec=20.0 * u.deg, frame=HADec(obstime=t,
+        location=site))`. Raises as the form with two angles in order does."""
+        made = observed_made(ha.value, dec.value, distance, frame.frame)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = made.position
+        self.pm_lon_coslat = made.pm_lon_coslat
+        self.pm_lat = made.pm_lat
+        self.radial_velocity_km_s = made.radial_velocity_km_s
+        self.obstime = made.obstime
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[f64], ra: Quantity[u.deg], dec: Quantity[u.deg], *,
+        frame: EquatorialFrame, distance: Quantity[u.pc] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The position at the right ascension `ra` and declination `dec`, in order or by name, of
+        `frame`, a `GCRS`, `CIRS` or `TETE` at its time (roadmap 4.2.18.9): an apparent place from
+        an almanac is `SkyCoord(ra=101.6 * u.deg, dec=-16.75 * u.deg, frame=TETE(obstime=t))`.
+        Raises as the form for `AltAz` does."""
+        made = observed_made(ra.value, dec.value, distance, equatorial_frame(frame))
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = made.position
+        self.pm_lon_coslat = made.pm_lon_coslat
+        self.pm_lat = made.pm_lat
+        self.radial_velocity_km_s = made.radial_velocity_km_s
+        self.obstime = made.obstime
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[f64], *, x: Quantity[u.pc], y: Quantity[u.pc], z: Quantity[u.pc],
+        frame: CartesianFrame,
+    ):
+        """The position at `x`, `y` and `z`, in any units of length, in an `ITRS`, `TEME` or
+        `Galactocentric` `frame`: `SkyCoord(x=-4400.6 * u.km, y=1932.9 * u.km, z=4760.7 * u.km,
+        frame=TEME(obstime=t))`, a satellite's place from its orbit (roadmap 4.2.18.9)."""
+        made = cartesian_made(x.value, y.value, z.value, frame)
         self.frame_code = made.frame_code
         self.equinox1 = made.equinox1
         self.equinox2 = made.equinox2
@@ -405,13 +635,20 @@ class SkyCoord[V](Struct, Copy):
 
     @property
     def ra(self: SkyCoord[f64]) -> Longitude[f64]:
-        """The right ascension, in ICRS, FK5, FK4, FK4NoETerms, GCRS and CIRS."""
+        """The right ascension, in ICRS, FK5, FK4, FK4NoETerms, GCRS, CIRS and TETE."""
         return self._longitude("ra", equatorial_frames())
 
     @property
     def dec(self: SkyCoord[f64]) -> Latitude[f64]:
-        """The declination, in ICRS, FK5, FK4, FK4NoETerms, GCRS and CIRS."""
-        return self._latitude("dec", equatorial_frames())
+        """The declination, in ICRS, FK5, FK4, FK4NoETerms, GCRS, CIRS, TETE
+        and HADec."""
+        return self._latitude("dec", equatorial_frames() + [HADEC_FRAME])
+
+    @property
+    def ha(self: SkyCoord[f64]) -> Longitude[f64]:
+        """The hour angle, in `HADec`: hours past the meridian, negative to the east of it."""
+        assert self.frame_code == HADEC_FRAME, no_attribute("ha")
+        return hour_angle(self.position)
 
     @property
     def l(self: SkyCoord[f64]) -> Longitude[f64]:
@@ -468,9 +705,9 @@ class SkyCoord[V](Struct, Copy):
         return 1.0 / sin(angle_to(self._lat_degrees(), "deg", "rad"))
 
     def _component(self: SkyCoord[f64], index: int) -> Held[f64]:
-        """The held position, after checking that the coordinate is in ITRS or Galactocentric."""
-        cartesian = self.frame_code == ITRS_FRAME or self.frame_code == GALACTOCENTRIC_FRAME
-        assert cartesian, no_attribute("xyz"[index])
+        """The held position, after checking that the coordinate is in ITRS, TEME or
+        Galactocentric."""
+        assert is_cartesian(self.frame_code), no_attribute("xyz"[index])
         return self.position
 
     @property
@@ -498,6 +735,14 @@ class SkyCoord[V](Struct, Copy):
         return held_unit(self._component(0))
 
     @property
+    def earth_location(self: SkyCoord[f64]) -> EarthLocation:
+        """The place on or above the Earth of a position in `ITRS`, AstroPy's `earth_location`:
+        the point under a satellite, and its height. As in AstroPy it reads x, y and z from the
+        Earth's centre, so the position must have been given a distance."""
+        assert self.frame_code == ITRS_FRAME, no_attribute("earth_location")
+        return placed_location(self.x, self.y, self.z)
+
+    @property
     def distance(self: SkyCoord[f64]) -> Quantity[u.pc]:
         """The distance, NaN parsecs when the coordinate has none."""
         return held_parsecs(self.position, self.position.distance) * u.pc
@@ -511,22 +756,24 @@ class SkyCoord[V](Struct, Copy):
         self: SkyCoord[f64], name: str, frames: list[int], value: f64,
     ) -> Quantity[u.mas / u.yr]:
         """A proper motion component by `name`, which only `frames` have, NaN when the
-        coordinate has none. A transform's result has none: its velocity is not carried yet."""
+        coordinate has none. A transform turns it with the position, but one into or out of a
+        frame of a time drops it, and so does one into or out of Galactocentric when the
+        coordinate has only a part of a velocity."""
         assert self.frame_code in frames, no_attribute(name)
-        assert not self.moved, "proper motions are not transformed between frames yet"
+        assert not self.moved, "proper motions are not carried through this transform yet"
         return value * (u.mas / u.yr)
 
     @property
     def pm_ra_cosdec(self: SkyCoord[f64]) -> Quantity[u.mas / u.yr]:
-        """The proper motion in right ascension times cos(dec), in ICRS, FK5 and FK4."""
-        frames = [ICRS_FRAME, FK5_FRAME, FK4_FRAME, FK4_NO_E_FRAME]
-        return self._motion("pm_ra_cosdec", frames, self.pm_lon_coslat)
+        """The proper motion in right ascension times cos(dec), in the frames that have a
+        right ascension."""
+        return self._motion("pm_ra_cosdec", equatorial_frames(), self.pm_lon_coslat)
 
     @property
     def pm_dec(self: SkyCoord[f64]) -> Quantity[u.mas / u.yr]:
-        """The proper motion in declination, in ICRS, FK5 and FK4."""
-        frames = [ICRS_FRAME, FK5_FRAME, FK4_FRAME, FK4_NO_E_FRAME]
-        return self._motion("pm_dec", frames, self.pm_lat)
+        """The proper motion in declination, in the frames that have a right
+        ascension."""
+        return self._motion("pm_dec", equatorial_frames(), self.pm_lat)
 
     @property
     def pm_l_cosb(self: SkyCoord[f64]) -> Quantity[u.mas / u.yr]:
@@ -551,8 +798,32 @@ class SkyCoord[V](Struct, Copy):
     @property
     def radial_velocity(self: SkyCoord[f64]) -> Quantity[u.km / u.s]:
         """The radial velocity, NaN km/s when the coordinate has none."""
-        assert not self.moved, "radial velocities are not transformed between frames yet"
+        assert not self.moved, "radial velocities are not carried through this transform yet"
         return self.radial_velocity_km_s * (u.km / u.s)
+
+    def _speed(self: SkyCoord[f64], index: int) -> f64:
+        """Component `index` of the velocity, km/s, after checking that the coordinate is in
+        Galactocentric. AstroPy's transform asks for all of a velocity; here one that had none, or
+        a part of one, stops where its velocity is read."""
+        assert self.frame_code == GALACTOCENTRIC_FRAME, no_attribute(["v_x", "v_y", "v_z"][index])
+        assert not self.moved, "Galactocentric needs a proper motion and a radial velocity"
+        motion = SkyMotion(self.pm_lon_coslat, self.pm_lat, self.radial_velocity_km_s)
+        return velocity_vector(self.position, motion)[index]
+
+    @property
+    def v_x(self: SkyCoord[f64]) -> Quantity[u.km / u.s]:
+        """The velocity along x in Galactocentric, away from the Sun, NaN without one."""
+        return self._speed(0) * (u.km / u.s)
+
+    @property
+    def v_y(self: SkyCoord[f64]) -> Quantity[u.km / u.s]:
+        """The velocity along y in Galactocentric, toward Galactic longitude 90°."""
+        return self._speed(1) * (u.km / u.s)
+
+    @property
+    def v_z(self: SkyCoord[f64]) -> Quantity[u.km / u.s]:
+        """The velocity along z in Galactocentric, toward the north Galactic pole."""
+        return self._speed(2) * (u.km / u.s)
 
     # Transforms.
 
@@ -688,6 +959,24 @@ class SkyCoord[V](Struct, Copy):
         only a position with a distance can move there."""
         return sky_centre_to(self, frame.centre)
 
+    def transform_to(self: SkyCoord[f64], frame: LSRK) -> SkyCoord[f64]:
+        """The coordinate in the kinematic local standard of rest: the same
+        place, with the Sun's velocity among the stars near it added to its own. Stops the
+        program for a direction and for part of a velocity, as AstroPy raises."""
+        return self._as(LSRK_FRAME)
+
+    def transform_to(self: SkyCoord[f64], frame: LSRD) -> SkyCoord[f64]:
+        """The coordinate in the dynamical local standard of rest of 1965: the same
+        place, with the Sun's velocity among the stars near it added to its own. Stops the
+        program for a direction and for part of a velocity, as AstroPy raises."""
+        return self._as(LSRD_FRAME)
+
+    def transform_to(self: SkyCoord[f64], frame: LSR) -> SkyCoord[f64]:
+        """The coordinate in the local standard of rest, AstroPy's `LSR` at its default: the same
+        place, with the Sun's velocity among the stars near it added to its own. Stops the
+        program for a direction and for part of a velocity, as AstroPy raises."""
+        return self._as(LSR_FRAME)
+
     def transform_to(self: SkyCoord[f64], frame: SkyOffsetFrame) -> SkyCoord[f64]:
         """The coordinate as offsets from the origin of `frame`, in its `lon` and `lat`."""
         return sky_offset_to(self, frame.origin, frame.offset)
@@ -698,19 +987,90 @@ class SkyCoord[V](Struct, Copy):
 
     def transform_to(self: SkyCoord[f64], frame: CIRS) -> SkyCoord[f64]:
         """The coordinate in the CIRS at `frame`'s time: `transform_to(CIRS(obstime=t))`, at
-        the place of the `AltAz` frame the coordinate came through, as in AstroPy."""
+        the place of the `AltAz` or `HADec` frame it came through, as in AstroPy."""
         return self._dated_to(merged(frame.frame, self.attributes.carried))
 
     def transform_to(self: SkyCoord[f64], frame: ITRS) -> SkyCoord[f64]:
         """The coordinate in the ITRS at `frame`'s time: `transform_to(ITRS(obstime=t))`, at
-        the place of the `AltAz` frame the coordinate came through, as in AstroPy."""
+        the place of the `AltAz` or `HADec` frame it came through, as in AstroPy."""
         return self._dated_to(merged(frame.frame, self.attributes.carried))
 
-    def transform_to(self: SkyCoord[f64], frame: AltAz) -> SkyCoord[f64]:
-        """The coordinate as azimuth and altitude in `frame`, its time and place:
-        `transform_to(AltAz(obstime=t, location=site))`, with the air of the `AltAz` frame the
-        coordinate came through where `frame` was given none, as in AstroPy."""
-        return self._dated_to(merged(frame.frame, self.attributes.carried))
+    def transform_to(self: SkyCoord[f64], frame: ApparentFrame) -> SkyCoord[f64]:
+        """The coordinate in a `TETE` or `TEME` `frame`: `transform_to(TETE(obstime=t))`, a `TETE`
+        given no place seen from the place of the `AltAz`, `HADec` or `TETE` frame it came
+        through, as in AstroPy."""
+        return self._dated_to(merged(apparent_frame(frame), self.attributes.carried))
+
+    def transform_to(self: SkyCoord[f64], frame: ObservedFrame) -> SkyCoord[f64]:
+        """The coordinate as azimuth and altitude, or in an `HADec` as hour angle and
+        declination, at `frame`'s time and place: `transform_to(AltAz(obstime=t,
+        location=site))`, with the air of the `AltAz` or `HADec` frame the coordinate came
+        through where `frame` was given none, as in AstroPy."""
+        return self._dated_to(merged(observed_frame(frame), self.attributes.carried))
+
+    def transform_to(
+        self: SkyCoord[f64], frame: GCRS[Array[f64, 1]],
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The coordinate in the GCRS at each of `frame`'s times."""
+        return SkyCoord(self, len(frame.obstime)).transform_to(frame)
+
+    def transform_to(
+        self: SkyCoord[f64], frame: CIRS[Array[f64, 1]],
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The coordinate in the CIRS at each of `frame`'s times."""
+        return SkyCoord(self, len(frame.obstime)).transform_to(frame)
+
+    def transform_to(
+        self: SkyCoord[f64], frame: ITRS[Array[f64, 1]],
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The coordinate in the ITRS at each of `frame`'s times."""
+        return SkyCoord(self, len(frame.obstime)).transform_to(frame)
+
+    def transform_to(
+        self: SkyCoord[f64], frame: ApparentFrames,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The coordinate in a `TETE` or `TEME` `frame` at each of its times."""
+        return SkyCoord(self, apparent_count(frame)).transform_to(frame)
+
+    def transform_to(
+        self: SkyCoord[f64], frame: ObservedFrames,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The coordinate in an `AltAz` or `HADec` `frame` at each of its times, one star through a
+        night: `star.transform_to(AltAz(obstime=times, location=site)).alt` is an altitude for
+        each time. Raises `ValueError` as many positions do."""
+        return SkyCoord(self, observed_count(frame)).transform_to(frame)
+
+    def transform_to(
+        self: SkyCoord[f64], frame: GCRS[Array[f64, 1]], *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The coordinate at each of `frame`'s times, the GCRS interpolated by
+        `erfa_astrom`."""
+        n = len(frame.obstime)
+        return SkyCoord(self, n).transform_to(frame, erfa_astrom=erfa_astrom)
+
+    def transform_to(
+        self: SkyCoord[f64], frame: CIRS[Array[f64, 1]], *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The coordinate at each of `frame`'s times, the CIRS interpolated by
+        `erfa_astrom`."""
+        n = len(frame.obstime)
+        return SkyCoord(self, n).transform_to(frame, erfa_astrom=erfa_astrom)
+
+    def transform_to(
+        self: SkyCoord[f64], frame: ITRS[Array[f64, 1]], *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The coordinate at each of `frame`'s times, the ITRS interpolated by
+        `erfa_astrom`."""
+        n = len(frame.obstime)
+        return SkyCoord(self, n).transform_to(frame, erfa_astrom=erfa_astrom)
+
+    def transform_to(
+        self: SkyCoord[f64], frame: ObservedFrames, *, erfa_astrom: ErfaAstromInterpolator,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """The coordinate at each of `frame`'s times, an `AltAz` or `HADec` interpolated by
+        `erfa_astrom`."""
+        n = observed_count(frame)
+        return SkyCoord(self, n).transform_to(frame, erfa_astrom=erfa_astrom)
 
     def transform_to(
         self: SkyCoord[f64], frame: GCRS, *, erfa_astrom: ErfaAstromInterpolator,
@@ -734,19 +1094,19 @@ class SkyCoord[V](Struct, Copy):
         return sky_interpolated_to(self, there, erfa_astrom)
 
     def transform_to(
-        self: SkyCoord[f64], frame: AltAz, *, erfa_astrom: ErfaAstromInterpolator,
+        self: SkyCoord[f64], frame: ObservedFrame, *, erfa_astrom: ErfaAstromInterpolator,
     ) -> Raises[SkyCoord[f64], ValueError]:
         """The coordinate in `frame`, at `frame`'s time, by interpolated frames."""
-        there = merged(frame.frame, self.attributes.carried)
+        there = merged(observed_frame(frame), self.attributes.carried)
         return sky_interpolated_to(self, there, erfa_astrom)
 
     def transform_to(
         self: SkyCoord[f64], frame: UndatedFrame, *, erfa_astrom: ErfaAstromInterpolator,
     ) -> Raises[SkyCoord[f64], ValueError]:
-        """The coordinate in `frame`, a frame without the interpolator's values of its own, out
-        of a `GCRS`, `CIRS`, `ITRS` or `AltAz` frame interpolated by `erfa_astrom`. From any
-        other frame the result is exact, as AstroPy's is. Raises `ValueError` for a path
-        that cannot be interpolated yet (`check_path`)."""
+        """The coordinate in `frame`, a frame without the interpolator's values of its own, out of a
+        `GCRS`, `CIRS`, `ITRS`, `AltAz` or `HADec` frame interpolated by `erfa_astrom`. From any
+        other frame the result is exact, as AstroPy's is. Raises `ValueError` for a path that cannot
+        be interpolated yet (`check_path`)."""
         match frame:
             case ICRS() as icrs:
                 return sky_start(self, ICRS_FRAME, erfa_astrom).transform_to(icrs)
@@ -778,6 +1138,12 @@ class SkyCoord[V](Struct, Copy):
                 return sky_start(self, PRECESSED_FRAME, erfa_astrom).transform_to(precessed)
             case Galactocentric() as centre:
                 return sky_start(self, GALACTOCENTRIC_FRAME, erfa_astrom).transform_to(centre)
+            case LSRK() as kinematic:
+                return sky_start(self, LSRK_FRAME, erfa_astrom).transform_to(kinematic)
+            case LSRD() as dynamical:
+                return sky_start(self, LSRD_FRAME, erfa_astrom).transform_to(dynamical)
+            case LSR() as rest:
+                return sky_start(self, LSR_FRAME, erfa_astrom).transform_to(rest)
 
     def transform_to(
         self: SkyCoord[f64], frame: str, *, erfa_astrom: ErfaAstromInterpolator,
@@ -856,6 +1222,21 @@ class SkyCoord[V](Struct, Copy):
     def precessedgeocentric(self: SkyCoord[f64]) -> SkyCoord[f64]:
         """The coordinate in the precessed GCRS of its equinox and `obstime`."""
         return self._as(PRECESSED_FRAME)
+
+    @property
+    def lsrk(self: SkyCoord[f64]) -> SkyCoord[f64]:
+        """The coordinate in `LSRK`, as `transform_to(LSRK())` gives it."""
+        return self._as(LSRK_FRAME)
+
+    @property
+    def lsrd(self: SkyCoord[f64]) -> SkyCoord[f64]:
+        """The coordinate in `LSRD`, as `transform_to(LSRD())` gives it."""
+        return self._as(LSRD_FRAME)
+
+    @property
+    def lsr(self: SkyCoord[f64]) -> SkyCoord[f64]:
+        """The coordinate in `LSR`, as `transform_to(LSR())` gives it."""
+        return self._as(LSR_FRAME)
 
     @property
     def galactocentric(self: SkyCoord[f64]) -> SkyCoord[f64]:
@@ -1030,6 +1411,20 @@ class SkyCoord[V](Struct, Copy):
 
     # Space motion.
 
+    def to_string(
+        self: SkyCoord[f64], style: str = "decimal", *, unit: str = "",
+        decimal: bool | None = None, sep: str = "fromunit", precision: int | None = None,
+        alwayssign: bool | None = None, pad: bool | None = None, fields: int = 3,
+    ) -> Raises[str, ValueError]:
+        """The two angles as text, AstroPy's `to_string`: in decimal degrees, `"10.68 41.27"`, for
+        the style `"decimal"`, in degrees, minutes and seconds for `"dms"`, and with the
+        longitude in hours, `"00h42m44.3s +41d16m09s"`, for `"hmsdms"`. The keywords are those of
+        `Angle.to_string` and go before the style's own: `to_string("hmsdms", sep=":",
+        precision=2)`. Raises `ValueError` for another style, and as `Angle.to_string` does."""
+        how = SkyText(style.copy(), unit.copy(), sep.copy(), precision, fields, decimal, alwayssign,
+                      pad)
+        return sky_text(self._lon_degrees(), self._lat_degrees(), how)
+
     def apply_space_motion(
         self: SkyCoord[f64], new_obstime: Time[f64],
     ) -> Raises[SkyCoord[f64], ValueError]:
@@ -1043,6 +1438,28 @@ class SkyCoord[V](Struct, Copy):
         `new_obstime`, as in AstroPy (roadmap 1.9.459).
         """
         return sky_space_moved(self, new_obstime)
+
+    def radial_velocity_correction(
+        self: SkyCoord[f64], kind: str = "barycentric", obstime: Time[f64] | None = None,
+        location: EarthLocation | None = None,
+    ) -> Raises[Quantity[u.m / u.s], OSError | ValueError | IERSRangeError]:
+        """What to add to a radial velocity of this star measured at `obstime`, or at the
+        coordinate's own, from `location`, so that it is as seen from the solar system's
+        barycentre, AstroPy's `radial_velocity_correction`; `kind="heliocentric"` gives the
+        simpler correction to the Sun. To the cm/s of a planet search add a product:
+        `v + correction + v * correction / c`.
+
+        Raises `ValueError` for no `location`, no time and another `kind`, and as a frame at that
+        time does. Warns with `AstropyUserWarning` for a star with a velocity but no `obstime`,
+        and for one with a velocity but no distance, whose own motion is left out."""
+        return correction(self.icrs, kind, obstime, location) * (u.m / u.s)
+
+    def radial_velocity_correction(
+        self: SkyCoord[f64], kind: str, obstime: Time[Array[f64, 1]],
+        location: EarthLocation | None = None,
+    ) -> Raises[Quantity[Array[f64, 1], u.m / u.s], OSError | ValueError | IERSRangeError]:
+        """The correction at each of many times, each as one time's: a season of spectra."""
+        return corrections(self.icrs, kind, obstime, location) * (u.m / u.s)
 
     # Many positions, `SkyCoord[Array[f64, 1]]`, one element each (decision 0084, roadmap 4.2.16).
     # Each form is a short call into `coordinates_sky_many` (card 181).
@@ -1106,6 +1523,53 @@ class SkyCoord[V](Struct, Copy):
         self.rows = None
         self.attributes = attributes_made(obstime is not None, equinox is not None)
         self.attributes.dated = many_place_frame(where, self.obstime)
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]],
+        *,
+        obstime: Time[f64],
+        ra: Quantity[Array[f64, 1], u.deg] | None = None,
+        dec: Quantity[Array[f64, 1], u.deg] | None = None,
+        distance: Quantity[Array[f64, 1], u.pc] | None = None,
+        pm_ra_cosdec: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        pm_dec: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        radial_velocity: Quantity[Array[f64, 1], u.km / u.s] | None = None,
+        frame: str = "icrs",
+        equinox: str | None = None,
+        l: Quantity[Array[f64, 1], u.deg] | None = None,
+        b: Quantity[Array[f64, 1], u.deg] | None = None,
+        pm_l_cosb: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        pm_b: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        lon: Quantity[Array[f64, 1], u.deg] | None = None,
+        lat: Quantity[Array[f64, 1], u.deg] | None = None,
+        pm_lon_coslat: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        pm_lat: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        sgl: Quantity[Array[f64, 1], u.deg] | None = None,
+        sgb: Quantity[Array[f64, 1], u.deg] | None = None,
+        pm_sgl_cossgb: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        pm_sgb: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions observed at one time, a catalog's epoch: `SkyCoord(ra=ras * u.deg,
+        dec=decs * u.deg, obstime=Time(2016.0, format="jyear"))` (roadmap 4.2.18.19). Raises
+        `ValueError` as the form with a time for each does."""
+        made = SkyCoord(
+            ra=ra, dec=dec, distance=distance, pm_ra_cosdec=pm_ra_cosdec, pm_dec=pm_dec,
+            radial_velocity=radial_velocity, frame=frame, equinox=equinox, l=l, b=b,
+            pm_l_cosb=pm_l_cosb, pm_b=pm_b, lon=lon, lat=lat, pm_lon_coslat=pm_lon_coslat,
+            pm_lat=pm_lat, sgl=sgl, sgb=sgb, pm_sgl_cossgb=pm_sgl_cossgb, pm_sgb=pm_sgb,
+            obstime=times_filled(obstime, 1),
+        )
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
 
     def __init__(
         self: SkyCoord[Array[f64, 1]],
@@ -1284,6 +1748,9 @@ class SkyCoord[V](Struct, Copy):
         self.obstime = time_at(many.obstime, index)
         self.rows = None
         self.attributes = many.attributes
+        self.attributes.observer = observer_of_row(
+            many.attributes.dated, many.rows, index, many.attributes.observer,
+        )
         self.attributes.dated = frame
         self.moved = many.moved
 
@@ -1304,6 +1771,275 @@ class SkyCoord[V](Struct, Copy):
         self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
         self.obstime = times_copy(made.obstime)
         self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], ra: Quantity[Array[f64, 1], u.deg],
+        dec: Quantity[Array[f64, 1], u.deg], distance: Distance[Array[f64, 1]],
+        pm_ra_cosdec: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        pm_dec: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        radial_velocity: Quantity[Array[f64, 1], u.km / u.s] | None = None,
+        frame: str = "icrs", equinox: str | None = None,
+        obstime: Time[Array[f64, 1]] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions at the distances of a `Distance`, as one position is made. Raises
+        `ValueError` as the form with quantities does."""
+        made = SkyCoord(
+            ra, dec, distance.pc * u.pc, pm_ra_cosdec, pm_dec, radial_velocity, frame, equinox,
+            obstime,
+        )
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], ra: Quantity[Array[f64, 1], u.deg],
+        dec: Quantity[Array[f64, 1], u.deg], distance: Distance[Array[f64, 1]], *,
+        obstime: Time[f64],
+        pm_ra_cosdec: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        pm_dec: Quantity[Array[f64, 1], u.mas / u.yr] | None = None,
+        radial_velocity: Quantity[Array[f64, 1], u.km / u.s] | None = None,
+        frame: str = "icrs", equinox: str | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions at the distances of a `Distance`, observed at one time. Raises
+        `ValueError` as the form with a time for each does."""
+        made = SkyCoord(
+            ra, dec, distance.pc * u.pc, pm_ra_cosdec, pm_dec, radial_velocity, frame, equinox,
+            times_filled(obstime, 1),
+        )
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], ra: Array[f64, 1], dec: Array[f64, 1], *, unit: str,
+        frame: str = "icrs", distance: Quantity[Array[f64, 1], u.pc] | None = None,
+        equinox: str | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions at plain numbers in `unit`, as one position is made: `SkyCoord(ra=ras,
+        dec=decs, unit="deg")`. Raises `ValueError` as that does, and for arrays of different
+        lengths."""
+        made = arrays_made(ra, dec, units_named(unit), frame, distance, equinox)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], lon: Quantity[Array[f64, 1], u.deg],
+        lat: Quantity[Array[f64, 1], u.deg], *, frame: ObservedFrame,
+        distance: Quantity[Array[f64, 1], u.pc] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions in an `AltAz` or `HADec` `frame`, as one position is made. Raises
+        `ValueError` as that does, and for arrays of different lengths."""
+        made = many_observed_made(lon.value, lat.value, distance, observed_frame(frame))
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], *, az: Quantity[Array[f64, 1], u.deg],
+        alt: Quantity[Array[f64, 1], u.deg], frame: AltAz,
+        distance: Quantity[Array[f64, 1], u.pc] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many azimuths and altitudes in `frame`, as one position is made."""
+        made = many_observed_made(az.value, alt.value, distance, frame.frame)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], *, ha: Quantity[Array[f64, 1], u.deg],
+        dec: Quantity[Array[f64, 1], u.deg], frame: HADec,
+        distance: Quantity[Array[f64, 1], u.pc] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many hour angles and declinations in `frame`, as one position is made."""
+        made = many_observed_made(ha.value, dec.value, distance, frame.frame)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], lon: Quantity[Array[f64, 1], u.deg],
+        lat: Quantity[Array[f64, 1], u.deg], *, frame: ObservedFrames,
+        distance: Quantity[Array[f64, 1], u.pc] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions, each at its own time of `frame`'s, as a log of where a telescope pointed
+        gives them. Raises `ValueError` when the counts of positions and times differ."""
+        made = each_observed_made(lon.value, lat.value, distance, frame)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = rows_copy(made.rows)
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], *, az: Quantity[Array[f64, 1], u.deg],
+        alt: Quantity[Array[f64, 1], u.deg], frame: AltAz[Array[f64, 1]],
+        distance: Quantity[Array[f64, 1], u.pc] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many azimuths and altitudes, each at its own time of `frame`'s."""
+        made = each_observed_made(az.value, alt.value, distance, frame)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = rows_copy(made.rows)
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], *, ha: Quantity[Array[f64, 1], u.deg],
+        dec: Quantity[Array[f64, 1], u.deg], frame: HADec[Array[f64, 1]],
+        distance: Quantity[Array[f64, 1], u.pc] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many hour angles and declinations, each at its own time of `frame`'s."""
+        made = each_observed_made(ha.value, dec.value, distance, frame)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = rows_copy(made.rows)
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], ra: Quantity[Array[f64, 1], u.deg],
+        dec: Quantity[Array[f64, 1], u.deg], *, frame: EquatorialFrame,
+        distance: Quantity[Array[f64, 1], u.pc] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions in a `GCRS`, `CIRS` or `TETE` `frame`. Raises
+        `ValueError` as one position does, and for arrays of different lengths."""
+        made = many_observed_made(ra.value, dec.value, distance, equatorial_frame(frame))
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], *, x: Quantity[Array[f64, 1], u.pc],
+        y: Quantity[Array[f64, 1], u.pc], z: Quantity[Array[f64, 1], u.pc], frame: CartesianFrame,
+    ) -> Raises[None, ValueError]:
+        """Many positions at `x`, `y` and `z`, as one position is made. Raises
+        `ValueError` for arrays of different lengths."""
+        made = many_cartesian_made(x.value, y.value, z.value, frame)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = None
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], ra: Quantity[Array[f64, 1], u.deg],
+        dec: Quantity[Array[f64, 1], u.deg], *, frame: EquatorialFrames,
+        distance: Quantity[Array[f64, 1], u.pc] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many positions in a `GCRS`, `CIRS` or `TETE` `frame`, each at its own time. Raises
+        `ValueError` when the counts of positions and times differ."""
+        made = each_equatorial_made(ra.value, dec.value, distance, frame)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = rows_copy(made.rows)
+        self.attributes = made.attributes
+        self.moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], *, x: Quantity[Array[f64, 1], u.pc],
+        y: Quantity[Array[f64, 1], u.pc], z: Quantity[Array[f64, 1], u.pc], frame: CartesianFrames,
+    ) -> Raises[None, ValueError]:
+        """Many positions at `x`, `y` and `z`, each at its own time of `frame`'s: an orbit. Raises
+        `ValueError` for counts of positions and times that differ."""
+        made = each_cartesian_made(x.value, y.value, z.value, frame)
+        self.frame_code = made.frame_code
+        self.equinox1 = made.equinox1
+        self.equinox2 = made.equinox2
+        self.position = held_copy(made.position)
+        self.pm_lon_coslat = made.pm_lon_coslat.copy()
+        self.pm_lat = made.pm_lat.copy()
+        self.radial_velocity_km_s = made.radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self.rows = rows_copy(made.rows)
         self.attributes = made.attributes
         self.moved = False
 
@@ -1408,15 +2144,91 @@ class SkyCoord[V](Struct, Copy):
 
     @property
     def ra(self: SkyCoord[Array[f64, 1]]) -> Longitude[Array[f64, 1]]:
-        """The right ascensions, in ICRS, FK5, FK4, FK4NoETerms, GCRS and CIRS."""
+        """The right ascensions, in ICRS, FK5, FK4, FK4NoETerms, GCRS, CIRS and TETE."""
         assert self.frame_code in equatorial_frames(), "no ra here"
         return many_longitudes(self.position)
 
     @property
     def dec(self: SkyCoord[Array[f64, 1]]) -> Latitude[Array[f64, 1]]:
-        """The declinations, in ICRS, FK5, FK4, FK4NoETerms, GCRS and CIRS."""
-        assert self.frame_code in equatorial_frames(), "no dec here"
+        """The declinations, in ICRS, FK5, FK4, FK4NoETerms, GCRS, CIRS, TETE
+        and HADec."""
+        has_dec = self.frame_code == HADEC_FRAME or self.frame_code in equatorial_frames()
+        assert has_dec, "no dec here"
         return many_latitudes(self.position)
+
+    def _motions(
+        self: SkyCoord[Array[f64, 1]], name: str, frames: list[int], values: Array[f64, 1],
+    ) -> Quantity[Array[f64, 1], u.mas / u.yr]:
+        """The proper motions in one direction by `name`, as one position's `_motion`."""
+        assert self.frame_code in frames, no_attribute(name)
+        assert not self.moved, "proper motions are not carried through this transform yet"
+        return values.copy() * (u.mas / u.yr)
+
+    @property
+    def pm_ra_cosdec(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas / u.yr]:
+        """The proper motions in right ascension times cos(dec), in the frames that have a
+        right ascension."""
+        return self._motions("pm_ra_cosdec", equatorial_frames(), self.pm_lon_coslat)
+
+    @property
+    def pm_dec(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas / u.yr]:
+        """The proper motions in declination, in the frames that have a right ascension."""
+        return self._motions("pm_dec", equatorial_frames(), self.pm_lat)
+
+    @property
+    def pm_l_cosb(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas / u.yr]:
+        """The proper motions in Galactic longitude times cos(b)."""
+        return self._motions("pm_l_cosb", [GALACTIC_FRAME], self.pm_lon_coslat)
+
+    @property
+    def pm_b(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas / u.yr]:
+        """The proper motions in Galactic latitude."""
+        return self._motions("pm_b", [GALACTIC_FRAME], self.pm_lat)
+
+    @property
+    def pm_sgl_cossgb(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas / u.yr]:
+        """The proper motions in supergalactic longitude times cos(sgb)."""
+        return self._motions("pm_sgl_cossgb", [SUPERGALACTIC_FRAME], self.pm_lon_coslat)
+
+    @property
+    def pm_sgb(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.mas / u.yr]:
+        """The proper motions in supergalactic latitude."""
+        return self._motions("pm_sgb", [SUPERGALACTIC_FRAME], self.pm_lat)
+
+    @property
+    def radial_velocity(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.km / u.s]:
+        """The radial velocities, NaN km/s where a position has none."""
+        assert not self.moved, "radial velocities are not carried through this transform yet"
+        return self.radial_velocity_km_s.copy() * (u.km / u.s)
+
+    def _speed(self: SkyCoord[Array[f64, 1]], index: int) -> Array[f64, 1]:
+        """Component `index` of each velocity, km/s, after checking that the coordinate is in
+        Galactocentric. AstroPy's transform asks for all of a velocity; here one that had none, or
+        a part of one, stops where its velocity is read."""
+        assert self.frame_code == GALACTOCENTRIC_FRAME, no_attribute(["v_x", "v_y", "v_z"][index])
+        assert not self.moved, "Galactocentric needs a proper motion and a radial velocity"
+        return velocity_along(self, index)
+
+    @property
+    def v_x(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.km / u.s]:
+        """The velocity along x in Galactocentric, away from the Sun, NaN without one."""
+        return self._speed(0) * (u.km / u.s)
+
+    @property
+    def v_y(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.km / u.s]:
+        """The velocity along y in Galactocentric, toward Galactic longitude 90°."""
+        return self._speed(1) * (u.km / u.s)
+
+    @property
+    def v_z(self: SkyCoord[Array[f64, 1]]) -> Quantity[Array[f64, 1], u.km / u.s]:
+        """The velocity along z in Galactocentric, toward the north Galactic pole."""
+        return self._speed(2) * (u.km / u.s)
+
+    @property
+    def ha(self: SkyCoord[Array[f64, 1]]) -> Longitude[Array[f64, 1]]:
+        """The hour angles, in `HADec`."""
+        assert self.frame_code == HADEC_FRAME, no_attribute("ha")
+        return hour_angles(self.position)
 
     @property
     def l(self: SkyCoord[Array[f64, 1]]) -> Longitude[Array[f64, 1]]:
@@ -1478,10 +2290,10 @@ class SkyCoord[V](Struct, Copy):
         return many_parsecs(self.position) * u.pc
 
     def _components(self: SkyCoord[Array[f64, 1]], index: int) -> Array[f64, 1]:
-        """Component `index` of each position, after checking that they are in ITRS or
-        Galactocentric."""
-        cartesian = self.frame_code == ITRS_FRAME or self.frame_code == GALACTOCENTRIC_FRAME
-        assert cartesian, "no x, y or z here: only ITRS and Galactocentric have them"
+        """Component `index` of each position, after checking that they are in ITRS,
+        TEME or Galactocentric."""
+        has_vector = is_cartesian(self.frame_code)
+        assert has_vector, "no x, y or z here: only ITRS, TEME and Galactocentric have them"
         return many_lengths(self.position, index)
 
     @property
@@ -1637,6 +2449,18 @@ class SkyCoord[V](Struct, Copy):
         """The positions in the Galactocentric `frame`, as for one."""
         return many_centre_to(self, frame.centre)
 
+    def transform_to(self: SkyCoord[Array[f64, 1]], frame: LSRK) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the kinematic local standard of rest."""
+        return self._as(LSRK_FRAME)
+
+    def transform_to(self: SkyCoord[Array[f64, 1]], frame: LSRD) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the dynamical local standard of rest of 1965."""
+        return self._as(LSRD_FRAME)
+
+    def transform_to(self: SkyCoord[Array[f64, 1]], frame: LSR) -> SkyCoord[Array[f64, 1]]:
+        """The positions in the local standard of rest, AstroPy's `LSR` at its default."""
+        return self._as(LSR_FRAME)
+
     def transform_to(
         self: SkyCoord[Array[f64, 1]], frame: SkyOffsetFrame,
     ) -> SkyCoord[Array[f64, 1]]:
@@ -1655,9 +2479,17 @@ class SkyCoord[V](Struct, Copy):
         """The positions in the ITRS at `frame`'s time, as one position goes."""
         return self._dated_to(merged(frame.frame, self.attributes.carried))
 
-    def transform_to(self: SkyCoord[Array[f64, 1]], frame: AltAz) -> SkyCoord[Array[f64, 1]]:
-        """The positions as azimuth and altitude in `frame`, as one position goes."""
-        return self._dated_to(merged(frame.frame, self.attributes.carried))
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: ApparentFrame,
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions in a `TETE` or `TEME` `frame`, as one position goes."""
+        return self._dated_to(merged(apparent_frame(frame), self.attributes.carried))
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: ObservedFrame,
+    ) -> SkyCoord[Array[f64, 1]]:
+        """The positions in an `AltAz` or `HADec` `frame`, as one position goes."""
+        return self._dated_to(merged(observed_frame(frame), self.attributes.carried))
 
     def transform_to(
         self: SkyCoord[Array[f64, 1]], frame: GCRS[Array[f64, 1]],
@@ -1682,11 +2514,18 @@ class SkyCoord[V](Struct, Copy):
         return many_rows_to(self, there, frame.obstime, frame.rows)
 
     def transform_to(
-        self: SkyCoord[Array[f64, 1]], frame: AltAz[Array[f64, 1]],
+        self: SkyCoord[Array[f64, 1]], frame: ApparentFrames,
     ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
-        """Each position as azimuth and altitude in `frame` at its own time of `frame`'s."""
-        there = merged(frame.frame, self.attributes.carried)
-        return many_rows_to(self, there, frame.obstime, frame.rows)
+        """Each position in a `TETE` or `TEME` `frame` at its own time of `frame`'s."""
+        there = merged(first_apparent(frame), self.attributes.carried)
+        return many_apparent_to(self, frame, there)
+
+    def transform_to(
+        self: SkyCoord[Array[f64, 1]], frame: ObservedFrames,
+    ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+        """Each position in an `AltAz` or `HADec` `frame` at its own time of `frame`'s."""
+        there = merged(first_observed(frame), self.attributes.carried)
+        return many_observed_to(self, frame, there)
 
     def transform_to(
         self: SkyCoord[Array[f64, 1]], frame: GCRS, *, erfa_astrom: ErfaAstromInterpolator,
@@ -1710,10 +2549,11 @@ class SkyCoord[V](Struct, Copy):
         return many_interpolated_to(self, there, erfa_astrom)
 
     def transform_to(
-        self: SkyCoord[Array[f64, 1]], frame: AltAz, *, erfa_astrom: ErfaAstromInterpolator,
+        self: SkyCoord[Array[f64, 1]], frame: ObservedFrame, *,
+        erfa_astrom: ErfaAstromInterpolator,
     ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
         """The positions in `frame`, at `frame`'s time, by interpolated frames."""
-        there = merged(frame.frame, self.attributes.carried)
+        there = merged(observed_frame(frame), self.attributes.carried)
         return many_interpolated_to(self, there, erfa_astrom)
 
     def transform_to(
@@ -1741,12 +2581,12 @@ class SkyCoord[V](Struct, Copy):
         return rows_interpolated_to(self, there, frame.obstime, frame.rows, erfa_astrom)
 
     def transform_to(
-        self: SkyCoord[Array[f64, 1]], frame: AltAz[Array[f64, 1]], *,
+        self: SkyCoord[Array[f64, 1]], frame: ObservedFrames, *,
         erfa_astrom: ErfaAstromInterpolator,
     ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
         """Each position in `frame`, at its own time of `frame`'s, by interpolated frames."""
-        there = merged(frame.frame, self.attributes.carried)
-        return rows_interpolated_to(self, there, frame.obstime, frame.rows, erfa_astrom)
+        there = merged(first_observed(frame), self.attributes.carried)
+        return many_observed_between(self, frame, there, erfa_astrom)
 
     def transform_to(
         self: SkyCoord[Array[f64, 1]], frame: UndatedFrame, *, erfa_astrom: ErfaAstromInterpolator,
@@ -1783,6 +2623,12 @@ class SkyCoord[V](Struct, Copy):
                 return many_start(self, PRECESSED_FRAME, erfa_astrom).transform_to(precessed)
             case Galactocentric() as centre:
                 return many_start(self, GALACTOCENTRIC_FRAME, erfa_astrom).transform_to(centre)
+            case LSRK() as kinematic:
+                return many_start(self, LSRK_FRAME, erfa_astrom).transform_to(kinematic)
+            case LSRD() as dynamical:
+                return many_start(self, LSRD_FRAME, erfa_astrom).transform_to(dynamical)
+            case LSR() as rest:
+                return many_start(self, LSR_FRAME, erfa_astrom).transform_to(rest)
 
     def transform_to(
         self: SkyCoord[Array[f64, 1]], frame: str, *, erfa_astrom: ErfaAstromInterpolator,
@@ -1859,6 +2705,21 @@ class SkyCoord[V](Struct, Copy):
     def precessedgeocentric(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
         """The positions in the precessed GCRS of their equinox and `obstime`."""
         return self._as(PRECESSED_FRAME)
+
+    @property
+    def lsrk(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+        """The positions in `LSRK`, as `transform_to(LSRK())` gives them."""
+        return self._as(LSRK_FRAME)
+
+    @property
+    def lsrd(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+        """The positions in `LSRD`, as `transform_to(LSRD())` gives them."""
+        return self._as(LSRD_FRAME)
+
+    @property
+    def lsr(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
+        """The positions in `LSR`, as `transform_to(LSR())` gives them."""
+        return self._as(LSR_FRAME)
 
     @property
     def galactocentric(self: SkyCoord[Array[f64, 1]]) -> SkyCoord[Array[f64, 1]]:
@@ -2063,6 +2924,18 @@ class SkyCoord[V](Struct, Copy):
         assert self.frame_code == ALTAZ_FRAME, no_attribute("secz")
         return secz_many(self.position)
 
+    def to_string(
+        self: SkyCoord[Array[f64, 1]], style: str = "decimal", *, unit: str = "",
+        decimal: bool | None = None, sep: str = "fromunit", precision: int | None = None,
+        alwayssign: bool | None = None, pad: bool | None = None, fields: int = 3,
+    ) -> Raises[list[str], ValueError]:
+        """The text of each position, as one position's `to_string` writes it."""
+        how = SkyText(style.copy(), unit.copy(), sep.copy(), precision, fields, decimal, alwayssign,
+                      pad)
+        lon = degrees_many(self.position.lon, self.position.unit_code)
+        lat = degrees_many(self.position.lat, self.position.unit_code)
+        return sky_texts(lon, lat, how)
+
     def apply_space_motion(
         self: SkyCoord[Array[f64, 1]], new_obstime: Time[f64],
     ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
@@ -2081,3 +2954,11 @@ class SkyCoord[V](Struct, Copy):
         out.obstime = times_filled(new_obstime, self.position.lon.shape[0])
         out.rows = None
         return out
+
+    def radial_velocity_correction(
+        self: SkyCoord[Array[f64, 1]], kind: str = "barycentric",
+        obstime: Time[f64] | None = None, location: EarthLocation | None = None,
+    ) -> Raises[Quantity[Array[f64, 1], u.m / u.s], OSError | ValueError | IERSRangeError]:
+        """The correction for each star at one time, or each at its own `obstime` when none is
+        given, as one star's: the spectra of a field."""
+        return corrections_toward(self.icrs, kind, obstime, location) * (u.m / u.s)

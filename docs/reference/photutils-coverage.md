@@ -274,7 +274,7 @@ Baryon and in what order the rows are built.
 
 | Name | Status | Baryon, or the row, or why not |
 | --- | --- | --- |
-| `CutoutImage` | Mapped | [`CutoutImage`](photutils-utils.md#cutoutimage); always a copy; `ValueError` for AstroPy's overlap errors |
+| `CutoutImage` | Mapped | [`CutoutImage`](photutils-utils.md#cutoutimage); always a copy |
 | `DeblendWarning` | Mapped | [`DeblendWarning`](photutils-segmentation.md#deblending) |
 | `ImageDepth` | Mapped | [`ImageDepth`](photutils-utils.md#imagedepth); other random apertures for a seed (Baryon's `Philox` generator); the clipper as the second argument; no progress bar |
 | `NoDetectionsWarning` | Mapped | [`NoDetectionsWarning`](photutils-detection.md#for-photutils-users) |

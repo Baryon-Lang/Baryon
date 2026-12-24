@@ -118,7 +118,7 @@ impl<'db> Builder<'db> {
 
     /// Forgets the parts [`evaluate_in_order`](Self::evaluate_in_order) computed, once the
     /// expression that reads them is lowered: lowering may build the same node again on
-    /// another path, as a `finally` body is built once for each way out of its `try`.
+    /// another path.
     pub(crate) fn forget_evaluated(&mut self, parts: &[NodeId]) {
         for part in parts {
             self.evaluated.remove(part);

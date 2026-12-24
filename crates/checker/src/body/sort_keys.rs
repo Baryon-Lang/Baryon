@@ -126,11 +126,12 @@ impl<'db> Body<'db> {
     }
 
     /// Whether a sort can compare values of `ty`: a number that is not complex, a `bool`, a
-    /// `str`, or a tuple of those.
+    /// `str`, a type parameter bound by `Number` or `Float`, or a tuple of those.
     pub(super) fn has_order(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
             TypeKind::Primitive(primitive) => !matches!(primitive, Primitive::Complex(_)),
             TypeKind::Str | TypeKind::Unknown => true,
+            TypeKind::Parameter { .. } => self.is_ordered_parameter(ty),
             TypeKind::Tuple(items) => !items.is_empty() && items.iter().all(|&i| self.has_order(i)),
             _ => false,
         }
@@ -139,6 +140,9 @@ impl<'db> Body<'db> {
     /// Reports at `node` a sort without a key, by `callee`, of `list`, a list of `item`s that
     /// have no order.
     pub(super) fn sorts(&mut self, node: NodeId, callee: &str, list: Type<'db>, item: Type<'db>) {
+        if self.without_order(callee, node, item).is_some() {
+            return;
+        }
         if self.complex(item).is_some() {
             let message = format!("`{callee}` is not defined on complex numbers");
             let hint = "complex numbers have no order; sort by their moduli, `key=abs`";

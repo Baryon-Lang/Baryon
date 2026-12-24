@@ -31,6 +31,8 @@ from coordinates_frames import OFFSET_FRAME, default_equinox, frame_has_equinox,
 from coordinates_lengths import LENGTH_PC
 from coordinates_offset import ORIGIN, Offset, offset_step, offset_turn, same_offset
 from coordinates_sky import SkyCoord
+from coordinates_sky_motion import carry_motions, with_motion
+from coordinates_sky_paths import path_for_all
 from coordinates_sky_many import any_given, many_held, times_copy, times_filled, turned_alike
 from coordinates_sky_parts import has_part_velocity, has_rates, one_time, sides, turned
 from coordinates_sky_parts import unit_name
@@ -159,7 +161,7 @@ def turned_by(c: SkyCoord[f64], turn: Mat3, offset: Offset | None) -> SkyCoord[f
     part = has_part_velocity(has_motion, has_speed, c.attributes.whole_velocity)
     out = c
     out.position = turned(c.position, [offset_step(turn)], part)
-    out.moved = has_motion or has_speed or c.moved
+    out = with_motion(out, [offset_step(turn)], c.position)
     out.attributes.offset = offset
     if offset is not None:
         out.frame_code = OFFSET_FRAME
@@ -210,7 +212,7 @@ def many_turned_by(
     if offset is not None and not any_given(moved.distance):
         moved.lon = angles_wrap(moved.lon, "rad", angle_to(180.0, "deg", "rad"))
     out = SkyCoord(c, moved)
-    out.moved = has_motion or has_speed or c.moved
+    carry_motions(out, path_for_all([offset_step(turn)]), c.position)
     out.attributes.offset = offset
     if offset is not None:
         out.frame_code = OFFSET_FRAME

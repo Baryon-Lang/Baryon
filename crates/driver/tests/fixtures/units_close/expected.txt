@@ -1,0 +1,23 @@
+True True
+False True
+True True
+False True
+True False
+True
+True True
+[ True False  True False] False True
+[ True  True  True  True] True
+[False False  True False] False True
+[[ True  True]
+ [ True False]] False True
+[[ True False]
+ [False False]] True
+[1. 2. 3. 4.] pc [ 3.26156378  6.6         9.78469133 13.1       ] lyr
+True False True
+[ True False] True
+True True
+True True
+[False  True False False False False] [ True  True False False False False]
+[False  True False False  True False]
+False True
+True

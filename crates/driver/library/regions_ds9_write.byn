@@ -161,7 +161,8 @@ def _in_pixels(
 
 
 def _on_sky(
-    name: str, positions: list[SkyCoord], sizes: list[f64], theta: f64 | None, precision: int,
+    name: str, positions: SkyCoord[Array[f64, 1]], sizes: list[f64], theta: f64 | None,
+    precision: int,
 ) -> Raises[_Shape, ValueError]:
     """The shape `name` with `sizes` in arcseconds, turned `theta` degrees from north."""
     written = "".join([f",{_fixed(size, precision)}\"" for size in sizes])

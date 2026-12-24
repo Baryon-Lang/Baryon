@@ -10,8 +10,9 @@
 use crate::builder::Builder;
 use mir::{Argument, Builtin, Callee, Operand, Place, Rvalue, TerminatorKind};
 use syntax::NodeId;
+use types::Type;
 
-impl Builder<'_> {
+impl<'db> Builder<'db> {
     /// `value.copy()` into `place`: a [`Builtin::Copy`] that borrows the value into a new local,
     /// which then moves into `place`.
     ///
@@ -20,6 +21,14 @@ impl Builder<'_> {
     pub(crate) fn built_copy(&mut self, place: Place, value: NodeId, node: NodeId) {
         let ty = self.ty(value);
         let source = self.borrow(value);
+        let copied = self.built_copy_of(source, ty, node);
+        self.assign(place, Rvalue::Use(Operand::Move(copied)), node);
+    }
+
+    /// A new local that owns a copy of the value of type `ty` at `source`.
+    ///
+    /// Cost: as [`Self::built_copy`].
+    pub(crate) fn built_copy_of(&mut self, source: Place, ty: Type<'db>, node: NodeId) -> Place {
         let copied = self.temporary(ty, node);
         let next = self.new_block();
         self.terminate(
@@ -33,6 +42,6 @@ impl Builder<'_> {
             node,
         );
         self.start(next);
-        self.assign(place, Rvalue::Use(Operand::Move(copied.into())), node);
+        copied.into()
     }
 }

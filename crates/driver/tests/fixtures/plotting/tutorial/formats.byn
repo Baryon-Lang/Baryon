@@ -1,0 +1,12 @@
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    t = Array.arange(0.0, 5.0, 0.25)
+    ax = plt.axes()
+    ax.plot(t, t, "r--")
+    ax.plot(t, t ** 2, "bs", label="square")
+    ax.plot(t, t ** 3, "g^", label="cube")
+    ax.plot(t, 2.0 * t ** 2, "-.C1o", alpha=0.5, markersize=4)
+    ax.legend(["line", "square", "cube"], loc="upper left")
+    ax.savefig("formats.svg")

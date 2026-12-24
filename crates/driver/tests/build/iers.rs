@@ -163,6 +163,29 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(lines.len(), 8);
 }
 
+/// `return_status=True` gives `AstroPy`'s values and status codes every six hours of a file and
+/// past both its ends, where nothing is raised, and Bulletin B's code for a day long past.
+#[test]
+fn a_value_s_status_is_astropy_s() {
+    let program = r#"from astrobaryon.utils.iers import FROM_IERS_B, IERS_A
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    table = IERS_A.read("finals2000A-slice.all")
+    for quarter in range(-2, 172):
+        mjd = 61359.75 + quarter * 0.25
+        ut1, status = table.ut1_utc(2400000.5, mjd, return_status=True)
+        x, y, pole = table.pm_xy(2400000.5, mjd, return_status=True)
+        print(mjd, ut1, status, x, y, pole)
+    _, status = IERS_A.open().ut1_utc(2400000.5, 45000.25, return_status=True)
+    print(status == FROM_IERS_B)
+"#;
+    let read = |file: &str| fs::read_to_string(fixtures("iers").join(file)).unwrap();
+    let slice = [("finals2000A-slice.all", read("finals2000A-slice.all"))];
+    let printed = run("iers-status", program, &slice).unwrap();
+    assert_eq!(printed, read("statuses.txt") + "True\n");
+}
+
 /// A file whose days skip one raises `ValueError` naming the gap, and a file that does not exist
 /// raises `OSError`.
 #[test]
