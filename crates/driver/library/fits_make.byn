@@ -16,6 +16,7 @@ from fits_files import card_change, card_set, sums_set
 from fits_header_edit import edit_append, edit_find, edit_image, edit_insert
 from fits_header_edit import edit_keywords, edit_remove_card, edit_starts
 from fits_header_ops import entry_bool, entry_int, entry_str, op_text
+from fits_plan import joined
 from fits_tiles_header import plain
 from fits_tiles_header import value as field_of
 
@@ -229,19 +230,6 @@ def summed_header(
     if checksum or summed:
         head = fits_checksummed(head, datasum)
     return head
-
-
-def joined(parts: list[Array[u8, 1]]) -> Array[u8, 1]:
-    """The bytes `parts`, one after the other."""
-    size = 0
-    for part in parts:
-        size += len(part)
-    out: Array[u8, 1] = Array.zeros(size, u8)
-    at = 0
-    for part in parts:
-        out[at : at + len(part)] = part
-        at += len(part)
-    return out
 
 
 def _says(card: str) -> str:
