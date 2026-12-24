@@ -8,6 +8,7 @@ mod blocks;
 mod complex;
 mod edges;
 mod norm;
+mod orthogonal;
 mod tiny;
 
 use super::examples::prints;
@@ -300,7 +301,7 @@ def main() -> Raises[None, LinAlgError]:
     assert_eq!(
         panic_report(&ran),
         "panic: assertion failed: solve needs b as long as a has rows\n  \
-         --> <std>/linalg_factor.byn:96:5\n"
+         --> <std>/linalg_factor.byn:95:5\n"
     );
 }
 
