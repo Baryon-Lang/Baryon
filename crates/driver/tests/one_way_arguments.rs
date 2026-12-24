@@ -341,6 +341,7 @@ error: no overload of `cosmicray_lacosmic` takes these arguments
 #[test]
 fn other_functions_with_a_left_out_argument_show_the_call_with_names() {
     let program = r#"
+from linalg import LinAlgError
 from ndimage import binary_erosion, gaussian_filter, maximum_filter, zoom
 from optimize import newton
 from photutils.background import ModeEstimatorBackground
@@ -361,89 +362,97 @@ def filters(image: Array[f64, 2], near: Array[bool, 2]) -> Raises[None, RuntimeE
     print(zoom(image, 2.0, 1))
 
 
-def lines(a: Array[f64, 1]) -> Raises[None, RuntimeError]:
+def lines(a: Array[f64, 1]) -> Raises[None, LinAlgError | RuntimeError]:
     print(stats.kurtosis(a, False), stats.wilcoxon(a, "pratt").pvalue)
     print(signal.welch(a, 1.0, "hann", 8, 4, 8, "constant", True, "density", "median")[1])
     print(newton(cube, 1.0, ()))
+    print(Array.polyfit(a, a, 1, 0.1, a))
     print(LogLocator([1.0], 9).tick_values(1.0, 1e3))
     print(ModeEstimatorBackground(None, 2.5, 1.5).median_factor)
 "#;
     assert_eq!(
         check_one(program),
         r#"error: no overload of `gaussian_filter` takes these arguments
-  --> main.byn:14:11
+  --> main.byn:15:11
    |
-14 |     print(gaussian_filter(image, 2.0, 0, "nearest"))
+15 |     print(gaussian_filter(image, 2.0, 0, "nearest"))
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
    = note: `mode` stands after `*` in the definition: if you mean it, write `gaussian_filter(image, 2.0, 0, mode="nearest")`
 
 error: no overload of `maximum_filter` takes these arguments
-  --> main.byn:15:11
+  --> main.byn:16:11
    |
-15 |     print(maximum_filter(image, near))
+16 |     print(maximum_filter(image, near))
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
    = note: `footprint` stands after `*` in the definition: if you mean it, write `maximum_filter(image, footprint=near)`
 
 error: no overload of `maximum_filter` takes these arguments
-  --> main.byn:16:11
+  --> main.byn:17:11
    |
-16 |     print(maximum_filter(image, 3, "constant", 0.0))
+17 |     print(maximum_filter(image, 3, "constant", 0.0))
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
    = note: `mode` and `cval` stand after `*` in the definition: if you mean them, write `maximum_filter(image, 3, mode="constant", cval=0.0)`
 
 error: no overload of `binary_erosion` takes these arguments
-  --> main.byn:17:11
+  --> main.byn:18:11
    |
-17 |     print(binary_erosion(near, near, 1, near, 1))
+18 |     print(binary_erosion(near, near, 1, near, 1))
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
    = note: `border_value` stands after `*` in the definition: if you mean it, write `binary_erosion(near, near, 1, near, border_value=1)`
 
 error: no overload of `zoom` takes these arguments
-  --> main.byn:18:11
+  --> main.byn:19:11
    |
-18 |     print(zoom(image, 2.0, 1))
+19 |     print(zoom(image, 2.0, 1))
    |           ^^^^^^^^^^^^^^^^^^^ no overload fits
    = note: `order` stands after `*` in the definition: if you mean it, write `zoom(image, 2.0, order=1)`
 
 error: `fisher` of `stats.kurtosis` is passed by name only
-  --> main.byn:22:29
+  --> main.byn:23:29
    |
-22 |     print(stats.kurtosis(a, False), stats.wilcoxon(a, "pratt").pvalue)
+23 |     print(stats.kurtosis(a, False), stats.wilcoxon(a, "pratt").pvalue)
    |                             ^^^^^ passed by position
    = note: `fisher` stands after `*` in the definition: if you mean it, write `stats.kurtosis(a, fisher=False)`
 
 error: no overload of `stats.wilcoxon` takes these arguments
-  --> main.byn:22:37
+  --> main.byn:23:37
    |
-22 |     print(stats.kurtosis(a, False), stats.wilcoxon(a, "pratt").pvalue)
+23 |     print(stats.kurtosis(a, False), stats.wilcoxon(a, "pratt").pvalue)
    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
    = note: `zero_method` stands after `*` in the definition: if you mean it, write `stats.wilcoxon(a, zero_method="pratt")`
 
 error: no overload of `signal.welch` takes these arguments
-  --> main.byn:23:11
+  --> main.byn:24:11
    |
-23 |     print(signal.welch(a, 1.0, "hann", 8, 4, 8, "constant", True, "density", "median")[1])
+24 |     print(signal.welch(a, 1.0, "hann", 8, 4, 8, "constant", True, "density", "median")[1])
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
    = note: `average` stands after `*` in the definition: if you mean it, write `signal.welch(a, 1.0, "hann", 8, 4, 8, "constant", True, "density", average="median")`
 
 error: no overload of `newton` takes these arguments
-  --> main.byn:24:11
+  --> main.byn:25:11
    |
-24 |     print(newton(cube, 1.0, ()))
+25 |     print(newton(cube, 1.0, ()))
    |           ^^^^^^^^^^^^^^^^^^^^^ no overload fits
    = note: `args` stands after `*` in the definition: if you mean it, write `newton(cube, 1.0, args=())`
 
-error: `subs` and `numticks` of `LogLocator` are passed by name only
-  --> main.byn:25:22
+error: `w` of `Array.polyfit` is passed by name only
+  --> main.byn:26:39
    |
-25 |     print(LogLocator([1.0], 9).tick_values(1.0, 1e3))
+26 |     print(Array.polyfit(a, a, 1, 0.1, a))
+   |                                       ^ passed by position
+   = note: `w` stands after `*` in the definition: if you mean it, write `Array.polyfit(a, a, 1, 0.1, w=a)`
+
+error: `subs` and `numticks` of `LogLocator` are passed by name only
+  --> main.byn:27:22
+   |
+27 |     print(LogLocator([1.0], 9).tick_values(1.0, 1e3))
    |                      ^^^^^ passed by position
    = note: `subs` and `numticks` stand after `*` in the definition: if you mean them, write `LogLocator(subs=[1.0], numticks=9)`
 
 error: no overload of `ModeEstimatorBackground` takes these arguments
-  --> main.byn:26:11
+  --> main.byn:28:11
    |
-26 |     print(ModeEstimatorBackground(None, 2.5, 1.5).median_factor)
+28 |     print(ModeEstimatorBackground(None, 2.5, 1.5).median_factor)
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
    = note: `sigma_clip`, `median_factor` and `mean_factor` stand after `*` in the definition: if you mean them, write `ModeEstimatorBackground(sigma_clip=None, median_factor=2.5, mean_factor=1.5)`"#
     );

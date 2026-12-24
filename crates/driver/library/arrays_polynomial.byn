@@ -16,6 +16,7 @@ def polyfit(
     y: Array[f64, 1],
     deg: int,
     rcond: f64 | None = None,
+    *,
     w: Array[f64, 1] | None = None,
 ) -> Raises[Array[f64, 1], LinAlgError]:
     """`Array.polyfit(x, y, deg)`: the `deg + 1` coefficients, highest power first, of the
@@ -81,6 +82,7 @@ def polyfit_cov(
     y: Array[f64, 1],
     deg: int,
     rcond: f64 | None = None,
+    *,
     w: Array[f64, 1] | None = None,
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], LinAlgError]:
     """`Array.polyfit(x, y, deg, cov=True)`: the coefficients, and their covariance matrix, whose
@@ -91,7 +93,7 @@ def polyfit_cov(
     Raises `LinAlgError` as `polyfit` does. Costs about twice as much as `polyfit`."""
     count = len(x)
     terms = deg + 1
-    found = polyfit(x, y, deg, rcond, w)
+    found = polyfit(x, y, deg, rcond, w=w)
     assert count > terms, (
         "the number of data points must exceed order to scale the covariance matrix"
     )

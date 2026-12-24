@@ -558,7 +558,7 @@ array as long as `x`. With `period=`, `xp` is also sorted into a copy.
 ## Fitting a polynomial
 
 ```python
-def polyfit(x: Array[f64, 1], y: Array[f64, 1], deg: int, rcond: f64 | None = None, w: Array[f64, 1] | None = None) -> Raises[Array[f64, 1], LinAlgError]: ...
+def polyfit(x: Array[f64, 1], y: Array[f64, 1], deg: int, rcond: f64 | None = None, *, w: Array[f64, 1] | None = None) -> Raises[Array[f64, 1], LinAlgError]: ...
 def polyval(p: Array[f64, 1], x: Array[f64, 1]) -> Array[f64, 1]: ...
 def polyval(p: Array[f64, 1], x: f64) -> f64: ...
 ```
@@ -605,9 +605,9 @@ prints
 - Whole numbers are converted first: `Array.polyfit(Array.arange(5).astype(f64), y, 1)`.
 
 Differences from NumPy: `y` is one set of measured values, not a matrix of several, and there is no
-`full` or `cov`; [`curve_fit`](optimize.md) gives the covariance of what it fits. The warning is a
-`RuntimeWarning`, the parent of NumPy's `RankWarning`. The coefficients agree with NumPy's to the
-accuracy of the problem, not to the bit; `polyval` has NumPy's bits.
+`full`, so `w`, which follows it, is passed by name only. The warning is a `RuntimeWarning`, the
+parent of NumPy's `RankWarning`. The coefficients agree with NumPy's to the accuracy of the
+problem, not to the bit; `polyval` has NumPy's bits.
 
 Cost: about `2 * len(x) * (deg + 2)**2` multiply-adds: a cubic through a million points takes 0.06 s
 on one core, where NumPy takes 0.17 s.
