@@ -9,6 +9,9 @@
 fn other_form(wanted: &str, has: impl Fn(&str) -> bool) -> Option<&'static str> {
     Some(match wanted {
         "fc" if has("facecolor") => "facecolor",
+        "fc" | "facecolor" if has("facecolors") => "facecolors",
+        "ec" | "edgecolor" if has("edgecolors") => "edgecolors",
+        "lw" | "linewidth" if has("linewidths") => "linewidths",
         "ec" => "edgecolor",
         "horizontalalignment" => "ha",
         "verticalalignment" => "va",
@@ -36,10 +39,6 @@ pub(crate) fn parameter_note(
         });
     }
     let note = match (callee, wanted) {
-        ("imshow", "norm") => {
-            "`imshow_norm` draws an image through a stretch: `from astrobaryon.visualization \
-             import LogStretch, imshow_norm`, then `imshow_norm(data, ax, stretch=LogStretch())`"
-        }
         ("axes", "figsize") => {
             "`fig = plt.subplots(1, 1, figsize=(8.0, 6.0))` sets the size; then draw on \
              `fig.axes[0]`"
@@ -157,6 +156,10 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
             return Some(format!(
                 "the figure has it: `fig = plt.subplots(1, 2)`, then `fig.{member}(...)`"
             ));
+        }
+        "LogNorm" => {
+            "name it: `ax.imshow(data, norm=\"log\", vmin=1, vmax=1000)` spreads the colors as \
+             `LogNorm(1, 1000)` does"
         }
         "close" | "clf" | "cla" | "ion" | "ioff" | "draw" | "pause" => {
             "leave it out: a figure is a value, drawn when it is saved and freed when its \

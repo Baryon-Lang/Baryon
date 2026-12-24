@@ -2233,6 +2233,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `levels(photo, gamma=1.2, channel="B")` and `curves(photo, points, channel="B")` change one
   channel; `selection.bounds()` gives the box that `image.crop` takes; and `Selection.rectangle`
   and `ellipse` take whole numbers from variables, as in `(60, 20, photo.width - 60, 300)` (roadmap 4.8.63).
+- **Logarithmic colors, and markers with their own sizes and edges**: `norm="log"` in `imshow`,
+  `pcolormesh`, `hist2d` and `scatter`, with the values on the colorbar;
+  `ax.scatter(x, y, s=areas, edgecolors="k", facecolors="none")`. `WCSAxes.scatter_coord` takes the
+  edges too, for a ring on a finder chart. The colorbar of an image drawn with `imshow_norm` shows
+  the image's values, where it showed 0 to 1. A plain `scatter` marker's edge is 1 point wide, as
+  matplotlib's is, where it was 1.5
+  ([Logarithmic colors](docs/reference/plot-fields.md#logarithmic-colors),
+  [Sizes and edges](docs/reference/plotting.md#sizes-and-edges), roadmap 3.15.19).
 
 ### Fixed
 
