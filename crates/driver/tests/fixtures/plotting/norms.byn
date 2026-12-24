@@ -1,0 +1,34 @@
+"""The figure of the `norms.svg` reference file: logarithmic colors, a stretch, and markers with
+sizes and edges of their own."""
+
+import byplot as plt
+from astrobaryon.visualization import AsinhStretch, imshow_norm
+from math import exp, sin
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-2.0, 2.0, 17)
+    galaxy = Array([[2000.0 * exp(-(a * a + b * b) / 0.5) - 0.5 for a in x] for b in x])
+    fig = plt.subplots(2, 3, figsize=(12, 7))
+    fig.axes[0].imshow(galaxy, norm="log", vmin=0.1, vmax=2000, origin="lower")
+    fig.axes[0].colorbar(label="counts")
+    fig.axes[1].pcolormesh(x, x, galaxy, norm="log", cmap="magma")
+    fig.axes[1].colorbar()
+    imshow_norm(galaxy, fig.axes[2], stretch=AsinhStretch(0.1), origin="lower", cmap="gray_r")
+    fig.axes[2].colorbar(label="counts")
+    t = Array.linspace(0.0, 6.0, 13)
+    size = 20.0 + 60.0 * t
+    fig.axes[3].scatter(t, sin(t), size, color="C1", alpha=0.7, label="sizes")
+    fig.axes[3].scatter(t, sin(t) - 1.0, marker="s", edgecolors="k", label="edges")
+    fig.axes[3].scatter(t, sin(t) - 2.0, s=80, facecolors="none", edgecolors="r", label="open")
+    fig.axes[3].legend()
+    fig.axes[4].scatter(
+        t, sin(t), size, c=10.0 ** (t - 2.0), norm="log", edgecolors="k", linewidths=0.5,
+        cmap="plasma",
+    )
+    fig.axes[4].colorbar()
+    fig.axes[5].scatter([1, 2, 3], [1, 2, 3], [40, 160, 640], marker="*", edgecolors="none")
+    fig.axes[5].scatter([1, 2, 3], [2, 3, 4], edgecolors="C3", facecolors="C0", marker="^")
+    fig.axes[5].scatter([1, 2, 3], [3, 4, 5], [40, 160, 640], marker="+")
+    fig.savefig("plot.svg")
+    fig.savefig("plot.png")
