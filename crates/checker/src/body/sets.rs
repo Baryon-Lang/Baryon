@@ -24,7 +24,9 @@ use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Mode, Type, TypeKind};
 
 /// The methods a `set` has, for the error on any other.
-const SET_METHODS: &str = "`add`, `remove`, `discard`, `update`, `clear` and `copy`";
+const SET_METHODS: &str = "`add`, `remove`, `discard`, `update`, `clear`, `copy`, `union`, \
+                           `intersection`, `difference`, `symmetric_difference`, `issubset`, \
+                           `issuperset` and `isdisjoint`";
 
 /// What to write for `set()` where nothing says what the set holds.
 const WRITTEN: &str = "for example `seen: set[str] = set()`";
@@ -171,6 +173,9 @@ impl<'db> Body<'db> {
         name: &str,
         arguments: &Arguments,
     ) -> Type<'db> {
+        if let Some(result) = self.named_set_method(node, (receiver, base), name, arguments) {
+            return result;
+        }
         let positional = arguments.positional.as_slice();
         let nothing = Type::new(self.db, TypeKind::None);
         match (name, positional, arguments.keywords.as_slice()) {
@@ -194,19 +199,7 @@ impl<'db> Body<'db> {
             ("copy", [], []) => base,
             _ => {
                 self.untyped(arguments);
-                let hint = match name {
-                    "union" => "write `a | b`".to_owned(),
-                    "intersection" => "write `a & b`".to_owned(),
-                    "difference" => "write `a - b`".to_owned(),
-                    "symmetric_difference" => "write `a ^ b`".to_owned(),
-                    "issubset" => "write `a <= b`".to_owned(),
-                    "issuperset" => "write `a >= b`".to_owned(),
-                    "isdisjoint" => "write `len(a & b) == 0`".to_owned(),
-                    "intersection_update" => "write `a &= b`".to_owned(),
-                    "difference_update" => "write `a -= b`".to_owned(),
-                    "symmetric_difference_update" => "write `a ^= b`".to_owned(),
-                    _ => format!("a set has {SET_METHODS}"),
-                };
+                let hint = format!("a set has {SET_METHODS}");
                 let message = format!(
                     "`{}` has no method `{name}` taking these arguments",
                     self.show(base)
@@ -247,7 +240,7 @@ impl<'db> Body<'db> {
 
     /// Records that the set `receiver`, of type `ty`, changes while `other`, a set of the same
     /// type, is read: `s.update(s)` would step through the set it changes, so it is an overlap.
-    fn set_changed_by(&mut self, (receiver, ty): (NodeId, Type<'db>), other: NodeId) {
+    pub(super) fn set_changed_by(&mut self, (receiver, ty): (NodeId, Type<'db>), other: NodeId) {
         let passed = |node, mode| Passed { node, mode, ty };
         self.pass(&[passed(receiver, Mode::InOut), passed(other, Mode::Borrow)]);
     }

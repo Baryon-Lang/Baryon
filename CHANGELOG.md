@@ -758,6 +758,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `text.copy()` copies in one step, where it built the text as an f-string does (roadmap 1.13.38).
 - `re` finds a pattern that starts with plain text faster, since it looks for that text first
   (roadmap 3.26.1).
+- The methods of a set that name an operator: `a.union(b)`, `intersection`, `difference`,
+  `symmetric_difference`, each with its `_update` form, `issubset` and `issuperset`; and
+  `a.isdisjoint(b)`. Each takes one set, so a list is written `a.union(set(xs))`
+  ([Sets](docs/reference/collection-types.md#sets), roadmap 1.7.102).
 
 ### Changed
 

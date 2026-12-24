@@ -226,6 +226,49 @@ None
     assert_eq!(status, Some(0));
 }
 
+/// The methods that name an operator, on variables and on sets made for the call, of integers and
+/// of text (roadmap 1.7.102). `isdisjoint` stops at the first element both sets hold.
+#[test]
+fn named_methods_do_what_the_operators_do() {
+    let program = r#"
+def names(count: int) -> set[str]:
+    return {f"star {i}" for i in range(count)}
+
+
+def main():
+    a = {1, 2, 3}
+    b = {3, 4}
+    print(a.union(b), a.intersection(b), a.difference(b), a.symmetric_difference(b))
+    print(a.issubset(b), {3}.issubset(b), a.issuperset({1, 2}), a.isdisjoint(b), a.isdisjoint({9}))
+    print(a.isdisjoint(set()), a.union(set()) == a, a.isdisjoint(a), a.issubset(a))
+    a.intersection_update({2, 3, 5})
+    print(a)
+    a.symmetric_difference_update({2, 9})
+    a.difference_update({3})
+    print(a, a.union(b).difference({4}))
+    known = names(4)
+    print(known.union(names(5)), names(3).intersection(known), names(2).isdisjoint(known))
+    known.difference_update(names(2))
+    print(known, known.isdisjoint(names(2)), names(3).union({"star 9"}).issuperset(names(1)))
+    print(len(names(5).intersection(names(4)).difference(names(1))))
+"#;
+    let (printed, status, report) = run("set-named-methods", program).unwrap();
+    assert_eq!(report, "");
+    assert_eq!(
+        printed,
+        r"{1, 2, 3, 4} {3} {1, 2} {1, 2, 4}
+False True True False True
+True True False True
+{2, 3}
+{9} {9, 3}
+{'star 0', 'star 1', 'star 2', 'star 3', 'star 4'} {'star 0', 'star 1', 'star 2'} False
+{'star 2', 'star 3'} True True
+3
+"
+    );
+    assert_eq!(status, Some(0));
+}
+
 /// `remove` of an element that is not there panics, naming it the way Python's `repr` writes it.
 #[test]
 fn removing_a_missing_element_panics_naming_it() {
