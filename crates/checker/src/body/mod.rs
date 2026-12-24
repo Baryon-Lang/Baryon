@@ -87,6 +87,7 @@ mod fits_pair;
 mod fits_section;
 mod fits_table;
 mod fits_update;
+mod float_bits;
 mod flow;
 mod formatted;
 mod frame_agg_forms;

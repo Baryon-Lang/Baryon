@@ -11,6 +11,7 @@ use crate::messages::without_messages;
 use crate::module::{Id, Module};
 use crate::opcode::{Opcode, Storage};
 use crate::routine::Name;
+use crate::tables::Tables;
 use crate::ty::{Form, Number};
 use crate::{FailedCheck, Program, Unsupported, exact, remainder};
 use database::Db;
@@ -58,6 +59,10 @@ pub(crate) struct Writer<'a, 'db> {
     pub(crate) stopped: Id,
     /// The variable holding the device address of the failure record.
     pub(crate) record: Id,
+    /// The push constants.
+    pub(crate) pushed: Id,
+    /// The tables of constants in device memory.
+    pub(crate) tables: Tables,
 }
 
 /// One function being written.
@@ -78,6 +83,8 @@ pub(crate) struct Function<'k, 'a, 'db> {
     pub(crate) stored: HashSet<BlockIndex>,
     /// Each local's variable; `None` for a local that holds nothing.
     pub(crate) locals: Vec<Option<Id>>,
+    /// The locals that are tables of constants, and where in the run of arguments each starts.
+    pub(crate) tables: HashMap<Local, u64>,
     /// The source of the statement being written, which a failed check reports.
     pub(crate) span: Span,
     /// Whether a check written so far can stop a thread in it.
@@ -97,8 +104,9 @@ impl<'db> Writer<'_, 'db> {
         let mut code = Code::new(&mut self.module);
         let mut parameters = Vec::new();
         let mut locals = Vec::new();
-        for local in &body.locals {
-            if self.form(local.ty)? == Form::Nothing {
+        let tables = self.tables(body)?;
+        for (index, local) in body.locals.iter().enumerate() {
+            if tables.contains_key(&Local::new(index)) || self.form(local.ty)? == Form::Nothing {
                 locals.push(None);
                 continue;
             }
@@ -133,6 +141,7 @@ impl<'db> Writer<'_, 'db> {
             selector: None,
             stored: HashSet::new(),
             locals,
+            tables,
             span: body.span,
             fails: false,
         };
@@ -195,6 +204,7 @@ impl<'db> Function<'_, '_, 'db> {
         for statement in &block.statements {
             self.span = statement.span;
             match &statement.kind {
+                StatementKind::Assign(place, _) if self.tables.contains_key(&place.local) => {}
                 StatementKind::Assign(place, rvalue) => self.assign(place, rvalue)?,
                 StatementKind::Drop(place) => {
                     let ty = self.place_type(place)?;
@@ -380,6 +390,6 @@ impl<'db> Function<'_, '_, 'db> {
     clippy::cast_sign_loss,
     reason = "the low bits are the value's two's complement form"
 )]
-fn low_bits(value: i128) -> u64 {
+pub(crate) fn low_bits(value: i128) -> u64 {
     value as u64
 }
