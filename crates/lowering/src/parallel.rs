@@ -214,8 +214,8 @@ impl<'db> Builder<'db> {
         let (accumulations, targets) = pass_accumulated(accumulated, &mut passed);
 
         // The checker recorded an error for a loop that runs on a GPU, and only for one. A device
-        // runs one iteration at a time; a thread runs a chunk of them, unless the body has a loop in
-        // a loop of its own.
+        // runs one iteration at a time; a thread runs a chunk of them, unless the body has a long
+        // loop in a long loop of its own.
         let errors = self.typed.errors(statement).to_vec();
         let chunked = errors.is_empty() && self.loops_deep(statement) < 3;
         if chunked {
@@ -251,8 +251,8 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// How deep the loops of `node` go: 1 for a loop with none inside, 2 for one with a loop inside.
-    /// A short loop is not counted ([`Builder::is_short_loop`]).
+    /// How deep the loops of `node` go: 1 for a loop with none inside, 2 for one with a loop
+    /// inside. A short loop is not counted ([`Builder::is_short_loop`]).
     ///
     /// From 3 on, the body of a `prange` loop runs one iteration at a time. Its own loop in a loop
     /// covers thousands of elements, so a chunk's loop around them saves nothing, and with it LLVM
