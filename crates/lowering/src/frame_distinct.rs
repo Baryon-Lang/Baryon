@@ -12,8 +12,8 @@
 
 use crate::builder::Builder;
 use crate::optional_arrays::{VALIDITY, VALUES};
-use mir::{Constant, ConstantValue, Operand, Place, Projection, Rvalue};
-use syntax::{NodeId, SyntaxKind};
+use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Primitive, Type, TypeKind};
 
 /// A column the library compares rows by, and the type of its elements.
@@ -38,6 +38,17 @@ impl<'db> Builder<'db> {
             .into_iter()
             .find(|&argument| self.tree.kind(argument) != SyntaxKind::Keyword)
             .or_else(|| self.keyword_of(node, "subset"));
+        // `df["a"].value_counts()` names its column before the method.
+        let counted = self
+            .tree
+            .child(node, Role::Function)
+            .and_then(|function| self.tree.child(function, Role::Value))
+            .filter(|&receiver| receiver != frame)
+            .and_then(|column| {
+                let named = self.tree.child(column, Role::Index);
+                named.or_else(|| self.tree.child(column, Role::Attribute))
+            });
+        let subset = subset.or(counted);
         let mut compared: Vec<u32> = Vec::new();
         match subset {
             Some(subset) => {
@@ -83,24 +94,41 @@ impl<'db> Builder<'db> {
     /// function that picks the rows: the first of each set of rows that repeat, the last
     /// with `keep="last"`, or with `keep=False` only the rows that do not repeat.
     pub(crate) fn frame_distinct(&mut self, place: Place, frame: NodeId, node: NodeId) {
-        let Some((source, _, keys)) = self.compared_columns(frame, node) else {
+        let Some((source, rows)) = self.unrepeated_rows(frame, node) else {
             return;
         };
-        let Some(ids) = self.key_ids(&keys, node) else {
-            return;
-        };
+        self.each_column(place, frame, &source, ("taken", &Place::from(rows)), node);
+    }
+
+    /// The frame `frame` borrowed, and the rows that `drop_duplicates` keeps for the arguments of
+    /// the call `node`, which are dropped when its statement ends. `None` after a report.
+    fn unrepeated_rows(&mut self, frame: NodeId, node: NodeId) -> Option<(Place, Local)> {
+        let (source, _, keys) = self.compared_columns(frame, node)?;
+        let ids = self.key_ids(&keys, node)?;
         let kept = match self.keyword_of(node, "keep") {
             Some(keep) if self.tree.kind(keep) == SyntaxKind::False => "single_rows",
             Some(keep) if self.written_text(keep) == "last" => "last_rows",
             _ => "first_rows",
         };
         let positions = self.positions_type();
-        let arguments = vec![ids];
-        let Some(rows) = self.frame_call(kept, Vec::new(), arguments, positions, node) else {
+        let rows = self.frame_call(kept, Vec::new(), vec![ids], positions, node)?;
+        self.drop_later(rows);
+        Some((source, rows))
+    }
+
+    /// The call `node` of `duplicated` on the frame `frame`, into `place`: a mask of the rows that
+    /// `drop_duplicates` with the same arguments takes out.
+    pub(crate) fn frame_repeats(&mut self, place: Place, frame: NodeId, node: NodeId) {
+        let Some((source, rows)) = self.unrepeated_rows(frame, node) else {
             return;
         };
-        self.drop_later(rows);
-        self.each_column(place, frame, &source, ("taken", &Place::from(rows)), node);
+        let count = self.counted_rows(frame, &source, node);
+        let read = vec![Place::from(count), Place::from(rows)];
+        let mask = self.array_of(self.boolean_type());
+        let Some(made) = self.frame_call("other_rows", Vec::new(), read, mask, node) else {
+            return;
+        };
+        self.assign(place, Rvalue::Use(Operand::Move(Place::from(made))), node);
     }
 
     /// A method of the rank-1 array `array` that compares its elements, into `place`:

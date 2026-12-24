@@ -281,6 +281,9 @@ impl<'db> Body<'db> {
         if let Some(nothing) = self.parquet_method(function, base, callee, arguments) {
             return nothing;
         }
+        if let Some(result) = self.short_method(function, base, callee, arguments) {
+            return result;
+        }
         if let Some(result) = self.everyday_method(function, base, callee, arguments) {
             return result;
         }

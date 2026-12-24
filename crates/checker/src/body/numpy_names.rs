@@ -121,6 +121,14 @@ const FUNCTIONS: &Notes = &[
         "read a table of numbers with `Array.loadtxt(path)`",
     ),
     (
+        &["maximum", "fmax"],
+        "choose between them: `Array.where(a > b, a, b)`, or `a.clip(min=0.0)` for a number",
+    ),
+    (
+        &["minimum", "fmin"],
+        "choose between them: `Array.where(a < b, a, b)`, or `a.clip(max=1.0)` for a number",
+    ),
+    (
         &["trapz", "trapezoid"],
         "it is in `integrate`: `from integrate import trapezoid`, then `trapezoid(y, x)`",
     ),
@@ -162,7 +170,6 @@ const ARRAY_CALLS: &Notes = &[
         &["expand_dims"],
         "index with `None`: `a[None, :]` is a row, and `a[:, None]` a column",
     ),
-    (&["tolist", "to_list"], "write `[x for x in a]`"),
     (&["item"], "read the element by its position: `a[0]`"),
     (&["squeeze"], "index the dimension of length 1: `a[0, :]`"),
     (
@@ -174,11 +181,44 @@ const ARRAY_CALLS: &Notes = &[
     (&["ptp"], "write `a.max() - a.min()`"),
     (&["swapaxes"], "write `a.T` for a matrix"),
     (&["take"], "index with the positions: `a[[0, 2]]`"),
-    (&["abs"], "`abs` is built in: `abs(a)`"),
     (
         &["map", "apply"],
         "call the function on the array, `sqrt(a)`, or on each element: \
-         `Array([f(x) for x in a])`",
+         `Array([f(x) for x in a])`; a dict is read the same way: `Array([names[x] for x in a])`",
+    ),
+    (&["tolist", "to_list"], "write `[x for x in a]`"),
+    (&["abs"], "`abs` is built in: `abs(a)`"),
+    (
+        &["median", "quantile"],
+        "it is in `stats`: `from stats import median, quantile`, then `median(a)`",
+    ),
+    (&["idxmax"], "it is `a.argmax()`"),
+    (&["idxmin"], "it is `a.argmin()`"),
+    (
+        &["rolling"],
+        "say what to work out for each window: `a.rolling(5).mean()`",
+    ),
+    (
+        &["corr"],
+        "it is in `stats`: `from stats import corrcoef`, then `corrcoef(a, b)`",
+    ),
+    (
+        &["where"],
+        "write `Array.where(a > 1.0, a, 0.0)`: `a` where the mask is true, `0.0` elsewhere",
+    ),
+    (
+        &["mask"],
+        "write `Array.where(a > 1.0, 0.0, a)`: `0.0` where the mask is true, `a` elsewhere",
+    ),
+    (&["size"], "it is a value, not a method: `a.size`"),
+    (
+        &["plot", "hist"],
+        "draw it with `byplot`: `import byplot as plt`, `ax = plt.axes()`, then `ax.plot(x, a)` \
+         or `ax.hist(a)`",
+    ),
+    (
+        &["ewm"],
+        "not built yet; a mean over a window is `a.rolling(5).mean()`",
     ),
     (
         &["to_numpy"],
@@ -188,18 +228,8 @@ const ARRAY_CALLS: &Notes = &[
     (&["tail"], "take a slice: `a[-5:]`"),
     (&["describe"], "describe the frame: `df.describe()`"),
     (
-        &["median", "quantile"],
-        "it is in `stats`: `from stats import median, quantile`, then `median(a)`",
-    ),
-    (&["idxmax"], "it is `a.argmax()`"),
-    (&["idxmin"], "it is `a.argmin()`"),
-    (
         &["value_counts"],
         "count a frame's column: `df.value_counts(\"name\")`",
-    ),
-    (
-        &["rolling"],
-        "say what to work out for each window: `a.rolling(5).mean()`",
     ),
     (
         &["expanding"],
@@ -215,8 +245,8 @@ const ARRAY_CALLS: &Notes = &[
         "sort and take the first elements: `Array.sort(a)[:3]`",
     ),
     (
-        &["corr"],
-        "it is in `stats`: `from stats import corrcoef`, then `corrcoef(a, b)`",
+        &["cov"],
+        "it is in `stats`: `from stats import cov`, then `cov(a, b)`",
     ),
     (
         &["sort_values"],

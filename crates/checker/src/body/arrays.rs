@@ -30,7 +30,7 @@ mod views;
 
 use super::builtin_keywords::creation_dtype;
 use super::calls::Arguments;
-use super::{Body, numpy_names, relations};
+use super::{Body, numpy_names, pandas_names, relations};
 use crate::forms::is_copy;
 use syntax::{Flags, NodeId, Role, SyntaxKind};
 use types::{Float, Integer, Primitive, Type, TypeKind};
@@ -56,7 +56,9 @@ impl<'db> Body<'db> {
     fn no_array_function(&mut self, node: NodeId, name: &str, arguments: &Arguments) -> Type<'db> {
         self.untyped(arguments);
         let message = format!("`Array` has no function `{name}`");
-        let hint = numpy_names::function_note(name).unwrap_or_else(|| {
+        let known = numpy_names::function_note(name)
+            .or_else(|| pandas_names::converter_note(name).map(str::to_owned));
+        let hint = known.unwrap_or_else(|| {
             "arrays are created with `Array.zeros`, `Array.ones`, `Array.fill`, \
              `Array(values)`, `Array.fromfile`, `Array.loadtxt` or `Array.load`"
                 .to_owned()

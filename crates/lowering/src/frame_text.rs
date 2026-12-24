@@ -512,6 +512,7 @@ impl<'db> Builder<'db> {
             "frame_members",
             "frame_middles",
             "frame_reshape",
+            "frame_forms",
             "frame_gaps",
             "frame_pairs",
             "frame_keys",

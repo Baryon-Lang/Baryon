@@ -226,7 +226,7 @@ def main() -> None:
 - **Either bound can be left out**, as in NumPy (roadmap 1.14.23): `a.clip(None, hi)` only
   lowers, `a.clip(lo)` and `a.clip(lo, None)` only raise, and `a.clip()` copies. The bounds can
   also be named as NumPy names them, `a.clip(min=0.0)`, `a.clip(max=1.0)` or
-  `a.clip(0.0, max=1.0)`. A bound left out is written `None` itself, not a value that may be
+  `a.clip(0.0, max=1.0)`, or as pandas does, `a.clip(lower=0.0, upper=1.0)`. A bound left out is written `None` itself, not a value that may be
   `None` when the program runs. With one bound, a tie between `0.0` and `-0.0` gives the bound,
   as NumPy's `maximum` and `minimum` do, so `Array([-0.0]).clip(0.0)` is `[0.]`; with two, the
   element is kept, as NumPy's `clip` keeps it.

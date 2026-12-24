@@ -180,6 +180,20 @@ impl<'db> Body<'db> {
                     continue;
                 }
                 ("columns", false) => self.written_columns(value, frame),
+                // A frame has no index, so none is written, which pandas's programs ask for.
+                ("index", false) if self.tree.kind(value) == SyntaxKind::False => continue,
+                ("index", false) => {
+                    self.untyped(arguments);
+                    return Err(self.lowerer.error(
+                        keyword,
+                        "`to_csv` writes no index column",
+                        "a frame has no index",
+                        Some(
+                            "leave `index` out or write `index=False`; to write the row numbers, \
+                             give the frame a column: `df.assign(row=Array.arange(len(df)))`",
+                        ),
+                    ));
+                }
                 ("na_rep", false) => {
                     let found = self.expression(value, Some(str));
                     self.expect(value, str, found, "`na_rep` is");

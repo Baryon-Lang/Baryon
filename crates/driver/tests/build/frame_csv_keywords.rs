@@ -177,7 +177,7 @@ fn missing_values_are_spelled_as_asked() {
          2       <NA>    NaN -999.0   <NA>    NaN   <NA>\n\
          3    C    NA    2.5   <NA>      7    NaN  False\n\
          [3 None None 7]\n\
-         column 'ok', row 3: could not read 'n/a' as bool\n\
+         column 'ok', row 3: could not read 'n/a' as bool; `na_values=[\"n/a\"]` reads it as missing\n\
          [2.5 None -999.0 None]\n"
     );
     let written = |name: &str| std::fs::read_to_string(home.join(name));

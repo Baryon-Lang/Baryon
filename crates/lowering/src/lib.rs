@@ -371,6 +371,7 @@ mod frame_group_methods;
 mod frame_groups;
 mod frame_info;
 mod frame_joins;
+mod frame_list_stack;
 mod frame_lists;
 mod frame_members;
 mod frame_missing;

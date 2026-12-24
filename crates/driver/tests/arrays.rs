@@ -447,7 +447,7 @@ error: `mean` along an axis of `Array[i64, 2]` is not built
   |
 7 |     g = n.mean(axis=0)
   |         ^^^^^^^^^^^^^^ not floats
-  = note: along an axis, `mean` takes an array of floats
+  = note: along an axis it takes an array of floats: `a.astype(f64).mean(axis=1)`
 
 error: axis 2 is out of range for `Array[f64, 2]`, which has 2 axes
  --> main.byn:8:20

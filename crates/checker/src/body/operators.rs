@@ -320,12 +320,18 @@ impl<'db> Body<'db> {
                     "`{symbol}` needs `bool` operands, found `{}`",
                     self.show(found)
                 );
-                self.lowerer.error(
-                    item,
-                    &message,
-                    "not a `bool`",
-                    Some("compare explicitly, such as `n != 0` or `x is not None`"),
-                );
+                let hint = match found.kind(self.db) {
+                    // A mask of rows, pandas's and `NumPy`'s most common slip.
+                    TypeKind::Array { .. } if and => {
+                        "join masks with `&`, each in brackets: `(a > 1.0) & (a < 2.0)`"
+                    }
+                    TypeKind::Array { .. } => {
+                        "join masks with `|`, each in brackets: `(a < 1.0) | (a > 2.0)`"
+                    }
+                    _ => "compare explicitly, such as `n != 0` or `x is not None`",
+                };
+                self.lowerer
+                    .error(item, &message, "not a `bool`", Some(hint));
             }
         }
         self.state.narrowed = entry;
