@@ -53,8 +53,8 @@ fn a_name_that_is_not_here_says_which_to_write() {
     assert_eq!(
         notes(imports, &body),
         [
-            "write `minimize(f, x0, method=\"Nelder-Mead\").x`",
             "bounds are a tuple of the lowest and the highest values: `bounds=(Array([0.0, -0.5]), Array([1.0, 2.0]))`",
+            "write `minimize(f, x0, method=\"Nelder-Mead\").x`",
             "it has a longer name: `simpson`",
             "write `PchipInterpolator(x, y)(xi)`",
             "write `fftconvolve(x, h)`",

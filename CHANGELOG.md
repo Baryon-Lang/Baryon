@@ -121,6 +121,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   end, and sorting a short list, takes a half to a tenth of the time, for `sorted(pairs)` and with
   `key=`. Comparing two tuples with a text in them reads the text once
   ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.144).
+- **An import of a name its module does not have is an error, used or not.** `from math import sqtr`
+  now says at the import that `math` has no `sqtr` and asks "did you mean `sqrt`?", as Python
+  refuses it; a program that never used the name built before. A misspelled name of one of the
+  program's own modules shows the nearest one too
+  ([Source files](docs/reference/syntax.md#source-files), roadmap 1.7.147).
 
 ### What may need a change in your program
 
