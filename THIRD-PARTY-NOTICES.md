@@ -141,8 +141,9 @@ The exact distribution of Kendall's tau, `_kendall_p_exact` of SciPy 1.18.1's
 The Lomb-Scargle sums of SciPy 1.18.1's `scipy/signal/_spectral_py.py` `lombscargle`, which
 AstroPy's `scipy` method calls, ported to Baryon with their weights and their floor on the
 squared sums, for `astrobaryon.timeseries` (roadmap 4.2.9.2); and the design of filters, the
-windows and the ways to run a filter of its `_filter_design.py`, `_fir_filter_design.py`,
-`_signaltools.py` and `windows/_windows.py`, for the `signal` module (roadmap 3.36). They are part
+windows, the ways to run a filter, the spectra, the peaks and the test waves of its
+`_filter_design.py`, `_fir_filter_design.py`, `_signaltools.py`, `_spectral_py.py`,
+`_peak_finding.py`, `_peak_finding_utils.pyx`, `_waveforms.py` and `windows/_windows.py`, for the `signal` module (roadmap 3.36). They are part
 of SciPy, under the BSD 3-clause license whose text is given under
 [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
 
@@ -159,6 +160,14 @@ of SciPy, under the BSD 3-clause license whose text is given under
 | [`crates/driver/library/signal_fir.byn`](crates/driver/library/signal_fir.byn) | `firwin`, `firwin2` and `kaiserord`, from `_fir_filter_design.py` |
 | [`crates/driver/library/signal_filtering.byn`](crates/driver/library/signal_filtering.byn) | `lfilter`, `filtfilt`, `sosfilt` and their starting states, from `_signaltools.py` |
 | [`crates/driver/library/signal_windows.byn`](crates/driver/library/signal_windows.byn) | The windows, from `windows/_windows.py` |
+| [`crates/driver/library/signal_convolution.byn`](crates/driver/library/signal_convolution.byn) | The choice of what a convolution keeps and of its lags, from `_signaltools.py` |
+| [`crates/driver/library/signal_peaks.byn`](crates/driver/library/signal_peaks.byn) | `find_peaks` and its measures, from `_peak_finding.py` and `_peak_finding_utils.pyx` |
+| [`crates/driver/library/signal_segments.byn`](crates/driver/library/signal_segments.byn) | The segments that `welch` and the rest average, from `_spectral_py.py` |
+| [`crates/driver/library/signal_spectra.byn`](crates/driver/library/signal_spectra.byn) | `periodogram`, `welch`, `csd`, `coherence` and `spectrogram`, from `_spectral_py.py` |
+| [`crates/driver/library/signal_stft.byn`](crates/driver/library/signal_stft.byn) | `stft`, `istft`, `check_COLA` and `check_NOLA`, from `_spectral_py.py` |
+| [`crates/driver/library/signal_lombscargle.byn`](crates/driver/library/signal_lombscargle.byn) | `lombscargle` with weights and a floating mean, from `_spectral_py.py` |
+| [`crates/driver/library/signal_resampling.byn`](crates/driver/library/signal_resampling.byn) | `resample`, `resample_poly`, `decimate` and `hilbert`, from `_signaltools.py` |
+| [`crates/driver/library/signal_waves.byn`](crates/driver/library/signal_waves.byn) | The test waves, from `_waveforms.py` |
 
 ## SciPy's integrate (solve_ivp)
 

@@ -49,5 +49,5 @@ defaults and results, written in Baryon and tested against SciPy.
   renamed, as for any module.
 - The three outputs, one edge or two, and three kinds of window make many short overloads. They are
   kept together, away from the code that does the work.
-- What `scipy.signal` has and `signal` lacks is listed on the
-  reference pages, the first of which is [Filters](../reference/signal-filters.md).
+- What `scipy.signal` has and `signal` lacks is listed in the reference, on
+  [Filters](../reference/signal-filters.md) and [Spectra and peaks](../reference/signal-spectra.md).
