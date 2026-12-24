@@ -183,5 +183,4 @@ in AstroPy ([times](../reference/astrobaryon-table.md#columns-of-times),
   a table owns them.
 
 From AstroPy's guide to units, `u.Quantity(...)`, `u.imperial` and `def_unit` inside a function are
-planned (roadmap 3.35.3), and a list, tuple or dictionary of quantities prints without its units for
-now (roadmap 3.35.4). [Units](../reference/astrobaryon-units.md) says what works.
+planned (roadmap 3.35.3). [Units](../reference/astrobaryon-units.md) says what works.

@@ -212,8 +212,15 @@ Each of these is a compile error that says so, never a number without its unit
 - a quantity of `f32` numbers, `Quantity[f32, u.km]`: `f32(1.5) * u.km` is "`*` cannot mix
   `f32` and `f64`".
 
-A list or a tuple of quantities prints its numbers without their unit, and so does a field of a
-generic struct whose type is the struct's type parameter.
+A quantity keeps its unit inside a list, a tuple, a dictionary or a struct:
+`print([3.0 * u.km])` writes `[3.0 km]`, and a struct writes `Star(name='Vega', away=7.68 pc)`.
+AstroPy writes `[<Quantity 3. km>]`; Baryon writes the same text inside a list as outside it.
+Two places write the numbers alone: a struct that holds structs of its own class, such as a tree,
+and a list, tuple or dictionary of `T` inside a generic function, `print(values)` with
+`values: list[T]`.
+
+An array with a unit is written in a parallel loop as a plain array is, `total[i] = apart[i]` in
+`for i in prange(n)`, converted to the array's unit ([rules](parallel-loops.md)).
 
 A quantity given for a type parameter prints with its unit: `print(x)` and `f"{x}"` with `x: T`
 in a generic function write `2.0 km` when the call gives a `Quantity[u.km]`. Each unit makes an
