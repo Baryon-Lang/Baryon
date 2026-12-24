@@ -27,6 +27,7 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `colors.txt` | 158 colours written as text, and the samples Pillow gives each in 4 modes |
 | `shapes.byn` | The program that draws the shapes and colours and compares, and tries `offset` and the errors |
 | `arcs.byn` | The program that draws those of `arcs.txt` and compares, and tries each kind of colour and the errors |
+| `photo_jobs.byn` | The program that changes one channel with `levels` and `curves` in every kind of mode, selects by whole numbers and prints bounds |
 | `animations.byn` | The program that writes animations and their samples, which [`../../build/images_gif.rs`](../../build/images_gif.rs) reads back |
 | `record.py` | The script that writes `modes.txt` |
 | `record_files.py` | The script that writes `turns.txt` and `pages.txt` |

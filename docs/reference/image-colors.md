@@ -7,8 +7,8 @@ promise](README.md#what-100-promises) to keep it as it is.
 
 | Name | What it does |
 | --- | --- |
-| [`levels(image, low_input=0.0, high_input=1.0, gamma=1.0, low_output=0.0, high_output=1.0)`](#light-and-dark) | Stretches a range of brightness over another |
-| [`curves(image, points)`](#light-and-dark) | Changes brightness along a smooth curve |
+| [`levels(image, low_input=0.0, high_input=1.0, gamma=1.0, low_output=0.0, high_output=1.0, channel=None)`](#light-and-dark) | Stretches a range of brightness over another |
+| [`curves(image, points, channel=None)`](#light-and-dark) | Changes brightness along a smooth curve |
 | [`brightness_contrast(image, brightness=0.0, contrast=0.0)`](#light-and-dark) | Makes it brighter and its contrast stronger |
 | [`exposure(image, stops=0.0, black=0.0)`](#light-and-dark) | Exposes it longer or shorter |
 | [`posterize(image, count=3)`](#light-and-dark) | Leaves a few steps of brightness |
@@ -92,6 +92,8 @@ Brightness runs from 0, black, to 1, white, whatever the mode.
 - `curves` takes a list of points, each a brightness and what it becomes, from dark to light, and
   draws a smooth curve through them. `[(0.0, 0.0), (0.4, 0.6), (1.0, 1.0)]` brightens the middle.
   The curve is level before its first point and after its last.
+- Both take one channel alone with `channel="R"`, `"G"`, `"B"` or `"A"`, or `"L"` on a grey picture.
+  `curves(photo, [(0.0, 0.0), (1.0, 0.9)], channel="B")` makes a photo warmer.
 - `brightness_contrast` takes two settings from -1 to 1. A brightness of 0.5 goes half the
   way to white and -0.5 half the way to black. A contrast of 0.5 makes the light three times as far
   from middle grey, -0.5 a third as far; -1 leaves one grey, and 1 only black and white. The factor
@@ -301,8 +303,8 @@ These differ too:
 
 - Settings are the ones GIMP shows, but shares run from 0 to 1 or -1 to 1 and not from 0 to 100, 127
   or 255.
-- `levels` and `curves` change red, green and blue alike. For one channel, work on
-  [the array](images.md#pixels-as-numbers), or use `channel_mixer` or `color_balance`.
+- `levels` and `curves` change red, green and blue alike, or the one that `channel` names. GIMP's
+  Value and Luminance are not there.
 - A curve keeps its points where they are put. GIMP moves each by up to 0.002.
 - `match_colors` follows a published paper and not GIMP, so its results differ from those of Sample
   Colorize. It is checked against NumPy.

@@ -27,6 +27,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- `levels(photo, gamma=1.2, channel="B")` and `curves(photo, points, channel="B")` change one
+  channel; `selection.bounds()` gives the box that `image.crop` takes; and `Selection.rectangle`
+  and `ellipse` take whole numbers from variables, as in `(60, 20, photo.width - 60, 300)` (roadmap 4.8.63).
 - `image.arc`, `image.chord`, `image.pieslice` and `image.polygon`, which cover the same pixels as
   Pillow's `ImageDraw` and take the same colours as `ellipse`. Angles are in degrees, clockwise
   from the right (roadmap 4.8.62).

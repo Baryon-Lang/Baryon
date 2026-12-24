@@ -102,7 +102,8 @@ Not here: Distort. Quick Mask and Float belong to an editor.
 | Mode > Indexed | `image.quantize(colors=256)` ≠, and `image.palette()` for its colours |
 | Encoding | `image.convert("RGB;16")`, `image.convert("RGB;F")` |
 | Scale Image, Scale Layer | `image.resize(size)`, or `image.thumbnail(size)` to fit into a size |
-| Canvas Size, Crop to Selection | `image.crop(box)`, which may reach past the edges |
+| Canvas Size | `image.crop(box)`, which may reach past the edges |
+| Crop to Selection | `image.crop(selection.bounds())` |
 | Transform > Flip, Rotate 90° | `image.transpose(...)` |
 | Transform > Arbitrary Rotation | `image.rotate(angle)` |
 | Transform > Offset | `image.offset(across, down)` |
@@ -125,7 +126,7 @@ All are in `images.filters`, on the page [Image colours](../reference/image-colo
 | --- | --- |
 | Color Balance, Color Temperature | `color_balance` ≠, `color_temperature` ≠ |
 | Hue-Chroma, Hue-Saturation, Saturation | `hue_chroma`, `hue_saturation`, `saturation` |
-| Exposure, Levels, Curves | `exposure`, `levels`, `curves` |
+| Exposure, Levels, Curves | `exposure`, `levels`, `curves`; `channel="B"` for one channel |
 | Brightness-Contrast | `brightness_contrast` ≠ |
 | Invert, Value Invert | `invert`, `value_invert` |
 | Auto > Equalize, White Balance, Color Enhance | `equalize`, `white_balance` ≠, `color_enhance` |

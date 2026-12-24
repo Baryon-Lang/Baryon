@@ -18,6 +18,7 @@ release may change its names and forms. [Roadmap](../../ROADMAP.md) 4.8.13 lists
 | [`a \| b`, `a & b`, `a - b`, `~a`](#joining) | Add, intersect, subtract, invert |
 | [`feather(radius)`, `sharpen()`](#changing) | A soft or a hard edge |
 | [`grow(radius)`, `shrink(radius)`, `border(radius)`, `remove_holes()`](#changing) | Larger, smaller, just the edge, no gaps |
+| [`bounds()`](#using-a-selection) | The smallest box around it, for `image.crop` |
 | [`apply(image, changed)`](#using-a-selection) | A picture with another in its place where selected |
 
 A `Selection` holds a number for each pixel, from 0, not selected, to 1. What is between is partly
@@ -77,7 +78,9 @@ edges of the picture.
 `size` is the width and height of the picture, so `photo.size` fits. A `box` is left, top, right and
 bottom, measured between pixels as in `Image.crop`: `(0, 0, 1, 1)` is the first pixel. The numbers
 may have fractions and may lie outside the picture. A pixel that a shape covers in part is selected
-by the share of it that is inside, which makes smooth edges.
+by the share of it that is inside, which makes smooth edges. Numbers from variables are all `int` or
+all `float`: write `float(width)` where a box or a polygon has both. The points of a polygon are
+always floats.
 
 `polygon` joins the last point to the first. Where its lines cross, an area counts if they go round
 it, once or more.
@@ -218,6 +221,10 @@ is selected, so a selection of the whole picture fades or shrinks at its edges. 
 
 `selection.apply(image, changed)` works with any filter, your own too: change the whole picture, and
 keep the change where selected. It mixes the two as light, and by their alpha.
+
+`selection.bounds()` gives the smallest box around every pixel selected, even in small part, so
+`image.crop(selection.bounds())` is Crop to Selection. A feathered selection reaches as far as its
+soft edge does. When nothing is selected, `bounds` raises `ValueError`.
 
 To lay a picture on another only there, give [`with_layer`](image-filters.md) the selection:
 
