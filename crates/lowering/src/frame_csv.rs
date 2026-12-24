@@ -13,7 +13,7 @@
 //!    cells of the columns `names`, after `skiprows=` lines and for `nrows=` rows at most.
 //! 2. For a column of numbers or `bool`s, `csv_floats`, `csv_integers` or `csv_bools` reads
 //!    its cells, or the function of a narrower number type in `<std>/frame_csv_types.byn`.
-//!    For a column of `str`, `csv_text_bytes` and `csv_text_offsets` give the two buffers of
+//!    For a column of `str`, `csv_text_offsets` and `csv_text_bytes` give the two buffers of
 //!    a text array. For a column that may hold `None`, `csv_validity` gives the bitmap that
 //!    goes beside the values.
 //! 3. The columns move into the frame's tuple.
@@ -144,21 +144,16 @@ impl<'db> Builder<'db> {
         };
         let places = vec![bounds.clone(), at.0, at.1];
         let values = if matches!(element.kind(self.db), TypeKind::Str) {
-            let mut given = vec![data];
-            given.extend(places.iter().cloned());
+            let kind = self.array_of(self.int_type());
+            let offsets =
+                self.frame_call("csv_text_offsets", Vec::new(), places.clone(), kind, node)?;
+            let mut given = vec![data, bounds.clone(), Place::from(offsets)];
+            given.extend(places.iter().skip(1).cloned());
             let bytes = self.frame_call(
                 "csv_text_bytes",
                 Vec::new(),
                 given,
                 self.bitmap_type(),
-                node,
-            )?;
-            let offsets = self.array_of(self.int_type());
-            let offsets = self.frame_call(
-                "csv_text_offsets",
-                Vec::new(),
-                places.clone(),
-                offsets,
                 node,
             )?;
             let stored = erase(self.db, Type::new(self.db, TypeKind::TextArray));

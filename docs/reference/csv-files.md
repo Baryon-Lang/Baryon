@@ -266,10 +266,10 @@ cell, and narrowed.
 A file of 128 KiB or more is read on every core, as a [`prange`](parallel-loops.md) loop runs,
 and gives the same frame or the same error, naming the same row, as one read in order. Ten
 million rows of an `i64` and two `f64`, 424 MB, take 0.59 s on a machine with 4 cores and 1.8 s
-on one of them, where pandas 3.1.2 takes 0.20 s and 0.72 s. Three things keep part of the work
-on one core:
+on one of them, where pandas 3.1.2 takes 0.20 s and 0.72 s. A million orders of eight columns, three of them of
+`str`, 60 MB, take 0.12 s and 0.37 s, where pandas takes 0.07 s and 0.19 s. Two things keep part of
+the work on one core:
 
-- the bytes of a column of `str` are put together there;
 - a file with a double quote written twice inside a quoted field, `"a ""b"" c"`, or with many
   quotes inside unquoted ones, `24" monitor`, has its rows found there, and so has one read with
   `nrows=`;

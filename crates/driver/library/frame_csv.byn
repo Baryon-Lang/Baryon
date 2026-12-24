@@ -10,8 +10,8 @@ columns it wants and then asks for each column by the type its field has.
   and ends in them.
 - `csv_floats`, `csv_integers` and `csv_bools` read one column's cells as numbers or `bool`s.
   An empty cell is NaN in a column of `f64`, as in pandas, and an error in the other two.
-- `csv_text_bytes` and `csv_text_offsets` give the two buffers of a column of `str`, as a
-  text array stores them: the cells' bytes end to end, and where each one starts.
+- `csv_text_offsets` and `csv_text_bytes` of `<std>/frame_csv_texts.byn` give the two buffers of a
+  column of `str`.
 - `csv_validity` gives the validity bitmap of a column that may hold `None`: an empty cell is
   `None`.
 
@@ -28,8 +28,8 @@ Cost: the whole file is held in memory while its columns are built, with 16 byte
 cell of a wanted column. A whole number of digits alone and a float written as a plain
 decimal of up to eighteen digits are read where they lie; any other cell of a number
 is copied once to be read (roadmap 3.14.4.3 and 3.14.4.4). A file of 128 KiB or more is read on
-every core, but for the bytes of a column of `str` (roadmap 3.14.4.5): `<std>/frame_csv_parts.byn`
-finds the cells, and the readers here turn each column's cells into numbers.
+every core (roadmap 3.14.4.5): `<std>/frame_csv_parts.byn` finds the cells, and the readers here
+turn each column's cells into numbers.
 """
 
 from frame_csv_parts import (
@@ -450,39 +450,6 @@ def csv_bools(
             result[row] = _bool_cell(data, start, end, optional)
         except ValueError:
             raise ValueError(csv_refused(data, start, end, name, row, "bool"))
-    return result
-
-
-def csv_text_offsets(bounds: Array[i64, 2], column: int, columns: int) -> Array[i64, 1]:
-    """The offsets of column `column` as a text array: where each cell starts in the bytes
-    `csv_text_bytes` gives, and last where they end."""
-    rows = csv_rows(bounds)
-    cells = csv_column(bounds, columns, column)
-    offsets = Array.fill((rows + 1,), 0)
-    for row in range(rows):
-        start, end = csv_cell(bounds, cells, row)
-        offsets[row + 1] = offsets[row] + end - start
-    return offsets
-
-
-def csv_text_bytes(
-    data: Array[u8, 1], bounds: Array[i64, 2], column: int, columns: int
-) -> Array[u8, 1]:
-    """The bytes of column `column` as a text array: its cells end to end, an empty cell
-    adding nothing."""
-    rows = csv_rows(bounds)
-    cells = csv_column(bounds, columns, column)
-    total = 0
-    for row in range(rows):
-        start, end = csv_cell(bounds, cells, row)
-        total += end - start
-    result = Array.fill((total,), u8(0))
-    write = 0
-    for row in range(rows):
-        start, end = csv_cell(bounds, cells, row)
-        for read in range(start, end):
-            result[write] = data[read]
-            write += 1
     return result
 
 
