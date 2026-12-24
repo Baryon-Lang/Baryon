@@ -11,6 +11,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- **`DataFrame({"a": [1, 2], "b": "x"})`** takes lists and one value for every row as columns, as
+  pandas does, beside arrays ([Building a frame](docs/reference/dataframes.md#building-a-frame),
+  roadmap 3.13.36).
 - **`df.mean()`, `sum`, `min`, `max`, `count`, `var`, `std`, `median` and `nunique`** reduce every
   column of a frame, with pandas's numbers, to a frame of one row
   ([Reducing every column](docs/reference/dataframe-operations.md#reducing-every-column)), and

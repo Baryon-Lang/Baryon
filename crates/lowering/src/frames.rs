@@ -210,37 +210,10 @@ impl<'db> Builder<'db> {
 
     /// The types of the columns of a frame as it is stored, `ty` being its erased type: the
     /// items of its tuple. Empty when `ty` is not a tuple.
-    fn stored_columns(&self, ty: Type<'db>) -> Vec<Type<'db>> {
+    pub(crate) fn stored_columns(&self, ty: Type<'db>) -> Vec<Type<'db>> {
         match ty.kind(self.db) {
             TypeKind::Tuple(columns) => columns.clone(),
             _ => Vec::new(),
-        }
-    }
-
-    /// `DataFrame({"price": prices, "volume": volumes})` into `place`: the arrays move into
-    /// the frame's tuple in the order written, then each column's length is checked against
-    /// the first one's, so a frame never holds columns of two lengths. A column of another
-    /// length panics, as arrays of two lengths do in arithmetic.
-    pub(crate) fn frame_new(&mut self, place: &Place, table: NodeId, node: NodeId) {
-        let ty = self.ty(node);
-        let entries: Vec<NodeId> = self.tree.children_with(table, Role::Item).collect();
-        let mut columns = Vec::with_capacity(entries.len());
-        for entry in entries {
-            let Some(value) = self.tree.child(entry, Role::Value) else {
-                return self.unsupported(entry, "this column");
-            };
-            columns.push(self.operand(value));
-        }
-        self.assign(place.clone(), Rvalue::Aggregate(ty, columns), node);
-        let stored = self.stored_columns(ty);
-        let mut first = None;
-        for (position, &column) in (0_u32..).zip(&stored) {
-            let field = place.clone().project(Projection::Field(position));
-            let found = self.column_length(field, Some(column), node);
-            match &first {
-                Some(first) => self.same_length(0, Operand::clone(first), found, node),
-                None => first = Some(found),
-            }
         }
     }
 

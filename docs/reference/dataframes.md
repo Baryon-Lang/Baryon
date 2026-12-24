@@ -88,8 +88,8 @@ A frame can be a variable, a parameter, a return value, and an item of a list, t
 
 ## Building a frame
 
-`DataFrame({"name": array, ...})` builds a frame from arrays of rank 1, as pandas does. The
-columns are in the order written.
+`DataFrame({"name": values, ...})` builds a frame from its columns, as pandas does. Each is an
+array of rank 1, a list, or one value for every row, and they are in the order written.
 
 ```python
 prices = Array([189.5, 410.0, 171.0])
@@ -100,6 +100,14 @@ trades = DataFrame({"price": prices, "volume": volumes})
 - **The arrays move into the frame.** `prices` and `volumes` are not usable after the line
   above, as after any [move](values-and-references.md#moves). Nothing is copied, whatever the
   size. Write `prices.copy()` to keep the array too.
+- **A list is read into a new column**, as `Array(values)` reads it: `{"price": [189.5, 410.0]}`.
+  The list stays usable. `None` among its items gives a
+  [column that may hold `None`](missing-values.md#in-a-dataframe). Cost: one pass over the list,
+  and the array.
+- **One number, `bool`, `str`, quantity or `Time` is repeated for every row**:
+  `{"price": [189.5, 410.0], "venue": "NYSE"}`. One of the columns must be a list or an array,
+  which says how many rows there are; without one the frame is a compile error, where pandas
+  raises `ValueError`. Write one value as a list, `{"price": [189.5], "venue": "NYSE"}`.
 - **Each name is a string literal.** The names become part of the frame's type, so the compiler
   must see them.
 - **The columns must have one length.** Columns of two lengths panic when the frame is built,
@@ -107,7 +115,7 @@ trades = DataFrame({"price": prices, "volume": volumes})
 
 Where the context names the type, as in `trades: DataFrame[Trade] = DataFrame({...})` or a
 `return` from a function that returns `DataFrame[Trade]`, a literal column takes its element
-type from the schema: `Array([1, 2])` for the column `price: f64` holds `f64`s.
+type from the schema: `Array([1, 2])` or `[1, 2]` for the column `price: f64` holds `f64`s.
 
 `DataFrame(rows)` builds a frame from a list of structs, one row for each, in order. The struct
 is the frame's schema, so `DataFrame(rows)` with `rows: list[Trade]` is a `DataFrame[Trade]`.

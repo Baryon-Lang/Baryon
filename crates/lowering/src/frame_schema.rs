@@ -12,7 +12,6 @@ use crate::builder::Builder;
 use crate::frames::erase;
 use mir::{Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::TypeKind;
 
 impl Builder<'_> {
     /// `df[["a", "b"]]`, the subscript `node` of the frame `value`, into `place`: a new frame
@@ -108,17 +107,8 @@ impl Builder<'_> {
                 let Some(column) = kept.iter().find(|column| column.name == *name) else {
                     return self.unsupported(*value, "this column of a `DataFrame`");
                 };
-                let stored = erase(self.db, column.array(self.db));
-                let scalar = self.ty(*value);
                 self.drop_later(*new);
-                let arguments = vec![Place::from(rows), Place::from(*new)];
-                let filled = if self.is_object(scalar) {
-                    self.object_call(("repeated", stored), arguments, stored, *value)
-                } else if matches!(scalar.kind(self.db), TypeKind::Str) {
-                    self.frame_call("text_repeated", Vec::new(), arguments, stored, *value)
-                } else {
-                    self.frame_call("repeated", vec![scalar], arguments, stored, *value)
-                };
+                let filled = self.filled_column(*new, column, rows, *value);
                 let Some(filled) = filled else {
                     return;
                 };
@@ -145,23 +135,6 @@ impl Builder<'_> {
             result.push(Operand::Move(from));
         }
         self.assign(place.clone(), Rvalue::Aggregate(ty, result), node);
-    }
-}
-
-impl Builder<'_> {
-    /// Whether the argument `value` of `assign` is one value for every row, a number, with
-    /// a unit or not, a `bool`, a `str` or a `Time`, and not a column.
-    fn is_scalar(&self, value: NodeId) -> bool {
-        self.typed.expression(value).is_some_and(|ty| {
-            let ty = erase(self.db, ty);
-            match ty.kind(self.db) {
-                TypeKind::Primitive(_) | TypeKind::Str => true,
-                // One time holds a number, a column of times an array.
-                TypeKind::Struct(class) => matches!(class.arguments.as_slice(), [argument]
-                    if matches!(argument.kind(self.db), TypeKind::Primitive(_))),
-                _ => false,
-            }
-        })
     }
 }
 
