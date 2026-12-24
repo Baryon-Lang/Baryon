@@ -1,7 +1,9 @@
 //! Tests that a function of eight numbers gives the bits of the function of one, in every lane
 //! and on every path.
 
-use super::{Arguments, LANES, Two, cos, exp, finish, finish_two, pow, sin, sin_and_cos};
+use super::{
+    Arguments, LANES, Two, atan, atan2, cos, exp, finish, finish_two, hypot, pow, sin, sin_and_cos,
+};
 use crate::rounded;
 
 /// The recorded arguments and results of the functions of one number.
@@ -29,10 +31,11 @@ fn half<const COSINE: usize>(
 }
 
 /// The functions to compare.
-const FUNCTIONS: [Function; 5] = [
+const FUNCTIONS: [Function; 6] = [
     ("exp", rounded::exp, exp),
     ("sin", rounded::sin, sin),
     ("cos", rounded::cos, cos),
+    ("atan", rounded::atan, atan),
     ("sin beside cos", rounded::sin, half::<0>),
     ("cos beside sin", rounded::cos, half::<1>),
 ];
@@ -410,4 +413,129 @@ fn needed_powers_are_right_whatever_the_others_hold() {
             );
         }
     }
+}
+
+/// Checks `atan2` and `hypot` on `points`, an ordinate and an abscissa each, eight at a time.
+fn check_points(points: &[(f64, f64)]) {
+    for group in points.chunks(LANES) {
+        let mut ordinates = [0.75; LANES];
+        let mut abscissas = [0.25; LANES];
+        for (lane, &(y, x)) in group.iter().enumerate() {
+            (ordinates[lane], abscissas[lane]) = (y, x);
+        }
+        let (y, x) = (registers(ordinates), registers(abscissas));
+        let mut angles = [0.0; LANES];
+        atan2(
+            &mut angles,
+            y[0],
+            y[1],
+            y[2],
+            y[3],
+            x[0],
+            x[1],
+            x[2],
+            x[3],
+            ALL,
+        );
+        let mut distances = [0.0; LANES];
+        hypot(
+            &mut distances,
+            y[0],
+            y[1],
+            y[2],
+            y[3],
+            x[0],
+            x[1],
+            x[2],
+            x[3],
+            ALL,
+        );
+        for (lane, (y, x)) in ordinates.into_iter().zip(abscissas).enumerate() {
+            for (name, result, expected) in [
+                ("atan2", angles[lane], rounded::atan2(y, x)),
+                ("hypot", distances[lane], rounded::hypot(y, x)),
+            ] {
+                assert!(
+                    result.to_bits() == expected.to_bits() || result.is_nan() && expected.is_nan(),
+                    "{name}({y:e}, {x:e}) is {result:e} in a lane and {expected:e} alone"
+                );
+            }
+        }
+    }
+}
+
+/// The recorded points and sides, hard cases among them, in all four quarters of the plane.
+#[test]
+fn recorded_points_give_the_bits_of_one_number() {
+    let bits = |bits: &str| f64::from_bits(u64::from_str_radix(bits, 16).expect("a float's bits"));
+    let points: Vec<(f64, f64)> = VALUES
+        .lines()
+        .filter_map(|line| line.strip_prefix("atan2 ").or(line.strip_prefix("hypot ")))
+        .flat_map(|line| {
+            let mut words = line.split_whitespace().map(bits);
+            let (y, x) = (words.next().expect("y"), words.next().expect("x"));
+            [(y, x), (-y, x), (y, -x), (-y, -x), (x, y)]
+        })
+        .collect();
+    assert!(points.len() > 4000, "only {} points", points.len());
+    check_points(&points);
+}
+
+/// Zeros of both signs, infinities, NaN, the ends of the floats and both sides of every bound the
+/// lanes test, each with each and in every lane; and steps of 1/64 in the ratio, where the table's
+/// entry changes.
+#[test]
+fn points_on_edges_give_the_bits_of_one_number_in_every_lane() {
+    let bounds = [
+        0.0,
+        f64::from_bits(1),
+        f64::MIN_POSITIVE,
+        2.0_f64.powi(-800),
+        2.0_f64.powi(-400),
+        2.0_f64.powi(-53),
+        2.0_f64.powi(-28),
+        2.0_f64.powi(-27),
+        1.0,
+        2.0_f64.powi(28),
+        2.0_f64.powi(53),
+        2.0_f64.powi(500),
+        2.0_f64.powi(900),
+        f64::MAX,
+        f64::INFINITY,
+        f64::NAN,
+    ];
+    let edges: Vec<f64> = (bounds.into_iter())
+        .flat_map(|bound| [bound.next_down(), bound, bound.next_up()])
+        .flat_map(|bound| [bound, -bound])
+        .collect();
+    let mut points: Vec<(f64, f64)> = (edges.iter())
+        .flat_map(|&y| edges.iter().map(move |&x| (y, x)))
+        .flat_map(in_every_lane)
+        .collect();
+    for step in 0..=128 {
+        let ratio = f64::from(step) / 128.0;
+        for y in [ratio.next_down(), ratio, ratio.next_up()] {
+            points.extend([(y, 1.0), (-y, 3.0), (1.0, -y), (-7.0, -y)]);
+        }
+    }
+    check_points(&points);
+}
+
+/// Random points of ordinary sizes, near and far, and random bits.
+#[test]
+fn random_points_give_the_bits_of_one_number() {
+    let mut state = 3;
+    let mut points: Vec<(f64, f64)> = (0..20_000)
+        .map(|_| {
+            let y = f64::from_bits(next(&mut state));
+            (y, f64::from_bits(next(&mut state)))
+        })
+        .collect();
+    for (first, second) in [(1.0, 1.0), (1e-9, 1.0), (1.0, 1e-6), (1e150, 1e155)] {
+        points.extend((0..50_000).map(|_| {
+            let y = between(&mut state, first);
+            (y, between(&mut state, second))
+        }));
+    }
+    check_points(&points);
 }

@@ -1,6 +1,7 @@
-//! `exp`, `sin`, `cos`, the last two together and `pow` of eight numbers at once, for loops the
-//! compiler vectorizes (roadmap 1.13.26, 1.13.28 and 1.13.31). Every result has the bits of the
-//! function of one number.
+//! `exp`, `sin`, `cos`, the last two together, `pow`, `atan`, `atan2` and `hypot` of
+//! eight numbers at once,
+//! for loops the compiler vectorizes (roadmap 1.13.26, 1.13.28, 1.13.31 and 1.13.42). Every result
+//! has the bits of the function of one number.
 //!
 //! # How the bits are kept
 //!
@@ -37,9 +38,13 @@
 mod avx2;
 #[cfg(target_arch = "aarch64")]
 mod neon;
+mod point_steps;
 mod steps;
 #[cfg(test)]
 mod tests;
+
+use super::inverse_tables::ARCTANGENTS as FEWER;
+use super::pair::Pair;
 
 /// The numbers in one call.
 pub(crate) const LANES: usize = 8;
@@ -47,6 +52,17 @@ pub(crate) const LANES: usize = 8;
 /// `1.5 * 2**52`: adding it to a number below `2**51` in size rounds that to a whole number, which
 /// the last bits of the sum then hold.
 const SHIFT: f64 = 6_755_399_441_055_744.0;
+
+/// The arctangents of `k / 64`, for `k` to 64, in a table whose length is a power of two.
+static ARCTANGENTS: [Pair; 128] = {
+    let mut table = [Pair::from_bits(0, 0); 128];
+    let mut index = 0;
+    while index < FEWER.len() {
+        table[index] = FEWER[index];
+        index += 1;
+    }
+    table
+};
 
 /// Two floats in one register, as compiled code passes them.
 #[cfg(target_arch = "x86_64")]
@@ -164,79 +180,82 @@ lanes_function! {
 }
 
 lanes_function! {
+    /// [`atan`](super::atan) of eight numbers, written to `results`: the same bits.
+    atan -> f64, arctangents, super::atan
+}
+
+lanes_function! {
     /// [`sin_and_cos`](super::sin_and_cos) of eight numbers, each sine beside its cosine in
     /// `results`: the same bits.
     sin_and_cos -> [f64; 2], sines_and_cosines, sine_beside_cosine
 }
 
-/// [`pow`](super::pow) of eight pairs of numbers, the bases in the first four registers and the
-/// exponents in the last four, written to `results`: the same bits.
-#[inline]
-#[allow(
-    clippy::too_many_arguments,
-    reason = "an array of registers would go through memory"
-)]
-pub(crate) fn pow(
-    results: &mut [f64; LANES],
-    first: Two,
-    second: Two,
-    third: Two,
-    fourth: Two,
-    first_exponents: Two,
-    second_exponents: Two,
-    third_exponents: Two,
-    fourth_exponents: Two,
-    needed: u32,
-) {
-    #[cfg(target_arch = "x86_64")]
-    #[allow(
-        unsafe_code,
-        reason = "calls code for processor features it checked for"
-    )]
-    if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma") {
-        // SAFETY: the processor has AVX2 and fused multiply-add, all the function needs.
-        unsafe {
-            avx2::powers(
-                results,
-                first,
-                second,
-                third,
-                fourth,
-                first_exponents,
-                second_exponents,
-                third_exponents,
-                fourth_exponents,
-                needed,
-            );
+/// Defines `$name` as [`lanes_function`] does, of eight pairs of numbers: the first of each in the
+/// first four registers and the second in the last four.
+macro_rules! lanes_function_of_two {
+    ($(#[$documentation:meta])* $name:ident, $fast:ident, $function:path) => {
+        $(#[$documentation])*
+        #[inline]
+        #[allow(
+            clippy::too_many_arguments,
+            reason = "an array of registers would go through memory"
+        )]
+        pub(crate) fn $name(
+            results: &mut [f64; LANES],
+            first: Two,
+            second: Two,
+            third: Two,
+            fourth: Two,
+            first_other: Two,
+            second_other: Two,
+            third_other: Two,
+            fourth_other: Two,
+            needed: u32,
+        ) {
+            #[cfg(target_arch = "x86_64")]
+            #[allow(unsafe_code, reason = "calls code for processor features it checked for")]
+            if std::arch::is_x86_feature_detected!("avx2")
+                && std::arch::is_x86_feature_detected!("fma")
+            {
+                // SAFETY: the processor has AVX2 and fused multiply-add, all the function needs.
+                unsafe {
+                    avx2::$fast(
+                        results, first, second, third, fourth, first_other, second_other,
+                        third_other, fourth_other, needed,
+                    );
+                }
+            } else {
+                let ones = [first, second, third, fourth];
+                let others = [first_other, second_other, third_other, fourth_other];
+                finish_two(results, ones, others, !needed, $function);
+            }
+            #[cfg(target_arch = "aarch64")]
+            #[allow(unsafe_code, reason = "calls code for a feature every arm64 processor has")]
+            // SAFETY: every processor this target runs on has NEON, all the function needs.
+            unsafe {
+                neon::$fast(
+                    results, first, second, third, fourth, first_other, second_other,
+                    third_other, fourth_other, needed,
+                );
+            }
         }
-    } else {
-        let bases = [first, second, third, fourth];
-        let exponents = [
-            first_exponents,
-            second_exponents,
-            third_exponents,
-            fourth_exponents,
-        ];
-        finish_two(results, bases, exponents, !needed, super::pow);
-    }
-    #[cfg(target_arch = "aarch64")]
-    #[allow(
-        unsafe_code,
-        reason = "calls code for a feature every arm64 processor has"
-    )]
-    // SAFETY: every processor this target runs on has NEON, all the function needs.
-    unsafe {
-        neon::powers(
-            results,
-            first,
-            second,
-            third,
-            fourth,
-            first_exponents,
-            second_exponents,
-            third_exponents,
-            fourth_exponents,
-            needed,
-        );
-    }
+    };
+}
+
+lanes_function_of_two! {
+    /// [`pow`](super::pow) of eight pairs of numbers, the bases in the first four registers and the
+    /// exponents in the last four, written to `results`: the same bits.
+    pow, powers, super::pow
+}
+
+lanes_function_of_two! {
+    /// [`atan2`](super::atan2) of eight points, the ordinates in the first four registers and the
+    /// abscissas in the last four, written to `results`: the same bits.
+    atan2, angles, super::atan2
+}
+
+lanes_function_of_two! {
+    /// [`hypot`](super::hypot) of eight pairs of sides, one of each in the first four registers and
+    /// the other in the last four, written to `results`: the same bits.
+    hypot, hypotenuses, super::hypot
 }
