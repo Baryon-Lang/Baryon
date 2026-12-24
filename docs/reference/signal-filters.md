@@ -2,7 +2,8 @@
 
 The `signal` module has the filters of `scipy.signal`, under SciPy's names and with its arguments,
 defaults and results (roadmap 3.36), so `from scipy.signal import butter` becomes
-`from signal import butter`. This page has their design and use.
+`from signal import butter`. This page has their design and use;
+[Spectra and peaks](signal-spectra.md) has the rest of the module.
 
 This program takes a 50 Hz hum off a 3 Hz wave, and then prints what another filter lets through:
 

@@ -1,0 +1,249 @@
+"""Signals in time and frequency at once: `stft`, its inverse `istft`, and the tests of a window for
+it (roadmap 3.36.3). An internal file: a program imports from `signal`.
+
+The steps follow SciPy 1.18's `_spectral_py.py`, whose license is in THIRD-PARTY-NOTICES.md.
+"""
+
+from fft import irfft
+from math import sqrt
+from signal_segments import (
+    cut, edged, frequencies, named, power_scale, rooted, segment_length, spectra,
+)
+from stats import median
+
+
+def _transformed(
+    x: Array[f64, 1],
+    fs: f64,
+    window: Array[f64, 1],
+    noverlap: int | None,
+    nfft: int | None,
+    detrend: str | None,
+    onesided: bool,
+    boundary: str | None,
+    padded: bool,
+    scaling: str,
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[complex128, 2]]:
+    """`stft` with a window as an array."""
+    size = len(window)
+    segments = cut(window, noverlap, size // 2, nfft, detrend)
+    longer = x.copy() if boundary is None else edged(x, size // 2, boundary)
+    if padded:
+        # Zeros at the end, so the last samples are in a whole segment.
+        missing = (segments.step - (len(longer) - size) % segments.step) % segments.step
+        whole = Array.zeros(len(longer) + missing % size)
+        whole[0 : len(longer)] = longer
+        longer = whole
+    values = spectra(longer, segments, onesided)
+    scale = rooted(power_scale(window, fs, "spectrum" if scaling == "spectrum" else "density"))
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            values[i, j] = values[i, j] * scale
+    first = f64(size) / 2.0 if boundary is None else 0.0
+    times = Array([(first + f64(k * segments.step)) / fs for k in range(values.shape[1])])
+    return frequencies(segments.transform, fs, onesided), times, values
+
+
+def _returned(
+    Zxx: Array[complex128, 2],
+    fs: f64,
+    window: Array[f64, 1],
+    noverlap: int | None,
+    nfft: int | None,
+    boundary: bool,
+    scaling: str,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`istft` with a window as an array."""
+    size = len(window)
+    length = 2 * (Zxx.shape[0] - 1)
+    if nfft is not None:
+        length = nfft
+    elif size == length + 1:
+        length = size
+    assert length >= size, "nfft must be greater than or equal to nperseg."
+    shared = size // 2
+    if noverlap is not None:
+        shared = noverlap
+    assert shared < size, "noverlap must be less than nperseg."
+    step = size - shared
+    count = Zxx.shape[1]
+    total = Array.zeros(size + (count - 1) * step)
+    weight = Array.zeros(len(total))
+    scale = window.sum()
+    if scaling != "spectrum":
+        assert scaling == "psd", "scaling must be 'spectrum' or 'psd'"
+        scale = sqrt(fs * (window * window).sum())
+    for segment in range(count):
+        part = irfft(Zxx[:, segment].copy(), length)
+        for k in range(size):
+            total[segment * step + k] += part[k] * scale * window[k]
+            weight[segment * step + k] += window[k] * window[k]
+    start = size // 2 if boundary else 0
+    x = Array.zeros(len(total) - 2 * start)
+    for k in range(len(x)):
+        below = weight[start + k]
+        x[k] = total[start + k] / (below if below > 1.0e-10 else 1.0)
+    return Array([f64(k) / fs for k in range(len(x))]), x
+
+
+def _sums(window: Array[f64, 1], nperseg: int, noverlap: int, square: bool) -> Array[f64, 1]:
+    """What the shifted windows, or their squares, add up to at each sample of a step."""
+    assert len(window) == nperseg, "window must have length of nperseg"
+    assert noverlap >= 0, "noverlap must be a nonnegative integer"
+    assert noverlap < nperseg, "noverlap must be less than nperseg."
+    step = nperseg - noverlap
+    sums = Array.zeros(step)
+    for k in range(nperseg):
+        sums[k % step] += window[k] * window[k] if square else window[k]
+    return sums
+
+
+def stft(
+    x: Array[f64, 1],
+    fs: f64 = 1.0,
+    window: str = "hann",
+    nperseg: int = 256,
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = None,
+    return_onesided: bool = True,
+    boundary: str | None = "zeros",
+    padded: bool = True,
+    scaling: str = "spectrum",
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[complex128, 2]]:
+    """The frequencies, the times and the Fourier transform of `x` about each time, a row for each
+    frequency and a column for each time, as `scipy.signal.stft`. `x` is sampled at the rate `fs`
+    and cut into segments of `nperseg` samples weighed by `window`, each sharing half its samples
+    with the next unless `noverlap` is given.
+
+    `boundary` puts half a segment before and after the signal, of "zeros", its mirror image for
+    "even", turned about for "odd", or its last value for "constant", so that `istft` gives all of
+    it back; None for nothing. `padded` adds zeros at the end to fill the last segment. With
+    `scaling` "spectrum" a value is the amplitude of a line, with "psd" its square is a power
+    density.
+    """
+    weights = named(window, segment_length(len(x), nperseg))
+    return _transformed(
+        x, fs, weights, noverlap, nfft, detrend, return_onesided, boundary, padded, scaling
+    )
+
+
+def stft(
+    x: Array[f64, 1],
+    fs: f64 = 1.0,
+    *,
+    window: tuple[str, f64],
+    nperseg: int = 256,
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = None,
+    return_onesided: bool = True,
+    boundary: str | None = "zeros",
+    padded: bool = True,
+    scaling: str = "spectrum",
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[complex128, 2]]:
+    """`stft` with a window that has a parameter, such as `("gaussian", 2.0)`."""
+    weights = named(window, segment_length(len(x), nperseg))
+    return _transformed(
+        x, fs, weights, noverlap, nfft, detrend, return_onesided, boundary, padded, scaling
+    )
+
+
+def stft(
+    x: Array[f64, 1],
+    fs: f64 = 1.0,
+    *,
+    window: Array[f64, 1],
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    detrend: str | None = None,
+    return_onesided: bool = True,
+    boundary: str | None = "zeros",
+    padded: bool = True,
+    scaling: str = "spectrum",
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[complex128, 2]]:
+    """`stft` with a window of your own."""
+    weights = window.copy()
+    return _transformed(
+        x, fs, weights, noverlap, nfft, detrend, return_onesided, boundary, padded, scaling
+    )
+
+
+def istft(
+    Zxx: Array[complex128, 2],
+    fs: f64 = 1.0,
+    window: str = "hann",
+    nperseg: int | None = None,
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    boundary: bool = True,
+    scaling: str = "spectrum",
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The times and the signal whose `stft` is `Zxx`, as `scipy.signal.istft`. The window and the
+    segments are those the transform was made with, and `boundary` is False if it had none.
+    """
+    size = 2 * (Zxx.shape[0] - 1)
+    if nperseg is not None:
+        size = nperseg
+    weights = named(window, size)
+    return _returned(Zxx, fs, weights, noverlap, nfft, boundary, scaling)
+
+
+def istft(
+    Zxx: Array[complex128, 2],
+    fs: f64 = 1.0,
+    *,
+    window: tuple[str, f64],
+    nperseg: int | None = None,
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    boundary: bool = True,
+    scaling: str = "spectrum",
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`istft` with a window that has a parameter, such as `("gaussian", 2.0)`."""
+    size = 2 * (Zxx.shape[0] - 1)
+    if nperseg is not None:
+        size = nperseg
+    weights = named(window, size)
+    return _returned(Zxx, fs, weights, noverlap, nfft, boundary, scaling)
+
+
+def istft(
+    Zxx: Array[complex128, 2],
+    fs: f64 = 1.0,
+    *,
+    window: Array[f64, 1],
+    noverlap: int | None = None,
+    nfft: int | None = None,
+    boundary: bool = True,
+    scaling: str = "spectrum",
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`istft` with a window of your own."""
+    weights = window.copy()
+    return _returned(Zxx, fs, weights, noverlap, nfft, boundary, scaling)
+
+
+def check_NOLA(window: str, nperseg: int, noverlap: int, tol: f64 = 1.0e-10) -> bool:
+    """Whether the squared windows never add up to nothing, so that `istft` gives the signal back,
+    as `scipy.signal.check_NOLA`."""
+    sums = _sums(named(window, nperseg), nperseg, noverlap, True)
+    return sums.min() > tol
+
+
+def check_NOLA(window: Array[f64, 1], nperseg: int, noverlap: int, tol: f64 = 1.0e-10) -> bool:
+    """`check_NOLA` with a window of your own."""
+    sums = _sums(window, nperseg, noverlap, True)
+    return sums.min() > tol
+
+
+def check_COLA(window: str, nperseg: int, noverlap: int, tol: f64 = 1.0e-10) -> bool:
+    """Whether the windows of neighbouring segments add up to the same number everywhere, as
+    `scipy.signal.check_COLA`."""
+    sums = _sums(named(window, nperseg), nperseg, noverlap, False)
+    return (sums - median(sums)).max() < tol and (median(sums) - sums).max() < tol
+
+
+def check_COLA(window: Array[f64, 1], nperseg: int, noverlap: int, tol: f64 = 1.0e-10) -> bool:
+    """`check_COLA` with a window of your own."""
+    sums = _sums(window, nperseg, noverlap, False)
+    return (sums - median(sums)).max() < tol and (median(sums) - sums).max() < tol
