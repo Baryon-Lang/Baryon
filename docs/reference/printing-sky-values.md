@@ -20,12 +20,12 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     t = Time("2026-01-10 21:00:00")
     print(c.transform_to(AltAz(obstime=t, location=site)))
     print(t, "|", f"{t!r}")
-    print(t + Array([0.0, 6.0]) * u.hour)
+    print(t + [0.0, 6.0] * u.hour)
     d = Distance(770.0 * u.kpc)
     print(d, "|", f"{d!r} | {d:.2f}")
     a = Angle(10.5 * u.deg)
     print(a, "|", f"{a} | {a:.3f}")
-    print(SkyCoord(ra=Array([10.0, 20.5]) * u.deg, dec=Array([41.0, -5.25]) * u.deg))
+    print(SkyCoord(ra=[10.0, 20.5] * u.deg, dec=[41.0, -5.25] * u.deg))
 ```
 
 prints, as the same program with AstroPy 8.0.3 does:
@@ -56,6 +56,7 @@ prints, as the same program with AstroPy 8.0.3 does:
 | `TimeDelta` | `0.25`, in the interval's format | `<TimeDelta object: scale='None' format='jd' value=0.25>` |
 | `EarthLocation` | `(5327425.287335657, -1718658.0902140187, 3051764.020103815) m` | `<EarthLocation (5327425.28733566, …) m>` |
 | `SkyCoord` | The frame with its attributes, the names and units of the coordinates, their values, and the motion when there is one | The same |
+| A frame by itself, `FK5(equinox="J1975")` or `AltAz(obstime=t, location=site)` | `<FK5 Frame (equinox=J1975.000)>`, the class and its attributes, those left out at AstroPy's defaults | The same |
 
 - **Many values** print as NumPy lays out an array: eight digits at most, columns under one
   another, and the first three and last three of more than 1000 elements. `Time` shows three at
@@ -64,7 +65,7 @@ prints, as the same program with AstroPy 8.0.3 does:
 - **`f"{angle}"` is not what `print(angle)` writes**, in AstroPy and here: an f-string writes the
   number and its unit, `10.5 deg`, so that a format has something to act on.
 - **`f"{angle:.3f}"`** and **`f"{distance:.3f}"`** format the number and add the unit. The formats
-  taken are a sign `+`, a width with or without a leading `0` or `>`, a precision up to 12, and the
+  taken are a sign, `+` or `-`, a width with or without a leading `0` or `>`, a precision up to 12, and the
   letters `f` and `e`. Any other stops the program with a message that names it: AstroPy raises
   for some of them and writes LaTeX for `latex`. Format `angle.deg` for the rest.
 - **A `Time`, a `TimeDelta`, an `EarthLocation` and a `SkyCoord` take no format**, which is a
@@ -84,4 +85,4 @@ These come from each class's `__str__`, `__repr__` and `__format__`, which any c
 | A direction moved to `TETE`, a geocentric ecliptic frame or `PrecessedGeocentric` prints a third number, the distance `1.` without a unit | Prints its two angles |
 | A `SkyCoord` whose velocity a transform cannot carry here prints `(pm_ra_cosdec, …)` | Prints no velocity, since it has none ([Velocities of stars](sky-velocities.md)) |
 | A time in the format `datetime` within a leap second raises | Prints as `iso` does |
-| A frame by itself, `AltAz(obstime=t, location=site)`, prints `<AltAz Frame (…)>` | Prints its fields |
+| An equinox given as a `Time` prints in that time's format, `FK5(equinox=Time(2442413.5, format="jd"))` as `2442413.5` | Prints as an epoch, `J1975.000`, when it is one, else as a date |

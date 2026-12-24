@@ -50,8 +50,9 @@ class CompositeStretch(Struct):
     def __call__(self, values: Array[f64, 2], clip: bool = True) -> Array[f64, 2]:
         """The stretched image."""
         out = values.copy()
-        for k in range(len(self.steps)):
-            stretch_all(self.steps[k], out.reshape(out.shape[0] * out.shape[1]), clip, None)
+        for row in prange(out.shape[0]):
+            for k in range(len(self.steps)):
+                stretch_all(self.steps[k], out[row, :], clip, None)
         return out
 
     def __call__(self, values: Array[f64, 1], clip: bool = True) -> Array[f64, 1]:
@@ -120,8 +121,9 @@ class CompositeTransform(Struct):
     ) -> Raises[Array[f64, 2], ValueError]:
         """The scaled and stretched image."""
         out = image_scaled(values, limits_of(self.interval, flat(values)), clip)
-        for k in range(len(self.steps)):
-            stretch_all(self.steps[k], out.reshape(out.shape[0] * out.shape[1]), clip, None)
+        for row in prange(out.shape[0]):
+            for k in range(len(self.steps)):
+                stretch_all(self.steps[k], out[row, :], clip, None)
         return out
 
     def __call__(
@@ -312,9 +314,10 @@ def stretched(
 def stretched_image(
     stretch: Stretch, values: Array[f64, 2], clip: bool, invalid: f64 | None,
 ) -> Array[f64, 2]:
-    """The image `values` through `stretch`, as `stretch_all`."""
+    """The image `values` through `stretch`, as `stretch_all`, its rows on every core."""
     out = values.copy()
-    stretch_all(stretch, out.reshape(out.shape[0] * out.shape[1]), clip, invalid)
+    for row in prange(out.shape[0]):
+        stretch_all(stretch, out[row, :], clip, invalid)
     return out
 
 

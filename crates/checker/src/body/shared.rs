@@ -13,6 +13,7 @@ use database::Definition;
 use diagnostics::Diagnostic;
 use std::collections::BTreeSet;
 use syntax::{NodeId, Role, SyntaxKind};
+use types::TypeKind;
 
 impl Body<'_> {
     /// Checks every shared array written at an index: each access to it must index the same
@@ -250,7 +251,7 @@ impl Body<'_> {
     fn not_a_reduction(&mut self, parallel: &Parallel, access: &Access) {
         let noun = parallel.kind.noun();
         let name = self.tree.text(access.node, self.text);
-        let diagnostic = Diagnostic::error(format!(
+        let mut diagnostic = Diagnostic::error(format!(
             "iterations of this {noun} all write `{name}`"
         ))
         .with_primary(self.tree.span(access.node), "not a reduction")
@@ -259,6 +260,15 @@ impl Body<'_> {
             "a shared variable is written in a {noun} only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`",
         ))
         .with_note("to keep a value for one iteration, assign a new variable inside the loop");
+        if self.typed.expression(access.node).is_some_and(|ty| {
+            matches!(ty.kind(self.db), TypeKind::Struct(nominal)
+                if self.is_default_dict((nominal.file, nominal.name)))
+        }) {
+            diagnostic = diagnostic.with_note(format!(
+                "reading `{name}[k]` adds a missing `k` to a `defaultdict`; `{name}.get(k)` and \
+                 `k in {name}` add nothing"
+            ));
+        }
         self.lowerer.diagnostics.push(diagnostic);
     }
 

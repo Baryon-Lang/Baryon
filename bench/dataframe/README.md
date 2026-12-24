@@ -213,6 +213,28 @@ a[mask] on an array, 1 core           0.071    0.035            0.035
 
 Below 262,144 rows a frame's rows are chosen on one core as before.
 
+### Keys of text numbered by their distinct texts, 2026-12-24
+
+Before and after roadmap 3.13.37: a `groupby("name")["price"].mean()` and a `sort_values("name")` of
+a table of a text and a float, on one core of the machine above, with pandas 3.1.2. Milliseconds,
+fastest of 9, or of 12 runs of that for the tables of 20,000 rows and fewer.
+
+```text
+rows      distinct    groupby before   after  pandas    sort before   after  pandas
+300,000        200              52.9     6.2      18             76      28     177
+300,000      9,000              58.5    15.6                     95      62
+300,000    150,000              74.5    74.9                     88      89
+300,000    300,000              91.5    86.4     212             83      81     211
+ 20,000     20,000              2.70    2.82                   2.46    2.49
+  2,000      1,001             0.149   0.154                  0.188   0.192
+  1,000      1,000             0.093   0.096                  0.084   0.087
+```
+
+Before, every row's text took part in a merge sort, three quarters of the time of the `groupby`.
+Now a dict numbers the distinct texts in one pass, and only they are sorted. The pass stops as soon
+as more than one row in 32 has brought a new text, since the dict then costs more than it saves.
+That lost pass is the 1 to 4 percent more that the small tables of different texts take.
+
 ### With Polars, 2026-11-18
 
 The same machine type, with Polars 2.1.0, before `counts`, `write` and `read`

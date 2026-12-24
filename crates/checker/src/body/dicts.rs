@@ -390,6 +390,7 @@ impl<'db> Body<'db> {
             return None;
         }
         let dict = self.expression(value, None);
+        let dict = self.dict_within(dict)?;
         let &TypeKind::Dict { key, value: held } = dict.kind(self.db) else {
             return None;
         };
@@ -418,10 +419,10 @@ impl<'db> Body<'db> {
                 self.tree.text(attribute, self.text),
                 "keys" | "values" | "items"
             )
-            && matches!(
-                self.typed.expression(receiver).map(|ty| ty.kind(self.db)),
-                Some(TypeKind::Dict { .. })
-            );
+            && self
+                .typed
+                .expression(receiver)
+                .is_some_and(|ty| self.dict_within(ty).is_some());
         is_view.then_some(receiver)
     }
 }

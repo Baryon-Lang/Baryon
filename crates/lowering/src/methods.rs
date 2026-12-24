@@ -42,6 +42,11 @@ impl<'db> Builder<'db> {
             .is_some_and(|&array| matches!(self.ty(array).kind(self.db), TypeKind::Fixed { .. }));
         match (method, arguments) {
             ("copy", [array]) if !fixed => self.array_copy(place, *array, node),
+            // A `Fixed` array is a copy type, so its copy is the value itself.
+            ("copy", [array]) => {
+                let source = self.borrow(*array);
+                self.assign(place, Rvalue::Use(Operand::Copy(source)), node);
+            }
             ("sum" | "prod", [array]) => self.array_fold(place, method, *array, node),
             ("any" | "all", [array]) => {
                 let (source, ty) = (self.borrow(*array), self.ty(*array));
@@ -50,7 +55,7 @@ impl<'db> Builder<'db> {
             ("min" | "max", [array]) if !self.is_text_array(*array) => {
                 self.array_extreme(place, method == "min", *array, node);
             }
-            ("sum" | "prod" | "min" | "max", [array, axis]) => {
+            ("sum" | "prod" | "min" | "max" | "any" | "all", [array, axis]) => {
                 self.axis_reduction(place, method, (*array, *axis), node);
             }
             ("mean" | "var" | "std", _) => {
@@ -62,6 +67,12 @@ impl<'db> Builder<'db> {
             }
             ("isin", [array, values]) if !fixed => {
                 self.array_isin(place, (*array, *values), node);
+            }
+            ("replace", [array, rest @ ..]) if !fixed => {
+                self.array_replace(place, (*array, rest), node);
+            }
+            (method, [array, rest @ ..]) if method.starts_with("str_") => {
+                self.text_column(place, &method["str_".len()..], (*array, rest), node);
             }
             ("round", [array]) if fixed => self.fixed_round(place, *array, node),
             ("round", [array]) => self.array_round(place, *array, node),
@@ -76,7 +87,7 @@ impl<'db> Builder<'db> {
             ("fill", [array, value]) => self.array_fill(place, (*array, *value), node),
             ("tofile", [array, path]) if !fixed => self.array_tofile(place, *array, *path, node),
             ("tobytes", [array]) if !fixed => self.array_tobytes(place, *array, node),
-            ("concatenate" | "stack" | "vstack" | "hstack", [_, ..]) => {
+            ("concatenate" | "stack" | "vstack" | "hstack" | "column_stack", [_, ..]) => {
                 self.array_joined(place, method, arguments, node);
             }
             ("astype", [array, ..]) if !fixed => self.array_astype(place, *array, node),

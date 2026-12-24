@@ -166,7 +166,11 @@ def _layout(data: Array[u8, 1]) -> Raises[DdsImage, OSError]:
     if flags & 64 != 0:
         return _masked(bits, red, green, blue, alpha if has_alpha else 0, 128)
     if flags & 131072 != 0:
-        return _masked(bits, red, 0, 0, alpha if has_alpha else 0, 128)
+        # Pillow writes masks that lie outside the pixel, of light alone in 8 bits and of alpha in
+        # 16, where there is only one place for each.
+        light = 0xFF if bits == 8 and not has_alpha else red
+        share = 0xFF00 if bits == 16 and red == 0xFF else alpha
+        return _masked(bits, light, 0, 0, share if has_alpha else 0, 128)
     if flags & 2 != 0:
         return _masked(bits, 0, 0, 0, alpha, 128)
     raise bad_dds("the layout of its pixels is not supported")

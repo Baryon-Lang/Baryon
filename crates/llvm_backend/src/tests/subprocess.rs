@@ -21,13 +21,13 @@ bb0:
   %t0 = call zeroext i1 @baryon_rt_subprocess_run(ptr %_1, i1 zeroext false, i8 zeroext 0, ptr null, i64 0, ptr null, i64 0, ptr null, double 0.0, ptr @baryon.loc.1, ptr %_4, ptr %_5)
   br i1 %t0, label %bb3, label %bb1
 bb1:
-  %t1 = extractvalue { ptr, i64 } { ptr @baryon.str.2, i64 -9223372036854775806 }, 0
-  %t2 = extractvalue { ptr, i64 } { ptr @baryon.str.2, i64 -9223372036854775806 }, 1
-  %t3 = and i64 %t2, 9223372036854775807
+  %t1 = extractvalue { ptr, i64 } { ptr @baryon.str.2, i64 -4611686018427387902 }, 0
+  %t2 = extractvalue { ptr, i64 } { ptr @baryon.str.2, i64 -4611686018427387902 }, 1
+  %t3 = and i64 %t2, 4611686018427387903
   %t4 = load { ptr, i64 }, ptr %_2
   %t5 = extractvalue { ptr, i64 } %t4, 0
   %t6 = extractvalue { ptr, i64 } %t4, 1
-  %t7 = and i64 %t6, 9223372036854775807
+  %t7 = and i64 %t6, 4611686018427387903
   %t8 = load ptr, ptr %_3
   %t9 = call zeroext i1 @baryon_rt_subprocess_run(ptr %_1, i1 zeroext true, i8 zeroext 15, ptr %t1, i64 %t3, ptr %t5, i64 %t7, ptr %t8, double 0x4004000000000000, ptr @baryon.loc.1, ptr %_4, ptr %_5)
   br i1 %t9, label %bb3, label %bb2

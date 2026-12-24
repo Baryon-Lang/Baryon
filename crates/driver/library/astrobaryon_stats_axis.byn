@@ -1,0 +1,164 @@
+"""AstroBaryon's sigma clipping of stacks of images, and its statistics along an axis (roadmap
+4.2.19.10): `sigma_clip` of a three-dimensional array and `sigma_clipped_stats(..., axis=)`, as
+`AstroPy` 8.0's `astropy.stats` has them, with `AstroPy`'s bits.
+
+A stack is usually clipped along its first axis: each pixel of the result comes from the values
+of that pixel in every image, one line of the array. Every line is read on its own into a small
+buffer, so nothing the size of the stack is copied, and the lines run on every core.
+
+`AstroPy` takes the mean and spread of the values kept from NumPy's `nanmean` and `nanstd`, which
+add a line one value after another, except along the last axis, whose lines lie together in
+memory: those NumPy adds pairwise. The two round differently, so `_reduced` does as NumPy does.
+
+Internal to the standard library: `astrobaryon.stats` re-exports the public names. `AstroPy` is
+copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isnan, nan, sqrt
+from stats_select import median_of
+
+from astrobaryon_stats_bounds import Clipping, clipped, lane_bounds, whole_bounds
+
+
+class LineStats(Struct, Copy):
+    """The statistics of the values of one line kept by the clipping."""
+
+    mean: f64  # their mean
+    median: f64  # their median
+    std: f64  # their standard deviation
+
+
+def _reduced(lane: Array[f64, 1], together: bool, ddof: int) -> LineStats:
+    """The mean, median and standard deviation of the values of `lane` that are not NaN, dividing
+    by their count less `ddof`: NumPy's `nanmean`, `nanmedian` and `nanstd` of a line that lies
+    `together` in memory or not. NaN for all three when nothing is left."""
+    size = len(lane)
+    pool = Array.zeros(size)
+    count = 0
+    total = 0.0
+    for i in range(size):
+        if not isnan(lane[i]):
+            pool[count] = lane[i]
+            count += 1
+            total += lane[i]
+    if count == 0:
+        return LineStats(nan, nan, nan)
+    if together:
+        total = Array([0.0 if isnan(value) else value for value in lane]).sum()
+    mean = total / count
+    squares = 0.0
+    if together:
+        squares = Array(
+            [0.0 if isnan(value) else (value - mean) * (value - mean) for value in lane]
+        ).sum()
+    else:
+        for i in range(count):
+            squares += (pool[i] - mean) * (pool[i] - mean)
+    spread = sqrt(squares / (count - ddof)) if count > ddof else nan
+    return LineStats(mean, median_of(pool, count), spread)
+
+
+def _clip_lane(lane: InOut[Array[f64, 1]], settings: Clipping):
+    """Replaces the values of `lane` that `AstroPy`'s clipping of one line rejects by NaN."""
+    lower, upper = lane_bounds(lane, settings)
+    for i in range(len(lane)):
+        lane[i] = clipped(lane[i], lower, upper)
+
+
+def lane_stats(
+    lane: Owned[Array[f64, 1]], settings: Clipping, together: bool, ddof: int,
+) -> LineStats:
+    """The statistics of `lane` after clipping it, as [`_reduced`] finds them."""
+    values = lane
+    _clip_lane(values, settings)
+    return _reduced(values, together, ddof)
+
+
+def clip_stack(data: Array[f64, 3], axis: int, settings: Clipping) -> Array[f64, 3]:
+    """`data` with each of its lines along `axis`, 0 to 2, clipped on its own, and clipped and
+    non-finite values replaced by NaN."""
+    planes, rows, columns = data.shape
+    result: Array[f64, 3] = Array.zeros((planes, rows, columns))
+    if axis == 0:
+        for j in prange(rows):
+            for k in range(columns):
+                lower, upper = lane_bounds(data[:, j, k].copy(), settings)
+                for i in range(planes):
+                    result[i, j, k] = clipped(data[i, j, k], lower, upper)
+        return result
+    for i in prange(planes):
+        if axis == 1:
+            for k in range(columns):
+                lower, upper = lane_bounds(data[i, :, k].copy(), settings)
+                for j in range(rows):
+                    result[i, j, k] = clipped(data[i, j, k], lower, upper)
+        else:
+            for j in range(rows):
+                lower, upper = lane_bounds(data[i, j, :].copy(), settings)
+                for k in range(columns):
+                    result[i, j, k] = clipped(data[i, j, k], lower, upper)
+    return result
+
+
+def clip_whole_stack(
+    data: Array[f64, 3], finite: Owned[Array[f64, 1]], settings: Clipping,
+) -> Array[f64, 3]:
+    """`data` clipped as a whole by the bounds of its values `finite`, with clipped and non-finite
+    values replaced by NaN."""
+    planes, rows, columns = data.shape
+    kept = whole_bounds(finite, settings)
+    result: Array[f64, 3] = Array.zeros((planes, rows, columns))
+    for i in prange(planes):
+        for j in range(rows):
+            for k in range(columns):
+                result[i, j, k] = clipped(data[i, j, k], kept.lower, kept.upper)
+    return result
+
+
+def image_line_stats(
+    data: Array[f64, 2], axis: int, settings: Clipping, ddof: int,
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+    """The mean, median and standard deviation of each line of `data` along `axis`, 0 or 1, after
+    clipping it."""
+    lines = data.shape[1] if axis == 0 else data.shape[0]
+    mean = Array.zeros(lines)
+    middle = Array.zeros(lines)
+    std = Array.zeros(lines)
+    together = axis == 1 or lines == 1
+    for i in prange(lines):
+        lane = data[:, i].copy() if axis == 0 else data[i, :].copy()
+        found = lane_stats(lane, settings, together, ddof)
+        mean[i] = found.mean
+        middle[i] = found.median
+        std[i] = found.std
+    return mean, middle, std
+
+
+def stack_line_stats(
+    data: Array[f64, 3], axis: int, settings: Clipping, ddof: int,
+) -> tuple[Array[f64, 2], Array[f64, 2], Array[f64, 2]]:
+    """The mean, median and standard deviation of each line of the stack `data` along `axis`, 0 to
+    2, after clipping it."""
+    planes, rows, columns = data.shape
+    height = rows if axis == 0 else planes
+    width = rows if axis == 2 else columns
+    mean: Array[f64, 2] = Array.zeros((height, width))
+    middle: Array[f64, 2] = Array.zeros((height, width))
+    std: Array[f64, 2] = Array.zeros((height, width))
+    # NumPy adds a line pairwise when no longer axis follows it in memory.
+    after = columns if axis == 1 else rows * columns if axis == 0 else 1
+    for i in prange(height):
+        for j in range(width):
+            lane = Array.zeros(0)
+            if axis == 0:
+                lane = data[:, i, j].copy()
+            elif axis == 1:
+                lane = data[i, :, j].copy()
+            else:
+                lane = data[i, j, :].copy()
+            found = lane_stats(lane, settings, after == 1, ddof)
+            mean[i, j] = found.mean
+            middle[i, j] = found.median
+            std[i, j] = found.std
+    return mean, middle, std

@@ -26,7 +26,7 @@ fn check_one(text: &str) -> String {
 /// each line, or one use of such a column that is not built yet.
 const MISTAKES: &str = r#"
 class Quote(Struct):
-    price: f64
+    price: i64
     bid: f64 | None
 
 
@@ -53,7 +53,7 @@ def uses(quotes: DataFrame[Quote], rows: list[Quote], prices: DataFrame[Price]):
     for row in quotes.itertuples():
         total = row.bid + 1.0
     kept = quotes.bid
-    wrong: DataFrame[Quote] = DataFrame({"price": Array([1.0]), "bid": Array(["a"])})
+    wrong: DataFrame[Quote] = DataFrame({"price": Array([1]), "bid": Array(["a"])})
 "#;
 
 /// What the checker reports for [`MISTAKES`], in source order.
@@ -75,7 +75,7 @@ error: the method `sum` is not built for an array with missing values yet
    |
 18 |     longest = words.sum()
    |               ^^^^^^^^^^^ an array that may hold `None`
-   = note: an array with missing values has `len`, `print`, `values[i]`, which gives a `T | None` and for numbers and `bool`s can be assigned, `for` loops, slices, masks and arrays of positions, the methods `isna`, `notna`, `dropna`, `fillna`, `isin`, `copy`, `argsort`, `unique`, `nunique`, `count` and, for numbers, `sum`, `min`, `max`, `mean`, `var` and `std`, for `bool`s `sum`, `any` and `all`, for text `min` and `max`, the comparisons, and for numbers `+`, `-`, `*`, `/`, `//`, `%` and `**`, for whole numbers `&`, `|`, `^` and `~`; the rest comes with roadmap item 3.24
+   = note: an array with missing values has `len`, `shape`, `size`, `ndim`, `print`, `values[i]`, which gives a `T | None` and can be assigned, `for` loops, slices, masks and arrays of positions, the methods `isna`, `notna`, `dropna`, `fillna`, `isin`, `copy`, `argsort`, `unique`, `nunique`, `count` and, for numbers, `sum`, `min`, `max`, `mean`, `var` and `std`, for `bool`s `sum`, `any` and `all`, for text `min` and `max`, the comparisons, and for numbers `+`, `-`, `*`, `/`, `//`, `%` and `**`, for whole numbers `&`, `|`, `^` and `~`; the rest comes with roadmap item 3.24
 
 error: this value may be `None`
   --> main.byn:19:18
@@ -84,7 +84,7 @@ error: this value may be `None`
    |                  ^^^^^^^^^^^^^ has type `f64 | None`
    = note: give it a name and check it first: `if value is not None:`
 
-error: the column `price` cannot hold `None`
+error: the column `price` cannot hold `None` or NaN
   --> main.byn:20:29
    |
 20 |     narrow = quotes.fillna({"price": 1.0})
@@ -102,7 +102,7 @@ error: the method `cumsum` is not built for an array with missing values yet
    |
 22 |     order = quotes.bid.cumsum()
    |             ^^^^^^^^^^^^^^^^^^^ an array that may hold `None`
-   = note: an array with missing values has `len`, `print`, `values[i]`, which gives a `T | None` and for numbers and `bool`s can be assigned, `for` loops, slices, masks and arrays of positions, the methods `isna`, `notna`, `dropna`, `fillna`, `isin`, `copy`, `argsort`, `unique`, `nunique`, `count` and, for numbers, `sum`, `min`, `max`, `mean`, `var` and `std`, for `bool`s `sum`, `any` and `all`, for text `min` and `max`, the comparisons, and for numbers `+`, `-`, `*`, `/`, `//`, `%` and `**`, for whole numbers `&`, `|`, `^` and `~`; the rest comes with roadmap item 3.24
+   = note: an array with missing values has `len`, `shape`, `size`, `ndim`, `print`, `values[i]`, which gives a `T | None` and can be assigned, `for` loops, slices, masks and arrays of positions, the methods `isna`, `notna`, `dropna`, `fillna`, `isin`, `copy`, `argsort`, `unique`, `nunique`, `count` and, for numbers, `sum`, `min`, `max`, `mean`, `var` and `std`, for `bool`s `sum`, `any` and `all`, for text `min` and `max`, the comparisons, and for numbers `+`, `-`, `*`, `/`, `//`, `%` and `**`, for whole numbers `&`, `|`, `^` and `~`; the rest comes with roadmap item 3.24
 
 error: `agg` has no reduction `top`
   --> main.byn:23:54
@@ -123,7 +123,7 @@ error: the method `median` is not built for an array with missing values yet
    |
 25 |     stacked = quotes.bid.median()
    |               ^^^^^^^^^^^^^^^^^^^ an array that may hold `None`
-   = note: an array with missing values has `len`, `print`, `values[i]`, which gives a `T | None` and for numbers and `bool`s can be assigned, `for` loops, slices, masks and arrays of positions, the methods `isna`, `notna`, `dropna`, `fillna`, `isin`, `copy`, `argsort`, `unique`, `nunique`, `count` and, for numbers, `sum`, `min`, `max`, `mean`, `var` and `std`, for `bool`s `sum`, `any` and `all`, for text `min` and `max`, the comparisons, and for numbers `+`, `-`, `*`, `/`, `//`, `%` and `**`, for whole numbers `&`, `|`, `^` and `~`; the rest comes with roadmap item 3.24
+   = note: an array with missing values has `len`, `shape`, `size`, `ndim`, `print`, `values[i]`, which gives a `T | None` and can be assigned, `for` loops, slices, masks and arrays of positions, the methods `isna`, `notna`, `dropna`, `fillna`, `isin`, `copy`, `argsort`, `unique`, `nunique`, `count` and, for numbers, `sum`, `min`, `max`, `mean`, `var` and `std`, for `bool`s `sum`, `any` and `all`, for text `min` and `max`, the comparisons, and for numbers `+`, `-`, `*`, `/`, `//`, `%` and `**`, for whole numbers `&`, `|`, `^` and `~`; the rest comes with roadmap item 3.24
 
 error: this value may be `None`
   --> main.byn:27:17
@@ -140,10 +140,10 @@ error: a column cannot be moved out of its `DataFrame`
    = note: a column can be read, passed to a call or assigned to; to keep it on its own, copy it: `quotes.bid.copy()`
 
 error: list items must share one type, found `f64 | None` and `str`
-  --> main.byn:29:79
+  --> main.byn:29:77
    |
-29 |     wrong: DataFrame[Quote] = DataFrame({"price": Array([1.0]), "bid": Array(["a"])})
-   |                                                                               ^^^ a different type"#;
+29 |     wrong: DataFrame[Quote] = DataFrame({"price": Array([1]), "bid": Array(["a"])})
+   |                                                                             ^^^ a different type"#;
 
 /// A program that uses a frame with a column that may hold `None` only in the ways that are
 /// built.

@@ -1,8 +1,9 @@
-//! Python's everyday built-in functions (roadmap 1.7.69 and 1.7.71). `any` and `all`
-//! are the `generators` module's, and `divmod` and `pow` the `number_builtins` module's.
-//! `chr(code)` and `ord(character)` are
-//! [`TextMethod::FromCode`] and [`TextMethod::CodeOf`] calls, which panic for a number that is
-//! no character and for text that is not one character. `len` of a tuple is a constant (1.7.121.4).
+//! Python's everyday built-in functions (roadmap 1.7.69 and 1.7.71). `any` and `all` are the
+//! `generators` module's, `next` with a default the `next_value` module's, and `divmod` and `pow`
+//! the `number_builtins` module's. `_carrying_product`, which only the library can name, is the
+//! `random` module's. `chr(code)` and `ord(character)` are [`TextMethod::FromCode`] and
+//! [`TextMethod::CodeOf`] calls, which panic for a number that is no character and for text that is
+//! not one character. `len` of a tuple is a constant (roadmap 1.7.121.4).
 
 use crate::builder::Builder;
 use mir::{Argument, Builtin, Constant, Operand, Place, Rvalue, TextMethod};
@@ -23,12 +24,20 @@ impl Builder<'_> {
                 self.truth_of_values(place.clone(), name == "all", values, node);
                 return true;
             }
+            ("next", &[iterator, default]) => {
+                self.next_or_default(place, (iterator, default), node);
+                return true;
+            }
             ("divmod", &[left, right]) => {
                 self.quotient_and_remainder(place.clone(), (left, right), node);
                 return true;
             }
             ("pow", &[base, exponent]) => {
                 self.power_call(place.clone(), (base, exponent), node);
+                return true;
+            }
+            ("_carrying_product", &[a, b, carry]) => {
+                self.carrying_product(place.clone(), [a, b, carry], node);
                 return true;
             }
             ("chr", &[code]) => {

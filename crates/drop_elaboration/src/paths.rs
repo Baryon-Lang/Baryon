@@ -239,7 +239,8 @@ fn rvalue_moves(rvalue: &Rvalue<'_>, effects: &mut Vec<Effect>) {
         }
         Rvalue::Aggregate(_, operands)
         | Rvalue::NewArray(_, operands)
-        | Rvalue::ZeroedArray(_, operands) => {
+        | Rvalue::ZeroedArray(_, operands)
+        | Rvalue::Reshaped(_, operands) => {
             for operand in operands {
                 operand_moves(operand, effects);
             }
@@ -290,7 +291,7 @@ fn operand_moves(operand: &Operand<'_>, effects: &mut Vec<Effect>) {
             Projection::Value | Projection::Error(_) | Projection::Member(_) => break,
             Projection::Index(_)
             | Projection::Slice(_)
-            | Projection::Transpose
+            | Projection::Transpose(_)
             | Projection::Reshape(_) => return,
         }
     }

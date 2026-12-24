@@ -25,9 +25,7 @@ const POOL: &str = r"
 ";
 
 /// What the C stand-in for `baryon_rt_deallocate` prints when a loop of five chunks frees its
-/// six partials. The partials live on the heap, not the stack: `clang -O2` moved the read of the
-/// combined result past `llvm.stackrestore` when they were a stack array, so it read memory
-/// already released.
+/// six partials, which live on the heap: there can be 1024 of them.
 const FREED_SIX: &str = "freed 48 bytes aligned to 8\n";
 
 /// See [`FREED_SIX`]: a loop of no chunks still has partial 0.
@@ -89,73 +87,71 @@ fn total(database: &Database) -> Body<'_> {
 const TOTAL: &str = "\
 define i64 @total(i64 %a1, i64 %a2) {
 start:
+  %t0 = alloca [2 x ptr]
+  %t6 = alloca i64
+  %t7 = alloca i64
   %_2 = alloca i64
   %_3 = alloca i64
   store i64 %a2, ptr %_2
   br label %bb0
 bb0:
   store i64 0, ptr %_3
-  %t0 = call ptr @llvm.stacksave()
-  %t1 = alloca [2 x ptr]
-  %t2 = getelementptr inbounds [2 x ptr], ptr %t1, i64 0, i64 0
-  store ptr %_2, ptr %t2
-  %t3 = call i64 @baryon_rt_chunk_count(i64 %a1)
-  %t4 = add i64 %t3, 1
-  %t5 = call ptr @baryon_rt_allocate_array(i64 %t4, i64 8, i64 8, ptr @baryon.loc.1)
-  store i64 0, ptr %t5
-  %t6 = getelementptr inbounds [2 x ptr], ptr %t1, i64 0, i64 1
-  store ptr %t5, ptr %t6
-  call void @baryon_rt_parallel_for(i64 %a1, ptr @total.chunk0, ptr %t1)
-  %t7 = alloca i64
-  %t8 = alloca i64
-  store i64 1, ptr %t7
+  %t1 = getelementptr inbounds [2 x ptr], ptr %t0, i64 0, i64 0
+  store ptr %_2, ptr %t1
+  %t2 = call i64 @baryon_rt_chunk_count(i64 %a1)
+  %t3 = add i64 %t2, 1
+  %t4 = call ptr @baryon_rt_allocate_array(i64 %t3, i64 8, i64 8, ptr @baryon.loc.1)
+  store i64 0, ptr %t4
+  %t5 = getelementptr inbounds [2 x ptr], ptr %t0, i64 0, i64 1
+  store ptr %t4, ptr %t5
+  call void @baryon_rt_parallel_for(i64 %a1, ptr @total.chunk0, ptr %t0)
+  store i64 1, ptr %t6
   br label %c0
 c0:
-  %t9 = load i64, ptr %t7
-  %t10 = icmp slt i64 %t9, %t3
-  br i1 %t10, label %c1, label %c5
+  %t8 = load i64, ptr %t6
+  %t9 = icmp slt i64 %t8, %t2
+  br i1 %t9, label %c1, label %c5
 c1:
-  %t11 = shl i64 %t9, 1
-  store i64 0, ptr %t8
+  %t10 = shl i64 %t8, 1
+  store i64 0, ptr %t7
   br label %c2
 c2:
-  %t12 = load i64, ptr %t8
-  %t13 = add i64 %t12, %t9
-  %t14 = icmp slt i64 %t13, %t3
-  br i1 %t14, label %c3, label %c4
+  %t11 = load i64, ptr %t7
+  %t12 = add i64 %t11, %t8
+  %t13 = icmp slt i64 %t12, %t2
+  br i1 %t13, label %c3, label %c4
 c3:
-  %t15 = getelementptr inbounds i64, ptr %t5, i64 %t12
-  %t16 = getelementptr inbounds i64, ptr %t5, i64 %t13
+  %t14 = getelementptr inbounds i64, ptr %t4, i64 %t11
+  %t15 = getelementptr inbounds i64, ptr %t4, i64 %t12
+  %t16 = load i64, ptr %t14
   %t17 = load i64, ptr %t15
-  %t18 = load i64, ptr %t16
-  %t19 = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t17, i64 %t18)
-  %t20 = extractvalue { i64, i1 } %t19, 1
-  br i1 %t20, label %p0, label %c6
+  %t18 = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t16, i64 %t17)
+  %t19 = extractvalue { i64, i1 } %t18, 1
+  br i1 %t19, label %p0, label %c6
 c6:
-  %t21 = extractvalue { i64, i1 } %t19, 0
-  store i64 %t21, ptr %t15
-  %t22 = add i64 %t12, %t11
-  store i64 %t22, ptr %t8
+  %t20 = extractvalue { i64, i1 } %t18, 0
+  store i64 %t20, ptr %t14
+  %t21 = add i64 %t11, %t10
+  store i64 %t21, ptr %t7
   br label %c2
 c4:
-  store i64 %t11, ptr %t7
+  store i64 %t10, ptr %t6
   br label %c0
 c5:
-  %t23 = load i64, ptr %t5
-  %t24 = load i64, ptr %_3
-  %t25 = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t24, i64 %t23)
-  %t26 = extractvalue { i64, i1 } %t25, 1
-  br i1 %t26, label %p1, label %c7
+  %t22 = load i64, ptr %t4
+  %t23 = load i64, ptr %_3
+  %t24 = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t23, i64 %t22)
+  %t25 = extractvalue { i64, i1 } %t24, 1
+  br i1 %t25, label %p1, label %c7
 c7:
-  %t27 = extractvalue { i64, i1 } %t25, 0
-  store i64 %t27, ptr %_3
-  %t28 = mul i64 %t4, 8
-  call void @baryon_rt_deallocate(ptr %t5, i64 %t28, i64 8)
-  call void @llvm.stackrestore(ptr %t0)
+  %t26 = extractvalue { i64, i1 } %t24, 0
+  store i64 %t26, ptr %_3
+  %t27 = mul i64 %t3, 8
+  call void @baryon_rt_deallocate(ptr %t4, i64 %t27, i64 8)
   br label %bb1
 bb1:
-  %t29 = load i64, ptr %_3
-  ret i64 %t29
+  %t28 = load i64, ptr %_3
+  ret i64 %t28
 p0:
   call void @baryon_rt_panic(ptr @baryon.str.2, i64 23, ptr @baryon.loc.1)
   unreachable
@@ -189,7 +185,7 @@ done:
   ret void
 }
 
-define internal void @total.body0(i64 %a1, i64 %a2, ptr noalias align 8 dereferenceable(8) %a3) {
+define internal void @total.body0(i64 %a1, i64 %a2, ptr noalias nocapture align 8 dereferenceable(8) %a3) {
 start:
   br label %bb0
 bb0:
@@ -209,8 +205,6 @@ declare void @baryon_rt_deallocate(ptr, i64, i64) nounwind
 declare void @baryon_rt_panic(ptr, i64, ptr) cold nomerge noreturn nounwind
 declare void @baryon_rt_parallel_for(i64, ptr, ptr)
 declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)
-declare void @llvm.stackrestore(ptr)
-declare ptr @llvm.stacksave()
 ";
 
 /// The parent stores a pointer to `step` and to the partials in the context, runs the loop,
@@ -220,6 +214,44 @@ declare ptr @llvm.stacksave()
 fn a_prange_loop_runs_chunks_and_combines_partials_in_order() {
     let database = Database::default();
     assert_eq!(module(&database, &[("total", total(&database))]), TOTAL);
+}
+
+/// A body that runs a chunk of iterations gets both ends of the chunk in one call: here one that
+/// adds `last - first` for the whole chunk, so ten iterations over five chunks add ten.
+#[test]
+fn a_body_that_runs_a_chunk_is_called_once_for_it() {
+    let database = Database::default();
+    let i64 = primitive(&database, Primitive::Integer(Integer::I64));
+    let mut body = total(&database);
+    let outlined = &mut body.outlined[0];
+    let last = outlined.push_local(i64, parameter("last", Mode::Owned), span());
+    outlined.chunk_end = Some(last);
+    let (first, sum) = (Local::new(1), Local::new(3));
+    let add = |operator, right| {
+        assign(
+            sum,
+            Rvalue::Binary(operator, Operand::Copy(sum.into()), right),
+        )
+    };
+    outlined.blocks[0].statements = vec![
+        add(BinaryOperator::Add, Operand::Copy(last.into())),
+        add(BinaryOperator::Subtract, Operand::Copy(first.into())),
+    ];
+    assert_eq!(body.validate(&database), Vec::new());
+    let text = module(&database, &[("total", body)]);
+    let chunk = "  call void @total.body0(i64 %first, i64 %v0, ptr %r0, i64 %last)\n  %f0 = load";
+    assert!(text.contains(chunk), "{text}");
+    let main = r#"
+        #include <stdint.h>
+        #include <stdio.h>
+        int64_t total(int64_t, int64_t);
+        int main(void) {
+            printf("%lld\n", (long long)total(10, 0));
+            return 0;
+        }
+    "#;
+    let executable = build("parallel-chunk", &text, &format!("{main}{POOL}"));
+    assert_eq!(run(&executable, &[]), Ok(format!("{FREED_SIX}10\n")));
 }
 
 /// The loop sums `step` once per iteration across the chunks; a loop of no iterations leaves

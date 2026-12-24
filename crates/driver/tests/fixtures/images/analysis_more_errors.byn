@@ -1,0 +1,148 @@
+"""What the functions of roadmap 4.8.46 and 4.8.47 in `images.analysis` do with pictures without a
+pixel, NaN, infinity and settings that make no sense, one line each."""
+
+from math import inf, nan
+
+from images.analysis import (
+    AffineTransform, ProjectiveTransform, convex_hull_image, corner_harris, corner_peaks,
+    denoise_tv_chambolle, difference_of_gaussians, hsv2rgb, img_as_ubyte, mean_squared_error,
+    normalized_root_mse, peak_signal_noise_ratio, random_noise, rescale, resize, rgb2hsv, rotate,
+    skeletonize, structural_similarity, threshold_minimum, threshold_multiotsu, warp,
+)
+from linalg import LinAlgError
+
+
+def refused(
+    case: int, image: Array[f64, 2],
+) -> Raises[None, LinAlgError | RuntimeError | ValueError]:
+    """Runs the call numbered `case`, which should raise."""
+    empty: Array[f64, 2] = Array.zeros((0, 5))
+    colour: Array[f64, 3] = Array.zeros((4, 5, 2))
+    octets = img_as_ubyte(image)
+    match case:
+        case 0:
+            mean_squared_error(image, image[:3, :].copy())
+        case 1:
+            mean_squared_error(empty, empty)
+        case 2:
+            normalized_root_mse(image, image, "max")
+        case 3:
+            peak_signal_noise_ratio(image * 9.0, image)
+        case 4:
+            structural_similarity(image, image)
+        case 5:
+            structural_similarity(image, image, 9, 1.0)
+        case 6:
+            structural_similarity(octets, octets, 4)
+        case 7:
+            threshold_multiotsu(image, 1)
+        case 8:
+            threshold_multiotsu(image, 6)
+        case 9:
+            threshold_multiotsu(empty)
+        case 10:
+            threshold_minimum(image * 0.0)
+        case 11:
+            threshold_minimum(image, max_num_iter=0)
+        case 12:
+            corner_harris(image, sigma=-1.0)
+        case 13:
+            corner_peaks(empty)
+        case 14:
+            rgb2hsv(colour)
+        case 15:
+            hsv2rgb(colour)
+        case 16:
+            difference_of_gaussians(image, 2.0, 1.0)
+        case 17:
+            random_noise(image, "snow")
+        case 18:
+            random_noise(image, var=nan)
+        case 19:
+            random_noise(image, "s&p", amount=1.5)
+        case 20:
+            denoise_tv_chambolle(image, 0.0)
+        case 21:
+            denoise_tv_chambolle(image, max_num_iter=0)
+        case 22:
+            rotate(image, nan)
+        case 23:
+            rotate(image, 10.0, center=(inf, 0.0))
+        case 24:
+            rotate(image, 10.0, order=2)
+        case 25:
+            rotate(empty, 10.0)
+        case 26:
+            warp(image, AffineTransform(image))
+        case 27:
+            warp(image, AffineTransform(rotation=1.0), (0, 4))
+        case 28:
+            warp(image, AffineTransform(rotation=1.0), mode="nearest")
+        case 29:
+            warp(image, AffineTransform((0.0, 1.0)).inverse)
+        case 30:
+            AffineTransform(rotation=1.0)(image)
+        case 31:
+            resize(image, (-1, 4))
+        case 32:
+            resize(image, (4, 4), 6)
+        case 33:
+            rescale(image, nan)
+        case 34:
+            rescale(image, 1.0e300)
+        case _:
+            random_noise(image, rng=-1)
+
+
+def main() -> Raises[None, LinAlgError | OSError | RuntimeError | ValueError]:
+    image: Array[f64, 2] = Array.zeros((6, 7))
+    for i in range(6):
+        for j in range(7):
+            image[i, j] = f64((i * j) % 5) / 5.0
+    for case in range(36):
+        try:
+            refused(case, image)
+            print(case, "gave a result")
+        except ValueError as error:
+            print(case, error.message)
+        except RuntimeError as error:
+            print(case, error.message)
+        except LinAlgError as error:
+            print(case, error.message)
+
+    # What has a result all the same.
+    nothing: Array[bool, 2] = Array.zeros((0, 5)) != 0.0
+    print(skeletonize(nothing).shape, convex_hull_image(nothing).shape)
+    speck = image > 9.0
+    print(convex_hull_image(speck).sum())
+    speck[2, 3] = True
+    print(convex_hull_image(speck).sum(), skeletonize(speck).sum())
+    # A flat top away from the edge, and a shape that only the second half of a round thins.
+    flat = image > 9.0
+    flat[2:4, 1:6] = True
+    print(convex_hull_image(flat).sum())
+    tall: Array[bool, 2] = Array.zeros((11, 3)) == 0.0
+    tall[0:2, :] = False
+    tall[1, 2] = True
+    print(skeletonize(tall).sum(axis=1))
+    print(peak_signal_noise_ratio(image, image), structural_similarity(image, image, 3, 1.0))
+    damaged = image.copy()
+    damaged[2, 3] = nan
+    print(f"{rotate(damaged, 90.0).shape} {resize(damaged, (3, 3)).shape}")
+    turned = rotate(damaged, 0.0)
+    print(turned.max(), (turned != turned).sum(), (rotate(image, 5.0, cval=inf) == inf).sum())
+    far = ProjectiveTransform(Array([[1.0e300, nan, inf], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]))
+    print(warp(image, far, mode="reflect").shape, warp(image, far)[0, 0])
+
+    # Noise has the mean, the spread and the shares that were asked for, and the same each time.
+    even: Array[f64, 2] = Array.ones((400, 500)) * 0.5
+    noisy = random_noise(even, var=0.0025, rng=3)
+    print(f"{noisy.mean():.2f} {((noisy - 0.5) ** 2).mean():.4f}")
+    print((noisy == random_noise(even, var=0.0025, rng=3)).sum())
+    salted = random_noise(even, "s&p", amount=0.1, salt_vs_pepper=0.25)
+    print(f"{(salted == 1.0).sum() / 200000:.2f} {(salted == 0.0).sum() / 200000:.2f}")
+    print((random_noise(even, "salt") == 0.0).sum(), (random_noise(even, "pepper") == 1.0).sum())
+    speckled = random_noise(even, "speckle", var=0.01) - 0.5
+    print(f"{(speckled * speckled).mean():.4f}")
+    placed = AffineTransform(rotation=0.5, translation=(3.0, 4.0))
+    print(f"{placed.rotation:.6f} {placed.translation}")

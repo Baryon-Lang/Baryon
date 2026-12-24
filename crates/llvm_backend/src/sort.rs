@@ -4,6 +4,7 @@
 //! | --- | --- |
 //! | [`Sort`](mir::Builtin::Sort) of numbers or `bool`s | `baryon_rt_sort(data, count, element, reverse)` |
 //! | [`Sort`](mir::Builtin::Sort) of `str`s | `baryon_rt_sort_str(data, count, reverse)` |
+//! | [`Sort`](mir::PathMethod::Sort) of `Path`s | `baryon_rt_sort_paths(data, count, reverse)` |
 //! | [`RoundDigits`](mir::Builtin::RoundDigits) | `baryon_rt_round_f64(x, digits)`, its `f32` form, or `baryon_rt_round_i64(n, digits, location)` |
 //!
 //! A sort passes the list's element pointer and length from its header, and for numbers the
@@ -17,11 +18,13 @@ use types::{Float, Integer, Primitive, TypeKind};
 
 impl<'db> Function<'_, '_, 'db> {
     /// Sorts the list passed `InOut` in place, from the largest when the `bool` passed `Owned`
-    /// is true, and goes to `target`.
+    /// is true, and goes to `target`. `paths` says that its elements are `pathlib.Path`s, each
+    /// laid out as the `str` it holds and ordered part by part.
     pub(crate) fn list_sort(
         &mut self,
         arguments: &[Argument<'db>],
         target: BlockId,
+        paths: bool,
     ) -> Result<(), Unsupported> {
         let [Argument::InOut(list), Argument::Owned(reverse)] = arguments else {
             return Err(Unsupported::new("`sorted` with these arguments"));
@@ -34,13 +37,18 @@ impl<'db> Function<'_, '_, 'db> {
             "getelementptr inbounds {HEADER}, ptr {header}, i32 0, i32 1"
         ));
         let length = self.emit(&format!("load i64, ptr {length_at}"));
-        if matches!(element.kind(self.types.db), TypeKind::Str) {
+        if paths || matches!(element.kind(self.types.db), TypeKind::Str) {
+            let symbol = if paths {
+                "baryon_rt_sort_paths"
+            } else {
+                "baryon_rt_sort_str"
+            };
             self.declare(
-                "baryon_rt_sort_str",
-                "declare void @baryon_rt_sort_str(ptr, i64, i1 zeroext) nounwind",
+                symbol,
+                &format!("declare void @{symbol}(ptr, i64, i1 zeroext) nounwind"),
             );
             self.line(&format!(
-                "call void @baryon_rt_sort_str(ptr {data}, i64 {length}, i1 zeroext {reverse})"
+                "call void @{symbol}(ptr {data}, i64 {length}, i1 zeroext {reverse})"
             ));
         } else {
             let code = match self.element_code(element) {

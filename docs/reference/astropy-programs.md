@@ -72,8 +72,8 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
 
     names = ["M42", "M81", "M13"]
     targets = SkyCoord(
-        ra=Array([83.82208, 148.88822, 250.42348]) * u.deg,
-        dec=Array([-5.39111, 69.06529, 36.46132]) * u.deg,
+        ra=[83.82208, 148.88822, 250.42348] * u.deg,
+        dec=[-5.39111, 69.06529, 36.46132] * u.deg,
     )
     sun = get_sun(times).transform_to(frame)
     moon = get_body("moon", times, location).transform_to(frame)
@@ -107,7 +107,6 @@ M13 best 2026-03-14 06:00:00.000 airmass 1.014
 | AstroPy | Baryon | Why |
 | --- | --- | --- |
 | `np.linspace(-6, 6, 25) * u.hour` | `Array.linspace(-6, 6, 25) * u.hour` | The functions NumPy has for arrays belong to `Array`, `math` and `stats` ([arrays](array-functions.md)) |
-| `[83.82208, 148.88822] * u.deg` | `Array([83.82208, 148.88822]) * u.deg` | A list has no unit |
 | `np.argmin(np.where(up, seen.secz, np.inf))` | `Array.where(up, seen.secz, inf).argmin()` | `inf` is in `math` |
 
 ## Proper motions
@@ -417,7 +416,6 @@ velocity correction 9.498809 km / s
 
 | AstroPy | Baryon | Why |
 | --- | --- | --- |
-| `unit=(u.hourangle, u.deg)` | `unit="hourangle,deg"` | A unit given as an argument is text ([positions on the sky](sky-coordinates.md#for-astropy-users)) |
 | `Time(mjd, ..., location=site)` | `location=site` in each call that needs it, `light_travel_time` and `radial_velocity_correction` | A `Time` holds no place. AstroPy also uses it for TDB, which then differs by at most 2.1 microseconds |
 | `np.abs(...) < 0.045` times a number | `(...).astype(f64)` | A `bool` is not a number |
 
@@ -485,7 +483,7 @@ def main() -> Raises[
     mean, median, std = sigma_clipped_stats(data, sigma=3.0)
     print(f"background {median:.3f} +- {std:.3f}")
 
-    stars = SkyCoord(ra=Array([150.105, 150.115]) * u.deg, dec=Array([2.202, 2.208]) * u.deg)
+    stars = SkyCoord(ra=[150.105, 150.115] * u.deg, dec=[2.202, 2.208] * u.deg)
     for i, star in enumerate(stars):
         cutout = Cutout2D(data, star, size=12.0 * u.arcsec, wcs=wcs)
         shape = cutout.shape

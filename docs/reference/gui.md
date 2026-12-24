@@ -63,9 +63,12 @@ a turn that computes for a second leaves the buttons dead for a second.
 | `ui.check_box(label, on)` | Whether it is on now |
 | `ui.slider(label, value, low, high)` | The number it has now, always from `low` to `high` |
 | `ui.text_field(label, value)` | The text it holds now |
+| `ui.list_box(label, rows, chosen)` | The place of the chosen row now, -1 for none; `rows` is a `list[str]` |
 | `ui.picture(label, picture)` | The `Box` it was drawn in; `picture` is an `Array[u8, 3]`, and `label` says what it shows for a person who cannot see it |
+| `ui.canvas(label, picture, view)` | Nothing; shows a part of a large picture, which the person [scrolls and zooms](#large-pictures) |
 
-Each goes below the last. `ui.beside()` puts the next one to the right of the last instead:
+Each goes below the last. `ui.column()` starts a new column at the top of the window, to the right
+of every control so far, and `ui.beside()` puts the next control to the right of the last instead:
 
 ```python
 if ui.button("Undo"):
@@ -83,7 +86,8 @@ can slide off it.
 Tab goes to the next control and Shift+Tab to the one before; a blue line shows which one has the
 keyboard. Space or Enter presses a button or turns a check box. The arrow keys move a slider by a
 hundredth of its range, Home and End to its ends. In a text field, the arrow keys, Home, End,
-Backspace and Delete do what they do elsewhere.
+Backspace and Delete do what they do elsewhere. In a list, the arrow keys, Home and End choose a
+row.
 
 ### Controls with the same label
 
@@ -114,9 +118,61 @@ for event in ui.events:
 ```
 
 A turn can hold several movements of the mouse, and at most one press, release, key or character, so
-no click is lost while a program is slow.
+no click is lost while a program is slow. A turn in which the window loses the keyboard ends there
+too, so what the mouse does later is not taken for a part of a drag before it.
 
 `ui.view` is the `window.Window`, for its `width`, `height`, `scale` and `set_title`.
+
+## Large pictures
+
+`ui.canvas` shows the part of a picture that fits in its place, and the program keeps a `View` that
+says which part:
+
+```python
+view = gui.view()  # once, before the loop
+while ui.frame():
+    ui.canvas("The photo", photo, view)
+```
+
+The wheel scrolls, sideways with Shift, and zooms with Control, about the mouse. Dragging with the
+middle button moves the picture. At first the whole picture is shown, not above life size.
+
+| `View` | Meaning |
+| --- | --- |
+| `zoom` | Pixels of the window for each pixel of the picture. Setting it zooms |
+| `x`, `y` | The picture's column and row at the top-left corner of the place. Setting them scrolls |
+| `fit()` | Shows the whole picture again |
+| `holds(event)` | Whether the mouse was over the picture |
+| `column(event.x)`, `row(event.y)` | Where in the picture the mouse was; `math.floor` gives the pixel |
+| `place` | The `Box` of the window it was last shown in |
+
+The canvas takes the rest of the window, or `width=` by `height=` pixels.
+
+Only the pixels that show are read, so a photograph of 24 million pixels scrolls like a small one.
+When a program changes the picture it says where, with `changed=gui.Box(x, y, width, height)` in the
+picture's columns and rows, and only that part is drawn again. A `Box` with a width of 0 says that
+nothing changed, and without `changed` all that shows is drawn again. On 4 cores, in a place of 1600
+by 1000 pixels, a touch of a brush of 40 by 40 pixels then takes about 3 ms to show, and drawing all
+of it 7 to 20 ms.
+
+## Asking for a file
+
+| Call | What it gives |
+| --- | --- |
+| `gui.open_file(ui, title, folder="", endings=[])` | The path of a file the person chose, or `None` |
+| `gui.save_file(ui, title, name="", folder="")` | The path to save under, or `None`. Nothing is written yet |
+
+Both show the folders and files in the program's own window until the person has chosen, as
+`tkinter.filedialog` does in one of its own, and give `None` after Cancel, Escape or closing the
+window. They start in `folder`, or where the program runs. `endings=[".png", ".jpg"]` leaves other
+files out. A name that exists already has to be confirmed.
+
+```python
+if ui.button("Open"):
+    path = gui.open_file(ui, "Open a picture", endings=[".png", ".jpg"])
+    if path is not None:
+        photo = Image.open(path)
+```
 
 ## A small photo editor
 
@@ -162,13 +218,20 @@ def main() -> Raises[None, gui.WindowError | OSError | RuntimeError | ValueError
 `photo` stays sharp and `edited` is made from it each time, so moving the slider back takes the blur
 away again.
 
+[`photo_editor.byn`](../examples/photo_editor.byn) among the example programs is a larger one, with
+layers, a brush, undo, zooming and files to open and save.
+[`fits_viewer.byn`](../examples/fits_viewer.byn) shows a FITS image and measures its stars
+([its page](../guide/astronomy-viewer.md)).
+
 ## Limits
 
-- Letters come from the font that plots use, which has the Latin alphabet without accents, Greek and
-  common signs. Any other character shows as an empty box, though a text field holds it correctly.
+- Letters are those of the languages of Europe written in Latin script, Greek and common signs. Any
+  other character, such as Cyrillic or Chinese, shows as an empty box, though a text field holds it
+  correctly.
 - A text field has no selection, copying or pasting yet.
-- No menus, scrolling lists, colours of the program's own, or dialogs to choose a file yet.
+- No menus, spin boxes, colours of the program's own or controls that scroll apart from lists and
+  canvases yet.
 - A screen reader is not told about the controls yet. What it needs, each control's role, label,
   value, place and whether it has the keyboard, is in `ui.controls` after the controls were named.
-- Each turn draws the whole window and shows the rows that changed: about 1.5 ms for a window of 420
-  by 260 pixels, more for larger ones.
+- Each turn draws every control again and shows the rows that changed: about 1.5 ms for a window of
+  420 by 260 pixels, more for larger ones.

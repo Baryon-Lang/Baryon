@@ -6,18 +6,18 @@
 use super::Body;
 use super::calls::Arguments;
 use super::relations;
-use syntax::{NodeId, Role, SyntaxKind};
+use syntax::NodeId;
 use types::{Integer, Primitive, Type, TypeKind};
 
 /// What an array with missing values can do, for messages.
-const BUILT: &str = "an array with missing values has `len`, `print`, `values[i]`, which gives a \
-                     `T | None` and for numbers and `bool`s can be assigned, `for` loops, slices, \
-                     masks and arrays of positions, the methods `isna`, `notna`, `dropna`, \
-                     `fillna`, `isin`, `copy`, `argsort`, `unique`, `nunique`, `count` and, for numbers, \
-                     `sum`, `min`, `max`, `mean`, `var` and `std`, for `bool`s `sum`, `any` and \
-                     `all`, for text `min` and `max`, the comparisons, and for numbers `+`, `-`, \
-                     `*`, `/`, `//`, `%` and `**`, for whole numbers `&`, `|`, `^` and `~`; the \
-                     rest comes with roadmap item 3.24";
+const BUILT: &str = "an array with missing values has `len`, `shape`, `size`, `ndim`, `print`, \
+                     `values[i]`, which gives a `T | None` and can be \
+                     assigned, `for` loops, slices, masks and arrays of positions, the methods \
+                     `isna`, `notna`, `dropna`, `fillna`, `isin`, `copy`, `argsort`, `unique`, \
+                     `nunique`, `count` and, for numbers, `sum`, `min`, `max`, `mean`, `var` and \
+                     `std`, for `bool`s `sum`, `any` and `all`, for text `min` and `max`, the \
+                     comparisons, and for numbers `+`, `-`, `*`, `/`, `//`, `%` and `**`, for \
+                     whole numbers `&`, `|`, `^` and `~`; the rest comes with roadmap item 3.24";
 
 impl<'db> Body<'db> {
     /// Whether `ty` is an array with missing values.
@@ -67,8 +67,8 @@ impl<'db> Body<'db> {
     }
 
     /// A method call on the array with missing values of type `base`: `isna()` gives an
-    /// `Array[bool, 1]` that is true where an element is `None`, and `notna()` one that is
-    /// true where it is not, as in pandas; `copy()` gives a new array with its own memory;
+    /// `Array[bool, 1]` that is true where an element is `None` or NaN, and `notna()` one that
+    /// is true where it is neither, as in pandas; `copy()` gives a new array with its own memory;
     /// `argsort()` gives the positions that put the elements in rising order with the
     /// `None`s last, an `Array[i64, 1]`; `unique()` gives the distinct elements, one `None`
     /// among them, and `nunique()` how many there are, a `None` not counted, as in pandas;
@@ -128,7 +128,7 @@ impl<'db> Body<'db> {
 
     /// A reduction of an array with missing values whose elements are `element`s, the method
     /// `name` called at `node` with `arguments`, which are empty but for the `ddof=` of `var`
-    /// and `std`. Each skips the elements that are `None`, as pandas does: `count()` is how
+    /// and `std`. Each skips the elements that are `None` or NaN, as pandas does: `count()` is how
     /// many elements are there, an `i64`, and `sum()`, `min()`, `max()`, `mean()`, `var()`
     /// and `std()` of numbers give what the same method gives the array of the elements that
     /// are there, `values.dropna()`. A mask of `bool`s has `sum()`, how many elements are
@@ -196,43 +196,5 @@ impl<'db> Body<'db> {
             return Some(self.optional_array_unbuilt(all[index], &what));
         }
         None
-    }
-
-    /// Reports the assignment whose target is `target` when it writes an element of a text
-    /// array, or into an array with missing values in a way that is not built, and returns
-    /// whether it was one.
-    pub(super) fn array_element_unassignable(&mut self, target: NodeId) -> bool {
-        self.text_array_element_assigned(target) || self.optional_array_element_assigned(target)
-    }
-
-    /// Reports the assignment whose target is `target` when it writes into an array with
-    /// missing values in a way that is not built, and returns whether it did. Numbers and
-    /// `bool`s are built: one element, `values[i] = 2.0` or `values[i] = None`, checked as
-    /// any assignment to a `T | None` is, and the elements a slice, a mask, positions or a
-    /// list chooses, `values[mask] = None`, which all take the one value. Text is not,
-    /// since it is stored end to end.
-    fn optional_array_element_assigned(&mut self, target: NodeId) -> bool {
-        let base = (self.tree.kind(target) == SyntaxKind::Subscript)
-            .then(|| self.tree.child(target, Role::Value))
-            .flatten()
-            .and_then(|value| self.typed.expression(value));
-        let Some(TypeKind::OptionalArray(element)) = base.map(|base| base.kind(self.db)) else {
-            return false;
-        };
-        // The target names one element when it is a `T | None`, and several when it is an
-        // array; a target already reported has an open type.
-        let one = self.typed.expression(target).is_none_or(|ty| {
-            matches!(ty.kind(self.db), TypeKind::Optional(_)) || relations::is_open(self.db, ty)
-        });
-        if !matches!(element.kind(self.db), TypeKind::Str) {
-            return false;
-        }
-        let what = if one {
-            "assigning an element of text"
-        } else {
-            "assigning elements of text"
-        };
-        self.optional_array_unbuilt(target, what);
-        true
     }
 }

@@ -1,0 +1,417 @@
+"""Noise measured and taken out by wavelets, for the `images.analysis` module (roadmap 4.8.51):
+scikit-image 0.26.0's `estimate_sigma` and `denoise_wavelet`.
+
+A wavelet transform splits a picture into a smaller one and three pictures of its details, down,
+along and both. Noise is spread over all details evenly, while edges stand out in few of them, so
+that small details can go. The transform is that of PyWavelets, whose pictures are mirrored at
+their edges, with the two shortest filters of Daubechies ("Orthonormal bases of compactly supported
+wavelets", Communications on Pure and Applied Mathematics 41, 1988).
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license, and PyWavelets (c)
+2006-2012 Filip Wasilewski and 2012- the PyWavelets Developers, under the MIT license; the full
+notices are in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, log, nan, sqrt
+
+from images_analysis_levels import checked_pixels, img_as_float
+
+# Three quarters of the numbers of a bell curve of standard deviation 1 are below this.
+_QUARTILE: Final = 0.6744897501960817
+
+
+class _Split(Struct):
+    """A picture split once: a smaller picture and its details."""
+
+    rough: Array[f64, 2]
+    along: Array[f64, 2]
+    down: Array[f64, 2]
+    both: Array[f64, 2]
+
+
+def _filter(wavelet: str) -> Raises[Array[f64, 1], ValueError]:
+    """The numbers a wavelet smooths with, the first pixel's first."""
+    if wavelet == "db1" or wavelet == "haar":
+        return Array([0.7071067811865476, 0.7071067811865476])
+    if wavelet != "db2":
+        raise ValueError(f"wavelet must be 'db1', 'haar' or 'db2', not '{wavelet}'")
+    # 1 + r, 3 + r, 3 - r and 1 - r for the root r of 3, divided by 4 times the root of 2.
+    return Array(
+        [0.48296291314453416, 0.8365163037378079, 0.2241438680420134, -0.12940952255126037],
+    )
+
+
+def _details(smooth: Array[f64, 1]) -> Array[f64, 1]:
+    """The numbers that take out the details `smooth` leaves: the same ones in reverse, every
+    second one with its sign changed."""
+    size = len(smooth)
+    result: Array[f64, 1] = Array.zeros(size)
+    for k in range(size):
+        result[k] = smooth[size - 1 - k] if k % 2 == 0 else -smooth[size - 1 - k]
+    return result
+
+
+def _mirrored(place: int, size: int) -> int:
+    """The pixel that stands for `place` on an axis of `size` pixels, mirrored past its ends with
+    the last one twice."""
+    around = place % (2 * size)
+    return around if around < size else 2 * size - 1 - around
+
+
+def _halved_down(image: Array[f64, 2], taps: Array[f64, 1]) -> Array[f64, 2]:
+    """Every second row of `image` filtered with `taps` down its columns."""
+    rows, columns = image.shape
+    size = len(taps)
+    result: Array[f64, 2] = Array.zeros(((rows + size - 1) // 2, columns))
+    for i in prange(result.shape[0]):
+        for k in range(size - 1, -1, -1):  # in PyWavelets' order, so that even ground gives 0
+            tap = taps[k]
+            row = _mirrored(2 * i + 2 - size + k, rows)
+            for j in range(columns):
+                result[i, j] += tap * image[row, j]
+    return result
+
+
+def _halved_along(image: Array[f64, 2], taps: Array[f64, 1]) -> Array[f64, 2]:
+    """Every second column of `image` filtered with `taps` along its rows."""
+    columns = image.shape[1]
+    size = len(taps)
+    result: Array[f64, 2] = Array.zeros((image.shape[0], (columns + size - 1) // 2))
+    for i in prange(image.shape[0]):
+        for j in range((columns + size - 1) // 2):
+            first = 2 * j + 2 - size
+            total = 0.0
+            if first >= 0 and first + size <= columns:
+                for k in range(size - 1, -1, -1):
+                    total += taps[k] * image[i, first + k]
+            else:
+                for k in range(size - 1, -1, -1):
+                    total += taps[k] * image[i, _mirrored(first + k, columns)]
+            result[i, j] = total
+    return result
+
+
+def _joined_down(
+    rough: Array[f64, 2], fine: Array[f64, 2], smooth: Array[f64, 1], detail: Array[f64, 1],
+) -> Array[f64, 2]:
+    """`_halved_down` undone, from what the two filters gave."""
+    rows, columns = fine.shape
+    size = len(smooth)
+    result: Array[f64, 2] = Array.zeros((2 * rows - size + 2, columns))
+    for i in prange(result.shape[0]):
+        for k in range(i // 2, (i + size - 2) // 2 + 1):
+            tap = i + size - 2 - 2 * k
+            for j in range(columns):
+                result[i, j] += smooth[tap] * rough[k, j] + detail[tap] * fine[k, j]
+    return result
+
+
+def _joined_along(
+    rough: Array[f64, 2], fine: Array[f64, 2], smooth: Array[f64, 1], detail: Array[f64, 1],
+) -> Array[f64, 2]:
+    """`_halved_along` undone, from what the two filters gave."""
+    rows, columns = fine.shape
+    size = len(smooth)
+    wide = 2 * columns - size + 2
+    result: Array[f64, 2] = Array.zeros((rows, wide))
+    for i in prange(rows):
+        for j in range(wide):
+            total = 0.0
+            for k in range(j // 2, (j + size - 2) // 2 + 1):
+                tap = j + size - 2 - 2 * k
+                total += smooth[tap] * rough[i, k] + detail[tap] * fine[i, k]
+            result[i, j] = total
+    return result
+
+
+def _split(image: Array[f64, 2], smooth: Array[f64, 1], detail: Array[f64, 1]) -> _Split:
+    """`image` split once."""
+    rough = _halved_down(image, smooth)
+    fine = _halved_down(image, detail)
+    return _Split(
+        rough=_halved_along(rough, smooth), along=_halved_along(rough, detail),
+        down=_halved_along(fine, smooth), both=_halved_along(fine, detail),
+    )
+
+
+def _middle(values: InOut[Array[f64, 1]], count: int) -> f64:
+    """The median of the first `count` of `values`, which it puts in another order, by Hoare's
+    selection."""
+    wanted = count // 2
+    low, high = 0, count - 1
+    while low < high:
+        pivot = values[(low + high) // 2]
+        i, j = low, high
+        while i <= j:
+            while values[i] < pivot:
+                i += 1
+            while values[j] > pivot:
+                j -= 1
+            if i <= j:
+                values[i], values[j] = values[j], values[i]
+                i += 1
+                j -= 1
+        if wanted <= j:
+            high = j
+        elif wanted >= i:
+            low = i
+        else:
+            break
+    upper = values[wanted]
+    if count % 2 == 1:
+        return upper
+    lower = values[0]
+    for k in range(wanted):
+        lower = max(lower, values[k])
+    return (lower + upper) / 2.0
+
+
+def _noise_of(details: Array[f64, 2]) -> f64:
+    """The standard deviation of the noise whose finest details are `details`: the middle of their
+    sizes, for a bell curve. Details of 0 are taken for even ground and left out; when all are, so
+    is the noise."""
+    sizes: Array[f64, 1] = Array.zeros(details.shape[0] * details.shape[1])
+    count = 0
+    for i in range(details.shape[0]):
+        for j in range(details.shape[1]):
+            if details[i, j] != 0.0:
+                sizes[count] = abs(details[i, j])
+                count += 1
+    return 0.0 if count == 0 else _middle(sizes, count) / _QUARTILE
+
+
+def _checked_numbers(image: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Raises `ValueError` for a picture without a pixel, or with NaN or infinity in it."""
+    checked_pixels(image.shape[0], image.shape[1])
+    if not (image.min() > -inf and image.max() < inf):
+        raise ValueError("the image must hold finite numbers")
+
+
+def estimate_sigma(image: Array[f64, 2]) -> Raises[f64, ValueError]:
+    """How strong the noise in `image` is, as the standard deviation of a bell curve, from the
+    middle size of its finest details (Donoho and Johnstone, "Ideal spatial adaptation by wavelet
+    shrinkage", Biometrika 81, 1994). Raises `ValueError` for a picture without a pixel, NaN and
+    infinity."""
+    _checked_numbers(image)
+    detail = _details(_filter("db2"))
+    return _noise_of(_halved_along(_halved_down(image, detail), detail))
+
+
+def estimate_sigma(image: Array[u8, 2]) -> Raises[f64, ValueError]:
+    """The same for a picture of bytes, in levels from 0 to 255 as in scikit-image. Divide by 255
+    for the functions that take a `sigma` in brightness from 0 to 1."""
+    return estimate_sigma(image.astype(f64))
+
+
+def estimate_sigma(image: Array[f64, 3]) -> Raises[Array[f64, 1], ValueError]:
+    """The same for each channel of a colour picture, as with `channel_axis=-1`. The mean of the
+    result is what scikit-image gives with `average_sigmas=True`."""
+    result: Array[f64, 1] = Array.zeros(image.shape[2])
+    for k in range(image.shape[2]):
+        result[k] = estimate_sigma(image[:, :, k].copy())
+    return result
+
+
+def estimate_sigma(image: Array[u8, 3]) -> Raises[Array[f64, 1], ValueError]:
+    """The same for each channel of a colour picture of bytes, in levels from 0 to 255."""
+    return estimate_sigma(image.astype(f64))
+
+
+def _shrunk(details: InOut[Array[f64, 2]], limit: f64, soft: bool) -> None:
+    """Takes out the details smaller than `limit`, and with `soft` makes the others smaller by
+    it."""
+    rows, columns = details.shape
+    for i in prange(rows):
+        for j in range(columns):
+            value = details[i, j]
+            size = abs(value)
+            kept = value * (1.0 - limit / size) if soft else value
+            details[i, j] = 0.0 if size < limit or size == 0.0 else kept
+
+
+def _limit(details: Array[f64, 2], noise: f64) -> f64:
+    """The size below which details of a picture with `noise` are taken for noise (Chang, Yu and
+    Vetterli, "Adaptive wavelet thresholding for image denoising and compression", IEEE
+    Transactions on Image Processing 9, 2000)."""
+    total = 0.0
+    for i in range(details.shape[0]):
+        for j in range(details.shape[1]):
+            total += details[i, j] * details[i, j]
+    mean = total / f64(details.shape[0] * details.shape[1])
+    return noise * noise / sqrt(max(mean - noise * noise, 2.220446049250313e-16))
+
+
+class _Plan(Struct):
+    """How `denoise_wavelet` is to work."""
+
+    smooth: Array[f64, 1]  # the wavelet's filter
+    levels: int  # how many times to split the picture
+    soft: bool  # whether the details kept are made smaller too
+    bayes: bool  # whether each picture of details has a limit of its own
+
+
+def _planned(
+    rows: int, columns: int, wavelet: str, mode: str, wavelet_levels: int | None, method: str,
+    sigma: f64 | None,
+) -> Raises[_Plan, ValueError]:
+    """The plan for a picture of that size. Raises `ValueError` for settings that make no sense."""
+    checked_pixels(rows, columns)
+    if method != "BayesShrink" and method != "VisuShrink":
+        raise ValueError(
+            f"Invalid method: {method}. The currently supported methods are \"BayesShrink\" and "
+            "\"VisuShrink\"."
+        )
+    if mode != "soft" and mode != "hard":
+        raise ValueError(f"mode must be 'soft' or 'hard', not '{mode}'")
+    if sigma is not None and not (sigma >= 0.0 and sigma < 1.0e150):
+        raise ValueError(f"sigma must be 0 or more, not {sigma}")
+    smooth = _filter(wavelet)
+    # As often as a side can be halved before it is shorter than the filter.
+    most = 0
+    while min(rows, columns) // (len(smooth) - 1) >= 2 ** (most + 1):
+        most += 1
+    levels = max(most - 3, 1) if wavelet_levels is None else wavelet_levels
+    if levels < 0 or levels > 62:
+        raise ValueError(f"wavelet_levels must be from 0 to 62, not {levels}")
+    return _Plan(smooth=smooth, levels=levels, soft=mode == "soft", bayes=method == "BayesShrink")
+
+
+def _denoised(image: Array[f64, 2], plan: _Plan, sigma: f64 | None) -> Array[f64, 2]:
+    """`denoise_wavelet` of one channel."""
+    detail = _details(plan.smooth)
+    rough = image.copy()
+    splits: list[_Split] = []
+    for _ in range(plan.levels):
+        split = _split(rough, plan.smooth, detail)
+        rough = split.rough.copy()
+        splits.append(split)
+    if len(splits) == 0:
+        return rough
+    noise = _noise_of(splits[0].both) if sigma is None else sigma
+    even = noise * sqrt(2.0 * log(f64(image.shape[0] * image.shape[1])))
+    for level in range(len(splits) - 1, -1, -1):
+        along = splits[level].along.copy()
+        down = splits[level].down.copy()
+        both = splits[level].both.copy()
+        _shrunk(along, _limit(along, noise) if plan.bayes else even, plan.soft)
+        _shrunk(down, _limit(down, noise) if plan.bayes else even, plan.soft)
+        _shrunk(both, _limit(both, noise) if plan.bayes else even, plan.soft)
+        # A side of odd length comes back one longer: what is past the details' end goes.
+        above = _joined_along(rough, along, plan.smooth, detail)
+        below = _joined_along(down, both, plan.smooth, detail)
+        rough = _joined_down(above, below, plan.smooth, detail)
+    return rough[:image.shape[0], :image.shape[1]].copy()
+
+
+def denoise_wavelet(
+    image: Array[f64, 2], sigma: f64 | None = None, wavelet: str = "db1", mode: str = "soft",
+    wavelet_levels: int | None = None, method: str = "BayesShrink",
+) -> Raises[Array[f64, 2], ValueError]:
+    """`image` with its noise taken out: the picture is split into details of several sizes, the
+    small ones are dropped and it is put together again. `sigma` is the noise's standard deviation,
+    by default measured as `estimate_sigma` does it. `"BayesShrink"` finds a limit for each kind of
+    detail, `"VisuShrink"` one for all, which smooths more. A `mode` of `"soft"` also makes the
+    details it keeps smaller, `"hard"` does not. `wavelet` is `"db1"`, which is also `"haar"`, or
+    the smoother `"db2"`. `wavelet_levels` says how often to split. Raises `ValueError` for a
+    picture without a pixel, NaN, infinity and settings that make no sense."""
+    plan = _planned(
+        image.shape[0], image.shape[1], wavelet, mode, wavelet_levels, method, sigma,
+    )
+    _checked_numbers(image)
+    return _denoised(image, plan, sigma)
+
+
+def denoise_wavelet(
+    image: Array[u8, 2], sigma: f64 | None = None, wavelet: str = "db1", mode: str = "soft",
+    wavelet_levels: int | None = None, method: str = "BayesShrink", rescale_sigma: bool = True,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a picture of bytes, as floats from 0 to 1. `sigma` is in levels from 0 to 255
+    unless `rescale_sigma` is False."""
+    share = 1.0 / 255.0 if rescale_sigma else 1.0
+    noise: f64 | None = None if sigma is None else sigma * share
+    result = denoise_wavelet(img_as_float(image), noise, wavelet, mode, wavelet_levels, method)
+    return result.clip(0.0, 1.0)
+
+
+def _to_ycbcr(rgb: Array[f64, 3]) -> Array[f64, 3]:
+    """Red, green and blue from 0 to 1 as brightness and two differences of colour, by BT.601."""
+    result: Array[f64, 3] = Array.zeros((rgb.shape[0], rgb.shape[1], 3))
+    for i in prange(rgb.shape[0]):
+        for j in range(rgb.shape[1]):
+            red, green, blue = rgb[i, j, 0], rgb[i, j, 1], rgb[i, j, 2]
+            result[i, j, 0] = 65.481 * red + 128.553 * green + 24.966 * blue + 16.0
+            result[i, j, 1] = -37.797 * red - 74.203 * green + 112.0 * blue + 128.0
+            result[i, j, 2] = 112.0 * red - 93.786 * green - 18.214 * blue + 128.0
+    return result
+
+
+def _from_ycbcr(colors: Array[f64, 3]) -> Array[f64, 3]:
+    """`_to_ycbcr` undone: its nine numbers here are the inverse of those there."""
+    result: Array[f64, 3] = Array.zeros((colors.shape[0], colors.shape[1], 3))
+    for i in prange(colors.shape[0]):
+        for j in range(colors.shape[1]):
+            light = 0.004566210045662101 * (colors[i, j, 0] - 16.0)
+            blue, red = colors[i, j, 1] - 128.0, colors[i, j, 2] - 128.0
+            result[i, j, 0] = light + 1.1808799898470919e-9 * blue + 0.006258928969943936 * red
+            result[i, j, 1] = light - 0.0015363236860449021 * blue - 0.003188110949655707 * red
+            result[i, j, 2] = light + 0.007910716233554741 * blue + 1.1977497040200258e-8 * red
+    return result
+
+
+def _ycbcr_noise(sigma: f64, channel: int) -> f64:
+    """What noise of `sigma` in red, green and blue is in a channel of `_to_ycbcr`."""
+    match channel:
+        case 0:
+            return sigma * sqrt(65.481 ** 2 + 128.553 ** 2 + 24.966 ** 2)
+        case 1:
+            return sigma * sqrt(37.797 ** 2 + 74.203 ** 2 + 112.0 ** 2)
+        case _:
+            return sigma * sqrt(112.0 ** 2 + 93.786 ** 2 + 18.214 ** 2)
+
+
+def denoise_wavelet(
+    image: Array[f64, 3], sigma: f64 | None = None, wavelet: str = "db1", mode: str = "soft",
+    wavelet_levels: int | None = None, convert2ycbcr: bool = False, method: str = "BayesShrink",
+    rescale_sigma: bool = True,
+) -> Raises[Array[f64, 3], ValueError]:
+    """The same for a colour picture, each channel by itself, as with `channel_axis=-1`. With
+    `convert2ycbcr` the channels are brightness and two differences of colour, which mostly looks
+    better; `rescale_sigma` then turns `sigma` into the noise of those."""
+    plan = _planned(
+        image.shape[0], image.shape[1], wavelet, mode, wavelet_levels, method, sigma,
+    )
+    if convert2ycbcr and image.shape[2] != 3:
+        raise ValueError(f"the image must have 3 channels, not {image.shape[2]}")
+    result = _to_ycbcr(image) if convert2ycbcr else image.copy()
+    for k in range(image.shape[2]):
+        channel = result[:, :, k].copy()
+        _checked_numbers(channel)
+        if not convert2ycbcr:
+            result[:, :, k] = _denoised(channel, plan, sigma)
+            continue
+        low = channel.min()
+        span = channel.max() - low
+        if span == 0.0:
+            continue
+        noise: f64 | None = None
+        if sigma is not None:
+            noise = (_ycbcr_noise(sigma, k) if rescale_sigma else sigma) / span
+        result[:, :, k] = _denoised((channel - low) / span, plan, noise) * span + low
+    return _from_ycbcr(result) if convert2ycbcr else result
+
+
+def denoise_wavelet(
+    image: Array[u8, 3], sigma: f64 | None = None, wavelet: str = "db1", mode: str = "soft",
+    wavelet_levels: int | None = None, convert2ycbcr: bool = False, method: str = "BayesShrink",
+    rescale_sigma: bool = True,
+) -> Raises[Array[f64, 3], ValueError]:
+    """The same for a colour picture of bytes, as floats from 0 to 1. `sigma` is in levels from 0
+    to 255 unless `rescale_sigma` is False."""
+    share = 1.0 / 255.0 if rescale_sigma else 1.0
+    noise: f64 | None = None if sigma is None else sigma * share
+    result = denoise_wavelet(
+        img_as_float(image), noise, wavelet, mode, wavelet_levels, convert2ycbcr, method,
+        rescale_sigma,
+    )
+    return result.clip(0.0, 1.0)

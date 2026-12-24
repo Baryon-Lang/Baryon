@@ -1,0 +1,23 @@
+[]
+['masked_pixels']
+['masked_pixels', 'all_masked']
+[]
+['no_convergence']
+['no_convergence', 'fully_masked']
+[]
+['masked_pixels']
+['masked_pixels', 'deblended']
+x_0 [48.21770124 26.18720283 12.45841144 10.99165813 58.79621435]
+y_0 [72.9678646  29.14955544 80.11873846 14.68544278 36.88936484]
+flux [291.99516952 192.94916786 420.75223149 469.41206391 206.45210892]
+[ 25.28833974  89.91966675 150.22901619 163.03911029]
+[40.08161359 59.95579643 24.34895773 67.0728967 ]
+[3.1 2.4]
+[9.7 5. ]
+[3.1]
+[9.70000002]
+0.3895135569051588
+[0.46607298 0.2285559  0.71867274 0.80127143]
+100 1
+The number of values must match the number of coordinates.
+coordinates must have at least one data point

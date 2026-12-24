@@ -6,10 +6,14 @@
 //! The work of each is a function written in Baryon (decision 0038), which lowering calls, or a
 //! loop nest for `argmax` past rank 1; this module gives the call its type and refuses elements
 //! the method has no meaning for.
+//!
+//! `cumsum` and `cumprod` also take two or three dimensions and an `axis` (roadmap 1.14.32 and
+//! 1.14.41). Those calls are checked as calls of the functions in `<std>/arrays_axes.byn`, with
+//! the array as their first argument.
 
 use crate::body::Body;
 use crate::body::calls::Arguments;
-use syntax::{NodeId, SyntaxKind};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Integer, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
@@ -98,5 +102,66 @@ impl<'db> Body<'db> {
         };
         let axis = axis.filter(|&axis| self.tree.kind(axis) != SyntaxKind::Tuple);
         self.axis_reduction(node, (base, int), name, axis, arguments)
+    }
+
+    /// `cumsum` or `cumprod`, the method `name`, of an array of rank 2 or 3, or of rank 1 with
+    /// an axis: the type of the library function for that rank and those arguments. `base` is the
+    /// array's type and `element` its elements'.
+    ///
+    /// The library's functions take numbers, so `bool`s, which a rank-1 array's methods count as 0
+    /// and 1, are asked to be converted first.
+    pub(super) fn walked_along(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        (base, element): (Type<'db>, Type<'db>),
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let rank = match base.kind(self.db) {
+            TypeKind::Array { rank, .. } => *rank,
+            _ => 0,
+        };
+        let numbers = match element.kind(self.db) {
+            TypeKind::Primitive(kind) => !matches!(kind, Primitive::Bool),
+            TypeKind::Parameter { .. } => true,
+            _ => false,
+        };
+        let receiver = self
+            .tree
+            .child(node, Role::Function)
+            .and_then(|function| self.tree.child(function, Role::Value));
+        let Some(receiver) = receiver.filter(|_| numbers && matches!(rank, 1..=3)) else {
+            self.untyped(arguments);
+            let message = format!(
+                "`{name}` of a matrix or along an axis takes an array of numbers of rank 1 to 3, \
+                 found `{}`",
+                self.show(base)
+            );
+            let flags = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
+            let hint = if flags {
+                format!("convert it first: `a.astype(int).{name}(axis=0)`")
+            } else {
+                format!("take three dimensions of it first: `a[0, :, :, :].{name}(axis=0)`")
+            };
+            return self
+                .lowerer
+                .error(node, &message, "not built yet", Some(&hint));
+        };
+        let given = !arguments.positional.is_empty() || !arguments.keywords.is_empty();
+        let kind = match (rank, given) {
+            (1, _) => "line",
+            (2, true) => "axis",
+            (2, false) => "whole",
+            (_, true) => "layers",
+            (_, false) => "solid",
+        };
+        let mut positional = vec![receiver];
+        positional.extend(&arguments.positional);
+        let arguments = Arguments {
+            positional,
+            keywords: arguments.keywords.clone(),
+        };
+        let function = format!("{name}_{kind}");
+        self.array_library_in(node, ("arrays_axes", &function), name, &arguments)
     }
 }

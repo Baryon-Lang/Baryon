@@ -35,6 +35,8 @@ as slices are"). The card stated the four points below, so the answer approves t
 
 1. **`.T` is a view.** `a.T` of a rank-2 array is its transpose, a view of `a`'s memory with
    the two dimensions swapped. Nothing is copied.
+   Since roadmap 1.14.40, an array of more dimensions has the same view, with all of them the
+   other way round, and `c.transpose(1, 2, 0)` gives the view with its dimensions in that order.
 2. **`reshape` is a view.** `a.reshape(shape)` gives a view of `a` with the new shape, for
    results of rank 1 to 4.
 3. **The slice rules.** Both are views under the rules slices follow. They can be passed as an
@@ -69,3 +71,59 @@ NumPy's `order=`, what a shape whose lengths do not multiply to `a.size` does, a
   the slicing section.
 - An estimate, not a measurement: about one week of compiler work under row 1.14.8, through the
   view machinery slices already use.
+
+## Amendment, 2026-12-24: a length of -1
+
+The chief designer chose "Yes, as NumPy does" on a card that asked whether `reshape` may work out
+one length by itself, which this record had left open:
+
+1. **One length of a `reshape` call may be written `-1`.** It is the number of elements divided by
+   the product of the other lengths, as in NumPy: `a.reshape(3, -1)`, `a.reshape(-1)`. A second
+   `-1` is a compile error.
+2. **Lengths that do not divide the elements evenly panic**, with both counts, as every shape that
+   does not fit does, where NumPy raises `ValueError`.
+3. **Only a `-1` written in the call counts.** A length that the program computes, and that turns
+   out to be -1, panics as any negative length does: it is more likely a mistake than a request.
+   So does a -1 in a shape held in a variable.
+
+The cost is one division for each call that uses it.
+
+## Amendment, 2026-12-24: a new array is kept in its new shape
+
+The chief designer chose "Yes, for new arrays" on a card that asked whether a program may keep a
+newly made array in a new shape without `.copy()`, as nearly every NumPy tutorial does on its first
+page:
+
+1. **The reshape of an array made in the same expression is that array.** In
+   `a = Array.arange(15).reshape(3, 5)` and `b = (a * 2).reshape(5, 3)`, nothing else holds the
+   array that `reshape` reads, so it moves into its new shape. No element is copied, and writing to
+   the result can surprise no one, since no other name shows the same elements.
+2. **An array with a name still needs `.copy()`.** `b = a.reshape(5, 3)` stays the compile error of
+   point 3 above, and the error now says why: `a` still holds the array.
+3. **"Made in the same expression" is read from the code**: the receiver of `reshape` is a call or
+   an operation whose result is an `Array`. A slice, a parameter, a field, a conditional
+   expression, a `Fixed` array and a quantity array are not, so theirs is a view as before.
+   `.T` of a new array is a view too, since its elements do not lie in memory in the order an owned
+   array's do.
+
+No program that built before changes its meaning: each place this allows was a compile error. The
+new array is never copied, so it costs one allocation less than `.copy()`.
+
+## Amendment, 2026-12-24: dimensions left out are read whole
+
+The chief designer chose "Yes, as in NumPy" on a card that asked whether `m[0]` may name the first
+row of a matrix, which was a compile error that asked for `m[0, :]`:
+
+1. **A subscript with fewer indices than the array has dimensions reads the others whole.** `m[0]`
+   is `m[0, :]`, `m[1:3]` is `m[1:3, :]`, `x[None]` is `x[None, :]`, and `c[0]` is the first image
+   of a stack. It holds for `Array`s and `Fixed` arrays, with a unit or without.
+2. **It is a view, under the rules of point 3 above.** Nothing is copied, it can be read, passed
+   and assigned to, and keeping it needs `.copy()`.
+3. **`m[i][j]` is `m[i, j]`.** Lowering joins the indices, so both compile to the same code. A test
+   compares the two.
+4. **A `DeviceArray` still needs every index**: a loop on a GPU takes no views (decision 0093).
+
+What a reader loses is that the number of dimensions an expression has no longer shows in the
+subscript alone. The compiler still knows it: using the row of a matrix as a number is a type error
+where it is used. No program that built before changes its meaning. A loop over the rows of a
+matrix, `for row in m`, stays an open question (issue #2564).

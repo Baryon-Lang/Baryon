@@ -32,6 +32,7 @@ from fits_card_warnings import warn_duplicate, warn_faults, warn_hierarch
 from fits_header_edit import (
     edit_append,
     edit_commentary,
+    edit_entry,
     edit_find,
     edit_image,
     edit_insert,
@@ -270,9 +271,7 @@ def op_update(records: InOut[list[str]], other: list[str]) -> Raises[None, Value
         if card_commentary(parts.keyword):
             edit_commentary(records, parts.keyword, parts.value)
             continue
-        text = edit_value_text(parts)[0].copy()
-        entry = (parts.kind.copy(), parts.value.copy(), text)
-        if not edit_set(records, parts.keyword, entry, parts.comment, True):
+        if not edit_set(records, parts.keyword, edit_entry(parts), parts.comment, True):
             image = edit_image(other, starts, card)
             edit_append(records, image, parts.keyword, (True, False, False))
 
@@ -338,6 +337,15 @@ def op_rename(
     made = new_image(after, (kind, plain, value[0].copy()), parts.comment)
     edit_insert(records, card, made[0], True)
     _tell_duplicate(records, card)
+
+
+def op_shown(records: list[str], sep: str, whole: bool) -> str:
+    """What `print(header)` writes: `op_text` with `END` and its padding when `whole`. `print`
+    cannot fail, so a header `op_text` refuses is written as its records are, unfixed."""
+    try:
+        return op_text(records, sep, whole, whole)
+    except ValueError:
+        return sep.join([card_padded(record[: min(len(record), 80)]) for record in records])
 
 
 def op_text(

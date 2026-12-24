@@ -111,7 +111,7 @@ def fits_put_positions(
         cards.append(fits_unit(held[at][2]) if held[at][2] != "" else "")
         for index in range(len(names)):
             if names[index] == parts[at]:
-                both[:, at] = part_values(positions, positions.position, index)
+                both[:, at] = part_values(positions, positions._position, index)
         if parts[at] == "obstime.jd1":
             both[:, at] = halves[0]
         elif parts[at] == "obstime.jd2":

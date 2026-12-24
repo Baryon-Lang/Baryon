@@ -13,6 +13,7 @@
 
 use crate::function::Function;
 use crate::panic::Failure;
+use crate::print::{Form, STDERR};
 use crate::text::TEXT;
 use crate::{Module, Unsupported};
 use types::{Nominal, Type, TypeKind};
@@ -70,6 +71,81 @@ impl<'db> Function<'_, '_, 'db> {
         ty: Type<'db>,
         symbol: &str,
     ) -> Result<(), Unsupported> {
+        let text = self.shown_text(value, ty, symbol)?;
+        let (bytes, length) = self.text_parts(&text);
+        self.print_bytes(stream, &bytes, &length);
+        self.free_shown(&text);
+        Ok(())
+    }
+
+    /// Prints the error `value`, of type `ty`, which nothing caught, to standard error, as the last
+    /// line of Python's report names it: `error: ValueError: no such mass`, its class and its
+    /// text, or its class alone when the text is empty. An error with fields its text leaves out,
+    /// one without a `__str__` that has more than a `message`, is written as inside a list.
+    pub(crate) fn print_report(&mut self, value: &str, ty: Type<'db>) -> Result<(), Unsupported> {
+        self.print_text(STDERR, b"error: ");
+        let TypeKind::Struct(nominal) = ty.kind(self.types.db) else {
+            return Err(self.printing(ty));
+        };
+        let names = (self.types.names)(nominal);
+        let written = (self.types.shown_by)(nominal, false);
+        let method =
+            written.filter(|symbol| (self.types.shown_by)(nominal, true).as_ref() != Some(symbol));
+        let text = match (&method, names.message) {
+            (Some(symbol), _) => self.shown_text(value, ty, symbol)?,
+            (None, Some(position)) if names.members.len() == 1 => {
+                self.message_field(value, ty, position)?
+            }
+            _ => {
+                self.print_value(STDERR, value, ty, Form::Repr)?;
+                self.print_text(STDERR, b"\n");
+                return Ok(());
+            }
+        };
+        self.print_text(STDERR, names.class.as_bytes());
+        let (bytes, length) = self.text_parts(&text);
+        let empty = self.emit(&format!("icmp eq i64 {length}, 0"));
+        let (some, done) = (self.fresh_block(), self.fresh_block());
+        self.line(&format!("br i1 {empty}, label %{done}, label %{some}"));
+        self.line_label(&some);
+        self.print_text(STDERR, b": ");
+        self.print_bytes(STDERR, &bytes, &length);
+        self.line(&format!("br label %{done}"));
+        self.line_label(&done);
+        if method.is_some() {
+            self.free_shown(&text);
+        }
+        self.print_text(STDERR, b"\n");
+        Ok(())
+    }
+
+    /// The `str` in the field at `position` of the struct `value`, of type `ty`, still the
+    /// struct's.
+    pub(crate) fn message_field(
+        &mut self,
+        value: &str,
+        ty: Type<'db>,
+        position: usize,
+    ) -> Result<String, Unsupported> {
+        let llvm = self.types.value(ty)?;
+        Ok(self.emit(&format!("extractvalue {llvm} {value}, {position}")))
+    }
+
+    /// Frees `text`, a `str` that [`shown_text`](Self::shown_text) gave.
+    fn free_shown(&mut self, text: &str) {
+        let held = self.slot(TEXT);
+        self.line(&format!("store {TEXT} {text}, ptr {held}"));
+        self.free_text(&held);
+    }
+
+    /// The `str` the method `symbol` of its class returns for the struct `value`, of type `ty`,
+    /// for the caller to free.
+    fn shown_text(
+        &mut self,
+        value: &str,
+        ty: Type<'db>,
+        symbol: &str,
+    ) -> Result<String, Unsupported> {
         let llvm = self.types.value(ty)?;
         let address = self.slot(&llvm);
         self.line(&format!("store {llvm} {value}, ptr {address}"));
@@ -99,11 +175,6 @@ impl<'db> Function<'_, '_, 'db> {
             "declare void @baryon_rt_show_end() nounwind",
         );
         self.line("call void @baryon_rt_show_end()");
-        let (bytes, length) = self.text_parts(&text);
-        self.print_bytes(stream, &bytes, &length);
-        let held = self.slot(TEXT);
-        self.line(&format!("store {TEXT} {text}, ptr {held}"));
-        self.free_text(&held);
-        Ok(())
+        Ok(text)
     }
 }

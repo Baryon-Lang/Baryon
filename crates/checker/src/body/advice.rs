@@ -55,11 +55,44 @@ impl<'db> Body<'db> {
                     None
                 }
             }
+            (TypeKind::Array { element, rank: 1 }, TypeKind::OptionalArray(item))
+                if element == item =>
+            {
+                Some(self.filling_note(node, *item))
+            }
+            (TypeKind::TextArray, TypeKind::OptionalArray(item))
+                if matches!(item.kind(self.db), TypeKind::Str) =>
+            {
+                Some(self.filling_note(node, *item))
+            }
             (
                 TypeKind::Primitive(Primitive::Float(_)),
                 TypeKind::Primitive(Primitive::Integer(_)),
             ) => Some(format!("convert it: `{}({value})`", self.show(wanted))),
             _ => None,
+        }
+    }
+
+    /// How the values of `node`, an array with missing values whose elements are `element`s,
+    /// become an array without them: pandas's functions skip a missing value or carry NaN, and
+    /// here the program says which.
+    pub(super) fn filling_note(&self, node: NodeId, element: Type<'db>) -> String {
+        let value = match self.tree.kind(node) {
+            SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript | SyntaxKind::Call => {
+                self.quoted(node)
+            }
+            _ => format!("({})", self.quoted(node)),
+        };
+        let left_out = format!("`{value}.dropna()` leaves the missing values out");
+        match element.kind(self.db) {
+            TypeKind::Primitive(Primitive::Float(_)) => format!(
+                "{left_out}, and `{value}.fillna(nan)`, after `from math import nan`, puts NaN in \
+                 their place"
+            ),
+            TypeKind::Primitive(Primitive::Integer(_)) => {
+                format!("{left_out}, and `{value}.fillna(0)` puts a number in their place")
+            }
+            _ => left_out,
         }
     }
 
@@ -98,7 +131,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether `ty` is a number, which `bool` is not.
-    fn is_arithmetic_number(&self, ty: Type<'db>) -> bool {
+    pub(super) fn is_arithmetic_number(&self, ty: Type<'db>) -> bool {
         matches!(ty.kind(self.db), TypeKind::Primitive(primitive) if *primitive != Primitive::Bool)
     }
 
@@ -112,8 +145,29 @@ impl<'db> Body<'db> {
         text.to_owned()
     }
 
-    /// How to index an array of `rank` dimensions that `node` indexes with too few or too many
-    /// of `indices`, `new_axes` of them `None`: `a[0]` on a grid is its first row, `a[0, :]`.
+    /// The program's text for `node` as the value before a `.` or a `[`, in parentheses where the
+    /// text alone would read as another calculation: `(a + b)` of `(a + b)[0]`.
+    pub(super) fn quoted_value(&self, node: NodeId) -> String {
+        let text = self.quoted(node);
+        let binds = matches!(
+            self.tree.kind(node),
+            SyntaxKind::BinaryOperation
+                | SyntaxKind::UnaryOperation
+                | SyntaxKind::BooleanOperation
+                | SyntaxKind::Compare
+                | SyntaxKind::Conditional
+                | SyntaxKind::NamedExpression
+                | SyntaxKind::Await
+        );
+        if binds && text != "value" {
+            return format!("({text})");
+        }
+        text
+    }
+
+    /// How to index an array of `rank` dimensions that `node` indexes with too many of `indices`,
+    /// `new_axes` of them `None`, or with too few beside a `...`, or a `DeviceArray` indexed
+    /// with too few, whose rows are views only when written `d[0:2, :]` (roadmap 1.14.39).
     pub(super) fn missing_slices(
         &self,
         node: NodeId,
@@ -127,14 +181,24 @@ impl<'db> Body<'db> {
                 .to_owned();
         }
         let array = self.tree.child(node, Role::Value);
+        let sliced = indices.iter().any(|&index| self.takes_range(index));
+        let mut written: Vec<String> = indices.iter().map(|&index| self.quoted(index)).collect();
+        // Two `...` say nothing about where the missing dimensions go; NumPy refuses them too.
+        let dots = written.iter().filter(|index| *index == "...").count();
         match array {
-            Some(array) if indices.len() < rank => {
-                let mut written: Vec<String> =
-                    indices.iter().map(|&index| self.quoted(index)).collect();
+            Some(_) if indices.len() < rank && dots == 0 && !sliced => format!(
+                "a loop on a GPU reads and writes one element at a time: write all {rank} indices"
+            ),
+            Some(array) if indices.len() < rank && dots < 2 => {
+                // NumPy's `c[1, ...]` stands for as many `:` as the array has dimensions left.
+                if let Some(at) = written.iter().position(|index| index == "...") {
+                    let filled = vec![":".to_owned(); rank + 1 - written.len()];
+                    written.splice(at..=at, filled);
+                }
                 written.resize(rank, ":".to_owned());
                 format!(
                     "take a row or column with a slice: `{}[{}]`",
-                    self.quoted(array),
+                    self.quoted_value(array),
                     written.join(", ")
                 )
             }

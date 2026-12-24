@@ -164,7 +164,7 @@ impl<'db> Builder<'db> {
                 self.key_text(&sought.place, sought.ty, node)
             }
             _ => {
-                let shown = self.shown_place(value, sought.place.clone(), sought.ty);
+                let shown = self.shown_place(value, sought.place.clone(), sought.ty, false);
                 let text = self.temporary(Type::new(self.db, TypeKind::Str), node);
                 let pieces = vec![Piece::Value(shown, FormatSpec::default())];
                 self.assign(Place::from(text), Rvalue::Format(pieces), node);

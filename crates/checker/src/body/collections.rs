@@ -7,11 +7,11 @@ use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
 /// What to write where a built-in does not walk a `dict` yet.
-pub(super) const LIST_FIRST: &str = "put its keys in a list first: `[key.copy() for key in d]`, or \
+const LIST_FIRST: &str = "put its keys in a list first: `[key.copy() for key in d]`, or \
      `[key for key in d]` where the keys are numbers";
 
 /// What to write where only a sequence works and a set stands, for the errors that say so.
-pub(super) const SET_FIRST: &str = "put its elements in a list first: `sorted(s)`, or `list(s)` \
+const SET_FIRST: &str = "put its elements in a list first: `sorted(s)`, or `list(s)` \
      in the order they were added";
 
 impl<'db> Body<'db> {
@@ -101,21 +101,38 @@ impl<'db> Body<'db> {
     /// The type of each element of `sequence`, an argument of `enumerate`, `zip` or `reversed`,
     /// the built-in `name`. They read a sequence by position, so what a plain loop walks in
     /// another way is an error here: a `dict` or one of its views, a file and an iterator
-    /// class. The check let them through, and the build stopped (roadmap 1.9.2074).
+    /// class. The check let them through, and the build stopped (roadmap 1.9.2074). Only a loop
+    /// over `enumerate` of one goes through it with a count (the `numbered_loops` module).
     pub(super) fn by_position(&mut self, name: &str, sequence: NodeId) -> Type<'db> {
         let element = self.iteration(sequence);
+        let numbered = self.iterating.and_then(|statement| {
+            let iterator = self.tree.child(statement, Role::Iterator)?;
+            self.numbered_sequence(statement, iterator)
+        });
+        if numbered == Some(sequence) {
+            return element;
+        }
+        let apart = "a loop goes over it with a count when its target takes the two apart, \
+                     `for i, x in enumerate(...):`, and `start` is a number or a variable";
+        let (keys, count) = if name == "enumerate" {
+            (apart, apart)
+        } else {
+            (
+                LIST_FIRST,
+                "loop over it alone, and count in a variable: `i += 1`",
+            )
+        };
         if self.dict_view_receiver(sequence).is_some() {
-            return self.not_walked(name, sequence, "a `dict`", LIST_FIRST);
+            return self.not_walked(name, sequence, "a `dict`", keys);
         }
         let Some(ty) = self.typed.expression(sequence) else {
             return element;
         };
-        let count = "loop over it alone, and count in a variable: `i += 1`";
         match ty.kind(self.db) {
             _ if ty.set_item(self.db).is_some() => {
                 self.not_walked(name, sequence, "a `set`", SET_FIRST)
             }
-            TypeKind::Dict { .. } => self.not_walked(name, sequence, "a `dict`", LIST_FIRST),
+            TypeKind::Dict { .. } => self.not_walked(name, sequence, "a `dict`", keys),
             TypeKind::Standard(types::StandardType::File) => {
                 self.not_walked(name, sequence, "a file", count)
             }
@@ -196,7 +213,7 @@ impl<'db> Body<'db> {
                 iterator,
                 "a loop over an array of rank 2 or more is not built yet",
                 "its rows",
-                Some("count the rows: `for i in range(a.shape[0])`, and read `a[i, :]`"),
+                Some("count the rows: `for i in range(a.shape[0])`, and read `a[i]`"),
             ),
             // Each pass reads the next element of an array with missing values, or `None`.
             TypeKind::OptionalArray(element) => Type::new(self.db, TypeKind::Optional(*element)),

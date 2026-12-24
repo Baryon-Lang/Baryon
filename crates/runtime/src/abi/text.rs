@@ -28,8 +28,11 @@
 //! ```
 
 use crate::format::{self, FormatSpec};
+use crate::length_word::{NOT_OWNED, PLAIN, lasting_character, owned_word};
 use crate::memory;
 use crate::panic::panic;
+use std::fmt::Display;
+use std::io::Write as _;
 
 /// A `str` value as compiled code holds it: the bytes and their number. A builder's result owns
 /// its bytes, so the top bit of `length` is clear, and a drop frees them with
@@ -39,7 +42,8 @@ use crate::panic::panic;
 pub struct OwnedText {
     /// The UTF-8 bytes.
     pub bytes: *mut u8,
-    /// How many there are.
+    /// How many there are, in the low 62 bits. The bit above them is set when a text of 64 bytes
+    /// or more is ASCII alone (decision 0022).
     pub length: u64,
 }
 
@@ -91,6 +95,34 @@ fn add(builder: &mut TextBuilder, bytes: &[u8]) {
         builder.text.reserve_exact(bytes.len().max(SMALLEST_BLOCK));
     }
     builder.text.extend_from_slice(bytes);
+}
+
+/// Appends `value` as it displays when `spec` asks for nothing more, straight into the text, and
+/// says whether it did.
+///
+/// # Safety
+///
+/// As for [`push`].
+#[allow(
+    unsafe_code,
+    reason = "reads a builder and a specification compiled code points to"
+)]
+unsafe fn write_plainly(
+    builder: *mut TextBuilder,
+    spec: *const FormatSpec,
+    value: impl Display,
+) -> bool {
+    // SAFETY: the caller guarantees the pointer is null or valid.
+    if !unsafe { spec.as_ref() }.is_none_or(FormatSpec::is_default) {
+        return false;
+    }
+    // SAFETY: the caller guarantees the builder is live, and nothing else refers to it.
+    let builder = unsafe { &mut *builder };
+    // Brings the first piece's room.
+    add(builder, b"");
+    // Writing to a `Vec` cannot fail.
+    let _ = write!(builder.text, "{value}");
+    true
 }
 
 /// Starts a `str`: an empty builder, which [`baryon_rt_text_finish`] ends.
@@ -217,6 +249,10 @@ pub unsafe extern "C" fn baryon_rt_text_i64(
     spec: *const FormatSpec,
 ) {
     // SAFETY: the caller's promises, passed on.
+    if unsafe { write_plainly(builder, spec, value) } {
+        return;
+    }
+    // SAFETY: the caller's promises, passed on.
     unsafe { push(builder, spec, |spec| format::signed(value, spec)) };
 }
 
@@ -232,6 +268,10 @@ pub unsafe extern "C" fn baryon_rt_text_u64(
     value: u64,
     spec: *const FormatSpec,
 ) {
+    // SAFETY: the caller's promises, passed on.
+    if unsafe { write_plainly(builder, spec, value) } {
+        return;
+    }
     // SAFETY: the caller's promises, passed on.
     unsafe { push(builder, spec, |spec| format::unsigned(value, spec)) };
 }
@@ -365,13 +405,14 @@ fn handed_over_bytes(mut text: Vec<u8>) -> OwnedText {
     if text.len() <= SMALLEST_BLOCK && text.capacity() > SMALLEST_BLOCK {
         text = text.as_slice().to_vec();
     }
-    let length = u64::try_from(text.len()).unwrap_or(u64::MAX);
+    let length = owned_word(&text);
     let bytes = Box::into_raw(text.into_boxed_slice()).cast();
     OwnedText { bytes, length }
 }
 
-/// A new owned `str` holding the `length` bytes of UTF-8 at `text`, for the copy of a `str`:
-/// one allocation and one copy of its bytes.
+/// A new `str` holding the `length` bytes of UTF-8 at `text`, for the copy of a `str`: one
+/// allocation and one copy of its bytes. A copy of one ASCII character is a constant of the
+/// runtime's instead, flagged as not owned.
 ///
 /// # Panics
 ///
@@ -398,7 +439,17 @@ fn handed_over_bytes(mut text: Vec<u8>) -> OwnedText {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn baryon_rt_text_copy(text: *const u8, length: usize) -> OwnedText {
     // SAFETY: the caller guarantees `text` points to `length` readable bytes.
-    owned_bytes(unsafe { std::slice::from_raw_parts(text, length) })
+    let text = unsafe { std::slice::from_raw_parts(text, length) };
+    character(text).unwrap_or_else(|| owned_bytes(text))
+}
+
+/// The `str` of `text` when that is one ASCII character: flagged as not owned, as a literal is, so
+/// it asks for no memory and dropping it frees none.
+pub(super) fn character(text: &[u8]) -> Option<OwnedText> {
+    lasting_character(text).map(|byte| OwnedText {
+        bytes: std::ptr::from_ref(byte).cast_mut(),
+        length: 1 | NOT_OWNED | PLAIN,
+    })
 }
 
 /// A new owned `str` holding a copy of `text`, allocated as compiled code frees it: `length`
@@ -416,6 +467,6 @@ fn owned_bytes(text: &[u8]) -> OwnedText {
     };
     // SAFETY: `bytes` has room for `text.len()` bytes, and the two do not overlap.
     unsafe { std::ptr::copy_nonoverlapping(text.as_ptr(), bytes, text.len()) };
-    let length = u64::try_from(text.len()).unwrap_or(u64::MAX);
+    let length = owned_word(text);
     OwnedText { bytes, length }
 }

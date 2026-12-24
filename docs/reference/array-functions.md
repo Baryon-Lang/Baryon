@@ -1,7 +1,7 @@
 # Bytes, printing and functions of arrays
 
 What else works on [arrays](arrays.md): their bytes as numbers, how `print` writes them, the
-math functions, exact sums, interpolation and random numbers.
+math functions, exact sums, interpolation and where random numbers are.
 [What works and what is coming](status.md#arrays) says which parts the compiler builds into programs
 yet.
 ## Bytes as numbers
@@ -40,7 +40,8 @@ def main() -> None:
 - **The element type** is `dtype`; with none it is the type the context needs, as for `halves`
   above; otherwise `f64`, as in NumPy. It is a type every pattern of bytes is a value of: a
   number, a `bool`, a `Fixed` array of them or a `Copy` struct of them, as for
-  [`Array.fromfile`](files-and-processes.md#array-files). A byte read as a `bool` is `True`
+  [`Array.fromfile`](files-and-processes.md#array-files). In a generic
+  function it may be a `T` bounded by `Number` or `Float`. A byte read as a `bool` is `True`
   unless it is 0. `tobytes` and `a.tofile` take an array of the same element types, of any
   rank. The padding of a struct, the bytes alignment leaves between its fields, is zero in an
   array a program builds, and keeps the bytes read in an array `frombuffer` or `fromfile`
@@ -142,6 +143,7 @@ for real numbers, with Python's names:
 | Special functions | `erf(x)`, `erfc(x)`, `gamma(x)`, `lgamma(x)` |
 | Sign, remainder and fused multiply-add | `fabs(x)`, `copysign(x, y)`, `fmod(x, y)`, `fma(x, y, z)` |
 | Rounding to an `int` | `floor(x)`, `ceil(x)`, `trunc(x)` |
+| [Whole numbers](#whole-numbers) | `gcd(a, b)`, `lcm(a, b)`, `factorial(n)`, `comb(n, k)`, `perm(n, k)`, `isqrt(n)`, and `prod(values)` |
 | Tests, giving a `bool` | `isnan(x)`, `isinf(x)`, `isfinite(x)`, [`isclose(a, b)`](#nearly-equal-numbers) |
 
 `expm1(x)` and `log1p(x)` stay accurate when `x` is close to zero, where `exp(x) - 1` and
@@ -149,8 +151,27 @@ for real numbers, with Python's names:
 sign of `x`, as C's does, where `x % y` takes the sign of `y`, as Python's does: `fmod(-7.5, 2.0)`
 is `-1.5` and `-7.5 % 2.0` is `0.5`. `lgamma` is safe to call from a `prange` loop.
 
-The functions of integers alone, such as `gcd`, `factorial` and `isqrt`, and `prod` come later
-in the standard library (roadmap 1.13).
+### Whole numbers
+
+`gcd` and `lcm` take two to four `int`s. `factorial(n)`, `comb(n, k)` (choices of `k` of `n` things)
+and `perm(n, k)` (choices in order) count exactly, and `isqrt(n)` is the square root rounded down,
+right where `int(sqrt(n))` may be one off (roadmap 1.7.122):
+
+```python
+import math
+
+
+def main():
+    print(math.gcd(1920, 1080), math.comb(52, 5), math.factorial(20))   # 120 2598960 2432902008176640000
+    print(math.isqrt(10**16 - 1), math.prod([2, 3, 7]))                 # 99999999 42
+```
+
+An `int` has 64 bits, so a result past 9223372036854775807 panics, in a `--release` build too, where
+Python's grows: 20 is the largest `n` whose factorial fits, and `gamma(n + 1.0)` is near it above
+that. A negative argument panics where Python raises `ValueError`. `math.prod` takes a list of
+`int`s or floats, with `start=`; an array has the method `a.prod()`.
+
+### Constants, precision and arrays
 
 The constants `pi`, `e`, `tau`, `inf` and `nan` are each an `f64` with Python's value.
 
@@ -333,8 +354,9 @@ the [study](../design/correctly-rounded-maths-study.md).
 
 ### In loops
 
-A loop that takes `exp`, `sin` or `cos` of an `f64`, and calls nothing but mathematical functions,
-runs eight iterations at a time in a release build (`baryon build --release`):
+A loop that takes `exp`, `sin`, `cos`, `atan`, `atan2`, `hypot` or a power (`x ** y` or
+`math.pow`) of an `f64`, and calls nothing but mathematical functions, runs eight iterations at a
+time in a release build (`baryon build --release`), over `range` or `prange`:
 
 ```python
 import math
@@ -351,16 +373,25 @@ def gaussian(x: Array[f64, 1], center: f64, width: f64) -> Array[f64, 1]:
 Nothing needs to be asked for, `simd` included, and no result shows it: the eight results have the
 bits of eight calls, and a sum still adds in the order of the loop. On one core of a 2.3 GHz Xeon
 an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a `sin` or a `cos` 1.8 and 5.0,
-and both of one angle 3.2 and 7.8. On an x86-64 processor without AVX2 and fused multiply-add, those
+both of one angle 3.2 and 7.8, a power 7.5 and 13 to 19, an `atan` 3.9 and 11, an `atan2` 4.2 and
+13, and a `hypot` 1.8 and 5.9. On an x86-64 processor without AVX2 and fused multiply-add, those
 from before 2013, the loop takes as long as the calls.
 
 A loop that makes such a call only behind a test, `if r < cutoff: total += math.exp(-r)`, makes it
 only for the elements that pass. It makes eight at a time where the loop calls nothing but
-mathematical functions and every element read behind the test is read by the test too, as in
-`if x[i] < c: total += math.exp(-x[i])`. It makes one at a time where only the elements that pass read
-`x[i]`, as in `if u[i] < c: total += math.exp(-x[i])`; where the test guards two stores or more; and
-with a `clang` older than 17. Eight at a time is two to three times as fast where half the elements
-pass, and up to 0.3 nanoseconds an element slower where one in fifty does.
+mathematical functions and every element read behind the test can be read for every pass:
+
+- the test reads it too, as in `if x[i] < c: total += math.exp(-x[i])`; or
+- it is an element of an array held in a variable, each index is a loop's variable or a value the
+  loop does not change, and nothing is stored between the test and the read, as in
+  `if u[i] < c: total += math.exp(-x[i])`. Its index checks are then made before the loop. Where one
+  would fail, the loop makes its calls one at a time and stops only if an element whose test holds is
+  missing.
+
+It makes one at a time where the element is another, such as `x[i + 1]` or `x[order[i]]`; where the
+test guards two stores or more; and with a `clang` older than 17. Eight at a time is two to three
+times as fast where half the elements pass. Where one in ten or fewer does, it can take up to half a
+nanosecond an element longer.
 
 A sine and a cosine of the same angle, as a rotation or an orbit takes, are computed together, for
 less than the two apart, in a loop or outside one. Write `math.sin(angle)` and `math.cos(angle)`
@@ -578,34 +609,6 @@ on one core, where NumPy takes 0.17 s.
 
 ## Random numbers
 
-`random.Philox` is a counter-based random number generator: the numbers of stream `k` of a seed
-are a fixed function of the seed, `k` and how many came before, so a run is reproducible and
-parallel streams never share state ([decision 0028](../decisions/0028-philox-random-numbers.md)).
-
-- `Philox(seed, stream=0)` makes a generator. `seed` and `stream` are `int`s; a negative one
-  panics.
-- `generator.uniform()` draws the next `f64` in `[0, 1)`. It changes the generator, so
-  `generator` must be a variable or an `InOut` parameter.
-- `Philox` is also the generator's type, so a function takes one as
-  `def walk(generator: InOut[Philox]) -> f64:`, or `random.Philox` after `import random`.
-
-A `Philox` moves; it is not a copy type, so two values can never draw the same numbers by
-accident. Give each `prange` chunk its own stream, as the
-[Monte Carlo example](../examples/monte_carlo_pi.byn) does:
-
-```python
-from random import Philox
-
-
-def mean_of_draws(seed: int, n: int) -> f64:
-    generator = Philox(seed, stream=0)
-    total = 0.0
-    for _ in range(n):
-        total += generator.uniform()
-    return total / n
-```
-
-The numbers are NumPy's, bit for bit: `Philox(seed, stream=k)` draws what
-`numpy.random.Generator(numpy.random.Philox(key=seed).jumped(k)).random()` draws. NumPy's
-`Philox(seed)` without `key=` hashes the seed first, so it draws different numbers. More
-distributions and generators come with the standard library (roadmap 1.14).
+`from random import default_rng` makes NumPy's generator, `rng = default_rng(42)`, with
+`rng.normal(0.0, 1.0, size=(512, 512))` and its other methods, and `random.Philox` gives each chunk
+of a `prange` loop a stream of its own. [Random numbers](random-numbers.md) has both.

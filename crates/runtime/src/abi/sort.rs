@@ -15,6 +15,7 @@ use super::print_array::{
     ELEMENT_BOOL, ELEMENT_F32, ELEMENT_F64, ELEMENT_I8, ELEMENT_I16, ELEMENT_I32, ELEMENT_I64,
     ELEMENT_U8, ELEMENT_U16, ELEMENT_U32, ELEMENT_U64,
 };
+use crate::length_word::byte_count;
 use crate::panic::{Failure, panic};
 use crate::radix;
 use std::cmp::Ordering;
@@ -122,12 +123,54 @@ pub unsafe extern "C" fn baryon_rt_sort(
 #[allow(unsafe_code, reason = "exported to compiled code")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn baryon_rt_sort_str(values: *mut c_void, count: i64, reverse: bool) {
+    // SAFETY: the caller's guarantees are this function's.
+    unsafe { sort_texts(values, count, reverse, Ord::cmp) };
+}
+
+/// Sorts the `count` `pathlib.Path`s at `values` in place, part by part as Python orders them, so
+/// `a/b` comes before `a-b`; from the smallest or, when `reverse`, from the largest. A `Path` is
+/// its text, a `str`.
+///
+/// # Safety
+///
+/// As [`baryon_rt_sort_str`]'s.
+///
+/// # Example
+///
+/// ```
+/// let paths = ["a-b", "a/c", "a"];
+/// let mut values = paths.map(|path| [path.as_ptr() as u64, path.len() as u64 | 1 << 63]);
+/// // SAFETY: the pointer and count are an array's, and each value borrows a constant.
+/// unsafe { runtime::baryon_rt_sort_paths(values.as_mut_ptr().cast(), 3, false) };
+/// let sorted = [paths[2], paths[1], paths[0]].map(|path| path.as_ptr() as u64);
+/// assert_eq!(values.map(|value| value[0]), sorted);
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_sort_paths(values: *mut c_void, count: i64, reverse: bool) {
+    // SAFETY: the caller's guarantees are this function's.
+    unsafe { sort_texts(values, count, reverse, crate::paths::order) };
+}
+
+/// Sorts the `count` `str`s at `values` stably by `order` of their bytes, or, when `reverse`, the
+/// other way round.
+///
+/// # Safety
+///
+/// As [`baryon_rt_sort_str`]'s.
+#[allow(unsafe_code, reason = "reads memory compiled code passes")]
+unsafe fn sort_texts(
+    values: *mut c_void,
+    count: i64,
+    reverse: bool,
+    order: impl Fn(&[u8], &[u8]) -> Ordering,
+) {
     // SAFETY: the caller guarantees `count` initialized `str` values, unaliased.
     let values = unsafe { elements(values.cast::<Text>(), count) };
     let order = |a: &Text, b: &Text| {
         // SAFETY: the caller guarantees each value's bytes are readable.
         let (a, b) = (unsafe { a.bytes() }, unsafe { b.bytes() });
-        a.cmp(b)
+        order(a, b)
     };
     if reverse {
         values.sort_by(|a, b| order(b, a));
@@ -141,7 +184,7 @@ pub unsafe extern "C" fn baryon_rt_sort_str(values: *mut c_void, count: i64, rev
 struct Text {
     /// The address of the UTF-8 bytes.
     bytes: *const u8,
-    /// The number of bytes, with the top bit set when they are not owned.
+    /// The length word: the number of bytes, and two flags above it.
     length: u64,
 }
 
@@ -150,11 +193,11 @@ impl Text {
     ///
     /// # Safety
     ///
-    /// `bytes` points to as many readable bytes as `length` says, with the top bit masked off,
+    /// `bytes` points to as many readable bytes as `length` says, with its flags masked off,
     /// that stay readable while the slice lives.
     #[allow(unsafe_code, reason = "reads memory compiled code passes")]
     unsafe fn bytes(&self) -> &[u8] {
-        let length = usize::try_from(self.length & !(1 << 63)).unwrap_or(0);
+        let length = byte_count(self.length);
         if length == 0 {
             return &[];
         }

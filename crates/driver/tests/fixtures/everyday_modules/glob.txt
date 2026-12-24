@@ -1,0 +1,110 @@
+data/*.csv ['data/B.csv', 'data/a.csv', 'data/b.csv'] ['data/B.csv', 'data/a.csv', 'data/b.csv']
+   ['data/.hidden.csv', 'data/B.csv', 'data/a.csv', 'data/b.csv']
+data/[ab].csv ['data/a.csv', 'data/b.csv'] ['data/a.csv', 'data/b.csv']
+   ['data/a.csv', 'data/b.csv']
+data/[!ab].csv ['data/B.csv'] ['data/B.csv']
+   ['data/B.csv']
+data/?.* ['data/B.csv', 'data/a.csv', 'data/b.csv', 'data/é.txt'] ['data/B.csv', 'data/a.csv', 'data/b.csv', 'data/é.txt']
+   ['data/B.csv', 'data/a.csv', 'data/b.csv', 'data/é.txt']
+data/* ['data/2026', 'data/2027', 'data/B.csv', 'data/[x]', 'data/a.csv', 'data/b.csv', 'data/lost', 'data/é.txt'] ['data/2026', 'data/2027', 'data/B.csv', 'data/[x]', 'data/a.csv', 'data/b.csv', 'data/lost', 'data/é.txt']
+   ['data/.cache', 'data/.hidden.csv', 'data/2026', 'data/2027', 'data/B.csv', 'data/[x]', 'data/a.csv', 'data/b.csv', 'data/lost', 'data/é.txt']
+data/.* ['data/.cache', 'data/.hidden.csv'] ['data/.cache', 'data/.hidden.csv']
+   ['data/.cache', 'data/.hidden.csv']
+* ['data'] ['data']
+   ['data']
+data/*/ ['data/2026/', 'data/2027/', 'data/[x]/'] ['data/2026/', 'data/2027/', 'data/[x]/']
+   ['data/.cache/', 'data/2026/', 'data/2027/', 'data/[x]/']
+data/*/*.csv ['data/2026/a.csv', 'data/[x]/one.csv'] ['data/2026/a.csv', 'data/[x]/one.csv']
+   ['data/.cache/c.csv', 'data/2026/a.csv', 'data/[x]/one.csv']
+data/20[0-9][0-9]/* ['data/2026/a.csv', 'data/2026/raw', 'data/2027/m33.fits'] ['data/2026/a.csv', 'data/2026/raw', 'data/2027/m33.fits']
+   ['data/2026/a.csv', 'data/2026/raw', 'data/2027/m33.fits']
+data//*.csv ['data/B.csv', 'data/a.csv', 'data/b.csv'] ['data/B.csv', 'data/a.csv', 'data/b.csv']
+   ['data/.hidden.csv', 'data/B.csv', 'data/a.csv', 'data/b.csv']
+./data/*.txt ['./data/é.txt'] ['./data/é.txt']
+   ['./data/é.txt']
+data/**/*.csv ['data/2026/a.csv', 'data/[x]/one.csv'] ['data/2026/a.csv', 'data/B.csv', 'data/[x]/one.csv', 'data/a.csv', 'data/b.csv']
+   ['data/.cache/c.csv', 'data/.hidden.csv', 'data/2026/a.csv', 'data/B.csv', 'data/[x]/one.csv', 'data/a.csv', 'data/b.csv']
+data/** ['data/2026', 'data/2027', 'data/B.csv', 'data/[x]', 'data/a.csv', 'data/b.csv', 'data/lost', 'data/é.txt'] ['data/', 'data/2026', 'data/2026/a.csv', 'data/2026/raw', 'data/2026/raw/m31.fits', 'data/2027', 'data/2027/m33.fits', 'data/B.csv', 'data/[x]', 'data/[x]/one.csv', 'data/a.csv', 'data/b.csv', 'data/lost', 'data/é.txt']
+   ['data/', 'data/.cache', 'data/.cache/c.csv', 'data/.cache/raw', 'data/.hidden.csv', 'data/2026', 'data/2026/a.csv', 'data/2026/raw', 'data/2026/raw/m31.fits', 'data/2027', 'data/2027/m33.fits', 'data/B.csv', 'data/[x]', 'data/[x]/one.csv', 'data/a.csv', 'data/b.csv', 'data/lost', 'data/é.txt']
+**/*.fits [] ['data/2026/raw/m31.fits', 'data/2027/m33.fits']
+   ['data/2026/raw/m31.fits', 'data/2027/m33.fits']
+** ['data'] ['data', 'data/2026', 'data/2026/a.csv', 'data/2026/raw', 'data/2026/raw/m31.fits', 'data/2027', 'data/2027/m33.fits', 'data/B.csv', 'data/[x]', 'data/[x]/one.csv', 'data/a.csv', 'data/b.csv', 'data/lost', 'data/é.txt']
+   ['data', 'data/.cache', 'data/.cache/c.csv', 'data/.cache/raw', 'data/.hidden.csv', 'data/2026', 'data/2026/a.csv', 'data/2026/raw', 'data/2026/raw/m31.fits', 'data/2027', 'data/2027/m33.fits', 'data/B.csv', 'data/[x]', 'data/[x]/one.csv', 'data/a.csv', 'data/b.csv', 'data/lost', 'data/é.txt']
+data/**/raw ['data/2026/raw'] ['data/2026/raw']
+   ['data/.cache/raw', 'data/2026/raw']
+data/**/ ['data/2026/', 'data/2027/', 'data/[x]/'] ['data/', 'data/2026/', 'data/2026/raw/', 'data/2027/', 'data/[x]/']
+   ['data/', 'data/.cache/', 'data/.cache/raw/', 'data/2026/', 'data/2026/raw/', 'data/2027/', 'data/[x]/']
+data/a.csv ['data/a.csv'] ['data/a.csv']
+   ['data/a.csv']
+data/a.csv/ [] []
+   []
+data/none [] []
+   []
+data ['data'] ['data']
+   ['data']
+data/ ['data/'] ['data/']
+   ['data/']
+ [] []
+   []
+none/* [] []
+   []
+data/a.csv/* [] []
+   []
+data/a.csv/. [] []
+   []
+data/*/../a.csv ['data/2026/../a.csv', 'data/2027/../a.csv', 'data/[x]/../a.csv'] ['data/2026/../a.csv', 'data/2027/../a.csv', 'data/[x]/../a.csv']
+   ['data/.cache/../a.csv', 'data/2026/../a.csv', 'data/2027/../a.csv', 'data/[x]/../a.csv']
+data/[x]/* [] []
+   []
+data/[[]x]/* ['data/[x]/one.csv'] ['data/[x]/one.csv']
+   ['data/[x]/one.csv']
+data/lo* ['data/lost'] ['data/lost']
+   ['data/lost']
+data/lost ['data/lost'] ['data/lost']
+   ['data/lost']
+data/[a [] []
+   []
+data/[[]x]/[*][?] ['data/[x]/one.csv']
+'*' ['a', 'ab', 'a.b', ']', '-', '[a', '^', 'b', '\\a', '', 'a\nb', 'é']
+12
+'?' ['a', ']', '-', '^', 'b', 'é']
+6
+'a*' ['a', 'ab', 'a.b', 'a\nb']
+4
+'*b' ['ab', 'a.b', 'b', 'a\nb']
+4
+'a?b' ['a.b', 'a\nb']
+2
+'[a-b]' ['a', 'b']
+2
+'[b-a]' []
+0
+'[]]' [']']
+1
+'[!]]' ['a', '-', '^', 'b', 'é']
+5
+'[]-a]' ['a', ']', '^']
+3
+'[a-]' ['a', '-']
+2
+'[^a]' ['a', '^']
+2
+'[a' ['[a']
+1
+'[' []
+0
+'[!' []
+0
+'[]' []
+0
+'\\a' ['\\a']
+1
+'**a**' ['a', 'ab', 'a.b', '[a', '\\a', 'a\nb']
+6
+'[[]a' ['[a']
+1
+'a*b*' ['ab', 'a.b', 'a\nb']
+3
+'' ['']
+1
+False False

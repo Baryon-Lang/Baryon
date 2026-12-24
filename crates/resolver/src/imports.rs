@@ -13,10 +13,11 @@ const MAXIMUM_CHAIN: usize = 16;
 
 /// The names only the standard library's own files can use without an import: `_Writer`, the
 /// type of the runtime's writer that an `h5by.File` opened to write holds (decision 0052,
-/// amendment of 2026-11-21), and `Literal`, which types a parameter that takes only the
-/// literals it lists (decision 0067, amendment of 2026-12-05). A program's `_Writer` and
-/// `Literal` are undefined.
-const LIBRARY_BUILTINS: [&str; 2] = ["_Writer", "Literal"];
+/// amendment of 2026-11-21), `Literal`, which types a parameter that takes only the literals it
+/// lists (decision 0067, amendment of 2026-12-05), and `_carrying_product`, which gives all 128
+/// bits of a product of `u64`s plus a third (decision 0028, amendment of 2026-12-24). In a
+/// program each of them is undefined.
+const LIBRARY_BUILTINS: [&str; 3] = ["_Writer", "Literal", "_carrying_product"];
 
 /// Resolves imports against one package's modules.
 pub(crate) struct Importer<'a> {
@@ -269,7 +270,7 @@ impl<'a> Importer<'a> {
     /// What `member` of the standard module `module` is: the class or function the standard
     /// library's source file for the module defines (decision 0038), such as `os.ErrorKind`,
     /// or else a member the compiler builds in, such as `os.getenv`. `enum.Enum` is the
-    /// built-in `Enum`.
+    /// built-in `Enum`, and `os.path` the module of that name.
     pub(crate) fn standard_member(&self, module: &'static str, member: &str) -> Definition {
         self.standard_member_at(module, member, 0)
     }
@@ -282,11 +283,31 @@ impl<'a> Importer<'a> {
         if (module, member) == ("enum", "Enum") {
             return Definition::Builtin("Enum");
         }
-        self.library_at(module, member, depth)
-            .unwrap_or_else(|| Definition::Standard {
+        // AstroPy's module gives these three, which Baryon builds in, so a program written with
+        // `u.Quantity` or `u.Unit` compiles unchanged (roadmap 3.35.3, 3.35.9).
+        if module == "astrobaryon.units" {
+            match member {
+                "Quantity" => return Definition::Builtin("Quantity"),
+                "def_unit" => return Definition::Builtin("def_unit"),
+                "Unit" => return Definition::Builtin("Unit"),
+                _ => {}
+            }
+        }
+        // `import os` brings `os.path` with it, as in Python (roadmap 1.7.92), and `import images`
+        // its modules.
+        if let Some(found) = self.library_at(module, member, depth) {
+            return found;
+        }
+        match standard(&format!("{module}.{member}")) {
+            Some(submodule) => Definition::Standard {
+                module: submodule,
+                member: None,
+            },
+            None => Definition::Standard {
                 module,
                 member: Some(member.to_owned()),
-            })
+            },
+        }
     }
 
     /// The definition of `name` in the standard library's source file for `module`, if the

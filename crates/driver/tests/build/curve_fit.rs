@@ -201,7 +201,7 @@ const BAD_INPUT: [(&str, &str); 4] = [
     (
         "curve_fit(line, x, y, Array([1.0, 1.0]), Array([0.1, 0.2]))",
         "panic: assertion failed: `sigma` has incorrect shape.\n  \
-         --> <std>/optimize.byn:231:9\n",
+         --> <std>/optimize.byn:247:9\n",
     ),
     (
         "curve_fit(line, Array([1.0]), Array([2.0, 3.0]), Array([1.0, 1.0]))",
@@ -211,12 +211,12 @@ const BAD_INPUT: [(&str, &str); 4] = [
     (
         "curve_fit(line, x, Array([1.0, 2.9, 1e308 * 10.0 - 1e308 * 10.0, 7.1, 8.8]), Array([1.0, 1.0]))",
         "panic: assertion failed: array must not contain infs or NaNs\n  \
-         --> <std>/optimize.byn:228:5\n",
+         --> <std>/optimize.byn:244:5\n",
     ),
     (
         "curve_fit(line, Array([0.0, 1.0, 1e308 * 10.0, 3.0, 4.0]), y, Array([1.0, 1.0]))",
         "panic: assertion failed: array must not contain infs or NaNs\n  \
-         --> <std>/optimize.byn:228:5\n",
+         --> <std>/optimize.byn:244:5\n",
     ),
 ];
 

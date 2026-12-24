@@ -192,6 +192,7 @@ impl<'db> Body<'db> {
                 .error(name, &message, "unknown parameter", None);
         }
         if let Some(key) = key {
+            self.sorted_apart(node, base, key.0);
             return self.sorted_by("list.sort", key, item, nothing);
         }
         self.sorts(node, "list.sort", base, item);

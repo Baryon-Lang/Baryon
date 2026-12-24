@@ -70,6 +70,7 @@ def formats() -> Raises[None, ValueError]:
     a = Angle(10.68458, "deg")
     d = Distance(1234.5, "kpc")
     print(f"{a} {a:.2f}|{a:8.3f}|{a:>20.1f}|{a:.3e}|{a:+.1f}|{a:08.2f}|{a:20.4e}|{a:.0f}|{a:f}")
+    print(f"{-a:-8.2f}|{-a:>09.1f}|{-a:>+9.1f}|{-a:-09.1f}|{a:>-9.1f}|{a:>+012.3f}|{-a:0f}|{a:>0e}")
     print(f"{d} {d:.2f}|{d:8.3f}|{d:>20.1f}|{d:.3e}|{d:+.1f}|{d:08.2f}|{d:20.4e}|{d:.0f}|{d:e}")
     n = Latitude(-10.68458, "deg")
     print(f"{n} {n:.2f}|{n:12.3f}|{n:>20.1f}|{n:.3e}|{n:+.1f}|{n:012.2f}")

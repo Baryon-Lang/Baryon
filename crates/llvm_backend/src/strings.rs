@@ -6,8 +6,11 @@
 //! reads the character's first byte and borrows the bytes it covers. `str`'s methods are in
 //! [`string_methods`](crate::string_methods).
 //!
+//! Counting and comparing come here from [`plain_text`](crate::plain_text), which first settles the
+//! cases that need no call.
+//!
 //! Each `str` argument is passed to the runtime as its byte pointer and its byte count, with the
-//! "not owned" bit of decision 0022 masked off by [`text_parts`](Function::text_parts).
+//! flags of decision 0022 masked off by [`text_parts`](Function::text_parts).
 
 use crate::Unsupported;
 use crate::function::{Function, block_label};
@@ -99,12 +102,19 @@ impl<'db> Function<'_, '_, 'db> {
         Ok(())
     }
 
-    /// The byte pointer and the byte count, flag masked off, of the `str` that `argument`
-    /// passes: a borrowed place, or an owned operand such as a literal.
+    /// The byte pointer and the byte count, flags masked off, of the `str` that `argument`
+    /// passes.
     pub(crate) fn text_argument(
         &mut self,
         argument: &Argument<'db>,
     ) -> Result<(String, String), Unsupported> {
+        let value = self.text_passed(argument)?;
+        Ok(self.text_parts(&value))
+    }
+
+    /// The `str` value that `argument` passes, flags and all: a borrowed place, or an owned
+    /// operand such as a literal.
+    pub(crate) fn text_passed(&mut self, argument: &Argument<'db>) -> Result<String, Unsupported> {
         let value = match argument {
             Argument::Owned(operand) => self.value(operand)?.0,
             Argument::Borrow(place) | Argument::InOut(place) | Argument::Spread(place) => {
@@ -113,7 +123,7 @@ impl<'db> Function<'_, '_, 'db> {
                     .ok_or_else(|| Unsupported::new("`None` where a `str` is needed"))?
             }
         };
-        Ok(self.text_parts(&value))
+        Ok(value)
     }
 
     /// Writes the character of a `str` that starts at a byte cursor into `destination`, as a

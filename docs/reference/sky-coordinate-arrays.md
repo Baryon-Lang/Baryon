@@ -29,6 +29,10 @@ def main() -> Raises[None, ValueError]:
   in the first transform that reads the times. Two `Angle`s of arrays, `SkyCoord(Angle(ras,
   "hourangle"), Angle(decs, "deg"))`, and the angles of other positions, `SkyCoord(c.ra, c.dec)`
   or `SkyCoord(ra=c.ra, dec=c.dec)`, make them as they make one position.
+- **From lists**: `SkyCoord([1, 2, 3], [-30, 45, 8], unit="deg")` takes plain numbers, with `ra=`
+  and `dec=`, or `l=` and `b=` in `"galactic"`, too. `SkyCoord(["0h42m44.3s +41d16m09s", "1h33m50.9s
+  +30d39m37s"])` reads a list of positions, and `SkyCoord(ras, decs, unit="hourangle,deg")` two
+  lists of texts, each as one position's text is read. `obstime` is one `Time` for all of them.
 - **Reading them**: `ra`, `dec`, `l`, `b`, `lon`, `lat`, `az` and `alt` are a `Longitude` or
   `Latitude` holding an array ([Angles](angles-and-locations.md#many-angles)), `distance` is a
   `Quantity` of parsecs, NaN where a position has none, and `frame_name` is the frame.
@@ -44,7 +48,8 @@ def main() -> Raises[None, ValueError]:
 - **Moving them and their airmass**: `apply_space_motion(new_obstime)` moves every position to
   one new time, each from its own `obstime` or all from one, as one position moves; the
   result's `obstime` is `new_obstime` for every element. A start time shared by every element
-  is put on the TDB scale once. `secz` of positions in `AltAz` is an array of airmasses. Both
+  is put on the TDB scale once. `apply_space_motion(dt=...)` moves each for a span of time from its
+  own `obstime`. `secz` of positions in `AltAz` is an array of airmasses. Both
   hold AstroPy's bits.
 - **Transforming them**: `transform_to` takes every frame one position takes, and `icrs`,
   `fk5`, `galactic` and `barycentricmeanecliptic` are there too. Every element runs the
@@ -90,8 +95,8 @@ from astrobaryon.coordinates import SkyCoord, concatenate
 
 
 def main() -> Raises[None, ValueError]:
-    first = SkyCoord(ra=Array([10.0, 11.0]) * u.deg, dec=Array([41.0, 41.5]) * u.deg)
-    second = SkyCoord(ra=Array([83.0]) * u.deg, dec=Array([-5.0]) * u.deg)
+    first = SkyCoord(ra=[10.0, 11.0] * u.deg, dec=[41.0, 41.5] * u.deg)
+    second = SkyCoord(ra=[83.0] * u.deg, dec=[-5.0] * u.deg)
     print(len(concatenate([first, second])))   # 3
 ```
 
@@ -115,6 +120,8 @@ toward = center.position_angle(stars)          # the direction from the center t
 pairs = stars.separation(seen_again)           # star i of one set and star i of the other
 ```
 
+- **`separation_3d`, `==` and `!=`** take the same sides: `stars.separation_3d(center)` is a
+  `Distance` that holds an array, and `stars == center` a mask.
 - **The second side goes into the first's frame**, as for two positions. In a frame of many times
   the other position goes into each time's frame: from `night` above, `night.separation(center)`
   compares each star with the center where it stood at that star's time.
@@ -126,9 +133,10 @@ pairs = stars.separation(seen_again)           # star i of one set and star i of
   `AltAz` match AstroPy 8.0.3's to the last bit, the same point and opposite points among them.
 - **The angles compare with a quantity**: `stars[apart < 1.0 * u.deg]` is the same cone search.
 
-One center against 1,000,000 positions takes 0.03 s on 4 cores with `baryon build --release`, where
-AstroPy takes 0.10 s on the same machine. To find the neighbors of many positions,
-[`search_around_sky`](sky-matching.md) builds a tree instead of comparing every pair.
+One center against 1,000,000 positions takes 0.05 s on one core with `baryon build --release` and
+0.03 on 4, making the `SkyCoord` included, where AstroPy takes 0.10 s on the same machine. To find
+the neighbors of many positions, [`search_around_sky`](sky-matching.md) builds a tree instead of
+comparing every pair.
 
 How much memory and time many positions take is under
 [Cost](sky-coordinates.md#cost) on the page for one position, and what many positions cannot do

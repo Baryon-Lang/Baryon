@@ -1,0 +1,82 @@
+from astrobaryon.nddata import CCDData, StdDevUncertainty
+from math import exp, sqrt
+import ccdproc
+
+
+def frame(rows: int, columns: int, level: f64) -> Array[f64, 2]:
+    seed = 7
+    image: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            total = 0.0
+            for _ in range(6):
+                seed = (seed * 1103515245 + 12345) % 2147483648
+                total += float(seed) / 2147483648.0 - 0.5
+            image[i, j] = level + 14.0 * total
+    for k in range(40):
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        y = float((seed // 65536) % rows)
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        x = float((seed // 65536) % columns)
+        flux = 100.0 * (1.2 ** float(k))
+        for i in range(max(0, int(y) - 9), min(rows, int(y) + 10)):
+            for j in range(max(0, int(x) - 9), min(columns, int(x) + 10)):
+                image[i, j] += flux * exp(-((float(i) - y) ** 2 + (float(j) - x) ** 2) / 5.0)
+    for k in range(60):
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        y0 = (seed // 65536) % rows
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        x0 = (seed // 65536) % columns
+        for s in range(k % 7 + 1):
+            if x0 + s < columns:
+                image[(y0 + s // 2) % rows, x0 + s] += 200.0 + 30.0 * float(k)
+    for i in range(rows):
+        for j in range(columns):
+            image[i, j] = min(image[i, j], 60000.0)
+    return image
+
+
+def tell(name: str, clean: Array[f64, 2], rays: Array[bool, 2]):
+    count = 0
+    where = 0
+    for i in range(rays.shape[0]):
+        for j in range(rays.shape[1]):
+            if rays[i, j]:
+                count += 1
+                where = (where * 31 + i * 1000 + j) % 1000000007
+    print(name, count, where, f"{clean.sum():.6g}", f"{clean.max():.9g}")
+    for i, j in [(0, 0), (50, 60), (3, 99)]:
+        print(f"{clean[i, j]:.9g}")
+
+
+def tell2(name: str, clean: Array[f64, 2], rays: Array[bool, 2] | None):
+    if rays is not None:
+        tell(name, clean, rays)
+
+
+def main() -> Raises[None, ValueError]:
+    image = frame(151, 163, 200.0)
+    clean, rays = ccdproc.cosmicray_lacosmic(image, sigclip=5)
+    tell("array", clean, rays)
+    for fill in ["meanmask", "medmask", "idw"]:
+        for sepmed in [True, False]:
+            clean, rays = ccdproc.cosmicray_lacosmic(
+                image, sigclip=4.5, sigfrac=0.2, satlevel=50000.0, gain=1.7, readnoise=8.0,
+                sepmed=sepmed, cleantype=fill,
+            )
+            tell(fill, clean, rays)
+    ccd = CCDData(image, unit="electron")
+    mask: Array[bool, 2] = image > 5000.0
+    ccd.mask = mask.copy()
+    ccd.uncertainty = StdDevUncertainty(sqrt(image))
+    new = ccdproc.cosmicray_lacosmic(ccd, sigclip=7, objlim=2.0, satlevel=40000.0)
+    tell2(f"frame {new.unit}", new.data, new.mask)
+    seen = ccdproc.cosmicray_median(ccd, mbox=11, rbox=11, gbox=5)
+    tell2("median", seen.data, seen.mask)
+    clean, rays = ccdproc.cosmicray_median(image, thresh=3, mbox=7)
+    tell("median array", clean, rays)
+    ratio = CCDData(image / 200.0, unit="")
+    bad = ccdproc.ccdmask(ratio)
+    tell("ccdmask", image, bad)
+    bad = ccdproc.ccdmask(ratio, ncmed=5, nlmed=9, ncsig=11, nlsig=7, lsigma=4, hsigma=6)
+    tell("ccdmask", image, bad)

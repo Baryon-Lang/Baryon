@@ -1,0 +1,254 @@
+"""`fits.HeaderDiff`: what differs between two FITS headers (roadmap 4.2.19.9), with the report of
+AstroPy 8.0.3's `astropy/io/fits/diff.py`. `<std>/fits.byn` re-exports the class; a program cannot
+import this file.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import nan
+from os import ErrorKind
+from pathlib import Path
+
+from fits import Header
+from fits_card_format import py_repr
+from fits_card_match import number_text
+from fits_card_parse import CardParts, card_commentary
+from fits_diff_text import Shown, indented, matches, shown_pair, wild
+from fits_header_edit import edit_image, edit_keywords, edit_parts, edit_starts
+
+
+class _Card(Struct):
+    """A card's value and comment, read."""
+
+    value: Shown
+    number: float  # the value as a number; NaN for one that is none
+    comment: str
+
+
+class HeaderDiff(Struct):
+    """What differs between two FITS headers, as AstroPy's `fits.HeaderDiff`: the keywords only one
+    has, and for the others their values and comments.
+
+    ```
+    import fits
+
+    a = fits.Header([fits.Card("OBJECT", "M31"), fits.Card("EXPTIME", 30.0)])
+    b = fits.Header([fits.Card("OBJECT", "M33"), fits.Card("FILTER", "r")])
+    diff = fits.HeaderDiff(a, b)
+    print(diff.identical, diff.diff_keywords)
+    print(diff.report())
+    ```
+
+    `ignore_keywords` and `ignore_comments` name the keywords whose cards, or whose comments, are
+    not compared; `*`, `?` and `[...]` stand for other characters, and `"*"` for all. Two floats
+    differ when `|a - b| > atol + rtol * |b|`. Cards of spaces alone are passed over unless
+    `ignore_blank_cards=False`. The order of the cards is not compared. A value that differs is
+    shown in the report, as its type is known only when the program runs."""
+
+    identical: bool  # whether nothing that is compared differs
+    common_keywords: list[str]  # the keywords both headers have, in alphabetical order
+    diff_keyword_count: tuple[int, int] | None  # how many cards each has, when that differs
+    diff_keywords: tuple[list[str], list[str]] | None  # the keywords only one has, `a`'s first
+    # The keywords one header has more often than the other, and how often each has them.
+    diff_duplicate_keywords: dict[str, tuple[int, int]]
+    _report: str
+
+    def __init__(
+        self, a: Header, b: Header, ignore_keywords: list[str] = [],
+        ignore_comments: list[str] = [], rtol: float = 0.0, atol: float = 0.0,
+        ignore_blanks: bool = True, ignore_blank_cards: bool = True,
+    ):
+        """Compares the headers. `ignore_blanks` is AstroPy's, for the spaces at the end of a text,
+        which a header's values do not have."""
+        first_names, first = _cards(a, ignore_blank_cards)
+        second_names, second = _cards(b, ignore_blank_cards)
+        self.common_keywords = [name.copy() for name in sorted(first_names) if name in second]
+        self.diff_keyword_count = None
+        self.diff_keywords = None
+        self.diff_duplicate_keywords = {}
+        out: list[str] = []
+        count = _count(first_names, first)
+        other = _count(second_names, second)
+        if count != other:
+            self.diff_keyword_count = (count, other)
+            out.append(f" Headers have different number of cards:\n  a: {count}\n  b: {other}\n")
+        if not _named("*", ignore_keywords):
+            only_a = _only(first_names, second, ignore_keywords)
+            only_b = _only(second_names, first, ignore_keywords)
+            for name in only_a:
+                out.append(_extra(name, "a", first[name][0].value))
+            for name in only_b:
+                out.append(_extra(name, "b", second[name][0].value))
+            if len(only_a) + len(only_b) > 0:
+                self.diff_keywords = (only_a, only_b)
+            values: list[str] = []
+            for name in self.common_keywords:
+                if _named(name, ignore_keywords):
+                    continue
+                times = (len(first[name]), len(second[name]))
+                if times[0] != times[1]:
+                    self.diff_duplicate_keywords[name.copy()] = times
+                    out.append(f" Inconsistent duplicates of keyword {_padded(py_repr(name))}:\n")
+                    out.append(f"  Occurs {times[0]} time(s) in a, {times[1]} times in (b)\n")
+                comments = not _named(name, ignore_comments)
+                values.append(_differing(name, first[name], second[name], (rtol, atol), comments))
+            out.append("".join(values))
+        self._report = "".join(out)
+        self.identical = self._report == ""
+
+    def report(self, *, indent: int = 0) -> str:
+        """What differs, as text, each line after two spaces for each `indent`; `""` when nothing
+        does."""
+        return indented(self._report, indent)
+
+    def report(
+        self, fileobj: str, indent: int = 0, overwrite: bool = False
+    ) -> Raises[None, OSError]:
+        """Writes the report to the file `fileobj`. Raises `OSError` when it cannot, or when the
+        file is there already and `overwrite` is not given."""
+        report_put(indented(self._report, indent), fileobj, overwrite)
+
+
+def report_put(report: str, name: str, overwrite: bool) -> Raises[None, OSError]:
+    """Writes `report` to the file `name`, for the `report` of each kind of difference."""
+    if not overwrite and Path(name).exists():
+        message = f"File {name} already exists. If you mean to replace it then use the "
+        message = message + 'argument "overwrite=True".'
+        raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, name.copy())
+    Path(name).write_text(report)
+
+
+def _cards(header: Header, pass_blank: bool) -> tuple[list[str], dict[str, list[_Card]]]:
+    """The header's keywords, each once, in the order of the cards, and the cards of each."""
+    names: list[str] = []
+    cards: dict[str, list[_Card]] = {}
+    starts = edit_starts(header._cards)
+    keywords = edit_keywords(header._cards)
+    for at in range(len(keywords)):
+        if pass_blank and edit_image(header._cards, starts, at).strip(" ") == "":
+            continue
+        name = keywords[at].copy()
+        if name not in cards:
+            names.append(name.copy())
+            cards[name.copy()] = []
+        cards[name].append(_card(header._cards, starts, at))
+    return (names, cards)
+
+
+def _count(names: list[str], cards: dict[str, list[_Card]]) -> int:
+    """How many cards there are."""
+    count = 0
+    for name in names:
+        count += len(cards[name])
+    return count
+
+
+def _card(records: list[str], starts: list[int], at: int) -> _Card:
+    """The card numbered `at`, read. One that cannot be read is its text."""
+    parts = CardParts("", False, False, "unparsable", "", "", "")
+    try:
+        parts = edit_parts(records, starts, at)
+    except ValueError:
+        parts.kind = "unparsable"
+    text = parts.value.copy()
+    if parts.kind == "unparsable":
+        text = edit_image(records, starts, at).rstrip()
+    comment = parts.comment.copy()
+    if parts.kind == "bool":
+        said = "True" if text == "T" else "False"
+        return _Card(Shown("bool", said.copy(), said), 1.0 if text == "T" else 0.0, comment)
+    if parts.kind == "undefined":
+        return _Card(Shown("Undefined", "Undefined", "None"), nan, comment)
+    if parts.kind == "int" or parts.kind == "float":
+        written = number_text(text)
+        # A whole number past an `int`, as the `TZERO` of a `uint64` column, is one all the same.
+        whole = written.lstrip("+-").strip("0123456789") == ""
+        try:
+            number = float(written)
+            said = _whole(written) if whole else f"{number}"
+            return _Card(Shown("int" if whole else "float", said.copy(), said), number, comment)
+        except ValueError:
+            return _Card(Shown("str", text.copy(), py_repr(text)), nan, comment)
+    if parts.kind == "complex":
+        said = _complex(text)
+        return _Card(Shown("complex", said.copy(), said), nan, comment)
+    text = text.rstrip()
+    return _Card(Shown("str", text.copy(), py_repr(text)), nan, comment)
+
+
+def _whole(written: str) -> str:
+    """A whole number as Python prints it: without a `+` and zeros in front."""
+    digits = written.lstrip("+-").lstrip("0")
+    if digits == "":
+        return "0"
+    return "-" + digits if written.startswith("-") else digits
+
+
+def _complex(written: str) -> str:
+    """A complex number of a card, `(1.5, -2)`, as Python prints it."""
+    parts = number_text(written).strip("()").split(",")
+    if len(parts) != 2:
+        return written.copy()
+    try:
+        return f"{complex(float(parts[0]), float(parts[1]))}"
+    except ValueError:
+        return written.copy()
+
+
+def _named(name: str, patterns: list[str]) -> bool:
+    """Whether `name` is one of `patterns`, in any case, or fits one with a wildcard."""
+    for pattern in patterns:
+        wanted = pattern.upper()
+        if wanted == "*" or wanted == name or wild(wanted) and matches(name, wanted):
+            return True
+    return False
+
+
+def _only(names: list[str], other: dict[str, list[_Card]], ignored: list[str]) -> list[str]:
+    """The keywords `names` that the other header lacks, in alphabetical order."""
+    return [
+        name.copy() for name in sorted(names) if name not in other and not _named(name, ignored)
+    ]
+
+
+def _extra(name: str, side: str, value: Shown) -> str:
+    """The line that shows a keyword only one header has."""
+    return f" Extra keyword {_padded(py_repr(name))} in {side}: {value.quoted}\n"
+
+
+def _padded(text: str) -> str:
+    """`text` with spaces after it to 8 characters."""
+    return f"{text:8}"
+
+
+def _differing(
+    name: str, a: list[_Card], b: list[_Card], limits: tuple[float, float], comments: bool
+) -> str:
+    """The lines that show which values, then which comments, of the cards `name` differ, the first
+    of `a` against the first of `b` and so on."""
+    values: list[str] = []
+    notes: list[str] = []
+    for at in range(min(len(a), len(b))):
+        which = _padded(name) + (f"[{at + 1}]" if at > 0 else "")
+        if _apart(a[at], b[at], limits):
+            values.append(f" Keyword {which} has different values:\n")
+            values.append(shown_pair(a[at].value, b[at].value, 1))
+        if comments and a[at].comment != b[at].comment:
+            first = Shown("str", a[at].comment.copy(), "")
+            second = Shown("str", b[at].comment.copy(), "")
+            notes.append(f" Keyword {which} has different comments:\n")
+            notes.append(shown_pair(first, second, 1))
+    return "".join(values) + "".join(notes)
+
+
+def _apart(a: _Card, b: _Card, limits: tuple[float, float]) -> bool:
+    """Whether two values differ. Two floats may be as far apart as the limits say; a number of one
+    type and one of another are the same when they are equal, as in Python."""
+    if a.value.type == b.value.type and a.value.text == b.value.text:
+        return False
+    if a.value.type == "float" and b.value.type == "float":
+        return not abs(a.number - b.number) <= limits[1] + limits[0] * abs(b.number)
+    if a.value.type == b.value.type:
+        return True
+    return a.number != b.number

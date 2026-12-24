@@ -32,6 +32,7 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{Mode, Parameter, Type, TypeKind};
 
 /// One argument of a call, as passed: the receiver of a method call counts as one.
+#[derive(Clone, Copy)]
 pub(super) struct Passed<'db> {
     /// The argument's expression.
     pub(super) node: NodeId,
@@ -53,6 +54,21 @@ impl<'db> Body<'db> {
     /// [`pass`](Self::pass) for a call whose first argument the statement has already marked
     /// changed when `marked`, as the target of `a += b` is, so it is not marked again.
     pub(super) fn pass_marked(&mut self, passed: &[Passed<'db>], marked: bool) {
+        // The call borrows each variable a lambda among its arguments reads.
+        let read: Vec<Passed<'db>> = passed
+            .iter()
+            .flat_map(|argument| self.read_by_lambda(argument.node))
+            .collect();
+        if !read.is_empty() {
+            let all: Vec<Passed<'db>> = passed.iter().copied().chain(read).collect();
+            return self.pass_all(&all, marked);
+        }
+        self.pass_all(passed, marked);
+    }
+
+    /// [`pass_marked`](Self::pass_marked) with the variables the call's lambdas read among
+    /// `passed`.
+    fn pass_all(&mut self, passed: &[Passed<'db>], marked: bool) {
         let nodes: Vec<NodeId> = passed
             .iter()
             .flat_map(|argument| self.branches(argument.node))
@@ -304,6 +320,12 @@ impl<'db> Body<'db> {
         if self.property_value_changed(node) {
             return;
         }
+        if let Some(root) = self.place_root(node)
+            && let Some(&Definition::Local(binding)) = self.lowerer.definition(root)
+            && self.captured_by_lambda((node, binding), "changed")
+        {
+            return;
+        }
         if self.change_unlent(node) {
             return;
         }
@@ -327,6 +349,10 @@ impl<'db> Body<'db> {
             .is_some_and(|&ty| matches!(ty.kind(self.db), TypeKind::Standard(_)));
         let hint = if name == "self" {
             "to change the struct, declare the method's first parameter `self: InOut[Self]`"
+                .to_owned()
+        } else if self.in_lambda() {
+            "a `lambda` only reads a parameter the call lends it; to change a copy, define a \
+             function with `def`"
                 .to_owned()
         } else if standard {
             // A file or a generator has no copy; reading, writing or drawing changes it.

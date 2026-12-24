@@ -3,7 +3,7 @@
 
 use super::Body;
 use syntax::{NodeId, SyntaxKind};
-use types::{Type, TypeKind};
+use types::{Parameter, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// Whether `y, x = value`, with the targets `targets`, only reads `value`, a list or an
@@ -41,6 +41,28 @@ impl<'db> Body<'db> {
             _ if self.show(ty) == "Figure" => Some(
                 "a figure owns its axes: for one set write `ax = plt.axes()`, and for a grid \
                  `fig = plt.subplots(2, 2)`, then `fig.axes[0].plot(x, y)`",
+            ),
+            _ => None,
+        }
+    }
+
+    /// What to write in place of a call of `callee` that lacks an argument, when its name is one
+    /// Python programmers call without: matplotlib's `top = ax.twiny()`, whose `Axes` is attached
+    /// once drawn (decision 0046).
+    pub(super) fn missing_hint(
+        &self,
+        callee: &str,
+        parameters: &[Parameter<'db>],
+    ) -> Option<&'static str> {
+        let attached = parameters.last()?.ty;
+        match callee {
+            "twiny" if self.show(attached) == "Axes" => Some(
+                "draw the second axes, then attach them: `top = plt.axes()`, `top.plot(x, y)`, \
+                 then `ax.twiny(top)`",
+            ),
+            "twinx" if self.show(attached) == "Axes" => Some(
+                "draw the second axes, then attach them: `right = plt.axes()`, \
+                 `right.plot(x, y)`, then `ax.twinx(right)`",
             ),
             _ => None,
         }

@@ -1,0 +1,112 @@
+"""Tests of counts: `chisquare`, `chi2_contingency` and `fisher_exact` of the `stats` module, as
+`scipy.stats` has them (roadmap 3.23.2). An internal file: a program imports from `stats`.
+"""
+
+from math import copysign, inf, nan
+
+from special import chdtrc
+from stats_densities import binomial_probability
+from stats_results import SignificanceResult, side
+
+
+class Chi2ContingencyResult(Struct):
+    """What `chi2_contingency` gives."""
+
+    statistic: f64
+    """The chi-squared statistic."""
+    pvalue: f64
+    """The probability of a statistic at least as large where rows and columns are unrelated."""
+    dof: int
+    """The degrees of freedom."""
+    expected_freq: Array[f64, 2]
+    """The counts to expect where rows and columns are unrelated, from the table's own sums."""
+
+
+def chisquare(f_obs: Array[f64, 1], ddof: int = 0) -> SignificanceResult:
+    """Whether the counts `f_obs` could be of equally likely things, as `scipy.stats.chisquare`.
+    The p-value is from the chi-squared distribution with `len(f_obs) - 1 - ddof` degrees of
+    freedom, and is meant for counts of 5 or more."""
+    return _compared(f_obs, f_obs * 0.0 + f_obs.mean(), ddof)
+
+
+def chisquare(f_obs: Array[f64, 1], f_exp: Array[f64, 1], ddof: int = 0) -> SignificanceResult:
+    """Whether the counts `f_obs` could come from what expects `f_exp`. Panics where the two have
+    different lengths or sums, which the test cannot compare."""
+    assert len(f_obs) == len(f_exp), "`f_obs` and `f_exp` must have the same length"
+    seen = f_obs.sum()
+    expected = f_exp.sum()
+    assert abs(seen - expected) <= 1.5e-8 * min(abs(seen), abs(expected)), _SUMS
+    return _compared(f_obs, f_exp, ddof)
+
+
+_SUMS: Final = "the sum of the observed counts must agree with the sum of the expected ones"
+
+
+def _compared(f_obs: Array[f64, 1], f_exp: Array[f64, 1], ddof: int) -> SignificanceResult:
+    """The chi-squared statistic of counts against those expected, and its p-value."""
+    apart = f_obs - f_exp
+    total = (apart * apart / f_exp).sum()
+    return SignificanceResult(total, chdtrc(f64(len(f_obs) - 1 - ddof), total))
+
+
+def chi2_contingency(
+    observed: Array[f64, 2], correction: bool = True
+) -> Chi2ContingencyResult:
+    """Whether the rows and the columns of a table of counts are related, as
+    `scipy.stats.chi2_contingency`. A 2 by 2 table's counts are first moved up to 0.5 towards those
+    expected, Yates' correction, unless `correction` is `False`. Panics for a negative count and
+    for a row or column that is all 0."""
+    rows, columns = observed.shape
+    total = observed.sum()
+    expected = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            assert observed[i, j] >= 0.0, "All values in `observed` must be nonnegative."
+            expected[i, j] = observed[i, :].sum() * observed[:, j].sum() / total
+            assert expected[i, j] != 0.0, "a row or a column of `observed` is all 0"
+    dof = (rows - 1) * (columns - 1)
+    if dof == 0:
+        return Chi2ContingencyResult(0.0, 1.0, 0, expected)
+    statistic = 0.0
+    for i in range(rows):
+        for j in range(columns):
+            apart = observed[i, j] - expected[i, j]
+            if dof == 1 and correction:
+                apart -= copysign(min(0.5, abs(apart)), apart)
+            statistic += apart * apart / expected[i, j]
+    return Chi2ContingencyResult(statistic, chdtrc(f64(dof), statistic), dof, expected)
+
+
+def fisher_exact(table: Array[int, 2], alternative: str = "two-sided") -> SignificanceResult:
+    """Fisher's exact test of a 2 by 2 table of counts, as `scipy.stats.fisher_exact`. The
+    statistic is the odds ratio of the table, `a d / (b c)`, and the p-value the probability of a
+    table at least as extreme with the same sums of rows and columns. It costs one density for each
+    such table. Panics for another shape and for a negative count."""
+    assert table.shape == (2, 2), "The input `table` must be of shape (2, 2)."
+    way = side(alternative)
+    a, b, c, d = (table[0, 0], table[0, 1], table[1, 0], table[1, 1])
+    assert min(min(a, b), min(c, d)) >= 0, "All values in `table` must be nonnegative."
+    if a + b == 0 or c + d == 0 or a + c == 0 or b + d == 0:
+        return SignificanceResult(nan, 1.0)
+    odds = inf if b == 0 or c == 0 else f64(a) * f64(d) / (f64(c) * f64(b))
+    first = a + b
+    second = c + d
+    drawn = a + c
+    here = _hypergeometric(a, first, second, drawn)
+    total = 0.0
+    for k in range(max(0, drawn - second), min(first, drawn) + 1):
+        chance = _hypergeometric(k, first, second, drawn)
+        counted = chance <= here * (1.0 + 1.0e-14) if way == 0 else (k - a) * way >= 0
+        if counted:
+            total += chance
+    return SignificanceResult(odds, min(total, 1.0))
+
+
+def _hypergeometric(k: int, first: int, second: int, drawn: int) -> f64:
+    """The probability that `k` of `drawn` things, taken from `first` of one kind and `second` of
+    another, are of the first: three binomial probabilities, by Loader's formula."""
+    p = f64(drawn) / f64(first + second)
+    q = f64(first + second - drawn) / f64(first + second)
+    one = binomial_probability(f64(k), f64(first), p, q)
+    other = binomial_probability(f64(drawn - k), f64(second), p, q)
+    return one * other / binomial_probability(f64(drawn), f64(first + second), p, q)

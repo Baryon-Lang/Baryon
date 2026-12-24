@@ -20,6 +20,7 @@ impl<'db> Body<'db> {
         if let Some(ty) = self.keyword_builtin(node, name, arguments) {
             return ty;
         }
+        self.take_sequence(name, arguments);
         if matches!(name, "min" | "max") && !arguments.keywords.is_empty() {
             return self.extreme_with(node, name, arguments);
         }
@@ -33,7 +34,7 @@ impl<'db> Body<'db> {
             .chain(arguments.keywords.iter().map(|&(_, value)| value))
             .collect();
         self.generator_start(name, arguments);
-        let mut types = self.builtin_arguments(name, arguments, &all);
+        let mut types = self.builtin_arguments((node, name), arguments, &all);
         self.lend_to_builtin(name, &all);
         if let Some(ty) = self.struct_absolute(node, name, (&all, &types)) {
             return ty;
@@ -47,46 +48,71 @@ impl<'db> Body<'db> {
         if let Some(unbuilt) = self.array_builtin_unbuilt(name, &all, &types) {
             return unbuilt;
         }
-        if let Some(ty) = self.unit_builtin(name, &all, &types) {
+        let given = types.first().copied();
+        let unit = match self.builtin_units((node, name), &all, &mut types) {
+            Some(Err(error)) => return error,
+            Some(Ok(unit)) => unit,
+            None => None,
+        };
+        let ty = self.typed_builtin(node, name, arguments, (&all, &types));
+        // `round(distance)` keeps its unit, so it stays a float where a number gives an `int`.
+        match (name, given.and_then(|ty| self.quantity_parts(ty))) {
+            ("round", Some((value, _))) if types.len() == 1 && self.is_number(ty) => {
+                self.with_unit(value, unit)
+            }
+            _ => self.with_unit(ty, unit),
+        }
+    }
+
+    /// The type of the call `node` of the built-in `name` whose arguments, `all` in order,
+    /// have the types `types`, once [`builtin`](Self::builtin) has typed them.
+    fn typed_builtin(
+        &mut self,
+        node: NodeId,
+        name: &str,
+        arguments: &Arguments,
+        (all, types): (&[NodeId], &[Type<'db>]),
+    ) -> Type<'db> {
+        if let Some(ty) = self.unit_builtin(name, all, types) {
             return ty;
         }
-        let wrong = self.wrong_builtin_kind(name, &all, &types);
-        if let Some(refused) = wrong.or_else(|| self.unbuilt_builtin(node, name, arguments, &types))
+        let wrong = self.wrong_builtin_kind(name, all, types);
+        if let Some(refused) = wrong.or_else(|| self.unbuilt_builtin(node, name, arguments, types))
         {
             return refused;
         }
         if let Some(target) = Primitive::from_name(name) {
-            return self.number_conversion(node, name, target, &all, &types);
+            return self.number_conversion(node, name, target, all, types);
         }
-        if let Some(ty) = self.complex_builtin(node, name, &all, &types) {
+        if let Some(ty) = self.complex_builtin(node, name, all, types) {
             return ty;
         }
         if matches!(name, "sum" | "min" | "max")
-            && let Some(ty) = self.reduction(node, name, arguments, &types)
+            && let Some(ty) = self.reduction(node, name, arguments, types)
         {
             return ty;
         }
         if matches!(name, "any" | "all") {
-            return self.truth_of(node, name, arguments, &types);
+            return self.truth_of(node, name, arguments, types);
         }
         if name == "sorted" {
-            return self.sorted(node, arguments, &types);
+            return self.sorted(node, arguments, types);
         }
         let int = Type::new(
             self.db,
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),
         );
-        match (name, types.as_slice()) {
+        match (name, types) {
             ("str" | "repr", [value]) => self.text_of(all[0], *value),
             ("print", _) => {
-                for (&argument, &ty) in all.iter().zip(&types) {
+                for (&argument, &ty) in all.iter().zip(types) {
                     self.shown(argument, ty);
                 }
                 let keywords = &types[arguments.positional.len()..];
                 self.print_keywords(arguments, keywords);
                 self.print_target(node, arguments, keywords)
             }
-            ("input", _) => self.input(node, arguments, &types),
+            ("input", _) => self.input(node, arguments, types),
             ("len", [value]) => match self.class_length(node, all[0], *value) {
                 Some(length) => length,
                 None => self.length_of(all[0], *value, int),
@@ -103,7 +129,7 @@ impl<'db> Body<'db> {
             ("abs", [value]) => *value,
             ("round", [value, digits]) => self.round_to_digits(all[1], *value, *digits),
             ("min" | "max", [first, rest @ ..]) if !rest.is_empty() => {
-                self.several(name, &all, *first, rest)
+                self.several(name, all, *first, rest)
             }
             ("min" | "max", &[tuple]) if let TypeKind::Tuple(items) = tuple.kind(self.db) => {
                 self.extreme_item(name, all[0], items)

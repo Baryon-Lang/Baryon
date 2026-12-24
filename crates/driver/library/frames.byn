@@ -29,7 +29,8 @@ Printing, for `print(df)` and a frame in an f-string: each column is formatted w
 `frame_text` lays the columns out. The rules are those of pandas 3 at its default options, on
 a screen 80 characters wide:
 
-- A frame of more than 60 rows shows its first 5 and last 5, with a row of dots between.
+- A frame of more than 60 rows shows its first 5 and last 5, with a row of dots between, and
+  `df.to_string()` every row and column.
 - Columns that do not fit in 80 characters are left out of the middle, with `...` in their
   place.
 - A frame cut either way ends with its size, `[100 rows x 2 columns]`.
@@ -178,11 +179,11 @@ def group_members(order: Array[i64, 1], starts: Array[i64, 1], group: int) -> Ar
     return order[starts[group] : starts[group + 1]].copy()
 
 
-def shown(count: int) -> list[int]:
-    """The rows of a frame of `count` rows that are printed: all of 60 rows or fewer, or else
-    the first 5 and the last 5."""
+def shown(count: int, whole: bool) -> list[int]:
+    """The rows of a frame of `count` rows that are written: all of 60 rows or fewer or when
+    `whole`, as `to_string` asks, or else the first 5 and the last 5, as `print` does."""
     rows: list[int] = []
-    if count <= 60:
+    if whole or count <= 60:
         for row in range(count):
             rows.append(row)
     else:
@@ -257,9 +258,9 @@ def _floats(values: list[f64], small: bool) -> list[str]:
     return cells
 
 
-def float_cells(column: Array[f64, 1]) -> list[str]:
+def float_cells(column: Array[f64, 1], whole: bool) -> list[str]:
     """The cells of the `f64` column `column`: one text for each row that is printed."""
-    return number_cells(Array([column[row] for row in shown(len(column))]))
+    return number_cells(Array([column[row] for row in shown(len(column), whole)]))
 
 
 def number_cells(numbers: Array[f64, 1]) -> list[str]:
@@ -272,13 +273,13 @@ def number_cells(numbers: Array[f64, 1]) -> list[str]:
     return _floats(values, small)
 
 
-def single_cells(column: Array[f32, 1]) -> list[str]:
+def single_cells(column: Array[f32, 1], whole: bool) -> list[str]:
     """The cells of the `f32` column `column`, formatted as the same values in `f64`.
 
     Whether a value is under 0.000001 is tested in `f32`, as pandas tests it: the `f32`
     nearest 0.000001 is a little under it, and still prints with 6 decimals.
     """
-    values = [column[row] for row in shown(len(column))]
+    values = [column[row] for row in shown(len(column), whole)]
     limit = f32(1.0e-6)
     small = False
     for value in values:
@@ -287,24 +288,33 @@ def single_cells(column: Array[f32, 1]) -> list[str]:
     return _floats([f64(value) for value in values], small)
 
 
-def cells[T: Copy](column: Array[T, 1]) -> list[str]:
+def cells[T: Copy](column: Array[T, 1], whole: bool) -> list[str]:
     """The cells of a column of integers or of `bool`: each value as `print` writes it."""
-    return [_signed(f"{column[row]}") for row in shown(len(column))]
+    return [_signed(f"{column[row]}") for row in shown(len(column), whole)]
 
 
-def _text_cell(text: str) -> str:
-    """One cell of a column of `str`: a space and the text or, when that is longer than 50
-    characters, which is where pandas cuts a cell (`display.max_colwidth`), a space, the
-    first 46 characters and `...`."""
-    if len(text) > 49:
-        return " " + text[0:46] + "..."
-    return " " + text
+def _one_line(text: str) -> str:
+    """`text` with each tab, line feed and carriage return written as `\\t`, `\\n` and `\\r`, as
+    pandas writes them, so that a text always stays on one line of the table and in its
+    column."""
+    return text.replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
 
 
-def text_cells(column: Array[str, 1]) -> list[str]:
+def _text_cell(text: str, whole: bool) -> str:
+    """One cell of a column of `str`: a space and the text as `_one_line` writes it or, when
+    that is longer than 50 characters, which is where pandas cuts a cell
+    (`display.max_colwidth`), a space, the first 46 characters and `...`. Nothing is cut
+    when `whole`."""
+    line = _one_line(text)
+    if not whole and len(line) > 49:
+        return " " + line[0:46] + "..."
+    return " " + line
+
+
+def text_cells(column: Array[str, 1], whole: bool) -> list[str]:
     """The cells of a column of `str`: each shown row's text, without quotes, as pandas
     writes it."""
-    return [_text_cell(column[row]) for row in shown(len(column))]
+    return [_text_cell(column[row], whole) for row in shown(len(column), whole)]
 
 
 def _pad(text: str, width: int, left: bool) -> str:
@@ -350,15 +360,16 @@ def _table(
     picked: list[int],
     dots: int,
     count: int,
+    whole: bool,
 ) -> list[list[str]]:
     """The table's columns, each as its lines: the row numbers, then the columns `picked`,
     which are positions in `names`, `units`, `columns` and `text`. There are `lines` lines of
     headings, 1 or 2, the second holding the units. A column of `...` goes before the
     picked column at position `dots`; pass -1 for none. `count` is the frame's number of
-    rows. A heading has a space in front, as a number's cell has for its sign, except over
-    a column of `str`, where `text` is true: pandas gives that heading no more room than
-    its name."""
-    rows = shown(count)
+    rows, and `whole` says to write them all. A heading has a space in front, as a number's
+    cell has for its sign, except over a column of `str`, where `text` is true: pandas gives
+    that heading no more room than its name."""
+    rows = shown(count, whole)
     cut = len(rows) < count
     table = [_column(_headings("", "", lines), [f"{row}" for row in rows], True, cut)]
     for position in range(len(picked)):
@@ -373,7 +384,12 @@ def _table(
 
 
 def frame_text(
-    names: list[str], units: list[str], columns: list[list[str]], text: list[bool], count: int
+    names: list[str],
+    units: list[str],
+    columns: list[list[str]],
+    text: list[bool],
+    count: int,
+    whole: bool,
 ) -> str:
     """The text of a frame of `count` rows whose columns are named `names`; `units` holds the
     name of each column's unit, empty for a column with none, and a second line of headings
@@ -381,24 +397,29 @@ def frame_text(
     each column's cells, from `float_cells`, `single_cells`, `cells` or `text_cells`, and
     `text` says which columns hold `str`.
 
-    The table is laid out whole first. While it is wider than 79 characters, the column in
-    the middle is taken out, the row numbers counting as a column. If any column went, the
-    table is laid out again with the same number of columns from each end of the frame, at
-    least one from each, and `...` between them.
+    The table is laid out whole first. When it is wider than 79 characters, columns are taken
+    out of the middle, the row numbers counting as a column, until the rest fit beside `...`. If
+    any column went, the table is laid out again with the same number of columns from each end
+    of the frame, at least one from each, and `...` between them. When `whole`, as
+    `to_string` asks, every column is written however wide the table is.
     """
     if count == 0:
         return "Empty DataFrame\nColumns: [" + ", ".join(names) + "]\nIndex: []"
+    headings = [_one_line(name) for name in names]
     lines = 1
     for unit in units:
         if unit != "":
             lines = 2
     every = [column for column in range(len(names))]
-    table = _table(names, units, lines, columns, text, every, -1, count)
+    table = _table(headings, units, lines, columns, text, every, -1, count, whole)
     widths = [len(column[0]) for column in table]
     excess = len(widths) - 80
     for width in widths:
         excess += width
-    while excess > 0 and len(widths) > 1:
+    if excess > 0:
+        # Room for the column of `...` that goes in, as pandas 3 leaves it.
+        excess += 5
+    while not whole and excess > 0 and len(widths) > 1:
         # The middle as Python's `round(n / 2)` gives it: a half rounds to the even number.
         middle = len(widths) // 2
         if len(widths) % 2 == 1 and middle % 2 == 1:
@@ -412,11 +433,11 @@ def frame_text(
         picked = [column for column in range(half)]
         for column in range(len(names) - half, len(names)):
             picked.append(column)
-        table = _table(names, units, lines, columns, text, picked, half, count)
+        table = _table(headings, units, lines, columns, text, picked, half, count, whole)
     written: list[str] = []
     for row in range(len(table[0])):
         written.append(" ".join([column[row].copy() for column in table]))
-    whole = "\n".join(written)
+    table_text = "\n".join(written)
     if narrowed or len(table[0]) - lines < count:
-        return whole + f"\n\n[{count} rows x {len(names)} columns]"
-    return whole
+        return table_text + f"\n\n[{count} rows x {len(names)} columns]"
+    return table_text

@@ -12,12 +12,14 @@ from coordinates_sky import SkyCoord
 from math import isfinite
 
 from astrobaryon_wcs_header import header_wcsprm
+from astrobaryon_wcs_many import pixels_of, worlds_of
+from astrobaryon_wcs_plate import has_plate, plate_sip
 from astrobaryon_wcs_prm import Setup, Wcsprm, has_scamp, is_celestial, linear_matrix, setup
-from astrobaryon_wcs_prm import to_offsets, to_world
-from astrobaryon_wcs_sip import Sip, distorted, header_sip, inverse_pixels, relative_focal
+from astrobaryon_wcs_shown import keywords_text
+from astrobaryon_wcs_sip import Sip, header_sip, inverse_pixels, relative_focal
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, framed_many
 from astrobaryon_wcs_sky import sky_position, sky_positions
-from astrobaryon_wcs_solve import NoConvergence, Solution, failure, focal, focal_second, solve
+from astrobaryon_wcs_solve import MANY, NoConvergence, Solution, failure, focal, solve
 from astrobaryon_wcs_write import wcs_header
 
 
@@ -47,7 +49,7 @@ class WCS(Struct):
         `NAXIS2`. Raises `KeyError` for a card of the wrong type and `ValueError` for anything
         but two axes."""
         self.wcs = header_wcsprm(header)
-        self.sip = header_sip(header, self.wcs)
+        self.sip = plate_sip(header) if has_plate(header) else header_sip(header, self.wcs)
         named = self.wcs.ctype[0].endswith("-SIP") and self.wcs.ctype[1].endswith("-SIP")
         if self.sip is not None and named and has_scamp(self.wcs):
             # SIP is SCAMP's distortion written again: AstroPy keeps SIP alone.
@@ -62,6 +64,12 @@ class WCS(Struct):
         self.wcs = Wcsprm(naxis)
         self.sip = None
         self.pixel_shape = None
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's list of the keywords: the number of axes, `CTYPE`,
+        `CUNIT`, `CRVAL`, `CRPIX`, the matrix as `PC` and `CDELT` or as `CD`, and the size of the
+        image, `NAXIS`, 0 when it is not known (roadmap 4.2.18.41)."""
+        return keywords_text(self.wcs, self.pixel_shape)
 
     @property
     def naxis(self) -> int:
@@ -100,13 +108,53 @@ class WCS(Struct):
         that cannot be set up."""
         return wcs_header(self.wcs, self.sip, relax)
 
+    def calc_footprint(
+        self,
+        header: fits.Header,
+        *,
+        undistort: bool = True,
+        center: bool = True,
+    ) -> Raises[Array[f64, 2], KeyError | ValueError]:
+        """The world coordinates of the image's four corners, from the size `NAXIS1` by `NAXIS2` in
+        `header`. Raises `KeyError` for a header without them, else as the other form."""
+        columns: int = header["NAXIS1"]
+        rows: int = header["NAXIS2"]
+        return self.calc_footprint(undistort=undistort, axes=(columns, rows), center=center)
+
+    def calc_footprint(
+        self,
+        *,
+        undistort: bool = True,
+        axes: tuple[int, int] | None = None,
+        center: bool = True,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """The world coordinates of the image's four corners, a row `(first, second)` each,
+        clockwise from the bottom left, as AstroPy's `calc_footprint`: the centres of the corner
+        pixels, or with `center=False` their outer corners. The size is `axes`, columns and then
+        rows, or `pixel_shape`. `undistort=False` leaves out the SIP distortion. Raises
+        `ValueError` for a system that cannot transform, and without a size."""
+        shape = self.pixel_shape if axes is None else axes
+        if shape is None:
+            raise ValueError("Image size could not be determined.")
+        low = 1.0 if center else 0.5
+        right, top = float(shape[0]) + 1.0 - low, float(shape[1]) + 1.0 - low
+        x, y = Array([low, low, right, right]), Array([low, top, top, low])
+        if undistort:
+            first, second = self.all_pix2world(x, y, 1)
+        else:
+            first, second = self.wcs_pix2world(x, y, 1)
+        corners = Array.zeros((4, 2))
+        corners[:, 0] = first
+        corners[:, 1] = second
+        return corners
+
     def wcs_pix2world(
         self, x: Array[f64, 1], y: Array[f64, 1], origin: int,
     ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
         """The world coordinates of the pixels `(x, y)`, counted from `origin`: 0 as in arrays,
         1 as in FITS. NaN for a pixel outside the projection's domain. Raises `ValueError` for
         a system that cannot transform (see `Wcsprm`). Cost: one pass over the points."""
-        return _pixel_to_world(setup(self.wcs), x, y, origin)
+        return _distorted_to_world(setup(self.wcs), None, x, y, origin)
 
     def wcs_world2pix(
         self, first: Array[f64, 1], second: Array[f64, 1], origin: int,
@@ -159,9 +207,12 @@ class WCS(Struct):
         shift = 1.0 - float(origin)
         u: Array[f64, 1] = Array.zeros(x.shape[0])
         v: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            u[k] = focal(self.sip, x[k], y[k], shift)
-            v[k] = focal_second(self.sip, x[k], y[k], shift)
+        if x.shape[0] < MANY:
+            for k in range(x.shape[0]):
+                u[k], v[k] = focal(self.sip, x[k], y[k], shift)
+        else:
+            for k in prange(x.shape[0]):
+                u[k], v[k] = focal(self.sip, x[k], y[k], shift)
         return (u, v)
 
     def sip_pix2foc(
@@ -277,36 +328,13 @@ class WCS(Struct):
         return (found.x.copy(), found.y.copy())
 
 
-def _pixel_to_world(
-    ready: Setup, x: Array[f64, 1], y: Array[f64, 1], origin: int,
-) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
-    """The world coordinates of each pixel `(x[k], y[k])` counted from `origin`."""
-    if x.shape[0] != y.shape[0]:
-        raise ValueError("Coordinate arrays are not broadcastable to each other")
-    first: Array[f64, 1] = Array.zeros(x.shape[0])
-    second: Array[f64, 1] = Array.zeros(x.shape[0])
-    shift = 1.0 - float(origin)
-    for k in range(x.shape[0]):
-        u = x[k] + shift - ready.crpix[0]
-        v = y[k] + shift - ready.crpix[1]
-        first[k], second[k] = to_world(ready, u, v)
-    return (first, second)
-
-
 def _world_to_pixel(
     ready: Setup, first: Array[f64, 1], second: Array[f64, 1], origin: int,
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
     """The pixels, counted from `origin`, of each world coordinate `(first[k], second[k])`."""
     if first.shape[0] != second.shape[0]:
         raise ValueError("Coordinate arrays are not broadcastable to each other")
-    x: Array[f64, 1] = Array.zeros(first.shape[0])
-    y: Array[f64, 1] = Array.zeros(first.shape[0])
-    shift = 1.0 - float(origin)
-    for k in range(first.shape[0]):
-        u, v = to_offsets(ready, first[k], second[k])
-        x[k] = u + ready.crpix[0] - shift
-        y[k] = v + ready.crpix[1] - shift
-    return (x, y)
+    return pixels_of(ready, first, second, 1.0 - float(origin))
 
 
 def _solved(
@@ -336,14 +364,6 @@ def _distorted_to_world(
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
     """The world coordinates of each pixel `(x[k], y[k])` counted from `origin`, moved first
     by the SIP distortion `sip` when there is one."""
-    if sip is None:
-        return _pixel_to_world(ready, x, y, origin)
     if x.shape[0] != y.shape[0]:
         raise ValueError("Coordinate arrays are not broadcastable to each other")
-    first: Array[f64, 1] = Array.zeros(x.shape[0])
-    second: Array[f64, 1] = Array.zeros(x.shape[0])
-    shift = 1.0 - float(origin)
-    for k in range(x.shape[0]):
-        u, v = distorted(sip, x[k] + shift, y[k] + shift)
-        first[k], second[k] = to_world(ready, u - ready.crpix[0], v - ready.crpix[1])
-    return (first, second)
+    return worlds_of(ready, sip, x, y, 1.0 - float(origin))

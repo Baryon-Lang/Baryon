@@ -1,0 +1,132 @@
+"""`Delaunay` of the `spatial` module (roadmap 3.22.9), as `scipy.spatial.Delaunay` for points in
+the plane. An internal file: a program imports from `spatial`.
+"""
+
+from spatial_mesh import GHOST, Mesh, held_by, mesh_of
+
+
+class Delaunay(Struct):
+    """The Delaunay triangulation of points in the plane: triangles between the points such that
+    the circle through the corners of each holds no other point.
+
+    ```python
+    from spatial import Delaunay
+
+    mesh = Delaunay(Array([[0.0, 0.0], [0.0, 1.1], [1.0, 0.0], [1.0, 1.0]]))
+    print(len(mesh.simplices))  # 2
+    print(mesh.find_simplex(Array([[5.0, 5.0]])))  # [-1]
+    ```
+    """
+
+    points: Array[f64, 2]
+    """The points, one to a row."""
+    simplices: Array[int, 2]
+    """The three points of each triangle, turning left."""
+    neighbors: Array[int, 2]
+    """The triangle that faces each corner of each triangle, -1 for none."""
+    convex_hull: Array[int, 2]
+    """The two points of each side of the outline."""
+    coplanar: Array[int, 2]
+    """The points that are in no triangle because another has the same place: the point, a triangle
+    beside it and the other point."""
+    mesh: Mesh
+    """The triangulation as it is built, with the triangles outside."""
+    numbers: Array[int, 1]
+    """The row of `simplices` for each triangle of `mesh`, -1 for those outside."""
+
+    def __init__(self, points: Array[f64, 2]) -> Raises[None, ValueError]:
+        """The triangulation of `points`, one to a row, in about `n log n` steps. Where four points
+        or more are on one circle there are several, and this takes one of them. Raises
+        `ValueError` for points that are not in the plane, not finite, fewer than three or all on
+        one line."""
+        mesh = mesh_of(points)
+        numbers = Array.fill(mesh.count, -1)
+        inside = 0
+        outside = 0
+        for t in range(mesh.count):
+            if _ghost(mesh, t) < 0:
+                numbers[t] = inside
+                inside += 1
+            else:
+                outside += 1
+        simplices = Array.zeros((inside, 3), dtype=int)
+        neighbors = Array.zeros((inside, 3), dtype=int)
+        hull = Array.zeros((outside, 2), dtype=int)
+        side = 0
+        for t in range(mesh.count):
+            ghost = _ghost(mesh, t)
+            if ghost >= 0:
+                hull[side, 0] = mesh.order[mesh.corners[3 * t + (ghost + 2) % 3]]
+                hull[side, 1] = mesh.order[mesh.corners[3 * t + (ghost + 1) % 3]]
+                side += 1
+                continue
+            for k in range(3):
+                simplices[numbers[t], k] = mesh.order[mesh.corners[3 * t + k]]
+                neighbors[numbers[t], k] = numbers[mesh.across[3 * t + k]]
+        coplanar = Array.zeros((len(mesh.twins), 3), dtype=int)
+        for i in range(len(mesh.twins)):
+            twin, _, other = mesh.twins[i]
+            home = held_by(mesh, mesh.x[twin], mesh.y[twin], 0)
+            coplanar[i, 0] = mesh.order[twin]
+            coplanar[i, 1] = numbers[home]
+            coplanar[i, 2] = mesh.order[other]
+        self.points = points.copy()
+        self.simplices = simplices
+        self.neighbors = neighbors
+        self.convex_hull = hull
+        self.coplanar = coplanar
+        self.mesh = mesh
+        self.numbers = numbers
+
+    def find_simplex(self, xi: Array[f64, 2]) -> Array[int, 1]:
+        """The triangle that holds each row of `xi`, -1 outside them all; a place outside by no more
+        than rounding, 2e-14 of a triangle, is in it. Each search walks from the
+        last one's triangle, so places in an order that keeps neighbours together, such as the rows
+        of a grid, take a few steps each and others about the square root of the number of
+        triangles. NaN is outside. Panics unless `xi` has two columns."""
+        assert xi.shape[1] == 2, "wrong dimensionality in xi"
+        found = Array.fill(xi.shape[0], -1)
+        last = 0
+        for i in range(xi.shape[0]):
+            if xi[i, 0] - xi[i, 0] == 0.0 and xi[i, 1] - xi[i, 1] == 0.0:
+                last = held_by(self.mesh, xi[i, 0], xi[i, 1], last)
+                found[i] = self.numbers[last]
+        return found
+
+    def vertex_neighbor_vertices(self) -> tuple[Array[int, 1], Array[int, 1]]:
+        """The points that share a side with each point: `indices[indptr[k] : indptr[k + 1]]` for
+        point `k`, of the pair `(indptr, indices)`, in rising order. SciPy has it as an attribute;
+        here it is a call, since it is computed each time."""
+        n = self.points.shape[0]
+        starts = Array.zeros(n + 1, dtype=int)
+        for t in range(self.simplices.shape[0]):
+            for k in range(3):
+                # Each side is met once from either end, but one of the outline only from one.
+                starts[self.simplices[t, k] + 1] += 1
+                if self.neighbors[t, (k + 2) % 3] < 0:
+                    starts[self.simplices[t, (k + 1) % 3] + 1] += 1
+        for i in range(n):
+            starts[i + 1] += starts[i]
+        indices = Array.zeros(starts[n], dtype=int)
+        filled = starts.copy()
+        for t in range(self.simplices.shape[0]):
+            for k in range(3):
+                a = self.simplices[t, k]
+                b = self.simplices[t, (k + 1) % 3]
+                indices[filled[a]] = b
+                filled[a] += 1
+                if self.neighbors[t, (k + 2) % 3] < 0:
+                    indices[filled[b]] = a
+                    filled[b] += 1
+        for i in range(n):
+            near = indices[starts[i] : starts[i + 1]].copy()
+            indices[starts[i] : starts[i + 1]] = near[near.argsort()]
+        return starts, indices
+
+
+def _ghost(mesh: Mesh, t: int) -> int:
+    """Which corner of triangle `t` is at infinity, or -1."""
+    for k in range(3):
+        if mesh.corners[3 * t + k] == GHOST:
+            return k
+    return -1

@@ -1,0 +1,240 @@
+"""Contour lines for the `images.analysis` module (roadmap 4.8.43): scikit-image 0.26.0's
+`find_contours`, which walks the squares between four pixels and joins the piece of line each one
+holds (marching squares, Lorensen and Cline 1987) to the lines found so far.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, isnan
+
+
+class _Lines(Struct):
+    """The lines being joined. Every point is a node that names the one after it."""
+
+    rows: list[f64]  # each point's row
+    columns: list[f64]  # each point's column
+    keys: list[int]  # each point's own number: two points at one place have one key
+    following: list[int]  # the point after each, or -1 at a line's end
+    first: list[int]  # each line's first point, or -1 once it is part of an earlier line
+    last: list[int]  # each line's last point
+
+
+class _Point(Struct, Copy):
+    """A place where a contour crosses the line between two pixels."""
+
+    row: f64  # its row
+    column: f64  # its column
+    key: int  # its own number, from `_crossing`
+
+
+def _crossing(
+    image: Array[f64, 2], level: f64, row: int, column: int, down: bool,
+) -> _Point:
+    """Where the brightness reaches `level` between the pixel at `row` and `column` and the one
+    below it, or beside it. The key counts three places for each pixel: the pixel itself, and the
+    lines to its right and down."""
+    start = image[row, column]
+    end = image[row + 1, column] if down else image[row, column + 1]
+    share = 0.0 if end == start else (level - start) / (end - start)
+    place = f64(row if down else column) + share
+    pixel = row * image.shape[1] + column
+    key = 3 * pixel + (2 if down else 1)
+    if place == f64(row if down else column):
+        key = 3 * pixel
+    elif place == f64((row if down else column) + 1):
+        key = 3 * (pixel + (image.shape[1] if down else 1))
+    if down:
+        return _Point(row=place, column=f64(column), key=key)
+    return _Point(row=f64(row), column=place, key=key)
+
+
+def _add_point(lines: InOut[_Lines], point: _Point) -> int:
+    """Stores a point and returns its number."""
+    lines.rows.append(point.row)
+    lines.columns.append(point.column)
+    lines.keys.append(point.key)
+    lines.following.append(-1)
+    return len(lines.rows) - 1
+
+
+def _add_piece(
+    lines: InOut[_Lines], starts: InOut[Array[int, 1]], ends: InOut[Array[int, 1]], a: _Point,
+    b: _Point,
+):
+    """Joins the piece from `a` to `b` to the line that ends at `a`, to the one that starts at `b`,
+    to both, or to none. `starts` and `ends` hold, for each key, the line that starts or ends
+    there, or -1. Of two lines joined, the one found first keeps its number."""
+    if a.key == b.key:
+        return
+    after = starts[b.key]
+    before = ends[a.key]
+    starts[b.key] = -1
+    ends[a.key] = -1
+    if after >= 0 and before >= 0:
+        if after == before:
+            closing = _add_point(lines, b)
+            lines.following[lines.last[before]] = closing
+            lines.last[before] = closing
+            return
+        first = lines.first[before]
+        last = lines.last[after]
+        lines.following[lines.last[before]] = lines.first[after]
+        kept = min(before, after)
+        lines.first[max(before, after)] = -1
+        lines.first[kept] = first
+        lines.last[kept] = last
+        starts[lines.keys[first]] = kept
+        ends[lines.keys[last]] = kept
+    elif after >= 0:
+        point = _add_point(lines, a)
+        lines.following[point] = lines.first[after]
+        lines.first[after] = point
+        starts[a.key] = after
+    elif before >= 0:
+        point = _add_point(lines, b)
+        lines.following[lines.last[before]] = point
+        lines.last[before] = point
+        ends[b.key] = before
+    else:
+        first = _add_point(lines, a)
+        last = _add_point(lines, b)
+        lines.following[first] = last
+        lines.first.append(first)
+        lines.last.append(last)
+        starts[a.key] = len(lines.first) - 1
+        ends[b.key] = len(lines.first) - 1
+
+
+def _level_between(image: Array[f64, 2]) -> f64:
+    """The level halfway between the darkest and the brightest pixel, NaN left out."""
+    low = inf
+    high = -inf
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            if not isnan(image[i, j]):
+                low = min(low, image[i, j])
+                high = max(high, image[i, j])
+    return (low + high) / 2.0
+
+
+def find_contours(
+    image: Array[f64, 2], level: f64 | None = None, fully_connected: str = "low",
+    positive_orientation: str = "low",
+) -> Raises[list[Array[f64, 2]], ValueError]:
+    """The lines along which the brightness is `level`, by default halfway between the darkest and
+    the brightest pixel: for each line its points, a row and a column each. A line that closes ends
+    with the point it starts with; one that leaves the picture does not close. Walking a line,
+    the brighter side is on the left with rows growing downward, or on the right with
+    `positive_orientation="high"`. `fully_connected` says whether dark pixels that touch only at a
+    corner belong together (`"low"`) or bright ones do (`"high"`). Squares with a NaN pixel hold no
+    line. Raises `ValueError` for a picture smaller than 2 by 2 and for other words than those.
+
+    Cost: one pass over the picture, and six numbers held for each pixel."""
+    if fully_connected != "low" and fully_connected != "high":
+        raise ValueError(
+            "Parameters \"fully_connected\" must be either \"high\" or \"low\"."
+        )
+    if positive_orientation != "low" and positive_orientation != "high":
+        raise ValueError(
+            "Parameters \"positive_orientation\" must be either \"high\" or \"low\"."
+        )
+    rows = image.shape[0]
+    columns = image.shape[1]
+    if rows < 2 or columns < 2:
+        raise ValueError("Input array must be at least 2x2.")
+    height = _level_between(image) if level is None else level
+    starts: Array[int, 1] = Array.zeros(3 * rows * columns, dtype=int) - 1
+    ends = starts.copy()
+    lines = _Lines(rows=[], columns=[], keys=[], following=[], first=[], last=[])
+    for i in range(rows - 1):
+        for j in range(columns - 1):
+            case = 0
+            if image[i, j] > height:
+                case += 1
+            if image[i, j + 1] > height:
+                case += 2
+            if image[i + 1, j] > height:
+                case += 4
+            if image[i + 1, j + 1] > height:
+                case += 8
+            if case == 0 or case == 15:
+                continue
+            if isnan(image[i, j] + image[i, j + 1] + image[i + 1, j] + image[i + 1, j + 1]):
+                if isnan(image[i, j]) or isnan(image[i, j + 1]):
+                    continue
+                if isnan(image[i + 1, j]) or isnan(image[i + 1, j + 1]):
+                    continue
+            pieces = _pieces_of(case, fully_connected == "high")
+            while pieces > 0:
+                piece = pieces if pieces < 100 else pieces // 100
+                pieces = 0 if pieces < 100 else pieces % 100
+                start = _on_side(image, height, i, j, piece // 10)
+                _add_piece(lines, starts, ends, start, _on_side(image, height, i, j, piece % 10))
+    return _joined(lines, positive_orientation == "high")
+
+
+def _pieces_of(case: int, bright_corners: bool) -> int:
+    """The pieces of line in a square, two digits a piece: the side it starts on and the side it
+    ends on, 1 the top, 2 the right, 3 the bottom and 4 the left. `case` says which pixels lie
+    above the level, the upper left counting 1, the upper right 2, the lower left 4 and the lower
+    right 8. In cases 6 and 9 the bright pixels touch only at a corner, and `bright_corners` says
+    whether they belong together."""
+    if bright_corners and case == 6:
+        return 4123
+    if bright_corners and case == 9:
+        return 1234
+    cases = [0, 14, 21, 24, 43, 13, 2143, 23, 32, 1432, 31, 34, 42, 12, 41, 0]
+    return cases[case]
+
+
+def _on_side(image: Array[f64, 2], level: f64, i: int, j: int, side: int) -> _Point:
+    """Where the contour crosses a side of the square whose upper left pixel is `i`, `j`."""
+    if side == 1:
+        return _crossing(image, level, i, j, False)
+    if side == 2:
+        return _crossing(image, level, i, j + 1, True)
+    if side == 3:
+        return _crossing(image, level, i + 1, j, False)
+    return _crossing(image, level, i, j, True)
+
+
+def _joined(lines: _Lines, backwards: bool) -> list[Array[f64, 2]]:
+    """The points of each line, in the order the lines were found; from the end when
+    `backwards`."""
+    contours: list[Array[f64, 2]] = []
+    for number in range(len(lines.first)):
+        size = 0
+        point = lines.first[number]
+        while point >= 0:
+            size += 1
+            point = lines.following[point]
+        if size == 0:
+            continue
+        contour: Array[f64, 2] = Array.zeros((size, 2))
+        point = lines.first[number]
+        for k in range(size):
+            place = size - 1 - k if backwards else k
+            contour[place, 0] = lines.rows[point]
+            contour[place, 1] = lines.columns[point]
+            point = lines.following[point]
+        contours.append(contour)
+    return contours
+
+
+def find_contours(
+    image: Array[u8, 2], level: f64 | None = None, fully_connected: str = "low",
+    positive_orientation: str = "low",
+) -> Raises[list[Array[f64, 2]], ValueError]:
+    """The lines of one brightness, from 0 to 255, in a picture of bytes."""
+    return find_contours(image.astype(f64), level, fully_connected, positive_orientation)
+
+
+def find_contours(
+    image: Array[bool, 2], level: f64 | None = None, fully_connected: str = "low",
+    positive_orientation: str = "low",
+) -> Raises[list[Array[f64, 2]], ValueError]:
+    """The outlines of a mask: with the default `level` they run halfway between the True pixels
+    and the False ones."""
+    return find_contours(image.astype(f64), level, fully_connected, positive_orientation)

@@ -120,9 +120,9 @@ turned 145°, which is −35° or −0.6109 radians. The centroid of the light i
 - **`LevMarLSQFitter()(guess, columns, rows, cutout)`** fits on the pixel grid the program
   builds, as AstroPy's fitter takes `x`, `y` and `z` arrays; the result is a new model whose
   parameters hold the fit.
-- **No noise from `make_4gaussians_image()`.** Its noise is drawn by Baryon's own generator,
-  not NumPy's, so it would differ from Photutils' image; the ripple is the same in both
-  programs.
+- **`noise=False`** leaves out Photutils' random noise, and a fixed ripple takes its place, so the
+  numbers can be followed by hand. `make_4gaussians_image()` with its noise is the same image in
+  both programs too.
 
 The Python program that prints the same lines:
 

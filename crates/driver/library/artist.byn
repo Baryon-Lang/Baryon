@@ -52,6 +52,7 @@ class Artist(Struct):
     markersize: f64  # a marker's size across, in points
     label: str  # the legend's text; "" keeps the artist out of the legend
     alpha: f64  # the opacity it is drawn with, from 0 to 1
+    mapped: int = -1  # the place in the axes' images of the `Image` that colors each marker, or -1
 
 
 def histogram_bars(heights: Array[f64, 1], edges: Array[f64, 1], color: str, label: str) -> Artist:
@@ -74,11 +75,12 @@ class Image(Struct):
     default extent centres cell `(i, j)` on x = `j` and y = `i`.
     """
 
-    data: Array[f64, 2]  # the values, rows by columns
+    data: Array[f64, 2]  # the values, rows by columns; for a scatter, one row, a value a point
     cmap: Colormap  # the colors
     vmin: f64  # the value drawn in the colormap's first color
     vmax: f64  # the value drawn in its last color
-    extent: tuple[f64, f64, f64, f64]  # left, right, bottom and top, in data coordinates
+    extent: tuple[f64, f64, f64, f64]  # left, right, bottom and top, in data coordinates; NaN
+    # for a scatter's values, which only color its markers
     upper: bool  # row 0 at the top edge, matplotlib's default `origin="upper"`; else the bottom
     alpha: f64  # the opacity each color's own is multiplied by, from 0 to 1
 

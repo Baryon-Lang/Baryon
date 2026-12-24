@@ -4,9 +4,10 @@
 use crate::Unsupported;
 use crate::constant_lists;
 use crate::constants::Constants;
-use crate::debug::UNWIND_TABLE;
+use crate::debug::FRAME;
 use crate::eight_lanes::Lanes;
 use crate::independent::Independent;
+use crate::large_fixed::LargeLoad;
 use crate::late_checks::LateChecks;
 use crate::literal::wrap;
 use crate::tested_sums;
@@ -89,6 +90,8 @@ pub(crate) struct Function<'f, 'a, 'db> {
     pub(crate) late: LateChecks<'db>,
     /// The loops whose iterations touch no element another one changes.
     independent: Independent,
+    /// The last load of a large value.
+    pub(crate) large_load: Option<LargeLoad>,
 }
 
 impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
@@ -127,6 +130,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             lanes: Lanes::new(types, body),
             late: LateChecks::default(),
             independent: Independent::new(types.db, body),
+            large_load: None,
         }
     }
 
@@ -201,7 +205,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
             signature = signature.replacen("define ", "define internal ", 1);
         }
         if let Some(scope) = &self.scope {
-            let _ = write!(signature, " {UNWIND_TABLE} !dbg {scope}");
+            let _ = write!(signature, " {FRAME} !dbg {scope}");
         }
         // Each jump to an earlier block, with where its line ends in the text, where a loop's
         // metadata goes once every block is written.
@@ -273,8 +277,10 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                     return Ok(());
                 }
                 if let Some(value) = self.rvalue(rvalue, ty)? {
-                    let group = self.group(place);
-                    self.line(&format!("store {llvm} {value}, ptr {address}{group}"));
+                    if !self.store_large(&address, ty, &value)? {
+                        let group = self.group(place);
+                        self.line(&format!("store {llvm} {value}, ptr {address}{group}"));
+                    }
                     self.zero_padding(&address, ty)?;
                 }
                 Ok(())
@@ -301,6 +307,7 @@ impl<'f, 'a, 'db> Function<'f, 'a, 'db> {
                 then,
                 otherwise,
             } => {
+                self.keep_early_reads();
                 let (condition, _) = self.value(condition)?;
                 if self.late_exit(&condition, *then, *otherwise) {
                     return Ok(());

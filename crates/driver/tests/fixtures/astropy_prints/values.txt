@@ -1,0 +1,54 @@
+Parameter('amplitude', value=1.0, fixed=True) Parameter('mean', value=2.0, bounds=(None, 4.0)) Parameter('stddev', value=0.1, bounds=(1.1754943508222875e-38, None))
+[Parameter('amplitude', value=1.0, fixed=True)]
+<SigmaClip>
+    sigma: 2.5
+    sigma_lower: 2.0
+    sigma_upper: 2.5
+    maxiters: inf
+    cenfunc: 'mean'
+    stdfunc: 'std'
+    grow: 1.5
+SigmaClip(sigma=2.5, sigma_lower=2.0, sigma_upper=2.5, maxiters=inf, cenfunc='mean', stdfunc='std', grow=1.5) SigmaClip(sigma=3.0, sigma_lower=3.0, sigma_upper=3.0, maxiters=5, cenfunc='median', stdfunc='std', grow=False)
+ColDefs(
+    name = 'count'; format = 'I'; bzero = 32768
+    name = "star's flux"; format = 'E'; unit = 'Jy'; disp = 'F8.3'
+    name = 'grid'; format = '6E'; dim = '(3,2)'
+    name = 'id'; format = 'J'; null = -1
+    name = 'name'; format = '8A'
+)
+name = "star's flux"; format = 'E'; unit = 'Jy'; disp = 'F8.3'
+ColDefs(
+    name = 'count'; format = 'I'; bzero = 32768
+    name = "star's flux"; format = 'E'; unit = 'Jy'; disp = 'F8.3'
+    name = 'grid'; format = '6E'; dim = '(3,2)'
+    name = 'id'; format = 'J'; null = -1
+    name = 'name'; format = '8A'
+)
+BITPIX  =                    8 / array data type                                
+XTENSION= 'BINTABLE'           / binary table extension                         BITPIX  =                    8 / array data type                                NAXIS   =                    2 / number of array dimensions                     NAXIS1  =                   42 / length of dimension 1                          NAXIS2  =                    2 / length of dimension 2                          PCOUNT  =                    0 / number of group parameters                     GCOUNT  =                    1 / number of groups                               TFIELDS =                    5 / number of table fields                         TTYPE1  = 'count   '                                                            TFORM1  = 'I       '                                                            TZERO1  =                32768                                                  TTYPE2  = 'star''s flux'                                                        TFORM2  = 'E       '                                                            TUNIT2  = 'Jy      '                                                            TDISP2  = 'F8.3    '                                                            TTYPE3  = 'grid    '                                                            TFORM3  = '6E      '                                                            TDIM3   = '(3,2)   '                                                            TTYPE4  = 'id      '                                                            TFORM4  = 'J       '                                                            TNULL4  =                   -1                                                  TTYPE5  = 'name    '                                                            TFORM5  = '8A      '                                                            OBSERVER= 'Hubble  '           / who looked                                     EXPTIME =              1.5E-07                                                  HISTORY made for a test                                                         END                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             
+XTENSION= 'BINTABLE'           / binary table extension                         
+BITPIX  =                    8 / array data type                                
+NAXIS   =                    2 / number of array dimensions                     
+NAXIS1  =                   42 / length of dimension 1                          
+NAXIS2  =                    2 / length of dimension 2                          
+PCOUNT  =                    0 / number of group parameters                     
+GCOUNT  =                    1 / number of groups                               
+TFIELDS =                    5 / number of table fields                         
+TTYPE1  = 'count   '                                                            
+TFORM1  = 'I       '                                                            
+TZERO1  =                32768                                                  
+TTYPE2  = 'star''s flux'                                                        
+TFORM2  = 'E       '                                                            
+TUNIT2  = 'Jy      '                                                            
+TDISP2  = 'F8.3    '                                                            
+TTYPE3  = 'grid    '                                                            
+TFORM3  = '6E      '                                                            
+TDIM3   = '(3,2)   '                                                            
+TTYPE4  = 'id      '                                                            
+TFORM4  = 'J       '                                                            
+TNULL4  =                   -1                                                  
+TTYPE5  = 'name    '                                                            
+TFORM5  = '8A      '                                                            
+OBSERVER= 'Hubble  '           / who looked                                     
+EXPTIME =              1.5E-07                                                  
+HISTORY made for a test                                                         

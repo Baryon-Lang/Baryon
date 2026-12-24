@@ -40,6 +40,11 @@ impl<'db> Builder<'db> {
                 self.unsupported(entry, "`**` in a dict display");
                 continue;
             };
+            if self.typed.is_cell_row(node) {
+                let (name, cell) = (self.cell(key), self.cell(value));
+                self.set_entry(place, name, Operand::Move(Place::from(cell)), entry);
+                continue;
+            }
             let key = self.owned_key(ty, key);
             self.dict_set(place, key, value, entry);
         }
@@ -139,6 +144,35 @@ impl<'db> Builder<'db> {
         };
         let key = self.stored_key(self.ty(node), key);
         self.dict_set(place, key, value, node);
+    }
+
+    /// Sets the entry of `pair`, an owned key and value of the tuple type `ty`, in the `dict` at
+    /// `dict`.
+    pub(crate) fn set_pair(
+        &mut self,
+        dict: &Place,
+        (pair, ty): (Operand<'db>, Type<'db>),
+        node: NodeId,
+    ) {
+        let TypeKind::Tuple(parts) = ty.kind(self.db) else {
+            return self.unsupported(node, "a `dict` of values that are not pairs");
+        };
+        let held = self.temporary(ty, node);
+        self.assign(Place::from(held), Rvalue::Use(pair), node);
+        let mut locals = Vec::with_capacity(parts.len());
+        for (field, &part) in (0u32..).zip(parts) {
+            let local = self.temporary(part, node);
+            let from = Place::from(held).project(Projection::Field(field));
+            let value = self.take(from, part);
+            self.assign(Place::from(local), Rvalue::Use(value), node);
+            self.drop_later(local);
+            locals.push((local, part));
+        }
+        let [(key, _), (value, held)] = locals[..] else {
+            return self.unsupported(node, "a `dict` of values that are not pairs");
+        };
+        let value = self.take(Place::from(value), held);
+        self.set_entry(dict, key, value, node);
     }
 
     /// `del d[k]`: removes `k`'s entry, after the check that panics when it is missing, and
@@ -397,11 +431,14 @@ impl<'db> Builder<'db> {
     }
 
     /// A new copy of the key part at `source`, or of a value `get` or `setdefault` reads out, of
-    /// type `ty`: a `str` is copied into a new string, a tuple part by part, and a copy type bit
-    /// for bit.
+    /// type `ty`: a `str` is copied into a new string, a tuple part by part, a type parameter's
+    /// value as each instance's type is, and a copy type bit for bit.
     fn key_copy(&mut self, source: Place, ty: Type<'db>, node: NodeId) -> Operand<'db> {
         match ty.kind(self.db) {
             TypeKind::Str => Operand::Move(self.copied(source, ty, node)),
+            TypeKind::Parameter { .. } if self.needs_drop(ty) => {
+                Operand::Move(self.built_copy_of(source, ty, node))
+            }
             TypeKind::Tuple(items) => {
                 let parts = (0u32..)
                     .zip(items.clone())

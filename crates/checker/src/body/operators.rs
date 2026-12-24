@@ -15,11 +15,13 @@ impl<'db> Body<'db> {
         ) else {
             return self.lowerer.unknown();
         };
-        let (left_type, right_type) = self.operands((left, right), expected);
+        let operator = self.tree.node(node).operator();
+        let (left_type, right_type) = self
+            .listed_operands(operator, (left, right), expected)
+            .unwrap_or_else(|| self.operands((left, right), expected));
         if self.maybe_none(left, left_type) | self.maybe_none(right, right_type) {
             return self.lowerer.unknown();
         }
-        let operator = self.tree.node(node).operator();
         let sides = ((left, left_type), (right, right_type));
         if let Some(result) = self.struct_binary(node, operator, sides.0, sides.1) {
             return result;
@@ -83,6 +85,12 @@ impl<'db> Body<'db> {
         }
         if let Some(result) = self.joined_or_repeated(operator, left, right) {
             return result;
+        }
+        if self.adds_generic_arrays(operator, left, right) {
+            return left;
+        }
+        if operator == Operator::MatrixMultiply && self.float_arrays(left, right) {
+            return self.matrix_product(node, left, right);
         }
         let unknown = self.lowerer.unknown();
         if relations::is_open(self.db, left) || relations::is_open(self.db, right) {
@@ -229,6 +237,9 @@ impl<'db> Body<'db> {
                 "the type parameter's bound does not allow it",
                 None,
             );
+        }
+        if operator == Operator::Negate && self.is_generic_number_array(operand) {
+            return operand;
         }
         if relations::is_open(self.db, operand) && !self.outer_kind(operand) {
             return self.lowerer.unknown();
@@ -392,6 +403,11 @@ impl<'db> Body<'db> {
                 }
                 (left, left_node) = (Some(right_type), right_node);
                 continue;
+            }
+            if count == 1
+                && let Some(answer) = self.units_equal(node, operator, sides.0, sides.1)
+            {
+                return answer;
             }
             // Two quantities compare as their numbers, once the right one is in the left
             // one's unit; the next link of a chain sees the right one as that quantity.

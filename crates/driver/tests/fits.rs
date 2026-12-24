@@ -64,6 +64,61 @@ def main() -> Raises[None, OSError | KeyError]:
     );
 }
 
+/// `header.pop` is typed by where its value goes and `header.set` by its value, and a read of a
+/// header is one of a card's types, a `Header` or a `list[str]`.
+#[test]
+fn a_popped_value_needs_a_type() {
+    let program = r#"
+import fits
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    header = fits.getheader("in.fits")
+    print(header.pop("EXPTIME"))
+    header.pop("FILTER", [1])
+    header.set("AXES", [1, 2])
+    header.set("GAIN", 1.5, below="EXPTIME")
+    counts: list[int] = header["HISTORY"]
+    exposure: float = header.pop("EXPTIME")
+    notes: list[str] = header["HISTORY"]
+    places: fits.Header = header["CR*"]
+    print(exposure, notes, len(places), counts)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: the type of a header value comes from where it goes
+ --> main.byn:5:11
+  |
+5 |     print(header.pop("EXPTIME"))
+  |           ^^^^^^^^^^^^^^^^^^^^^ type not known
+  = note: give it a type, such as `exposure: float = header.pop("EXPTIME")`; to only take the card out, write `del header["EXPTIME"]`
+
+error: a header value is a `str`, an `int`, a `float` or a `bool`, found `list[i64]`
+ --> main.byn:6:26
+  |
+6 |     header.pop("FILTER", [1])
+  |                          ^^^ not a card's type
+
+error: a header value is a `str`, an `int`, a `float` or a `bool`, found `list[i64]`
+ --> main.byn:7:24
+  |
+7 |     header.set("AXES", [1, 2])
+  |                        ^^^^^^ not a card's type
+
+error: `Header.set` has no parameter `below`
+ --> main.byn:8:29
+  |
+8 |     header.set("GAIN", 1.5, below="EXPTIME")
+  |                             ^^^^^ unknown parameter
+
+error: the type of a header value comes from where it goes
+ --> main.byn:9:25
+  |
+9 |     counts: list[int] = header["HISTORY"]
+  |                         ^^^^^^^^^^^^^^^^^ type not known
+  = note: give it a type, such as `exposure: float = header["EXPTIME"]`; a card holds a `str`, an `int`, a `float` or a `bool` (decision 0044)"#
+    );
+}
+
 /// An image type FITS cannot hold, an untyped header value, a value of a type no card holds,
 /// `AstroPy`'s keywords that are not built, a function that is not built, and an unhandled
 /// `KeyError`.
@@ -329,5 +384,44 @@ error: `fits.writeto` does not take `checksum` for a table yet
 10 |     fits.writeto("table.fits", rows, checksum=True)
    |                                               ^^^^ not built yet
    = note: `checksum` applies to images; a table's checksums come later"#
+    );
+}
+
+/// A section is of a type an image holds, is indexed by integers and slices, and can fail.
+#[test]
+fn sections_of_an_image_are_checked() {
+    assert_eq!(
+        check_one(
+            r#"
+import fits
+
+
+def main() -> Raises[None, OSError]:
+    hdul = fits.open("a.fits")
+    flags: Array[bool, 2] = hdul[0].section[0:2, 0:2]
+    named: Array[f32, 2] = hdul[0].section["x", 0:2]
+    part: Array[f32, 2] = hdul[0].section[0:2, 0:2]
+"#
+        ),
+        r#"error: `section` cannot read a FITS image into an `Array[bool, 2]`
+ --> main.byn:6:29
+  |
+6 |     flags: Array[bool, 2] = hdul[0].section[0:2, 0:2]
+  |                             ^^^^^^^^^^^^^^^^^^^^^^^^^ not a type a FITS image holds
+  = note: a FITS image holds integers or floats, such as `Array[f32, 2]`
+
+error: a section of an image is indexed by integers and slices, found `str`
+ --> main.byn:7:44
+  |
+7 |     named: Array[f32, 2] = hdul[0].section["x", 0:2]
+  |                                            ^^^ not an integer
+  = note: for example `hdu.section[1000:1100, ::4]` or `hdu.section[0, ...]`
+
+error: reading a section can fail with `IndexError`, which is not handled here
+ --> main.byn:8:27
+  |
+8 |     part: Array[f32, 2] = hdul[0].section[0:2, 0:2]
+  |                           ^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `IndexError`
+  = note: catch it with `try:` and `except IndexError:`, or let it pass on by declaring `-> Raises[None, OSError | IndexError]`"#
     );
 }

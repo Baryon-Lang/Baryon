@@ -135,8 +135,8 @@ GPU](../reference/gpu.md), a preview for Linux.
 
 ## 3. `math`, exact sums and random numbers
 
-`math` has Python's functions, and `random` has NumPy's Philox generator. This program divides
-by zero, adds numbers a plain sum gets wrong, and draws random numbers:
+`math` has Python's functions, and `random` has NumPy's generators. This program divides by
+zero, adds numbers a plain sum gets wrong, and draws random numbers:
 
 File `numbers/main.byn`:
 
@@ -182,9 +182,13 @@ pi is about 3.152
 - **`Philox`** draws NumPy's numbers bit for bit, and each stream is independent, so each
   `prange` chunk can have its own. The [Monte Carlo example](../examples/monte_carlo_pi.byn)
   does that.
+- **`default_rng(42)`**, also from `random`, is NumPy's usual generator, with `normal`, `poisson`,
+  `integers` and the rest. Use it wherever numbers are drawn one after another.
+- **`Random(42)`** draws the numbers of Python's own `random.Random(42)`, for `randint`, `choice`
+  and `shuffle` of a list.
 
 [Math functions](../reference/array-functions.md#math-functions) lists every function, and [Random
-numbers](../reference/array-functions.md#random-numbers) says which NumPy calls `Philox` matches.
+numbers](../reference/random-numbers.md) every method of the three generators.
 
 ## 4. Linear algebra, Fourier transforms and statistics
 

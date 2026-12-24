@@ -68,7 +68,8 @@ the first of several that keeps its digits:
   first that barely cancels is taken; below 0 Pfaff's are tried first. Near x = 1, and far below 0
   through Pfaff's form, it is a series in 1 − x (DLMF 15.8.4), which has two parts that grow as 1/ε
   where c − a − b is ε from a whole number: there the parts are joined term by term, and at ε = 0
-  the series with a logarithm (DLMF 15.8.10) takes over. Below −1 it can also be a series in 1/x
+  the series with a logarithm (DLMF 15.8.10) takes over, whose four ψ are carried from term to term
+  by ψ(y + 1) = ψ(y) + 1/y. Below −1 it can also be a series in 1/x
   (DLMF 15.8.2). A polynomial is summed in x, 1 − x or 1/x, whichever cancels least. Each derived
   parameter, such as a − b + 1, is kept as an exact sum of two `f64`s, so a factor (a − b + 1 + k)
   near 0 keeps its digits.
@@ -84,7 +85,7 @@ arguments to ±3e4.
 | `hyp0f1` | b from −300 | 13 ULP | 39 of 398, some by giving ∞ |
 | `hyp1f1` | \|a\| up to 100, \|x\| up to 1,000 | 55 ULP | 37 of 1,204 |
 | `hyperu` | a from −35 | 385 ULP | 194 of 803, some by giving ∞ |
-| `hyp2f1` | \|a\|, \|b\|, \|c\| up to 20 | 68 ULP | 143 of 1,243 |
+| `hyp2f1` | \|a\|, \|b\|, \|c\| up to 20 | 103 ULP | 143 of 1,243 |
 
 U's worst cases, from 64 to 385 ULP, are at b below about −30 with |a| below 1, where the series
 it is summed from cancel by up to 64 times. Outside the tested ranges these can lose digits:

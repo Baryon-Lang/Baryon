@@ -236,14 +236,17 @@ impl<'db> Layouter<'_, 'db> {
             TypeKind::Dict { .. }
             | TypeKind::Standard(StandardType::File | StandardType::Hdf5Writer) => Ok(WORD),
             TypeKind::Standard(StandardType::Philox) => WORD.repeat(11).ok_or(too_large),
-            TypeKind::None | TypeKind::Callable { .. } | TypeKind::Function { .. } => {
-                Ok(Layout::EMPTY)
-            }
+            TypeKind::None | TypeKind::Callable { .. } => Ok(Layout::EMPTY),
+            // The variables a lambda reads, as a tuple of them; a function's name has none.
+            TypeKind::Function { captures, .. } if captures.is_empty() => Ok(Layout::EMPTY),
             // A quantity is stored as its number, and a unit read as a value as the number
             // one (decision 0078).
             TypeKind::Quantity { value, .. } => self.layout(*value),
             TypeKind::Unit(_) => Ok(primitive_layout(Primitive::Float(crate::Float::F64))),
-            TypeKind::Tuple(items) => {
+            TypeKind::Tuple(items)
+            | TypeKind::Function {
+                captures: items, ..
+            } => {
                 let fields = self.all(items)?;
                 Ok(Layout::record(fields).ok_or(too_large)?.layout())
             }

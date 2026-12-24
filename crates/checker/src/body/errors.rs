@@ -354,6 +354,9 @@ impl<'db> Body<'db> {
     /// `try` or listed in the function's `Raises`. `what` starts the message, such as
     /// "`solve` can fail with".
     pub(super) fn propagate(&mut self, node: NodeId, what: &str, errors: &[Type<'db>]) {
+        if self.raised_by_lambda(errors) {
+            return;
+        }
         let allowed = self.declared_errors();
         // Inside a `prange` body only a `try` inside the body counts: an error cannot leave a
         // parallel loop (the `parallel` module).

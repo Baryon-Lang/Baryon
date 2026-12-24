@@ -1,0 +1,61 @@
+from collections import Counter
+import csv
+
+
+def first_long(text: dict[str, str], size: int) -> int:
+    for i, value in enumerate(text.values()):
+        if len(value) >= size:
+            return i
+    return -1
+
+
+def main() -> Raises[None, OSError]:
+    masses = {"argon": 39.948, "helium": 4.0026, "neon": 20.18}
+    for i, (name, mass) in enumerate(masses.items()):
+        print(i, name, mass)
+    for i, name in enumerate(masses, start=1):
+        if i == 2:
+            continue
+        print(i, name)
+    names = {"a": "one long text " * 2, "b": "short", "c": "another long text " * 3}
+    print(first_long(names, 30), first_long(names, 99))
+    for i, pair in enumerate(names.items()):
+        print(i, pair[0], len(pair[1]))
+    names["b"] = names["b"] + "er"
+
+    with open("numbered.txt", "w") as f:
+        f.write("name,mass\nargon,39.9\nneon,20.2\n")
+    with open("numbered.txt") as f:
+        for i, line in enumerate(f, 1):
+            if line.startswith("argon"):
+                print(i, line.strip())
+                break
+        else:
+            print("no argon")
+    kept: list[str] = []
+    with open("numbered.txt") as f:
+        for i, line in enumerate(f):
+            kept.append(line)
+            if i == 1:
+                break
+    print(kept)
+    with open("numbered.txt") as f:
+        for i, row in enumerate(csv.reader(f)):
+            print(i, row)
+    with open("numbered.txt") as f:
+        print([f"{i} {row[0]}" for i, row in enumerate(csv.reader(f)) if i > 0])
+    print({name: i for i, name in enumerate(masses)})
+    first = 10
+    for i, letter in enumerate(Counter("abca"), first):
+        print(i, letter, end=" ")
+    empty: dict[str, int] = {}
+    for i, name in enumerate(empty):
+        print(i, name)
+    print()
+    print([i * n for i, (k, n) in enumerate({"x": 3, "y": 4}.items()) for _ in range(2) if k != ""])
+    for i, (a, b) in enumerate(zip([1, 2], ["p", "q"])):
+        for j, (name, mass) in enumerate(masses.items()):
+            if j == i:
+                print(i, a, b, name, mass)
+    for i, star in enumerate({"Vega", "Rigel", "Vega"}, 1):
+        print(i, star)

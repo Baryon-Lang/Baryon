@@ -1,0 +1,300 @@
+"""How one picture lies over another, for the `images.analysis` module (roadmap 4.8.52):
+scikit-image 0.26.0's `phase_cross_correlation` and `estimate_transform`.
+
+The first finds a shift from the pictures themselves, to a share of a pixel by the method of
+Guizar-Sicairos, Thurman and Fienup ("Efficient subpixel image registration algorithms", Optics
+Letters 33, 2008). The second finds a transform from points that were matched.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, and the code its first function was ported from (c)
+2016 Manuel Guizar Sicairos, James R. Fienup and the University of Rochester, all under the BSD
+3-clause license; the full notices are in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import atan2, cos, hypot, nan, pi, sin, sqrt
+
+from fft import irfft2, rfft2
+from images_analysis_levels import checked_pixels
+from images_analysis_warps import ProjectiveTransform
+from linalg import LinAlgError, inv, svd
+
+# The smallest size a product of the two spectra is divided by: 100 times the spacing of floats
+# at 1.
+_LEAST: Final = 2.220446049250313e-14
+
+
+def _power(spectrum: Array[complex128, 2], columns: int) -> f64:
+    """The sum of the squared sizes of all the numbers of the transform of a real picture with
+    `columns` columns, of which `spectrum` holds the first half: the rest mirror them."""
+    sizes: Array[f64, 1] = Array.zeros(spectrum.shape[0])
+    for i in prange(spectrum.shape[0]):
+        total = 0.0
+        for j in range(spectrum.shape[1]):
+            value = spectrum[i, j]
+            times = 1.0 if j == 0 or 2 * j == columns else 2.0
+            total += times * (value.real * value.real + value.imag * value.imag)
+        sizes[i] = total
+    return sizes.sum()
+
+
+def _largest(values: Array[f64, 2]) -> tuple[int, int]:
+    """The row and column of the largest number, the first of equal ones."""
+    best = -1.0
+    place = (0, 0)
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            if values[i, j] > best:
+                best = values[i, j]
+                place = (i, j)
+    return place
+
+
+def _frequency(place: int, count: int) -> int:
+    """How many turns the number at `place` of a transform of `count` makes, below 0 past half."""
+    return place if place < (count + 1) // 2 else place - count
+
+
+def _waves(
+    size: int, first: f64, count: int, factor: f64,
+) -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """The numbers that turn `count` frequencies into the correlation at `size` places from
+    `first`, `factor` of them to a pixel: the real parts and the imaginary ones, a row for each
+    frequency."""
+    real: Array[f64, 2] = Array.zeros((count, size))
+    imaginary: Array[f64, 2] = Array.zeros((count, size))
+    for j in range(count):
+        for k in range(size):
+            turns = (f64(k) + first) * f64(_frequency(j, count)) / (f64(count) * factor)
+            real[j, k] = cos(2.0 * pi * turns)
+            imaginary[j, k] = sin(2.0 * pi * turns)
+    return real, imaginary
+
+
+def _refined(
+    product: Array[complex128, 2], columns: int, shift: tuple[f64, f64], factor: f64, size: int,
+) -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """The correlation, its real part and its imaginary one, on a grid of `size` places each way
+    about `shift`, `factor` of them to a pixel. `product` holds the first half of the transform's
+    `columns`."""
+    rows = product.shape[0]
+    middle = f64(size // 2)
+    along_real, along_imaginary = _waves(size, shift[1] * factor - middle, columns, factor)
+    part_real: Array[f64, 2] = Array.zeros((rows, size))
+    part_imaginary: Array[f64, 2] = Array.zeros((rows, size))
+    for i in prange(rows):
+        for j in range(columns):
+            mirrored = j >= product.shape[1]
+            value = product[(rows - i) % rows if mirrored else i, columns - j if mirrored else j]
+            x = value.real
+            y = -value.imag if mirrored else value.imag
+            for k in range(size):
+                part_real[i, k] += x * along_real[j, k] - y * along_imaginary[j, k]
+                part_imaginary[i, k] += x * along_imaginary[j, k] + y * along_real[j, k]
+    down_real, down_imaginary = _waves(size, shift[0] * factor - middle, rows, factor)
+    real: Array[f64, 2] = Array.zeros((size, size))
+    imaginary: Array[f64, 2] = Array.zeros((size, size))
+    for i in range(rows):
+        for m in range(size):
+            x, y = down_real[i, m], down_imaginary[i, m]
+            for k in range(size):
+                real[m, k] += x * part_real[i, k] - y * part_imaginary[i, k]
+                imaginary[m, k] += x * part_imaginary[i, k] + y * part_real[i, k]
+    return real, imaginary
+
+
+def phase_cross_correlation(
+    reference_image: Array[f64, 2], moving_image: Array[f64, 2], upsample_factor: int = 1,
+    normalization: str | None = "phase",
+) -> Raises[tuple[Array[f64, 1], f64, f64], ValueError]:
+    """How many rows and columns `moving_image` must be moved by to lie over `reference_image`, to
+    1 part in `upsample_factor` of a pixel; then the error left, from 0 to 1, and the phase between
+    the two, near 0 for pictures of the same sign. The pictures are taken to go round at their
+    edges. `normalization` of `"phase"` compares patterns only, which suits sharp pictures with
+    little noise; None also weighs how strong they are, which suits noisy ones. Raises `ValueError`
+    for shapes that differ, NaN, infinity, an `upsample_factor` outside 1 to 1000 and another
+    `normalization`. Cost: three Fourier transforms, then the picture's size times 1.5 times
+    `upsample_factor`."""
+    rows, columns = reference_image.shape
+    if rows != moving_image.shape[0] or columns != moving_image.shape[1]:
+        raise ValueError("images must be same shape")
+    checked_pixels(rows, columns)
+    if upsample_factor < 1 or upsample_factor > 1000:
+        raise ValueError(f"upsample_factor must be from 1 to 1000, not {upsample_factor}")
+    if normalization is not None and normalization != "phase":
+        raise ValueError("normalization must be either phase or None")
+    if not (abs(reference_image).max() < 1.0e150 and abs(moving_image).max() < 1.0e150):
+        raise ValueError("the pictures must hold finite numbers, below 1e150")
+    # The transform of a real picture mirrors itself, so half of it is enough.
+    reference = rfft2(reference_image)
+    moving = rfft2(moving_image)
+    even = normalization is not None
+    product = reference.copy()
+    for i in prange(rows):
+        for j in range(reference.shape[1]):
+            value = reference[i, j] * moving[i, j].conjugate()
+            if even:
+                share = 1.0 / max(abs(value), _LEAST)
+                value = complex(value.real * share, value.imag * share)
+            product[i, j] = value
+    correlation = irfft2(product, (rows, columns))
+    row, column = _largest(abs(correlation))
+    peak = complex(correlation[row, column], 0.0)
+    # Past the middle a shift is one the other way.
+    down = f64(row - rows if row > rows // 2 else row)
+    along = f64(column - columns if column > columns // 2 else column)
+    strength = _power(reference, columns) * _power(moving, columns)
+    if upsample_factor == 1:
+        strength /= f64(rows * columns) * f64(rows * columns)
+    else:
+        factor = f64(upsample_factor)
+        size = (3 * upsample_factor + 1) // 2
+        real, imaginary = _refined(product, columns, (down, along), factor, size)
+        sizes: Array[f64, 2] = Array.zeros(real.shape)
+        for i in range(real.shape[0]):
+            for j in range(real.shape[1]):
+                sizes[i, j] = hypot(real[i, j], imaginary[i, j])
+        row, column = _largest(sizes)
+        peak = complex(real[row, column], imaginary[row, column])
+        down += f64(row - size // 2) / factor
+        along += f64(column - size // 2) / factor
+    shift: Array[f64, 1] = Array.zeros(2)
+    shift[0] = down if rows > 1 else 0.0
+    shift[1] = along if columns > 1 else 0.0
+    square = peak.real * peak.real + peak.imag * peak.imag
+    error = nan if strength == 0.0 else sqrt(abs(1.0 - square / strength))
+    return shift, error, atan2(peak.imag, peak.real)
+
+
+def phase_cross_correlation(
+    reference_image: Array[u8, 2], moving_image: Array[u8, 2], upsample_factor: int = 1,
+    normalization: str | None = "phase",
+) -> Raises[tuple[Array[f64, 1], f64, f64], ValueError]:
+    """The same for two pictures of bytes."""
+    return phase_cross_correlation(
+        reference_image.astype(f64), moving_image.astype(f64), upsample_factor, normalization,
+    )
+
+
+def _similar(
+    src: Array[f64, 2], dst: Array[f64, 2], scaled: bool,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The turn, the shift and, when `scaled`, the size that bring `src` nearest to `dst` by least
+    squares. With both sets about their means, the best turn is the angle of the sum of `dst`
+    times `src` reversed, both read as complex numbers."""
+    count = src.shape[0]
+    means: Array[f64, 1] = Array.zeros(4)
+    for axis in range(2):
+        means[axis] = src[:, axis].copy().mean()
+        means[2 + axis] = dst[:, axis].copy().mean()
+    along, across, spread, reach = 0.0, 0.0, 0.0, 0.0
+    for k in range(count):
+        x, y = src[k, 0] - means[0], src[k, 1] - means[1]
+        u, v = dst[k, 0] - means[2], dst[k, 1] - means[3]
+        along += x * u + y * v
+        across += x * v - y * u
+        spread += x * x + y * y
+        reach += u * u + v * v
+    size = hypot(along, across)
+    if not size > 1.0e-15 * sqrt(spread * reach):
+        raise ValueError("Poor conditioning for estimation")
+    scale = size / spread if scaled else 1.0
+    a, b = scale * along / size, scale * across / size
+    params: Array[f64, 2] = Array.zeros((3, 3))
+    params[0, 0], params[0, 1] = a, -b
+    params[1, 0], params[1, 1] = b, a
+    params[0, 2] = means[2] - (a * means[0] - b * means[1])
+    params[1, 2] = means[3] - (b * means[0] + a * means[1])
+    params[2, 2] = 1.0
+    return params
+
+
+def _centred(points: Array[f64, 2]) -> Raises[Array[f64, 2], ValueError]:
+    """The 3 by 3 numbers that move `points` about 0 and scale them to a root mean square distance
+    of the root of 2 (Hartley, "In defense of the eight-point algorithm", 1997)."""
+    x = points[:, 0].copy()
+    y = points[:, 1].copy()
+    left, top = x.mean(), y.mean()
+    size = sqrt(((x - left) ** 2 + (y - top) ** 2).mean())
+    if not size > 0.0:
+        raise ValueError("Scaling generated NaN values")
+    scale = sqrt(2.0) / size
+    result: Array[f64, 2] = Array.zeros((3, 3))
+    result[0, 0] = scale
+    result[1, 1] = scale
+    result[0, 2] = -scale * left
+    result[1, 2] = -scale * top
+    result[2, 2] = 1.0
+    return result
+
+
+def _general(
+    src: Array[f64, 2], dst: Array[f64, 2], projective: bool,
+) -> Raises[Array[f64, 2], LinAlgError | ValueError]:
+    """The affine or projective numbers that bring `src` nearest to `dst` by total least squares:
+    the singular vector of the smallest singular value of the equations of all points."""
+    count = src.shape[0]
+    unknowns = 8 if projective else 6
+    before, after = _centred(src), _centred(dst)
+    equations: Array[f64, 2] = Array.zeros((2 * count, unknowns + 1))
+    for k in range(count):
+        x = before[0, 0] * src[k, 0] + before[0, 2]
+        y = before[1, 1] * src[k, 1] + before[1, 2]
+        for axis in range(2):
+            goal = after[axis, axis] * dst[k, axis] + after[axis, 2]
+            line = axis * count + k
+            equations[line, 3 * axis] = x
+            equations[line, 3 * axis + 1] = y
+            equations[line, 3 * axis + 2] = 1.0
+            if projective:
+                equations[line, 6] = -goal * x
+                equations[line, 7] = -goal * y
+            equations[line, unknowns] = goal
+    # The vector wanted is the last of a full set, which fewer equations than unknowns lack.
+    _, values, vectors = svd(equations, 2 * count < unknowns + 1)
+    if not values[0] > 0.0:
+        raise ValueError("Poor conditioning for estimation")
+    last = vectors[unknowns, unknowns]
+    if abs(last) <= 1.0e-8:
+        raise ValueError("Right singular vector has 0 final element")
+    found: Array[f64, 2] = Array.zeros((3, 3))
+    for k in range(unknowns):
+        found[k // 3, k % 3] = -vectors[unknowns, k] / last
+    found[2, 2] = 1.0
+    params = inv(after) @ found @ before
+    return params / params[2, 2]
+
+
+def estimate_transform(
+    ttype: str, src: Array[f64, 2], dst: Array[f64, 2],
+) -> Raises[ProjectiveTransform, ValueError]:
+    """The transform that brings the points `src` nearest to the points `dst`, a column and a row in
+    each line. A `ttype` of `"euclidean"` turns and moves, `"similarity"` also changes the size, and
+    both need 2 points; `"affine"` also stretches and slants and needs 3; `"projective"` also tilts
+    and needs 4. More points than that share out the error. Raises `ValueError` for another
+    `ttype`, too few points, points that are not finite, shapes that differ, and points that leave
+    the transform open, such as three on one line for an affine one."""
+    needed = 4
+    match ttype:
+        case "euclidean" | "similarity":
+            needed = 2
+        case "affine":
+            needed = 3
+        case "projective":
+            needed = 4
+        case _:
+            raise ValueError(f"the transformation type '{ttype}' is not implemented")
+    if src.shape[1] != 2 or dst.shape[1] != 2 or src.shape[0] != dst.shape[0]:
+        raise ValueError("src and dst must have the same shape, 2 numbers in each line")
+    if src.shape[0] < needed:
+        raise ValueError(f"{ttype} needs {needed} points or more, not {src.shape[0]}")
+    if not (abs(src).max() < 1.0e150 and abs(dst).max() < 1.0e150):
+        raise ValueError("the points must be finite numbers")
+    if needed == 2:
+        return ProjectiveTransform(_similar(src, dst, ttype == "similarity"))
+    try:
+        params = _general(src, dst, ttype == "projective")
+        if not abs(params).max() < 1.0e300:
+            raise ValueError("Poor conditioning for estimation")
+        return ProjectiveTransform(params)
+    except LinAlgError:
+        raise ValueError("Poor conditioning for estimation")

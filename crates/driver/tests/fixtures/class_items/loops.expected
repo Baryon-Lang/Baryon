@@ -4,4 +4,4 @@
 1 b!
 2 alpha is a long enough word!
 3 b!
-index IndexError(message='four')
+index four

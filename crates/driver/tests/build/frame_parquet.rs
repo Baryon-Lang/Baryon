@@ -334,8 +334,7 @@ fn a_file_unlike_the_schema_is_an_error() {
         other.parquet: the file has no column 'nope'\n\
         text.parquet: not a Parquet file\n\
         cut.parquet: the file is cut short, with no metadata at its end\n\
-        OSError(kind=ErrorKind.FILE_NOT_FOUND, errno=2, strerror='No such file or \
-        directory', filename='none.parquet')\n   \
+        [Errno 2] No such file or directory: 'none.parquet'\n   \
            ratio  count label  big\n\
         0    0.5      1     a    1\n\
         1    NaN   <NA>     b  300\n\

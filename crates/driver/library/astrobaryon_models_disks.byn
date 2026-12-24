@@ -15,6 +15,7 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_compound_leaves_2d import Operand2D
 from astrobaryon_models_fittable import Fittable2DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_text import text_2d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 
@@ -41,6 +42,10 @@ class Disk2D(Struct, Fittable2DModel):
         self.x_0 = Parameter("x_0", x_0)
         self.y_0 = Parameter("y_0", y_0)
         self.R_0 = Parameter("R_0", R_0)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_2d("Disk2D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:
@@ -183,6 +188,10 @@ class Ring2D(Struct, Fittable2DModel):
         self.r_in = Parameter("r_in", inner)
         self.width = Parameter("width", across)
 
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_2d("Ring2D", self.fit_parameters())
+
     @property
     def param_names(self) -> list[str]:
         """The parameters' names, in `AstroPy`'s order."""
@@ -318,6 +327,10 @@ class TrapezoidDisk2D(Struct, Fittable2DModel):
         self.y_0 = Parameter("y_0", y_0)
         self.R_0 = Parameter("R_0", R_0)
         self.slope = Parameter("slope", slope)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_2d("TrapezoidDisk2D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:

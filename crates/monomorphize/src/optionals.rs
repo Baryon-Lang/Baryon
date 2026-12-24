@@ -164,7 +164,7 @@ impl<'db> Flattening<'_, 'db> {
             }
             // A view's elements are the array's.
             (
-                Projection::Slice(_) | Projection::Transpose | Projection::Reshape(_),
+                Projection::Slice(_) | Projection::Transpose(_) | Projection::Reshape(_),
                 TypeKind::Array { .. } | TypeKind::Fixed { .. },
             ) => Some(ty),
             (Projection::Value, TypeKind::Optional(value)) => Some(*value),
@@ -186,7 +186,8 @@ impl<'db> Flattening<'_, 'db> {
             }
             Rvalue::Aggregate(_, operands)
             | Rvalue::NewArray(_, operands)
-            | Rvalue::ZeroedArray(_, operands) => {
+            | Rvalue::ZeroedArray(_, operands)
+            | Rvalue::Reshaped(_, operands) => {
                 for operand in operands {
                     self.operand(operand);
                 }

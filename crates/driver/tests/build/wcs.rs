@@ -54,6 +54,18 @@ fn headers_write_as_astropy_writes_them() -> io::Result<()> {
     Ok(())
 }
 
+/// The date of an observation, given as `DATE-OBS` in 24 spellings, as `MJD-OBS` or as both, is
+/// filled in and written by `to_header` as `AstroPy` does, and `calc_footprint` gives its corners
+/// of four images, with and without SIP and to the pixels' centres and edges (roadmap 4.2.18.25).
+#[test]
+fn dates_and_footprints_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/dates.byn");
+    let files = ["cd.fits", "crota.fits", "pc.fits", "sip.fits"];
+    let printed = fixture_output("astrobaryon-wcs-dates", program, &files)?;
+    assert_eq!(printed, include_str!("../fixtures/wcs/dates.txt"));
+    Ok(())
+}
+
 /// Four FITS headers, with `CD`, `PC` and `CDELT`, `CROTA2` and `PV` cards, give `AstroPy`'s
 /// world coordinates and pixels to nine decimals, and the header's image shape and frame.
 #[test]
@@ -63,6 +75,18 @@ fn headers_read_as_astropy_reads_them() -> io::Result<()> {
     let printed = fixture_output("astrobaryon-wcs-headers", program, &files)?;
     let expected = include_str!("../fixtures/wcs/headers.txt");
     assert_eq!(printed, format!("{expected}(10, 8) (8, 10) ICRS True\n"));
+    Ok(())
+}
+
+/// Six headers with the plate solution of a Digitized Sky Survey image, alone or beside a system
+/// near to it, give `AstroPy`'s reference pixels, frames and world coordinates to ten decimals of a
+/// degree, 4e-7 arcseconds, and the pixels come back (issue #2862).
+#[test]
+fn survey_plates_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/plates.byn");
+    let printed = fixture_output("astrobaryon-wcs-plates", program, &["plates.fits"])?;
+    let expected = include_str!("../fixtures/wcs/plates.txt");
+    assert_eq!(printed, format!("{expected}True\n"));
     Ok(())
 }
 
@@ -77,6 +101,21 @@ fn older_and_unusual_cards_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/wcs/cards.byn");
     let printed = fixture_output("astrobaryon-wcs-cards", program, &["cards.fits"])?;
     assert_eq!(printed, include_str!("../fixtures/wcs/cards.txt"));
+    Ok(())
+}
+
+/// 22 headers with axes in arcseconds, arcminutes, milliarcseconds, radians or turns, with `CDELT`,
+/// `CD` and `CROTA2` cards, are read in degrees as `AstroPy` reads them: reference value, unit,
+/// pixel scales and world coordinates. Linear axes keep their unit, and a celestial axis in a
+/// unit that is not an angle raises `ValueError` (roadmap 4.2.19.25).
+#[test]
+fn angles_are_read_in_degrees() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/units.byn");
+    let printed = fixture_output("astrobaryon-wcs-units", program, &["units.fits"])?;
+    let expected = include_str!("../fixtures/wcs/units.txt");
+    let refused = ["m", "Arcsec", "hour"]
+        .map(|unit| format!("CUNIT2: a celestial axis needs an angle, not '{unit}'\n"));
+    assert_eq!(printed, format!("{expected}{}", refused.concat()));
     Ok(())
 }
 
@@ -411,5 +450,116 @@ fn solar_axes_are_named_in_their_comments() -> io::Result<()> {
          Helioprojective latitude, TAN projection\n\
          Heliographic longitude, CAR projection\n\
          Heliographic latitude, CAR projection\n",
+    )
+}
+
+/// More points than one core takes alone, both ways, each beside the same point sent alone.
+const MANY_POINTS: &str = "\
+from astrobaryon.wcs import WCS, NoConvergence, Sip
+
+
+def main() -> Raises[None, ValueError | NoConvergence]:
+    checked = 0
+    for declination in [90.0, 2.5]:
+        w = WCS(naxis=2)
+        w.wcs.ctype = [\"RA---TAN-SIP\", \"DEC--TAN-SIP\"]
+        w.wcs.crpix = Array([512.5, 512.5])
+        w.wcs.crval = Array([150.0, declination])
+        w.wcs.cdelt = Array([-0.0002, 0.0002])
+        a, b = Array.zeros((3, 3)), Array.zeros((3, 3))
+        a[2, 0] = 1.3e-6
+        b[1, 1] = -2.3e-6
+        w.sip = Sip(a, b, None, None, Array([500.0, 520.0]))
+        x, y = Array.zeros(700), Array.zeros(700)
+        for k in range(700):
+            x[k] = float((k * 37) % 1024) + 0.25
+            y[k] = float((k * 101) % 1024)
+        ra, dec = w.all_pix2world(x, y, 0)
+        plain_ra, plain_dec = w.wcs_pix2world(x, y, 0)
+        plain_x, plain_y = w.wcs_world2pix(ra, dec, 0)
+        focal_x, focal_y = w.pix2foc(x, y, 0)
+        for k in range(700):
+            one_x, one_y = Array([x[k]]), Array([y[k]])
+            one_ra, one_dec = w.all_pix2world(one_x, one_y, 0)
+            assert one_ra[0] == ra[k] and one_dec[0] == dec[k]
+            one_ra, one_dec = w.wcs_pix2world(one_x, one_y, 0)
+            assert one_ra[0] == plain_ra[k] and one_dec[0] == plain_dec[k]
+            first, second = w.wcs_world2pix(ra[k:k + 1], dec[k:k + 1], 0)
+            assert first[0] == plain_x[k] and second[0] == plain_y[k]
+            first, second = w.pix2foc(one_x, one_y, 0)
+            assert first[0] == focal_x[k] and second[0] == focal_y[k]
+            checked += 1
+        back_x, back_y = w.all_world2pix(ra, dec, 0)
+        assert abs(back_x - x).max() < 1.0e-4 and abs(back_y - y).max() < 1.0e-4
+    print(checked)
+";
+
+/// Points mapped on every core come out as each does alone, bit for bit, with and without a SIP
+/// distortion, about a pole and away from it (roadmap 4.2.14.13).
+#[test]
+fn many_points_map_as_each_does_alone() -> io::Result<()> {
+    prints("astrobaryon-wcs-many", MANY_POINTS, "1400\n")
+}
+
+/// Points through every projection in both orders of the axes, about both celestial poles and
+/// elsewhere, on pixels and angles whole and not, past the maps' edges too; each beside the same
+/// point sent alone.
+const MANY_PROJECTIONS: &str = "\
+from astrobaryon.wcs import WCS
+
+
+def same(a: f64, b: f64) -> bool:
+    return a == b or (a != a and b != b)
+
+
+def main() -> Raises[None, ValueError]:
+    checked, outside = 0, 0
+    for code in [\"TAN\", \"SIN\", \"ARC\", \"ZEA\", \"STG\", \"CAR\", \"CEA\", \"MER\", \"AIT\"]:
+        for case in range(4):
+            w = WCS(naxis=2)
+            swapped = case % 2 == 1
+            w.wcs.ctype = [\"RA---\" + code, \"DEC--\" + code]
+            lon = [0.0, 150.1, 210.0, -30.0][case]
+            lat = [0.0, 2.2, 90.0, -90.0][case]
+            if code in [\"CAR\", \"CEA\", \"MER\", \"AIT\"]:
+                lat = 0.0
+            w.wcs.crval = Array([lon, lat])
+            if swapped:
+                w.wcs.ctype = [\"DEC--\" + code, \"RA---\" + code]
+                w.wcs.crval = Array([lat, lon])
+            w.wcs.crpix = Array([9.0, 9.0])
+            w.wcs.cdelt = Array([-9.0, 5.0])
+            for count in [15, 16, 300]:
+                x, y = Array.zeros(count), Array.zeros(count)
+                first, second = Array.zeros(count), Array.zeros(count)
+                for k in range(count):
+                    x[k] = float(k % 17) + (0.3 if k % 3 == 0 else 0.0)
+                    y[k] = float(k // 17)
+                    first[k] = float((k * 45) % 720 - 360) + (0.7 if k % 5 == 0 else 0.0)
+                    second[k] = float((k * 15) % 195 - 90)
+                if swapped:
+                    first, second = second.copy(), first.copy()
+                a, b = w.wcs_pix2world(x, y, 0)
+                c, d = w.wcs_world2pix(first, second, 0)
+                for k in range(count):
+                    e, f = w.pixel_to_world_values(x[k], y[k])
+                    assert same(a[k], e) and same(b[k], f)
+                    e, f = w.world_to_pixel_values(first[k], second[k])
+                    assert same(c[k], e) and same(d[k], f)
+                    checked += 1
+                    outside += int(a[k] != a[k]) + int(c[k] != c[k])
+    print(checked, outside > 1000)
+    none = Array.zeros(0)
+    a, b = WCS(naxis=2).wcs_pix2world(none, none, 0)
+    print(len(a), len(b))
+";
+
+/// Points mapped a block at a time come out as each does alone, bit for bit (roadmap 4.2.14.14).
+#[test]
+fn blocks_of_points_map_as_each_does_alone() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-blocks",
+        MANY_PROJECTIONS,
+        "11916 True\n0 0\n",
     )
 }

@@ -154,7 +154,7 @@ fn element(place: &Place) -> Option<Element<'_>> {
     let (path, steps) = place.projections.split_at(position);
     let (view, steps) = match steps {
         [
-            view @ (Projection::Slice(_) | Projection::Transpose),
+            view @ (Projection::Slice(_) | Projection::Transpose(_)),
             steps @ ..,
         ] => (Some(view), steps),
         _ => (None, steps),
@@ -289,7 +289,8 @@ fn operands<'b, 'db>(value: &'b Rvalue<'db>) -> Option<Vec<&'b Operand<'db>>> {
         }
         Rvalue::Aggregate(_, operands)
         | Rvalue::NewArray(_, operands)
-        | Rvalue::ZeroedArray(_, operands) => Some(operands.iter().collect()),
+        | Rvalue::ZeroedArray(_, operands)
+        | Rvalue::Reshaped(_, operands) => Some(operands.iter().collect()),
         // The shape of an array or the kind of a value, not an element.
         Rvalue::Length(..)
         | Rvalue::Stride(..)

@@ -79,11 +79,12 @@ Call a model on a point, two arrays of points, or the two grids of an image. As 
 [fittable models](astrobaryon-modeling.md), each parameter has a `value`, `fixed` and `bounds`,
 `with_parameters` gives a copy with other values, and the fitters take any of them. By default the
 width parameters are fixed, as in Photutils, so a fit moves `flux`, `x_0` and `y_0`; write
-`star.fwhm.fixed = False` to fit a width too. `evaluate` and `fit_deriv` take the parameters as
-arguments, `bounding_box` is the rectangle, `((y_low, y_high), (x_low, x_high))`, past which the
-model is taken as dark, and `bbox_factor` sets its size. `fit_bounding_box(values)` is that
-rectangle for other parameter values, an array of them in the order in which `evaluate` takes them
-after `x` and `y`.
+`star.fwhm.fixed = False` to fit a width too. `star.fwhm.min` and `star.fwhm.max` keep a fit
+between two values, where Photutils sets `star.fwhm.bounds`. `evaluate` and `fit_deriv` take the
+parameters as arguments, `bounding_box` is the rectangle, `((y_low, y_high), (x_low, x_high))`,
+past which the model is taken as dark, and `bbox_factor` sets its size. `fit_bounding_box(values)`
+is that rectangle for other parameter values, an array of them in the order in which `evaluate`
+takes them after `x` and `y`.
 
 ## Models from images
 
@@ -105,6 +106,69 @@ shift.
 
 `PSFModel` is the trait all eleven models share, for a function that takes any of them:
 `def draw[M: PSFModel](star: M)`.
+
+### A star of your own
+
+A struct of your own with the trait `PSFModel` is fitted and drawn like the models above. It gives
+its parameters, a copy with other values, its light at a list of points, the derivatives or `None`,
+and the rectangle outside which it is dark. This is the star of Photutils' user guide, a narrow
+core with faint wings, whose shape is held while its place and flux are fitted:
+
+```python
+from astrobaryon.modeling import Parameter
+from math import exp, pi
+from photutils.psf import PSFModel
+
+
+class DoubleGaussianPSF(Struct, PSFModel):
+    """A star with a narrow core and faint wings, each a round Gaussian."""
+
+    flux: f64
+    x_0: f64
+    y_0: f64
+    sigma_core: f64
+    sigma_wing: f64
+    wing_ratio: f64
+
+    def fit_parameters(self) -> list[Parameter]:
+        return [
+            Parameter("flux", self.flux), Parameter("x_0", self.x_0), Parameter("y_0", self.y_0),
+            Parameter("sigma_core", self.sigma_core, fixed=True),
+            Parameter("sigma_wing", self.sigma_wing, fixed=True),
+            Parameter("wing_ratio", self.wing_ratio, fixed=True),
+        ]
+
+    def with_parameters(self, values: Array[f64, 1]) -> Self:
+        return DoubleGaussianPSF(
+            values[0], values[1], values[2], values[3], values[4], values[5],
+        )
+
+    def fit_evaluate(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 1]:
+        core, wing, ratio = values[3], values[4], values[5]
+        total = 2.0 * pi * (core**2 + ratio * wing**2)
+        out: Array[f64, 1] = Array.zeros(len(x))
+        for k in range(len(x)):
+            r2 = (x[k] - values[1])**2 + (y[k] - values[2])**2
+            light = exp(-0.5 * r2 / core**2) + ratio * exp(-0.5 * r2 / wing**2)
+            out[k] = values[0] * light / total
+        return out
+
+    def fit_derivatives(
+        self, x: Array[f64, 1], y: Array[f64, 1], values: Array[f64, 1]
+    ) -> Array[f64, 2] | None:
+        return None  # the fitter measures them by small steps
+
+    def fit_bounding_box(self, values: Array[f64, 1]) -> tuple[tuple[f64, f64], tuple[f64, f64]]:
+        reach = 5.0 * values[4]
+        return (
+            (values[2] - reach, values[2] + reach), (values[1] - reach, values[1] + reach),
+        )
+```
+
+`PSFPhotometry(DoubleGaussianPSF(1.0, 0.0, 0.0, 1.2, 3.5, 0.1), (9, 9), aperture_radius=4.0)` then
+measures stars with it. Give the derivatives, one row for each parameter, for a faster fit.
 
 ## Reading Hubble and Webb models
 

@@ -1,5 +1,6 @@
 //! Parallel code generation (roadmap 2.6): a program with enough code is written as several
-//! LLVM modules, one `clang` each, and the results do not change.
+//! LLVM modules, one `clang` each, and the results do not change. A release build is split too
+//! once it is large, with what its functions know of each other kept (roadmap 2.32).
 
 use super::{BARYON, baryon_build, build_runtime, package, stderr};
 use driver::{Profile, Session};
@@ -93,4 +94,121 @@ fn split_programs_print_the_same_bits() {
     assert!(built.status.success(), "{}", stderr(&built));
     let ran = Command::new(&release).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&ran.stdout), expected());
+}
+
+/// How many functions [`large_program`] writes, of [`LINES`] additions each: about 130 KB of LLVM
+/// IR each and 10 MB in all, past the 8 MB at which a release build is split.
+const LARGE: usize = 80;
+
+/// How many additions each function of [`large_program`] makes for one element.
+const LINES: usize = 40;
+
+/// A program of [`LARGE`] large functions that all call the small `half` and `item`, and a `main`
+/// that prints each one's sum over ten numbers. With an argument, the last one then reads past the
+/// ten.
+fn large_program() -> String {
+    let mut text = "\
+import sys
+
+
+def half(value: f64) -> f64:
+    return value * 0.5
+
+
+def item(x: Array[f64, 1], i: int) -> f64:
+    return x[i]
+
+
+"
+    .to_owned();
+    for number in 0..LARGE {
+        let _ = write!(
+            text,
+            "def total_{number}(x: Array[f64, 1], count: int) -> f64:\n    s = {number}.0\n    \
+             for i in range(count):\n        s += item(x, i) * 0.0\n"
+        );
+        for line in 0..LINES {
+            let _ = writeln!(text, "        s += half(x[i]) / {line}.7");
+        }
+        text.push_str("    return s\n\n\n");
+    }
+    text.push_str("def main():\n    x = Array.zeros(10)\n");
+    text.push_str("    for i in range(10):\n        x[i] = 0.1 * i\n");
+    for number in 0..LARGE {
+        let _ = writeln!(text, "    print(total_{number}(x, 10))");
+    }
+    text.push_str("    if len(sys.argv) > 1:\n");
+    let _ = writeln!(text, "        print(total_{}(x, 11))", LARGE - 1);
+    text
+}
+
+/// What [`large_program`] prints: the same additions, in the same order, in Rust.
+fn large_sums() -> String {
+    let mut text = String::new();
+    for number in 0..LARGE {
+        let mut sum = f64::from(u32::try_from(number).unwrap_or(0));
+        for i in 0..10 {
+            for line in 0..LINES {
+                let divisor: f64 = format!("{line}.7").parse().unwrap_or(0.0);
+                sum += 0.1 * f64::from(i) * 0.5 / divisor;
+            }
+        }
+        let _ = writeln!(text, "{sum}");
+    }
+    text
+}
+
+/// In a large release build, each module has a private copy of the small function its own call,
+/// a large function called from another module is declared with all it promises about its
+/// arguments, one that no other module calls is private, and the program prints the same bits. A
+/// panic lists every call that led to it, across modules and in a copy.
+#[test]
+fn a_large_release_build_is_split() {
+    build_runtime();
+    let text = large_program();
+    let mut session = Session::new();
+    session.add_file("main.byn", &text).unwrap();
+    let modules = session.compile_parts(None, Profile::Release, 8).unwrap();
+    assert!(modules.len() > 1, "{} module(s)", modules.len());
+    let copy = "define internal double @main.half(double ";
+    assert!(modules.iter().all(|module| module.contains(copy)));
+    let declared = |module: &&String| module.contains("declare double @main.total_");
+    let [module] = modules.iter().filter(declared).collect::<Vec<_>>()[..] else {
+        panic!("`main` alone calls the large functions");
+    };
+    for number in 0..LARGE {
+        let promised = format!(
+            "declare double @main.total_{number}(ptr noalias nocapture readonly align 8 \
+             dereferenceable(24) %a1, i64 %a2)\n"
+        );
+        let private = format!("define internal double @main.total_{number}(");
+        assert!(
+            module.contains(&promised) != module.contains(&private),
+            "total_{number}"
+        );
+    }
+
+    let directory = package("release_parts", &[("main.byn", &text)]).unwrap();
+    let release = directory.join("release");
+    let built = Command::new(BARYON)
+        .args(["build", "--release"])
+        .arg(directory.join("package"))
+        .arg(&release)
+        .output()
+        .unwrap();
+    assert!(built.status.success(), "{}", stderr(&built));
+    let ran = Command::new(&release).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), large_sums());
+
+    let ran = Command::new(&release).arg("past").output().unwrap();
+    assert_eq!(ran.status.code(), Some(101));
+    let report = stderr(&ran);
+    let calls = report
+        .lines()
+        .filter(|line| line.contains(" at ") && line.contains("main.byn:"));
+    let calls: Vec<&str> = calls
+        .filter_map(|line| line.trim().split(" at ").next())
+        .collect();
+    let last = format!("main.total_{}", LARGE - 1);
+    assert_eq!(calls, ["main.main", &last, "main.item"], "{report}");
 }

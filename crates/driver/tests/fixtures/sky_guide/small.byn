@@ -1,0 +1,111 @@
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, Distance, EarthLocation, Latitude, Longitude, SkyCoord
+from astrobaryon.time import Time, TimeDelta
+from astrobaryon.utils.iers import IERSRangeError
+
+
+def counts() -> Raises[None, ValueError]:
+    one = Time("2024-03-10T12:34:56.789")
+    many = Time(["2024-01-01", "2011-09-14 01:46:40", "2363-04-30 00:52:00"])
+    print(f"{one.galexsec:.6f} {one.stardate:.9f} {one.tdb.galexsec:.6f} {one.tdb.stardate:.9f}")
+    print(many.galexsec, many.stardate)
+    print(f"{one.unix - one.galexsec:.1f}")
+    for seconds in [0.0, 1.0e9, 1388102400.25]:
+        read = Time(seconds, format="galexsec")
+        print(read, read.scale, read.jd1, read.jd2)
+        print(f"{read!r}", read.isot)
+        print(Time(seconds, format="galexsec", scale="tdb", precision=6).isot)
+    for date in [0.0, 41153.7, -270425.89467307]:
+        read = Time(date, format="stardate")
+        print(read, read.scale, read.jd1, read.jd2)
+        print(f"{read!r}", read.utc.isot)
+    print(f"{Time([1.0, 41153.7], format='stardate')!r}")
+    print(one.copy(format="galexsec"), many.copy(format="stardate"))
+
+
+def rotation() -> Raises[None, ValueError | OSError | IERSRangeError]:
+    one = Time("2024-03-10T12:34:56.789")
+    many = Time(["2016-12-31 23:59:60.5", "2017-01-01", "2024-03-10"])
+    print(one.delta_ut1_utc, one.get_delta_ut1_utc(), one.ut1.get_delta_ut1_utc())
+    print(f"{one.tdb.delta_ut1_utc:.12f}")
+    print(many.delta_ut1_utc, many.get_delta_ut1_utc())
+
+
+def shapes() -> Raises[None, ValueError]:
+    time = Time("2024-03-10")
+    times = Time(["2024-03-10", "2024-03-11", "2024-03-12"])
+    print(time.isscalar, time.size, time.ndim, times.isscalar, times.size, times.ndim, times.shape)
+    wait = TimeDelta(3.0, format="sec")
+    waits = times - time
+    print(wait.isscalar, wait.size, wait.ndim, waits.isscalar, waits.size, waits.ndim, waits.shape)
+    star = SkyCoord(10.0 * u.deg, 41.0 * u.deg)
+    stars = SkyCoord([10.0, 20.0] * u.deg, [41.0, -5.0] * u.deg)
+    print(star.isscalar, star.size, star.ndim, stars.isscalar, stars.size, stars.ndim, stars.shape)
+    print(star.ra.isscalar, star.dec.size, stars.ra.shape, stars.dec.size, stars.dec.ndim)
+    angle = Angle(1.0 * u.deg)
+    angles = Angle([1.0] * u.deg)
+    print(angle.isscalar, angle.ndim, angles.isscalar, angles.ndim, angles.shape, angles.size)
+    far = Distance([1.0, 2.0] * u.kpc)
+    print(far.isscalar, far.shape, far.size, far.ndim, far[0].isscalar, far[0].size, far[0].ndim)
+
+
+def angles() -> Raises[None, ValueError]:
+    one = Angle(150.0 * u.deg)
+    many = Angle([-20.0, 150.0, 350.0] * u.deg)
+    print(many.is_within_bounds("0d", "360d"), many.is_within_bounds(None, "360d"))
+    print(many.is_within_bounds(-30.0 * u.deg, None), many.is_within_bounds(-20.0 * u.deg))
+    print(many.is_within_bounds(-20.0 * u.deg, 350.0 * u.deg), many.is_within_bounds(one))
+    print(one.is_within_bounds("0d", "150d"), one.is_within_bounds("150d", "151d"))
+    print(one.is_within_bounds(1.0 * u.rad, 12.0 * u.hourangle), one.is_within_bounds(upper=one))
+    print(one.is_within_bounds(one, Angle(10.5 * u.hourangle)))
+    lon = Longitude([350.0, 10.0] * u.deg)
+    print(lon.is_within_bounds(0.0 * u.deg, 360.0 * u.deg), lon.is_within_bounds("20d"))
+    print(lon[1].is_within_bounds(None, "10d"), lon[1].is_within_bounds(one, None))
+    lat = Latitude([-5.0, 60.0] * u.deg)
+    print(lat.is_within_bounds(-5.0 * u.deg), lat.is_within_bounds("-4d", "90d"))
+    print(lat[0].is_within_bounds(one), lat[0].is_within_bounds(upper=one))
+    others = Angle([-20.0, 150.5, 300.0] * u.deg)
+    print(many < others, many <= others, many > others, many >= others, many == others)
+    print(many != others, one < many, one == many, one >= many)
+    hours = Longitude([1.0, 10.0, 23.0] * u.hourangle)
+    turns = Longitude([15.5, 150.0, 345.0] * u.deg)
+    print(hours < turns, hours >= turns, hours[1] <= turns)
+    low = Latitude([-30.0, 0.0] * u.deg)
+    high = Latitude([-30.0, 0.5] * u.deg)
+    print(low == high, low != high, low < high, low[1] > high)
+
+
+def places() -> Raises[None, ValueError]:
+    x = 1814.985 * u.km
+    given = EarthLocation.from_geocentric(x, -5213.917 * u.km, 3187.688 * u.km)
+    print(f"{given.x.to(u.m).value:.6f} {given.lat.deg:.12f}")
+    read = EarthLocation.from_geocentric(1814.985, -5213.917, 3187.688, unit=u.km)
+    a, b, c = read.to_geocentric()
+    print(f"{a.to(u.m).value:.6f} {b.to(u.m).value:.6f} {c.to(u.m).value:.6f}")
+    print(f"{read.geocentric[1].to(u.m).value:.6f} {given.lon.deg:.12f}")
+
+
+def offsets() -> Raises[None, ValueError]:
+    ours = SkyCoord([10.0, 200.0, 359.999] * u.deg, [5.0, -45.0, 89.5] * u.deg)
+    theirs = SkyCoord([10.001, 199.5, 0.002] * u.deg, [5.0, -45.002, 89.4] * u.deg)
+    east, north = ours.spherical_offsets_to(theirs)
+    print(f"{east!r}", f"{north!r}")
+    east, north = ours.galactic.spherical_offsets_to(theirs[1].galactic)
+    print(f"{east!r}", f"{north!r}")
+    moved = ours.spherical_offsets_by([1.0, 2.0, -3.0] * u.arcmin, [0.5, 0.0, 6.0] * u.arcmin)
+    print(f"{moved!r}")
+    print(f"{ours.galactic.spherical_offsets_by(1.5 * u.arcmin, -2.0 * u.arcmin)!r}")
+    print(f"{ours.directional_offset_by(30.0 * u.deg, 1.25 * u.deg)!r}")
+    try:
+        ours.spherical_offsets_to(theirs.galactic)
+    except ValueError:
+        print("two frames")
+
+
+def main() -> Raises[None, ValueError | OSError | IERSRangeError]:
+    counts()
+    rotation()
+    shapes()
+    angles()
+    places()
+    offsets()

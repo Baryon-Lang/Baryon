@@ -1,0 +1,50 @@
+# A `lambda` as the argument of a call: what it reads, the types it takes and gives, sort keys and
+# lambdas inside lambdas. Only the annotations of Python 3.12 are used, and CPython prints the same
+# lines for it.
+
+def apply(f: Callable[[f64], f64], x: f64) -> f64:
+    return f(x)
+
+
+def changed[T, U](xs: list[T], f: Callable[[T], U]) -> list[U]:
+    return [f(x) for x in xs]
+
+
+def total(xs: list[f64], f: Callable[[f64, i64], f64]) -> f64:
+    out = 0.0
+    for i, x in enumerate(xs):
+        out += f(x, i)
+    return out
+
+
+def scaled(xs: list[f64], k: f64) -> list[f64]:
+    return changed(xs, lambda x: x * k)
+
+
+def main() -> None:
+    print(apply(lambda x: x * 2.0, 3.0))
+    k = 4.0
+    print(apply(lambda x: x * k, 3.0))
+    print(apply(f=lambda x: x * k + 1, x=3.0))
+    words = ["pear", "fig", "banana"]
+    print(sorted(words, key=lambda w: len(w)))
+    names = {"a": 3, "b": 1, "c": 2}
+    print(sorted(["a", "b", "c"], key=lambda n: names[n]))
+    print(changed([1, 2, 3], lambda i: words[i - 1].upper()))
+    print(changed(words, lambda w: len(w) * 10))
+    print(scaled([1.0, 2.0], 5.0))
+    print(total([1.0, 2.0, 3.0], lambda x, i: x * i + k))
+    pairs = [("x", 3), ("y", 1), ("z", 2)]
+    pairs.sort(key=lambda p: p[1])
+    print(pairs)
+    pairs.sort(key=lambda p: (-p[1], len(p[0])), reverse=True)
+    print(pairs)
+    for w in words:
+        print(apply(lambda x: x + len(w), 1.0))
+    print(changed([1, 2], lambda i: apply(lambda x: x * i + k, 2.0)))
+    print(changed([1, 2], lambda i: sum([j * i for j in range(4)])))
+    maybe: str | None = "four"
+    if maybe is not None:
+        print(changed([1, 2], lambda i: maybe * i))
+    print(max(words, key=lambda w: len(w)), min(["b", "a", "c"], key=lambda n: names[n]))
+    print(min([(1, 3), (2, 1)], key=lambda p: p[1]), max([1, -5, 3], key=lambda v: v * v))

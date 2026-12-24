@@ -17,6 +17,7 @@ ZERO: Final = 0.99e14  # just below `WIDE`: any other form that holds goes first
 _MODERATE: Final = 1.0e4  # terms that sum to at most this in size leave `_NOTHING` at a zero
 _NOTHING: Final = 1.0e-27  # what double-double's rounding leaves of `_MODERATE` terms
 TERMS: Final = 20000  # the most terms a series takes: enough for x up to about 0.998
+_WIDEST: Final = 1.0e30  # parameters below this keep the products of two terms in range
 
 
 def exact_of(value: f64) -> f64x2:
@@ -77,9 +78,32 @@ def _settled(a: f64x2, b: f64x2, c: f64x2, x: f64, k: int) -> bool:
     return fabs(upper) < fabs(step(c, k + 1.0) * (k + 2.0))
 
 
+def _positive_series(a: f64x2, b: f64x2, c: f64x2, x: f64) -> f64:
+    """F(a, b; c; x) by its series where a, b, c and x are above 0, so that every term is, or NaN
+    where it has not converged after `TERMS` terms. Each pass adds two terms over their common
+    denominator, which costs one division."""
+    term = 1.0
+    total = 1.0
+    for k in range(0, TERMS, 2):
+        first = step(a, k + 0.0) * step(b, k + 0.0) * x
+        second = step(a, k + 1.0) * step(b, k + 1.0) * x
+        first_below = step(c, k + 0.0) * (k + 1.0)
+        second_below = step(c, k + 1.0) * (k + 2.0)
+        part = term * first / (first_below * second_below)
+        total += part * (second_below + second)
+        term = part * second
+        if term <= EPSILON * total and _settled(a, b, c, x, k + 1):
+            return total
+    return nan
+
+
 def series(a: f64x2, b: f64x2, c: f64x2, x: f64) -> tuple[f64, f64]:
     """F(a, b; c; x) by its series, and the sum of its terms' sizes; NaN, with an infinite size,
     where it has not converged after `TERMS` terms. A polynomial stops at its last term."""
+    if x > 0.0 and min(a.hi, b.hi, c.hi) > 0.0 and max(a.hi, b.hi, c.hi) < _WIDEST:
+        whole = _positive_series(a, b, c, x)
+        if not isnan(whole):
+            return whole, whole
     term = 1.0
     total = 1.0
     size = 1.0

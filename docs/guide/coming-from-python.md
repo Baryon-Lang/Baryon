@@ -202,7 +202,8 @@ and with the types written, a call with a wrong argument is an error before anyt
 | `if names:` | a condition is a `bool`: `if len(names) > 0:` |
 | `def f(a, L=[]):` shares one list between calls | each call gets a new one |
 | `def f(*args):`, `def f(**kwargs):` | take a list, `f(args: list[int])`, or a class |
-| `lambda pair: pair[1]` | a function with a name, passed by its name |
+| `sorted(pairs, key=lambda pair: pair[1])` | the same; when `pair[1]` is text, `pair[1].copy()` |
+| `f = lambda x: x + 1`, a function inside a function | a `def` at the top level of the file |
 | a `match` that handles nothing falls through | every value needs a case, so end with `case _:` |
 
 A parameter only lends the function a value. One that the function changes says so in its type,
@@ -680,8 +681,9 @@ def main():
     print(paint(Square(2.0), 3), paint(Frame(4.0, 3.0, 0.5), 1))
 ```
 
-`Shape` lists what a shape can do and holds no code. `paint[S: Shape]` takes a value of any class that
-names `Shape`, and calls its `area` directly, so it costs no more than a function for one class.
+`Shape` lists what a shape can do and holds no code. `paint[S: Shape]` takes a value of any class
+that names `Shape`, and calls its `area` directly, so it costs no more than a function for one
+class.
 
 ```text
 $ baryon run traits
@@ -704,31 +706,47 @@ functions inside it. In Python:
 ```python
 import math
 import re
+import statistics
 import sys
+from datetime import date
 from pathlib import Path
+from random import Random
 
 print(math.hypot(3.0, 4.0), math.log2(1024.0), f"{math.pi:.4f}")
 print(re.findall(r"\bf[a-z]*", "which foot or hand fell fastest"))
 print(re.sub(r"(\d+) km", r"\1 kilometres", "10 km and 3 km"))
 print(Path("data") / "night1.csv", len(sys.argv) - 1)
+
+rng = Random(42)
+print(rng.randint(1, 6), rng.choice(["red", "green"]), statistics.median([3, 1, 2, 5]))
+landing = date(1969, 7, 20)
+print(landing.strftime("%A %d %B"), (date(1969, 7, 24) - landing).days)
 ```
 
-In Baryon:
+In Baryon, making a date may fail, as `date(1969, 2, 30)` does, so `main` says so:
 
 File `library/main.byn`:
 
 ```python
 import math
 import re
+import statistics
 import sys
+from datetime import date
 from pathlib import Path
+from random import Random
 
 
-def main():
+def main() -> Raises[None, ValueError]:
     print(math.hypot(3.0, 4.0), math.log2(1024.0), f"{math.pi:.4f}")
     print(re.findall(r"\bf[a-z]*", "which foot or hand fell fastest"))
     print(re.sub(r"(\d+) km", r"\1 kilometres", "10 km and 3 km"))
     print(Path("data") / "night1.csv", len(sys.argv) - 1)
+
+    rng = Random(42)
+    print(rng.randint(1, 6), rng.choice(["red", "green"]), statistics.median([3, 1, 2, 5]))
+    landing = date(1969, 7, 20)
+    print(landing.strftime("%A %d %B"), (date(1969, 7, 24) - landing).days)
 ```
 
 ```text
@@ -737,21 +755,27 @@ $ baryon run library
 ['foot', 'fell', 'fastest']
 10 kilometres and 3 kilometres
 data/night1.csv 0
+6 red 2.5
+Sunday 20 July 4
 ```
 
-What the tutorial's tour covers, and where it is here:
+What the tutorial's tour covers, with the modules beside it that a first program meets, and where
+it is here:
 
 | The tour | In Baryon |
 | --- | --- |
-| `os`, `sys.argv`, `sys.exit`, `argparse` | [Files and processes](../reference/files-and-processes.md), [command-line tools](../reference/command-line-tools.md) |
+| `os`, `sys`, `shutil`, `glob`, `argparse` | [Files and processes](../reference/files-and-processes.md), [folders of files](../reference/python-modules.md#shutil), [command-line tools](../reference/command-line-tools.md) |
 | `re` | [Regular expressions](../reference/regular-expressions.md) |
-| `math`, `statistics` | [`math`](../reference/array-functions.md#math-functions), [`stats`](../reference/statistics.md) |
-| `random` | [`random.Philox`](../reference/array-functions.md#random-numbers), a generator you hold in a variable, so a run can be repeated |
+| `math`, `statistics` | [`math`](../reference/array-functions.md#math-functions), [`statistics`](../reference/python-modules.md#statistics) for a list, [`stats`](../reference/statistics.md) for an array |
+| `random` | [`Random(seed)`](../reference/random-numbers.md#random) with Python's own numbers. `random.random()` with no generator is an error: a program names its generator, so a run can be repeated |
+| `datetime` | [`datetime`](../reference/datetime.md) |
+| `collections`, `itertools`, `functools` | [`Counter`, `defaultdict` and `deque`](../reference/collection-types.md), [`itertools`](../reference/python-modules.md#itertools), [`reduce`](../reference/python-modules.md#functools) |
+| `string`, `textwrap` | [`string`](../reference/python-modules.md#string), [`textwrap`](../reference/python-modules.md#textwrap) |
 | `zlib`, `gzip`, `bz2`, `lzma` | [Compression](../reference/compression.md) |
-| `timeit`, `perf_counter` | [`time.perf_counter()`](../reference/time.md), and functions marked `@bench` ([Tests](../reference/tests.md)) |
+| `timeit`, `perf_counter` | [`time.perf_counter()`](../reference/time.md), and `baryon run --release` for the speed that counts |
 | `doctest`, `unittest` | functions marked `@test`, run by [`baryon test`](../reference/tests.md) |
-| `csv`, `xml` | [`DataFrame.read_csv`](../reference/csv-files.md), [XML](../reference/xml.md) |
-| `urllib`, `smtplib`, `datetime`, `json` | not built |
+| `csv`, `xml` | [`csv`](../reference/csv-files.md#rows-as-text-the-csv-module) row by row, [`DataFrame.read_csv`](../reference/csv-files.md) for a whole table, [XML](../reference/xml.md) |
+| `json`, `urllib`, `smtplib`, `sqlite3`, `logging`, `threading` | not here yet; a loop over many cores is [`prange`](../reference/parallel-loops.md) |
 
 ## 9. Where to go next
 

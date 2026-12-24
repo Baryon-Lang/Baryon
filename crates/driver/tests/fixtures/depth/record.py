@@ -3,12 +3,8 @@ check Baryon's against, into `depth.txt`.
 
 Usage: NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR" python3 -I record.py
 
-Photutils draws from NumPy's `default_rng(seed)`, a PCG64 generator, which Baryon does not have.
-So this script runs Photutils' own code with that generator swapped for
-`Generator(Philox(key=seed))`, whose `random()` Baryon's `Philox(seed).uniform()` draws bit for
-bit, and with `ImageDepth._make_coords` drawing the pixels the way Baryon does (Floyd's algorithm
-over `random()`, then the shifts). Everything else is Photutils' code, so the results show that
-Baryon's depth has Photutils' bits from the same apertures.
+Baryon's `default_rng` gives NumPy's numbers, so a seed places the same apertures and every result
+can be compared to the bit.
 
 One case per line, its kind first, its inputs, then `=>` and the results, every float written
 with `repr` so it reads back to the same bits and every image in row order after its shape:
@@ -25,61 +21,10 @@ library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 from pathlib import Path
 
 import numpy as np
-import photutils.utils.colormaps as colormaps
-import photutils.utils.depths as depths
 from astropy.stats import SigmaClip
 from photutils.utils import ImageDepth, make_random_cmap
 
 HERE = Path(__file__).parent
-
-
-class Philox:
-    """`np.random.default_rng` swapped for the Philox generator Baryon draws from."""
-
-    @staticmethod
-    def default_rng(seed):
-        """`Generator(Philox(key=seed))`."""
-        return np.random.Generator(np.random.Philox(key=seed))
-
-
-def make_coords(xycoords, n_apertures, *, rng):
-    """Baryon's draw of `n_apertures` distinct rows of `xycoords`, each shifted within its
-    pixel: Floyd's algorithm, then one shift an axis, `x` first."""
-    total = xycoords.shape[0]
-    if n_apertures > total:
-        raise ValueError("Too many apertures for given unmasked area")
-    taken = np.zeros(total, dtype=bool)
-    chosen = []
-    for k in range(n_apertures):
-        j = total - n_apertures + k
-        pick = min(int(rng.random() * float(j + 1)), j)
-        if taken[pick]:
-            pick = j
-        taken[pick] = True
-        chosen.append(pick)
-    found = xycoords[chosen, :].astype(float)
-    for k in range(n_apertures):
-        found[k, 0] = found[k, 0] + (-0.5 + 1.0 * rng.random())
-        found[k, 1] = found[k, 1] + (-0.5 + 1.0 * rng.random())
-    return found
-
-
-class Random:
-    """`np.random` with `default_rng` swapped."""
-
-    def __getattr__(self, name):
-        if name == "default_rng":
-            return Philox.default_rng
-        return getattr(np.random, name)
-
-
-class NumPy:
-    """`np` with `random` swapped."""
-
-    random = Random()
-
-    def __getattr__(self, name):
-        return getattr(np, name)
 
 
 def floats(values):
@@ -144,9 +89,6 @@ def depth_case(rng):
 
 def main():
     """Writes `depth.txt`."""
-    depths.np = NumPy()
-    colormaps.np = NumPy()
-    depths.ImageDepth._make_coords = staticmethod(make_coords)
     np.seterr(all="ignore")
     rng = np.random.default_rng(4714)
     lines = [cmap_case(rng) for _ in range(20)]

@@ -139,3 +139,96 @@ error: `words` cannot be changed while `first` borrows part of `words`
    = note: do this after the `match`; keep a copy to use after it: `kept = first.copy()`"#;
     assert_eq!(check_one(program), expected.trim_start());
 }
+
+/// The first items one case names and the last ones another does are apart in a long list, so
+/// these cases miss `[True, False, False]`.
+#[test]
+fn both_ends_of_a_list_are_told_apart() {
+    let program = r#"
+def f(flags: list[bool]):
+    match flags:
+        case []:
+            print("none")
+        case [_]:
+            print("one")
+        case [*_, True, _]:
+            print("last but one")
+        case [False, *_, _]:
+            print("first")
+"#;
+    let expected = r"
+error: this `match` does not handle `[True, *_, False, True]`
+ --> main.byn:3:11
+  |
+3 |     match flags:
+  |           ^^^^^ not every value is handled
+  = note: add `case [True, *_, False, True]:`, or `case _:` for every value not matched yet; a `case` with an `if` guard may not match, so it does not count";
+    assert_eq!(check_one(program), expected.trim_start());
+}
+
+/// A `*rest` named as the matched variable would free the list the pattern and the later cases
+/// still read; a subject that is a value of its own, such as `xs.copy()`, is not in the way.
+#[test]
+fn a_rest_cannot_replace_the_matched_list() {
+    let program = r#"
+def main():
+    xs = [1, 2, 3]
+    match xs:
+        case [*xs, last]:
+            print(xs, last)
+        case []:
+            pass
+    match xs:
+        case [*xs, last] if last > 100:
+            print("big")
+        case [a, b, c]:
+            print("three")
+        case _:
+            print("other")
+    ys = [4, 5]
+    match xs if len(ys) > 2 else ys:
+        case [*xs, last]:
+            print(xs, last)
+        case []:
+            pass
+    match xs.copy():
+        case [*xs, _]:
+            print(xs)
+        case []:
+            pass
+"#;
+    let expected = r"
+error: `*xs` would replace the list being matched
+ --> main.byn:5:16
+  |
+5 |         case [*xs, last]:
+  |                ^^ the name of the matched variable
+ ::: main.byn:4:11
+  |
+4 |     match xs:
+  |           -- matched here
+  = note: give it another name, such as `*rest`, or match a copy: `match xs.copy():`
+
+error: `*xs` would replace the list being matched
+  --> main.byn:10:16
+   |
+10 |         case [*xs, last] if last > 100:
+   |                ^^ the name of the matched variable
+  ::: main.byn:9:11
+   |
+ 9 |     match xs:
+   |           -- matched here
+   = note: give it another name, such as `*rest`, or match a copy: `match xs.copy():`
+
+error: `*xs` would replace the list being matched
+  --> main.byn:18:16
+   |
+18 |         case [*xs, last]:
+   |                ^^ the name of the matched variable
+  ::: main.byn:17:11
+   |
+17 |     match xs if len(ys) > 2 else ys:
+   |           ------------------------- matched here
+   = note: give it another name, such as `*rest`, or match a copy: `match xs.copy():`";
+    assert_eq!(check_one(program), expected.trim_start());
+}

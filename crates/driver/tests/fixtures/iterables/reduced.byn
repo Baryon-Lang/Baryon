@@ -1,0 +1,64 @@
+class Countdown(Struct):
+    """Gives `left`, `left - 1` and so on down to 1."""
+
+    left: int
+
+    def __next__(self: InOut[Self]) -> Raises[int, StopIteration]:
+        if self.left == 0:
+            raise StopIteration()
+        self.left -= 1
+        return self.left + 1
+
+    def __iter__(self: Owned[Self]) -> Self:
+        return self
+
+
+class Shelf(Struct):
+    """Lends its titles by index."""
+
+    titles: list[str]
+
+    def __len__(self) -> int:
+        return len(self.titles)
+
+    def __getitem__(self, i: int) -> Borrow[str]:
+        return self.titles[i]
+
+
+def main():
+    d = {"a": 3, "b": 5, "c": 1}
+    print(max(d.values()), min(d.values()), min(d.keys()), sum(d.values()), max(d.items()))
+    print(sum(range(10)), max(range(3)), sum(reversed([0.1, 0.2, 0.3])))
+    print(max(zip([1, 2], [3, 0])), min(enumerate([4, 5])))
+    print(any({"a": False, "b": True}.values()), all({"a": False}.values()))
+    print(max(d.values(), key=lambda v: -v), max(d.items(), key=lambda p: p[1]))
+    print(max(d.values(), default=0), sum(d.values(), 0.5), max({3: 1}.values(), default=None))
+    print(max(d), max(d, key=lambda k: d[k]), min({3: "a", 1: "b"}), max({"a": 1}, default="z"))
+    print(max("hello"), min("hello"), min("", default="none"))
+    lists = {"x": [1, 2], "y": [3]}
+    name, longest = max(lists.items(), key=lambda p: len(p[1]))
+    longest.append(9)
+    print(name, longest, lists)
+
+    names = ["a", "b", "a"]
+    print(dict(zip(names, [1, 2, 3])), dict(zip(names, ["x", "y"], strict=False)))
+    print(dict([("a", 1.5), ("b", 2.0)]), dict(enumerate(names)), dict(d.items()))
+    print(dict(sorted(d.items(), key=lambda p: p[1])), names)
+    copied = dict(lists)
+    copied["x"].append(3)
+    print(copied, lists)
+
+    print(list(Countdown(3)), sum(Countdown(4)), max(Countdown(4)), min(Countdown(4)))
+    shelf = Shelf(["Dune", "Emma", "Ada"])
+    titles = list(shelf)
+    titles[0] = "Solaris"
+    print(titles, sorted(shelf), max(shelf), shelf[0])
+    print(sorted(Countdown(3)), max(Countdown(5), key=lambda n: n % 4))
+
+    for a, b in zip([1, 2], ["x", "y"], strict=True):
+        print(a, b)
+    print([a * b for a, b in zip([1, 2], range(2), strict=True)])
+    for i, (p, q) in enumerate(zip([1, 2], [3], strict=False)):
+        print(i, p, q)
+    print(list(zip([1], [2], strict=True)))
+    print(sum(a * b for a, b in zip([1.5, 2.0], [2.0, 4.0], strict=True)))

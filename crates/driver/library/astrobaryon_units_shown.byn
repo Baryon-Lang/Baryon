@@ -1,0 +1,82 @@
+"""What a unit or a quantity is called in text the compiler cannot write alone (roadmap
+3.35.1): `unit.physical_type`, and `f"{distance:latex}"`, whose number only the running program
+knows. A program cannot import this file.
+"""
+
+from astrobaryon_units_physical import physical_type
+
+
+class PhysicalType(Struct):
+    """What kind of thing a unit measures, `unit.physical_type`: AstroPy's `PhysicalType`.
+
+    A kind may have several names, and equals each of them: `u.J.physical_type == "energy"` and
+    `== "work"` both hold. It prints them all, `energy/torque/work`, and a loop over it gives
+    each. A kind AstroPy has no name for is `unknown`.
+    """
+
+    names: list[str]
+    units: str
+
+    def __str__(self) -> str:
+        """Every name, with `/` between them."""
+        return "/".join(self.names)
+
+    def __repr__(self) -> str:
+        """As AstroPy shows it: `PhysicalType('length')`."""
+        if len(self.names) == 1:
+            return f"PhysicalType('{self.names[0]}')"
+        return "PhysicalType({'" + "', '".join(self.names) + "'})"
+
+    def __eq__(self, other: str) -> bool:
+        """Whether every name in `other`, one or several with `/` between them, is a name of
+        this kind. An underscore stands for a space."""
+        for name in other.replace("_", " ").split("/"):
+            if name.strip() not in self.names:
+                return False
+        return True
+
+    def __eq__(self, other: Self) -> bool:
+        """Whether both are one kind. Two kinds with no name are one when their units are."""
+        if self.names[0] == "unknown":
+            return self.units == other.units
+        return self.names == other.names
+
+    def __contains__(self, name: str) -> bool:
+        """Whether `name` is one of the names, written in full."""
+        return name in self.names
+
+    def __len__(self) -> int:
+        """How many names the kind has."""
+        return len(self.names)
+
+    def __getitem__(self, index: int) -> str:
+        """A name by its place, which a loop over the kind reads."""
+        return self.names[index].copy()
+
+
+def physical_kind(units: str) -> PhysicalType:
+    """The kind of a unit whose irreducible units are `units`, such as `"m:1 s:-1"`:
+    `speed/velocity`."""
+    name = physical_type(units)
+    if name == "":
+        name = "unknown"
+    return PhysicalType(name.split("/"), units.copy())
+
+
+def _number(text: str) -> str:
+    """A number's text in LaTeX: `1.5e-07` becomes `1.5 \\times 10^{-7}`."""
+    parts = text.split("e")
+    if len(parts) != 2:
+        return text.replace("nan", "{\\rm NaN}").replace("inf", "\\infty")
+    power = parts[1].lstrip("0+")
+    if power.startswith("-"):
+        power = "-" + power[1:].lstrip("0")
+    return parts[0] + " \\times 10^{" + power + "}"
+
+
+def in_latex(number: str, unit: str) -> str:
+    """A quantity as one formula: its number, a space and the LaTeX of its unit, `\\mathrm{}`
+    for a plain number. A raised symbol, such as a degree's, has no space before it."""
+    if unit.removeprefix("\\mathrm{").startswith("{}^"):
+        return "$" + _number(number) + unit + "$"
+    return "$" + _number(number) + " \\; " + unit + "$"

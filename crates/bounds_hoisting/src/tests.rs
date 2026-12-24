@@ -384,6 +384,7 @@ fn leaves_checks_it_cannot_hoist() {
     }
 }
 
+mod early_reads;
 mod nested;
 mod pixels;
 mod shifts;

@@ -162,3 +162,17 @@ to install it, and never falls back to compiled loops, since the flag asked for 
 Accelerate, which is part of the system. A program built without `--blas` refers to no BLAS
 library: the runtime receives `cblas_dgemm` or `cblas_sgemm` only as an address that the compiled
 program passes in.
+
+## Note, 2026-12-24: one kernel for `@` in the runtime
+
+`@` of two `f32` or `f64` matrices, large enough to gain from it, is now multiplied by a kernel in
+the Rust runtime instead of a compiled loop nest (roadmap 3.10.15). The kernel is written for the
+widest registers the processor has, and is chosen when the program runs. Baryon code cannot make
+that choice yet: it is compiled once, for every processor of its kind.
+
+No result changes. Each entry adds its products in the order the loops used, and rounds each
+product and each sum, without a fused multiply-add. That instruction rounds once for both and not
+every processor has it, so it would tie the bits to the machine. Leaving it out costs time on
+1000 × 1000 matrices: 43 ms instead of 30 with AVX-512, and 67 instead of 62 with AVX2.
+
+Everything else in `linalg` stays in Baryon, as this record decided.

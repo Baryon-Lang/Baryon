@@ -44,7 +44,7 @@ impl<'db> Builder<'db> {
             );
         }
         if matches!(ty.kind(self.db), TypeKind::Function { .. }) {
-            if !self.names_function(node) {
+            if !self.names_function(node) && !self.is_lambda_alone(node) {
                 return None;
             }
             return Some(Constant {

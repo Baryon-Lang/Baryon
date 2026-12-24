@@ -42,12 +42,15 @@ def angle_to(value: f64, unit: str, to: str) -> f64:
 
 
 def angle_unit(unit: str) -> Raises[str, ValueError]:
-    """`unit` checked against the units the engine knows; `"degree"` is `"deg"`, as AstroPy
-    reads both."""
+    """`unit` as the engine names it, `"degree"` read as `"deg"`, `"radian"` as `"rad"`, and an
+    hour, the name of `u.hour`, as `"hourangle"`, as AstroPy reads the unit of an angle. Raises
+    `ValueError` when it is not an angle unit."""
     if unit == "degree":
         return "deg"
     if unit == "radian":
         return "rad"
+    if unit == "h" or unit == "hour":
+        return "hourangle"
     if unit not in ["deg", "hourangle", "rad"]:
         known = ", ".join(angle_units())
         raise ValueError(f"'{unit}' is not an angle unit; the units are {known}")

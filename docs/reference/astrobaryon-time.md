@@ -42,6 +42,8 @@ other fields are the module's own.
 | `Time.now()` | The moment the call runs, in UTC by the system's clock, with the format `datetime`: `Time.now().iso` |
 | `Time(2460690.5, format="jd")` | A number in the format named, from the number formats below |
 | `Time(2460690.0, 0.25, format="jd")` | Two numbers whose sum is the value, AstroPy's `val` and `val2`, which keep a precision one `f64` cannot |
+| `Time(t, format="mjd", scale="tt", precision=6)` | Another time, in the format, scale and precision named and in `t`'s where none is |
+| `t.copy(format="isot")`, `t.replicate(format="isot")` | The same time in another format; `t.copy()` is `t` again. AstroPy also sets `t.format = "isot"`, which Baryon does not take |
 
 | Format | Number or text | Own scale | Example |
 | --- | --- | --- | --- |
@@ -50,6 +52,8 @@ other fields are the module's own.
 | `unix_tai` | Number | TAI | `1736928037.0`: seconds from 1970-01-01 00:00:00 TAI, leap seconds counted |
 | `gps` | Number | TAI | `1420963218.0`: seconds from 1980-01-06 00:00:19 TAI, which was midnight UTC |
 | `cxcsec` | Number | TT | `853315269.184`: Chandra X-ray Center seconds from 1998-01-01 00:00:00 TT |
+| `galexsec` | Number | UTC | `1420963200.0`: the GALEX satellite's seconds from 1980-01-06 00:00:00 UTC, without leap seconds, so `unix` less 315,964,800 |
+| `stardate` | Number | TAI | `-269469.72`: units of 0.397766856 days from 2318-07-05 11:00:00 TAI |
 | `decimalyear` | Number | UTC | `2025.0392694063928`: the year and the fraction of it elapsed, of 365 or 366 days |
 | `jyear`, `byear` | Number | TT | `2025.0399269906457`, `2025.0417393328569`: Julian and Besselian epoch years |
 | `iso`, `isot` | Text | UTC | `"2025-01-15 08:00:00.000"`, `"2025-01-15T08:00:00.000"` |
@@ -62,14 +66,16 @@ Every form takes `scale=`, one of `"utc"`, `"ut1"`, `"tai"`, `"tt"`, `"tdb"`, `"
 without it the time is in its format's own scale, from the table. A count of seconds measures from
 its epoch in the epoch's scale, so `Time(0.0, format="unix", scale="tt")` is 1970-01-01 00:00:00 UTC
 told in TT, whose `iso` is `"1970-01-01 00:00:40.184"`. `precision=` sets the digits of seconds that
-the text formats write, 0 to 9 (default 3). Text is read by AstroPy's rules: a time of day may be
-left out, seconds may carry a fraction, and in UTC a leap second, `23:59:60`, is accepted on the
-days that had one. FITS text that names its scale, as older files do, `"2000-01-01T00:00:00(TT)"`,
-is read in that scale, which must agree with any `scale=`.
+the text formats write, 0 to 9 (default 3, but 0 for a time read from `galexsec`, as in AstroPy).
+Text is read by AstroPy's rules: a time of day may be left out, seconds may carry a fraction, and in
+UTC a leap second, `23:59:60`, is accepted on the days that had one. FITS text that names its scale,
+as older files do, `"2000-01-01T00:00:00(TT)"`, is read in that scale, which must agree with any
+`scale=`.
 
 The constructor raises `ValueError` with AstroPy's message for text no format reads, a date
 that does not exist, a number that is NaN or infinite, an unknown scale or format and a
-precision outside 0 to 9.
+precision outside 0 to 9. A time asked for in UT1, `Time(t, scale="ut1")`, raises it too when the
+[Earth orientation table](#ut1) cannot be read or ends before the date.
 
 ## Reading a time
 
@@ -77,13 +83,16 @@ precision outside 0 to 9.
 | --- | --- |
 | `t.jd`, `t.mjd` | The date as one `f64`, as AstroPy's `t.jd` and `t.mjd` |
 | `t.iso`, `t.isot`, `t.yday`, `t.fits` | The date as text, `"2025-01-15 08:00:00.500"`, `"2025-01-15T08:00:00.500"`, `"2025:015:08:00:00.500"` and `"2025-01-15T08:00:00.500"`, with `precision` digits of seconds |
-| `t.unix`, `t.unix_tai`, `t.gps`, `t.cxcsec` | Seconds from each format's epoch, the time changed to the epoch's scale first |
+| `t.unix`, `t.unix_tai`, `t.gps`, `t.cxcsec`, `t.galexsec` | Seconds from each format's epoch, the time changed to the epoch's scale first |
+| `t.stardate` | The stardate |
 | `t.decimalyear`, `t.jyear`, `t.byear` | The decimal, Julian and Besselian year |
 | `t.jyear_str`, `t.byear_str` | The Julian and Besselian year as text, `"J2025.040"`, with `precision` digits |
 | `t.datetime`, `t.to_datetime(leap_second_strict="raise")` | The text Python's `str` writes for AstroPy's `datetime`, `"2025-01-15 08:00:00.500000"`, the microseconds left off when zero; in a leap second both raise `ValueError`, or the method moves to the next second for `"warn"`, with an `AstropyDatetimeLeapSecondWarning`, and for `"silent"` |
 | `t.scale`, `t.format` | Their names, `"utc"` and `"iso"` |
 | `t.utc`, `t.ut1`, `t.tai`, `t.tt`, `t.tdb`, `t.tcg`, `t.tcb` | The same instant in another scale |
 | `t.to_scale("ut1", table)` | The same, in the scale named, with UT1 − UTC from an Earth orientation table the program read; raises `IERSRangeError` past the table's end |
+| `t.delta_ut1_utc`, `t.get_delta_ut1_utc()` | UT1 − UTC at the time, as a number of seconds and as a quantity; the method takes `iers_table=`, a table the program read. Both raise as [`t.ut1`](#ut1) does |
+| `t.isscalar`, `t.size`, `t.ndim` | `True`, 1 and 0 for one time |
 
 A change of scale runs the chain of ERFA routines AstroPy runs, through [`erfa`](erfa.md),
 so its two parts are AstroPy's to the last bit. TDB is taken at the geocentre, as AstroPy takes
@@ -157,6 +166,8 @@ length; `scale="utc"` raises `ValueError` with AstroPy's message.
 | `t1 - t2` | A `TimeDelta` in days, in `t1`'s scale, or TAI when `t1` is in UTC |
 | `d1 + d2`, `d1 - d2` | A `TimeDelta`; raises `ValueError` when the scales cannot meet |
 | `-d`, `d * 2.0`, `2.0 * d`, `d / 2.0` | A `TimeDelta` |
+| `d + 1.0 * u.h`, `d - 1.0 * u.h`, `1.0 * u.h + t` | The quantity as an interval of no scale, on either side of a time or an interval |
+| `d1 / d2` | How many times `d2` goes into `d1`, a quantity without a unit |
 | `t1 < t2`, `==`, and the rest | Whether one instant comes first, whatever the two scales |
 | `d1 < d2`, `==`, and the rest | Whether one interval is shorter |
 | `d < 1.0 * u.day`, and `<=`, `>`, `>=` | The same, with a quantity |
@@ -190,9 +201,12 @@ def main() -> Raises[None, ValueError]:
     print(dates.unix[0])       # 1677283200.0
 ```
 
+- **Joining them**: `Time([start, end])` puts times side by side, each moved to the first one's
+  scale, or to the one `scale=` names, in the first one's format. `Time(ts, format="jd")` and
+  `ts.copy(format="jd")` are the same times in another format.
 - **Making them**: a `list[str]` or an `Array[str, 1]` of texts in any text format one `Time`
-  reads, so `Time(log.date_obs)` makes them of a frame's column, or an array of numbers in any
-  number format, with an optional `val2` array of the same length. The arrays are copied, and
+  reads, so `Time(log.date_obs)` makes them of a frame's column, or a list or array of numbers in
+  any number format, with an optional `val2` array of the same length. The arrays are copied, and
   each format's own scale is the default, as for one time. Texts with no
   format named take the first of AstroPy's guesses that reads every text, as AstroPy guesses
   for an array, and FITS texts with no scale named take the scale of the first that names one,
@@ -213,10 +227,14 @@ def main() -> Raises[None, ValueError]:
 - **Comparing**: `t > start`, `t <= other` and the other four give one `bool` for each time, with
   one time on the other side or as many. The other side is moved to this one's scale first, as for
   one time. So `t[t > start]` is the times after `start`.
-- **Putting them in order**: `t.min()` and `t.max()` are the earliest and the latest, `t.argmin()` and
-  `t.argmax()` their positions, `t.sort()` the times in order, a new `Time`, `t.argsort()` the
-  positions that put them so, and `t.mean()` their mean. Each uses all the digits a time holds, and
-  gives AstroPy's bits; the mean of UTC times is taken in TAI, so a leap second between them counts. No times have no earliest, latest or mean, so those stop the program.
+- **Putting them in order**: `t.min()`, `t.max()` and `t.mean()` are one `Time`, `t.sort()` the
+  times in order, `t.argmin()` and `t.argmax()` a position, and `t.argsort()` the positions in
+  order, which put another array in the same order, `flux[t.argsort()]`. Each looks past the date as
+  one `f64`, so times a picosecond apart are told apart, as in AstroPy; `sort` leaves `t` itself as
+  it is. Times in UTC are averaged in TAI, so a leap second between them counts. `min`, `max`,
+  `mean`, `argmin` and `argmax` panic for no times.
+- **Counting them**: `t.shape` is `(3,)` and `t.size` 3 for three times, as `len(t)`, with
+  `t.ndim` 1 and `t.isscalar` `False`.
 - **Changing scale**: `t.tt`, `t.tdb`, `t.ut1` and the rest, and `t.to_scale(scale, table)`,
   run the one-time change on every element in parallel, with the path and ERFA's `dtdb` table
   found once for them all, so each element holds the bits a single time gets, at any thread
@@ -236,7 +254,8 @@ Intervals hold many too, `TimeDelta[Array[f64, 1]]`, made from many numbers or a
 `TimeDelta(steps * u.min)` or `TimeDelta(steps, format="sec")`, as the light travel time gives them,
 or as the difference of times. `jd1`, `jd2`, `jd`, `sec`, `value` and `quantity` hold one element for
 each, `scale` and `format` are shared, and `d[i]`, `d[1:3]`, `d[mask]`,
-`d[order]`, `len(d)` and a loop choose among them as among times.
+`d[order]`, `len(d)` and a loop choose among them as among times, and `min`, `max`, `mean`, `sort`,
+`argmin`, `argmax`, `argsort`, `shape` and `size` are as for times.
 
 Sums and differences take one or many on either side, element by element, each with the bits that
 [one time's arithmetic](#arithmetic-and-comparisons) gives:
@@ -248,7 +267,10 @@ Sums and differences take one or many on either side, element by element, each w
 | `ts + ds`, `ts - ds`, as many of each | Each time moved by its own interval |
 | any of these with a quantity, `t + steps * u.min` | The same, with the quantity as intervals of no scale |
 | `ts - t`, `ts - others`, `t - ts` | A `TimeDelta` of many: from the one time, or from the other time of its row, to each; or from each to the one |
-| `ds + others`, `ds - others`, `ds * 2.0`, `ds / 2.0`, `ds / (2.2 * u.day)` | As one interval's, row by row |
+| `ds + others`, `ds - others`, `ds * 2.0`, `ds / 2.0`, `ds / (2.2 * u.day)` | As one interval's, row by row; `others` may be one interval or as many, and either may stand first |
+| `d * steps`, `steps * d`, `ds * steps` | An interval for each number of the array |
+| `ds / d`, `ds / others` | How many times one goes into the other, plain numbers |
+| `ds < d`, `ds == others`, and the rest | A mask, against one interval or as many |
 | `ds < 1.0 * u.day`, and `<=`, `>`, `>=` | A mask |
 
 So the times of a camera that takes a picture every 30 seconds, and the hours since the first one, are:
@@ -272,8 +294,28 @@ def main() -> Raises[None, ValueError]:
 ```
 
 The times keep the format and precision of the times they come from. Counts that differ stop the
-program, as for two arrays. Two sets of many intervals are not compared with each other yet, and
-`t.shape` is not built.
+program, as for two arrays.
+
+The same times from an interval, the last of them, and what lies between them:
+
+```python
+from astrobaryon.time import Time, TimeDelta
+
+
+def main() -> Raises[None, ValueError]:
+    start = Time("2025-01-01 22:00:00")
+    step = TimeDelta(30.0, format="sec")
+    times = start + step * Array.arange(0.0, 4.0)
+    print(times.max(), times.mean())
+    print((times - start) / step)
+    print(Time([start, times[-1]], scale="tt"))
+```
+
+```text
+2025-01-01 22:01:30.000 2025-01-01 22:00:45.000
+[0. 1. 2. 3.]
+['2025-01-01 22:01:09.184' '2025-01-01 22:02:39.184']
+```
 
 ## Light travel time
 
@@ -317,6 +359,46 @@ Cost, with `baryon build --release` on a 2.3 GHz Xeon: a million rows at 2,000 t
 0.33 s on one core and 0.12 s on 4, against 0.36 s for AstroPy's code broadcast per exposure
 and 76 s for its code with one time per row.
 
+## Sidereal time and patterns
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import EarthLocation
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
+
+
+def main() -> Raises[None, ValueError | OSError | IERSRangeError]:
+    site = EarthLocation.from_geodetic(-70.73 * u.deg, -29.257 * u.deg, 2400.0 * u.m)
+    t = Time("2025-01-15 08:09:05")
+    print(t.sidereal_time("apparent", longitude=site))    # 11h06m17.92848735s
+    print(t.sidereal_time("mean", "greenwich").hour)      # 15.820293423728598
+    print(t.strftime("%d %b %Y, %H:%M"))                  # 15 Jan 2025, 08:09
+    print(Time.strptime("30/06/2012 23:59", "%d/%m/%Y %H:%M"))  # 2012-06-30T23:59:00.000
+```
+
+| Call | Gives |
+| --- | --- |
+| `t.sidereal_time(kind, longitude, model=None)` | The local sidereal time, the right ascension on the meridian, a `Longitude` in hours. `kind` is `"mean"`, which counts precession alone, or `"apparent"`, which counts nutation too |
+| `t.earth_rotation_angle(longitude)` | The Earth rotation angle, the CIRS right ascension on the meridian, a `Longitude` in hours |
+| `t.strftime(pattern)` | The time as text, `%f` with as many digits as `precision` |
+| `Time.strptime(text, pattern, scale=None, precision=3)` | The time a text gives, with the format `isot`. Raises `ValueError` with Python's message for text that does not fit |
+| `t.isclose(other, atol=None)` | Whether two times are within `atol`, a length of time, or about 40 picoseconds |
+| `abs(t1 - t2)` | How far apart two times are |
+
+- **The longitude** is an `EarthLocation`, a `Longitude` or `Angle`, a quantity, or text, in degrees
+  unless it names its unit. `"greenwich"` or `"tio"` gives ERFA's own angle, without the pole's motion.
+- **The models** are AstroPy's: `IAU2006`, `IAU2000` and `IAU1982` for the mean time, `IAU2006A`,
+  `IAU2000A`, `IAU2000B` and `IAU1994` for the apparent one. The first of each is used unless
+  another is named.
+- **The Earth orientation table** is the default one, read once at each call, so give many times as one
+  `Time` rather than in a loop. A time past the table raises `IERSRangeError`.
+- **Patterns** write the directives of C's `strftime`, with names in English and the flags `%-d`,
+  `%_d`, `%0e` and `%^a`; one that does not exist is written as it stands, and `%Z` and `%z` write
+  nothing, as in AstroPy, since a `Time` has no time zone. `strptime` reads all of Python 3.14's but
+  `%U`, `%W`, `%V`, `%G`, `%u`, `%w` and `%z`, which raise `ValueError`. It reads one text;
+  `strftime` and the other calls take one time or many.
+
 ## For AstroPy users
 
 | AstroPy | Baryon |
@@ -332,8 +414,11 @@ and 76 s for its code with one time per row.
 | `Time(["2025-01-01 00:00:00", "2025-01-02 00:00:00"])`, `Time(array, format="jd")` | The same ([Many times at once](#many-times-at-once)) |
 | `t[i]`, `t[1:3]`, `t[mask]`, `t[order]`, `len(t)` | The same |
 | `t > start`, `t1 == t2` for many | The same |
-| `t.min()`, `t.max()`, `t.mean()`, `t.sort()`, `t.argsort()`, `t.argmin()`, `t.argmax()` | The same |
+| `Time([t1, t2])`, `Time(t, format="mjd")`, `t.copy(format="mjd")` | The same |
+| `t.format = "mjd"` | `t = t.copy(format="mjd")`, or read `t.mjd` |
+| `t.min()`, `t.max()`, `t.mean()`, `t.sort()`, `t.argsort()`, `t.shape`, `t.size` for many | The same, with no `axis=` |
 | `np.ptp(t)` | `t.max() - t.min()` |
+| `d * np.arange(n)`, `d1 / d2`, `d + 1 * u.hour` | The same, with `Array.arange(0.0, n)` and `1.0` |
 | `t1 - t2`, `t + dt * np.arange(n)`, `TimeDelta(array * u.s)` for many | The same, with `Array.arange(0.0, n)` times a unit for the steps |
 | `(t - t0) / period`, `(t - t0).to(u.day)`, `t - t0 < 1 * u.day` | The same |
 | `t.ut1`, `Time(..., scale="ut1")` | The same, from the default table at each use ([UT1](#ut1)) |
@@ -341,6 +426,8 @@ and 76 s for its code with one time per row.
 | `Time(..., location=site)` | Not taken: give `location=site` to the call that needs it. TDB is taken at the geocentre, at most 2.1 µs from the place's |
 | `TimeDelta(5 * u.min)`, `t + 90 * u.s` | The same, with `5.0` and `90.0` |
 | `d.to(u.s)`, `d.to_value(u.s)` | The same |
+| `t.sidereal_time("mean", longitude=site)`, `t.earth_rotation_angle(site)` | The same; a longitude is always given, since a `Time` holds no place |
+| `t.strftime("%H:%M")`, `Time.strptime(text, "%d/%m/%Y")`, `t.isclose(other, 1 * u.s)` | The same, with `1.0`. A year outside 1 to 9999, where AstroPy raises, is written |
 | `print(t)`, `print(d)`, `[t]` | The same text ([What they print](printing-sky-values.md)); no format, `f"{t:…}"`, in either |
 
 These also differ from AstroPy, each on purpose:
@@ -352,10 +439,10 @@ These also differ from AstroPy, each on purpose:
   `t.to_scale` and `t.to_datetime()` raise instead, with the message.
 - **The adding of intervals whose scales cannot meet raises `ValueError`**, with AstroPy's
   message, where AstroPy raises `TypeError`, which Baryon does not have yet.
-- **The supported formats are the sixteen in the table** for a `Time`, and `jd` and `sec` for a
-  `TimeDelta`. An unknown format's message lists only these; AstroPy's also lists `galexsec`,
-  `plot_date`, `stardate`, `ymdhms`, `datetime64` and `astropy_time`, which are not built.
-- **`datetime` is text.** Baryon has no `datetime` type, so `t.datetime` gives the text
+- **The supported formats are the eighteen in the table** for a `Time`, and `jd` and `sec` for a
+  `TimeDelta`. An unknown format's message lists only these; AstroPy's also lists
+  `plot_date`, `ymdhms`, `datetime64` and `astropy_time`, which are not built.
+- **`datetime` is text.** `t.datetime` gives not a [`datetime`](datetime.md) but the text
   `str(t.datetime)` gives in Python, and `Time(text, format="datetime")` reads that text, or
   `datetime.isoformat()`'s, with a time of day left out or cut after the hour or minute; time
   zones are not read.
@@ -371,8 +458,8 @@ These also differ from AstroPy, each on purpose:
   message, and gives a date of no meaning in the other scales.
 - **Day-of-year text of a year outside 1 to 9999 is `"?"`**, as `iso` gives for a date ERFA
   cannot write; AstroPy raises there.
-- **`t.value` is not built**, since its type would depend on the format; read the format's own
-  member, `t.jd`, `t.unix`, `t.yday` and the rest.
+- **`t.value` and `t.to_value("mjd")` are not built**, since their type would depend on the format;
+  read the format's own member, `t.jd`, `t.unix`, `t.yday` and the rest.
 - **A "dubious" year warns once for each `erfa` routine.** A UTC date before 1960 or past the
   leap-second table's reach gives AstroPy's `ErfaWarning`s, `yielded 2 of "dubious year"` for two
   such dates of an array ([Errors and warnings](erfa.md#errors-and-warnings)). AstroPy can call a
@@ -394,11 +481,11 @@ recorded on Baryon's [correctly rounded functions](array-functions.md#correct-ro
 ordinary AstroPy's TDB and TCB may differ in the last bit or two ([ERFA's
 Accuracy](erfa.md#accuracy)).
 
-A quantity reaches `TimeDelta` and `t + q` as seconds: the compiler converts it with one
-multiply, then the seconds are divided by 86,400 exactly. That gives AstroPy's bits for any
-number of seconds and for whole numbers of minutes, hours, days, weeks and years. AstroPy
-splits a value in its own unit, keeping more digits, so for a fraction of a longer unit, such as
-`3.7 * u.h`, or for a smaller unit, such as `u.ns`, the last bits of `jd2` may differ, by
-picoseconds. For a unit whose day AstroPy divides by an inexact number, such as `u.ks`, Baryon's
-result is the closer one. Giving AstroPy's bits for every unit needs a function generic over a
-unit, a later language record ([decision 0078](../decisions/0078-units-syntax.md)).
+A quantity reaches `TimeDelta` and `t + q` as seconds: the compiler converts it with one multiply,
+then the seconds are divided by 86,400 exactly. That gives AstroPy's bits for any number of seconds
+and for whole numbers of minutes, hours, days, weeks and years. AstroPy splits a value in its own
+unit, keeping more digits, so for a fraction of a longer unit, such as `3.7 * u.h`, or for a smaller
+unit, such as `u.ns`, the last bits of `jd2` may differ, by picoseconds, or by nanoseconds for
+decades given in years. For a unit whose day AstroPy divides by an inexact number, such as `u.ks`,
+Baryon's result is the closer one. Giving AstroPy's bits for every unit needs a function generic
+over a unit, a later language record ([decision 0078](../decisions/0078-units-syntax.md)).

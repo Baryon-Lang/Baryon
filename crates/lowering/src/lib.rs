@@ -107,10 +107,11 @@
 //!   part into its target, left to right, so `a, b = b, a` swaps two arrays without copying them.
 //!   A target that is itself a tuple, `a, (b, c) = value`, unpacks its part in turn.
 //! - **Parallel loops.** The body of a `prange` loop is outlined into a body of its own that runs
-//!   one iteration, and the loop becomes a [`ParallelFor`](mir::TerminatorKind::ParallelFor)
-//!   that passes it the shared variables, each borrowed or `InOut`, the scalars it reduces
-//!   into with `+=`, `-=`, `*=`, `min` or `max` (the `parallel` module), and the arrays listed
-//!   in `accumulate=`, which it adds into with `Accumulate` statements (the `accumulate` module).
+//!   a chunk of iterations, and the loop becomes a
+//!   [`ParallelFor`](mir::TerminatorKind::ParallelFor) that passes it the shared variables, each
+//!   borrowed or `InOut`, the scalars it reduces into with `+=`, `-=`, `*=`, `min` or `max` (the
+//!   `parallel` module), and the arrays listed in `accumulate=`, which it adds into with
+//!   `Accumulate` statements (the `accumulate` module).
 //!   A `simd(range(...))` loop lowers as the `range` loop inside it, with its header block
 //!   listed in [`vectorized`](mir::Body::vectorized). One that sums or multiplies into a
 //!   shared float adds into 8 fixed lanes instead, combined in a pairwise tree, so it
@@ -307,6 +308,7 @@ mod array_sums;
 mod arrays;
 mod assertions;
 mod axes;
+mod axis_extremes;
 mod axis_lines;
 mod boolean_chains;
 mod borrowed_items;
@@ -314,6 +316,7 @@ mod builder;
 mod built_copies;
 mod callable_defaults;
 mod calls;
+mod cell_rows;
 mod changed_arguments;
 mod chosen_extremes;
 mod chosen_rows;
@@ -323,11 +326,13 @@ mod class_loops;
 mod collections;
 mod compensated;
 mod complex;
+mod complex_sums;
 mod comprehensions;
 mod conditionals;
 mod constant_integers;
 mod constants;
 mod creation;
+mod default_dicts;
 mod defaults;
 mod device;
 mod dicts;
@@ -347,25 +352,32 @@ mod filled_specs;
 mod finally;
 mod fits;
 mod fits_make;
+mod fits_section;
 mod fits_table;
 mod fits_update;
 mod float_powers;
 mod formatted;
+mod frame_beside;
 mod frame_choice;
 mod frame_counts;
 mod frame_csv;
 mod frame_describe;
 mod frame_distinct;
 mod frame_dropna;
+mod frame_everyday;
 mod frame_group_counts;
 mod frame_group_loops;
 mod frame_group_methods;
 mod frame_groups;
+mod frame_info;
 mod frame_joins;
+mod frame_lists;
 mod frame_members;
 mod frame_missing;
+mod frame_numbers;
 mod frame_outer;
 mod frame_parquet;
+mod frame_reshape;
 mod frame_rows;
 mod frame_schema;
 mod frame_sort;
@@ -387,6 +399,7 @@ mod iterable_lists;
 mod iterators;
 mod joining;
 mod kept_axes;
+mod lambdas;
 mod lanes;
 mod light_curves;
 mod list_contains;
@@ -405,7 +418,10 @@ mod methods;
 mod named_constants;
 mod nested_arrays;
 mod netcdf;
+mod next_value;
+mod npz;
 mod number_builtins;
+mod numbered_loops;
 mod numpy_methods;
 mod object_columns;
 mod operators;
@@ -419,6 +435,7 @@ mod optional_text;
 mod parallel;
 mod parallel_private;
 mod parallel_writes;
+mod partial_index;
 mod paths;
 mod patterns;
 mod process;
@@ -445,10 +462,16 @@ mod table_fits;
 mod tests;
 mod text;
 mod text_arrays;
+mod text_choices;
+mod text_columns;
 mod text_methods;
 mod text_searches;
+mod text_stores;
 mod unions;
 mod unit_equivalencies;
+mod unit_names;
+mod unit_questions;
+mod unit_text;
 mod units;
 mod unpacking;
 mod user_iterators;
@@ -461,6 +484,8 @@ use diagnostics::Diagnostic;
 use mir::Body;
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Parameter, Signature, Type, TypeDb, TypedBody};
+
+pub use lambdas::enclosing_function;
 
 /// The IR body of the function or method `item`, in [`Phase::Built`](mir::Phase).
 ///
@@ -475,7 +500,11 @@ use types::{Declaration, Item, Parameter, Signature, Type, TypeDb, TypedBody};
 /// documentation), in source order. Fails with no errors when `item` is not a function, or its
 /// declaration or body has errors, which the checker already reports.
 pub fn lower<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Result<Body<'db>, Vec<Diagnostic>> {
-    if definition(db.parse(item.file(db)).tree(), item.name(db)).is_none() {
+    let tree = db.parse(item.file(db)).tree();
+    if tree.kind(item.name(db)) == SyntaxKind::Lambda {
+        return lambdas::lower(db, item);
+    }
+    if definition(tree, item.name(db)).is_none() {
         if let Some(body) = field_defaults::lower(db, item) {
             return body;
         }

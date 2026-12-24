@@ -27,15 +27,24 @@ impl Body<'_> {
         let outer_held = std::mem::take(&mut self.read_held);
         let outer_passed = std::mem::take(&mut self.passed_arguments);
         let falls = self.statement_kind(statement);
-        let claimed = std::mem::replace(&mut self.claimed, outer);
-        let held = std::mem::replace(&mut self.read_held, outer_held);
-        let passed = std::mem::replace(&mut self.passed_arguments, outer_passed);
+        self.separate(statement);
+        self.claimed = outer;
+        self.read_held = outer_held;
+        self.passed_arguments = outer_passed;
+        falls
+    }
+
+    /// Applies the statement-level rule of decision 0075 to `statement`, or to a lambda, which
+    /// holds one expression, given what was claimed while it was checked.
+    pub(super) fn separate(&mut self, statement: NodeId) {
+        let claimed = std::mem::take(&mut self.claimed);
+        let held = std::mem::take(&mut self.read_held);
+        let passed = std::mem::take(&mut self.passed_arguments);
         if !self.guard_lends_subject(statement, &claimed, &held)
             && !self.display_takes_whole(statement, &claimed, &held)
         {
             self.exclusive_statement(statement, &claimed, (&held, &passed));
         }
-        falls
     }
 
     /// Checks one statement by its kind, for `statement`.

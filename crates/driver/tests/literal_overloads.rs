@@ -124,6 +124,25 @@ error: undefined name `Literal`
     );
 }
 
+/// Nor can it name `_carrying_product`, the step the library's `default_rng` is made of
+/// (decision 0028, amendment of 2026-12-24).
+#[test]
+fn a_program_cannot_call_the_carrying_product() {
+    let program = "\
+def main():
+    print(_carrying_product(u64(1), u64(2), u64(3)))
+";
+    assert_eq!(
+        check(&[("main.byn", program)]),
+        "\
+error: undefined name `_carrying_product`
+ --> main.byn:2:11
+  |
+2 |     print(_carrying_product(u64(1), u64(2), u64(3)))
+  |           ^^^^^^^^^^^^^^^^^ not defined in this scope"
+    );
+}
+
 /// A `Literal` lists literals, all of one type.
 #[test]
 fn a_literal_type_lists_literals_of_one_type() {

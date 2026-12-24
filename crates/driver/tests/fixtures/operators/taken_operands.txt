@@ -9,4 +9,4 @@ True
 ['ab']
 True
 True
-ValueError(message='lt zero')
+lt zero

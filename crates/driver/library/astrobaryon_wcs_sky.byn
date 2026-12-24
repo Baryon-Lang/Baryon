@@ -91,7 +91,7 @@ def framed_degrees(
     """`coordinate` transformed to `frame`, its longitude and latitude in degrees, as AstroPy's
     `skycoord_to_pixel` reads them."""
     moved = _moved(frame, coordinate)
-    return (held_longitude(moved.position).degree, held_latitude(moved.position).degree)
+    return (held_longitude(moved._position).degree, held_latitude(moved._position).degree)
 
 
 def _moved(frame: CelestialFrame, coordinate: SkyCoord) -> Raises[SkyCoord, ValueError]:
@@ -122,8 +122,8 @@ def framed_many(
         moved = coordinates.transform_to(Galactic())
     else:
         moved = coordinates.transform_to(ICRS())
-    lon = many_longitudes(moved.position)
-    lat = many_latitudes(moved.position)
+    lon = many_longitudes(moved._position)
+    lat = many_latitudes(moved._position)
     if ready.lng == 1:
         return (lat.degree, lon.degree)
     return (lon.degree, lat.degree)

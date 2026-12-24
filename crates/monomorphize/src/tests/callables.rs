@@ -43,6 +43,7 @@ fn callable_parameters_become_direct_calls_and_vector_arithmetic_whole_array() {
             item: lorenz,
             type_arguments: Vec::new(),
             callable: concrete,
+            captures: Vec::new(),
         },
     );
 
@@ -130,6 +131,7 @@ fn callables_passed_on_and_copied_keep_their_function() {
                 item,
                 type_arguments: Vec::new(),
                 callable,
+                captures: Vec::new(),
             },
         );
         (item, ty)
@@ -266,6 +268,7 @@ fn function<'db>(
             item,
             type_arguments: Vec::new(),
             callable,
+            captures: Vec::new(),
         },
     );
     (item, ty)

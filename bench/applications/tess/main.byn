@@ -1,0 +1,146 @@
+"""The TESS period search (docs/design/tess-period-search-demo.md): every 2-minute light curve
+in a directory, searched for a repeating wave with `LombScargle` and for a planet's transits
+with `BoxLeastSquares`, one star per iteration of a parallel loop. Writes a FITS catalog with
+one row per star. `search.py` is the same program in AstroPy, step for step.
+
+Usage: `main <directory of *_lc.fits files> <catalog.fits>`; `main --help` lists the options.
+"""
+
+import argparse
+import fits
+import os
+import time
+from astrobaryon.timeseries import BoxLeastSquares, LombScargle
+from folded import draw_folded
+from light_curve import LightCurve, cleaned
+from linalg import LinAlgError
+from star import Star, candidates, not_searched
+
+
+class Options(Struct, Fields):
+    """Searches every TESS light curve in a directory for waves and transits."""
+
+    directory: str
+    """Where the *_lc.fits files are."""
+    catalog: str
+    """The FITS table to write, one row per star."""
+    period_step: f64 = 1.0
+    """The step between trial transit periods, over AstroPy's own."""
+    objective: str = "likelihood"
+    """How transits are ranked: AstroPy's "likelihood" or "snr", the depth over its error."""
+    figure: str | None = None
+    """List the stars that may have a planet and draw the six strongest here (.png, .svg)."""
+    stars: list[int] = []
+    """The TIC numbers of the stars to draw instead."""
+
+
+class Seconds(Struct, Copy):
+    """The time one star spent in each step."""
+
+    read: f64
+    clean: f64  # clean, flatten and clip
+    wave: f64  # Lomb-Scargle
+    box: f64  # box least squares and its statistics
+
+
+def search(path: str, tic: i64, period_step: f64, objective: str) -> Raises[
+    tuple[Star, Seconds], OSError | ValueError | RuntimeError | LinAlgError
+]:
+    """Searches the light curve at `path`, of star `tic`, with trial transit periods
+    `period_step` times AstroPy's step apart, ranked by `objective`. Raises what
+    the file or a step of the search raises, such as `ValueError` for a star with no good points."""
+    start = time.perf_counter()
+    lc: DataFrame[LightCurve] = fits.getdata(path, 1)
+    read = time.perf_counter()
+
+    curve = cleaned(lc)
+    clean = time.perf_counter()
+
+    # The wave search takes the unflattened flux: a running median one day wide would erase
+    # every star that turns more slowly than that.
+    ls = LombScargle(curve.t, curve.flux, curve.error)
+    low = 1.0 / 15.0
+    high = 24.0
+    frequency, power = ls.autopower(minimum_frequency=low, maximum_frequency=high)
+    peak = power.argmax()
+    fap = ls.false_alarm_probability(power[peak], minimum_frequency=low, maximum_frequency=high)
+    wave = time.perf_counter()
+
+    durations = Array([0.04, 0.06, 0.08, 0.12, 0.16, 0.2, 0.3])
+    bls = BoxLeastSquares(
+        curve.t[curve.kept], curve.flat[curve.kept], curve.error[curve.kept]
+    )
+    found = bls.autopower(
+        durations,
+        objective=objective,
+        minimum_period=0.5,
+        maximum_period=13.0,
+        frequency_factor=period_step,
+    )
+    best = found.power.argmax()
+    stats = bls.compute_stats(found.period[best], found.duration[best], found.transit_time[best])
+    box = time.perf_counter()
+
+    star = Star(
+        tic=tic,
+        points=len(bls.t),
+        wave_period=1.0 / frequency[peak],
+        wave_power=power[peak],
+        wave_fap=fap,
+        period=found.period[best],
+        duration=found.duration[best],
+        transit_time=found.transit_time[best],
+        depth=found.depth[best],
+        depth_snr=found.depth_snr[best],
+        depth_odd=stats.depth_odd[0],
+        depth_even=stats.depth_even[0],
+        transits=(stats.per_transit_count > 0).sum(),
+    )
+    return star, Seconds(read - start, clean - read, wave - clean, box - wave)
+
+
+def main() -> Raises[None, OSError | ValueError | RuntimeError]:
+    """Searches every star, writes the catalog and prints where the time went."""
+    options = argparse.parse_args(Options)
+    directory = options.directory.copy()
+    period_step = options.period_step
+    objective = options.objective.copy()
+    names = sorted([name.copy() for name in os.listdir(directory) if name.endswith("_lc.fits")])
+    # A name reads `tess<start>-s<sector>-<TIC number>-<run>-s_lc.fits`.
+    tics = [int(name.split("-")[2]) for name in names]
+    start = time.perf_counter()
+    stars = [not_searched(tic) for tic in tics]
+    read = 0.0
+    clean = 0.0
+    wave = 0.0
+    box = 0.0
+    failed = 0
+    for i in prange(len(names)):
+        try:
+            star, seconds = search(f"{directory}/{names[i]}", tics[i], period_step, objective)
+            stars[i] = star
+            read += seconds.read
+            clean += seconds.clean
+            wave += seconds.wave
+            box += seconds.box
+        except (OSError, ValueError, RuntimeError, LinAlgError):
+            failed += 1
+    fits.writeto(options.catalog, DataFrame(stars), overwrite=True)
+    print(f"total {time.perf_counter() - start:.3f}")
+    print(f"read {read:.3f}")
+    print(f"clean {clean:.3f}")
+    print(f"wave {wave:.3f}")
+    print(f"box {box:.3f}")
+    print(f"stars {len(names)}")
+    print(f"failed {failed}")
+    drawn = options.stars.copy()
+    figure = options.figure
+    if figure is not None:
+        planets = candidates(stars)
+        print(f"{len(planets)} candidates")
+        for star in planets:
+            print(f"TIC {star.tic}: {star.period:.4f} days, {100.0 * star.depth:.3f}% deep, "
+                  f"{star.transits} transits, signal to noise {star.depth_snr:.0f}")
+        if len(drawn) == 0:
+            drawn = [star.tic for star in planets]
+        draw_folded(directory, names, stars, figure, drawn)

@@ -4,20 +4,20 @@
 //!
 //! A `main` that cannot fail returns 0. A `main` that can fail (the reference, "Errors") is
 //! passed an error value to write into, like any fallible call; when it fails, the C `main`
-//! reads which error it holds and prints it to standard error as `error: ParseError(position=-3)`:
-//! the error as `print` writes a struct, each field by name with its value as Python's `repr`
-//! writes it, so a `str` is quoted, then returns 1. Status 1 differs from a panic's 101, so a
+//! reads which error it holds and prints it to standard error as `error: ValueError: no such
+//! mass`, as Python's report ends, or as `error: ParseError(position=-3)` for an error whose text
+//! would leave out a field, then returns 1. Status 1 differs from a panic's 101, so a
 //! script can tell a reported failure from a bug. Before any return, the C `main` has the
 //! runtime write out a line `print(..., end="")` left unended, since returning from C skips the
 //! clean-up that would.
 
 use crate::Unsupported;
-use crate::debug::UNWIND_TABLE;
+use crate::debug::FRAME;
 use crate::function::Function;
 use crate::literal::global;
-use crate::print::{Form, STDERR};
 use mir::Body;
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use types::{Type, TypeKind};
 
 impl<'db> Function<'_, '_, 'db> {
@@ -29,6 +29,7 @@ impl<'db> Function<'_, '_, 'db> {
         errors: &[Type<'db>],
     ) -> Result<(String, BTreeMap<String, String>), Unsupported> {
         let signature = self.entry_signature("define i32 @main()");
+        self.start();
         self.run(symbol, errors, "")?;
         let text = self.finished(&signature);
         Ok((text, self.calls))
@@ -45,6 +46,7 @@ impl<'db> Function<'_, '_, 'db> {
         tests: &[crate::Test<'_, 'db>],
     ) -> Result<(String, BTreeMap<String, String>), Unsupported> {
         let signature = self.entry_signature("define i32 @main(i32 %count, ptr %arguments)");
+        self.start();
         self.declare("atoi", "declare i32 @atoi(ptr)");
         let given = self.emit("icmp sge i32 %count, 2");
         self.line(&format!("br i1 {given}, label %chosen, label %unknown"));
@@ -69,6 +71,15 @@ impl<'db> Function<'_, '_, 'db> {
         Ok((text, self.calls))
     }
 
+    /// Has the runtime report calls that go too deep, before the program runs.
+    fn start(&mut self) {
+        self.declare(
+            "baryon_rt_start",
+            "declare void @baryon_rt_start() nounwind",
+        );
+        self.line("call void @baryon_rt_start()");
+    }
+
     /// The whole C `main` with `signature`, as text: the slots that printing or dropping an
     /// unhandled error asked for, the code, the failure blocks it jumps to, and the printers it
     /// outlined after the function, as [`write_body`](Self::write_body) writes any function's
@@ -89,7 +100,7 @@ impl<'db> Function<'_, '_, 'db> {
         match self.constants.entry_subprogram() {
             Some(scope) => {
                 self.fixed_location = Some(format!("!DILocation(line: 0, scope: {scope})"));
-                format!("{signature} {UNWIND_TABLE} !dbg {scope}")
+                format!("{signature} {FRAME} !dbg {scope}")
             }
             None => signature.to_owned(),
         }
@@ -118,7 +129,7 @@ impl<'db> Function<'_, '_, 'db> {
         );
         let llvm = self.types.value(fallible)?;
         let error = format!("%{prefix}error");
-        self.line(&format!("{error} = alloca {llvm}"));
+        let _ = writeln!(self.slots, "  {error} = alloca {llvm}");
         self.declare(symbol, &format!("declare i1 {callee}(ptr)"));
         let failed = self.emit(&format!("call i1 {callee}(ptr {error})"));
         self.line(&format!(
@@ -161,15 +172,12 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// Prints the error of type `ty` at `address` to standard error, as
-    /// `error: Name(first=1, second='text')` and a line end.
+    /// `error: ValueError: no such mass` and a line end.
     fn report(&mut self, address: &str, ty: Type<'db>) -> Result<(), Unsupported> {
         let value = self
             .load(address, ty)?
             .ok_or_else(|| Unsupported::new("printing an error with no value"))?;
-        self.print_text(STDERR, b"error: ");
-        self.print_value(STDERR, &value, ty, Form::Repr)?;
-        self.print_text(STDERR, b"\n");
-        Ok(())
+        self.print_report(&value, ty)
     }
 }
 

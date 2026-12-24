@@ -316,3 +316,27 @@ def finally_loop():
         finally:
             show(a)
     print(len(held))
+
+
+# site: raise_in_frame once
+# A value of `DataFrame({...})` raising after a list, a text for every row and an array were made
+# columns, and the same frame built whole.
+def raise_in_frame_risky(k: int) -> Raises[int, Oops]:
+    names = [f"name{k}", f"other{k}"]
+    df = DataFrame({"n": names, "o": [f"maybe{k}", None], "s": f"same{k}", "k": raise_in_frame_number(k), "a": Array([1, k])})
+    print(names[0], df["n"][1], df["s"][1])
+    return len(df)
+
+
+def raise_in_frame_number(k: int) -> Raises[int, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return k
+
+
+def raise_in_frame():
+    try:
+        print(raise_in_frame_risky(1))
+        print(raise_in_frame_risky(2))
+    except Oops as e:
+        print("caught", e.what)

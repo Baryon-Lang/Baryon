@@ -1,0 +1,362 @@
+"""The cells of a `fits.Column` as a FITS binary table stores them (roadmap 4.2.19.7): what the
+column's `TFORM` says, and the bytes of numbers, `bool`s and text under it, as AstroPy 8.0.3's
+`astropy/io/fits/column.py` and `fitsrec.py` convert them. `<std>/fits_columns.byn` has the
+columns; a program cannot import this file.
+
+Numbers are turned into the format's type, a float into a whole number by cutting its fraction.
+AstroPy wraps a number the type cannot hold; here it is an error, as is NaN in a column of whole
+numbers, since the table would hold another value than the program's.
+"""
+
+from math import isfinite
+
+from fits_card_class import VerifyError
+from fits_card_format import py_repr
+from fits_make import int_of, stored
+from frame_fits_put import not_ascii
+
+_TOP: Final = 9223372036854775808.0  # 2**63, the `bzero` of `u64`s
+
+
+class Shape(Struct):
+    """What a column's `TFORM` and `bzero` say of its cells."""
+
+    format: str  # the `TFORM`, `"3E"`
+    count: int  # how many values a cell holds, 3
+    code: str  # the letter of their type, `"E"`
+    zero: str  # the `TZERO`, `""` for none
+    shift: int  # what is taken off a whole number before it is stored
+    top: bool  # whether that is 2**63, which no `int` holds
+
+
+def tform(format: str) -> Raises[tuple[str, int, str], VerifyError]:
+    """The format `format` as a `TFORM` card holds it, how many values it gives a cell and the
+    letter of their type. `"f8"` and its kin are the types of NumPy AstroPy also takes, and `"A8"`
+    is `"8A"`."""
+    numpy = {"f4": "E", "f8": "D", "i2": "I", "i4": "J", "i8": "K"}
+    wanted = format.strip()
+    if wanted in numpy:
+        return (numpy[wanted].copy(), 1, numpy[wanted].copy())
+    wanted = wanted.upper()
+    if wanted.startswith("A") and len(wanted) > 1:
+        wanted = wanted[1:] + "A"
+    digits = wanted[: len(wanted) - len(wanted.lstrip("0123456789"))]
+    code = wanted[len(digits) :]
+    if code in ["L", "B", "I", "J", "K", "E", "D", "C", "M", "A"] and len(digits) < 10:
+        try:
+            count = int(digits) if digits != "" else 1
+            return (wanted, count, code)
+        except ValueError:
+            pass
+    if first_letter(code) in ["P", "Q", "X"]:
+        raise _refused(
+            f"Column format option (TFORMn) `{format}` is not built yet: bits, and rows of "
+            + "different lengths"
+        )
+    raise _refused(
+        f"Column format option (TFORMn) failed verification: Illegal format `{format}`. The "
+        + "invalid value will be ignored for the purpose of formatting the data in this column."
+    )
+
+
+def first_letter(text: str) -> str:
+    """The first character of `text`, `""` when it has none."""
+    return text[:1].copy() if text != "" else ""
+
+
+def _refused(why: str) -> VerifyError:
+    """AstroPy's report of an argument that is not a column's."""
+    return VerifyError(f"The following keyword arguments to Column were invalid:\n    {why}")
+
+
+def shape_of(
+    name: str, format: str, null: int | None, disp: str, dim: str, bzero: f64
+) -> Raises[Shape, ValueError | VerifyError]:
+    """What the arguments of a `Column` say of its cells. Raises AstroPy's `VerifyError` for one
+    that is wrong, and `ValueError` for a `bzero` that is not the shift of a type."""
+    written, count, code = tform(format)
+    whole = code in ["B", "I", "J", "K"]
+    if null is not None and not whole:
+        raise _refused(
+            f"Column null option (TNULLn) is invalid for binary table columns of type '{written}' "
+            + f"(got {null}).  The invalid value will be ignored for the purpose of formatting "
+            + "the data in this column."
+        )
+    if disp != "" and not _display_known(disp.strip()):
+        raise _refused(
+            f"Column disp option (TDISPn) failed verification: Format {disp} is not recognized. "
+            + "The invalid value will be ignored for the purpose of formatting the data in this "
+            + "column."
+        )
+    if dim != "" and code == "A":
+        raise _refused("`dim` of a column of text is not built yet")
+    if dim != "":
+        cells = _cell_size(dim)
+        if cells > count:
+            raise _refused(
+                f"The repeat count of the column format {py_repr(name)} for column '{written}' is "
+                + f"fewer than the number of elements per the TDIM argument {py_repr(dim)}.  The "
+                + "invalid TDIMn value will be ignored for the purpose of formatting this column."
+            )
+        if cells != count:
+            raise _refused(
+                f"`dim` {py_repr(dim)} is not the shape of the {count} values of the format "
+                + f"'{written}', such as '(3,2)' of '6E'"
+            )
+    if bzero == 0.0:
+        return Shape(written, count, code, "", 0, False)
+    if bzero == _TOP and code == "K":
+        return Shape(written, count, code, "9223372036854775808", 0, True)
+    if not whole or code == "K" or abs(bzero) > 2147483648.0 or float(int(bzero)) != bzero:
+        raise ValueError(
+            "`bzero` stores unsigned numbers: 32768 in a column of the format 'I', 2147483648 in "
+            + "'J', 2.0**63 in 'K', or -128 in 'B' for signed ones"
+        )
+    return Shape(written, count, code, f"{int(bzero)}", int(bzero), False)
+
+
+def _cell_size(dim: str) -> int:
+    """How many values a cell of the shape `dim`, `"(3,2)"`, holds; 0 for what is no shape."""
+    if not dim.startswith("(") or not dim.endswith(")"):
+        return 0
+    size = 1
+    for length in dim[1 : len(dim) - 1].split(","):
+        if not _digits(length) or len(length) > 9 or size > 1000000000:
+            return 0
+        size *= int_of(length)
+    return size
+
+
+def _display_known(disp: str) -> bool:
+    """Whether `disp` is one of the standard's display formats, such as `F8.3`."""
+    first = first_letter(disp)
+    for longer in ["EN", "ES"]:
+        if disp.startswith(longer):
+            first = longer.copy()
+    rest = disp[len(first) :]
+    parts = rest.split(".")
+    ends = parts[len(parts) - 1].split("E")
+    if first in ["F", "E", "D", "G"] and len(parts) == 2 and len(ends) == 2:
+        return _digits(parts[0]) and _digits(ends[0]) and _digits(ends[1])
+    if first in ["F", "E", "D", "G", "EN", "ES"]:
+        return len(parts) == 2 and _digits(parts[0]) and _digits(parts[1])
+    if first in ["I", "B", "O", "Z"] and len(parts) == 2:
+        return _digits(parts[0]) and _digits(parts[1])
+    return first in ["A", "L", "I", "B", "O", "Z"] and _digits(rest)
+
+
+def _digits(text: str) -> bool:
+    """Whether `text` is digits alone, at least one."""
+    return text != "" and text.strip("0123456789") == ""
+
+
+def number_kind[T: Number](like: Array[T, 1]) -> str:
+    """The name of the type of `like`'s numbers, `"f64"`, for a function that takes their bytes."""
+    probe: Array[T, 1] = Array.zeros(1, T)
+    width = len(probe.tobytes())
+    ones: Array[u8, 1] = Array.zeros(width, u8) + u8(255)
+    signed = f"{Array.frombuffer(ones, T)[0]}".startswith("-")
+    probe[0] = T(1)
+    one = probe.tobytes()
+    if one[0] == u8(1):
+        return f"i{8 * width}" if signed else f"u{8 * width}"
+    # The top byte of a real 1.0 is not 0; that of a complex one, its imaginary part's, is.
+    return f"f{8 * width}" if one[width - 1] != u8(0) else f"c{8 * width}"
+
+
+def stored_width(code: str) -> int:
+    """The bytes a table stores a value of the type `code` in; 0 for a letter that is none. Bits
+    and rows of different lengths are not here."""
+    widths = {"L": 1, "B": 1, "I": 2, "J": 4, "K": 8, "E": 4, "D": 8, "C": 8, "M": 16, "A": 1}
+    return widths[code] if code in widths else 0
+
+
+def file_width(format: str) -> tuple[int, bool]:
+    """The bytes of a cell of the `TFORM` `format` of any file, and whether they are the whole of
+    it: a row of a length of its own is elsewhere in the file. A `TFORM` that is none has 0."""
+    code = first_letter(format.lstrip("0123456789"))
+    digits = format[: len(format) - len(format.lstrip("0123456789"))]
+    count = int_of(digits) if digits != "" else 1
+    if count > 1000000000:
+        return (0, False)
+    if code == "X":
+        return ((count + 7) // 8, True)
+    if code == "P" or code == "Q":
+        return (count * (8 if code == "P" else 16), False)
+    return (count * stored_width(code), stored_width(code) > 0)
+
+
+def cells_of_numbers(
+    name: str, shape: Shape, raw: Array[u8, 1], kind: str, across: int
+) -> Raises[Array[u8, 1], ValueError]:
+    """The cells of numbers of the type `kind`, whose bytes `raw` are in this machine's order,
+    `across` of them for each row."""
+    where = f"the column {py_repr(name)} of the format {py_repr(shape.format)}"
+    if shape.code == "A":
+        raise ValueError(f"{where} holds text, not numbers")
+    if across != shape.count:
+        raise ValueError(f"{where} takes {shape.count} numbers for each row, not {across}")
+    if shape.code == "C" or shape.code == "M" or kind.startswith("c"):
+        if shape.code != "C" and shape.code != "M" or not kind.startswith("c"):
+            raise ValueError(f"{where} holds {_held(shape.code)}, not {_given(kind)}")
+        parts = _floats(raw, "f32" if kind == "c64" else "f64")
+        return _floats_stored(parts, shape.code == "M")
+    if shape.code == "E" or shape.code == "D":
+        return _floats_stored(_floats(raw, kind), shape.code == "D")
+    if shape.code == "L":
+        values = _floats(raw, kind)
+        logical: Array[u8, 1] = Array.zeros(len(values), u8)
+        for at in range(len(values)):
+            logical[at] = u8(70) if values[at] == 0.0 else u8(84)
+        return logical
+    if kind.startswith("f"):
+        whole = _cut(_floats(raw, kind), shape, where)
+        _refuse_negative(whole, shape, where)
+        return _whole_stored(whole, shape, where)
+    if kind == "u64":
+        return _whole_stored(_unsigned(raw, shape, where), shape, where)
+    whole = _wholes(raw, kind)
+    _refuse_negative(whole, shape, where)
+    return _whole_stored(whole, shape, where)
+
+
+def _refuse_negative(
+    values: Array[i64, 1], shape: Shape, where: str
+) -> Raises[None, ValueError]:
+    """Raises for one of `values` below 0 when the column stores `u64`s: `_whole_stored` would take
+    it for the number 2**64 larger."""
+    if shape.top:
+        for value in values:
+            if value < 0:
+                raise ValueError(f"{where} cannot hold {value}")
+
+
+def _held(code: str) -> str:
+    """What a column of the type `code` holds."""
+    return "complex numbers" if code == "C" or code == "M" else "real numbers"
+
+
+def _given(kind: str) -> str:
+    """What the numbers of the type `kind` are."""
+    return "complex ones" if kind.startswith("c") else "real ones"
+
+
+def _floats(raw: Array[u8, 1], kind: str) -> Array[f64, 1]:
+    """The numbers of the bytes `raw` as `f64`s."""
+    if kind == "f64":
+        return Array.frombuffer(raw, f64)
+    if kind == "f32":
+        return Array.frombuffer(raw, f32).astype(f64)
+    if kind == "u64":
+        return Array.frombuffer(raw, u64).astype(f64)
+    return _wholes(raw, kind).astype(f64)
+
+
+def _wholes(raw: Array[u8, 1], kind: str) -> Array[i64, 1]:
+    """The whole numbers of the bytes `raw`, of any type but `u64`, as `i64`s."""
+    if kind == "i8":
+        return Array.frombuffer(raw, i8).astype(i64)
+    if kind == "i16":
+        return Array.frombuffer(raw, i16).astype(i64)
+    if kind == "i32":
+        return Array.frombuffer(raw, i32).astype(i64)
+    if kind == "u8":
+        return raw.astype(i64)
+    if kind == "u16":
+        return Array.frombuffer(raw, u16).astype(i64)
+    if kind == "u32":
+        return Array.frombuffer(raw, u32).astype(i64)
+    return Array.frombuffer(raw, i64)
+
+
+def _floats_stored(values: Array[f64, 1], double: bool) -> Array[u8, 1]:
+    """The floats `values` as a table stores them."""
+    if double:
+        return stored(values.tobytes(), "f64")
+    return stored(values.astype(f32).tobytes(), "f32")
+
+
+def _cut(values: Array[f64, 1], shape: Shape, where: str) -> Raises[Array[i64, 1], ValueError]:
+    """The floats `values` without their fractions."""
+    out: Array[i64, 1] = Array.zeros(len(values), i64)
+    for at in range(len(values)):
+        value = values[at]
+        if not isfinite(value) or value >= _TOP or value < -_TOP:
+            raise ValueError(f"{where} cannot hold {value}")
+        out[at] = int(value)
+    return out
+
+
+def _unsigned(raw: Array[u8, 1], shape: Shape, where: str) -> Raises[Array[i64, 1], ValueError]:
+    """The `u64`s of the bytes `raw`. One no `i64` holds is given less 2**64, for a column that
+    stores it so, as `_whole_stored` then expects."""
+    values = Array.frombuffer(raw, u64)
+    if not shape.top:
+        for at in range(len(values)):
+            if values[at] >= u64(1) << u64(63):
+                raise ValueError(f"{where} cannot hold {values[at]}")
+    return Array.frombuffer(raw, i64)
+
+
+def _whole_stored(
+    values: Array[i64, 1], shape: Shape, where: str
+) -> Raises[Array[u8, 1], ValueError]:
+    """The whole numbers `values` as a table stores them, less the column's shift."""
+    if shape.code == "K":
+        return stored(values.tobytes(), "u64" if shape.top else "i64")
+    low = -2147483648
+    high = 2147483647
+    if shape.code == "B":
+        low = 0
+        high = 255
+    elif shape.code == "I":
+        low = -32768
+        high = 32767
+    out: Array[i64, 1] = Array.zeros(len(values), i64)
+    for at in range(len(values)):
+        value = values[at]
+        if value < low + shape.shift or value > high + shape.shift:
+            hint = ""
+            if shape.shift == 0 and shape.code == "I" and value > 0 and value < 65536:
+                hint = "; `bzero=32768` stores unsigned numbers"
+            raise ValueError(f"{where} cannot hold {value}{hint}")
+        out[at] = value - shape.shift
+    if shape.code == "B":
+        return out.astype(u8).tobytes()
+    if shape.code == "I":
+        return stored(out.astype(i16).tobytes(), "i16")
+    return stored(out.astype(i32).tobytes(), "i32")
+
+
+def cells_of_bools(
+    name: str, shape: Shape, values: Array[bool, 1]
+) -> Raises[Array[u8, 1], ValueError]:
+    """The cells of `bool`s: `T` and `F` in a column of the format `L`, else 1 and 0."""
+    numbers: Array[u8, 1] = Array.zeros(len(values), u8)
+    for at in range(len(values)):
+        if values[at]:
+            numbers[at] = u8(1)
+    return cells_of_numbers(name, shape, numbers, "u8", 1)
+
+
+def cells_of_text(
+    name: str, shape: Shape, texts: list[str]
+) -> Raises[Array[u8, 1], ValueError]:
+    """The cells of text: each cut to the format's length, or filled with 0 bytes to it. Spaces at
+    the end of a cell mean nothing in FITS and are left out, but for one in a cell of spaces, which
+    a cell of 0 bytes is not, as AstroPy does."""
+    if shape.code != "A":
+        where = f"the column {py_repr(name)} of the format {py_repr(shape.format)}"
+        raise ValueError(f"{where} holds {_held(shape.code)}, not text")
+    out: Array[u8, 1] = Array.zeros(shape.count * len(texts), u8)
+    for row in range(len(texts)):
+        written = texts[row].encode()
+        for at in range(len(written)):
+            if written[at] > u8(127):
+                raise ValueError(not_ascii(written))
+        size = min(len(written), shape.count)
+        while size > 1 and written[size - 1] == u8(32):
+            size -= 1
+        for at in range(size):
+            out[row * shape.count + at] = written[at]
+    return out

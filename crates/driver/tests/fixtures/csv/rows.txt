@@ -1,0 +1,30 @@
+header ['name', 'mass', 'note']
+Sun, the|1.0|a "star" 3
+ 0
+Earth|3e-6 2
+Mars|3e-7|red
+planet|extra 4
+Sun, the 1.0 a "star"
+Earth 3e-6 None
+Mars 3e-7 red
+planet
+['a', 'b'] ['name', 'Sun, the', 'Earth', 'Mars']
+0 []
+0 []
+1 ['a']
+2 ['a', '']
+2 ['', '']
+1 ['']
+2 ['', '']
+2 ['a"b"c', 'd']
+2 ['ab"c', 'd']
+2 ['a""b', 'c']
+1 ['open,never"\nclosed']
+2 ['a,bc"d', 'e"f']
+3 [' "x', 'y"', 'z']
+1 ['x']
+2 ['é', 'ü,ß']
+['a', 'b;c', 'd']
+['x', 'y']
+[['1', '2.5', ''], ['a', 'b  c', 'd'], [''], []]
+[['1', '2'], ['3', '4']]

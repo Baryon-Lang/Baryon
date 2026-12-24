@@ -56,8 +56,8 @@ runs. A tuple that holds `*Ts`, whose number of items each call decides, has no 
 ## `any` and `all`
 
 `any(values)` is `True` when at least one of the values is `True`, and `all(values)` when every one
-is. Give them a list or a rank-1 array of `bool`s, or a generator, the test written once with a
-loop beside it:
+is. Give them a list or a rank-1 array of `bool`s, `flags.values()` or anything else a `for` loop
+goes over, or a generator, the test written once with a loop beside it:
 
 ```python
 def main():
@@ -78,8 +78,8 @@ def main():
 ## Generators
 
 A generator is a list comprehension without the square brackets. A call that goes over its values
-once takes one as its first argument. `sum`, `any` and `all` use each value as the loop makes it. No
-list is built, so the sum of a billion terms needs no memory:
+once takes one as its first argument. `sum`, `any`, `all` and `next` use each value as the loop makes
+it. No list is built, so the sum of a billion terms needs no memory:
 
 ```python
 def main():
@@ -89,6 +89,7 @@ def main():
     print(sum(x > 3.5 for x in xs))                        # 1
     print(sum(i * j for i in range(4) for j in range(i)))  # 11
     print(sum((x for x in xs), 10.0))                      # 17.0
+    print(next((x for x in xs if x > 3.5), None))          # 4.0
 ```
 
 - **The loops** are those of a [list comprehension](collection-types.md#lists): any number of `for`
@@ -98,6 +99,9 @@ def main():
   CPython's. Of `bool`s it counts the `True`s.
 - **A start** follows the generator, which then needs brackets of its own, as in Python. The start
   may not call a function: compute it on the line before.
+- **`next` gives the first value** and ends the loops there. It needs a default, in case nothing
+  passes, and so the generator has brackets of its own. In Python the rest of the values could be
+  taken later; here they cannot, since the generator is no value.
 - **Anywhere else** a generator is a compile error, so it cannot be stored in a variable or given to
   another function. Write a list comprehension there.
 

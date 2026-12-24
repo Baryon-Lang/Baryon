@@ -1,0 +1,84 @@
+import fits
+from fits import ColDefs, Column
+
+
+def shorts() -> Array[u16, 1]:
+    pixels: Array[u16, 1] = Array.zeros(3, u16)
+    pixels[1] = u16(40000)
+    pixels[2] = u16(65535)
+    return pixels
+
+
+def every() -> Raises[list[Column], ValueError | fits.VerifyError]:
+    numbers = Array([0.0, 1.5, -2.25])
+    small: Array[i8, 1] = Array.zeros(3, i8)
+    small[0] = i8(-128)
+    small[2] = i8(127)
+    bytes: Array[u8, 1] = Array.zeros(3, u8)
+    bytes[1] = u8(7)
+    bytes[2] = u8(255)
+    large: Array[u32, 1] = Array.zeros(3, u32)
+    large[1] = u32(1)
+    large[2] = u32(4294967295)
+    return [
+        Column("target", "8A", array=["M31", "M33 ", "a longer name"]),
+        Column(name="flux", format="E", unit="Jy", disp="F8.3", array=numbers),
+        Column("count", "J", null=-1, array=[2.7, -1.0, 2147483647.0]),
+        Column("whole", "K", array=[1, -2, 9223372036854775807]),
+        Column("byte", "B", array=bytes),
+        Column("signed", "B", bzero=-128, array=small),
+        Column("pixel", "I", bzero=32768, array=shorts()),
+        Column("large", "J", bzero=2147483648, array=large),
+        Column("seen", "L", array=[True, False, True]),
+        Column("set", "J", array=Array([True, False, True])),
+        Column("lit", "L", array=Array([0.0, 2.0, 0.5])),
+        Column("few", "D", array=[7.0]),
+        Column("fewer", "I", bzero=32768, array=[9]),
+        Column("none", "3A"),
+        Column("unseen", "L"),
+    ]
+
+
+def cells() -> Raises[ColDefs, ValueError | fits.VerifyError]:
+    rows: Array[f32, 2] = Array.arange(12.0).reshape((2, 6)).astype(f32)
+    wave: Array[complex64, 1] = Array.zeros(2, complex64)
+    wave[0] = complex64(1.0 + 2.0j)
+    wave[1] = complex64(-0.5j)
+    return ColDefs([
+        Column("vector", "6E", unit="km / s", array=rows),
+        Column("grid", "6I", dim="(3,2)", array=rows.astype(i64)),
+        Column("wave", "C", array=wave),
+        Column("phase", "2M", array=Array([[1.0 + 0.0j, 2.0j], [3.0 + 0.0j, 4.0 + 1.0j]])),
+    ])
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError | fits.VerifyError]:
+    header = fits.Header()
+    header["OBSERVER"] = ("me", "who")
+    header["TTYPE1"] = "other"
+    none: list[Column] = []
+    hdus = fits.HDUList([
+        fits.PrimaryHDU(),
+        fits.BinTableHDU.from_columns(every(), header, name="every", ver=2),
+        fits.BinTableHDU.from_columns(cells(), name="CELLS"),
+        fits.BinTableHDU.from_columns(none),
+    ])
+    hdus.writeto("columns.fits", overwrite=True)
+
+    with fits.open("columns.fits") as made:
+        columns = made["EVERY"].columns
+        print(columns.names)
+        print(columns.formats)
+        print(columns.units)
+        made["CELLS"].columns.info()
+        print(made["EVERY"].header.copy(strip=True).tostring(sep="\n", padding=False))
+        print(len(made["EVERY"].header))
+        picked = [
+            columns["pixel"].copy(), columns["TARGET"].copy(),
+            made["CELLS"].columns["grid"].copy(),
+            Column("more", "D", array=[0.5, 1.5, 2.5]),
+        ]
+        fits.BinTableHDU.from_columns(picked).writeto("picked.fits", overwrite=True)
+    # The columns of a table that is in no file are the same.
+    held = hdus["EVERY"].columns
+    print(held.names == columns.names, held["flux"].disp, held["count"].null, held["byte"].bzero)

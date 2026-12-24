@@ -11,6 +11,7 @@ use super::string_lists::{OwnedList, TextValue, write_list};
 use super::strings::text;
 use super::text::{OwnedText, owned};
 use crate::dict::Table;
+use crate::length_word::byte_count;
 use crate::location::Location;
 use crate::panic::{Failure, panic};
 use crate::subprocess::{self, Completed, Request};
@@ -45,8 +46,8 @@ pub struct CompletedProcess {
     pub stderr: OwnedText,
 }
 
-/// The characters of the `str` value `value`, whose top length bit may flag bytes it does not
-/// own (decision 0022).
+/// The characters of the `str` value `value`, whose length word may carry flags
+/// (decision 0022).
 ///
 /// # Safety
 ///
@@ -54,7 +55,7 @@ pub struct CompletedProcess {
 /// writes them while the result lives.
 #[allow(unsafe_code, reason = "reads text compiled code points to")]
 unsafe fn characters<'a>(value: TextValue) -> &'a str {
-    let length = usize::try_from(value.word & (u64::MAX >> 1)).unwrap_or(usize::MAX);
+    let length = byte_count(value.word);
     // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `value.bytes`.
     unsafe { text(value.bytes, length) }
 }

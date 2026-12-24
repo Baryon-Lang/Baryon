@@ -162,3 +162,56 @@ a position must be the two numbers (x, y)
 ",
     )
 }
+
+/// Which pixels a profile leaves out, for rows whose sums are NaN, infinite and too large.
+const LEFT_OUT: &str = "\
+from math import inf, nan
+
+from photutils.profiles import RadialProfile
+
+
+def left_out(
+    name: str, data: Array[f64, 2], error: Array[f64, 2], mask: Array[bool, 2],
+) -> Raises[None, ValueError]:
+    found = RadialProfile(data, (3.0, 3.0), Array([0.0, 2.0, 3.0]), error=error, mask=mask).mask
+    places: list[str] = []
+    for i in range(7):
+        for j in range(7):
+            if found[i, j]:
+                places.append(f\"{i},{j}\")
+    print(name, \" \".join(places))
+
+
+def main() -> Raises[None, ValueError]:
+    data, error = Array.ones((7, 7)), Array.ones((7, 7))
+    mask = Array.zeros((7, 7), bool)
+    left_out(\"nothing\", data, error, mask)
+    data[1, 1] = 1.5e308
+    data[1, 5] = 1.5e308
+    left_out(\"a sum too large\", data, error, mask)
+    data[2, 6] = nan
+    mask[2, 6] = True
+    mask[0, 0] = True
+    left_out(\"already masked\", data, error, mask)
+    data[4, 1] = inf
+    data[4, 2] = -inf
+    error[6, 3] = nan
+    left_out(\"not finite\", data, error, mask)
+";
+
+/// A profile leaves out the mask's pixels and those that are not finite in the data or the error,
+/// and warns only when one of these was not masked; a row of finite pixels whose sum overflows
+/// loses none (roadmap 4.7.58).
+#[test]
+fn profiles_leave_out_pixels_that_are_not_finite() -> io::Result<()> {
+    prints_and_warns(
+        "photutils-profile-left-out",
+        LEFT_OUT,
+        "nothing \n\
+a sum too large \n\
+already masked 0,0 2,6\n\
+not finite 0,0 2,6 4,1 4,2 6,3\n",
+        "AstropyUserWarning: Input data contains nonfinite values (e.g., NaN or inf) that were \
+automatically masked.\n",
+    )
+}

@@ -4,9 +4,8 @@
 Follows SciPy 1.18.1's `interp1d` algorithm and error messages operation for operation so
 evaluations match SciPy bit-for-bit on Linux x86_64 for all non-spline kinds, `"zero"`,
 `"slinear"`, and non-finite spline cases (and match `make_interp_spline`'s OpenBLAS `dgbsv`
-AVX-512 rounding for `k >= 2`). Following decision 0069, `__call__`
-accepts and returns one `f64`, `y` is 1-D, and invalid input panics where SciPy raises.
-Following decision 0086, `__init__` is overloaded across `kind: str | int` and
+AVX-512 rounding for `k >= 2`). Following decision 0069, `y` is 1-D, and invalid input panics
+where SciPy raises. Following decision 0086, `__init__` is overloaded across `kind: str | int` and
 `fill_value: f64 | tuple[f64, f64] | str`.
 
 Construction, sorting, bounds, search, and evaluation kernels live in
@@ -23,12 +22,14 @@ from interpolate_interp1d_core import (
     call_linear_np,
     clip_int,
     eval_spline,
+    eval_spline_many,
     searchsorted_left,
     searchsorted_right,
 )
+from interpolate_runs import Runs, evaluate_runs
 
 
-class interp1d(Struct):
+class interp1d(Struct, Runs):
     """Interpolate a 1-D function, SciPy's `interp1d(x, y, kind="linear", axis=-1, copy=True,
     bounds_error=None, fill_value=nan, assume_sorted=False)`.
 
@@ -358,6 +359,49 @@ class interp1d(Struct):
                 return self._fill_below
             if above:
                 return self._fill_above
+        return self._within(x_new)
+
+    def __call__(self, x_new: Array[f64, 1]) -> Array[f64, 1]:
+        """Evaluates the interpolant at each point of `x_new`, as the call on one point does, in a
+        new array. A long `x_new` is evaluated on every core. Where `bounds_error` is `True`,
+        any point out of range panics, a point below the range before one above it."""
+        low = self.x[0]
+        high = self.x[len(self.x) - 1]
+        if self.bounds_error and not self._extrapolate:
+            for i in range(len(x_new)):
+                assert not (x_new[i] < low), (
+                    f"A value ({x_new[i]}) in x_new is below the interpolation range's minimum "
+                    f"value ({low})."
+                )
+            for i in range(len(x_new)):
+                assert not (x_new[i] > high), (
+                    f"A value ({x_new[i]}) in x_new is above the interpolation range's maximum "
+                    f"value ({high})."
+                )
+        spline = self._kind == "spline" and not self._nan_spline
+        values = (
+            eval_spline_many(self._spline, self._raw_knots, self.y, self._spline_order, x_new)
+            if spline
+            else evaluate_runs(self, x_new, 0, True)
+        )
+        if not self._extrapolate:
+            for i in range(len(x_new)):
+                if x_new[i] < low:
+                    values[i] = self._fill_below
+                elif x_new[i] > high:
+                    values[i] = self._fill_above
+        return values
+
+    def _evaluate_run(self, x: Array[f64, 1], nu: int, extrapolate: bool) -> Array[f64, 1]:
+        """`_within` at each point of `x`."""
+        values: Array[f64, 1] = Array.zeros(len(x))
+        for i in range(len(x)):
+            values[i] = self._within(x[i])
+        return values
+
+    def _within(self, x_new: f64) -> f64:
+        """The interpolant at `x_new`, which is in range or to be extrapolated to."""
+        n = len(self.x)
         if self._kind == "linear":
             if self._extrapolate:
                 return call_linear_extrap(self.x, self.y, x_new)

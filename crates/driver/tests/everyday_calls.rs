@@ -1,4 +1,4 @@
-//! Mistakes in calls of Python's everyday built-in functions, `any`, `all` and `sum` of a
+//! Mistakes in calls of Python's everyday built-in functions, `any`, `all`, `next` and `sum` of a
 //! generator, end to end: programs go through every stage up to the type checker, and the
 //! diagnostics are compared in full. What the calls give is tested in
 //! `build/everyday_built_ins.rs`.
@@ -48,7 +48,7 @@ def main():
    |
 10 |     print(all(x > 1 for x in xs), len(x for x in xs))
    |                                       ^^^^^^^^^^^^^
-   = note: `sum`, `any`, `all`, `list`, `sorted`, `set`, `min`, `max` and `join` take one, as their first argument
+   = note: `sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `min`, `max` and `join` take one, as their first argument
    = note: write a list comprehension instead: `[x for x in xs]`
 
 error: `any` needs `bool`s, found `list[i64]`
@@ -103,7 +103,7 @@ error: generator expressions are not supported
    |
 10 |     print(all(x > 1 for x in xs), len(x for x in xs))
    |               ^^^^^^^^^^^^^^^^^
-   = note: only the built-in `sum`, `any` and `all` take one: write a list, in `[` and `]`
+   = note: only the built-in `sum`, `any`, `all` and `next` take one: write a list, in `[` and `]`
 
 error: `sum` of values of type `str`
   --> main.byn:11:15
@@ -117,6 +117,107 @@ error: the start of a `sum` over a generator cannot call a function
 11 |     print(sum(w for w in ws), sum((x for x in xs), len(ws)))
    |                                                    ^^^^^^^ a call
    = note: compute the start on the line before, and give `sum` its name"#
+    );
+}
+
+/// `next` of a value that is no iterator, of a generator with no default, with a default of
+/// another type, with other arguments, and the errors a default does not take away.
+#[test]
+fn next_with_a_default_is_checked() {
+    let program = r#"
+import csv
+
+
+class Down(Struct):
+    left: int
+
+    def __next__(self: InOut[Self]) -> Raises[str, StopIteration | ValueError]:
+        if self.left == 0:
+            raise StopIteration()
+        raise ValueError("five")
+
+
+def main() -> Raises[None, OSError]:
+    xs = [1, 2, 3]
+    print(next(xs), next(x for x in xs), next((x for x in xs), "none"))
+    print(next((x for x in xs), default=0), next())
+    rows = csv.reader(["a,b"])
+    print(next(rows, 0))
+    print(next(rows))
+    down = Down(1)
+    print(next(down, "none"))
+    print(next(xs, None))
+    print(next(open("stars.csv"), ""))
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `next` cannot take a value from `list[i64]`
+  --> main.byn:15:16
+   |
+15 |     print(next(xs), next(x for x in xs), next((x for x in xs), "none"))
+   |                ^^ not an iterator
+   = note: an iterator is a class with `def __next__(self: InOut[Self]) -> Raises[T, StopIteration]`; take an element of a list or `str` by its position, `xs[0]`
+
+error: `next` of a generator expression needs a default
+  --> main.byn:15:21
+   |
+15 |     print(next(xs), next(x for x in xs), next((x for x in xs), "none"))
+   |                     ^^^^^^^^^^^^^^^^^^^ no value to give when nothing passes
+   = note: write `next((...), None)`, which gives `None` when nothing passes
+
+error: `default` has type `i64`, found `str`
+  --> main.byn:15:64
+   |
+15 |     print(next(xs), next(x for x in xs), next((x for x in xs), "none"))
+   |                                                                ^^^^^^ type `str`
+
+error: `next` takes an iterator and an optional default
+  --> main.byn:16:11
+   |
+16 |     print(next((x for x in xs), default=0), next())
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: write `next(it)`, which raises `StopIteration` at the end, or `next(it, default)`, which gives `default` there
+
+error: `next` takes an iterator and an optional default
+  --> main.byn:16:45
+   |
+16 |     print(next((x for x in xs), default=0), next())
+   |                                             ^^^^^^ wrong arguments
+   = note: write `next(it)`, which raises `StopIteration` at the end, or `next(it, default)`, which gives `default` there
+
+error: `default` has type `list[str]`, found `i64`
+  --> main.byn:18:22
+   |
+18 |     print(next(rows, 0))
+   |                      ^ type `i64`
+
+error: `next` can fail with `StopIteration`, which is not handled here
+  --> main.byn:19:11
+   |
+19 |     print(next(rows))
+   |           ^^^^^^^^^^ can fail with `StopIteration`
+   = note: catch it with `try:` and `except StopIteration:`, or let it pass on by declaring `-> Raises[None, OSError | StopIteration | ValueError]`
+
+error: `next` can fail with `ValueError`, which is not handled here
+  --> main.byn:21:11
+   |
+21 |     print(next(down, "none"))
+   |           ^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | StopIteration | ValueError]`
+
+error: `next` cannot take a value from `list[i64]`
+  --> main.byn:22:16
+   |
+22 |     print(next(xs, None))
+   |                ^^ not an iterator
+   = note: an iterator is a class with `def __next__(self: InOut[Self]) -> Raises[T, StopIteration]`; take an element of a list or `str` by its position, `xs[0]`
+
+error: `next` cannot take a value from `File`
+  --> main.byn:23:16
+   |
+23 |     print(next(open("stars.csv"), ""))
+   |                ^^^^^^^^^^^^^^^^^ not an iterator
+   = note: read one line with `f.readline()`, which gives `""` at the end of the file"#
     );
 }
 

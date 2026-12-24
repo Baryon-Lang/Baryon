@@ -19,16 +19,13 @@ from stats import median
 from astrobaryon_stats_bounds import MAD_TO_STD
 from astrobaryon_stats_nan import nan_median, nan_sum
 
+_MANY: Final = 16384  # values; below it, starting the threads costs more than they save
+
 
 def flat(data: Array[f64, 2]) -> Array[f64, 1]:
     """The elements of `data` in C order, row after row: NumPy's `data.ravel()`."""
-    rows = data.shape[0]
-    columns = data.shape[1]
-    values: Array[f64, 1] = Array.zeros(rows * columns)
-    for i in range(rows):
-        for j in range(columns):
-            values[i * columns + j] = data[i, j]
-    return values
+    whole = data.copy()
+    return whole.reshape(data.shape[0] * data.shape[1]).copy()
 
 
 def _median(values: Array[f64, 1], ignore_nan: bool) -> f64:
@@ -50,8 +47,23 @@ def _sum(values: Array[f64, 1], ignore_nan: bool, running: bool) -> f64:
 def deviation(values: Array[f64, 1], ignore_nan: bool) -> f64:
     """The median absolute deviation of `values`: the median of `|x - median|`, each median
     NumPy's, as `AstroPy`'s `median_absolute_deviation` finds it."""
-    centre = _median(values, ignore_nan)
-    return _median(abs(values - centre), ignore_nan)
+    return _deviation_about(values, _median(values, ignore_nan), ignore_nan)
+
+
+def _deviation_about(values: Array[f64, 1], middle: f64, ignore_nan: bool) -> f64:
+    """`deviation` of `values` whose median `middle` is known."""
+    if len(values) < _MANY:
+        return _median(abs(values - middle), ignore_nan)
+    apart: Array[f64, 1] = Array.zeros(len(values))
+    for i in prange(len(values)):
+        apart[i] = abs(values[i] - middle)
+    return _median(apart, ignore_nan)
+
+
+def _weight(u: f64) -> f64:
+    """The biweight's weight of a value `u` tuning distances from the centre: 0 from 1 on."""
+    far = 1.0 - u * u
+    return 0.0 if abs(u) >= 1.0 else far * far
 
 
 def location(
@@ -61,22 +73,25 @@ def location(
     constant `c`: the centre when the median absolute deviation is 0, and NaN when it is NaN,
     as `AstroPy` 8.0.3 gives where 8.0.2 gave the centre. `running` adds one value after
     another, as NumPy sums along an image's first axis; it needs `ignore_nan`."""
-    m = _median(values, ignore_nan)
-    if centre is not None:
-        m = centre
-    d = values - m
-    mad = deviation(values, ignore_nan)
+    middle = _median(values, ignore_nan)
+    m = middle if centre is None else centre
+    mad = _deviation_about(values, middle, ignore_nan)
     if isnan(mad):
         return nan
     if mad == 0.0:
         return m
-    u = d / (c * mad)
     weights: Array[f64, 1] = Array.zeros(len(values))
-    for i in range(len(values)):
-        if not abs(u[i]) >= 1.0:
-            far = 1.0 - u[i] * u[i]
-            weights[i] = far * far
-    return m + _sum(d * weights, ignore_nan, running) / _sum(weights, ignore_nan, running)
+    weighted: Array[f64, 1] = Array.zeros(len(values))
+    if len(values) < _MANY:
+        for i in range(len(values)):
+            weights[i] = _weight((values[i] - m) / (c * mad))
+            weighted[i] = (values[i] - m) * weights[i]
+    else:
+        for i in prange(len(values)):
+            weight = _weight((values[i] - m) / (c * mad))
+            weights[i] = weight
+            weighted[i] = (values[i] - m) * weight
+    return m + _sum(weighted, ignore_nan, running) / _sum(weights, ignore_nan, running)
 
 
 def midvariance(
@@ -90,13 +105,12 @@ def midvariance(
     only those within `c` deviations of the centre, as `AstroPy` counts them. `running` is
     `location`'s.
     """
-    m = _median(values, ignore_nan)
-    if centre is not None:
-        m = centre
-    d = values - m
-    mad = deviation(values, ignore_nan)
+    middle = _median(values, ignore_nan)
+    m = middle if centre is None else centre
+    mad = _deviation_about(values, middle, ignore_nan)
     if mad == 0.0 or isnan(mad):
         return mad * mad
+    d = values - m
     u = d / (c * mad)
     first: Array[f64, 1] = Array.zeros(len(values))
     second: Array[f64, 1] = Array.zeros(len(values))

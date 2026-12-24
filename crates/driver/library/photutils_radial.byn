@@ -14,6 +14,7 @@ from photutils_photometry import Shape, circle_shape
 from photutils_profile import Measured, checked_setup, copied_image, measured, normalization
 from photutils_profile_plots import draw_errors, draw_profile
 from photutils_radial_fits import fitted_gaussian, fitted_moffat
+from photutils_shown import brief_text
 from photutils_sizes import as_floats, position_pair, positive_size
 
 
@@ -65,7 +66,7 @@ class Annuli(Struct):
         self.xycen = xycen
         self.radii = setup.radii.copy()
         self.error = copied_image(error)
-        self.mask = setup.mask.copy()
+        self.mask = setup.mask
         self.method = method.copy()
         self.subpixels = subpixels
         self.normalization_value = 1.0
@@ -247,6 +248,15 @@ class RadialProfile(Struct):
     def unnormalize(self: InOut[Self]) -> None:
         """Undoes `normalize`."""
         self.normalization_value = 1.0
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        words = [
+            ("xycen", f"{self.xycen}"),
+            ("n_radii", f"{len(self.radii)}"),
+            ("normalized", f"{self.normalization_value != 1.0}"),
+        ]
+        return brief_text("RadialProfile", words)
 
 
 def _differenced_errors(sums: Measured) -> Array[f64, 1]:

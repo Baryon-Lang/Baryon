@@ -80,10 +80,11 @@ the spelling to use instead.
 | Annotated assignment `x: T = e` | yes | Declares the variable's type |
 | Augmented assignment `x += e` | yes | Every operator Python has: `+= -= *= /= //= %= **= @= &= \|= ^= <<= >>=` |
 | Tuple assignment `a, b = e` | yes | Evaluates the whole right side before assigning; see [moves](values-and-references.md#tuple-assignment) |
+| `_` as a target, `_ = e`, `a, _ = e`, `for _ in e` | yes | Holds nothing: takes a value of any type, and cannot be read; see [the name `_`](#the-name-_) |
 | Star targets `a, *rest = e` | no | |
 | `if`, `elif`, `else` | yes | The condition must be a `bool`; see [Types](types.md#bool) |
 | `while` | yes | With [`else`](#else-on-a-loop) or without |
-| `for x in e` | yes | Over `range`, `prange`, `simd`, an array, a list, a string or a tuple of one type, over [`enumerate`, `zip` and `reversed`](#enumerate-zip-and-reversed) of these, and over a class with `__next__` or `__iter__`, see [iterators](#iterators), or with [`__len__` and `__getitem__`](class-indexing.md#loops). With [`else`](#else-on-a-loop) or without |
+| `for x in e` | yes | Over `range`, `prange`, `simd`, an array, a list, a string or a tuple of one type, over [`enumerate`, `zip` and `reversed`](#enumerate-zip-and-reversed) of these, over a `dict`, a file and `enumerate` of either, and over a class with `__next__` or `__iter__`, see [iterators](#iterators), or with [`__len__` and `__getitem__`](class-indexing.md#loops). With [`else`](#else-on-a-loop) or without |
 | `break`, `continue`, `pass`, `return` | yes | `break` and `return` are not allowed in a `prange` body |
 | `def` | yes | At module level, and as methods inside a class. Nested functions are not in version 0 |
 | `class` | yes | Only with the base `Struct` (optionally with `Copy`), `Exception`, `Enum` or `Warning` ([warning categories](warnings.md#categories)). No inheritance, by [decision 0015](../decisions/0015-no-class-inheritance.md); see [Types](structs.md#structs) |
@@ -97,7 +98,6 @@ the spelling to use instead.
 | `assert cond, message` | yes | Checked in every build; a false condition panics with the [value of the message](errors.md#the-message-of-an-assert) |
 | `del d[k]`, `del xs[i]`, `del xs[i:j]` | yes | Removes one [dict](collection-types.md#dictionaries) entry, one [list](collection-types.md#lists) element or a range of them. On a class, calls its [`__delitem__`](class-indexing.md). `del x` is an error: a value is destroyed when its owner goes out of scope |
 | `global`, `nonlocal` | no | There are no module-level variables |
-| `lambda` | no | Pass a named function instead |
 | `async`, `await`, `yield` | no | |
 | `type X = ...` | no | Write a type alias as `X = ...`, one spelling for one thing |
 
@@ -133,7 +133,9 @@ def main():
 - **`[first, *rest]`** matches a list with room for the items around the `*`, which may also stand
   first or in the middle. `rest` is a new list, as in Python, so its items are copied, as those of a
   slice are: numbers and text are, and other items that own memory are a compile error
-  ([Lists](collection-types.md#lists)). `*_` matches the same and copies nothing.
+  ([Lists](collection-types.md#lists)). `*_` matches the same and copies nothing. The name cannot be
+  the matched variable's own, `match xs:` with `case [*xs, last]:`, since the pattern still reads
+  `xs`.
 - **An item's name** borrows the item for the case, as every capture that is not a number does
   ([Unions](structs.md#unions-of-structs)).
 - **Every length needs a case.** `case []:` and `case [first, *rest]:` cover all lists between them;
@@ -270,8 +272,18 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
 - **An iterable gives an iterator.** A class that defines `__iter__` and not `__next__` is
   *iterable*: the loop calls `__iter__` once, in the mode it declares, and loops over the
   iterator it returns. A container can hand out a new iterator each time and keep its data.
-- A comprehension over an iterator, `[x for x in Samples(...)]`, is not built yet; write the
-  loop.
+- **A comprehension follows the same rules.** `[x for t, x in Samples(...)]` makes the list a loop
+  that appends would, at the same cost, and an error other than `StopIteration` is an error of the
+  statement the comprehension stands in.
+- **`next(it)` takes one value**, and is `it.__next__()`: it raises `StopIteration` when the
+  iterator has none left, which a `try` handles or the function declares. A header before a loop
+  is its usual use, `header = next(rows)`.
+- **`next(it, default)` gives `default` at the end** and raises no `StopIteration`. The default has
+  the type of the values, or is `None`, which makes the result a `T | None`:
+  `next(rows, None)` skips a header that may be missing. It is computed whether it is used or not,
+  as every argument is. With a default, `it` may be a
+  [generator](built-in-functions.md#generators), which finds the first value
+  that passes a test: `next((s.name for s in stars if s.flux < 0), "none")`.
 
 ### `else` on a loop
 
@@ -324,16 +336,16 @@ Rules:
 | `is None`, `is not None` | yes | `is` and `is not` compare only with `None` |
 | `in`, `not in` | yes | On lists, strings, tuples, dicts and sets; [on a tuple](collection-types.md#comparing-tuples-and-lists), an item of any type |
 | Conditional `a if c else b` | yes | |
-| Calls with positional and keyword arguments | yes | Each keyword at most once; `f(x, *args)` only on a tuple, last, to call a `Callable` (see [Extra arguments for a callback](function-types.md#extra-arguments-for-a-callback)); no `*args` in definitions and no `**kwargs` |
+| Calls with positional and keyword arguments | yes | Each keyword at most once, and [`/` and `*` in a definition](function-types.md#parameters-passed-only-by-position-or-only-by-name) as in Python; `f(x, *args)` only on a tuple, last, to call a `Callable` (see [Extra arguments for a callback](function-types.md#extra-arguments-for-a-callback)); no `*args` in definitions and no `**kwargs` |
 | Attributes `a.b`, subscripts `a[i, j]`, slices `a[1:n, ::2]` | yes | See [Arrays](arrays.md); on a class, [Indexing on classes](class-indexing.md) |
 | Tuples and lists `(a, b)`, `[a, b]` | yes | |
 | List comprehensions `[f(x) for x in xs if p(x)]` | yes | Produce a `list` |
 | Dict displays `{k: v}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Dict comprehensions `{k: v for x in e if c}` | yes | Produce a `dict`. See [Dictionaries](collection-types.md#dictionaries) |
 | Set displays `{1, 2}`, set comprehensions | yes | [Sets](collection-types.md#sets) |
-| Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of `sum`, `any`, `all`, `list`, `sorted`, `set`, `min`, `max` or the `join` of a `str`. See [Generators](built-in-functions.md#generators) |
+| Generator expressions `f(x) for x in xs if p(x)` | in part | Only as the first argument of `sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `min`, `max` or the `join` of a `str`. See [Generators](built-in-functions.md#generators) |
 | Assignment expressions `x := e` | no | |
-| `lambda` | no | |
+| `lambda x: e` | yes | Only as an argument of a call, such as `sorted(words, key=lambda word: len(word))`; it reads the variables around it. See [A `lambda`](function-types.md#a-lambda) |
 
 ## Names the language adds
 
@@ -348,7 +360,7 @@ in scope, with no import.
 | `Copy` | Base that makes a struct copy instead of move | [Values and references](values-and-references.md#copy-types) |
 | `Array`, `Fixed` | The two array types | [Arrays](arrays.md) |
 | `DataFrame` | A table of named columns, each an array | [DataFrames](dataframes.md) |
-| `concat` | Stacks frames of one schema, `concat([a, b])` | [DataFrames](dataframe-operations.md#stacking-frames) |
+| `concat` | Stacks frames, `concat([a, b])`, or puts them side by side with `axis=1` | [DataFrames](dataframe-operations.md#stacking-frames) |
 | `InOut`, `Owned` | Parameter modes | [Values and references](values-and-references.md#parameters) |
 | `Self` | The type of the struct a method belongs to | [Values and references](values-and-references.md#methods) |
 | `Raises` | Return type of a function that can fail | [Errors](errors.md) |
@@ -360,7 +372,7 @@ in scope, with no import.
 | `elementwise` | Decorator, in the standard library only, that applies a function of numbers to arrays element by element; a compile error in a program's own files | [Math functions on arrays](array-functions.md#on-arrays) |
 | `builtin` | Decorator, in the standard library only, that declares a function the runtime implements; a compile error in a program's own files | [Decision 0072](../decisions/0072-builtin-declarations.md) |
 | `Callable` | The type of a function passed as an argument | [Types](function-types.md#functions-as-arguments) |
-| `Number`, `Float`, `VectorSpace` | Standard traits that bound a type parameter, as in `def rk4_step[S: VectorSpace](...)` | [Types](generics.md#traits) |
+| `Number`, `Float`, `VectorSpace`, `Hashable` | Standard traits that bound a type parameter, as in `def rk4_step[S: VectorSpace](...)` | [Types](generics.md#traits) |
 | `Protocol` | Base that makes a class a trait: `class Body(Protocol)` | [Types](generics.md#declaring-a-trait) |
 | `Embed` | A struct field whose fields and methods the outer struct reaches: `particle: Embed[Particle]` | [Types](generics.md#embedded-structs) |
 | `File` | An open text file, the type `open` returns | [Files and processes](files-and-processes.md) |
@@ -401,7 +413,8 @@ def main():
 | A [union](structs.md#unions-of-structs) | The member it holds, as that member prints: `Dirichlet(value=300.0)` |
 | A tuple | `(1, 2.5)`; one item keeps its comma, `(1,)`; the empty tuple is `()` |
 | An enum member | The enum's name and the member's: `Phase.GAS` |
-| A struct or an error | The type's name, then each field by name, in declaration order: `Point(x=1.0, y=2.0)`, as a Python dataclass prints; or what its class's [`__str__` or `__repr__`](structs.md#how-a-class-prints-__str__-and-__repr__) returns |
+| An error | Its message, as Python's `str(error)`; one inside a list or a tuple as its `repr`, `ValueError('no such mass')` ([What an error prints](errors.md#what-an-error-prints)) |
+| A struct | The type's name, then each field by name, in declaration order: `Point(x=1.0, y=2.0)`, as a Python dataclass prints; or what its class's [`__str__` or `__repr__`](structs.md#how-a-class-prints-__str__-and-__repr__) returns |
 | A list | `[1, 2, 3]`; the empty list is `[]` |
 | A dict | `{'a': 1, 'b': 2}`, its entries in insertion order; the empty dict is `{}` |
 | A set | `{1, 2}`, its elements in the order they were added; the empty set is `set()` |
@@ -451,17 +464,19 @@ message of a panic.
 
 These three walk sequences in a `for` loop or a comprehension, as in Python. The sequences are
 those a `for` loop takes: arrays, lists, strings, tuples of one type, `range` and a class with
-[a length and an index](class-indexing.md#loops). A `dict`, its
-`keys()`, `values()` and `items()`, a file and an iterator class are not built inside them yet,
-and are errors: loop over one alone and count with `i += 1`, or put a `dict`'s keys in a list
-first, `[key.copy() for key in d]`.
+[a length and an index](class-indexing.md#loops). `enumerate` also goes over a set, a `dict`, its
+`keys()`, `values()` and `items()`, a file and an [iterator](#iterators), as in
+`for i, (name, mass) in enumerate(masses.items()):`, when the target takes the count and the value
+apart and `start` is a number or a variable. `zip` and `reversed` of these are errors for now: put
+a `dict`'s keys in a list first, `[key.copy() for key in d]`.
 
 - `enumerate(values)` gives `(count, value)` pairs, counting from 0, or from `start` when given:
   `enumerate(values, 1)` or `enumerate(values, start=1)`. The count is an `int`, and one past
   the largest `int` panics in a debug build, as any `+` does.
 - `zip(a, b, ...)` gives a tuple of one element from each sequence, and stops at the end of the
-  shortest, as Python does. It takes at least one sequence, and `strict=` is not built yet:
-  compare the lengths with `len` first.
+  shortest, as Python does. With `strict=True`, sequences of different lengths panic before the
+  first pass, where Python raises `ValueError` after the last whole one. It takes at least one
+  sequence.
 - `reversed(values)` gives the elements from the last to the first. It takes a sequence whose
   length is known, so not `enumerate` or `zip`; reverse the sequences inside instead,
   `zip(reversed(a), reversed(b))`. Of a `str` it gives the characters from the last, from a copy
@@ -478,6 +493,9 @@ def main():
         print(i, name, mass)          # 1 argon 39.948, then 2 neon 20.18, ...
     for k in reversed(range(3)):
         print(k)                      # 2, then 1, then 0
+    spectra = {"Vega": "A0", "Sun": "G2"}
+    for i, (star, kind) in enumerate(spectra.items()):
+        print(i, star, kind)          # 0 Vega A0, then 1 Sun G2
 ```
 
 None of them builds a list or copies a sequence: the loop reads each sequence in place at its own
@@ -490,3 +508,41 @@ does ([values and references](values-and-references.md)).
 Names follow Python's rules. By convention, functions, variables and modules are `snake_case`,
 types are `CapWords` and constants are `UPPER_CASE`; the formatter and linter enforce what Python
 tools already enforce. A name starting with `_` is private to its module.
+
+## The name `_`
+
+`_` stands for a value the program does not need. It holds nothing, as in `case _:`, so each `_`
+may be given a value of another type, where any other name keeps one type for its whole function:
+
+```python
+def main():
+    total = 0.0
+    for _ in range(3):
+        total += 0.5
+    slope, _ = (total, "metres")
+    print(slope)
+```
+
+```text
+1.5
+```
+
+- **Reading it is an error**, `print(_)`, `_ += 1` and a parameter named `_` included:
+
+  ```text
+  error: `_` holds nothing, so it cannot be read
+   --> main.byn:3:15
+    |
+  3 |         print(_)
+    |               ^ read here
+    = note: `_` stands for a value the program does not need; to use the value, write a name such as `value` in place of `_`, where it is set and here
+  ```
+
+- **The value is dropped at once** in `_ = e` and `a, _ = e`, as a call on its own line drops its
+  result. Give it a name to keep it to the end of the function. A loop's `_` holds its value for
+  the pass, and `with open(path) as _:` keeps the file open for the block.
+- **Everything else is as for a name.** `_ = xs` moves `xs`, `_: int = e` checks the type, and a
+  call that can raise must still be handled.
+- Only `_` itself is special. `__` and `_count` are ordinary names.
+
+The rule is [decision 0113](../decisions/0113-underscore-holds-nothing.md).

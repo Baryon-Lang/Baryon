@@ -2,9 +2,8 @@
 Photutils' 100-Gaussian image without noise, Poisson noise on top for the photon counts, and
 the noise each pixel carries.
 
-The image is Photutils' own to within 1e-14, so a pipeline run on it can be checked against
-Photutils run on `make_100gaussians_image(noise=False)`. The noise is drawn with a seed, so the
-program prints the same numbers on every run.
+The image is Photutils' own to within 1e-14, and a seed draws the noise Photutils draws, so a
+pipeline run on it can be checked against Photutils run on the same image.
 """
 
 from photutils.datasets import apply_poisson_noise, make_100gaussians_image, make_noise_image

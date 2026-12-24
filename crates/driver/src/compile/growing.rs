@@ -104,7 +104,11 @@ fn parts<'db>(db: &'db dyn TypeDb, ty: Type<'db>) -> Vec<Type<'db>> {
         | TypeKind::Quantity { value: item, .. } => vec![*item],
         TypeKind::Dict { key, value } => vec![*key, *value],
         TypeKind::Struct(nominal) | TypeKind::Enum(nominal) => nominal.arguments.clone(),
-        TypeKind::Function { type_arguments, .. } => type_arguments.clone(),
+        TypeKind::Function {
+            type_arguments,
+            captures,
+            ..
+        } => type_arguments.iter().chain(captures).copied().collect(),
         TypeKind::Callable {
             parameters,
             returns,

@@ -1,0 +1,25 @@
+error: `m / s` and `m` are different kinds of unit
+ --> main.byn:7:31
+  |
+7 |     distance: Quantity[u.m] = trapezoid(speed)
+  |                               ^^^^^^^^^^^^^^^^ cannot be converted
+  = note: `m / s` reduces to `m / s` and `m` to `m`
+
+error: `dx` has type `f64`, found `Unit[s]`
+ --> main.byn:8:32
+  |
+8 |     late = trapezoid(speed, dx=u.s)
+  |                                ^^^ type `Unit[s]`
+
+error: `y` has type `Array[f64, 1]`, found `Array[f64, 2]`
+ --> main.byn:9:23
+  |
+9 |     image = trapezoid(Array.zeros((2, 2)) * u.m, dx=1.0 * u.s)
+  |                       ^^^^^^^^^^^^^^^^^^^^^^^^^ type `Array[f64, 2]`
+
+error: `y` has type `Array[f64, 1]`, found `Quantity[Array[f64, 1], m / s]`
+  --> main.byn:10:22
+   |
+10 |     smooth = simpson(speed)
+   |                      ^^^^^ type `Quantity[Array[f64, 1], m / s]`
+

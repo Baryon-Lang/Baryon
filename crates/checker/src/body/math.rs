@@ -13,11 +13,14 @@
 //! `np.sin` does (decision 0073): `sin(a)` of an `Array[f32, 1]` is an `Array[f32, 1]`, and
 //! `hypot(a, b)` broadcasts its two arguments as `a + b` does. `fma` does not take arrays yet.
 //!
+//! Quantities are made plain numbers first, in the unit the function computes in, and its result
+//! gets its unit back (decision 0078; `quantities/functions.rs`).
+//!
 //! The constants `pi`, `e`, `tau`, `inf` and `nan` are `f64`s with Python's values.
 //!
 //! `fsum`, the exactly rounded sum of a sequence, is the `exact_sums` module's, and `isclose` the
-//! `nearness` module's. The functions of integers alone, such as `gcd`, and `prod` are not checked
-//! yet; a call of one stays unchecked.
+//! `nearness` module's. The functions of integers alone, such as `gcd`, and `prod` are functions of
+//! the library's `<std>/math_integers.byn` (roadmap 1.7.122), called as any function is.
 
 use super::Body;
 use super::calls::Arguments;
@@ -25,6 +28,9 @@ use super::numbers;
 use crate::traits::Trait;
 use syntax::NodeId;
 use types::{Float, Integer, Primitive, Type, TypeKind};
+
+/// The functions written in the library's `<std>/math_integers.byn`.
+const INTEGERS: [&str; 7] = ["gcd", "lcm", "factorial", "comb", "perm", "isqrt", "prod"];
 
 impl<'db> Body<'db> {
     /// A call of `math.<member>`, or of `member` imported from `math`. `None` when the member is
@@ -38,6 +44,10 @@ impl<'db> Body<'db> {
         match member {
             "fsum" => return Some(self.fsum(node, arguments)),
             "isclose" => return Some(self.isclose(node, arguments)),
+            name if INTEGERS.contains(&name) => {
+                let (file, function) = self.library_function("math_integers", name)?;
+                return Some(self.call_item(node, name, file, function, arguments));
+            }
             _ => {}
         }
         let (arities, result) = signature(member)?;
@@ -79,10 +89,27 @@ impl<'db> Body<'db> {
             return Some(self.lowerer.error(node, &message, &found, None));
         }
         let positional = &arguments.positional;
-        if types.iter().any(|&ty| self.is_any_array(ty)) {
-            return Some(self.array_math(node, member, result, &types, positional));
+        if let [argument] = *positional.as_slice()
+            && let Some(ty) = self.angle_in((node, member), argument, types[0])
+        {
+            return Some(ty);
         }
-        Some(self.math_element(node, member, result, &types, positional))
+        let mut types = types;
+        let unit = match self.math_units((node, member), positional, &mut types) {
+            Ok(unit) => unit,
+            Err(error) => return Some(error),
+        };
+        // A quantity rounded to a whole number keeps its unit, so it stays a float.
+        let result = match result {
+            Returns::Integer if unit.is_some() => Returns::Float,
+            result => result,
+        };
+        if types.iter().any(|&ty| self.is_any_array(ty)) {
+            let ty = self.array_math(node, member, result, &types, positional);
+            return Some(self.with_unit(ty, unit));
+        }
+        let ty = self.math_element(node, member, result, &types, positional);
+        Some(self.with_unit(ty, unit))
     }
 
     /// `member` of arrays, element by element (decision 0073): the element type is what
@@ -163,11 +190,22 @@ impl<'db> Body<'db> {
                         "`{member}` takes a real number, not `{}`",
                         ty.display(self.db)
                     );
+                    let hint = match ty.kind(self.db) {
+                        &TypeKind::OptionalArray(element) => {
+                            Some(self.filling_note(argument, element))
+                        }
+                        TypeKind::Primitive(Primitive::Complex(_)) if member == "exp" => Some(
+                            "with `z` complex, write `exp(z.real) * (cos(z.imag) + sin(z.imag) * \
+                             1j)`"
+                                .to_owned(),
+                        ),
+                        _ => None,
+                    };
                     return self.lowerer.error(
                         argument,
                         &message,
                         "not an integer or a float",
-                        None,
+                        hint.as_deref(),
                     );
                 }
             };

@@ -1,0 +1,416 @@
+"""The tables `fits.FITSDiff` compares (roadmap 4.2.19.9): their columns as the header tells of
+them, and their cells as AstroPy 8.0.3 reads them, scaled where the header says so. A program
+cannot import this file.
+
+A binary table stores the cells of a row next to each other, and a row of a length of its own in the
+heap behind the rows; an ASCII table stores each number as text.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import nan
+
+from fits_card_format import py_repr
+from fits_column_cells import file_width, first_letter, stored_width
+from fits_diff_image import number_card, raw_of, shifted, whole_numbers
+from fits_diff_text import Shown
+from fits_diff_values import Values, floats_of, how_many, texts_of, wholes_of
+from fits_open import HDU
+from fits_tiles_header import damaged, plain, text, value, whole
+
+
+class Field(Struct):
+    """One column, as the header tells of it."""
+
+    name: str
+    format: str  # `TFORMn`
+    canonical: str  # the format as AstroPy compares two, `"E"` for `"1E"`
+    code: str  # the letter of its type; of the values in the heap for a row of its own length
+    count: int  # how many values a cell holds
+    loose: bool  # whether each row has a length of its own
+    wide: bool  # whether the heap is told of by 64-bit numbers, as `Q` has it
+    offset: int  # where its cell starts in a row
+    width: int  # the bytes of a cell in a row
+    scale: float  # `TSCALn`
+    zero: float  # `TZEROn`
+    shape: list[int]  # the shape of a cell, `TDIMn`, the last axis the fastest, or none
+    # The unit, the null value, the scale, the zero, the display format and the dimensions.
+    attributes: list[Shown]
+
+
+class Table(Struct):
+    """A table's columns and bytes."""
+
+    fields: list[Field]
+    ascii: bool
+    rows: int
+    stride: int  # the bytes of a row
+    heap: int  # where the heap starts
+    raw: Array[u8, 1]  # the rows and the heap
+    path: str  # the file, for an error
+
+
+class Cells(Struct):
+    """A column's values, all rows in one."""
+
+    values: Values
+    across: int  # how many values a row has, when each has as many
+    starts: list[int]  # else where each row starts, and the end of the last
+    loose: bool
+    shape: list[int]  # the shape of a cell, empty for one value
+
+
+def table_of(hdu: HDU) -> Raises[Table, OSError]:
+    """The table of `hdu`."""
+    path = hdu._place.path.copy()
+    cards = [card.copy() for card in hdu._place.layout]
+    for card in hdu.header._cards:
+        cards.append(card.copy())
+    ascii = text(value(cards, "XTENSION")) == "TABLE"
+    stride = whole(cards, "NAXIS1", 0, path)
+    rows = whole(cards, "NAXIS2", 0, path)
+    fields: list[Field] = []
+    offset = 0
+    for number in range(1, whole(cards, "TFIELDS", 0, path) + 1):
+        field = _field(cards, number, ascii, path)
+        if ascii:
+            field.offset = whole(cards, f"TBCOL{number}", 1, path) - 1
+        else:
+            field.offset = offset
+        offset += field.width
+        if field.offset < 0 or field.offset + field.width > stride:
+            raise damaged(path, f"the column {number} is not inside the table's rows")
+        fields.append(field)
+    raw = raw_of(hdu)
+    if len(raw) < rows * stride:
+        raise damaged(path, "the file ends inside a table")
+    heap = whole(cards, "THEAP", rows * stride, path)
+    return Table(fields, ascii, rows, stride, heap, raw, path)
+
+
+def _field(cards: list[str], number: int, ascii: bool, path: str) -> Raises[Field, OSError]:
+    """The column numbered `number`, but for where it starts."""
+    format = text(value(cards, f"TFORM{number}")).strip().upper()
+    code = first_letter(format.lstrip("0123456789"))
+    repeat = format[: len(format) - len(format.lstrip("0123456789"))].lstrip("0")
+    after = format.lstrip("0123456789")
+    count = 1
+    width = 0
+    loose = False
+    canonical = format.copy()
+    if ascii:
+        width = _digits(after[1:].copy() if after != "" else "", 1)
+    else:
+        written = format[: len(format) - len(after)]
+        count = _digits(written, 1)
+        canonical = ("" if repeat == "1" or written == "" else f"{count}") + after
+        width, _ = file_width(format)
+        loose = code == "P" or code == "Q"
+    if code == "" or "ABCDEFIJKLMPQX".find(code) < 0 or width == 0 and count > 0:
+        raise damaged(path, f"the column {number} has the TFORM {py_repr(format)}")
+    wide = code == "Q"
+    if loose:
+        code = first_letter(after[1:].copy())
+        if code == "" or "ABCDEIJKLM".find(code) < 0:
+            raise damaged(path, f"the column {number} has the TFORM {py_repr(format)}")
+    attributes: list[Shown] = []
+    for keyword in ["TUNIT", "TNULL", "TSCAL", "TZERO", "TDISP", "TDIM"]:
+        attributes.append(_attribute(value(cards, f"{keyword}{number}")))
+    return Field(
+        text(value(cards, f"TTYPE{number}")), text(value(cards, f"TFORM{number}")), canonical,
+        code, count, loose, wide, 0, width, number_card(cards, f"TSCAL{number}", 1.0, path),
+        number_card(cards, f"TZERO{number}", 0.0, path),
+        _dimensions(text(value(cards, f"TDIM{number}"))), attributes,
+    )
+
+
+def _digits(written: str, default: int) -> int:
+    """The number at the start of `written`, or `default` without one."""
+    size = len(written) - len(written.lstrip("0123456789"))
+    if size == 0 or size > 9:
+        return default
+    try:
+        return int(written[:size])
+    except ValueError:
+        return default
+
+
+def _dimensions(written: str) -> list[int]:
+    """The shape a `TDIM` writes, `"(3,2)"`, the last axis the fastest; none for one that is no
+    shape."""
+    shape: list[int] = []
+    inside = written.strip()
+    if not inside.startswith("(") or not inside.endswith(")"):
+        return shape
+    for part in inside.strip("()").split(","):
+        length = part.strip()
+        if length == "" or length.strip("0123456789") != "" or len(length) > 9:
+            return []
+        shape.append(_digits(length, 0))
+    shape.reverse()
+    return shape
+
+
+def _attribute(field: str) -> Shown:
+    """The value of a column's card as Python has it: text, a number, or None without one."""
+    if field.lstrip().startswith("'"):
+        written = text(field)
+        return Shown("str", written.copy(), py_repr(written)) if written != "" else _none()
+    written = plain(field).replace("D", "E")
+    if written == "":
+        return _none()
+    if written.lstrip("+-").strip("0123456789") == "":
+        return Shown("int", written.lstrip("+"), written.copy())
+    try:
+        number = f"{float(written)}"
+        return Shown("float", number.copy(), number)
+    except ValueError:
+        return Shown("str", written.copy(), written)
+
+
+def _none() -> Shown:
+    """Python's None."""
+    return Shown("NoneType", "None", "None")
+
+
+def alike(a: Shown, b: Shown) -> bool:
+    """Whether two values of a column's card are the same: 1 and 1.0 are."""
+    if a.type == "int" and b.type == "float" or a.type == "float" and b.type == "int":
+        try:
+            return float(a.text) == float(b.text)
+        except ValueError:
+            return False
+    return a.type == b.type and a.text == b.text
+
+
+def place_of(table: Table, field: Field) -> int:
+    """The place in `table` of the column with the name, in any case, and the format of `field`;
+    -1 without one."""
+    for at in range(len(table.fields)):
+        if table.fields[at].name.lower() == field.name.lower():
+            if table.fields[at].canonical == field.canonical:
+                return at
+    return -1
+
+
+def extent(cells: Cells, row: int) -> tuple[int, int]:
+    """Where the values of the row `row` start, and how many it has."""
+    if cells.loose:
+        return (cells.starts[row], cells.starts[row + 1] - cells.starts[row])
+    return (row * cells.across, cells.across)
+
+
+def cell_shape(cells: Cells, count: int) -> list[int]:
+    """The shape of a cell of `count` values; none for one that is a value and not an array."""
+    if not cells.loose:
+        return cells.shape.copy()
+    if len(cells.shape) < 2 or count == 0:
+        return [count]
+    inner = 1
+    for length in cells.shape[1:]:
+        inner *= length
+    if cells.shape[0] == 1:
+        return [1, count]
+    if inner == 0 or count % inner != 0:
+        return [count]
+    return [count // inner] + cells.shape[1:]
+
+
+def cells_of(table: Table, field: Field) -> Raises[Cells, OSError]:
+    """The cells of the column `field`."""
+    if field.loose:
+        return _loose(table, field)
+    own: Array[u8, 1] = Array.zeros(table.rows * field.width, u8)
+    for row in range(table.rows):
+        take = row * table.stride + field.offset
+        for at in range(field.width):
+            own[row * field.width + at] = table.raw[take + at]
+    size = 1
+    for length in field.shape:
+        size *= length
+    if table.ascii:
+        return Cells(_from_text(own, field, table.rows, table.path), 1, [], False, [])
+    if field.code == "A":
+        if len(field.shape) == 0 or size > field.width or field.shape == [field.width]:
+            return Cells(texts_of(_texts(own, field.width, field.width, 1)), 1, [], False, [])
+        letters = field.shape[len(field.shape) - 1]
+        shape = field.shape[: len(field.shape) - 1]
+        across = size // letters if letters > 0 else 0
+        texts = texts_of(_texts(own, field.width, letters, across))
+        return Cells(texts, across, [], False, shape)
+    values = _bits(own, field) if field.code == "X" else _numbers(own, field)
+    if len(field.shape) > 0 and size <= field.count:
+        return Cells(_first(values, field.count, size), size, [], False, field.shape.copy())
+    # A bit column is an array of its bits, even of one.
+    shape = [] if field.count == 1 and field.code != "X" else [field.count]
+    return Cells(values, field.count, [], False, shape)
+
+
+def _first(values: Owned[Values], across: int, kept: int) -> Values:
+    """The first `kept` values of each row of `across`, what a `TDIM` of fewer reads."""
+    if kept == across:
+        return values
+    rows = how_many(values) // across
+    parts = 2 if values.type.startswith("complex") else 1
+    if len(values.floats) > 0:
+        floats: Array[f64, 1] = Array.zeros(rows * kept * parts)
+        for at in range(len(floats)):
+            row = at // (kept * parts)
+            floats[at] = values.floats[row * across * parts + at % (kept * parts)]
+        return floats_of(values.type, floats)
+    wholes: Array[i64, 1] = Array.zeros(rows * kept, i64)
+    for at in range(len(wholes)):
+        wholes[at] = values.wholes[at // kept * across + at % kept]
+    return wholes_of(values.type, wholes)
+
+
+def _loose(table: Table, field: Field) -> Raises[Cells, OSError]:
+    """The cells of a column whose rows have lengths of their own, read from the heap."""
+    size = stored_width(field.code)
+    half = 8 if field.wide else 4
+    starts = [0]
+    total = 0
+    own: Array[u8, 1] = Array.zeros(0, u8)
+    places: list[int] = []
+    for row in range(table.rows if field.count > 0 else 0):
+        at = row * table.stride + field.offset
+        told = whole_numbers(table.raw[at : at + 2 * half].copy(), ">", 8 * half)
+        room = len(table.raw) - table.heap
+        if told[0] < 0 or told[1] < 0 or told[1] > room or told[0] > (room - told[1]) // size:
+            raise damaged(table.path, "a row's values are not inside the table's heap")
+        places.append(table.heap + told[1])
+        total += told[0]
+        starts.append(total)
+    own = Array.zeros(total * size, u8)
+    texts: list[str] = []
+    for row in range(len(places)):
+        count = (starts[row + 1] - starts[row]) * size
+        cell = table.raw[places[row] : places[row] + count].copy()
+        if field.code == "A":
+            texts.append(_text(cell))
+        elif count > 0:
+            own[starts[row] * size : starts[row] * size + count] = cell
+    if field.count == 0:
+        return Cells(wholes_of("bool", Array.zeros(0, i64)), 0, [], False, [0])
+    if field.code == "A":
+        return Cells(texts_of(texts), 1, [], False, [])
+    return Cells(_numbers(own, field), 0, starts, True, field.shape.copy())
+
+
+def _numbers(raw: Array[u8, 1], field: Field) -> Values:
+    """The numbers of the bytes `raw`, scaled as the column says. AstroPy reads the shift by half of
+    a signed type's range as an unsigned type, and any other scale as an `f64`."""
+    if field.code == "L":
+        logical: Array[i64, 1] = Array.zeros(len(raw), i64)
+        for at in range(len(raw)):
+            logical[at] = 1 if raw[at] == u8(84) else 0
+        return wholes_of("bool", logical)
+    if field.code == "C" or field.code == "E":
+        singles = Array.frombuffer(raw, f32, byteorder=">").astype(f64)
+        if field.code == "C":
+            return floats_of("complex64", singles)
+        return _scaled(floats_of("float32", singles), field)
+    if field.code == "D" or field.code == "M":
+        doubles = floats_of(
+            "float64" if field.code == "D" else "complex128",
+            Array.frombuffer(raw, f64, byteorder=">"),
+        )
+        if field.code == "M":
+            return doubles
+        return _scaled(doubles, field)
+    bits = 8 * stored_width(field.code)
+    wholes = whole_numbers(raw, ">", bits)
+    if bits > 8 and field.scale == 1.0 and field.zero == 2.0 ** float(bits - 1):
+        return shifted(wholes, bits)
+    return _scaled(wholes_of("uint8" if bits == 8 else f"int{bits}", wholes), field)
+
+
+def _scaled(values: Owned[Values], field: Field) -> Values:
+    """The numbers times the column's scale plus its zero, when it has one."""
+    if field.scale == 1.0 and field.zero == 0.0:
+        return values
+    floats = values.floats.copy() if len(values.floats) > 0 else values.wholes.astype(f64)
+    for at in range(len(floats)):
+        number = floats[at]
+        if field.scale != 1.0:
+            number = number * field.scale
+        if field.zero != 0.0:
+            number = number + field.zero
+        floats[at] = number
+    return floats_of("float64", floats)
+
+
+def _bits(raw: Array[u8, 1], field: Field) -> Values:
+    """The bits of an `X` column, the highest of a byte first."""
+    rows = len(raw) // field.width if field.width > 0 else 0
+    out: Array[i64, 1] = Array.zeros(rows * field.count, i64)
+    for at in range(len(out)):
+        bit = at % field.count
+        byte = i64(raw[at // field.count * field.width + bit // 8])
+        out[at] = (byte >> (7 - bit % 8)) & 1
+    return wholes_of("bool", out)
+
+
+def _texts(raw: Array[u8, 1], width: int, letters: int, across: int) -> list[str]:
+    """The texts of cells of `width` bytes that hold `across` texts of `letters` each."""
+    texts: list[str] = []
+    for row in range(len(raw) // width if width > 0 else 0):
+        for at in range(across):
+            start = row * width + at * letters
+            texts.append(_text(raw[start : start + letters].copy()))
+    return texts
+
+
+def _text(raw: Array[u8, 1]) -> str:
+    """The bytes `raw` as text, without the zero bytes and the spaces at its end. A byte that is not
+    ASCII, which FITS does not allow, reads as `\\xNN`."""
+    size = len(raw)
+    while size > 0 and raw[size - 1] == u8(0):
+        size -= 1
+    if not (raw > u8(127)).any():
+        try:
+            return raw[:size].decode().rstrip()
+        except ValueError:
+            return ""
+    out = ""
+    for at in range(size):
+        if raw[at] > u8(127):
+            out = out + f"\\x{i64(raw[at]):02x}"
+        else:
+            try:
+                out = out + raw[at : at + 1].decode()
+            except ValueError:
+                continue
+    return out.rstrip()
+
+
+def _from_text(
+    raw: Array[u8, 1], field: Field, rows: int, path: str
+) -> Raises[Values, OSError]:
+    """The cells of a column of an ASCII table. An empty number, or the column's null value, is NaN
+    or 0, as in AstroPy."""
+    texts = _texts(raw, field.width, field.width, 1)
+    if field.code == "A":
+        return texts_of(texts)
+    whole = field.code == "I" or field.code == "J"
+    missing = field.attributes[1].text.strip()
+    missing = missing[: min(len(missing), field.width)].copy()
+    floats: Array[f64, 1] = Array.zeros(0 if whole else rows)
+    wholes: Array[i64, 1] = Array.zeros(rows if whole else 0, i64)
+    for row in range(rows):
+        written = texts[row].strip().replace("D", "E")
+        empty = written == "" or written == missing
+        try:
+            if whole:
+                wholes[row] = 0 if empty else int(written)
+            else:
+                floats[row] = nan if empty else float(written)
+        except ValueError:
+            raise damaged(path, f"the column {py_repr(field.name)} holds {py_repr(written)}")
+    if not whole:
+        return _scaled(floats_of("float64", floats), field)
+    type = "int64" if field.code == "J" or field.width > 9 else "int32"
+    if field.code == "I" and field.width <= 4:
+        type = "int16"
+    return _scaled(wholes_of(type, wholes), field)

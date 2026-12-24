@@ -1,0 +1,276 @@
+"""How far apart two pictures are, for the `images.analysis` module (roadmap 4.8.46): scikit-image
+0.26.0's `mean_squared_error`, `normalized_root_mse`, `peak_signal_noise_ratio` and
+`structural_similarity`.
+
+Bytes are compared as the numbers 0 to 255 they are, not as brightness from 0 to 1.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, log10, sqrt
+
+from images_analysis_edges import gaussian
+from images_analysis_levels import checked_pixels, flat
+from ndimage_filters import uniform_filter
+
+
+def _checked(first: tuple[int, int, int], second: tuple[int, int, int]) -> Raises[None, ValueError]:
+    """Raises `ValueError` for two pictures of different shapes, with scikit-image's message, or
+    without a pixel."""
+    if first[0] != second[0] or first[1] != second[1] or first[2] != second[2]:
+        raise ValueError("Input images must have the same dimensions.")
+    checked_pixels(first[0], first[1] * first[2])
+
+
+def _line(image: Array[f64, 3]) -> Array[f64, 1]:
+    """The numbers of a colour picture in one line, pixel by pixel."""
+    rows, columns, channels = image.shape
+    line: Array[f64, 1] = Array.zeros(rows * columns * channels)
+    for i in range(rows):
+        for j in range(columns):
+            for k in range(channels):
+                line[(i * columns + j) * channels + k] = image[i, j, k]
+    return line
+
+
+def _deep(image: Array[f64, 2]) -> Array[f64, 3]:
+    """A grey picture as a colour one of a single channel."""
+    result: Array[f64, 3] = Array.zeros((image.shape[0], image.shape[1], 1))
+    result[:, :, 0] = image
+    return result
+
+
+def mean_squared_error(
+    image0: Array[f64, 3], image1: Array[f64, 3],
+) -> Raises[f64, ValueError]:
+    """The mean of the squared differences between two pictures, 0 for the same picture twice.
+    Raises `ValueError` for pictures of different shapes or without a pixel."""
+    _checked(image0.shape, image1.shape)
+    apart = _line(image0) - _line(image1)
+    return (apart * apart).mean()
+
+
+def mean_squared_error(
+    image0: Array[f64, 2], image1: Array[f64, 2],
+) -> Raises[f64, ValueError]:
+    """The same for two grey pictures."""
+    _checked((image0.shape[0], image0.shape[1], 1), (image1.shape[0], image1.shape[1], 1))
+    apart = flat(image0) - flat(image1)
+    return (apart * apart).mean()
+
+
+def mean_squared_error(image0: Array[u8, 3], image1: Array[u8, 3]) -> Raises[f64, ValueError]:
+    """The same for two colour pictures of bytes, 0 to 255."""
+    _checked(image0.shape, image1.shape)
+    rows, columns, channels = image0.shape
+    total = 0
+    for i in range(rows):
+        for j in range(columns):
+            for k in range(channels):
+                total += (int(image0[i, j, k]) - int(image1[i, j, k])) ** 2
+    return f64(total) / f64(rows * columns * channels)
+
+
+def mean_squared_error(image0: Array[u8, 2], image1: Array[u8, 2]) -> Raises[f64, ValueError]:
+    """The same for two grey pictures of bytes."""
+    _checked((image0.shape[0], image0.shape[1], 1), (image1.shape[0], image1.shape[1], 1))
+    total = 0
+    for i in range(image0.shape[0]):
+        for j in range(image0.shape[1]):
+            total += (int(image0[i, j]) - int(image1[i, j])) ** 2
+    return f64(total) / f64(image0.shape[0] * image0.shape[1])
+
+
+def normalized_root_mse(
+    image_true: Array[f64, 3], image_test: Array[f64, 3], normalization: str = "euclidean",
+) -> Raises[f64, ValueError]:
+    """The root of `mean_squared_error` as a share of the size of `image_true`: of the root of the
+    mean of its squares for a `normalization` of `"euclidean"`, of the span from its darkest to its
+    brightest for `"min-max"`, and of its mean for `"mean"`. Raises `ValueError` for another
+    `normalization`, and as `mean_squared_error` does."""
+    error = sqrt(mean_squared_error(image_true, image_test))
+    line = _line(image_true)
+    if normalization == "euclidean":
+        return error / sqrt((line * line).mean())
+    if normalization == "min-max":
+        return error / (line.max() - line.min())
+    if normalization == "mean":
+        return error / line.mean()
+    raise ValueError("Unsupported norm_type")
+
+
+def normalized_root_mse(
+    image_true: Array[f64, 2], image_test: Array[f64, 2], normalization: str = "euclidean",
+) -> Raises[f64, ValueError]:
+    """The same for two grey pictures."""
+    return normalized_root_mse(_deep(image_true), _deep(image_test), normalization)
+
+
+def normalized_root_mse(
+    image_true: Array[u8, 3], image_test: Array[u8, 3], normalization: str = "euclidean",
+) -> Raises[f64, ValueError]:
+    """The same for two colour pictures of bytes."""
+    return normalized_root_mse(image_true.astype(f64), image_test.astype(f64), normalization)
+
+
+def normalized_root_mse(
+    image_true: Array[u8, 2], image_test: Array[u8, 2], normalization: str = "euclidean",
+) -> Raises[f64, ValueError]:
+    """The same for two grey pictures of bytes."""
+    return normalized_root_mse(image_true.astype(f64), image_test.astype(f64), normalization)
+
+
+def _ratio(error: f64, data_range: f64) -> f64:
+    """`error` against the square of `data_range`, in decibels; infinite for no error."""
+    if error == 0.0:
+        return inf
+    return 10.0 * log10(data_range ** 2 / error)
+
+
+def peak_signal_noise_ratio(
+    image_true: Array[f64, 3], image_test: Array[f64, 3], data_range: f64 | None = None,
+) -> Raises[f64, ValueError]:
+    """How little `image_test` differs from `image_true`, in decibels: 20 is a rough copy, 40 hard
+    to tell apart, and two equal pictures give infinity. `data_range` is the span the numbers can
+    have, by default 1, or 2 when `image_true` goes below 0. Raises `ValueError` as
+    `mean_squared_error` does, and without a `data_range` for a number outside -1 to 1."""
+    error = mean_squared_error(image_true, image_test)
+    if data_range is not None:
+        return _ratio(error, data_range)
+    if image_true.max() > 1.0 or image_true.min() < -1.0:
+        raise ValueError(
+            "image_true has intensity values outside the range expected for its data type. "
+            "Please manually specify the data_range."
+        )
+    return _ratio(error, 1.0 if image_true.min() >= 0.0 else 2.0)
+
+
+def peak_signal_noise_ratio(
+    image_true: Array[f64, 2], image_test: Array[f64, 2], data_range: f64 | None = None,
+) -> Raises[f64, ValueError]:
+    """The same for two grey pictures."""
+    return peak_signal_noise_ratio(_deep(image_true), _deep(image_test), data_range)
+
+
+def peak_signal_noise_ratio(
+    image_true: Array[u8, 3], image_test: Array[u8, 3], data_range: f64 | None = None,
+) -> Raises[f64, ValueError]:
+    """The same for two colour pictures of bytes, whose `data_range` is 255."""
+    span = 255.0 if data_range is None else data_range
+    return _ratio(mean_squared_error(image_true, image_test), span)
+
+
+def peak_signal_noise_ratio(
+    image_true: Array[u8, 2], image_test: Array[u8, 2], data_range: f64 | None = None,
+) -> Raises[f64, ValueError]:
+    """The same for two grey pictures of bytes."""
+    span = 255.0 if data_range is None else data_range
+    return _ratio(mean_squared_error(image_true, image_test), span)
+
+
+def _smoothed(
+    image: Array[f64, 2], size: int, gaussian_weights: bool,
+) -> Raises[Array[f64, 2], RuntimeError | ValueError]:
+    """The mean of the window about each pixel, or its mean by a bell curve 1.5 pixels wide."""
+    if gaussian_weights:
+        return gaussian(image, 1.5, "reflect", truncate=3.5)
+    return uniform_filter(image, size)
+
+
+def _similarity(
+    im1: Array[f64, 2], im2: Array[f64, 2], size: int, data_range: f64, gaussian_weights: bool,
+) -> Raises[f64, RuntimeError | ValueError]:
+    """`structural_similarity` of two grey pictures at least as large as the window."""
+    rows, columns = im1.shape
+    first = _smoothed(im1, size, gaussian_weights)
+    second = _smoothed(im2, size, gaussian_weights)
+    first_squared = _smoothed(im1 * im1, size, gaussian_weights)
+    second_squared = _smoothed(im2 * im2, size, gaussian_weights)
+    product = _smoothed(im1 * im2, size, gaussian_weights)
+    points = f64(size * size)
+    spread = points / (points - 1.0)  # the variance of a sample, not of all there is
+    level = (0.01 * data_range) ** 2
+    contrast = (0.03 * data_range) ** 2
+    # The strip at the edges, where the window reaches past the picture, does not count.
+    strip = (size - 1) // 2
+    total = 0.0
+    for i in range(strip, rows - strip):
+        line: Array[f64, 1] = Array.zeros(columns - 2 * strip)
+        for k in range(len(line)):
+            j = k + strip
+            x, y = first[i, j], second[i, j]
+            variances = spread * (first_squared[i, j] - x * x)
+            other = spread * (second_squared[i, j] - y * y)
+            shared = spread * (product[i, j] - x * y)
+            above = (2.0 * x * y + level) * (2.0 * shared + contrast)
+            line[k] = above / ((x * x + y * y + level) * (variances + other + contrast))
+        total += line.sum()
+    return total / f64((rows - 2 * strip) * (columns - 2 * strip))
+
+
+def structural_similarity(
+    im1: Array[f64, 2], im2: Array[f64, 2], win_size: int | None = None,
+    data_range: f64 | None = None, gaussian_weights: bool = False,
+) -> Raises[f64, RuntimeError | ValueError]:
+    """How alike two pictures look, 1 for the same picture twice: the brightness, the contrast and
+    the pattern are compared in a window of `win_size` pixels, 7 by default, about each pixel, and
+    the mean is taken (Wang and others, 2004). `data_range` is the span the numbers can have, and
+    floats must say it. `gaussian_weights` weighs the window by a bell curve, as in that paper.
+    Raises `ValueError` for shapes that differ, floats without a `data_range`, an even window and
+    one larger than the picture."""
+    _checked((im1.shape[0], im1.shape[1], 1), (im2.shape[0], im2.shape[1], 1))
+    size = win_size
+    if size is None:
+        size = 11 if gaussian_weights else 7
+    if size < 2 or im1.shape[0] < size or im1.shape[1] < size:
+        raise ValueError(
+            f"win_size exceeds image extent: it is {size}, and must be odd, at least 3 and no more "
+            "than the smaller side of the images"
+        )
+    if size % 2 != 1:
+        raise ValueError("Window size must be odd.")
+    if data_range is None:
+        raise ValueError(
+            "Since image dtype is floating point, you must specify the data_range parameter: 1.0 "
+            "for brightness from 0 to 1"
+        )
+    return _similarity(im1, im2, size, data_range, gaussian_weights)
+
+
+def structural_similarity(
+    im1: Array[u8, 2], im2: Array[u8, 2], win_size: int | None = None,
+    data_range: f64 | None = None, gaussian_weights: bool = False,
+) -> Raises[f64, RuntimeError | ValueError]:
+    """The same for two pictures of bytes, whose `data_range` is 255."""
+    span = 255.0 if data_range is None else data_range
+    return structural_similarity(
+        im1.astype(f64), im2.astype(f64), win_size, span, gaussian_weights,
+    )
+
+
+def structural_similarity(
+    im1: Array[f64, 3], im2: Array[f64, 3], win_size: int | None = None,
+    data_range: f64 | None = None, gaussian_weights: bool = False,
+) -> Raises[f64, RuntimeError | ValueError]:
+    """The mean over the channels of two colour pictures, as scikit-image gives it with
+    `channel_axis=-1`."""
+    _checked(im1.shape, im2.shape)
+    each: Array[f64, 1] = Array.zeros(im1.shape[2])
+    for k in range(len(each)):
+        each[k] = structural_similarity(
+            im1[:, :, k].copy(), im2[:, :, k].copy(), win_size, data_range, gaussian_weights,
+        )
+    return each.mean()
+
+
+def structural_similarity(
+    im1: Array[u8, 3], im2: Array[u8, 3], win_size: int | None = None,
+    data_range: f64 | None = None, gaussian_weights: bool = False,
+) -> Raises[f64, RuntimeError | ValueError]:
+    """The same for two colour pictures of bytes."""
+    span = 255.0 if data_range is None else data_range
+    return structural_similarity(
+        im1.astype(f64), im2.astype(f64), win_size, span, gaussian_weights,
+    )

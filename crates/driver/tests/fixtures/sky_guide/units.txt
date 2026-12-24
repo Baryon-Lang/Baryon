@@ -1,0 +1,27 @@
+1d00m00s 1h30m00s 0.5 rad 2h00m00s
+1 rad 3d00m00s 10d41m05s 5h00m00s
+1h02m03s 1h02m03s 1h02m03s
+[1h02m03s 4h00m00s] [1d00m00s 2d00m00s]
+350d00m00s 10d20m00s
+[1h00m00s 2h00m00s] [359d00m00s 1d00m00s]
+<SkyCoord (ICRS): (ra, dec) in deg
+    (10.68458333, 41.26916667)>
+<SkyCoord (ICRS): (ra, dec) in deg
+    (10.625, 41.2)>
+<SkyCoord (ICRS): (ra, dec) in deg
+    (120., -5.01)>
+<SkyCoord (ICRS): (ra, dec) in deg
+    (120., -5.01)>
+<SkyCoord (ICRS): (ra, dec) in deg
+    (10.5, -20.25)>
+<SkyCoord (ICRS): (ra, dec) in deg
+    (18.18, 1.21194444)>
+<SkyCoord (ICRS): (ra, dec) in deg
+    (10.5, 41.2)> <SkyCoord (ICRS): (ra, dec) in deg
+    (22.5, 41.2)>
+8.2 kpc 1.0 lyr 0.8317637711026707 Mpc
+adu
+electron / s
+7d00m00s <SkyCoord (ICRS): (ra, dec) in deg
+    (37.5, -7.)>
+refused
