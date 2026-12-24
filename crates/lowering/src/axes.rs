@@ -73,7 +73,9 @@ impl<'db> Builder<'db> {
             };
         }
         let element = self.element(ty);
-        if !matches!(element.kind(self.db), TypeKind::Primitive(_)) || self.is_complex(element) {
+        let built = matches!(element.kind(self.db), TypeKind::Primitive(_))
+            && (method == "prod" || !self.is_complex(element));
+        if !built {
             return self.unsupported(
                 node,
                 &format!(
@@ -129,7 +131,7 @@ impl<'db> Builder<'db> {
 
     /// The reduction `method`, as [`axis_reduction`](Self::axis_reduction) names it, along `axes`,
     /// some but not all of the dimensions of the array at `source`, in order, of type `ty` with real
-    /// elements, into `place` as `result_type`, the array's type without those axes. `a.mean(axis=k)` and
+    /// elements, or complex ones for a product, into `place` as `result_type`, the array's type without those axes. `a.mean(axis=k)` and
     /// `a.var(axis=k)` sum through here too.
     pub(crate) fn reduce_along(
         &mut self,
@@ -359,7 +361,7 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// `a.prod()` of an `Array` or `Fixed` array of real numbers or `bool`s, of any rank, into
+    /// `a.prod()` of an `Array` or `Fixed` array of numbers or `bool`s, of any rank, into
     /// `place` (roadmap 1.14.21): 1, multiplied by every element in row-major order, which is
     /// the order `NumPy` multiplies in, so a float product has its bits. A `bool` counts as an
     /// `int`, as in `a.sum()`, and each integer `*` is checked for overflow as the operator is
@@ -367,8 +369,8 @@ impl<'db> Builder<'db> {
     fn array_product(&mut self, place: Place, array: NodeId, node: NodeId) {
         let ty = self.ty(array);
         let element = self.element(ty);
-        if !matches!(element.kind(self.db), TypeKind::Primitive(_)) || self.is_complex(element) {
-            let what = "`prod` of an array whose elements are not real numbers";
+        if !matches!(element.kind(self.db), TypeKind::Primitive(_)) {
+            let what = "`prod` of an array whose elements are not numbers";
             return self.unsupported(node, what);
         }
         let source = self.borrow(array);

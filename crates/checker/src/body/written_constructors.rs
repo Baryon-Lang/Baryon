@@ -189,7 +189,11 @@ impl<'db> Body<'db> {
     ) -> Type<'db> {
         let written = self.tree.text(function, self.text).to_owned();
         let message = format!("`{builtin}` takes no type arguments at a call");
-        let hint = format!("name the type on the variable: `x: {written} = {builtin}(...)`");
+        let hint = if builtin == "Fixed" {
+            format!("name the type first: `Vector = {written}`, then `Vector(...)`")
+        } else {
+            format!("name the type on the variable: `x: {written} = {builtin}(...)`")
+        };
         let error = self
             .lowerer
             .error(function, &message, "type arguments written", Some(&hint));

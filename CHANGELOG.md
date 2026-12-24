@@ -1773,6 +1773,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A text or an array of bytes gets the memory that freed large arrays keep before the program ends
   with "out of memory"; only arrays of numbers did
   ([#2875](https://github.com/Baryon-Lang/Baryon/issues/2875), found by Claude, roadmap 1.9.2199).
+- `v.copy()` of a `Fixed` array and `z.prod()` of complex numbers, whole and along an axis, build.
+  The check accepted both and the build stopped. The error for `Fixed[f64, (3,)](1.0, 2.0, 3.0)`
+  says to name the type first
+  ([#3079](https://github.com/Baryon-Lang/Baryon/issues/3079), found by Claude, roadmap 1.9.2218).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

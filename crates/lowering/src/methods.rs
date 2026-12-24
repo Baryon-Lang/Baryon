@@ -41,7 +41,12 @@ impl<'db> Builder<'db> {
             .first()
             .is_some_and(|&array| matches!(self.ty(array).kind(self.db), TypeKind::Fixed { .. }));
         match (method, arguments) {
-            ("copy", [array]) if !fixed => self.array_copy(place, *array, node),
+            ("copy", [array]) if fixed => {
+                // A `Fixed` array is a value, so its copy is the array read again.
+                let source = self.borrow(*array);
+                self.assign(place, Rvalue::Use(Operand::Copy(source)), node);
+            }
+            ("copy", [array]) => self.array_copy(place, *array, node),
             ("sum" | "prod", [array]) => self.array_fold(place, method, *array, node),
             ("any" | "all", [array]) => {
                 let (source, ty) = (self.borrow(*array), self.ty(*array));
