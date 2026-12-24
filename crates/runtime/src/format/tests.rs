@@ -54,6 +54,41 @@ fn a_bad_specification_says_what_is_wrong() {
     }
 }
 
+/// The quick way to write significant digits gives what the exact way gives, for every size of
+/// number it takes, and near the powers of ten, where rounding adds a digit.
+#[test]
+fn significant_digits_are_the_same_both_ways() {
+    let check = |value: f64, precision: usize| {
+        for keep_point in [false, true] {
+            if let Some(quick) = super::general_quickly(value, precision, keep_point) {
+                let exact = super::general_exactly(value, precision, false, keep_point);
+                assert_eq!(quick, exact, "{value:e} with {precision} digits");
+            }
+        }
+    };
+    let mut bits = 0x9E37_79B9_7F4A_7C15_u64;
+    for step in 0..100_000_usize {
+        bits = bits.wrapping_mul(0x5851_F42D_4C95_7F2D).wrapping_add(1);
+        let exponent = 1023 - 16 + (bits >> 52) % 70;
+        let value = f64::from_bits(bits & ((1 << 52) - 1) | exponent << 52);
+        check(value, 1 + step % 18);
+    }
+    for power in -5..17 {
+        let ten = 10_f64.powi(power);
+        for value in [
+            ten,
+            ten.next_down(),
+            ten.next_up(),
+            ten * 0.999_999_5,
+            ten * 5.0,
+        ] {
+            for precision in 1..19 {
+                check(value, precision);
+            }
+        }
+    }
+}
+
 #[test]
 fn every_value_formats_as_python_formats_it() {
     let mut failures = Vec::new();

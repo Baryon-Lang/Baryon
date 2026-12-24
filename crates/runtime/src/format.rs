@@ -10,10 +10,13 @@
 //! specification is written as `print` writes it, so `f"{x}"` and `print(x)` agree.
 
 mod fixed;
+mod layout;
 pub(crate) mod parsing;
 
+use self::layout::{number, pad, sign};
 use crate::shortest::{shortest, shortest_with};
 use crate::{complex, print};
+use std::fmt::Write as _;
 
 /// A format specification's parts, laid out for C: the form the compiler passes them in, as a
 /// constant `{ i32, i8, i8, i8, i8, i8, i8, i64, i64 }`. A null pointer in its place means the
@@ -91,11 +94,11 @@ impl FormatSpec {
 
 /// `text` formatted with `spec`: cut to the precision, then padded to the width.
 pub(crate) fn text(text: &str, spec: &FormatSpec) -> String {
-    let cut: String = match spec.precision() {
-        Some(precision) => text.chars().take(precision).collect(),
-        None => text.to_owned(),
-    };
-    pad(&cut, "", spec, b'<')
+    let end = spec
+        .precision()
+        .and_then(|precision| text.char_indices().nth(precision))
+        .map_or(text.len(), |(at, _)| at);
+    pad(&text[..end], ["", ""], spec, b'<')
 }
 
 /// The signed integer `value` formatted with `spec`.
@@ -146,7 +149,7 @@ fn integer(negative: bool, magnitude: u64, spec: &FormatSpec) -> String {
     };
     let prefix = if spec.alternate == 1 { prefix } else { "" };
     let sign = sign(negative, spec);
-    number(&sign, prefix, &digits, "", group, spec)
+    number([sign, prefix], &digits, "", group, spec)
 }
 
 /// `value` formatted with `spec`. `single` says the value is an `f32`, whose empty
@@ -191,15 +194,17 @@ pub(crate) fn float(value: f64, single: bool, spec: &FormatSpec) -> String {
     }
     let sign = sign(value.is_sign_negative() && !value.is_nan(), spec);
     let upper = spec.presentation.is_ascii_uppercase();
-    if !magnitude.is_finite() {
+    // A percentage past the largest `f64` is `inf%`, and its zeros are not grouped either.
+    let is_percentage = spec.presentation == b'%';
+    if !magnitude.is_finite() || (is_percentage && !(magnitude * 100.0).is_finite()) {
         let word = if magnitude.is_nan() { "nan" } else { "inf" };
         let word = if upper {
             word.to_uppercase()
         } else {
             word.to_owned()
         };
-        let suffix = if spec.presentation == b'%' { "%" } else { "" };
-        return pad(&format!("{word}{suffix}"), &sign, spec, b'>');
+        let suffix = if is_percentage { "%" } else { "" };
+        return pad(&format!("{word}{suffix}"), [sign, ""], spec, b'>');
     }
     let alternate = spec.alternate == 1;
     let (body, suffix) = match (spec.presentation, spec.precision()) {
@@ -236,13 +241,14 @@ pub(crate) fn float(value: f64, single: bool, spec: &FormatSpec) -> String {
         ),
         _ => (print::float(&shortest(magnitude)), ""),
     };
-    let body = if upper { body.to_uppercase() } else { body };
+    let mut body = if upper { body.to_uppercase() } else { body };
+    body.push_str(suffix);
     // Only the digits before the point are grouped.
     let split = body
         .find(|character: char| !character.is_ascii_digit())
         .unwrap_or(body.len());
     let (digits, rest) = body.split_at(split);
-    number(&sign, "", digits, &format!("{rest}{suffix}"), 3, spec)
+    number([sign, ""], digits, rest, 3, spec)
 }
 
 /// The complex number `real + imaginary j` formatted with `spec`, as Python's
@@ -300,7 +306,7 @@ pub(crate) fn complex(real: f64, imaginary: f64, single: bool, spec: &FormatSpec
         } else {
             rest
         };
-        number(&sign, "", digits, rest, 3, part_spec)
+        number([sign, ""], digits, rest, 3, part_spec)
     };
     let imaginary = format!("{}j", part(imaginary, &imaginary_spec));
     let body = if alone {
@@ -310,7 +316,7 @@ pub(crate) fn complex(real: f64, imaginary: f64, single: bool, spec: &FormatSpec
     } else {
         format!("({}{imaginary})", part(real, &part_spec))
     };
-    pad(&body, "", spec, b'>')
+    pad(&body, ["", ""], spec, b'>')
 }
 
 /// More digits than any `f64` has after its point, 1074 for the smallest, or in all, 767: past
@@ -348,13 +354,67 @@ fn fixed(value: f64, precision: usize, alternate: bool) -> String {
 /// signed exponent of at least two digits, as `1.500000e+03`.
 fn exponent(value: f64, precision: usize, alternate: bool) -> String {
     let shown = precision.min(EXACT_DIGITS);
-    let text = format!("{value:.shown$e}");
-    let (mantissa, power) = text.split_once('e').unwrap_or((&text, "0"));
-    let mantissa = zeros_after(mantissa.to_owned(), precision - shown);
-    let power: i32 = power.parse().unwrap_or(0);
-    let point = if alternate && precision == 0 { "." } else { "" };
+    let mut text = format!("{value:.shown$e}");
+    let end = text.find('e').unwrap_or(text.len());
+    let power: i32 = text[end..].trim_start_matches('e').parse().unwrap_or(0);
+    text.truncate(end);
+    let mut text = zeros_after(text, precision - shown);
+    if alternate && precision == 0 {
+        text.push('.');
+    }
     let sign = if power < 0 { '-' } else { '+' };
-    format!("{mantissa}{point}e{sign}{:02}", power.unsigned_abs())
+    // Writing to a `String` cannot fail.
+    let _ = write!(text, "e{sign}{:02}", power.unsigned_abs());
+    text
+}
+
+/// How many digits `value`, from 1 to 1e15, has before its point.
+fn whole_digits(value: f64) -> i32 {
+    let mut digits = 1;
+    let mut power = 10.0;
+    while value >= power {
+        digits += 1;
+        // Exact: a power of ten up to 1e22 is an `f64`.
+        power *= 10.0;
+    }
+    digits
+}
+
+/// [`general`] without `alternate`, for a value from 0.0001 up whose digits all fit the quick way
+/// of [`fixed::write`], or `None`. One number is formatted where [`general`] formats two.
+fn general_quickly(value: f64, precision: usize, keep_point: bool) -> Option<String> {
+    let power = match value {
+        1.0..1e15 => whole_digits(value) - 1,
+        0.1..1.0 => -1,
+        0.01..0.1 => -2,
+        0.001..0.01 => -3,
+        0.0001..0.001 => -4,
+        _ => return None,
+    };
+    let limit = i32::try_from(precision).ok()? - i32::from(keep_point);
+    // Rounding can add one to the exponent, `9.9999999` to `10`. Where fixed point serves both,
+    // the digit too many it then writes is a zero, which goes with the others.
+    let is_last = power + 1 >= limit;
+    if power >= limit || (is_last && power < 0) {
+        return None;
+    }
+    let decimals = usize::try_from(limit + i32::from(keep_point) - 1 - power).ok()?;
+    let mut text = String::with_capacity(24);
+    if !fixed::write(&mut text, value, decimals) {
+        return None;
+    }
+    let whole = text.find('.').unwrap_or(text.len());
+    if is_last && whole > usize::try_from(power + 1).ok()? {
+        return None;
+    }
+    if whole < text.len() {
+        let end = text.trim_end_matches('0').trim_end_matches('.').len();
+        text.truncate(end);
+    }
+    if keep_point && !text.contains('.') {
+        text.push_str(".0");
+    }
+    Some(text)
 }
 
 /// `value`, not negative, with `precision` significant digits, in fixed point when its exponent
@@ -363,6 +423,16 @@ fn exponent(value: f64, precision: usize, alternate: bool) -> String {
 /// after the point, and scientific notation starts one exponent sooner.
 fn general(value: f64, precision: usize, alternate: bool, keep_point: bool) -> String {
     let precision = precision.max(1);
+    let quick = if alternate {
+        None
+    } else {
+        general_quickly(value, precision, keep_point)
+    };
+    quick.unwrap_or_else(|| general_exactly(value, precision, alternate, keep_point))
+}
+
+/// [`general`] for any value and any `precision` from 1.
+fn general_exactly(value: f64, precision: usize, alternate: bool, keep_point: bool) -> String {
     // Rounded past every digit `value` has, the exponent no longer changes.
     let rounded = format!("{value:.*e}", (precision - 1).min(EXACT_DIGITS));
     let power: i64 = rounded
@@ -396,105 +466,6 @@ fn general(value: f64, precision: usize, alternate: bool, keep_point: bool) -> S
         text = format!("{mantissa}{power}");
     }
     text
-}
-
-/// The sign a number is written with: `-` when `negative`, and otherwise what the
-/// specification asks for.
-fn sign(negative: bool, spec: &FormatSpec) -> String {
-    match (negative, spec.sign) {
-        (true, _) => "-".to_owned(),
-        (false, b'+') => "+".to_owned(),
-        (false, b' ') => " ".to_owned(),
-        _ => String::new(),
-    }
-}
-
-/// A number from its parts, grouped and padded: the sign, the prefix such as `0x`, the integer
-/// `digits`, then `rest`, such as the point and decimals. `group` is how many digits a separator
-/// follows. Zero padding goes between the prefix and the digits, grouped too, as in Python.
-fn number(
-    sign: &str,
-    prefix: &str,
-    digits: &str,
-    rest: &str,
-    group: usize,
-    spec: &FormatSpec,
-) -> String {
-    let separator = char::from(spec.grouping);
-    let grouped = |digits: &str| {
-        if spec.grouping == 0 {
-            return digits.to_owned();
-        }
-        let mut text = String::new();
-        for (position, digit) in digits.chars().enumerate() {
-            if position > 0 && (digits.len() - position).is_multiple_of(group) {
-                text.push(separator);
-            }
-            text.push(digit);
-        }
-        text
-    };
-    // Zeros that pad after the sign are grouped too, written with `0` or as the fill of `=`.
-    let zero_padded =
-        (spec.zero == 1 && spec.align == 0) || (spec.fill == u32::from(b'0') && spec.align == b'=');
-    let width = usize::try_from(spec.width).unwrap_or(0);
-    let mut digits = digits.to_owned();
-    if zero_padded {
-        // Lengthen the digits until the whole number, grouped, fills the width: the fewest
-        // digits whose grouped length, one separator per `group` after the first, reaches it.
-        // Counted, not grown a zero at a time, which took time and memory growing as the square
-        // of the width (roadmap 1.9.922).
-        let fixed = sign.chars().count() + prefix.len() + rest.chars().count();
-        let wanted = width.saturating_sub(fixed);
-        let grouped_length = |count: usize| {
-            if spec.grouping == 0 || count == 0 {
-                count
-            } else {
-                count + (count - 1) / group
-            }
-        };
-        let mut count = digits.len().max(if spec.grouping == 0 {
-            wanted
-        } else {
-            wanted.saturating_mul(group) / (group + 1)
-        });
-        while grouped_length(count) < wanted {
-            count += 1;
-        }
-        digits = zeros_after(String::new(), count - digits.len()) + &digits;
-    }
-    // The prefix goes with the sign, so `=` pads after both: `+0x        1`.
-    let body = format!("{}{rest}", grouped(&digits));
-    pad(&body, &format!("{sign}{prefix}"), spec, b'>')
-}
-
-/// `body` after `sign`, padded to the specification's width with its fill character where its
-/// alignment says; `default` is the alignment when the specification gives none.
-fn pad(body: &str, sign: &str, spec: &FormatSpec, default: u8) -> String {
-    let length = sign.chars().count() + body.chars().count();
-    let width = usize::try_from(spec.width).unwrap_or(0);
-    let fill = char::from_u32(spec.fill).unwrap_or(' ');
-    let (fill, align) = match (spec.zero, spec.align) {
-        // `0` pads a number after its sign, and text, which has none, at its end.
-        (1, 0) => (
-            if fill == ' ' { '0' } else { fill },
-            if default == b'<' { b'<' } else { b'=' },
-        ),
-        (_, 0) => (fill, default),
-        (_, align) => (fill, align),
-    };
-    let missing = width.saturating_sub(length);
-    let padding = |count: usize| fill.to_string().repeat(count);
-    match align {
-        b'<' => format!("{sign}{body}{}", padding(missing)),
-        b'^' => format!(
-            "{}{sign}{body}{}",
-            padding(missing / 2),
-            padding(missing - missing / 2)
-        ),
-        b'=' => format!("{sign}{}{body}", padding(missing)),
-        _ => format!("{}{sign}{body}", padding(missing)),
-    }
 }
 
 #[cfg(test)]
