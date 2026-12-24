@@ -7,6 +7,7 @@
 use crate::usage;
 use std::fs;
 use std::io;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 /// The extension of a source file.
@@ -20,9 +21,27 @@ pub(crate) const EXTENSION: &str = "byn";
 /// Fails when a directory cannot be listed.
 pub(crate) fn files(root: &Path) -> io::Result<Vec<PathBuf>> {
     let mut paths = Vec::new();
-    collect(root, &mut paths)?;
+    collect(root, &mut Vec::new(), &mut paths)?;
     paths.sort();
     Ok(paths)
+}
+
+/// The text of the source file at `path`.
+///
+/// # Errors
+///
+/// Fails as the operating system does, for text that is not UTF-8, and for what is no plain file,
+/// such as a pipe or a link to `/dev/zero`: a package from elsewhere can hold one, and reading it
+/// would never end.
+pub(crate) fn read(path: &Path) -> io::Result<String> {
+    if fs::metadata(path)?.is_file() {
+        fs::read_to_string(path)
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "not a plain file",
+        ))
+    }
 }
 
 /// [`files`], with the message a command prints when `root` is a file or cannot be listed.
@@ -57,14 +76,28 @@ pub(crate) fn list(root: &Path) -> Result<Vec<PathBuf>, String> {
 
 /// Appends every `.byn` file under `directory`, at any depth, to `paths`.
 ///
+/// A linked folder counts as a folder. One that leads back to a folder it lies in, which are the
+/// `inside` by device and number, is left out: two such links would otherwise be followed in every
+/// order, which never ends.
+///
 /// # Errors
 ///
 /// Fails when a directory cannot be listed.
-fn collect(directory: &Path, paths: &mut Vec<PathBuf>) -> io::Result<()> {
+fn collect(
+    directory: &Path,
+    inside: &mut Vec<(u64, u64)>,
+    paths: &mut Vec<PathBuf>,
+) -> io::Result<()> {
+    let found = fs::metadata(directory)?;
+    let identity = (found.dev(), found.ino());
+    if inside.contains(&identity) {
+        return Ok(());
+    }
+    inside.push(identity);
     for entry in fs::read_dir(directory)? {
         let path = entry?.path();
         if path.is_dir() {
-            collect(&path, paths)?;
+            collect(&path, inside, paths)?;
         } else if path
             .extension()
             .is_some_and(|extension| extension == EXTENSION)
@@ -72,6 +105,7 @@ fn collect(directory: &Path, paths: &mut Vec<PathBuf>) -> io::Result<()> {
             paths.push(path);
         }
     }
+    inside.pop();
     Ok(())
 }
 
@@ -106,5 +140,29 @@ mod tests {
             .map(|path| module_path(&root, path))
             .collect();
         assert_eq!(names, ["main.byn", "physics/nbody.byn"]);
+    }
+
+    #[test]
+    fn links_back_to_a_folder_around_them_are_not_followed() {
+        let root = std::env::temp_dir().join(format!("baryon-links-{}", std::process::id()));
+        fs::create_dir_all(root.join("physics")).unwrap();
+        fs::write(root.join("physics/nbody.byn"), "").unwrap();
+        for link in ["here", "again", "physics/up"] {
+            std::os::unix::fs::symlink(&root, root.join(link)).unwrap();
+        }
+        std::os::unix::fs::symlink(root.join("physics"), root.join("shared")).unwrap();
+        let names: Vec<String> = files(&root)
+            .unwrap()
+            .iter()
+            .map(|path| module_path(&root, path))
+            .collect();
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(names, ["physics/nbody.byn", "shared/nbody.byn"]);
+    }
+
+    #[test]
+    fn only_plain_files_are_read() {
+        let error = read(Path::new("/dev/zero")).unwrap_err();
+        assert_eq!(error.to_string(), "not a plain file");
     }
 }
