@@ -271,6 +271,8 @@ const GENERAL: &[(&str, &str)] = library! {
     "gif_read",
     "gif_write",
     "gpu",
+    "gui",
+    "gui_canvas",
     "gzip",
     "gzip_header",
     "h5by",
