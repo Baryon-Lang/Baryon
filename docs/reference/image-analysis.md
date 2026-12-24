@@ -214,6 +214,9 @@ It prints:
 | Function | Gives |
 | --- | --- |
 | `random_noise(image, mode="gaussian", rng=0, clip=True, mean=0, var=0.01, amount=0.05, salt_vs_pepper=0.5)` | The picture with noise; `mode` is `"gaussian"`, `"speckle"`, `"s&p"`, `"salt"` or `"pepper"`, and `rng` the seed |
+| `estimate_sigma(image)` | How strong the noise is, as a standard deviation: a number, or for a colour picture an array with one for each channel. A picture of bytes gives levels from 0 to 255 |
+| `denoise_wavelet(image, sigma=None, wavelet="db1", mode="soft", wavelet_levels=None, convert2ycbcr=False, method="BayesShrink", rescale_sigma=True)` | The picture without its small details, which are mostly noise. For colour, `convert2ycbcr=True` mostly looks better |
+| `denoise_nl_means(image, patch_size=7, patch_distance=11, h=0.1, fast_mode=True, sigma=0)` | Each pixel as the mean of those whose surroundings look like its own, which keeps texture. With `sigma` from `estimate_sigma`, on brightness from 0 to 1, an `h` of 0.6 to 0.8 times it is a good start |
 | `denoise_tv_chambolle(image, weight=0.1, eps=2e-4, max_num_iter=200)` | The picture without its noise and with its edges |
 | `mean_squared_error(a, b)`, `normalized_root_mse(true, test, normalization="euclidean")` | How far apart two pictures are |
 | `peak_signal_noise_ratio(true, test, data_range=None)` | The same in decibels, more for less noise |
@@ -286,7 +289,7 @@ It prints:
 | `from skimage.registration import ...` | `phase_cross_correlation` |
 | `from skimage.filters.rank import ...` | `median`, `minimum` and `maximum` are `median_filter`, `minimum_filter` and `maximum_filter` of [`ndimage`](ndimage.md), `mean` its `uniform_filter`, over a square or, but for the last, a `footprint`. Within a footprint of the edge they differ: scikit-image leaves out what lies past it, `ndimage` fills it in. `equalize` and `enhance_contrast` have no twin, and `equalize_adapthist` does their work |
 | `from skimage.metrics import ...` | `mean_squared_error`, `normalized_root_mse`, `peak_signal_noise_ratio`, `structural_similarity` |
-| `from skimage.restoration import ...` | `denoise_tv_chambolle` |
+| `from skimage.restoration import ...` | `denoise_nl_means`, `denoise_tv_chambolle`, `denoise_wavelet`, `estimate_sigma` |
 | `from skimage import data` | No sample pictures come with Baryon: open your own |
 | `from scipy import ndimage as ndi` | [`ndimage`](ndimage.md) |
 
@@ -322,6 +325,13 @@ It prints:
 - **`slic`** takes a grey picture without `channel_axis=None`, and no `convert2lab` for it. Its
   brightness runs to 1 and not to 100, so give it a hundredth of the `compactness`, such as 0.1. `mask`
   and `spacing` are not there.
+- **`denoise_wavelet`** knows the wavelets `"db1"`, also called `"haar"`, and `"db2"`. It takes one
+  `sigma` for all channels, and `convert2ycbcr` for colour pictures only. A picture that is even
+  ground stays as it is, where scikit-image gives NaN. On small drawings of a few flat levels
+  `estimate_sigma` can differ, because it leaves out details of 0 and rounding decides which those are.
+- **`denoise_nl_means`** refuses a `patch_size` of 1, for which scikit-image blurs the picture. Its
+  fast form leaves out the first row and column of each patch, as scikit-image's does. It has no
+  `preserve_range`: floats are taken as they are.
 - **`rgb2lab` and `lab2rgb`** know the light D65 at 2 degrees only, scikit-image's own default, and
   `lab2rgb` gives no warning for colours outside sRGB.
 - **Two axes only** for the functions not said to take colours. scikit-image also takes stacks.
@@ -340,4 +350,5 @@ for each pixel it takes off the thickest object's edge, and `denoise_tv_chamboll
 `max_num_iter` times, over all pixels. `threshold_multiotsu` tries every choice of levels: with 256
 levels, 5 classes are 170 million. `phase_cross_correlation` makes three Fourier transforms.
 `slic` compares each pixel with about 16 centres,
-`max_num_iter` times. `match_histograms` sorts pictures of floats, on one core.
+`max_num_iter` times. `denoise_nl_means` compares
+each pixel with `(2 * patch_distance + 1) ** 2` others. `match_histograms` sorts pictures of floats, on one core.
