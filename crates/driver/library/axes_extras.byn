@@ -1,0 +1,17 @@
+"""The `axes_extras` library file: what an axes holds that only some programs draw (decision 0046).
+
+It is internal to the standard library: `byplot` and the files under it import it, and a program
+cannot, so a program's own `axes_extras.byn` is never hidden by it.
+
+Each kind is a struct of its own, and not a member of `artist`'s `Kind`, for the sake of programs
+that do not draw it: the compiler leaves out the arm of a `match` for a struct that nothing makes,
+and all it calls. """
+
+from quiver import Arrows
+
+
+class Nothing(Struct):
+    """The kind that draws nothing."""
+
+
+Extra = Nothing | Arrows
