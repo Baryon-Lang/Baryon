@@ -115,6 +115,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`collections.defaultdict` and `collections.deque`**, with Python's names:
   `groups[kind].append(name)` with no `if`, and a queue that takes from its front at no cost
   ([Grouping](docs/reference/collection-types.md#grouping-with-defaultdict), roadmap 1.7.112).
+- **`string`**: `ascii_letters`, `digits`, `punctuation` and Python's other named sets of
+  characters, and `capwords` ([`string`](docs/reference/python-modules.md#string), roadmap 1.7.114).
 - **`csv.writer` and `csv.DictWriter`**, whose files are Python's byte for byte. A row written in
   the call mixes types, `rows.writerow([name, 1.5, None])`. `open` takes `newline=""`, which reads
   line ends as they are ([Writing rows](docs/reference/csv-files.md#writing-rows), roadmap 1.7.110).

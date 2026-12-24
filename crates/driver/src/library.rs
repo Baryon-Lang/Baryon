@@ -581,6 +581,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "special_zeta",
     "stats",
     "stats_select",
+    "string",
     "subprocess",
     "sun_files",
     "text_lines",
