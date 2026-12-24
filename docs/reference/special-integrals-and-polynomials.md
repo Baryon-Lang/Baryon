@@ -290,6 +290,10 @@ zeros, though, the value is a small difference of large terms, so the error is a
 largest value the recurrence passes through, not of the value. The tests measure it that way,
 allowing 8 ULP for each degree.
 
+`eval_legendre` up to degree 160 on [−1, 1] carries k! Pₖ(x), whose recurrence has no division, and
+divides once at the end (roadmap 3.18.43). From |x| = 0.7 up it carries k! (Pₖ(x) − Pₖ₋₁(x)) too,
+which keeps the digits near ±1.
+
 `sph_harm_y` carries the normalized functions √((2n + 1)/(4π) (n − m)!/(n + m)!) Pₙᵐ(cos θ)
 through their own recurrence, starting from sinᵐθ and carried under a power of 2. No factorial
 is ever formed, so degrees in the thousands neither overflow nor underflow before the value

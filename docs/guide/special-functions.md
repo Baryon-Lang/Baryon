@@ -220,13 +220,13 @@ means SciPy was faster.
 | `gammainc(3.7, x)` | 0 to 20 | 0.90 | 0.93 | 1.0 |
 | `betainc(2.5, 3.5, x)` | 0 to 1 | 1.53 | 2.70 | 0.6 |
 | `stdtr(5.0, x)` | −10 to 10 | 1.37 | 1.61 | 0.9 |
-| `ellipk(m)` | −10 to 1 | 0.23 | 0.19 | 1.2 |
-| `ellipe(m)` | −10 to 1 | 0.23 | 0.19 | 1.2 |
+| `ellipk(m)` | −10 to 1 | 0.20 | 0.19 | 1.0 |
+| `ellipe(m)` | −10 to 1 | 0.19 | 0.19 | 1.0 |
 | `expi(x)` | −50 to 50 | 1.46 | 2.48 | 0.6 |
 | `zeta(x)` | 1.01 to 50 | 0.12 | 0.37 | 0.3 |
-| `eval_legendre(10, x)` | −1 to 1 | 0.50 | 0.24 | 2.0 |
+| `eval_legendre(10, x)` | −1 to 1 | 0.20 | 0.24 | 0.8 |
 | `hyp1f1(1.5, 2.5, x)` | −50 to 50 | 2.44 | 6.12 | 0.4 |
-| `hyp2f1(0.5, 1.5, 2.5, x)` | −10 to 0.99 | 6.73 | 4.88 | 1.4 |
+| `hyp2f1(0.5, 1.5, 2.5, x)` | −10 to 0.99 | 5.20 | 4.88 | 1.1 |
 
 Where Baryon is slower, the function takes an exponential or a logarithm, which Baryon rounds
 correctly and SciPy does not, or uses a general method held to the accuracy above, such as a
@@ -250,6 +250,7 @@ calls; the first six rows were measured on another machine.
 | `kv`, `j0` | 3.45, 0.36 | 1.21, 0.27 | `kv` no longer finds I on the way; `j0` is a fitted polynomial below 5 |
 | `erf`, `erfc` | 0.23, 0.23 | 0.11, 0.18 | Fitted polynomials in place of an exponential, and one division fewer |
 | `gammainc`, `betainc`, `stdtr` | 1.56, 3.46, 3.07 | 0.90, 1.53, 1.37 | Continued fractions that divide only at the last step |
+| `eval_legendre`, `hyp2f1`, `ellipk`, `ellipe` | 0.50, 6.73, 0.23, 0.23 | 0.20, 5.20, 0.20, 0.19 | Fewer divisions, and ψ carried from term to term |
 
 [`bench/special`](../../bench/special/README.md) holds both programs, to run on your own machine.
 

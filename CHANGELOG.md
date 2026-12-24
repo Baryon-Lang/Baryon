@@ -1111,6 +1111,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   at the end of the function
   ([The name `_`](docs/reference/syntax.md#the-name-_),
   [decision 0113](docs/decisions/0113-underscore-holds-nothing.md), roadmap 1.7.103).
+- **`special.eval_legendre` is 2.4 times as fast** up to degree 160 on [−1, 1], faster than SciPy's
+  now, and closer to the true value near ±1. `hyp2f1` is 1.3 times faster, and `ellipk` and `ellipe`
+  1.2 times. Last bits differ from 0.5.0's
+  ([Orthogonal polynomials](docs/reference/special-integrals-and-polynomials.md), roadmap
+  3.18.43).
 
 ### Fixed
 
