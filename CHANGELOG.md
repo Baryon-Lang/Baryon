@@ -964,6 +964,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Sorting](docs/reference/dataframe-operations.md), roadmap 3.13.32).
 - `w.pixel_to_world(xs, ys)` of a `WCS` with arrays gives one `SkyCoord` of many positions, as AstroPy
   does, where it gave a list of `SkyCoord`s: `.each()` gives the list (roadmap 4.2.18.19).
+- Faster on Linux: arithmetic, copies and image steps that make a new 2048 by 2048 or 4096 by 4096
+  array each time. The memory of a freed array of 32 MiB or more whose size 1 MiB divides, 256 MiB
+  at most, serves the next array of its size, where the system had to find and clear thousands of
+  small pages. On one core a copy of a 2048 by 2048 array takes 2.5 ms instead of 10, and 300 radial
+  profiles of such an image 2.9 s instead of 4.6
+  ([Layout](docs/reference/arrays.md#layout), roadmap 2.33).
 - **`aperture_photometry` returns a data frame**, as Photutils returns a table: `print(table)`,
   `table["aperture_sum"]` and `table.assign(flux=...)` work. A program written for 0.5.0 changes
   these lines, and the compiler names each but the first
