@@ -194,3 +194,144 @@ def _first_row(rows: InOut[Reader]) -> list[str]:
         return next(rows)
     except StopIteration:
         return []
+
+
+# How much of a row a writer puts in quotes, for `quoting`: the cells that need them, or all.
+QUOTE_MINIMAL: Final[int] = 0
+QUOTE_ALL: Final[int] = 1
+
+
+class Writer(Struct):
+    """What `csv.writer` returns: writes rows to the file it was made from, each row one line."""
+
+    # A handle that writes to the program's file, which the program still closes.
+    _file: File
+    _delimiter: str
+    _quotechar: str
+    _lineterminator: str
+    # What the line terminator holds besides line ends, which needs quotes in a cell too.
+    _ending: str
+    _quoting: int
+
+    def writerow(self: InOut[Self], row: list[str]) -> Raises[int, OSError]:
+        """Writes `row` as one line and returns how many characters that is. A row written in the
+        call may mix text, numbers, `bool` and `None`, an empty cell. Raises `OSError` when the
+        file cannot be written. Cost: proportional to the length of the row's text."""
+        line = self._delimiter.join(row)
+        if self._quoting == QUOTE_ALL or self._needs_quotes(line, len(row)):
+            line = self._quoted_line(row)
+        line += self._lineterminator
+        return self._file.write(line)
+
+    def writerows(self: InOut[Self], rows: list[list[str]]) -> Raises[None, OSError]:
+        """Writes each row of `rows`, as `writerow` does."""
+        for row in rows:
+            self.writerow(row)
+
+    def _needs_quotes(self, line: str, cells: int) -> bool:
+        """Whether `line`, `cells` cells with a delimiter between each two, would be read back as
+        other cells without quotes. Looking at the whole line once is far faster than at each
+        cell, and few lines need quotes."""
+        if cells < 2 and len(line) == 0:
+            # A line with nothing on it would be read back as a row with no cells.
+            return cells == 1
+        return (
+            line.count(self._delimiter) >= cells
+            or self._quotechar in line
+            or "\n" in line
+            or "\r" in line
+            or any(character in line for character in self._ending)
+        )
+
+    def _quoted_line(self, row: list[str]) -> str:
+        """The line of `row`, with quotes around every cell, or those that need them."""
+        line = ""
+        doubled = self._quotechar + self._quotechar
+        for i, cell in enumerate(row):
+            if i > 0:
+                line += self._delimiter
+            bare = len(cell) == 0 and len(row) > 1
+            if self._quoting == QUOTE_ALL or not bare and self._needs_quotes(cell, 1):
+                line += self._quotechar + cell.replace(self._quotechar, doubled) + self._quotechar
+            else:
+                line += cell
+        return line
+
+
+def writer(
+    csvfile: InOut[File],
+    *,
+    delimiter: str = ",",
+    quotechar: str = '"',
+    lineterminator: str = "\r\n",
+    quoting: int = QUOTE_MINIMAL,
+) -> Raises[Writer, OSError]:
+    """A writer of rows to `csvfile`, a file open for writing, best opened with `newline=""` as in
+    Python. Raises `OSError` when it is open for reading."""
+    assert len(delimiter) == 1, "`delimiter` must be one character"
+    assert len(quotechar) == 1, "`quotechar` must be one character"
+    assert quoting in (QUOTE_MINIMAL, QUOTE_ALL), "`quoting` must be QUOTE_MINIMAL or QUOTE_ALL"
+    return Writer(
+        csvfile._share(),
+        delimiter.copy(),
+        quotechar.copy(),
+        lineterminator.copy(),
+        lineterminator.strip("\r\n"),
+        quoting,
+    )
+
+
+class DictWriter(Struct):
+    """Writes rows to a file, each a `dict` from the names in `fieldnames` to the row's cells."""
+
+    # The key of each column, in the order the columns are written.
+    fieldnames: list[str]
+    # What is written for a name the row has no entry for.
+    restval: str
+    # The writer of the rows.
+    writer: Writer
+
+    def __init__(
+        self,
+        f: InOut[File],
+        fieldnames: list[str],
+        restval: str = "",
+        *,
+        delimiter: str = ",",
+        quotechar: str = '"',
+        lineterminator: str = "\r\n",
+        quoting: int = QUOTE_MINIMAL,
+    ) -> Raises[None, OSError]:
+        """A writer of rows to `f`, a file open for writing. Raises `OSError` when it is open for
+        reading."""
+        self.fieldnames = fieldnames.copy()
+        self.restval = restval.copy()
+        self.writer = writer(
+            f,
+            delimiter=delimiter,
+            quotechar=quotechar,
+            lineterminator=lineterminator,
+            quoting=quoting,
+        )
+
+    def writeheader(self: InOut[Self]) -> Raises[int, OSError]:
+        """Writes the names as a row and returns how many characters that is."""
+        return self.writer.writerow(self.fieldnames)
+
+    def writerow(self: InOut[Self], rowdict: dict[str, str]) -> Raises[int, OSError | ValueError]:
+        """Writes the cells of `rowdict` in the order of the names and returns how many characters
+        that is. Raises `ValueError` when `rowdict` has a key that is not a name."""
+        extra = [f"{name!r}" for name in rowdict if name not in self.fieldnames]
+        if len(extra) > 0:
+            raise ValueError("dict contains fields not in fieldnames: " + ", ".join(extra))
+        cells: list[str] = []
+        for name in self.fieldnames:
+            cells.append(rowdict[name].copy() if name in rowdict else self.restval.copy())
+        return self.writer.writerow(cells)
+
+    def writerows(
+        self: InOut[Self], rowdicts: list[dict[str, str]]
+    ) -> Raises[None, OSError | ValueError]:
+        """Writes each row of `rowdicts`, as `writerow` does."""
+        for rowdict in rowdicts:
+            self.writerow(rowdict)
