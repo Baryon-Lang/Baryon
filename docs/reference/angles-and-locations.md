@@ -145,7 +145,9 @@ every element goes through the arithmetic, so a −0.0 that would have stayed al
 five and gives their range otherwise: `Latitude angle(s) must be within -90 deg <= angle <= 90 deg,
 got 10.0 deg <= angle <= 189.4 deg`. `a[2]` is one of them, and `a[1:3]`, `a[mask]` and `a[order]`
 the chosen ones, copied. `a.shape`, `a.size`, `a.ndim` and `a.isscalar` are those of the array.
-`wrap_at` wraps each, and `to_string`, with the same keywords, gives a `list[str]`, a text for each.
+`a.max()` and `a.min()` are the largest and smallest, and `a.argmax()` and `a.argmin()` their places:
+`times[altaz.alt.argmax()]` is when a star stands highest. `wrap_at` wraps each, and `to_string`,
+with the same keywords, gives a `list[str]`, a text for each.
 
 ## Distances
 

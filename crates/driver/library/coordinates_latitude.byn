@@ -288,6 +288,26 @@ class Latitude[V](Struct):
         """The latitudes at `places`, in their order, such as a match's indices."""
         return Latitude(self, places)
 
+    # The largest and smallest of many (roadmap 4.2.19.33).
+
+    def argmax(self: Latitude[Array[f64, 1]]) -> int:
+        """The place of the largest latitude, the first of equal ones or the first NaN. Panics when
+        there are none."""
+        return self.value.argmax()
+
+    def argmin(self: Latitude[Array[f64, 1]]) -> int:
+        """The place of the smallest latitude, the first of equal ones or the first NaN. Panics when
+        there are none."""
+        return self.value.argmin()
+
+    def max(self: Latitude[Array[f64, 1]]) -> Latitude[f64]:
+        """The largest latitude, NaN when one is. Panics when there are none."""
+        return Latitude(self, self.value.argmax())
+
+    def min(self: Latitude[Array[f64, 1]]) -> Latitude[f64]:
+        """The smallest latitude, NaN when one is. Panics when there are none."""
+        return Latitude(self, self.value.argmin())
+
     @property
     def arcmin(self: Latitude[f64]) -> f64:
         """The latitude in minutes of arc."""
