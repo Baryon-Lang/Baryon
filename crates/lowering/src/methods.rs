@@ -60,6 +60,9 @@ impl<'db> Builder<'db> {
             ("argsort" | "unique" | "nunique" | "min" | "max", [array]) if !fixed => {
                 self.array_compared(place, method, *array, node);
             }
+            ("isin", [array, values]) if !fixed => {
+                self.array_isin(place, (*array, *values), node);
+            }
             ("round", [array]) if fixed => self.fixed_round(place, *array, node),
             ("round", [array]) => self.array_round(place, *array, node),
             ("round", [array, decimals]) if !fixed => {

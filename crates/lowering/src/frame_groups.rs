@@ -315,7 +315,7 @@ impl<'db> Builder<'db> {
     /// would be ([`Builder::group_column`]). Where the checker made `new` a column that may
     /// hold `None`, for `min`, `max`, `first` and `last`, the library's `group_bits` marks
     /// the groups left with no value as `None`. Cost: two more passes over the rows.
-    fn group_optional(
+    pub(crate) fn group_optional(
         &mut self,
         groups: &Groups,
         (stored, column): (Place, &Column<'db>),
@@ -371,7 +371,7 @@ impl<'db> Builder<'db> {
     /// numbers that `text_codes` gives a column of texts and `ranked` one of times, `first` (3)
     /// and `last` (4) by the groups alone. Cost: one pass and the copy, and for `min` and `max`
     /// a sort of the column.
-    fn group_text(
+    pub(crate) fn group_text(
         &mut self,
         groups: &Groups,
         (values, column): (Place, &Column<'db>),

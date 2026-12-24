@@ -10,7 +10,7 @@ use types::{Integer, Primitive, Type, TypeKind};
 /// What an array of `str` can do, for messages.
 const BUILT: &str = "an array of `str` has `len`, indexing, slices, masks, comparisons, \
                      `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, \
-                     `nunique`, `argsort`, `min` and `max`; the rest is roadmap idea I.60";
+                     `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60";
 
 impl<'db> Body<'db> {
     /// `names[i]` on a text array: the element, a `str` borrowed from the array. A slice,
