@@ -10,7 +10,8 @@
 
 use super::Body;
 use super::calls::Arguments;
-use syntax::{NodeId, SyntaxKind};
+use database::Definition;
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Integer, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
@@ -103,6 +104,33 @@ impl<'db> Body<'db> {
         }
         self.record_fits(node, callee, given);
         self.raises_library_error(node, hdu, "ValueError")
+    }
+
+    /// `fits.BinTableHDU.from_columns(columns, header=None, name=None, *, ver=None)`, `AstroPy`'s
+    /// class method (roadmap 4.2.19.7): a call of `from_columns` in
+    /// `<std>/fits_columns_table.byn`. `None` when `function` names something else.
+    pub(super) fn fits_from_columns(
+        &mut self,
+        node: NodeId,
+        function: NodeId,
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        let method = self.tree.child(function, Role::Attribute)?;
+        if self.tree.text(method, self.text) != "from_columns" {
+            return None;
+        }
+        let class = self.tree.child(function, Role::Value)?;
+        let named = self.tree.child(class, Role::Attribute).unwrap_or(class);
+        match self.lowerer.definition(named) {
+            Some(Definition::Standard {
+                module: "fits",
+                member: Some(member),
+            }) if member == "BinTableHDU" => {}
+            _ => return None,
+        }
+        let (file, name) = self.library_function("fits_columns_table", "from_columns")?;
+        let callee = "fits.BinTableHDU.from_columns";
+        Some(self.call_item(node, callee, file, name, arguments))
     }
 
     /// Types the arguments `given` of an HDU, its data, header, name and version, in the order

@@ -1,0 +1,139 @@
+import fits
+from fits import ColDefs, Column, VerifyError
+
+
+class Pixel(Struct):
+    pixel: u16
+    more: f64
+
+
+def made(
+    format: str, null: int | None = None, disp: str = "", dim: str = "", bzero: f64 = 0.0
+) -> None:
+    try:
+        column = Column("x", format, null=null, disp=disp, dim=dim, bzero=bzero)
+        print(column.format, column.bzero, column.bscale)
+    except VerifyError as error:
+        print(error.message)
+    except ValueError as error:
+        print(error.message)
+
+
+def filled(format: str, values: Array[f64, 2]) -> None:
+    try:
+        print(Column("x", format, array=values).format)
+    except VerifyError as error:
+        print(error.message)
+    except ValueError as error:
+        print(error.message)
+
+
+def unsigned(values: Array[f64, 1]) -> None:
+    try:
+        print(Column("x", "K", bzero=2.0**63, array=values).format)
+        print(Column("x", "K", bzero=2.0**63, array=[3, -1]).format)
+    except VerifyError as error:
+        print(error.message)
+    except ValueError as error:
+        print(error.message)
+
+
+def one(format: str, value: f64) -> None:
+    filled(format, Array([[value]]))
+
+
+def named(names: list[str], unit: str = "") -> None:
+    try:
+        columns = [Column(name, "D", unit, array=[1.0]) for name in names]
+        fits.BinTableHDU.from_columns(columns)
+    except VerifyError as error:
+        print(error.message)
+    except OSError as error:
+        print(error.strerror)
+    except ValueError as error:
+        print(error.message)
+
+
+def columns_of(hdu: fits.HDU) -> None:
+    try:
+        print(hdu.columns.names)
+    except ValueError as error:
+        print(error.message)
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError | VerifyError]:
+    # What a format, and the rest, may be.
+    for format in ["d", " D", "02D", "f8", "i2", "A5", "Z", "10", "", "-1D", "PJ(3)", "8X"]:
+        made(format)
+    made("4A", null=3)
+    for disp in ["E10.3E2", "EN10.3", "I5.2", "F8", "Q8.3"]:
+        made("J", disp=disp)
+    for dim in ["(3,2)", "(3,3)", "3,2"]:
+        made("6E", dim=dim)
+    made("6A", dim="(3,2)")
+    made("I", bzero=32768)
+    made("K", bzero=2.0**63)
+    made("E", bzero=32768)
+
+    # What the cells of a format may be.
+    one("I", 32767.9)
+    one("I", 40000.0)
+    one("B", -1.0)
+    one("J", 1e300)
+    one("K", 1e300 * 1e300 * 0.0)
+    unsigned(Array([5.0]))
+    unsigned(Array([-1.0]))
+    one("4A", 1.0)
+    filled("2D", Array([[1.0], [2.0]]))
+    try:
+        Column("x", "D", array=["a"])
+    except ValueError as error:
+        print(error.message)
+    try:
+        Column("x", "3A", array=["é"])
+    except ValueError as error:
+        print(error.message)
+
+    # What the names of a table may be.
+    named(["a", "A", "a"])
+    named([""])
+    named(["é"])
+    named(["a"], "é")
+
+    # The columns of a table.
+    columns = ColDefs([Column("x", "D"), Column("X", "D"), Column("y", "J", array=[1, 2])])
+    for name in ["Y", "X", "x ", "zz"]:
+        try:
+            print(columns[name].name)
+        except KeyError as error:
+            print(error.message)
+    try:
+        columns.change_name("x", "y")
+    except ValueError as error:
+        print(error.message)
+    columns.change_name("x", "w")
+    columns.change_unit("w", "m")
+    columns.del_col("X")
+    columns.add_col(Column("z", "K"))
+    joined = columns + ColDefs([Column("last", "E")])
+    print(joined.names, joined.units, len(joined), joined[-1].name, joined[0].format)
+    columns_of(fits.PrimaryHDU())
+    columns_of(fits.BinTableHDU.from_columns(joined))
+
+    # Unsigned numbers from a file are filled up with 0, and a header's own layout is left out.
+    pixels: Array[u16, 1] = Array.zeros(1, u16)
+    pixels[0] = u16(65535)
+    pixel = Column("pixel", "I", bzero=32768, array=pixels)
+    fits.BinTableHDU.from_columns([pixel]).writeto("pixel.fits", overwrite=True)
+    header = fits.Header()
+    header["NAXIS2"] = 9
+    header["TFIELDS"] = 7
+    with fits.open("pixel.fits") as file:
+        both = [file[1].columns["pixel"].copy(), Column("more", "D", array=[0.5, 1.5])]
+        table = fits.BinTableHDU.from_columns(both, header)
+        rows: DataFrame[Pixel] = table.data
+        print(rows)
+        length: int = table.header["NAXIS2"]
+        print(length, table.header.count("NAXIS2"), len(header), len(header.copy()))
+        header.strip()
+        print(header.keys())

@@ -21,10 +21,12 @@ from pathlib import Path
 
 from fits import Header
 from fits_card_class import VerifyError
+from fits_columns import ColDefs
+from fits_columns_table import columns_told
 from fits_info import described
 from fits_made import made_empty
-from fits_make import extend_set, hdu_bytes, image_header, int_of, laid_out, layout_of
-from fits_make import scaling_set
+from fits_make import extend_set, hdu_bytes, image_header, int_of, joined, laid_out
+from fits_make import layout_of, scaling_set
 from fits_tiles_header import damaged, data_bytes, header_at, plain, text, value
 
 
@@ -78,6 +80,16 @@ class HDU(Struct):
         AstroPy, though it may be empty."""
         kind = text(value(self.header._cards, "XTENSION"))
         return self._place.primary or kind == "IMAGE" or self._compressed()
+
+    @property
+    def columns(self) -> Raises[ColDefs, ValueError]:
+        """The table's columns, `fits.ColDefs`: their names, formats and units. No cell is read
+        before `fits.BinTableHDU.from_columns` makes a table of them. Raises `ValueError` for an
+        image."""
+        cards = [card.copy() for card in self._place.layout]
+        for card in self.header._cards:
+            cards.append(card.copy())
+        return columns_told(cards, self._place.path, self._place.start, self._place.held)
 
     def _compressed(self) -> bool:
         """Whether the HDU is a table that holds a compressed image."""
@@ -411,19 +423,6 @@ def written(
         message = message + 'argument "overwrite=True".'
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
     joined(parts).tofile(name)
-
-
-def joined(parts: list[Array[u8, 1]]) -> Array[u8, 1]:
-    """The bytes `parts`, one after the other."""
-    size = 0
-    for part in parts:
-        size += len(part)
-    out: Array[u8, 1] = Array.zeros(size, u8)
-    at = 0
-    for part in parts:
-        out[at : at + len(part)] = part
-        at += len(part)
-    return out
 
 
 def open(name: str) -> Raises[HDUList, OSError]:

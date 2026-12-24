@@ -40,6 +40,9 @@ as AstroPy writes it.
 | `header.update(other)` | takes in every card of the header `other`: a keyword that is there gets its value and its comment, a new one is appended, and `COMMENT`, `HISTORY` and blank cards are added. The usual last step of a cutout, `header.update(cutout.wcs.to_header())` |
 | `header.count(keyword)` | how many cards have the keyword |
 | `header.index(keyword)` | the index of the first card `keyword` |
+| `len(header)` | how many cards it has |
+| `header.copy()`, `header.copy(strip=True)` | a new header of the same cards; with `strip`, without those `strip()` takes out |
+| `header.strip()` | takes out the cards that say how an HDU's data is laid out, such as `NAXISn` and `TFORMn`, so that the header can serve another HDU |
 | `header.keys()` | each card's keyword, in order, as a `list[str]` |
 | `header.add_comment(text)`, `add_history(text)`, `add_blank(text="")` | adds a commentary card after the last of its kind, or at the end; text longer than 72 characters goes on further cards |
 | `header.tostring(sep="", endcard=True, padding=True)` | the header as text: each card's 80 characters joined by `sep`, `END`, and spaces to a whole number of 2,880, as a FITS file holds it |
@@ -200,8 +203,8 @@ These wait on decisions or on parts of Baryon that are still to come:
 - An HDU's `verify`; `Card.fromstring`, and setting
   `card.value` or `card.comment`.
 - `Header.fromstring`, `fromfile`, `fromtextfile` and `fromkeys`, which wait for class methods;
-  `len(header)` and `for card in header`.
+  `for card in header`, which is `for keyword in header.keys()`.
 - `header.set` and the `before` and `after` of `set`, `add_comment` and the like; `extend`,
-  `pop`, `popitem`, `setdefault`, `copy`, `clear`, `strip`, `items`, `values`,
+  `pop`, `popitem`, `setdefault`, `clear`, `items`, `values`,
   `tofile`, wildcards and slices.
 - Complex values in cards a program writes; they read as no type.

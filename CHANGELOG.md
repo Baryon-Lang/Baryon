@@ -862,6 +862,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   value is that of a call on the point alone. A million points take a cubic spline 14 ms on four
   cores, and a call on one point of a spline with many knots no longer walks them all
   ([Many points at once](docs/reference/interpolation.md#many-points-at-once), roadmap 3.21.9).
+- **FITS tables made of columns**, with AstroPy's names: `fits.Column(name="flux", format="E",
+  array=fluxes)`, `fits.ColDefs`, `fits.BinTableHDU.from_columns(columns)` and `hdul[1].columns`, whose
+  names and formats can be chosen while the program runs. The files are AstroPy's byte for byte
+  ([reference](docs/reference/fits-tables.md#tables-made-of-columns), roadmap 4.2.19.7).
+- `header.copy(strip=True)`, `header.strip()` and `len(header)`, as AstroPy's.
+- `tobytes`, `Array.frombuffer`, `tofile` and `Array.fromfile` work in a function generic over
+  `Number` or `Float`.
 
 ### Changed
 
