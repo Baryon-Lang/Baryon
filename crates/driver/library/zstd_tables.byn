@@ -16,10 +16,12 @@ class _Bits(Struct):
 
 class Output(Struct):
     """The bytes decoded so far: the first `length` bytes of `data`, whose length doubles when
-    it fills, so n bytes cost O(n) copying in all."""
+    it fills, so n bytes cost O(n) copying in all. A frame that holds more than `most` bytes is
+    refused where it passes them."""
 
     data: Array[u8, 1]
     length: int
+    most: int = 1 << 62  # what a small file from a stranger may grow to; no limit by default
 
 
 def _fill(bits: InOut[_Bits], data: Array[u8, 1], n: int):

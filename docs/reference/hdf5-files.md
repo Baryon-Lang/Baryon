@@ -72,6 +72,8 @@ A `with` block closes the file when it ends, so `with f as g:` on a file opened 
   (0-1)`, and a step that is not positive `ValueError`, `Step must be >= 1 (got -1)`, since
   h5py takes no negative steps. So a subscripted read can fail with
   `OSError | IndexError | ValueError`; `dset[...]` only with `OSError`.
+- **A small file cannot fill the memory.** A deflated chunk is inflated no further than the size
+  its shape gives, and one that holds more raises `OSError`.
 - **Every layout and filter h5py writes is read.** Contiguous, compact and chunked datasets,
   every chunk index of HDF5 1.8 to 2.0, and the deflate, shuffle and fletcher32 filters, in
   both the default layout and `libver="latest"`. A chunk passed through deflate is inflated by
