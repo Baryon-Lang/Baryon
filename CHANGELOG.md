@@ -15,6 +15,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `expon`, `t`, `chi2`, `f`, `gamma`, `beta`, `lognorm`, `weibull_min`, `binom` and `poisson`, as
   `norm.cdf(1.96)`, `t.ppf(0.975, df=9)` or `norm(loc=178.0, scale=7.0).sf(190.0)`
   ([reference](docs/reference/probability-distributions.md), roadmap 3.23.1).
+- `optimize.curve_fit` with `bounds=(lower, upper)`, as in SciPy, which also lets it go without a
+  first guess ([reference](docs/reference/optimize.md#with-bounds), roadmap 3.20.17).
 - `stats.truncnorm`, a normal distribution cut off at two ends, and `stats.hypergeom`;
   `special.jn_zeros`, `yn_zeros`, `jnp_zeros` and `ynp_zeros`; and `ifft`, `ifft2`, `fftn` and
   `ifftn` of real arrays (roadmap 3.23.4).
