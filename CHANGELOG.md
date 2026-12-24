@@ -94,6 +94,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   positions took 290 s in a debug build of the compiler and takes 27, and the program is the same
   byte for byte. Each move and drop was looked up among all the values of the function
   (roadmap 2.47).
+- Sorting more than 4,096 elements by a text, as `sorted(pairs)` of a text and a number or
+  `sorted(xs, key=f)` of a text key does, takes about half the time
+  ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.140).
 
 ### What may need a change in your program
 
