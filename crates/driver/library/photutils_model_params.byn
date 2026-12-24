@@ -100,28 +100,28 @@ def make_random_models_table(
 
 
 def params_table_to_models[M: Fittable2DModel](
-    params: dict[str, Array[f64, 1]], model: M
+    params_table: dict[str, Array[f64, 1]], model: M
 ) -> Raises[list[M], ValueError]:
-    """A copy of `model` for each source of `params`, with the source's values of the parameters
-    it names, as Photutils' `params_table_to_models`; other columns are not read. Raises
-    `ValueError` with Photutils' message when `params` names no parameter of the model, and for
-    columns of different lengths."""
+    """A copy of `model` for each source of `params_table`, with the source's values of the
+    parameters it names, as Photutils' `params_table_to_models`; other columns are not read. Raises
+    `ValueError` with Photutils' message when `params_table` names no parameter of the model, and
+    for columns of different lengths."""
     parameters = model.fit_parameters()
-    named = [p for p in range(len(parameters)) if parameters[p].name in params]
+    named = [p for p in range(len(parameters)) if parameters[p].name in params_table]
     if len(named) == 0:
         raise ValueError("No matching model parameter names found in params_table")
-    count = len(params[parameters[named[0]].name])
+    count = len(params_table[parameters[named[0]].name])
     values: Array[f64, 2] = Array.zeros((count, len(parameters)))
     for p in range(len(parameters)):
         values[:, p] = parameters[p].value
     for p in named:
-        found = len(params[parameters[p].name])
+        found = len(params_table[parameters[p].name])
         if found != count:
             raise ValueError(
-                f"params has {found} values of '{parameters[p].name}' for {count} sources"
+                f"params_table has {found} values of '{parameters[p].name}' for {count} sources"
             )
         for k in range(count):
-            values[k, p] = params[parameters[p].name][k]
+            values[k, p] = params_table[parameters[p].name][k]
     return [model.with_parameters(values[k, :].copy()) for k in range(count)]
 
 

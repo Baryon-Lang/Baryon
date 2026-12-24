@@ -101,7 +101,7 @@ def main() -> Raises[None, ValueError | IndexError]:
     for interval in [100.0, -1.0, 0.0, nan, 1.0e-300]:
         print("model", modelled(40, interval))
     print("model", modelled(-1, 1.0))
-    empty = IsophoteList(isophotes=[])
+    empty = IsophoteList(iso_list=[])
     try:
         print(empty.get_closest(5.0).sma)
     except ValueError as error:

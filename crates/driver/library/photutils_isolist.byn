@@ -28,6 +28,10 @@ class IsophoteList(Struct):
 
     isophotes: list[Isophote]  # the isophotes, by semimajor axis once sorted
 
+    def __init__(self, iso_list: Owned[list[Isophote]]):
+        """A list of the isophotes in `iso_list`."""
+        self.isophotes = iso_list
+
     def __len__(self) -> int:
         """How many isophotes there are."""
         return len(self.isophotes)
