@@ -42,10 +42,9 @@ How each is computed:
   is stable for Y and K at every order.
 - **I₀ and I₁** sum their power series, all of whose terms are positive, below 20, and their
   asymptotic series above; `i0` and `i1` are the scaled functions times e^|x|.
-- **K₀ and K₁** use their logarithmic series up to 0.5. From 0.5 to 20 they are integrals,
-  Kₙ(x) eˣ = ∫₀^∞ exp(−2x sinh²(t/2)) cosh(nt) dt, by the trapezoid rule with steps of 0.1:
-  the integrand is analytic and falls faster than exponentially, so the rule's error is about
-  exp(−π²/0.1), far below a ULP, in 18 to 80 points. Above 20, the asymptotic series.
+- **K₀ and K₁** up to 1 are their logarithm times I₀ or I₁ plus a rest, each a fitted polynomial
+  in x². Above 1, √x eˣ Kₙ(x) is 1.25 plus a fitted ratio of polynomials in 1/x, small because the
+  limit far out is √(π/2) = 1.2533 (roadmap 3.18.47).
 
 ### Accuracy near zeros
 
@@ -125,7 +124,9 @@ about 1e258), the result is ±∞ or NaN, as in SciPy. A term of `jvp` or `ivp` 
 v − n + 2k is below 0 is reflected with the sine and cosine of vπ itself, since the
 subtraction rounds away a v next to a whole number and Y and K are up to 1e30 times J and I
 there; SciPy gives NaN for a v within 1e-9 of 0 at n = 20. The spherical functions are
-√(π/(2x)) times J, Y, I or K of order n + ½.
+√(π/(2x)) times J, Y, I or K of order n + ½, except that up to n = 50,
+yₙ, and jₙ where x is above n, climb from orders 0 and 1, which are sines and cosines over x
+(roadmap 3.18.47).
 
 **Accuracy.** J and Y oscillate past the turning point x = |v|, so there they are tested
 against the modulus √(J² + Y²), the envelope they oscillate under, and elsewhere against
