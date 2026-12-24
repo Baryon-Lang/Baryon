@@ -1,0 +1,66 @@
+# Models written as `f(x, a, b)`, of one to six parameters (roadmap 3.20.18).
+from math import exp, sin
+
+from optimize import curve_fit
+
+
+def through_zero(x: Array[f64, 1], slope: f64) -> Array[f64, 1]:
+    return slope * x
+
+
+def saturation(x: Array[f64, 1], top: f64, half: f64) -> Array[f64, 1]:
+    return top * x / (half + x)
+
+
+def bell(x: Array[f64, 1], height: f64, center: f64, width: f64) -> Array[f64, 1]:
+    return height * exp(-0.5 * ((x - center) / width) ** 2)
+
+
+def damped(t: Array[f64, 1], A: f64, tau: f64, f: f64, phase: f64) -> Array[f64, 1]:
+    return A * exp(-t / tau) * sin(f * t + phase)
+
+
+def decays(t: Array[f64, 1], a: f64, r: f64, b: f64, s: f64, c: f64) -> Array[f64, 1]:
+    return a * exp(-r * t) + b * exp(-s * t) + c
+
+
+def bells(
+    x: Array[f64, 1], a: f64, m: f64, s: f64, b: f64, n: f64, w: f64
+) -> Array[f64, 1]:
+    return a * exp(-0.5 * ((x - m) / s) ** 2) + b * exp(-0.5 * ((x - n) / w) ** 2)
+
+
+def main() -> Raises[None, RuntimeError]:
+    x = Array.linspace(0.0, 8.0, 41)
+    noise = 0.02 * sin(23.0 * x)
+    popt, pcov = curve_fit(through_zero, x, 1.7 * x + noise)
+    print(popt[0], pcov[0, 0])
+
+    popt, pcov = curve_fit(saturation, x, saturation(x, 3.0, 1.7) + noise)
+    top, half = popt
+    print(top, half, pcov[0, 0], pcov[0, 1], pcov[1, 1])
+
+    sigma = 0.02 + 0.001 * x
+    y = bell(x, 2.0, 3.5, 0.8) + noise
+    popt, pcov = curve_fit(bell, x, y, Array([1.0, 3.0, 1.0]), sigma, True)
+    print(popt[0], popt[1], popt[2], pcov[0, 0], pcov[1, 1], pcov[2, 2])
+
+    y = damped(x, 2.0, 3.0, 2.5, 0.4) + noise
+    popt, pcov = curve_fit(damped, x, y, p0=Array([1.0, 2.0, 2.4, 0.0]))
+    print(popt[0], popt[1], popt[2], popt[3], pcov[0, 0], pcov[1, 1], pcov[2, 2], pcov[3, 3])
+
+    y = decays(x, 2.0, 2.0, 1.0, 0.3, 0.5) + 0.01 * noise
+    popt, pcov = curve_fit(decays, x, y, p0=Array([1.5, 2.5, 1.5, 0.2, 0.0]))
+    print(popt[0], popt[1], popt[2], popt[3], popt[4], pcov[0, 0], pcov[4, 4])
+
+    y = bells(x, 2.0, 2.0, 0.5, 1.0, 5.0, 0.9) + noise
+    popt, pcov = curve_fit(bells, x, y, p0=Array([1.0, 1.8, 1.0, 1.0, 5.5, 1.0]), sigma=sigma)
+    print(popt[0], popt[1], popt[2], popt[3], popt[4], popt[5], pcov[0, 0], pcov[5, 5])
+
+    scale = 10.0
+    popt, _ = curve_fit(lambda x, a, b: a * scale * x + b, x, 3.0 * x - 2.0 + noise)
+    print(popt[0], popt[1])
+    try:
+        curve_fit(bell, x, y, p0=Array([1.0, 3.0, 1.0]), maxfev=5)
+    except RuntimeError as error:
+        print(error)
