@@ -110,8 +110,8 @@ pub use panics::{
 };
 pub use parallel::{baryon_rt_chunk_count, baryon_rt_parallel_for};
 pub use paths::{
-    baryon_rt_current_directory, baryon_rt_path_is, baryon_rt_path_join, baryon_rt_path_list,
-    baryon_rt_path_make_directory, baryon_rt_path_part, baryon_rt_path_remove,
+    baryon_rt_current_directory, baryon_rt_path_glob, baryon_rt_path_is, baryon_rt_path_join,
+    baryon_rt_path_list, baryon_rt_path_make_directory, baryon_rt_path_part, baryon_rt_path_remove,
     baryon_rt_path_rename, baryon_rt_path_size,
 };
 pub use philox::{baryon_rt_philox_new, baryon_rt_philox_uniform};
@@ -136,7 +136,7 @@ pub use rounded::{
     baryon_rt_sin_f64, baryon_rt_sinh_f32, baryon_rt_sinh_f64, baryon_rt_tan_f32,
     baryon_rt_tan_f64, baryon_rt_tanh_f32, baryon_rt_tanh_f64,
 };
-pub use sort::{baryon_rt_sort, baryon_rt_sort_str};
+pub use sort::{baryon_rt_sort, baryon_rt_sort_paths, baryon_rt_sort_str};
 pub use streams::{
     RaisedEndOfInput, baryon_rt_file_print, baryon_rt_file_standard, baryon_rt_input,
 };
