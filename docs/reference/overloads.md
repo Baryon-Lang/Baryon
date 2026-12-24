@@ -117,7 +117,9 @@ two fit equally well. Beyond that:
 
 - A parameter after `*` is passed by name only, so a call with more arguments in order than a
   definition has before its `*` does not fit it. `SkyCoord(lon, lat)` and
-  `SkyCoord(ra=..., dec=...)` are two definitions told apart that way.
+  `SkyCoord(ra=..., dec=...)` are two definitions told apart that way. The error writes the call
+  with the names put in, or, when the values do not fit those parameters in that order, lists the
+  names that the function takes after its `*`.
 - An argument of exactly a parameter's type picks that definition before one whose parameter
   only holds it, as `A | B` or `A | None` holds an `A`.
 - A parameter whose type names a type parameter, the struct's or the method's own, takes what
