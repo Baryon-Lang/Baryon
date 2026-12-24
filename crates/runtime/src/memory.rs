@@ -141,7 +141,8 @@ const WRITTEN_ZEROS: usize = large_blocks::KEPT;
 ///
 /// Cost: one pass over the memory below [`WRITTEN_ZEROS`] bytes. The system allocator maps a larger
 /// request as fresh pages, which the operating system zeroes as each is first touched, so that
-/// costs no pass.
+/// costs no pass, but for a long array whose size a large power of two divides, such as one of 4096
+/// by 4096 numbers, whose pages `large_blocks::touch` has the system clear at once.
 ///
 /// # Errors
 ///
@@ -187,7 +188,14 @@ fn allocate_zeroed_large(layout: Layout) -> Result<NonNull<u8>, Failure<'static>
         ),
     };
     match NonNull::new(pointer) {
-        Some(pointer) => Ok(pointer),
+        Some(pointer) => {
+            // SAFETY: the allocation holds `layout.size()` zeros and nothing else refers to it.
+            #[allow(unsafe_code, reason = "writes into the new block")]
+            unsafe {
+                large_blocks::touch(pointer, layout.size());
+            }
+            Ok(pointer)
+        }
         None => again(layout.size(), || allocate_zeroed_large(layout)),
     }
 }

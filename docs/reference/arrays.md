@@ -85,7 +85,9 @@ a processor wait.
 
 `Array.zeros` of more than 2.5 MiB always asks the system for new memory, which it clears only where
 the program writes. A smaller one is filled with zeros at once, since several threads that first
-write its small pages would wait for each other.
+write its small pages would wait for each other. So is one of more than 32 MiB whose size 1 MiB
+divides, such as 4096 by 4096 `f64`, which takes about 25 ms: it has small pages too, since with
+large ones a loop down its columns is slower.
 
 A new array is contiguous. A view (a slice) has an offset and a stride per dimension, which is how a
 view can skip elements or pick a column without copying.
@@ -150,8 +152,9 @@ For an array with missing values write `Array[f64 | None, 1]` itself.
 
 `Array.zeros` of numbers or `bool`s costs no pass over a large array: the operating system hands out
 memory that already holds zeros, and each part takes real memory only when the program first touches
-it. So start from `zeros`, not `ones` or `fill`, when a loop is about to write every element, above
-all a [`prange`](parallel-loops.md) loop, whose cores then share that first touch too.
+it, but for the sizes that [Layout](#layout) says are filled at once. So start from `zeros`, not
+`ones` or `fill`, when a loop is about to write every element, above all a
+[`prange`](parallel-loops.md) loop, whose cores then share that first touch too.
 
 A [union](structs.md#unions-of-structs) has no zero or one either, so `Array.zeros` and
 `Array.ones` of a union are errors: no member is picked to stand for the union. Name the members

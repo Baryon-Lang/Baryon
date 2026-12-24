@@ -2203,6 +2203,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `Array.zeros` of less than 2.5 MiB writes its zeros at once again, so that the threads of a `prange`
   loop do not wait for each other to get its pages: finding and measuring the sources of a 512 by
   512 image takes 0.040 s on four cores, 0.050 in 0.5.0 (roadmap 2.49).
+- `Array.zeros` of more than 32 MiB whose size 1 MiB divides, as one of 4096 by 4096 numbers, has its
+  memory cleared when it is made, as in 0.5.0, so that a `prange` loop that adds into it,
+  `result[i, j] += x`, does not wait for the system: 0.04 s on four cores
+  ([Layout](docs/reference/arrays.md#layout), roadmap 2.58).
 - Faster on Linux: loops that make arrays of 32 KiB to 2.5 MiB on each pass. A new array gets the
   memory of a freed one, where the system often had to find and clear its pages again.
   `b = a + 1.0`, `c = b * a` and `d = c - b` together take 0.4 of the time for 100 by 100 numbers, a
