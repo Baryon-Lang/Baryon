@@ -462,6 +462,7 @@ twice counts once, with AstroPy's warning. A small array off the large one is `N
 | AstroPy | AstroBaryon | Differences |
 | --- | --- | --- |
 | `from astropy.nddata import Cutout2D` | `from astrobaryon.nddata import Cutout2D` | None |
+| `Cutout2D(data, ..., wcs=WCS(header, hdul))` of a Hubble image with [lookup tables](astrobaryon-wcs.md#lookup-tables) | The same, with other numbers | The cutout's pixels keep the positions they had in the image. AstroPy leaves the tables where they were, so its cutout's positions are off by up to twice the tables' largest shift: 0.15 pixels in AstroPy's sample image, whose shifts reach 0.073 |
 | `Cutout2D(data, ...)` with `copy=False` | The same | The cutout is always a copy: writing to it does not change the image |
 | `size=(3, 4.5)`, a list or an array | `(3, 4)`, `(3.0, 4.5)` or `3.5` | Whole numbers or floats, not mixed |
 | `size=[2, 3] * u.arcsec`, a pixel quantity | Two angles, or numbers of pixels | One quantity of two angles and `u.pixel` are not built |

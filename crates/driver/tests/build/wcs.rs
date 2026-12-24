@@ -16,7 +16,7 @@ const TOLERANCE: &str = "0";
 
 /// Builds and runs the fixture program `program` in a package with the fixture files `files`,
 /// and returns what it prints.
-fn fixture_output(name: &str, program: &str, files: &[&str]) -> io::Result<String> {
+pub(super) fn fixture_output(name: &str, program: &str, files: &[&str]) -> io::Result<String> {
     let directory = package(name, &[("main.byn", program)])?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/wcs");
     for file in files {

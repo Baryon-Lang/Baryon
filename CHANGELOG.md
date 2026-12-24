@@ -126,7 +126,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `WCS(header).celestial` is the image's (roadmap 4.2.18.51).
 - `WCS(header)` raises `ValueError` for a header with a lookup-table distortion, `CPDIS1`, as in
   AstroPy, where it left the distortion out: images of the Hubble Space Telescope's ACS and WFC3
-  cameras have one (roadmap 4.2.18.51).
+  cameras have one. `WCS(header, hdul)` reads the tables (roadmap 4.2.18.51 and 4.2.18.57).
 
 ### Added
 
@@ -1846,6 +1846,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   interferometers, `CYP`, `PCO`, `BON` and the conics `COP`, `COE`, `COD` and `COO`. They raised
   `ValueError` before ([reference](docs/reference/astrobaryon-wcs.md#making-a-system), roadmap
   4.2.18.50).
+- **`WCS(header, hdul)` reads the lookup-table distortions** of Hubble's images, `CPDISi` and
+  `D2IMDISi`, with `minerr=` to leave out small ones; every method that goes through SIP goes
+  through them, and `Cutout2D` moves them with its corner
+  ([reference](docs/reference/astrobaryon-wcs.md#lookup-tables), roadmap 4.2.18.57).
 - **`WCS` maps the points of spectra and cubes**: `w.pixel_to_world_values(channel)` for one axis,
   `(x, y, z)` for three, and arrays with a row for each point for any number; `w.spectral` takes the
   spectrum's axis out of a cube. Wavelengths, frequencies and velocities come in metres, hertz and
