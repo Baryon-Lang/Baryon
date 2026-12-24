@@ -1082,6 +1082,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **A second x or y axis on a plot**: draw `top = plt.axes()`, then `ax.twiny(top)` puts its x axis
   along the top of `ax`, and `ax.twinx(right)` a y axis along the right, drawn as matplotlib draws
   them ([Second axes](docs/reference/plot-second-axes.md), roadmap 4.2.19.27).
+- Faster: code that works on two or three numbers at a time, such as the state of a small system
+  of equations. The Lorenz system of `docs/examples` takes 0.58 s for 40 million steps where it
+  took 0.70, and `special.jv` 20% less time (roadmap 2.36). `aperture_photometry` of circles takes
+  25% less on one core (roadmap 2.38).
+- Faster: loops in a function that calls itself and passes its arrays on, such as a solver that
+  halves its range, compute several elements at once. One that solves for 400 columns of 400 rows
+  takes 5.8 ms where it took 19.3 (roadmap 2.34).
 
 ### Changed
 
