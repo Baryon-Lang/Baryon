@@ -518,7 +518,9 @@ impl<'db> Builder<'db> {
             "frame_pairs",
             "frame_keys",
             "frame_sums",
+            "frame_walks",
             "frame_whole",
+            "frame_windows",
             "arrays",
         ]
         .into_iter()
