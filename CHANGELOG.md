@@ -253,6 +253,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `astrobaryon.nddata` ([reference](docs/reference/astrobaryon-nddata.md#blocks-and-flags)), and
   `discretize_model` and `kernel_arithmetics` in `astrobaryon.convolution`
   ([reference](docs/reference/astrobaryon-convolution.md#what-it-holds)).
+- Errors for lines that Python takes and Baryon does not, such as `if items:`, `a or b`, `[1, "a"]`,
+  `zip(*rows)`, `dict(a=1)` and `@dataclass`, show what to write instead (roadmap 1.7.121.9).
 - Colour images in `astrobaryon.visualization` (roadmap 4.2.10.4): `make_lupton_rgb`, `make_rgb`,
   `LuptonAsinhStretch`, `LuptonAsinhZscaleStretch`, `LinearMapping`, `AsinhMapping` and
   `AsinhZScaleMapping`, written as PNG files with `filename=`; and `hist`, a histogram drawn with

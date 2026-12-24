@@ -108,7 +108,8 @@ error: list items must share one type, found `str` and `f64`
   --> main.byn:27:59
    |
 27 |     wrong: DataFrame[Trade] = DataFrame({"symbol": Array([1.0]), "price": Array([1.0])})
-   |                                                           ^^^ a different type"#;
+   |                                                           ^^^ a different type
+   = note: a list holds values of one type; a tuple, `(1, "a")`, or a `Struct` holds different ones"#;
 
 /// A text column reduced by `agg` to a mean, which text does not have, is an error that
 /// names the reductions text has; `first` on the same line gets none. A row,

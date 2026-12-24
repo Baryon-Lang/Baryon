@@ -300,8 +300,12 @@ impl<'db> Body<'db> {
                     items.len(),
                     self.show(ty)
                 );
+                let hint = matches!(ty.kind(self.db), TypeKind::List(_)).then_some(
+                    "patterns on lists are not built yet: test the length, `if len(xs) == 1:`, \
+                     and read the items",
+                );
                 self.lowerer
-                    .error(node, &message, "does not match the subject", None);
+                    .error(node, &message, "does not match the subject", hint);
                 self.assume_captured(node);
                 return Pattern::Wild;
             }
