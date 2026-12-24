@@ -185,9 +185,10 @@ impl<'db> Function<'_, '_, 'db> {
             "getelementptr inbounds {llvm}, ptr {pair}, i32 0, i32 1"
         ));
         if let Some(value) = self.load(&value_at, shape.value)? {
+            let from = self.large_address(&value, shape.value)?;
             let (out, _) = self.place(destination)?;
             let value_type = self.types.value(shape.value)?;
-            self.line(&format!("store {value_type} {value}, ptr {out}"));
+            self.store_from(&out, (shape.value, &value_type), &value, from.as_deref())?;
             self.zero_padding(&out, shape.value)?;
         }
         if self.owns_memory(shape.key) {

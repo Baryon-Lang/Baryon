@@ -934,6 +934,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- A `Fixed` array of thousands of numbers builds in a fraction of a second. The time and memory of
+  a build grew with the square of the length: `Fixed[f64, (8000,)]` took more than a minute, and
+  200,000 numbers more memory than most machines have. An array of up to 256 numbers builds as
+  before ([#2708](https://github.com/Baryon-Lang/Baryon/issues/2708), found by Claude, roadmap
+  1.9.2167).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

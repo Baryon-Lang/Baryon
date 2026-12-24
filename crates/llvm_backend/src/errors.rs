@@ -19,9 +19,11 @@ use types::{Type, TypeKind};
 
 impl<'db> Function<'_, '_, 'db> {
     /// The LLVM return type of the function: its value's type, or `void` for `None`; and for a
-    /// function that can fail, `{ T, i1 }` with the failure flag, or `i1` alone.
+    /// function that can fail, `{ T, i1 }` with the failure flag, or `i1` alone. A
+    /// [large](crate::ty::Types::large) value is written through the first parameter, `%_0`, and
+    /// leaves nothing to return but the flag.
     pub(crate) fn returns(&self) -> Result<String, Unsupported> {
-        let value = self.types.repr(self.body.locals[0].ty)?;
+        let value = self.returned()?;
         Ok(match (value, self.errors.is_empty()) {
             (Repr::Empty, true) => "void".to_owned(),
             (Repr::Value(llvm), true) => llvm,
@@ -30,11 +32,20 @@ impl<'db> Function<'_, '_, 'db> {
         })
     }
 
+    /// The value the function returns in registers: none for one that is large.
+    fn returned(&self) -> Result<Repr, Unsupported> {
+        let ty = self.body.locals[0].ty;
+        if self.types.large(ty) {
+            return Ok(Repr::Empty);
+        }
+        self.types.repr(ty)
+    }
+
     /// Returns the value in the return local, with the flag that says the function succeeded
     /// when it can fail.
     pub(crate) fn return_value(&mut self) -> Result<(), Unsupported> {
         let returns = self.returns()?;
-        match self.types.repr(self.body.locals[0].ty)? {
+        match self.returned()? {
             Repr::Empty if self.errors.is_empty() => self.line("ret void"),
             Repr::Empty => self.line("ret i1 false"),
             Repr::Value(llvm) => {
@@ -66,6 +77,7 @@ impl<'db> Function<'_, '_, 'db> {
                 ty.display(self.types.db)
             )));
         };
+        let from = self.large_address(&value, ty)?;
         let fallible = self.fallible()?;
         let tag = self.emit(&format!(
             "getelementptr inbounds {fallible}, ptr %error, i32 0, i32 0"
@@ -75,9 +87,9 @@ impl<'db> Function<'_, '_, 'db> {
             "getelementptr inbounds {fallible}, ptr %error, i32 0, i32 1"
         ));
         let llvm = self.types.value(ty)?;
-        self.line(&format!("store {llvm} {value}, ptr {payload}"));
+        self.store_from(&payload, (ty, &llvm), &value, from.as_deref())?;
         let returns = self.returns()?;
-        match self.types.repr(self.body.locals[0].ty)? {
+        match self.returned()? {
             Repr::Empty => self.line("ret i1 true"),
             Repr::Value(value) => {
                 self.line(&format!("ret {returns} {{ {value} poison, i1 true }}"));

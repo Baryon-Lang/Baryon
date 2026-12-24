@@ -249,19 +249,23 @@ impl<'db> Types<'_, 'db> {
             if types::holds_itself(self.db, *value, self.declared))
     }
 
-    /// Whether a value of `ty` is passed by value when borrowed: the copy types (decision 0006,
-    /// language reference "Copy types") a read-only borrow cannot tell apart from a copy.
+    /// Whether a value of `ty` is passed by value when borrowed: a [copied](Self::copied) type
+    /// that is not [large](Self::large).
     pub(crate) fn by_value(&self, ty: Type<'db>) -> bool {
+        self.copied(ty) && !self.large(ty)
+    }
+
+    /// Whether `ty` is one of the copy types (decision 0006, language reference "Copy types") a
+    /// read-only borrow cannot tell apart from a copy.
+    pub(crate) fn copied(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
             TypeKind::Primitive(_)
             | TypeKind::None
             | TypeKind::Enum(_)
             | TypeKind::Callable { .. }
             | TypeKind::Function { .. } => true,
-            TypeKind::Tuple(items) => items.iter().all(|&item| self.by_value(item)),
-            TypeKind::Fixed { element, .. } | TypeKind::Optional(element) => {
-                self.by_value(*element)
-            }
+            TypeKind::Tuple(items) => items.iter().all(|&item| self.copied(item)),
+            TypeKind::Fixed { element, .. } | TypeKind::Optional(element) => self.copied(*element),
             _ => false,
         }
     }

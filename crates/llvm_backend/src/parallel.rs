@@ -266,12 +266,13 @@ impl<'db> Function<'_, '_, 'db> {
             }
             Argument::Owned(operand) => {
                 let (value, ty) = self.value(operand)?;
-                if !self.types.by_value(ty) {
+                if !self.types.copied(ty) {
                     return Err(Unsupported::new("a `prange` body that owns a shared value"));
                 }
                 let llvm = self.types.value(ty)?;
+                let from = self.large_address(&value, ty)?;
                 let copy = self.emit(&format!("alloca {llvm}"));
-                self.line(&format!("store {llvm} {value}, ptr {copy}"));
+                self.store_from(&copy, (ty, &llvm), &value, from.as_deref())?;
                 Ok(copy)
             }
         }
