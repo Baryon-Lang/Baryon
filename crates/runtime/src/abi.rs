@@ -34,6 +34,7 @@ mod process;
 mod round;
 mod rounded;
 mod sort;
+mod sort_keys;
 mod streams;
 mod string_lists;
 mod string_methods;
@@ -144,6 +145,7 @@ pub use rounded::{
     baryon_rt_tan_f64, baryon_rt_tanh_f32, baryon_rt_tanh_f64,
 };
 pub use sort::{baryon_rt_sort, baryon_rt_sort_paths, baryon_rt_sort_str};
+pub use sort_keys::{SortedText, baryon_rt_sort_keys_alike, baryon_rt_sort_keys_piece};
 pub use streams::{
     RaisedEndOfInput, baryon_rt_file_print, baryon_rt_file_standard, baryon_rt_input,
 };

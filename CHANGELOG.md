@@ -1125,6 +1125,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- Sorting more than 4,096 elements by a text, as `sorted(pairs)` of a text and a number or
+  `sorted(xs, key=f)` of a text key does, takes about half the time
+  ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.140).
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is

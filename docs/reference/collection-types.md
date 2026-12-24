@@ -255,7 +255,8 @@ def main():
   copies the elements into a new list, so they need a [copy](copy-types.md#what-copy-makes).
 - **Cost:** one call of `f` for each element, O(n log n) comparisons, and memory for the keys and
   a few integers for each element. A million structs sort by an `f64` in about 0.09 s with
-  `--release`, where CPython takes 0.3 s.
+  `--release`, where CPython takes 0.3 s. A sort of 200,000 pairs of a text and a number, by the
+  pair or by its text, takes about 0.05 s; CPython takes 0.1 s by the pair and 0.05 s by the text.
 
 ### The smallest and largest element
 

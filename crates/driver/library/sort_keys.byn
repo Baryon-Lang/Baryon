@@ -43,6 +43,19 @@ def order_flags(keys: list[bool], start: Array[i64, 1], reverse: bool) -> Array[
     return ordered_flags(Array(keys), start, not reverse)
 
 
+@builtin
+def _piece(text: str, start: int) -> int:
+    """The six bytes of `text` from the byte `start` as a number, times 8, and how many bytes there
+    are from there, at most 7. The smaller number belongs to the text that comes first."""
+    ...
+
+
+@builtin
+def _alike(first: str, second: str, most: int) -> int:
+    """How many bytes `first` and `second` begin with that are the same, `most` at most."""
+    ...
+
+
 def _merge_texts(
     keys: list[str],
     order: Array[i64, 1],
@@ -76,10 +89,10 @@ def _merge_texts(
         low = high
 
 
-def order_texts(keys: list[str], start: Array[i64, 1], reverse: bool) -> Array[i64, 1]:
-    """The positions `start` in the order of the texts `keys` they name, by code point, falling
-    when `reverse`. Equal texts keep the order they have in `start`. Cost for `n` texts:
-    `n log n` comparisons and one more array of `n` positions; no text is copied."""
+def _merged_texts(keys: list[str], start: Array[i64, 1], reverse: bool) -> Array[i64, 1]:
+    """`order_texts` by a merge sort that compares the texts themselves: `n log n` comparisons and
+    one more array of `n` positions. The fastest way for as many texts as the processor's cache
+    holds."""
     order = start.copy()
     spare = start.copy()
     width = 1
@@ -87,6 +100,46 @@ def order_texts(keys: list[str], start: Array[i64, 1], reverse: bool) -> Array[i
         _merge_texts(keys, order, spare, width, reverse)
         _merge_texts(keys, spare, order, 2 * width, reverse)
         width *= 4
+    return order
+
+
+def order_texts(keys: list[str], start: Array[i64, 1], reverse: bool) -> Array[i64, 1]:
+    """The positions `start` in the order of the texts `keys` they name, by code point, falling
+    when `reverse`. Equal texts keep the order they have in `start`.
+
+    Up to 4,096 texts are sorted by comparing them. For more, each comparison would wait for two
+    texts from far places in memory. So what all of them begin with is passed over, and the six
+    bytes after it are read once from each text and sorted as a number (roadmap 1.7.140). Texts
+    that are alike so far are then sorted in the same two ways.
+
+    Cost for `n` texts: `n log n` comparisons for a few; for many, about `n` steps for each six
+    bytes that thousands of them have in common, and six arrays of `n` numbers at most. No text is
+    copied."""
+    if len(start) <= 4096:
+        return _merged_texts(keys, start, reverse)
+    order = start.copy()
+    pieces = Array.zeros(len(keys), i64)
+    # The parts of `order` still to be sorted.
+    parts = [(0, len(order))]
+    while len(parts) > 0:
+        low, high = parts.pop()
+        if high - low <= 4096:
+            order[low:high] = _merged_texts(keys, order[low:high], reverse)
+            continue
+        first = order[low]
+        # A character is at most four bytes.
+        common = _alike(keys[first], keys[first], 4 * len(keys[first]))
+        for at in range(low + 1, high):
+            common = _alike(keys[first], keys[order[at]], common)
+        for at in range(low, high):
+            pieces[order[at]] = _piece(keys[order[at]], common)
+        order[low:high] = ordered_integers(pieces, order[low:high], not reverse)
+        begin = low
+        for at in range(low + 1, high + 1):
+            if at == high or pieces[order[at]] != pieces[order[begin]]:
+                if at - begin > 1 and pieces[order[begin]] & 7 == 7:
+                    parts.append((begin, at))
+                begin = at
     return order
 
 
