@@ -51,7 +51,7 @@ error: `e` is borrowed from the caller, so it cannot be moved
   |
 6 |     raise e
   |           ^ moved here
-  = note: move a copy instead: `e.copy()`, or take the parameter as `Owned[...]`"
+  = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `raise e.copy()`, or take it over with `e: Owned[MyErr]`"
     );
 }
 
@@ -85,7 +85,7 @@ error: `e` was moved
    |
 10 |             raise e
    |                   - `e` moved here
-   = note: to keep both, move a copy: `e.copy()`"
+   = note: a value has one owner, so once it is moved `e` no longer holds it; to keep both, move a copy: `raise e.copy()`"
     );
 }
 
@@ -111,12 +111,12 @@ def main():
     assert_eq!(
         check_one(program),
         "\
-error: a value cannot be moved out of an element
+error: `xs[0]` belongs to `xs`, so it cannot be moved out
  --> main.byn:7:11
   |
 7 |     raise xs[0]
   |           ^^^^^ moved out of an element
-  = note: move a copy instead: `xs[0].copy()`"
+  = note: move a copy instead: `raise xs[0].copy()`; changing the copy leaves `xs` as it is"
     );
 }
 
@@ -156,7 +156,7 @@ error: a field cannot be moved out of a value whose class has `__del__`
    |
 15 |     raise h.err
    |           ^^^^^ moved out here
-   = note: `__del__` runs on the whole value when it is dropped (decision 0063); move a copy instead: `h.err.copy()`"
+   = note: `__del__` runs on the whole value when it is dropped (decision 0063); move a copy instead: `raise h.err.copy()`"
     );
 }
 
@@ -269,5 +269,39 @@ error: a bare `raise` in a loop raises the error `e` holds again on the next pas
 24 |                 raise
    |                 ^^^^^ moved here, and a `try` inside the loop catches it
    = note: a bare `raise` moves the error caught, so it can run once; raise a new error"
+    );
+}
+
+/// `raise E` builds `E` with no arguments, so a field with no default is missing, and a struct
+/// is still no error (roadmap 1.7.121.3).
+#[test]
+fn a_class_raised_alone_needs_its_defaults() {
+    let program = r"class Coded(Exception):
+    code: int
+
+
+class Point(Struct):
+    x: int
+
+
+def f(n: int) -> Raises[int, Coded]:
+    if n > 0:
+        raise Coded
+    raise Point
+";
+    assert_eq!(
+        check_one(program),
+        r"error: `Coded` is missing the argument `code`
+  --> main.byn:11:15
+   |
+11 |         raise Coded
+   |               ^^^^^ missing arguments
+
+error: the class `Point` cannot be used as a value yet
+  --> main.byn:12:11
+   |
+12 |     raise Point
+   |           ^^^^^ a class, not called
+   = note: call it to build a value: `Point(...)`"
     );
 }

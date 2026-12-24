@@ -1,0 +1,770 @@
+False 6
+
+ fitsdiff: 8.0.3
+ a: first.fits
+ b: second.fits
+ Maximum number of different data values to be reported: 10
+ Relative tolerance: 0.0, Absolute tolerance: 0.0
+
+Files contain different numbers of HDUs:
+ a: 7
+ b: 6
+
+Primary HDU:
+
+   Headers contain differences:
+     Extra keyword 'OBSERVER' in a: 'me'
+     Extra keyword ''       in b: 'a blank keyword'
+     Extra keyword 'FILTER' in b: 'r'
+     Inconsistent duplicates of keyword 'HISTORY':
+      Occurs 2 time(s) in a, 1 times in (b)
+     Keyword DATE-OBS has different values:
+        a> 2026-12-24
+         ?          ^
+        b> 2026-12-25
+         ?          ^
+     Keyword ESO TEL ALT has different values:
+        (float) a> 45.5
+          (str) b> '45.5'
+                 ? +    +
+     Keyword EXPTIME  has different values:
+        a> 30.0
+        b> 30.0001
+     Keyword FLAT     has different values:
+        (bool) a> True
+         (int) b> 0
+     Keyword HISTORY  has different values:
+        a> bias
+        b> dark
+     Keyword NOTE     has different values:
+        a> it's long long long long long long long long long long long long long long long long long long long long
+        b> it's long long long long long long long long long long long long long long long long long long long long long
+         ?                                                                                                         +++++
+     Keyword OBJECT   has different values:
+        a> M 31 core
+         ?       ^
+        b> M 31 centre
+         ?       ^^^
+     Keyword OBJECT   has different comments:
+        a> the target
+         ? ^^^
+        b> a target
+         ? ^
+     Keyword PHASE    has different values:
+        a> (1.5-2j)
+         ?     ^
+        b> (1.5+2j)
+         ?     ^
+
+   Data contains differences:
+     Data differs at [2, 1, 1]:
+        a> 0.14285715
+         ?        ^^
+        b> 0.14285858
+         ?        ^ +
+     Data differs at [3, 2, 1]:
+        a> 0.85714287
+        b> 1e+10
+     Data differs at [4, 3, 2]:
+        a> 3.2857144
+        b> nan
+     3 different pixels found (12.50% different).
+     Maximum relative difference: 1.0
+     Maximum absolute difference: 10000000000.0
+
+Extension HDU 1 (COUNTS, 1):
+
+   Data contains differences:
+     Data differs at [1, 1]:
+        a> 5
+        b> 200
+     Data differs at [2, 1]:
+        a> 200
+        b> 201
+     Data differs at [2, 2]:
+        a> 0
+        b> 1
+     3 different pixels found (50.00% different).
+     Maximum relative difference: 1.0
+     Maximum absolute difference: 195.0
+
+Extension HDU 2:
+   Extension versions differ:
+    a: 1
+    b: 2
+
+   Headers contain differences:
+     Headers have different number of cards:
+      a: 9
+      b: 10
+     Extra keyword 'EXTVER' in b: 2
+
+   Data contains differences:
+     Data differs at [2]:
+        a> 9223372036854775809
+         ?                   -
+        b> 9223372036854775810
+         ?                  +
+     1 different pixels found (33.33% different).
+     Maximum relative difference: 1.0842021724855044e-19
+     Maximum absolute difference: 1.0
+
+Extension HDU 3 (SHAPE, 1):
+
+   Headers contain differences:
+     Keyword NAXIS2   has different values:
+        a> 2
+        b> 3
+
+   Data contains differences:
+     Data dimensions differ:
+      a: 3 x 2
+      b: 3 x 3
+     No further data comparison performed.
+
+Extension HDU 4 (STARS, 1):
+
+   Headers contain differences:
+     Headers have different number of cards:
+      a: 34
+      b: 33
+     Extra keyword 'TDISP2' in a: 'F8.3'
+     Keyword NAXIS1   has different values:
+        a> 54
+        b> 50
+     Keyword TFORM10  has different values:
+        a> D
+        b> E
+     Keyword TNULL3   has different values:
+        a> -1
+        b> -9
+     Keyword TTYPE3   has different values:
+        a> Counts
+        b> COUNTS
+     Keyword TUNIT2   has different values:
+        a> Jy
+        b> mJy
+         ? +
+
+   Data contains differences:
+     Extra column only of format D in a
+     Extra column only of format E in b
+     Column COUNTS has different null values:
+        a> -1
+        b> -9
+     Column FLUX has different units:
+        a> Jy
+        b> mJy
+         ? +
+     Column FLUX has different display formats:
+             (str) a> 'F8.3'
+        (NoneType) b> None
+     Column COUNTS data differs in row 2:
+        a> 3
+        b> 4
+     Column bits data differs in row 1:
+        at [1]:
+          a> False
+          b> True
+     Column flux data differs in row 0:
+        a> 1.5
+        b> 1.50001
+     Column flux data differs in row 1:
+        a> nan
+        b> 2.0
+     Column grid data differs in row 1:
+        at [0, 0]:
+          a> 4
+          b> 9
+        at [0, 1]:
+          a> 5
+          b> 9
+        at [1, 0]:
+          a> 6
+          b> 9
+        ...and at 1 more indices.
+     Column name data differs in row 1:
+        a> NGC 598
+        b> NGC 5981
+         ?        +
+     Column name data differs in row 2:
+        a> M 81
+         ?    ^
+        b> M 82
+         ?    ^
+     Column pixel data differs in row 1:
+        a> 40000
+         ?     ^
+        b> 40001
+         ?     ^
+     Column seen data differs in row 1:
+        a> False
+        b> True
+     Column track data differs in row 1:
+        at [1]:
+          a> 1.0
+          b> 5.0
+     ...1 additional difference(s) found.
+     ...
+     11 different table data element(s) found (36.67% different).
+
+Extension HDU 5 (TEXT, 1):
+
+   Data contains differences:
+     Column count data differs in row 1:
+        a> 22
+        b> 23
+     Column size data differs in row 2:
+        a> -3.0
+         ?  ^
+        b> -4.0
+         ?  ^
+     Column tag data differs in row 2:
+        a> c
+        b> d
+     3 different table data element(s) found (33.33% different).
+False 7
+
+ fitsdiff: 8.0.3
+ a: first.fits
+ b: third.fits
+ Maximum number of different data values to be reported: 2
+ Relative tolerance: 0.001, Absolute tolerance: 0.0
+
+Primary HDU:
+
+   Headers contain differences:
+     Extra keyword 'OBSERVER' in a: 'me'
+     Extra keyword ''       in b: 'a blank keyword'
+     Extra keyword 'FILTER' in b: 'r'
+     Inconsistent duplicates of keyword 'HISTORY':
+      Occurs 2 time(s) in a, 1 times in (b)
+     Keyword DATE-OBS has different values:
+        a> 2026-12-24
+         ?          ^
+        b> 2026-12-25
+         ?          ^
+     Keyword ESO TEL ALT has different values:
+        (float) a> 45.5
+          (str) b> '45.5'
+                 ? +    +
+     Keyword FLAT     has different values:
+        (bool) a> True
+         (int) b> 0
+     Keyword HISTORY  has different values:
+        a> bias
+        b> dark
+     Keyword NOTE     has different values:
+        a> it's long long long long long long long long long long long long long long long long long long long long
+        b> it's long long long long long long long long long long long long long long long long long long long long long
+         ?                                                                                                         +++++
+     Keyword OBJECT   has different values:
+        a> M 31 core
+         ?       ^
+        b> M 31 centre
+         ?       ^^^
+     Keyword OBJECT   has different comments:
+        a> the target
+         ? ^^^
+        b> a target
+         ? ^
+     Keyword PHASE    has different values:
+        a> (1.5-2j)
+         ?     ^
+        b> (1.5+2j)
+         ?     ^
+
+   Data contains differences:
+     Data differs at [3, 2, 1]:
+        a> 0.85714287
+        b> 1e+10
+     Data differs at [4, 3, 2]:
+        a> 3.2857144
+        b> nan
+     2 different pixels found (8.33% different).
+     Maximum relative difference: 1.0
+     Maximum absolute difference: 10000000000.0
+
+Extension HDU 1 (COUNTS, 1):
+
+   Data contains differences:
+     Data differs at [1, 1]:
+        a> 5
+        b> 200
+     Data differs at [2, 1]:
+        a> 200
+        b> 201
+     ...
+     3 different pixels found (50.00% different).
+     Maximum relative difference: 1.0
+     Maximum absolute difference: 195.0
+
+Extension HDU 2:
+   Extension versions differ:
+    a: 1
+    b: 2
+
+   Headers contain differences:
+     Headers have different number of cards:
+      a: 9
+      b: 10
+     Extra keyword 'EXTVER' in b: 2
+
+   Data contains differences:
+     Data differs at [2]:
+        a> 9223372036854775809
+         ?                   -
+        b> 9223372036854775810
+         ?                  +
+     1 different pixels found (33.33% different).
+     Maximum relative difference: 1.0842021724855044e-19
+     Maximum absolute difference: 1.0
+
+Extension HDU 3 (SHAPE, 1):
+
+   Headers contain differences:
+     Keyword NAXIS2   has different values:
+        a> 2
+        b> 3
+
+   Data contains differences:
+     Data dimensions differ:
+      a: 3 x 2
+      b: 3 x 3
+     No further data comparison performed.
+
+Extension HDU 4 (STARS, 1):
+
+   Headers contain differences:
+     Headers have different number of cards:
+      a: 34
+      b: 33
+     Extra keyword 'TDISP2' in a: 'F8.3'
+     Keyword NAXIS1   has different values:
+        a> 54
+        b> 50
+     Keyword TFORM10  has different values:
+        a> D
+        b> E
+     Keyword TNULL3   has different values:
+        a> -1
+        b> -9
+     Keyword TTYPE3   has different values:
+        a> Counts
+        b> COUNTS
+     Keyword TUNIT2   has different values:
+        a> Jy
+        b> mJy
+         ? +
+
+   Data contains differences:
+     Extra column only of format D in a
+     Extra column only of format E in b
+     Column COUNTS has different null values:
+        a> -1
+        b> -9
+     Column FLUX has different units:
+        a> Jy
+        b> mJy
+         ? +
+     Column FLUX has different display formats:
+             (str) a> 'F8.3'
+        (NoneType) b> None
+     Column COUNTS data differs in row 2:
+        a> 3
+        b> 4
+     Column bits data differs in row 1:
+        at [1]:
+          a> False
+          b> True
+     ...8 additional difference(s) found.
+     ...
+     10 different table data element(s) found (33.33% different).
+
+Extension HDU 5 (TEXT, 1):
+
+   Data contains differences:
+     Column count data differs in row 1:
+        a> 22
+        b> 23
+     Column size data differs in row 2:
+        a> -3.0
+         ?  ^
+        b> -4.0
+         ?  ^
+     ...1 additional difference(s) found.
+     ...
+     3 different table data element(s) found (33.33% different).
+
+Extension HDU 6 (ROWS, 1):
+
+   Headers contain differences:
+     Keyword NAXIS2   has different values:
+        a> 2
+        b> 3
+
+   Data contains differences:
+     Table rows differ:
+      a: 2
+      b: 3
+     No further data comparison performed.
+False 7
+
+ fitsdiff: 8.0.3
+ a: first.fits
+ b: third.fits
+ Maximum number of different data values to be reported: 50
+ Relative tolerance: 0.0, Absolute tolerance: 0.5
+
+Primary HDU:
+
+   Headers contain differences:
+     Extra keyword 'OBSERVER' in a: 'me'
+     Extra keyword ''       in b: 'a blank keyword'
+     Extra keyword 'FILTER' in b: 'r'
+     Inconsistent duplicates of keyword 'HISTORY':
+      Occurs 2 time(s) in a, 1 times in (b)
+     Keyword DATE-OBS has different values:
+        a> 2026-12-24
+         ?          ^
+        b> 2026-12-25
+         ?          ^
+     Keyword ESO TEL ALT has different values:
+        (float) a> 45.5
+          (str) b> '45.5'
+                 ? +    +
+     Keyword FLAT     has different values:
+        (bool) a> True
+         (int) b> 0
+     Keyword HISTORY  has different values:
+        a> bias
+        b> dark
+     Keyword NOTE     has different values:
+        a> it's long long long long long long long long long long long long long long long long long long long long
+        b> it's long long long long long long long long long long long long long long long long long long long long long
+         ?                                                                                                         +++++
+     Keyword OBJECT   has different values:
+        a> M 31 core
+         ?       ^
+        b> M 31 centre
+         ?       ^^^
+     Keyword OBJECT   has different comments:
+        a> the target
+         ? ^^^
+        b> a target
+         ? ^
+     Keyword PHASE    has different values:
+        a> (1.5-2j)
+         ?     ^
+        b> (1.5+2j)
+         ?     ^
+
+   Data contains differences:
+     Data differs at [3, 2, 1]:
+        a> 0.85714287
+        b> 1e+10
+     Data differs at [4, 3, 2]:
+        a> 3.2857144
+        b> nan
+     2 different pixels found (8.33% different).
+     Maximum relative difference: 1.0
+     Maximum absolute difference: 10000000000.0
+
+Extension HDU 1 (COUNTS, 1):
+
+   Data contains differences:
+     Data differs at [1, 1]:
+        a> 5
+        b> 200
+     Data differs at [2, 1]:
+        a> 200
+        b> 201
+     Data differs at [2, 2]:
+        a> 0
+        b> 1
+     3 different pixels found (50.00% different).
+     Maximum relative difference: 1.0
+     Maximum absolute difference: 195.0
+
+Extension HDU 2:
+   Extension versions differ:
+    a: 1
+    b: 2
+
+   Headers contain differences:
+     Headers have different number of cards:
+      a: 9
+      b: 10
+     Extra keyword 'EXTVER' in b: 2
+
+   Data contains differences:
+     Data differs at [2]:
+        a> 9223372036854775809
+         ?                   -
+        b> 9223372036854775810
+         ?                  +
+     1 different pixels found (33.33% different).
+     Maximum relative difference: 1.0842021724855044e-19
+     Maximum absolute difference: 1.0
+
+Extension HDU 3 (SHAPE, 1):
+
+   Headers contain differences:
+     Keyword NAXIS2   has different values:
+        a> 2
+        b> 3
+
+   Data contains differences:
+     Data dimensions differ:
+      a: 3 x 2
+      b: 3 x 3
+     No further data comparison performed.
+
+Extension HDU 4 (STARS, 1):
+
+   Headers contain differences:
+     Headers have different number of cards:
+      a: 34
+      b: 33
+     Extra keyword 'TDISP2' in a: 'F8.3'
+     Keyword NAXIS1   has different values:
+        a> 54
+        b> 50
+     Keyword TFORM10  has different values:
+        a> D
+        b> E
+     Keyword TNULL3   has different values:
+        a> -1
+        b> -9
+     Keyword TTYPE3   has different values:
+        a> Counts
+        b> COUNTS
+     Keyword TUNIT2   has different values:
+        a> Jy
+        b> mJy
+         ? +
+
+   Data contains differences:
+     Extra column only of format D in a
+     Extra column only of format E in b
+     Column COUNTS has different null values:
+        a> -1
+        b> -9
+     Column FLUX has different units:
+        a> Jy
+        b> mJy
+         ? +
+     Column FLUX has different display formats:
+             (str) a> 'F8.3'
+        (NoneType) b> None
+     Column COUNTS data differs in row 2:
+        a> 3
+        b> 4
+     Column bits data differs in row 1:
+        at [1]:
+          a> False
+          b> True
+     Column flux data differs in row 1:
+        a> nan
+        b> 2.0
+     Column grid data differs in row 1:
+        at [0, 0]:
+          a> 4
+          b> 9
+        at [0, 1]:
+          a> 5
+          b> 9
+        at [1, 0]:
+          a> 6
+          b> 9
+        ...and at 1 more indices.
+     Column name data differs in row 1:
+        a> NGC 598
+        b> NGC 5981
+         ?        +
+     Column name data differs in row 2:
+        a> M 81
+         ?    ^
+        b> M 82
+         ?    ^
+     Column pixel data differs in row 1:
+        a> 40000
+         ?     ^
+        b> 40001
+         ?     ^
+     Column seen data differs in row 1:
+        a> False
+        b> True
+     Column track data differs in row 1:
+        at [1]:
+          a> 1.0
+          b> 5.0
+     Column wave data differs in row 2:
+        a> (3+0j)
+        b> (3-1j)
+     10 different table data element(s) found (33.33% different).
+
+Extension HDU 5 (TEXT, 1):
+
+   Data contains differences:
+     Column count data differs in row 1:
+        a> 22
+        b> 23
+     Column size data differs in row 2:
+        a> -3.0
+         ?  ^
+        b> -4.0
+         ?  ^
+     Column tag data differs in row 2:
+        a> c
+        b> d
+     3 different table data element(s) found (33.33% different).
+
+Extension HDU 6 (ROWS, 1):
+
+   Headers contain differences:
+     Keyword NAXIS2   has different values:
+        a> 2
+        b> 3
+
+   Data contains differences:
+     Table rows differ:
+      a: 2
+      b: 3
+     No further data comparison performed.
+False 4
+
+ fitsdiff: 8.0.3
+ a: first.fits
+ b: third.fits
+ HDU(s) not to be compared:
+  BIG
+ HDU(s) not to be compared:
+  S*
+ Keyword(s) not to be compared:
+  *T* DATE-OBS NAXIS?
+ Keyword(s) whose comments are not to be compared:
+  OBJECT
+ Table column(s) not to be compared:
+  SIZE
+ Maximum number of different data values to be reported: 10
+ Relative tolerance: 0.0, Absolute tolerance: 0.0
+
+Primary HDU:
+
+   Headers contain differences:
+     Extra keyword 'OBSERVER' in a: 'me'
+     Extra keyword ''       in b: 'a blank keyword'
+     Keyword PHASE    has different values:
+        a> (1.5-2j)
+         ?     ^
+        b> (1.5+2j)
+         ?     ^
+
+   Data contains differences:
+     Data differs at [2, 1, 1]:
+        a> 0.14285715
+         ?        ^^
+        b> 0.14285858
+         ?        ^ +
+     Data differs at [3, 2, 1]:
+        a> 0.85714287
+        b> 1e+10
+     Data differs at [4, 3, 2]:
+        a> 3.2857144
+        b> nan
+     3 different pixels found (12.50% different).
+     Maximum relative difference: 1.0
+     Maximum absolute difference: 10000000000.0
+
+Extension HDU 1 (COUNTS, 1):
+
+   Data contains differences:
+     Data differs at [1, 1]:
+        a> 5
+        b> 200
+     Data differs at [2, 1]:
+        a> 200
+        b> 201
+     Data differs at [2, 2]:
+        a> 0
+        b> 1
+     3 different pixels found (50.00% different).
+     Maximum relative difference: 1.0
+     Maximum absolute difference: 195.0
+
+Extension HDU 2 (TEXT, 1):
+
+   Data contains differences:
+     Column count data differs in row 1:
+        a> 22
+        b> 23
+     Column tag data differs in row 2:
+        a> c
+        b> d
+     2 different table data element(s) found (22.22% different).
+
+Extension HDU 3 (ROWS, 1):
+
+   Data contains differences:
+     Table rows differ:
+      a: 2
+      b: 3
+     No further data comparison performed.
+False 5
+
+ fitsdiff: 8.0.3
+ a: first.fits
+ b: third.fits
+ Keyword(s) not to be compared:
+  *
+ Keyword(s) whose comments are not to be compared:
+  *
+ Table column(s) not to be compared:
+  *
+ Maximum number of different data values to be reported: 0
+ Relative tolerance: 0.0, Absolute tolerance: 0.0
+
+Primary HDU:
+
+   Data contains differences:
+
+Extension HDU 1 (COUNTS, 1):
+
+   Data contains differences:
+
+Extension HDU 2:
+   Extension versions differ:
+    a: 1
+    b: 2
+
+   Headers contain differences:
+     Headers have different number of cards:
+      a: 9
+      b: 10
+
+   Data contains differences:
+
+Extension HDU 3 (SHAPE, 1):
+
+   Data contains differences:
+     Data dimensions differ:
+      a: 3 x 2
+      b: 3 x 3
+     No further data comparison performed.
+
+Extension HDU 4 (STARS, 1):
+
+   Headers contain differences:
+     Headers have different number of cards:
+      a: 34
+      b: 33
+True 0
+
+ fitsdiff: 8.0.3
+ a: first.fits
+ b: first.fits
+ Maximum number of different data values to be reported: 10
+ Relative tolerance: 0.0, Absolute tolerance: 0.0
+
+No differences found.

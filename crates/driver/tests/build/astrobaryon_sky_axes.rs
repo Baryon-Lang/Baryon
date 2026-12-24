@@ -70,8 +70,9 @@ fn sky_axes_raise_keep_and_place() -> io::Result<()> {
         include_str!("../fixtures/astrobaryon_sky_axes/behaviour.txt")
     );
     let pdf = fs::read(directory.join("pair.pdf"))?;
-    let last = b"/LastChar 170 ";
-    assert!(pdf.windows(last.len()).any(|part| part == last));
+    // The outlines of the raised h and m, whose codes are 168 and 169.
+    let raised = b" 168 /g136 169 /g137";
+    assert!(pdf.windows(raised.len()).any(|part| part == raised));
     Ok(())
 }
 

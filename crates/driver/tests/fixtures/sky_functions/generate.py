@@ -116,13 +116,12 @@ for a, b, c, d in pairs:
         "print(position_angle(first.ra, first.dec, second.ra, second.dec).radian)",
         shortest(position_angle(*p).radian),
     )
-    # A transformed position keeps its angles in radians here, as AstroPy's `data` does.
-    g, h = first.galactic.data, second.galactic.data
+    g, h = first.galactic, second.galactic
     emit("one = first.galactic")
     emit("two = second.galactic")
     emit(
         "print(angular_separation(one.l, one.b, two.l, two.b).value)",
-        shortest(angular_separation(g.lon, g.lat, h.lon, h.lat).value),
+        shortest(angular_separation(g.l, g.b, h.l, h.b).value),
     )
     turn, far = random.uniform(-180.0, 360.0), random.uniform(0.0, 180.0)
     rt, rf = float(np.radians(turn)), float(np.radians(far))
@@ -171,17 +170,17 @@ emit("print(shown(lons.degree), shown(lats.degree))", shortest(lon.degree, lat.d
 lon, lat = offset_by(5 * u.deg, 6 * u.deg, C * u.deg, 30.0 * np.ones(8) * u.deg)
 emit("lons, lats = offset_by(5.0 * u.deg, 6.0 * u.deg, c * u.deg, far * u.deg)")
 emit("print(shown(lons.degree), shown(lats.degree))", shortest(lon.degree, lat.degree))
-# The angles of many positions, as made and, turned, in radians, and of one beside many.
+# The angles of many positions, as made and turned, and of one beside many.
 emit("firsts = SkyCoord(a * u.deg, b * u.deg)")
 emit("seconds = SkyCoord(c * u.deg, d * u.deg)")
 emit("star = SkyCoord(5.0 * u.deg, 6.0 * u.deg)")
 emit("turned = seconds.galactic")
 firsts, seconds = SkyCoord(A * u.deg, B * u.deg), SkyCoord(C * u.deg, D * u.deg)
-star, turned = SkyCoord(5 * u.deg, 6 * u.deg), seconds.galactic.data
+star, turned = SkyCoord(5 * u.deg, 6 * u.deg), seconds.galactic
 for near, one in (("firsts", firsts), ("star", star)):
     for far, two in (
         ("seconds.ra, seconds.dec", (seconds.ra, seconds.dec)),
-        ("turned.l, turned.b", (turned.lon, turned.lat)),
+        ("turned.l, turned.b", (turned.l, turned.b)),
     ):
         emit(
             f"print(shown(angular_separation({near}.ra, {near}.dec, {far}).value))",

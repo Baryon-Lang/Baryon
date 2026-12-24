@@ -1,9 +1,10 @@
 //! The standard `time` module's clocks (roadmap 1.13.19, card 61): `time.perf_counter()`,
-//! `time.monotonic()` and `time.time()`, each an `f64` of seconds with Python's meaning.
+//! `time.monotonic()` and `time.time()`, each an `f64` of seconds with Python's meaning, and
+//! `time.sleep(seconds)` (roadmap 1.7.92).
 //!
 //! The compiler builds them in, as it builds in `sys.exit` and `os.getenv`, so they are checked
 //! here rather than against declared signatures. Any other member of `time`, such as
-//! `time.sleep`, is reported as not in Baryon yet.
+//! `time.strftime`, is reported as not in Baryon yet.
 
 use super::Body;
 use super::calls::Arguments;
@@ -34,5 +35,31 @@ impl<'db> Body<'db> {
             );
         }
         Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)))
+    }
+
+    /// `time._local_offset(seconds)`, which only the standard library may call: how many seconds
+    /// the computer's own clock is ahead of UTC that long after 1970 began, an `int`.
+    pub(super) fn local_offset_call(&mut self, arguments: &Arguments) -> Type<'db> {
+        for &seconds in &arguments.positional {
+            self.expression(seconds, Some(self.int_type()));
+        }
+        self.int_type()
+    }
+
+    /// `time.sleep(seconds)`: one `f64`, and no value.
+    pub(super) fn sleep_call(&mut self, node: NodeId, arguments: &Arguments) -> Type<'db> {
+        let (&[seconds], true) = (&arguments.positional[..], arguments.keywords.is_empty()) else {
+            self.untyped(arguments);
+            return self.lowerer.error(
+                node,
+                "`time.sleep` takes a number of seconds",
+                "wrong arguments",
+                Some("for example `time.sleep(0.5)`"),
+            );
+        };
+        let f64 = Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)));
+        let found = self.expression(seconds, Some(f64));
+        self.expect(seconds, f64, found, "a number of seconds is");
+        Type::new(self.db, TypeKind::None)
     }
 }

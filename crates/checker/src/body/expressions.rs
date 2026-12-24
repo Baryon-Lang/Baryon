@@ -38,6 +38,15 @@ impl<'db> Body<'db> {
             SyntaxKind::BooleanOperation => self.boolean(node),
             SyntaxKind::Compare => self.compare(node),
             SyntaxKind::Conditional => self.conditional(node, expected),
+            SyntaxKind::Lambda => self.lambda(node, expected),
+            SyntaxKind::Tuple | SyntaxKind::List | SyntaxKind::Dictionary
+                if self.typed.is_cell_row(node) =>
+            {
+                self.cell_row(node)
+            }
+            SyntaxKind::Tuple if self.listed_tuples.contains(&node) => {
+                self.list(node, self.inside_optional(expected))
+            }
             SyntaxKind::Tuple => self.tuple(node, self.inside_optional(expected)),
             SyntaxKind::List => self.list(node, self.inside_optional(expected)),
             SyntaxKind::Dictionary => self.dictionary(node, self.inside_optional(expected)),
@@ -48,14 +57,15 @@ impl<'db> Body<'db> {
             SyntaxKind::DictionaryComprehension => {
                 self.dict_comprehension(node, self.inside_optional(expected))
             }
+            SyntaxKind::Set => self.set_display(node, self.inside_optional(expected)),
+            SyntaxKind::SetComprehension => {
+                self.set_comprehension(node, self.inside_optional(expected))
+            }
             SyntaxKind::Generator => self.generator(node),
             _ => {
                 // Constructs a later slice types, or the syntax check rejects: their parts are
                 // still checked.
                 let children: Vec<NodeId> = self.tree.children(node).collect();
-                if self.tree.kind(node) == SyntaxKind::SetComprehension {
-                    self.comprehensions(node);
-                }
                 for child in children {
                     if self.tree.kind(child).is_expression()
                         && self.tree.kind(child) != SyntaxKind::Comprehension
@@ -248,12 +258,16 @@ impl<'db> Body<'db> {
                         returns: signature.returns,
                     },
                 );
+                if let Some(error) = self.named_parameter_in_value(node, item) {
+                    return error;
+                }
                 Type::new(
                     self.db,
                     TypeKind::Function {
                         item,
                         type_arguments: Vec::new(),
                         callable,
+                        captures: Vec::new(),
                     },
                 )
             }
@@ -288,6 +302,7 @@ impl<'db> Body<'db> {
         }
         let library = self.file_item(node, expected);
         let special = library.or_else(|| self.h5by_item(node, expected));
+        let special = special.or_else(|| self.npz_item(node, expected));
         let special = special.or_else(|| self.function_instance(node));
         if let Some(ty) = special.or_else(|| self.class_subscripted(node)) {
             return ty;
@@ -310,8 +325,8 @@ impl<'db> Body<'db> {
             if self.maybe_none(value, base) {
                 return self.lowerer.unknown();
             }
-            if self.is_header(base) {
-                return self.header_item(node, value, base, expected);
+            if let Some(ty) = self.fits_item(node, (value, base), expected) {
+                return ty;
             }
             if let Some(ty) = self.class_item(node, value, base) {
                 return ty;
@@ -331,7 +346,7 @@ impl<'db> Body<'db> {
             vec![index]
         };
         if let &TypeKind::Dict { key, value } = base.kind(self.db) {
-            return self.dict_subscript(node, (key, value), &indices);
+            return self.keyed_item(node, base, (key, value), &indices);
         }
         let is_none = |index: NodeId| self.tree.kind(index) == SyntaxKind::None;
         let new_axes = indices.iter().any(|&index| is_none(index));
@@ -403,17 +418,20 @@ impl<'db> Body<'db> {
                     || self.no_arithmetic(base) =>
             {
                 let message = format!("a value of type `{}` cannot be indexed", self.show(base));
-                let hint = self.class_hint(base, "__getitem__");
-                self.lowerer.error(node, &message, "not a sequence", hint)
+                let hint = self.no_items_hint(node, base);
+                self.lowerer
+                    .error(node, &message, "not a sequence", hint.as_deref())
             }
             _ => unknown,
         }
     }
 
-    /// `a[i, j]` or `a[i, :]` on an array of `rank` dimensions: one index or slice per
+    /// `a[i, j]` or `a[i, :]` on an array of `rank` dimensions: at most one index or slice per
     /// dimension (language reference, "Arrays", "Indexing"). All indices give the element; each
     /// slice keeps its dimension in the view the subscript gives, and each `None` adds a
-    /// dimension of length 1 to it, which uses up no dimension of the array (roadmap 3.9).
+    /// dimension of length 1 to it, which uses up no dimension of the array (roadmap 3.9). The
+    /// dimensions left out at the end are read whole, `m[0]` as `m[0, :]` (roadmap 1.14.39);
+    /// a `DeviceArray` needs every one written.
     pub(super) fn array_index(
         &mut self,
         node: NodeId,
@@ -427,12 +445,18 @@ impl<'db> Body<'db> {
             .iter()
             .filter(|index| kind(index) == SyntaxKind::None)
             .count();
-        if indices.len() - new_axes != rank {
+        let taken = indices.len() - new_axes;
+        // NumPy's `...` is not built: its error writes the `:`s it stands for.
+        let dots = indices
+            .iter()
+            .any(|index| kind(&index) == SyntaxKind::Ellipsis);
+        let device = matches!(base.kind(self.db), TypeKind::DeviceArray { .. });
+        if taken > rank || ((device || dots) && taken < rank) {
             let message = format!(
                 "`{}` takes {rank} ind{}, found {}",
                 self.show(base),
                 if rank == 1 { "ex" } else { "ices" },
-                indices.len() - new_axes
+                taken
             );
             return self.lowerer.error(
                 node,
@@ -445,7 +469,7 @@ impl<'db> Body<'db> {
             .iter()
             .filter(|&&index| self.takes_range(index))
             .count();
-        match u32::try_from(slices + new_axes) {
+        match u32::try_from(slices + new_axes + rank - taken) {
             Ok(0) => element,
             Ok(rank) => Type::new(self.db, TypeKind::Array { element, rank }),
             Err(_) => self.lowerer.unknown(),
@@ -472,7 +496,13 @@ impl<'db> Body<'db> {
             }
             if !(self.indexes(ty, whole) || whole && self.is_slice(ty)) {
                 let message = format!("an index must be an integer, found `{}`", self.show(ty));
-                let hint = self.index_hint(ty, whole);
+                let hint = if self.divides(part)
+                    && matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Float(_)))
+                {
+                    Some("`/` always gives a float; `//` divides whole numbers")
+                } else {
+                    self.index_hint(ty, whole)
+                };
                 self.lowerer.error(part, &message, "not an integer", hint);
             }
         }

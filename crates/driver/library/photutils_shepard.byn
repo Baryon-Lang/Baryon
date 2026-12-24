@@ -42,18 +42,20 @@ class ShepardIDWInterpolator(Struct):
         by `weights` when given. `leafsize` is the k-d tree's bucket size. Raises `ValueError`
         with Photutils' messages for no points, or values or weights not one per point, or a
         negative weight. Cost: building the k-d tree, about n log n."""
-        count = coordinates.shape[0]
-        if count < 1:
-            raise ValueError("coordinates must have at least one data point")
-        if values.shape[0] != count:
-            raise ValueError("The number of values must match the number of coordinates.")
-        if weights is not None:
-            if weights.shape[0] != count:
-                raise ValueError("The number of weights must match the number of coordinates.")
-            if (weights < 0.0).any():
-                raise ValueError("All weight values must be nonnegative numbers.")
+        _check(coordinates.shape[0], values, weights)
         self.kdtree = cKDTree(coordinates, leafsize=leafsize)
         self.coordinates = coordinates.copy()
+        self.values = values.copy()
+        self.weights = _copied(weights)
+
+    def __init__(
+        self, coordinates: Array[f64, 1], values: Array[f64, 1],
+        weights: Array[f64, 1] | None = None, leafsize: int = 10,
+    ) -> Raises[None, ValueError]:
+        """The interpolator of values along a line, known at the numbers `coordinates`."""
+        _check(len(coordinates), values, weights)
+        self.coordinates = _column(coordinates)
+        self.kdtree = cKDTree(self.coordinates, leafsize=leafsize)
         self.values = values.copy()
         self.weights = _copied(weights)
 
@@ -88,6 +90,45 @@ class ShepardIDWInterpolator(Struct):
             self.kdtree, self.values, self.weights, positions, n_neighbors, eps,
             (power, regularization), conf_dist,
         )
+
+    def __call__(
+        self, positions: Array[f64, 1], n_neighbors: int = 8, eps: f64 = 0.0, power: f64 = 1.0,
+        regularization: f64 = 0.0, conf_dist: f64 = CONFUSION_DISTANCE,
+    ) -> Raises[Array[f64, 1], ValueError]:
+        """The interpolated value at each of `positions` on a line, for coordinates of one
+        dimension; `ValueError` for coordinates of more."""
+        return self(_column(positions), n_neighbors, eps, power, regularization, conf_dist)
+
+    def __call__(
+        self, positions: f64, n_neighbors: int = 8, eps: f64 = 0.0, power: f64 = 1.0,
+        regularization: f64 = 0.0, conf_dist: f64 = CONFUSION_DISTANCE,
+    ) -> Raises[f64, ValueError]:
+        """The interpolated value at one place on a line."""
+        found = self(Array([[positions]]), n_neighbors, eps, power, regularization, conf_dist)
+        return found[0]
+
+
+def _check(
+    count: int, values: Array[f64, 1], weights: Array[f64, 1] | None,
+) -> Raises[None, ValueError]:
+    """Raises `ValueError` with Photutils' message for no points, or `values` or `weights` that do
+    not fit `count` of them."""
+    if count < 1:
+        raise ValueError("coordinates must have at least one data point")
+    if values.shape[0] != count:
+        raise ValueError("The number of values must match the number of coordinates.")
+    if weights is not None:
+        if weights.shape[0] != count:
+            raise ValueError("The number of weights must match the number of coordinates.")
+        if (weights < 0.0).any():
+            raise ValueError("All weight values must be nonnegative numbers.")
+
+
+def _column(numbers: Array[f64, 1]) -> Array[f64, 2]:
+    """The positions `numbers` on a line, one per row."""
+    column: Array[f64, 2] = Array.zeros((len(numbers), 1))
+    column[:, 0] = numbers
+    return column
 
 
 def _copied(weights: Array[f64, 1] | None) -> Array[f64, 1] | None:

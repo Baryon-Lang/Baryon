@@ -220,7 +220,7 @@ fn rejected_bodies_leave_no_constants() {
         module
             .define("check", &body, &[])
             .map_err(|error| error.to_string()),
-        Err("the LLVM backend does not compile calls of `Callable` values yet".to_owned())
+        Err("the compiler cannot handle calls of `Callable` values yet".to_owned())
     );
     assert_eq!(module.finish(), "");
 }

@@ -18,7 +18,7 @@ from astrobaryon_time_counts import (
 from astrobaryon_time_formats import from_iso, from_jd, from_mjd, refused
 from astrobaryon_time_rules import (
     JD, MJD, ISO, ISOT, UNIX, UNIX_TAI, GPS, CXCSEC, DECIMALYEAR, JYEAR, BYEAR, JYEAR_STR,
-    BYEAR_STR, YDAY, FITS, DATETIME, bad_format, checked_finite, format_code, format_name,
+    BYEAR_STR, YDAY, FITS, DATETIME, STARDATE, bad_format, checked_finite, format_code, format_name,
     known_formats, scale_code, scale_name,
 )
 from astrobaryon_time_texts import fits_fields, from_datetime, from_fits, from_yday
@@ -36,7 +36,7 @@ class Reading(Struct, Copy):
 
 def _own_scale(format: int) -> int:
     """The scale code of the format `format`'s own scale, AstroPy's `_default_scale`."""
-    if format == UNIX_TAI or format == GPS:
+    if format == UNIX_TAI or format == GPS or format == STARDATE:
         return 0
     if format == CXCSEC or format == JYEAR or format == BYEAR:
         return 4
@@ -47,7 +47,7 @@ def _own_scale(format: int) -> int:
 
 def _is_text(format: int) -> bool:
     """Whether the format `format` reads text rather than a number."""
-    return format == ISO or format == ISOT or format >= JYEAR_STR
+    return format == ISO or format == ISOT or JYEAR_STR <= format <= DATETIME
 
 
 def _fits(val: str, scale: str | None) -> Raises[Reading, ValueError]:

@@ -10,17 +10,19 @@ variable `s = t - x[i]`:
 The kernels are SciPy 1.18's `_ppoly` Cython ported operation for operation: the interval
 search, the power-by-power evaluation of a piece and of its derivatives and antiderivatives,
 `fix_continuity`, and `integrate`. A call, a derivative, an antiderivative and an integral
-therefore give the bits SciPy gives, and a test compares them with `==`. One `f64` is evaluated
-per call (decision 0069 point 1).
+therefore give the bits SciPy gives, and a test compares them with `==`. A call takes one
+`f64` or an array of them, and an array's values are those of one call a point.
 
 The compiler reads this file for `<std>/interpolate.byn`, which re-exports `PPoly` (decision
 0062); a program cannot import it.
 """
 
 from math import fmod, isinf, nan
+from interpolate_ppoly_roots import solve_pieces
+from interpolate_runs import Runs, evaluate_runs
 
 
-class PPoly(Struct):
+class PPoly(Struct, Runs):
     """A piecewise polynomial, SciPy's `PPoly(c, x, extrapolate=None)`: `c` of shape `(k, m)`
     holds `m` polynomials of order `k`, one for each interval of the `m + 1` breakpoints `x`,
     highest power first. Called as `p(t)` it gives the polynomial of the interval holding `t`
@@ -69,6 +71,33 @@ class PPoly(Struct):
             point = start + float_remainder(x - start, self.x[len(self.x) - 1] - start)
             extend = False
         return _evaluate(self.c, self.x, point, nu, extend)
+
+    def __call__(
+        self, x: Array[f64, 1], nu: int = 0, extrapolate: bool | None = None
+    ) -> Array[f64, 1]:
+        """The polynomial's `nu`-th derivative at each point of `x`, as the call on one point
+        gives it, in a new array. Points in order cost no bisection. A long `x` is evaluated on
+        every core."""
+        assert nu >= 0, "Order of derivative cannot be negative"
+        if extrapolate is not None:
+            return evaluate_runs(self, x, nu, extrapolate)
+        if not self._periodic:
+            return evaluate_runs(self, x, nu, self.extrapolate)
+        start = self.x[0]
+        return evaluate_runs(self, wrapped(x, start, self.x[len(self.x) - 1] - start), nu, False)
+
+    def _evaluate_run(self, x: Array[f64, 1], nu: int, extrapolate: bool) -> Array[f64, 1]:
+        """`_evaluate` at each point of `x`, each search starting from the interval before."""
+        values: Array[f64, 1] = Array.zeros(len(x))
+        interval = 0
+        for i in range(len(x)):
+            found = find_interval_ascending(self.x, x[i], interval, extrapolate)
+            if found < 0:
+                values[i] = nan
+                continue
+            interval = found
+            values[i] = _piece(x[i] - self.x[found], self.c, found, nu)
+        return values
 
     def derivative(self, nu: int = 1) -> PPoly:
         """The `nu`-th derivative as a new `PPoly` of order `k - nu`, at least 1, SciPy's
@@ -142,6 +171,25 @@ class PPoly(Struct):
             total += _integrate(self.c, self.x, low, end, False)
             total += _integrate(self.c, self.x, start, start + left + low - end, False)
         return total * sign
+
+    def solve(
+        self, y: f64 = 0.0, discontinuity: bool = True, extrapolate: bool | None = None
+    ) -> Array[f64, 1]:
+        """Where the polynomial takes the value `y`, in increasing order, SciPy's `PPoly.solve`.
+
+        `extrapolate` overrides the polynomial's own choice: with it, the first and last pieces
+        are followed past the breakpoints; a periodic polynomial gives one period.
+        `discontinuity` adds a breakpoint where the polynomial jumps over `y`. A piece that is
+        `y` throughout gives its start followed by NaN. Costs a few dozen evaluations of each
+        piece."""
+        extend = self.extrapolate and not self._periodic
+        if extrapolate is not None:
+            extend = extrapolate
+        return solve_pieces(self.c, self.x, y, discontinuity, extend)
+
+    def roots(self, discontinuity: bool = True, extrapolate: bool | None = None) -> Array[f64, 1]:
+        """The zeros of the polynomial, SciPy's `PPoly.roots`: `solve` for the value 0."""
+        return self.solve(0.0, discontinuity, extrapolate)
 
 
 def find_interval_ascending(
@@ -305,6 +353,15 @@ def float_divmod(a: f64, b: f64) -> tuple[f64, f64]:
     if quotient - whole > 0.5:
         whole += 1.0
     return whole, float_remainder(a, b)
+
+
+def wrapped(x: Array[f64, 1], start: f64, period: f64) -> Array[f64, 1]:
+    """Each point of `x` brought into `[start, start + period)`, as a periodic spline's call on
+    one point brings it."""
+    result: Array[f64, 1] = Array.zeros(len(x))
+    for i in range(len(x)):
+        result[i] = start + float_remainder(x[i] - start, period)
+    return result
 
 
 def float_remainder(a: f64, b: f64) -> f64:

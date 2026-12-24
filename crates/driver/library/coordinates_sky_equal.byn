@@ -1,0 +1,251 @@
+"""Whether two `SkyCoord`s are the same to the last bit, for `==` and `!=` (roadmap 4.2.18.30). The
+compiler reads this file for `coordinates_sky`; a program cannot import it.
+
+AstroPy's `==` is strict: the two must be in one frame, with the same attributes, and hold the same
+kind of position, or it raises. Then every number they hold is compared, motions included. Baryon
+has no `TypeError`, so what raises one in AstroPy raises `ValueError` here, with AstroPy's message.
+"""
+
+from astrobaryon.time import Time
+from coordinates_angles import angle_factor
+from coordinates_dated import same_frame
+from coordinates_dated_many import HeldMany
+from coordinates_dated_paths import AIR, EQUINOX, LOCATION, OBSTIME, Attributes, frame_attributes
+from coordinates_frames import frame_has_equinox, is_fk4
+from coordinates_lengths import length_factor
+from coordinates_offset import same_offset
+from coordinates_sky import SkyCoord
+from coordinates_sky_many import times_copy, times_filled
+from coordinates_sky_parts import equinox_time, unit_name
+from coordinates_sky_shown import frame_shown
+from coordinates_sky_space import J2000, has_distances
+from math import isnan
+
+
+def _different(attribute: str) -> ValueError:
+    """AstroPy's error for an attribute the frame does not have and the two hold differently."""
+    return ValueError(
+        f"cannot compare: extra frame attribute '{attribute}' is not equivalent (perhaps compare "
+        + "the frames directly to avoid this exception)"
+    )
+
+
+def _frames_differ(a: SkyCoord[Array[f64, 1]], b: SkyCoord[Array[f64, 1]]) -> ValueError:
+    """AstroPy's error for two in different frames, each written with its attributes."""
+    first = frame_shown(a[0])
+    second = frame_shown(b[0])
+    return ValueError(f"cannot compare: objects must have equivalent frames: {first} vs. {second}")
+
+
+def _position_class(h: HeldMany) -> str:
+    """AstroPy's class for what the positions `h` hold."""
+    if h.is_vector:
+        return "CartesianRepresentation"
+    return "SphericalRepresentation" if has_distances(h) else "UnitSphericalRepresentation"
+
+
+def _motion_class(c: SkyCoord[Array[f64, 1]]) -> str:
+    """AstroPy's class for the motions of `c`, or no text when it has none."""
+    turning = _any_given(c._pm_lon_coslat) or _any_given(c._pm_lat)
+    if _any_given(c._radial_velocity_km_s):
+        return "SphericalCosLatDifferential" if turning else "RadialDifferential"
+    return "UnitSphericalCosLatDifferential" if turning else ""
+
+
+def _same_class(first: str, second: str) -> Raises[None, ValueError]:
+    """Raises AstroPy's error unless both classes are one."""
+    if first != second:
+        raise ValueError(f"cannot compare: objects must have same class: {first} vs. {second}")
+
+
+def _base(c: SkyCoord[Array[f64, 1]]) -> int:
+    """The number of the frame `c` is in, or for an offset frame of the one its origin is in."""
+    offset = c._attributes.offset
+    return c._frame_code if offset is None else offset.base
+
+
+def _same_axes(a: SkyCoord[Array[f64, 1]], b: SkyCoord[Array[f64, 1]]) -> bool:
+    """Whether the two are in one kind of frame, at one equinox, place and offset, whatever the
+    times of positions that have one each."""
+    turned_alike = same_offset(a._attributes.offset, b._attributes.offset)
+    if a._frame_code != b._frame_code or not turned_alike:
+        return False
+    here = a._attributes.dated
+    there = b._attributes.dated
+    if here is not None and there is not None:
+        return same_frame(here, there)
+    equal = a._equinox1 == b._equinox1 and a._equinox2 == b._equinox2
+    return equal or not frame_has_equinox(_base(a))
+
+
+def _times(c: SkyCoord[Array[f64, 1]]) -> Time[Array[f64, 1]] | None:
+    """The times `c` was observed at. One in a frame that has a time and was given none is at the
+    frame's own: the equinox of FK4, and J2000 of the others."""
+    code = _base(c)
+    if c.obstime is not None:
+        return times_copy(c.obstime)
+    if frame_attributes(code) & OBSTIME == 0 or c._attributes.dated is not None:
+        return None
+    if is_fk4(code):
+        return times_filled(equinox_time(c._equinox1, c._equinox2), 1)
+    return times_filled(equinox_time(J2000, 0.0), 1)
+
+
+def _same_times(a: SkyCoord[Array[f64, 1]], b: SkyCoord[Array[f64, 1]]) -> bool:
+    """Whether each position of `a` was observed at the time of the one of `b` at its place, one
+    being compared with all, or neither has a time."""
+    first = _times(a)
+    second = _times(b)
+    if first is None or second is None:
+        return first is None and second is None
+    if len(first) == 1:
+        return bool((second == first.at(0)).all())
+    if len(second) == 1:
+        return bool((first == second.at(0)).all())
+    return bool((first == second).all())
+
+
+def _attributes_checked(code: int, a: Attributes, b: Attributes) -> Raises[None, ValueError]:
+    """Raises AstroPy's error when a place or air that the frame numbered `code` does not have, and
+    a coordinate keeps from an `AltAz` it came through, differs."""
+    has = frame_attributes(code)
+    here = a.carried
+    there = b.carried
+    if here is None or there is None:
+        if has & LOCATION == 0 and not (here is None and there is None):
+            raise _different("location")
+        return
+    if has & LOCATION == 0 and not (
+        here.place.x == there.place.x and here.place.y == there.place.y
+        and here.place.z == there.place.z
+    ):
+        raise _different("location")
+    if has & AIR == 0 and not (
+        here.air.pressure == there.air.pressure and here.air.temperature == there.air.temperature
+        and here.air.humidity == there.air.humidity
+        and here.air.wavelength == there.air.wavelength
+    ):
+        raise _different("pressure")
+
+
+def _outside_checked(
+    a: SkyCoord[Array[f64, 1]], b: SkyCoord[Array[f64, 1]], equal_times: bool,
+) -> Raises[None, ValueError]:
+    """Raises AstroPy's error when two in one kind of frame differ in an attribute it does not
+    have; `equal_times` is whether they were observed at the same times."""
+    code = _base(a)
+    has = frame_attributes(code)
+    if has & OBSTIME == 0 and not equal_times:
+        raise _different("obstime")
+    if has & EQUINOX == 0:
+        given = a._attributes.given & EQUINOX
+        same = a._equinox1 == b._equinox1 and a._equinox2 == b._equinox2
+        if given != b._attributes.given & EQUINOX or (given != 0 and not same):
+            raise _different("equinox")
+    _attributes_checked(code, a._attributes, b._attributes)
+
+
+def _checked(
+    a: SkyCoord[Array[f64, 1]], b: SkyCoord[Array[f64, 1]],
+) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless the two can be compared: attributes the frame does not have
+    first, as AstroPy checks them, then the frame, then what kind of position they hold."""
+    equal_times = _same_times(a, b)
+    if a._frame_code == b._frame_code:
+        _outside_checked(a, b, equal_times)
+    if not equal_times or not _same_axes(a, b):
+        raise _frames_differ(a, b)
+    _same_class(_position_class(a._position), _position_class(b._position))
+    if a._moved or b._moved:
+        raise ValueError("cannot compare: a transform did not carry a motion through")
+    first = _motion_class(a)
+    second = _motion_class(b)
+    if (first == "") != (second == ""):
+        raise ValueError("cannot compare: objects must have same differentials")
+    _same_class(first, second)
+
+
+def _any_given(values: Array[f64, 1]) -> bool:
+    """Whether any of `values` is a number: a coordinate holds NaN in each place of what it was
+    not given."""
+    return not bool(isnan(values).all())
+
+
+def _narrowed(
+    same: InOut[Array[bool, 1]], first: Array[f64, 1], second: Array[f64, 1], factor: f64,
+):
+    """Makes `same` false where a number of `first` is not the one of `second` in its unit, by
+    `factor`; one number is compared with all. Numbers no coordinate of either holds are left."""
+    if not _any_given(first) and not _any_given(second):
+        return
+    step_first = 0 if len(first) == 1 else 1
+    step_second = 0 if len(second) == 1 else 1
+    for i in range(len(same)):
+        if first[i * step_first] != second[i * step_second] * factor:
+            same[i] = False
+
+
+def _places_narrowed(same: InOut[Array[bool, 1]], here: HeldMany, there: HeldMany):
+    """`_narrowed` by each number of two sets of positions, as x, y and z or as angles and a
+    distance, whichever both hold."""
+    length = length_factor(there.length_unit, here.length_unit) if has_distances(here) else 1.0
+    if here.is_vector:
+        _narrowed(same, here.x, there.x, length)
+        _narrowed(same, here.y, there.y, length)
+        _narrowed(same, here.z, there.z, length)
+        return
+    angle = angle_factor(unit_name(there.unit_code), unit_name(here.unit_code))
+    _narrowed(same, here.lon, there.lon, angle)
+    _narrowed(same, here.lat, there.lat, angle)
+    _narrowed(same, here.distance, there.distance, length)
+
+
+def equal_many(
+    a: SkyCoord[Array[f64, 1]], b: SkyCoord[Array[f64, 1]],
+) -> Raises[Array[bool, 1], ValueError]:
+    """Whether each position of `a` is the one of `b` at its place, to the last bit, one position
+    being compared with all. Raises `ValueError` as `_checked` does, and with NumPy's message when
+    the counts differ."""
+    n = max(len(a), len(b))
+    if len(a) != len(b) and min(len(a), len(b)) != 1:
+        raise ValueError(
+            "cannot compare: shape mismatch: objects cannot be broadcast to a single shape.  "
+            + f"Mismatch is between arg 0 with shape ({len(a)},) and arg 1 with shape ({len(b)},)."
+        )
+    if len(a) == 0 or len(b) == 0:
+        return Array.zeros(0, dtype=bool)
+    _checked(a, b)
+    same = Array.ones(n, dtype=bool)
+    _places_narrowed(same, a._position, b._position)
+    _narrowed(same, a._pm_lon_coslat, b._pm_lon_coslat, 1.0)
+    _narrowed(same, a._pm_lat, b._pm_lat, 1.0)
+    _narrowed(same, a._radial_velocity_km_s, b._radial_velocity_km_s, 1.0)
+    return same
+
+
+def equal_one(a: SkyCoord[f64], b: SkyCoord[f64]) -> Raises[bool, ValueError]:
+    """`equal_many` of two positions."""
+    return equal_many(SkyCoord(a, 1), SkyCoord(b, 1))[0]
+
+
+def _one_time(positions: SkyCoord[Array[f64, 1]]) -> bool:
+    """Whether every position was observed at the same time, or none has one."""
+    times = _times(positions)
+    return times is None or bool((times == times.at(0)).all())
+
+
+def frames_equal(a: SkyCoord[Array[f64, 1]], b: SkyCoord[Array[f64, 1]]) -> bool:
+    """Whether the two are in one frame, with every attribute the same, the ones their frame does
+    not have included: AstroPy's `is_equivalent_frame`."""
+    if a._frame_code != b._frame_code:
+        return False
+    shorter = min(len(a), len(b))
+    if len(a) != len(b) and shorter != 1:
+        # The lengths say nothing of the frame, unless the times are one for each position.
+        return shorter > 0 and _one_time(a) and _one_time(b) and frames_equal(a[:1], b[:1])
+    equal_times = _same_times(a, b)
+    try:
+        _outside_checked(a, b, equal_times)
+    except ValueError:
+        return False
+    return equal_times and _same_axes(a, b)

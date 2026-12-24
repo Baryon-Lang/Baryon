@@ -1,0 +1,76 @@
+from astrobaryon import units as u
+from astrobaryon.coordinates import FK5, GCRS, GalacticLSR, HeliocentricEclipticIAU76, SkyCoord
+from astrobaryon.coordinates import get_body
+from astrobaryon.time import Time
+
+
+def ecliptic() -> Raises[None, ValueError]:
+    night = Time("2024-03-10T12:34:56.789")
+    frame = HeliocentricEclipticIAU76(obstime=night)
+    print(frame, HeliocentricEclipticIAU76(), frame.obstime, frame.name)
+    star = SkyCoord(ra=10.68458 * u.deg, dec=41.26917 * u.deg, distance=2.6 * u.pc)
+    seen = star.transform_to(frame)
+    print(f"{seen!r}")
+    print(f"{seen.lon.deg:.12f} {seen.lat.deg:.12f} {seen.distance.to(u.pc).value:.12f}")
+    back = seen.icrs
+    print(f"{back.ra.deg:.12f} {back.dec.deg:.12f} {back.distance.to(u.pc).value:.12f}")
+    early = star.heliocentriceclipticiau76
+    print(f"{early.lon.deg:.12f} {early.obstime}")
+    for name in ["mars", "moon", "jupiter"]:
+        body = get_body(name, night).transform_to(frame)
+        print(f"{body.lon.deg:.9f} {body.lat.deg:.9f} {body.distance.to(u.au).value:.9f}")
+        later = body.transform_to(HeliocentricEclipticIAU76(obstime=Time("2024-04-10")))
+        print(f"{later.lon.deg:.9f} {later.lat.deg:.9f} {later.distance.to(u.au).value:.9f}")
+    made = SkyCoord(
+        lon=120.5 * u.deg, lat=-3.25 * u.deg, distance=2.5 * u.au,
+        frame="heliocentriceclipticiau76", obstime=night,
+    )
+    print(f"{made.icrs.ra.deg:.9f} {made.icrs.dec.deg:.9f}")
+    print(f"{made.transform_to(GCRS(obstime=night)).ra.deg:.9f}")
+    print(f"{made.heliocentricmeanecliptic.lon.deg:.9f} {made.galactic.l.deg:.9f}")
+    print(f"{made.transform_to(FK5(equinox='J2050')).ra.deg:.9f}")
+    named = SkyCoord(
+        lon=20.0 * u.deg, lat=5.0 * u.deg, distance=3.0 * u.pc, frame="heliocentriceclipticiau76",
+    )
+    print(f"{named!r}", named.equinox)
+
+
+def rest() -> Raises[None, ValueError]:
+    print(GalacticLSR(), GalacticLSR().name)
+    star = SkyCoord(
+        ra=10.68458 * u.deg, dec=41.26917 * u.deg, distance=12.5 * u.pc,
+        pm_ra_cosdec=100.0 * u.mas / u.yr, pm_dec=-50.0 * u.mas / u.yr,
+        radial_velocity=20.0 * u.km / u.s,
+    )
+    seen = star.galacticlsr
+    print(f"{seen.l.deg:.12f} {seen.b.deg:.12f} {seen.distance.to(u.pc).value:.12f}")
+    print(f"{seen.pm_l_cosb.value:.9f} {seen.pm_b.value:.9f} {seen.radial_velocity.value:.9f}")
+    for other in [seen.icrs, seen.lsr, seen.galactic, seen.fk5, star.lsrk.galacticlsr]:
+        print(f"{other.radial_velocity.value:.9f} {other.distance.to(u.pc).value:.9f}")
+    print(f"{seen!r}")
+    direction = SkyCoord(l=121.0 * u.deg, b=-21.0 * u.deg, frame="galacticlsr")
+    print(direction.l.deg, direction.b.deg, f"{direction!r}")
+
+
+def many() -> Raises[None, ValueError]:
+    night = Time("2024-03-10T12:34:56.789")
+    stars = SkyCoord(
+        ra=[10.0, 200.0] * u.deg, dec=[41.0, -60.0] * u.deg, distance=[2.0, 300.0] * u.pc,
+    )
+    seen = stars.transform_to(HeliocentricEclipticIAU76(obstime=night))
+    print(f"{seen!r}")
+    print(f"{seen.icrs!r}")
+    print(f"{stars.heliocentriceclipticiau76.lon.deg[1]:.12f}")
+    moving = SkyCoord(
+        ra=[10.0, 200.0] * u.deg, dec=[41.0, -60.0] * u.deg, distance=[2.0, 300.0] * u.pc,
+        pm_ra_cosdec=[1.0, -20.0] * u.mas / u.yr, pm_dec=[5.0, 6.0] * u.mas / u.yr,
+        radial_velocity=[-3.0, 9.0] * u.km / u.s,
+    ).transform_to(GalacticLSR())
+    print(f"{moving!r}")
+    print(moving.l, moving.b, moving.radial_velocity, moving.pm_l_cosb)
+
+
+def main() -> Raises[None, ValueError]:
+    ecliptic()
+    rest()
+    many()

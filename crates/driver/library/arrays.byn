@@ -2,11 +2,13 @@
 
 Programs call `Array.loadtxt(path)` and `Array.savetxt(path, a)`, with NumPy's names, and none can
 import this file. The checker sends each call to the function here that fits: `loadtxt` and
-`savetxt` for a table, `loadtxt_vector` and `savetxt_vector` for a rank-1 array. Each reads and
-writes as NumPy's does, byte for byte, and fails with NumPy's `ValueError`s, word for word.
+`savetxt` for a table, `loadtxt_vector` and `savetxt_vector` for a rank-1 array. `usecols=2` adds
+`_column` to the name and a list of columns `_columns`. `savetxt` with `fmt=` is in
+`arrays_formats.byn`. Each reads and writes as NumPy's does, byte for byte, and
+fails with NumPy's `ValueError`s, word for word.
 """
 
-from arrays_text import read_table
+from arrays_text import Table, read_table, write_comment
 
 # The elements `argmax` and `argmin` ask one question of at a time: enough that the question is
 # rare, few enough that searching them costs little.
@@ -24,9 +26,43 @@ def loadtxt(
     `numpy.loadtxt(fname, ndmin=2)` gives. A file with no data gives the shape `(0, 1)`, as
     NumPy's does.
     """
-    table = read_table(fname, comments, delimiter, skiprows, max_rows)
-    columns = table.columns if table.rows > 0 else 1
-    result = Array.zeros((table.rows, columns))
+    table = read_table(fname, comments, delimiter, skiprows, max_rows, None)
+    if table.rows == 0:
+        table.columns = 1
+    return _table(table)
+
+
+def loadtxt_columns(
+    fname: str,
+    usecols: list[int],
+    comments: str = "#",
+    delimiter: str = "",
+    skiprows: int = 0,
+    max_rows: int | None = None,
+) -> Raises[Array[f64, 2], OSError | ValueError]:
+    """`Array.loadtxt(fname, usecols=[0, 2])` as a table of the columns `usecols` names, in its
+    order, as `numpy.loadtxt(fname, usecols=[0, 2], ndmin=2)` gives.
+    """
+    return _table(read_table(fname, comments, delimiter, skiprows, max_rows, usecols))
+
+
+def loadtxt_column(
+    fname: str,
+    usecols: int,
+    comments: str = "#",
+    delimiter: str = "",
+    skiprows: int = 0,
+    max_rows: int | None = None,
+) -> Raises[Array[f64, 2], OSError | ValueError]:
+    """`Array.loadtxt(fname, usecols=2)` where the context needs a table: the one column
+    `usecols` names, as `numpy.loadtxt(fname, usecols=2, ndmin=2)` gives it.
+    """
+    return _table(read_table(fname, comments, delimiter, skiprows, max_rows, [usecols]))
+
+
+def _table(table: Table) -> Array[f64, 2]:
+    """The numbers of `table` as an array of its rows and columns."""
+    result = Array.zeros((table.rows, table.columns))
     for i in range(table.rows):
         for j in range(table.columns):
             result[i, j] = table.values[i * table.columns + j]
@@ -41,24 +77,48 @@ def loadtxt_vector(
     max_rows: int | None = None,
 ) -> Raises[Array[f64, 1], OSError | ValueError]:
     """`Array.loadtxt(fname)` where the context needs a rank-1 array: the numbers of a file of
-    one column or one row, as `numpy.loadtxt` squeezes them. A table of more than one row and
-    column raises `ValueError`, since NumPy would give a table there.
+    one column or one row, as `numpy.loadtxt` squeezes them.
     """
-    table = read_table(fname, comments, delimiter, skiprows, max_rows)
+    return _vector(read_table(fname, comments, delimiter, skiprows, max_rows, None))
+
+
+def loadtxt_columns_vector(
+    fname: str,
+    usecols: list[int],
+    comments: str = "#",
+    delimiter: str = "",
+    skiprows: int = 0,
+    max_rows: int | None = None,
+) -> Raises[Array[f64, 1], OSError | ValueError]:
+    """`Array.loadtxt(fname, usecols=[2])` where the context needs a rank-1 array, or names one
+    column: the numbers of one column, or of the columns `usecols` names of one row.
+    """
+    return _vector(read_table(fname, comments, delimiter, skiprows, max_rows, usecols))
+
+
+def loadtxt_column_vector(
+    fname: str,
+    usecols: int,
+    comments: str = "#",
+    delimiter: str = "",
+    skiprows: int = 0,
+    max_rows: int | None = None,
+) -> Raises[Array[f64, 1], OSError | ValueError]:
+    """`Array.loadtxt(fname, usecols=2)`: the one column `usecols` names as a rank-1 array, as
+    `numpy.loadtxt` gives it.
+    """
+    return _vector(read_table(fname, comments, delimiter, skiprows, max_rows, [usecols]))
+
+
+def _vector(table: Table) -> Raises[Array[f64, 1], ValueError]:
+    """The numbers of `table` as a rank-1 array. A table of more than one row and column raises
+    `ValueError`, since NumPy would give a table there."""
     if table.rows > 1 and table.columns > 1:
         raise ValueError(
             f"`Array.loadtxt` read {table.rows} rows of {table.columns} columns, which need "
             "an `Array[f64, 2]`, not a rank-1 array"
         )
     return Array(table.values)
-
-
-def _comment(out: InOut[File], text: str, comments: str, newline: str) -> Raises[None, OSError]:
-    """Writes `text` behind `comments`, each of its lines, then `newline`, as `numpy.savetxt`
-    writes a header and a footer."""
-    out.write(comments)
-    out.write(text.replace("\n", "\n" + comments))
-    out.write(newline)
 
 
 def savetxt(
@@ -74,8 +134,7 @@ def savetxt(
     `numpy.savetxt` writes it with its default format, `%.18e`, separated by `delimiter`.
     """
     with open(fname, "w") as out:
-        if header != "":
-            _comment(out, header, comments, newline)
+        write_comment(out, header, comments, newline)
         rows, columns = X.shape
         for i in range(rows):
             for j in range(columns):
@@ -83,8 +142,7 @@ def savetxt(
                     out.write(delimiter)
                 out.write(f"{X[i, j]:.18e}")
             out.write(newline)
-        if footer != "":
-            _comment(out, footer, comments, newline)
+        write_comment(out, footer, comments, newline)
 
 
 def savetxt_vector(
@@ -100,13 +158,11 @@ def savetxt_vector(
     writes a rank-1 array as a column. `delimiter` is never written, as in NumPy.
     """
     with open(fname, "w") as out:
-        if header != "":
-            _comment(out, header, comments, newline)
+        write_comment(out, header, comments, newline)
         for i in range(len(X)):
             out.write(f"{X[i]:.18e}")
             out.write(newline)
-        if footer != "":
-            _comment(out, footer, comments, newline)
+        write_comment(out, footer, comments, newline)
 
 
 def arange(stop: int) -> Array[int, 1]:
@@ -224,18 +280,51 @@ def linspace(start: f64, stop: int, num: int = 50, endpoint: bool = True) -> Arr
     return linspace(start, f64(stop), num, endpoint)
 
 
+def logspace(
+    start: f64, stop: f64, num: int = 50, endpoint: bool = True, base: f64 = 10.0
+) -> Array[f64, 1]:
+    """`Array.logspace(start, stop, num)`: `numpy.logspace`, `num` numbers from `base ** start` to
+    `base ** stop`, each the same multiple of the one before, as a new `Array[f64, 1]`: `base`
+    raised to each number `Array.linspace(start, stop, num, endpoint)` gives. Panics on a
+    negative `num`, as `linspace` does. Costs one power a number."""
+    result = linspace(start, stop, num, endpoint)
+    for i in range(num):
+        result[i] = base ** result[i]
+    return result
+
+
+def logspace(
+    start: int, stop: int, num: int = 50, endpoint: bool = True, base: f64 = 10.0
+) -> Array[f64, 1]:
+    """`Array.logspace` between two whole powers, converted to `f64` as NumPy converts them."""
+    return logspace(f64(start), f64(stop), num, endpoint, base)
+
+
+def logspace(
+    start: int, stop: f64, num: int = 50, endpoint: bool = True, base: f64 = 10.0
+) -> Array[f64, 1]:
+    """`Array.logspace` from a whole number to a float."""
+    return logspace(f64(start), stop, num, endpoint, base)
+
+
+def logspace(
+    start: f64, stop: int, num: int = 50, endpoint: bool = True, base: f64 = 10.0
+) -> Array[f64, 1]:
+    """`Array.logspace` from a float to a whole number."""
+    return logspace(start, f64(stop), num, endpoint, base)
+
+
 def diff[T: Number](a: Array[T, 1]) -> Array[T, 1]:
     """`Array.diff(a)`: `numpy.diff`, each element of a rank-1 array less the one before it, a
     new array one element shorter (roadmap 1.14.9).
 
     An array of one element or none gives an empty array. A difference of whole numbers that
-    does not fit the element type overflows as any arithmetic does (decision 0030).
+    does not fit the element type overflows as any arithmetic does (decision 0030). The whole
+    subtraction writes straight into new memory, which a loop would have to clear first.
     """
-    count = len(a) - 1 if len(a) > 0 else 0
-    result = Array.zeros(count, T)
-    for i in range(count):
-        result[i] = a[i + 1] - a[i]
-    return result
+    if len(a) == 0:
+        return Array.zeros(0, T)
+    return a[1:] - a[:-1]
 
 
 def argmax[T: Number](a: Array[T, 1]) -> int:

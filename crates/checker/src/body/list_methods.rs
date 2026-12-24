@@ -149,9 +149,9 @@ impl<'db> Body<'db> {
         self.never_an_item(value, name, found, (base, &[item]));
     }
 
-    /// Checks `index`, the position given to `insert`, `pop` or `index`: one integer, as in
-    /// `xs[index]`.
-    fn list_position(&mut self, index: NodeId) {
+    /// Checks `index`, the position given to `insert`, `pop`, `index` or `del`: one integer, as
+    /// in `xs[index]`, or, for `del`, a range.
+    pub(super) fn list_position(&mut self, index: NodeId) {
         self.index(index);
         self.whole_indices(&[index]);
     }
@@ -192,6 +192,7 @@ impl<'db> Body<'db> {
                 .error(name, &message, "unknown parameter", None);
         }
         if let Some(key) = key {
+            self.sorted_apart(node, base, key.0);
             return self.sorted_by("list.sort", key, item, nothing);
         }
         self.sorts(node, "list.sort", base, item);

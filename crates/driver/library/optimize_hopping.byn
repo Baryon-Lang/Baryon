@@ -1,0 +1,222 @@
+"""`basinhopping` and `brute`, two plain searches for a least value (roadmap 3.20.14). An internal
+file: a program imports from `optimize`.
+
+`basinhopping` follows SciPy 1.18's Python (`scipy/optimize/_basinhopping.py`, BSD licence) and
+draws the same random numbers in the same order, so a seed gives SciPy's search.
+"""
+
+from math import exp, inf
+from optimize_minimize import minimize
+from random import default_rng
+
+
+class HoppingResult(Struct):
+    """What `basinhopping` gives, with the fields of SciPy's result."""
+
+    x: Array[f64, 1]
+    """The best point."""
+    fun: f64
+    """The value there."""
+    nit: int
+    """How many hops there were."""
+    nfev: int
+    """How many times the function was called."""
+    njev: int
+    """How many gradients were taken."""
+    minimization_failures: int
+    """How many of the searches from a point did not succeed."""
+    success: bool
+    """Whether the search that found the best point did."""
+    message: str
+    """Why the hops ended."""
+
+
+class _Valley(Struct):
+    """Where a search from one point ended."""
+
+    x: Array[f64, 1]
+    """The point."""
+    fun: f64
+    """The value there."""
+    success: bool
+    """Whether the search says it succeeded."""
+    nfev: int
+    """Calls it took."""
+    njev: int
+    """Gradients it took."""
+
+
+def _descended[*Ts](
+    func: Callable[[Array[f64, 1], *Ts], f64], x: Array[f64, 1], args: tuple[*Ts], method: str
+) -> Raises[_Valley, ValueError]:
+    """The end of a search from `x`."""
+    if method == "BFGS":
+        smooth = minimize(func, x, args)
+        return _Valley(smooth.x.copy(), smooth.fun, smooth.success, smooth.nfev, smooth.njev)
+    if method == "CG":
+        along = minimize(func, x, args, method="CG")
+        return _Valley(along.x.copy(), along.fun, along.success, along.nfev, along.njev)
+    if method == "L-BFGS-B":
+        lean = minimize(func, x, args, method="L-BFGS-B")
+        return _Valley(lean.x.copy(), lean.fun, lean.success, lean.nfev, lean.njev)
+    if method == "Nelder-Mead":
+        plain = minimize(func, x, args, method="Nelder-Mead")
+        return _Valley(plain.x.copy(), plain.fun, plain.success, plain.nfev, 0)
+    raise ValueError("`method` must be one of 'BFGS', 'CG', 'L-BFGS-B' or 'Nelder-Mead'")
+
+
+def basinhopping[*Ts](
+    func: Callable[[Array[f64, 1], *Ts], f64],
+    x0: Array[f64, 1],
+    niter: int = 100,
+    T: f64 = 1.0,
+    stepsize: f64 = 0.5,
+    *,
+    args: tuple[*Ts] = (),
+    method: str = "BFGS",
+    interval: int = 50,
+    niter_success: int | None = None,
+    rng: int | None = None,
+    target_accept_rate: f64 = 0.5,
+    stepwise_factor: f64 = 0.9,
+) -> Raises[HoppingResult, ValueError]:
+    """The least value of `func(x, *args)` that `niter` hops from `x0` find, as
+    `scipy.optimize.basinhopping`. Each hop moves the point at random by up to `stepsize` in each
+    variable, goes down from there by `minimize` with `method`, and stays if the new value is lower,
+    or with a chance `exp(-rise / T)` if it is higher. Set `T` near the usual difference between
+    valleys and `stepsize` near the distance between them; the step is adjusted every `interval`
+    hops. `args` and `method` stand here in place of SciPy's `minimizer_kwargs`.
+
+    Give a seed as `rng` for the same search each time.
+
+    # Errors
+
+    Raises `ValueError` for another `method`, and for a rate or factor outside 0 to 1.
+
+    # Examples
+
+    ```python
+    from math import cos
+    from optimize import basinhopping
+
+
+    def ripples(x: Array[f64, 1]) -> f64:
+        return cos(14.5 * x[0] - 0.3) + (x[0] + 0.2) * x[0]
+
+
+    def main() -> Raises[None, ValueError]:
+        found = basinhopping(ripples, Array([1.0]), niter=50, rng=3)
+        assert abs(found.x[0] + 0.1951) < 1e-4
+    ```
+    """
+    if not (target_accept_rate > 0.0 and target_accept_rate < 1.0):
+        raise ValueError("target_accept_rate has to be in range (0, 1)")
+    if not (stepwise_factor > 0.0 and stepwise_factor < 1.0):
+        raise ValueError("stepwise_factor has to be in range (0, 1)")
+    generator = default_rng() if rng is None else default_rng(rng)
+    now = _descended(func, x0, args, method)
+    x = now.x.copy()
+    value = now.fun
+    here = now.success
+    best = now.x.copy()
+    least = now.fun
+    sound = now.success
+    calls = now.nfev
+    gradients = now.njev
+    failures = 0 if now.success else 1
+    step = stepsize
+    beta = 1.0 / T if T != 0.0 else inf
+    patience = niter + 2 if niter_success is None else niter_success
+    stale = 0
+    taken = 0
+    hops = 0
+    message = "requested number of basinhopping iterations completed successfully"
+    while hops < niter:
+        hops += 1
+        if hops % interval == 0:
+            step = step / stepwise_factor if taken / hops > target_accept_rate else (
+                step * stepwise_factor
+            )
+        moved = x + generator.uniform(-step, step, len(x))
+        found = _descended(func, moved, args, method)
+        calls += found.nfev
+        gradients += found.njev
+        failures += 0 if found.success else 1
+        rise = found.fun - value
+        chance = exp(min(0.0, -rise * beta)) if rise != 0.0 else 1.0
+        accepted = chance >= generator.random() and (found.success or not here)
+        stale += 1
+        if accepted:
+            taken += 1
+            x = found.x.copy()
+            value = found.fun
+            here = found.success
+            if found.success and (found.fun < least or not sound):
+                best = found.x.copy()
+                least = found.fun
+                sound = True
+                stale = 0
+        if stale > patience:
+            message = "success condition satisfied"
+            break
+    return HoppingResult(best, least, hops, calls, gradients, failures, sound, message)
+
+
+def brute[*Ts](
+    func: Callable[[Array[f64, 1], *Ts], f64],
+    ranges: tuple[Array[f64, 1], Array[f64, 1]],
+    args: tuple[*Ts] = (),
+    Ns: int = 20,
+    *,
+    finish: bool = True,
+) -> Array[f64, 1]:
+    """The best point of a grid of `Ns` values along each variable, from `ranges=(lb, ub)`, as
+    `scipy.optimize.brute`; with `finish` the search goes on from there by Nelder-Mead. It calls
+    `func(x, *args)` `Ns ** n` times for `n` variables, so it is for one to four of them.
+
+    # Panics
+
+    Panics if the two arrays differ in length or `Ns` is below 2.
+
+    # Examples
+
+    ```python
+    from math import cos
+    from optimize import brute
+
+
+    def ripples(x: Array[f64, 1]) -> f64:
+        return cos(14.5 * x[0] - 0.3) + (x[0] + 0.2) * x[0]
+
+
+    def main():
+        found = brute(ripples, (Array([-3.0]), Array([3.0])), Ns=100)
+        assert abs(found[0] + 0.1951) < 1e-4
+    ```
+    """
+    lower, upper = ranges[0].copy(), ranges[1].copy()
+    n = len(lower)
+    assert len(upper) == n, "`ranges` must be two arrays of the same length"
+    assert Ns > 1, "`Ns` must be 2 or more"
+    place = Array.fill(n, 0)
+    x = lower.copy()
+    best = lower.copy()
+    least = inf
+    for count in range(Ns**n):
+        for j in range(n):
+            x[j] = lower[j] + place[j] * ((upper[j] - lower[j]) / (Ns - 1))
+        value = func(x, *args)
+        if value < least:
+            least = value
+            best = x.copy()
+        # The last variable goes round first, as in SciPy's grid.
+        j = n - 1
+        while j >= 0:
+            place[j] += 1
+            if place[j] < Ns:
+                break
+            place[j] = 0
+            j -= 1
+    if not finish:
+        return best
+    return minimize(func, best, args, method="Nelder-Mead").x.copy()

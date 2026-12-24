@@ -1,0 +1,115 @@
+"""The `glob` module: the files whose paths match a pattern, `glob("data/*.fits")`, with Python's
+names and answers.
+
+`*`, `?`, `[abc]` and `[!abc]` stand for what they do in `fnmatch`, within one name of the path, and
+with `recursive=True` a whole part `**` stands for any folders, one inside another. The files come
+in the order the system gives, so sort them where the order matters: `sorted(glob("*.csv"))`.
+"""
+
+import os
+from fnmatch import filter as _filter
+from os.path import exists as _exists, isdir as _isdir, join as _join
+
+
+def _has_pattern(text: str) -> bool:
+    """Whether `text` has a character with a meaning in a pattern."""
+    return "*" in text or "?" in text or "[" in text
+
+
+def _names(folder: str) -> list[str]:
+    """The names in `folder`, the one the program runs in for `""`; none when it cannot be read."""
+    try:
+        return os.listdir("." if folder == "" else folder)
+    except OSError:
+        return []
+
+
+def _there(path: str) -> bool:
+    """Whether `path` names something, a link to nothing included."""
+    folder, name = os.path.split(path)
+    return _exists(path) or name != "" and name in _names(folder)
+
+
+def _below(folder: str, folders: bool, hidden: bool, found: InOut[list[str]]) -> None:
+    """Adds to `found` everything inside `folder`, at any depth, each folder before what is in it;
+    folders alone when `folders`."""
+    for name in _names(folder):
+        if name.startswith(".") and not hidden:
+            continue
+        path = _join(folder, name)
+        inside = _isdir(path)
+        if inside or not folders:
+            found.append(path.copy())
+        if inside:
+            _below(path, folders, hidden, found)
+
+
+def _step(folder: str, part: str, last: bool, deep: bool, include_hidden: bool) -> list[str]:
+    """The paths in `folder` that `part`, one part of a pattern, stands for: folders alone unless it
+    is the `last` part."""
+    found: list[str] = []
+    if part == "":
+        if _isdir(folder):
+            found.append(_join(folder, ""))
+    elif deep and part == "**":
+        if folder == "" or _isdir(folder):
+            found.append(_join(folder, "") if folder != "" else "")
+        _below(folder, not last, include_hidden, found)
+    elif _has_pattern(part):
+        hidden = include_hidden or part.startswith(".")
+        for name in _filter(_names(folder), part):
+            if hidden or not name.startswith("."):
+                path = _join(folder, name)
+                if last or _isdir(path):
+                    found.append(path)
+    else:
+        path = _join(folder, part)
+        if _there(path):
+            found.append(path)
+    return found
+
+
+def _parts(pathname: str) -> tuple[str, list[str]]:
+    """The folder that `pathname` names before its first part with a pattern, and the parts from
+    there on, an empty last one for a `/` at the end."""
+    parts = pathname.split("/")
+    first = 0
+    while not _has_pattern(parts[first]):
+        first += 1
+    before = "/".join(parts[:first])
+    folder = before.rstrip("/")
+    if folder == "" and first > 0:
+        folder = before + "/"
+    rest = [part.copy() for part in parts[first:-1] if part != ""]
+    rest.append(parts[-1].copy())
+    return (folder, rest)
+
+
+def glob(pathname: str, *, recursive: bool = False, include_hidden: bool = False) -> list[str]:
+    """The paths that match the pattern `pathname`, in the order the system gives; none when there
+    is no such file. A name that starts with `.` is hidden: a pattern matches it where it starts
+    with `.` too, or anywhere with `include_hidden`. With `recursive`, the part `**` stands for the
+    folder it is in and all inside it. A folder that cannot be read counts as empty."""
+    if not _has_pattern(pathname):
+        named = _isdir(pathname) if pathname.endswith("/") else _there(pathname)
+        return [pathname.copy()] if named else []
+    folder, parts = _parts(pathname)
+    found = [folder]
+    for i, part in enumerate(parts):
+        last = i == len(parts) - 1
+        paths: list[str] = []
+        for path in found:
+            paths.extend(_step(path, part, last, recursive, include_hidden))
+        found = paths
+    return [path.copy() for path in found if path != ""]
+
+
+def iglob(pathname: str, *, recursive: bool = False, include_hidden: bool = False) -> list[str]:
+    """The same list as `glob`, where Python gives an iterator over it."""
+    return glob(pathname, recursive=recursive, include_hidden=include_hidden)
+
+
+def escape(pathname: str) -> str:
+    """`pathname` with `*`, `?` and `[` each in a set of its own, so that a pattern matches that very
+    name: `glob(escape(folder) + "/*.csv")`."""
+    return "".join([f"[{c}]" if c in "*?[" else c.copy() for c in pathname])

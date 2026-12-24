@@ -1,0 +1,22 @@
+import astrobaryon.units as u
+import integrate
+from integrate import trapezoid
+
+
+def main() -> None:
+    nu = Array([1.0, 2.0, 4.0]) * u.THz
+    flux = Array([3.0, 5.0, 4.0]) * u.erg / u.s / u.cm**2 / u.Hz
+    total = integrate.trapezoid(flux, nu)
+    print(total)
+    print(total.to(u.erg / u.s / u.cm**2))
+    print(integrate.trapezoid(x=nu.to(u.GHz), y=flux))
+    speed = Array([0.0, 2.0, 5.0, 9.0]) * u.m / u.s
+    print(trapezoid(speed, dx=0.5 * u.s))
+    print(trapezoid(speed), trapezoid(speed.value, dx=2.0 * u.s))
+    print(trapezoid(speed[1:3], Array([1.0, 1.5])))
+    distance: Quantity[u.km] = trapezoid(speed, dx=0.5 * u.s)
+    print(distance, trapezoid(speed.value))
+    print((2.0 * trapezoid(speed * 2.0, dx=1.0 * u.min)).to(u.m), speed)
+    image = Array([[1.0, 2.0, 4.0], [3.0, 5.0, 9.0]]) * u.Jy
+    print(trapezoid(image, dx=2.0 * u.s))
+    print(trapezoid(image, Array([1.0, 3.0]) * u.s, axis=0))

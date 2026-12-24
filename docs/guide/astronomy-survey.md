@@ -10,7 +10,7 @@ The [photometry page](astronomy-photometry.md) shows each of these tools by itse
 works on what the step before found, on an image with the usual troubles: a sky that slopes, noise,
 galaxies among the stars, stars that touch, and pixels that do not work. The Python program at the
 [end of the page](#7-the-same-survey-in-python) prints the same lines from the same frame, run with
-AstroPy 8.0.3 and Photutils 3.1.1, and every Baryon program is built and run in CI as shown.
+AstroPy 8.0.3 and Photutils 3.2.0, and every Baryon program is built and run in CI as shown.
 
 ## 1. A frame to measure
 
@@ -164,7 +164,7 @@ def main() -> Raises[None, IndexError | KernelSizeError | KeyError | OSError | V
 
 ```text
 $ baryon run survey
-sky 230.2, noise 16.14
+sky 230.0, noise 16.05
 bad pixels: 430
 ```
 
@@ -246,32 +246,32 @@ def main() -> Raises[
 
 ```text
 $ baryon run survey
-sky 230.2, noise 16.14
+sky 230.0, noise 16.05
 bad pixels: 430
-66 groups of pixels hold 71 sources
+68 groups of pixels hold 73 sources
 label      x      y  Kron flux    error  half-light  ellipticity
-   28  194.6  159.0      13887      200        1.63         0.07
-   43  131.0  292.5      23047      193        1.35         0.40
-   47  359.6  313.2      10186      424        4.46         0.21
-   52   98.5  350.0      13623      518        5.68         0.20
-   54  341.0  351.7      13207      409        4.36         0.47
-   60  176.0  390.1      37264      255        1.54         0.00
-   62   47.4  115.2      12343      190        1.61         0.03
-   64  322.6  159.6      13839      213        1.78         0.19
-   66  255.9  177.4      12266      197        1.61         0.03
-   68  355.8  236.8      12287      200        1.61         0.04
-   70   50.8  273.2      11880      192        1.59         0.07
+   29  194.6  159.1      13914      202        1.64         0.10
+   45  131.0  292.5      23134      192        1.37         0.39
+   48  359.4  313.2      10723      499        4.98         0.27
+   53   98.7  349.9      13759      528        5.81         0.19
+   54  341.1  351.6      12274      395        4.01         0.46
+   62  176.0  390.1      37569      254        1.55         0.02
+   64   47.4  115.2      12349      191        1.63         0.06
+   66  322.5  159.6      13993      215        1.78         0.20
+   68  255.9  177.4      11907      196        1.57         0.07
+   70  355.8  236.8      11949      198        1.57         0.03
+   72   50.7  273.2      12306      194        1.61         0.03
 ```
 
 Look at the list as you would at any catalog:
 
-- **Sources 47, 52 and 54 are galaxies.** Half their light lies within 4.4 to 5.7 pixels, against
+- **Sources 48, 53 and 54 are galaxies.** Half their light lies within 4.0 to 5.8 pixels, against
   1.6 for a star.
-- **Sources 62 to 70 are the pairs**, split by `deblend_sources`, which gives the pieces new labels
+- **Sources 64 to 72 are the pairs**, split by `deblend_sources`, which gives the pieces new labels
   at the end of the list. Of each pair only the brighter star passes the limit of 10,000.
-- **Source 43 is wrong.** It is a star that lies on the dead column, cut in two: the rest of it is
-  source 44, with 5,982 electrons. It was drawn with 38,931, and both parts together hold 29,000. An
-  ellipticity of 0.40 with a small half-light radius is the hint. The next step does better.
+- **Source 45 is wrong.** It is a star that lies on the dead column, cut in two: the rest of it is
+  source 46, with 6,053 electrons. It was drawn with 38,931, and both parts together hold 29,000. An
+  ellipticity of 0.39 with a small half-light radius is the hint. The next step does better.
 
 `sources.csv` holds every source with Photutils' default columns, the flags included.
 
@@ -366,7 +366,7 @@ width, 7.5 pixels here.
 - **Table columns are copied out**, as in `found["x_centroid"].copy()`. A column belongs to its
   table, and the compiler says where the copy is needed if you forget it. [Ownership errors and how
   to fix them](ownership-rules.md) explains the rule.
-- **A list of places** is written as a loop in brackets. `list(zip(x, y))` is not built yet.
+- **A list of places** is written as a loop in brackets, or as `list(zip(x, y))`.
 
 ## 5. Check the answer
 
@@ -444,45 +444,45 @@ def main() -> Raises[
 
 ```text
 $ baryon run survey
-sky 230.2, noise 16.14
+sky 230.0, noise 16.05
 bad pixels: 430
-66 groups of pixels hold 71 sources
+68 groups of pixels hold 73 sources
 label      x      y  Kron flux    error  half-light  ellipticity
-   28  194.6  159.0      13887      200        1.63         0.07
-   43  131.0  292.5      23047      193        1.35         0.40
-   47  359.6  313.2      10186      424        4.46         0.21
-   52   98.5  350.0      13623      518        5.68         0.20
-   54  341.0  351.7      13207      409        4.36         0.47
-   60  176.0  390.1      37264      255        1.54         0.00
-   62   47.4  115.2      12343      190        1.61         0.03
-   64  322.6  159.6      13839      213        1.78         0.19
-   66  255.9  177.4      12266      197        1.61         0.03
-   68  355.8  236.8      12287      200        1.61         0.04
-   70   50.8  273.2      11880      192        1.59         0.07
+   29  194.6  159.1      13914      202        1.64         0.10
+   45  131.0  292.5      23134      192        1.37         0.39
+   48  359.4  313.2      10723      499        4.98         0.27
+   53   98.7  349.9      13759      528        5.81         0.19
+   54  341.1  351.6      12274      395        4.01         0.46
+   62  176.0  390.1      37569      254        1.55         0.02
+   64   47.4  115.2      12349      191        1.63         0.06
+   66  322.5  159.6      13993      215        1.78         0.20
+   68  255.9  177.4      11907      196        1.57         0.07
+   70  355.8  236.8      11949      198        1.57         0.03
+   72   50.7  273.2      12306      194        1.61         0.03
      x      y        fit    error     circle  neighbours  flags
-  47.4  115.2      12063      141      12072           1      0
-  53.4  118.1       5063      108       5168           1      0
- 322.6  159.8      12014      143      12242           1      0
- 328.6  162.9       4902      110       4856           1      0
- 255.8  177.3      11768      142      11797           1      0
- 261.8  180.3       4811      109       5130           1      0
- 355.7  236.8      12033      143      11879           1      0
- 361.7  239.8       5055      111       5047           1      0
-  50.6  273.2      11864      141      11534           1      0
-  56.7  276.2       4997      108       5008           1      0
- 132.2  292.5      39061      282      28455           0      1
- 176.0  390.1      37469      221      37009           0      0
-48 of 55 are drawn stars, 42 within 2 sigma
-typical error: fit 2.5%, circle 3.6%
+  47.4  115.2      11956      140      12004           1      0
+  53.4  118.2       5091      107       5260           1      0
+ 322.6  159.9      12200      144      12500           1      0
+ 328.7  162.8       4982      111       5030           1      0
+ 255.8  177.4      11921      143      11649           1      0
+ 261.9  180.4       5074      111       5086           1      0
+ 355.7  236.7      11875      143      11791           1      0
+ 361.7  239.7       4944      110       5034           1      0
+  50.7  273.2      11946      142      11938           1      0
+  56.6  276.2       5119      110       5057           1      0
+ 132.2  292.5      38843      280      28358           0      1
+ 176.0  390.1      37339      221      36917           0      0
+49 of 53 are drawn stars, 45 within 2 sigma
+typical error: fit 2.0%, circle 3.7%
 ```
 
-- **The star on the dead column is right.** The fit gives 39,061 ± 282 where 38,931 were drawn, and
-  the circle 28,455. Flag 1 says that some of its pixels were missing.
+- **The star on the dead column is right.** The fit gives 38,843 ± 280 where 38,931 were drawn, and
+  the circle 28,358. Flag 1 says that some of its pixels were missing.
 - **The pairs come out at 12,000 and 5,000** to within about two errors.
-- **Seven of the 55 are not stars.** They are the middles of seven galaxies, which are bright enough
-  for the finder. The half-light radii of step 3 tell them apart: 2.4 pixels or more for these,
+- **Four of the 53 are not stars.** They are the middles of four galaxies, which are bright enough
+  for the finder. The half-light radii of step 3 tell them apart: 2.8 pixels or more for these,
   about 1.6 for a star.
-- **42 of 48 stars are within two errors**, where perfect errors would give about 46. The errors
+- **45 of 49 stars are within two errors**, where perfect errors would give about 47. The errors
   count the noise of the pixels alone. They know nothing of a mistake in the sky's level, or of a
   star too faint to be found under a brighter one.
 
@@ -497,7 +497,7 @@ equal brightness, fitted one inside the other, and show how the shape changes fr
 outward. A Sérsic profile is one formula for the whole galaxy, whose index says how steeply the
 light falls: 1 for a disc, about 4 for an elliptical galaxy.
 
-The galaxy is source 40, a flat one near column 291 and row 276. It was drawn with a half-light
+The galaxy is source 42, a flat one near column 291 and row 276. It was drawn with a half-light
 radius of 5.0 pixels, index 1, ellipticity 0.57 and an angle of 32 degrees.
 
 File `survey/galaxy.byn`:
@@ -507,6 +507,7 @@ File `survey/galaxy.byn`:
 
 from math import pi
 
+from astrobaryon import units as u
 from astrobaryon.modeling.fitting import NonFiniteValueError, TRFLSQFitter
 from astrobaryon.modeling.models import Sersic2D
 from photutils.isophote import Ellipse, EllipseGeometry
@@ -527,7 +528,7 @@ def measure_galaxy(
     bottom = int(y) - HALF
     data = image.data[bottom:bottom + 2 * HALF, left:left + 2 * HALF].copy()
     error = image.error[bottom:bottom + 2 * HALF, left:left + 2 * HALF].copy()
-    angle = source.orientation[0] * pi / 180.0
+    angle = source.orientation[0].to(u.rad).value
 
     start = EllipseGeometry(x - f64(left), y - f64(bottom), 6.0, source.ellipticity[0], angle)
     rings = Ellipse(data, geometry=start).fit_image(minsma=3.0, maxsma=20.0, step=0.4)
@@ -583,51 +584,51 @@ def main() -> Raises[
         return
     print_grouped(stars)
     compare(stars)
-    measure_galaxy(image, sources, 40)
+    measure_galaxy(image, sources, 42)
 ```
 
 ```text
 $ baryon run survey
-sky 230.2, noise 16.14
+sky 230.0, noise 16.05
 bad pixels: 430
-66 groups of pixels hold 71 sources
+68 groups of pixels hold 73 sources
 label      x      y  Kron flux    error  half-light  ellipticity
-   28  194.6  159.0      13887      200        1.63         0.07
-   43  131.0  292.5      23047      193        1.35         0.40
-   47  359.6  313.2      10186      424        4.46         0.21
-   52   98.5  350.0      13623      518        5.68         0.20
-   54  341.0  351.7      13207      409        4.36         0.47
-   60  176.0  390.1      37264      255        1.54         0.00
-   62   47.4  115.2      12343      190        1.61         0.03
-   64  322.6  159.6      13839      213        1.78         0.19
-   66  255.9  177.4      12266      197        1.61         0.03
-   68  355.8  236.8      12287      200        1.61         0.04
-   70   50.8  273.2      11880      192        1.59         0.07
+   29  194.6  159.1      13914      202        1.64         0.10
+   45  131.0  292.5      23134      192        1.37         0.39
+   48  359.4  313.2      10723      499        4.98         0.27
+   53   98.7  349.9      13759      528        5.81         0.19
+   54  341.1  351.6      12274      395        4.01         0.46
+   62  176.0  390.1      37569      254        1.55         0.02
+   64   47.4  115.2      12349      191        1.63         0.06
+   66  322.5  159.6      13993      215        1.78         0.20
+   68  255.9  177.4      11907      196        1.57         0.07
+   70  355.8  236.8      11949      198        1.57         0.03
+   72   50.7  273.2      12306      194        1.61         0.03
      x      y        fit    error     circle  neighbours  flags
-  47.4  115.2      12063      141      12072           1      0
-  53.4  118.1       5063      108       5168           1      0
- 322.6  159.8      12014      143      12242           1      0
- 328.6  162.9       4902      110       4856           1      0
- 255.8  177.3      11768      142      11797           1      0
- 261.8  180.3       4811      109       5130           1      0
- 355.7  236.8      12033      143      11879           1      0
- 361.7  239.8       5055      111       5047           1      0
-  50.6  273.2      11864      141      11534           1      0
-  56.7  276.2       4997      108       5008           1      0
- 132.2  292.5      39061      282      28455           0      1
- 176.0  390.1      37469      221      37009           0      0
-48 of 55 are drawn stars, 42 within 2 sigma
-typical error: fit 2.5%, circle 3.6%
-  3.1 px: brightness  105.4 +/- 2.7, ellipticity 0.59, angle   30
-  4.3 px: brightness   76.2 +/- 1.7, ellipticity 0.61, angle   33
-  6.0 px: brightness   44.1 +/- 2.8, ellipticity 0.62, angle   36
-  8.4 px: brightness   15.0 +/- 1.2, ellipticity 0.52, angle   35
- 11.8 px: brightness    4.9 +/- 1.6, ellipticity 0.52, angle   35
- 16.5 px: brightness    0.7 +/- 1.4, ellipticity 0.52, angle   35
-fit: half-light radius 4.89 px, index 0.91, ellipticity 0.60, angle 33
+  47.4  115.2      11956      140      12004           1      0
+  53.4  118.2       5091      107       5260           1      0
+ 322.6  159.9      12200      144      12500           1      0
+ 328.7  162.8       4982      111       5030           1      0
+ 255.8  177.4      11921      143      11649           1      0
+ 261.9  180.4       5074      111       5086           1      0
+ 355.7  236.7      11875      143      11791           1      0
+ 361.7  239.7       4944      110       5034           1      0
+  50.7  273.2      11946      142      11938           1      0
+  56.6  276.2       5119      110       5057           1      0
+ 132.2  292.5      38843      280      28358           0      1
+ 176.0  390.1      37339      221      36917           0      0
+49 of 53 are drawn stars, 45 within 2 sigma
+typical error: fit 2.0%, circle 3.7%
+  3.1 px: brightness   93.4 +/- 2.1, ellipticity 0.57, angle   27
+  4.3 px: brightness   59.4 +/- 1.7, ellipticity 0.54, angle   34
+  6.0 px: brightness   39.5 +/- 2.2, ellipticity 0.59, angle   34
+  8.4 px: brightness   14.2 +/- 2.2, ellipticity 0.56, angle   24
+ 11.8 px: brightness    4.6 +/- 1.7, ellipticity 0.56, angle   24
+ 16.5 px: brightness    3.9 +/- 1.4, ellipticity 0.56, angle   24
+fit: half-light radius 5.26 px, index 1.08, ellipticity 0.59, angle 29
 ```
 
-The profile finds the half-light radius and the ellipticity to within 5%, and the angle to a degree.
+The profile finds the half-light radius and the ellipticity to within 6%, and the angle to 3 degrees.
 The ellipses agree with it from 3 to 6 pixels. From 8 pixels outward their shape no longer changes:
 the light there is as faint as the noise of one pixel, so each ellipse keeps the shape of the last
 one that could be fitted.
@@ -635,7 +636,7 @@ one that could be fitted.
 - **The catalog gives the first guess**: the centre, the ellipticity and the angle. An ellipse fit
   needs a start that is roughly right, and a semimajor axis where the galaxy is well above the
   noise. Started at 20 pixels, it would find nothing.
-- **`sources.select_label(40)`** is a catalog of one source, so its values are arrays of one number:
+- **`sources.select_label(42)`** is a catalog of one source, so its values are arrays of one number:
   `source.x_centroid[0]`.
 - **`data[...].copy()`** cuts the galaxy out. A slice is a view of the image, and the fits need an
   image of their own.
@@ -715,7 +716,7 @@ print(f"{len(fit_off)} of {len(stars)} are drawn stars, {within} within 2 sigma"
 print(f"typical error: fit {100.0 * np.median(fit_off):.1f}%, "
       f"circle {100.0 * np.median(circle_off):.1f}%")
 
-source = sources.select_label(40)
+source = sources.select_label(42)
 half = 40  # the cutout reaches this many pixels each way
 left, bottom = int(source.x_centroid) - half, int(source.y_centroid) - half
 part = (slice(bottom, bottom + 2 * half), slice(left, left + 2 * half))
@@ -724,8 +725,8 @@ angle = source.orientation.value * np.pi / 180.0
 start = EllipseGeometry(x, y, 6.0, flat, angle)
 rings = Ellipse(data[part], geometry=start).fit_image(minsma=3.0, maxsma=20.0, step=0.4)
 for ring in rings.to_table():
-    print(f"{ring['sma']:5.1f} px: brightness {ring['intens']:6.1f} +/- {ring['intens_err']:3.1f}, "
-          f"ellipticity {ring['ellipticity']:.2f}, angle {ring['pa'].value:4.0f}")
+    print(f"{ring['sma']:5.1f} px: brightness {ring['intensity']:6.1f} +/- {ring['intensity_err']:3.1f}, "
+          f"ellipticity {ring['ellipticity']:.2f}, angle {ring['orientation'].value:4.0f}")
 rows, columns = np.indices((2 * half, 2 * half)).astype(float)
 guess = Sersic2D(amplitude=50.0, r_eff=source.flux_radius(0.5).value, n=1.5, x_0=x, y_0=y,
                  ellip=flat, theta=angle)

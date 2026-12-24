@@ -1,21 +1,27 @@
 //! `for i in prange(start, stop, step):` (language reference, "Parallel and vector loops"; decision
-//! 0018). The loop body becomes its own body, [outlined](mir::Body::outlined), that runs one
-//! iteration; the loop becomes a [`ParallelFor`](mir::TerminatorKind::ParallelFor) that runs it
-//! once per iteration on the runtime's threads.
+//! 0018). The loop body becomes its own body, [outlined](mir::Body::outlined), that runs a chunk of
+//! iterations in order; the loop becomes a [`ParallelFor`](mir::TerminatorKind::ParallelFor) that
+//! runs it for every chunk on the runtime's threads. The chunk's loop is part of the body, so the
+//! passes that make a serial loop faster, such as moving its index checks before it, work on a
+//! parallel one too (roadmap 2.20).
 //!
-//! The outlined body takes, in order: the iteration number, counted from 0; the loop's start, when
-//! the loop does not start at 0 with step 1; each *shared* variable the body uses, one assigned
-//! before the loop, borrowed when the body only reads it and `InOut` when it writes into it; each
-//! shared scalar the body reduces into, such as `total += x` or `low = min(low, x)`; and each
-//! array listed in `accumulate=`, `InOut`, which the body only adds into (the `accumulate`
-//! module). The loop variable is computed from the iteration number as `start + iteration *
-//! step`. Variables first assigned in the body are private: they are the outlined body's own, and
-//! are dropped when the iteration ends, so `continue` returns. So are the variables an earlier
-//! loop bound first that this one assigns afresh, such as a second `for i in prange(n):` (the
-//! `parallel_private` module).
+//! The outlined body takes, in order: the number of the chunk's first iteration, counted from 0;
+//! the loop's start, when the loop does not start at 0 with step 1; each *shared* variable the
+//! body uses, one assigned before the loop, borrowed when the body only reads it and `InOut` when
+//! it writes into it; each shared scalar the body reduces into, such as `total += x` or `low =
+//! min(low, x)`; each array listed in `accumulate=`, `InOut`, which the body only adds into (the
+//! `accumulate` module); and the number of the first iteration after the chunk
+//! ([`chunk_end`](mir::Body::chunk_end)). The loop variable is computed from the iteration number
+//! as `start + iteration * step`. Variables first assigned in the body are private: they are the
+//! outlined body's own, and are dropped when the iteration ends, where `continue` goes too. So are
+//! the variables an earlier loop bound first that this one assigns afresh, such as a second `for i
+//! in prange(n):` (the `parallel_private` module).
 //!
 //! A loop over device arrays runs on a GPU (decision 0099): it gets an error edge, as a call that
-//! can raise does, for the `DeviceError` it can fail with.
+//! can raise does, for the `DeviceError` it can fail with. A device runs each iteration on its own,
+//! so the body of such a loop runs the one its first parameter names and has no chunk.
+//! So does the body of a loop that has a long loop in a long loop of its own, which gains nothing
+//! from the chunk's loop around them (roadmap 2.39).
 //!
 //! The checker proved the body safe to run this way (its `parallel` module): shared arrays are
 //! written only at the loop variable's index, shared scalars only as reductions, and nothing leaves
@@ -60,6 +66,9 @@ pub(crate) enum Use {
     /// Reduces into it with this operator.
     Reduce(ReductionOperator),
 }
+
+/// The most steps of a loop inside a `prange` loop's body that count as no loop of its own.
+const SHORT_LOOP: i128 = 16;
 
 /// One value passed to an outlined body: its name, type and mode there, and the variable it
 /// stands for, by binding, when it is one.
@@ -204,17 +213,26 @@ impl<'db> Builder<'db> {
         passed.extend(reduced);
         let (accumulations, targets) = pass_accumulated(accumulated, &mut passed);
 
+        // The checker recorded an error for a loop that runs on a GPU, and only for one. A device
+        // runs one iteration at a time; a thread runs a chunk of them, unless the body has a long
+        // loop in a long loop of its own.
+        let errors = self.typed.errors(statement).to_vec();
+        let chunked = errors.is_empty() && self.loops_deep(statement) < 3;
+        if chunked {
+            passed.push(("last".into(), i64, Mode::Owned, None));
+        }
+        let last = chunked.then(|| Local::new(passed.len()));
+
         let mut nested = self.nested(statement, &passed, &self.rebound(statement));
         nested.accumulated = targets;
-        nested.iteration(statement, offset.then_some(step));
+        nested.body.chunk_end = last;
+        nested.iterations(statement, offset.then_some(step), last);
         let body = match nested.finish() {
             Ok(body) => body,
             Err(diagnostics) => return self.report(diagnostics),
         };
         let position = u32::try_from(self.body.outlined.len()).unwrap_or(u32::MAX);
         self.body.outlined.push(body);
-        // The checker recorded an error for a loop that runs on a GPU, and only for one.
-        let errors = self.typed.errors(statement).to_vec();
         let device = self.error_edge(&errors, statement);
         self.then(statement, |target| TerminatorKind::ParallelFor {
             body: position,
@@ -233,6 +251,44 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// How deep the loops of `node` go: 1 for a loop with none inside, 2 for one with a loop
+    /// inside. A short loop is not counted ([`Builder::is_short_loop`]).
+    ///
+    /// From 3 on, the body of a `prange` loop runs one iteration at a time. Its own loop in a loop
+    /// covers thousands of elements, so a chunk's loop around them saves nothing, and with it LLVM
+    /// kept the addresses of all the arrays' rows for the whole chunk and ran out of registers: a
+    /// stencil over a cube took a tenth longer (roadmap 2.39).
+    fn loops_deep(&self, node: NodeId) -> usize {
+        let deepest = self.tree.children(node).map(|child| self.loops_deep(child));
+        let looped = matches!(self.tree.kind(node), SyntaxKind::For | SyntaxKind::While)
+            && !self.is_short_loop(node);
+        usize::from(looped) + deepest.max().unwrap_or(0)
+    }
+
+    /// Whether `node` is a `for` loop over a `range` that ends at a constant of at most
+    /// [`SHORT_LOOP`], such as the three coordinates of a particle or the pairs of them. Its few
+    /// steps are written out one after another, so a body made of such loops does little work for
+    /// each iteration, and a chunk's loop around it saves a fifth of the time.
+    fn is_short_loop(&self, node: NodeId) -> bool {
+        let Some(iterator) = self.tree.child(node, Role::Iterator) else {
+            return false;
+        };
+        let Some(arguments) = self.tree.child(iterator, Role::Arguments) else {
+            return false;
+        };
+        let given: Vec<NodeId> = self
+            .tree
+            .children_with(arguments, Role::Item)
+            .filter(|_| self.is_range(iterator))
+            .collect();
+        let stop = match given.as_slice() {
+            [stop] | [_, stop] => *stop,
+            _ => return false,
+        };
+        self.constant_integer(stop)
+            .is_some_and(|stop| stop <= SHORT_LOOP)
+    }
+
     /// The number of iterations of a loop from `start` to `bound` by the constant `step`, in a
     /// new `i64` temporary, 0 when the loop runs no iteration: what
     /// [`range_length`](Self::range_length) gives `reversed(range(...))`. Computed from the
@@ -245,10 +301,9 @@ impl<'db> Builder<'db> {
         self.range_length((start, limit), Stride::Constant(step), ty, node)
     }
 
-    /// In an outlined body: sets the loop variable from the iteration number, `start +
-    /// iteration * step` when `step` is given and the iteration number itself otherwise, runs
-    /// the loop body, and returns.
-    fn iteration(&mut self, statement: NodeId, step: Option<i128>) {
+    /// In an outlined body: runs the iterations from the first parameter up to `last`, in order,
+    /// or the one iteration the first parameter names when `last` is `None`, and returns.
+    fn iterations(&mut self, statement: NodeId, step: Option<i128>, last: Option<Local>) {
         let Some(variable) = self
             .tree
             .child(statement, Role::Target)
@@ -256,8 +311,32 @@ impl<'db> Builder<'db> {
         else {
             return self.unsupported(statement, "this `prange` loop variable");
         };
+        let first = Local::new(1);
+        match last {
+            None => self.iteration(statement, variable, first, step),
+            Some(last) => self.counted_loop_from(
+                statement,
+                (statement, Operand::Copy(Place::from(first)), last),
+                &mut |builder, counter| builder.iteration(statement, variable, counter, step),
+                &mut |builder, next, _| builder.terminate(TerminatorKind::Goto(next), statement),
+            ),
+        }
+        self.return_none(statement);
+        self.terminate(TerminatorKind::Return, statement);
+    }
+
+    /// Runs iteration number `iteration`: sets the loop variable `variable` to `start +
+    /// iteration * step` when `step` is given and to the iteration number itself otherwise, runs
+    /// the loop body, and drops what the iteration made, so the next starts with none of it.
+    fn iteration(
+        &mut self,
+        statement: NodeId,
+        variable: Local,
+        iteration: Local,
+        step: Option<i128>,
+    ) {
         let ty = self.local_type(variable);
-        let iteration = Operand::Copy(Place::from(Local::new(1)));
+        let iteration = Operand::Copy(Place::from(iteration));
         let value = match step {
             None => Rvalue::Use(iteration),
             Some(step) => {
@@ -289,9 +368,7 @@ impl<'db> Builder<'db> {
         self.loops.pop();
         self.jump(&mut Some(finish), statement);
         self.start(finish);
-        self.return_none(statement);
         self.drop_all(statement);
-        self.terminate(TerminatorKind::Return, statement);
     }
 
     /// The shared variables the body of the `prange` loop `statement` uses, by binding, with

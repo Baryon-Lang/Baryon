@@ -1,0 +1,117 @@
+"""What `print` writes for a `Time` and a `TimeDelta`, one or many: AstroPy's `str(t)`, the time in
+its own format, and what stands in `repr(t)` (roadmap 4.2.18.23).
+
+Internal to the standard library: `Time.__str__` and `Time.__repr__` use it. Many times are shown as
+NumPy shows an array of them, and only those shown are written out.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.time import Time
+from astrobaryon_time_delta import TimeDelta
+from astrobaryon_time_texts import datetime_text
+from shown_numbers import SHOWN_WHOLE, shown_fields, shown_places, shown_words
+
+
+def _datetime_text(t: Time[f64]) -> str:
+    """The time as `str` of a `datetime`. A `datetime` cannot hold a leap second or a year outside
+    1 to 9999, where AstroPy's `print` raises: such a time is written as ISO text."""
+    try:
+        return datetime_text(t.jd1, t.jd2, t.scale)
+    except ValueError:
+        return t.iso
+
+
+def time_number(t: Time[f64]) -> f64 | None:
+    """The time in its format, when that is a number."""
+    name = t.format
+    if name == "jd":
+        return t.jd
+    if name == "mjd":
+        return t.mjd
+    if name == "unix":
+        return t.unix
+    if name == "unix_tai":
+        return t.unix_tai
+    if name == "gps":
+        return t.gps
+    if name == "cxcsec":
+        return t.cxcsec
+    if name == "galexsec":
+        return t.galexsec
+    if name == "stardate":
+        return t.stardate
+    if name == "decimalyear":
+        return t.decimalyear
+    if name == "jyear":
+        return t.jyear
+    if name == "byear":
+        return t.byear
+    return None
+
+
+def _format_text(t: Time[f64]) -> str:
+    """The time in its format, one that is text."""
+    name = t.format
+    if name == "isot":
+        return t.isot
+    if name == "yday":
+        return t.yday
+    if name == "fits":
+        return t.fits
+    if name == "byear_str":
+        return t.byear_str
+    if name == "jyear_str":
+        return t.jyear_str
+    if name == "datetime":
+        return _datetime_text(t)
+    return t.iso
+
+
+def time_text(t: Time[f64]) -> str:
+    """The time in its format, as AstroPy's `str(t)`."""
+    number = time_number(t)
+    if number is None:
+        return _format_text(t)
+    return f"{number}"
+
+
+def _datetime_word(text: str) -> str:
+    """The `datetime` whose `str` is `text` as Python's `repr` writes it,
+    `datetime.datetime(2025, 1, 15, 8, 0)`: no seconds when they are zero."""
+    parts = text.replace("-", " ").replace(":", " ").replace(".", " ").split()
+    numbers = [part.lstrip("0") for part in parts]
+    while len(numbers) > 5 and numbers[-1] == "":
+        numbers.pop()
+    named = [number.copy() if number != "" else "0" for number in numbers]
+    return "datetime.datetime(" + ", ".join(named) + ")"
+
+
+def times_text(times: Time[Array[f64, 1]]) -> str:
+    """The times in their format, as AstroPy's `str(times)` writes them: numbers as an array, text
+    in quotes."""
+    count = len(times)
+    # AstroPy leaves out the middle from 1000 times on, one fewer than NumPy.
+    places = shown_places(count, SHOWN_WHOLE - 1)
+    numbers: list[f64] = []
+    words: list[str] = []
+    for place in places:
+        one = times[place]
+        number = time_number(one)
+        if number is not None:
+            numbers.append(number)
+        elif one.format == "datetime":
+            words.append(_datetime_word(_datetime_text(one)))
+        else:
+            words.append(f"'{_format_text(one)}'")
+    if len(numbers) > 0:
+        words = shown_fields(numbers)
+    return shown_words(words, " ", 0, count)
+
+
+def deltas_text(deltas: TimeDelta[Array[f64, 1]]) -> str:
+    """The intervals in their format, as AstroPy's `str(deltas)` writes them."""
+    values = deltas.value
+    places = shown_places(len(values), SHOWN_WHOLE - 1)
+    return shown_words(shown_fields([values[place] for place in places]), " ", 0, len(values))

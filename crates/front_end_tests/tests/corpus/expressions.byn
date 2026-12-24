@@ -4,7 +4,7 @@ def expressions(items: list[int], a: int, b: int):
     unique = {1, 2}
     squares = {x * x for x in items}
     names = {x: str(x) for x in items}
-    total = max(x * x for x in items)
+    total = len(x * x for x in items)
     pairs = (x for x in items)
     if (n := len(items)) > 10:
         pass

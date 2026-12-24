@@ -1,0 +1,291 @@
+"""The chi-squared distribution of the `stats` module, `scipy.stats.chi2` (roadmap 3.23.1).
+
+The functions above the class are the standard distribution, with `loc` 0 and `scale` 1; the
+class shifts and scales them. An internal file: a program imports `chi2` from `stats`.
+"""
+
+from math import inf, isnan, lgamma, log, nan, sqrt
+from random import Generator
+
+from special import gammainc, gammaincc, gammainccinv, gammaincinv
+from stats_densities import log_of, poisson_logarithm, poisson_probability, positive
+from stats_draws import open_uniforms
+
+
+@elementwise
+def _pdf(z: f64, df: f64) -> f64:
+    """The standard density, `(z / 2)**(df / 2 - 1) exp(-z / 2) / (2 gamma(df / 2))` from 0 up."""
+    if not df > 0.0 or isnan(z):
+        return nan
+    if z < 0.0 or z == inf:
+        return 0.0
+    if z == 0.0:
+        if df == 2.0:
+            return 0.5
+        return inf if df < 2.0 else 0.0
+    if df < 2.0:
+        return poisson_probability(df / 2.0, z / 2.0) * df / (2.0 * z)
+    return poisson_probability(df / 2.0 - 1.0, z / 2.0) / 2.0
+
+
+@elementwise
+def _logpdf(z: f64, df: f64) -> f64:
+    """The logarithm of the standard density."""
+    if not df > 0.0 or isnan(z):
+        return nan
+    if z < 0.0 or z == inf:
+        return -inf
+    if z == 0.0:
+        if df == 2.0:
+            return -log(2.0)
+        return inf if df < 2.0 else -inf
+    if df < 2.0:
+        return (df / 2.0 - 1.0) * log(z / 2.0) - z / 2.0 - lgamma(df / 2.0) - log(2.0)
+    return poisson_logarithm(df / 2.0 - 1.0, z / 2.0) - log(2.0)
+
+
+@elementwise
+def _cdf(z: f64, df: f64) -> f64:
+    """The probability of a standard value of at most `z`."""
+    if not df > 0.0:
+        return nan
+    return 0.0 if z <= 0.0 else gammainc(df / 2.0, z / 2.0)
+
+
+@elementwise
+def _sf(z: f64, df: f64) -> f64:
+    """The probability of a standard value above `z`."""
+    if not df > 0.0:
+        return nan
+    return 1.0 if z <= 0.0 else gammaincc(df / 2.0, z / 2.0)
+
+
+@elementwise
+def _ppf(q: f64, df: f64) -> f64:
+    """The standard value whose `_cdf` is `q`."""
+    if not (df > 0.0 and q >= 0.0 and q <= 1.0):
+        return nan
+    return 2.0 * gammaincinv(df / 2.0, q)
+
+
+@elementwise
+def _isf(q: f64, df: f64) -> f64:
+    """The standard value whose `_sf` is `q`."""
+    if not (df > 0.0 and q >= 0.0 and q <= 1.0):
+        return nan
+    return 2.0 * gammainccinv(df / 2.0, q)
+
+
+class chi2(Struct, Copy):
+    """The chi-squared distribution with `df` degrees of freedom: the sum of the squares of `df`
+    standard normal values.
+
+    `chi2(df)` fixes the parameters, and its methods take what is left, `chi2(df).cdf(x)`. Each
+    method can also be called on the class with the parameters after its own argument, as in SciPy:
+    `chi2.cdf(x, df)`. A number gives a number and an array gives an array, element by element. A
+    parameter outside its range gives NaN.
+    """
+
+    df: f64
+    """The degrees of freedom, above 0."""
+    loc: f64 = 0.0
+    """What is added to each value."""
+    scale: f64 = 1.0
+    """What each value is multiplied by, above 0."""
+
+    def pdf(self, x: f64) -> f64:
+        """The density at `x`, as `scipy.stats.chi2.pdf`."""
+        return _pdf((x - self.loc) / positive(self.scale), self.df) / self.scale
+
+    def pdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`pdf` of each element of `x`."""
+        return _pdf((x - self.loc) / positive(self.scale), self.df) / self.scale
+
+    def pdf(x: f64, df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`pdf` with the parameters given in the call: `chi2.pdf(x, df, loc, scale)`."""
+        return _pdf((x - loc) / positive(scale), df) / scale
+
+    def pdf(x: Array[f64, 1], df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`pdf` of each element of `x`, with the parameters given in the call."""
+        return _pdf((x - loc) / positive(scale), df) / scale
+
+    def logpdf(self, x: f64) -> f64:
+        """The natural logarithm of the density at `x`, as `scipy.stats.chi2.logpdf`."""
+        return _logpdf((x - self.loc) / positive(self.scale), self.df) - log(self.scale)
+
+    def logpdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logpdf` of each element of `x`."""
+        return _logpdf((x - self.loc) / positive(self.scale), self.df) - log(self.scale)
+
+    def logpdf(x: f64, df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logpdf` with the parameters given in the call: `chi2.logpdf(x, df, loc, scale)`."""
+        return _logpdf((x - loc) / positive(scale), df) - log(scale)
+
+    def logpdf(x: Array[f64, 1], df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logpdf` of each element of `x`, with the parameters given in the call."""
+        return _logpdf((x - loc) / positive(scale), df) - log(scale)
+
+    def cdf(self, x: f64) -> f64:
+        """The probability of a value of at most `x`, as `scipy.stats.chi2.cdf`."""
+        return _cdf((x - self.loc) / positive(self.scale), self.df)
+
+    def cdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`cdf` of each element of `x`."""
+        return _cdf((x - self.loc) / positive(self.scale), self.df)
+
+    def cdf(x: f64, df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`cdf` with the parameters given in the call: `chi2.cdf(x, df, loc, scale)`."""
+        return _cdf((x - loc) / positive(scale), df)
+
+    def cdf(x: Array[f64, 1], df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`cdf` of each element of `x`, with the parameters given in the call."""
+        return _cdf((x - loc) / positive(scale), df)
+
+    def logcdf(self, x: f64) -> f64:
+        """The logarithm of `cdf(x)`, as `scipy.stats.chi2.logcdf`."""
+        z = (x - self.loc) / positive(self.scale)
+        return log_of(_cdf(z, self.df), _sf(z, self.df))
+
+    def logcdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logcdf` of each element of `x`."""
+        z = (x - self.loc) / positive(self.scale)
+        return log_of(_cdf(z, self.df), _sf(z, self.df))
+
+    def logcdf(x: f64, df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logcdf` with the parameters given in the call: `chi2.logcdf(x, df, loc, scale)`."""
+        z = (x - loc) / positive(scale)
+        return log_of(_cdf(z, df), _sf(z, df))
+
+    def logcdf(x: Array[f64, 1], df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logcdf` of each element of `x`, with the parameters given in the call."""
+        z = (x - loc) / positive(scale)
+        return log_of(_cdf(z, df), _sf(z, df))
+
+    def sf(self, x: f64) -> f64:
+        """The probability of a value above `x`, exact where `1 - cdf(x)` has no digits left, as
+        `scipy.stats.chi2.sf`."""
+        return _sf((x - self.loc) / positive(self.scale), self.df)
+
+    def sf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`sf` of each element of `x`."""
+        return _sf((x - self.loc) / positive(self.scale), self.df)
+
+    def sf(x: f64, df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`sf` with the parameters given in the call: `chi2.sf(x, df, loc, scale)`."""
+        return _sf((x - loc) / positive(scale), df)
+
+    def sf(x: Array[f64, 1], df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`sf` of each element of `x`, with the parameters given in the call."""
+        return _sf((x - loc) / positive(scale), df)
+
+    def logsf(self, x: f64) -> f64:
+        """The logarithm of `sf(x)`, as `scipy.stats.chi2.logsf`."""
+        z = (x - self.loc) / positive(self.scale)
+        return log_of(_sf(z, self.df), _cdf(z, self.df))
+
+    def logsf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logsf` of each element of `x`."""
+        z = (x - self.loc) / positive(self.scale)
+        return log_of(_sf(z, self.df), _cdf(z, self.df))
+
+    def logsf(x: f64, df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logsf` with the parameters given in the call: `chi2.logsf(x, df, loc, scale)`."""
+        z = (x - loc) / positive(scale)
+        return log_of(_sf(z, df), _cdf(z, df))
+
+    def logsf(x: Array[f64, 1], df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logsf` of each element of `x`, with the parameters given in the call."""
+        z = (x - loc) / positive(scale)
+        return log_of(_sf(z, df), _cdf(z, df))
+
+    def ppf(self, q: f64) -> f64:
+        """The value whose `cdf` is `q`, as `scipy.stats.chi2.ppf`."""
+        return self.loc + positive(self.scale) * _ppf(q, self.df)
+
+    def ppf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`ppf` of each element of `q`."""
+        return self.loc + positive(self.scale) * _ppf(q, self.df)
+
+    def ppf(q: f64, df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`ppf` with the parameters given in the call: `chi2.ppf(q, df, loc, scale)`."""
+        return loc + positive(scale) * _ppf(q, df)
+
+    def ppf(q: Array[f64, 1], df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`ppf` of each element of `q`, with the parameters given in the call."""
+        return loc + positive(scale) * _ppf(q, df)
+
+    def isf(self, q: f64) -> f64:
+        """The value whose `sf` is `q`, as `scipy.stats.chi2.isf`."""
+        return self.loc + positive(self.scale) * _isf(q, self.df)
+
+    def isf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`isf` of each element of `q`."""
+        return self.loc + positive(self.scale) * _isf(q, self.df)
+
+    def isf(q: f64, df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`isf` with the parameters given in the call: `chi2.isf(q, df, loc, scale)`."""
+        return loc + positive(scale) * _isf(q, df)
+
+    def isf(q: Array[f64, 1], df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`isf` of each element of `q`, with the parameters given in the call."""
+        return loc + positive(scale) * _isf(q, df)
+
+    def mean(self) -> f64:
+        """The mean, as `scipy.stats.chi2.mean`."""
+        return self.loc + self.scale * positive(self.df)
+
+    def mean(df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The mean with the parameters given in the call."""
+        return chi2(df, loc, scale).mean()
+
+    def var(self) -> f64:
+        """The variance, as `scipy.stats.chi2.var`."""
+        return positive(self.scale) * self.scale * 2.0 * positive(self.df)
+
+    def var(df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The variance with the parameters given in the call."""
+        return chi2(df, loc, scale).var()
+
+    def std(self) -> f64:
+        """The standard deviation, as `scipy.stats.chi2.std`."""
+        return sqrt(self.var())
+
+    def std(df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The standard deviation with the parameters given in the call."""
+        return chi2(df, loc, scale).std()
+
+    def median(self) -> f64:
+        """The median, as `scipy.stats.chi2.median`."""
+        return self.ppf(0.5)
+
+    def median(df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The median with the parameters given in the call."""
+        return chi2(df, loc, scale).median()
+
+    def stats(self) -> tuple[f64, f64]:
+        """The mean and the variance, as `scipy.stats.chi2.stats` gives by default."""
+        return (self.mean(), self.var())
+
+    def stats(df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> tuple[f64, f64]:
+        """The mean and the variance with the parameters given in the call."""
+        return chi2(df, loc, scale).stats()
+
+    def interval(self, confidence: f64) -> tuple[f64, f64]:
+        """The two ends of the range about the median that holds a value with probability
+        `confidence`, with the same chance on each side."""
+        return (self.ppf((1.0 - confidence) / 2.0), self.ppf((1.0 + confidence) / 2.0))
+
+    def interval(confidence: f64, df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> tuple[f64, f64]:
+        """`interval` with the parameters given in the call."""
+        return chi2(df, loc, scale).interval(confidence)
+
+    def rvs(self, size: int, random_state: InOut[Generator]) -> Array[f64, 1]:
+        """`size` values drawn at random: `ppf` of each number the generator `random_state` draws.
+        """
+        return self.ppf(open_uniforms(size, random_state))
+
+    def rvs(
+        df: f64, loc: f64 = 0.0, scale: f64 = 1.0, *, size: int, random_state: InOut[Generator]
+    ) -> Array[f64, 1]:
+        """`rvs` with the parameters given in the call."""
+        return chi2(df, loc, scale).rvs(size, random_state)

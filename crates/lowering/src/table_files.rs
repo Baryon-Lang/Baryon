@@ -416,17 +416,7 @@ impl<'db> Builder<'db> {
             }));
             let dimension = decomposed.map(|unit| unit.dimension().to_string());
             bases.push(self.table_text_constant(&dimension.unwrap_or_default()));
-            let given = renamed.iter().find(|(field, _)| *field == column.name);
-            names.push(match given {
-                Some(&(_, name)) => {
-                    // The list owns its texts, so it takes a copy of the program's.
-                    let name = self.borrow(name);
-                    let text = Type::new(self.db, TypeKind::Str);
-                    let copy = self.frame_call("table_name", Vec::new(), vec![name], text, node)?;
-                    Operand::Move(Place::from(copy))
-                }
-                None => self.table_text_constant(&column.name),
-            });
+            names.push(self.name_in_file(column, &renamed, node)?);
         }
         let text = Type::new(self.db, TypeKind::Str);
         Some([
@@ -439,9 +429,27 @@ impl<'db> Builder<'db> {
         ])
     }
 
+    /// The name that `column` of the call `node` has in the file, for a list that owns its texts:
+    /// what `renamed` gives for it, or its own. `None` after reporting that the library is
+    /// missing.
+    pub(crate) fn name_in_file(
+        &mut self,
+        column: &Column<'db>,
+        renamed: &[(&'db str, NodeId)],
+        node: NodeId,
+    ) -> Option<Operand<'db>> {
+        let Some(&(_, name)) = renamed.iter().find(|(field, _)| *field == column.name) else {
+            return Some(self.table_text_constant(&column.name));
+        };
+        let name = self.borrow(name);
+        let text = Type::new(self.db, TypeKind::Str);
+        let copy = self.frame_call("table_name", Vec::new(), vec![name], text, node)?;
+        Some(Operand::Move(Place::from(copy)))
+    }
+
     /// What `columns=` of the call `node` says: each field's name with the expression that gives
     /// its column's name in the file. Empty without the keyword.
-    fn renamed_columns(&self, node: NodeId) -> Vec<(&'db str, NodeId)> {
+    pub(crate) fn renamed_columns(&self, node: NodeId) -> Vec<(&'db str, NodeId)> {
         let Some(table) = self.keyword_of(node, "columns") else {
             return Vec::new();
         };

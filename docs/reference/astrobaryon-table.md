@@ -76,8 +76,9 @@ costs what they cost.
 | Operation | What happens to the unit |
 | --- | --- |
 | `stars[mask]`, a slice, `head`, `itertuples`, `df[["a", "b"]]`, `drop`, `rename` | Kept |
-| `sort_values`, `drop_duplicates`, `dropna`, a loop over groups | Kept |
-| `concat`, the inner `merge` | Kept; a column that both frames have must have the same unit in both |
+| `sort_values`, `take`, `round`, `drop_duplicates`, a loop over groups | Kept |
+| `dropna`, `fillna` | Kept. A NaN is a missing quantity: `dropna` drops its row, and `fillna({"parallax": 0.0 * u.mas})` fills it with a quantity, which converts |
+| `concat`, `merge` | Kept; a column that both frames have must have the same unit in both. A left, right or outer join and `concat(..., join="outer")` leave NaN where a row has no value |
 | `groupby(...).agg(...)` with `sum`, `mean`, `min`, `max`, `first`, `last`, `median`, `std` | Kept |
 | `agg` with `var` | Squared |
 | `agg` with `count`, `size`, `nunique` | None: they are plain numbers |
@@ -90,8 +91,8 @@ These are compile errors:
 
 - **`describe` of a frame with such a column.** Its result puts a count, a mean and a minimum in
   one column, and a count has no unit. Choose the plain columns first.
-- **A left, right or outer `merge` that would leave gaps in such a column**, and a field
-  `Quantity[u.mas] | None`. A missing quantity is NaN.
+- **A field `Quantity[u.mas] | None`.** A missing quantity is NaN, which `isna`, `dropna` and
+  `fillna` take as missing.
 - **`read_csv`, `to_csv`, `read_parquet`, `to_parquet`, `fits.getdata` and `fits.writeto`** of a
   frame with such a column. Those files hold plain numbers, and the unit would be lost. The error
   names `Table`.
@@ -149,8 +150,11 @@ tdb 2460690.9166666665
 - **`shots.seen = times` replaces the column**, scale and all.
 - **`print` shows each time in the column's format**, as AstroPy does.
 
-These are compile errors that say what to do instead: `groupby` or `merge` by a column of times, and
-`agg`, `drop_duplicates` and `describe` of one (make a column of numbers first,
+- **`groupby("night").agg(first=("seen", "min"), last=("seen", "max"))`** gives the earliest and the
+  latest time of each group, as columns of times; `first`, `last`, `count` and `size` work too.
+
+These are compile errors that say what to do instead: `groupby` or `merge` by a column of times, the
+other reductions of `agg`, and `drop_duplicates` and `describe` of one (make a column of numbers first,
 `shots.assign(day=shots.seen.mjd)`); a join that would leave gaps in one, and a field `Time | None`;
 and the plain files, `to_csv`, `read_csv`, Parquet and `fits`, which would lose the scale.
 
@@ -456,12 +460,16 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 - Stacking or joining positions in a frame that is itself at many times, such as an `AltAz` with a time
   for each row, which stops the program.
 - Choosing a table of a FITS file that has several, AstroPy's `hdu=`; `Table.read` reads the first.
-- Grouping and joining by a time, reducing a column of times, and times that may be missing.
+- Grouping and joining by a time, the mean time of each group in `agg`, and times that may be missing.
 - Columns with several values in a row, and complex columns.
 - `Table.meta` and the columns' descriptions: a frame does not keep them. `Table.read` skips the
   file's, and `Table.info` gives them.
 
 ## For AstroPy users
+
+[Three AstroPy table programs in Baryon](astropy-table-programs.md) shows whole programs side by side.
+[Coming from AstroPy's tables](../guide/astropy-tables.md) follows AstroPy's own guide section by
+section. In short:
 
 | AstroPy | Baryon | Differences |
 | --- | --- | --- |
@@ -472,9 +480,12 @@ to 0.44, three runs each. AstroPy 8.0.3 on the same machine takes 1.22 and 2.42 
 | `t["seen"] = Time(...)`, `t[t["seen"] > t0]` | `seen: Time` in the struct, `t[t.seen > t0]` | The same |
 | `t["place"] = SkyCoord(...)`, `t["place"].galactic` | `place: SkyCoord` in the struct, `t.place.galactic` | The same |
 | `t[t["place"].separation(c) < r]` | `t[t.place.separation(c).degree < 1.0]` | An `Angle` is compared by its number of degrees |
-| `t["parallax"].mask` | `isnan(stars.parallax.value)` | A missing quantity is NaN |
+| `t["parallax"].mask` | `stars.parallax.isna()` | A missing quantity is NaN |
 | `t.group_by("kind").groups.aggregate(np.mean)` | `stars.groupby("kind").mean()` | [pandas's names](dataframe-operations.md) |
-| `vstack([a, b])`, `join(a, b)` | `concat([a, b])`, `a.merge(b, on="name")` | The same |
+| `vstack([a, b])` | `concat([a, b], join="outer")` | `concat([a, b])` alone is for tables with the same columns, and finds a misspelled one. AstroPy's `join_type="inner"` is `join="inner"` |
+| `hstack([a, b])` | `concat([a, b], axis=1)` | Columns with one name are renamed first, where AstroPy adds `_1` and `_2` |
+| `join(a, b, keys="name", join_type="left")` | `a.merge(b, on="name", how="left")` | The keys are always written |
+| `unique(t, keys="name")` | `t.drop_duplicates(subset="name")` | The rows keep their order, where AstroPy sorts them |
 | `t.info`, `t.colnames` | `Table.info("stars.ecsv")`, `info.names` | Of a file, before it is read |
 | `t.meta`, `t["parallax"].description` | `info.meta`, `info.descriptions` | Of the file, as text. A frame has none |
 

@@ -8,17 +8,30 @@ the rest of NumPy's statistics functions, with NumPy's names and results ([decis
 | Function | Result | NumPy |
 | --- | --- | --- |
 | `median(a)` | The middle value of `a` sorted, or the mean of the two middle values | `numpy.median(a)` |
+| `median(m, axis=k)` | The median of each column of a matrix for `k = 0`, of each row for `k = 1` | `numpy.median(m, axis=k)` |
+| `median(stack, axis=k)` | The median of each line of an `Array[f64, 3]`: for `k = 0`, of each pixel over the images | `numpy.median(stack, axis=k)` |
 | `quantile(a, q)` | The value below which a fraction `q` of `a` lies, `q` from 0 to 1 | `numpy.quantile(a, q)` |
 | `percentile(a, q)` | The same with `q` in percent, from 0 to 100 | `numpy.percentile(a, q)` |
+| `percentile(a, [16.0, 50.0, 84.0])` | Several percentiles in one array, from a list or an array of `q` | `numpy.percentile(a, [16, 50, 84])` |
+| `nansum`, `nanmean`, `nanstd`, `nanmin`, `nanmax`, `nanmedian`, `nanpercentile` | The statistics of [what is not NaN](#leaving-out-nans) | The same names |
 | `average(a, weights)` | The mean of `a` weighted by `weights` | `numpy.average(a, weights=weights)` |
-| `histogram(a, bins)` | The counts of `a` in `bins` equal bins, and the bins' edges | `numpy.histogram(a, bins)` |
+| `histogram2d(x, y, bins=10)` | The number of points in each cell of a grid, and the grid's edges in x and in y | `numpy.histogram2d(x, y, bins)` |
+| `histogram(a, bins=10, range=None, density=False, weights=None)` | The counts of `a` in equal bins or between given edges, and the bins' edges | `numpy.histogram` |
 | `cov(x, y)` | The 2 by 2 covariance matrix of `x` and `y` | `numpy.cov(x, y)` |
 | `corrcoef(x, y)` | The 2 by 2 matrix of correlation coefficients of `x` and `y` | `numpy.corrcoef(x, y)` |
 
-Each takes rank-1 `Array[f64, 1]`s, and each gives the bits NumPy gives for the same arrays: it
+For a list, [Python's `statistics` module](python-modules.md#statistics) has `mean`, `median`,
+`stdev` and the rest under Python's names.
+
+Each takes rank-1 `Array[f64, 1]`s, `median` and the `nan` functions a matrix or a stack of images
+too, and `percentile` a matrix; and each gives the bits NumPy gives for the same arrays: it
 rounds in the same places, not just to the same precision, so a test can compare a result with
 NumPy's using `==`. The one exception is the last bit of `cov` and `corrcoef`, where NumPy's
 order depends on the machine; see [`cov` and `corrcoef`](#cov-and-corrcoef).
+
+The module also has the [probability distributions](probability-distributions.md) of `scipy.stats`,
+such as `norm` and `t`, and its [tests](statistical-tests.md), such as `ttest_ind` and `linregress`,
+and `bootstrap` and `gaussian_kde` under [resampling and densities](statistical-resampling.md).
 
 ```python
 from stats import median, percentile
@@ -31,15 +44,52 @@ def summary(times: Array[f64, 1]):
 
 ## `median`
 
-`median(a)` sorts nothing: it copies `a` once and moves the middle element into place, an
-expected 1.5n comparisons and one pass for the smallest element after it when it needs two, so it
-costs about as much as three passes over the array. `a` itself is unchanged. For an even length
+`median(a)` sorts nothing. Below 2,500 elements it copies `a` once and moves the middle element
+into place, an expected 1.5n comparisons and one pass for the smallest element after it when it
+needs two, so it costs about as much as three passes over the array. A longer array is not copied:
+a sample gives two bounds with the middle between them, and two passes, on every core, count what
+lies below and take out the few elements between. A million elements take 1.5 ms on one core and
+0.9 ms on four. `a` itself is unchanged. For an even length
 the result is `(x + y) / 2` of the two middle values, NumPy's formula, so the median of
 `[1.0, 2.0, 3.0, 4.0]` is `2.5`. A middle of `-0.0` gives `0.0`, as in NumPy, which takes the mean
 of the middle values, and a mean starts from `0.0`.
 
 A NaN anywhere in `a` makes the median NaN, as in NumPy, since a NaN has no place in the sorted
 order. An empty array's median is NaN too; NumPy also warns.
+
+`median(m)` of an `Array[f64, 2]` is the median of all its elements, such as the pixels of an
+image, and `median(m, axis=0)` and `median(m, axis=1)` give one for each column and each row
+(roadmap 1.14.32). An axis may count from the end, and one a matrix does not have panics, where
+NumPy raises `AxisError`. With an axis, one row or column is copied at a time.
+
+```python
+from stats import median
+
+
+def main() -> None:
+    image = Array([[3.0, 1.0, 2.0], [0.0, 5.0, 4.0]])
+    print(median(image))          # 2.5
+    print(median(image, axis=0))  # [1.5 3.  3. ]
+    print(median(image, axis=1))  # [2. 4.]
+```
+
+`median(stack, axis=0)` of an `Array[f64, 3]`, one image after another, is the median of each pixel
+over the images, which takes a cosmic ray or a satellite out of a set of exposures. It copies the
+values of one row of pixels at a time and runs on every core: twenty images of a million pixels
+take 0.05 s on four cores and 0.19 s on one, where NumPy takes 0.33 s.
+
+```python
+import fits
+from stats import median
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    frames = Array.zeros((5, 512, 512))
+    for i in range(5):
+        frames[i, :, :] = fits.getdata(f"bias_{i}.fits")
+    bias = median(frames, axis=0)
+    fits.writeto("bias.fits", bias, overwrite=True)
+```
 
 ## `quantile` and `percentile`
 
@@ -63,6 +113,44 @@ where NumPy raises an exception: both are mistakes in the program rather than in
 panic: assertion failed: percentile needs q from 0 to 100
 ```
 
+Several percentiles at once, `percentile(a, [16.0, 50.0, 84.0])`, copy `a` once for all and give an
+array with one element for each. `percentile(image, 99.5)` and `percentile(image, [1.0, 99.0])` take
+the pixels of a matrix together.
+
+## Leaving out NaNs
+
+A NaN marks a value that is missing: a pixel [sigma clipping](astrobaryon-stats.md) took out, a gap
+in a light curve, a bad row. The functions above give NaN when one is there. These leave the NaNs out,
+with NumPy's names and bits:
+
+| Function | Result |
+| --- | --- |
+| `nansum(a)` | The sum, each NaN taken as 0 |
+| `nanmean(a)` | The mean of the elements that are not NaN |
+| `nanstd(a, ddof=0)` | Their standard deviation, dividing by their count less `ddof` |
+| `nanmin(a)`, `nanmax(a)` | The smallest and the largest of them |
+| `nanmedian(a)` | Their median |
+| `nanpercentile(a, q)` | Their percentile `q`, of an array or a matrix |
+
+All but `nanpercentile` take an array of one, two or three dimensions, and of two or three also
+`axis=`, one axis, counted from the end when it is negative.
+
+```python
+from math import nan
+from stats import nanmean, nanmedian
+
+
+def main():
+    frames = Array([[10.0, 11.0, nan], [12.0, nan, nan]])
+    print(nanmean(frames))            # 11.0
+    print(nanmean(frames, axis=0))    # [11. 11. nan]
+    print(nanmedian(frames, axis=1))  # [10.5 12. ]
+```
+
+Where nothing is left the result is NaN, and 0 for `nansum`; NumPy also writes a warning. The sums
+add the elements in NumPy's order, with 0 in the place of each NaN. `nanmin` and `nanmax` of an
+empty array panic, where NumPy raises `ValueError`.
+
 ## `average`
 
 `average(a, weights)` is `(a * weights).sum() / weights.sum()`, each sum added in NumPy's pairwise
@@ -81,7 +169,7 @@ def center_of_mass(x: Array[f64, 1], m: Array[f64, 1]) -> f64:
 
 ## `histogram`
 
-`histogram(a, bins)` returns a tuple `(counts, edges)`: `counts` is an `Array[int, 1]` of `bins`
+`histogram(a, bins=10)` returns a tuple `(counts, edges)`: `counts` is an `Array[int, 1]` of `bins`
 counts, and `edges` an `Array[f64, 1]` of the `bins + 1` bin edges, evenly spaced from the
 smallest element of `a` to the largest. Bin `k` counts the elements from `edges[k]` up to but not
 including `edges[k + 1]`; the last bin also counts the largest element, so every element is
@@ -105,6 +193,60 @@ def show_distribution(energies: Array[f64, 1]):
     counts, edges = histogram(energies, 10)
     for k in range(10):
         print(f"{edges[k]:8.3f} to {edges[k + 1]:8.3f}: {counts[k]}")
+```
+
+The other arguments are NumPy's:
+
+- `range=(first, last)` spreads the bins over that range. Elements outside it, NaN among them, are
+  not counted.
+- `bins=` takes the edges as an array, `Array([0.0, 1.0, 10.0])`, evenly spaced or not. The counts
+  of elements outside them are left out, and `edges` is a copy. Edges that fall, or fewer than
+  two, panic.
+- `density=True`, written as a literal, divides each count by the number counted and its bin's
+  width, so the bars' areas add to 1. The counts are then an `Array[f64, 1]`.
+- `weights=` adds each element's weight in place of 1, and gives an `Array[f64, 1]` too. With
+  equal bins the sums have NumPy's bits; with edges NumPy takes them from a running sum of all the
+  weights, so its last digits can differ.
+
+```python
+from stats import histogram
+
+
+def main() -> None:
+    lifetimes = Array([0.3, 0.4, 1.2, 2.5, 7.0])
+    density, edges = histogram(lifetimes, bins=4, range=(0.0, 4.0), density=True)
+    print(density)  # [0.5  0.25 0.25 0.  ]
+    counts, _ = histogram(lifetimes, bins=Array([0.0, 1.0, 10.0]))
+    print(counts)  # [2 3]
+```
+
+Bins named by a rule, `bins="auto"`, are in
+[`astrobaryon.stats`](astrobaryon-blocks.md) for the blocks, Knuth, Scott and Freedman rules; count
+the bins yourself for the others.
+
+## `histogram2d`
+
+`histogram2d(x, y, bins=10)` counts the points `(x[i], y[i])` on a grid of `bins` by `bins` equal
+cells, or of `bins[0]` in x by `bins[1]` in y when `bins` is a tuple. It returns `(H, xedges,
+yedges)`: `H[i, j]` is the number of points in bin `i` of x and bin `j` of y, an `f64` as NumPy
+gives it, and the edges are those `histogram` gives for `x` and for `y`. A point on an edge
+belongs to the cell above it, except on the last edge. The counts and edges equal NumPy's
+exactly. It panics when `x` and `y` differ in length, and as `histogram` does. It makes three
+passes over the points. `byplot`'s [`hist2d`](plotting.md#points-counted-on-a-grid) draws the
+counts.
+
+```python
+from stats import histogram2d
+
+
+def main() -> None:
+    x = Array([0.0, 1.0, 2.0, 3.0, 4.0])
+    y = Array([1.0, 3.0, 2.0, 5.0, 4.0])
+    H, xedges, yedges = histogram2d(x, y, (2, 4))
+    print(H)       # [[1. 0. 1. 0.]
+                   #  [0. 1. 0. 2.]]
+    print(xedges)  # [0. 2. 4.]
+    print(yedges)  # [1. 2. 3. 4. 5.]
 ```
 
 ## `cov` and `corrcoef`
@@ -136,6 +278,5 @@ def correlation(x: Array[f64, 1], y: Array[f64, 1]) -> f64:
 The first version takes rank-1 `f64` arrays. NumPy's `axis=` argument, several quantiles in
 one call, its other quantile methods, and arrays of other element types are not built: they need
 functions that accept arrays of any rank or element type, which the standard library cannot
-write yet. `histogram`'s other ways to choose bins, such as a list of edges or `"auto"`,
-`range=`, `weights=` and `density=`, and `cov` and `corrcoef` of more than two variables are not
-built either.
+write yet. `histogram2d`'s bins from edges, bins chosen by a rule such as `"auto"`, `range=`,
+`weights=` and `density=`, and `cov` and `corrcoef` of more than two variables are not built either.

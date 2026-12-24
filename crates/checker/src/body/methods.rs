@@ -12,7 +12,9 @@ use crate::properties::is_property;
 use crate::traits::{self, Trait, UserTrait};
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Callee, Declaration, Key, Mode, Parameter, Primitive, Signature, Type, TypeKind};
+use types::{
+    Callee, Declaration, Item, Key, Mode, Parameter, Primitive, Signature, Type, TypeKind,
+};
 
 impl<'db> Body<'db> {
     /// Whether the container method `callee` on a value of type `base` changes that value:
@@ -30,8 +32,8 @@ impl<'db> Body<'db> {
     }
 
     /// `value.method(arguments)` when `value`, of type `base`, is of a class of the standard
-    /// library whose methods the checker types itself: a `Path`'s, a FITS `Header`'s `get`, or
-    /// a `NetCDF` or HDF5 file's; or is a `DeviceArray`. `None` for any other call.
+    /// library whose methods the checker types itself: a `Path`'s, a FITS `Header`'s `get`, `set`
+    /// and `pop`, or a `NetCDF` or HDF5 file's; or is a `DeviceArray`. `None` for any other call.
     fn library_class_method(
         &mut self,
         node: NodeId,
@@ -45,8 +47,11 @@ impl<'db> Body<'db> {
         {
             return Some(result);
         }
-        if self.is_header(base) && callee == "get" {
-            return Some(self.header_get(node, value, base, arguments));
+        if self.is_header(base)
+            && let Some(result) =
+                self.header_method(node, (value, base), callee, arguments, expected)
+        {
+            return Some(result);
         }
         self.device_method(node, (value, base), callee, arguments)
             .or_else(|| self.netcdf_method(node, (value, base), callee, arguments, expected))
@@ -84,20 +89,23 @@ impl<'db> Body<'db> {
             return self.lowerer.unknown();
         }
         let converted = self.standing_quantity(function, (value, base), &callee);
-        if let Some(result) = self.quantity_to(node, converted, &callee, arguments) {
+        if let Some(result) = self
+            .quantity_to(node, converted, &callee, arguments)
+            .or_else(|| self.quantity_or_column(node, (value, base), &callee, arguments))
+        {
             return result;
         }
         // A method of a quantity's array, such as `sum`, is the array's, in its unit (0078).
         let written = base;
         let Some((base, unit)) = self.unit_method_view(node, base, &callee) else {
-            self.untyped(arguments);
-            return self.lowerer.unknown();
+            return self.untyped(arguments);
         };
         if base != written {
-            let result = match self.container_method(node, base, &callee, arguments) {
-                Some(result) => result,
-                None => self.untyped(arguments),
-            };
+            let checked = self.method_units(node, written, &callee, arguments);
+            let result = self
+                .container_method(node, base, &callee, arguments)
+                .unwrap_or_else(|| self.untyped(arguments));
+            self.forget_early(&checked);
             return self.with_unit(result, unit);
         }
         if let Some(result) =
@@ -109,6 +117,9 @@ impl<'db> Body<'db> {
             let result = self.standard_method(node, standard, &callee, arguments);
             self.used_receiver(value, base, &callee);
             return result;
+        }
+        if let Some(item) = base.set_item(self.db) {
+            return self.set_method(node, (value, base), item, &callee, arguments);
         }
         if let &TypeKind::Dict { key, value: held } = base.kind(self.db) {
             return self.dict_method(node, (value, base), (key, held), &callee, arguments);
@@ -157,6 +168,21 @@ impl<'db> Body<'db> {
             return self.called_destructor(function, arguments);
         }
         self.struct_member_call(node, function, attribute, &nominal, receiver, arguments)
+    }
+
+    /// The methods decided before the receiver's own: those of a quantity, `dot` of two quantity
+    /// arrays, and `std` and `var` of a frame's column that do not name `ddof`. `None` for every
+    /// other call.
+    fn quantity_or_column(
+        &mut self,
+        node: NodeId,
+        (value, base): (NodeId, Type<'db>),
+        callee: &str,
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        self.unit_method(node, (value, base), callee, arguments)
+            .or_else(|| self.quantity_dot(node, base, callee, arguments))
+            .or_else(|| self.column_spread(node, (value, base), callee, arguments))
     }
 
     /// The call `node` of the member `attribute` of a struct `nominal`, the callee `function`,
@@ -323,6 +349,18 @@ impl<'db> Body<'db> {
                     }
                     // A method of a constant's value, `c.to(u.m / u.s)`, is an ordinary call.
                     Some(Kind::Constant) => return None,
+                    Some(Kind::Function)
+                        if !subscript
+                            && self.makes_a_value(Item::new(
+                                self.db,
+                                self.lowerer.package,
+                                file,
+                                name,
+                            )) =>
+                    {
+                        self.untyped(arguments);
+                        return Some(self.member_of_function(value, attribute));
+                    }
                     _ if subscript => return None,
                     _ => Vec::new(),
                 };

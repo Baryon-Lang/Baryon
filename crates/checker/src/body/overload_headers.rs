@@ -17,8 +17,14 @@ impl Body<'_> {
         let Some(statement) = statement else {
             return tree.text(overload, text).to_owned();
         };
-        let start = tree.span(statement).start() as usize;
-        one_line(&text[start..])
+        // A decorator, `@elementwise`, says nothing about the arguments.
+        let start = tree
+            .children_with(statement, Role::Decorator)
+            .last()
+            .map_or(tree.span(statement).start(), |decorator| {
+                tree.span(decorator).end()
+            });
+        one_line(text[start as usize..].trim_start())
     }
 }
 

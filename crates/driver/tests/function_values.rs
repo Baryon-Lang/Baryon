@@ -250,6 +250,50 @@ Raises[f64, ValueError]]`
   --> main.byn:25:17
    |
 25 |     print(apply(fails))
-   |                 ^^^^^ type `Callable[[f64, f64], Raises[f64, ValueError]]`"
+   |                 ^^^^^ type `Callable[[f64, f64], Raises[f64, ValueError]]`
+   = note: it can raise `ValueError`, which this `Callable` cannot: pass a function that makes \
+the call under `try:` and returns a value under `except ValueError:`"
+    );
+}
+
+/// A function that can raise, or a `lambda` that calls one, given to a `Callable` whose result is
+/// a type parameter is the mismatch it is where the result is `int`: the type parameter is the
+/// value alone. It once stood for the whole `Raises[int, Failed]`, and the build wrote past the
+/// value's place on the stack (issue #3005).
+#[test]
+fn a_type_parameter_is_never_a_raises_type() {
+    let program = "
+class Failed(Exception):
+    message: str
+
+
+def count(n: int) -> Raises[int, Failed]:
+    raise Failed(\"none\")
+
+
+def made[T](build: Callable[[int], T]) -> T:
+    return build(1)
+
+
+def main():
+    print(made(count))
+    print(made(lambda i: count(i)))
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `build` has type `Callable[[i64], i64]` here, found `Callable[[i64], Raises[i64, Failed]]`
+  --> main.byn:14:16
+   |
+14 |     print(made(count))
+   |                ^^^^^ type `Callable[[i64], Raises[i64, Failed]]`
+   = note: it can raise `Failed`, which this `Callable` cannot: pass a function that makes the call under `try:` and returns a value under `except Failed:`
+
+error: `build` has type `Callable[[i64], i64]` here, found `Callable[[i64], Raises[i64, Failed]]`
+  --> main.byn:15:16
+   |
+15 |     print(made(lambda i: count(i)))
+   |                ^^^^^^^^^^^^^^^^^^ type `Callable[[i64], Raises[i64, Failed]]`
+   = note: it can raise `Failed`, which this `Callable` cannot: pass a function that makes the call under `try:` and returns a value under `except Failed:`"
     );
 }

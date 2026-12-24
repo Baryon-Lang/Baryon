@@ -30,8 +30,9 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 1. **Units are checked when the program is compiled.** A unit is part of a number's type,
    `Quantity[u.km]`, so adding metres to seconds is a compile error rather than a
    `UnitConversionError` at run time. Only a conversion with `equivalencies=`, such as
-   `u.spectral()`, is checked when the program runs, and raises that error. Units parsed from
-   text, such as `u.Unit("km / s")`, are not built yet
+   `u.spectral()`, is checked when the program runs, and raises that error. A unit may be
+   written as text, `u.Unit("km / s")`, when the text is in the program itself; one read while the
+   program runs is not built yet
    ([Units](units.md), [AstroPy's units](astrobaryon-units.md#for-astropy-users)).
 2. **The modules keep AstroPy's names under `astrobaryon`.** `from astrobaryon.coordinates import
    SkyCoord`, `from astrobaryon import units as u`; FITS files are the built-in `fits` module,
@@ -41,20 +42,22 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
    constructor names, and the frames are a closed set that a program cannot add to
    ([Cosmology](astrobaryon-cosmology.md#for-astropy-users),
    [the coverage list](astropy-coverage.md) for each base class).
-4. **A frame is named by text, with its attributes as keywords.** `SkyCoord(...,
-   frame="fk5", equinox="J1975")` where AstroPy writes `frame=FK5(equinox="J1975")`
-   ([Positions on the sky](sky-coordinates.md#for-astropy-users)).
-5. **Numbers need their unit or their format.** `SkyCoord(ra=10.68 * u.deg, dec=41.27 *
-   u.deg)` or `SkyCoord(ra=10.68, dec=41.27, unit="deg")`, the unit as text rather than
-   `unit=u.deg`; `Time(2460690.5, format="jd")`, as a bare number raises
-   ([Positions on the sky](sky-coordinates.md#for-astropy-users),
+4. **A frame is made with its brackets**, `frame=ICRS()`, where AstroPy also takes the class,
+   `frame=ICRS`. Beside angles that are not quantities it is named by text, with its attributes as
+   keywords: `SkyCoord(ra, dec, unit="deg", frame="fk5", equinox="J1975")`
+   ([Positions on the sky](sky-coordinates.md#for-astropy-users)). A frame holds no position of its
+   own: `ICRS(ra=ra, dec=dec)` is a compile error that writes the `SkyCoord` line to use.
+5. **Numbers need their unit or their format.** `SkyCoord(ra=10.68 * u.deg, dec=41.27 * u.deg)` or
+   `SkyCoord(ra=10.68, dec=41.27, unit=u.deg)`; `Time(2460690.5, format="jd")`, as a bare number
+   raises ([Positions on the sky](sky-coordinates.md#for-astropy-users),
    [Time](astrobaryon-time.md#for-astropy-users)).
-6. **A plain list has no unit.** Write `Array([10.0, 20.0]) * u.deg`, not `[10.0, 20.0] * u.deg`.
-   `Time([...])`, `SkyCoord(Array([...]) * u.deg, ...)` and `Angle(Array([...]) * u.deg)` then hold
-   many times, positions or angles, chosen as in AstroPy: `stars[2]`, `stars[1:5]`, `stars[mask]`
-   ([Many positions on the sky](sky-coordinate-arrays.md),
+6. **A list of numbers is an array only beside a unit.** `[10.0, 20.0] * u.deg` is one, as in
+   AstroPy; `[1, 2] * 2` repeats the list, as in Python. `Time([...])`, `SkyCoord([...] * u.deg,
+   ...)` and `Angle([...], u.deg)` hold many times, positions or angles, chosen as in AstroPy:
+   `stars[2]`, `stars[1:5]`, `stars[mask]` ([Many positions on the sky](sky-coordinate-arrays.md),
    [Many times at once](astrobaryon-time.md#many-times-at-once)).
-7. **Distances are held in parsecs.** A `SkyCoord`'s distance is kept and printed in parsecs,
+7. **Distances are held in parsecs.** A `SkyCoord`'s distance is kept and printed in parsecs
+   ([What they print](printing-sky-values.md)),
    and an `ITRS` position's `x`, `y` and `z` are parsecs that stop the program for a direction
    with no distance ([Positions on the sky](sky-coordinates.md#for-astropy-users)).
 8. **Nothing is downloaded.** The Earth orientation table comes with the release or from the
@@ -87,7 +90,7 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.coordinates`: positions and frames | `astrobaryon.coordinates` | [Positions on the sky](sky-coordinates.md#for-astropy-users) |
 | `astropy.coordinates`: `match_coordinates_sky`, `search_around_sky` | The same, and the methods of `SkyCoord` | [Matching catalogs](sky-matching.md#for-astropy-users) |
 | `astropy.coordinates`: functions of angles and points, `get_constellation`, `match_coordinates_3d` | The same | [Angles and points on the sky](sky-functions.md#for-astropy-users) |
-| `astropy.coordinates`: `LSRK`, `LSRD`, `LSR` | The same | [Standards of rest](sky-frames.md#at-rest-among-the-stars) |
+| `astropy.coordinates`: `LSRK`, `LSRD`, `LSR`, `GalacticLSR` | The same | [Standards of rest](sky-frames.md#at-rest-among-the-stars) |
 | `astropy.coordinates`: velocities in another frame, `radial_velocity_correction` | The same | [Velocities of stars](sky-velocities.md#for-astropy-users) |
 | `astropy.coordinates`: `SkyOffsetFrame`, `spherical_offsets_to`, `directional_offset_by` | The same | [Offsets from a target](sky-offsets.md#for-astropy-users) |
 | `astropy.coordinates`: `HADec`, `SkyCoord(az=..., alt=..., frame=AltAz(...))` | The same | [Hour angles and pointing directions](sky-pointing.md#for-astropy-users) |
@@ -100,6 +103,9 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.io.fits`: tables | `fits` | [FITS tables](fits-tables.md#for-astropy-users) |
 | `astropy.io.fits`: `open`, `HDUList` | `fits`; one type `fits.HDU` for every kind of HDU | [Opening a file](data-files.md#opening-a-file) |
 | `astropy.io.fits`: `PrimaryHDU`, `ImageHDU`, `BinTableHDU`, `hdul.append`, `hdul.writeto` | `fits`, a table made of a `DataFrame` | [Writing a file of several HDUs](data-files.md#writing-a-file-of-several-hdus) |
+| `astropy.io.fits`: `fits.open(name, mode="update")` | `fits` | [Changing a FITS file in place](fits-updates.md) |
+| `astropy.io.fits`: `FITSDiff`, `HDUDiff`, `HeaderDiff`, `printdiff` | `fits` | [Comparing FITS files](fits-compare.md) |
+| `astropy.io.fits`: `Column`, `ColDefs`, `BinTableHDU.from_columns`, `hdu.columns` | `fits` | [Tables made of columns](fits-tables.md#tables-made-of-columns) |
 | `astropy.io.fits`: `getval`, `setval`, `delval`, `info` | `fits` | [Changing and listing a file](data-files.md#changing-and-listing-a-file) |
 | `astropy.io.fits`: headers | `fits` | [FITS headers](fits-headers.md#differences-from-astropy) |
 | `astropy.table` | `astrobaryon.table` and `DataFrame` | [Tables with units](astrobaryon-table.md#for-astropy-users) |

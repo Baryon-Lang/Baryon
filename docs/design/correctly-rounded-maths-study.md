@@ -168,6 +168,23 @@ nanoseconds a value:
 The time series pipeline, 200,000 rows on one core, takes 1.55 s with glibc, 1.77 with row 1.13.25
 and 1.18 with both; 500,000 rows on four cores take 1.11, 1.25 and 0.87.
 
+Row 1.13.28 adds `pow`, measured on the same processor: a constant power takes 7.4 nanoseconds in a
+loop and 13 one at a time, and `exp` of a power 9.4 to 11 against 24 to 37.
+
+Row 1.13.42 adds `atan`, `atan2` and `hypot`, in nanoseconds a value for loops of 16 to a million
+values on the same kind of processor:
+
+| | One at a time | Eight at a time |
+| --- | --- | --- |
+| `atan(y)` | 10.4 to 11.8 | 3.9 to 4.1 |
+| `atan2(y, x)` | 12.7 to 14.3 | 4.2 to 4.5 |
+| `hypot(y, x)` | 5.7 to 6.1 | 1.8 to 2.2 |
+
+Row 1.13.44 adds `log`, `log2` and `log10`: 2.1 to 2.3 nanoseconds in a loop over a thousand values
+and 4.0 to 4.5 one at a time.
+
+Row 4.7.48 adds `asin`: 4.3 to 5.1 nanoseconds eight at a time and 7.4 to 10.5 one at a time.
+
 ## What it buys and what it costs
 
 | | Today | Correctly rounded |

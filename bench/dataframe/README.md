@@ -75,8 +75,9 @@ What they say:
 - `filter`, `assign` and `missing` were single compiled loops over the columns. The first two
   were ahead of pandas on one core and `missing` was behind it; it and `filter` are faster since
   [they choose rows on every core](#rows-chosen-on-every-core-2026-12-23).
-- `sort` is ahead of pandas. `sort_values` by a column of `f64` deals the values into buckets and
-  sorts each one, and half of what is left is copying the three columns into their new order.
+- `sort` is ahead of pandas. `sort_values` by a column of `f64` dealt the values into buckets and
+  sorted each one here; since roadmap 1.14.45 it sorts them by their bits, in 0.72 of the time.
+  Half of what is left is copying the three columns into their new order.
   Since roadmap 3.13.32 every core copies a part: with four cores a sort of a table of four
   columns took 0.32 s, from 0.58, where one core takes 0.93.
 - `merge` was a little behind pandas, and is faster since
@@ -125,8 +126,23 @@ Half the time went to sorting the rows by key, which a sum does not need, and al
 core. Now one pass finds the first row of each key and one pass for each new column adds each row
 to its key's sum, both in up to 64 parts in parallel. The parts follow from the rows and the keys,
 not from the cores, and each sum is the exact sum of its values rounded once, so every machine
-gives the same bits. A key that may be `None`, several keys or a key of floats still sorts, on one
-core.
+gives the same bits. Several keys or a key of floats still sort, on one core.
+
+### Columns that may hold `None` without a sort, 2026-12-24
+
+A million rows in a thousand groups, one element in 20 missing, in milliseconds, best of 12 runs.
+
+| | One core, before | One core, after | Four cores, before | Four cores, after |
+| --- | --- | --- | --- | --- |
+| `sum` of `f64 \| None` | 32.1 | 10.3 | 14.4 | 2.7 |
+| `max` of `f64 \| None` | 28.7 | 10.7 | 13.2 | 4.3 |
+| `sum` of `i64 \| None` | 25.5 | 9.3 | 16.2 | 2.4 |
+| `sum` by a key of `i64 \| None` | 29.4 | 10.8 | 12.2 | 3.3 |
+| Inner `merge` on `i64 \| None`, 900 rows on the right | 61.7 | 32.4 | 60.0 | 14.5 |
+| Left `merge` on it | 55.6 | 20.6 | 64.2 | 10.5 |
+
+The rows were sorted only to leave out those with a `None`. Now a copy of the column marks them: NaN
+among floats, which every reduction leaves out, and among keys a number that no row has.
 
 ### Every reduction but two without a sort, 2026-12-23
 
@@ -212,6 +228,28 @@ a[mask] on an array, 1 core           0.071    0.035            0.035
 ```
 
 Below 262,144 rows a frame's rows are chosen on one core as before.
+
+### Keys of text numbered by their distinct texts, 2026-12-24
+
+Before and after roadmap 3.13.37: a `groupby("name")["price"].mean()` and a `sort_values("name")` of
+a table of a text and a float, on one core of the machine above, with pandas 3.1.2. Milliseconds,
+fastest of 9, or of 12 runs of that for the tables of 20,000 rows and fewer.
+
+```text
+rows      distinct    groupby before   after  pandas    sort before   after  pandas
+300,000        200              52.9     6.2      18             76      28     177
+300,000      9,000              58.5    15.6                     95      62
+300,000    150,000              74.5    74.9                     88      89
+300,000    300,000              91.5    86.4     212             83      81     211
+ 20,000     20,000              2.70    2.82                   2.46    2.49
+  2,000      1,001             0.149   0.154                  0.188   0.192
+  1,000      1,000             0.093   0.096                  0.084   0.087
+```
+
+Before, every row's text took part in a merge sort, three quarters of the time of the `groupby`.
+Now a dict numbers the distinct texts in one pass, and only they are sorted. The pass stops as soon
+as more than one row in 32 has brought a new text, since the dict then costs more than it saves.
+That lost pass is the 1 to 4 percent more that the small tables of different texts take.
 
 ### With Polars, 2026-11-18
 

@@ -1,4 +1,4 @@
-"""Photutils-Baryon's isophote fitter (roadmap 4.7.13), as Photutils 3.1.1's
+"""Photutils-Baryon's isophote fitter (roadmap 4.7.13), as Photutils 3.2.0's
 `isophote/fitter.py`: the iteration that corrects one ellipse's centre, position angle and
 ellipticity from the harmonics of the intensity round it until the largest harmonic is small
 against the scatter. Internal to `photutils.isophote`, whose `Ellipse` calls it.
@@ -11,31 +11,32 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import cos, inf, isnan, pi, pow, sin
+import warnings
 
-from photutils_isoharmonics import (
-    first_and_second_harmonic_function, fit_first_and_second_harmonics,
-)
-from photutils_isointegrate import integrate, no_points
-from photutils_isoresult import Isophote, central, measure
-from photutils_isosample import (
-    Sampling, array_std, as_array, copied, finite_gradient, fresh, update,
-)
+from math import cos, inf, isfinite, isnan, pi, sin, sqrt
+
+from astrobaryon.utils.exceptions import AstropyUserWarning
+from photutils_isogeometry import EllipseGeometry
+from photutils_isoharmonics import harmonic_design, least_squares, model
+from photutils_isointegrate import no_points
+from photutils_isomeasure import central, measure
+from photutils_isopixels import bilinear
+from photutils_isoresult import Isophote
+from photutils_isosample import Sampling, array_std, as_array, copied, fresh, update
 
 MAX_EPS: Final = 0.95  # the largest ellipticity a correction may reach
 _MIN_EPS: Final = 0.05  # the ellipticity an ellipse of ellipticity 0 is given
 _HALF_PI: Final = 1.5707963267948966  # Photutils' `PI2`, pi / 2
+_LEAST: Final = 5  # the fewest samples whose harmonics are fitted
 
 
 class Settings(Struct):
-    """The fitter's settings, Photutils' `EllipseFitter.fit` keywords."""
+    """The fitter's settings, Photutils' `Ellipse.fit_isophote` keywords."""
 
     conver: f64  # the convergence factor: stop when the largest harmonic is below it
     fflag: f64  # the least fraction of samples kept for a fit to continue
-    maxgerr: f64  # the largest relative gradient error outward
     minit: int  # the least iterations
     maxit: int  # the most iterations
-    going_inwards: bool  # whether the fit is inward, where the gradient's error is not checked
 
 
 def fit(
@@ -43,73 +44,115 @@ def fit(
     settings: Settings,
 ) -> Isophote:
     """Fits the ellipse of `start`, Photutils' `EllipseFitter.fit`: each iteration fits the
-    first and second harmonics, stops on convergence (code 0), too few samples (1), a gradient
-    that cannot guide (-1) or the iteration limit (2), and else corrects the parameter of the
-    largest free harmonic. A sample with none kept, or whose harmonics cannot be fitted, gives
-    an invalid isophote with code 3."""
+    first and second harmonics, stops with too few samples (code 1), on convergence (0) or at
+    the iteration limit (2), and else corrects the parameter of the largest free harmonic, by
+    half when that takes back the correction before it. A gradient that does not fall, or a
+    correction past an ellipticity of 0.95 or off the image, stops too (5). All but a converged
+    fit give the ellipse whose largest harmonic was least. Fewer than 5 samples, or harmonics
+    that cannot be fitted, give an invalid isophote with code 3 and an `AstropyUserWarning`; an
+    ellipse with every parameter fixed is measured without fitting (4). An ellipticity fixed at
+    0 fixes the angle too."""
     sample = start
     fixed = sample.geometry.fix.copy()
-    lexceed = False
+    if fixed[3] and sample.geometry.eps == 0.0:
+        fixed[2] = True
+    if fixed[0] and fixed[1] and fixed[2] and fixed[3]:
+        return unfitted(sample, image, mask, fixed)
+    if sample.geometry.eps <= 0.0 and not fixed[3]:
+        _unround(sample.geometry, fixed)
+        sample.extracted = False
     minimum_value = inf
     minimum = copied(sample)
+    last_index = -1
+    last_harmonic = 0.0
     for i in range(settings.maxit):
         update(sample, image, mask, fixed)
-        if len(sample.points.intensities) < 1:
-            sample.geometry.fix = fixed.copy()
-            return measure(sample, image, mask, i + 1, False, 3)
         phi = as_array(sample.points.angles)
         intensities = as_array(sample.points.intensities)
-        try:
-            harmonics = fit_first_and_second_harmonics(phi, intensities)
-        except RuntimeError:
-            sample.geometry.fix = fixed.copy()
+        if phi.shape[0] < _LEAST:
+            warnings.warn(
+                f"Too small sample to warrant a fit. SMA is {sample.geometry.sma}",
+                AstropyUserWarning,
+            )
             return measure(sample, image, mask, i + 1, False, 3)
-        coefficients = harmonics.coefficients.copy()
-        index = _largest(coefficients, fixed)
-        largest = coefficients[index + 1]
+        design = harmonic_design(phi, [1, 2])
+        try:
+            harmonics = least_squares(design, intensities)
+        except RuntimeError as error:
+            warnings.warn(
+                f"The harmonic fit failed at SMA {sample.geometry.sma}: {error.message}",
+                AstropyUserWarning,
+            )
+            return measure(sample, image, mask, i + 1, False, 3)
+        index = _largest(harmonics.coefficients, fixed)
+        largest = harmonics.coefficients[index + 1]
         if abs(largest) < minimum_value:
             minimum_value = abs(largest)
             minimum = copied(sample)
-        model = first_and_second_harmonic_function(phi, coefficients)
-        scatter = array_std(intensities - model, 0)
-        converged = settings.conver * sample.sector_area * scatter > abs(largest)
-        if converged and i >= settings.minit - 1:
-            update(sample, image, mask, fixed)
-            return measure(sample, image, mask, i + 1, True, 0)
         if f64(sample.actual_points) < f64(sample.total_points) * settings.fflag:
-            update(minimum, image, mask, fixed)
-            return measure(minimum, image, mask, i + 1, True, 1)
-        proceed = finite_gradient(sample)
-        if proceed:
-            sample = _corrected(sample, image, index, largest)
-            update(sample, image, mask, fixed)
-            proceed, lexceed = _check_conditions(
-                sample, image, settings.maxgerr, settings.going_inwards, lexceed,
-            )
-        if not proceed:
-            update(sample, image, mask, fixed)
-            return measure(sample, image, mask, i + 1, True, -1)
-    update(minimum, image, mask, fixed)
-    return measure(minimum, image, mask, settings.maxit, True, 2)
+            return _measured(minimum, image, mask, fixed, i + 1, 1)
+        scatter = array_std(intensities - model(design, harmonics.coefficients), 0)
+        converged = settings.conver * sqrt(sample.sector_area) * scatter > abs(largest)
+        if converged and i >= settings.minit - 1:
+            return measure(sample, image, mask, i + 1, True, 0)
+        gradient = 0.0
+        measured = sample.gradient
+        if measured is not None:
+            gradient = measured
+        if not (gradient < 0.0 and isfinite(gradient)):
+            return _measured(minimum, image, mask, fixed, i + 1, 5)
+        harmonic = largest
+        if index == last_index and harmonic * last_harmonic < 0.0:
+            harmonic = 0.5 * harmonic
+        last_index = index
+        last_harmonic = largest
+        sample = _corrected(sample, index, harmonic, gradient)
+        sample.reference = gradient
+        if _diverged(sample.geometry, image):
+            return _measured(minimum, image, mask, fixed, i + 1, 5)
+        _unround(sample.geometry, fixed)
+    return _measured(minimum, image, mask, fixed, settings.maxit, 2)
+
+
+def unfitted(
+    start: Owned[Sampling], image: Array[f64, 2], mask: Array[bool, 2] | None,
+    fixed: list[bool],
+) -> Isophote:
+    """The isophote along the ellipse of `start` as it is, code 4; with no samples kept, an
+    invalid one of code 3."""
+    sample = start
+    update(sample, image, mask, fixed)
+    if sample.actual_points == 0:
+        return measure(sample, image, mask, 0, False, 3)
+    return measure(sample, image, mask, 0, True, 4)
+
+
+def _measured(
+    start: Owned[Sampling], image: Array[f64, 2], mask: Array[bool, 2] | None,
+    fixed: list[bool], n_iter: int, code: int,
+) -> Isophote:
+    """The isophote of a kept sample, updated if it was not, that stopped with `code`."""
+    sample = start
+    update(sample, image, mask, fixed)
+    return measure(sample, image, mask, n_iter, True, code)
 
 
 def fit_central(
     start: Owned[Sampling], image: Array[f64, 2], mask: Array[bool, 2] | None,
-) -> Raises[Isophote, IndexError]:
-    """The central pixel, Photutils' `CentralEllipseFitter`: the image read bilinearly at the
-    centre. `IndexError` with NumPy's message where that pixel is masked or off the image, as
-    Photutils' `s[2][0]` raises."""
+) -> Isophote:
+    """The central pixel: the image read bilinearly at the centre, NaN where that is masked, not
+    finite or off the image."""
     state = start
-    if not state.extracted:
-        found = no_points()
-        integrate("bilinear", image, mask, state.geometry, 0.0, 0.0, found)
-        state.points = found
-        state.total_points = 1
-        state.actual_points = 1
-        state.extracted = True
-    if len(state.points.intensities) == 0:
-        raise IndexError("index 0 is out of bounds for axis 0 with size 0")
-    state.mean = state.points.intensities[0]
+    state.points = no_points()
+    state.mean = bilinear(image, mask, state.geometry.x0, state.geometry.y0)
+    if not isnan(state.mean):
+        state.points.angles.append(0.0)
+        state.points.radii.append(0.0)
+        state.points.intensities.append(state.mean)
+    state.total_points = 1
+    state.actual_points = len(state.points.angles)
+    state.extracted = True
+    state.updated = True
     state.gradient = None
     state.gradient_err = None
     state.gradient_rel_err = None
@@ -134,21 +177,18 @@ def _largest(coefficients: Array[f64, 1], fixed: list[bool]) -> int:
     return best
 
 
-def _corrected(sample: Sampling, image: Array[f64, 2], index: int, harmonic: f64) -> Sampling:
+def _corrected(sample: Sampling, index: int, harmonic: f64, gradient: f64) -> Sampling:
     """A new sample with the parameter of harmonic `index` corrected, Photutils' four
     correctors: the centre along the minor axis (0) or the major axis (1), the position angle
-    (2, modulo pi) or the ellipticity (3, at most `MAX_EPS`)."""
-    gradient = 0.0
-    measured = sample.gradient
-    if measured is not None:
-        gradient = measured
+    (2, modulo pi) or the ellipticity (3)."""
     x0 = sample.geometry.x0
     y0 = sample.geometry.y0
     eps = sample.geometry.eps
     pa = sample.geometry.pa
     sma = sample.geometry.sma
+    one = 1.0 - eps
     if index == 0:
-        aux = -harmonic * (1.0 - eps) / gradient
+        aux = -harmonic * one / gradient
         x0 = x0 + -aux * sin(pa)
         y0 = y0 + aux * cos(pa)
     elif index == 1:
@@ -156,72 +196,38 @@ def _corrected(sample: Sampling, image: Array[f64, 2], index: int, harmonic: f64
         x0 = x0 + aux * cos(pa)
         y0 = y0 + aux * sin(pa)
     elif index == 2:
-        one = 1.0 - eps
-        correction = harmonic * 2.0 * one / sma / gradient / (pow(one, 2.0) - 1.0)
-        pa = (pa + correction) % pi
+        pa = (pa + harmonic * 2.0 * one / sma / gradient / (one * one - 1.0)) % pi
     else:
-        correction = harmonic * 2.0 * (1.0 - eps) / sma / gradient
-        eps = eps - correction
-        if MAX_EPS < eps:
-            eps = MAX_EPS
-    if x0 == 0.0 or y0 == 0.0:
-        x0 = f64(image.shape[1]) / 2.0
-        y0 = f64(image.shape[0]) / 2.0
+        eps = eps - harmonic * 2.0 * one / sma / gradient
     return fresh(
         x0, y0, sma, eps, pa, sample.geometry.astep, sample.geometry.linear_growth, sample.sclip,
         sample.n_clip, sample.integrmode,
     )
 
 
-def _check_conditions(
-    sample: InOut[Sampling], image: Array[f64, 2], maxgerr: f64, going_inwards: bool,
-    lexceed: bool,
-) -> tuple[bool, bool]:
-    """Whether to go on, and whether the gradient error was already exceeded once, Photutils'
-    `_check_conditions`: a missing or zero gradient error stops, as does a second large one
-    outward, an ellipticity above `MAX_EPS` or a centre off the image. A negative ellipticity is
-    flipped with the angle turned a quarter, and 0 becomes 0.05."""
-    proceed = True
-    exceeded = lexceed
-    error = sample.gradient_err
-    relative = sample.gradient_rel_err
-    if _truthy(error) and _truthy(relative):
-        gradient = 0.0
-        measured = sample.gradient
-        if measured is not None:
-            gradient = measured
-        large = False
-        if relative is not None:
-            large = relative > maxgerr
-        if not going_inwards and (large or gradient >= 0.0):
-            if exceeded:
-                proceed = False
-            else:
-                exceeded = True
-    else:
-        proceed = False
-    if sample.geometry.eps > MAX_EPS:
-        proceed = False
-    x0 = sample.geometry.x0
-    y0 = sample.geometry.y0
-    if x0 < 1.0 or x0 > f64(image.shape[1]) or y0 < 1.0 or y0 > f64(image.shape[0]):
-        proceed = False
-    if sample.geometry.eps < 0.0:
-        flipped = -sample.geometry.eps
-        if MAX_EPS < flipped:
-            flipped = MAX_EPS
-        sample.geometry.eps = flipped
-        if sample.geometry.pa < _HALF_PI:
-            sample.geometry.pa += _HALF_PI
+def _diverged(geometry: EllipseGeometry, image: Array[f64, 2]) -> bool:
+    """Whether a correction went past `MAX_EPS` or took the centre off the image."""
+    if not abs(geometry.eps) <= MAX_EPS:
+        return True
+    if not (0.0 <= geometry.x0 and geometry.x0 <= f64(image.shape[1] - 1)):
+        return True
+    return not (0.0 <= geometry.y0 and geometry.y0 <= f64(image.shape[0] - 1))
+
+
+def _unround(geometry: InOut[EllipseGeometry], fixed: list[bool]) -> None:
+    """Turns an ellipticity below 0 into the same ellipse with its axes named the other way
+    round, a quarter turn on, or into 0 when the angle is held; then gives 0 a little
+    ellipticity, since the angle of a circle cannot be fitted. A held ellipticity stays."""
+    if fixed[3]:
+        return
+    if geometry.eps < 0.0 and fixed[2]:
+        geometry.eps = 0.0
+    elif geometry.eps < 0.0:
+        geometry.eps = min(-geometry.eps, MAX_EPS)
+        if geometry.pa < _HALF_PI:
+            geometry.pa += _HALF_PI
         else:
-            sample.geometry.pa -= _HALF_PI
-    if sample.geometry.eps == 0.0:
-        sample.geometry.eps = _MIN_EPS
-    return (proceed, exceeded)
-
-
-def _truthy(value: f64 | None) -> bool:
-    """Python's truth of `value`: False for None and 0, True for NaN."""
-    if value is None:
-        return False
-    return value != 0.0
+            geometry.pa -= _HALF_PI
+    if geometry.eps == 0.0:
+        geometry.eps = _MIN_EPS
+    geometry._reset_sma_dependent()

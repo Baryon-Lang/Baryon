@@ -1,0 +1,45 @@
+# Methods `print` could not call, and a specification for a class without `__format__`.
+class A(Struct):
+    n: int
+
+    def __str__(self) -> Raises[str, ValueError]:
+        raise ValueError("no")
+
+
+class B(Struct):
+    n: int
+
+    def __repr__(self, wide: bool) -> str:
+        return "b"
+
+
+class C(Struct):
+    n: int
+
+    def __repr__(self: InOut[Self]) -> str:
+        return "b"
+
+
+class D(Struct):
+    n: int
+
+    def __str__(self) -> str:
+        return "d"
+
+
+class E(Struct):
+    n: int
+
+    def __format__(self) -> str:
+        return "e"
+
+
+class F(Struct):
+    n: int
+
+    def __format__(self, width: int) -> str:
+        return "f"
+
+
+def main() -> None:
+    print(f"{D(1):>10}")

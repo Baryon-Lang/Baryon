@@ -5,7 +5,7 @@
 use super::Body;
 use crate::traits::Trait;
 use syntax::{Flags, NodeId, Role, SyntaxKind};
-use types::{Align, FormatClass, FormatError, FormatSpec, Primitive, Type, TypeKind};
+use types::{Align, FormatClass, FormatError, FormatSpec, Key, Primitive, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// Types the values interpolated into an f-string.
@@ -20,11 +20,17 @@ impl<'db> Body<'db> {
                         flags.contains(Flags::CONVERT_STR) || flags.contains(Flags::CONVERT_REPR);
                     let value = self.tree.child(part, Role::Value);
                     let ty = value.map(|value| self.expression(value, None));
+                    let format = self.tree.child(part, Role::Format);
+                    if let Some(format) = format {
+                        self.interpolations(format);
+                    }
                     if let (Some(value), Some(ty)) = (value, ty) {
+                        if self.class_format(part, value, ty) {
+                            continue;
+                        }
                         self.shown(value, ty);
                     }
-                    if let Some(format) = self.tree.child(part, Role::Format) {
-                        self.interpolations(format);
+                    if let Some(format) = format {
                         // A specification formats a present value (roadmap 1.9.152), or the
                         // text that a conversion makes of any value.
                         if converted {
@@ -40,6 +46,44 @@ impl<'db> Body<'db> {
                 _ => {}
             }
         }
+    }
+
+    /// Records the call of `__format__` that the interpolation `part`, with no conversion, makes on
+    /// its value, a struct of type `ty` (decision 0108), and returns whether its class has one.
+    /// The second argument is the specification as text: its node, or the interpolation itself,
+    /// which lowering reads as `""`, when it has none.
+    fn class_format(&mut self, part: NodeId, value: NodeId, ty: Type<'db>) -> bool {
+        let flags = self.tree.node(part).flags();
+        let format = self.tree.child(part, Role::Format);
+        let converted = [
+            Flags::CONVERT_REPR,
+            Flags::CONVERT_STR,
+            Flags::CONVERT_ASCII,
+        ]
+        .into_iter()
+        .any(|conversion| flags.contains(conversion));
+        if converted || (flags.contains(Flags::DEBUG) && format.is_none()) {
+            return false;
+        }
+        let TypeKind::Struct(nominal) = ty.kind(self.db) else {
+            return false;
+        };
+        if !crate::shown::has_format(self.db, self.lowerer.package, nominal) {
+            return false;
+        }
+        let Some(method) = self.class_methods(ty, "__format__").into_iter().next() else {
+            return false;
+        };
+        let specification = format.unwrap_or(part);
+        let text = Type::new(self.db, TypeKind::Str);
+        self.typed.expressions.insert(Key(specification), text);
+        self.operator_call(
+            part,
+            "__format__",
+            method,
+            &[(value, ty), (specification, text)],
+        );
+        true
     }
 
     /// Reports `!a` on the interpolation `part`, which is not built (language reference,
@@ -70,7 +114,17 @@ impl<'db> Body<'db> {
             }
             return;
         }
-        let class = match ty.kind(self.db) {
+        // A unit's specification pads its text or names a format, and a quantity's formats its
+        // number (roadmap 1.9.2176); an array with a unit takes none, as the array does.
+        let number = self.quantity_parts(ty).map_or(ty, |(value, _)| value);
+        if matches!(ty.kind(self.db), TypeKind::Unit(_)) || number != ty && self.is_number(number) {
+            let class = self.unit_format_class(ty, text.as_deref());
+            if let (Some(class), Some(text)) = (class, text) {
+                self.check_format_spec(format, ty, &text, class);
+            }
+            return;
+        }
+        let class = match number.kind(self.db) {
             TypeKind::Primitive(Primitive::Integer(_)) => FormatClass::Integer,
             TypeKind::Primitive(Primitive::Float(_)) => FormatClass::Float,
             TypeKind::Primitive(Primitive::Bool) => FormatClass::Bool,
@@ -98,6 +152,9 @@ impl<'db> Body<'db> {
             | TypeKind::Union(_)
             | TypeKind::Array { .. }
             | TypeKind::Fixed { .. }
+            | TypeKind::TextArray
+            | TypeKind::OptionalArray(_)
+            | TypeKind::DataFrame { .. }
                 if given =>
             {
                 let message = format!(

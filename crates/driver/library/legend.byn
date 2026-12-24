@@ -8,7 +8,7 @@ program cannot, so a program's own `legend.byn` is never hidden by it.
 lays it out from the axes' artists and draws it.
 """
 
-from artist import Artist, Kind, View, is_line
+from artist import Artist, Kind, View, is_area, is_line, pixel_or
 from backend_bases import RendererBase
 from math import isfinite
 
@@ -41,68 +41,107 @@ def location_code(loc: str) -> int:
 
 
 def draw_legend[R: RendererBase](
-    artists: list[Artist], loc: str, view: View, renderer: InOut[R]
+    artists: list[Artist], loc: str, layout: tuple[str, int], view: View, renderer: InOut[R]
 ) -> None:
     """Draws a legend of the `artists` with a label at `loc`, inside the axes `view` shows, as
     matplotlib's `Legend` draws one with its default spacing: 4 points of padding, a 20 point
     sample of each artist, 8 points before its label and 5 between rows, 5 points in from the
-    axes' edge, in a white box at 80% opacity with a light gray edge. Draws nothing when no
-    artist has a label.
+    axes' edge, in a white box at 80% opacity with a light gray edge. `layout` is its title, `""`
+    for none, centred over the rest, and how many columns the labels stand in, 20 points apart, each
+    filled before the next. Draws nothing when no artist has a label.
 
     `loc` is `"best"` or one of the places `location_code` knows; `"best"` costs ten passes
     over every point drawn.
     """
-    widest = 0.0
-    rows = 0
-    for artist in artists:
-        if artist.label != "":
-            width, _, _ = renderer.get_text_width_height_descent(artist.label, FONT_SIZE)
-            widest = max(widest, width)
-            rows += 1
-    if rows == 0:
+    order = legend_order(artists)
+    if len(order) == 0:
         return
+    title = layout[0].copy()
+    columns = min(layout[1], len(order))
+    rows = (len(order) + columns - 1) // columns  # in the first column, the longest
+    longer = len(order) - (rows - 1) * columns  # how many columns have that many
     _, row, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
-    width = 2.0 * 4.0 + 20.0 + 8.0 + widest
-    height = 2.0 * 4.0 + f64(rows) * row + f64(rows - 1) * 5.0
+    starts: list[f64] = []  # where each column starts, from the left of the first
+    inside = 0.0
+    k = 0
+    for column in range(columns):
+        starts.append(inside)
+        widest = 0.0
+        for _ in range(rows if column < longer else rows - 1):
+            label = artists[order[k]].label.copy()
+            width, _, _ = renderer.get_text_width_height_descent(label, FONT_SIZE)
+            widest = max(widest, width)
+            k += 1
+        inside += 20.0 + 8.0 + widest + (20.0 if column < columns - 1 else 0.0)
+    heading = 0.0
+    if title != "":
+        heading, _, _ = renderer.get_text_width_height_descent(title, FONT_SIZE)
+    width = 2.0 * 4.0 + max(inside, heading)
+    lines = rows if title == "" else rows + 1
+    height = 2.0 * 4.0 + f64(lines) * row + f64(lines - 1) * 5.0
     code = location_code(loc)
     if code == 0:
         code = _best(artists, view, width, height)
     left, top = _corner(code, view, width, height)
     renderer.draw_rectangle(left, top, width, height, "#ffffff", 0.8, "#cccccc", 1.0, False)
+    above = top + 4.0
+    if title != "":
+        middle = left + 0.5 * width
+        baseline = above + row - descent
+        renderer.draw_text(middle, baseline, title, FONT_SIZE, "middle", False, "#000000")
+        above += row + 5.0
     k = 0
-    index = -1
-    for artist in artists:
-        index += 1
-        if artist.label != "":
-            middle = top + 4.0 + f64(k) * (row + 5.0) + 0.5 * row
-            start = left + 4.0
-            if artist.kind == Kind.BARS or artist.kind == Kind.FILL:
-                renderer.draw_rectangle(
-                    start, middle - 3.5, 20.0, 7.0, artist.color, artist.alpha, "none", 0.0, False
-                )
-            _draw_errors(artists, index, start + 10.0, middle, renderer)
-            if is_line(artist.kind) and artist.linewidth > 0.0:
-                across = Array([start, start + 20.0])
-                level = Array([middle, middle])
-                width = artist.linewidth
-                cap = "projecting" if len(artist.dashes) == 0 else "butt"
-                renderer.draw_path(
-                    across, level, artist.color, width, artist.dashes, cap, artist.alpha, False
-                )
-            if artist.marker != "" and artist.markersize > 0.0:
-                edge = 1.5 if artist.kind == Kind.MARKERS else 1.0
-                at = Array([start + 10.0])
-                level = Array([middle])
-                size = artist.markersize
-                renderer.draw_markers(
-                    at, level, artist.marker, size, artist.color, edge, artist.alpha, False
-                )
+    for column in range(columns):
+        for line in range(rows if column < longer else rows - 1):
+            start = left + 0.5 * (width - inside) + starts[column]
+            middle = above + f64(line) * (row + 5.0) + 0.5 * row
+            _draw_sample(artists, order[k], start, middle, renderer)
             baseline = middle + 0.5 * row - descent
-            text_left = start + 28.0
+            label = artists[order[k]].label.copy()
             renderer.draw_text(
-                text_left, baseline, artist.label, FONT_SIZE, "start", False, "#000000",
+                start + 28.0, baseline, label, FONT_SIZE, "start", False, "#000000"
             )
             k += 1
+
+
+def legend_order(artists: list[Artist]) -> list[int]:
+    """The places of the `artists` with a label, in the order matplotlib's legend names them: in the
+    order drawn, but those `bar` and `errorbar` made after all the others."""
+    order: list[int] = []
+    for turn in range(2):
+        for k in range(len(artists)):
+            if artists[k].label != "" and artists[k].turn == turn:
+                order.append(k)
+    return order
+
+
+def _draw_sample[R: RendererBase](
+    artists: list[Artist], index: int, start: f64, middle: f64, renderer: InOut[R]
+) -> None:
+    """Draws the sample of `artists[index]`, 20 points long from `start` and centred on the height
+    `middle`."""
+    artist = artists[index].copy()
+    if artist.kind == Kind.BARS or is_area(artist.kind):
+        renderer.draw_rectangle(
+            start, middle - 3.5, 20.0, 7.0, artist.color, artist.alpha, "none", 0.0, False
+        )
+    _draw_errors(artists, index, start + 10.0, middle, renderer)
+    if is_line(artist.kind) and artist.linewidth > 0.0:
+        across = Array([start, start + 20.0])
+        level = Array([middle, middle])
+        width = artist.linewidth
+        cap = "projecting" if len(artist.dashes) == 0 else "butt"
+        renderer.draw_path(
+            across, level, artist.color, width, artist.dashes, cap, artist.alpha, False
+        )
+    if artist.marker != "" and artist.markersize > 0.0:
+        edge = 1.5 if artist.kind == Kind.MARKERS else 1.0
+        marker, size, around = pixel_or(artist.marker, artist.markersize, edge)
+        at = Array([start + 10.0])
+        level = Array([middle])
+        renderer.draw_markers(
+            at, level, marker, size, artist.color, around, artist.alpha, False, []
+        )
 
 
 def _draw_errors[R: RendererBase](
@@ -123,7 +162,8 @@ def _draw_errors[R: RendererBase](
         if artists[k].markersize > 0.0:
             size = artists[k].markersize
             cap = "|" if across else "_"
-            renderer.draw_markers(ends_x, ends_y, cap, size, artists[k].color, 1.0, 1.0, False)
+            hue = artists[k].color.copy()
+            renderer.draw_markers(ends_x, ends_y, cap, size, hue, 1.0, 1.0, False, [])
 
 
 def _corner(code: int, view: View, width: f64, height: f64) -> tuple[f64, f64]:
@@ -179,7 +219,7 @@ def _best(artists: list[Artist], view: View, width: f64, height: f64) -> int:
                 elif artist.kind != Kind.ERRORS or artist.markersize > 0.0:
                     if left < px[i] and px[i] < right and top < py[i] and py[i] < bottom:
                         badness += 1
-                    outline = is_line(artist.kind) or artist.kind == Kind.FILL
+                    outline = is_line(artist.kind) or is_area(artist.kind)
                     if outline and i > 0 and not crossed:
                         box = (left, top, right, bottom)
                         crossed = _crosses(px[i - 1], py[i - 1], px[i], py[i], box)

@@ -116,7 +116,7 @@ error: a `DataFrame` has no method `sample` yet
    |
 13 |     g = trades.sample(3)
    |         ^^^^^^^^^^^^^^^^ not defined yet
-   = note: a `DataFrame` has `copy`, `head`, `tail`, `itertuples`, `assign`, `drop`, `rename`, `sort_values`, `groupby(...).agg(...)`, `merge`, `drop_duplicates`, `dropna`, `fillna` and `to_csv` today; the rest of decision 0045's methods come with roadmap items 3.13.6, 3.13.8 and 3.13.9
+   = note: a `DataFrame` has `copy`, `head`, `tail`, `itertuples`, `assign`, `drop`, `rename`, `take`, `round`, `equals`, `to_string`, `sort_values`, `groupby(...).agg(...)`, `merge`, `drop_duplicates`, `dropna`, `fillna` and `to_csv`, and `sum`, `min`, `max`, `count`, `mean`, `var`, `std`, `median` and `nunique` of every column, today; the rest of decision 0045's methods come with roadmap items 3.13.6, 3.13.8 and 3.13.9
 
 error: rows of a `DataFrame` cannot be assigned
   --> main.byn:17:5
@@ -186,7 +186,7 @@ error: `trades` cannot be changed while a loop goes over it
    |
 13 |     for row in trades.itertuples():
    |                ------ the loop goes over `trades` here
-   = note: loop over the indices instead: `for i in range(len(trades)):`"
+   = note: loop over a copy instead: `for row in trades.copy().itertuples():`"
     );
 }
 

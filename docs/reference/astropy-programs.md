@@ -56,6 +56,8 @@ for name, target in zip(names, targets):
 With Baryon:
 
 ```python
+from math import inf
+
 from astrobaryon import units as u
 from astrobaryon.coordinates import AltAz, EarthLocation, SkyCoord, get_body, get_sun
 from astrobaryon.time import Time
@@ -70,8 +72,8 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
 
     names = ["M42", "M81", "M13"]
     targets = SkyCoord(
-        ra=Array([83.82208, 148.88822, 250.42348]) * u.deg,
-        dec=Array([-5.39111, 69.06529, 36.46132]) * u.deg,
+        ra=[83.82208, 148.88822, 250.42348] * u.deg,
+        dec=[-5.39111, 69.06529, 36.46132] * u.deg,
     )
     sun = get_sun(times).transform_to(frame)
     moon = get_body("moon", times, location).transform_to(frame)
@@ -82,8 +84,7 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
         seen = target.transform_to(frame)
         up = (seen.alt > 30 * u.deg) & dark
         if up.any():
-            rows = up.nonzero()[0].copy()
-            best = rows[seen.secz[rows].argmin()]
+            best = Array.where(up, seen.secz, inf).argmin()
             print(f"{name} best {times[best].iso} airmass {seen.secz[best]:.3f}")
             apart = seen[best].separation(moon[best])
             print(f"  altitude {seen.alt[best].deg:.2f}, {apart.deg:.1f} from the Moon")
@@ -106,8 +107,7 @@ M13 best 2026-03-14 06:00:00.000 airmass 1.014
 | AstroPy | Baryon | Why |
 | --- | --- | --- |
 | `np.linspace(-6, 6, 25) * u.hour` | `Array.linspace(-6, 6, 25) * u.hour` | The functions NumPy has for arrays belong to `Array`, `math` and `stats` ([arrays](array-functions.md)) |
-| `[83.82208, 148.88822] * u.deg` | `Array([83.82208, 148.88822]) * u.deg` | A list has no unit |
-| `np.argmin(np.where(up, seen.secz, np.inf))` | `rows = up.nonzero()[0].copy()`, then `rows[seen.secz[rows].argmin()]` | `np.where` with three arguments is not built: choose the rows first |
+| `np.argmin(np.where(up, seen.secz, np.inf))` | `Array.where(up, seen.secz, inf).argmin()` | `inf` is in `math` |
 
 ## Proper motions
 
@@ -416,7 +416,6 @@ velocity correction 9.498809 km / s
 
 | AstroPy | Baryon | Why |
 | --- | --- | --- |
-| `unit=(u.hourangle, u.deg)` | `unit="hourangle,deg"` | A unit given as an argument is text ([positions on the sky](sky-coordinates.md#for-astropy-users)) |
 | `Time(mjd, ..., location=site)` | `location=site` in each call that needs it, `light_travel_time` and `radial_velocity_correction` | A `Time` holds no place. AstroPy also uses it for TDB, which then differs by at most 2.1 microseconds |
 | `np.abs(...) < 0.045` times a number | `(...).astype(f64)` | A `bool` is not a number |
 
@@ -484,13 +483,12 @@ def main() -> Raises[
     mean, median, std = sigma_clipped_stats(data, sigma=3.0)
     print(f"background {median:.3f} +- {std:.3f}")
 
-    stars = SkyCoord(ra=Array([150.105, 150.115]) * u.deg, dec=Array([2.202, 2.208]) * u.deg)
+    stars = SkyCoord(ra=[150.105, 150.115] * u.deg, dec=[2.202, 2.208] * u.deg)
     for i, star in enumerate(stars):
         cutout = Cutout2D(data, star, size=12.0 * u.arcsec, wcs=wcs)
         shape = cutout.shape
         image = cutout.data.copy()
-        highest = image.copy().reshape(shape[0] * shape[1]).argmax()
-        row, column = highest // shape[1], highest % shape[1]
+        row, column = Array.unravel_index(image.argmax(), shape)
         seen = cutout.wcs
         assert seen is not None
         peak = seen.pixel_to_world(column, row)
@@ -521,14 +519,14 @@ diagonal 2.0209 arcmin
 | --- | --- | --- |
 | `with fits.open(...)` | `fits.getdata` and `fits.getheader` | A file that is read whole needs no `with`. The array's type is written down, since a file can hold any |
 | `header["OBJECT"]` | `field: str = header["OBJECT"]` | A card can hold text, a number or a `bool`: the program says which |
-| `np.unravel_index(np.argmax(image), shape)` | `argmax` of the image made one row, then `//` and `%` | `argmax` takes arrays of one dimension |
+| `np.unravel_index(np.argmax(image), shape)` | `Array.unravel_index(image.argmax(), shape)` | NumPy's functions are methods, or functions of `Array` |
 | `cutout.wcs.pixel_to_world(...)` | `seen = cutout.wcs`, then `assert seen is not None` | A cutout made without `wcs=` has none, so the compiler asks. The name takes the system out of `cutout`, so read its shape and data first |
 | `header.update(cutout.wcs.to_header())` | `header["CRPIX1"] = seen.wcs.crpix[0]` | A cutout moves only the reference pixel |
 
 ## Printing
 
-What a program prints is the one thing that differs everywhere a little. A quantity prints with its
-unit and takes a format, `f"{speed:.2f}"`, as AstroPy's does. An angle, a time or a position is an
-object of its own class, which Baryon prints as its fields and which takes no format: print the
-number, `f"{angle.deg:.2f}"`, the text of `to_string()`, or `times[0].iso`. AstroPy writes an
-`Angle` to six digits, and `print(angle.to(u.arcsec))` writes all of them here.
+A quantity, an angle, a time, a distance, a place and a position print AstroPy's text, inside a list
+too, and `f"{speed:.2f}"` and `f"{angle:.2f}"` format the number and add the unit
+([What they print](printing-sky-values.md)). A position prints its distance in parsecs. AstroPy
+writes an `Angle` made by a unit change, `print(angle.to(u.arcsec))`, to six digits; here that is a
+quantity and prints all of them.

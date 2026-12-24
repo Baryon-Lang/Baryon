@@ -16,6 +16,7 @@ from astrobaryon import units as u
 from integrate import IntegrationError
 from cosmology_compare import models_equal
 from cosmology_flrw import FLRW as _Model
+from cosmology_shown import shown
 from cosmology_solve import CosmologyError, DISTANCES, MAGNITUDES, NUMBERS, TIMES, z_at
 from cosmology_densities import H as _H, Ob as _Ob, Ode as _Ode, Odm as _Odm, Odm0 as _Odm0
 from cosmology_densities import Ogamma as _Ogamma, Ok as _Ok, Om as _Om, Onu as _Onu, Otot as _Otot
@@ -82,6 +83,16 @@ class FLRW(Struct):
 
     _model: _Model  # the cosmology core's model
     name: str  # the built-in set's name, such as "Planck18"; empty for a model made by hand
+
+    def __str__(self) -> str:
+        """What `print` writes, AstroPy's text: the model's class, name and parameters, such as
+        `FlatLambdaCDM(name="Planck18", H0=67.66 km / (Mpc s), Om0=0.30966, ...)`."""
+        return shown(self._model, self.name, False)
+
+    def __repr__(self) -> str:
+        """What a list of models writes for each, AstroPy's `repr`, whose quantities stand in
+        `<Quantity ...>`."""
+        return shown(self._model, self.name, True)
 
     @property
     def H0(self) -> Quantity[u.km / u.s / u.Mpc]:

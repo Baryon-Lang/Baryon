@@ -180,7 +180,10 @@ impl<'db> Body<'db> {
                 .map(|&(_, index)| index)
                 .collect();
             if tied.len() > 1 {
-                self.ambiguous_operator(operand.0, name, ty, &methods, &tied);
+                // An operand with an error of its own fits every method: that error is enough.
+                if !matches!(operand.1.kind(self.db), TypeKind::Unknown) {
+                    self.ambiguous_operator(operand.0, name, ty, &methods, &tied);
+                }
                 return Some(methods[chosen].clone());
             }
             // A literal whose value does not fit the parameter's number type, such as `300`
@@ -228,7 +231,22 @@ impl<'db> Body<'db> {
             .iter()
             .map(|&index| format!("`{}`", self.method_header(methods[index].0)))
             .collect();
-        let hint = format!("the overloads are {}", shown.join(", "));
+        let mut hint = format!("the overloads are {}", shown.join(", "));
+        // `3 * u.arcmin + angle`: the methods for a quantity on the left differ in its unit, which
+        // the result keeps, and none is for this one.
+        let on_the_left = name.starts_with("__r") && name != "__rshift__";
+        let quantity = tied.iter().any(|&index| {
+            matches!(methods[index].1.parameters.as_slice(), [_, parameter]
+                if matches!(parameter.ty.kind(self.db), TypeKind::Quantity { .. }))
+        });
+        if on_the_left && quantity {
+            let shown = self.show(ty);
+            hint = format!(
+                "the result keeps the unit on the left, and `{shown}` has no form in this one: \
+                 write the `{shown}` first, `a + q` for `q + a`, or convert the quantity with \
+                 `.to(...)`"
+            );
+        }
         self.lowerer
             .error(operand, &message, "ambiguous operator", Some(&hint));
     }
@@ -431,7 +449,9 @@ impl<'db> Body<'db> {
             looked.push(self.lacks_method(right, reflected, Some(left)));
         }
         looked.dedup();
-        let hint = looked.join(", and ");
+        let hint = self
+            .unitless_note(left, right, verb == "compare")
+            .map_or_else(|| looked.join(", and "), str::to_owned);
         self.lowerer
             .error(node, &message, "no such operation", Some(&hint))
     }

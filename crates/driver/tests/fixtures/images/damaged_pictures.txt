@@ -1,0 +1,17 @@
+png is read or refused
+jpg is read or refused
+tif is read or refused
+gif is read or refused
+bmp is read or refused
+ppm is read or refused
+pam is read or refused
+pfm is read or refused
+tga is read or refused
+qoi is read or refused
+ff is read or refused
+sgi is read or refused
+pcx is read or refused
+ras is read or refused
+ico is read or refused
+xpm is read or refused
+hdr is read or refused

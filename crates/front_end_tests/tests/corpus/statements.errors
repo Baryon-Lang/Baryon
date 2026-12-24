@@ -5,13 +5,13 @@ error: star targets are not supported
   |            ^^^^^
   = note: unpack a fixed number of names, `a, b = pair`, or index and slice the sequence: `first = items[0]`
 
-error: `del` is supported only on a dict entry
+error: `del` removes only an entry of a dict or elements of a list
  --> statements.byn:3:5
   |
 3 |     del first
   |     ^^^^^^^^^
   = note: a value is destroyed when its owner goes out of scope, so nothing else needs `del`
-  = note: remove one dict entry with `del d[k]`
+  = note: remove one dict entry with `del d[k]`, and list elements with `del xs[i]` or `del xs[i:j]`
 
 error: `global` is not supported
  --> statements.byn:4:5
@@ -43,20 +43,6 @@ error: `except` must name the error types it handles
    |     ^^^^^^ catches every error
    = note: a function's signature lists every error it can raise, so the handler can name them
    = note: write `except ErrorType:`, or `except (FirstError, SecondError):`
-
-error: `try` with `else` is not supported
-  --> statements.byn:21:5
-   |
-21 |     else:
-   |     ^^^^
-   = note: move this code to the end of the `try` body
-
-error: `try` with `finally` is not supported
-  --> statements.byn:23:5
-   |
-23 |     finally:
-   |     ^^^^^^^
-   = note: cleanup is automatic: every value is destroyed when its owner goes out of scope, on every path out of a function
 
 error: `except*` is not supported
   --> statements.byn:27:5

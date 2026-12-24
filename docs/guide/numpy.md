@@ -4,7 +4,9 @@ This page is for a NumPy user moving to Baryon. It puts NumPy code beside the Ba
 the same: first one short analysis in each, then the everyday calls, one table at a time, and
 last what NumPy does that Baryon does not do yet, with what to write instead. Every Baryon
 program here is built and run in CI, and each prints what the NumPy code prints. It assumes you
-have read [Arrays and numbers](arrays-and-numbers.md), which introduces `Array`.
+have read [Arrays and numbers](arrays-and-numbers.md), which introduces `Array`. If you know
+NumPy from its page for beginners, [that page line by line](beginner-guides.md) is quicker.
+[NumPy's quickstart, line by line](numpy-quickstart.md) is the page for looking one line up.
 
 Two things carry over unchanged. Arrays are stored row by row, as NumPy stores them, and results
 follow NumPy's rules: broadcasting, `/` of integers giving floats, NaN and infinity from float
@@ -126,7 +128,7 @@ Everything else, `mean(axis=0)`, broadcasting `readings - hourly`, the compariso
 | `np.array([3, 1, 2])` | `Array([3, 1, 2])`, an `Array[int, 1]` |
 | `np.array([[1.0, 2.0], [3.0, 4.0]])` | `Array([[1.0, 2.0], [3.0, 4.0]])`, an `Array[f64, 2]` |
 | `np.arange(5)`, `np.arange(0.0, 1.0, 0.25)` | `Array.arange(5)`, `Array.arange(0.0, 1.0, 0.25)` |
-| `np.linspace(0.0, 1.0, 5)` | `Array.linspace(0.0, 1.0, 5)` |
+| `np.linspace(0.0, 1.0, 5)`, `np.logspace(-1, 2, 4)` | `Array.linspace(0.0, 1.0, 5)`, `Array.logspace(-1, 2, 4)` |
 | `np.indices((3, 4))`, `np.mgrid[:3, :4]` | `Array.indices((3, 4))`, or `Array.indices((3, 4), f64)` for floats ([Grids](../reference/array-ranges.md#grids-of-coordinates)) |
 | `np.meshgrid(x, y)` | `Array.meshgrid(x, y)` |
 | `counts.astype(float)` | `counts.astype(float)` |
@@ -182,18 +184,21 @@ names, imported from `math` rather than called as `np.sin`
 | NumPy | Baryon | What differs |
 | --- | --- | --- |
 | `a[i, j]`, `a[-1]` | the same | A negative index works only as a literal. A negative index computed at run time panics |
+| `m[0]`, `m[1:3]`, `m[i][j]` on a matrix, `c[0]` on a stack of images | the same | The first two and `c[0]` are views, as in NumPy; `m[i][j]` is as fast as `m[i, j]` |
 | `a[i]` past the end | panics with the index and the length | NumPy raises `IndexError`; both stop |
 | `a[1:5]` past the end | panics | NumPy shortens the slice silently |
 | `np.array(rows)`, `rows` a list of lists | `Array(rows)` | A ragged `rows` panics where NumPy raises `ValueError`; an empty `rows` gives shape `(0, 0)` where NumPy gives `(0,)` |
 | `v = a[:, 0]`, kept | `v = a[:, 0].copy()` | A view cannot be kept in a name yet; pass it or use it directly |
-| `x[:, None] - x[None, :]` | the same | `x[None]` is written `x[None, :]` |
+| `x[:, None] - x[None, :]` | the same | `x[None]` works too |
 | `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same | On a matrix or higher, `m[m > 0.0]` and `m[[3, 0]]` choose as in NumPy, to read or assign, with values broadcast over the rows |
 | `a[mask] = b`, `a[mask] += 1.0`, `a[[0, 0]] += 1` | the same, on a rank-1 array | `b` is an array of `a`'s element type; a repeated position is changed once, as in NumPy |
 | `np.concatenate([a, b], axis=1)`, `np.stack([a, b])` | `Array.concatenate([a, b], axis=1)`, `Array.stack([a, b])` | Arrays of one element type and one rank, written out in a list or a tuple; the axis is a constant ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
-| `np.vstack((a, b))`, `np.hstack((a, b))` | `Array.vstack((a, b))`, `Array.hstack((a, b))` | |
-| `a.flatten()`, `a.ravel()` | `a.flatten()`, `a.reshape(a.size)` | `flatten` copies and the other is a view, as in NumPy |
-| `a.ndim`, `len(a.shape)` | `a.ndim` | |
-| `a.T`, `a.transpose()`, `a.reshape(n, m)`, `a.reshape(b.shape)` | the same, views of `a` | Kept in a name only as a copy, `a.T.copy()`; `reshape` of a slice or a parameter, and a length of `-1`, are not built yet ([Transpose and reshape](../reference/arrays.md#transpose-and-reshape)) |
+| `np.vstack((a, b))`, `np.hstack((a, b))`, `np.column_stack((a, b))` | `Array.vstack((a, b))`, `Array.hstack((a, b))`, `Array.column_stack((a, b))` | |
+| `np.array((a, b))` of two arrays, `np.array([(1.5, 2), (3, 4)])` | `Array((a, b))`, `Array([(1.5, 2), (3, 4)])` | Arrays are stacked, tuples read as lists |
+| `a.flatten()`, `a.ravel()` | `a.flatten()`, `a.reshape(-1)` | `flatten` copies and the other is a view, as in NumPy |
+| `a.ndim`, `len(a.shape)` | the same | |
+| `np.moveaxis(c, 2, 0)`, `np.swapaxes(c, 0, 1)` | `c.transpose(2, 0, 1)`, `c.transpose(1, 0, 2)` | The whole order, written as constants |
+| `a.T`, `a.transpose()`, `c.transpose(1, 2, 0)`, `a.reshape(n, m)`, `a.reshape(b.shape)` | the same, views of `a` | Kept in a name only as a copy, `a.T.copy()`, except that a new array, `Array.arange(15).reshape(3, 5)`, needs none; one length may be `-1`; `reshape` of a slice or a parameter is not built yet ([Transpose and reshape](../reference/arrays.md#transpose-and-reshape)) |
 
 Every index is checked in every build, and the compiler removes the check from a loop when it
 can prove the index stays in range. A negative index computed at run time panics on purpose: in
@@ -219,7 +224,7 @@ error: a slice of an array cannot be kept
   |
 3 |     morning = readings[:2]
   |               ^^^^^^^^^^^^ a view of the array's memory
-  = note: a slice can be passed to a call or assigned to, but to keep it, copy it: `readings[:2].copy()`
+  = note: a slice shows part of an array and holds no numbers of its own; to keep it, copy it: `morning = readings[:2].copy()`
 
 checked 1 file(s): 1 error(s)
 ```
@@ -238,13 +243,20 @@ checked 1 file(s): 1 error(s)
 | `a.sum(axis=1, keepdims=True)` | the same, with `keepdims` written `True` or `False` |
 | `a @ b`, `a.dot(b)` | the same |
 | `np.clip(a, 0.0, 1.0)`, `np.round(a, 2)`, `np.nonzero(a)` | `a.clip(0.0, 1.0)`, `a.round(2)`, `a.nonzero()`, with NumPy's bits |
+| `np.argmax(a)`, `np.argmin(a, axis=0)` | `a.argmax()`, `a.argmin(axis=0)` |
+| `np.unravel_index(i, a.shape)` | `Array.unravel_index(i, a.shape)`, for one, two or three dimensions |
+| `np.where(a > 0.0, a, 0.0)` | `Array.where(a > 0.0, a, 0.0)`; `np.where(mask)` is `mask.nonzero()` |
 | `np.sort(a)`, `a.sort()`, `np.argsort(a)` | `Array.sort(a)`, `a.sort()`, `a.argsort()` |
 | `np.unique(a, return_counts=True)` | `Array.unique(a, return_counts=True)`; `a.unique()` is pandas's, in the order of first appearance |
 | `np.flip(a)`, `np.searchsorted(a, v)` | `Array.flip(a)`, `Array.searchsorted(a, v)` |
-| `np.median`, `np.percentile` | `median`, `percentile` from `stats` |
+| `np.median(a)`, `np.median(m, axis=0)`, `np.percentile` | `median`, `median(m, axis=0)`, `percentile` from `stats` |
+| `m.cumsum(axis=1)`, `m.cumprod(axis=0)`, `c.cumsum(axis=2)` | the same |
 | `np.interp(x, xp, fp)` | `Array.interp(x, xp, fp)` |
 | `np.polyfit(x, y, deg)`, `np.polyval(p, x)` | `Array.polyfit(x, y, deg)`, `Array.polyval(p, x)` |
+| `np.eye(n)`, `np.diag(v)`, `np.zeros_like(a)`, `np.outer(a, b)`, `np.roll(a, 1)`, `np.gradient(f, x)` | `Array.eye(n)`, `Array.diag(v)` and so on: [NumPy's functions of arrays](../reference/numpy-functions.md) |
+| `np.allclose(a, b)`, `np.sign(a)`, `np.angle(z)`, `np.roots(p)`, `np.bincount(k)` | `Array.allclose(a, b)`, `Array.sign(a)` and so on; `Array.roots` always gives complex numbers |
 | `np.linalg.solve`, `np.linalg.norm`, `np.fft.rfft` | `solve` and `norm` from `linalg`, `rfft` from `fft` |
+| `rng = np.random.default_rng(42)`, `rng.normal(0, 1, (3, 4))`, `rng.integers(6, size=5)`, `rng.poisson(image)` | `rng = default_rng(42)` from `random`, then the same calls, which draw the same numbers |
 | `np.random.Generator(np.random.Philox(key=seed))` | `Philox(seed)` from `random`, which draws the same numbers |
 
 An expression such as `x += alpha * direction` runs as one loop with no temporary arrays,
@@ -259,9 +271,41 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 
 | NumPy | Write instead |
 | --- | --- |
-| `x[1:].reshape(2, 3)`, `a.reshape(-1)` | `x[1:].copy().reshape(2, 3)`, `a.reshape(a.size)` |
+| `x[1:].reshape(2, 3)` | `x[1:].copy().reshape(2, 3)` |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
-| `rng.normal()`, `rng.integers()` | `Philox.uniform()` only, for now |
+| `a[:, j]`, `a[i, :]`, with arrays `i` and `j` | `a.T[j].T`, `a[i]` |
+| `a[i, j]`, one element for each pair | `Array([a[r, c] for r, c in zip(i, j)])` |
+| `palette[image]`, with `image` of 2 rows and 4 columns and `palette` of 3 | `palette[image.flatten()].copy().reshape(2, 4, 3)` |
+| `c[1, ...]` | `c[1, :, :]` |
+| `rng.gamma()`, `rng.binomial()`, `rng.normal(size=5, dtype="f4")` | the [distributions built so far](../reference/random-numbers.md#default_rng), as `f64` and `int` |
+
+When you type a NumPy name that is written another way here, the error says what to write.
+File `habits/main.byn`:
+
+```python
+def main():
+    a = Array([1.0, 2.0, 3.0])
+    print(Array.square(a), a.tolist())
+```
+
+```text
+$ baryon check habits
+error: `Array` has no function `square`
+ --> main.byn:3:11
+  |
+3 |     print(Array.square(a), a.tolist())
+  |           ^^^^^^^^^^^^^^^ not defined
+  = note: write `a ** 2`
+
+error: `Array[f64, 1]` has no method `tolist` taking these arguments
+ --> main.byn:3:28
+  |
+3 |     print(Array.square(a), a.tolist())
+  |                            ^^^^^^^^^^ not defined
+  = note: write `[x for x in a]`
+
+checked 1 file(s): 2 error(s)
+```
 
 A loop is not the slow path here that it is in Python: it compiles to machine code, as the
 whole-array form does, so writing one costs lines, not speed.

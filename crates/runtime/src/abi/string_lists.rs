@@ -27,7 +27,8 @@
 //! ```
 
 use super::string_methods::text;
-use super::text::{OwnedText, owned};
+use super::text::{OwnedText, handed_over, owned};
+use crate::length_word::byte_count;
 use crate::memory;
 use crate::panic::panic;
 use crate::strings::{self, Origin};
@@ -47,13 +48,14 @@ pub struct OwnedList {
 }
 
 /// A `str` value inside a list, as compiled code stores it: the bytes and the length word, whose
-/// top bit says the bytes are not owned (decision 0022).
+/// top two bits are flags (decision 0022).
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct TextValue {
     /// The UTF-8 bytes.
     pub bytes: *const u8,
-    /// The byte count in the low 63 bits, and the "not owned" flag in the top bit.
+    /// The byte count in the low 62 bits, the "plain" flag above them, and the "not owned" flag
+    /// in the top bit.
     pub word: u64,
 }
 
@@ -323,22 +325,23 @@ pub unsafe extern "C" fn baryon_rt_str_join(
         if index > 0 {
             joined.push_str(separator);
         }
-        let length = usize::try_from(piece.word & !(1 << 63)).unwrap_or(0);
+        let length = byte_count(piece.word);
         // SAFETY: the caller guarantees each piece points to `length` readable bytes of UTF-8.
         joined.push_str(unsafe { text(piece.bytes, length) });
     }
-    owned(&joined)
+    handed_over(joined)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{OwnedList, OwnedText, baryon_rt_str_split};
     use crate::baryon_rt_deallocate;
+    use crate::length_word::byte_count;
 
     /// The text of an [`OwnedText`] the runtime made, which is then freed.
     #[allow(unsafe_code, reason = "reads and frees text the runtime made")]
     fn read(text: &OwnedText) -> String {
-        let length = usize::try_from(text.length).unwrap_or(0);
+        let length = byte_count(text.length);
         // SAFETY: the runtime made `length` bytes of UTF-8 at `bytes`.
         let bytes = unsafe { std::slice::from_raw_parts(text.bytes, length) };
         let read = String::from_utf8_lossy(bytes).into_owned();

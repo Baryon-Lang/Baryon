@@ -131,6 +131,70 @@ pub(crate) fn displayed<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>)
     }
 }
 
+/// Gives each lambda that `body` makes, and the local it goes into, the types of the functions held
+/// by the `Callable` variables it reads, as `f` in `lambda x: -f(x)`. They are the last type
+/// arguments of the lambda's function, in the order it reads them, so it is compiled once for each
+/// function `f` holds and calls it directly. `generic` is the body before substitution, whose
+/// locals still say which variables were `Callable`.
+///
+/// Cost: one visit of the body's statements.
+pub(crate) fn read_by_lambdas<'db>(
+    db: &'db dyn salsa::Database,
+    generic: &Body<'db>,
+    body: &mut Body<'db>,
+) {
+    for block in &mut body.blocks {
+        for statement in &mut block.statements {
+            let StatementKind::Assign(target, Rvalue::Aggregate(ty, operands)) =
+                &mut statement.kind
+            else {
+                continue;
+            };
+            let Some(target) = whole(target) else {
+                continue;
+            };
+            let (
+                Some(TypeKind::Function { captures: open, .. }),
+                TypeKind::Function {
+                    item,
+                    type_arguments,
+                    callable,
+                    captures,
+                },
+            ) = (
+                generic.locals.get(target).map(|local| local.ty.kind(db)),
+                ty.kind(db),
+            )
+            else {
+                continue;
+            };
+            let read: Vec<usize> = (0..open.len())
+                .filter(|&position| matches!(open[position].kind(db), TypeKind::Callable { .. }))
+                .collect();
+            let (mut type_arguments, mut captures) = (type_arguments.clone(), captures.clone());
+            let first = type_arguments.len() - read.len();
+            for (offset, position) in read.into_iter().enumerate() {
+                if let Some(Operand::Copy(place) | Operand::Move(place)) = operands.get(position)
+                    && let Some(function) = place_type(db, &body.locals, place)
+                {
+                    type_arguments[first + offset] = function;
+                    captures[position] = function;
+                }
+            }
+            *ty = Type::new(
+                db,
+                TypeKind::Function {
+                    item: *item,
+                    type_arguments,
+                    callable: *callable,
+                    captures,
+                },
+            );
+            body.locals[target].ty = *ty;
+        }
+    }
+}
+
 /// Gives each parameter of an outlined `prange` body that a [`ParallelFor`] passes a function
 /// value, such as `f` in `for i in prange(n): out[i] = f(x[i])`, the own type of the function
 /// the passed local holds, then resolves the outlined body's own copies. Substitution leaves a

@@ -120,6 +120,7 @@ error: dict values must share one type, found `i64` and `str`
   |
 9 |     mixed = {"a": 1, "b": "two"}
   |                           ^^^^^ a different type
+  = note: a dict maps every key to one type; for facts about one thing, write a class with a field for each: `class Star(Struct):`
 
 error: `get` with no default needs values that copy or are `str`, found `list[i64]`
   --> main.byn:11:11
@@ -157,7 +158,7 @@ error: `d` cannot be changed while a loop goes over it
    |
 15 |     for k in d.keys():
    |              - the loop goes over `d` here
-   = note: loop over a copy instead: `for k in d.copy():`
+   = note: loop over a copy instead: `for k in d.copy().keys():`
 
 error: `items()` of a dict is only for a `for` loop, `list` or `sorted`
   --> main.byn:17:9
@@ -182,7 +183,7 @@ error: `f64` cannot be a dict key
     );
 }
 
-/// The errors of the 0.3.0 operations (roadmap 1.13.14): `del` of anything but a dict entry,
+/// The errors of the 0.3.0 operations (roadmap 1.13.14): `del` of anything but an entry,
 /// `setdefault` of a value that does not copy, `update` from a dict of another type or from the
 /// dict itself, `clear` with an argument, a comprehension value that moves a borrowed element, a
 /// float key, and a value of the wrong type for the annotation.
@@ -194,7 +195,7 @@ def main():
     xs = [1, 2]
     other: dict[str, int] = {}
     words = ["a", "b"]
-    del xs[0]
+    del (1, 2)[0]
     del d
     print(d.setdefault("a", [1]))
     d.update(other)
@@ -206,27 +207,27 @@ def main():
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: `del` is supported only on a dict entry
+        r#"error: `del` removes only an entry of a dict or elements of a list
  --> main.byn:7:5
   |
 7 |     del d
   |     ^^^^^
   = note: a value is destroyed when its owner goes out of scope, so nothing else needs `del`
-  = note: remove one dict entry with `del d[k]`
+  = note: remove one dict entry with `del d[k]`, and list elements with `del xs[i]` or `del xs[i:j]`
 
-error: `del` removes a dict entry, not an element of `list[i64]`
+error: `del` cannot remove an element of `tuple[i64, i64]`
  --> main.byn:6:9
   |
-6 |     del xs[0]
-  |         ^^^^^ not a dict
-  = note: a list shrinks with `xs.pop()`; an array keeps its length
+6 |     del (1, 2)[0]
+  |         ^^^^^^^^^ not a dict or a list
+  = note: it removes an entry of a `dict`, `del d[k]`, or elements of a `list`, `del xs[i]`; an array keeps its length, so choose the elements to keep, `a[mask]`
 
 error: `setdefault` needs values that copy or are `str`, found `list[i64]`
  --> main.byn:8:11
   |
 8 |     print(d.setdefault("a", [1]))
   |           ^^^^^^^^^^^^^^^^^^^^^^ would copy the value out
-  = note: ask first, then borrow it: `if k in d:` and `d[k]`
+  = note: to group values, let the dict make each missing one: `d: defaultdict[str, list[i64]] = defaultdict(list)`, and then `d[k]`; or ask first, then borrow it: `if k in d:` and `d[k]`
 
 error: expected `dict[str, list[i64]]`, found `dict[str, i64]`
  --> main.byn:9:14
@@ -257,7 +258,7 @@ error: `w` borrows an element of `words`, so it cannot be moved
    |
 12 |     first = {w: w for w in words}
    |                 ^ moved here
-   = note: to keep the element, keep a copy: `w.copy()`
+   = note: to keep the element, keep a copy: `first = {w: w.copy() for w in words}`
 
 error: `f64` cannot be a dict key
   --> main.byn:13:15
@@ -270,7 +271,8 @@ error: expected `i64`, found `f64`
   --> main.byn:14:40
    |
 14 |     typed: dict[str, int] = {w.copy(): 1.5 for w in words}
-   |                                        ^^^ the dict's values are `i64`"#
+   |                                        ^^^ the dict's values are `i64`
+   = note: say how it becomes whole: `int(1.5)` drops the fraction, `round(1.5)` rounds"#
     );
 }
 
@@ -313,7 +315,7 @@ const LOOP_TARGETS: &str = r"error: `seen` cannot be changed while a loop goes o
   |
 7 |     for seen[0] in seen:
   |                    ---- the loop goes over `seen` here
-  = note: loop over a copy instead: `for k in seen.copy():`
+  = note: loop over a copy instead: `for seen[0] in seen.copy():`
 
 error: `counts` cannot be changed while a loop goes over it
   --> main.byn:10:14
@@ -324,7 +326,7 @@ error: `counts` cannot be changed while a loop goes over it
    |
 10 |     for key, counts[key + 1] in counts.items():
    |                                 ------ the loop goes over `counts` here
-   = note: loop over a copy instead: `for k in counts.copy():`
+   = note: loop over a copy instead: `for key, counts[key + 1] in counts.copy().items():`
 
 error: `h.table` cannot be changed while a loop goes over it
   --> main.byn:13:12
@@ -335,7 +337,7 @@ error: `h.table` cannot be changed while a loop goes over it
    |
 13 |     for k, h.table[k] in h.table.items():
    |                          ------- the loop goes over `h.table` here
-   = note: loop over a copy instead: `for k in h.table.copy():`";
+   = note: loop over a copy instead: `for k, h.table[k] in h.table.copy().items():`";
 
 /// A comprehension's target is checked against its own clause as a `for` statement's is: a
 /// target that stores into the dict the clause goes over would grow it on every pass, so
@@ -367,7 +369,7 @@ const COMPREHENSION_TARGETS: &str = r"error: `seen` cannot be changed while a lo
   |
 3 |     zeros = [0 for seen[0] in seen]
   |                               ---- the loop goes over `seen` here
-  = note: loop over a copy instead: `for k in seen.copy():`
+  = note: loop over a copy instead: `zeros = [0 for seen[0] in seen.copy()]`
 
 error: `counts` cannot be changed while a loop goes over it
  --> main.byn:5:29
@@ -378,7 +380,7 @@ error: `counts` cannot be changed while a loop goes over it
   |
 5 |     keys = {key: 1 for key, counts[key + 1] in counts.items()}
   |                                                ------ the loop goes over `counts` here
-  = note: loop over a copy instead: `for k in counts.copy():`
+  = note: loop over a copy instead: `keys = {key: 1 for key, counts[key + 1] in counts.copy().items()}`
 
 error: `counts` cannot be changed while a loop goes over it
  --> main.byn:6:41
@@ -389,4 +391,50 @@ error: `counts` cannot be changed while a loop goes over it
   |
 6 |     pairs = [k for k in range(2) for k, counts[k] in counts.items()]
   |                                                      ------ the loop goes over `counts` here
-  = note: loop over a copy instead: `for k in counts.copy():`";
+  = note: loop over a copy instead: `pairs = [k for k in range(2) for k, counts[k] in counts.copy().items()]`";
+
+/// A type parameter that is a `dict` key must be bounded by `Hashable`, and a type argument that
+/// cannot be a key is refused where the class is written, each with the reason.
+#[test]
+fn a_type_parameter_key_needs_its_bound() {
+    let program = r#"from collections import Counter
+
+
+def count[K](xs: list[K]) -> int:
+    seen: dict[K, int] = {}
+    return len(seen)
+
+
+def kinds[K: Hashable](xs: list[K]) -> int:
+    seen: dict[K, int] = {}
+    return len(seen)
+
+
+def main():
+    counts: Counter[f64] = Counter()
+    print(kinds([(1, "a")]), kinds([1.5]))
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `K` cannot be a dict key
+ --> main.byn:5:16
+  |
+5 |     seen: dict[K, int] = {}
+  |                ^ not a key type
+  = note: bound it to the types a key may have: `[K: Hashable]`
+
+error: `Counter` needs `K` to be a `Hashable`, found `f64`
+  --> main.byn:15:13
+   |
+15 |     counts: Counter[f64] = Counter()
+   |             ^^^^^^^^^^^^ bound not satisfied
+   = note: floats are not compared exactly: `0.1 + 0.2` is not `0.3`. Bin the value to an integer first, such as `int(x / width)`
+
+error: `kinds` needs `K` to be a `Hashable`, found `f64`
+  --> main.byn:16:30
+   |
+16 |     print(kinds([(1, "a")]), kinds([1.5]))
+   |                              ^^^^^^^^^^^^ bound not satisfied
+   = note: floats are not compared exactly: `0.1 + 0.2` is not `0.3`. Bin the value to an integer first, such as `int(x / width)`"#
+    );
+}

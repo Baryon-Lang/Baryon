@@ -19,6 +19,7 @@
 use crate::borrowed_items::Handed;
 use crate::builder::Builder;
 use crate::loops::Pass;
+use crate::user_iterators::{Bind, Given};
 use mir::{Argument, Check, Local, Operand, Place, Rvalue, StatementKind, TerminatorKind};
 use syntax::NodeId;
 use types::{Callee, Declaration, Item, Mode, Signature, Type, TypeKind};
@@ -45,14 +46,14 @@ pub(crate) struct ClassWalk<'db> {
 }
 
 impl<'db> Builder<'db> {
-    /// `for target in iterator:`, or the comprehension clause `statement`, when `iterator` is a
-    /// struct the loop indexes: lowers the loop, with `pass` as each pass's body, and returns
-    /// `true`. Returns `false`, doing nothing, for any other loop.
+    /// The loop of `statement` over `iterator` when that is a struct the loop indexes: lowers the
+    /// loop, each pass running `bind` with the element, then `pass`, and returns `true`. Returns
+    /// `false`, doing nothing, for any other loop.
     pub(crate) fn class_loop(
         &mut self,
         statement: NodeId,
-        target: NodeId,
         iterator: NodeId,
+        bind: Bind<'_, 'db>,
         pass: Pass<'_, 'db>,
     ) -> bool {
         if !matches!(
@@ -65,14 +66,15 @@ impl<'db> Builder<'db> {
         let Some(walk) = self.class_walk(iterator, statement) else {
             return false;
         };
-        let bind = &mut |builder: &mut Self, counter: Local| {
+        let step = &mut |builder: &mut Self, counter: Local| {
             let value = builder.class_item_at(&walk, counter);
-            match builder.handed_at(&walk, value) {
-                Some(place) => builder.bind_element(target, place, walk.element),
-                None => builder.take_element(target, value, walk.element),
-            }
+            let given = match builder.handed_at(&walk, value) {
+                Some(place) => Given::Part(place),
+                None => Given::Value(value),
+            };
+            bind(builder, given, walk.element);
         };
-        self.counted_loop(statement, (iterator, walk.length), bind, pass);
+        self.counted_loop(statement, (iterator, walk.length), step, pass);
         true
     }
 

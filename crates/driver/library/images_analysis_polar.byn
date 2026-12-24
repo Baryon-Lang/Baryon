@@ -1,0 +1,145 @@
+"""`warp_polar` for the `images.analysis` module (roadmap 4.8.56), with scikit-image 0.26.0's
+results.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, cos, exp, log, pi, sin, sqrt
+
+from images_analysis_levels import check_room, checked_pixels, img_as_float
+from images_analysis_sampling import checked_edges
+from images_analysis_warps import clip_to, color_bounds
+from ndimage import map_coordinates
+
+# The farthest a centre or a radius may be, in pixels.
+_FARTHEST: Final = 1.0e9
+
+
+def warp_polar(
+    image: Array[f64, 3], center: tuple[f64, f64] | None = None, *, radius: f64 | None = None,
+    output_shape: tuple[int, int] | None = None, scaling: str = "linear", order: int = 1,
+    mode: str = "constant", cval: f64 = 0.0, clip: bool = True,
+) -> Raises[Array[f64, 3], ValueError]:
+    """A picture unrolled about the row and column of `center`, by default its middle: a row of
+    the result for each angle, from 0 to the right on towards the bottom, and a column for each
+    distance from 0 to `radius`. Turning a picture moves the result down, so that
+    `phase_cross_correlation` of two results finds the angle between them; with a `scaling` of
+    `"log"` the columns go by the logarithm of the distance, and a change of size moves the result
+    across.
+
+    `radius` reaches the corners by default. `output_shape` is a row for each degree and a column
+    for each pixel of `radius` unless given. `order`, `mode`, `cval` and `clip` are those of `warp`,
+    but an `order` of 3 is a cubic spline. Cost: 4 pixels read for each one made.
+
+    Raises `ValueError` for a picture without a pixel, a `radius` that is not above 0 or with
+    `"log"` not above 1, a centre or a `radius` over a billion pixels, another `scaling`, `order` or
+    `mode`, and a result without a pixel or of more than 8 GB."""
+    rows, columns, channels = image.shape
+    checked_pixels(rows, columns * channels)
+    checked_edges(1, mode)
+    if order not in [0, 1, 3]:
+        raise ValueError(f"order must be 0, 1 or 3, not {order}")
+    places = _places(rows, columns, center, radius, output_shape, scaling)
+    result: Array[f64, 3] = Array.zeros((places.shape[1], places.shape[2], channels))
+    bounds = color_bounds(image)
+    for k in range(channels):
+        unrolled = _read(image[:, :, k].copy(), places, order, mode, cval)
+        if clip:
+            clip_to(unrolled, bounds, mode, cval)
+        result[:, :, k] = unrolled
+    return result
+
+
+def warp_polar(
+    image: Array[u8, 3], center: tuple[f64, f64] | None = None, *, radius: f64 | None = None,
+    output_shape: tuple[int, int] | None = None, scaling: str = "linear", order: int = 1,
+    mode: str = "constant", cval: f64 = 0.0, clip: bool = True,
+) -> Raises[Array[f64, 3], ValueError]:
+    """The same for a colour picture of bytes, as brightness from 0 to 1."""
+    return warp_polar(
+        img_as_float(image), center, radius=radius, output_shape=output_shape, scaling=scaling,
+        order=order, mode=mode, cval=cval, clip=clip,
+    )
+
+
+def warp_polar(
+    image: Array[f64, 2], center: tuple[f64, f64] | None = None, *, radius: f64 | None = None,
+    output_shape: tuple[int, int] | None = None, scaling: str = "linear", order: int = 1,
+    mode: str = "constant", cval: f64 = 0.0, clip: bool = True,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a grey picture."""
+    channel: Array[f64, 3] = Array.zeros((image.shape[0], image.shape[1], 1))
+    channel[:, :, 0] = image
+    result = warp_polar(
+        channel, center, radius=radius, output_shape=output_shape, scaling=scaling, order=order,
+        mode=mode, cval=cval, clip=clip,
+    )
+    return result[:, :, 0].copy()
+
+
+def warp_polar(
+    image: Array[u8, 2], center: tuple[f64, f64] | None = None, *, radius: f64 | None = None,
+    output_shape: tuple[int, int] | None = None, scaling: str = "linear", order: int = 1,
+    mode: str = "constant", cval: f64 = 0.0, clip: bool = True,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The same for a grey picture of bytes, as brightness from 0 to 1."""
+    return warp_polar(
+        img_as_float(image), center, radius=radius, output_shape=output_shape, scaling=scaling,
+        order=order, mode=mode, cval=cval, clip=clip,
+    )
+
+
+def _places(
+    rows: int, columns: int, center: tuple[f64, f64] | None, radius: f64 | None,
+    output_shape: tuple[int, int] | None, scaling: str,
+) -> Raises[Array[f64, 3], ValueError]:
+    """The row and the column of the picture that each pixel of the result shows."""
+    middle = center
+    if middle is None:
+        middle = (f64(rows) / 2.0 - 0.5, f64(columns) / 2.0 - 0.5)
+    farthest = radius
+    if farthest is None:
+        farthest = sqrt((f64(rows) / 2.0) ** 2.0 + (f64(columns) / 2.0) ** 2.0)
+    if not (abs(middle[0]) <= _FARTHEST and abs(middle[1]) <= _FARTHEST):
+        raise ValueError("the center must be within a billion pixels")
+    if scaling != "linear" and scaling != "log":
+        raise ValueError("Scaling value must be in {'linear', 'log'}")
+    least = 1.0 if scaling == "log" else 0.0
+    if not least < farthest <= _FARTHEST:
+        raise ValueError(f"radius must be above {least} and at most a billion, not {farthest}")
+    shape = output_shape
+    if shape is None:
+        shape = (360, int(ceil(farthest)))
+    height, width = shape
+    if height < 1 or width < 1:
+        raise ValueError("the output shape must be 1 or more on both axes")
+    check_room(height, width, f"{height} angles by {width} distances")
+    log_scaled = scaling == "log"
+    per_step = f64(width) / (log(farthest) if log_scaled else farthest)
+    per_turn = f64(height) / (2.0 * pi)
+    result: Array[f64, 3] = Array.zeros((2, height, width))
+    for i in range(height):
+        down, across = sin(f64(i) / per_turn), cos(f64(i) / per_turn)
+        for j in range(width):
+            distance = f64(j) / per_step
+            if log_scaled:
+                distance = exp(distance)
+            result[0, i, j] = distance * down + middle[0]
+            result[1, i, j] = distance * across + middle[1]
+    return result
+
+
+def _read(
+    image: Array[f64, 2], places: Array[f64, 3], order: int, mode: str, cval: f64,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The picture at those places, by the spline of `order`, continued as `mode` says."""
+    names = {
+        "constant": "grid-constant", "edge": "nearest", "symmetric": "reflect",
+        "reflect": "mirror", "wrap": "grid-wrap",
+    }
+    try:
+        return map_coordinates(image, places, order, names.get(mode, "nearest"), cval, order > 1)
+    except RuntimeError as error:
+        raise ValueError(error.message)

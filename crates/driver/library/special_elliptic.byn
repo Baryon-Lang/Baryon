@@ -15,63 +15,67 @@ from math import sin, sqrt, tanh
 from special_carlson import carlson_rd, carlson_rf, carlson_rg
 
 
-def _k_fitted(x: f64) -> f64:
-    """K(1 − x) for x from 0 to 1, as P(x) − log(x) Q(x) with P and Q polynomials of degree 9
-    fitted with mpmath (roadmap 3.18.17; the script is in
-    `crates/driver/tests/fixtures/special/README.md`): within 2 ULP, and far cheaper than
+def _k_fitted(x: f64, fall: f64) -> f64:
+    """K(1 − x) for x from 0 to 1, as P(x) + fall Q(x), with `fall` = −log(x) and P
+    and Q polynomials of degree 9 fitted with mpmath (roadmap 3.18.17; the script is in
+    `crates/driver/tests/fixtures/special/README.md`): within 3 ULP, and far cheaper than
     Carlson's iteration. The form is the one K takes near x = 0, where it grows like
-    −½ log(x)."""
-    p = 0.00025277786052794587
-    p = p * x + 0.003562311968025004
-    p = p * x + 0.010437407226006794
-    p = p * x + 0.01098921288806152
-    p = p * x + 0.007866779675595879
-    p = p * x + 0.008989529983947447
-    p = p * x + 0.014945146090459535
-    p = p * x + 0.030885209619222694
-    p = p * x + 0.09657359036315792
-    p = p * x + 1.386294361119892
-    q = 5.5372232560223274e-05
-    q = q * x + 0.0015094931596494213
-    q = q * x + 0.008590116490309734
-    q = q * x + 0.02003847271575029
-    q = q * x + 0.029296000313158668
-    q = q * x + 0.03731284853484459
-    q = q * x + 0.04882637989990894
-    q = q * x + 0.07031248894855154
-    q = q * x + 0.12499999999012737
-    q = q * x + 0.49999999999999994
-    return p - log(x) * q
+    −½ log(x). The caller gives the logarithm, since at m below 0 it has the reciprocal of `x`
+    first and need not wait for the division."""
+    s = x * x
+    p_even = 0.003562311968025004
+    p_even = p_even * s + 0.01098921288806152
+    p_even = p_even * s + 0.008989529983947447
+    p_even = p_even * s + 0.030885209619222694
+    p_even = p_even * s + 1.386294361119892
+    p_odd = 0.00025277786052794587
+    p_odd = p_odd * s + 0.010437407226006794
+    p_odd = p_odd * s + 0.007866779675595879
+    p_odd = p_odd * s + 0.014945146090459535
+    p_odd = p_odd * s + 0.09657359036315792
+    q_even = 0.0015094931596494213
+    q_even = q_even * s + 0.02003847271575029
+    q_even = q_even * s + 0.03731284853484459
+    q_even = q_even * s + 0.07031248894855154
+    q_even = q_even * s + 0.49999999999999994
+    q_odd = 5.5372232560223274e-05
+    q_odd = q_odd * s + 0.008590116490309734
+    q_odd = q_odd * s + 0.029296000313158668
+    q_odd = q_odd * s + 0.04882637989990894
+    q_odd = q_odd * s + 0.12499999999012737
+    return (p_even + x * p_odd) + fall * (q_even + x * q_odd)
 
 
-def _e_fitted(x: f64) -> f64:
-    """E(1 − x) for x from 0 to 1, as P(x) − log(x) Q(x) with polynomials of degree 10 fitted
-    the same way as `_k_fitted`: within 1 ULP."""
-    p = 0.0001427287438025567
-    p = p * x + 0.0023916186780680738
-    p = p * x + 0.008516285638904953
-    p = p * x + 0.010822333638407268
-    p = p * x + 0.007934511996836759
-    p = p * x + 0.007631457981297083
-    p = p * x + 0.011573100559770658
-    p = p * x + 0.021831913704060388
-    p = p * x + 0.05680519529215019
-    p = p * x + 0.4431471805615987
-    p = p * x + 1.0
-    q = 3.0351294587607222e-05
-    q = q * x + 0.0009542173034215312
-    q = q * x + 0.006280872663116946
-    q = q * x + 0.016608112304414953
-    q = q * x + 0.026052952792904007
-    q = q * x + 0.033462510017063615
-    q = q * x + 0.042716816281392386
-    q = q * x + 0.05859363854733535
-    q = q * x + 0.09374999960261746
-    q = q * x + 0.2499999999998209
-    q = q * x - 7.992564293672842e-20
-    return p - log(x) * q
+def _e_fitted(x: f64, fall: f64) -> f64:
+    """E(1 − x) for x from 0 to 1, as P(x) + fall Q(x) with polynomials of degree 10 fitted
+    the same way as `_k_fitted`: within 2 ULP."""
+    s = x * x
+    p_even = 0.0001427287438025567
+    p_even = p_even * s + 0.008516285638904953
+    p_even = p_even * s + 0.007934511996836759
+    p_even = p_even * s + 0.011573100559770658
+    p_even = p_even * s + 0.05680519529215019
+    p_even = p_even * s + 1.0
+    p_odd = 0.0023916186780680738
+    p_odd = p_odd * s + 0.010822333638407268
+    p_odd = p_odd * s + 0.007631457981297083
+    p_odd = p_odd * s + 0.021831913704060388
+    p_odd = p_odd * s + 0.4431471805615987
+    q_even = 3.0351294587607222e-05
+    q_even = q_even * s + 0.006280872663116946
+    q_even = q_even * s + 0.026052952792904007
+    q_even = q_even * s + 0.042716816281392386
+    q_even = q_even * s + 0.09374999960261746
+    q_even = q_even * s - 7.992564293672842e-20
+    q_odd = 0.0009542173034215312
+    q_odd = q_odd * s + 0.016608112304414953
+    q_odd = q_odd * s + 0.033462510017063615
+    q_odd = q_odd * s + 0.05859363854733535
+    q_odd = q_odd * s + 0.2499999999998209
+    return (p_even + x * p_odd) + fall * (q_even + x * q_odd)
 
 
+@elementwise
 def ellipk(m: f64) -> f64:
     """The complete elliptic integral of the first kind,
     K(m) = ∫₀^(π/2) dθ / √(1 − m sin²θ) = R_F(0, 1 − m, 1), as `scipy.special.ellipk`: ∞ at
@@ -92,6 +96,7 @@ def ellipk(m: f64) -> f64:
     return ellipkm1(1.0 - m)
 
 
+@elementwise
 def ellipkm1(p: f64) -> f64:
     """K(1 − p), the complete elliptic integral of the first kind at m = 1 − `p`, as
     `scipy.special.ellipkm1`: for `p` near 0, where 1 − p would lose the digits of `p`. ∞ at 0,
@@ -111,10 +116,11 @@ def ellipkm1(p: f64) -> f64:
         return 0.0
     if p > 1.0:
         # m = 1 − p below 0: K(m) = K(m / (m − 1)) / √(1 − m), with 1 − m / (m − 1) = 1 / p.
-        return _k_fitted(1.0 / p) / sqrt(p)
-    return _k_fitted(p)
+        return _k_fitted(1.0 / p, log(p)) / sqrt(p)
+    return _k_fitted(p, -log(p))
 
 
+@elementwise
 def ellipe(m: f64) -> f64:
     """The complete elliptic integral of the second kind,
     E(m) = ∫₀^(π/2) √(1 − m sin²θ) dθ = 2 R_G(0, 1 − m, 1), as `scipy.special.ellipe`: 1 at
@@ -134,8 +140,9 @@ def ellipe(m: f64) -> f64:
         return 1.0
     if m < 0.0:
         # E(m) = √(1 − m) E(m / (m − 1)), and 1 − m / (m − 1) = 1 / (1 − m).
-        return sqrt(1.0 - m) * _e_fitted(1.0 / (1.0 - m))
-    return _e_fitted(1.0 - m)
+        rest = 1.0 - m
+        return sqrt(rest) * _e_fitted(1.0 / rest, log(rest))
+    return _e_fitted(1.0 - m, -log(1.0 - m))
 
 
 def _reduce(phi: f64) -> tuple[f64, f64]:
@@ -147,6 +154,7 @@ def _reduce(phi: f64) -> tuple[f64, f64]:
     return n, phi - n * pi
 
 
+@elementwise
 def ellipkinc(phi: f64, m: f64) -> f64:
     """The incomplete elliptic integral of the first kind,
     F(φ, m) = ∫₀^φ dθ / √(1 − m sin²θ), as `scipy.special.ellipkinc`, with `phi` = φ. Outside
@@ -188,6 +196,7 @@ def _incomplete_first(phi: f64, m: f64) -> f64:
     return s * carlson_rf(c * c, delta, 1.0)
 
 
+@elementwise
 def ellipeinc(phi: f64, m: f64) -> f64:
     """The incomplete elliptic integral of the second kind,
     E(φ, m) = ∫₀^φ √(1 − m sin²θ) dθ, as `scipy.special.ellipeinc`, with `phi` = φ. Outside

@@ -23,9 +23,10 @@ impl<'db> Body<'db> {
 
     /// The type of `value`, given as `key=`, before [`sorted_by`](Self::sorted_by) checks it.
     /// A built-in, `len` or `str.lower`, has no value of its own, which is an error anywhere
-    /// else, so its type here is the unknown one.
+    /// else, so its type here is the unknown one, and so is a lambda's, whose parameter's type is
+    /// the element's.
     pub(super) fn sort_key(&mut self, value: NodeId) -> Type<'db> {
-        if self.names_built_in(value) {
+        if self.names_built_in(value) || self.tree.kind(value) == SyntaxKind::Lambda {
             return self.lowerer.unknown();
         }
         self.expression(value, None)
@@ -44,6 +45,13 @@ impl<'db> Body<'db> {
         if relations::is_unknown(self.db, element) {
             return result;
         }
+        let found = if self.tree.kind(value) == SyntaxKind::Lambda {
+            let found = self.lambda_of(value, (&[element], &[Mode::Borrow]), None);
+            self.typed.expressions.insert(Key(value), found);
+            found
+        } else {
+            found
+        };
         if self.built_in_key(value, element) {
             return result;
         }
@@ -132,6 +140,8 @@ impl<'db> Body<'db> {
             TypeKind::Primitive(primitive) => !matches!(primitive, Primitive::Complex(_)),
             TypeKind::Str | TypeKind::Unknown => true,
             TypeKind::Parameter { .. } => self.is_ordered_parameter(ty),
+            // The quantities of one list have one unit, so their numbers order them.
+            TypeKind::Quantity { value, .. } => self.has_order(*value),
             TypeKind::Tuple(items) => !items.is_empty() && items.iter().all(|&i| self.has_order(i)),
             _ => false,
         }
@@ -148,13 +158,37 @@ impl<'db> Body<'db> {
             let hint = "complex numbers have no order; sort by their moduli, `key=abs`";
             self.lowerer
                 .error(node, &message, "complex numbers", Some(hint));
-        } else if !self.has_order(item) && !relations::is_open(self.db, item) {
+        } else if !self.has_order(item) && !self.is_path(item) && !relations::is_open(self.db, item)
+        {
             let message = format!("`{callee}` of a `{}` is not built yet", self.show(list));
             let hint = "a list of numbers, `bool`s, `str`s or tuples of those can be sorted; give \
-                        `key=` for any other";
+                        `key=` for any other"
+                .to_owned();
+            let hint = self.first_item_key(item).unwrap_or(hint);
             self.lowerer
-                .error(node, &message, "not built yet", Some(hint));
+                .error(node, &message, "not built yet", Some(&hint));
         }
+    }
+
+    /// What to write to sort a list of `item`s, tuples that hold a value without an order, by
+    /// their first item: `sorted(d.items())` of a `dict` whose values are lists, where Python
+    /// never compares the values, since no two keys are equal (roadmap 1.7.137). `None` when the
+    /// first item has no order either or is a tuple that owns text, which has no `copy`, or `item`
+    /// is no tuple.
+    fn first_item_key(&self, item: Type<'db>) -> Option<String> {
+        let TypeKind::Tuple(items) = item.kind(self.db) else {
+            return None;
+        };
+        let first = *items.first().filter(|&&first| self.has_order(first))?;
+        let copied = match first.kind(self.db) {
+            TypeKind::Str => ".copy()",
+            _ if self.moves(first) => return None,
+            _ => "",
+        };
+        Some(format!(
+            "each item holds a value a sort cannot compare yet; sort by the first of its values: \
+             `key=lambda pair: pair[0]{copied}`"
+        ))
     }
 
     /// Gives the built-in written at `value`, `len`, `abs`, `str.lower` or `str.upper`, the type
@@ -182,6 +216,7 @@ impl<'db> Body<'db> {
                 item: Item::new(self.db, self.lowerer.package, file, name),
                 type_arguments,
                 callable,
+                captures: Vec::new(),
             },
         );
         self.typed.expressions.insert(Key(value), ty);

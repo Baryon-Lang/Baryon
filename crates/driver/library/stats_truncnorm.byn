@@ -1,0 +1,374 @@
+"""The truncated normal distribution of the `stats` module, `scipy.stats.truncnorm` (roadmap
+3.23.4).
+
+The functions above the class are the standard distribution, with `loc` 0 and `scale` 1; the
+class shifts and scales them. They work with logarithms of probabilities, so a cut far out in a tail
+keeps its digits. An internal file: a program imports `truncnorm` from `stats`.
+"""
+
+from math import exp, expm1, inf, isnan, log, log1p, nan, pi, sqrt
+from random import Generator
+
+from special import log_ndtr, ndtr, ndtri
+from stats_densities import positive
+from stats_draws import open_uniforms
+
+
+def _log_mass(a: f64, b: f64) -> f64:
+    """The logarithm of the probability that a standard normal value is between `a` and `b`, each
+    tail measured from its own side."""
+    if not a < b:
+        return -inf
+    if a > 0.0:
+        return _log_mass(-b, -a)
+    if b > 0.0:
+        return log1p(-ndtr(a) - ndtr(-b))
+    top = log_ndtr(b)
+    return top + _log_of_rest(log_ndtr(a) - top)
+
+
+def _log_of_rest(logarithm: f64) -> f64:
+    """`log(1 - exp(logarithm))` for a logarithm below 0, without cancellation."""
+    return log(-expm1(logarithm)) if logarithm > -0.7 else log1p(-exp(logarithm))
+
+
+def _log_density(z: f64) -> f64:
+    """The logarithm of the density of the whole normal distribution."""
+    return -0.5 * z * z - 0.5 * log(2.0 * pi)
+
+
+def _end_density(z: f64, a: f64, b: f64) -> f64:
+    """The density at the end `z`, 0 where that is infinite."""
+    return 0.0 if abs(z) == inf else exp(_log_density(z) - _log_mass(a, b))
+
+
+@elementwise
+def _logpdf(z: f64, a: f64, b: f64) -> f64:
+    """The logarithm of the standard density."""
+    if not a < b or isnan(z):
+        return nan
+    return -inf if z < a or z > b else _log_density(z) - _log_mass(a, b)
+
+
+@elementwise
+def _pdf(z: f64, a: f64, b: f64) -> f64:
+    """The standard density."""
+    return exp(_logpdf(z, a, b))
+
+
+@elementwise
+def _logcdf(z: f64, a: f64, b: f64) -> f64:
+    """The logarithm of `_cdf(z)`, finite where that is 0."""
+    if not a < b or isnan(z):
+        return nan
+    if z <= a:
+        return -inf
+    if z >= b:
+        return 0.0
+    whole = _log_mass(a, b)
+    found = _log_mass(a, z) - whole
+    # Near 1 the digits are in what is missing.
+    return found if found < -0.1 else log1p(-exp(_log_mass(z, b) - whole))
+
+
+@elementwise
+def _logsf(z: f64, a: f64, b: f64) -> f64:
+    """The logarithm of `_sf(z)`, finite where that is 0."""
+    return _logcdf(-z, -b, -a)
+
+
+@elementwise
+def _cdf(z: f64, a: f64, b: f64) -> f64:
+    """The probability of a standard value of at most `z`."""
+    return exp(_logcdf(z, a, b))
+
+
+@elementwise
+def _sf(z: f64, a: f64, b: f64) -> f64:
+    """The probability of a standard value above `z`."""
+    return exp(_logsf(z, a, b))
+
+
+def _normal_place(logarithm: f64) -> f64:
+    """Where the whole normal distribution has the probability `exp(logarithm)` below it."""
+    if logarithm > -0.01:
+        return -ndtri(-expm1(logarithm))
+    if logarithm > -700.0:
+        return ndtri(exp(logarithm))
+    # Too small for an `f64`: Newton's method on the logarithm, from the tail's first terms.
+    place = -sqrt(-2.0 * logarithm - log(2.0 * pi) - log(-2.0 * logarithm))
+    for _ in range(4):
+        below = log_ndtr(place)
+        place -= (below - logarithm) * exp(below - _log_density(place))
+    return place
+
+
+@elementwise
+def _ppf(q: f64, a: f64, b: f64) -> f64:
+    """The standard value whose `_cdf` is `q`."""
+    if not (a < b and q >= 0.0 and q <= 1.0):
+        return nan
+    if q == 0.0 or q == 1.0:
+        return a if q == 0.0 else b
+    whole = _log_mass(a, b)
+    if a < 0.0:
+        place = _normal_place(_log_of_sum(log_ndtr(a), log(q) + whole))
+    else:
+        place = -_normal_place(_log_of_sum(log_ndtr(-b), log1p(-q) + whole))
+    return min(max(place, a), b)
+
+
+@elementwise
+def _isf(q: f64, a: f64, b: f64) -> f64:
+    """The standard value whose `_sf` is `q`."""
+    return -_ppf(q, -b, -a)
+
+
+def _log_of_sum(one: f64, other: f64) -> f64:
+    """`log(exp(one) + exp(other))` where `other` is finite."""
+    high = max(one, other)
+    return high + log1p(exp(min(one, other) - high))
+
+
+def _mean(a: f64, b: f64) -> f64:
+    """The mean of the standard distribution."""
+    return _end_density(a, a, b) - _end_density(b, a, b) if a < b else nan
+
+
+def _variance(a: f64, b: f64) -> f64:
+    """The variance of the standard distribution."""
+    if not a < b:
+        return nan
+    middle = _mean(a, b)
+    found = 1.0
+    if a > -inf:
+        found += _end_density(a, a, b) * (a - middle)
+    if b < inf:
+        found -= _end_density(b, a, b) * (b - middle)
+    return found
+
+
+class truncnorm(Struct, Copy):
+    """The normal distribution cut off at `a` and `b`: what is left of it between them, made whole.
+
+    `a` and `b` count standard deviations from the mean `loc`, as in SciPy: to keep the values from
+    `low` to `high`, give `a = (low - loc) / scale` and `b = (high - loc) / scale`. Either may be
+    infinite. `truncnorm(a, b, loc, scale)` fixes the parameters, and its methods take what is left,
+    `truncnorm(a, b).cdf(x)`. Each method can also be called on the class with the parameters after
+    its own argument, as in SciPy: `truncnorm.cdf(x, a, b)`. A number gives a number and an array
+    gives an array, element by element. A parameter outside its range gives NaN.
+    """
+
+    a: f64
+    """The lower end, in standard deviations from `loc`."""
+    b: f64
+    """The upper end, above `a`."""
+    loc: f64 = 0.0
+    """The mean before the cut."""
+    scale: f64 = 1.0
+    """The standard deviation before the cut, above 0."""
+
+    def pdf(self, x: f64) -> f64:
+        """The density at `x`, as `scipy.stats.truncnorm.pdf`."""
+        return _pdf((x - self.loc) / positive(self.scale), self.a, self.b) / self.scale
+
+    def pdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`pdf` of each element of `x`."""
+        return _pdf((x - self.loc) / positive(self.scale), self.a, self.b) / self.scale
+
+    def pdf(x: f64, a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`pdf` with the parameters given in the call: `truncnorm.pdf(x, a, b, loc, scale)`."""
+        return _pdf((x - loc) / positive(scale), a, b) / scale
+
+    def pdf(x: Array[f64, 1], a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`pdf` of each element of `x`, with the parameters given in the call."""
+        return _pdf((x - loc) / positive(scale), a, b) / scale
+
+    def logpdf(self, x: f64) -> f64:
+        """The natural logarithm of the density at `x`, as `scipy.stats.truncnorm.logpdf`."""
+        return _logpdf((x - self.loc) / positive(self.scale), self.a, self.b) - log(self.scale)
+
+    def logpdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logpdf` of each element of `x`."""
+        return _logpdf((x - self.loc) / positive(self.scale), self.a, self.b) - log(self.scale)
+
+    def logpdf(x: f64, a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logpdf` with the parameters in the call: `truncnorm.logpdf(x, a, b, loc, scale)`."""
+        return _logpdf((x - loc) / positive(scale), a, b) - log(scale)
+
+    def logpdf(x: Array[f64, 1], a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logpdf` of each element of `x`, with the parameters given in the call."""
+        return _logpdf((x - loc) / positive(scale), a, b) - log(scale)
+
+    def cdf(self, x: f64) -> f64:
+        """The probability of a value of at most `x`, as `scipy.stats.truncnorm.cdf`."""
+        return _cdf((x - self.loc) / positive(self.scale), self.a, self.b)
+
+    def cdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`cdf` of each element of `x`."""
+        return _cdf((x - self.loc) / positive(self.scale), self.a, self.b)
+
+    def cdf(x: f64, a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`cdf` with the parameters given in the call: `truncnorm.cdf(x, a, b, loc, scale)`."""
+        return _cdf((x - loc) / positive(scale), a, b)
+
+    def cdf(x: Array[f64, 1], a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`cdf` of each element of `x`, with the parameters given in the call."""
+        return _cdf((x - loc) / positive(scale), a, b)
+
+    def logcdf(self, x: f64) -> f64:
+        """The logarithm of `cdf(x)`, as `scipy.stats.truncnorm.logcdf`."""
+        z = (x - self.loc) / positive(self.scale)
+        return _logcdf(z, self.a, self.b)
+
+    def logcdf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logcdf` of each element of `x`."""
+        z = (x - self.loc) / positive(self.scale)
+        return _logcdf(z, self.a, self.b)
+
+    def logcdf(x: f64, a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logcdf` with the parameters in the call: `truncnorm.logcdf(x, a, b, loc, scale)`."""
+        z = (x - loc) / positive(scale)
+        return _logcdf(z, a, b)
+
+    def logcdf(x: Array[f64, 1], a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logcdf` of each element of `x`, with the parameters given in the call."""
+        z = (x - loc) / positive(scale)
+        return _logcdf(z, a, b)
+
+    def sf(self, x: f64) -> f64:
+        """The probability of a value above `x`, exact where `1 - cdf(x)` has no digits left, as
+        `scipy.stats.truncnorm.sf`."""
+        return _sf((x - self.loc) / positive(self.scale), self.a, self.b)
+
+    def sf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`sf` of each element of `x`."""
+        return _sf((x - self.loc) / positive(self.scale), self.a, self.b)
+
+    def sf(x: f64, a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`sf` with the parameters given in the call: `truncnorm.sf(x, a, b, loc, scale)`."""
+        return _sf((x - loc) / positive(scale), a, b)
+
+    def sf(x: Array[f64, 1], a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`sf` of each element of `x`, with the parameters given in the call."""
+        return _sf((x - loc) / positive(scale), a, b)
+
+    def logsf(self, x: f64) -> f64:
+        """The logarithm of `sf(x)`, as `scipy.stats.truncnorm.logsf`."""
+        z = (x - self.loc) / positive(self.scale)
+        return _logsf(z, self.a, self.b)
+
+    def logsf(self, x: Array[f64, 1]) -> Array[f64, 1]:
+        """`logsf` of each element of `x`."""
+        z = (x - self.loc) / positive(self.scale)
+        return _logsf(z, self.a, self.b)
+
+    def logsf(x: f64, a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`logsf` with the parameters given in the call: `truncnorm.logsf(x, a, b, loc, scale)`."""
+        z = (x - loc) / positive(scale)
+        return _logsf(z, a, b)
+
+    def logsf(x: Array[f64, 1], a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`logsf` of each element of `x`, with the parameters given in the call."""
+        z = (x - loc) / positive(scale)
+        return _logsf(z, a, b)
+
+    def ppf(self, q: f64) -> f64:
+        """The value whose `cdf` is `q`, as `scipy.stats.truncnorm.ppf`."""
+        return self.loc + positive(self.scale) * _ppf(q, self.a, self.b)
+
+    def ppf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`ppf` of each element of `q`."""
+        return self.loc + positive(self.scale) * _ppf(q, self.a, self.b)
+
+    def ppf(q: f64, a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`ppf` with the parameters given in the call: `truncnorm.ppf(q, a, b, loc, scale)`."""
+        return loc + positive(scale) * _ppf(q, a, b)
+
+    def ppf(q: Array[f64, 1], a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`ppf` of each element of `q`, with the parameters given in the call."""
+        return loc + positive(scale) * _ppf(q, a, b)
+
+    def isf(self, q: f64) -> f64:
+        """The value whose `sf` is `q`, as `scipy.stats.truncnorm.isf`."""
+        return self.loc + positive(self.scale) * _isf(q, self.a, self.b)
+
+    def isf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`isf` of each element of `q`."""
+        return self.loc + positive(self.scale) * _isf(q, self.a, self.b)
+
+    def isf(q: f64, a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """`isf` with the parameters given in the call: `truncnorm.isf(q, a, b, loc, scale)`."""
+        return loc + positive(scale) * _isf(q, a, b)
+
+    def isf(q: Array[f64, 1], a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> Array[f64, 1]:
+        """`isf` of each element of `q`, with the parameters given in the call."""
+        return loc + positive(scale) * _isf(q, a, b)
+
+    def mean(self) -> f64:
+        """The mean, as `scipy.stats.truncnorm.mean`."""
+        return self.loc + self.scale * _mean(self.a, self.b)
+
+    def mean(a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The mean with the parameters given in the call."""
+        return truncnorm(a, b, loc, scale).mean()
+
+    def var(self) -> f64:
+        """The variance, as `scipy.stats.truncnorm.var`."""
+        return positive(self.scale) * self.scale * _variance(self.a, self.b)
+
+    def var(a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The variance with the parameters given in the call."""
+        return truncnorm(a, b, loc, scale).var()
+
+    def std(self) -> f64:
+        """The standard deviation, as `scipy.stats.truncnorm.std`."""
+        return sqrt(self.var())
+
+    def std(a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The standard deviation with the parameters given in the call."""
+        return truncnorm(a, b, loc, scale).std()
+
+    def median(self) -> f64:
+        """The median, as `scipy.stats.truncnorm.median`."""
+        return self.ppf(0.5)
+
+    def median(a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
+        """The median with the parameters given in the call."""
+        return truncnorm(a, b, loc, scale).median()
+
+    def stats(self) -> tuple[f64, f64]:
+        """The mean and the variance, as `scipy.stats.truncnorm.stats` gives by default."""
+        return (self.mean(), self.var())
+
+    def stats(a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> tuple[f64, f64]:
+        """The mean and the variance with the parameters given in the call."""
+        return truncnorm(a, b, loc, scale).stats()
+
+    def interval(self, confidence: f64) -> tuple[f64, f64]:
+        """The two ends of the range about the median that holds a value with probability
+        `confidence`, with the same chance on each side."""
+        return (self.ppf((1.0 - confidence) / 2.0), self.ppf((1.0 + confidence) / 2.0))
+
+    def interval(
+        confidence: f64, a: f64, b: f64, loc: f64 = 0.0, scale: f64 = 1.0
+    ) -> tuple[f64, f64]:
+        """`interval` with the parameters given in the call."""
+        return truncnorm(a, b, loc, scale).interval(confidence)
+
+    def rvs(self, size: int, random_state: InOut[Generator]) -> Array[f64, 1]:
+        """`size` values drawn at random: `ppf` of each number the generator `random_state` draws.
+        """
+        return self.ppf(open_uniforms(size, random_state))
+
+    def rvs(
+        a: f64,
+        b: f64,
+        loc: f64 = 0.0,
+        scale: f64 = 1.0,
+        *,
+        size: int,
+        random_state: InOut[Generator],
+    ) -> Array[f64, 1]:
+        """`rvs` with the parameters given in the call."""
+        return truncnorm(a, b, loc, scale).rvs(size, random_state)

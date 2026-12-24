@@ -10,7 +10,7 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import copysign, fabs, floor, isfinite
+from math import copysign, fabs
 
 _TWO_52: Final = 4503599627370496.0  # 2⁵², from which every `f64` is a whole number
 
@@ -20,17 +20,11 @@ def round_half_even(x: f64) -> f64:
     NaN, infinities and values past 2⁵² come back unchanged, and a zero keeps the sign of `x`,
     as NumPy's does: −0.3 rounds to −0.0, which `day_frac` passes on as a negative interval's
     whole days."""
-    if not isfinite(x) or fabs(x) >= _TWO_52:
+    if not fabs(x) < _TWO_52:
         return x
-    below = float(floor(x))
-    rest = x - below
-    rounded = below
-    if rest > 0.5:
-        rounded = below + 1.0
-    elif rest == 0.5:
-        half = below * 0.5
-        rounded = below if half == float(floor(half)) else below + 1.0
-    return copysign(rounded, x) if rounded == 0.0 else rounded
+    # From 2⁵² to 2⁵³ the numbers are the whole ones, so the sum itself rounds, ties to even.
+    shift = copysign(_TWO_52, x)
+    return copysign((x + shift) - shift, x)
 
 
 def _sign(x: f64) -> f64:

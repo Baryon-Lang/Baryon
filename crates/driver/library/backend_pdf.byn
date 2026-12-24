@@ -39,6 +39,7 @@ class RendererPDF(Struct, RendererBase):
     font: Font  # DejaVu Sans, read once
     clip: str  # the operators that set the clip rectangle, `set_clip`'s last
     smooth: list[bool]  # whether each image of `images` is smoothed when it is stretched
+    written: list[bool]  # whether each glyph of `font` is in a text of the page
 
     def set_clip(self: InOut[Self], x: f64, y: f64, width: f64, height: f64) -> None:
         """Sets the rectangle that calls with `clip` true are cut off at."""
@@ -90,9 +91,10 @@ class RendererPDF(Struct, RendererBase):
         edgewidth: f64,
         opacity: f64,
         clip: bool,
+        colors: list[str],
     ) -> None:
         """Draws the marker at each finite point, as `RendererSVG.draw_markers` describes: its
-        path is written once a point, moved there."""
+        path is written once a point, moved there, after its color when each has its own."""
         shape, paint = _marker(marker, 0.5 * size)
         red, green, blue = to_rgb(color)
         parts: list[str] = [
@@ -103,6 +105,9 @@ class RendererPDF(Struct, RendererBase):
         for k in range(len(x)):
             if isfinite(x[k]) and isfinite(y[k]):
                 place = f"{number(x[k])} {number(self.height - y[k])}"
+                if len(colors) > 0:
+                    red, green, blue = to_rgb(colors[k])
+                    parts.append(f"{_triple(red, green, blue)} rg {_triple(red, green, blue)} RG ")
                 parts.append(f"q 1 0 0 1 {place} cm {shape}{paint} Q ")
         if len(parts) > 1:
             self._add("".join(parts), clip)
@@ -196,7 +201,16 @@ class RendererPDF(Struct, RendererBase):
             self.smooth,
             self.opacities,
             self.font,
+            self._used(),
         )
+
+    def _used(self: Self) -> list[int]:
+        """The places in the font of the characters written, in order."""
+        places: list[int] = []
+        for place in range(len(self.written)):
+            if self.written[place]:
+                places.append(place)
+        return places
 
     def _add(self: InOut[Self], operators: str, clip: bool) -> None:
         """Adds `operators` to the page inside their own graphics state, so their colors,
@@ -244,6 +258,7 @@ class RendererPDF(Struct, RendererBase):
         last = -1
         for letter in text:
             place = self.font.place(letter)
+            self.written[place] = True
             kern = self.font.pairs.get(1000 * last + place, 0.0)
             if kern != 0.0:
                 pieces.append(f"({''.join(run)}) {number(-kern * 1000.0 / 2048.0)} ")
@@ -264,7 +279,9 @@ class RendererPDF(Struct, RendererBase):
 def renderer_pdf(width: f64, height: f64) -> RendererPDF:
     """An empty page `width` by `height` points, as `savefig` makes one: matplotlib's default
     figure is 460.8 by 345.6 points, 6.4 by 4.8 inches."""
-    return RendererPDF(width, height, [], [], [], load(), "", [])
+    font = load()
+    written = [False for _ in font.glyphs]
+    return RendererPDF(width, height, [], [], [], font, "", [], written)
 
 
 def _triple(red: f64, green: f64, blue: f64) -> str:

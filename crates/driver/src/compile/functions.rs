@@ -7,7 +7,7 @@ use crate::Session;
 use database::{File, Package};
 use std::collections::BTreeMap;
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
-use types::{Declaration, Item, TypeDb, TypeKind};
+use types::{Declaration, Item, Type, TypeDb, TypeKind};
 
 /// One function to compile: the item, its symbol and the span of its name.
 #[derive(Clone, Debug, PartialEq, Eq, salsa::SalsaValue)]
@@ -128,6 +128,11 @@ pub(super) fn file_functions(
                 let earlier = defined.entry(own).or_insert(0);
                 *earlier += 1;
                 let symbol = match *earlier {
+                    // The runtime's function, whose C name holds no dots (decision 0072).
+                    1 if checker::is_builtin(database, file, node) => {
+                        let module = module.trim_start_matches("<std>.").replace('.', "_");
+                        format!("baryon_rt_{module}_{}", own.trim_start_matches('_'))
+                    }
                     1 => format!("{module}.{own}"),
                     count => format!("{module}.{own}#{count}"),
                 };
@@ -210,6 +215,56 @@ pub(super) fn is_generic<'db>(
             .parameters
             .iter()
             .any(|parameter| matches!(parameter.ty.kind(database), TypeKind::Callable { .. }))
+}
+
+/// The function or method whose statements hold the lambda `item`, or `None` when `item` is no
+/// lambda.
+pub(super) fn around_lambda<'db>(db: &'db dyn TypeDb, item: Item<'db>) -> Option<Item<'db>> {
+    let file = item.file(db);
+    let tree = db.parse(file).tree();
+    if tree.kind(item.name(db)) != SyntaxKind::Lambda {
+        return None;
+    }
+    let (function, _) = lowering::enclosing_function(tree, item.name(db))?;
+    let name = tree.child(function, Role::Name)?;
+    Some(Item::new(db, item.package(db), file, name))
+}
+
+/// The types of the `Callable` parameters that the lambda `item` of `function` reads, in order: the
+/// implicit type parameters of the lambda, after those of the function (decision 0026).
+pub(super) fn callables_read<'db>(
+    db: &'db dyn TypeDb,
+    function: Item<'db>,
+    item: Item<'db>,
+) -> Vec<Type<'db>> {
+    let lambda = db.body(function).expression(item.name(db));
+    match lambda.map(|ty| ty.kind(db)) {
+        Some(TypeKind::Function { captures, .. }) => captures
+            .iter()
+            .copied()
+            .filter(|ty| matches!(ty.kind(db), TypeKind::Callable { .. }))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The position of the lambda `item` among those of the function around it, from 1, which its
+/// symbol ends in: `main.report:lambda2`, which no name can spell (the decision 0026 amendment of
+/// 2026-12-23).
+pub(super) fn lambda_number(db: &dyn TypeDb, item: Item<'_>) -> usize {
+    let tree = db.parse(item.file(db)).tree();
+    let Some((function, _)) = lowering::enclosing_function(tree, item.name(db)) else {
+        return 0;
+    };
+    let start = tree.span(item.name(db)).start();
+    let mut pending = vec![function];
+    let mut count = 0;
+    while let Some(node) = pending.pop() {
+        let lambda = tree.kind(node) == SyntaxKind::Lambda;
+        count += usize::from(lambda && tree.span(node).start() <= start);
+        pending.extend(tree.children(node));
+    }
+    count
 }
 
 /// The module `file` is, as symbols name it: `fluids.heat_2d`, or `<std>.linalg` for a library

@@ -16,9 +16,11 @@ from astrobaryon.units import deg as _deg, m as _m
 from coordinates_angle import Angle, Latitude, Longitude
 from coordinates_angle_text import angle_parse
 from coordinates_angles import angle_floor_division
+from coordinates_lengths import unit_metres
 from coordinates_sites import site_key, site_rows
 from erfa import ErfaError, Vec3, eform, gc2gde, gd2gce
 from math import isnan, nan
+from shown_numbers import shown_number
 
 # AstroPy's factors from degrees to radians and back, and its whole turn in radians, which is
 # 360 times the first: the numbers its unit system multiplies by, to the last bit.
@@ -240,6 +242,21 @@ class EarthLocation(Struct):
         self.z = xyz[2] * _m
         self.ellipsoid = ellipsoid.copy()
 
+    def __init__(
+        self, lon: str, lat: str, height: Quantity[_m] = 0.0 * _m, ellipsoid: str = "WGS84",
+    ) -> Raises[None, ValueError]:
+        """The place whose longitude and latitude are written as text, in degrees unless the text
+        says otherwise: `EarthLocation(lat="52d09m16s", lon="4d29m01s", height=6.0 * u.m)`, or
+        `"4:29:01"`, or `"70d48mW"`. Raises `ValueError` for text that is not an angle, and as the
+        form with quantities does."""
+        place = earth_geocentric(
+            Angle(lon, "deg").degree, Latitude(lat, "deg").degree, height.value, ellipsoid,
+        )
+        self.x = place[0] * _m
+        self.y = place[1] * _m
+        self.z = place[2] * _m
+        self.ellipsoid = ellipsoid.copy()
+
     def from_geodetic(
         lon: f64, lat: f64, height: f64 = 0.0, ellipsoid: str = "WGS84"
     ) -> Raises[EarthLocation, ValueError]:
@@ -270,6 +287,12 @@ class EarthLocation(Struct):
         """The same place from angles, `Angle("-70 48 23.49", "deg")`, and a height."""
         place = earth_geocentric(lon.degree, lat.degree, height.value, ellipsoid)
         return _location(place, ellipsoid)
+
+    def from_geodetic(
+        lon: str, lat: str, height: Quantity[_m] = 0.0 * _m, ellipsoid: str = "WGS84"
+    ) -> Raises[EarthLocation, ValueError]:
+        """The same place from texts, `EarthLocation.from_geodetic("4d29m01s", "52d09m16s")`."""
+        return EarthLocation(lon, lat, height, ellipsoid)
 
     def of_site(site_name: str) -> Raises[EarthLocation, KeyError]:
         """The observatory `site_name` from the built-in list, matched ignoring case, spaces,
@@ -314,6 +337,29 @@ class EarthLocation(Struct):
                 names[least] = first
         return names
 
+    def from_geocentric(x: Quantity[_m], y: Quantity[_m], z: Quantity[_m]) -> EarthLocation:
+        """The place at geocentric `x`, `y` and `z`, lengths in any unit, AstroPy's
+        `EarthLocation.from_geocentric`: the same as `EarthLocation(x, y, z)`."""
+        return EarthLocation(x, y, z)
+
+    def from_geocentric(
+        x: f64, y: f64, z: f64, unit: str,
+    ) -> Raises[EarthLocation, ValueError]:
+        """The same place from numbers in `unit`, a unit of length:
+        `EarthLocation.from_geocentric(1814.985, -5213.917, 3187.688, unit=u.km)`. Raises
+        `ValueError` for a unit that is no length."""
+        metres = unit_metres(unit)
+        return EarthLocation(x * metres * _m, y * metres * _m, z * metres * _m)
+
+    def to_geocentric(self) -> tuple[Quantity[_m], Quantity[_m], Quantity[_m]]:
+        """The place's `(x, y, z)`, AstroPy's `to_geocentric`."""
+        return (self.x, self.y, self.z)
+
+    @property
+    def geocentric(self) -> tuple[Quantity[_m], Quantity[_m], Quantity[_m]]:
+        """The place's `(x, y, z)`, as `to_geocentric()`."""
+        return self.to_geocentric()
+
     def to_geodetic(self, ellipsoid: str = "") -> Raises[GeodeticLocation, ValueError]:
         """The place's geodetic longitude, latitude and height on `ellipsoid`, or on its own
         ellipsoid when `ellipsoid` is `""`, as AstroPy's `EarthLocation.to_geodetic` gives
@@ -336,6 +382,17 @@ class EarthLocation(Struct):
             return earth_geodetic(self.x.value, self.y.value, self.z.value, self.ellipsoid)
         except ValueError:
             return (nan, nan, nan)
+
+    def __str__(self) -> str:
+        """What `print` writes, AstroPy's text: the geocentric place, `(x, y, z) m`."""
+        return f"({self.x.value}, {self.y.value}, {self.z.value}) m"
+
+    def __repr__(self) -> str:
+        """The class and the place, eight digits past the point: `<EarthLocation (x, y, z) m>`."""
+        x = shown_number(self.x.value)
+        y = shown_number(self.y.value)
+        z = shown_number(self.z.value)
+        return f"<EarthLocation ({x}, {y}, {z}) m>"
 
     @property
     def lon(self) -> Longitude[f64]:

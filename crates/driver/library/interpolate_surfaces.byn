@@ -1,0 +1,363 @@
+"""`bisplrep`, `bisplev`, `SmoothBivariateSpline` and `LSQBivariateSpline` for `interpolate`
+(roadmap 3.21.11): SciPy's smooth surface through values at scattered points, as a tuple of knots
+and coefficients or as an object. FITPACK's `surfit` (`interpolate_surfit`) finds it, and the
+evaluators of `RectBivariateSpline` (`interpolate_bispev`) read it.
+
+The compiler reads this file for `<std>/interpolate.byn`, which re-exports these names (decision
+0062); a program cannot import it.
+"""
+
+from math import sqrt
+from interpolate_bispev import dblint, fpbisp, parder, pardeu_1d, pardeu_point
+from interpolate_surfit import axis, surfit
+
+
+def bisplrep(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    z: Array[f64, 1],
+    w: Array[f64, 1] | None = None,
+    xb: f64 | None = None,
+    xe: f64 | None = None,
+    yb: f64 | None = None,
+    ye: f64 | None = None,
+    kx: int = 3,
+    ky: int = 3,
+    task: int = 0,
+    s: f64 | None = None,
+    eps: f64 = 1e-16,
+    tx: Array[f64, 1] | None = None,
+    ty: Array[f64, 1] | None = None,
+    nxest: int | None = None,
+    nyest: int | None = None,
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], int, int]:
+    """The smooth surface through the values `z` at the points `(x[i], y[i])`, in any order, as the
+    tuple `(tx, ty, c, kx, ky)` that `bisplev` evaluates, SciPy's `bisplrep(x, y, z, w=None,
+    xb=None, xe=None, yb=None, ye=None, kx=3, ky=3, task=0, s=None, eps=1e-16, tx=None, ty=None,
+    nxest=None, nyest=None)`.
+
+    The surface has few knots, but enough that `sum((w[i] * (z[i] - S(x[i], y[i])))**2)` is at
+    most `s`. The default, `m - sqrt(2 * m)` for `m` points, suits weights of one over each value's
+    error; `s=0` asks for a surface through every point, which many points in few places do not
+    allow. `kx` and `ky` are the degrees, 1 to 5, and `xb`, `xe`, `yb`, `ye` the rectangle, that of
+    the points by default. With `task=-1`, `tx` and `ty` are the whole knot vectors and the result
+    is the least-squares surface on them. `nxest` and `nyest` are the most knots.
+
+    Current limits: `task=1` and `full_output` are not built, and where SciPy warns that the fit is
+    not the one asked for, the same surface is returned without a warning; `SmoothBivariateSpline`
+    has `get_residual()` to tell.
+
+    Panics with SciPy's message where SciPy raises: lengths that differ, degrees out of range,
+    fewer than `(kx + 1) * (ky + 1)` points, too few knots, and "Error on input data" for a point
+    outside the rectangle, a weight that is not positive or a negative `s`. Costs, for each knot
+    added, `m` times the square of about `kx` times the knots along `y`."""
+    m = len(x)
+    assert m == len(y) and m == len(z), "len(x)==len(y)==len(z) must hold."
+    weights = Array.ones(m) if w is None else w.copy()
+    assert len(weights) == m, f"len(w)={len(weights)} is not equal to m={m}"
+    assert -1 <= task and task <= 1, "task must be -1, 0 or 1"
+    assert task != 1, "bisplrep's task=1 is not built yet"
+    smoothing = f64(m) - sqrt(f64(2 * m)) if s is None else s
+    knots_x: Array[f64, 1] = Array.zeros(0)
+    knots_y: Array[f64, 1] = Array.zeros(0)
+    if task == -1:
+        assert tx is not None, "Knots_x must be given for task=-1"
+        assert ty is not None, "Knots_y must be given for task=-1"
+        knots_x = tx.copy()
+        knots_y = ty.copy()
+        assert len(knots_x) >= 2 * kx + 2, "There must be at least 2*kx+2 knots_x for task=-1"
+        assert len(knots_y) >= 2 * ky + 2, "There must be at least 2*ky+2 knots_x for task=-1"
+    assert 1 <= kx and kx <= 5 and 1 <= ky and ky <= 5, (
+        f"Given degree of the spline (kx,ky={kx},{ky}) is not supported. (1<=k<=5)"
+    )
+    assert m >= (kx + 1) * (ky + 1), "m >= (kx+1)(ky+1) must hold"
+    room = sqrt(f64(m) / 2.0)
+    most_x = max(int(f64(kx) + room) if nxest is None else nxest, 2 * kx + 3)
+    most_y = max(int(f64(ky) + room) if nyest is None else nyest, 2 * ky + 3)
+    if task == 0 and smoothing == 0.0:
+        most_x = int(f64(kx) + sqrt(f64(3 * m)))
+        most_y = int(f64(ky) + sqrt(f64(3 * m)))
+    along = axis(
+        x, knots_x, most_x, kx, x.min() if xb is None else xb, x.max() if xe is None else xe
+    )
+    across = axis(
+        y, knots_y, most_y, ky, y.min() if yb is None else yb, y.max() if ye is None else ye
+    )
+    found = surfit(task, along, across, z, weights, smoothing, eps)
+    assert found.ier != 10, "Error on input data"
+    return (found.tx.copy(), found.ty.copy(), found.c.copy(), kx, ky)
+
+
+def bisplrep(
+    x: Array[f64, 2],
+    y: Array[f64, 2],
+    z: Array[f64, 2],
+    w: Array[f64, 1] | None = None,
+    xb: f64 | None = None,
+    xe: f64 | None = None,
+    yb: f64 | None = None,
+    ye: f64 | None = None,
+    kx: int = 3,
+    ky: int = 3,
+    task: int = 0,
+    s: f64 | None = None,
+    eps: f64 = 1e-16,
+    tx: Array[f64, 1] | None = None,
+    ty: Array[f64, 1] | None = None,
+    nxest: int | None = None,
+    nyest: int | None = None,
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], int, int]:
+    """`bisplrep` for points held as matrices, such as those `meshgrid` makes, taken row by row."""
+    return bisplrep(
+        _in_a_row(x), _in_a_row(y), _in_a_row(z), w, xb, xe, yb, ye, kx, ky, task, s, eps, tx, ty,
+        nxest, nyest,
+    )
+
+
+def bisplev(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    tck: tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], int, int],
+    dx: int = 0,
+    dy: int = 0,
+) -> Array[f64, 2]:
+    """The surface `tck` that `bisplrep` gives, at each point `(x[i], y[j])` of a grid, an array of
+    shape `(len(x), len(y))`, SciPy's `bisplev(x, y, tck, dx=0, dy=0)`. `dx` and `dy` are the
+    orders of a partial derivative. Outside the rectangle the surface has its value at the edge.
+
+    SciPy drops the dimensions of length 1; here the result always has two. Panics with SciPy's
+    message where `x` or `y` decreases or a derivative is of the surface's degree or more."""
+    return _on_grid(tck[0], tck[1], tck[2], tck[3], tck[4], x, y, dx, dy)
+
+
+def bisplev(
+    x: f64,
+    y: f64,
+    tck: tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], int, int],
+    dx: int = 0,
+    dy: int = 0,
+) -> f64:
+    """`bisplev` at one point."""
+    _check_derivative(dx, dy, tck[3], tck[4])
+    return pardeu_point(tck[0], tck[1], tck[2], tck[3], tck[4], dx, dy, x, y)
+
+
+class FittedSurface(Struct):
+    """A surface `surfit` fitted: the part `SmoothBivariateSpline` and `LSQBivariateSpline`
+    share."""
+
+    # The knots along `x` and `y` and the coefficients.
+    tck: tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]
+    # The degrees `(kx, ky)`.
+    degrees: tuple[int, int]
+    # The weighted sum of squared residuals.
+    fp: f64
+
+    def __init__(
+        self,
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        z: Array[f64, 1],
+        w: Array[f64, 1] | None,
+        inner: tuple[Array[f64, 1], Array[f64, 1]] | None,
+        bbox: list[f64],
+        kx: int,
+        ky: int,
+        s: f64,
+        eps: f64,
+    ):
+        """Fits the surface with the inner knots `inner`, or with knots of its own choice and the
+        smoothing factor `s`. Panics with SciPy's messages."""
+        m = len(x)
+        assert m == len(y) and m == len(z), "x, y, and z should have a same length"
+        weights = Array.ones(m) if w is None else w.copy()
+        assert len(weights) == m, "x, y, z, and w should have a same length"
+        for i in range(m):
+            assert weights[i] >= 0.0, "w should be positive"
+        assert 0.0 < eps and eps < 1.0, "eps should be between (0, 1)"
+        assert m >= (kx + 1) * (ky + 1), (
+            "The length of x, y and z should be at least (kx+1) * (ky+1)"
+        )
+        assert len(bbox) == 0 or len(bbox) == 4, "bbox shape should be (4,)"
+        assert s >= 0.0, "s should be s >= 0.0"
+        box = [x.min(), x.max(), y.min(), y.max()] if len(bbox) == 0 else bbox.copy()
+        room = int(sqrt(f64(m) / 2.0))
+        knots_x: Array[f64, 1] = Array.zeros(0)
+        knots_y: Array[f64, 1] = Array.zeros(0)
+        iopt = 0
+        if inner is not None:
+            iopt = -1
+            knots_x = _with_room(inner[0], kx)
+            knots_y = _with_room(inner[1], ky)
+        along = axis(x, knots_x, max(kx + 1 + room, 2 * kx + 2), kx, box[0], box[1])
+        across = axis(y, knots_y, max(ky + 1 + room, 2 * ky + 2), ky, box[2], box[3])
+        found = surfit(iopt, along, across, z, weights, s, eps)
+        assert found.ier != 10, "Error on entry, no approximation returned."
+        self.fp = found.fp
+        self.tck = (found.tx.copy(), found.ty.copy(), found.c.copy())
+        self.degrees = (kx, ky)
+
+    def __call__(
+        self, x: Array[f64, 1], y: Array[f64, 1], dx: int = 0, dy: int = 0
+    ) -> Array[f64, 2]:
+        """The surface at each point `(x[i], y[j])` of a grid, or its partial derivative of the
+        orders `dx` and `dy`, with one row for each `x`."""
+        kx, ky = self.degrees
+        return _on_grid(self.tck[0], self.tck[1], self.tck[2], kx, ky, x, y, dx, dy)
+
+    def ev(
+        self, xi: Array[f64, 1], yi: Array[f64, 1], dx: int = 0, dy: int = 0
+    ) -> Array[f64, 1]:
+        """The surface or a partial derivative at each point `(xi[i], yi[i])`."""
+        kx, ky = self.degrees
+        _check_derivative(dx, dy, kx, ky)
+        return pardeu_1d(self.tck[0], self.tck[1], self.tck[2], kx, ky, dx, dy, xi, yi)
+
+    def ev(self, xi: f64, yi: f64, dx: int = 0, dy: int = 0) -> f64:
+        """The surface or a partial derivative at one point."""
+        kx, ky = self.degrees
+        _check_derivative(dx, dy, kx, ky)
+        return pardeu_point(self.tck[0], self.tck[1], self.tck[2], kx, ky, dx, dy, xi, yi)
+
+    def get_knots(self) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """The knots along `x` and along `y`, those at the ends repeated."""
+        return (self.tck[0].copy(), self.tck[1].copy())
+
+    def get_coeffs(self) -> Array[f64, 1]:
+        """The coefficients, those of the first B-spline in `x` first."""
+        return self.tck[2].copy()
+
+    def get_residual(self) -> f64:
+        """The weighted sum of squared residuals, which is `s` where the fit is smoothed."""
+        return self.fp
+
+    def integral(self, xa: f64, xb: f64, ya: f64, yb: f64) -> f64:
+        """The integral over the rectangle from `xa` to `xb` and `ya` to `yb`, with the surface 0
+        outside its own."""
+        kx, ky = self.degrees
+        return dblint(self.tck[0], self.tck[1], self.tck[2], kx, ky, xa, xb, ya, yb)
+
+
+class SmoothBivariateSpline(Struct):
+    """The smooth surface through the values `z` at the points `(x[i], y[i])`, in any order,
+    SciPy's `SmoothBivariateSpline(x, y, z, w=None, bbox=[], kx=3, ky=3, s=None, eps=1e-16)`.
+
+    The fit is `bisplrep`'s, but `s` defaults to the number of points. Called as `spl(x, y)` it
+    gives the surface on a grid, and `spl.ev(x, y)` at points in pairs."""
+
+    # The fit, whose methods are this class's.
+    surface: Embed[FittedSurface]
+
+    def __init__(
+        self,
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        z: Array[f64, 1],
+        w: Array[f64, 1] | None = None,
+        bbox: list[f64] = [],
+        kx: int = 3,
+        ky: int = 3,
+        s: f64 | None = None,
+        eps: f64 = 1e-16,
+    ):
+        """Fits the surface. `bbox` is the rectangle `[xb, xe, yb, ye]`, or `[]` for that of the
+        points. Panics with SciPy's message where SciPy raises: lengths that differ, too few
+        points, a `bbox` of another length, a weight or `s` below 0, an `eps` outside 0 to 1, and
+        where SciPy only warns that a point is outside the rectangle."""
+        smoothing = f64(len(x)) if s is None else s
+        self.surface = FittedSurface(x, y, z, w, None, bbox, kx, ky, smoothing, eps)
+
+    def __call__(
+        self, x: Array[f64, 1], y: Array[f64, 1], dx: int = 0, dy: int = 0
+    ) -> Array[f64, 2]:
+        """The surface at each point `(x[i], y[j])` of a grid, or its partial derivative of the
+        orders `dx` and `dy`, with one row for each `x`."""
+        return self.surface(x, y, dx, dy)
+
+    def __call__(self, x: f64, y: f64, dx: int = 0, dy: int = 0) -> f64:
+        """The surface or a partial derivative at one point."""
+        return self.surface.ev(x, y, dx, dy)
+
+
+class LSQBivariateSpline(Struct):
+    """The surface closest to the values `z` at the points `(x[i], y[i])` with the inner knots `tx`
+    and `ty`, SciPy's `LSQBivariateSpline(x, y, z, tx, ty, w=None, bbox=[], kx=3, ky=3,
+    eps=1e-16)`, called as `SmoothBivariateSpline` is."""
+
+    # The fit, whose methods are this class's.
+    surface: Embed[FittedSurface]
+
+    def __init__(
+        self,
+        x: Array[f64, 1],
+        y: Array[f64, 1],
+        z: Array[f64, 1],
+        tx: Array[f64, 1],
+        ty: Array[f64, 1],
+        w: Array[f64, 1] | None = None,
+        bbox: list[f64] = [],
+        kx: int = 3,
+        ky: int = 3,
+        eps: f64 = 1e-16,
+    ):
+        """Fits the surface. `bbox` is the rectangle `[xb, xe, yb, ye]`, or `[]` for that of the
+        points. Panics as `SmoothBivariateSpline` does, and where SciPy only warns that a knot is
+        outside the rectangle or the knots do not increase."""
+        inner = (tx.copy(), ty.copy())
+        self.surface = FittedSurface(x, y, z, w, inner, bbox, kx, ky, 0.0, eps)
+
+    def __call__(
+        self, x: Array[f64, 1], y: Array[f64, 1], dx: int = 0, dy: int = 0
+    ) -> Array[f64, 2]:
+        """The surface at each point `(x[i], y[j])` of a grid, or its partial derivative of the
+        orders `dx` and `dy`, with one row for each `x`."""
+        return self.surface(x, y, dx, dy)
+
+    def __call__(self, x: f64, y: f64, dx: int = 0, dy: int = 0) -> f64:
+        """The surface or a partial derivative at one point."""
+        return self.surface.ev(x, y, dx, dy)
+
+
+def _with_room(inner: Array[f64, 1], k: int) -> Array[f64, 1]:
+    """The knots `inner` with `k + 1` places before and after, which the fit fills."""
+    knots: Array[f64, 1] = Array.zeros(len(inner) + 2 * k + 2)
+    knots[k + 1 : k + 1 + len(inner)] = inner
+    return knots
+
+
+def _on_grid(
+    tx: Array[f64, 1],
+    ty: Array[f64, 1],
+    c: Array[f64, 1],
+    kx: int,
+    ky: int,
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    dx: int,
+    dy: int,
+) -> Array[f64, 2]:
+    """The surface or a partial derivative at each point `(x[i], y[j])`, after SciPy's checks."""
+    _check_derivative(dx, dy, kx, ky)
+    assert _in_order(x) and _in_order(y), "Invalid input data"
+    if dx == 0 and dy == 0:
+        return fpbisp(tx, ty, c, kx, ky, x, y)
+    return parder(tx, ty, c, kx, ky, dx, dy, x, y)
+
+
+def _in_a_row(matrix: Array[f64, 2]) -> Array[f64, 1]:
+    """The numbers of `matrix`, row after row."""
+    return matrix.copy().reshape(matrix.shape[0] * matrix.shape[1]).copy()
+
+
+def _in_order(points: Array[f64, 1]) -> bool:
+    """Whether `points` never decreases."""
+    for i in range(1, len(points)):
+        if points[i] < points[i - 1]:
+            return False
+    return True
+
+
+def _check_derivative(dx: int, dy: int, kx: int, ky: int):
+    """SciPy's checks of the orders of a partial derivative."""
+    assert 0 <= dx and dx < kx, f"0 <= dx = {dx} < kx = {kx} must hold"
+    assert 0 <= dy and dy < ky, f"0 <= dy = {dy} < ky = {ky} must hold"

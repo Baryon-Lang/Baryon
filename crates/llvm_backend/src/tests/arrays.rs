@@ -211,7 +211,7 @@ fn element_addresses_use_the_strides() {
     assert_eq!(
         text,
         "\
-define double @get(ptr noalias readonly align 8 dereferenceable(40) %a1, i64 %a2, i64 %a3) {
+define double @get(ptr noalias nocapture readonly align 8 dereferenceable(40) %a1, i64 %a2, i64 %a3) {
 start:
   br label %bb0
 bb0:
@@ -229,6 +229,34 @@ bb0:
 }
 "
     );
+}
+
+/// A `Fixed` array of more than 256 numbers is stored one number at a time and returned through a
+/// pointer: a value of the whole array for each number, or one returned in registers, took
+/// `clang` minutes (issue #2708).
+#[test]
+fn a_long_fixed_array_stays_in_memory() {
+    let database = Database::default();
+    let types = Types::new(&database);
+    let long = Type::new(
+        &database,
+        TypeKind::Fixed {
+            element: types.f64,
+            shape: types::Shape::new(vec![257]).unwrap(),
+        },
+    );
+    let mut filled = body(long, &[(types.f64, Mode::Borrow)], Vec::new());
+    let value = Operand::Copy(Place::from(Local::new(1)));
+    filled.blocks[0].statements = vec![assign(
+        Local::RETURN,
+        Rvalue::Aggregate(long, vec![value; 257]),
+    )];
+    let text = super::module(&database, &[("filled", filled)]);
+    assert!(text.contains("define void @filled(ptr noalias"), "{text}");
+    assert_eq!(text.matches("store double %a1, ptr ").count(), 257);
+    assert!(text.contains(", i64 2056, i1 false)"), "{text}");
+    assert!(!text.contains("insertvalue"), "{text}");
+    assert!(!text.contains("load [257 x double]"), "{text}");
 }
 
 /// `def corner(i: i64, j: i64) -> f64: m = Mat2(1.0, 2.0, 3.0, 4.0); return m[i, j]`: a `Fixed`
@@ -406,7 +434,7 @@ fn a_stride_is_read_from_the_header() {
     assert_eq!(
         text,
         "\
-define i64 @stride(ptr noalias readonly align 8 dereferenceable(40) %a1) {
+define i64 @stride(ptr noalias nocapture readonly align 8 dereferenceable(40) %a1) {
 start:
   br label %bb0
 bb0:
@@ -432,7 +460,7 @@ fn a_unit_stride_mark_leaves_out_the_last_multiplication() {
     assert_eq!(
         text,
         "\
-define double @get(ptr noalias readonly align 8 dereferenceable(40) %a1, i64 %a2, i64 %a3) {
+define double @get(ptr noalias nocapture readonly align 8 dereferenceable(40) %a1, i64 %a2, i64 %a3) {
 start:
   br label %bb0
 bb0:

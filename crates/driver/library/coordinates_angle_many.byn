@@ -53,8 +53,8 @@ def latitudes_check(values: Array[f64, 1], unit: str) -> Raises[None, ValueError
     limit = 90.0
     if unit == "rad":
         limit = 0.5 * 3.141592653589793
-    elif unit == "hourangle":
-        limit = angle_to(90.0, "deg", "hourangle")
+    elif unit != "deg":
+        limit = angle_to(90.0, "deg", unit)
     outside = False
     for value in values:
         if abs(value) > limit:

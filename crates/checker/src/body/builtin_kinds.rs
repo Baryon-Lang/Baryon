@@ -8,7 +8,6 @@
 //! error: a value of type `str` has no absolute value
 //! ```
 
-use super::collections::LIST_FIRST;
 use super::{Body, numbers, relations};
 use crate::traits::Trait;
 use syntax::NodeId;
@@ -68,17 +67,6 @@ impl<'db> Body<'db> {
                     "not a number",
                 )
             }
-            "list" if self.iterator_class(ty) => {
-                return Some(self.lowerer.error(
-                    argument,
-                    "`list` of an iterator class is not built yet",
-                    "not built yet",
-                    Some("loop over it and append each value (roadmap 1.9.442)"),
-                ));
-            }
-            "min" | "max" if matches!(ty.kind(self.db), TypeKind::Dict { .. }) => {
-                return Some(self.not_walked(name, argument, "a `dict`", LIST_FIRST));
-            }
             "list"
                 if number
                     || self.no_sequence_of(ty)
@@ -88,14 +76,6 @@ impl<'db> Body<'db> {
                     format!("`list` needs a sequence, found `{shown}`"),
                     "not a sequence",
                 )
-            }
-            "min" | "max" if matches!(ty.kind(self.db), TypeKind::Str) => {
-                let message = format!("`{name}` of the characters of a `str` is not built yet");
-                let hint = "loop over the text and compare its characters (roadmap 1.9.436)";
-                return Some(
-                    self.lowerer
-                        .error(argument, &message, "not built yet", Some(hint)),
-                );
             }
             "min" | "max" if matches!(ty.kind(self.db), TypeKind::Tuple(_)) => return None,
             "bool" if self.ambiguous_truth(ty) => {

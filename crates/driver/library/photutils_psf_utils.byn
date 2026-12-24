@@ -56,6 +56,54 @@ def fit_2dgaussian(
     return fit
 
 
+def fit_2dgaussian(
+    data: Array[f64, 2], *, xypos: list[tuple[f64, f64]], fwhm: f64 | None = None,
+    fix_fwhm: bool = True, fit_shape: tuple[int, int] | None = None,
+    mask: Array[bool, 2] | None = None, error: Array[f64, 2] | None = None,
+) -> Raises[
+    PSFPhotometry[CircularGaussianPRF], RuntimeError | ValueError | NonFiniteValueError
+]:
+    """The same with the stars' places as a list of pairs `(x, y)`."""
+    fit = _fitted(data, _rows(xypos), fwhm, fix_fwhm, fit_shape, mask, error)
+    fit._warn_unconverged()
+    return fit
+
+
+def fit_2dgaussian(
+    data: Array[f64, 2], *, xypos: Array[f64, 2] | None = None, fwhm: f64 | None = None,
+    fix_fwhm: bool = True, fit_shape: int, mask: Array[bool, 2] | None = None,
+    error: Array[f64, 2] | None = None,
+) -> Raises[
+    PSFPhotometry[CircularGaussianPRF], RuntimeError | ValueError | NonFiniteValueError
+]:
+    """The same in a square box of `fit_shape` by `fit_shape` pixels."""
+    fit = _fitted(data, xypos, fwhm, fix_fwhm, (fit_shape, fit_shape), mask, error)
+    fit._warn_unconverged()
+    return fit
+
+
+def fit_2dgaussian(
+    data: Array[f64, 2], *, xypos: list[tuple[f64, f64]], fwhm: f64 | None = None,
+    fix_fwhm: bool = True, fit_shape: int, mask: Array[bool, 2] | None = None,
+    error: Array[f64, 2] | None = None,
+) -> Raises[
+    PSFPhotometry[CircularGaussianPRF], RuntimeError | ValueError | NonFiniteValueError
+]:
+    """The same in a square box, with the stars' places as a list of pairs `(x, y)`."""
+    fit = _fitted(data, _rows(xypos), fwhm, fix_fwhm, (fit_shape, fit_shape), mask, error)
+    fit._warn_unconverged()
+    return fit
+
+
+def _rows(xypos: list[tuple[f64, f64]]) -> Array[f64, 2]:
+    """The pairs `(x, y)` as the rows of an array."""
+    rows: Array[f64, 2] = Array.zeros((len(xypos), 2))
+    for k, (x, y) in enumerate(xypos):
+        rows[k, 0] = x
+        rows[k, 1] = y
+    return rows
+
+
 def _fitted(
     data: Array[f64, 2], xypos: Array[f64, 2] | None, fwhm: f64 | None, fix_fwhm: bool,
     fit_shape: tuple[int, int] | None, mask: Array[bool, 2] | None, error: Array[f64, 2] | None,
@@ -132,7 +180,38 @@ def fit_fwhm(
         print(fit_fwhm(image, fit_shape=(7, 7)))  # [3.1]
     ```
     """
-    fit = _fitted(data, xypos, fwhm, False, fit_shape, mask, error)
+    return _widths(_fitted(data, xypos, fwhm, False, fit_shape, mask, error))
+
+
+def fit_fwhm(
+    data: Array[f64, 2], *, xypos: list[tuple[f64, f64]], fwhm: f64 | None = None,
+    fit_shape: tuple[int, int] | None = None, mask: Array[bool, 2] | None = None,
+    error: Array[f64, 2] | None = None,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError | NonFiniteValueError]:
+    """The same with the stars' places as a list of pairs `(x, y)`."""
+    return _widths(_fitted(data, _rows(xypos), fwhm, False, fit_shape, mask, error))
+
+
+def fit_fwhm(
+    data: Array[f64, 2], *, xypos: Array[f64, 2] | None = None, fwhm: f64 | None = None,
+    fit_shape: int, mask: Array[bool, 2] | None = None, error: Array[f64, 2] | None = None,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError | NonFiniteValueError]:
+    """The same in a square box of `fit_shape` by `fit_shape` pixels."""
+    return _widths(_fitted(data, xypos, fwhm, False, (fit_shape, fit_shape), mask, error))
+
+
+def fit_fwhm(
+    data: Array[f64, 2], *, xypos: list[tuple[f64, f64]], fwhm: f64 | None = None,
+    fit_shape: int, mask: Array[bool, 2] | None = None, error: Array[f64, 2] | None = None,
+) -> Raises[Array[f64, 1], RuntimeError | ValueError | NonFiniteValueError]:
+    """The same in a square box, with the stars' places as a list of pairs `(x, y)`."""
+    return _widths(_fitted(data, _rows(xypos), fwhm, False, (fit_shape, fit_shape), mask, error))
+
+
+def _widths(
+    fit: PSFPhotometry[CircularGaussianPRF]
+) -> Raises[Array[f64, 1], RuntimeError | ValueError]:
+    """The widths of a fit, with Photutils' warning of one that may not have converged."""
     if fit._unconverged():
         warnings.warn(
             "One or more fit(s) may not have converged. Please carefully check your results. You "

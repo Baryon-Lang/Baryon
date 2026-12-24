@@ -23,6 +23,8 @@ only spaces and tabs, is skipped; a row with fewer fields than the header has em
 its end, and a row with more is an error. Only an empty cell is missing, and `na_values=`
 names more cells to read as empty ones.
 `skiprows=` passes over lines before the header and `nrows=` stops after so many rows.
+`comment=` ends a line's cells, and `<std>/frame_csv_marks.byn` reads numbers with `thousands=`
+and `decimal=` (roadmap 1.14.42).
 
 Cost: the whole file is held in memory while its columns are built, with 16 bytes for each
 cell of a wanted column. A whole number of digits alone and a float written as a plain
@@ -41,26 +43,20 @@ from frame_csv_parts import (
     csv_scan,
     csv_spelled,
 )
-from frame_csv_records import csv_record, csv_skip_blank, csv_skip_lines, csv_unclosed
+from frame_csv_records import (
+    csv_drop_comments,
+    csv_position,
+    csv_record,
+    csv_skip_blank,
+    csv_skip_lines,
+    csv_unclosed,
+)
 from math import fma, nan
 
 
-def _position(data: Array[u8, 1], header: list[int], name: str) -> int:
-    """Which field of the header, whose bounds are `header`, is `name`; -1 when none is. The
-    first one counts when a name is there twice."""
-    wanted = name.encode()
-    for field in range(len(header) // 2):
-        start = header[2 * field]
-        if header[2 * field + 1] - start != len(wanted):
-            continue
-        same = True
-        for at in range(len(wanted)):
-            if data[start + at] != wanted[at]:
-                same = False
-                break
-        if same:
-            return field
-    return -1
+def _names(data: Array[u8, 1], header: list[int]) -> Raises[list[str], ValueError]:
+    """The names of the header's fields, whose bounds are `header`."""
+    return [_text(data, header[2 * i], header[2 * i + 1]) for i in range(len(header) // 2)]
 
 
 def csv_spelling(text: str) -> list[str]:
@@ -69,7 +65,13 @@ def csv_spelling(text: str) -> list[str]:
 
 
 def csv_cells(
-    path: str, names: list[str], sep: str, missing: list[str], skip: int, limit: int
+    path: str,
+    names: list[str],
+    sep: str,
+    missing: list[str],
+    skip: int,
+    limit: int,
+    comment: str,
 ) -> Raises[tuple[Array[u8, 1], Array[i64, 2]], OSError | ValueError]:
     """Reads the CSV file `path`, whose fields `sep` separates, and finds the cells of the
     columns `names`. `sep` is one character of one byte that is not a double quote, which
@@ -93,7 +95,8 @@ def csv_cells(
     passed over before the header, as `csv_skip_lines` counts them, and none when it is
     negative, as in pandas. `limit` is what it wrote as `nrows=`, and the largest `int`
     without it: reading stops after so many data rows, and what follows them is not looked
-    at, so it cannot be an error.
+    at, so it cannot be an error. `comment` is the one character it wrote as `comment=`, which
+    ends a line's cells after the lines skipped, and empty without it.
 
     Raises `OSError` when the file cannot be read, and `ValueError` when it is not UTF-8,
     holds no header, its header lacks one of `names`, a row has more fields than the
@@ -103,13 +106,18 @@ def csv_cells(
         raise ValueError(f"{path}: nrows is {limit}, and it cannot be less than 0")
     data = Array.fromfile(path, u8)
     split = sep.encode()[0]
+    # A byte-order mark is the three bytes EF BB BF.
+    marked = len(data) >= 3 and data[0] == u8(239) and data[1] == u8(187) and data[2] == u8(191)
+    first = 3 if marked else 0
+    after = csv_skip_lines(data, first, skip, split)
+    if len(comment) > 0:
+        csv_drop_comments(data, after, comment.encode()[0], split)
     # The columns of text are built from these bytes, so they must be UTF-8 as a whole, which
     # bytes that are all ASCII are.
     scan = csv_scan(data)
-    first = 0
-    if not scan.ascii and data.decode().startswith("﻿"):
-        first = 3
-    at = csv_skip_blank(data, csv_skip_lines(data, first, skip, split), split)
+    if not scan.ascii:
+        data.decode()
+    at = csv_skip_blank(data, after, split)
     if at >= len(data):
         if skip > 0 and len(data) > 0:
             raise ValueError(f"{path}: no columns to read after skipping {skip} lines")
@@ -118,13 +126,14 @@ def csv_cells(
     start = at
     at = csv_record(data, at, header, split)
     if at < 0:
-        raise csv_unclosed(path, first, start, split)
+        raise csv_unclosed(path, (first, after, start), split, comment)
     width = len(header) // 2
     positions: list[int] = []
     for name in names:
-        position = _position(data, header, name)
+        position = csv_position(data, header, name)
         if position < 0:
-            raise ValueError(f"{path}: the header has no column '{name}'")
+            has = ", ".join(_names(data, header))
+            raise ValueError(f"{path}: the header has no column '{name}'; it has {has}")
         positions.append(position)
     spellings = [text.encode() for text in missing]
     at = csv_skip_blank(data, at, split)
@@ -142,7 +151,7 @@ def csv_cells(
         start = at
         at = csv_record(data, at, fields, split)
         if at < 0:
-            raise csv_unclosed(path, first, start, split)
+            raise csv_unclosed(path, (first, after, start), split, comment)
         row += 1
         seen = len(fields) // 2
         if seen > width:

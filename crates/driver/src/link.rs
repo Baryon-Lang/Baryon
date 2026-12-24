@@ -86,16 +86,37 @@ const DROP_UNUSED: &str = if cfg!(target_os = "macos") {
 /// every `clang` from 15, the oldest this driver accepts, knows it.
 ///
 /// `-hints-allow-reordering=false` keeps that order in a loop the module asks to run eight
-/// iterations to a step for its `exp`, `sin` or `cos` (roadmap 1.13.26). LLVM otherwise takes a
-/// loop's own width for leave to add its floats in any order, which would change the result.
+/// iterations to a step for its mathematical functions, such as `exp` or `atan2` (roadmap
+/// 1.13.26). LLVM otherwise takes a loop's own width for leave to add its floats in any order,
+/// which would change the result.
 /// `clang` 15 knows this one too.
+///
+/// `-slp-threshold=3` packs neighbouring operations, such as the parts of a `Fixed` vector, into
+/// one vector instruction only where LLVM expects to save more than three instructions by it. By
+/// default it does so to save one, and its count leaves out that each value moved between vectors
+/// is waited for: the three numbers of the Lorenz system's state went back and forth between a
+/// pair and a single at every step, and `docs/examples/lorenz_rk4.byn` took 1.01 s for 40 million
+/// steps where it takes 0.58 (roadmap 2.36). `special.jv` takes 0.80 times as long, and the other
+/// programs of a release's speed check as long as before. Every `clang` from 15 knows it.
 const OPTIMIZE: &[&str] = &[
     "-O2",
     "-mllvm",
     "-force-ordered-reductions=true",
     "-mllvm",
     "-hints-allow-reordering=false",
+    "-mllvm",
+    "-slp-threshold=3",
 ];
+
+/// The option a module is compiled with again after `clang` failed on it: without the pass that
+/// puts neighbouring operations of straight-line code into one instruction. LLVM has faults of its
+/// own in and after that pass. Ubuntu's `clang` 15.0.7 reads memory it has freed on some of what
+/// the pass makes of a sine and a cosine computed together, as in `LombScargle` (issue #2586,
+/// roadmap 1.9.1446), and its 18.1.3 crashes on `erfa.ltpequ` packed by `-slp-threshold=3` (issue
+/// #2944), so any program may meet one. Loops are still vectorized, and the results are the same
+/// to the bit. `clang` ends with 1 for a crash as for a module it refuses, so either gets the
+/// second try, and the first message is the one reported.
+const WITHOUT_SLP: &str = "-fno-slp-vectorize";
 
 /// What `clang` is asked for in a debug build: no optimization, so the module becomes machine
 /// code about five times sooner, and the program runs up to an order of magnitude slower
@@ -145,6 +166,8 @@ const BLAS_MISSING: &str = "`--blas` links with OpenBLAS, which was not found: i
 /// With `blas`, the program is linked with the system BLAS ([`BLAS_LIBRARIES`]); a Linux
 /// machine without `OpenBLAS` gets an error saying how to install it.
 ///
+/// `clang` is the one `search` found, or the one `kept` remembers.
+///
 /// With `kept`, a module whose text is there skips `clang`: its kept machine code is written
 /// to the scratch directory instead. Afterwards `kept` holds the machine code of exactly this
 /// build's modules.
@@ -159,12 +182,13 @@ pub(crate) fn link(
     optimize: bool,
     blas: bool,
     kept: Option<&mut Objects>,
+    search: Option<Search>,
 ) -> Result<Linked, String> {
     let runtime = runtime()?;
     let found = kept.as_ref().and_then(|kept| kept.tools.clone());
     let clang = match &found {
         Some((clang, _)) => clang.clone(),
-        None => find_clang()?,
+        None => search.unwrap_or_else(Search::start).found()?,
     };
     let scratch = env::temp_dir().join(format!("baryon-build-{}", std::process::id()));
     fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
@@ -246,6 +270,28 @@ pub(crate) fn link(
     })
 }
 
+/// The search for `clang` ([`find_clang`]), on a thread of its own: starting one to ask for its
+/// version takes about 13 ms, which pass while the package compiles (roadmap 2.42).
+pub(crate) struct Search(std::thread::JoinHandle<Result<Clang, String>>);
+
+impl Search {
+    /// Starts looking.
+    pub(crate) fn start() -> Self {
+        Self(std::thread::spawn(find_clang))
+    }
+
+    /// Waits for the answer.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`find_clang`] does.
+    fn found(self) -> Result<Clang, String> {
+        self.0
+            .join()
+            .unwrap_or_else(|_| Err("the search for `clang` failed".to_owned()))
+    }
+}
+
 /// The search for LLVM's linker, `lld`, which links on Linux in about half the time of the
 /// system's default `ld`: the 4,706-line program of roadmap 2.0 linked in 57 ms instead of
 /// 122 ms (roadmap 2.3). It is used when it is installed and never required, so a system with
@@ -317,30 +363,34 @@ fn compile_objects(
         } else {
             written(&source, without_masks(module).as_bytes())?;
         }
-        let child = Command::new(clang)
+        let mut command = Command::new(clang);
+        command
             .args(if optimize { OPTIMIZE } else { DEBUG })
-            .args(["-g", "-Wno-override-module", "-c"])
+            .args(["-g", "-Wno-override-module", "-fno-crash-diagnostics", "-c"])
             .arg(&source)
             .arg("-o")
             .arg(object)
             .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|error| format!("{clang}: {error}"));
-        running.push(child);
+            .stderr(Stdio::piped());
+        let child = command.spawn().map_err(|error| format!("{clang}: {error}"));
+        running.push((command, child));
     }
     let count = running.len();
     // Every started `clang` is waited for, even after one fails, so none outlives the scratch
     // directory it writes into.
     let finished: Vec<Result<(), String>> = running
         .into_iter()
-        .map(|child| {
-            child.and_then(|child| {
-                child
-                    .wait_with_output()
-                    .map_err(|error| format!("{clang}: {error}"))
-                    .and_then(|finished| clang_failure(clang, &finished))
-            })
+        .map(|(mut command, child)| {
+            let finished = child?
+                .wait_with_output()
+                .map_err(|error| format!("{clang}: {error}"))?;
+            if optimize && !finished.status.success() {
+                let again = command.arg(WITHOUT_SLP).output();
+                if again.is_ok_and(|again| again.status.success()) {
+                    return Ok(());
+                }
+            }
+            clang_failure(clang, &finished)
         })
         .collect();
     finished.into_iter().collect::<Result<(), String>>()?;
@@ -507,6 +557,7 @@ fn missing_runtime(archive: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write as _;
 
     #[test]
     fn major_versions_are_read_from_each_vendor() {
@@ -526,5 +577,40 @@ mod tests {
     fn unreadable_versions_are_none() {
         assert_eq!(major_version(""), None);
         assert_eq!(major_version("gcc (Ubuntu 13.2.0) 13.2.0\n"), None);
+    }
+    /// The steps of a system of three numbers work on one number at a time: packing two of them
+    /// into a vector saves an instruction here and there and makes each step wait for the moves.
+    #[test]
+    fn a_state_of_three_numbers_is_not_packed_in_pairs() {
+        let example = include_str!("../../../docs/examples/lorenz_rk4.byn");
+        let mut session = crate::Session::new();
+        session.add_file("main.byn", example).unwrap();
+        let module = session.compile(None, crate::Profile::Release).unwrap();
+        let mut clang = Command::new(find_clang().unwrap().name)
+            .args(OPTIMIZE)
+            .args([
+                "-Wno-override-module",
+                "-S",
+                "-emit-llvm",
+                "-x",
+                "ir",
+                "-",
+                "-o",
+                "-",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        clang
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(module.as_bytes())
+            .unwrap();
+        let output = clang.wait_with_output().unwrap();
+        let code = String::from_utf8(output.stdout).unwrap();
+        assert!(code.contains("fmul double"), "{code}");
+        assert!(!code.contains("fmul <2 x double>"), "{code}");
     }
 }

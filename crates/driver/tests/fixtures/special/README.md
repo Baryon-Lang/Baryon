@@ -3362,11 +3362,22 @@ open("faddeeva.txt", "w").write("\n".join(lines) + "\n")
 Some functions are a ratio of fitted polynomials rather than a series (roadmap 3.18.17): one
 rational function costs a dozen multiplications, where a series or an iteration costs many
 more. This script, run with mpmath 1.4, prints the coefficients of each, lowest power first,
-exactly as the library holds them: `_centre`, `_near_tail` and `_far_tail` in
-`special_ndtri.byn`, `_k_fitted` and `_e_fitted` in `special_elliptic.byn`, the four
-`_hankel_` functions in `special_bessel_jy.byn` and `_erfcx_far` in `special_error.byn`. The
+exactly as the library holds them: `_k_fitted` and `_e_fitted` in `special_elliptic.byn`. The
 tests in `error_functions.txt`, `elliptic_functions.txt` and `bessel_functions.txt` check the
 result.
+
+From roadmap 3.18.37 on, the fits are of a small correction to a term that is exact, and come from
+two functions the script defines on the way, `polynomial` and `ratio`; `_zeta_right` in
+`special_zeta.byn`, followed by `_centre`, `_near_tail` and `_far_tail` in `special_ndtri.byn`. The
+functions of `special_gamma_fitted.byn` are fitted there too, with `stirling` and `_gamma_large` in
+`special_gamma.byn`; `gamma_family.txt` checks them. So
+are `_bessel_j_below_5` and the four `_hankel_` functions in `special_bessel_jy.byn`, and
+`_erf_small`, `_erfc_middle` and `_erfcx_reciprocal` in `special_error.byn`.
+
+The fits of roadmap 3.18.47 follow: `_dawson_below` and `_dawson_above` in `special_error.byn`; the
+`_k0_` and `_k1_` functions in `special_bessel_ik.byn`; all of `special_integrals_fitted.byn`;
+`log1pmx` in `special_incomplete_gamma.byn`; and `_zetac_near` in `special_zeta.byn`. Each runs from
+low to high in the order the library holds them.
 
 ```python
 
@@ -3397,27 +3408,6 @@ def chebyshev(low, high, n):
     return [(low + high) / 2 + (high - low) / 2 * mp.cos(mp.pi * (i + 0.5) / n) for i in range(n)]
 
 
-def quantile(p):
-    """The normal quantile Φ⁻¹(p), at 420 digits so 1 − 2p keeps the smallest `p`."""
-    with mp.workdps(420):
-        value = -mp.sqrt(2) * mp.erfinv(1 - 2 * mp.mpf(p))
-    return +value
-
-
-mp.mp.dps = 90
-def centre(s):
-    """x / q at s = 0.180625 − q², for p = ½ + q."""
-    q = mp.sqrt(mp.mpf(0.180625) - s)
-    return quantile(mp.mpf(0.5) + q) / q
-def tail(t):
-    """−x at t = √(−log p)."""
-    return -quantile(mp.exp(-t * t))
-print("_centre", fit(centre, chebyshev(0, mp.mpf(0.425) ** 2, 400), lambda s: s, 7, 7, 8))
-near = chebyshev(mp.mpf(1.6094), 5, 400)
-print("_near_tail", fit(tail, near, lambda t: t - mp.mpf(1.6), 8, 8, 8))
-print("_far_tail", fit(tail, chebyshev(5, mp.mpf(27.3), 400), lambda t: t - 5, 7, 7, 8))
-
-
 def fit_logarithmic(function, points, degree):
     """Coefficients of P and Q, polynomials of `degree`, fitting `function`(x) as
     P(x) − log(x) Q(x) at `points` in relative error, by linear least squares."""
@@ -3440,6 +3430,158 @@ print("_k_fitted", fit_logarithmic(lambda x: mp.ellipk(1 - x), points, 9))
 print("_e_fitted", fit_logarithmic(lambda x: mp.ellipe(1 - x), points, 10))
 
 
+def value(coefficients, x):
+    """The polynomial with `coefficients`, lowest power first, at `x`."""
+    return mp.polyval(coefficients[::-1], x)
+
+
+def polynomial(function, low, high, degree, about=None):
+    """The polynomial through `function` at the `degree` + 1 Chebyshev points of [low, high],
+    which is within a small factor of the best one, in powers of x − `about`, the middle of the
+    range unless given."""
+    n = degree + 1
+    middle, half = (mp.mpf(low) + high) / 2, (mp.mpf(high) - low) / 2
+    angles = [mp.pi * (2 * j + 1) / (2 * n) for j in range(n)]
+    values = [function(middle + half * mp.cos(angle)) for angle in angles]
+    total, before, current = [mp.mpf(0)] * n, [], [mp.mpf(1)]
+    for k in range(n):
+        weight = mp.fsum(v * mp.cos(k * angle) for v, angle in zip(values, angles)) * 2 / n
+        for power, c in enumerate(current):
+            total[power] += c * (weight if k else weight / 2) / half**power
+        # Chebyshev's recurrence, T₁ = t and Tₖ₊₁ = 2t Tₖ − Tₖ₋₁.
+        following = [mp.mpf(0)] + [c * (2 if k else 1) for c in current]
+        for power, c in enumerate(before):
+            following[power] -= c
+        before, current = current, following
+    if about is None:
+        return total
+    moved = [mp.mpf(0)] * n
+    for power, c in enumerate(total):
+        for k in range(power + 1):
+            moved[k] += c * mp.binomial(power, k) * (about - middle) ** (power - k)
+    return moved
+
+
+def ratio(function, weight, low, high, above, under=None):
+    """P of degree `above` and Q of degree `under`, or of the same, with Q(0) = 1, for which
+    weight · (function − P/Q) is about as small everywhere on [low, high] as it can be: linear
+    least squares on P − fQ, eight times, each time over Q of the time before, with the points
+    where the error was large counting for more (Lawson's method)."""
+    under = above if under is None else under
+    points = chebyshev(mp.mpf(low), mp.mpf(high), 4 * (above + under + 2))
+    values, weights = [function(x) for x in points], [weight(x) for x in points]
+    below, counts = [mp.mpf(1)] * len(points), [mp.mpf(1)] * len(points)
+    best = None
+    for _ in range(8):
+        rows, right = [], []
+        for x, v, w, q, count in zip(points, values, weights, below, counts):
+            scale = w * mp.sqrt(count) / q
+            rows.append([scale * x**k for k in range(above + 1)]
+                        + [-scale * v * x**k for k in range(1, under + 1)])
+            right.append(scale * v)
+        solution, _ = mp.qr_solve(mp.matrix(rows), mp.matrix(right))
+        top = [solution[k] for k in range(above + 1)]
+        bottom = [mp.mpf(1)] + [solution[above + k] for k in range(1, under + 1)]
+        below = [value(bottom, x) for x in points]
+        errors = [abs(w * (value(top, x) / q - v))
+                  for x, v, w, q in zip(points, values, weights, below)]
+        if best is None or max(errors) < best[0]:
+            best = max(errors), top, bottom
+        counts = [count * error for count, error in zip(counts, errors)]
+        mean = mp.fsum(counts) / len(counts)
+        counts = [max(count / mean, mp.mpf(10) ** -8) for count in counts]
+    return best[1], best[2]
+
+
+def show(name, *lists):
+    """Prints each list of coefficients, lowest power first, as the `f64`s the library holds."""
+    print(name, *[[float(c) for c in coefficients] for coefficients in lists])
+
+
+mp.mp.dps = 60
+def without_pole(x):
+    """ζ(x) − 1/(x − 1), which is Euler's constant at 1."""
+    return mp.euler if x == 1 else mp.zeta(x) - 1 / (x - 1)
+def fourth_root(x):
+    """(ζ(x) − 1)^¼."""
+    return mp.root(mp.zeta(x) - 1, 4)
+show("_zeta_right", polynomial(without_pole, 0, 5, 17), polynomial(without_pole, 5, 12, 17),
+     polynomial(fourth_root, 12, 24, 17), polynomial(fourth_root, 24, 54, 14))
+
+
+mp.mp.dps = 50
+SLOPE = mp.sqrt(2 * mp.pi)  # x / q at q = 0, for p = ½ + q
+def upper(p):
+    """The x above 0 with 1 − Φ(x) = p, by Newton's method on the logarithm of 1 − Φ."""
+    if p == 0.5:
+        return mp.mpf(0)
+    x = mp.sqrt(-2 * mp.log(2 * p))
+    while True:
+        tail = mp.erfc(x / mp.sqrt(2))
+        step = mp.log(tail / (2 * p)) * tail * mp.exp(x * x / 2) / mp.sqrt(2 / mp.pi)
+        x += step
+        if abs(step) < mp.mpf(10) ** -45 * max(1, x):
+            return x
+def centre(square):
+    """(x/q − √(2π)) / q² at q² = `square`."""
+    if square < mp.mpf(10) ** -14:
+        return SLOPE**3 / 6
+    q = mp.sqrt(square)
+    return (upper(mp.mpf(0.5) - q) / q - SLOPE) / square
+def short(r):
+    """r − |x| at r = √(−2 log p)."""
+    return r - upper(mp.exp(-r * r / 2))
+widest = mp.mpf(0.2025)
+show("_centre", *ratio(lambda s: centre(max(widest - s, 0)),
+                       lambda s: (widest - s) / (SLOPE + (widest - s) * centre(max(widest - s, 0))),
+                       0, widest, 8))
+for name, start, low, high, less in (("_near_tail", 2.75, "2.44", 8, 0.75),
+                                     ("_far_tail", 8, 8, "38.61", 0)):
+    show(name, *ratio(lambda u: short(u + start) - less,
+                      lambda u: 1 / (u + start - short(u + start)),
+                      mp.mpf(low) - start, mp.mpf(high) - start, 7))
+
+
+mp.mp.dps = 50
+TINY = mp.mpf(10) ** -20
+near_one = lambda p: (mp.rgamma(1 + p) - 1) / p if abs(p) > TINY else mp.euler
+near_two = lambda p: (mp.rgamma(2 + p) - 1) / p if abs(p) > TINY else mp.euler - 1
+show("rgamma_near_one", polynomial(near_one, -0.5, 0.5, 14, 0))
+show("rgamma_near_two", polynomial(near_two, -0.5, 0.5, 14, 0))
+def remainder(w):
+    """x S(x) at w = 1/x², S the remainder of Stirling's formula for log Γ(x)."""
+    if w == 0:
+        return mp.mpf(1) / 12
+    x = 1 / mp.sqrt(w)
+    with mp.workdps(70):
+        return x * (mp.loggamma(x) - ((x - 0.5) * mp.log(x) - x + mp.log(2 * mp.pi) / 2))
+show("stirling", polynomial(remainder, 0, mp.mpf("0.01"), 5, 0))
+grown = lambda v: mp.expm1(v * remainder(v * v)) / v if v else mp.mpf(1) / 12
+show("_gamma_large", polynomial(grown, 0, mp.mpf(1) / 24, 6, 0))
+def between_zeros(x):
+    """log Γ(x) / ((x − 1)(x − 2))."""
+    if abs(x - 1) < TINY or abs(x - 2) < TINY:
+        return mp.euler if x < 1.5 else 1 - mp.euler
+    return mp.loggamma(x) / ((x - 1) * (x - 2))
+root = mp.findroot(mp.digamma, 1.46)
+def over_distance(x):
+    """ψ(x) / (x − x₀)."""
+    return mp.digamma(x) / (x - root) if abs(x - root) > TINY else mp.psi(1, x)
+over_x = lambda x: mp.loggamma(x) / x
+# Each is a ratio in x − low of the function less a number near its middle.
+for name, function, less, low, high, degree in (
+        ("gammaln_near_zeros", between_zeros, 0, 0.5, 2.5, 8),
+        ("gammaln_rest_to_10", lambda x: mp.loggamma(x) / (x - 2), 1, 2.5, 10, 8),
+        ("gammaln_rest_to_40", over_x, 2, 10, 40, 8),
+        ("gammaln_rest_to_160", over_x, 4, 40, 160, 8),
+        ("psi_over_distance", over_distance, 0, 1, 3, 6),
+        ("psi_rest_to_8", mp.digamma, 1.5, 3, 8, 7),
+        ("psi_rest_to_32", mp.digamma, 2.75, 8, 32, 8),
+        ("psi_rest_to_128", mp.digamma, 4.25, 32, 128, 8)):
+    show(name, *ratio(lambda u: function(u + low) - less, lambda u: 1 / abs(function(u + low)),
+                      0, high - low, degree))
+
+
 def hankel(order, x):
     """P and x Q of Hankel's expansion of Jₙ and Yₙ, from mpmath's J and Y."""
     chi = x - (2 * order + 1) * mp.pi / 4
@@ -3447,23 +3589,148 @@ def hankel(order, x):
     return s * (j * mp.cos(chi) + y * mp.sin(chi)), s * (y * mp.cos(chi) - j * mp.sin(chi)) * x
 
 
-mp.mp.dps = 60
-far = chebyshev(0, mp.mpf(1) / 25, 200)
+def by_square(order, w):
+    """J₀(x) or J₁(x)/x at w = x²."""
+    if w < mp.mpf(10) ** -25:
+        return mp.mpf(1) / (order + 1)
+    return mp.besselj(order, mp.sqrt(w)) / mp.sqrt(w) ** order
+
+
+mp.mp.dps = 50
 for order in (0, 1):
+    first = mp.mpf(1) / (order + 1)
+    rest = lambda w: (by_square(order, w) - first) / w if w > mp.mpf(10) ** -25 else -first**3 / (
+        4 if order == 0 else 2)
+    show(f"_bessel_j_below_5 {order}", polynomial(rest, 0, 4, 8, 0),
+         polynomial(lambda w: by_square(order, w), 4, 25, 12 - order))
     p = lambda z: hankel(order, 1 / mp.sqrt(z))[0] if z > 0 else mp.mpf(1)
     q = lambda z: hankel(order, 1 / mp.sqrt(z))[1] if z > 0 else mp.mpf(4 * order * order - 1) / 8
-    print(f"_hankel_p{order}", fit(p, far, lambda z: z, 7, 7, 6))
-    print(f"_hankel_q{order}", fit(q, far, lambda z: z, 7, 7, 6))
+    end = mp.mpf(1) / 25
+    show(f"_hankel_p{order}", *ratio(p, lambda z: 1, 0, end, 6))
+    show(f"_hankel_q{order}", *ratio(q, lambda z: mp.sqrt(z) + mp.mpf("1e-9"), 0, end, 6))
 
 
-def scaled_erfc_rest(z):
-    """(x√π exp(x²) erfc(x) − 1) / z at z = 1/x², from mpmath's U(½, ½, x²), which stays
-    accurate where its `erfc` of a large argument does not."""
-    if z == 0:
-        return mp.mpf(-0.5)
-    return (mp.hyperu(0.5, 0.5, 1 / z) / mp.sqrt(z) - 1) / z
+mp.mp.dps = 50
+over_argument = lambda w: mp.erf(mp.sqrt(w)) / mp.sqrt(w) if w else 2 / mp.sqrt(mp.pi)
+small = polynomial(over_argument, 0, 1, 12, 0)
+show("_erf_small", [small[0] - 1] + small[1:])
+root = lambda x: mp.root(mp.erfc(x), 4)
+show("_erfc_middle", polynomial(root, 1, 3, 18), polynomial(root, 3, 6, 16))
+def reciprocal(x):
+    """1 / (exp(x²) erfc(x)), from mpmath's U(½, ½, x²), which stays accurate where its `erfc`
+    of a large argument does not."""
+    return mp.sqrt(mp.pi) / mp.hyperu(0.5, 0.5, x * x)
+show("_erfcx_reciprocal to 4", *ratio(lambda u: reciprocal(u + 0.5) - 2 * (u + 0.5),
+                                      lambda u: 1 / reciprocal(u + 0.5), 0, 3.5, 8, 7))
+show("_erfcx_reciprocal from 4", *ratio(
+    lambda z: 2 - reciprocal(1 / mp.sqrt(z)) * mp.sqrt(z) if z else 2 - mp.sqrt(mp.pi),
+    lambda z: 1, 0, mp.mpf(1) / 16, 5))
+
+
+TINY = mp.mpf(10) ** -20
+mp.mp.dps = 45
+dawson = lambda x: mp.sqrt(mp.pi) / 2 * mp.exp(-x * x) * mp.erfi(x)
+over_x = lambda w: dawson(mp.sqrt(w)) / mp.sqrt(w) if w else mp.mpf(1)
+def beyond(z):
+    """(2x F(x) − 1) x² at z = 1/x², F being Dawson's integral."""
+    return (2 * dawson(1 / mp.sqrt(z)) / mp.sqrt(z) - 1) / z if z else mp.mpf(1) / 2
+start = mp.mpf(0.0275)
+show("_dawson_below", *ratio(over_x, lambda w: 1 / over_x(w), 0, mp.mpf(3.25) ** 2, 9, 10))
+show("_dawson_above, from z = 0.0275", *ratio(lambda u: beyond(u + start), lambda u: u + start, 0,
+                                              mp.mpf(3.25) ** -2 - start, 9))
+show("_dawson_above, to z = 0.0275", polynomial(beyond, 0, start, 10, 0))
+SMALL = mp.mpf(10) ** -25
+def regular(order, w):
+    """I₀(x) or I₁(x)/x at w = x²."""
+    if w <= SMALL:
+        return mp.mpf(1) / (order + 1)
+    return mp.besseli(order, mp.sqrt(w)) / mp.sqrt(w) ** order
+def rest(order, w):
+    """K₀(x) + log(x/2) I₀(x), or (K₁(x) − 1/x − log(x/2) I₁(x)) / x, at w = x²."""
+    if w <= (SMALL if order == 0 else TINY):
+        return -mp.euler if order == 0 else (2 * mp.euler - 1) / 4
+    x = mp.sqrt(w)
+    if order == 0:
+        return mp.besselk(0, x) + mp.log(x / 2) * regular(0, w)
+    return (mp.besselk(1, x) - 1 / x - mp.log(x / 2) * x * regular(1, w)) / x
+def scaled(order, v):
+    """√x eˣ Kₙ(x) − 1.25 at v = 1/x."""
+    if v > 1e-3:
+        return mp.besselk(order, 1 / v) * mp.exp(1 / v) / mp.sqrt(v) - mp.mpf(1.25)
+    half = mp.mpf(1) / 2
+    series = mp.hyp2f0(half + order, half - order, -v / 2) if v else 1
+    return mp.sqrt(mp.pi / 2) * series - mp.mpf(1.25)
+for order in (0, 1):
+    show(f"_k{order}_small", polynomial(lambda w: regular(order, w), 0, 1, 7, 0),
+         polynomial(lambda w: rest(order, w), 0, 1, 7, 0))
+    show(f"_k{order}_scaled", *ratio(lambda v: scaled(order, v), lambda v: 1, 0, 1, 8))
+
+
+mp.mp.dps = 80
+root_of = lambda w: mp.sqrt(w)
+sine = lambda w: mp.si(root_of(w)) / root_of(w) if w else mp.mpf(1)
+sine_rest = lambda w: (sine(w) - 1) / w if w > TINY else -mp.mpf(1) / 18
+cosine_rest = lambda w: ((mp.euler + mp.log(w) / 2 - mp.ci(root_of(w))) / w if w > TINY
+                         else mp.mpf(1) / 4)
+show("sine_rest", *ratio(sine_rest, lambda w: max(w, 1e-3) / sine(w), 0, 4, 4))
+show("cosine_rest", *ratio(cosine_rest, lambda w: 1 / cosine_rest(w), 0, 4, 5))
+def auxiliary(which, z):
+    """(x f(x) − 1) x² or (x² g(x) − 1) x² at z = 1/x², for f and g of DLMF 6.2.17."""
+    if z <= 1e-12:
+        return mp.mpf(-2 if which == 0 else -6)
+    x = 1 / mp.sqrt(z)
+    c, s = mp.ci(x), mp.pi / 2 - mp.si(x)
+    if which == 0:
+        return ((c * mp.sin(x) + s * mp.cos(x)) * x - 1) / z
+    return ((-c * mp.cos(x) + s * mp.sin(x)) * x**2 - 1) / z
+for which, name in enumerate(("first_auxiliary", "second_auxiliary")):
+    for low, high, degree in ((0, 1 / 40, 8), (1 / 40, 1 / 4, 9)):
+        show(f"{name} from z = {low}", *ratio(lambda u: auxiliary(which, u + low),
+                                              lambda u: max(u + low, 1e-5), 0,
+                                              mp.mpf(high) - low, degree))
+grown_sine = lambda w: ((mp.shi(root_of(w)) / root_of(w) - 1) / w if w > SMALL
+                        else mp.mpf(1) / 18)
+grown_cosine = lambda w: ((mp.chi(root_of(w)) - mp.euler - mp.log(w) / 2) / w if w > SMALL
+                          else mp.mpf(1) / 4)
+show("hyperbolic_sine_rest", *ratio(grown_sine, lambda w: max(w, 1e-3) / (1 + w * grown_sine(w)),
+                                    0, 16, 5))
+show("hyperbolic_cosine_rest", *ratio(grown_cosine, lambda w: 1 / grown_cosine(w), 0, 16, 5))
+for function, name in ((mp.shi, "hyperbolic_sine_scaled"), (mp.chi, "hyperbolic_cosine_scaled")):
+    for low, high, degree in ((4, 8, 8), (8, 20, 9)):
+        start = mp.mpf(1) / high
+        show(f"{name} from x = {low}", *ratio(
+            lambda u: (function(1 / (u + start)) * 2 * mp.exp(-1 / (u + start)) / (u + start) - 1)
+            / (u + start), lambda u: u + start, 0, mp.mpf(1) / low - start, degree))
+
+
+mp.mp.dps = 90
+quarter = lambda q: mp.root(q, 4)
+over_cube = lambda q: mp.fresnels(quarter(q)) / quarter(q) ** 3 if q > TINY else mp.pi / 6
+over_one = lambda q: mp.fresnelc(quarter(q)) / quarter(q) if q > TINY else mp.mpf(1)
+show("fresnel_sine_rest", *ratio(over_cube, lambda q: 1 / over_cube(q), 0, mp.mpf(1.5**4), 5))
+show("fresnel_cosine_rest", *ratio(over_one, lambda q: 1 / over_one(q), 0, mp.mpf(1.5**4), 5))
+def fresnel_auxiliary(which, z):
+    """(πx f(x) − 1) x⁴ or (π²x³ g(x) − 1) x⁴ at z = 1/x⁴, for f and g of DLMF 7.2.10 and 7.2.11."""
+    if z <= 1e-10:
+        return mp.mpf(-3 if which == 0 else -15) / mp.pi**2
+    x = 1 / quarter(z)
+    s, c, a = mp.mpf(1) / 2 - mp.fresnels(x), mp.mpf(1) / 2 - mp.fresnelc(x), mp.pi * x * x / 2
+    if which == 0:
+        return ((s * mp.cos(a) - c * mp.sin(a)) * mp.pi * x - 1) / z
+    return ((c * mp.cos(a) + s * mp.sin(a)) * mp.pi**2 * x**3 - 1) / z
+for which, name in enumerate(("fresnel_first_auxiliary", "fresnel_second_auxiliary")):
+    for low, high in ((0, 2.25**-4), (2.25**-4, 1.5**-4)):
+        show(f"{name} from z = {low}", *ratio(lambda u: fresnel_auxiliary(which, u + low),
+                                              lambda u: max(u + low, 1e-5), 0,
+                                              mp.mpf(high) - low, 7))
 
 
 mp.mp.dps = 60
-print("_erfcx_far", fit(scaled_erfc_rest, chebyshev(0, mp.mpf(1) / 9, 300), lambda z: z, 6, 6, 8))
+def atanh_rest(w):
+    """2 (artanh s − s) / s³ at w = s²."""
+    s = mp.sqrt(w)
+    return (mp.atanh(s) - s) / s**3 * 2 if w > TINY else mp.mpf(2) / 3
+show("log1pmx", polynomial(atanh_rest, 0, mp.mpf(1) / 9, 9, 0))
+lifted = lambda x: mp.root((mp.zeta(x) - 1) * (x - 1), 4)
+show("_zetac_near", polynomial(lifted, 2, 5, 12), polynomial(lifted, 5, 12, 16))
 ```

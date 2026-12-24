@@ -3,6 +3,7 @@
 
 use crate::builder::{Builder, Loop};
 use crate::evaluation_order::Evaluated;
+use crate::finally::Leaving;
 use crate::operators::arithmetic;
 use mir::{Constant, ConstantValue, Local, Operand, Place, Rvalue, StatementKind, TerminatorKind};
 use syntax::{NodeId, Operator, Role, SyntaxKind};
@@ -48,20 +49,23 @@ impl<'db> Builder<'db> {
                     && self.tree.kind(value) != SyntaxKind::StringLiteral
                 {
                     self.discard(value);
+                    if self.ends_program(value) {
+                        self.terminate(TerminatorKind::Unreachable, statement);
+                    }
                 }
             }
             SyntaxKind::Assign => {
                 let targets: Vec<NodeId> =
                     self.tree.children_with(statement, Role::Target).collect();
                 match (targets.as_slice(), child(Role::Value)) {
-                    ([target], Some(value)) => self.store(*target, value),
+                    ([target], Some(value)) => self.store_or_discard(*target, value),
                     (targets, Some(value)) => self.store_in_each(targets, value),
                     _ => {}
                 }
             }
             SyntaxKind::AnnotatedAssign => {
                 if let (Some(target), Some(value)) = (child(Role::Target), child(Role::Value)) {
-                    self.store(target, value);
+                    self.store_or_discard(target, value);
                 }
             }
             SyntaxKind::AugmentedAssign => match child(Role::Target) {
@@ -74,15 +78,25 @@ impl<'db> Builder<'db> {
                 match child(Role::Value) {
                     Some(value) if self.hands_out => {
                         self.return_position(value);
-                        self.exit_from(0);
+                        if !self.exits.is_empty() {
+                            // The way out of the blocks may run a `finally`, which keeps what
+                            // `return` computed in a local of its own.
+                            let position = Place::from(Local::RETURN);
+                            let held = self.temporary(self.local_type(Local::RETURN), statement);
+                            let value = Rvalue::Use(Operand::Copy(position));
+                            self.assign(Place::from(held), value, statement);
+                            self.enter();
+                            return self.return_held(Some(held), statement);
+                        }
                     }
                     Some(value) if !self.exits.is_empty() => {
-                        self.return_through_exits(value, statement);
+                        return self.return_through_exits(value, statement);
                     }
                     Some(value) => self.return_value(value),
                     None => {
-                        self.exit_from(0);
-                        self.return_none(statement);
+                        self.enter();
+                        let held = self.hold_none(statement);
+                        return self.return_held(held, statement);
                     }
                 }
                 self.drop_all(statement);
@@ -90,31 +104,14 @@ impl<'db> Builder<'db> {
             }
             SyntaxKind::Delete => match child(Role::Target) {
                 Some(target) if self.is_class_item(target) => self.library_store(target),
+                Some(target) if self.is_list_item(target) => self.list_delete(target),
                 _ => self.dict_delete(statement),
             },
             SyntaxKind::Raise => self.raise(statement),
             SyntaxKind::If => self.if_statement(statement),
             SyntaxKind::While => self.while_statement(statement),
             SyntaxKind::For => self.for_statement(statement),
-            SyntaxKind::Break | SyntaxKind::Continue => {
-                let Some(&Loop { next, end, depth }) = self.loops.last() else {
-                    return;
-                };
-                // The `with` blocks inside the loop end here (decision 0053).
-                let inside = self
-                    .exits
-                    .iter()
-                    .position(|exit| exit.loops() >= self.loops.len())
-                    .unwrap_or(self.exits.len());
-                self.exit_from(inside);
-                self.drop_temporaries(depth, statement);
-                let target = if self.tree.kind(statement) == SyntaxKind::Break {
-                    end
-                } else {
-                    next
-                };
-                self.terminate(TerminatorKind::Goto(target), statement);
-            }
+            SyntaxKind::Break | SyntaxKind::Continue => self.leave_pass(statement),
             SyntaxKind::Assert => self.assertion(statement),
             SyntaxKind::Match => self.match_statement(statement),
             SyntaxKind::With => self.with_statement(statement),
@@ -123,32 +120,58 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// `with unsafe:`, which allows `a.unchecked[i]` in its body and otherwise runs the body as
-    /// it is; `with open(...) as f:` and the other files (the `files` module); and context
-    /// managers (the `managers` module).
+    /// The `break` or `continue` `statement`: leaves the blocks inside the innermost loop, then
+    /// jumps past the loop or to its next pass.
+    pub(crate) fn leave_pass(&mut self, statement: NodeId) {
+        let Some(&Loop { next, end, depth }) = self.loops.last() else {
+            return;
+        };
+        // The `with` and `finally` blocks inside the loop end here (decision 0053).
+        let inside = self
+            .exits
+            .iter()
+            .position(|exit| exit.loops() >= self.loops.len())
+            .unwrap_or(self.exits.len());
+        let is_break = self.tree.kind(statement) == SyntaxKind::Break;
+        if let Some(finally) = self.exit_from(inside) {
+            let leaving = if is_break {
+                Leaving::Break
+            } else {
+                Leaving::Continue
+            };
+            return self.run_finally(finally, leaving, statement);
+        }
+        self.drop_temporaries(depth, statement);
+        let target = if is_break { end } else { next };
+        self.terminate(TerminatorKind::Goto(target), statement);
+    }
+
+    /// `with item, ...: body`: each item in turn, then the body inside all of them (the
+    /// `managers` and `files` modules).
     fn with_statement(&mut self, statement: NodeId) {
         let items: Vec<NodeId> = self.tree.children_with(statement, Role::Item).collect();
-        let is_unsafe = match items.as_slice() {
-            [item] => {
-                self.tree.child(*item, Role::Target).is_none()
-                    && self.tree.child(*item, Role::Value).is_some_and(|value| {
-                        self.tree.kind(value) == SyntaxKind::Name && self.text_of(value) == "unsafe"
-                    })
-            }
-            _ => false,
+        self.with_items(statement, &items);
+    }
+
+    /// The body of the `with` statement `statement` inside the rest of its items, `items`. The
+    /// first is entered, the others go inside it, and its end runs after theirs, so
+    /// `with a, b:` is `with a:` around `with b:`, as in Python.
+    pub(crate) fn with_items(&mut self, statement: NodeId, items: &[NodeId]) {
+        let Some((&item, rest)) = items.split_first() else {
+            return self.block(statement, Role::Body);
         };
-        if self.with_manager(statement, &items) {
+        if self.with_manager(statement, item, rest) {
             return;
         }
-        match items.as_slice() {
-            _ if is_unsafe => self.block(statement, Role::Body),
-            [item] if self.tree.child(*item, Role::Target).is_some() => {
-                self.with_file(statement, *item);
-            }
-            _ => self.unsupported(
-                statement,
-                "`with` other than `with unsafe:` and `with open`",
-            ),
+        let is_unsafe = self.tree.child(item, Role::Value).is_some_and(|value| {
+            self.tree.kind(value) == SyntaxKind::Name && self.text_of(value) == "unsafe"
+        });
+        if self.tree.child(item, Role::Target).is_some() {
+            self.with_file(statement, item, rest);
+        } else if is_unsafe {
+            self.with_items(statement, rest);
+        } else {
+            self.unsupported(item, "this `with` item");
         }
     }
 
@@ -157,11 +180,33 @@ impl<'db> Builder<'db> {
         if self.build_initialized(node) {
             return;
         }
+        let nothing = self.returned_none();
+        self.assign(Place::from(Local::RETURN), nothing, node);
+    }
+
+    /// `None` as a value of the function's return type: in a union, its `None` member.
+    fn returned_none(&self) -> Rvalue<'db> {
+        let none = Type::new(self.db, TypeKind::None);
         let nothing = Operand::Constant(Constant {
-            ty: self.returns,
+            ty: none,
             value: ConstantValue::None,
         });
-        self.assign(Place::from(Local::RETURN), Rvalue::Use(nothing), node);
+        self.coerce(nothing, none, self.returns)
+    }
+
+    /// The `None` that the bare `return` at `node` gives in a function that may also return a
+    /// value, held in a temporary where a `finally` block runs first: every `return` leaves such
+    /// a block by one way, which carries a value for all of them. `None` anywhere else.
+    fn hold_none(&mut self, node: NodeId) -> Option<Local> {
+        let returns = self.returns;
+        let is_none = matches!(returns.kind(self.db), TypeKind::None);
+        if is_none || self.initializer.is_some() || !self.leaves_finally() {
+            return None;
+        }
+        let held = self.temporary(returns, node);
+        let nothing = self.returned_none();
+        self.assign(Place::from(held), nothing, node);
+        Some(held)
     }
 
     /// Computes `value` into the return value. A value that owns memory and can raise part way
@@ -181,6 +226,24 @@ impl<'db> Builder<'db> {
         self.assign(Place::from(Local::RETURN), Rvalue::Use(moved), value);
     }
 
+    /// `target = value`, where a value given to `_` is dropped at once, as a call on its own line
+    /// drops what it returns (decision 0113).
+    fn store_or_discard(&mut self, target: NodeId, value: NodeId) {
+        self.store(target, value);
+        self.drop_unused(target);
+    }
+
+    /// Drops the value just moved into `target` when `target` is the name `_`, which holds
+    /// nothing. The variable is then empty, so leaving the function drops nothing twice.
+    pub(crate) fn drop_unused(&mut self, target: NodeId) {
+        if self.text_of(target) == "_"
+            && let Some(variable) = self.target_variable(target)
+            && self.needs_drop(self.local_type(variable))
+        {
+            self.push(StatementKind::Drop(Place::from(variable)), target);
+        }
+    }
+
     /// `target = value`. The value is computed first, then the old value of a target that owns
     /// memory is dropped, then the new one moves in, so `x = f(x)` reads the old `x`.
     pub(crate) fn store(&mut self, target: NodeId, value: NodeId) {
@@ -195,6 +258,12 @@ impl<'db> Builder<'db> {
         }
         if self.is_list_slice(target) {
             return self.list_slice_store(target, value);
+        }
+        if self.is_text_selection(target) {
+            return self.text_selection_store(target, value);
+        }
+        if self.is_text_element(target) {
+            return self.text_element_store(target, value);
         }
         if self.is_optional_selection(target) {
             return self.optional_selection_store(target, value);
@@ -222,6 +291,11 @@ impl<'db> Builder<'db> {
         }
         if !self.needs_drop(ty) {
             return self.write(place, ty, value);
+        }
+        if matches!(ty.kind(self.db), TypeKind::Str)
+            && let Some(added) = self.values_appended(target, value)
+        {
+            return self.append_values(&place, &added, target);
         }
         let temporary = self.temporary(ty, value);
         // Dropped if building the value fails part way; moved into the target otherwise. A value
@@ -355,6 +429,9 @@ impl<'db> Builder<'db> {
         if matches!(ty.kind(self.db), TypeKind::Str) && syntax == Operator::Add {
             return self.append_text(target, value, statement);
         }
+        if ty.set_item(self.db).is_some() {
+            return self.set_in_place(syntax, (target, value), statement);
+        }
         if self.is_joining(syntax, ty) {
             return self.joining_in_place(syntax, (target, value), ty, statement);
         }
@@ -425,8 +502,20 @@ impl<'db> Builder<'db> {
         let Some(value) = self.tree.child(statement, Role::Value) else {
             return self.raise_again(statement);
         };
-        let error = self.operand(value);
-        self.fail(error, self.ty(value), statement);
+        let ty = self.ty(value);
+        let named = matches!(
+            self.tree.kind(value),
+            SyntaxKind::Name | SyntaxKind::Attribute
+        );
+        let error = if named && self.typed.call(value).is_some() {
+            // `raise ValueError`, the class alone, is a call of it with no arguments.
+            let error = self.temporary(ty, value);
+            self.call(Place::from(error), value);
+            Operand::Move(Place::from(error))
+        } else {
+            self.operand(value)
+        };
+        self.fail(error, ty, statement);
     }
 
     /// The `bool` value of a condition. Owning temporaries it made are dropped before control

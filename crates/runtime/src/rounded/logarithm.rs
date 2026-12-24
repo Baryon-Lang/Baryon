@@ -12,15 +12,22 @@ use super::settled;
 use super::wide::{Wide, parts};
 
 /// `1 / log(2)`.
-const BINARY: Pair = Pair {
+pub(super) const BINARY: Pair = Pair {
     high: std::f64::consts::LOG2_E,
     low: 2.035_527_374_093_103_3e-17,
 };
 
 /// `1 / log(10)`.
-const DECIMAL: Pair = Pair {
+pub(super) const DECIMAL: Pair = Pair {
     high: std::f64::consts::LOG10_E,
     low: 1.098_319_650_216_765e-17,
+};
+
+/// `log(2)`: a high part with so few bits that its product with an exponent is exact, and the
+/// nearest float to what is left.
+pub(super) const STEP: Pair = Pair {
+    high: 0.693_147_180_559_890_3,
+    low: 5.497_923_018_708_371e-14,
 };
 
 /// The natural logarithm of `x`.
@@ -109,12 +116,6 @@ impl Split {
 /// The natural logarithm of the number that was `split`, and a bound on its error.
 #[inline(always)]
 fn natural(arithmetic: impl Arithmetic, split: Split) -> (Pair, f64) {
-    /// `log(2)`: a high part with so few bits that its product with an exponent is exact, and the
-    /// nearest float to what is left.
-    const STEP: Pair = Pair {
-        high: 0.693_147_180_559_890_3,
-        low: 5.497_923_018_708_371e-14,
-    };
     let entry = LOGARITHMS[split.index];
     let high = arithmetic.multiply_add(split.exponent, STEP.high, entry.high);
     let low = arithmetic.multiply_add(split.exponent, STEP.low, entry.low);

@@ -1,0 +1,141 @@
+"""The functions the checker sends a FITS header's typed calls to that place, take out and match
+cards (roadmap 4.2.19.10): `header.set`, `header.pop`, and `header[key]` read as a header or as a
+list of text.
+
+A Baryon value has one type and a card holds one of four, so `header.set("EXPTIME", 30.0)` goes
+to `_put_float` by the value's type, and `exposure: float = header.pop("EXPTIME")` to
+`_pop_float` by the type the program takes, as `<std>/fits_header_access.byn` does for
+`header[key]`. The names start with `_`, so no program can import them.
+"""
+
+from fits import Header
+from fits_card_format import card_lookup
+from fits_card_parse import card_commentary
+from fits_header_edit import edit_starts
+from fits_header_moves import match_cards, move_delete, move_put
+from fits_header_ops import entry_bool, entry_float, entry_int, entry_str, entry_undefined
+from fits_header_values import parts_at
+from fits_header_values import value_bool, value_float, value_int, value_str
+
+
+def _put(
+    header: InOut[Header], keyword: str, comment: str | None = None, before: str | None = None,
+    after: str | None = None,
+) -> Raises[None, KeyError | ValueError]:
+    """`header.set(keyword, comment=..., before=..., after=...)` with no value: the value the card
+    has stays, and a new card has none."""
+    move_put(header._cards, keyword, entry_undefined(), comment, before, after)
+
+
+def _put_str(
+    header: InOut[Header], keyword: str, value: str, comment: str | None = None,
+    before: str | None = None, after: str | None = None,
+) -> Raises[None, KeyError | ValueError]:
+    """`header.set(keyword, value, comment, before, after)` of a `str`."""
+    move_put(header._cards, keyword, entry_str(value), comment, before, after)
+
+
+def _put_float(
+    header: InOut[Header], keyword: str, value: float, comment: str | None = None,
+    before: str | None = None, after: str | None = None,
+) -> Raises[None, KeyError | ValueError]:
+    """`header.set(keyword, value, comment, before, after)` of a `float`."""
+    move_put(header._cards, keyword, entry_float(value), comment, before, after)
+
+
+def _put_int(
+    header: InOut[Header], keyword: str, value: int, comment: str | None = None,
+    before: str | None = None, after: str | None = None,
+) -> Raises[None, KeyError | ValueError]:
+    """`header.set(keyword, value, comment, before, after)` of a `int`."""
+    move_put(header._cards, keyword, entry_int(value), comment, before, after)
+
+
+def _put_bool(
+    header: InOut[Header], keyword: str, value: bool, comment: str | None = None,
+    before: str | None = None, after: str | None = None,
+) -> Raises[None, KeyError | ValueError]:
+    """`header.set(keyword, value, comment, before, after)` of a `bool`."""
+    move_put(header._cards, keyword, entry_bool(value), comment, before, after)
+
+
+def _pop_str(header: InOut[Header], key: str) -> Raises[str, KeyError]:
+    """`header.pop(key)` where the context needs a `str`: the value, and every card `key` gone."""
+    value = value_str(header._cards, key)
+    move_delete(header._cards, key)
+    return value
+
+
+def _pop_float(header: InOut[Header], key: str) -> Raises[float, KeyError]:
+    """`header.pop(key)` where the context needs a `float`: the value, and every card `key` gone."""
+    value = value_float(header._cards, key)
+    move_delete(header._cards, key)
+    return value
+
+
+def _pop_int(header: InOut[Header], key: str) -> Raises[int, KeyError]:
+    """`header.pop(key)` where the context needs a `int`: the value, and every card `key` gone."""
+    value = value_int(header._cards, key)
+    move_delete(header._cards, key)
+    return value
+
+
+def _pop_bool(header: InOut[Header], key: str) -> Raises[bool, KeyError]:
+    """`header.pop(key)` where the context needs a `bool`: the value, and every card `key` gone."""
+    value = value_bool(header._cards, key)
+    move_delete(header._cards, key)
+    return value
+
+
+def _pop_str_or(header: InOut[Header], key: str, default: str) -> Raises[str, KeyError]:
+    """`header.pop(key, default)` of a `str`: `default` when there is no card `key`."""
+    if key not in header:
+        return default.copy()
+    return _pop_str(header, key)
+
+
+def _pop_float_or(header: InOut[Header], key: str, default: float) -> Raises[float, KeyError]:
+    """`header.pop(key, default)` of a `float`: `default` when there is no card `key`."""
+    if key not in header:
+        return default
+    return _pop_float(header, key)
+
+
+def _pop_int_or(header: InOut[Header], key: str, default: int) -> Raises[int, KeyError]:
+    """`header.pop(key, default)` of a `int`: `default` when there is no card `key`."""
+    if key not in header:
+        return default
+    return _pop_int(header, key)
+
+
+def _pop_bool_or(header: InOut[Header], key: str, default: bool) -> Raises[bool, KeyError]:
+    """`header.pop(key, default)` of a `bool`: `default` when there is no card `key`."""
+    if key not in header:
+        return default
+    return _pop_bool(header, key)
+
+
+def _matching(header: Header, key: str) -> Header:
+    """`header["CR*"]` where the context needs a `Header`: a new header of the cards whose keyword
+    the wildcard `key` fits, none for a pattern no card fits."""
+    starts = edit_starts(header._cards)
+    images: list[str] = []
+    for card in match_cards(header._cards, key):
+        for record in range(starts[card], starts[card + 1]):
+            images.append(header._cards[record].copy())
+    return Header(images)
+
+
+def _commentary(header: Header, key: str) -> Raises[list[str], KeyError]:
+    """`header["HISTORY"]` where the context needs a `list[str]`: the text of each card, in
+    order, none when there is no such card. A keyword that is not commentary raises `KeyError`."""
+    wanted = card_lookup(key)
+    if not card_commentary(wanted):
+        raise KeyError(f"Keyword '{key}' is not COMMENT, HISTORY or blank: read its value.")
+    starts = edit_starts(header._cards)
+    texts: list[str] = []
+    for card in range(len(starts) - 1):
+        parts = parts_at(header._cards, card)
+        if card_lookup(parts.keyword) == wanted:
+            texts.append(parts.value.copy())
+    return texts

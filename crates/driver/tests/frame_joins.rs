@@ -70,19 +70,20 @@ error: expected `i64`, found `DataFrame[symbol: i64, lot: i32, price_x: f64, pri
 
 /// `merge` without the other frame or without `on=`, with an argument it does not have, with
 /// something that is no frame, and with a `how` that names no join or is not a string
-/// literal are each reported, and an outer join's columns that are no keys may hold `None`.
+/// literal are each reported, the note naming the columns that could be keys (`day` has another
+/// type in each frame), and an outer join's columns that are no keys may hold `None`.
 #[test]
 fn merge_arguments_in_another_form_are_reported() {
     let program = r#"
 class Trade(Struct):
     symbol: i64
     price: f64
-    volume: i64
+    day: i64
 
 
 class Listing(Struct):
     symbol: i64
-    lot: i32
+    day: i32
     price: f64
 
 
@@ -109,7 +110,7 @@ error: `merge` takes the other frame, then the columns to join on as `on=`
    |
 15 |     b = trades.merge(listings)
    |         ^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
-   = note: for example `trades.merge(names, on="symbol")` or `on=["symbol", "day"]`; a key with two names is `left_on=` and `right_on=` together, in place of `on=`
+   = note: both frames have "symbol", "price": write `on=["symbol", "price"]`, or fewer of them
 
 error: `merge` takes the other frame, then the columns to join on as `on=`
   --> main.byn:16:9
@@ -138,7 +139,7 @@ error: `how` is `"inner"`, `"left"`, `"right"` or `"outer"`, written as a string
    |                                                 ^^^^ not a join
    = note: the result's type depends on it, so it must be known when compiling
 
-error: expected `i64`, found `DataFrame[symbol: i64, price_x: f64 | None, volume: i64 | None, lot: i32 | None, price_y: f64 | None]`
+error: expected `i64`, found `DataFrame[symbol: i64, price_x: f64 | None, day_x: i64 | None, day_y: i32 | None, price_y: f64 | None]`
   --> main.byn:20:14
    |
 20 |     g: int = trades.merge(listings, on="symbol", how="outer")

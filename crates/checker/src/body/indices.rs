@@ -24,7 +24,7 @@
 //! ```
 
 use super::Body;
-use syntax::{NodeId, SyntaxKind};
+use syntax::{Flags, NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind, Value};
 
 impl<'db> Body<'db> {
@@ -115,7 +115,7 @@ impl<'db> Body<'db> {
     /// The error for the first constant among `indices`, one per dimension of a `Fixed` array
     /// of `lengths` once `None` new axes are left out, that is past its dimension's length,
     /// counting from the end when negative; `None` when every constant index is in range or
-    /// the count of indices is wrong, which `array_index` reports.
+    /// there are too many indices, which `array_index` reports.
     pub(super) fn fixed_constant_indices(
         &mut self,
         lengths: &[u64],
@@ -126,7 +126,7 @@ impl<'db> Body<'db> {
             .copied()
             .filter(|&index| self.tree.kind(index) != SyntaxKind::None)
             .collect();
-        if dimensions.len() != lengths.len() {
+        if dimensions.len() > lengths.len() {
             return None;
         }
         for (dimension, (&index, &length)) in dimensions.iter().zip(lengths).enumerate() {
@@ -155,5 +155,37 @@ impl<'db> Body<'db> {
             return Some(self.lowerer.error(index, &message, &label, None));
         }
         None
+    }
+
+    /// Whether the subscript `node` indexes an `Array` or a `Fixed` array, with a unit or not,
+    /// by fewer indices than it has dimensions, so that it names a view: `m[0]`, the first row
+    /// of a matrix, and `c[0]`, the first image of a stack (roadmap 1.14.39). `m[order]` and
+    /// `m[mask]` choose elements instead (the `selection` module).
+    pub(super) fn leaves_dimensions(&self, node: NodeId) -> bool {
+        let (Some(value), Some(index)) = (
+            self.tree.child(node, Role::Value),
+            self.tree.child(node, Role::Index),
+        ) else {
+            return false;
+        };
+        let Some(base) = self.typed.expression(value) else {
+            return false;
+        };
+        let rank = match self.unit_view(base).0.kind(self.db) {
+            TypeKind::Array { rank, .. } => *rank as usize,
+            TypeKind::Fixed { shape, .. } => shape.rank(),
+            _ => return false,
+        };
+        let several = self.tree.kind(index) == SyntaxKind::Tuple
+            && !self.tree.node(index).flags().contains(Flags::PARENTHESIZED);
+        let taken = if several {
+            self.tree
+                .children_with(index, Role::Item)
+                .filter(|&item| self.tree.kind(item) != SyntaxKind::None)
+                .count()
+        } else {
+            usize::from(self.tree.kind(index) != SyntaxKind::None)
+        };
+        taken < rank && !self.is_selection(node)
     }
 }

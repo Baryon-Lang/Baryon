@@ -2,6 +2,7 @@
 //! run. Each expected output is what CPython 3.13 prints for the same program, which is also
 //! valid Python but for `len` of `iterdir()`, a list here and an iterator there.
 
+use super::examples::prints;
 use super::{baryon_build, package};
 use std::fs;
 use std::process::Command;
@@ -175,6 +176,66 @@ def main():
     );
     assert!(directory.join("work/a/b").is_dir());
     assert!(!directory.join("work/moved.txt").exists());
+}
+
+/// `glob` finds the files a pattern matches, `mkdir` makes what is missing, and a list of paths
+/// is sorted part by part, sliced, joined and extended (roadmap 1.7.107). The program sorts what
+/// `glob` gives, since Python gives it in the system's order.
+#[test]
+fn folders_are_searched_and_made() {
+    prints(
+        "folders",
+        include_str!("../fixtures/paths/folders.byn"),
+        include_str!("../fixtures/paths/folders.txt"),
+    )
+    .unwrap();
+}
+
+/// `with_name`, `with_stem` and `with_suffix` give the paths, and the `ValueError`s, that Python's
+/// `pathlib` gives, for odd names and odd replacements too (roadmap 1.7.128).
+#[test]
+fn a_part_of_a_path_is_replaced() {
+    prints(
+        "renamed",
+        include_str!("../fixtures/paths/renamed.byn"),
+        include_str!("../fixtures/paths/renamed.txt"),
+    )
+    .unwrap();
+}
+
+/// `glob` gives its paths sorted and each once without `sorted`, where Python follows the
+/// system's order and gives `a/a/b` twice here. An empty pattern stops the program at its line.
+#[test]
+fn glob_gives_sorted_paths_and_refuses_an_empty_pattern() {
+    let program = "\
+from pathlib import Path
+
+
+def main() -> Raises[None, OSError]:
+    here = Path(\"tree\")
+    (here / \"a\" / \"a\").mkdir(parents=True)
+    for name in [\"c\", \"a-b\", \"a/a/b\", \"B\"]:
+        (here / name).write_text(\"\")
+    print([str(path) for path in here.glob(\"*\")])
+    print([str(path) for path in here.glob(\"**/a/**/b\")])
+    print(len(here.glob(\"\")))
+";
+    let directory = package("glob_order", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let run = Command::new(&executable)
+        .current_dir(&directory)
+        .output()
+        .unwrap();
+    assert!(!run.status.success(), "{run:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "['tree/B', 'tree/a', 'tree/a-b', 'tree/c']\n['tree/a/a/b']\n"
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    let message = "the pattern of `glob` is empty or starts with `/`";
+    assert!(stderr.contains(message), "{stderr}");
+    assert!(stderr.contains("main.byn:11"), "{stderr}");
 }
 
 /// `os.path.getsize` gives a file's size in bytes, not characters, through a `str` or a `Path`,

@@ -25,6 +25,7 @@ use super::strings::text;
 use crate::files::fits::{self, CHUNK, Pixel};
 use crate::files::npy::fits_memory;
 use crate::files::{ErrorKind, OsFailure};
+use crate::length_word::byte_count;
 use crate::memory;
 use crate::panic::{Failure, panic};
 use std::io::{self, Write};
@@ -33,7 +34,8 @@ use std::io::{self, Write};
 /// the FITS file whose path is the `length` bytes at `path`, each 80 characters, `END` and the
 /// blank cards after it left out. Returns `true`, with the error at `error`, when the operating
 /// system refuses, or with the kind `INVALID_DATA` when the file is not FITS or has no HDU
-/// `ext`. A long string's `CONTINUE` cards are written as the file holds them; the standard
+/// `ext`. A gzipped file gives no cards, and the standard library then unzips it (roadmap
+/// 4.2.19.29). A long string's `CONTINUE` cards are written as the file holds them; the standard
 /// library's `fits` module joins them.
 ///
 /// Cost: the headers of the HDUs up to `ext`; the data before it is skipped, not read.
@@ -61,9 +63,9 @@ pub unsafe extern "C" fn baryon_rt_fits_cards(
 ) -> bool {
     // SAFETY: the caller guarantees `length` readable bytes of UTF-8 at `path`.
     let path = unsafe { text(path, length) };
-    let result = fits::read_hdu(path, ext);
-    let write = |hdu: fits::Hdu| {
-        let cards: Vec<&str> = hdu.cards.iter().map(String::as_str).collect();
+    let result = fits::cards(path, ext);
+    let write = |cards: Vec<String>| {
+        let cards: Vec<&str> = cards.iter().map(String::as_str).collect();
         // SAFETY: the caller guarantees `out` is writable.
         unsafe { write_list(&cards, out) };
     };
@@ -82,9 +84,13 @@ pub unsafe extern "C" fn baryon_rt_fits_cards(
 /// A tile-compressed image, a binary table with `ZIMAGE = T` (roadmap 4.2.5.3), is read from
 /// `decoded`, an `Array[u8, 1]` that the standard library's `fits` module decoded from the
 /// table's tiles: the numbers of `ZBITPIX`'s type in the machine's byte order. For any other
-/// HDU `decoded` is empty and the pixels are read from the file. An empty path, which names no
+/// HDU `decoded` is empty and the pixels are read from the file; of a gzipped file it is a FITS
+/// file whose last HDU is the one asked for (roadmap 4.2.19.29). An empty path, which names no
 /// file, says that `decoded` is a FITS file in memory, which is read in the file's place: that
-/// of an HDU the program made (roadmap 4.2.19.4).
+/// of an HDU the program made (roadmap 4.2.19.4). With an empty path, an `ext` below 0 says that
+/// `decoded` is a FITS header followed by a run's bytes, how far apart two runs start and a path,
+/// and that the pixels it describes lie in such runs from `-ext` bytes into that file on: rows of a
+/// larger image, `hdu.section[1000:3000, 20:40]` (roadmap 4.2.19.15).
 ///
 /// Returns `true`, with the error at `error`, when the operating system refuses, or with the
 /// kind `INVALID_DATA` when the file is not FITS, the HDU is a table that is not a compressed
@@ -93,7 +99,8 @@ pub unsafe extern "C" fn baryon_rt_fits_cards(
 /// compressed image's size.
 ///
 /// Cost: the headers up to the HDU, one allocation, and one pass over the pixels, converted
-/// from big-endian as they are read; for a compressed image, a copy of `decoded` too.
+/// from big-endian as they are read, on every core from 1 MiB on; for a compressed image, a copy of
+/// `decoded` too.
 ///
 /// # Panics
 ///
@@ -126,18 +133,51 @@ pub unsafe extern "C" fn baryon_rt_fits_read(
     let path = unsafe { text(path, length) };
     // SAFETY: the caller guarantees a readable array of bytes at `decoded`.
     let decoded = unsafe { gather(decoded, 1) };
-    let source = if path.is_empty() {
-        fits::Source::memory(&decoded)
+    // The file is looked into only where the pixels given start as a FITS file does.
+    let unzipped = decoded.starts_with(b"SIMPLE  =") && fits::gzipped(path);
+    let result = if unzipped {
+        let source = fits::Source::unzipped(path, &decoded);
+        fits::read_hdu(source, -1).and_then(|hdu| read(source, ext, &hdu, pixel, rank, &[]))
+    } else if !path.is_empty() {
+        let source = fits::Source::from(path);
+        fits::read_hdu(source, ext).and_then(|hdu| read(source, ext, &hdu, pixel, rank, &decoded))
+    } else if ext < 0 {
+        read_runs(&decoded, ext.unsigned_abs(), pixel, rank)
     } else {
-        fits::Source::from(path)
+        let source = fits::Source::memory(&decoded);
+        fits::read_hdu(source, ext).and_then(|hdu| read(source, ext, &hdu, pixel, rank, &decoded))
     };
-    let result =
-        fits::read_hdu(source, ext).and_then(|hdu| read(source, ext, &hdu, pixel, rank, &decoded));
     // SAFETY: the caller guarantees `1 + 2 * rank` writable words at `out`, and `read` gives a
     // shape `rank` long.
     let write = |(data, shape): (*mut u8, Vec<usize>)| unsafe { write_header(out, data, &shape) };
     // SAFETY: the caller guarantees `error` is writable.
     unsafe { finish(result, write, error) }
+}
+
+/// Reads the image that the FITS header in `held` describes, whose pixels lie in runs in a file,
+/// the first `offset` bytes in: text after the header gives the bytes of a run, how far apart two
+/// start, and the file's path, parted by spaces, as `<std>/fits_section.byn` writes them.
+fn read_runs(
+    held: &[u8],
+    offset: u64,
+    pixel: Pixel,
+    rank: usize,
+) -> Result<(*mut u8, Vec<usize>), OsFailure> {
+    let source = fits::Source::memory(held);
+    let mut hdu = fits::read_hdu(source, 0)?;
+    let told = usize::try_from(hdu.offset).ok();
+    let told = told.and_then(|start| str::from_utf8(held.get(start..)?).ok());
+    let parts = told.and_then(|told| {
+        let mut parts = told.splitn(3, ' ');
+        let length = parts.next()?.parse().ok().filter(|&length| length > 0)?;
+        let pitch = parts.next()?.parse().ok()?;
+        Some((fits::Runs { length, pitch }, parts.next()?))
+    });
+    let Some((runs, path)) = parts else {
+        panic(Failure::Message("a FITS section without its place"), None);
+    };
+    hdu.offset = offset;
+    read(fits::Source::runs(path, runs), 0, &hdu, pixel, rank, &[])
 }
 
 /// Reads the image of `hdu`, HDU `ext` of the file `source`, into new memory as `pixel`s:
@@ -325,7 +365,7 @@ pub unsafe extern "C" fn baryon_rt_fits_write(
     let cards: Vec<String> = cards
         .iter()
         .map(|card| {
-            let length = usize::try_from(card.word & !(1 << 63)).unwrap_or(0);
+            let length = byte_count(card.word);
             // SAFETY: the caller guarantees each card points to `length` readable bytes of
             // UTF-8.
             unsafe { text(card.bytes, length) }.to_owned()

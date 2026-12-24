@@ -57,7 +57,7 @@ error: a slice of an array cannot be kept
    |
 26 |     a = f[s]
    |         ^^^^ a view of the array's memory
-   = note: a slice can be passed to a call or assigned to, but to keep it, copy it: `f[s].copy()`
+   = note: a slice shows part of an array and holds no numbers of its own; to keep it, copy it: `a = f[s].copy()`
 
 error: a slice of a `list[list[str]]` would copy elements that own memory
   --> main.byn:29:10
@@ -73,9 +73,9 @@ error: a slice of `list[list[str]]` cannot be assigned to: it takes copies, and 
    |     ^^^^^ not built yet
    = note: assign the elements one by one, `xs[i] = value`, or change the list with `insert` and `pop`
 
-error: `del` removes a dict entry, not an element of `list[list[str]]`
-  --> main.byn:31:9
+error: `del` of a slice with a step is not built yet
+  --> main.byn:31:12
    |
 31 |     del xs[s]
-   |         ^^^^^ not a dict
-   = note: a list shrinks with `xs.pop()`; an array keeps its length
+   |            ^ a `slice` value
+   = note: write the range: `del xs[1:3]`

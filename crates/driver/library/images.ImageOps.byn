@@ -1,0 +1,370 @@
+"""Ready-made changes to a whole picture, with the names and the results of Pillow's `ImageOps`
+(roadmap 4.8.39):
+
+```python
+from images import Image, ImageOps
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    photo = Image.open("moon.png")
+    ImageOps.fit(photo, (200, 200)).save("square.png")
+    ImageOps.autocontrast(photo, cutoff=1).save("clear.png")
+```
+
+`contain`, `cover`, `fit`, `pad`, `expand`, `crop`, `scale`, `flip`, `mirror`, `grayscale` and
+`invert` take every mode. The others change the 256 values of an 8-bit sample by a table, on the
+sRGB numbers of the file. Pillow refuses pictures with alpha there; these keep the alpha. A photo
+needs no `exif_transpose`, because `Image.open` turns it upright.
+"""
+
+from images import Image, Resampling, Transpose
+from images_each_sample import looked_up_each
+from images_shapes import check_place
+
+
+def contain(
+    image: Image, size: tuple[int, int], method: Resampling = Resampling.BICUBIC
+) -> Raises[Image, ValueError]:
+    """The picture made as large as fits inside `size`, with its proportion kept. `ValueError` for a
+    picture without pixels or a `size` that leaves a side less than 1, as in the next three."""
+    return image.resize(_kept(image, size, True), method)
+
+
+def cover(
+    image: Image, size: tuple[int, int], method: Resampling = Resampling.BICUBIC
+) -> Raises[Image, ValueError]:
+    """The picture made just large enough to cover `size`, with its proportion kept."""
+    return image.resize(_kept(image, size, False), method)
+
+
+def pad(
+    image: Image, size: tuple[int, int], method: Resampling = Resampling.BICUBIC,
+    color: str | None = None, centering: tuple[f64, f64] = (0.5, 0.5),
+) -> Raises[Image, ValueError]:
+    """`contain`, with the rest of `size` filled with `color`, black or clear without one.
+    `centering` places the picture: 0 at the left or top, 1 at the right or bottom."""
+    inside = contain(image, size, method)
+    if inside.width == size[0] and inside.height == size[1]:
+        return inside
+    x = round(f64(size[0] - inside.width) * max(0.0, min(centering[0], 1.0)))
+    y = round(f64(size[1] - inside.height) * max(0.0, min(centering[1], 1.0)))
+    return _framed(inside, size, (x, y), color)
+
+
+def fit(
+    image: Image, size: tuple[int, int], method: Resampling = Resampling.BICUBIC,
+    bleed: f64 = 0.0, centering: tuple[f64, f64] = (0.5, 0.5),
+) -> Raises[Image, ValueError]:
+    """The picture cut to the proportion of `size` and made that size. `bleed` first takes that
+    share of the width and height off every side, less than 0.5. `centering` says which part stays:
+    0 the left or top, 1 the right or bottom. Numbers outside these ranges count as not given."""
+    width, height = size
+    if width < 1 or height < 1:
+        raise ValueError("height and width must be > 0")
+    if image.width == 0 or image.height == 0:
+        raise ValueError("cannot resize empty image")
+    across = centering[0] if 0.0 <= centering[0] <= 1.0 else 0.5
+    down = centering[1] if 0.0 <= centering[1] <= 1.0 else 0.5
+    share = bleed if 0.0 <= bleed < 0.5 else 0.0
+    left, top = share * f64(image.width), share * f64(image.height)
+    live_width, live_height = f64(image.width) - left * 2.0, f64(image.height) - top * 2.0
+    live, wanted = live_width / live_height, f64(width) / f64(height)
+    cut_width, cut_height = live_width, live_height
+    if live > wanted:
+        cut_width = wanted * live_height
+    elif live < wanted:
+        cut_height = live_width / wanted
+    left += (live_width - cut_width) * across
+    top += (live_height - cut_height) * down
+    return image.resize(size, method, (left, top, left + cut_width, top + cut_height))
+
+
+def scale(
+    image: Image, factor: f64, resample: Resampling = Resampling.BICUBIC
+) -> Raises[Image, ValueError]:
+    """The picture `factor` times as wide and high. `ValueError` for a `factor` of 0 or less, or one
+    that leaves a side less than 1."""
+    if factor == 1.0:
+        return image.copy()
+    if not 0.0 < factor < 1e9:
+        raise ValueError("the factor must be greater than 0")
+    width, height = round(factor * f64(image.width)), round(factor * f64(image.height))
+    return image.resize((width, height), resample)
+
+
+def expand(
+    image: Image, border: int = 0, fill: str | None = None
+) -> Raises[Image, ValueError]:
+    """The picture with a border of `border` pixels in the colour `fill`, black or clear without
+    one. `ValueError` for a colour that cannot be read a border that leaves no picture, or one over
+    2147483647."""
+    return expand(image, (border, border, border, border), fill)
+
+
+def expand(
+    image: Image, border: tuple[int, int], fill: str | None = None
+) -> Raises[Image, ValueError]:
+    """The same with one border for the left and right and another for the top and bottom."""
+    return expand(image, (border[0], border[1], border[0], border[1]), fill)
+
+
+def expand(
+    image: Image, border: tuple[int, int, int, int], fill: str | None = None
+) -> Raises[Image, ValueError]:
+    """The same with borders for the left, top, right and bottom."""
+    left, top, right, bottom = border
+    check_place(left, top, 0)
+    check_place(right, bottom, 0)
+    size = (left + image.width + right, top + image.height + bottom)
+    return _framed(image, size, (left, top), fill)
+
+
+def crop(image: Image, border: int = 0) -> Raises[Image, ValueError]:
+    """The picture without the outer `border` pixels of each side. `ValueError` when more than all
+    of it would go, or for a border over 2147483647."""
+    return crop(image, (border, border, border, border))
+
+
+def crop(image: Image, border: tuple[int, int]) -> Raises[Image, ValueError]:
+    """The same with one border for the left and right and another for the top and bottom."""
+    return crop(image, (border[0], border[1], border[0], border[1]))
+
+
+def crop(image: Image, border: tuple[int, int, int, int]) -> Raises[Image, ValueError]:
+    """The same with borders for the left, top, right and bottom."""
+    left, top, right, bottom = border
+    check_place(left, top, 0)
+    check_place(right, bottom, 0)
+    return image.crop((left, top, image.width - right, image.height - bottom))
+
+
+def flip(image: Image) -> Image:
+    """The picture with its top at the bottom."""
+    return image.transpose(Transpose.FLIP_TOP_BOTTOM)
+
+
+def mirror(image: Image) -> Image:
+    """The picture with its left at the right."""
+    return image.transpose(Transpose.FLIP_LEFT_RIGHT)
+
+
+def grayscale(image: Image) -> Raises[Image, ValueError]:
+    """The picture in 8-bit grey, `image.convert("L")`."""
+    return image.convert("L")
+
+
+def invert(image: Image) -> Raises[Image, ValueError]:
+    """The negative of the picture, in its own number type. The alpha stays."""
+    if image.mode.endswith("16"):
+        words = 65535 - image.to_array(u16)
+        return _with_alpha_of(Image._of(words), image)
+    if image.mode.endswith("F"):
+        floats = f32(1) - image.to_array(f32)
+        return _with_alpha_of(Image._of(floats), image)
+    return _by_value(image, [255 - i for i in range(256)])
+
+
+def posterize(image: Image, bits: int) -> Raises[Image, ValueError]:
+    """The picture with only the first `bits` bits of each sample, 1 to 8, the others 0.
+    `ValueError` for other `bits`, or a picture of 16 bits or floats, as in the next four."""
+    if bits < 1 or bits > 8:
+        raise ValueError("bits must be between or equal to 1 and 8")
+    step = 1 << (8 - bits)
+    return _by_value(image, [i // step * step for i in range(256)])
+
+
+def solarize(image: Image, threshold: int = 128) -> Raises[Image, ValueError]:
+    """The picture with every sample from `threshold` on turned to its negative."""
+    return _by_value(image, [i if i < threshold else 255 - i for i in range(256)])
+
+
+def autocontrast(
+    image: Image, cutoff: f64 = 0.0, ignore: int | None = None, mask: Image | None = None,
+    preserve_tone: bool = False,
+) -> Raises[Image, ValueError]:
+    """Each channel stretched so that its darkest sample becomes 0 and its lightest 255. `cutoff`
+    leaves out that many percent of the samples at each end first, and `ignore` one value. With
+    `mask`, a grey picture of the same size, only pixels where it is not black are measured.
+    `preserve_tone` stretches every channel alike, by the grey picture. `ValueError` also for a
+    `cutoff` outside 0 to 100, an `ignore` outside 0 to 255 or a mask of another size or mode."""
+    return autocontrast(image, (cutoff, cutoff), ignore, mask, preserve_tone)
+
+
+def autocontrast(
+    image: Image, cutoff: tuple[f64, f64], ignore: int | None = None, mask: Image | None = None,
+    preserve_tone: bool = False,
+) -> Raises[Image, ValueError]:
+    """The same with one `cutoff` for the dark end and another for the light end."""
+    _check_bytes(image)
+    low, high = cutoff
+    if not (0.0 <= low <= 100.0 and 0.0 <= high <= 100.0):
+        raise ValueError("cutoff is 0 to 100 percent")
+    if ignore is not None and (ignore < 0 or ignore > 255):
+        raise ValueError(f"ignore is 0 to 255, not {ignore}")
+    counts = image.convert("L").histogram(mask) if preserve_tone else image.histogram(mask)
+    table: list[int] = []
+    for first in range(0, len(counts), 256):
+        channel = counts[first : first + 256]
+        if ignore is not None:
+            channel[ignore] = 0
+        table.extend(_stretched(channel, low, high))
+    return _by_value(image, table)
+
+
+def equalize(image: Image, mask: Image | None = None) -> Raises[Image, ValueError]:
+    """Each channel changed so that its values are spread as evenly as they can be. `mask` is as in
+    `autocontrast`, with its errors."""
+    _check_bytes(image)
+    counts = image.histogram(mask)
+    table: list[int] = []
+    for first in range(0, len(counts), 256):
+        seen, total, last = 0, 0, 0
+        for count in counts[first : first + 256]:
+            if count > 0:
+                seen += 1
+                total += count
+                last = count
+        step = (total - last) // 255
+        so_far = step // 2
+        for i in range(256):
+            table.append(i if seen <= 1 or step == 0 else min(so_far // step, 255))
+            so_far += counts[first + i]
+    return _by_value(image, table)
+
+
+def colorize(
+    image: Image, black: str, white: str, mid: str | None = None, blackpoint: int = 0,
+    whitepoint: int = 255, midpoint: int = 127,
+) -> Raises[Image, ValueError]:
+    """A picture in mode `"L"` in colours that go from `black` to `white`, by way of `mid` if it is
+    given. Values up to `blackpoint` get the first colour, those from `whitepoint` on the last, and
+    `midpoint` gets `mid`. `ValueError` for another mode, points that are not in this order from 0
+    to 255, or a colour that cannot be read."""
+    if image.mode != "L":
+        raise ValueError(f"mode must be L, not {image.mode}")
+    if not 0 <= blackpoint <= whitepoint <= 255:
+        raise ValueError(
+            "blackpoint and whitepoint must each be between or equal to 0 and 255, "
+            "with blackpoint less than or equal to whitepoint"
+        )
+    if mid is not None and not blackpoint <= midpoint <= whitepoint:
+        raise ValueError("midpoint must be between or equal to blackpoint and whitepoint")
+    first, last = _samples_of(black), _samples_of(white)
+    middle = first.copy()
+    turn = blackpoint
+    if mid is not None:
+        middle = _samples_of(mid)
+        turn = midpoint
+    table: list[int] = []
+    for channel in range(3):
+        for i in range(256):
+            if i < blackpoint:
+                table.append(first[channel])
+            elif i < turn:
+                way = (i - blackpoint) * (middle[channel] - first[channel])
+                table.append(first[channel] + way // (turn - blackpoint))
+            elif i < whitepoint:
+                way = (i - turn) * (last[channel] - middle[channel])
+                table.append(middle[channel] + way // (whitepoint - turn))
+            else:
+                table.append(last[channel])
+    return _by_value(image.convert("RGB"), table)
+
+
+def _kept(
+    image: Image, size: tuple[int, int], is_inside: bool
+) -> Raises[tuple[int, int], ValueError]:
+    """The size with the proportion of `image` that touches `size` on two sides, from the inside or
+    from the outside."""
+    width, height = size
+    if width < 1 or height < 1:
+        raise ValueError("height and width must be > 0")
+    if image.width == 0 or image.height == 0:
+        raise ValueError("cannot resize empty image")
+    ratio, wanted = f64(image.width) / f64(image.height), f64(width) / f64(height)
+    if ratio == wanted:
+        return size
+    check_place(width, height, 0)
+    if (ratio > wanted) == is_inside:
+        return (width, round(f64(image.height) / f64(image.width) * f64(width)))
+    return (round(f64(image.width) / f64(image.height) * f64(height)), height)
+
+
+def _framed(
+    image: Image, size: tuple[int, int], place: tuple[int, int], color: str | None
+) -> Raises[Image, ValueError]:
+    """A picture of `size` in `color` with `image` at `place`. One in mode `"P"` becomes colours."""
+    if image.mode == "P":
+        return _framed(_colors_of(image), size, place, color)
+    out = Image.new(image.mode, size, color)
+    out.paste(image, place)
+    return out
+
+
+def _colors_of(image: Image) -> Raises[Image, ValueError]:
+    """The colours of a picture in mode `"P"`."""
+    return Image._of(image.to_array(u8))
+
+
+def _with_alpha_of(changed: Owned[Image], image: Image) -> Raises[Image, ValueError]:
+    """`changed` with the alpha of `image`, if it has one."""
+    if "A" in image.mode:
+        changed.putalpha(image.getchannel("A"))
+    return changed
+
+
+def _samples_of(color: str) -> Raises[list[int], ValueError]:
+    """The red, green and blue of a colour."""
+    return Image.new("RGB", (1, 1), color).getpixel((0, 0))
+
+
+def _check_bytes(image: Image) -> Raises[None, ValueError]:
+    """`ValueError` unless `image` has 8 bits a sample."""
+    if image.mode.endswith("16") or image.mode.endswith("F"):
+        raise ValueError(
+            f"not supported for mode {image.mode}: images.filters has levels, curves and equalize"
+        )
+
+
+def _by_value(image: Image, values: list[int]) -> Raises[Image, ValueError]:
+    """`image` with each sample but the alpha replaced by its entry in `values`: 256 for all
+    channels, or 256 for each."""
+    _check_bytes(image)
+    if image.mode == "P":
+        return _by_value(_colors_of(image), values)
+    channels = image._bytes.shape[2]
+    colors = channels - 1 if channels % 2 == 0 else channels
+    table = Array.zeros(channels * 256, u8)
+    for channel in range(channels):
+        first = channel * 256 if len(values) > 256 else 0
+        for i in range(256):
+            table[channel * 256 + i] = u8(values[first + i]) if channel < colors else u8(i)
+    return Image._of(looked_up_each(image._bytes, table))
+
+
+def _stretched(counts: Owned[list[int]], low: f64, high: f64) -> list[int]:
+    """The table that takes the values from the first to the last with a count to 0 to 255, after
+    `low` percent of the counts have gone at the dark end and `high` at the light one."""
+    total = 0
+    for count in counts:
+        total += count
+    cut = int(f64(total) * low // 100.0)
+    for i in range(256):
+        gone = min(cut, counts[i])
+        counts[i] -= gone
+        cut -= gone
+    cut = int(f64(total) * high // 100.0)
+    for i in range(255, -1, -1):
+        gone = min(cut, counts[i])
+        counts[i] -= gone
+        cut -= gone
+    first, last = 255, 0
+    for i in range(256):
+        if counts[i] > 0:
+            first = min(first, i)
+            last = i
+    if last <= first:
+        return [i for i in range(256)]
+    scale = 255.0 / f64(last - first)
+    start = f64(-first) * scale
+    return [min(max(int(f64(i) * scale + start), 0), 255) for i in range(256)]

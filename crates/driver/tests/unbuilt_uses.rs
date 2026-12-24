@@ -1,6 +1,6 @@
 //! Uses of a value that no later stage builds, or that Python refuses too, through every stage up
 //! to the type checker (issue #2582): the check passed them, and the build then stopped with
-//! "lowering does not handle ... yet".
+//! "the compiler cannot handle ... yet".
 //!
 //! These tests live in the driver because they need several implementations, and only an
 //! application crate may depend on more than one (decision 0001).
@@ -46,7 +46,7 @@ def main():
     words = Array(["a", "b"])
     print((1, words.copy()) == (1, words))
     print(len(double), len(2.0 * u.m), len(Array([1.0]) * u.m))
-    print(sum([1.0 + 2.0j]))
+    print(sum(Array([1.0 + 2.0j])))
     v = Fixed([1.0, 2.0])
     held = {"k": Plain(1)}
     held.update({"m": Plain(2)})
@@ -88,11 +88,11 @@ error: a value of type `Quantity[f64, m]` has no length
    |                            ^^^^^^^^^ not a sequence
    = note: `len` takes a `str`, a `list`, a `dict`, an array or a frame
 
-error: `sum` of a list of complex numbers is not built yet
+error: `sum` of an array of complex numbers is not built yet
   --> main.byn:25:15
    |
-25 |     print(sum([1.0 + 2.0j]))
-   |               ^^^^^^^^^^^^ complex numbers
+25 |     print(sum(Array([1.0 + 2.0j])))
+   |               ^^^^^^^^^^^^^^^^^^^ complex numbers
    = note: add them in a loop: `total += z`
 
 error: `Fixed(...)` has no element type and shape

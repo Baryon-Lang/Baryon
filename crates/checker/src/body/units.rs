@@ -20,10 +20,11 @@
 //! plain number as `AstroPy` does, by first becoming a plain number itself, so `5 km / m + 3`
 //! is `5003.0` (roadmap 3.35.1).
 //!
-//! Not built yet, each reported where it is written: `%` and `//` on quantities, and a unit
-//! divided by a number or a quantity.
+//! `%`, `//`, `@` and a power that is itself a quantity are `quantities/operators.rs`. Not built
+//! yet, and reported where it is written: a unit divided by a number or a quantity.
 
 use super::operator_methods::Operand;
+use super::quantities::equivalencies::measures_light;
 use super::{Body, numbers};
 use crate::units::holds_floats;
 use syntax::{NodeId, Operator};
@@ -74,7 +75,7 @@ impl<'db> Body<'db> {
     }
 
     /// `f64`, the type a unit has as a value in the compiled program.
-    fn unit_number(&self) -> Type<'db> {
+    pub(super) fn unit_number(&self) -> Type<'db> {
         Type::new(self.db, TypeKind::Primitive(Primitive::Float(Float::F64)))
     }
 
@@ -87,6 +88,9 @@ impl<'db> Body<'db> {
         left: Operand<'db>,
         right: Operand<'db>,
     ) -> Option<Type<'db>> {
+        if let Some(listed) = self.listed_quantity(node, operator, left, right) {
+            return Some(listed);
+        }
         let sides = (self.side(left.1), self.side(right.1));
         if !matches!(sides.0, Side::Unit(_) | Side::Quantity(..))
             && !matches!(sides.1, Side::Unit(_) | Side::Quantity(..))
@@ -95,6 +99,9 @@ impl<'db> Body<'db> {
         }
         let scaling = matches!(operator, Operator::Multiply | Operator::Divide);
         let adding = matches!(operator, Operator::Add | Operator::Subtract);
+        if let Some(ty) = self.quantity_operator(node, operator, left, right) {
+            return Some(ty);
+        }
         let number = self.unit_number();
         Some(match sides {
             (Side::Unit(left_unit), Side::Unit(right_unit)) if scaling => {
@@ -186,7 +193,7 @@ impl<'db> Body<'db> {
 
     /// The type of the unit `unit` read as a value, or an unknown type after reporting that
     /// it could not be computed.
-    fn unit_type(&mut self, node: NodeId, unit: Option<Unit>) -> Type<'db> {
+    pub(super) fn unit_type(&mut self, node: NodeId, unit: Option<Unit>) -> Type<'db> {
         match unit {
             Some(unit) => Type::new(self.db, TypeKind::Unit(unit)),
             None => self.unit_out_of_range(node),
@@ -195,7 +202,12 @@ impl<'db> Body<'db> {
 
     /// The quantity type of `value` in `unit`. A value that is not a float or an array of
     /// floats, and a unit that could not be computed, are reported.
-    fn quantity_type(&mut self, node: NodeId, value: Type<'db>, unit: Option<Unit>) -> Type<'db> {
+    pub(super) fn quantity_type(
+        &mut self,
+        node: NodeId,
+        value: Type<'db>,
+        unit: Option<Unit>,
+    ) -> Type<'db> {
         let Some(unit) = unit else {
             return self.unit_out_of_range(node);
         };
@@ -232,7 +244,7 @@ impl<'db> Body<'db> {
     /// `unit` raised to the power the expression `power` writes, which the compiler must be
     /// able to compute: a literal or a `Final`, whole or a simple fraction. `None` after
     /// reporting a power that is neither.
-    fn raised(&mut self, power: NodeId, unit: &Unit) -> Option<Unit> {
+    pub(super) fn raised(&mut self, power: NodeId, unit: &Unit) -> Option<Unit> {
         let exponent = match self.lowerer.evaluate_quietly(power) {
             Some(Value::Integer(number)) => i32::try_from(number).ok().and_then(Exponent::whole),
             Some(Value::Float(bits)) => crate::units::fraction(f64::from_bits(bits)),
@@ -253,7 +265,7 @@ impl<'db> Body<'db> {
     /// The type of `left op right`, `+` or `-`, where one side is a plain number and the other
     /// a quantity whose unit reduces to a plain number, `q + 3` or `3 - q`: the quantity is
     /// converted to the plain number one first, and so is the result, as `AstroPy` adds them.
-    fn plain_number_mixed(
+    pub(super) fn plain_number_mixed(
         &mut self,
         node: NodeId,
         operator: Operator,
@@ -336,13 +348,45 @@ impl<'db> Body<'db> {
     /// Reports two units of different kinds at `node`, naming both kinds.
     pub(super) fn different_kinds(&mut self, node: NodeId, unit: &Unit, target: &Unit) {
         let message = format!("`{unit}` and `{target}` are different kinds of unit");
-        let hint = format!(
-            "`{unit}` reduces to `{}` and `{target}` to `{}`",
-            unit.decomposed(),
-            target.decomposed()
-        );
+        let hint = if measures_light(unit) && measures_light(target) {
+            let name = target.to_string();
+            let name = Some(name.as_str()).filter(|name| name.chars().all(char::is_alphabetic));
+            format!(
+                "a wavelength, a frequency and an energy of light convert with \
+                 `.to(u.{}, equivalencies=u.spectral())`",
+                name.unwrap_or("nm")
+            )
+        } else {
+            format!(
+                "`{unit}` reduces to `{}` and `{target}` to `{}`",
+                unit.decomposed(),
+                target.decomposed()
+            )
+        };
         self.lowerer
             .error(node, &message, "cannot be converted", Some(&hint));
+    }
+
+    /// The type of the comparison `node` of two units with `==` or `!=`, a `bool` that lowering
+    /// writes from their types: whether one of either is one of the other, as `AstroPy` compares
+    /// them, so `u.J == u.N * u.m`. `None` for any other operator or operands.
+    pub(super) fn units_equal(
+        &mut self,
+        node: NodeId,
+        operator: Operator,
+        left: Operand<'db>,
+        right: Operand<'db>,
+    ) -> Option<Type<'db>> {
+        let question = match operator {
+            Operator::Equal => "Unit.equals",
+            Operator::NotEqual => "Unit.differs",
+            _ => return None,
+        };
+        let (Side::Unit(_), Side::Unit(_)) = (self.side(left.1), self.side(right.1)) else {
+            return None;
+        };
+        let answer = TypeKind::Primitive(Primitive::Bool);
+        Some(self.unit_answer(node, question, &[left.0, right.0], answer))
     }
 
     /// Checks the units of the comparison link `link` when either side is a quantity or a
@@ -392,7 +436,7 @@ impl<'db> Body<'db> {
                     link,
                     &message,
                     "not two quantities",
-                    Some("two quantities of one kind compare; a unit's own value does not"),
+                    Some("two quantities of one kind compare, and two units with `==` or `!=`"),
                 );
                 Some((unknown, unknown, unknown))
             }

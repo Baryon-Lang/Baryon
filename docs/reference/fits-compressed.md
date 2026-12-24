@@ -44,15 +44,47 @@ reads HDU 1, as AstroPy does.
 - **A damaged file raises `OSError`** with the kind `INVALID_DATA` before its sizes are trusted:
   a table whose rows, columns or descriptors point outside its data, a `TFORMn` that names no
   type, a tile whose bytes are no whole number for each of its pixels, a setting that is not a
-  whole number, and an image of more than 2,048 pixels for each byte of its table and heap, more
-  than any codec read here packs, which is refused before its memory is asked for. A header
+  whole number, a missing `ZSCALE` or `ZZERO` column, a dithered image without its `ZDITHER0`,
+  columns whose widths do not add up to `NAXIS1`, more or fewer rows than tiles, and an image of
+  more than 2,048 pixels for each byte of its table and heap, more than any codec read here packs,
+  which is refused before its memory is asked for. A header
   byte past ASCII reads as `?`, as AstroPy reads it. Codes that no coder writes, a `PLIO_1`
   instruction past 7 or a `RICE_1` split past 25, read as AstroPy reads them.
 - **Cost.** The table and its heap are read in one piece, and each tile is decoded once, in
   Baryon code of the standard library, before the pixels are converted as a plain image's are.
-  Tiles are decoded on every core. A 2048 by 2048 image of `f32`s, dithered and `RICE_1`-coded,
-  reads in 0.06 s on four cores and 0.09 s on one, where AstroPy takes 0.07 s; one of `i16`s coded
-  `GZIP_2` in 0.10 s and 0.17 s, AstroPy's 0.15 s.
+  Tiles are decoded on every core, and a gzipped tile is unpacked no further than 8 bytes for each
+  of its pixels: one that holds more raises `OSError`. A 2048 by 2048 image of `f32`s, dithered and
+  `RICE_1`-coded, reads in 0.06 s on four cores and 0.09 s on one, where AstroPy takes 0.07 s; one
+  of `i16`s coded `GZIP_2` in 0.10 s and 0.17 s, AstroPy's 0.15 s.
+
+### The header of a compressed image
+
+`fits.getheader` and `hdu.header` give the header of the image, card for card as AstroPy does: its
+`BITPIX`, its `NAXIS1` and `NAXIS2`, and the cards it had before it was compressed. So
+`WCS(fits.getheader("survey_field.fits.fz", 1))` has the image's shape, and a plain image written
+with the header is a plain image. The cards of the table and of the compression, such as `ZCMPTYPE`
+and `TFORM1`, are in the header of the table, which `disable_image_compression=True` asks for:
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    width: int = fits.getheader("survey_field.fits.fz", 1)["NAXIS1"]
+    with fits.open("survey_field.fits.fz", disable_image_compression=True) as hdul:
+        codec: str = hdul[1].header["ZCMPTYPE"]
+        print(width, codec)
+```
+
+- **Changes go into the table.** After `fits.open(name, mode="update")`, a card set in the image's
+  header is stored among the table's own, and the compressed pixels stay as they are. A card that
+  says how the image is laid out, such as `NAXIS1`, keeps the value the image has.
+- **Baryon 0.4.2 and 0.5.0 gave the table's header** without an error, so there `header["NAXIS1"]`
+  was the length of a table row. A program that read a card of the compression from it now needs
+  `disable_image_compression=True`.
+- `fits.open(name, mode="update")` does not take `disable_image_compression` yet.
+
+### Writing a compressed image
 
 `fits.CompImageHDU` writes one, with AstroPy's names and defaults:
 

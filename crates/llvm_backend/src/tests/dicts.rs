@@ -1,5 +1,6 @@
 //! Dictionaries: the empty `dict`, finding, inserting, removing, stepping through entries,
-//! `len`, the missing-key panic and the drop, against a stand-in for the runtime's table.
+//! `len`, `set.pop`, the missing-key panic and the drop, against a stand-in for the runtime's
+//! table.
 
 use super::{Database, assign, build, end, primitive, run, span};
 use mir::{
@@ -45,12 +46,14 @@ const DICT_RUNTIME: &str = r#"
     void baryon_rt_dict_remove(Table *t, const Layout *l, int64_t p) {
         *(uint64_t *)at(t, l, p) = UINT64_MAX;
         t->live--;
+        while (t->used && *(uint64_t *)at(t, l, t->used - 1) == UINT64_MAX) t->used--;
     }
     int64_t baryon_rt_dict_next(Table *t, const Layout *l, int64_t p) {
         if (!t) return -1;
         for (; p < t->used; p++) if (*(uint64_t *)at(t, l, p) != UINT64_MAX) return p;
         return -1;
     }
+    int64_t baryon_rt_dict_last(Table *t) { return t ? t->used - 1 : -1; }
     int64_t baryon_rt_dict_length(Table *t) { return t ? t->live : 0; }
     void baryon_rt_dict_free(Table *t) {
         if (!t) { printf("freed an empty dict\n"); return; }
@@ -222,6 +225,80 @@ fn entries_are_inserted_found_removed_and_freed() {
     assert_eq!(
         run(&executable, &[]).as_deref(),
         Ok("freed a dict of 1\n112\n")
+    );
+}
+
+/// `SetPop` takes the newest key out, twice over a hole left between two keys, and panics for an
+/// empty set.
+#[test]
+fn set_pop_takes_the_newest_key() {
+    let database = Database::default();
+    let i64 = primitive(&database, Primitive::Integer(Integer::I64));
+    let dict = Type::new(
+        &database,
+        TypeKind::Dict {
+            key: i64,
+            value: i64,
+        },
+    );
+    let number = |value: i128| Operand::Constant(Constant::integer(i64, value));
+    let popped = |keys: &[i128]| {
+        let mut blocks = Blocks::new(i64);
+        let d = blocks.local(dict);
+        let [key, position, removed] = [i64; 3].map(|ty| blocks.local(ty));
+        blocks.statement(assign(d, Rvalue::Aggregate(dict, Vec::new())));
+        for &k in keys {
+            blocks.statement(assign(key, Rvalue::Use(number(k))));
+            let added = vec![
+                Argument::InOut(d.into()),
+                Argument::Owned(Operand::Move(key.into())),
+            ];
+            blocks.call(Builtin::DictInsert, added, position);
+            blocks.statement(assign(value(d, position), Rvalue::Use(number(0))));
+        }
+        if keys.len() > 2 {
+            blocks.statement(assign(position, Rvalue::Use(number(1))));
+            let hole = vec![
+                Argument::InOut(d.into()),
+                Argument::Owned(Operand::Copy(position.into())),
+            ];
+            blocks.call(Builtin::DictRemove, hole, removed);
+        }
+        let (first, second) = (blocks.local(i64), blocks.local(i64));
+        for out in [first, second] {
+            blocks.call(Builtin::SetPop, vec![Argument::InOut(d.into())], out);
+        }
+        let tens = Rvalue::Binary(
+            BinaryOperator::Multiply,
+            number(10),
+            Operand::Copy(first.into()),
+        );
+        blocks.statement(assign(first, tens));
+        let both = Rvalue::Binary(
+            BinaryOperator::Add,
+            Operand::Copy(first.into()),
+            Operand::Copy(second.into()),
+        );
+        blocks.statement(assign(Local::RETURN, both));
+        blocks.finish()
+    };
+    let functions = [("popped", popped(&[3, 7, 9])), ("none", popped(&[]))];
+    let text = super::module(&database, &functions);
+    let main = format!(
+        "{DICT_RUNTIME}
+        int64_t popped(void);
+        int64_t none(void);
+        int main(int argc, char **argv) {{
+            (void)argv;
+            printf(\"%lld\\n\", (long long)(argc > 1 ? none() : popped()));
+            return 0;
+        }}"
+    );
+    let executable = build("set-pop", &text, &main);
+    assert_eq!(run(&executable, &[]).as_deref(), Ok("93\n"));
+    assert_eq!(
+        run(&executable, &["none"]),
+        Err("panic: pop from an empty set\n  --> heat.byn:1:1\n".to_owned())
     );
 }
 

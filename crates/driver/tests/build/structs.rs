@@ -190,7 +190,7 @@ def main():
     prints(
         "call-dunder",
         program,
-        "7.0 1.25\n16.0\n5.0 25.0\n2 [7, 8]\n['a', 'b']\n0.5\nValueError(message='over the limit')\n",
+        "7.0 1.25\n16.0\n5.0 25.0\n2 [7, 8]\n['a', 'b']\n0.5\nover the limit\n",
     )
     .unwrap();
 }

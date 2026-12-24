@@ -16,10 +16,12 @@
 //!   `ordering`.
 //! - `x in a`, whether any element equals `x`, is in `contains`.
 
+mod choosing;
 mod complex_arrays;
 mod contains;
 mod from_list;
 mod joining;
+mod numpy_functions;
 mod numpy_methods;
 mod order;
 mod ordering;
@@ -29,7 +31,7 @@ mod views;
 
 use super::builtin_keywords::creation_dtype;
 use super::calls::Arguments;
-use super::{Body, relations};
+use super::{Body, numpy_names, relations};
 use crate::forms::is_copy;
 use syntax::{Flags, NodeId, Role, SyntaxKind};
 use types::{Float, Integer, Primitive, Type, TypeKind};
@@ -43,11 +45,25 @@ const FIXED_METHODS: &str = concat!(
 /// The methods version 0 defines on an `Array`, for messages.
 const ARRAY_METHODS: &str = concat!(
     "`copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, ",
-    "`clip`, `reshape`, `transpose`, `flatten`, `fill`, `tofile`, `tobytes` and, for one ",
-    "dimension, `argsort`, `unique`, `nunique`, `argmax`, `argmin`, `cumsum`, `cumprod`, `sort` and `nonzero`"
+    "`clip`, `reshape`, `transpose`, `flatten`, `fill`, `argmax`, `argmin`, `cumsum`, `cumprod`, ",
+    "`nonzero`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique` and ",
+    "`sort`, and of floats `isna`, `notna`, `dropna` and `fillna`"
 );
 
 impl<'db> Body<'db> {
+    /// Reports `Array.name(...)`, a function `Array` does not have, with what to write instead.
+    fn no_array_function(&mut self, node: NodeId, name: &str, arguments: &Arguments) -> Type<'db> {
+        self.untyped(arguments);
+        let message = format!("`Array` has no function `{name}`");
+        let hint = numpy_names::function_note(name).unwrap_or_else(|| {
+            "arrays are created with `Array.zeros`, `Array.ones`, `Array.fill`, \
+             `Array(values)`, `Array.fromfile`, `Array.loadtxt` or `Array.load`"
+                .to_owned()
+        });
+        self.lowerer
+            .error(node, &message, "not defined", Some(&hint))
+    }
+
     /// `Array.zeros(shape)`, `Array.ones(shape)`, `Array.fill(shape, value)`, each with an
     /// optional `dtype`. `expected` is the type the context needs.
     pub(super) fn array_function(
@@ -64,32 +80,29 @@ impl<'db> Body<'db> {
             "savetxt" => return self.array_savetxt(node, arguments),
             "load" => return self.array_load(node, arguments, expected),
             "save" => return self.array_save(node, arguments),
-            "concatenate" | "stack" | "vstack" | "hstack" => {
+            "savez" | "savez_compressed" => return self.array_savez(node, name, arguments),
+            "concatenate" | "stack" | "vstack" | "hstack" | "column_stack" => {
                 return self.array_joined(node, name, arguments);
             }
-            "arange" | "linspace" | "diff" => {
+            "arange" | "linspace" | "logspace" | "diff" => {
                 return self.array_library(node, "arrays", name, arguments);
             }
             "indices" | "meshgrid" | "interp" => {
                 return self.array_library(node, "arrays_grids", name, arguments);
             }
-            "polyfit" | "polyval" => {
-                return self.array_library(node, "arrays_polynomial", name, arguments);
-            }
             "sort" | "flip" | "searchsorted" | "unique" => {
                 return self.array_ordered(node, name, arguments);
+            }
+            "where" => return self.array_where(node, arguments),
+            "unravel_index" => {
+                return self.array_library(node, "arrays_positions", name, arguments);
             }
             _ => {}
         }
         if !matches!(name, "zeros" | "ones" | "fill") {
-            self.untyped(arguments);
-            let message = format!("`Array` has no function `{name}`");
-            return self.lowerer.error(
-                node,
-                &message,
-                "not defined",
-                Some("arrays are created with `Array.zeros`, `Array.ones`, `Array.fill`, `Array(values)`, `Array.fromfile`, `Array.loadtxt` or `Array.load`"),
-            );
+            return self
+                .numpy_function(node, name, arguments)
+                .unwrap_or_else(|| self.no_array_function(node, name, arguments));
         }
         if let Some(refused) = self.creation_keyword(name, arguments) {
             return refused;
@@ -289,6 +302,16 @@ impl<'db> Body<'db> {
         }
         matched
     }
+
+    /// The error for `min` or `max`, `name`, at `node` on an array of complex numbers.
+    fn complex_order(&mut self, node: NodeId, name: &str, arguments: &Arguments) -> Type<'db> {
+        let message = format!("`{name}` is not defined on complex numbers");
+        let hint = "complex numbers have no order; compare the moduli, `abs(z)` of each element";
+        self.untyped(arguments);
+        self.lowerer
+            .error(node, &message, "a complex array", Some(hint))
+    }
+
     /// A method call on an array or a list, `a.dot(b)` or `values.append(x)`, or `None` when
     /// `base` is neither.
     pub(super) fn container_method(
@@ -298,6 +321,12 @@ impl<'db> Body<'db> {
         name: &str,
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
+        if let Some(mask) = self.array_isin(node, base, name, arguments) {
+            return Some(mask);
+        }
+        if let Some(array) = self.array_replace(node, base, name, arguments) {
+            return Some(array);
+        }
         let nothing = Type::new(self.db, TypeKind::None);
         let (element, rank_one) = match base.kind(self.db) {
             TypeKind::Array { element, rank } => (*element, *rank == 1),
@@ -335,14 +364,7 @@ impl<'db> Body<'db> {
             return Some(refused);
         }
         if matches!(name, "min" | "max") && self.complex(element).is_some() {
-            let message = format!("`{name}` is not defined on complex numbers");
-            let hint =
-                "complex numbers have no order; compare the moduli, `abs(z)` of each element";
-            self.untyped(arguments);
-            return Some(
-                self.lowerer
-                    .error(node, &message, "a complex array", Some(hint)),
-            );
+            return Some(self.complex_order(node, name, arguments));
         }
         let reduced = if matches!(name, "sum" | "prod") {
             self.summed(element)
@@ -357,7 +379,7 @@ impl<'db> Body<'db> {
             ("sum" | "prod" | "min" | "max", _) => {
                 self.axis_or_whole(node, (base, reduced), name, arguments)
             }
-            ("argsort" | "unique" | "nunique" | "argmax" | "argmin" | "cumsum" | "cumprod", [])
+            ("argsort" | "unique" | "nunique" | "cumsum" | "cumprod", [])
                 if is_array && rank_one && arguments.keywords.is_empty() =>
             {
                 self.walked(node, name, base, element)
@@ -392,7 +414,8 @@ impl<'db> Body<'db> {
                 } else {
                     FIXED_METHODS
                 };
-                let hint = format!("version 0 defines {methods}");
+                let hint = numpy_names::method_note(name)
+                    .unwrap_or_else(|| format!("version 0 defines {methods}"));
                 self.lowerer
                     .error(node, &message, "not defined", Some(&hint))
             }
@@ -400,7 +423,9 @@ impl<'db> Body<'db> {
     }
 
     /// A method only an `Array` has, `tofile`, `tobytes`, `astype`, `decode`, `clip`,
-    /// `flatten`, `sort`, `nonzero` or `round` with places, or `None` for any other name.
+    /// `flatten`, `sort`, `nonzero`, `round` with places, `argmax`, `argmin`, `cumsum` or
+    /// `cumprod` of a matrix or with an axis or, for a line of floats, a method for missing
+    /// values, or `None` for any other name.
     fn array_only_method(
         &mut self,
         node: NodeId,
@@ -409,13 +434,21 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
         let given = !arguments.positional.is_empty() || !arguments.keywords.is_empty();
+        let rank_one = matches!(base.kind(self.db), TypeKind::Array { rank: 1, .. });
         Some(match name {
             "tofile" | "tobytes" | "astype" => self.array_only(node, name, base, arguments),
             "decode" => self.decode(node, base, arguments),
             "clip" | "nonzero" => self.numpy_method(node, name, (base, element), arguments),
             "flatten" => self.flattened(node, element, arguments),
             "sort" => self.sorted_in_place(node, base, arguments),
+            "argmax" | "argmin" => self.extreme_position(node, name, (base, element), arguments),
+            "cumsum" | "cumprod" if given || !rank_one => {
+                self.walked_along(node, name, (base, element), arguments)
+            }
             "round" if given => self.numpy_method(node, name, (base, element), arguments),
+            "isna" | "notna" | "dropna" | "fillna" => {
+                return self.float_array_missing(node, base, name, arguments);
+            }
             _ => return None,
         })
     }
@@ -430,6 +463,7 @@ impl<'db> Body<'db> {
         let rank = match base.kind(self.db) {
             TypeKind::Array { rank, .. } => *rank as usize,
             TypeKind::Fixed { shape, .. } => shape.rank(),
+            TypeKind::TextArray | TypeKind::OptionalArray(_) => 1,
             _ => return None,
         };
         let int = Type::new(
@@ -454,12 +488,11 @@ impl<'db> Body<'db> {
             ),
             _ => {
                 let message = format!("`{}` has no attribute `{name}`", self.show(base));
-                self.lowerer.error(
-                    node,
-                    &message,
-                    "not defined",
-                    Some("an array has `shape`, `size`, `ndim` and, at rank 2, `T`"),
-                )
+                let hint = numpy_names::attribute_note(name).unwrap_or_else(|| {
+                    "an array has `shape`, `size`, `ndim` and, at rank 2, `T`".to_owned()
+                });
+                self.lowerer
+                    .error(node, &message, "not defined", Some(&hint))
             }
         })
     }

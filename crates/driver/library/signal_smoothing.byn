@@ -1,0 +1,275 @@
+"""Smoothing a signal: `savgol_filter`, `medfilt` and `wiener` (roadmap 3.36.3). An internal file: a
+program imports from `signal`.
+"""
+
+
+def _weights(size: int, order: int, at: f64, deriv: int) -> Array[f64, 1]:
+    """What to multiply `size` values by, at the points 0, 1, 2 and so on, for the sum to be the
+    derivative `deriv` at the point `at` of the polynomial of degree `order` nearest to them.
+
+    The polynomials of Gram, which are orthogonal over these points, give the weights as a sum with
+    no system of equations to solve, so they are good to a few last bits for any degree. Each comes
+    from the two before it: `p[j + 1] = (x - middle) p[j] - b[j] p[j - 1]`.
+    """
+    n = f64(size)
+    middle = (n - 1.0) / 2.0
+    result = Array.zeros(size)
+    before = Array.zeros(size)
+    values = Array.ones(size)
+    # The derivatives 0 to `deriv` at `at` of the polynomial before and of this one.
+    slopes_before = Array.zeros(deriv + 1)
+    slopes = Array.zeros(deriv + 1)
+    slopes[0] = 1.0
+    norm = n
+    for j in range(order + 1):
+        for k in range(size):
+            result[k] += values[k] * (slopes[deriv] / norm)
+        degree = f64(j)
+        ratio = 0.0
+        if j > 0:
+            square = degree * degree
+            ratio = square * (n * n - square) / (4.0 * (4.0 * square - 1.0))
+        for k in range(size):
+            following = (f64(k) - middle) * values[k] - ratio * before[k]
+            before[k] = values[k]
+            values[k] = following
+        for d in range(deriv, -1, -1):
+            following = (at - middle) * slopes[d] - ratio * slopes_before[d]
+            if d > 0:
+                following += f64(d) * slopes[d - 1]
+            slopes_before[d] = slopes[d]
+            slopes[d] = following
+        square = (degree + 1.0) * (degree + 1.0)
+        norm *= square * (n * n - square) / (4.0 * (4.0 * square - 1.0))
+    return result
+
+
+def savgol_coeffs(
+    window_length: int,
+    polyorder: int,
+    deriv: int = 0,
+    delta: f64 = 1.0,
+    pos: f64 | None = None,
+    use: str = "conv",
+) -> Array[f64, 1]:
+    """The coefficients of the filter of Savitzky and Golay, as `scipy.signal.savgol_coeffs`: run
+    along a signal, they give at each sample the polynomial of degree `polyorder` nearest to the
+    `window_length` samples about it, or its derivative `deriv` for samples `delta` apart. `pos` is
+    the place in the window the value is for, the middle unless given. The coefficients are in
+    the order `convolve` takes, or for `use` "dot" in that of the samples. They are good to about
+    12 digits for any degree, where SciPy loses half of its digits at degree 11 of 51 samples.
+    """
+    assert polyorder < window_length, "polyorder must be less than window_length."
+    assert polyorder >= 0 and deriv >= 0, "polyorder and deriv must not be negative"
+    assert use == "conv" or use == "dot", "`use` must be 'conv' or 'dot'"
+    at = f64(window_length - 1) / 2.0
+    if pos is not None:
+        at = pos
+    assert at >= 0.0 and at < f64(window_length), _POSITION
+    if deriv > polyorder:
+        return Array.zeros(window_length)
+    weights = _weights(window_length, polyorder, at, deriv) / delta**deriv
+    return weights if use == "dot" else weights[::-1].copy()
+
+
+_POSITION: Final = "pos must be nonnegative and less than window_length."
+"""SciPy's message for a `pos` outside the window."""
+
+
+def _beyond(x: Array[f64, 1], i: int, mode: str, cval: f64) -> f64:
+    """The value `x` has at `i`, which may lie outside it."""
+    n = len(x)
+    if i >= 0 and i < n:
+        return x[i]
+    if mode == "constant":
+        return cval
+    if mode == "nearest":
+        return x[0] if i < 0 else x[n - 1]
+    if mode == "wrap":
+        return x[i % n]
+    if n == 1:
+        return x[0]
+    # The mirror image about the last sample, which is not repeated.
+    place = i % (2 * n - 2)
+    return x[place if place < n else 2 * n - 2 - place]
+
+
+def savgol_filter(
+    x: Array[f64, 1],
+    window_length: int,
+    polyorder: int,
+    deriv: int = 0,
+    delta: f64 = 1.0,
+    *,
+    mode: str = "interp",
+    cval: f64 = 0.0,
+) -> Array[f64, 1]:
+    """`x` smoothed as `scipy.signal.savgol_filter` does: each value is that of the polynomial of
+    degree `polyorder` nearest to the `window_length` samples about it, which keeps the height and
+    the width of a peak better than a mean does. `deriv` gives a derivative instead, for samples
+    `delta` apart.
+
+    Near an end the default `mode`, "interp", takes the polynomial of the last whole window. The
+    others go on past the end: "mirror", "nearest" with the last value, "wrap" with the other end,
+    or "constant" with `cval`.
+    """
+    known = ["mirror", "constant", "nearest", "interp", "wrap"]
+    assert mode in known, "mode must be 'mirror', 'constant', 'nearest' 'wrap' or 'interp'."
+    n = len(x)
+    coefficients = savgol_coeffs(window_length, polyorder, deriv, delta)
+    half = window_length // 2
+    ends = mode == "interp"
+    assert not ends or window_length <= n, _TOO_LONG
+    y = Array.zeros(n)
+    for i in range(n):
+        inside = i + half < n and i + half - window_length + 1 >= 0
+        total = 0.0
+        if inside:
+            for j in range(window_length):
+                total += coefficients[j] * x[i + half - j]
+        elif not ends:
+            for j in range(window_length):
+                total += coefficients[j] * _beyond(x, i + half - j, mode, cval)
+        y[i] = total
+    if ends and deriv <= polyorder:
+        last = n - window_length
+        for i in range(half):
+            start = _weights(window_length, polyorder, f64(i), deriv) / delta**deriv
+            y[i] = (start * x[0:window_length]).sum()
+            at = f64(window_length - half + i)
+            end = _weights(window_length, polyorder, at, deriv) / delta**deriv
+            y[n - half + i] = (end * x[last:n]).sum()
+    return y
+
+
+_TOO_LONG: Final = (
+    "If mode is 'interp', window_length must be less than or equal to the size of x."
+)
+"""SciPy's message for a window longer than the signal."""
+
+
+def _place(sorted_values: Array[f64, 1], count: int, value: f64) -> int:
+    """How many of the first `count` values, which are in order, are below `value`."""
+    low = 0
+    high = count
+    while low < high:
+        middle = (low + high) // 2
+        if sorted_values[middle] < value:
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
+def medfilt(volume: Array[f64, 1], kernel_size: int = 3) -> Array[f64, 1]:
+    """The median of the `kernel_size` samples about each, with zeros past the ends, as
+    `scipy.signal.medfilt`: it takes out spikes and keeps steps. `kernel_size` is odd."""
+    assert kernel_size > 0 and kernel_size % 2 == 1, _ODD
+    n = len(volume)
+    half = kernel_size // 2
+    result = Array.zeros(n)
+    # The samples of the window in order: each step takes one out and puts one in.
+    window = Array.zeros(kernel_size)
+    for k in range(min(half, n)):
+        _exchange(window, 0.0, volume[k])
+    for i in range(n):
+        leaving = volume[i - half - 1] if i > half else 0.0
+        entering = volume[i + half] if i + half < n else 0.0
+        _exchange(window, leaving, entering)
+        result[i] = window[half]
+    return result
+
+
+_ODD: Final = "Each element of kernel_size should be odd."
+"""SciPy's message for an even kernel."""
+
+
+def _exchange(window: InOut[Array[f64, 1]], leaving: f64, entering: f64):
+    """Takes `leaving` out of the values of `window`, which are in order, and puts `entering` in."""
+    n = len(window)
+    place = min(_place(window, n, leaving), n - 1)
+    while place + 1 < n and window[place + 1] < entering:
+        window[place] = window[place + 1]
+        place += 1
+    while place > 0 and window[place - 1] > entering:
+        window[place] = window[place - 1]
+        place -= 1
+    window[place] = entering
+
+
+def medfilt(volume: Array[f64, 2], kernel_size: int = 3) -> Array[f64, 2]:
+    """The median of the square of `kernel_size` by `kernel_size` pixels about each."""
+    return medfilt(volume, (kernel_size, kernel_size))
+
+
+def medfilt(volume: Array[f64, 2], kernel_size: tuple[int, int]) -> Array[f64, 2]:
+    """The median of the box of pixels about each, of `kernel_size` rows and columns."""
+    high, wide = kernel_size[0], kernel_size[1]
+    assert high > 0 and wide > 0 and high % 2 == 1 and wide % 2 == 1, _ODD
+    rows, columns = volume.shape
+    result = Array.zeros((rows, columns))
+    for i in range(rows):
+        window = Array.zeros(high * wide)
+        for j in range(-(wide // 2), columns):
+            for k in range(i - high // 2, i + high // 2 + 1):
+                if k >= 0 and k < rows:
+                    old = j - wide // 2 - 1
+                    new = j + wide // 2
+                    leaving = volume[k, old] if old >= 0 else 0.0
+                    entering = volume[k, new] if new < columns else 0.0
+                    _exchange(window, leaving, entering)
+            if j >= 0:
+                result[i, j] = window[high * wide // 2]
+    return result
+
+
+def _calmed(value: f64, mean: f64, variance: f64, noise: f64) -> f64:
+    """Wiener's estimate of a value from the mean and variance about it."""
+    return mean if variance < noise else mean + (value - mean) * (1.0 - noise / variance)
+
+
+def wiener(im: Array[f64, 1], mysize: int = 3, noise: f64 | None = None) -> Array[f64, 1]:
+    """`im` with less noise, as `scipy.signal.wiener`: each value moves towards the mean of the
+    `mysize` about it, all the way where they vary no more than the noise does. `noise` is its
+    variance, the mean of the variances found unless given."""
+    n = len(im)
+    means = Array.zeros(n)
+    variances = Array.zeros(n)
+    for i in range(n):
+        total = 0.0
+        squares = 0.0
+        for k in range(max(i - mysize // 2, 0), min(i - mysize // 2 + mysize, n)):
+            total += im[k]
+            squares += im[k] * im[k]
+        means[i] = total / f64(mysize)
+        variances[i] = squares / f64(mysize) - means[i] * means[i]
+    level = variances.mean()
+    if noise is not None:
+        level = noise
+    return Array([_calmed(im[i], means[i], variances[i], level) for i in range(n)])
+
+
+def wiener(im: Array[f64, 2], mysize: int = 3, noise: f64 | None = None) -> Array[f64, 2]:
+    """An image with less noise, from the square of `mysize` by `mysize` pixels about each."""
+    rows, columns = im.shape
+    size = f64(mysize * mysize)
+    means = Array.zeros((rows, columns))
+    variances = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            total = 0.0
+            squares = 0.0
+            for k in range(max(i - mysize // 2, 0), min(i - mysize // 2 + mysize, rows)):
+                for l in range(max(j - mysize // 2, 0), min(j - mysize // 2 + mysize, columns)):
+                    total += im[k, l]
+                    squares += im[k, l] * im[k, l]
+            means[i, j] = total / size
+            variances[i, j] = squares / size - means[i, j] * means[i, j]
+    level = variances.mean()
+    if noise is not None:
+        level = noise
+    result = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            result[i, j] = _calmed(im[i, j], means[i, j], variances[i, j], level)
+    return result

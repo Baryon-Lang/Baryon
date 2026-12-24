@@ -1,0 +1,84 @@
+"""The coefficients of LSODA's two families of methods (roadmap 3.19.12), ODEPACK's `cfode`. An
+internal file.
+
+Row `q - 1` of each table is for order `q`.
+"""
+
+ADAMS_ORDERS: Final = 12
+"""The highest order of the Adams methods, for equations that are not stiff."""
+BDF_ORDERS: Final = 5
+"""The highest order of the backward differences, for stiff equations."""
+
+
+def adams_tables() -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """The Adams methods: how each order spreads a correction over the scaled derivatives, and the
+    three constants of its error test, for one order lower, the same and one higher."""
+    spread: Array[f64, 2] = Array.zeros((12, 13))
+    tests: Array[f64, 2] = Array.zeros((12, 3))
+    product: Array[f64, 1] = Array.zeros(12)
+    spread[0, 0] = 1.0
+    spread[0, 1] = 1.0
+    tests[0, 1] = 2.0
+    tests[1, 0] = 1.0
+    product[0] = 1.0
+    factor = 1.0
+    for q in range(1, 12):
+        before = factor
+        factor /= f64(q + 1)
+        product[q] = 0.0
+        for i in range(q, 0, -1):
+            product[i] = product[i - 1] + f64(q) * product[i]
+        product[0] *= f64(q)
+        # The integrals from -1 to 0 of the product and of x times it.
+        whole = product[0]
+        moment = product[0] * 0.5
+        sign = 1.0
+        for i in range(1, q + 1):
+            sign = -sign
+            whole += sign * product[i] / f64(i + 1)
+            moment += sign * product[i] / f64(i + 2)
+        spread[q, 0] = whole * before
+        spread[q, 1] = 1.0
+        for i in range(1, q + 1):
+            spread[q, i + 1] = before * product[i] / f64(i + 1)
+        test = 1.0 / (factor * moment)
+        tests[q, 1] = test
+        if q < 11:
+            tests[q + 1, 0] = test * factor / f64(q + 2)
+        tests[q - 1, 2] = test
+    return (spread, tests)
+
+
+def bdf_tables() -> tuple[Array[f64, 2], Array[f64, 2]]:
+    """The same two tables for the backward differences."""
+    spread: Array[f64, 2] = Array.zeros((12, 13))
+    tests: Array[f64, 2] = Array.zeros((12, 3))
+    product: Array[f64, 1] = Array.zeros(12)
+    product[0] = 1.0
+    factor = 1.0
+    for q in range(5):
+        product[q + 1] = 0.0
+        for i in range(q + 1, 0, -1):
+            product[i] = product[i - 1] + f64(q + 1) * product[i]
+        product[0] *= f64(q + 1)
+        for i in range(q + 2):
+            spread[q, i] = product[i] / product[1]
+        spread[q, 1] = 1.0
+        tests[q, 0] = factor
+        tests[q, 1] = f64(q + 2) / spread[q, 0]
+        tests[q, 2] = f64(q + 3) / spread[q, 0]
+        factor /= f64(q + 1)
+    return (spread, tests)
+
+
+def error_scales(spread: Array[f64, 2], tests: Array[f64, 2], orders: int) -> Array[f64, 1]:
+    """How each order's error test compares between the two families."""
+    scales: Array[f64, 1] = Array.zeros(12)
+    for q in range(orders):
+        scales[q] = tests[q, 1] * spread[q, q + 1]
+    return scales
+
+
+def stable_steps() -> Array[f64, 1]:
+    """How long a step each Adams order takes before it grows errors, times the Jacobian's norm."""
+    return Array([0.5, 0.575, 0.55, 0.45, 0.35, 0.25, 0.2, 0.15, 0.1, 0.075, 0.05, 0.025])

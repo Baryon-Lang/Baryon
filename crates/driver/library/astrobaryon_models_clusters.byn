@@ -14,6 +14,7 @@ from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, copied, holding
 from astrobaryon_models_parameter import FLOAT_EPSILON, Parameter
+from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 
@@ -40,6 +41,10 @@ class KingProjectedAnalytic1D(Struct, Fittable1DModel):
         self.amplitude = Parameter("amplitude", amplitude, min=FLOAT_EPSILON)
         self.r_core = Parameter("r_core", r_core, min=FLOAT_EPSILON)
         self.r_tide = Parameter("r_tide", r_tide, min=FLOAT_EPSILON)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("KingProjectedAnalytic1D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:
@@ -174,6 +179,10 @@ class Plummer1D(Struct, Fittable1DModel):
         """A Plummer sphere with `AstroPy`'s defaults: mass 1, radius 1."""
         self.mass = Parameter("mass", mass)
         self.r_plum = Parameter("r_plum", r_plum)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("Plummer1D", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:

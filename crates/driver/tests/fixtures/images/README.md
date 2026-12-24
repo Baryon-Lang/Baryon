@@ -29,6 +29,15 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `record.py` | The script that writes `modes.txt` |
 | `record_files.py` | The script that writes `turns.txt` and `pages.txt` |
 | `record_sizes.py` | The script that writes `sizes.txt` |
+| `pillow.byn` | The program that calls every filter and function of `images.ImageFilter`, `ImageOps`, `ImageEnhance` and `ImageChops`, and the methods of `Image` beside them |
+| `pillow.txt` | What it prints, a CRC-32 for each result, as Pillow makes them |
+| `record_pillow.py` | The script that writes `pillow.txt` |
+| `pillow_deep.byn` | The program that compares the same calls in 8 bits, 16 bits and floats, and tries the errors |
+| `pillow_methods.byn` | The program that calls Pillow's `reduce`, `composite`, `alpha_composite`, `getextrema`, `getcolors`, `rotate` with a colour, `convert` with a matrix and `ImageStat`, and draws in colours of numbers |
+| `pillow_methods.txt` | What it prints, as Pillow gives it |
+| `record_pillow_methods.py` | The script that writes `pillow_methods.txt` |
+| `pillow_methods_deep.byn` | The program that tries the same on 16 bits, floats and palettes, and each error |
+| `pillow_methods_deep.txt` | What it prints, worked out by hand |
 | `record_shapes.py` | The script that writes `shapes.txt` and `colors.txt` |
 | `filters.byn` | The program that checks `images.filters` and `images.layers` as a program calls them; the maths behind them is checked in [`../gimp`](../gimp/README.md) |
 | `adjust.byn` | The program that checks the colour adjustments of `images.filters` one pixel at a time: what each gives, that all depths agree, and each error |
@@ -92,6 +101,9 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `render_patterns.byn` | The program that checks patterns, the Mandelbrot and Julia sets, and `color_by_brightness` |
 | `font_default.byn` | The program that checks the built-in font, and the characters that it lacks |
 | `fonts.byn` | The program that checks `images.fonts` as a program calls it, and every error |
+| `text.byn`, `text.txt` | The program that checks `Image.text`: where the letters lie, their colours in each mode, text over an edge, and every error; and what it prints |
+| `text_boxes.byn`, `text_boxes.txt` | The program that prints the box of `Font.getbbox` for each anchor, alignment and stroke, and Pillow's boxes |
+| `record_text.py` | The script that writes `text_boxes.txt` with Pillow |
 | `font.py` | The script that draws that font with fontTools |
 | `outlines.byn` | The program that compares the outlines `images_paths_fit.byn` finds with `outlines.npy`, and the curves it fits with the shapes they came from |
 | `outlines_in.npy`, `outlines.npy` | A soft random mask, and how long each line at one half of it is |
@@ -125,6 +137,7 @@ python3 outlines.py
 python3 paths.py
 python3 svg.py
 python3 font.py
+python3 record_text.py
 python3 font_postscript.py
 python3 transfer.py
 python3 focus.py

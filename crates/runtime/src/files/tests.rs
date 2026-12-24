@@ -1,6 +1,7 @@
 //! Tests of text files: each opens real files in a directory of its own under the system's
 //! temporary directory.
 
+use super::writers::flush_where;
 use super::*;
 use std::path::PathBuf;
 
@@ -120,4 +121,47 @@ fn flushing_the_registry_writes_out_an_open_writer() {
     flush_where(|address| address == own);
     assert_eq!(fs::read_to_string(&file).unwrap(), "held");
     out.close().unwrap();
+}
+
+/// `newline=""` leaves every kind of line end in what is read, whole or by lines.
+#[test]
+fn line_ends_are_kept_when_asked() {
+    let directory = directory("as-written");
+    let name = path(&directory, "ends.txt");
+    fs::write(&name, "a\r\nb\rc\nd").unwrap();
+    let mut file = OpenFile::open(&name, Mode::ReadAsWritten).unwrap();
+    assert_eq!(file.read_lines().unwrap(), ["a\r\n", "b\r", "c\n", "d"]);
+    let mut file = OpenFile::open(&name, Mode::ReadAsWritten).unwrap();
+    assert_eq!(file.read().unwrap(), "a\r\nb\rc\nd");
+    let mut file = OpenFile::open(&name, Mode::Read).unwrap();
+    assert_eq!(file.read().unwrap(), "a\nb\nc\nd");
+}
+
+/// A second handle writes into the file's buffer between the file's own writes, ends without
+/// closing the file, and finds out when the file is closed, a new file at its address included.
+#[test]
+fn a_second_handle_writes_until_the_file_is_closed() {
+    let directory = directory("shared");
+    let name = path(&directory, "shared.txt");
+    let mut file = OpenFile::open(&name, Mode::Write).unwrap();
+    let mut handle = file.share().unwrap();
+    let mut again = handle.share().unwrap();
+    file.write("1").unwrap();
+    assert_eq!(handle.write("é2").unwrap(), 2);
+    file.write("3").unwrap();
+    again.write("4").unwrap();
+    again.release().unwrap();
+    file.close().unwrap();
+    assert_eq!(fs::read_to_string(&name).unwrap(), "1é234");
+    let others: Vec<_> = (0..64)
+        .map(|_| OpenFile::open(&name, Mode::Append).unwrap())
+        .collect();
+    let failure = handle.write("5").unwrap_err();
+    assert_eq!(failure.strerror, "I/O operation on closed file");
+    for other in others {
+        other.close().unwrap();
+    }
+    assert_eq!(fs::read_to_string(&name).unwrap(), "1é234");
+    let reading = OpenFile::open(&name, Mode::Read).unwrap();
+    assert_eq!(reading.share().unwrap_err().strerror, "not writable");
 }

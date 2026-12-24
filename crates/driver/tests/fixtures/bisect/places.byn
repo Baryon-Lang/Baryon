@@ -1,0 +1,34 @@
+from bisect import bisect, bisect_left, bisect_right, insort, insort_left, insort_right
+
+
+class Star(Struct):
+    magnitude: f64
+    name: str
+
+    def __lt__(self, other: Star) -> bool:
+        return self.magnitude < other.magnitude
+
+
+def main():
+    limits = [60, 70, 80, 90]
+    print([bisect(limits, v) for v in [33, 99, 77, 70, 89, 90, 100]])
+    print(bisect_left(limits, 70), bisect_right(limits, 70))
+    print(bisect_left(limits, 70, 2), bisect_left(limits, 95, 0, 2))
+    words = ["b", "d"]
+    insort(words, "c")
+    insort_left(words, "a")
+    print(words, bisect_left(words, "cc"))
+    pairs = [(1, 2.5), (2, 0.5), (3, 1.0)]
+    print(bisect_left(pairs, 2, key=lambda p: p[0]), bisect_right(pairs, 2, key=lambda p: p[0]))
+    insort(pairs, (9, 0.7), key=lambda p: p[1])
+    print(pairs, bisect(pairs, 9, key=lambda p: p[0]))
+    insort_left(pairs, (8, 0.7), key=lambda p: p[1])
+    insort_right(pairs, (7, 0.7), key=lambda p: p[1])
+    print(pairs)
+    empty: list[int] = []
+    print(bisect(empty, 5), bisect_left(empty, 5))
+    insort(empty, 5)
+    print(empty)
+    stars = [Star(0.03, "Vega"), Star(1.25, "Deneb")]
+    insort(stars, Star(0.76, "Altair"))
+    print([f"{star.name}" for star in stars])

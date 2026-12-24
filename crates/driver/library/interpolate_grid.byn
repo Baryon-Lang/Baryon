@@ -9,10 +9,10 @@ to each, and `"nearest"` takes the nearest one.
 
 The routines are SciPy 1.18's `find_indices` and `evaluate_linear_2d` from `_rgi_cython`, and
 `_evaluate_nearest` from `_rgi.py`, ported operation for operation, so every result has SciPy's
-bits. A query is one point, `(px, py)`, and gives one `f64`, where SciPy gives an array of
-shape `(1,)` (decision 0069 point 4). Bad input panics with SciPy's message, where SciPy
-raises `ValueError` (decision 0069 point 5). The spline methods, `"slinear"`, `"cubic"`,
-`"quintic"` and `"pchip"`, are not built yet.
+bits. A query is one point, `(px, py)`, which gives one `f64` where SciPy gives an array of
+shape `(1,)` (decision 0069 point 4), or an array with a point a row. Bad input panics with
+SciPy's message, where SciPy raises `ValueError` (decision 0069 point 5). The spline methods,
+`"slinear"`, `"cubic"`, `"quintic"` and `"pchip"`, are not built yet.
 
 The compiler reads this file for `<std>/interpolate.byn`, which re-exports both names
 (decision 0062); a program cannot import it.
@@ -93,6 +93,34 @@ class RegularGridInterpolator(Struct):
         if self.bounds_error:
             _check_bounds(self.grid[0], px, 0)
             _check_bounds(self.grid[1], py, 1)
+        return self._inside(px, py, nearest)
+
+    def __call__(self, xi: Array[f64, 2], method: str | None = None) -> Array[f64, 1]:
+        """The interpolant at each point `(xi[i, 0], xi[i, 1])`, as the call on one point gives
+        it, in a new array. A long `xi` is evaluated on every core.
+
+        Panics with SciPy's message where `xi` has other than two columns, and, while
+        `bounds_error` is `True`, where any point is outside the grid."""
+        assert xi.shape[1] == 2, (
+            f"The requested sample points xi have dimension {xi.shape[1]} but this "
+            "RegularGridInterpolator has dimension 2"
+        )
+        nearest = self.method == "nearest"
+        if method is not None:
+            _check_method(method)
+            nearest = method == "nearest"
+        if self.bounds_error:
+            for i in range(xi.shape[0]):
+                _check_bounds(self.grid[0], xi[i, 0], 0)
+            for i in range(xi.shape[0]):
+                _check_bounds(self.grid[1], xi[i, 1], 1)
+        values: Array[f64, 1] = Array.zeros(xi.shape[0])
+        for i in prange(xi.shape[0]):
+            values[i] = self._inside(xi[i, 0], xi[i, 1], nearest)
+        return values
+
+    def _inside(self, px: f64, py: f64, nearest: bool) -> f64:
+        """The interpolant at `(px, py)` after the check of the bounds."""
         if isnan(px) or isnan(py):
             return nan
         outside = _outside(self.grid[0], px) or _outside(self.grid[1], py)
@@ -123,6 +151,32 @@ def interpn(
     panic as not built yet. Costs a copy of the values; build a `RegularGridInterpolator` once
     to query many points.
     """
+    _check_interpn_method(method)
+    interpolator = RegularGridInterpolator(points, values, method, bounds_error, fill_value)
+    return interpolator(xi)
+
+
+def interpn(
+    points: tuple[Array[f64, 1], Array[f64, 1]],
+    values: Array[f64, 2],
+    xi: Array[f64, 2],
+    method: str = "linear",
+    bounds_error: bool = True,
+    fill_value: f64 | None = nan,
+) -> Array[f64, 1]:
+    """`interpn` at each point `(xi[i, 0], xi[i, 1])`, in a new array."""
+    _check_interpn_method(method)
+    assert xi.shape[1] == 2, (
+        f"The requested sample points xi have dimension {xi.shape[1]}, but this "
+        "RegularGridInterpolator has dimension 2"
+    )
+    interpolator = RegularGridInterpolator(points, values, method, bounds_error, fill_value)
+    return interpolator(xi)
+
+
+def _check_interpn_method(method: str):
+    """Panics with SciPy's message for a method `interpn` does not know, and as not built yet for
+    `"splinef2d"`."""
     known = (
         method == "linear"
         or method == "nearest"
@@ -137,9 +191,6 @@ def interpn(
         f"'quintic', 'pchip', and 'splinef2d'. You provided {method}."
     )
     assert method != "splinef2d", "`method='splinef2d'` is not built yet"
-    interpolator = RegularGridInterpolator(points, values, method, bounds_error, fill_value)
-    return interpolator(xi)
-
 
 def _check_method(method: str):
     """Panics with SciPy's message for a method `RegularGridInterpolator` does not know, and as

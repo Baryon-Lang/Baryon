@@ -10,7 +10,7 @@ for a logarithmic one.
 
 from math import ceil, copysign, floor, fmod, isfinite, log, log10
 
-TINY: Final = 2.2250738585072014e-308  # the smallest normal f64, NumPy's `finfo(float).tiny`
+_TINY: Final = 2.2250738585072014e-308  # the smallest normal f64, NumPy's `finfo(float).tiny`
 
 
 class MaxNLocator(Struct):
@@ -297,7 +297,7 @@ def _nonsingular(vmin: f64, vmax: f64) -> tuple[f64, f64]:
     low = min(vmin, vmax)
     high = max(vmin, vmax)
     largest = max(abs(low), abs(high))
-    if largest < 1e6 / 1e-14 * TINY:
+    if largest < 1e6 / 1e-14 * _TINY:
         return (-1e-13, 1e-13)
     if high - low <= largest * 1e-14:
         if high == 0.0 and low == 0.0:

@@ -8,13 +8,16 @@
 //!   mode it declares, and loops over the iterator it returns.
 //!
 //! Errors `__next__` lists besides `StopIteration`, and those of `__iter__`, are errors of the
-//! `for` statement. A comprehension over such a value is not built yet.
+//! `for` statement. A comprehension's `for` clause follows the same rules, and its errors are
+//! errors of the statement the comprehension stands in.
+//!
+//! `next(it)` calls `it.__next__()` once, outside any loop (the `next_value` module).
 
 use super::calls::Arguments;
 use super::exclusive::Passed;
 use super::{Body, relations};
 use crate::embed::{self, Own};
-use syntax::{NodeId, SyntaxKind};
+use syntax::NodeId;
 use types::{Callee, Declaration, Item, Key, Mode, Signature, Type, TypeKind};
 
 impl<'db> Body<'db> {
@@ -50,26 +53,16 @@ impl<'db> Body<'db> {
     }
 
     /// The element type of a loop over `iterator`, of type `ty`, a value of the program's own
-    /// class with `__next__` or `__iter__`, inside the `for` statement being checked. In a
-    /// comprehension such a loop is reported. Returns `None`, reporting nothing, when the class
-    /// defines neither method nor a length and an index (the `class_loops` module).
+    /// class with `__next__` or `__iter__`, inside the `for` statement or the comprehension's
+    /// `for` clause being checked. Returns `None`, reporting nothing, when the class defines
+    /// neither method nor a length and an index (the `class_loops` module).
     pub(super) fn user_iteration(&mut self, iterator: NodeId, ty: Type<'db>) -> Option<Type<'db>> {
         let next = self.dunder_method(ty, "__next__");
         let iter = self.dunder_method(ty, "__iter__");
         if next.is_none() && iter.is_none() {
             return self.class_iteration((iterator, ty));
         }
-        let statement = self
-            .iterating
-            .filter(|&statement| self.tree.kind(statement) != SyntaxKind::Comprehension);
-        let Some(statement) = statement else {
-            return Some(self.lowerer.error(
-                iterator,
-                "a comprehension over a class with `__next__` or `__iter__` is not built yet",
-                "not built yet",
-                Some("write a `for` statement that appends to a list (decision 0053)"),
-            ));
-        };
+        let statement = self.iterating?;
         let element = match (next, iter) {
             (Some((_, signature)), _) => {
                 let element = self.next_element(iterator, ty, &signature, statement);

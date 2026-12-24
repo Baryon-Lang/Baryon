@@ -48,7 +48,7 @@ Roadmap 3.18.29.
 | `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr`, `kl_div` | Any argument | |
 | `zeta`, `zetac` | Any x | |
 | Hurwitz `zeta(x, q)` | x above 1 to 60, q to 900 | NaN for x below 1, as SciPy gives, and for q below −1e6; not tested past x = 60, where a value near 1e-306 was 4e-10 off |
-| `exp1`, `expi`, `expn`, `shichi`, `sici`, `spence`, `fresnel` | The tests' ranges: `expn` to order 59 and x 150, `sici` to 6e9, `fresnel` to 8e7, `spence` to 9e9, the others to where the value overflows | Not tested further |
+| `exp1`, `expi`, `expn`, `shichi`, `sici`, `spence`, `fresnel` | The tests' ranges: `expn` to order 59 and x 150, `sici` to 6e9, `fresnel` at any x, `spence` to 9e9, the others to where the value overflows | Not tested further |
 | `lambertw` | Branches −3 to 40, \|z\| to 9e289 | Not tested further |
 
 ## Bessel, Struve, Kelvin and Airy functions
@@ -66,7 +66,7 @@ Roadmap 3.18.23.
 | The Bessel functions of a `complex128` | Orders −18 to 100, \|z\| to 300 | Not tested further; NaN for orders past 1.2e7 where \|z\| is below their square |
 | `struve`, `modstruve` | Orders −60 to 170, any x | From order 170 up the power is formed by its exponent: to about 1,000 ULP (2e-13) off to order 1,000, 3,000 (6e-13) to 3,500 and 5,000 (1.1e-12) to 10,000, and about 1e-11 at an order of 1e6; `struve` from order −60 to −600 about 8,500 ULP (1.2e-12) off, not tested past −600 |
 | `ber`, `bei`, `berp`, `beip`, `ker`, `kei`, `kerp`, `keip`, `kelvin` | Any x | |
-| `airy`, `airye` | \|x\| to 1e210 | |
+| `airy`, `airye` | x from −1e11 to 1e210 | Digits lost slowly below −1e11, 1e-11 of the envelope at −1e14, and NaN below −1e20 |
 
 ## Hypergeometric functions
 

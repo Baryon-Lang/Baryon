@@ -4,7 +4,7 @@
 use super::{Database, end, module, primitive, span};
 use mir::{Argument, BlockId, Body, Builtin, Callee, Constant, ConstantValue, Operand};
 use mir::{Local, LocalKind, TerminatorKind};
-use types::{Integer, Primitive, Type, TypeKind};
+use types::{Float, Integer, Primitive, Type, TypeKind};
 
 /// The calls of a body that builds each built-in's call in turn, one block each, then returns.
 fn calls<'db>(body: &mut Body<'db>, calls: Vec<(Builtin, Vec<Argument<'db>>, Local)>) {
@@ -74,9 +74,9 @@ bb1:
   store { ptr, i64 } %t1, ptr %_0
   br label %bb2
 bb2:
-  %t2 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775804 }, 0
-  %t3 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -9223372036854775804 }, 1
-  %t4 = and i64 %t3, 9223372036854775807
+  %t2 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387900 }, 0
+  %t3 = extractvalue { ptr, i64 } { ptr @baryon.str.0, i64 -4611686018427387900 }, 1
+  %t4 = and i64 %t3, 4611686018427387903
   %t5 = call { ptr, i64 } @baryon_rt_environment_get(ptr %t2, i64 %t4, ptr %_2)
   store { ptr, i64 } %t5, ptr %_3
   br label %bb3
@@ -125,6 +125,49 @@ bb1:
 declare void @baryon_rt_exit(i64, ptr) noreturn nounwind
 "
     );
+}
+
+/// `time.sleep(0.5)` passes the seconds and where the call is, which a panic reports.
+#[test]
+fn sleep_passes_its_seconds() {
+    let database = Database::default();
+    let none = Type::new(&database, TypeKind::None);
+    let f64 = primitive(&database, Primitive::Float(Float::F64));
+    let mut body = Body::new(none, span());
+    let seconds = Operand::Constant(Constant::float(f64, 0.5));
+    let call = (
+        Builtin::Sleep,
+        vec![Argument::Owned(seconds)],
+        Local::RETURN,
+    );
+    calls(&mut body, vec![call]);
+    let text = module(&database, &[("wait", body)]);
+    assert!(
+        text.contains("  call void @baryon_rt_sleep(double 0x3FE0000000000000, ptr @baryon.loc.1)"),
+        "{text}"
+    );
+    assert!(text.contains("declare void @baryon_rt_sleep(double, ptr) nounwind"));
+}
+
+/// The computer's own clock is asked how far ahead of UTC it is at a moment, for `datetime`.
+#[test]
+fn the_local_offset_is_an_i64_of_an_i64() {
+    let database = Database::default();
+    let none = Type::new(&database, TypeKind::None);
+    let i64 = primitive(&database, Primitive::Integer(Integer::I64));
+    let mut body = Body::new(none, span());
+    let ahead = body.push_local(i64, LocalKind::Temporary, span());
+    let seconds = Operand::Constant(Constant::integer(i64, 1_800_000_000));
+    calls(
+        &mut body,
+        vec![(Builtin::LocalOffset, vec![Argument::Owned(seconds)], ahead)],
+    );
+    let text = module(&database, &[("ask", body)]);
+    assert!(
+        text.contains(" = call i64 @baryon_rt_local_offset(i64 1800000000)"),
+        "{text}"
+    );
+    assert!(text.contains("declare i64 @baryon_rt_local_offset(i64) nounwind"));
 }
 
 /// `os.environ.copy()` starts from the list of names and values the runtime writes to the

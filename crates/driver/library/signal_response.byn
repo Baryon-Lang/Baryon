@@ -1,0 +1,155 @@
+"""What a filter does to each frequency: `freqz`, `freqs` and `freqz_sos` (roadmap 3.36.2). An
+internal file: a program imports from `signal`.
+
+The frequencies follow SciPy 1.18's `_filter_design.py`, whose license is in THIRD-PARTY-NOTICES.md.
+"""
+
+from fft import rfft
+from math import cos, inf, log10, pi, sin
+from signal_transfer import roots_of, value_at
+
+
+def _spaced(worN: int, whole: bool, include_nyquist: bool) -> Array[f64, 1]:
+    """`worN` angles from 0 up to a half turn, or a whole one."""
+    assert worN >= 0, "worN must be nonnegative"
+    last = 2.0 * pi if whole else pi
+    return Array.linspace(0.0, last, worN, endpoint=include_nyquist and not whole)
+
+
+def _at_angles(
+    b: Array[f64, 1], a: Array[f64, 1], angles: Array[f64, 1]
+) -> Array[complex128, 1]:
+    """The response of `(b, a)` at each of `angles`, in radians a sample."""
+    top = b[::-1].copy()
+    bottom = a[::-1].copy()
+    found: list[complex128] = []
+    for angle in angles:
+        back = complex(cos(angle), -sin(angle))
+        found.append(value_at(top, back) / value_at(bottom, back))
+    return Array(found)
+
+
+def _by_transform(
+    b: Array[f64, 1], a: f64, count: int, length: int, whole: bool
+) -> Array[complex128, 1]:
+    """The first `count` values of the response of a filter without feedback, by a transform of
+    `length` points."""
+    longer = Array.zeros(length)
+    longer[0 : len(b)] = b / a
+    half = rfft(longer)
+    if not whole:
+        return half[0:count].copy()
+    return Array([half[k] if k < len(half) else half[length - k].conjugate() for k in range(count)])
+
+
+def freqz(
+    b: Array[f64, 1],
+    a: Array[f64, 1],
+    worN: int = 512,
+    whole: bool = False,
+    *,
+    fs: f64 = 6.283185307179586,
+    include_nyquist: bool = False,
+) -> tuple[Array[f64, 1], Array[complex128, 1]]:
+    """The frequencies and the response of the filter `(b, a)` at them, as `scipy.signal.freqz`:
+    `worN` frequencies from 0 up to half the sampling rate `fs`, or all of it for `whole`, without
+    the last unless `include_nyquist`. They are in radians a sample unless `fs` is given.
+    `abs(h)` is how much each is passed."""
+    angles = _spaced(worN, whole, include_nyquist)
+    length = worN if whole else (2 * (worN - 1) if include_nyquist else 2 * worN)
+    if len(a) == 1 and length >= len(b) and length > 0:
+        return angles * (fs / (2.0 * pi)), _by_transform(b, a[0], worN, length, whole)
+    return angles * (fs / (2.0 * pi)), _at_angles(b, a, angles)
+
+
+def freqz(
+    b: Array[f64, 1],
+    a: f64 = 1.0,
+    worN: int = 512,
+    whole: bool = False,
+    *,
+    fs: f64 = 6.283185307179586,
+    include_nyquist: bool = False,
+) -> tuple[Array[f64, 1], Array[complex128, 1]]:
+    """`freqz` for a filter without feedback, such as `firwin` gives."""
+    return freqz(b, Array([a]), worN, whole, fs=fs, include_nyquist=include_nyquist)
+
+
+def freqz(
+    b: Array[f64, 1], a: Array[f64, 1], worN: Array[f64, 1], *, fs: f64 = 6.283185307179586
+) -> tuple[Array[f64, 1], Array[complex128, 1]]:
+    """`freqz` at the frequencies `worN`, in the units of `fs`."""
+    angles = 2.0 * pi * worN / fs
+    return angles * (fs / (2.0 * pi)), _at_angles(b, a, angles)
+
+
+def freqz_sos(
+    sos: Array[f64, 2],
+    worN: int = 512,
+    whole: bool = False,
+    fs: f64 = 6.283185307179586,
+) -> tuple[Array[f64, 1], Array[complex128, 1]]:
+    """`freqz` for second-order sections, as `scipy.signal.freqz_sos`."""
+    assert sos.shape[0] > 0, "Cannot compute frequencies with no sections"
+    angles = _spaced(worN, whole, False)
+    return angles * (fs / (2.0 * pi)), _sections_at(sos, angles)
+
+
+def freqz_sos(
+    sos: Array[f64, 2], worN: Array[f64, 1], *, fs: f64 = 6.283185307179586
+) -> tuple[Array[f64, 1], Array[complex128, 1]]:
+    """`freqz_sos` at the frequencies `worN`, in the units of `fs`."""
+    assert sos.shape[0] > 0, "Cannot compute frequencies with no sections"
+    angles = 2.0 * pi * worN / fs
+    return angles * (fs / (2.0 * pi)), _sections_at(sos, angles)
+
+
+def _sections_at(sos: Array[f64, 2], angles: Array[f64, 1]) -> Array[complex128, 1]:
+    """The product of the sections' responses at each of `angles`."""
+    response = Array.fill(len(angles), complex(1.0, 0.0))
+    for section in range(sos.shape[0]):
+        part = _at_angles(sos[section, 0:3].copy(), sos[section, 3:6].copy(), angles)
+        for k in range(len(angles)):
+            response[k] = response[k] * part[k]
+    return response
+
+
+def _analog_range(b: Array[f64, 1], a: Array[f64, 1], count: int) -> Array[f64, 1]:
+    """`count` frequencies spread evenly by their logarithm over where the zeros and poles of an
+    analog filter are, as SciPy's `findfreqs`."""
+    marks: list[complex128] = [pole for pole in roots_of(a) if pole.imag >= 0.0]
+    if len(a) < 2:
+        marks.append(complex(-1000.0, 0.0))
+    for zero in roots_of(b):
+        if abs(zero) < 1.0e5 and zero.imag >= 0.0:
+            marks.append(zero)
+    highest = 0.0
+    lowest = inf
+    for mark in marks:
+        near = 1.0 if abs(mark) < 1.0e-10 else 0.0
+        highest = max(highest, 3.0 * abs(mark.real + near) + 1.5 * mark.imag)
+        lowest = min(lowest, abs(mark.real + near) + 2.0 * mark.imag)
+    # SciPy rounds a half to the even neighbour, as `round` does.
+    first = f64(round(log10(0.1 * lowest) - 0.5))
+    last = f64(round(log10(highest) + 0.5))
+    return Array([10.0**power for power in Array.linspace(first, last, count)])
+
+
+def freqs(
+    b: Array[f64, 1], a: Array[f64, 1], worN: int = 200
+) -> tuple[Array[f64, 1], Array[complex128, 1]]:
+    """`worN` frequencies, in radians a unit of time, and the response of the analog filter
+    `(b, a)` at them, as `scipy.signal.freqs`. They span the filter's zeros and poles, evenly by
+    their logarithm."""
+    return freqs(b, a, _analog_range(b, a, worN))
+
+
+def freqs(
+    b: Array[f64, 1], a: Array[f64, 1], worN: Array[f64, 1]
+) -> tuple[Array[f64, 1], Array[complex128, 1]]:
+    """`freqs` at the frequencies `worN`."""
+    found: list[complex128] = []
+    for frequency in worN:
+        s = complex(0.0, frequency)
+        found.append(value_at(b, s) / value_at(a, s))
+    return worN.copy(), Array(found)

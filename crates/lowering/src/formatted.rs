@@ -29,22 +29,32 @@ enum Form {
 }
 
 impl<'db> Builder<'db> {
-    /// Writes the f-string `node` into `place`: its literal text and each interpolated value with
-    /// its specification, which the checker has checked against the value's type.
+    /// Writes the text `node` stands for into `place`: that of an f-string, its literal text and
+    /// each interpolated value with its specification, which the checker has checked against the
+    /// value's type; or the specification a class's `__format__` is given (decision 0108), any
+    /// value inside it formatted, where an interpolation stands for the `""` of one without.
     pub(crate) fn formatted(&mut self, place: Place, node: NodeId) {
-        if let Some(pieces) = self.formatted_pieces(node) {
+        let pieces = match self.tree.kind(node) {
+            SyntaxKind::Interpolation => Some(Vec::new()),
+            SyntaxKind::FormatSpecification => self.pieces(node, self.in_raw_text(node)),
+            _ => self.formatted_pieces(node),
+        };
+        if let Some(pieces) = pieces {
             self.assign(place, Rvalue::Format(pieces), node);
         }
     }
 
     /// The pieces of the f-string `node`. `None` after a report.
     fn formatted_pieces(&mut self, node: NodeId) -> Option<Vec<Piece>> {
-        let raw = self
-            .text_of(node)
+        self.pieces(node, self.is_raw(node))
+    }
+
+    /// Whether the f-string `node` has the prefix `r`.
+    fn is_raw(&self, node: NodeId) -> bool {
+        self.text_of(node)
             .chars()
             .take_while(|&letter| letter != '"' && letter != '\'')
-            .any(|letter| letter.eq_ignore_ascii_case(&'r'));
-        self.pieces(node, raw)
+            .any(|letter| letter.eq_ignore_ascii_case(&'r'))
     }
 
     /// The pieces that write the value of `node` as `print` does: those of the f-string itself
@@ -104,6 +114,14 @@ impl<'db> Builder<'db> {
         if debug {
             pieces.push(Piece::Text(self.debug_text(item, value)));
         }
+        // The checker recorded the call of the class's own `__format__` (decision 0108).
+        if self.typed.call(item).is_some() {
+            let text = self.temporary(Type::new(self.db, TypeKind::Str), item);
+            self.call(Place::from(text), item);
+            self.drop_later(text);
+            pieces.push(Piece::Value(Place::from(text), FormatSpec::default()));
+            return Some(());
+        }
         let format = self.tree.child(item, Role::Format);
         let plain = flags.contains(Flags::CONVERT_STR);
         let repr = flags.contains(Flags::CONVERT_REPR) || debug && !plain && format.is_none();
@@ -115,6 +133,13 @@ impl<'db> Builder<'db> {
         let Some(format) = format else {
             return self.value_pieces(value, &written, raw, pieces);
         };
+        if !repr
+            && !plain
+            && let Some(piece) = self.unit_formatted(value, format)
+        {
+            pieces.push(piece);
+            return Some(());
+        }
         let form = self.specification(format)?;
         if !repr && !plain {
             return self.value_pieces(value, &form, raw, pieces);
@@ -127,6 +152,23 @@ impl<'db> Builder<'db> {
         let piece = self.piece(text, str_type, &form, raw)?;
         pieces.push(piece);
         Some(())
+    }
+
+    /// Whether the innermost f-string around `node` has the prefix `r`.
+    fn in_raw_text(&self, node: NodeId) -> bool {
+        let inside = self.tree.node(node);
+        let mut raw = false;
+        let mut next = Some(self.function);
+        while let Some(around) = next {
+            if self.tree.kind(around) == SyntaxKind::FormattedString {
+                raw = self.is_raw(around);
+            }
+            next = self.tree.children(around).find(|&child| {
+                let child = self.tree.node(child);
+                child.start() <= inside.start() && inside.end() <= child.end()
+            });
+        }
+        raw
     }
 
     /// The text `{value=}` writes before the value of the interpolation `item`: the source from
@@ -146,14 +188,22 @@ impl<'db> Builder<'db> {
     /// the program runs when it holds values. `None` when it does not parse, which the checker
     /// reported.
     fn specification(&self, format: NodeId) -> Option<Form> {
+        let Some(text) = self.written_specification(format) else {
+            return Some(Form::Made(format));
+        };
+        FormatSpec::parse(&text).ok().map(Form::Shown)
+    }
+
+    /// The text of the specification `format`, or `None` when it holds values.
+    pub(crate) fn written_specification(&self, format: NodeId) -> Option<String> {
         let mut text = String::new();
         for part in self.tree.children(format) {
             if self.tree.kind(part) != SyntaxKind::FormattedText {
-                return Some(Form::Made(format));
+                return None;
             }
             text.push_str(self.text_of(part));
         }
-        FormatSpec::parse(&text).ok().map(Form::Shown)
+        Some(text)
     }
 
     /// `str(value)` into `place`: a new `str` with the text `print` and `f"{value}"` write
@@ -162,6 +212,20 @@ impl<'db> Builder<'db> {
     /// Cost: one new string; `value` is only read.
     pub(crate) fn text_of_value(&mut self, place: Place, value: NodeId, node: NodeId) {
         if let Some(pieces) = self.shown_pieces(value) {
+            self.assign(place, Rvalue::Format(pieces), node);
+        }
+    }
+
+    /// `repr(value)` into `place`: a new `str` with the text `f"{value!r}"` writes (roadmap
+    /// 1.7.121.4).
+    ///
+    /// Cost: one new string; `value` is only read.
+    pub(crate) fn quoted_text_of_value(&mut self, place: Place, value: NodeId, node: NodeId) {
+        let mut pieces = Vec::new();
+        if self
+            .value_pieces(value, &Form::Repr, false, &mut pieces)
+            .is_some()
+        {
             self.assign(place, Rvalue::Format(pieces), node);
         }
     }
@@ -187,7 +251,7 @@ impl<'db> Builder<'db> {
         }
         let ty = self.ty(value);
         let place = self.borrow(value);
-        let shown = self.shown_place(value, place.clone(), ty);
+        let shown = self.shown_place(value, place.clone(), ty, matches!(form, Form::Repr));
         match form {
             // `print` writes a path inside a list as Python does too.
             Form::Repr if self.is_path(ty) => pieces.extend([
@@ -209,8 +273,8 @@ impl<'db> Builder<'db> {
         Some(())
     }
 
-    /// The piece that writes the value of type `ty` at `place` in `form`, building the text of a specification
-    /// that holds values, after the value as Python does. `None` after a report.
+    /// The piece that writes the value of type `ty` at `place` in `form`, building the text of a
+    /// specification that holds values, after the value as Python does. `None` after a report.
     fn piece(&mut self, place: Place, ty: Type<'db>, form: &Form, raw: bool) -> Option<Piece> {
         Some(match form {
             Form::Shown(spec) => Piece::Value(place, spec.clone()),
@@ -227,7 +291,7 @@ impl<'db> Builder<'db> {
     }
 
     /// A new `str` built of `pieces`, dropped when the statement ends.
-    fn new_text(&mut self, pieces: Vec<Piece>, node: NodeId) -> Local {
+    pub(crate) fn new_text(&mut self, pieces: Vec<Piece>, node: NodeId) -> Local {
         let text = self.temporary(Type::new(self.db, TypeKind::Str), node);
         self.assign(Place::from(text), Rvalue::Format(pieces), node);
         self.drop_later(text);

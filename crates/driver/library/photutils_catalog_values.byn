@@ -8,6 +8,8 @@ under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from math import log, nan, pi, sqrt
+
+from astrobaryon.units import deg as _deg
 from photutils_apshape import ellipse_coefficient, matrix_entry, square_roots
 from photutils_catalog_core import CatalogCore
 from photutils_catcutout import box_cutouts, cutout_masks, label_cutouts, optional_cutouts
@@ -180,10 +182,11 @@ class CatalogValues(Struct):
         return found
 
     @property
-    def orientation(self) -> Array[f64, 1]:
-        """The angle of each source's major axis from the `x` axis, counterclockwise, degrees
-        from -90 to 90."""
-        return self.measured.shapes.orientation.copy()
+    def orientation(self) -> Quantity[Array[f64, 1], _deg]:
+        """The angle of each source's major axis from the `x` axis, counterclockwise, from -90 to
+        90 degrees. An aperture takes it as it is:
+        `EllipticalAperture(place, a, b, theta=catalog.orientation[0])`."""
+        return self.measured.shapes.orientation.copy() * _deg
 
     @property
     def eccentricity(self) -> Array[f64, 1]:

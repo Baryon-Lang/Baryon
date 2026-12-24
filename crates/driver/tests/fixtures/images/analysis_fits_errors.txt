@@ -1,0 +1,34 @@
+0 `min_samples` must be in range (0, 5]
+1 `min_samples` must be in range (0, 5]
+2 `min_samples` must be in range (0, 0]
+3 `residual_threshold` must not be below zero
+4 `residual_threshold` must not be below zero
+5 `max_trials` must not be below zero
+6 `stop_probability` must be in range [0, 1]
+7 expected non-negative integer
+8 initial_inliers has 2 values for 5 points; give one each
+9 no point is near enough to any shape tried; raise residual_threshold
+10 no sample of the points settles a shape
+11 no point is near enough to any shape tried; raise residual_threshold
+12 no sample of the points settles a shape
+13 no sample of the points settles a shape
+14 no sample of the points settles a shape
+15 LineModelND: the points do not settle a line
+16 LineModelND: the points do not settle a line
+17 Direction vector should be same length as origin point.
+18 Line parallel to axis 0
+19 axis must be from 0 to 1, not 2
+20 the line is still to be laid: call estimate first
+21 CircleModel: the points do not settle a circle
+22 CircleModel: the points do not settle a circle
+23 CircleModel: the points do not settle a circle
+24 expected non-negative integer
+25 theta must hold finite angles, not inf
+[ True  True  True  True  True]
+True
+[ True  True False  True  True]
+(0, 2)
+0 12
+0
+12
+0

@@ -9,7 +9,7 @@ others from the data with `autoscale` when a figure is drawn.
 """
 
 from artist import Artist, Image, Kind
-from math import ceil, floor, inf, isfinite, log10
+from math import ceil, floor, inf, isfinite, isnan, log10
 
 LARGEST: Final = 1.7976931348623157e308  # the largest f64, which a logarithmic margin may pass
 SMALLEST: Final = 5e-324  # the least f64 above 0, below which a logarithmic margin may reach
@@ -71,8 +71,10 @@ def autoscale(
                 high = max(high, last)
                 sticky.append(last)
             continue
-        if artist.kind == Kind.ACROSS and along_x or artist.kind == Kind.UPRIGHT and not along_x:
-            continue  # a line across the axes, whatever range they show
+        if along_x and (artist.kind == Kind.ACROSS or artist.kind == Kind.ROW):
+            continue  # a line or a band across the axes, whatever range they show
+        if not along_x and (artist.kind == Kind.UPRIGHT or artist.kind == Kind.COLUMN):
+            continue
         bars = artist.kind == Kind.BARS
         for i in range(len(artist.x)):
             if isfinite(artist.x[i]) and isfinite(artist.y[i]):
@@ -90,10 +92,26 @@ def autoscale(
                     low = min(low, first)
                 if not log or last > 0.0:
                     high = max(high, last)
+    backwards = False
     for image in images:
         left_edge, right_edge, bottom_edge, top_edge = image.extent
+        if isnan(left_edge):
+            continue  # the values that color a scatter, which have no place
+        backwards = left_edge > right_edge if along_x else bottom_edge > top_edge
         first = left_edge if along_x else bottom_edge
         last = right_edge if along_x else top_edge
+        if log and len(image.across) > 0 and min(first, last) <= 0.0:
+            # A mesh starts at its least edge above 0, as on matplotlib's logarithmic axis.
+            least = inf
+            for edge in image.across if along_x else image.up:
+                if edge > 0.0:
+                    least = min(least, edge)
+            if least == inf:
+                continue
+            low = min(low, least)
+            high = max(high, first, last)
+            sticky.append(max(first, last))
+            continue
         low = min(low, min(first, last))
         high = max(high, max(first, last))
         sticky.append(first)
@@ -121,8 +139,6 @@ def autoscale(
             top = edge
     if not log:
         bottom, top = nonsingular(bottom, top, 0.001, 1e-15)
-    if len(images) > 0:
-        left_edge, right_edge, bottom_edge, top_edge = images[len(images) - 1].extent
-        if (along_x and left_edge > right_edge) or (not along_x and bottom_edge > top_edge):
-            return (top, bottom)
+    if backwards:
+        return (top, bottom)
     return (bottom, top)

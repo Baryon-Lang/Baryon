@@ -59,7 +59,8 @@ the published measurement of its paper, a flat `LambdaCDM` model, and its `name`
 The parameters are attributes, as in AstroPy: `H0` and `Tcmb0` with their units, `h`, `Om0`,
 `Ode0`, `Ok0`, `Ob0`, `Odm0`, `Ogamma0`, `Onu0`, `Otot0` and `Neff` as numbers, `m_nu` as an
 array in eV, `Tnu0`, `critical_density0` in g/cm³, `hubble_time` in Gyr, `hubble_distance` in
-Mpc, and `is_flat` and `has_massive_nu`.
+Mpc, and `is_flat` and `has_massive_nu`. `print(cosmo)` writes AstroPy's text, the constructor with
+its parameters: `FlatLambdaCDM(name="Planck18", H0=67.66 km / (Mpc s), Om0=0.30966, ...)`.
 
 At a redshift `z`:
 
@@ -168,7 +169,7 @@ method, and `Tcmb0` carries its unit.
 | `from astropy.cosmology import FlatLambdaCDM, Planck18` | `from astrobaryon.cosmology import FlatLambdaCDM, Planck18` |
 | `FlatLambdaCDM(H0=70, Om0=0.3)` | The same; `H0` may also be `70 * u.km / u.s / u.Mpc` |
 | `FlatLambdaCDM(..., Tcmb0=2.725)` | `Tcmb0=2.725 * u.K`: a temperature is a `Quantity` |
-| `LambdaCDM(..., m_nu=[0, 0, 0.06] * u.eV)` | `m_nu=masses * u.eV` with `masses` an `Array` |
+| `LambdaCDM(..., m_nu=[0, 0, 0.06] * u.eV)` | The same |
 | `Planck18.luminosity_distance(z)` | `Planck18().luminosity_distance(z)` |
 | `cosmo.distmod(z)` | The same, a `Quantity` in `u.mag` |
 | `z_at_value(cosmo.age, 2 * u.Gyr)` | `cosmo.z_at_value("age", 2.0 * u.Gyr)` |
@@ -195,6 +196,7 @@ These differ from AstroPy, each a choice of the prototype that the chief designe
 - **A flat model with `Om0` above 1 and no radiation gives real distances.** AstroPy's closed form
   gives complex numbers there; Baryon gives their real part. Past the redshift where such a
   model stops growing, below 0, both keep the distance and age of that moment.
+- **Without neutrinos, `m_nu` is an empty array**, where AstroPy gives None: a model with `Tcmb0` 0.
 - **A per-species `m_nu` is named**, `m_nu=masses * u.eV`, as the overload that takes one mass
   for every species keeps the place after `Neff`.
 

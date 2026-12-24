@@ -29,6 +29,11 @@ An interpolator's `__call__` takes one `f64` and returns one `f64`: `cs(0.5)`. S
 0-d array there. Calling it on an array waits for idea I.61, the element-by-element mechanism
 `special` waits for too, and no second method name is added in the meantime.
 
+*Amended 2026-12-24 (roadmap 3.21.9), accepted by the chief designer the same day:* methods
+overload since [decision 0086](0086-method-overloads.md), so the same `__call__` also takes an
+`Array[f64, 1]` and returns one, without waiting for I.61. A grid takes its points as an
+`Array[f64, 2]`, a point a row.
+
 ### 2. `bc_type` takes its four names
 
 - `bc_type` takes `"not-a-knot"`, `"clamped"`, `"natural"` or `"periodic"`. SciPy's
@@ -103,7 +108,7 @@ can follow. Tests record their expected values from SciPy on Linux.
 - SciPy's constructors and calls port unchanged for scalars: `CubicSpline(x, y)(0.5)`.
 - Five differences from SciPy, each flagged in the reference:
   - a scalar call gives an `f64`, not a 0-d array;
-  - array calls wait for I.61;
+  - arrays of two or more dimensions wait for I.61 (one dimension: point 1's amendment);
   - `bc_type`'s tuple form waits;
   - grids are 2-D;
   - bad input panics where SciPy raises.

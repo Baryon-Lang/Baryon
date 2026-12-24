@@ -1,7 +1,7 @@
 """Internal file of the image library (roadmap 4.8.15.8): the font for text when a program names
 none, which is the one that plots are labelled with. A program cannot import this file.
 
-`dejavu_sans` holds the outlines of DejaVu Sans for 138 characters. They are put here in the layout
+`dejavu_sans` holds the outlines of DejaVu Sans for 218 characters. They are put here in the layout
 of a font file, in memory, so that all that reads, spaces and breaks text from a file works on them
 as it is. Source of the layout: the OpenType specification 1.9.1, `cmap` layout 12, `glyf`, `hmtx`,
 `kern` and `loca`.

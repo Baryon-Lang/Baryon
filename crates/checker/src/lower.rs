@@ -5,13 +5,17 @@
 //! alias it names wherever that alias is defined, and a name that refers to nothing has already
 //! been reported by the resolver: it lowers to [`TypeKind::Unknown`] without a second error.
 
+use crate::body::{Holder, key_error};
 use crate::outline::{Base, Kind, outline};
 use crate::standard_types::named_standard;
 use crate::written_bounds::Bounds;
 use database::{Definition, File, Package, Resolution};
 use diagnostics::Diagnostic;
+use std::collections::HashMap;
 use syntax::{Flags, NodeId, Operator, Role, SyntaxKind, SyntaxTree};
-use types::{Declaration, Item, Mode, Nominal, Primitive, Type, TypeDb, TypeKind};
+use types::{Declaration, Item, Mode, Nominal, Primitive, Type, TypeDb, TypeKind, Unit};
+
+mod scope;
 
 /// Lowers the annotations and computes the constants of one definition, collecting the errors
 /// found. The `constant` module adds constant evaluation to it.
@@ -42,12 +46,16 @@ pub(crate) struct Lowerer<'db> {
     /// The type each type parameter stands for, by its `Name` node, where one instance of a
     /// generic function is checked (the `fixed_parameters` module). Empty elsewhere.
     pub(crate) fixed: Vec<(NodeId, Type<'db>)>,
+    /// The unit each variable that holds one stands for, by its binding, for the `def_unit` calls
+    /// of a function's body (roadmap 3.35.3). Empty elsewhere.
+    pub(crate) local_units: HashMap<NodeId, Unit>,
 }
 
 /// The builtin types that take arguments, each with an example of how to write it.
-const GENERIC_BUILTINS: [(&str, &str); 12] = [
+const GENERIC_BUILTINS: [(&str, &str); 13] = [
     ("list", "list[f64]"),
     ("dict", "dict[str, f64]"),
+    ("set", "set[str]"),
     ("tuple", "tuple[f64, i64]"),
     ("Array", "Array[f64, 1]"),
     ("Fixed", "Fixed[f64, (3,)]"),
@@ -121,6 +129,7 @@ impl<'db> Lowerer<'db> {
             bounds: Bounds::Unchecked,
             defaulting: Vec::new(),
             fixed: Vec::new(),
+            local_units: HashMap::new(),
         }
     }
 
@@ -285,8 +294,11 @@ impl<'db> Lowerer<'db> {
         else {
             let message = format!("`{name}` is not a type");
             let hint = match name {
-                "Final" => "`Final` marks a module-level constant: `N: Final = 64`",
-                "Number" | "Float" | "VectorSpace" | "Copy" => {
+                "Final" => {
+                    "`Final` marks a constant at the top level of a module, outside every class \
+                     and function: `N: Final = 64`"
+                }
+                "Number" | "Float" | "VectorSpace" | "Copy" | "Hashable" => {
                     "a trait bounds a type parameter: `def f[T: Number](x: T)`"
                 }
                 "Exception" => {
@@ -310,13 +322,8 @@ impl<'db> Lowerer<'db> {
         let arguments = self.arguments(subscript);
         match (name, arguments.as_slice()) {
             ("list", &[item]) => Type::new(self.db, TypeKind::List(self.lower(item))),
-            ("dict", &[key, value]) => {
-                let (key_node, key, value) = (key, self.lower(key), self.lower(value));
-                if let Some((message, label, hint)) = crate::body::dict_key_error(self.db, key) {
-                    return self.error(key_node, &message, label, Some(&hint));
-                }
-                Type::new(self.db, TypeKind::Dict { key, value })
-            }
+            ("dict", &[key, value]) => self.dict(key, value),
+            ("set", &[item]) => self.set(item),
             ("tuple", items) => {
                 let items = self.items(items);
                 Type::new(self.db, TypeKind::Tuple(items))
@@ -324,13 +331,17 @@ impl<'db> Lowerer<'db> {
             ("Array", &[element, rank]) => self.array(element, rank),
             ("Fixed", &[element, shape]) => self.fixed(element, shape),
             ("Callable", &[parameters, returns]) => self.callable(parameters, returns),
-            ("Raises", &[value, errors]) => self.raises(value, errors),
+            ("Raises", &[value, errors]) => self.raises(value, &[errors]),
+            ("Raises", &[value, ref errors @ ..]) if !errors.is_empty() => {
+                self.separate_errors(node, value, errors);
+                self.raises(value, errors)
+            }
             ("Literal", values) => self.literal(node, values),
             ("InOut" | "Owned" | "Borrow", &[inner]) => {
                 self.misplaced(node, name);
                 self.lower(inner)
             }
-            ("list" | "InOut" | "Owned" | "Borrow", found) => {
+            ("list" | "set" | "InOut" | "Owned" | "Borrow", found) => {
                 self.arity(node, name, 1, found.len())
             }
             (_, found) => self.arity(node, name, 2, found.len()),
@@ -360,6 +371,30 @@ impl<'db> Lowerer<'db> {
             "not a parameter's type",
             Some("it says how an argument is passed: `def f(out: InOut[Array[f64, 1]])`"),
         );
+    }
+
+    /// The type `dict[key, value]`. One whose values are all `None` says no more than a set does,
+    /// so it is refused with the name of the set.
+    fn dict(&mut self, key_node: NodeId, value_node: NodeId) -> Type<'db> {
+        let (key, value) = (self.lower(key_node), self.lower(value_node));
+        if let Some((message, label, hint)) = key_error(self.db, key, Holder::Dict) {
+            return self.error(key_node, &message, label, Some(&hint));
+        }
+        if matches!(value.kind(self.db), TypeKind::None) {
+            let hint = format!("a `set[{}]` holds the keys alone", key.display(self.db));
+            let message = "a dict cannot hold only `None`";
+            return self.error(value_node, message, "no values to hold", Some(&hint));
+        }
+        Type::new(self.db, TypeKind::Dict { key, value })
+    }
+
+    /// The type `set[item]`.
+    fn set(&mut self, node: NodeId) -> Type<'db> {
+        let item = self.lower(node);
+        match key_error(self.db, item, Holder::Set) {
+            Some((message, label, hint)) => self.error(node, &message, label, Some(&hint)),
+            None => Type::set(self.db, item),
+        }
     }
 
     /// The type a module-level definition means when used as a type.

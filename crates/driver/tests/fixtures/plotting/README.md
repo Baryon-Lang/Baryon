@@ -73,7 +73,8 @@ with:
 
 ```text
 import matplotlib as m
-names = ["viridis", "plasma", "inferno", "magma", "cividis", "gray", "Greys", "coolwarm", "RdBu"]
+names = "viridis plasma inferno magma cividis gray Greys coolwarm RdBu".split()
+names += "Blues Reds Greens YlOrRd Spectral seismic bwr hot jet hsv".split()
 xs = [-0.5, 0.0, 0.001, 0.1, 0.25, 0.5, 0.7, 0.999, 1.0, 1.5, float("nan")]
 with open("matplotlib_colormaps.txt", "w") as f:
     for name in names + [n + "_r" for n in names]:
@@ -83,13 +84,14 @@ with open("matplotlib_colormaps.txt", "w") as f:
 
 `polynomials.svg`, `offset.svg`, `shapes.svg`, `markers.svg`, `histogram.svg`, `grid.svg`,
 `saddle.svg`, `auto.svg`, `logaxes.svg`, `lognarrow.svg`, `figures.svg`, `contours.svg`,
-`saddles.svg`, `patches.svg` and `ticks.svg` are Baryon's own
+`saddles.svg`, `patches.svg`, `ticks.svg` and `twins.svg` are Baryon's own
 output, checked by eye against matplotlib's drawing of the same data and stored so any change to
 how a plot is drawn shows up as a difference. When a change to drawing is intended, write them
 again from the programs in `plotting.rs`, `plotting_images.rs`, which draws `grid.svg`,
 `saddle.svg` and `auto.svg`, `plotting_log.rs`, which draws `logaxes.svg` and `lognarrow.svg`,
 `plotting_figures.rs`, which draws `figures.svg` and `ticks.svg`, `plotting_contour.rs`, which draws
-`contours.svg` and `saddles.svg`, and `plotting_patches.rs`, which draws `patches.svg`, and look
+`contours.svg` and `saddles.svg`, and `plotting_patches.rs`, which draws `patches.svg`, and from
+`twins.byn`, which writes `twins.svg` as `plot.svg`, and look
 at them before committing.
 `figures.svg` was also compared with matplotlib 3.11.2's SVG of the same figure, drawn with
 `font.family` set to DejaVu Sans: its text is placed within a thousandth of a point of
@@ -100,7 +102,10 @@ and `shapes.svg` were written again when dashed lines took matplotlib's `"butt"`
 `patches.svg` was compared with matplotlib's drawing of the same patches: the shapes, colors,
 opacity and axis ranges agree; matplotlib draws the circle and the ellipse as Bézier curves,
 Baryon as 128 sides. `ticks.svg` was compared with matplotlib's drawing of the same figure: the
-ticks, their labels and the ranges agree.
+ticks, their labels and the ranges agree. `twins.svg` was compared with matplotlib's drawing of the
+same six plots, made with `twiny()` and `twinx()`: the shared ranges, the ticks and labels on the far
+sides, the grids, the legend and the titles agree, and a few y axes have fewer or more ticks, since
+matplotlib measures its own text for how many fit.
 
 `tutorial` holds ten programs of the kinds matplotlib's beginner tutorials draw, `simple.byn` to
 `scatter.byn`, each with the SVG file it writes, for
@@ -162,6 +167,8 @@ hmtx = font["hmtx"]
 chars = (
     [chr(c) for c in range(32, 127)] + list("×−°±µ·")
     + [chr(c) for c in range(0x3B1, 0x3CA) if c != 0x3C2] + list("ΓΔΘΛΞΠΣΦΨΩʰᵐˢ")
+    + list("²³¹⁰⁴⁵⁶⁷⁸⁹⁺⁻ⁿ₀₁₂₃₄₅₆₇₈₉√∞∂∇∫∑∏≈≠≤≥≪≫∝∼≡→←↔↑↓⟨⟩ħℏℓ∈⊥∥′″…–—†☉½ςϕϵϑ")
+    + list("ÅåÄäÖöÜüßÉéèçØøñ")
 )
 B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
@@ -202,3 +209,75 @@ kerning = "".join(
 ord(c) for c in chars)`. The script then writes `data`, `codes`, `kerning`, the characters and the
 font's license notice, its `name` record 13 wrapped at 96 columns, into the file's functions and
 docstring, with each long string cut into lines of at most 88 characters joined by `+`.
+
+`crates/driver/library/dejavu_sans_latin.byn`, which only the `gui` module's text reads, holds the
+letters and signs of Europe's Latin alphabets that the first file leaves out. After the script
+above, with its `glyph`, `cmap` and `chars`:
+
+```text
+latin = (
+    [chr(c) for c in (*range(0xA1, 0x180), *range(0x218, 0x21C)) if c != 0xAD and chr(c) not in chars]
+    + list("ẞ‘’‚“”„‡•‰‹›€™")
+)
+data = ",".join(glyph(cmap[ord(c)]) for c in latin)
+```
+
+`glyphs` holds `data` and `characters` holds `latin`, joined, cut into lines in the same way.
+
+`matplotlib_arrows.txt` holds the corners of the arrows of four `quiver` calls, a line an arrow: the
+name of the picture, then across and down for each of eight corners, in points from the figure's top
+left. The build tests in [`../../build/plotting_fields.rs`](../../build/plotting_fields.rs) draw the
+same four and compare. matplotlib 3.11.2 wrote it with:
+
+```text
+import matplotlib
+import numpy as np
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt, re
+matplotlib.rcdefaults()
+x=np.linspace(-2,2,5);y=np.linspace(-1,1,4);X,Y=np.meshgrid(x,y);U=-Y;V=X.copy();V[0,0]=np.nan
+out=[]
+for name,args,kw in [("uv",(X,Y,U,V),{}),("xy",(X,Y,U,V),dict(angles="xy",scale_units="xy",scale=2,pivot="middle",width=.01)),
+  ("tip",(x,y,U,V),dict(angles="xy",pivot="tip",scale_units="inches")),("values",(X,Y,U,V,np.hypot(X,Y)),dict(scale=30,scale_units="height"))]:
+    fig,ax=plt.subplots();q=ax.quiver(*args,**kw);fig.canvas.draw()
+    v=q._make_verts(q.XY,q.U,q.V,q.angles); v=np.ma.filled(v,np.nan)
+    p=v*q._trans_scale+ax.transData.transform(q.XY)[:,None,:]
+    p=p*0.72; p[:,:,1]=345.6-p[:,:,1]
+    for a in p:
+        if np.isfinite(a[0,0]): out.append(name+" "+" ".join(f"{c:.3f}" for c in a.ravel()))
+open("matplotlib_arrows.txt","w").write("\n".join(out)+"\n")
+```
+
+`matplotlib_layouts.txt` holds where matplotlib 3.11.2 puts the axes of three figures: two lines an
+axes, the name of the figure with the left, top, width and height of the frame in points from the
+figure's top left, then its tick labels and its legend's. The build tests in
+[`../../build/plotting_layout.rs`](../../build/plotting_layout.rs) draw the same three and compare.
+It was written with:
+
+```text
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt, numpy as np
+matplotlib.rcdefaults()
+x=np.linspace(0,10,200);y=np.sin(x);d=np.linspace(0,1,11);t=np.linspace(0,2*np.pi,100)
+tight,a=plt.subplots(2,2,figsize=(10,8),sharex=True,sharey=True);a=a.ravel()
+a[0].plot(x,y);a[1].plot(x,2*y,",");a[2].step(x[::10],y[::10],where="mid",label="mid");a[2].step(x[::10],y[::10],label="pre")
+a[2].legend(title="where",ncols=2);a[2].set_xlabel("t");a[3].axvspan(1,3,label="span");a[3].hlines([-1,1],2,8);a[3].vlines([4,6],-1.5,1.5);a[3].legend()
+tight.tight_layout()
+ratios,a=plt.subplots(2,1,sharex=True,height_ratios=[3,1])
+a[0].errorbar(d,d*d,.05,fmt="o",markersize=4,label="data");a[0].plot(d,d*d,label="fit");a[0].bar(d,.1*d,.02,label="bars");a[0].legend();a[1].plot(d,d-d*d);a[1].set_ylim(0,.3)
+scales,a=plt.subplots(2,2,width_ratios=[1,2]);a=a.ravel()
+a[0].plot(np.cos(t),np.sin(t));a[0].axis("equal");a[1].plot(np.cos(t),np.sin(t));a[1].set_aspect("equal");a[2].plot(np.cos(t),np.sin(t));a[2].axis("off")
+a[3].plot(3*np.cos(t),np.sin(t));a[3].axis("equal");a[3].fill_between(t,np.sin(t),.5)
+out=[]
+for name,fig in [("tight",tight),("ratios",ratios),("scales",scales)]:
+    fig.canvas.draw();f=72/fig.dpi;H=fig.get_figheight()*72
+    for ax in fig.axes:
+        if ax.axison:
+            b=ax.get_window_extent();out.append(name+" "+" ".join(f"{v:.2f}" for v in (b.x0*f,H-b.y1*f,b.width*f,b.height*f)))
+            words=[k.label1.get_text() for i in (ax.xaxis,ax.yaxis) for k in i._update_ticks() if k.label1.get_visible() and k.label1.get_text()]
+            if ax.get_legend(): words+=[w.get_text() for w in ax.get_legend().get_texts()]
+            out.append("  "+" ".join(words))
+open("matplotlib_layouts.txt","w").write("\n".join(out)+"\n")
+```

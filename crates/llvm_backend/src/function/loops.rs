@@ -43,4 +43,14 @@ impl Function<'_, '_, '_> {
             .or_insert_with(|| self.constants.access_group());
         format!(", !llvm.access.group {node}")
     }
+
+    /// Keeps LLVM from moving an element that the block being written reads for a call behind the
+    /// test it ends in, which eight iterations share, to where that call is (the `tested_memory`
+    /// module).
+    pub(super) fn keep_early_reads(&mut self) {
+        if self.lanes.reads_early(self.block) {
+            self.declare("llvm.sideeffect", "declare void @llvm.sideeffect()");
+            self.line("call void @llvm.sideeffect()");
+        }
+    }
 }

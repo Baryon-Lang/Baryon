@@ -17,6 +17,7 @@ from photutils_psf_profile import (
     point_slopes, point_values, square, turned_rectangle,
 )
 from photutils_psf_shapes import GaussianProfile, RoundGaussianProfile
+from photutils_shown import model_brief
 
 
 class GaussianPSF(Struct, PSFModel):
@@ -173,6 +174,10 @@ class GaussianPSF(Struct, PSFModel):
             self.bbox_factor * (values[4] * GAUSSIAN_FWHM_TO_SIGMA), values[5] * DEGREE,
         )
 
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("GaussianPSF", self.param_names, self.parameters)
+
 
 class CircularGaussianPSF(Struct, PSFModel):
     """A round Gaussian of total flux `flux`, as Photutils' `CircularGaussianPSF`: the value at a
@@ -289,3 +294,7 @@ class CircularGaussianPSF(Struct, PSFModel):
         `PSFModel`."""
         sigma = values[3] * GAUSSIAN_FWHM_TO_SIGMA
         return square(values[1], values[2], self.bbox_factor * sigma)
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return model_brief("CircularGaussianPSF", self.param_names, self.parameters)

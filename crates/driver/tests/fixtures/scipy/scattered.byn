@@ -1,0 +1,51 @@
+"""`griddata` and the interpolators over triangles (roadmap 3.21.13), as SciPy's guide to scattered
+data uses them. `record.py` records SciPy's lines."""
+
+from interpolate import CloughTocher2DInterpolator, LinearNDInterpolator, NearestNDInterpolator
+from interpolate import griddata
+from math import cos, pi, sin
+from random import default_rng
+
+
+def func(x: f64, y: f64) -> f64:
+    """The guide's function."""
+    return x * (1.0 - x) * cos(4.0 * pi * x) * sin(4.0 * pi * y**2) ** 2
+
+
+def show(name: str, values: Array[f64, 1]):
+    """The values."""
+    print(name, " ".join([str(value) for value in values]))
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(12)
+    points = rng.random((300, 2))
+    values = Array([func(points[i, 0], points[i, 1]) for i in range(300)])
+    grid_x = Array.zeros((9, 11))
+    grid_y = Array.zeros((9, 11))
+    for i in range(9):
+        for j in range(11):
+            grid_x[i, j] = f64(i) / 8.0
+            grid_y[i, j] = f64(j) / 10.0
+    near = griddata(points, values, (grid_x.copy(), grid_y.copy()), method="nearest")
+    show("nearest", near.reshape(99))
+    show("linear", griddata(points, values, (grid_x.copy(), grid_y.copy())).reshape(99))
+    show("cubic", griddata(points, values, (grid_x, grid_y), method="cubic").reshape(99))
+    places = rng.random((40, 2)) * 1.2 - 0.1
+    show("rows", griddata(points, values, places, fill_value=-1.0))
+    flat = LinearNDInterpolator(points, values)
+    show("pairs", flat(places[:, 0], places[:, 1]))
+    show("corners", flat(points[0:20, :]))
+    smooth = CloughTocher2DInterpolator(points, values, tol=1.0e-10, maxiter=2000)
+    show("smooth", smooth(places[:, 0], places[:, 1]))
+    wide = points * Array([1000.0, 0.1])
+    far = places * Array([1000.0, 0.1])
+    show("wide", griddata(wide, values, far, "linear", rescale=True))
+    show("wide", griddata(wide, values, far, "cubic", rescale=True))
+    show("wide", griddata(wide, values, far, "nearest", rescale=True))
+    solid = NearestNDInterpolator(rng.random((50, 3)), values[0:50])
+    show("solid", solid(rng.random((30, 3))))
+    # A place between two corners of the outline is on it but for rounding.
+    square = Array([[0.0, 0.0], [0.3, 0.1], [0.1, 0.4]])
+    side = LinearNDInterpolator(square, Array([1.0, 2.0, 4.0]))
+    show("side", side(Array([[0.06, 0.02], [0.27, 0.09], [0.07, 0.28], [0.2, 0.25]])))

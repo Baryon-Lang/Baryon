@@ -1,0 +1,96 @@
+"""`splprep`, the functions that read a `tck`, `make_splrep` with `generate_knots`, and the
+zeros of piecewise polynomials, beside SciPy's."""
+
+from interpolate import CubicSpline, PchipInterpolator, PPoly, generate_knots, make_splrep
+from interpolate import spalde, splev, splint, splprep, splrep, sproot
+from math import cos, exp, pi, sin
+
+
+def noisy(x: Array[f64, 1]) -> Array[f64, 1]:
+    """Repeatable small errors, one for each point."""
+    return 0.1 * sin(97.0 * x) * cos(41.0 * x)
+
+
+def curves():
+    """Curves in a plane and in space, through the points and near them."""
+    phi = Array.linspace(0.0, 2.0 * pi, 40)
+    r = 0.5 + cos(phi)
+    x = r * cos(phi)
+    y = r * sin(phi)
+    tck, u = splprep([x.copy(), y.copy()], s=0)
+    print(u)
+    print(len(tck[0]), tck[2])
+    points = splev(u[2::4].copy(), tck)
+    print(points[0])
+    print(points[1])
+    tck, u = splprep([x + noisy(phi), y.copy(), phi.copy()], s=0.05)
+    print(tck[0])
+    print(tck[1][0])
+    print(tck[1][2])
+    slopes = splev(Array([0.1, 0.45, 0.8]), tck, der=1)
+    print(slopes[0], slopes[1], slopes[2])
+    tck, u = splprep([x + noisy(phi), y.copy()], w=Array.ones(40) / 0.06, k=5)
+    print(tck[0])
+    print(tck[1][0], tck[1][1])
+    tck, u = splprep([x.copy(), y.copy()], u=phi, ub=-0.5, ue=7.0, k=2, s=0.01)
+    print(tck[0], u[5])
+    knots = Array([0.0, 0.0, 0.0, 0.0, 0.3, 0.6, 1.0, 1.0, 1.0, 1.0])
+    tck, u = splprep([x.copy(), y.copy()], task=-1, t=knots)
+    print(tck[1][1])
+
+
+def readings():
+    """The integral, zeros and derivatives of a fitted spline."""
+    x = Array.linspace(0.0, 10.0, 60)
+    y = sin(x) + noisy(x)
+    tck = splrep(x, y, s=0.1)
+    print(splint(0.5, 7.25, tck), splint(7.25, 0.5, tck), splint(-4.0, 20.0, tck))
+    print(sproot(tck), sproot(tck, mest=2))
+    print(spalde(2.5, tck))
+
+
+def fits():
+    """The sets of knots and the fits of `make_splrep`."""
+    x = Array.linspace(0.0, 3.0 * pi, 50)
+    y = exp(-0.2 * x) * sin(2.0 * x) + noisy(x)
+    for t in generate_knots(x, y, s=0.2):
+        print(t)
+    tried = [len(t) for t in generate_knots(x, y, k=4, s=1e-9)]
+    print(tried, [len(t) for t in generate_knots(x, y, k=4)])
+    for s in [5.0, 0.2, 0.01]:
+        fit = make_splrep(x, y, s=s)
+        print(len(fit.t), fit.k, fit(1.0), fit(7.7), fit(4.0, 1))
+        print(fit.c)
+    w = 1.0 / (0.05 + 0.01 * x)
+    weighted = make_splrep(x, y, w=w, xb=-0.5, xe=10.0, k=4, s=40.0)
+    print(weighted.t)
+    print(weighted.c)
+    knots = Array([0.0, 0.0, 0.0, 0.0, 2.0, 4.0, 6.0, 9.5, 9.5, 9.5, 9.5])
+    given = make_splrep(x, y, t=knots, s=3.0)
+    print(given.c)
+    print(make_splrep(x, y)(1.5))
+
+
+def zeros():
+    """Where piecewise polynomials take a value."""
+    x = Array.linspace(0.0, 10.0, 71)
+    slope = CubicSpline(x, sin(x)).derivative()
+    print(slope.roots(extrapolate=False) / pi)
+    print(slope.solve(0.5, extrapolate=False) / pi)
+    wave = CubicSpline(x, sin(x) + 0.1)
+    print(wave.roots(extrapolate=False))
+    print(wave.solve(-0.25))
+    print(PchipInterpolator(x, cos(x)).antiderivative().solve(0.3, extrapolate=False))
+    parts = Array([[1.0, 0.0, 0.0, 2.0], [-4.0, 0.0, 1.0, 0.0], [3.0, 0.0, 1.0, -8.0]])
+    print(PPoly(parts, Array([-2.0, 1.0, 2.0, 3.0, 4.0])).roots())
+    quintic = Array([[1.0], [-1.5], [-7.0], [9.0], [6.0], [-4.0]])
+    print(PPoly(quintic, Array([-2.5, 2.5])).roots())
+    steps = PPoly(Array([[1.0, -2.0, 3.0]]), Array([0.0, 1.0, 2.0, 3.0]))
+    print(steps.roots(), steps.roots(discontinuity=False), steps.solve(3.0))
+
+
+def main():
+    curves()
+    readings()
+    fits()
+    zeros()

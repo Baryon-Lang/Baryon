@@ -16,7 +16,6 @@
 //! pixels, converted from big-endian as they are copied into the array.
 
 use super::{BUFFER, ErrorKind, OsFailure};
-use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
 
 /// The size of a FITS block: headers and data are padded to a multiple of it.
@@ -157,56 +156,6 @@ impl Pixel {
     }
 }
 
-/// A FITS file to read: the one at a path, or one in memory, which `hdu.data` reads of an HDU
-/// that the program made (roadmap 4.2.19.4).
-#[derive(Clone, Copy)]
-pub(crate) struct Source<'a> {
-    /// The path, or what an error names in its place for a file in memory.
-    path: &'a str,
-    /// The bytes of a file in memory.
-    held: Option<&'a [u8]>,
-}
-
-impl<'a> Source<'a> {
-    /// The file whose bytes are `held`.
-    pub(crate) fn memory(held: &'a [u8]) -> Self {
-        Self {
-            path: "the HDU",
-            held: Some(held),
-        }
-    }
-
-    /// The path, as an error names the file.
-    pub(crate) fn path(self) -> &'a str {
-        self.path
-    }
-
-    /// Opens the file for reading: a reader, and the file's size in bytes.
-    fn open(self) -> Result<(Box<dyn Input + 'a>, u64), OsFailure> {
-        if let Some(held) = self.held {
-            return Ok((Box::new(io::Cursor::new(held)), held.len() as u64));
-        }
-        let failed = |error: io::Error| OsFailure::from_io(&error, self.path);
-        let file = fs::File::open(self.path).map_err(failed)?;
-        let length = file.metadata().map_err(failed)?.len();
-        Ok((Box::new(file), length))
-    }
-}
-
-impl<'a, S: AsRef<str> + ?Sized> From<&'a S> for Source<'a> {
-    fn from(path: &'a S) -> Self {
-        Self {
-            path: path.as_ref(),
-            held: None,
-        }
-    }
-}
-
-/// What a [`Source`] opens: bytes to read from any place.
-trait Input: Read + Seek {}
-
-impl<T: Read + Seek> Input for T {}
-
 /// Reads the header of HDU `ext` of the FITS file `source`, counting the primary HDU as 0, and
 /// from the end of the file when `ext` is below 0, as `AstroPy`'s list of HDUs counts: -1 is the
 /// last HDU (roadmap 1.9.1250, Neon's issue #1771). Counting from the end reads every header
@@ -250,6 +199,9 @@ pub(crate) fn read_hdu<'a>(source: impl Into<Source<'a>>, ext: i64) -> Result<Hd
     Err(invalid(format!("there is no HDU {ext}")))
 }
 
+/// The message for a gzipped file where only a plain one is read, as to check its checksums.
+const ZIPPED: &str = "the file is gzipped; unpack it first, with gunzip";
+
 /// Why reading a header failed: the operating system, or the bytes.
 enum Failure {
     /// A read failed.
@@ -278,6 +230,8 @@ fn header(file: &mut impl Read, offset: u64, index: usize) -> Result<Hdu, Failur
             return Err(Failure::Invalid(
                 if index > 0 && blocks == 0 && filled == 0 {
                     format!("there is no HDU {index}; the file has {index}")
+                } else if index == 0 && blocks == 0 && block.starts_with(&[0x1f, 0x8b]) {
+                    ZIPPED.to_owned()
                 } else if index == 0 && blocks == 0 && !block[..filled].starts_with(b"SIMPLE  =") {
                     "the file is not a FITS file: it does not start with SIMPLE".to_owned()
                 } else {
@@ -301,7 +255,10 @@ fn header(file: &mut impl Read, offset: u64, index: usize) -> Result<Hdu, Failur
             if cards.is_empty() && blocks == 1 {
                 let first = if index == 0 { "SIMPLE  =" } else { "XTENSION=" };
                 if !card.starts_with(first) {
-                    return Err(Failure::Invalid(if index == 0 {
+                    let zipped = index == 0 && block.starts_with(&[0x1f, 0x8b]);
+                    return Err(Failure::Invalid(if zipped {
+                        ZIPPED.to_owned()
+                    } else if index == 0 {
                         "the file is not a FITS file: it does not start with SIMPLE".to_owned()
                     } else {
                         format!("HDU {index} does not start with XTENSION")
@@ -441,6 +398,8 @@ fn padded(size: u64) -> u64 {
 mod checksum;
 mod image;
 mod numbers;
+mod saving;
+mod source;
 mod tiled;
 mod writing;
 
@@ -448,6 +407,8 @@ pub(crate) use checksum::verify;
 use image::{converted, fitting};
 pub(crate) use image::{image_in_file, read_image};
 pub(crate) use numbers::store;
+pub(crate) use saving::{save, write_whole};
+pub(crate) use source::{Runs, Source, cards, gzipped};
 pub(crate) use tiled::read_decoded;
 pub(crate) use writing::write;
 #[cfg(test)]

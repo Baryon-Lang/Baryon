@@ -47,5 +47,7 @@ class Program(Struct):
     rows: int  # how many rows there are
     inside: Array[i64, 1]  # for each row, the slot of the innermost loop around it, or -1
     around: Array[i64, 1]  # for each slot of a loop, the slot of the loop around it, or -1
-    remembers: bool  # whether the way to a position never matters, so failures can be kept
     leading: Array[bool, 1]  # the ASCII characters a match can start with; empty for any
+    beginning: Array[i32, 1]  # the characters every match starts with, as far as they are known
+    remembers: bool  # whether the way to a position never matters, so failures can be kept
+    whole: bool  # whether `beginning` is all there is to match, with no group to keep

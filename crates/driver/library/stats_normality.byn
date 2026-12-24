@@ -1,0 +1,156 @@
+"""Whether a sample could come from a normal distribution: `skewtest`, `kurtosistest`,
+`normaltest`, `jarque_bera` and `shapiro` of the `stats` module, as `scipy.stats` has them (roadmap
+3.23.2). An internal file: a program imports from `stats`.
+"""
+
+from math import acos, asinh, cbrt, copysign, exp, log, nan, pi, sqrt
+
+from special import chdtrc, ndtr, ndtri
+from stats_results import SignificanceResult, normal_pvalue, side
+from stats_shape import kurtosis, skew
+
+
+def skewtest(a: Array[f64, 1], alternative: str = "two-sided") -> SignificanceResult:
+    """Whether the skewness of `a` could be a normal distribution's, 0, as
+    `scipy.stats.skewtest`, by D'Agostino's transformation. NaN for fewer than 8 values."""
+    way = side(alternative)
+    n = f64(len(a))
+    if len(a) < 8:
+        return SignificanceResult(nan, nan)
+    y = skew(a) * sqrt((n + 1.0) * (n + 3.0) / (6.0 * (n - 2.0)))
+    beta = 3.0 * (n * n + 27.0 * n - 70.0) * (n + 1.0) * (n + 3.0)
+    beta /= (n - 2.0) * (n + 5.0) * (n + 7.0) * (n + 9.0)
+    square = sqrt(2.0 * (beta - 1.0)) - 1.0
+    delta = 1.0 / sqrt(0.5 * log(square))
+    alpha = sqrt(2.0 / (square - 1.0))
+    z = delta * asinh((1.0 if y == 0.0 else y) / alpha)
+    return SignificanceResult(z, normal_pvalue(z, way))
+
+
+def kurtosistest(a: Array[f64, 1], alternative: str = "two-sided") -> SignificanceResult:
+    """Whether the kurtosis of `a` could be a normal distribution's, as
+    `scipy.stats.kurtosistest`, by the transformation of Anscombe and Glynn. NaN for fewer than 5
+    values; the p-value is meant for 20 or more."""
+    way = side(alternative)
+    n = f64(len(a))
+    if len(a) < 5:
+        return SignificanceResult(nan, nan)
+    expected = 3.0 * (n - 1.0) / (n + 1.0)
+    variance = 24.0 * n * (n - 2.0) * (n - 3.0)
+    variance /= (n + 1.0) * (n + 1.0) * (n + 3.0) * (n + 5.0)
+    x = (kurtosis(a, fisher=False) - expected) / sqrt(variance)
+    lean = 6.0 * (n * n - 5.0 * n + 2.0) / ((n + 7.0) * (n + 9.0))
+    lean *= sqrt(6.0 * (n + 3.0) * (n + 5.0) / (n * (n - 2.0) * (n - 3.0)))
+    shape = 6.0 + 8.0 / lean * (2.0 / lean + sqrt(1.0 + 4.0 / (lean * lean)))
+    below = 1.0 + x * sqrt(2.0 / (shape - 4.0))
+    root = nan if below == 0.0 else cbrt((1.0 - 2.0 / shape) / abs(below))
+    z = (1.0 - 2.0 / (9.0 * shape) - copysign(root, below)) / sqrt(2.0 / (9.0 * shape))
+    return SignificanceResult(z, normal_pvalue(z, way))
+
+
+def normaltest(a: Array[f64, 1]) -> SignificanceResult:
+    """Whether `a` could come from a normal distribution, as `scipy.stats.normaltest`: the squares
+    of the statistics of `skewtest` and `kurtosistest` added, which is chi-squared with 2 degrees
+    of freedom (D'Agostino and Pearson). NaN for fewer than 8 values."""
+    lean = skewtest(a).statistic
+    tails = kurtosistest(a).statistic
+    total = lean * lean + tails * tails
+    return SignificanceResult(total, chdtrc(2.0, total))
+
+
+def jarque_bera(x: Array[f64, 1]) -> SignificanceResult:
+    """Whether the skewness and kurtosis of `x` could be a normal distribution's, as
+    `scipy.stats.jarque_bera`. The p-value holds for a large sample, 2,000 values or more."""
+    apart = x - x.mean()
+    lean = skew(apart)
+    tails = kurtosis(apart)
+    total = f64(len(x)) / 6.0 * (lean * lean + tails * tails / 4.0)
+    return SignificanceResult(total, chdtrc(2.0, total))
+
+
+def shapiro(x: Array[f64, 1]) -> SignificanceResult:
+    """The Shapiro-Wilk test of whether `x` could come from a normal distribution, as
+    `scipy.stats.shapiro`, by Royston's algorithm AS R94 (1995).
+    The steps follow SciPy 1.18's `swilk`, whose license is in THIRD-PARTY-NOTICES.md.
+
+    The statistic is near 1 for a normal sample. The p-value is meant for up to 5,000 values.
+    SciPy computes the normal distribution inside it to about seven digits and this to full
+    precision, so the results agree to about six. NaN and NaN for fewer than 3 values, and where
+    all are equal."""
+    n = len(x)
+    if n < 3:
+        return SignificanceResult(nan, nan)
+    ordered = x[x.argsort()]
+    extent = ordered[n - 1] - ordered[0]
+    if not extent > 0.0:
+        return SignificanceResult(nan, nan)
+    middle = ordered[n // 2]
+    values = (ordered - middle) / extent
+    values -= values.mean()
+    weights = _weights(n)
+    across = 0.0
+    for i in range(len(weights)):
+        across += weights[i] * (values[n - 1 - i] - values[i])
+    # 1 - w, without the digits lost by taking w from 1.
+    length = sqrt(2.0 * weights.dot(weights) * values.dot(values))
+    rest = (length - across) * (length + across) / (length * length)
+    if n == 3:
+        w = 1.0 - rest
+        if w < 0.75:
+            return SignificanceResult(0.75, 0.0)
+        return SignificanceResult(w, 1.0 - 6.0 / pi * acos(sqrt(w)))
+    return SignificanceResult(1.0 - rest, _royston(log(rest), f64(n)))
+
+
+def _weights(n: int) -> Array[f64, 1]:
+    """The weight of each pair of values at the same distance from the two ends of a sorted sample
+    of `n`, the outermost pair first: the normal order statistics, whose first two Royston
+    corrects by polynomials."""
+    half = n // 2
+    weights = Array.zeros(half)
+    if n == 3:
+        weights[0] = sqrt(0.5)
+        return weights
+    for i in range(half):
+        weights[i] = -ndtri((f64(i) + 0.625) / (f64(n) + 0.25))
+    total = 2.0 * weights.dot(weights)
+    size = sqrt(total)
+    root = 1.0 / sqrt(f64(n))
+    first = weights[0]
+    second = weights[1]
+    outer = first / size + root * _five(root, 0.221157, -0.147981, -2.07119, 4.434685, -2.706056)
+    kept = total - 2.0 * first * first
+    share = 1.0 - 2.0 * outer * outer
+    corrected = 0.0
+    if n > 5:
+        corrected = second / size
+        corrected += root * _five(root, 0.042981, -0.293762, -1.752461, 5.682633, -3.582633)
+        kept -= 2.0 * second * second
+        share -= 2.0 * corrected * corrected
+    weights /= sqrt(kept / share)
+    weights[0] = outer
+    if n > 5:
+        weights[1] = corrected
+    return weights
+
+
+def _five(x: f64, a: f64, b: f64, c: f64, d: f64, e: f64) -> f64:
+    """`a + b x + c x**2 + d x**3 + e x**4`."""
+    return a + x * (b + x * (c + x * (d + x * e)))
+
+
+def _royston(logarithm: f64, n: f64) -> f64:
+    """The p-value of a Shapiro-Wilk statistic of `n` values from 4 up, given `log(1 - w)`, which
+    is close to normal after Royston's transformation."""
+    if n <= 11.0:
+        limit = 0.459 * n - 2.273
+        if logarithm >= limit:
+            return 1.0e-19
+        y = -log(limit - logarithm)
+        mean = _five(n, 0.5440, -0.39978, 0.025054, -0.0006714, 0.0)
+        spread = exp(_five(n, 1.3822, -0.77857, 0.062767, -0.0020322, 0.0))
+        return ndtr((mean - y) / spread)
+    size = log(n)
+    mean = _five(size, -1.5861, -0.31082, -0.083751, 0.0038915, 0.0)
+    spread = exp(_five(size, -0.4803, -0.082676, 0.0030302, 0.0, 0.0))
+    return ndtr((mean - logarithm) / spread)

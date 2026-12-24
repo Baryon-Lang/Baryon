@@ -27,7 +27,7 @@ class CubicSpline(Struct):
     Holds one cubic for each of the `len(x) - 1` intervals, a `PPoly` of order 4."""
 
     # The piecewise cubic, whose fields and methods are the spline's own.
-    poly: Embed[PPoly]
+    _poly: Embed[PPoly]
 
     def __init__(
         self,
@@ -63,13 +63,19 @@ class CubicSpline(Struct):
         )
         slopes = _slopes(x, y, bc_type)
         coefficients = hermite_coefficients(x, y, slopes)
-        self.poly = PPoly(coefficients, x, True if extrapolate is None else extrapolate)
-        self.poly._periodic = periodic and extrapolate is None
+        self._poly = PPoly(coefficients, x, True if extrapolate is None else extrapolate)
+        self._poly._periodic = periodic and extrapolate is None
 
     def __call__(self, x: f64, nu: int = 0, extrapolate: bool | None = None) -> f64:
         """The spline's `nu`-th derivative at `x`, as `PPoly.__call__`: a third derivative is
         constant on each interval, and a fourth or higher is 0."""
-        return self.poly(x, nu, extrapolate)
+        return self._poly(x, nu, extrapolate)
+
+    def __call__(
+        self, x: Array[f64, 1], nu: int = 0, extrapolate: bool | None = None
+    ) -> Array[f64, 1]:
+        """The spline's `nu`-th derivative at each point of `x`, as `PPoly.__call__` on an array."""
+        return self._poly(x, nu, extrapolate)
 
 
 def check_points(x: Array[f64, 1], y: Array[f64, 1]):

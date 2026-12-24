@@ -150,6 +150,14 @@ def _applied(code: int, x: f64, pair: Pair) -> f64:
         return x * C**2
     if code == 23:
         return x / C**2
+    if code == 24:
+        return x * 1.8 + 32.0
+    if code == 25:
+        return (x - 32.0) / 1.8
+    if code == 26:
+        return x * 1.8 - 459.67
+    if code == 27:
+        return (x + 459.67) / 1.8
     return _applied_more(code, x, pair)
 
 

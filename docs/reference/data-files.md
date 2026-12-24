@@ -60,6 +60,7 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
 | `delimiter` | `""` | the text between two numbers; `""` means any run of whitespace |
 | `skiprows` | `0` | how many lines to skip first, whatever they hold |
 | `max_rows` | `None` | how many rows to read at most; `None` means all |
+| `usecols` | every column | the columns to read, counted from 0: `2`, `(0, 2)` or a list |
 
 `fname` and `dtype` may be given by position; the rest are given by keyword.
 
@@ -68,6 +69,10 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
   `x: Array[f64, 1] = Array.loadtxt("x.txt")`. A rank-1 result reads a file of one column or one
   row, as NumPy squeezes it; a file of more rows and columns raises `ValueError`. NumPy decides
   the rank from the file, which a compiled program cannot know before it runs.
+- **`usecols` reads some of the columns**, in the order it names them, a negative one counted
+  from the end of each row. The other fields are never read, so they may hold text, and the rows
+  may differ in length. One column, `usecols=2` or `usecols=(2,)`, gives a rank-1 array, as in
+  NumPy, unless the context needs a table; NumPy gives a plain number when the file has one row.
 - **Lines are read as NumPy reads them.** After the first `skiprows` lines, everything from
   `comments` to the end of a line is dropped, and a line with nothing left is skipped, with the
   default `delimiter` one of whitespace alone too. Any other `delimiter` splits at each place it
@@ -79,7 +84,8 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
   `could not convert string 'x' to float64 at row 1, column 2.`, counting data rows from 0 and
   columns from 1 as NumPy does, and quoting the field as Python's `repr` does, a tab as `\t`. A
   row with another number of columns than the first gives `the number of columns changed from 3
-  to 2 at row 2; use ...`. A negative `skiprows` or `max_rows` gives `argument must be
+  to 2 at row 2; use ...`, and one without a column of `usecols` gives `invalid column index 4 at
+  row 1 with 3 columns`. A negative `skiprows` or `max_rows` gives `argument must be
   nonnegative`, and a line break as `delimiter` or `comments` gives `control character
   'delimiter' cannot be a newline`, a `TypeError` in NumPy. A file that cannot be opened or read
   raises [`OSError`](files-and-processes.md#errors-oserror).
@@ -88,29 +94,73 @@ With `run.csv` holding the lines `time,energy`, `0.0,-1.5` and `0.5,-1.25`, this
   line, then copied into the array, so for a moment a table of n numbers takes about 2n numbers
   of memory.
 
+A file with a column of names, read for its two columns of numbers and then for one of them:
+
+```python
+def main() -> Raises[None, OSError | ValueError]:
+    with open("stars.csv", "w") as out:
+        out.write("star,time,flux\nVega,0.5,12.75\nRigel,1.5,8.5\n")
+    table = Array.loadtxt("stars.csv", delimiter=",", skiprows=1, usecols=(1, 2))
+    flux = Array.loadtxt("stars.csv", delimiter=",", skiprows=1, usecols=2)
+    print(table.shape, flux)
+    Array.savetxt("flux.csv", table, fmt=("%d", "%.1f"), delimiter=",")
+```
+
+This prints `(2, 2) [12.75  8.5 ]` and writes the lines `0,12.8` and `1,8.5`.
+
 ### Writing: `Array.savetxt`
 
 | Argument | Default | Means |
 | --- | --- | --- |
 | `fname` | | the file's path; the file is made, or emptied when it exists |
 | `X` | | the array, an `Array[f64, 2]` written one row per line, or an `Array[f64, 1]` written one number per line |
+| `fmt` | `"%.18e"` | how each number is written, a [format](#formats) or one for each column |
 | `delimiter` | `" "` | the text between two numbers in a row |
 | `newline` | `"\n"` | the text that ends each line |
 | `header` | `""` | text written before the table, each of its lines behind `comments` |
 | `footer` | `""` | text written after the table, the same way |
 | `comments` | `"# "` | the text put before each line of `header` and `footer` |
 
-`fname` and `X` may be given by position; the rest are given by keyword. Every number is written
-as NumPy's default format, `%.18e`, writes it: 19 significant digits, enough to read the same
-`f64` back. A failure to write raises [`OSError`](files-and-processes.md#errors-oserror).
+`fname` and `X` may be given by position; the rest are given by keyword. Without `fmt`, every
+number is written as NumPy's default format, `%.18e`, writes it: 19 significant digits, enough to
+read the same `f64` back. A failure to write raises
+[`OSError`](files-and-processes.md#errors-oserror).
+
+#### Formats
+
+`fmt` takes the `%` formats of C and Python, and writes what NumPy writes with them:
+
+| `fmt` | Writes |
+| --- | --- |
+| `"%.3f"` | every number with three decimals |
+| `"%d"` | every number as a whole number, its fraction cut off: `-12.75` is `-12` |
+| `"%10.4e"` | every number with an exponent, at least 10 characters wide |
+| `"%.6g"` | every number with six significant digits, in the shorter of the two forms |
+| `("%d", "%.3f")` | the first column with `%d` and the second with `%.3f`; a list works too |
+| `"%d: %.3f"` | the whole row, a format for each column; `delimiter` is not used |
+
+Between the `%` and the letter come, in this order and each optional: the flags `-` (left), `+`
+and a space (what stands before a positive number), `0` (pad with zeros) and `#` (keep the
+decimal point); the width; and `.` with the precision. The letters are `d`, `i`, `u`, `e`, `E`,
+`f`, `F`, `g`, `G`, `s` and `r`, and `%%` is a percent sign, in a format for one column of
+several.
+
+- **A wrong format raises `ValueError`** with NumPy's message, so a function that calls `savetxt`
+  with `fmt` declares or catches it too: `fmt has wrong number of % formats:  %d %d %d`,
+  `fmt has wrong shape.  ['%d']`, an error for `%x`, which needs whole numbers, and
+  `cannot convert float NaN to integer` for a NaN written with `%d`. Where NumPy raises
+  `AttributeError`, `TypeError` or `OverflowError`, Baryon raises `ValueError`.
+- **The file is opened after the format is read**, so a format that does not fit leaves an older
+  file as it was. NumPy has emptied it by then.
+- **An array of whole numbers** is converted first: `Array.savetxt("n.txt", n.astype(f64),
+  fmt="%d")` writes whole numbers up to 2**53 exactly.
 
 ### Not built yet
 
-The first version reads and writes `f64` only. NumPy's other keywords, `usecols`, `unpack`,
-`converters`, `ndmin`, `encoding`, `quotechar` and `like` for `loadtxt`, and `fmt` and `encoding`
-for `savetxt`, are compile errors that name the keyword, never ignored. Until they come, `open`,
-the `str` methods and f-strings do the same work by hand
-([Text files](files-and-processes.md#text-files)). NumPy also accepts `comments=None` and
+The first version reads and writes `f64` only. NumPy's other keywords, `unpack`, `converters`,
+`ndmin`, `encoding`, `quotechar` and `like` for `loadtxt`, and `encoding` for `savetxt`, are
+compile errors that name the keyword, never ignored. Until they come, `open`, the `str` methods
+and f-strings do the same work by hand ([Text files](files-and-processes.md#text-files)). NumPy also accepts `comments=None` and
 `delimiter=None`; a `str` argument cannot be `None` yet, so for now they are written
 `comments=""` and `delimiter=""`.
 
@@ -149,10 +199,57 @@ This prints `(64, 64) 1.0`, and `numpy.load("heat.npy")` gives the same 64 by 64
 - **Files NumPy writes are read**: format versions 1.0, 2.0 and 3.0, little-endian, in row-major
   order. A file in Fortran order, of big-endian numbers, of records or of Python objects raises
   `OSError` with the kind `INVALID_DATA`; `numpy.ascontiguousarray(a).astype("<f8")` makes one
-  Baryon reads. `.npz` archives, which hold several arrays zipped, are not read yet.
+  Baryon reads. An archive of several arrays is [a `.npz` file](#npz-archives).
 - **Cost.** One pass over the bytes, straight into or out of the array's memory, as
   [`Array.fromfile`](files-and-processes.md#array-files) reads and `a.tofile` writes. The header
   is 128 bytes for most arrays.
+
+## `.npz` archives
+
+A `.npz` archive is a zip file of `.npy` files: NumPy's way to keep several arrays in one file,
+each under a name. `Array.savez` writes one, `Array.savez_compressed` writes one with each array
+compressed, and `Array.load(file)["x"]` reads the array called `x`.
+
+```python
+def main() -> Raises[None, OSError | KeyError]:
+    time = Array.arange(5) * 0.1
+    grid = Array.ones((2, 3), f32)
+    Array.savez("run.npz", time=time, grid=grid)
+    again = Array.load("run.npz")["time"]
+    cells: Array[f32, 2] = Array.load("run.npz")["grid"]
+    print(again, cells.shape)
+```
+
+This prints `[0.  0.1 0.2 0.3 0.4] (2, 3)`, and `numpy.load("run.npz")["grid"]` gives the same 2
+by 3 array of `float32`.
+
+| Call | Gives | Does |
+| --- | --- | --- |
+| `Array.savez(file, *arrays, **named)` | `None` | writes the arrays given by keyword under their keywords, then those given by position under `arr_0`, `arr_1` and so on; adds `.npz` to a path without it |
+| `Array.savez_compressed(file, *arrays, **named)` | `None` | the same, each array compressed as `zlib` compresses it |
+| `Array.load(file)[name]` | `Array[T, rank]` | reads the array `name` into a new array |
+
+- **The name is any `str`**, a variable too. NumPy also takes the member's whole name, `"x.npy"`,
+  and so does Baryon. A name the archive lacks raises `KeyError`, `x is not a file in the archive`.
+- **The element type and rank come from the context**, and are checked, as for a
+  [`.npy` file](#npy-files).
+- **`data = Array.load("run.npz")` is a compile error** that shows the `["x"]` form. An archive has
+  no type of its own yet, so NumPy's `data.files`, `"x" in data` and `with numpy.load(...) as data`
+  have no Baryon form.
+- **Each `["x"]` opens the file again.** It reads the list of arrays at the end of the file and
+  then the one array, not the others, so reading every array of an archive costs one more small
+  read for each of them than NumPy's open archive does. A compressed array is unpacked each time
+  it is asked for: keep the array, not the expression, in a loop.
+- **Files go both ways.** `Array.savez` writes the bytes NumPy writes for the same C-ordered
+  arrays. The compressed bytes differ, since Baryon has its own compressor, and hold the same
+  arrays. Archives that other programs compress with LZMA or bzip2, or encrypt, raise `OSError`.
+- **A damaged archive raises `OSError`** with the kind `INVALID_DATA`: one cut off, with sizes that
+  cannot be true, or whose checksum does not match. A small file can unpack to 1,032 times its
+  size, so Baryon unpacks only as many bytes as the array's own header says it has.
+- **Memory.** Reading holds the array and its bytes in the file, and for a compressed one the
+  unpacked bytes too. Writing puts the whole archive together in memory first, so it takes about
+  twice the arrays' size on top of the arrays. For arrays that fill half the memory, save each with
+  `Array.save`.
 
 ## FITS files
 
@@ -182,6 +279,7 @@ with the header and a new card, as the same lines with `from astropy.io import f
 | Call | Gives | Does |
 | --- | --- | --- |
 | `fits.getdata(filename, ext=None, *, checksum=False)` | `Array[T, rank]` | reads the image of HDU `ext` into a new array: with no `ext`, the primary HDU, or HDU 1 when the primary HDU has no axes, as AstroPy chooses; -1 is the last HDU, -2 the one before it; with `checksum=True`, checks the file's [checksums](fits-compressed.md#checksums) first |
+| `data, header = fits.getdata(filename, ext=None, header=True)` | `tuple[Array[T, rank], fits.Header]` | reads the image and the header of the same HDU; `True` is written out, since it decides the type. For an image other than an `Array[f64, 2]`, give the pair its type |
 | `fits.getdata(filename, ext)` | `DataFrame[S]` | reads the binary table of HDU `ext` into a frame, where the context names one: see [FITS binary tables](fits-tables.md) |
 | `fits.getheader(filename, ext=0)` | `fits.Header` | reads the cards of HDU `ext`, counted from the end when it is negative |
 | `fits.writeto(filename, data, header=None, overwrite=False, *, checksum=False)` | `None` | writes `data` as the image of a new file, with `header`'s cards after the ones the image needs, and [checksum cards](fits-compressed.md#checksums) when `checksum=True` |
@@ -215,17 +313,60 @@ with the header and a new card, as the same lines with `from astropy.io import f
   second hard link, is written through, where AstroPy replaces it.
 - **Compressed images read like any other**: see [Compressed
   images](fits-compressed.md#compressed-images).
+- **A gzipped file, `.fits.gz`, is read as it is**: see [Gzipped files](#gzipped-files).
 - **Cost.** Reading skips the data of the HDUs before the one asked for, then makes one pass
-  over the pixels, converting them from big-endian a chunk of 256 KiB at a time as they are
-  copied into the array. Writing makes one pass over the array. A 2048 by 2048 image of `f64`s, in
-  the system's file cache, is written in 14 ms and read in 21 ms, most of it the system handing
-  out the array's memory; AstroPy takes 13 to 18 ms and 8 ms.
+  over the pixels, on every core, converting them from big-endian a chunk of 256 KiB at a time as
+  they are copied into the array. Writing makes one pass over the array. An 8,000 by 8,000 image of
+  `f32`s, in the system's file cache, is read in 40 ms on 4 cores and 83 ms on one, much of it the
+  system handing out the array's memory. AstroPy opens it in 0.1 ms and reads each pixel when the
+  program first uses it.
 
 ### Compressed images and checksums
 
 Tile-compressed images, which `fits.getdata` reads and `fits.CompImageHDU` writes, and the
 `CHECKSUM` and `DATASUM` cards that `checksum=True` writes and checks, have a page of their own:
 [FITS compressed images and checksums](fits-compressed.md).
+
+### Gzipped files
+
+Archives hand out many images as `.fits.gz`. `fits.open`, `fits.getdata`, `fits.getheader`,
+`fits.info`, `fits.getval`, `fits.FITSDiff` and [`Table.read`](astrobaryon-table-fits.md) read one
+without unpacking it first, as AstroPy does (roadmap 4.2.19.29):
+
+```python
+import fits
+import gzip
+
+
+def main() -> Raises[None, OSError | KeyError]:
+    fits.writeto("m31.fits", Array.arange(6).astype(f32).reshape((2, 3)).copy(), overwrite=True)
+    gzip.compress(Array.fromfile("m31.fits", u8)).tofile("m31.fits.gz")
+    image: Array[f32, 2] = fits.getdata("m31.fits.gz")
+    print(image)
+```
+
+It prints:
+
+```text
+[[0. 1. 2.]
+ [3. 4. 5.]]
+```
+
+- **How the file starts counts, not its name**, so a gzipped file named `m31.fits` is read too.
+- **`fits.open` keeps the data of every HDU in memory**, unzipped once, and `hdu.data` and
+  `hdu.section` then read it from there. For one HDU of a large file, `fits.getdata` needs less: it
+  unzips up to that HDU, keeps that one alone and stops. An `ext` below 0 unzips the file twice.
+- **A damaged file raises `OSError`** with the message of Python's `gzip`, such as `CRC check
+  failed`. `fits.open` checks the whole file; `fits.getdata` checks what it reads, and the checksum
+  with the last HDU, as gzip keeps it at the end. A header that claims more data than the file can
+  unzip to, or a header of more than 11 MB, is refused before memory is taken for it.
+- **It is not changed in place**: `mode="update"`, `fits.setval`, `delval`, `append` and `update`
+  raise `OSError`, and so does `checksum=True`. Unpack the file first, with `gunzip`. AstroPy writes
+  it gzipped again. `fits.writeto("m31.fits.gz", image)` writes a plain file under that name, where
+  AstroPy gzips it.
+- **A tile-compressed image inside a gzipped file** gives its header and no pixels: `OSError`.
+- **Cost.** Unzipping: 64 MB of pixels take about 1 second, as in AstroPy. A plain file is read as
+  fast as before.
 
 ### Headers
 
@@ -313,29 +454,84 @@ It prints:
 
 | Code | Gives | Does |
 | --- | --- | --- |
-| `fits.open(name)` | `fits.HDUList` | reads every header of the file and no data. `fits.fitsopen` is the same function |
+| `fits.open(name)` | `fits.HDUList` | reads every header of the file and no data. `fits.fitsopen` is the same function. `disable_image_compression=True` gives the [table that stores a compressed image](fits-compressed.md#the-header-of-a-compressed-image) |
 | `hdul[i]`, `hdul["SCI"]`, `hdul["SCI", 2]` | the `fits.HDU` in the list | finds it by number, -1 being the last; by name, in any case, the first when several have it; or by name and version, `EXTVER`. `"PRIMARY"` is also the first HDU. No such name raises `KeyError` with AstroPy's message; no such number stops the program |
 | `len(hdul)`, `for hdu in hdul`, `"SCI" in hdul`, `("SCI", 2) in hdul` | | as in AstroPy |
 | `hdul.index_of(key)` | `int` | the number of the HDU of a name, or of a name and a version |
 | `hdul.info()` | `None` | prints what [`fits.info`](#changing-and-listing-a-file) prints, from the headers as they now are |
 | `hdul.filename()` | `str` | the name `fits.open` was given; `""` for a list made in the program, where AstroPy gives None |
-| `hdul.close()` | `None` | nothing: no file stays open, and the list can still be read after it or after its `with` block |
-| `hdu.header` | `fits.Header` | the HDU's cards. Setting one, `hdul[0].header["OBSERVER"] = "me"`, changes the list and not the file; [`fits.setval`](#changing-and-listing-a-file) changes the file |
+| `hdul.close()` | `None` | saves the changes of a file opened [to change it](fits-updates.md); else nothing: no file stays open, and the list can still be read after it or after its `with` block |
+| `fits.open(name, mode="update")` | `fits.HDUList` | opens the file [to change it](fits-updates.md) |
+| `hdu.header` | `fits.Header` | the HDU's cards. Setting one, `hdul[0].header["OBSERVER"] = "me"`, changes the list and not the file, unless it is open [for update](fits-updates.md); [`fits.setval`](#changing-and-listing-a-file) changes the file |
 | `hdu.name` | `str` | the card `EXTNAME`; without one, `PRIMARY` for the first HDU, `COMPRESSED_IMAGE` for a compressed image, and `""` |
 | `hdu.ver` | `int` | the card `EXTVER`, or 1 |
+| `hdu.columns` | `fits.ColDefs` | the names, formats and units of [a table's columns](fits-tables.md#tables-made-of-columns); raises `ValueError` for an image |
+| `hdu.section` | `fits.Section` | [a part of the image](#reading-a-part-of-an-image), `hdu.section[0:10, ::4]`, read without the rest |
 | `hdu.is_image` | `bool` | whether it is an image, compressed or not. A primary HDU counts, though it may be empty |
 
 - **One type, `fits.HDU`**, serves every kind of HDU, where AstroPy has `PrimaryHDU`, `ImageHDU`,
   `BinTableHDU` and others. Ask `hdu.is_image`, not `isinstance`.
-- **A compressed image's `header`** holds the cards of the table that stores it, as
-  `fits.getheader`'s does. AstroPy shows an image's.
+- **A compressed image's `header`** is the image's, not that of the table that stores it, as in
+  AstroPy ([The header of a compressed image](fits-compressed.md#the-header-of-a-compressed-image)).
 - **`hdu = hdul[1]` needs a copy**, `hdu = hdul[1].copy()`, since the list keeps its HDUs, and the
   error says so. The copy holds the header and the HDU's place in the file, and reads no data.
   `hdul[1].header` and `hdul[1].data` need no copy.
 - **The `hdu` of a `for` loop is borrowed**, as any element is, so it can be read and not changed:
   change a header as `hdul[k].header["OBSERVER"] = "me"`.
 - **A file changed after `fits.open`** gives its new data and keeps its old headers in the list.
-- **Not built yet:** `mode="update"`, `memmap=`, `hdul.insert`, `hdu.columns` and `hdu.section`.
+- **`memmap=` is accepted and changes nothing.** `fits.open` reads headers alone, and each use of
+  `data` reads one HDU; `hdu.section` reads a part of a large image.
+
+#### Reading a part of an image
+
+`hdu.section[...]` reads the pixels a subscript picks and leaves the rest in the file, as in AstroPy
+(roadmap 4.2.19.13): a cutout of a mosaic too large for memory, one plane of a cube, every tenth
+pixel for a preview.
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | IndexError]:
+    cube = Array.arange(120).astype(f32).reshape((4, 5, 6)).copy()
+    fits.writeto("cube.fits", cube, overwrite=True)
+    with fits.open("cube.fits") as hdul:
+        print(hdul[0].section.shape)
+        cutout: Array[f32, 3] = hdul[0].section[1:3, 0:2, 4:]
+        print(cutout)
+        plane: Array[f32, 2] = hdul[0].section[-1, ::2, ::3]
+        print(plane)
+```
+
+It prints:
+
+```text
+[4, 5, 6]
+[[[34. 35.]
+  [40. 41.]]
+
+ [[64. 65.]
+  [70. 71.]]]
+[[ 90.  93.]
+ [102. 105.]
+ [114. 117.]]
+```
+
+- **A subscript is integers, slices and at most one `...`**, read as NumPy reads them: below 0 from
+  the end, slices with any step, axes left out whole. An integer past the end raises `IndexError`,
+  as do more positions than axes. AstroPy also takes a list of positions or a mask.
+- **The type comes from the line it is on**, as `hdu.data`'s does, and its rank is the number of
+  slices. Another rank raises `OSError`. One pixel is a section of one: `section[5, 7:8]`.
+- **Cost:** the headers, then the pixels picked. Rows that follow each other in the file, or lie
+  evenly spaced as a cutout's do, are read straight into the array on every core; other parts, such
+  as every tenth pixel of a row, go through a buffer of up to 4 MB on one core. Of an 8,000 by 8,000
+  image of `f32`s in the system's file cache, a 100 by 100 cutout takes 0.2 ms and 2,000 whole rows
+  12 ms on 4 cores, where `hdu.data` reads 256 MB. A tile-compressed image is
+  decoded whole first; AstroPy decodes only the tiles it needs.
+- **`section.shape`** is a `list[int]`, where AstroPy gives a tuple. `fits.Section` names the type.
+- **Every kind of HDU has a section.** One without an image raises `OSError` when read, where
+  AstroPy's has no `section`; one the program made can be read too, where AstroPy 8.0.3 raises
+  `TypeError`.
 
 ### Writing a file of several HDUs
 
@@ -382,7 +578,8 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 | --- | --- | --- |
 | `fits.PrimaryHDU(data=None, header=None)` | `fits.HDU` | the first HDU of a file: an `Array` of integers or floats of any rank, or a header alone |
 | `fits.ImageHDU(data=None, header=None, name=None, *, ver=None)` | `fits.HDU` | an image after the first. `name` and `ver` set the cards `EXTNAME`, in capitals, and `EXTVER` |
-| `fits.BinTableHDU(data, header=None, name=None, *, ver=None)` | `fits.HDU` | a table of a `DataFrame`, with the columns [`fits.writeto`](fits-tables.md) of a frame writes. Raises `ValueError` for text that is not ASCII |
+| `fits.BinTableHDU(data, header=None, name=None, *, ver=None)` | `fits.HDU` | a table of a `DataFrame`, with the columns [`fits.writeto`](fits-tables.md) of a frame writes. Raises `ValueError` for text that is not ASCII. [`fits.BinTableHDU.from_columns`](fits-tables.md#tables-made-of-columns) takes `fits.Column`s |
+| `fits.table_to_hdu(table, *, name=None)` | `fits.HDU` | the same table, by AstroPy's other name for it, without its `character_as_bytes` |
 | `fits.HDUList(hdus=[])` | `fits.HDUList` | the list of a `list` of HDUs, or of one HDU |
 | `hdul.append(hdu)` | `None` | adds an HDU at the end. A primary HDU after others becomes an image extension; first in the list, an image becomes the primary HDU, and a table gets an empty primary HDU before it |
 | `hdul.writeto(name, overwrite=False, checksum=False)` | `None` | writes the file. `checksum` adds the `CHECKSUM` and `DATASUM` cards. An empty list writes nothing |
@@ -405,12 +602,13 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 - **A checksum that no longer fits is renewed**, also without `checksum=True`, where AstroPy keeps
   the old card and the file fails its check.
 - **Cost:** the file is built in memory and written in one call.
-- **Not built yet:** a `fits.CompImageHDU` in a list, `fits.Column`, `BinTableHDU.from_columns`, and `output_verify=`.
+- **Not built yet:** a `fits.CompImageHDU` in a list, and `output_verify=`.
 
 ### Changing the HDUs of a file
 
 `fits.append` adds an HDU to a file and `fits.update` replaces one, each in one call. For more
-changes, `fits.open` the file, change the list, and write it (roadmap 4.2.19.5):
+changes, `fits.open` the file, change the list, and write it (roadmap 4.2.19.5), or open it with
+[`mode="update"`](fits-updates.md), which also keeps the file safe from a crash:
 
 ```python
 import fits
@@ -462,8 +660,9 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 - **A new type of number is stored right.** AstroPy keeps the `BZERO` card of an image of unsigned
   integers when its `data` is set to floats, so the file reads back wrong, and may keep the old
   `DATASUM`; here both follow the data.
-- **Cost:** `fits.append` and `fits.update` read the file and write it whole. To add many HDUs,
-  collect them in a `fits.HDUList` and write once.
+- **Cost:** `fits.append` and `fits.update` copy the file, and [keep the old one until the copy is
+  whole](fits-updates.md#the-calls-that-write-in-one-step). To add many HDUs, collect them in a
+  `fits.HDUList` and write once.
 
 ### Changing and listing a file
 
@@ -501,8 +700,9 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 | `fits.delval(filename, keyword, ext=0)` | deletes every card `keyword` |
 | `fits.info(filename)` | prints a line for each HDU: its number, name, version, type, number of cards, size and what it holds |
 
-- **Every other byte stays as it is.** The file is read and written whole, so changing several
-  cards of a large file is faster with `fits.getheader` and one `fits.writeto`.
+- **Every other byte stays as it is.** A header that keeps its length is changed in place, and a
+  longer or shorter one makes a new file; [a crash loses neither](fits-updates.md#the-calls-that-write-in-one-step).
+  To change several cards, open the file once with [`mode="update"`](fits-updates.md).
 - **An error changes nothing.** A missing `before`, `after` or, for `delval`, `keyword` raises
   `KeyError` with AstroPy's message. AstroPy has by then changed the value, and saves it.
 - **The cards that say how the data is laid out**, from `SIMPLE` or `XTENSION` to the last
@@ -520,8 +720,8 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 ### Not built yet
 
 ASCII tables, `HCOMPRESS_1` tiles
-(roadmap 4.2.5.4), compressed images of more than three dimensions, memory maps, a
-`(data, header)` pair from `getdata(header=True)` and the header methods [FITS
+(roadmap 4.2.5.4), compressed images of more than three dimensions, memory maps
+and the header methods [FITS
 headers](fits-headers.md#not-built-yet) lists are roadmap 4.2.5's or come later. Each is an error that names it, never silently
 ignored: `getdata` of a table into an array raises `OSError` naming the table, not its bytes as
 pixels.
@@ -613,6 +813,10 @@ as the same lines would in Python.
   over the variable's values, converting them from big-endian as they are copied into the
   array; a record variable is read one record at a time. A subscript reads only the stretches
   of the file it picks, one run of values along the last axis at a time.
+
+- **A damaged file raises `OSError`** with the kind `INVALID_DATA`, and so does a subscript that
+  picks more values than memory holds, so a header that claims billions of records never ends the
+  program. Neither format's values carry a checksum by default: altered ones read as they are.
 
 ### Differences from `netCDF4`
 

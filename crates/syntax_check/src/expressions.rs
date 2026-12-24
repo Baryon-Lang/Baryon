@@ -52,7 +52,27 @@ impl Checker<'_> {
                     source::Span::new(self.tree.file(), start, start + 5),
                 );
             }
-            SyntaxKind::Call => self.taken_generator = self.generator_taken(id),
+            SyntaxKind::Call => {
+                self.taken_generator = self.generator_taken(id);
+                self.added_generator = self.generator_added(id);
+            }
+            // `f(lambda x: x)` and `f(key=lambda x: x)`: nothing keeps a lambda past the call that
+            // runs it, so what it reads outlives it (the decision 0026 amendment of 2026-12-23).
+            SyntaxKind::Lambda
+                if !matches!(parent_kind, SyntaxKind::Arguments | SyntaxKind::Keyword) =>
+            {
+                self.error(
+                    "a `lambda` is written as an argument of a call",
+                    self.tree.span(id),
+                    "",
+                    &[
+                        "`sorted(words, key=lambda word: len(word))` runs it and lets go of it; \
+                         a function to keep, store or return is defined with `def` at the top \
+                         level of the module",
+                    ],
+                );
+                return false;
+            }
             SyntaxKind::Compare => self.identity(id),
             SyntaxKind::Arguments => self.repeated_keywords(id),
             _ => {}
@@ -88,18 +108,35 @@ impl Checker<'_> {
         }
     }
 
-    /// The generator expression that `call` may take: the first argument of a call of `sum`,
-    /// `any` or `all`, which reads the values one by one and keeps none, so no generator has to
+    /// The generator expression that `call` may take: the first argument of a call of `sum`, `any`,
+    /// `all` or `next`, which reads the values one by one and keeps none, so no generator has to
     /// exist as a value (roadmap 1.7.70). The type checker reports one given to a program's own
-    /// function of such a name, which this check cannot tell apart.
+    /// function of such a name, which this check cannot tell apart. One given to a call that
+    /// builds a list of its values, such as `sorted`, reaches this check as that list
+    /// comprehension (roadmap 1.7.121.1).
     fn generator_taken(&self, call: NodeId) -> Option<NodeId> {
         let function = self.tree.child(call, Role::Function)?;
         let named = self.tree.kind(function) == SyntaxKind::Name
-            && matches!(self.text(function), "sum" | "any" | "all");
+            && matches!(self.text(function), "sum" | "any" | "all" | "next");
+        self.first_generator(call).filter(|_| named)
+    }
+
+    /// The generator expression that `call` gives to a method `extend`. Python adds each of its
+    /// values before the next is made, so a list comprehension is not the same: with
+    /// `seen.extend(x for x in xs if x not in seen)` it would keep repeats.
+    fn generator_added(&self, call: NodeId) -> Option<NodeId> {
+        let function = self.tree.child(call, Role::Function)?;
+        let method = self.tree.child(function, Role::Attribute)?;
+        self.first_generator(call)
+            .filter(|_| self.text(method) == "extend")
+    }
+
+    /// The first argument of `call` when it is a generator expression.
+    fn first_generator(&self, call: NodeId) -> Option<NodeId> {
         let arguments = (self.tree.children(call))
             .find(|&child| self.tree.kind(child) == SyntaxKind::Arguments)?;
         let first = self.tree.children(arguments).next()?;
-        (named && self.tree.kind(first) == SyntaxKind::Generator).then_some(first)
+        (self.tree.kind(first) == SyntaxKind::Generator).then_some(first)
     }
 
     /// Whether every node of this kind is rejected, wherever it appears, but for a generator
@@ -107,10 +144,7 @@ impl Checker<'_> {
     pub(crate) fn is_rejected_expression(kind: SyntaxKind) -> bool {
         matches!(
             kind,
-            SyntaxKind::Lambda
-                | SyntaxKind::Set
-                | SyntaxKind::SetComprehension
-                | SyntaxKind::Generator
+            SyntaxKind::Generator
                 | SyntaxKind::NamedExpression
                 | SyntaxKind::Await
                 | SyntaxKind::Yield
@@ -123,26 +157,21 @@ impl Checker<'_> {
     fn rejected_expression(&mut self, id: NodeId, parent_kind: SyntaxKind, context: Context) {
         let span = self.tree.span(id);
         match self.tree.kind(id) {
-            SyntaxKind::Lambda => self.error(
-                "`lambda` is not supported",
-                span,
-                "",
-                &["pass a function defined with `def` at the top level of the module instead"],
-            ),
-            SyntaxKind::Set | SyntaxKind::SetComprehension => self.error(
-                "sets are not supported yet",
-                span,
-                "",
-                &["sets are not in version 0; use a `list`"],
-            ),
             SyntaxKind::Generator => {
-                let suggestion = self.list_comprehension(id);
+                let suggestion = if self.added_generator == Some(id) {
+                    "write a loop with `append` instead, since `extend` adds each value before \
+                     the next is made"
+                        .to_owned()
+                } else {
+                    self.list_comprehension(id)
+                };
                 self.error(
                     "generator expressions are not supported",
                     span,
                     "",
                     &[
-                        "only `sum`, `any` and `all` take one, as their first argument",
+                        "`sum`, `any`, `all`, `next`, `list`, `sorted`, `set`, `dict`, `min`, `max` \
+                         and `join` take one, as their first argument",
                         &suggestion,
                     ],
                 );

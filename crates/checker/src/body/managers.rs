@@ -64,7 +64,7 @@ impl Held {
 ///
 /// - falling through, in `with_statement`;
 /// - `break` and `continue`, in `jump`, for the blocks inside the loop;
-/// - `return`, for every block;
+/// - `return`, in `leave_function`, for every block;
 /// - an error raised inside the block that no `try` inside it handles, from a `raise`, a call,
 ///   an inner block's failing end or an inner loop's next value, in `leave_blocks`, called by
 ///   `propagate`, `fetch_raises` and `block_end_raises` (1.9.401);
@@ -72,8 +72,9 @@ impl Held {
 ///   item's end joins the block as it enters (1.9.401).
 ///
 /// A loop's next value is the other end that runs after its body, recorded by
-/// `fetch_raises`; `try` has no `finally` and `match` no end, so no other block runs code on
-/// the way out.
+/// `fetch_raises`. A `finally` block inside the `with` runs before its end, and one around it
+/// after: the `finally` module takes each way out from there. No other block runs code on the
+/// way out.
 pub(super) struct BlockEnd<'db> {
     /// How many `try` statements enclose the `with` statement.
     tries: usize,
@@ -107,66 +108,10 @@ impl<'db> Body<'db> {
             errors: Vec::new(),
         });
         for item in items {
-            self.block_end_so_far(statement, &ends);
-            let (Some(value), target) = (
-                self.tree.child(item, Role::Value),
-                self.tree.child(item, Role::Target),
-            ) else {
-                continue;
-            };
-            // `with unsafe:` holds no value.
-            if target.is_none()
-                && self.lowerer.definition(value) == Some(&Definition::Builtin("unsafe"))
-            {
-                unsafe_block = true;
-                continue;
-            }
-            let ty = self.expression(value, None);
-            match self.manager(value, ty) {
-                Some(Ok(manager)) => {
-                    if let TypeKind::Fallible { errors, .. } = manager.exit.returns.kind(self.db) {
-                        ends.extend(errors.iter().copied());
-                    }
-                    consumed.extend(self.enter(item, (value, ty), target, &manager));
-                    continue;
-                }
-                Some(Err(())) => continue,
-                None => {}
-            }
-            match target {
-                Some(target) => {
-                    if let Some(ty) = self.with_file(statement, value, ty) {
-                        self.bind(target, ty, Some(value));
-                        // The block's end closes the file, which consumes it, as `__exit__`
-                        // taking `Owned[Self]` does: the block holds it, and after the block
-                        // it is moved. Before, closing, moving or reassigning `f` in the
-                        // block freed it twice, and a use after the block read freed memory
-                        // (roadmap 1.9.190, Neon's 1.9.974).
-                        if self.tree.kind(target) == SyntaxKind::Name
-                            && let Some(&Definition::Local(binding)) =
-                                self.lowerer.definition(target)
-                        {
-                            self.held.push(Held {
-                                binding,
-                                target,
-                                file: true,
-                                ends: true,
-                            });
-                            consumed.push((binding, target));
-                        }
-                    }
-                }
-                None => {
-                    if self.with_file(statement, value, ty).is_some() {
-                        self.lowerer.error(
-                            value,
-                            "a file in `with` needs a name",
-                            "not named",
-                            Some("name it to use it in the block: `with open(path) as f:`"),
-                        );
-                    }
-                }
-            }
+            unsafe_block |= self.with_item(statement, item, &mut ends, &mut consumed);
+            // The next item starts once this one has entered, so each is a statement of its own
+            // to the rule of decision 0075, as in nested `with` statements (roadmap 1.7.134).
+            self.separate(item);
         }
         self.block_end_so_far(statement, &ends);
         self.unsafe_blocks += usize::from(unsafe_block);
@@ -181,6 +126,81 @@ impl<'db> Body<'db> {
             self.consumed_by_with(binding, target);
         }
         reachable
+    }
+
+    /// Checks `item`, one item of the `with` statement `statement`, and binds its variable. Adds
+    /// the errors its end can fail with to `ends`, and the variable its end moves, with its
+    /// target, to `consumed`. Returns whether it is `unsafe`, which holds no value.
+    fn with_item(
+        &mut self,
+        statement: NodeId,
+        item: NodeId,
+        ends: &mut Vec<Type<'db>>,
+        consumed: &mut Vec<(NodeId, NodeId)>,
+    ) -> bool {
+        self.block_end_so_far(statement, ends);
+        let (Some(value), target) = (
+            self.tree.child(item, Role::Value),
+            self.tree.child(item, Role::Target),
+        ) else {
+            return false;
+        };
+        if target.is_none()
+            && self.lowerer.definition(value) == Some(&Definition::Builtin("unsafe"))
+        {
+            return true;
+        }
+        let ty = self.expression(value, None);
+        match self.manager(value, ty) {
+            Some(Ok(manager)) => {
+                if let TypeKind::Fallible { errors, .. } = manager.exit.returns.kind(self.db) {
+                    ends.extend(errors.iter().copied());
+                }
+                consumed.extend(self.enter(item, (value, ty), target, &manager));
+            }
+            Some(Err(())) => {}
+            None => consumed.extend(self.enter_file(statement, (value, ty), target)),
+        }
+        false
+    }
+
+    /// The `with` item whose value `value`, of type `ty`, is no context manager: a file, bound
+    /// to `target`, or an error. Returns the variable and its target when the block's end closes
+    /// the file it holds.
+    fn enter_file(
+        &mut self,
+        statement: NodeId,
+        (value, ty): (NodeId, Type<'db>),
+        target: Option<NodeId>,
+    ) -> Option<(NodeId, NodeId)> {
+        let ty = self.with_file(statement, value, ty)?;
+        let Some(target) = target else {
+            self.lowerer.error(
+                value,
+                "a file in `with` needs a name",
+                "not named",
+                Some("name it to use it in the block: `with open(path) as f:`"),
+            );
+            return None;
+        };
+        self.bind(target, ty, Some(value));
+        if self.tree.kind(target) != SyntaxKind::Name {
+            return None;
+        }
+        let Some(&Definition::Local(binding)) = self.lowerer.definition(target) else {
+            return None;
+        };
+        // The block's end closes the file, which consumes it, as `__exit__` taking
+        // `Owned[Self]` does: the block holds it, and after the block it is moved. Before,
+        // closing, moving or reassigning `f` in the block freed it twice, and a use after the
+        // block read freed memory (roadmap 1.9.190, Neon's 1.9.974).
+        self.held.push(Held {
+            binding,
+            target,
+            file: true,
+            ends: true,
+        });
+        Some((binding, target))
     }
 
     /// Records that the end of a `with` block consumed the value its `as` target `target`, the
@@ -433,6 +453,10 @@ impl<'db> Body<'db> {
     /// could read a value moved before the first error.
     pub(super) fn leave_blocks(&mut self, from: usize, blocks: usize, errors: &[Type<'db>]) {
         let start = self.parallel.last().map_or(0, |parallel| parallel.handled);
+        // Past a `finally`, that module goes on.
+        let inside = self
+            .finally_among(&(start..from))
+            .map_or(start, |(_, position)| position + 1);
         let mut flying: Vec<(Type<'db>, usize)> =
             errors.iter().map(|&error| (error, from)).collect();
         for index in (0..blocks.min(self.block_ends.len())).rev() {
@@ -442,7 +466,7 @@ impl<'db> Body<'db> {
             };
             // An error cannot leave a parallel loop's body, so a block around it is never
             // left by one (reported in `propagate`).
-            if tries < start {
+            if tries < inside {
                 break;
             }
             if ends.is_empty() {

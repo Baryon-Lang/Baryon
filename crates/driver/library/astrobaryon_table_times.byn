@@ -9,11 +9,11 @@ scale, as AstroPy converts them.
 
 from astrobaryon.time import Time
 from astrobaryon_time_formats import to_iso
-from astrobaryon_time_many import at_geocentre_many, numbers_written, texts_written
+from astrobaryon_time_many import at_geocentre_many, numbers_written, ranks, texts_written
 from astrobaryon_time_rules import (
-    BYEAR, CXCSEC, DATETIME, DECIMALYEAR, GPS, ISO, JD, JYEAR, MJD, UNIX, UNIX_TAI, scale_name,
+    DATETIME, ISO, ISOT, JYEAR_STR, scale_name,
 )
-from astrobaryon_time_texts import to_datetime
+from astrobaryon_time_texts import datetime_text
 from coordinates_sky_many import times_filled
 from frames import number_cells, shown
 
@@ -38,6 +38,12 @@ def taken(times: Time[Array[f64, 1]], rows: Array[i64, 1]) -> Time[Array[f64, 1]
     return times[rows]
 
 
+def ranked(times: Time[Array[f64, 1]]) -> Array[i64, 1]:
+    """A whole number for each row, in the order of the times, by which `agg` finds the earliest
+    and the latest time of a group."""
+    return ranks(times.jd1, times.jd2)
+
+
 def element(times: Time[Array[f64, 1]], row: int) -> Time[f64]:
     """The time in one row."""
     return times.at(row)
@@ -51,11 +57,11 @@ def _put(
     message that names the date; `times.to_scale("ut1", table)` before the frame is made raises
     instead."""
     n = start + len(times)
-    if times.scale_code == many.scale_code:
+    if times._scale_code == many._scale_code:
         many.jd1[start:n] = times.jd1
         many.jd2[start:n] = times.jd2
         return
-    jd1, jd2 = at_geocentre_many(times.jd1, times.jd2, times.scale_code, many.scale_code)
+    jd1, jd2 = at_geocentre_many(times.jd1, times.jd2, times._scale_code, many._scale_code)
     many.jd1[start:n] = jd1
     many.jd2[start:n] = jd2
 
@@ -75,7 +81,7 @@ def gathered(times: list[Time[f64]]) -> Time[Array[f64, 1]]:
     many = times_filled(first, rows)
     for row in range(rows):
         time = times[row]
-        if time.scale_code == first.scale_code:
+        if time._scale_code == first._scale_code:
             many.jd1[row] = time.jd1
             many.jd2[row] = time.jd2
         else:
@@ -92,7 +98,7 @@ def _none() -> Time[Array[f64, 1]]:
     except ValueError as error:
         assert False, error.message
     assert many is not None
-    many.format_code = ISO
+    many._format_code = ISO
     return many
 
 
@@ -117,22 +123,22 @@ def _datetime_cell(jd1: f64, jd2: f64, scale: str) -> str:
     leap second or outside the years 1 to 9999, is shown as ISO text to the microsecond, since
     printing a frame raises no error."""
     try:
-        return to_datetime(jd1, jd2, scale, "raise")
+        return datetime_text(jd1, jd2, scale)
     except ValueError:
         return to_iso(jd1, jd2, scale, 6, False)
 
 
-def cells(times: Time[Array[f64, 1]]) -> list[str]:
-    """Each time of the rows that `print` shows, in the format the times were given in, as AstroPy
-    prints a column of a table."""
-    kind = times.format_code
-    chosen = Array(shown(len(times)))
+def cells(times: Time[Array[f64, 1]], whole: bool) -> list[str]:
+    """Each time of the rows written, every one when `whole`, in the format the times were
+    given in, as AstroPy prints a column of a table."""
+    kind = times._format_code
+    chosen = Array(shown(len(times), whole))
     jd1 = times.jd1[chosen]
     jd2 = times.jd2[chosen]
-    if kind in [JD, MJD, UNIX, UNIX_TAI, GPS, CXCSEC, DECIMALYEAR, JYEAR, BYEAR]:
-        return number_cells(numbers_written(jd1, jd2, times.scale_code, kind))
+    if kind > DATETIME or (kind < JYEAR_STR and kind != ISO and kind != ISOT):
+        return number_cells(numbers_written(jd1, jd2, times._scale_code, kind))
     if kind == DATETIME:
-        scale = scale_name(times.scale_code)
+        scale = scale_name(times._scale_code)
         return [_datetime_cell(jd1[row], jd2[row], scale) for row in range(len(jd1))]
-    written = texts_written(jd1, jd2, times.scale_code, times.precision, kind)
+    written = texts_written(jd1, jd2, times._scale_code, times.precision, kind)
     return [f"{text}" for text in written]

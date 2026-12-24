@@ -1,0 +1,276 @@
+"""`odeint`: SciPy's older way to solve ordinary differential equations (roadmap 3.19.12). An
+internal file: a program imports from `integrate`.
+
+`integrate_lsoda.byn` is the solver; this file calls the program's functions for it. As for
+`minimize`, there is one definition without a Jacobian and one with it, because a function cannot be
+left out (decision 0026), and one of each for functions that take the time first.
+"""
+
+from integrate_implicit import as_array, as_state
+from integrate_lsoda import DONE, RATES, Lsoda, lsoda
+from math import nan
+import warnings
+
+
+class ODEintWarning(Warning):
+    """What `odeint` warns with when it stops before the last time."""
+
+
+def _message(status: int) -> str:
+    """SciPy's words for a run that failed."""
+    if status == -1:
+        return "Excess work done on this call (perhaps wrong Dfun type)."
+    if status == -2:
+        return "Excess accuracy requested (tolerances too small)."
+    if status == -3:
+        return "Illegal input detected (internal error)."
+    if status == -4:
+        return "Repeated error test failures (internal error)."
+    if status == -5:
+        return "Repeated convergence failures (perhaps bad Jacobian or tolerances)."
+    return "Error weight became zero during problem."
+
+
+def _checked_times(t: Array[f64, 1]) -> Raises[None, ValueError]:
+    """Raises unless the times go one way."""
+    up = True
+    down = True
+    for i in range(1, len(t)):
+        up = up and t[i] >= t[i - 1]
+        down = down and t[i] <= t[i - 1]
+    if not up and not down:
+        raise ValueError(
+            "The values in t must be monotonically increasing or monotonically decreasing; "
+            "repeated values are allowed."
+        )
+
+
+class _Controls(Struct):
+    """The arguments of `odeint` that every form of it hands on, with SciPy's names."""
+
+    ml: int
+    """Diagonals of the Jacobian below the main one, -1 if not given."""
+    mu: int
+    """Diagonals above it, -1 if not given."""
+    rtol: f64
+    """Allowed error relative to the solution."""
+    atol: f64
+    """Allowed absolute error."""
+    tcrit: Array[f64, 1]
+    """Times no step may cross."""
+    sizes: tuple[f64, f64, f64]
+    """`h0`, `hmax` and `hmin`."""
+    counts: tuple[int, int, int]
+    """`mxstep`, `mxordn` and `mxords`."""
+
+
+def _count(diagonals: int | None) -> int:
+    """`ml` or `mu` as a number, -1 if it is not given."""
+    return -1 if diagonals is None else diagonals
+
+
+def _begin(
+    y0: Array[f64, 1], t: Array[f64, 1], given: bool, controls: _Controls
+) -> Raises[tuple[Lsoda, Array[f64, 2]], ValueError]:
+    """The solver, ready to go, and the table of the solution with its first row written."""
+    n = len(y0)
+    _checked_times(t)
+    mxstep, mxordn, mxords = controls.counts
+    if mxstep < 0 or mxordn < 0 or mxords < 0:
+        raise ValueError("`mxstep`, `mxordn` and `mxords` must not be negative.")
+    if controls.rtol < 0.0 or controls.atol < 0.0:
+        raise ValueError("`rtol` and `atol` must not be negative.")
+    if controls.sizes[1] < 0.0 or controls.sizes[2] < 0.0:
+        raise ValueError("`hmax` and `hmin` must not be negative.")
+    lower = -1
+    upper = 0
+    if controls.ml >= 0 or controls.mu >= 0:
+        lower = max(controls.ml, 0)
+        upper = max(controls.mu, 0)
+        if lower >= n or upper >= n:
+            raise ValueError("`ml` and `mu` must be less than the number of equations.")
+    table = Array.fill((len(t), n), nan)
+    start = 0.0
+    if len(t) > 0:
+        start = t[0]
+        table[0, :] = y0
+    tolerances = (controls.rtol, controls.atol)
+    solver = lsoda(
+        y0, start, tolerances, controls.tcrit, (lower, upper), given, controls.sizes,
+        controls.counts
+    )
+    return (solver, table)
+
+
+def _written(table: InOut[Array[f64, 2]], row: int, solver: Lsoda) -> bool:
+    """Writes the solver's answer as a row of the table. If the solver has failed, warns and gives
+    `False`."""
+    for i in range(table.shape[1]):
+        table[row, i] = solver.y[i]
+    if solver.status < 0:
+        warnings.warn(_message(solver.status), ODEintWarning)
+        return False
+    return True
+
+
+def odeint[S: VectorSpace, *Ts](
+    func: Callable[[S, f64, *Ts], S],
+    y0: S,
+    t: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    ml: int | None = None,
+    mu: int | None = None,
+    rtol: f64 = 1.49012e-8,
+    atol: f64 = 1.49012e-8,
+    tcrit: Array[f64, 1] | None = None,
+    h0: f64 = 0.0,
+    hmax: f64 = 0.0,
+    hmin: f64 = 0.0,
+    mxstep: int = 0,
+    mxordn: int = 0,
+    mxords: int = 0,
+    tfirst: Literal[False] = False,
+) -> Raises[Array[f64, 2], ValueError]:
+    """The solution of `dy/dt = func(y, t, *args)` from `y0` at `t[0]`: a row for each time of `t`,
+    a column for each equation. As `scipy.integrate.odeint`, whose steps it takes.
+
+    The times go one way, up or down. LSODA picks the steps between them and changes by itself
+    between a method for stiff equations and one for the others, so nothing about the times decides
+    how exact the solution is; `rtol` and `atol` do. With `ml` and `mu`, the
+    numbers of diagonals of the Jacobian below and above the main one that are not zero, a stiff
+    system of n equations costs of the order of n instead of n**3 a step.
+
+    A solver that stops early warns with `ODEintWarning` and leaves `nan` in the rows it did not
+    reach. Raises `ValueError` when the times turn round, or a count, a tolerance, `hmax` or `hmin`
+    is negative. Panics when `func` does not give one rate for each value of the state.
+    """
+    limits = Array.zeros(0) if tcrit is None else tcrit.copy()
+    sizes = (h0, hmax, hmin)
+    counts = (mxstep, mxordn, mxords)
+    controls = _Controls(_count(ml), _count(mu), rtol, atol, limits, sizes, counts)
+    solver, table = _begin(as_array(y0), t, False, controls)
+    for row in range(1, len(t)):
+        solver.aim(t[row])
+        while solver.ask != DONE:
+            solver.give(as_array(func(as_state(y0, solver.y), solver.t, *args)))
+        if not _written(table, row, solver):
+            break
+    return table
+
+
+def odeint[S: VectorSpace, *Ts](
+    func: Callable[[S, f64, *Ts], S],
+    y0: S,
+    t: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    Dfun: Callable[[S, f64, *Ts], Array[f64, 2]],
+    col_deriv: bool = False,
+    ml: int | None = None,
+    mu: int | None = None,
+    rtol: f64 = 1.49012e-8,
+    atol: f64 = 1.49012e-8,
+    tcrit: Array[f64, 1] | None = None,
+    h0: f64 = 0.0,
+    hmax: f64 = 0.0,
+    hmin: f64 = 0.0,
+    mxstep: int = 0,
+    mxordn: int = 0,
+    mxords: int = 0,
+    tfirst: Literal[False] = False,
+) -> Raises[Array[f64, 2], ValueError]:
+    """`odeint` with the Jacobian `Dfun(y, t, *args)`: a row for each equation, a column for each
+    component, or the other way round with `col_deriv=True`. With `ml` and `mu`, entry `(i, j)`
+    stands in row `mu + i - j`."""
+    limits = Array.zeros(0) if tcrit is None else tcrit.copy()
+    sizes = (h0, hmax, hmin)
+    counts = (mxstep, mxordn, mxords)
+    controls = _Controls(_count(ml), _count(mu), rtol, atol, limits, sizes, counts)
+    solver, table = _begin(as_array(y0), t, True, controls)
+    for row in range(1, len(t)):
+        solver.aim(t[row])
+        while solver.ask != DONE:
+            if solver.ask == RATES:
+                solver.give(as_array(func(as_state(y0, solver.y), solver.t, *args)))
+            else:
+                jacobian = Dfun(as_state(y0, solver.y), solver.t, *args)
+                solver.give_jacobian(jacobian, col_deriv)
+        if not _written(table, row, solver):
+            break
+    return table
+
+
+def odeint[S: VectorSpace, *Ts](
+    func: Callable[[f64, S, *Ts], S],
+    y0: S,
+    t: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    ml: int | None = None,
+    mu: int | None = None,
+    rtol: f64 = 1.49012e-8,
+    atol: f64 = 1.49012e-8,
+    tcrit: Array[f64, 1] | None = None,
+    h0: f64 = 0.0,
+    hmax: f64 = 0.0,
+    hmin: f64 = 0.0,
+    mxstep: int = 0,
+    mxordn: int = 0,
+    mxords: int = 0,
+    tfirst: Literal[True],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`odeint` for a function that takes the time first, `func(t, y, *args)`, as `solve_ivp`'s
+    does."""
+    limits = Array.zeros(0) if tcrit is None else tcrit.copy()
+    sizes = (h0, hmax, hmin)
+    counts = (mxstep, mxordn, mxords)
+    controls = _Controls(_count(ml), _count(mu), rtol, atol, limits, sizes, counts)
+    solver, table = _begin(as_array(y0), t, False, controls)
+    for row in range(1, len(t)):
+        solver.aim(t[row])
+        while solver.ask != DONE:
+            solver.give(as_array(func(solver.t, as_state(y0, solver.y), *args)))
+        if not _written(table, row, solver):
+            break
+    return table
+
+
+def odeint[S: VectorSpace, *Ts](
+    func: Callable[[f64, S, *Ts], S],
+    y0: S,
+    t: Array[f64, 1],
+    args: tuple[*Ts] = (),
+    *,
+    Dfun: Callable[[f64, S, *Ts], Array[f64, 2]],
+    col_deriv: bool = False,
+    ml: int | None = None,
+    mu: int | None = None,
+    rtol: f64 = 1.49012e-8,
+    atol: f64 = 1.49012e-8,
+    tcrit: Array[f64, 1] | None = None,
+    h0: f64 = 0.0,
+    hmax: f64 = 0.0,
+    hmin: f64 = 0.0,
+    mxstep: int = 0,
+    mxordn: int = 0,
+    mxords: int = 0,
+    tfirst: Literal[True],
+) -> Raises[Array[f64, 2], ValueError]:
+    """`odeint` with a Jacobian, for functions that take the time first."""
+    limits = Array.zeros(0) if tcrit is None else tcrit.copy()
+    sizes = (h0, hmax, hmin)
+    counts = (mxstep, mxordn, mxords)
+    controls = _Controls(_count(ml), _count(mu), rtol, atol, limits, sizes, counts)
+    solver, table = _begin(as_array(y0), t, True, controls)
+    for row in range(1, len(t)):
+        solver.aim(t[row])
+        while solver.ask != DONE:
+            if solver.ask == RATES:
+                solver.give(as_array(func(solver.t, as_state(y0, solver.y), *args)))
+            else:
+                jacobian = Dfun(solver.t, as_state(y0, solver.y), *args)
+                solver.give_jacobian(jacobian, col_deriv)
+        if not _written(table, row, solver):
+            break
+    return table

@@ -1,0 +1,168 @@
+"""The `gui_canvas` library file: the picture that the `gui` module draws its controls in, with
+the shapes and the text they are made of (roadmap 4.6.10, decision 0106).
+
+It is internal to the standard library: `gui` imports it and a program cannot, so a program's own
+`gui_canvas.byn` is never hidden by it. The edges come from `raster` and the letters from `font`, as
+a plot's do. A colour is one number, `0xRRGGBB`.
+"""
+
+from math import cos, floor, pi, sin
+from font import Font, load_latin
+from raster import bounds, coverage, whole_pixel
+
+
+class Box(Struct, Copy):
+    """A rectangle in pixels, y growing downwards."""
+
+    x: f64  # its left edge
+    y: f64  # its top edge
+    width: f64  # how wide it is
+    height: f64  # how high it is
+
+    def holds(self, x: f64, y: f64) -> bool:
+        """Whether the point `(x, y)` is inside."""
+        return self.x <= x < self.x + self.width and self.y <= y < self.y + self.height
+
+
+class Canvas(Struct):
+    """A picture to draw in."""
+
+    pixels: Array[u8, 3]  # rows of columns of red, green and blue
+    font: Font  # DejaVu Sans, read once
+    clip: Box  # shapes and text are drawn only inside it
+
+    def resize(self: InOut[Self], width: int, height: int) -> None:
+        """Makes the picture `width` by `height` pixels and forgets what it held."""
+        self.pixels = Array.zeros((height, width, 3), dtype=u8)
+        self.clip_nothing()
+
+    def clip_nothing(self: InOut[Self]) -> None:
+        """Draws everywhere in the picture again."""
+        self.clip = Box(0.0, 0.0, float(self.pixels.shape[1]), float(self.pixels.shape[0]))
+
+    def clear(self: InOut[Self], color: int) -> None:
+        """Fills the whole picture with `color`."""
+        self.pixels[:, :, 0] = u8(color >> 16)
+        self.pixels[:, :, 1] = u8(color >> 8 & 0xFF)
+        self.pixels[:, :, 2] = u8(color & 0xFF)
+
+    def rectangle(self: InOut[Self], box: Box, radius: f64, color: int) -> None:
+        """Fills `box`, its corners rounded by `radius` pixels, with `color`."""
+        round = min(radius, 0.5 * box.width, 0.5 * box.height)
+        x: list[f64] = []
+        y: list[f64] = []
+        # Each corner's centre, and the quarter turn that starts at it, clockwise from the right.
+        right = box.x + box.width - round
+        bottom = box.y + box.height - round
+        centres = [
+            (right, bottom),
+            (box.x + round, bottom),
+            (box.x + round, box.y + round),
+            (right, box.y + round),
+        ]
+        for corner in range(4):
+            across, down = centres[corner]
+            for step in range(9):
+                angle = 0.5 * pi * (float(corner) + float(step) / 8.0)
+                x.append(across + round * cos(angle))
+                y.append(down + round * sin(angle))
+        self._fill(x, y, color)
+
+    def tick(self: InOut[Self], box: Box, color: int) -> None:
+        """Draws a tick that fills most of `box`."""
+        across = [0.18, 0.28, 0.42, 0.72, 0.82, 0.42]
+        down = [0.52, 0.42, 0.56, 0.24, 0.34, 0.76]
+        x = [box.x + part * box.width for part in across]
+        y = [box.y + part * box.height for part in down]
+        self._fill(x, y, color)
+
+    def text_width(self, text: str, size: f64) -> f64:
+        """How many pixels wide `text` is at `size` pixels."""
+        return self.font.width(text) / 2048.0 * size
+
+    def letters_before(self, text: str, size: f64, x: f64) -> int:
+        """How many characters of `text`, `size` pixels high, are before the gap between two that
+        is nearest to `x`, in pixels from its start."""
+        count = 0
+        nearest = 0
+        distance = abs(x)
+        before = ""
+        for letter in text:
+            count += 1
+            before = before + letter
+            away = abs(x - self.text_width(before, size))
+            if away < distance:
+                distance = away
+                nearest = count
+        return nearest
+
+    def text(self: InOut[Self], text: str, x: f64, y: f64, size: f64, color: int) -> None:
+        """Writes `text` in `color`, `size` pixels high, its baseline starting at `(x, y)`."""
+        xs, ys = self.font.outline(text, size, x, y, False)
+        self._fill(xs, ys, color)
+
+    def picture(self: InOut[Self], picture: Array[u8, 3], left: int, top: int) -> None:
+        """Copies the red, green and blue of `picture`, its top-left pixel at `(left, top)`.
+        What falls outside is left out."""
+        first_row = max(0, top)
+        first_column = max(0, -left)
+        last_row = min(top + picture.shape[0], self.pixels.shape[0])
+        columns = min(picture.shape[1], self.pixels.shape[1] - left)
+        for row in prange(first_row, last_row):
+            for column in range(first_column, columns):
+                for channel in range(3):
+                    self.pixels[row, left + column, channel] = picture[row - top, column, channel]
+
+    def _fill(self: InOut[Self], x: list[f64], y: list[f64], color: int) -> None:
+        """Lays the polygons through `x` and `y` over the picture in `color`."""
+        x0, x1, y0, y1 = bounds(x, y)
+        if x0 > x1:
+            return
+        # A window made small leaves part of `clip`, or all of it, outside the picture.
+        clip = self.clip
+        left = max(whole_pixel(max(x0, clip.x)), 0)
+        top = max(whole_pixel(max(y0, clip.y)), 0)
+        right = min(whole_pixel(clip.x + clip.width), self.pixels.shape[1])
+        bottom = min(whole_pixel(clip.y + clip.height), self.pixels.shape[0])
+        width = min(whole_pixel(x1) + 1, right) - left
+        height = min(whole_pixel(y1) + 1, bottom) - top
+        if width <= 0 or height <= 0:
+            return
+        cover = coverage(x, y, left, top, width, height)
+        parts = [float(color >> 16), float(color >> 8 & 0xFF), float(color & 0xFF)]
+        for row in range(height):
+            for column in range(width):
+                weight = cover[row * width + column]
+                if weight > 0.0:
+                    for channel in range(3):
+                        old = float(self.pixels[top + row, left + column, channel])
+                        new = old + (parts[channel] - old) * weight
+                        self.pixels[top + row, left + column, channel] = u8(floor(new + 0.5))
+
+
+def canvas(width: int, height: int) -> Canvas:
+    """A black picture of `width` by `height` pixels. Reading the font takes a few
+    milliseconds."""
+    everything = Box(0.0, 0.0, float(width), float(height))
+    pixels: Array[u8, 3] = Array.zeros((height, width, 3), dtype=u8)
+    return Canvas(pixels=pixels, font=load_latin(), clip=everything)
+
+
+def changed_rows(new: Array[u8, 3], old: Array[u8, 3]) -> tuple[int, int]:
+    """The first and the last row in which two pictures of one size differ, or a first past the last
+    when they are equal."""
+    rows = new.shape[0]
+    changed: Array[i32, 1] = Array.zeros(rows, dtype=i32)  # how many samples differ
+    for row in prange(rows):
+        differ: i32 = 0
+        for column in range(new.shape[1]):
+            for channel in range(3):
+                differ += i32(new[row, column, channel] != old[row, column, channel])
+        changed[row] = differ
+    first = rows
+    last = -1
+    for row in range(rows):
+        if changed[row] != 0:
+            first = min(first, row)
+            last = row
+    return first, last

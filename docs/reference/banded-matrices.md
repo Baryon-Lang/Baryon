@@ -94,7 +94,7 @@ diagonals as its rows, the highest first, each entry in the column it has in `a`
 - A matrix `b` holds one right-hand side in each column, and `a` is factored once.
 - The method is Gaussian elimination with partial pivoting, as in LAPACK: about `n * l * (l + u)`
   multiply-adds, and a copy of `ab`. With three diagonals 1000 points take about 20 microseconds,
-  and 40 as `complex128`: half of SciPy's time.
+  and 40 as `complex128`: half of SciPy's time. With eleven diagonals it is about 1.6 times SciPy's.
 - Raises `LinAlgError("Singular matrix")` when a pivot is exactly zero.
 - Panics when `ab` has not `l + u + 1` rows, or not as many columns as `b` has rows, where SciPy
   raises `ValueError`.

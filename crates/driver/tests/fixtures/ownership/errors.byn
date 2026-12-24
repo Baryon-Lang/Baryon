@@ -233,3 +233,110 @@ def raise_named():
         print(raise_named_owned(Oops(f"owned{len(f'')}")))
     except Oops as e:
         print("caught", e.what)
+
+
+# site: finally_paths
+# Every way out of a `try` with `finally`, each carrying a value or leaving one behind: falling
+# through, `return`, a raise that is caught, one that is not, and one the block replaces.
+def finally_paths_leave(k: int) -> Raises[ITEM, Oops]:
+    a = make(k)
+    try:
+        b = make(k + 1)
+        if k == 0:
+            return b
+        if k > 3:
+            raise Oops(f"bad{k}")
+        show(b)
+    except Oops as e:
+        c = make(k + 2)
+        if k > 4:
+            raise Oops(e.what + "!")
+        return c
+    finally:
+        d = make(k + 3)
+        show(d)
+        if k == 6:
+            raise Oops("replaced")
+    return a
+
+
+def finally_paths_bare(k: int) -> ITEM | None:
+    try:
+        a = make(k)
+        if k == 1:
+            return
+        if k == 0:
+            return a
+    finally:
+        show(make(k + 1))
+    return
+
+
+def finally_paths_value(k: int) -> ITEM | None:
+    try:
+        a = make(k)
+        if k == 0:
+            return a
+        if k == 1:
+            return
+    finally:
+        show(make(k + 1))
+    return
+
+
+def finally_paths():
+    for k in [0, 1, 4, 5, 6]:
+        try:
+            x = finally_paths_leave(k)
+            show(x)
+        except Oops as e:
+            print("caught", e.what)
+    for k in range(3):
+        print(finally_paths_bare(k) is None, finally_paths_value(k) is None)
+
+
+# site: finally_loop
+# `break` and `continue` through two `finally` blocks, with a value moved on the way and made
+# again in the block.
+def finally_loop():
+    a = NEW1
+    held: list[ITEM] = []
+    for k in range(4):
+        try:
+            b = make(k)
+            try:
+                held.append(a)
+                if k == 1:
+                    continue
+                if k == 3:
+                    break
+                show(b)
+            finally:
+                a = make(k + 5)
+        finally:
+            show(a)
+    print(len(held))
+
+
+# site: raise_in_frame once
+# A value of `DataFrame({...})` raising after a list, a text for every row and an array were made
+# columns, and the same frame built whole.
+def raise_in_frame_risky(k: int) -> Raises[int, Oops]:
+    names = [f"name{k}", f"other{k}"]
+    df = DataFrame({"n": names, "o": [f"maybe{k}", None], "s": f"same{k}", "k": raise_in_frame_number(k), "a": Array([1, k])})
+    print(names[0], df["n"][1], df["s"][1])
+    return len(df)
+
+
+def raise_in_frame_number(k: int) -> Raises[int, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return k
+
+
+def raise_in_frame():
+    try:
+        print(raise_in_frame_risky(1))
+        print(raise_in_frame_risky(2))
+    except Oops as e:
+        print("caught", e.what)

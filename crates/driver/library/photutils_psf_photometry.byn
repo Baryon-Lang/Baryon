@@ -26,6 +26,7 @@ from photutils_psf_start import (
     start_of,
 )
 from photutils_psf_table import PSFSource, copied_row, table_of
+from photutils_shown import brief_text
 
 
 class PSFPhotometry[M: PSFModel](Struct):
@@ -64,7 +65,7 @@ class PSFPhotometry[M: PSFModel](Struct):
     group_warning_threshold: int  # the stars in a group above which a call warns
     init_params: PSFInitParams | None  # what the last fits started from
     fit_info: list[PSFFitInfo]  # how each star's fit ended, in the table's order
-    fit_record: FitRecord  # what the last call found, which the methods below read
+    _fit_record: FitRecord  # what the last call found, which the methods below read
     unit: str  # the unit of the last call's fluxes, that of an `NDData` or `CCDData`, or `""`
 
     def __init__(
@@ -116,7 +117,7 @@ class PSFPhotometry[M: PSFModel](Struct):
         self.group_warning_threshold = group_warning_threshold
         self.init_params = None
         self.fit_info = []
-        self.fit_record = _empty_record(psf_model)
+        self._fit_record = _empty_record(psf_model)
         self.unit = ""
 
     def __call__(
@@ -185,7 +186,7 @@ class PSFPhotometry[M: PSFModel](Struct):
         parameter_places(self.psf_model)
         _check_shapes(data, mask, error)
         masked = masked_pixels(data, mask)
-        self.fit_record = _empty_record(self.psf_model)
+        self._fit_record = _empty_record(self.psf_model)
         self.init_params = None
         self.fit_info = []
         self.unit = ""
@@ -216,7 +217,7 @@ class PSFPhotometry[M: PSFModel](Struct):
             starts, fits, free_places(self.psf_model), places, self.fit_shape, data.shape
         )
         order = starts.id.argsort()
-        self.fit_record.store(rows, starts, fits, order)
+        self._fit_record.store(rows, starts, fits, order)
         for k in order:
             self.fit_info.append(fits[k].info.copied())
         self.init_params = given
@@ -224,7 +225,7 @@ class PSFPhotometry[M: PSFModel](Struct):
 
     def _unconverged(self) -> bool:
         """Whether a fit of the last call may not have converged, which its star's flags say."""
-        for row in self.fit_record.rows:
+        for row in self._fit_record.rows:
             if row.flags & NO_CONVERGENCE != 0:
                 return True
         return False
@@ -256,15 +257,15 @@ class PSFPhotometry[M: PSFModel](Struct):
     def results(self) -> DataFrame[PSFSource] | None:
         """The last call's table, or `None` when it found no star or nothing has been fitted. Each
         read makes the table anew."""
-        if len(self.fit_record.rows) == 0:
+        if len(self._fit_record.rows) == 0:
             return None
-        return DataFrame([copied_row(row) for row in self.fit_record.rows])
+        return DataFrame([copied_row(row) for row in self._fit_record.rows])
 
     def param_init(self, name: str) -> Raises[Array[f64, 1], ValueError]:
         """The first value of the model's parameter `name` for each star of `results`, the
         column `<name>_init` of Photutils' table."""
-        self.fit_record.check("PSFPhotometry")
-        return self.fit_record.starts[:, place_of(self.psf_model, name)].copy()
+        self._fit_record.check("PSFPhotometry")
+        return self._fit_record.starts[:, place_of(self.psf_model, name)].copy()
 
     def param_fit(self, name: str) -> Raises[Array[f64, 1], ValueError]:
         """The fitted value of the model's parameter `name` for each star of `results`, the
@@ -285,14 +286,14 @@ class PSFPhotometry[M: PSFModel](Struct):
                 print(error.message)  # nothing has been fitted yet
         ```
         """
-        self.fit_record.check("PSFPhotometry")
-        return self.fit_record.values[:, place_of(self.psf_model, name)].copy()
+        self._fit_record.check("PSFPhotometry")
+        return self._fit_record.values[:, place_of(self.psf_model, name)].copy()
 
     def param_err(self, name: str) -> Raises[Array[f64, 1], ValueError]:
         """The error of the model's parameter `name` for each star of `results`, the column
         `<name>_err` of Photutils' table, NaN for a fixed parameter."""
-        self.fit_record.check("PSFPhotometry")
-        return self.fit_record.errors_of(self.psf_model, name)
+        self._fit_record.check("PSFPhotometry")
+        return self._fit_record.errors_of(self.psf_model, name)
 
     def results_to_init_params(
         self, *, remove_invalid: bool = True, reset_ids: bool = True
@@ -301,7 +302,7 @@ class PSFPhotometry[M: PSFModel](Struct):
         `None` before a run or when no star is left. Stars without a finite fit are left out and
         the rest numbered from 1; with `reset_ids=False` the rest keep their numbers, and with
         `remove_invalid=False` every star is kept, with its number."""
-        return self.fit_record.init_params(self.psf_model, remove_invalid, reset_ids)
+        return self._fit_record.init_params(self.psf_model, remove_invalid, reset_ids)
 
     def results_to_model_params(
         self, *, remove_invalid: bool = True
@@ -310,12 +311,12 @@ class PSFPhotometry[M: PSFModel](Struct):
         entry per star in the order of `results`, as `photutils.datasets.make_model_image` takes
         them, or `None` before a run or when no star is left. Stars without a finite fit are left
         out unless `remove_invalid=False`."""
-        return self.fit_record.model_params(self.psf_model, remove_invalid)
+        return self._fit_record.model_params(self.psf_model, remove_invalid)
 
     def decode_flags(self) -> Raises[dict[int, list[str]], ValueError]:
         """The names of each star's quality flags, by its `id`."""
-        self.fit_record.check("PSFPhotometry")
-        return self.fit_record.flags()
+        self._fit_record.check("PSFPhotometry")
+        return self._fit_record.flags()
 
     def make_model_image(
         self, shape: tuple[int, int], *, psf_shape: tuple[int, int] | None = None,
@@ -326,8 +327,8 @@ class PSFPhotometry[M: PSFModel](Struct):
         its box, more than once where boxes overlap. Stars without a finite fit are left out.
         Raises `ValueError` before the first call. Costs one evaluation of the model for each
         pixel of each box, on every core."""
-        self.fit_record.check("PSFPhotometry")
-        return self.fit_record.image(self.psf_model, shape, psf_shape, include_local_bkg)
+        self._fit_record.check("PSFPhotometry")
+        return self._fit_record.image(self.psf_model, shape, psf_shape, include_local_bkg)
 
     def make_residual_image(
         self, data: Array[f64, 2], *, psf_shape: tuple[int, int] | None = None,
@@ -338,6 +339,21 @@ class PSFPhotometry[M: PSFModel](Struct):
             data.shape, psf_shape=psf_shape, include_local_bkg=include_local_bkg
         )
         return data - model
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        words = [
+            ("psf_model", f"{self.psf_model!r}"),
+            ("fit_shape", f"{self.fit_shape!r}"),
+            ("finder", f"{self.finder!r}"),
+            ("grouper", f"{self.grouper!r}"),
+            ("fitter_maxiters", f"{self.fitter_maxiters!r}"),
+            ("xy_bounds", f"{self.xy_bounds!r}"),
+            ("aperture_radius", f"{self.aperture_radius!r}"),
+            ("local_bkg_estimator", f"{self.local_bkg_estimator!r}"),
+            ("group_warning_threshold", f"{self.group_warning_threshold!r}"),
+        ]
+        return brief_text("PSFPhotometry", words)
 
 
 def _empty_record[M: PSFModel](model: M) -> FitRecord:

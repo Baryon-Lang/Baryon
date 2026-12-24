@@ -1,0 +1,80 @@
+"""The projections of all-sky maps and those that take parameters, in `WCS`: what they make of
+pixels across each map and past its edge, and of positions all over the sky."""
+
+import fits
+
+from astrobaryon.wcs import WCS
+
+
+def image(name: str, values: list[tuple[int, float]], place: tuple[float, float]) -> fits.Header:
+    header = fits.Header()
+    header["NAXIS"] = 2
+    header["NAXIS1"] = 400
+    header["NAXIS2"] = 200
+    header["CTYPE1"] = "GLON-" + name
+    header["CTYPE2"] = "GLAT-" + name
+    header["CRPIX1"] = 200.5
+    header["CRPIX2"] = 100.5
+    header["CDELT1"] = -1.0
+    header["CDELT2"] = 1.0
+    header["CRVAL1"] = place[0]
+    header["CRVAL2"] = place[1]
+    for number, value in values:
+        header[f"PV2_{number}"] = value
+    return header
+
+
+def point(first: float, second: float) -> str:
+    if first != first or second != second:
+        return "off the map"
+    return f"{first:.8f} {second:.8f}"
+
+
+def around(header: fits.Header) -> Raises[None, KeyError | ValueError]:
+    w = WCS(header)
+    for column in range(1, 402, 80):
+        row: list[str] = []
+        for line in range(1, 202, 40):
+            first, second = w.pixel_to_world_values(float(column) + 0.21, float(line) + 0.37)
+            print(point(first, second))
+            if first == first:
+                x, y = w.world_to_pixel_values(first, second)
+                row.append(f"{x:.6f} {y:.6f}")
+        print("back", len(row), row)
+    for longitude in range(-170, 180, 110):
+        for latitude in [-90.0, -44.0, 0.5, 45.5, 88.0, 90.0]:
+            x, y = w.world_to_pixel_values(float(longitude) + 0.3, latitude)
+            print(point(x, y))
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    for name in ["SFL", "PAR", "MOL", "PCO", "HPX", "CYP"]:
+        print(name)
+        around(image(name, [], (30.0, 20.0)))
+    level = [
+        ("HPX", [(1, 6.0), (2, 4.0)]), ("CYP", [(1, 0.1), (2, 0.5)]),
+        ("CYP", [(1, 0.7), (2, 1.2)]), ("BON", [(1, 45.0)]), ("BON", [(1, -30.0)]),
+        ("BON", [(1, 0.0)]),
+    ]
+    for name, values in level:
+        print(name, values)
+        around(image(name, values, (30.0, 20.0)))
+    tilted = [
+        ("COP", [(1, 45.0)]), ("COP", [(1, 45.0), (2, 25.0)]), ("COP", [(1, -50.0), (2, 10.0)]),
+        ("COE", [(1, 45.0)]), ("COE", [(1, 45.0), (2, 25.0)]), ("COE", [(1, -50.0), (2, 10.0)]),
+        ("COD", [(1, 45.0)]), ("COD", [(1, 45.0), (2, 25.0)]), ("COD", [(1, -50.0), (2, 10.0)]),
+        ("COO", [(1, 45.0)]), ("COO", [(1, 45.0), (2, 25.0)]), ("COO", [(1, -50.0), (2, 10.0)]),
+        ("SIN", [(1, 0.1), (2, -0.2)]), ("SIN", [(2, 1.5)]), ("ZPN", [(1, 1.0), (3, 42.0)]),
+        ("ZPN", [(1, 1.0), (3, -0.3)]), ("ZPN", [(1, 1.0)]), ("ZPN", [(1, 0.8), (2, 0.1)]),
+        ("ZPN", [(0, 0.05), (1, 0.95), (2, -0.025), (3, -0.1658), (5, 0.01)]),
+    ]
+    for name, values in tilted:
+        print(name, values)
+        around(image(name, values, (120.0, 45.0)))
+    ncp = image("NCP", [], (120.0, 60.0))
+    print(WCS(ncp).wcs.ctype, WCS(ncp).wcs.get_pv()[1][0])
+    around(ncp)
+    mollweide = WCS(image("MOL", [], (0.0, 0.0))).to_header()
+    for name in ["CTYPE1", "CTYPE2"]:
+        text: str = mollweide[name]
+        print(text)

@@ -98,7 +98,7 @@ error: a condition must be a `bool`, found `list[f64]`
    |
 22 |     if items:
    |        ^^^^^ not a `bool`
-   = note: compare explicitly, such as `n != 0` or `x is not None`
+   = note: write the test: `len(items) > 0`
 
 error: `f64` cannot be a dict key
   --> main.byn:24:14
@@ -417,8 +417,8 @@ checked 2 file(s): 4 error(s)
 
 ## 6. Not built yet
 
-Some Python features are not in version 0 of the language: `lambda`, nested functions,
-generators, `global` and `nonlocal`, `:=`, `try` with `finally`, and the rest listed in
+Some Python features are not in version 0 of the language: nested functions, `yield`,
+`global` and `nonlocal`, `:=`, and the rest listed in
 [Differences from Python](../reference/differences-from-python.md#what-python-has-that-version-0-does-not).
 Each is a compile error with a note on what to write instead; none is silently ignored.
 
@@ -431,11 +431,9 @@ def apply(f: Callable[[f64], f64], x: f64) -> f64:
 
 def main():
     if (n := 3) > 2:
-        print(apply(lambda x: x * x, 3.0))
-    try:
+        square = lambda x: x * x
+        print(apply(square, 3.0))
         print(n)
-    finally:
-        print("done")
 ```
 
 ```text
@@ -447,21 +445,14 @@ error: assignment expressions `:=` are not supported
   |         ^^^^^^
   = note: assign on the line before: `n = 3`
 
-error: `lambda` is not supported
- --> main.byn:7:21
+error: a `lambda` is written as an argument of a call
+ --> main.byn:7:18
   |
-7 |         print(apply(lambda x: x * x, 3.0))
-  |                     ^^^^^^^^^^^^^^^
-  = note: pass a function defined with `def` at the top level of the module instead
+7 |         square = lambda x: x * x
+  |                  ^^^^^^^^^^^^^^^
+  = note: `sorted(words, key=lambda word: len(word))` runs it and lets go of it; a function to keep, store or return is defined with `def` at the top level of the module
 
-error: `try` with `finally` is not supported
-  --> main.byn:10:5
-   |
-10 |     finally:
-   |     ^^^^^^^
-   = note: cleanup is automatic: every value is destroyed when its owner goes out of scope, on every path out of a function
-
-checked 1 file(s): 3 error(s)
+checked 1 file(s): 2 error(s)
 ```
 
 A few things pass `baryon check` and stop when the program is built instead, because the
@@ -482,12 +473,12 @@ def main():
 
 ```text
 $ baryon run rows
-error: lowering does not handle changing the value of a conditional expression yet
+error: the compiler cannot handle changing the value of a conditional expression yet
  --> main.byn:5:6
   |
 5 |     (evens if number % 2 == 0 else odds).append(number)
-  |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues
+  |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not built yet
+  = note: this is a gap in the compiler, not a mistake in the program: write this part another way for now
 
 ```
 

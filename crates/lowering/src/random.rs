@@ -5,6 +5,7 @@
 use crate::builder::Builder;
 use mir::{Argument, Builtin, Callee, Constant, Operand, Place, TerminatorKind};
 use syntax::NodeId;
+use types::{Integer, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// `Philox(seed, stream)` into `place`: a call of [`Builtin::Philox`] with both as `i64`s,
@@ -38,6 +39,19 @@ impl<'db> Builder<'db> {
             place,
             node,
         );
+    }
+
+    /// `_carrying_product(a, b, carry)` into `place`: a call of [`Builtin::CarryingProduct`],
+    /// the step the library's `default_rng` is made of (decision 0028, amendment of 2026-12-24).
+    pub(crate) fn carrying_product(&mut self, place: Place, values: [NodeId; 3], node: NodeId) {
+        let word = Type::new(
+            self.db,
+            TypeKind::Primitive(Primitive::Integer(Integer::U64)),
+        );
+        let arguments = values
+            .map(|value| Argument::Owned(self.operand_as(value, word)))
+            .into();
+        self.builtin_call(Builtin::CarryingProduct, arguments, place, node);
     }
 
     /// A call of `builtin` with `arguments`, its result written into `place`; it cannot fail.

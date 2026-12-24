@@ -347,6 +347,39 @@ def main():
     Ok(())
 }
 
+/// Arguments no histogram has, each with `NumPy`'s words: a range that falls, edges that fall, and
+/// weights for other elements.
+#[test]
+fn histogram_arguments_that_do_not_fit_panic() -> io::Result<()> {
+    let calls = [
+        (
+            "3, range=(2.0, 1.0)",
+            "max must be larger than min in range parameter.",
+        ),
+        (
+            "Array([0.0, 2.0, 1.0])",
+            "`bins` must increase monotonically, when an array",
+        ),
+        (
+            "3, weights=Array([1.0])",
+            "weights should have the same shape as a.",
+        ),
+    ];
+    for (index, (arguments, message)) in calls.iter().enumerate() {
+        let program = format!(
+            "from stats import histogram\n\n\ndef main():\n    \
+             print(histogram(Array([1.0, 2.0]), {arguments}))\n"
+        );
+        let name = format!("stats-histogram-refused-{index}");
+        let directory = package(&name, &[("main.byn", &program)])?;
+        let (output, executable) = baryon_build(&directory)?;
+        assert!(output.status.success(), "{}", stderr(&output));
+        let run = Command::new(&executable).output()?;
+        assert!(stderr(&run).contains(message), "{}", stderr(&run));
+    }
+    Ok(())
+}
+
 /// A library function is compiled only into a program that calls it: a program that never
 /// calls `median` has no `median` in its module, so the library costs it nothing.
 #[test]
@@ -362,4 +395,88 @@ fn library_functions_are_compiled_only_when_called() {
         "from stats import median\n\n\ndef main():\n    print(median(Array([2.0, 1.0])))\n",
     );
     assert!(used.contains("@\"<std>.stats.median\""), "{used}");
+}
+
+/// Medians and quantiles of arrays long enough to be read where they lie, against the element at
+/// that place of the array sorted.
+const LONG_ARRAYS: &str = "\
+from math import floor, inf, nan
+from stats import median, quantile
+
+
+def filled(kind: int, n: int) -> Array[f64, 1]:
+    a = Array.zeros(n)
+    for i in range(n):
+        if kind == 0:
+            a[i] = float((i * 7919) % 100003) * 0.1
+        elif kind == 1:
+            a[i] = float(i)
+        elif kind == 2:
+            a[i] = float(-i)
+        elif kind == 3:
+            a[i] = 4.0
+        elif kind == 4:
+            a[i] = float(i % 3)
+        elif kind == 5:
+            a[i] = inf if i % 5 == 0 else float((i * 31) % 1013)
+        elif kind == 6:
+            # What the sample of 5,000 elements reads, every 17th from the 9th, is far above the
+            # rest, so it misleads.
+            a[i] = 1.0e6 + float(i) if i % 17 == 8 else float((i * 31) % 1013)
+    return a
+
+
+def between(ordered: list[f64], q: f64) -> f64:
+    place = float(len(ordered) - 1) * q
+    below = min(floor(place), len(ordered) - 2)
+    share = place - float(below)
+    apart = ordered[below + 1] - ordered[below]
+    if share >= 0.5:
+        return ordered[below + 1] - apart * (1.0 - share)
+    return ordered[below] + apart * share
+
+
+def main():
+    checked = 0
+    for n in [2499, 2500, 2501, 5000, 140000, 140001]:
+        for kind in range(7):
+            a = filled(kind, n)
+            ordered = sorted([value for value in a])
+            half = n // 2
+            middle = ordered[half]
+            if n % 2 == 0:
+                middle = (ordered[half - 1] + ordered[half]) / 2.0
+            if median(a) != middle:
+                print(\"median\", n, kind, median(a), middle)
+            for q in [0.0, 0.001, 0.3, 0.5, 0.75, 0.9999, 1.0]:
+                expected = between(ordered, q)
+                found = quantile(a, q)
+                if found != expected and not (found != found and expected != expected):
+                    print(\"quantile\", n, kind, q, found, expected)
+                checked += 1
+            a[n - 1] = nan
+            print(median(a), quantile(a, 0.25), end=\" \")
+        print(n)
+    print(checked)
+";
+
+/// The median and the quantiles of a long array, which is read twice where it lies instead of
+/// copied and partitioned, are the elements of the sorted array: for values in any order, all
+/// equal, with infinities, on both sides of the shortest long array and of the elements one core
+/// reads, and where the sample that brackets the element misleads. A NaN gives NaN.
+#[test]
+fn long_arrays_give_the_elements_of_the_sorted_array() -> io::Result<()> {
+    let directory = package("stats-long", &[("main.byn", LONG_ARRAYS)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).output()?;
+    assert!(run.status.success(), "{}", stderr(&run));
+    let gaps = "nan nan ".repeat(7);
+    let mut expected: Vec<String> = [2499, 2500, 2501, 5000, 140_000, 140_001]
+        .iter()
+        .map(|n| format!("{gaps}{n}"))
+        .collect();
+    expected.push("294\n".to_owned());
+    assert_eq!(String::from_utf8_lossy(&run.stdout), expected.join("\n"));
+    Ok(())
 }

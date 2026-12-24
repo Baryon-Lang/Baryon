@@ -1,4 +1,4 @@
-"""Photutils-Baryon's `Ellipse` (roadmap 4.7.13), as Photutils 3.1.1's `isophote/ellipse.py`:
+"""Photutils-Baryon's `Ellipse` (roadmap 4.7.13), as Photutils 3.2.0's `isophote/ellipse.py`:
 fits isophotes to a galaxy image outward from a first ellipse, then inward to the centre, as
 IRAF's `ellipse` task does. Internal to the standard library: `photutils.isophote` re-exports it.
 
@@ -8,15 +8,17 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 import warnings
 
-from math import inf, isnan, pi
+from math import isfinite, isnan, pi
 
 from astrobaryon.utils.exceptions import AstropyUserWarning
-from photutils_isofit import Settings, fit, fit_central
+from photutils_isofit import Settings, fit, fit_central, unfitted
 from photutils_isogeometry import EllipseGeometry, check_usable, duplicate
-from photutils_isointegrate import is_area
-from photutils_isolist import IsophoteList, isophote_copy
-from photutils_isoresult import Isophote, measure
+from photutils_isolist import IsophoteList
+from photutils_isomeasure import clear_geometry_errors, measure
+from photutils_isoresult import Isophote
 from photutils_isosample import sampling, update
+
+_LIMIT: Final = 1.0e-9  # how far past a limit, relative, rounding may take a semimajor axis
 
 
 class Ellipse(Struct):
@@ -34,7 +36,7 @@ class Ellipse(Struct):
 
     image: Array[f64, 2]  # the image fitted
     mask: Array[bool, 2]  # the pixels to leave out, read only when `masked`
-    geometry: EllipseGeometry  # the first ellipse; `fit_image` sets its growth and fixed flags
+    geometry: EllipseGeometry  # the first ellipse
     masked: bool  # whether `mask` applies
 
     def __init__(
@@ -43,7 +45,8 @@ class Ellipse(Struct):
     ) -> Raises[None, ValueError]:
         """The fit of `image` from `geometry`, whose centring threshold becomes `threshold`.
         `ValueError` for a mask of another shape than the image, or a `geometry` whose numbers
-        are not finite or whose `eps` is above 1."""
+        are not finite or whose `eps` is 1 or more. Pixels that are not finite are left out as
+        masked ones are, with an `AstropyUserWarning`."""
         if mask is not None:
             if mask.shape[0] != image.shape[0] or mask.shape[1] != image.shape[1]:
                 raise ValueError("mask must have the same shape as the image")
@@ -60,144 +63,126 @@ class Ellipse(Struct):
                 f64(image.shape[1]) / 2.0, f64(image.shape[0]) / 2.0, 10.0, 0.2, pi / 2.0,
             )
         self.geometry.centerer_threshold = threshold
-        check_usable(self.geometry, False)
+        check_usable(self.geometry)
+        if _any_nonfinite(self.image, self.mask):
+            warnings.warn(
+                "Input image contains nonfinite values (NaN or inf) that were automatically "
+                + "masked.",
+                AstropyUserWarning,
+            )
 
     def set_threshold(self: InOut[Self], threshold: f64) -> None:
         """Sets the centring threshold."""
         self.geometry.centerer_threshold = threshold
 
     def fit_isophote(
-        self, sma: f64, step: f64 = 0.1, conver: f64 = 0.05, minit: int = 10, maxit: int = 50,
-        fflag: f64 = 0.7, maxgerr: f64 = 0.5, sclip: f64 = 3.0, n_clip: int = 0,
-        integrmode: str = "bilinear", linear: bool = False, maxrit: f64 | None = None,
+        self, sma: f64, step: f64 | None = None, conver: f64 = 0.05, minit: int = 10,
+        maxit: int = 50, fflag: f64 = 0.7, maxgerr: f64 = 0.5, sclip: f64 = 3.0, n_clip: int = 0,
+        integrmode: str = "bilinear", linear: bool | None = None, maxrit: f64 | None = None,
         noniterate: bool = False, going_inwards: bool = False,
         isophote_list: IsophoteList | None = None,
-    ) -> Raises[Isophote, ValueError | IndexError]:
+    ) -> Raises[Isophote, ValueError]:
         """One isophote of semimajor axis `sma`, from the last of `isophote_list` when it has
         any, else from this fit's ellipse, as Photutils' `fit_isophote`; the isophote is not
-        added to the list (append it). Semimajor axis 0 gives the central pixel; `noniterate`,
-        or `sma` above `maxrit`, measures without fitting (code 4). `step` and `linear` are
-        Photutils' and change nothing here, as there. `ValueError` for an unknown `integrmode`
-        or `maxit` below 1; `IndexError` where the central pixel is masked or off the image."""
-        settings = _settings(conver, minit, maxit, fflag, maxgerr, going_inwards)
+        added to the list (append it). `step` and `linear` set the ring the area integrators
+        read, the ellipse's own by default. Semimajor axis 0 gives the central pixel, NaN where
+        that is masked; `noniterate`, or `sma` above `maxrit`, measures without fitting (code 4,
+        or 1 where fewer than `fflag` of the samples were kept). `maxgerr` and `going_inwards`
+        are older Photutils' and change nothing. `ValueError` for an unknown `integrmode`,
+        `maxit` below 1, a `sma` that is negative or not finite, or a `step` that is not above
+        0."""
         _check(integrmode, maxit)
+        if not (sma >= 0.0 and isfinite(sma)):
+            raise ValueError(f"sma must be finite and nonnegative, got {sma}")
         start = duplicate(self.geometry)
         if isophote_list is not None:
             if len(isophote_list.isophotes) > 0:
                 last = len(isophote_list.isophotes) - 1
                 start = duplicate(isophote_list.isophotes[last].state.geometry)
-        return _fit_one(self, start, sma, settings, sclip, n_clip, integrmode, maxrit, noniterate)
+        if step is not None:
+            start.astep = step
+        if linear is not None:
+            start.linear_growth = linear
+        if not start.astep > 0.0:
+            raise ValueError(f"step must be above 0, got {start.astep}")
+        settings = Settings(conver=conver, fflag=fflag, minit=minit, maxit=maxit)
+        how = _Reading(sclip=sclip, n_clip=n_clip, integrmode=integrmode.copy(), maxrit=maxrit)
+        return _fit_one(self, start, sma, settings, how, noniterate)
 
     def fit_image(
-        self: InOut[Self], sma0: f64 | None = None, minsma: f64 = 0.0,
-        maxsma: f64 | None = None, step: f64 = 0.1, conver: f64 = 0.05, minit: int = 10,
-        maxit: int = 50, fflag: f64 = 0.7, maxgerr: f64 = 0.5, sclip: f64 = 3.0,
-        n_clip: int = 0, integrmode: str = "bilinear", linear: bool | None = None,
-        maxrit: f64 | None = None, fix_center: bool = False, fix_pa: bool = False,
-        fix_eps: bool = False,
-    ) -> Raises[IsophoteList, ValueError | IndexError]:
+        self, sma0: f64 | None = None, minsma: f64 = 0.0, maxsma: f64 | None = None,
+        step: f64 | None = None, conver: f64 = 0.05, minit: int = 10, maxit: int = 50,
+        fflag: f64 = 0.7, maxgerr: f64 = 0.5, sclip: f64 = 3.0, n_clip: int = 0,
+        integrmode: str = "bilinear", linear: bool | None = None, maxrit: f64 | None = None,
+        fix_center: bool = False, fix_pa: bool = False, fix_eps: bool = False,
+    ) -> Raises[IsophoteList, ValueError]:
         """The isophotes of the image sorted by semimajor axis, as Photutils' `fit_image`:
-        outward from `sma0` (the ellipse's own when None or 0) by `step`, a fraction of the
-        axis or pixels when `linear`, until two isophotes in a row fail or `maxsma`; then
-        inward to `minsma`, and the central pixel when `minsma` is 0. An isophote with too few
-        samples to be kept ends the way out, and so does one measured past `maxrit` that no
-        longer meets the image when `maxsma` is None or infinite; Photutils never returns from
-        either. With everything fixed, or no meaningful first fit, the list is empty, with an
-        `AstropyUserWarning`.
+        outward from `sma0` (the ellipse's own by default) by `step`, a fraction of the axis or
+        pixels when `linear` (each the ellipse's own by default), to `maxsma`; then inward from
+        the first isophote to `minsma`, and the central pixel when `minsma` is 0.
 
-        `ValueError` for an unknown `integrmode`, `maxit` below 1, a first axis below 0, a `step`
-        that does not take it outward (0, negative or NaN), an `eps` of 1 with an area
-        integrator, or a `minsma` of NaN; `IndexError` where the first isophote cannot
-        be fitted or the central pixel is masked or off the image, as in Photutils."""
+        The way out ends early at an isophote that cannot be fitted. After two in a row whose
+        fit diverged (code 5) or whose gradient's relative error is above `maxgerr`, or one with
+        too few samples (1), it ends too without `maxsma`, and with it the rest are measured
+        along the last ellipse. With everything fixed, or no meaningful first fit, the list is
+        empty, with an `AstropyUserWarning`.
+
+        `ValueError` for an unknown `integrmode`, `maxit` below 1, a first axis that is not
+        above 0 or not between `minsma` and `maxsma`, a limit of NaN, or a `step` that does not
+        take the axis outward."""
         _check(integrmode, maxit)
-        found: list[Isophote] = []
-        sma = self.geometry.sma
-        if sma0 is not None:
-            if sma0 != 0.0:
-                sma = sma0
-        growth = self.geometry.linear_growth
+        geometry = duplicate(self.geometry)
+        sma = geometry.sma if sma0 is None else sma0
+        _check_range(sma, minsma, maxsma)
+        if step is not None:
+            geometry.astep = step
+        growth = geometry.astep
         if linear is not None:
-            self.geometry.linear_growth = linear
-            growth = linear
-        if fix_center and fix_pa and fix_eps:
-            warnings.warn(": Everything is fixed. Fit not possible.", AstropyUserWarning)
-            return IsophoteList(isophotes=found)
-        next_sma = sma + step if growth else sma * (1.0 + step)
+            geometry.linear_growth = linear
+        next_sma = sma + growth if geometry.linear_growth else sma * (1.0 + growth)
         if not next_sma > sma:
-            raise ValueError(f"step must take sma, {sma}, outward, got {step}")
-        if sma < 0.0:
-            raise ValueError(f"the first sma must not be negative, got {sma}")
-        if isnan(minsma):
-            raise ValueError("minsma must not be NaN")
-        check_usable(self.geometry, is_area(integrmode))
+            raise ValueError(f"step must take sma, {sma}, outward, got {growth}")
         if fix_center or fix_pa or fix_eps:
-            self.geometry.fix = [fix_center, fix_center, fix_pa, fix_eps]
-        outer = _settings(conver, minit, maxit, fflag, maxgerr, False)
-        noiter = False
-        first = True
-        while True:
-            outer.minit = minit
-            if first:
-                outer.minit = 2 * minit
-            first = False
-            iso = _fit_next(
-                self, found, sma, outer, sclip, n_clip, integrmode, maxrit, noiter,
-            )
-            if iso.stop_code < 0 or iso.stop_code == 1:
-                if len(found) == 1:
-                    warnings.warn("No meaningful fit was possible.", AstropyUserWarning)
-                    return IsophoteList(isophotes=[])
-                _fix_last(self, found, -1)
-                count = len(found)
-                code = found[count - 1].stop_code
-                if count > 2 and ((code == 5 and found[count - 2].stop_code == 5) or code == 1):
-                    if _positive(maxsma) and _above(maxsma, found[count - 1].sma):
-                        noiter = True
-                    else:
-                        break
-            if len(found) == 0:
-                raise IndexError("list index out of range")
-            missed = iso.stop_code == 4 and iso.n_data == 0
-            if not iso.valid or (missed and not _bounded(maxsma)):
-                break
-            sma = found[len(found) - 1].state.geometry.update_sma(step)
-            if _positive(maxsma) and not _above(maxsma, sma):
-                break
-        sma, inward = found[0].state.geometry.reset_sma(step)
-        inner = _settings(conver, minit, maxit, fflag, maxgerr, True)
-        while True:
-            iso = _fit_next(self, found, sma, inner, sclip, n_clip, integrmode, maxrit, False)
-            if iso.stop_code < 0:
-                _fix_last(self, found, 0)
-            if iso.stop_code == 3:
-                break
-            sma = found[len(found) - 1].state.geometry.update_sma(inward)
-            limit = minsma
-            if limit < 0.5:
-                limit = 0.5
-            if sma <= limit:
-                break
-        if minsma == 0.0:
-            defaults = _settings(0.05, 10, 50, 0.7, 0.5, False)
-            _fit_next(self, found, 0.0, defaults, 3.0, 0, "bilinear", None, False)
+            geometry.fix = [fix_center, fix_center, fix_pa, fix_eps]
+        found: list[Isophote] = []
+        if geometry.fix[0] and geometry.fix[1] and geometry.fix[2] and geometry.fix[3]:
+            warnings.warn("Everything is fixed. Fit not possible.", AstropyUserWarning)
+            return IsophoteList(isophotes=found)
+        settings = Settings(conver=conver, fflag=fflag, minit=2 * minit, maxit=maxit)
+        how = _Reading(sclip=sclip, n_clip=n_clip, integrmode=integrmode.copy(), maxrit=maxrit)
+        first = _fit_one(self, geometry, sma, settings, how, False)
+        if first.stop_code == 1 or first.stop_code == 3 or first.stop_code == 5:
+            warnings.warn(_failure(first, fflag), AstropyUserWarning)
+            return IsophoteList(isophotes=found)
+        found.append(first)
+        settings.minit = minit
+        _outward(self, found, growth, settings, how, maxsma, maxgerr)
+        _inward(self, found, growth, settings, how, minsma)
         result = IsophoteList(isophotes=found)
         result.sort()
         return result
 
 
-def _settings(
-    conver: f64, minit: int, maxit: int, fflag: f64, maxgerr: f64, going_inwards: bool,
-) -> Settings:
-    """The fitter's settings."""
-    return Settings(
-        conver=conver, fflag=fflag, maxgerr=maxgerr, minit=minit, maxit=maxit,
-        going_inwards=going_inwards,
-    )
+class _Reading(Struct):
+    """How every isophote of a fit reads the image."""
+
+    sclip: f64  # the clipping limit, in standard deviations
+    n_clip: int  # how many passes of sigma clipping
+    integrmode: str  # the integrator's name
+    maxrit: f64 | None  # the semimajor axis past which isophotes are measured, not fitted
+
+
+def _any_nonfinite(image: Array[f64, 2], mask: Array[bool, 2]) -> bool:
+    """Whether a pixel that `mask` leaves in is NaN or infinite."""
+    for j in range(image.shape[0]):
+        for i in range(image.shape[1]):
+            if not isfinite(image[j, i]) and not mask[j, i]:
+                return True
+    return False
 
 
 def _check(integrmode: str, maxit: int) -> Raises[None, ValueError]:
-    """`ValueError` for an unknown integrator or no iterations, where Photutils fails later
-    with `KeyError` or `AttributeError`."""
+    """`ValueError` for an unknown integrator or no iterations."""
     known = integrmode == "bilinear" or integrmode == "nearest_neighbor"
     if not known and integrmode != "mean" and integrmode != "median":
         raise ValueError(
@@ -208,103 +193,145 @@ def _check(integrmode: str, maxit: int) -> Raises[None, ValueError]:
         raise ValueError(f"maxit must be at least 1, got {maxit}")
 
 
-def _positive(value: f64 | None) -> bool:
-    """Python's truth of an optional limit: given and not 0."""
-    if value is None:
-        return False
-    return value != 0.0
+def _check_range(sma: f64, minsma: f64, maxsma: f64 | None) -> Raises[None, ValueError]:
+    """`ValueError` for a first semimajor axis that is not above 0 or not between the limits,
+    or a limit of NaN."""
+    if not (sma > 0.0 and isfinite(sma)):
+        raise ValueError(f"the first sma must be finite and above 0, got {sma}")
+    if isnan(minsma):
+        raise ValueError("minsma must not be NaN")
+    if sma < minsma:
+        raise ValueError(f"the first sma, {sma}, must not be below minsma, {minsma}")
+    if maxsma is not None:
+        if isnan(maxsma):
+            raise ValueError("maxsma must not be NaN")
+        if sma > maxsma:
+            raise ValueError(f"the first sma, {sma}, must not be above maxsma, {maxsma}")
 
 
-def _bounded(limit: f64 | None) -> bool:
-    """Whether `limit` is given, not 0 and below infinity."""
-    if limit is None:
-        return False
-    return limit != 0.0 and limit < inf
+def _failure(first: Isophote, fflag: f64) -> str:
+    """The warning for a fit whose first isophote failed."""
+    reason = (
+        "the ellipse diverged or no meaningful intensity gradient could be measured. Check the "
+        + "starting ellipse, or try a slightly different sma0."
+    )
+    advice = (
+        " Check that the starting ellipse is inside the image and that its data are not masked."
+    )
+    if not first.valid:
+        reason = "it has too few valid data points or its harmonic fit failed." + advice
+    elif first.stop_code == 1:
+        reason = f"the fraction of valid data points is smaller than fflag ({fflag})." + advice
+    return (
+        f"No meaningful fit was possible. The first isophote (sma={first.sma}) failed with stop "
+        + f"code {first.stop_code} because {reason}"
+    )
 
 
-def _above(limit: f64 | None, value: f64) -> bool:
-    """Whether the given `limit` is above `value`."""
-    if limit is None:
-        return False
-    return limit > value
+def _outward(
+    ellipse: Ellipse, found: InOut[list[Isophote]], step: f64, settings: Settings,
+    how: _Reading, maxsma: f64 | None, maxgerr: f64,
+) -> None:
+    """Fits outward from the one isophote of `found`, adding to it, as Photutils' `fit_image`
+    does: each fit starts from the ellipse before."""
+    noiter = False
+    exceeded = _uncertain(found[0], maxgerr)
+    while True:
+        last = len(found) - 1
+        sma = found[last].state.geometry.update_sma(step)
+        if maxsma is not None:
+            if sma > maxsma * (1.0 + _LIMIT):
+                return
+        start = duplicate(found[last].state.geometry)
+        iso = _fit_one(ellipse, start, sma, settings, how, noiter)
+        code = iso.stop_code
+        if code == 3:
+            return
+        found.append(iso)
+        stopping = False
+        if code == 1 or code == 5:
+            _fix_last(ellipse, found, last)
+            stopping = code == 1 or found[last].stop_code == 5
+        uncertain = _uncertain(found[last + 1], maxgerr)
+        if stopping or (uncertain and exceeded):
+            if maxsma is None:
+                return
+            if not maxsma > sma:
+                return
+            noiter = True
+        exceeded = uncertain
 
 
-def _fit_next(
-    ellipse: Ellipse, found: InOut[list[Isophote]], sma: f64, settings: Settings, sclip: f64,
-    n_clip: int, integrmode: str, maxrit: f64 | None, noniterate: bool,
-) -> Raises[Isophote, IndexError]:
-    """The isophote of `sma` from the last of `found`, or the fit's ellipse when `found` is
-    empty, added to `found` when valid; a copy is returned."""
-    count = len(found)
-    start = duplicate(ellipse.geometry)
-    if count > 0:
-        start = duplicate(found[count - 1].state.geometry)
-    iso = _fit_one(ellipse, start, sma, settings, sclip, n_clip, integrmode, maxrit, noniterate)
-    if iso.valid:
-        found.append(isophote_copy(iso))
-    return iso
+def _inward(
+    ellipse: Ellipse, found: InOut[list[Isophote]], step: f64, settings: Settings,
+    how: _Reading, minsma: f64,
+) -> None:
+    """Fits inward from the first isophote of `found` to `minsma`, or half a pixel where that is
+    less, adding to it, and adds the central pixel when `minsma` is 0. An isophote that cannot
+    be fitted is skipped, and one that diverged takes the ellipse before it."""
+    sma, inward = found[0].state.geometry.reset_sma(step)
+    before = 0
+    while sma >= max(minsma, 0.5) * (1.0 - _LIMIT):
+        start = duplicate(found[before].state.geometry)
+        iso = _fit_one(ellipse, start, sma, settings, how, False)
+        sma = iso.state.geometry.update_sma(inward)
+        if iso.stop_code == 3:
+            continue
+        diverged = iso.stop_code == 5
+        found.append(iso)
+        if diverged:
+            _fix_last(ellipse, found, before)
+        before = len(found) - 1
+    if minsma == 0.0:
+        start = duplicate(found[before].state.geometry)
+        found.append(_fit_one(ellipse, start, 0.0, settings, how, False))
+
+
+def _uncertain(iso: Isophote, maxgerr: f64) -> bool:
+    """Whether the gradient has no relative error or one above `maxgerr`."""
+    relative = iso.gradient_rel_err
+    if relative is None:
+        return True
+    return relative > maxgerr
 
 
 def _fit_one(
-    ellipse: Ellipse, start: Owned[EllipseGeometry], sma: f64, settings: Settings, sclip: f64,
-    n_clip: int, integrmode: str, maxrit: f64 | None, noniterate: bool,
-) -> Raises[Isophote, IndexError]:
-    """Photutils' `_iterative` or `_non_iterative` from `start`, a copy, given semimajor axis
-    `sma`."""
+    ellipse: Ellipse, start: Owned[EllipseGeometry], sma: f64, settings: Settings,
+    how: _Reading, noniterate: bool,
+) -> Isophote:
+    """Photutils' `_fit_isophote` from `start`, a copy, given semimajor axis `sma`."""
     geometry = start
     geometry.sma = sma
-    geometry.reset_sma_dependent()
-    if noniterate or (_positive(maxrit) and _above_limit(sma, maxrit)):
-        fixed = geometry.fix.copy()
-        state = sampling(geometry, sclip, n_clip, integrmode)
-        if ellipse.masked:
-            update(state, ellipse.image, ellipse.mask, fixed)
-            return measure(state, ellipse.image, ellipse.mask, 0, True, 4)
-        update(state, ellipse.image, None, fixed)
-        return measure(state, ellipse.image, None, 0, True, 4)
-    if sma > 0.0:
-        state = sampling(geometry, sclip, n_clip, integrmode)
-        if ellipse.masked:
-            return fit(state, ellipse.image, ellipse.mask, settings)
-        return fit(state, ellipse.image, None, settings)
-    state = sampling(geometry, 3.0, 0, "bilinear")
-    if ellipse.masked:
-        return fit_central(state, ellipse.image, ellipse.mask)
-    return fit_central(state, ellipse.image, None)
-
-
-def _above_limit(sma: f64, limit: f64 | None) -> bool:
-    """Whether `sma` is above the given `limit`."""
-    if limit is None:
-        return False
-    return sma > limit
+    geometry._reset_sma_dependent()
+    only = noniterate
+    limit = how.maxrit
+    if limit is not None:
+        only = only or sma > limit
+    fixed = geometry.fix.copy()
+    if sma == 0.0:
+        pixel = sampling(geometry, 3.0, 0, "bilinear")
+        return fit_central(pixel, ellipse.image, ellipse.mask if ellipse.masked else None)
+    state = sampling(geometry, how.sclip, how.n_clip, how.integrmode)
+    if not only:
+        return fit(state, ellipse.image, ellipse.mask if ellipse.masked else None, settings)
+    iso = unfitted(state, ellipse.image, ellipse.mask if ellipse.masked else None, fixed)
+    if iso.stop_code == 4 and f64(iso.n_data) < f64(iso.n_data + iso.n_flag) * settings.fflag:
+        iso.stop_code = 1
+    return iso
 
 
 def _fix_last(ellipse: Ellipse, found: InOut[list[Isophote]], index: int) -> None:
-    """Photutils' `_fix_last_isophote`: the last isophote takes the geometry of the one at
-    `index` once it is removed, is sampled and measured again, and goes back with code 5 in
-    place of a negative code."""
-    if len(found) == 0:
-        return
+    """Photutils' `_fix_last_isophote`: the last isophote takes the ellipse of the one at
+    `index`, before it, and is sampled and measured again; its geometry has no errors."""
     iso = found.pop()
-    code = iso.stop_code
-    if code < 0:
-        code = 5
     n_iter = iso.n_iter
-    valid = iso.valid
-    position = index
-    if position < 0:
-        position += len(found)
+    code = iso.stop_code
+    iso.fix_geometry(found[index])
     state = iso.state
-    state.geometry.eps = found[position].state.geometry.eps
-    state.geometry.pa = found[position].state.geometry.pa
-    state.geometry.x0 = found[position].state.geometry.x0
-    state.geometry.y0 = found[position].state.geometry.y0
     state.extracted = False
-    fixed = state.geometry.fix.copy()
-    if ellipse.masked:
-        update(state, ellipse.image, ellipse.mask, fixed)
-        found.append(measure(state, ellipse.image, ellipse.mask, n_iter, valid, code))
-    else:
-        update(state, ellipse.image, None, fixed)
-        found.append(measure(state, ellipse.image, None, n_iter, valid, code))
+    update(state, ellipse.image, ellipse.mask if ellipse.masked else None, None)
+    again = measure(
+        state, ellipse.image, ellipse.mask if ellipse.masked else None, n_iter, True, code,
+    )
+    clear_geometry_errors(again)
+    found.append(again)

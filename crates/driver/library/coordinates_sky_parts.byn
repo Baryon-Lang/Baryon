@@ -11,23 +11,25 @@ gives AstroPy's bits.
 
 from astrobaryon import units as u
 from astrobaryon.time import Time
+from astrobaryon_time_rules import BYEAR_STR, ISO, JYEAR_STR
 from astrobaryon_frames import space_motion_full, wrap_longitude
 from coordinates_angle import Latitude, Longitude
 from coordinates_angles import angle_to, angle_wrap, latitude_check
 from coordinates_dated import DatedFrame
 from coordinates_dated_more import is_dated_more, made_frame
-from coordinates_dated_paths import EQUINOX, OBSTIME, Held, held_at_vector, held_radians
-from coordinates_dated_paths import held_vector, is_direction, position_vector
+from coordinates_dated_paths import EQUINOX, OBSTIME, Attributes, Held, frame_attributes
+from coordinates_dated_paths import held_at_vector, held_radians, held_vector, is_direction
+from coordinates_dated_paths import position_vector
 from coordinates_frame_paths import FrameStep, carried, carried_by_angles, stepped
 from coordinates_frames import (
-    ECLIPTIC_FRAME, GALACTIC_FRAME, ICRS_FRAME, LSRD_FRAME, LSRK_FRAME, LSR_FRAME,
+    ECLIPTIC_FRAME, HELIO_IAU76_FRAME, ICRS_FRAME, LSRD_FRAME, LSRK_FRAME, LSR_FRAME,
     SUPERGALACTIC_FRAME,
 )
 from coordinates_frames import GALACTOCENTRIC_FRAME
 from coordinates_frames import CIRS_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GCRS_FRAME
 from coordinates_frames import GEO_MEAN_FRAME, GEO_TRUE_FRAME, HCRS_FRAME, HELIO_MEAN_FRAME
 from coordinates_frames import HELIO_TRUE_FRAME, PRECESSED_FRAME, TETE_FRAME, TRUE_ECLIPTIC_FRAME
-from coordinates_frames import default_equinox, equinox_parts, frame_code, is_fk4
+from coordinates_frames import default_equinox, equinox_parts, frame_code, is_fk4, is_galactic
 from coordinates_lengths import LENGTH_PC, length_factor
 from erfa import ErfaError
 from math import atan2, cos, hypot, isnan, nan, sin, sqrt
@@ -41,21 +43,22 @@ def unit_name(code: int) -> str:
 
 
 def held_longitude(h: Held[f64]) -> Longitude[f64]:
-    """The held longitude as a `Longitude`, in the unit it is held in. A held longitude is
-    always a number `Longitude` takes, so its `ValueError` cannot happen."""
+    """The held longitude as a `Longitude` in degrees, the unit AstroPy gives a frame's angles
+    in, whatever a transform left it in (roadmap 4.2.18.40). A held longitude is always a number
+    `Longitude` takes, so its `ValueError` cannot happen."""
     try:
-        return Longitude(h.lon, unit_name(h.unit_code))
+        return Longitude(angle_to(h.lon, unit_name(h.unit_code), "deg"), "deg")
     except ValueError as error:
         assert False, error.message
     return Longitude(nan * u.deg)
 
 
 def held_latitude(h: Held[f64]) -> Latitude[f64]:
-    """The held latitude as a `Latitude`, in the unit it is held in. A held latitude is
+    """The held latitude as a `Latitude` in degrees, as `held_longitude`. A held latitude is
     always within ±90°, so `Latitude`'s `ValueError` cannot happen."""
     latitude: Latitude[f64] | None = None
     try:
-        latitude = Latitude(h.lat, unit_name(h.unit_code))
+        latitude = Latitude(angle_to(h.lat, unit_name(h.unit_code), "deg"), "deg")
     except ValueError as error:
         assert False, error.message
     assert latitude is not None
@@ -106,7 +109,7 @@ def keyword_family(
     latitude and a proper motion in one coordinate only."""
     code = frame_code(frame)
     family = 0
-    if code == GALACTIC_FRAME:
+    if is_galactic(code):
         family = 2
     elif code in ecliptic_frames():
         family = 4
@@ -180,9 +183,9 @@ class NewPlace(Struct, Copy):
     """Where a new coordinate is: its frame, the frame's equinox, and its position, the
     longitude wrapped into 0 to 360°, as AstroPy's `SkyCoord` wraps it."""
 
-    frame_code: int  # the frame
-    equinox1: f64  # the equinox, a two-part TT Julian date
-    equinox2: f64
+    _frame_code: int  # the frame
+    _equinox1: f64  # the equinox, a two-part TT Julian date
+    _equinox2: f64
     lon: f64  # the longitude, wrapped, in degrees
     lat: f64  # the latitude, in degrees
 
@@ -267,14 +270,36 @@ def bearing(apart: f64, lat1: f64, lat2: f64) -> f64:
 
 
 def equinox_time(equinox1: f64, equinox2: f64) -> Time[f64]:
-    """The equinox `equinox1 + equinox2`, a two-part TT Julian date, as a `Time` in TT."""
+    """The equinox `equinox1 + equinox2`, a two-part TT Julian date, as a `Time` in TT, which is
+    written as AstroPy writes it: `J2000.000` or `B1950.000` for an epoch, else as a date."""
     time: Time[f64] | None = None
     try:
         time = Time(equinox1, equinox2, format="jd", scale="tt")
     except ValueError as error:
         assert False, error.message
     assert time is not None
+    julian = time.jyear
+    besselian = time.byear
+    if abs(julian - round(julian, 3)) < 1e-9:
+        time._format_code = JYEAR_STR
+    elif abs(besselian - round(besselian, 3)) < 1e-9:
+        time._format_code = BYEAR_STR
+    else:
+        time._format_code = ISO
     return time
+
+
+def equinox_carried(
+    code: int, attributes: Attributes, equinox1: f64, equinox2: f64,
+) -> Time[f64] | None:
+    """`SkyCoord.equinox`: the equinox of a coordinate with `attributes` in the frame numbered
+    `code`, when that frame has one, for an offset frame the one its origin is in, or when the
+    coordinate was given one; else none, as in AstroPy."""
+    offset = attributes.offset
+    base = code if offset is None else offset.base
+    if (attributes.given | frame_attributes(base)) & EQUINOX == 0:
+        return None
+    return equinox_time(equinox1, equinox2)
 
 
 def has_rates(pm_lon_coslat: f64, pm_lat: f64) -> bool:
@@ -298,8 +323,8 @@ def moved_place(
     message when `pmsafe` fails."""
     if start is None:
         raise ValueError(
-            "This object has no associated `obstime`. apply_space_motion() must receive "
-            + "an obstime"
+            "This object has no associated `obstime`. apply_space_motion() must "
+            + "receive a time difference, `dt`, and not a new obstime."
         )
     if not has_rates(pm_lon_coslat, pm_lat) or moved:
         raise ValueError("SkyCoord requires velocity data to evolve the position.")
@@ -367,7 +392,7 @@ def ecliptic_frames() -> list[int]:
     """The frames whose longitude and latitude AstroPy calls `lon` and `lat`."""
     return [
         ECLIPTIC_FRAME, TRUE_ECLIPTIC_FRAME, HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, GEO_MEAN_FRAME,
-        GEO_TRUE_FRAME,
+        GEO_TRUE_FRAME, HELIO_IAU76_FRAME,
     ]
 
 
@@ -384,8 +409,8 @@ def place_frame(
     """The dated frame a new coordinate at `where` is in, observed at `obstime` or the default,
     when its frame is one of `coordinates_dated_more`'s; none for any other frame. Raises
     `ValueError` as `gcrs_frame` does."""
-    _not_centred(where.frame_code)
-    return made_frame(where.frame_code, (where.equinox1, where.equinox2), obstime)
+    _not_centred(where._frame_code)
+    return made_frame(where._frame_code, (where._equinox1, where._equinox2), obstime)
 
 
 def many_place_frame(
@@ -393,8 +418,8 @@ def many_place_frame(
 ) -> Raises[DatedFrame | None, ValueError]:
     """`place_frame` for new positions observed at `times`, which must be one time when the
     frame is one of `coordinates_dated_more`'s."""
-    _not_centred(where.frame_code)
-    if not is_dated_more(where.frame_code):
+    _not_centred(where._frame_code)
+    if not is_dated_more(where._frame_code):
         return None
     return place_frame(where, one_time(times))
 
@@ -422,8 +447,8 @@ class Target(Struct, Copy):
     """The equinox, a two-part TT Julian date, and the time of observation a transform gives
     the coordinate in its new frame."""
 
-    equinox1: f64
-    equinox2: f64
+    _equinox1: f64
+    _equinox2: f64
     obstime: Time[f64] | None  # `None` keeps the coordinate's own, or none
 
 

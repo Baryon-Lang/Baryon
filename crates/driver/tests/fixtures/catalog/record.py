@@ -39,6 +39,9 @@ then the same quantity, method and cutout lines for the catalog of that image ma
 case's catalog as its `detection_catalog`. Every float is written with `repr`, so it reads
 back to the same bits.
 
+The `gini` and cutout lines of the catalogs with a detection catalog were recorded with Photutils
+3.2.0, which corrects them (roadmap 4.7.64). Its other lines are 3.1.1's.
+
 Since 2026-12-23 it is recorded with Baryon's correctly rounded functions in place of the C
 library's: `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
 """

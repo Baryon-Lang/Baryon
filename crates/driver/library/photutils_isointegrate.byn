@@ -1,4 +1,4 @@
-"""Photutils-Baryon's isophote integrators (roadmap 4.7.13), as Photutils 3.1.1's
+"""Photutils-Baryon's isophote integrators (roadmap 4.7.13), as Photutils 3.2.0's
 `isophote/integrator.py`: how one sample along an ellipse reads the image, at the point by its
 nearest pixel or by bilinear interpolation, or over the sector of the ring about the point by
 the mean or the median of its pixels, and the names of those four modes. Internal to the standard
@@ -8,12 +8,13 @@ Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clau
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import cos, pow, sin, sqrt
+from math import atan2, cos, isfinite, isnan, nan, pi, sin, sqrt
 
 from photutils_isogeometry import EllipseGeometry, whole
+from photutils_isopixels import bilinear, nearest
 
 NEAREST_NEIGHBOR: Final = "nearest_neighbor"
-"""The integrator that reads the pixel a point falls in."""
+"""The integrator that reads the pixel whose centre is nearest a point."""
 BILINEAR: Final = "bilinear"
 """The integrator that interpolates between the four pixels about a point."""
 MEAN: Final = "mean"
@@ -41,26 +42,123 @@ def is_area(mode: str) -> bool:
     return mode == MEAN or mode == MEDIAN
 
 
-def integrate(
-    mode: str, image: Array[f64, 2], mask: Array[bool, 2] | None,
-    geometry: InOut[EllipseGeometry], radius: f64, phi: f64, points: InOut[Points],
-) -> tuple[f64, f64]:
-    """Reads the image at polar angle `phi` and `radius` with integrator `mode`, adding the
-    sample to `points` unless it falls off the image or on a masked pixel, and gives the step to
-    the next polar angle and the area one sample stands for, as Photutils' integrators'
-    `integrate`, `get_polar_angle_step` and `get_sector_area`."""
-    if mode == NEAREST_NEIGHBOR:
-        _nearest(image, mask, geometry, radius, phi, points)
-        return (1.0 / radius, 1.0)
-    if mode == BILINEAR:
-        _bilinear(image, mask, geometry, radius, phi, points)
-        return (1.0 / radius, 2.0)
-    return _sector(mode == MEDIAN, image, mask, geometry, radius, phi, points)
+def walk(
+    interpolated: bool, image: Array[f64, 2], mask: Array[bool, 2] | None,
+    geometry: EllipseGeometry, points: InOut[Points],
+) -> int:
+    """Reads the image once round the ellipse, about a pixel a step and at most 0.5 radians,
+    bilinearly when `interpolated` and else at the nearest pixel, as Photutils'
+    `compute_polar_path` and `integrate_path`; gives how many points it tried."""
+    tried = 0
+    radius = geometry.initial_polar_radius
+    phi = geometry.initial_polar_angle
+    last = phi + pi * 2.0
+    while phi < last:
+        tried += 1
+        x = radius * cos(phi + geometry.pa) + geometry.x0
+        y = radius * sin(phi + geometry.pa) + geometry.y0
+        value = bilinear(image, mask, x, y) if interpolated else nearest(image, mask, x, y)
+        if not isnan(value):
+            _store(points, phi, radius, value)
+        onward = phi + min(1.0 / radius, 0.5)
+        if not onward > phi:
+            break
+        phi = onward
+        radius = geometry.radius(phi)
+    return tried
 
 
-def _inside(i: int, j: int, image: Array[f64, 2]) -> bool:
-    """Whether column `i` and row `j` are in Photutils' `range(nx - 1)` and `range(ny - 1)`."""
-    return 0 <= i and i < image.shape[1] - 1 and 0 <= j and j < image.shape[0] - 1
+def walk_sectors(
+    median: bool, image: Array[f64, 2], mask: Array[bool, 2] | None,
+    geometry: InOut[EllipseGeometry], points: InOut[Points],
+) -> tuple[int, f64]:
+    """Reads the ring's sectors round the ellipse, their mean or, with `median`, their median,
+    as Photutils' `integrate_sectors`; gives how many sectors it tried and their mean area."""
+    tried = 0
+    areas = 0.0
+    radius = geometry.initial_polar_radius
+    phi = geometry.initial_polar_angle
+    while phi <= pi * 2.0:
+        tried += 1
+        xs, ys = geometry.initialize_sector_geometry(phi)
+        areas += geometry.sector_area
+        value = _sector(median, image, mask, geometry, xs, ys)
+        if isnan(value) and _box_inside(image, xs, ys):
+            x = radius * cos(phi + geometry.pa) + geometry.x0
+            y = radius * sin(phi + geometry.pa) + geometry.y0
+            value = bilinear(image, mask, x, y)
+        if not isnan(value):
+            _store(points, phi, radius, value)
+        _, phi2 = geometry.polar_angle_sector_limits()
+        phi += min(geometry.sector_angular_width / 2.0 + phi2 - phi, 0.5)
+        radius = geometry.radius(phi)
+    return (tried, areas / f64(tried))
+
+
+def _box(xs: list[f64], ys: list[f64]) -> tuple[int, int, int, int]:
+    """The first column and row, and the last, of the box about a sector's four corners, a
+    pixel wider each way."""
+    i1 = whole(min(min(xs[0], xs[1]), min(xs[2], xs[3]))) - 1
+    j1 = whole(min(min(ys[0], ys[1]), min(ys[2], ys[3]))) - 1
+    i2 = whole(max(max(xs[0], xs[1]), max(xs[2], xs[3]))) + 1
+    j2 = whole(max(max(ys[0], ys[1]), max(ys[2], ys[3]))) + 1
+    return (i1, j1, i2, j2)
+
+
+def _box_inside(image: Array[f64, 2], xs: list[f64], ys: list[f64]) -> bool:
+    """Whether the box about a sector is on the image, short of its last row and column."""
+    i1, j1, i2, j2 = _box(xs, ys)
+    return i1 >= 0 and j1 >= 0 and i2 < image.shape[1] - 1 and j2 < image.shape[0] - 1
+
+
+def _sector(
+    median: bool, image: Array[f64, 2], mask: Array[bool, 2] | None, geometry: EllipseGeometry,
+    xs: list[f64], ys: list[f64],
+) -> f64:
+    """The mean, or with `median` the median, of the pixels of the last sector set in
+    `geometry`, whose corners are `xs` and `ys`, that are not masked and are finite; NaN with
+    fewer than 7 of them, or when the box about the sector leaves the image."""
+    if not _box_inside(image, xs, ys):
+        return nan
+    i1, j1, i2, j2 = _box(xs, ys)
+    phi1, phi2 = geometry.polar_angle_sector_limits()
+    sma1, sma2 = geometry.bounding_ellipses()
+    one = 1.0 - geometry.eps
+    # No pixel of the ring is nearer the centre, or farther, than this, so most need no angle.
+    nearest_radius = 0.999 * sma1 * min(one, 1.0)
+    farthest_radius = 1.001 * sma2 * max(one, 1.0)
+    values: list[f64] = []
+    total = 0.0
+    for j in range(j1, j2):
+        dy = f64(j) - geometry.y0
+        for i in range(i1, i2):
+            dx = f64(i) - geometry.x0
+            radius = sqrt(dx * dx + dy * dy)
+            if radius < nearest_radius or radius > farthest_radius:
+                continue
+            phi = (atan2(dy, dx) - geometry.pa) % (2.0 * pi)
+            if not (phi - phi1) % (2.0 * pi) < phi2 - phi1:
+                continue
+            across = one * cos(phi)
+            along = sin(phi)
+            share = one / sqrt(across * across + along * along)
+            if not (radius < sma2 * share and radius >= sma1 * share):
+                continue
+            value = image[j, i]
+            if _masked(mask, j, i) or not isfinite(value):
+                continue
+            total += value
+            values.append(value)
+    count = len(values)
+    if count < 7:
+        return nan
+    if not median:
+        return total / f64(count)
+    _sort(values)
+    upper = values[count // 2]
+    if count % 2 == 1:
+        return upper
+    return (values[count // 2 - 1] + upper) / 2.0
 
 
 def _masked(mask: Array[bool, 2] | None, j: int, i: int) -> bool:
@@ -68,87 +166,6 @@ def _masked(mask: Array[bool, 2] | None, j: int, i: int) -> bool:
     if mask is None:
         return False
     return mask[j, i]
-
-
-def _nearest(
-    image: Array[f64, 2], mask: Array[bool, 2] | None, geometry: EllipseGeometry, radius: f64,
-    phi: f64, points: InOut[Points],
-) -> None:
-    """The pixel the point falls in, truncating toward zero as Python's `int` does."""
-    i = whole(radius * cos(phi + geometry.pa) + geometry.x0)
-    j = whole(radius * sin(phi + geometry.pa) + geometry.y0)
-    if _inside(i, j, image) and not _masked(mask, j, i):
-        _store(points, phi, radius, image[j, i])
-
-
-def _bilinear(
-    image: Array[f64, 2], mask: Array[bool, 2] | None, geometry: EllipseGeometry, radius: f64,
-    phi: f64, points: InOut[Points],
-) -> None:
-    """The bilinear interpolation of the four pixels about the point, when none is masked."""
-    x = radius * cos(phi + geometry.pa) + geometry.x0
-    y = radius * sin(phi + geometry.pa) + geometry.y0
-    i = whole(x)
-    j = whole(y)
-    fx = x - f64(i)
-    fy = y - f64(j)
-    if not _inside(i, j, image):
-        return
-    if _masked(mask, j, i) or _masked(mask, j + 1, i) or _masked(mask, j, i + 1):
-        return
-    if _masked(mask, j + 1, i + 1):
-        return
-    qx = 1.0 - fx
-    qy = 1.0 - fy
-    sample = (
-        image[j, i] * qx * qy + image[j + 1, i] * qx * fy + image[j, i + 1] * fx * qy
-        + image[j + 1, i + 1] * fy * fx
-    )
-    _store(points, phi, radius, sample)
-
-
-def _sector(
-    median: bool, image: Array[f64, 2], mask: Array[bool, 2] | None,
-    geometry: InOut[EllipseGeometry], radius: f64, phi: f64, points: InOut[Points],
-) -> tuple[f64, f64]:
-    """The mean, or with `median` the median, of the unmasked pixels of the ring's sector about
-    `phi`, as Photutils' `_AreaIntegrator`: a sector with fewer than 7 pixels reads the point
-    bilinearly instead, and one whose box leaves the image gives nothing."""
-    xs, ys = geometry.initialize_sector_geometry(phi)
-    area = geometry.sector_area
-    step = geometry.sector_angular_width
-    i1 = whole(min(min(xs[0], xs[1]), min(xs[2], xs[3]))) - 1
-    j1 = whole(min(min(ys[0], ys[1]), min(ys[2], ys[3]))) - 1
-    i2 = whole(max(max(xs[0], xs[1]), max(xs[2], xs[3]))) + 1
-    j2 = whole(max(max(ys[0], ys[1]), max(ys[2], ys[3]))) + 1
-    phi1, phi2 = geometry.polar_angle_sector_limits()
-    if _inside(i1, j1, image) and _inside(i2, j2, image):
-        values: list[f64] = []
-        total = 0.0
-        sma1, sma2 = geometry.bounding_ellipses()
-        one = 1.0 - geometry.eps
-        for j in range(j1, j2):
-            for i in range(i1, i2):
-                rp, phip = geometry.to_polar(f64(i), f64(j))
-                if phip < phi2 and phip >= phi1:
-                    across = one * cos(phip)
-                    along = sin(phip)
-                    aux = one / sqrt(pow(across, 2.0) + pow(along, 2.0))
-                    if rp < sma2 * aux and rp >= sma1 * aux and not _masked(mask, j, i):
-                        total += image[j, i]
-                        values.append(image[j, i])
-        count = len(values)
-        if count < 7:
-            found = no_points()
-            _bilinear(image, mask, geometry, radius, phi, found)
-            if len(found.intensities) > 0:
-                _store(points, phi, radius, found.intensities[0])
-        elif median:
-            _sort(values)
-            _store(points, phi, radius, values[count // 2])
-        else:
-            _store(points, phi, radius, total / f64(count))
-    return (step / 2.0 + phi2 - phi, area)
 
 
 def _store(points: InOut[Points], phi: f64, radius: f64, value: f64) -> None:
@@ -159,9 +176,7 @@ def _store(points: InOut[Points], phi: f64, radius: f64, value: f64) -> None:
 
 
 def _sort(values: InOut[list[f64]]) -> None:
-    """Sorts `values` in increasing order, as Python's `list.sort` does for numbers that are
-    not NaN; the order among NaNs, which Python leaves where comparisons put them, is not
-    Python's."""
+    """Sorts `values`, none of them NaN, in increasing order."""
     for k in range(1, len(values)):
         value = values[k]
         at = k

@@ -21,9 +21,10 @@ fn the_reference_program_prints_scipys_numbers() -> io::Result<()> {
     )
 }
 
-/// Every count of diagonals up to three on each side and every size up to 29 gives what `solve` gives
-/// for the full matrix, for one and two right-hand sides, real and complex; `f32` agrees to its own
-/// digits. A singular matrix raises, whether it has three diagonals or more, and none needs entries.
+/// Every count of diagonals up to three on each side and every size up to 29 gives what `solve`
+/// gives for the full matrix, for one and two right-hand sides, real and complex; `f32` agrees to
+/// its own digits. A singular matrix raises, whether it has three diagonals or more, and none needs
+/// entries.
 #[test]
 fn banded_systems_are_solved_as_full_ones() -> io::Result<()> {
     let program = r"

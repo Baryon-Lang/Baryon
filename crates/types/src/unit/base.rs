@@ -5,9 +5,10 @@
 ///
 /// The list is `AstroPy` 8's irreducible units, in the same kinds, so that a quantity's kind
 /// here is its kind in `AstroPy`: the seven SI base units, the radian, and units of counting and
-/// of detectors that astronomy data carries. The degree Celsius and the dex are in the list
-/// because `AstroPy` makes them irreducible: a temperature with an offset and a logarithm have no
-/// scale to kelvin or to a plain number, so they convert only through rules of their own.
+/// of detectors that astronomy data carries. The degrees Celsius and Fahrenheit and the dex are
+/// in the list because `AstroPy` makes them irreducible: a temperature with an offset and a
+/// logarithm have no scale to kelvin or to a plain number, so they convert only through rules of
+/// their own.
 ///
 /// ```
 /// use types::BaseUnit;
@@ -65,11 +66,13 @@ pub enum BaseUnit {
     DegreeCelsius,
     /// The dex, `dex`: a base-10 logarithm.
     Dex,
+    /// The degree Fahrenheit, `deg_F`: a temperature measured from another offset zero.
+    DegreeFahrenheit,
 }
 
 impl BaseUnit {
     /// How many base units there are.
-    pub const COUNT: usize = 23;
+    pub const COUNT: usize = 24;
 
     /// Every base unit, in [`index`](Self::index) order.
     pub const ALL: [Self; Self::COUNT] = [
@@ -96,6 +99,7 @@ impl BaseUnit {
         Self::Sun,
         Self::DegreeCelsius,
         Self::Dex,
+        Self::DegreeFahrenheit,
     ];
 
     /// The unit's position in [`ALL`](Self::ALL), from 0.
@@ -131,6 +135,7 @@ impl BaseUnit {
             Self::Sun => "Sun",
             Self::DegreeCelsius => "deg_C",
             Self::Dex => "dex",
+            Self::DegreeFahrenheit => "deg_F",
         }
     }
 

@@ -11,9 +11,11 @@ They are internal, so a program's own `colors.byn` or `image.byn` is never hidde
 
 | Internal files | What they do |
 | --- | --- |
-| `colors`, `css_colors`, `cm` | Read color names; hold the CSS names; hold the colormaps |
+| `colors`, `css_colors`, `cm`, `cm_linear` | Read color names; hold the CSS names; hold the colormaps, and those that run evenly between a few colors |
 | `axes_base`, `artist`, `contour`, `transforms` | Hold an axes's titles, ranges, scales and ticks; hold what it draws; find contour lines and bands; find the ranges an axes shows |
-| `figure`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out and draw them; draw an axis's ticks and labels, a legend, an image and a colorbar |
+| `axes_marks`, `aspect` | Hold the methods that draw steps, bands and lines; widen a range so units have one length |
+| `axes_fields`, `mesh`, `quiver`, `axes_extras` | Hold the methods that draw values over a plane; lay out a mesh's cells; work out arrows; list what only some programs draw |
+| `figure`, `figure_links`, `axes_draw`, `axes_role`, `axis`, `legend`, `image`, `colorbar` | Lay a grid of axes out; share ranges and size rows and columns; draw one axes and those attached to it; say which is attached to which; draw an axis's ticks and labels, a legend, an image and a colorbar |
 | `backend_bases` | Lists the calls every renderer takes |
 | `backend_svg` | Writes the SVG file |
 | `backend_agg`, `raster`, `font`, `dejavu_sans`, `png` | Draw the PNG image: `raster` turns shapes into pixels, `font` reads DejaVu Sans's outlines from `dejavu_sans`, and `png` writes the file |
@@ -69,14 +71,15 @@ A matplotlib script changes in two places:
 | `fig, ax = plt.subplots()` | `ax = plt.axes()` | Baryon values have one owner, so `fig` and `ax` cannot share a figure: drawing on `ax` would not change `fig` |
 | `fig.savefig("p.svg")` | `ax.savefig("p.svg")` | The axes are saved in a figure of their own |
 | `fig, axs = plt.subplots(2, 2)`, `axs[1, 0].plot(t, x)` | `fig = plt.subplots(2, 2)`, `fig.axes[2].plot(t, x)` | The figure owns its axes, so they are reached through it, row by row, as matplotlib's `fig.axes` lists them |
-| `ax.plot([1, 2, 3])` | `ax.plot(Array([1.0, 2.0, 3.0]))` | Data are arrays of `f64`; a `list[str]` as x names categories |
+| `ax.plot([1, 2, 3])`, `ax.plot(counts)` | The same | [Lists and whole numbers](#lists-and-whole-numbers) work where a plot takes them most; a `list[str]` as x names categories |
 | `ax.plot(t, x, "r--", t, y, "bs")` | one `ax.plot` for each line | A call draws one line |
-| `ax.plot(t, x, lw=2, c="r", ls=":", ms=3)`, `ax.scatter(x, y, c="r")` | `linewidth=2`, `color="r"`, `linestyle=":"`, `markersize=3` | Each argument has one name |
+| `ax.plot(t, x, lw=2, c="r", ls=":", ms=3)`, `ax.scatter(x, y, c="r")` | `linewidth=2`, `color="r"`, `linestyle=":"`, `markersize=3` | Each argument has one name; `scatter`'s `c` is an array of values |
 | `ax.hist(x, facecolor="g")`, `ax.axis([0, 6, 0, 20])` | `color="g"`; `ax.axis((0, 6, 0, 20))` | One name again; four limits are a tuple |
 | `ax.text(1, 2, r"$\mu=115$")` | `ax.text(1, 2, "µ=115")` | Mathtext is not read; Greek letters are written as themselves |
-| `ax.errorbar(x, y, yerr=None)`, `ax.fill_between(x, y1, 0.5)` | leave `yerr` out; `ax.fill_between(x, y1, Array.fill(len(x), 0.5))` | An array argument that may be absent is an empty array by default, and the curves are arrays |
+| `ax.errorbar(x, y, yerr=None)`, `ax.errorbar(x, y, xerr=0.1)` | leave `yerr` out; `ax.errorbar(x, y, 0.0, 0.1)` | An array argument that may be absent is an empty array by default |
 | `ax.imshow(z, cmap=ListedColormap(table))` | `ax.imshow(z, cmap=table)` | The table of colors is the colormap |
-| `im = ax.imshow(z)`, `fig.colorbar(im)` | `ax.imshow(z)`, `ax.colorbar()` | The colorbar belongs to the axes and shows its last image, as there is no `fig` to ask |
+| `im = ax.imshow(z)`, `fig.colorbar(im)` | `ax.imshow(z)`, `ax.colorbar()` | The colorbar belongs to the axes and shows its last image or `scatter` with `c`, as there is no `fig` to ask |
+| `top = ax.twiny()`, `right = ax.twinx()` | `top = plt.axes()`, draw on it, then `ax.twiny(top)`; the same for `ax.twinx(right)` | The second axes are given to the first, which then own them ([Second axes](plot-second-axes.md)) |
 | `plt.tight_layout()` | `fig.tight_layout()` | The same: there is no hidden current figure |
 | `plt.plot(t, x)`, `plt.savefig(...)` | not provided | These draw on a hidden current figure, a module-level variable, and Baryon has none: a parallel loop would race on it |
 
@@ -92,34 +95,72 @@ moved script is never drawn wrong in silence.
 | `ax.plot(y, ...)` | `plot` of `y` against 0, 1, 2 and so on | `Axes.plot(y, ...)` |
 | `ax.loglog(x, y, ...)`, `ax.semilogx(x, y, ...)`, `ax.semilogy(x, y, ...)` | `plot` with both axes, x or y [logarithmic](#logarithmic-axes); they take `plot`'s arguments | `Axes.loglog`, `Axes.semilogx`, `Axes.semilogy` |
 | `ax.scatter(x, y, s=36.0, color="", marker="o", label="", alpha=1.0)` | Draws a marker at each point; `s` is its area in points squared | `Axes.scatter` |
+| `ax.scatter(x, y, c=values, cmap="viridis", vmin=None, vmax=None, ...)` | Colors each marker [by its value](#markers-colored-by-a-value) | `Axes.scatter`, with an array as `c` |
 | `ax.bar(x, height, width=0.8, color="", label="", alpha=1.0)` | Draws a bar from 0 to `height[i]` centred on each `x[i]` | `Axes.bar` |
-| `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0)` | Draws the histogram of `x` in `bins` equal bins and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges | `Axes.hist`, which also returns the bars |
-| `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", color="", capsize=0.0, label="", ecolor="")` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps | `Axes.errorbar`, with errors of the data's length |
+| `counts, edges = ax.hist(x, bins=10, color="", label="", density=False, alpha=1.0)` | Draws the histogram of `x` in `bins` equal bins, or between the edges `bins` holds when it is an array or a list, and returns the counts, or with `density` the bars' heights that make their areas add up to 1, and the `bins + 1` edges | `Axes.hist`, which also returns the bars |
+| `counts, xedges, yedges = ax.hist2d(x, y, bins=10, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws how many points fall in each cell of a [grid of `bins` by `bins`](#points-counted-on-a-grid), or of `bins=(across, up)`, and returns [`stats.histogram2d`](statistics.md#histogram2d)'s counts and edges | `Axes.hist2d`, which also returns the image |
+| `ax.errorbar(x, y, yerr=Array.zeros(0), xerr=Array.zeros(0), fmt="", *, color="", capsize=0.0, label="", ecolor="", alpha=1.0, markersize=6.0)` | Draws the points with an error bar of `yerr[i]` up and down and `xerr[i]` left and right of each; an empty array draws no bars. `ecolor` colors the bars and caps | `Axes.errorbar`, with errors of the data's length |
 | `ax.errorbar(x, y, yerr, xerr=0.0, ...)` with numbers | The same error at every point; 0 draws no bars. To give `xerr` alone, write `yerr=0.0` too | `Axes.errorbar`, with numbers |
 | `ax.axhline(y=0.0, xmin=0.0, xmax=1.0, color="C0", linewidth=1.5, linestyle="-", label="", alpha=1.0)` | Draws a line across the axes at `y`, from `xmin` to `xmax` of its width | `Axes.axhline` |
 | `ax.axvline(x=0.0, ymin=0.0, ymax=1.0, ...)` | Draws a line up the axes at `x`, from `ymin` to `ymax` of its height | `Axes.axvline` |
-| `ax.fill_between(x, y1, y2=Array.zeros(0), color="", alpha=1.0, label="")` | Fills the area between the curves `y1` and `y2`, or down to 0 when `y2` is left out | `Axes.fill_between` |
+| `ax.fill_between(x, y1, y2=Array.zeros(0), color="", alpha=1.0, label="")` | Fills the area between the curves `y1` and `y2`, or down to 0 when `y2` is left out; `y2` may be a number | `Axes.fill_between` |
+| `ax.step(x, y, ...)`, `ax.axvspan(xmin, xmax, ...)`, `ax.axhspan(ymin, ymax, ...)`, `ax.hlines(y, xmin, xmax, ...)`, `ax.vlines(x, ymin, ymax, ...)` | Draws [steps, bands and lines](plot-layout.md#steps-bands-and-lines) between two ends | The same names |
 | `ax.text(x, y, s, fontsize=10.0, ha="left", va="baseline", color="k")` | Writes `s` at the data point `(x, y)`; a size below 1 is drawn at 1 | `Axes.text` |
 | `ax.add_patch(p)` | Draws the [patch](#patches) `p` in data coordinates | `Axes.add_patch` |
 | `ax.contour(x, y, Z, levels=Array.zeros(0), colors="", cmap="viridis", linewidths=1.5)` | Draws the lines where the `Array[f64, 2]` `Z` crosses each level | `Axes.contour(x, y, Z, ...)` |
 | `ax.contourf(x, y, Z, levels=Array.zeros(0), cmap="viridis", alpha=1.0)` | Fills the bands between neighbouring levels of `Z` | `Axes.contourf(x, y, Z, ...)` |
-| `ax.legend(loc="best")` | Draws a legend of every labelled line, set of markers, set of bars, set of error bars and filled area | `Axes.legend` |
-| `ax.legend(labels, loc="best")` | Names what is drawn so far, in the order drawn, by the `list[str]` `labels`, then draws the legend | `Axes.legend(labels)` |
-| `ax.grid(visible=True)` | Draws light gray lines across the axes at every tick, or stops drawing them | `Axes.grid` |
+| `ax.pcolormesh(X, Y, C, cmap="viridis", vmin=None, vmax=None, alpha=1.0)` | Draws a [colored cell](plot-fields.md#cells) of any size for each element of `C` | `Axes.pcolormesh` |
+| `ax.quiver(X, Y, U, V, ...)` | Draws an [arrow](plot-fields.md#arrows) at each point | `Axes.quiver` |
+| `ax.legend(loc="best", *, title="", ncols=1)` | Draws a legend of every labelled line, set of markers, set of bars, set of error bars and filled area | `Axes.legend` |
+| `ax.legend(labels, loc="best", *, title="", ncols=1)` | Names what is drawn so far, in the legend's order, by the `list[str]` `labels`, then draws the legend | `Axes.legend(labels)` |
+| `ax.grid(visible=True, axis="both", color="#b0b0b0", linestyle="-", linewidth=0.8, alpha=1.0)` | Draws lines across the axes at every tick, or stops drawing them; `axis="x"` or `"y"` for the ticks of one axis | `Axes.grid` |
 | `ax.imshow(X, cmap="viridis", vmin=None, vmax=None, origin="upper", aspect="equal", extent=None, alpha=1.0)` | Draws the `Array[f64, 2]` `X` as an image, one colored cell per element; `cmap` is a name or a table of colors | `Axes.imshow` |
-| `ax.colorbar(label="", ticks=Array.zeros(0), ticklabels=[])` | Draws a colorbar of the last image on the right of the axes, with ticks at `ticks` named by `ticklabels` when they are given | `Figure.colorbar(im, ax=ax, label=..., ticks=...)`, then `cbar.ax.set_yticklabels` |
+| `ax.colorbar(label="", ticks=Array.zeros(0), ticklabels=[])` | Draws a colorbar of the last image, `hist2d`, `pcolormesh`, `contourf`, or `scatter` or `quiver` with `c` on the right of the axes, with ticks at `ticks` named by `ticklabels` when they are given | `Figure.colorbar(im, ax=ax, label=..., ticks=...)`, then `cbar.ax.set_yticklabels` |
 | `ax.set_title(label, fontsize=12.0)` | Sets the title, centred above the axes | `Axes.set_title` |
 | `ax.set_xlabel(xlabel)`, `ax.set_ylabel(ylabel)` | Sets the label under the x axis, or left of the y axis | `Axes.set_xlabel`, `Axes.set_ylabel` |
 | `ax.set_xlim(left, right)`, `ax.set_ylim(bottom, top)` | Fixes the range shown; a first value larger than the second turns the axis around | `Axes.set_xlim`, `Axes.set_ylim` |
+| `ax.invert_xaxis()`, `ax.invert_yaxis()` | Turns the axis around, so x grows to the left or y downwards, as a [colour-magnitude diagram](#turning-an-axis-around) is drawn; the range goes on following the data | `Axes.invert_xaxis`, `Axes.invert_yaxis` |
 | `ax.axis((xmin, xmax, ymin, ymax))` | Fixes both ranges in one call | `Axes.axis` |
+| `ax.axis("equal")`, `ax.axis("off")`, `ax.set_aspect(aspect, adjustable="box")` | Gives x and y [units of one length](plot-layout.md#units-of-one-length), or hides the box | `Axes.axis`, `Axes.set_aspect` |
 | `ax.set_xticks(ticks, labels=[])`, `ax.set_yticks(ticks, labels=[])` | Puts an axis's ticks at the given values, none for an empty array, named by `labels` or by their numbers; the range widens to hold them | `Axes.set_xticks`, `Axes.set_yticks` |
 | `ax.set_xscale(value)`, `ax.set_yscale(value)` | Lays an axis out evenly, `"linear"`, or by the logarithm of the value, `"log"` | `Axes.set_xscale`, `Axes.set_yscale` |
+| `ax.twiny(top)`, `ax.twinx(right)` | Draws the axes `top` or `right` over these, with an x axis of their own [along the top](plot-second-axes.md) or a y axis of their own along the right | `top = Axes.twiny()`, `right = Axes.twinx()` |
 | `fig.suptitle(t, fontsize=12.0)` | Sets the title of a [grid of plots](#grids-of-plots), centred at the top of the figure | `Figure.suptitle` |
 | `ax.savefig(fname, dpi=100.0)` | Writes a figure holding the axes; the extension picks the format, `.svg`, [`.png`](plot-files.md#png-files) or [`.pdf`](plot-files.md#pdf-files), and `dpi` a PNG's dots an inch | `Figure.savefig` |
 
 `x` and `y` are `Array[f64, 1]`s of the same length; `plot` copies them, so they can change
-afterwards. Lists and integer arrays come with generic functions over the element type: until
-then, `Array([1.0, 2.0])` makes an array of a list.
+afterwards.
+
+### Lists and whole numbers
+
+These forms take data as matplotlib does, and draw what the same call with arrays of `f64` draws:
+
+| Method | Also takes |
+| --- | --- |
+| `plot` | Two lists, one list, one `Array[i64, 1]`, or an `Array[i64, 1]` as either `x` or `y` |
+| `loglog`, `semilogx`, `semilogy` | Two lists |
+| `scatter` | Two lists, an `Array[i64, 1]` as `x`, or one point: `ax.scatter(0, 0)` |
+| `bar` | Two lists, an `Array[i64, 1]` as `x`, and over names a list or an `Array[i64, 1]` of heights |
+| `hist` | A list or an `Array[i64, 1]` |
+| `imshow` | An `Array[i64, 2]`, such as the spins of an Ising model |
+| `set_xticks`, `set_yticks` | A list or an `Array[i64, 1]` |
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    ax = plt.axes()
+    ax.semilogy([10, 100, 1000], [0.1, 0.012, 0.0009], "o-", label="error")
+    ax.set_xticks([0, 500, 1000])
+    ax.savefig("error.svg")
+```
+
+A list written in the call holds whole numbers or numbers with a point, as above. A name such as
+`steps = [10, 100]` is a `list[int]`, which these do not take: write `steps = [10.0, 100.0]`. For
+every other argument, `Array(values)` makes an array of a `list[f64]` and `counts.astype(f64)` one
+of whole numbers. `[]` has no type of its own, so `ax.set_xticks(Array.zeros(0))` hides an axis's
+ticks.
 
 A bar or a text whose place, height or width is NaN or infinite is left out, as matplotlib does.
 A point with a NaN or infinite coordinate is left out and breaks the line there, as matplotlib
@@ -217,8 +258,9 @@ data instead. With `aspect="equal"`, the default, a unit of x and of y have the 
 the axes narrow about their centre as matplotlib's do; `aspect="auto"` lets the image fill them.
 
 `cmap` is one of matplotlib's colormaps: `"viridis"`, `"plasma"`, `"inferno"`, `"magma"`,
-`"cividis"`, `"gray"`, `"Greys"`, `"coolwarm"` or `"RdBu"`, or any of them with `"_r"` for the
-same colors reversed. Each is matplotlib's table of 256 colors, and a value picks its color as
+`"cividis"`, `"gray"`, `"Greys"`, `"Blues"`, `"Reds"`, `"Greens"`, `"YlOrRd"`, `"Spectral"`,
+`"coolwarm"`, `"RdBu"`, `"seismic"`, `"bwr"`, `"hot"`, `"jet"` or `"hsv"`, or any of them with
+`"_r"` for the same colors reversed. Each is matplotlib's table of 256 colors, and a value picks its color as
 matplotlib picks it, so an image's pixels are matplotlib's bytes; the tests check every map
 against colors recorded from matplotlib.
 
@@ -271,17 +313,72 @@ pixels or more each way, at matplotlib's 100 dots an inch, the viewer is told to
 sharp, as matplotlib's `"nearest"` interpolation does; a smaller image is left to the viewer
 to smooth, which is close to matplotlib's antialiasing but not the same pixels.
 
+### Markers colored by a value
+
+`scatter` with `c`, an array of one value a point, shows a third quantity as color: how far each
+star is, or how fast. The colors are an image's: `cmap` names the colormap, and `vmin` and `vmax`
+give the values of its first and last color, the smallest and largest `c` when left out.
+`colorbar` then shows which color is which value:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    age = Array([1.0, 2.0, 3.5, 5.0, 8.0])
+    mass = Array([4.0, 2.9, 2.2, 1.6, 1.1])
+    distance = Array([40.0, 220.0, 90.0, 150.0, 310.0])
+    ax = plt.axes()
+    ax.scatter(age, mass, s=60.0, c=distance, cmap="plasma")
+    ax.colorbar(label="distance (pc)")
+    ax.set_xlabel("age (Gyr)")
+    ax.savefig("stars.svg")
+```
+
+A point whose value is NaN or infinite is not drawn, and the value of a point with no place does
+not count for the limits, as in matplotlib. The legend's sample has the color of the first point
+that is drawn; matplotlib takes the first point's, and shows no sample when that one has no value.
+Without `c`, `cmap`, `vmin` and `vmax` do nothing. In an SVG file such a marker is about twice as
+long as a plain one, since it holds its color. matplotlib's `norm=`, and an array of sizes as `s`,
+are not built yet.
+
+### Points counted on a grid
+
+Too many points to tell apart are better counted. `hist2d` divides the plane into equal cells and
+colors each by the number of points in it, and `colorbar` shows the counts:
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    n = 5000
+    x = Array.zeros(n)
+    y = Array.zeros(n)
+    for i in range(n):
+        x[i] = 0.01 * f64((i * i) % 211)
+        y[i] = 0.01 * f64((i * 37) % 97) + x[i]
+    ax = plt.axes()
+    counts, xedges, yedges = ax.hist2d(x, y, bins=(20, 30))
+    print(counts.shape, counts.sum())  # (20, 30) 5000.0
+    ax.colorbar(label="points")
+    ax.savefig("counts.png")
+```
+
+`counts[i, j]` is the number in cell `i` across and `j` up. The axes show the grid alone, with no
+margin, as matplotlib's do. matplotlib's `range=`, `density=`, `weights=`, `cmin=`, `cmax=` and
+`norm=` are not built yet.
+
 ### Error bars, filled areas and text
 
-`errorbar` draws its bars first, 1.5 points wide, then the points over them, all in one color,
-the next of the line cycle unless `color` is given, as matplotlib does; `ecolor` gives the bars and
-caps a color of their own. `fmt` says how the points are drawn, as `plot`'s [short
-form](#short-forms) does: `""` or `"-"` joins them with a line, a marker such as `"o"` marks each
-one, `"o-"` does both, and `"none"` draws the bars alone. An error is an array with one value a
-point, or one number for them all. `capsize` puts
-a cap across each end of each bar, `capsize` points long on each side; the default, 0, draws
-none, as matplotlib's default does. The range shown covers the ends of the bars. A legend shows
-the bars, caps and points together.
+`errorbar` draws its bars first, 1.5 points wide, then the points over them, all in one color, the
+next of the line cycle unless `color` is given, as matplotlib does; `ecolor` gives the bars and caps
+a color of their own, and `alpha` makes them all see-through. `fmt` says how the points are drawn,
+as `plot`'s [short form](#short-forms) does: `""` or `"-"` joins them with a line, a marker such as
+`"o"` marks each one, `"o-"` does both, and `"none"` draws the bars alone. An error is an array with
+one value a point, or one number for them all. `capsize` puts a cap across each end of each bar,
+`capsize` points long on each side; the default, 0, draws none, as matplotlib's default does. The
+range shown covers the ends of the bars. A legend shows the bars, caps and points together.
 
 `fill_between` fills the polygon that runs along `y1` and back along `y2`, with no edge, in the
 next color of the cycle bars take from, as matplotlib's does; `alpha` from 0 to 1 sets its
@@ -350,8 +447,9 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("dipole.svg")
 ```
 
-`levels` takes an array where matplotlib also takes a count: a count does not build yet. Contour
-labels (`clabel`), a colorbar of contours, 2-D `X` and `Y` grids, and `extend` are not offered.
+[Plotting values over a plane](plot-fields.md) has the other forms, 2-D `X` and `Y`, `Z` alone and
+a number of levels, the colorbar of `contourf`, colored cells with `pcolormesh` and arrows with
+`quiver`. Contour labels (`clabel`) and `extend` are not offered.
 A file holds one path a level: about 15 bytes a point of a line, and up to 60 a cell a filled
 band covers in part; whole cells in a row are merged into one rectangle.
 
@@ -360,6 +458,11 @@ band covers in part; whole cells in a row are merged into one rectangle.
 `plt.Circle`, `plt.Ellipse`, `plt.Rectangle` and `plt.Polygon` make shapes in data
 coordinates, as `matplotlib.patches` does, and `ax.add_patch` draws them.
 [Patches](plot-patches.md) covers them.
+
+### Second axes
+
+`ax.twiny(top)` puts a second x axis along the top of a plot and `ax.twinx(right)` a second y axis
+along its right edge. [Second axes](plot-second-axes.md) covers them.
 
 ### Grids of plots
 
@@ -417,6 +520,9 @@ left as it was, with matplotlib's [warning](warnings.md), `UserWarning: Tight la
 the reason. A single plot takes it through `fig = plt.subplots()` and `fig.axes[0]`, since `ax` from
 `plt.axes()` has no figure to ask. `rect` and `constrained_layout` are not offered yet.
 
+Axes that share a range, and rows and columns of different sizes, are in
+[Laying plots out](plot-layout.md): `plt.subplots(2, 1, sharex=True, height_ratios=[3, 1])`.
+
 `subplots` panics when either count is below 1 or
 either size is not a positive number, where matplotlib raises `ValueError`.
 
@@ -446,8 +552,8 @@ matplotlib's does. Grid lines follow the ticks, and a logarithmic axis keeps its
 
 `marker` is one of matplotlib's: `"o"` a circle, `"."` a small circle, `"s"` a square, `"^"`
 and `"v"` triangles pointing up and down, `"D"` a diamond, `"+"` and `"x"` crosses, and `"_"`
-and `"|"` short lines across and up. In
-`plot` it is `markersize` points across; a `linestyle` of `""` or `"None"` leaves the line out,
+and `"|"` short lines across and up. `","` is a pixel, a hundredth of an inch across whatever the
+size asked, for clouds of many points. In `plot` a marker is `markersize` points across; a `linestyle` of `""` or `"None"` leaves the line out,
 so only the markers show. Each marker is written once in the file and placed at every point, so
 a point costs about 60 bytes.
 
@@ -458,7 +564,8 @@ without its sign; a line width of NaN or infinity, which it writes into an SVG f
 
 ### Legends
 
-A legend lists the artists with a `label`, in the order they were drawn, each with a short
+A legend lists the artists with a `label`, in the order they were drawn but with those of `bar` and
+`errorbar` last, as matplotlib does, each with a short
 sample of its line, marker, bar or filled area; an `errorbar`'s sample is its point with a bar
 through it, and its caps. `loc` is `"best"`, or one of matplotlib's places:
 `"upper right"`, `"upper left"`, `"lower left"`, `"lower right"`, `"right"`, `"center left"`,
@@ -524,6 +631,29 @@ labels share one number of decimals, the fewest that tell them apart. When the t
 small or close together, part of each number moves to the end of the axis, as matplotlib moves
 it: the labels of ticks from 1000.00000002 to 1000.00000008 read `0.2` to `0.8`, and the y axis
 says `1e−7+1e3` above its top end, meaning "times 10⁻⁷, plus 1000".
+
+### Turning an axis around
+
+`ax.invert_yaxis()` draws y growing downwards, as astronomers draw magnitudes, and
+`ax.invert_xaxis()` draws x growing to the left, as they draw right ascension. The range still
+follows the data; a range `set_xlim` or `set_ylim` fixed is turned around as it stands, and a second
+call turns the axis back. An image drawn afterwards says itself which way round the axes run.
+
+```python
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    color = Array([0.2, 0.5, 0.8, 1.1, 0.9])
+    magnitude = Array([1.5, 3.6, 5.9, 7.4, 0.4])
+    ax = plt.axes()
+    ax.scatter(color, magnitude)
+    ax.invert_yaxis()
+    ax.grid(alpha=0.3)
+    ax.set_xlabel("B - V")
+    ax.set_ylabel("absolute magnitude")
+    ax.savefig("diagram.svg")
+```
 
 ### Logarithmic axes
 

@@ -5,8 +5,9 @@ use crate::constant::{fits, round_to_f32, to_float};
 use crate::lower::Lowerer;
 use crate::outline::{Base, Entry, Kind};
 use crate::traits::{Trait, user_trait};
+use crate::untyped_returns::returns_a_value;
 use diagnostics::Diagnostic;
-use syntax::{NodeId, Role, SyntaxKind};
+use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{
     Checked, Declaration, Field, Float, Integer, Item, Mode, Parameter, Primitive, Signature, Type,
     TypeKind, Value,
@@ -91,7 +92,7 @@ impl<'db> Lowerer<'db> {
                 "expected a trait",
                 Some(
                     "a type parameter is bounded by `Number`, `Float`, `VectorSpace`, `Copy`, \
-                     or a trait declared as `class Body(Protocol)`",
+                     `Hashable`, or a trait declared as `class Body(Protocol)`",
                 ),
             );
         }
@@ -163,7 +164,8 @@ impl<'db> Lowerer<'db> {
                 None if position == 0 && entry.class.is_some() => (self.self_type(), Mode::Borrow),
                 None => {
                     let message = format!("parameter `{name}` needs a type");
-                    let example = self.default_type(node);
+                    let default = self.tree.child(node, Role::Default);
+                    let example = example_type(self.tree, default, &name);
                     let note = format!("every parameter's type is written: `{name}: {example}`");
                     let ty = self.error(node, &message, "no type annotation", Some(&note));
                     (ty, Mode::Borrow)
@@ -182,6 +184,12 @@ impl<'db> Lowerer<'db> {
                 let (ty, borrows) = self.returned(returns, entry);
                 (self.kept_callable(returns, ty, Place::Return), borrows)
             }
+            None if !crate::initializers::is_initializer(self.db, self.file, entry)
+                && returns_a_value(self.tree, self.text, statement) =>
+            {
+                // Its body reports the missing type, so no caller does (`untyped_returns`).
+                (self.unknown(), false)
+            }
             None => (Type::new(self.db, TypeKind::None), false),
         };
         let signature = Signature {
@@ -194,20 +202,6 @@ impl<'db> Lowerer<'db> {
             return self.initializer_signature(statement, signature);
         }
         signature
-    }
-
-    /// The type an unannotated parameter `node` most likely has, for the note that asks for it:
-    /// that of a number, text or `bool` written as its default, and `f64` otherwise.
-    fn default_type(&self, node: NodeId) -> &'static str {
-        let default = self.tree.child(node, Role::Default);
-        match default.map(|default| self.tree.kind(default)) {
-            Some(SyntaxKind::Integer) => "int",
-            Some(SyntaxKind::StringLiteral | SyntaxKind::FormattedString) => "str",
-            Some(SyntaxKind::True | SyntaxKind::False) => "bool",
-            Some(SyntaxKind::List) => "list[f64]",
-            Some(SyntaxKind::None) => "f64 | None",
-            _ => "f64",
-        }
     }
 
     /// A struct or error type: its fields, in order, its methods, and the traits it names.
@@ -260,7 +254,10 @@ impl<'db> Lowerer<'db> {
                         statement,
                         "a struct field needs a type, and no value",
                         "not a field",
-                        Some("declare a field with its type: `mass: f64`"),
+                        Some(
+                            "declare a field with its type, `mass: f64`; a value every instance \
+                             shares is a constant above the class, `KIND: Final = \"star\"`",
+                        ),
                     );
                 }
                 SyntaxKind::FunctionDefinition => {
@@ -467,5 +464,32 @@ pub(crate) fn finish<'db>(lowerer: Lowerer<'db>, declaration: Declaration<'db>) 
     Checked {
         declaration,
         diagnostics,
+    }
+}
+
+/// The type that something called `name` most likely has, for the note that asks for it: that of
+/// the number, text, `bool`, list or `None` that `value` writes, else the one the name suggests.
+pub(crate) fn example_type(tree: &SyntaxTree, value: Option<NodeId>, name: &str) -> &'static str {
+    match value.map(|value| tree.kind(value)) {
+        Some(SyntaxKind::Integer) => "int",
+        Some(SyntaxKind::StringLiteral | SyntaxKind::FormattedString) => "str",
+        Some(SyntaxKind::True | SyntaxKind::False) => "bool",
+        Some(SyntaxKind::List) => "list[f64]",
+        Some(SyntaxKind::None) => "f64 | None",
+        _ => named_type(name),
+    }
+}
+
+/// The type a value called `name` most often has, for a note's example: a `str` for words that
+/// name a text or a file, an `int` for a count or a place, and `f64` otherwise.
+fn named_type(name: &str) -> &'static str {
+    match name.rsplit('_').next().unwrap_or(name) {
+        "path" | "file" | "filename" | "folder" | "directory" | "name" | "text" | "line"
+        | "word" | "message" | "title" | "label" | "url" | "pattern" | "prefix" | "suffix"
+        | "command" | "prompt" | "key" | "owner" => "str",
+        "n" | "i" | "j" | "k" | "count" | "index" | "size" | "limit" => "int",
+        "names" | "words" | "lines" | "paths" | "files" => "list[str]",
+        "values" | "numbers" | "data" | "items" => "list[f64]",
+        _ => "f64",
     }
 }

@@ -97,7 +97,7 @@ impl<'db> Builder<'db> {
             } else {
                 "_inflate_picked"
             }),
-            self.h5by_class("_Inflated"),
+            self.library_class("h5by", "_Inflated"),
         ) else {
             return self.unsupported(node, "a compressed read without the standard library");
         };
@@ -150,9 +150,9 @@ impl<'db> Builder<'db> {
         Some(Item::new(self.db, self.package, file, function))
     }
 
-    /// The type of the class `name` that `<std>/h5by.byn` defines at its top level.
-    fn h5by_class(&self, name: &str) -> Option<Type<'db>> {
-        let (file, class) = self.library_definition("h5by", SyntaxKind::ClassDefinition, name)?;
+    /// The type of the class `name` that the standard library's `module` defines at its top level.
+    pub(crate) fn library_class(&self, module: &str, name: &str) -> Option<Type<'db>> {
+        let (file, class) = self.library_definition(module, SyntaxKind::ClassDefinition, name)?;
         Some(Type::new(
             self.db,
             TypeKind::Struct(Nominal {

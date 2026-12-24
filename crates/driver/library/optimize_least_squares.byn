@@ -50,7 +50,7 @@ def _jacobian[*Ts](
     args: tuple[*Ts],
     diff_step: f64 | None,
 ):
-    """SciPy's two-point Jacobian of `fun` at `state.x`, into `state.fjac`, from the residuals
+    """SciPy's two-point Jacobian of `fun` at `state.x`, into `state.columns`, from the residuals
     `state.fvec` there: column j is `(fun(x + h e_j) - fun(x)) / ((x_j + h) - x_j)`."""
     n = len(state.x)
     m = len(state.fvec)
@@ -68,10 +68,10 @@ def _jacobian[*Ts](
         _check_length(values, m)
         dx = (x + h) - x
         for i in range(m):
-            state.fjac[i, j] = (values[i] - state.fvec[i]) / dx
+            state.columns[j, i] = (values[i] - state.fvec[i]) / dx
 
 
-def _status(info: int) -> int:
+def common_status(info: int) -> int:
     """SciPy's `status` for MINPACK's `info`."""
     if info == 0:
         return -1
@@ -82,7 +82,7 @@ def _status(info: int) -> int:
     return info + 1
 
 
-def _message(status: int) -> str:
+def reason(status: int) -> str:
     """SciPy's `message` for `status`."""
     if status == -3:
         return "Stopped because no finite trial point near `x` gave finite residuals."
@@ -175,14 +175,14 @@ def least_squares[*Ts](
     if n == 0:
         state.nfev = 0
     else:
-        status = _status(_lmder(fun, state, args, (ftol, xtol, gtol), (calls, diff_step)))
+        status = common_status(_lmder(fun, state, args, (ftol, xtol, gtol), (calls, diff_step)))
     _jacobian(fun, state, args, diff_step)
     grad: Array[f64, 1] = Array.zeros(n)
     optimality = 0.0
     for j in range(n):
         total = 0.0
         for i in range(m):
-            total += state.fjac[i, j] * state.fvec[i]
+            total += state.columns[j, i] * state.fvec[i]
         grad[j] = total
         optimality = max(optimality, abs(total))
     # SciPy's `np.dot(f, f)`, which its BLAS sums with fused multiply-adds in this order.
@@ -192,10 +192,10 @@ def least_squares[*Ts](
     return LeastSquaresResult(
         state.x.copy(),
         state.fvec.copy(),
-        state.fjac.copy(),
+        state.columns.T.copy(),
         grad,
         Array.zeros(n),
-        _message(status),
+        reason(status),
         0.5 * total,
         optimality,
         state.nfev,
@@ -213,7 +213,7 @@ def _from_trf_outcome(outcome: Owned[TrfOutcome]) -> LeastSquaresResult:
         outcome.jac,
         outcome.grad,
         outcome.active_mask,
-        _message(outcome.status),
+        reason(outcome.status),
         outcome.cost,
         outcome.optimality,
         outcome.nfev,

@@ -65,15 +65,16 @@ impl<'db> Body<'db> {
             known == arguments.keywords.len(),
         ) else {
             self.untyped(arguments);
+            let hint = self.key_hint(base, arguments).unwrap_or_else(|| {
+                "for example `trades.merge(names, on=\"symbol\")` or `on=[\"symbol\", \"day\"]`; a \
+                 key with two names is `left_on=` and `right_on=` together, in place of `on=`"
+                    .to_owned()
+            });
             return Some(self.lowerer.error(
                 node,
                 "`merge` takes the other frame, then the columns to join on as `on=`",
                 "wrong arguments",
-                Some(
-                    "for example `trades.merge(names, on=\"symbol\")` or \
-                     `on=[\"symbol\", \"day\"]`; a key with two names is `left_on=` and \
-                     `right_on=` together, in place of `on=`",
-                ),
+                Some(&hint),
             ));
         };
         let right = self.expression(other, None);
@@ -114,9 +115,10 @@ impl<'db> Body<'db> {
     /// first of `ends` on the left and the second on the right, `_x` and `_y` unless
     /// `suffixes=` says otherwise; two columns still left with one name are an error. A
     /// column of a frame that may have no row for a row of the result may hold `None` there
-    /// (decision 0045): the right frame's in a left join, the left frame's in a right join,
-    /// and both in an outer join. A key with one name is the exception, since it is read
-    /// from whichever frame has the row; a key with two names is two columns like any other.
+    /// (decision 0045), or NaN when it has a unit: the right frame's in a left join, the left
+    /// frame's in a right join, and both in an outer join. A key with one name is the
+    /// exception, since it is read from whichever frame has the row; a key with two names is two
+    /// columns like any other.
     fn joined_columns(
         &mut self,
         node: NodeId,
@@ -133,18 +135,16 @@ impl<'db> Body<'db> {
             !one(name) && others.iter().any(|column| column.name == *name)
         };
         let gaps = |side: Join, column: &Column<'db>| {
-            let optional = matches!(column.element.kind(self.db), TypeKind::Optional(_));
-            if optional || one(&column.name) || !(kind == side || kind == Join::Outer) {
+            if one(&column.name) || !(kind == side || kind == Join::Outer) {
                 column.element
             } else {
-                Type::new(self.db, TypeKind::Optional(column.element))
+                self.with_gaps(column.element)
             }
         };
         for (side, from) in [(Join::Right, left), (Join::Left, right)] {
             let Some(column) = from.iter().find(|column| {
                 matches!(gaps(side, column).kind(self.db), TypeKind::Optional(element)
-                    if self.quantity_parts(*element).is_some()
-                        || matches!(element.kind(self.db), TypeKind::Struct(_)))
+                    if matches!(element.kind(self.db), TypeKind::Struct(_)))
             }) else {
                 continue;
             };
@@ -153,11 +153,9 @@ impl<'db> Body<'db> {
                 column.name,
                 self.show(column.element)
             );
-            let held = ColumnClass::of(self.db, column.element)
-                .map_or("a column with a unit".to_owned(), |class| {
-                    format!("a column of {}", class.values())
-                });
-            let label = format!("{held} cannot hold `None` yet");
+            let held =
+                ColumnClass::of(self.db, column.element).map_or("these", ColumnClass::values);
+            let label = format!("a column of {held} cannot hold `None` yet");
             return self.lowerer.error(
                 node,
                 &message,
@@ -214,6 +212,53 @@ impl<'db> Body<'db> {
             }
         }
         Type::new(self.db, TypeKind::DataFrame { columns, row: None })
+    }
+
+    /// What to write for a `merge` of a frame of type `base` whose `arguments`, already checked,
+    /// are the other frame alone: the `on=` that pandas would work out, of the columns with one
+    /// name and one type in both frames. `None` for other arguments, and for frames with no such
+    /// column.
+    fn key_hint(&self, base: Type<'db>, arguments: &Arguments) -> Option<String> {
+        let (&[other], []) = (
+            arguments.positional.as_slice(),
+            arguments.keywords.as_slice(),
+        ) else {
+            return None;
+        };
+        let right = self.typed.expression(other)?;
+        let (TypeKind::DataFrame { columns: left, .. }, TypeKind::DataFrame { columns: right, .. }) =
+            (base.kind(self.db), right.kind(self.db))
+        else {
+            return None;
+        };
+        let shared: Vec<String> = left
+            .iter()
+            .filter(|column| {
+                let mut others = right.iter();
+                others.any(|other| other.name == column.name && other.element == column.element)
+            })
+            .map(|column| format!("\"{}\"", column.name))
+            .collect();
+        match shared.as_slice() {
+            [] => None,
+            [only] => Some(format!("both frames have {only}: write `on={only}`")),
+            _ => Some(format!(
+                "both frames have {0}: write `on=[{0}]`, or fewer of them",
+                shared.join(", ")
+            )),
+        }
+    }
+
+    /// The type of the elements of a column of `element`s that a join or a stack may leave
+    /// without a value: `element | None`, and for a quantity the quantity itself, whose missing
+    /// value is NaN as it is when read from a file (decision 0100, rule 8).
+    pub(super) fn with_gaps(&self, element: Type<'db>) -> Type<'db> {
+        let held = matches!(element.kind(self.db), TypeKind::Optional(_));
+        if held || self.quantity_parts(element).is_some() {
+            element
+        } else {
+            Type::new(self.db, TypeKind::Optional(element))
+        }
     }
 
     /// The join `how`, the `how=` of a `merge`, asks for: the inner join when it is left

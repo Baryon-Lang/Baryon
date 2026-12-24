@@ -9,7 +9,7 @@
 //! - `Path(text)`, `path / other` and `path.parent` make a new `Path`; `path.name`, `path.stem`
 //!   and `path.suffix` a new `str`. None can fail.
 //! - `path.exists()`, `path.is_file()` and `path.is_dir()` give a `bool` and cannot fail.
-//! - `path.iterdir()` and `os.listdir`, `os.remove`, `os.rename`, `os.mkdir`, `os.makedirs`,
+//! - `path.iterdir()`, `path.glob(pattern)`, `path.mkdir()` and `os.listdir`, `os.remove`, `os.rename`, `os.mkdir`, `os.makedirs`,
 //!   `os.getcwd` and `os.path.getsize` can fail with `OSError`, so each call has an error edge
 //!   (the `errors` module).
 //! - `path.read_text()` and `path.write_text(text)` are `open`, a read or a write, and a close:
@@ -21,7 +21,7 @@ use crate::builder::Builder;
 use mir::{Argument, Builtin, Constant, ConstantValue, FileMethod, Operand, PathMethod};
 use mir::{Piece, Place, Projection, Rvalue};
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{FormatSpec, Primitive, StandardType, Type, TypeKind};
+use types::{FormatSpec, StandardType, Type, TypeKind};
 
 /// The path of the standard library's file that defines `Path`.
 const PATHLIB: &str = "<std>/pathlib.byn";
@@ -141,15 +141,40 @@ impl<'db> Builder<'db> {
             ("is_file", [_]) => PathMethod::IsFile,
             ("is_dir", [_]) => PathMethod::IsDirectory,
             ("iterdir", [_]) => PathMethod::IterateDirectory,
+            ("glob", [_, _]) => PathMethod::Glob,
+            ("mkdir", [path]) => return self.path_mkdir(place, *path, node),
             ("copy", [path]) => return self.path_copy(place, *path, node),
             ("read_text", [path]) => return self.read_text(place, *path, node),
             ("write_text", [path, text]) => return self.write_text(place, *path, *text, node),
             _ => return self.unsupported(node, &format!("the `Path` method `{method}`")),
         };
-        // The runtime writes `iterdir`'s paths as a list of their texts, which is how a
-        // `list[Path]` is laid out: a `Path` is its text and nothing more.
-        let passed = vec![self.path_argument(arguments[0])];
+        // The runtime writes the paths of `iterdir` and `glob` as a list of their texts, which is
+        // how a `list[Path]` is laid out: a `Path` is its text and nothing more.
+        let passed = arguments
+            .iter()
+            .map(|&argument| self.path_argument(argument))
+            .collect();
         self.raising_call(Builtin::Path(question), passed, place, node);
+    }
+
+    /// `path.mkdir(parents=False, exist_ok=False)`, the call `node`, its `None` into `place`: the
+    /// flags in the order they are written, each `False` when left out.
+    fn path_mkdir(&mut self, place: Place, path: NodeId, node: NodeId) {
+        let path = self.path_argument(path);
+        let (mut parents, mut exist_ok) = (
+            Argument::Owned(self.truth(false)),
+            Argument::Owned(self.truth(false)),
+        );
+        for (name, value) in self.call_arguments(node).1 {
+            let value = Argument::Owned(self.operand(value));
+            if name == "parents" {
+                parents = value;
+            } else {
+                exist_ok = value;
+            }
+        }
+        let passed = vec![path, parents, exist_ok];
+        self.raising_call(Builtin::Path(PathMethod::MakePath), passed, place, node);
     }
 
     /// `os.member(arguments)` for a directory function of `os`, or for `os.path.getsize`, whose
@@ -164,29 +189,35 @@ impl<'db> Builder<'db> {
     ) -> bool {
         let method = match (member, arguments.len()) {
             ("listdir", 0 | 1) => PathMethod::ListDirectory,
+            ("_entries", 1) => PathMethod::ListEntries,
             ("remove", 1) => PathMethod::Remove,
             ("rename", 2) => PathMethod::Rename,
             ("mkdir", 1) => PathMethod::MakeDirectory,
             ("makedirs", 1 | 2) => PathMethod::MakeDirectories,
+            ("rmdir", 1) => PathMethod::RemoveDirectory,
+            ("_remove_tree", 1) => PathMethod::RemoveTree,
+            ("_copy", 3) => PathMethod::Copy,
             ("getcwd", 0) => PathMethod::CurrentDirectory,
             ("path.getsize", 1) => PathMethod::FileSize,
             _ => return false,
-        };
-        let boolean = |value| {
-            Argument::Owned(Operand::Constant(Constant {
-                ty: Type::new(self.db, TypeKind::Primitive(Primitive::Bool)),
-                value: ConstantValue::Bool(value),
-            }))
         };
         let passed = match (method, arguments) {
             // `os.listdir()` lists the current directory.
             (PathMethod::ListDirectory, []) => vec![self.text_constant(".")],
             (PathMethod::MakeDirectories, [path]) => {
-                vec![self.path_argument(*path), boolean(false)]
+                vec![
+                    self.path_argument(*path),
+                    Argument::Owned(self.truth(false)),
+                ]
             }
             (PathMethod::MakeDirectories, [path, exist_ok]) => {
                 let path = self.path_argument(*path);
                 vec![path, Argument::Owned(self.operand(*exist_ok))]
+            }
+            (PathMethod::Copy, [source, destination, what]) => {
+                let source = self.path_argument(*source);
+                let destination = self.path_argument(*destination);
+                vec![source, destination, Argument::Owned(self.operand(*what))]
             }
             _ => arguments
                 .iter()
@@ -222,11 +253,24 @@ impl<'db> Builder<'db> {
     fn path_copy(&mut self, place: Place, path: NodeId, node: NodeId) {
         let ty = self.ty(path);
         let borrowed = self.borrow(path);
-        let piece = Piece::Value(self.text_place(borrowed, ty), FormatSpec::default());
+        let copy = self.copy_of_path(borrowed, ty, node);
+        self.assign(place, Rvalue::Use(copy), node);
+    }
+
+    /// A copy of the `Path` at `from`, whose type is `ty`: a new one around a copy of the text.
+    pub(crate) fn copy_of_path(
+        &mut self,
+        from: Place,
+        ty: Type<'db>,
+        node: NodeId,
+    ) -> Operand<'db> {
+        let piece = Piece::Value(self.text_place(from, ty), FormatSpec::default());
         let text = self.temporary(Type::new(self.db, TypeKind::Str), node);
         self.assign(Place::from(text), Rvalue::Format(vec![piece]), node);
+        let copy = self.temporary(ty, node);
         let wrapped = Rvalue::Aggregate(ty, vec![Operand::Move(Place::from(text))]);
-        self.assign(place, wrapped, node);
+        self.assign(Place::from(copy), wrapped, node);
+        Operand::Move(Place::from(copy))
     }
 
     /// `path.read_text()` into `place`: the file opened to read, read to its end, and closed

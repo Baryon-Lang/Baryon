@@ -8,11 +8,18 @@
 //! about a quantity lowers as plain arithmetic.
 
 use crate::builder::Builder;
+use crate::evaluation_order::Evaluated;
 use crate::math::float_constant;
+use crate::unit_text::written;
 use mir::TerminatorKind;
-use mir::{BinaryOperator, Elementwise, Operand, Piece, Place, Projection, Rvalue};
-use syntax::NodeId;
+use mir::{
+    BinaryOperator, Constant, ConstantValue, Elementwise, Operand, Piece, Place, Projection, Rvalue,
+};
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{FormatSpec, Type, TypeKind, UnitStep};
+
+/// The most numbers of a list beside a unit that are stored one by one, `[1, 2] * u.deg`.
+const WRITTEN_NUMBERS: usize = 32;
 
 impl<'db> Builder<'db> {
     /// The number a unit read as a value is in the compiled program, when `node` is one: the
@@ -25,6 +32,96 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// The list of `node` when it is a list times or divided by a unit, `[1, 2] * u.deg`, which
+    /// gives an array (decision 0112).
+    pub(crate) fn listed_quantity(&self, node: NodeId) -> Option<NodeId> {
+        if self.tree.kind(node) != SyntaxKind::BinaryOperation {
+            return None;
+        }
+        let of = |role| {
+            let side = self.tree.child(node, role)?;
+            Some((side, self.typed.expression(side)?.kind(self.db)))
+        };
+        match (of(Role::Left)?, of(Role::Right)?) {
+            ((list, TypeKind::List(_)), (_, TypeKind::Unit(_)))
+            | ((_, TypeKind::Unit(_)), (list, TypeKind::List(_))) => Some(list),
+            _ => None,
+        }
+    }
+
+    /// The array of `node`, the numbers of `list` with a unit, into `place`. A unit is the number
+    /// one, so nothing is multiplied: the numbers are written into the array as `Array(list)`
+    /// would hold them, those of a short list written out with no list in between. A long one,
+    /// past [`WRITTEN_NUMBERS`], is kept as data and copied, which is quicker to compile.
+    ///
+    /// Cost: one allocation and one store for each number, and the list when it is a long one.
+    pub(crate) fn quantity_from_list(&mut self, place: &Place, list: NodeId, node: NodeId) {
+        let rank = self.rank(self.ty(node));
+        if self.written_out(list, rank) && self.numbers_written(list) <= WRITTEN_NUMBERS {
+            self.array_from_nested_lists(place, list, node);
+        } else {
+            self.array_from_held_lists(place, list, node);
+        }
+    }
+
+    /// How many numbers the list display `list` holds, in the lists inside it too.
+    fn numbers_written(&self, list: NodeId) -> usize {
+        self.tree
+            .children_with(list, Role::Item)
+            .map(|item| match self.tree.kind(item) {
+                SyntaxKind::List => self.numbers_written(item),
+                _ => 1,
+            })
+            .sum()
+    }
+
+    /// The name of the unit `node`, or the names of the units of a tuple with commas between,
+    /// when `node` is given where the text type `ty`, `str` or `str | None`, is named: `"deg"`
+    /// and `"hourangle,deg"`, which a library's `unit: str` takes (the checker's `unit_names`
+    /// module). `None` for any other expression.
+    pub(crate) fn unit_name(&self, node: NodeId, ty: Type<'db>) -> Option<String> {
+        let text = match ty.kind(self.db) {
+            TypeKind::Optional(inner) => matches!(inner.kind(self.db), TypeKind::Str),
+            kind => matches!(kind, TypeKind::Str),
+        };
+        if !text {
+            return None;
+        }
+        let name = |ty: Type<'db>| match ty.kind(self.db) {
+            TypeKind::Unit(unit) => Some(unit.to_string()),
+            _ => None,
+        };
+        let given = self.typed.expression(node)?;
+        match given.kind(self.db) {
+            TypeKind::Tuple(items) if !items.is_empty() => items
+                .iter()
+                .map(|&item| name(item))
+                .collect::<Option<Vec<_>>>()
+                .map(|names| names.join(",")),
+            _ => name(given),
+        }
+    }
+
+    /// The text `name` in a temporary of type `ty`, `str` or `str | None`, that the end of the
+    /// statement drops.
+    pub(crate) fn borrowed_unit_name(
+        &mut self,
+        name: String,
+        ty: Type<'db>,
+        node: NodeId,
+    ) -> Place {
+        let str = Type::new(self.db, TypeKind::Str);
+        let constant = Operand::Constant(Constant {
+            ty: str,
+            value: ConstantValue::Str(name),
+        });
+        let temporary = self.temporary(ty, node);
+        let value = self.coerce(constant, str, ty);
+        self.assign(Place::from(temporary), value, node);
+        self.drop_later(temporary);
+        Place::from(temporary)
+    }
+
     /// What `print` and an f-string write for `node` when it is a unit or a quantity, as
     /// `AstroPy` does: a unit is its name, `km / s`, and a quantity is followed by a space
     /// and its unit, `220.0 km / s`. The flag says the text stands in place of the value.
@@ -35,7 +132,7 @@ impl<'db> Builder<'db> {
             TypeKind::Quantity { unit, .. } => (unit, false),
             _ => return None,
         };
-        let text = unit.to_string();
+        let text = written(unit, "", "")?;
         match (alone, text.is_empty()) {
             (true, _) => Some((text, true)),
             (false, true) => None,
@@ -57,7 +154,7 @@ impl<'db> Builder<'db> {
         let TypeKind::Quantity { unit, .. } = inner.kind(self.db) else {
             return None;
         };
-        let name = unit.to_string();
+        let name = written(unit, "", "")?;
         if name.is_empty() {
             return None;
         }
@@ -83,9 +180,12 @@ impl<'db> Builder<'db> {
         Some(Place::from(text))
     }
 
-    /// The unit step the checker recorded at `node`, unless it is the one being built now.
+    /// The unit step the checker recorded at `node`, unless it is the one being built now or
+    /// is already taken: a value computed early, into a temporary, was converted when it was
+    /// written there, so converting it again on reading it would apply its factor twice.
     pub(crate) fn unit_step(&self, node: NodeId) -> Option<UnitStep> {
-        if self.converting == Some(node) {
+        let converted = matches!(self.evaluated.get(&node), Some(Evaluated::Value(_)));
+        if converted || self.converting == Some(node) {
             return None;
         }
         self.typed.unit_step(node)

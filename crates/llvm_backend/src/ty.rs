@@ -11,6 +11,7 @@
 //! | `complex64`, `complex128` | `{ float, float }`, `{ double, double }`: the real part, then the imaginary part |
 //! | an enum without data | the unsigned integer its layout gives it, such as `i8` |
 //! | a tuple, or a struct | a literal structure of its items or fields in declaration order |
+//! | a lambda that reads variables | a tuple of them |
 //! | `None` | `{}`, no bytes, as an item, a field or an element; nothing on its own: a function returning it returns `void` |
 //! | `Fixed[T, (n, m)]` | nested arrays `[n x [m x T]]`, row-major (decision 0008) |
 //! | `Raises[T, E1 \| E2]` | `{ i8, [n x iA] }`: the tag, then room for the largest of `T` and the errors |
@@ -19,7 +20,7 @@
 //! | `T \| None` | `{ T, i1 }`: the value, then whether it is present; `None` is all zeros |
 //! | `T \| None` where `T` is a struct that holds itself (decision 0076) | `ptr`: the `T` on the heap, null for `None` |
 //! | `A \| B \| C`, a union (decision 0032) | `{ iT, [n x iA] }`: the tag, then room for the largest member (the `unions` module) |
-//! | `str` | `{ ptr, i64 }`: the bytes, then the length with a "not owned" top bit (decision 0022) |
+//! | `str` | `{ ptr, i64 }`: the bytes, then the length word with its two flags (decision 0022) |
 //!
 //! A list is the header `crate::list::HEADER`. Any other type is [`Unsupported`].
 
@@ -41,6 +42,9 @@ pub(crate) struct Types<'a, 'db> {
     pub(crate) destructor: &'a dyn Fn(&Nominal<'db>) -> Option<crate::Destructor<'db>>,
     /// The `copy` method of each struct whose class defines one, by its symbol.
     pub(crate) copier: &'a dyn Fn(&Nominal<'db>) -> Option<String>,
+    /// The method that writes each struct whose class has `__str__` or `__repr__` (decision
+    /// 0108): the one for a value inside another when the flag is set.
+    pub(crate) shown_by: &'a crate::ShownBy<'a, 'db>,
     /// The compiler of `prange` loops that run on a device (decision 0093).
     pub(crate) compile: &'a crate::CompileKernel<'a, 'db>,
     /// Which functions LLVM can compute eight at a time in a loop that calls them.
@@ -62,9 +66,8 @@ impl<'db> Types<'_, 'db> {
     pub(crate) fn repr(&self, ty: Type<'db>) -> Result<Repr, Unsupported> {
         match ty.kind(self.db) {
             // A function value takes no bytes: its type names the function (decision 0026).
-            TypeKind::None | TypeKind::Callable { .. } | TypeKind::Function { .. } => {
-                Ok(Repr::Empty)
-            }
+            TypeKind::None | TypeKind::Callable { .. } => Ok(Repr::Empty),
+            TypeKind::Function { captures, .. } if captures.is_empty() => Ok(Repr::Empty),
             _ => self.value(ty).map(Repr::Value),
         }
     }
@@ -72,7 +75,15 @@ impl<'db> Types<'_, 'db> {
     /// The type of item or field `position` of the tuple or struct type `ty`, or of part
     /// `position` of a complex number: 0 the real part, 1 the imaginary part.
     pub(crate) fn field(&self, ty: Type<'db>, position: u32) -> Result<Type<'db>, Unsupported> {
-        let items = match ty.kind(self.db) {
+        self.fields(ty)
+            .get(position as usize)
+            .copied()
+            .ok_or_else(|| self.unsupported(ty))
+    }
+
+    /// The types of all that [`field`](Self::field) finds in `ty`; none for any other type.
+    pub(crate) fn fields(&self, ty: Type<'db>) -> Vec<Type<'db>> {
+        match ty.kind(self.db) {
             TypeKind::Primitive(Primitive::Complex(complex)) => {
                 let part = Type::new(
                     self.db,
@@ -80,17 +91,16 @@ impl<'db> Types<'_, 'db> {
                 );
                 vec![part, part]
             }
-            TypeKind::Tuple(items) => items.clone(),
+            TypeKind::Tuple(items)
+            | TypeKind::Function {
+                captures: items, ..
+            } => items.clone(),
             TypeKind::Struct(nominal) => match (self.declared)(nominal) {
                 Declared::Struct(fields) => fields,
                 Declared::Enum { .. } => Vec::new(),
             },
             _ => Vec::new(),
-        };
-        items
-            .get(position as usize)
-            .copied()
-            .ok_or_else(|| self.unsupported(ty))
+        }
     }
 
     /// The LLVM type of a value of `ty` where one is stored: a `None` is the empty structure.
@@ -105,7 +115,12 @@ impl<'db> Types<'_, 'db> {
             }
             TypeKind::Str => Ok(TEXT.to_owned()),
             TypeKind::None => Ok("{}".to_owned()),
-            TypeKind::Tuple(items) => self.structure(items),
+            // A lambda is the variables it reads, as a tuple of them (the decision 0026 amendment
+            // of 2026-12-23).
+            TypeKind::Tuple(items)
+            | TypeKind::Function {
+                captures: items, ..
+            } => self.structure(items),
             TypeKind::Struct(nominal) => match (self.declared)(nominal) {
                 Declared::Struct(fields) => self.structure(&fields),
                 Declared::Enum { .. } => Err(self.unsupported(ty)),
@@ -183,7 +198,7 @@ impl<'db> Types<'_, 'db> {
         let fields = items
             .iter()
             .map(|&item| match item.kind(self.db) {
-                TypeKind::Function { .. } => Ok("{}".to_owned()),
+                TypeKind::Function { captures, .. } if captures.is_empty() => Ok("{}".to_owned()),
                 _ => self.value(item),
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -249,19 +264,25 @@ impl<'db> Types<'_, 'db> {
             if types::holds_itself(self.db, *value, self.declared))
     }
 
-    /// Whether a value of `ty` is passed by value when borrowed: the copy types (decision 0006,
-    /// language reference "Copy types") a read-only borrow cannot tell apart from a copy.
+    /// Whether a value of `ty` is passed by value when borrowed: a [copied](Self::copied) type
+    /// that is not [large](Self::large).
     pub(crate) fn by_value(&self, ty: Type<'db>) -> bool {
+        self.copied(ty) && !self.large(ty)
+    }
+
+    /// Whether `ty` is one of the copy types (decision 0006, language reference "Copy types") a
+    /// read-only borrow cannot tell apart from a copy.
+    pub(crate) fn copied(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
             TypeKind::Primitive(_)
             | TypeKind::None
             | TypeKind::Enum(_)
-            | TypeKind::Callable { .. }
-            | TypeKind::Function { .. } => true,
-            TypeKind::Tuple(items) => items.iter().all(|&item| self.by_value(item)),
-            TypeKind::Fixed { element, .. } | TypeKind::Optional(element) => {
-                self.by_value(*element)
-            }
+            | TypeKind::Callable { .. } => true,
+            TypeKind::Tuple(items)
+            | TypeKind::Function {
+                captures: items, ..
+            } => items.iter().all(|&item| self.copied(item)),
+            TypeKind::Fixed { element, .. } | TypeKind::Optional(element) => self.copied(*element),
             _ => false,
         }
     }

@@ -2,9 +2,10 @@
 `gammasgn`, `gammaln`, `psi`, `digamma` and `polygamma`, with `factorial` (roadmap 3.18.11),
 which `polygamma` uses. `loggamma` is in `special_loggamma`.
 
-The coefficients are Taylor coefficients of 1/Γ and Bernoulli numbers, computed with mpmath and
-rounded to `f64`. The compiler reads this file for `<std>/special.byn`; a program cannot import
-it.
+The coefficients here are Bernoulli numbers and those of polynomials fitted with mpmath, as the
+functions of `special_gamma_fitted` are (roadmap 3.18.39).
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
 from math import exp, floor, inf, isinf, isnan, log, log1p, nan, pi, pow
@@ -12,6 +13,9 @@ from special_common import SQRT_TWO_PI, HALF_LOG_TWO_PI, LARGEST_GAMMA, is_integ
 from special_common import cospi, cot_derivative
 from special_hurwitz import far_polygamma, far_reflection, hurwitz_zeta, left_of_zero
 from special_exact import exact_product
+from special_gamma_fitted import gammaln_near_zeros, gammaln_rest_to_10, gammaln_rest_to_40
+from special_gamma_fitted import gammaln_rest_to_160, psi_over_distance, psi_rest_to_8
+from special_gamma_fitted import psi_rest_to_32, psi_rest_to_128, rgamma_near_one, rgamma_near_two
 
 
 _PSI_ROOT: Final = 1.4616321449683622  # the positive zero of `psi`, rounded to f64
@@ -19,14 +23,8 @@ _PSI_ROOT_LOW: Final = 9.549995429965697e-17  # the zero minus `_PSI_ROOT`
 
 
 def _rgamma_minus_one(x: f64) -> f64:
-    """1/Γ(x) − 1 for `x` from −0.5 to 2.5, by the Taylor series of 1/Γ around 1 or around 2.
+    """1/Γ(x) − 1 for `x` from −0.5 to 2.5, by a polynomial around 1 or around 2.
 
-    1/Γ is entire, so both series converge everywhere; within half a unit of the centre they
-    reach full precision in about 22 terms. Returning the difference from 1 keeps the relative
-    precision of `gammaln` near its zeros at 1 and 2, as `-log1p` of it.
-    Each series is summed as four short chains, a + p⁶ b + p¹² (c + p⁶ d), rather than one
-    chain of 22 steps: the processor works on the four at once, which makes `gamma` near 1
-    about a third faster, and the terms that move are 10⁻⁶ of the sum, below its rounding.
     Below 0.5 the argument is read as `p` in 1/Γ(1 + p), which `gamma` uses for small `x`.
     """
     if x < 0.5:
@@ -36,109 +34,42 @@ def _rgamma_minus_one(x: f64) -> f64:
     return rgamma_near_two(x - 2.0)
 
 
-def rgamma_near_one(p: f64) -> f64:
-    """1/Γ(1 + p) − 1 for `p` from −0.5 to 0.5, by the Taylor series of 1/Γ around 1."""
-    d = -2.0583260535665066e-14
-    d = d * p + 5.100370287454476e-13
-    d = d * p - 3.696805618642206e-12
-    d = d * p + 7.782263439905071e-12
-    c = 1.0434267116911005e-10
-    c = c * p - 1.18127457048702e-09
-    c = c * p + 5.002007644469223e-09
-    c = c * p + 6.116095104481416e-09
-    c = c * p - 2.056338416977607e-07
-    c = c * p + 1.133027231981696e-06
-    b = -1.2504934821426706e-06
-    b = b * p - 2.013485478078824e-05
-    b = b * p + 0.0001280502823881162
-    b = b * p - 0.00021524167411495098
-    b = b * p - 0.0011651675918590652
-    b = b * p + 0.0072189432466631
-    a = -0.009621971527876973
-    a = a * p - 0.04219773455554433
-    a = a * p + 0.16653861138229148
-    a = a * p - 0.04200263503409524
-    a = a * p - 0.6558780715202539
-    a = a * p + 0.5772156649015329
-    p6 = p * p * p
-    p6 = p6 * p6
-    return p * ((a + p6 * b) + p6 * p6 * (c + p6 * d))
-
-
-def rgamma_near_two(p: f64) -> f64:
-    """1/Γ(2 + p) − 1 for `p` from −0.5 to 0.5, by the Taylor series of 1/Γ around 2."""
-    d = -1.3890705776659689e-14
-    d = d * p + 5.239277345221073e-13
-    d = d * p - 4.220733353164313e-12
-    c = 1.2002996793069383e-11
-    c = c * p + 9.233967437604067e-11
-    c = c * p - 1.2736142448630608e-09
-    c = c * p + 6.275621889332284e-09
-    c = c * p - 1.5952678485086793e-10
-    c = c * p - 2.0547431491290985e-07
-    b = 1.3385015468946058e-06
-    b = b * p - 2.5889950290372764e-06
-    b = b * p - 1.7545859751750962e-05
-    b = b * p + 0.00014559614213986716
-    b = b * p - 0.0003608378162548181
-    b = b * p - 0.000804329775604247
-    a = 0.008023273022267347
-    a = a * p - 0.01764524455014432
-    a = a * p - 0.024552490005400017
-    a = a * p + 0.1910911013876915
-    a = a * p - 0.23309373642178674
-    a = a * p - 0.42278433509846713
-    p6 = p * p * p
-    p6 = p6 * p6
-    return p * ((a + p6 * b) + p6 * p6 * (c + p6 * d))
-
-
-def _rising(y: f64, steps: int) -> f64:
-    """The product y (y + 1) ⋯ (y + steps − 1), which takes Γ(y) to Γ(y + steps).
-
-    The even and the odd factors are multiplied in two separate products, so that each
-    multiplication waits on the one two factors back rather than the one just before; that
-    halves the time of a long product. The rounding is the same as one product's, about half
-    a ULP for each factor at worst.
-    """
-    even = 1.0
-    odd = 1.0
-    for k in range(0, steps - 1, 2):
-        even *= y + k
-        odd *= y + (k + 1)
-    if steps % 2 == 1:
-        even *= y + (steps - 1)
-    return even * odd
-
-
 def stirling(x: f64) -> f64:
-    """The remainder of Stirling's series for log Γ(x) at `x` from 10 up: the sum of
-    B₂ₖ / (2k(2k − 1) x^(2k − 1)) for k from 1 to 10, below 1e-19 relative from 10 up."""
-    w = 1.0 / (x * x)
-    s = -1.3924322169059011
-    s = s * w + 0.17964437236883057
-    s = s * w - 0.029550653594771242
-    s = s * w + 0.00641025641025641
-    s = s * w - 0.0019175269175269176
-    s = s * w + 0.0008417508417508417
-    s = s * w - 0.0005952380952380953
-    s = s * w + 0.0007936507936507937
-    s = s * w - 0.002777777777777778
+    """The remainder of Stirling's series for log Γ(x) at `x` from 10 up, the sum of
+    B₂ₖ / (2k(2k − 1) x^(2k − 1)) for k from 1: 1/x times a polynomial in 1/x² fitted to within
+    5e-18, which needs 6 terms from 10 up where the series itself needs 10."""
+    inverse = 1.0 / x
+    w = inverse * inverse
+    s = -0.0017404560390011845
+    s = s * w + 0.0008398119452648516
+    s = s * w - 0.0005952281678273074
+    s = s * w + 0.0007936507705360397
+    s = s * w - 0.002777777777758028
     s = s * w + 0.08333333333333333
-    return s / x
+    return s * inverse
 
 
 def _gamma_large(x: f64) -> f64:
-    """Γ(x) for `x` from 10 to the largest argument that does not overflow, by Stirling's
+    """Γ(x) for `x` from 24 to the largest argument that does not overflow, by Stirling's
     formula √(2π) x^(x − 1/2) e^(−x) e^S(x).
 
     `x` is exact, so each of `pow` and `exp` adds about one rounding. The power is taken in two
-    halves so that it does not overflow before `exp(-x)` scales it down.
+    halves so that it does not overflow before `exp(-x)` scales it down. e^S(x) is
+    1 + P(1/x)/x, with P a polynomial fitted to within 1e-17.
     """
     half = pow(x, 0.5 * x - 0.25)
-    return SQRT_TWO_PI * half * (exp(-x) * half) * exp(stirling(x))
+    inverse = 1.0 / x
+    s = -0.0005889081765729167
+    s = s * inverse + 6.934052534624364e-05
+    s = s * inverse + 0.0007840529563748567
+    s = s * inverse - 0.00022947231580285936
+    s = s * inverse - 0.002681327158864693
+    s = s * inverse + 0.003472222222217867
+    s = s * inverse + 0.08333333333333333
+    return SQRT_TWO_PI * half * (exp(-x) * half) * (1.0 + s * inverse)
 
 
+@elementwise
 def gamma(x: f64) -> f64:
     """The gamma function Γ(x), as `scipy.special.gamma`: (x − 1)! at whole numbers.
 
@@ -155,6 +86,23 @@ def gamma(x: f64) -> f64:
     print(gamma(0.5))   # 1.772453850905516, the square root of π to within a ULP
     ```
     """
+    if x >= 2.5 and x < 24.0:
+        # Γ(x) = (x − 1)(x − 2) ⋯ y Γ(y) with y from 1.5 to 2.5, each factor exact. Four at a
+        # time in two products, so that few multiplications wait on one another.
+        y = x
+        first = 1.0
+        second = 1.0
+        while y >= 5.5:
+            first *= (y - 1.0) * (y - 2.0)
+            second *= (y - 3.0) * (y - 4.0)
+            y -= 4.0
+        if y >= 3.5:
+            first *= (y - 1.0) * (y - 2.0)
+            y -= 2.0
+        if y >= 2.5:
+            y -= 1.0
+            first *= y
+        return first * second / (1.0 + rgamma_near_two(y - 2.0))
     if isnan(x) or x == -inf:
         return nan
     if x == inf:
@@ -171,13 +119,18 @@ def gamma(x: f64) -> f64:
         return 1.0 / (1.0 + _rgamma_minus_one(x))
     if x > LARGEST_GAMMA:
         return inf
-    if x < 24.0:
-        steps = floor(x - 1.5)
-        y = x - steps
-        return _rising(y, steps) / (1.0 + _rgamma_minus_one(y))
     return _gamma_large(x)
 
 
+def _eight_up(y: f64) -> f64:
+    """y (y + 1) ⋯ (y + 7), which takes Γ(y) to Γ(y + 8)."""
+    value = 1.0
+    for k in range(8):
+        value *= y + k
+    return value
+
+
+@elementwise
 def rgamma(x: f64) -> f64:
     """The reciprocal of the gamma function, 1/Γ(x), as `scipy.special.rgamma`.
 
@@ -207,7 +160,7 @@ def rgamma(x: f64) -> f64:
         # −x sin(πx)/π first; Γ(−x) is ∞ past 171.62 where 1/Γ(x) is not (roadmap 1.9.342).
         if -x < LARGEST_GAMMA:
             return -x * sinpi(x) / pi * gamma(-x)
-        return -x * sinpi(x) / pi * gamma(-x - 8.0) * _rising(-x - 8.0, 8)
+        return -x * sinpi(x) / pi * gamma(-x - 8.0) * _eight_up(-x - 8.0)
     if x < 2.5:
         return 1.0 + _rgamma_minus_one(x)
     if x < 10.0:
@@ -220,6 +173,7 @@ def rgamma(x: f64) -> f64:
     return exp(x) / half / half * exp(-stirling(x)) / SQRT_TWO_PI
 
 
+@elementwise
 def gammasgn(x: f64) -> f64:
     """The sign of the gamma function, as `scipy.special.gammasgn`: 1.0 or −1.0.
 
@@ -248,6 +202,7 @@ def gammasgn(x: f64) -> f64:
     return 1.0
 
 
+@elementwise
 def gammaln(x: f64) -> f64:
     """The logarithm of the absolute value of the gamma function, log|Γ(x)|, as
     `scipy.special.gammaln`.
@@ -275,71 +230,19 @@ def gammaln(x: f64) -> f64:
     if x < 0.0:
         return log(pi / abs(x * sinpi(x))) - gammaln(-x)
     if x < 2.5:
-        # `0.0 -` rather than `-`, so the zeros at 1 and 2 are +0.0, as SciPy gives.
-        return 0.0 - log1p(_rgamma_minus_one(x))
+        # 2 − x rather than x − 2, so the zeros at 1 and 2 are +0.0, as SciPy gives.
+        return 0.0 - (x - 1.0) * (2.0 - x) * gammaln_near_zeros(x - 0.5)
     if x < 10.0:
-        steps = floor(x - 1.5)
-        y = x - steps
-        # One logarithm of Γ(x) itself: from 2.5 up log Γ is above 0.28, so Γ's few ULP of
-        # relative error stay a few ULP of the result.
-        return log(_rising(y, steps) / (1.0 + _rgamma_minus_one(y)))
+        return (x - 2.0) + (x - 2.0) * gammaln_rest_to_10(x - 2.5)
+    if x < 40.0:
+        return 2.0 * x + x * gammaln_rest_to_40(x - 10.0)
+    if x < 160.0:
+        return 4.0 * x + x * gammaln_rest_to_160(x - 40.0)
     logarithm = log(x)
     return x * (logarithm - 1.0) - 0.5 * logarithm + HALF_LOG_TWO_PI + stirling(x)
 
 
-def _psi_near_root(x: f64) -> f64:
-    """ψ(x) for `x` from 1 to 2, by its Taylor series around its zero x₀ ≈ 1.4616.
-
-    The distance from the zero, d = x − x₀, is formed in two parts so that ψ(x) ≈ ψ′(x₀) d
-    keeps its relative precision near x₀, where adding up terms of the recurrence would not.
-    The 39 terms are summed as four chains of ten in powers of d¹⁰, which the processor works
-    on at once, rather than one chain of 39 steps.
-    """
-    d = (x - _PSI_ROOT) - _PSI_ROOT_LOW
-    s3 = 2.549626552021554e-07
-    s3 = s3 * d - 3.7266161283438227e-07
-    s3 = s3 * d + 5.446941930669446e-07
-    s3 = s3 * d - 7.96142543124197e-07
-    s3 = s3 * d + 1.1636675363548843e-06
-    s3 = s3 * d - 1.7008538854332607e-06
-    s3 = s3 * d + 2.486022733129538e-06
-    s3 = s3 * d - 3.6336507898010456e-06
-    s3 = s3 * d + 5.3110609208898636e-06
-    s2 = -7.762817668462094e-06
-    s2 = s2 * d + 1.134638458466385e-05
-    s2 = s2 * d - 1.6584242271854135e-05
-    s2 = s2 * d + 2.424006611860132e-05
-    s2 = s2 * d - 3.5430070947659604e-05
-    s2 = s2 * d + 5.178575795222081e-05
-    s2 = s2 * d - 7.569179582195066e-05
-    s2 = s2 * d + 0.0001106337276874741
-    s2 = s2 * d - 0.00016170622091974803
-    s2 = s2 * d + 0.00023635601564027053
-    s1 = -0.0003454680251063077
-    s1 = s1 * d + 0.000504953265834602
-    s1 = s1 * d - 0.0007380709389960052
-    s1 = s1 * d + 0.0010788252019162967
-    s1 = s1 * d - 0.0015769367714301972
-    s1 = s1 * d + 0.002305126326734928
-    s1 = s1 * d - 0.003369801655439328
-    s1 = s1 * d + 0.004926781395729853
-    s1 = s1 * d - 0.007204534386356869
-    s1 = s1 * d + 0.010538791616612175
-    s0 = -0.01542476590494896
-    s0 = s0 * d + 0.022597648232218104
-    s0 = s0 * d - 0.03316112647484736
-    s0 = s0 * d + 0.04880428816414311
-    s0 = s0 * d - 0.07219956125645471
-    s0 = s0 * d + 0.10782405069126237
-    s0 = s0 * d - 0.16394270544240652
-    s0 = s0 * d + 0.258499760955651
-    s0 = s0 * d - 0.4427631689835921
-    s0 = s0 * d + 0.9676722454476212
-    d5 = d * d * d * d * d
-    d10 = d5 * d5
-    return d * ((s0 + d10 * s1) + d10 * d10 * (s2 + d10 * s3))
-
-
+@elementwise
 def psi(x: f64) -> f64:
     """The digamma function ψ(x) = Γ′(x) / Γ(x), as `scipy.special.psi`.
 
@@ -369,29 +272,26 @@ def psi(x: f64) -> f64:
         return psi(-x) - 1.0 / x - pi * cospi(x) / sinpi(x)
     if x < 1.0:
         return psi(x + 1.0) - 1.0 / x
-    if x < 2.0:
-        return _psi_near_root(x)
-    if x < 10.0:
-        steps = floor(x - 1.0)
-        y = x - steps
-        total = 0.0
-        for k in range(steps):
-            total += 1.0 / (y + k)
-        return _psi_near_root(y) + total
-    w = 1.0 / (x * x)
-    s = -26.456212121212122
-    s = s * w + 3.0539543302701198
-    s = s * w - 0.4432598039215686
-    s = s * w + 0.08333333333333333
-    s = s * w - 0.021092796092796094
-    s = s * w + 0.007575757575757576
-    s = s * w - 0.004166666666666667
-    s = s * w + 0.003968253968253968
+    if x < 3.0:
+        # The distance from the zero in two parts, so that ψ(x) ≈ ψ′(x₀) (x − x₀) keeps its
+        # relative precision near x₀.
+        return ((x - _PSI_ROOT) - _PSI_ROOT_LOW) * psi_over_distance(x - 1.0)
+    if x < 8.0:
+        return 1.5 + psi_rest_to_8(x - 3.0)
+    if x < 32.0:
+        return 2.75 + psi_rest_to_32(x - 8.0)
+    if x < 128.0:
+        return 4.25 + psi_rest_to_128(x - 32.0)
+    # log x − 1/(2x) − Σ B₂ₖ / (2k x²ᵏ), whose third term is the last that counts from 128 up.
+    inverse = 1.0 / x
+    w = inverse * inverse
+    s = 0.003968253968253968
     s = s * w - 0.008333333333333333
     s = s * w + 0.08333333333333333
-    return log(x) - 0.5 / x - s * w
+    return log(x) - (0.5 * inverse + s * w)
 
 
+@elementwise
 def digamma(x: f64) -> f64:
     """The digamma function, SciPy's other name for `psi`.
 
@@ -404,6 +304,7 @@ def digamma(x: f64) -> f64:
     return psi(x)
 
 
+@elementwise
 def polygamma(n: int, x: f64) -> f64:
     """The polygamma function ψ⁽ⁿ⁾(x), the `n`th derivative of `psi`, as
     `scipy.special.polygamma`: `psi(x)` for `n` 0, and (−1)ⁿ⁺¹ n! ζ(n + 1, x) above.

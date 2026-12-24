@@ -44,7 +44,7 @@ def changes(shots: InOut[DataFrame[Shot]], kinds: DataFrame[Kind], gap: DataFram
     shots.when = Array([1.0, 2.0])
     print(shots.describe())
     print(shots.groupby("when").sum())
-    print(shots.groupby("kind").agg(first=("when", "min")))
+    print(shots.groupby("kind").agg(middle=("when", "mean")))
     print(shots.merge(shots, on="when"))
     print(kinds.merge(shots, on="kind", how="left"))
     print(shots.drop_duplicates())
@@ -86,12 +86,12 @@ error: the column `when` holds `Time[f64]`, which `groupby` cannot group by
    |                         ^^^^^^ times
    = note: make a column of numbers from the times, `df.assign(day=df.when.mjd)`, and use that
 
-error: the column `when` holds `Time[f64]`, which `groupby` cannot reduce
-  --> main.byn:24:44
+error: `agg` cannot reduce `when`, a column of times, with `mean`
+  --> main.byn:24:45
    |
-24 |     print(shots.groupby("kind").agg(first=("when", "min")))
-   |                                            ^^^^^^ times
-   = note: make a column of numbers from the times, `df.assign(day=df.when.mjd)`, and use that
+24 |     print(shots.groupby("kind").agg(middle=("when", "mean")))
+   |                                             ^^^^^^ a column of times
+   = note: a column of times has `count`, `size`, `first`, `last`, `min` and `max`; for the rest make a column of numbers from the times, `df.assign(day=df.when.mjd)`
 
 error: the column `when` holds `Time[f64]`, which `merge` cannot join on
   --> main.byn:25:33
@@ -119,7 +119,7 @@ error: `>` cannot compare `Time[Array[f64, 1]]` and `f64`
    |
 28 |     print(shots[shots.when > 2460000.5])
    |                           ^^^^^^^^^^^^ no such operation
-   = note: `Time[Array[f64, 1]]` defines no `__gt__` that takes `f64`
+   = note: a time compares with another time, such as `Time("2026-01-01")` or `Time(2461041.5, format="jd")`
 
 error: a `DataFrame` is indexed by a column's name, a row's number, a mask or a slice, found `bool`
   --> main.byn:28:17
