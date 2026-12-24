@@ -64,6 +64,7 @@ mod astronomy_edges;
 mod astronomy_tables;
 mod astropy_coverage;
 mod astropy_data_programs;
+mod astropy_prints;
 mod astropy_programs;
 mod astropy_table_programs;
 mod axes;
