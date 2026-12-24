@@ -311,6 +311,18 @@ fn everyday_forms_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// UTC times plus many intervals, and their differences, to the last bit across leap seconds and
+/// the years when UTC drifted (roadmap 4.2.18.62).
+#[test]
+fn times_moved_by_many_intervals_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-steps",
+        include_str!("../fixtures/sky_guide/steps.byn"),
+    )?;
+    assert_eq!(ran, include_str!("../fixtures/sky_guide/steps.txt"));
+    Ok(())
+}
+
 /// A time read as a `datetime`, moved to a time zone, rounded to the microsecond and made from
 /// one, for one time and for many, and the years and leap seconds none holds (roadmap
 /// 4.2.18.61).

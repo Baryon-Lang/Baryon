@@ -97,6 +97,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Sorting more than 4,096 elements by a text, as `sorted(pairs)` of a text and a number or
   `sorted(xs, key=f)` of a text key does, takes about half the time
   ([Sorting by a key](docs/reference/collection-types.md#sorting-by-a-key), roadmap 1.7.140).
+- Faster: whatever reads the release's Earth orientation table, with the same values: it takes
+  0.5 ms where it took 8. `t.ut1`, `t.sidereal_time(...)`, `AltAz(obstime=t, location=site)` and
+  `get_body` read it at each use, so a script of a few altitudes runs in a third of the time
+  ([Earth orientation data](docs/reference/earth-orientation.md), roadmap 4.2.18.62).
+- Faster: a UTC time plus or minus many intervals, and the difference of UTC times, in a seventh of
+  the time and with the same digits: a million times one second apart take 0.42 s on one core,
+  where they took 2.8 ([Many times at once](docs/reference/astrobaryon-time.md#many-times-at-once),
+  roadmap 4.2.18.62).
 
 ### What may need a change in your program
 
