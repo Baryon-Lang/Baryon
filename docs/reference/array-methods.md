@@ -294,8 +294,9 @@ This prints `[3 1 2] 3`.
   sorting them.
 - `a` is read, not changed. Arrays of higher rank and pandas's `dropna=` are not built.
 - **Cost:** two passes for integers in a range not much wider than `n`, with a table of the
-  range, and one with a hash table for numbers of which about a quarter or fewer are distinct, or
-  for text. Otherwise that of a sort, as [`argsort`](#sorting-positions) has, and four arrays of `n` integers while it runs.
+  range, and one with a hash table for numbers of which about a twelfth or fewer are distinct, or
+  for text. Otherwise that of a sort, as [`argsort`](#sorting-positions) has, and four arrays of
+  `n` integers while it runs.
 
 ### The order `sum` adds in
 

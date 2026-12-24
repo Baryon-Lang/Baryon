@@ -363,12 +363,10 @@ impl<'db> Builder<'db> {
     /// range no wider than about the number of rows ([`Builder::key_numbers`], the library's
     /// `close_numbers` and `paired_keys`). `None` after an error is reported.
     pub(crate) fn key_ids(&mut self, keys: &[(Place, Type<'db>)], node: NodeId) -> Option<Place> {
-        let positions = self.positions_type();
         if let [(key, element)] = keys {
             let key = self.key_numbers(key.clone(), *element, node)?;
-            let ids = self.frame_call("close_numbers", Vec::new(), vec![key], positions, node)?;
-            self.drop_later(ids);
-            return Some(Place::from(ids));
+            let floats = self.is_float_key(*element);
+            return self.numbered_keys("close_numbers", (key, floats), node);
         }
         let mut numbers = Vec::with_capacity(keys.len());
         for (key, element) in keys {

@@ -191,6 +191,60 @@ const PRINTED: &str = r"
 771429 1200000 846016 396016 35 11 4 7 [8573 8572 8571 8571 8571 8571 8571]
 ";
 
+/// Keys of which half the rows hold a different one, for which the rows are sorted instead: floats,
+/// floats and whole numbers far apart that may be missing, and a float beside a whole number. Rows
+/// `at` and `at + 30_000` share a key, and each group is checked from its first row.
+const MANY_KEYS: &str = r#"
+from math import nan
+
+
+class Row(Struct):
+    level: f64
+    maybe: f64 | None
+    far: i64 | None
+    part: i64
+    row: i64
+
+
+def main():
+    half = 30000
+    place = [at % half * 7919 % half for at in range(2 * half)]
+    df: DataFrame[Row] = DataFrame({
+        "level": Array([nan if at % 100 == 7 else f64(at) * 0.5 - 900.0 for at in place]),
+        "maybe": Array([None if at % 10 == 3 else f64(at) * 0.25 for at in place]),
+        "far": Array([None if at % 10 == 4 else (at - 9000) * 1000000000003 for at in place]),
+        "part": Array([at % 3 for at in place]),
+        "row": Array.arange(0, 2 * half, 1),
+    })
+    levels = df.groupby("level").agg(total=("row", "sum"), first=("row", "first"))
+    pairs = df.groupby(["level", "part"]).agg(total=("row", "sum"), first=("row", "first"))
+    turned = df.groupby(["part", "level"]).agg(total=("row", "sum"), first=("row", "first"))
+    maybe = df.groupby("maybe").agg(total=("row", "sum"), first=("row", "first"))
+    far = df.groupby("far").agg(total=("row", "sum"), first=("row", "first"))
+    print(len(levels), len(pairs), len(turned), len(maybe), len(far))
+    for at in range(len(levels)):
+        assert levels.level[at] == df.level[levels.first[at]] == pairs.level[at]
+        assert levels.total[at] == 2 * levels.first[at] + half == pairs.total[at]
+        assert at == 0 or levels.level[at] > levels.level[at - 1]
+        assert turned.level[at] == df.level[turned.first[at]]
+        assert turned.total[at] == 2 * turned.first[at] + half
+        assert at == 0 or turned.part[at] >= turned.part[at - 1]
+    for at in range(len(maybe)):
+        assert maybe.total[at] == 2 * maybe.first[at] + half
+        assert at == 0 or place[maybe.first[at]] > place[maybe.first[at - 1]]
+    for at in range(len(far)):
+        assert far.total[at] == 2 * far.first[at] + half
+        assert at == 0 or place[far.first[at]] > place[far.first[at - 1]]
+    print(df.level.nunique(), len(df.level.unique()), df.far.nunique(), end=" ")
+    print(len(df.drop_duplicates(subset="maybe")), len(df.value_counts("level")))
+"#;
+
+/// What [`MANY_KEYS`] prints: the number of groups of each key, then of different values.
+const MANY_KEYS_PRINTED: &str = r"
+29700 29700 29700 27000 27000
+29700 29701 27000 27001 29700
+";
+
 /// Builds and runs `program` in a package named `name`, and gives what it prints.
 fn printed(name: &str, program: &str) -> io::Result<String> {
     let directory = package(name, &[("main.byn", program)])?;
@@ -215,6 +269,15 @@ fn texts_that_differ_in_one_byte_are_different_keys() -> io::Result<()> {
     assert_eq!(
         printed("frame_keys_near", NEAR_TEXTS)?,
         NEAR_TEXTS_PRINTED.trim_start_matches('\n')
+    );
+    Ok(())
+}
+
+#[test]
+fn keys_of_many_different_values_group_in_order() -> io::Result<()> {
+    assert_eq!(
+        printed("frame_keys_many", MANY_KEYS)?,
+        MANY_KEYS_PRINTED.trim_start_matches('\n')
     );
     Ok(())
 }

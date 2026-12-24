@@ -167,14 +167,15 @@ impl<'db> Builder<'db> {
     /// The key of each row of a grouping by `keys`, each a key column's place and its column, as
     /// one column of whole numbers, equal for two rows exactly when their keys are and in the
     /// order of the keys ([`Builder::whole_key`]). Several columns are folded into one by the
-    /// library's `paired_keys`. `unsorted` says that no reduction needs the rows sorted. The new
-    /// arrays are dropped when the statement ends. `None` after a report.
+    /// library's `paired_keys`. `unsorted` says that no reduction needs the rows sorted. The second
+    /// result is what [`Builder::paired_columns`] knows of the rows' order. The new arrays are
+    /// dropped when the statement ends. `None` after a report.
     pub(crate) fn group_key(
         &mut self,
         keys: &[(Place, &Column<'db>)],
         unsorted: bool,
         node: NodeId,
-    ) -> Option<Place> {
+    ) -> Option<(Place, Option<Place>)> {
         let mut whole = Vec::with_capacity(keys.len());
         for (key, column) in keys {
             whole.push((self.whole_key(key, column, node)?, column.element));
@@ -182,18 +183,102 @@ impl<'db> Builder<'db> {
         match whole.as_slice() {
             // Floats, as whole numbers, lie far apart, and so may numbers.
             [(key, element)] if self.is_far_key(*element, unsorted) => {
-                let positions = self.positions_type();
-                let read = vec![key.clone()];
-                let close = self.frame_call("close_numbers", Vec::new(), read, positions, node)?;
-                self.drop_later(close);
-                Some(Place::from(close))
+                let floats = self.is_float_key(*element);
+                let numbers = self.numbered_keys("few_numbers", (key.clone(), floats), node)?;
+                Some((numbers, None))
             }
-            _ => self.folded_keys(whole.into_iter().map(|(key, _)| key).collect(), true, node),
+            [(key, _)] => Some((key.clone(), None)),
+            _ => {
+                let (folded, known) = self.paired_columns(whole, node)?;
+                let numbers = self.numbered_keys("few_numbers", (folded, false), node)?;
+                Some((numbers, known))
+            }
         }
     }
 
+    /// One column of whole numbers for the columns `keys` of a grouping's key, each the place of
+    /// its numbers and its element type, as `paired_keys` gives them for two. With a key of floats
+    /// the second result is what the library's `pair_rows` gives: the rows in the order of the
+    /// numbers, when the floats are too different to be numbered without a sort. The columns are
+    /// then folded from the last to the first, so that each step keeps the order of those before.
+    /// `None` after a report.
+    fn paired_columns(
+        &mut self,
+        keys: Vec<(Place, Type<'db>)>,
+        node: NodeId,
+    ) -> Option<(Place, Option<Place>)> {
+        if !keys.iter().any(|(_, element)| self.is_float_key(*element)) {
+            let numbers = keys.into_iter().map(|(key, _)| key).collect();
+            return Some((self.folded_keys(numbers, false, node)?, None));
+        }
+        let positions = self.positions_type();
+        let mut keys = keys.into_iter().rev();
+        let (mut whole, element) = keys.next()?;
+        let mut whole_floats = self.is_float_key(element);
+        let empty = self.frame_call("no_known_rows", Vec::new(), Vec::new(), positions, node)?;
+        self.drop_later(empty);
+        let mut known = Place::from(empty);
+        for (key, element) in keys {
+            let flags = [self.is_float_key(element), whole_floats];
+            let flags = flags.map(|flag| Place::from(self.held_flag(flag, node)));
+            for function in ["pair_rows", "pair_numbers"] {
+                let mut arguments = vec![key.clone(), whole.clone()];
+                arguments.extend(flags.iter().cloned());
+                arguments.push(known.clone());
+                let made = self.frame_call(function, Vec::new(), arguments, positions, node)?;
+                self.drop_later(made);
+                if function == "pair_rows" {
+                    known = Place::from(made);
+                } else {
+                    whole = Place::from(made);
+                }
+            }
+            whole_floats = false;
+        }
+        Some((whole, Some(known)))
+    }
+
+    /// The floats that the numbers [`Builder::group_key`] gives stand for, for the library's
+    /// `key_order`: the column of a grouping by one key of floats, with NaN for each `None`, and
+    /// an empty array for other keys.
+    pub(crate) fn sorted_floats(
+        &mut self,
+        keys: &[(Place, &Column<'db>)],
+        node: NodeId,
+    ) -> Option<Place> {
+        let float = self.float_type();
+        if let [(key, column)] = keys
+            && self.is_float_key(column.element)
+        {
+            return match column.element.kind(self.db) {
+                &TypeKind::Optional(element) => self.nan_for_gaps(key, element, node),
+                _ => Some(self.converted(key.clone(), column.element, float, node)),
+            };
+        }
+        let nothing = self.array_of(float);
+        let empty = self.frame_call("no_floats", Vec::new(), Vec::new(), nothing, node)?;
+        self.drop_later(empty);
+        Some(Place::from(empty))
+    }
+
+    /// What the library's `function`, `close_numbers` or `few_numbers`, gives for the column `keys`
+    /// of whole numbers, which stand for floats when the flag beside them is set. The new array is
+    /// dropped when the statement ends. `None` after a report.
+    pub(crate) fn numbered_keys(
+        &mut self,
+        function: &str,
+        (keys, floats): (Place, bool),
+        node: NodeId,
+    ) -> Option<Place> {
+        let positions = self.positions_type();
+        let arguments = vec![keys, Place::from(self.held_flag(floats, node))];
+        let numbers = self.frame_call(function, Vec::new(), arguments, positions, node)?;
+        self.drop_later(numbers);
+        Some(Place::from(numbers))
+    }
+
     /// Whether the numbers [`Builder::whole_key`] gives a key of `element`s may lie far apart and
-    /// the reductions then need the library's `close_numbers` of them: floats always, and whole
+    /// the reductions then need the library's `few_numbers` of them: floats always, and whole
     /// numbers when the rows are to be sorted, as the library's passes without a sort see to it
     /// themselves. `gaps_apart` has done it for a column that may hold `None`.
     fn is_far_key(&self, element: Type<'db>, unsorted: bool) -> bool {
@@ -205,7 +290,7 @@ impl<'db> Builder<'db> {
     }
 
     /// Whether a key whose elements are `element`s is one of floats, which may hold `None`.
-    fn is_float_key(&self, element: Type<'db>) -> bool {
+    pub(crate) fn is_float_key(&self, element: Type<'db>) -> bool {
         let element = match element.kind(self.db) {
             &TypeKind::Optional(element) => element,
             _ => element,
@@ -252,7 +337,8 @@ impl<'db> Builder<'db> {
         let values = key.clone().project(Projection::Field(VALUES));
         let whole = self.key_numbers(values, element, node)?;
         let positions = self.positions_type();
-        let arguments = vec![whole, bits];
+        let floats = Place::from(self.held_flag(self.is_float_key(element), node));
+        let arguments = vec![whole, bits, floats];
         let apart = self.frame_call("gaps_apart", Vec::new(), arguments, positions, node)?;
         self.drop_later(apart);
         Some(Place::from(apart))

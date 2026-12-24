@@ -446,7 +446,7 @@ With four trades of the symbols 7, 3, 7 and 5, this prints the first trade of ea
   built.
 - **Cost:** for `n` rows, a few passes over each column compared, which number the different rows
   with a hash table, then one pass and one copy of the rows kept. Several columns, or one of numbers
-  far apart, of which more than a quarter of the rows are different cost a sort of the rows.
+  far apart, of which more than about a twelfth of the rows are different cost a sort of the rows.
 
 ## Counting values
 
