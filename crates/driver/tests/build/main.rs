@@ -22,6 +22,7 @@ mod array_math;
 mod array_methods;
 mod array_order;
 mod array_ranges;
+mod array_shapes;
 mod array_unpacking;
 mod array_walks;
 mod assertions;
