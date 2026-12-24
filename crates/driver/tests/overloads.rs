@@ -386,3 +386,48 @@ error: no overload of `curve_fit` takes these arguments
         )
     );
 }
+
+/// A model of `curve_fit` with one parameter takes its guess and its bounds as numbers. Given in a
+/// list or an array, as most `SciPy` scripts write them, the note shows the number to write, not
+/// that the model should take an array (roadmap 3.20.18). A number that would be refused without
+/// the list too is not shown.
+#[test]
+fn a_guess_in_an_array_for_one_parameter_is_shown_the_number() {
+    let program = r"
+from optimize import curve_fit
+
+
+def line(x: Array[f64, 1], a: f64) -> Array[f64, 1]:
+    return a * x
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    x = Array([1.0, 2.0])
+    guess = Array([1.5])
+    curve_fit(line, x, x, p0=[1.5])
+    curve_fit(line, x, x, p0=Array([1.5]))
+    curve_fit(line, x, x, p0=guess)
+    curve_fit(line, x, x, p0=1.5, bounds=([0.0], [5]))
+    whole = 2
+    curve_fit(line, x, x, p0=[whole])
+";
+    let output = check_one(program);
+    let notes: Vec<&str> = output
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("= note: "))
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            "`p0` takes `Array[f64, 1]` or `f64 | None` or `Array[f64, 1] | None`, found \
+             `list[f64]`; write `1.5`",
+            "with the other arguments, `p0` takes `f64 | None`, found `Array[f64, 1]`; write `1.5`",
+            "with the other arguments, `p0` takes `f64 | None`, found `Array[f64, 1]`",
+            "`bounds` takes `tuple[Array[f64, 1], Array[f64, 1]]` or `tuple[f64, f64]`, found \
+             `tuple[list[f64], list[i64]]`; write `(0.0, 5)`",
+            "`p0` takes `Array[f64, 1]` or `f64 | None` or `Array[f64, 1] | None`, found \
+             `list[i64]`",
+        ],
+        "{output}"
+    );
+}

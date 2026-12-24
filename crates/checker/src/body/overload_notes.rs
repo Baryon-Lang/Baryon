@@ -171,7 +171,8 @@ impl<'db> Body<'db> {
                 format!("with these arguments it also needs {missing}")
             };
         }
-        let apart = nearest(candidates, given, &fits).map(|(place, parameter)| {
+        let is_function = |ty: Type<'db>| matches!(ty.kind(self.db), TypeKind::Callable { .. });
+        let apart = nearest(is_function, candidates, given, &fits).map(|(place, parameter)| {
             let (note, advised) =
                 self.misfit(nodes[place], &[parameter], &[parameter], &given[place].1);
             (format!("with the other arguments, {note}"), advised)
@@ -305,7 +306,12 @@ impl<'db> Body<'db> {
         let advice = near
             .iter()
             .filter(|parameter| !self.loses_fraction(parameter.ty, found))
-            .find_map(|parameter| self.conversion_note(node, parameter.ty, found));
+            .find_map(|parameter| self.conversion_note(node, parameter.ty, found))
+            .or_else(|| {
+                let numbers = |parameter: &&Parameter<'db>| self.plain_numbers(node, parameter.ty);
+                let number = near.iter().find_map(numbers)?;
+                Some(format!("write `{number}`"))
+            });
         let refusal = format!(
             "`{name}` takes {}, found `{}`",
             types.join(" or "),
@@ -415,9 +421,12 @@ fn misfits<'db>(
 
 /// The first argument that does not fit the overload which takes the most of `given`, by its place
 /// among them, with the parameter it is given for there: `plot(x, [1.0, 2.0])` fits the overload
-/// for two arrays but for its second argument. The first of several such overloads counts. `None`
-/// when no overload has a parameter for every argument.
+/// for two arrays but for its second argument. Of several such overloads the first counts whose
+/// parameter there is not a function: in `curve_fit(f, x, y, p0=guess)` the model `f` says which
+/// overload is meant, and the guess is what has to change. `None` when no overload has a parameter
+/// for every argument.
 fn nearest<'a, 'db>(
+    is_function: impl Fn(Type<'db>) -> bool,
     candidates: &'a [Candidate<'db>],
     given: &[(Option<String>, Given<'db>)],
     fits: impl Fn(usize, usize, &Given<'db>) -> bool,
@@ -427,9 +436,12 @@ fn nearest<'a, 'db>(
         .enumerate()
         .filter_map(|(index, candidate)| {
             let wrong = misfits(index, candidate, given, &fits)?;
-            Some((wrong.len(), *wrong.first()?, index))
+            let first = *wrong.first()?;
+            let place = candidate.place(first, given[first].0.as_deref())?;
+            let function = is_function(candidate.parameters[place].ty);
+            Some(((wrong.len(), function), first, index))
         })
-        .min_by_key(|&(count, ..)| count)?;
+        .min_by_key(|&(order, ..)| order)?;
     let (keyword, _) = &given[first];
     let place = candidates[index].place(first, keyword.as_deref())?;
     Some((first, &candidates[index].parameters[place]))

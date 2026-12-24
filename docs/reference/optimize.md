@@ -114,9 +114,9 @@ def main() -> Raises[None, RuntimeError]:
 
 The search starts from 1 for each parameter unless `p0` gives a first guess, which a model with
 exponentials or sines usually needs: `p0=Array([1.0, 2.5])`. A model may be a `lambda`,
-`curve_fit(lambda x, a, b: a * x + b, x, y, p0=first)`. For a model of a single
-parameter `p0` is a number, as SciPy allows, `curve_fit(lambda x, a: a * x, x, y, p0=2.0)`; an array
-there says that the model takes an array.
+`curve_fit(lambda x, a, b: a * x + b, x, y, p0=first)`. For a model of a single parameter `p0` is a
+number, as SciPy allows, `curve_fit(lambda x, a: a * x, x, y, p0=2.0)`; an array there says that the
+model takes an array.
 
 This form is for one to six parameters. A model with more, or one whose number of parameters is
 not fixed, takes them all as one array, and then `p0` must be given, since it says how many there
