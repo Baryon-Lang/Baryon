@@ -11,6 +11,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- **`df.melt(id_vars=, value_vars=, var_name=, value_name=)`** turns columns into rows, and
+  **`df.groupby(k).head(n)`** and `tail(n)` keep the first and last rows of each group, as in pandas.
+  `pivot` and `pivot_table` are errors that write out the grouping with the same numbers
+  ([Turning columns into rows](docs/reference/dataframe-operations.md#turning-columns-into-rows),
+  roadmap 3.13.39).
 - **`DataFrame.read_csv(path, columns={"date": "date.utc"})`** reads a column whose name in the file
   cannot be a field's, such as `date.utc`, `B-V` or `Total (kg)`, into the field named
   ([Keywords](docs/reference/csv-files.md#keywords), roadmap 3.13.39).

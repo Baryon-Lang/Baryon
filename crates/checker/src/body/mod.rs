@@ -91,6 +91,7 @@ mod frame_joins;
 mod frame_members;
 mod frame_missing;
 mod frame_parquet;
+mod frame_reshape;
 mod frame_rows;
 mod frame_schema;
 mod frame_sort;

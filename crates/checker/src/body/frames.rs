@@ -254,6 +254,9 @@ impl<'db> Body<'db> {
         if let Some(frame) = self.schema_method(function, base, callee, arguments) {
             return frame;
         }
+        if let Some(frame) = self.reshape_method(function, base, callee, arguments) {
+            return frame;
+        }
         if let Some(frame) = self.sort_method(function, base, callee, arguments) {
             return frame;
         }
