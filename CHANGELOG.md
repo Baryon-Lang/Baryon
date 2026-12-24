@@ -561,6 +561,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and its centroid's with a `centroid_func`
   ([A position beside each peak](docs/reference/photutils-detection.md#a-position-beside-each-peak),
   roadmap 4.7.49).
+- `integrate.odeint`, SciPy's older solver of differential equations, with LSODA's steps, a Jacobian
+  or its bands, and `tfirst` ([reference](docs/reference/odeint.md), roadmap 3.19.12).
 
 ### Changed
 

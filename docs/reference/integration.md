@@ -8,7 +8,8 @@ interval (roadmap 3.19.4 and 3.19.5),
 [`dblquad`](#dblquad-double-integrals) and [`tplquad`](#tplquad-triple-integrals) (roadmap
 3.19.6; `nquad` is left out of 1.0.0 per issue #2161),
 [`solve_ivp`](differential-equations.md#solve_ivp-solving-an-ode), which solves an ordinary
-differential equation from its starting value (roadmap 3.19.7), and the fixed rules, which
+differential equation from its starting value (roadmap 3.19.7), [`odeint`](odeint.md), SciPy's
+older way to do so (roadmap 3.19.12), and the fixed rules, which
 integrate samples already taken at known points (roadmap 3.19.3).
 [Integration](../guide/integration.md) in the guide works through them in physics programs, and
 times them against SciPy:
@@ -417,7 +418,7 @@ t = 1, 5 and 10 with RK45 at `rtol=1e-6`, and within 1e-9 with DOP853 at `rtol=1
 - `solve_ivp` takes an `f64`, a `Fixed` or an `Array[f64, 1]` state; SciPy also takes a list.
   SciPy's other parameters, `vectorized=`, `jac_sparsity=` and an array `atol`, are not built yet
   (ideas I.64 and I.77), and `method=` takes `"RK45"`, `"DOP853"`, `"Radau"` and `"BDF"`, not
-  `"RK23"` or `"LSODA"`.
+  `"RK23"` or `"LSODA"`. LSODA is behind [`odeint`](odeint.md).
 - `jac=` takes a function. SciPy also takes a matrix, for a Jacobian that never changes: write a
   function that returns it. `jac=` is not taken with `events=` yet, and with a method that uses
   no Jacobian it is a compile error, where SciPy warns.
