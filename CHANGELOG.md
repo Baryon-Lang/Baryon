@@ -30,6 +30,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   roadmap 1.7.47).
 - `Array.zeros(image.shape)`, and `ones` and `fill`, take a shape held in a tuple
   ([Creating arrays](docs/reference/arrays.md#creating-arrays), roadmap 1.7.48).
+- **`a.ndim`, `a.flatten()`, `a.transpose()`, `Array.vstack` and `Array.hstack`**, and
+  `Array.concatenate((a, b))` with a tuple, as in NumPy
+  ([Transpose and reshape](docs/reference/arrays.md#transpose-and-reshape),
+  [Joining arrays](docs/reference/array-ranges.md#joining-arrays), roadmap 1.14.30).
 - **`Array.sort(a)`, `a.sort()`, `Array.flip`, `Array.searchsorted` and `Array.unique`**, the last with
   `return_index=`, `return_inverse=` and `return_counts=`, as in NumPy
   ([Sorting, searching and distinct elements](docs/reference/array-order.md), roadmap 1.14.29).

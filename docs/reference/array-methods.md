@@ -31,6 +31,7 @@ set.
 | `a.round()` | A new array with each element rounded to the nearest whole number, ties to even |
 | `a.round(decimals)` | A new array with each element rounded to `decimals` places, NumPy's bits. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
 | `a.clip(lo, hi)` | A new array with each element raised to `lo` and lowered to `hi`, of any rank; either can be `None`, and they can be named `min=` and `max=`. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
+| `a.flatten()` | The elements of an `Array` of any rank as a new rank-1 array, row by row. See [Transpose and reshape](arrays.md#transpose-and-reshape) |
 | `a.nonzero()` | The positions of the elements of an `Array` that are not zero, as a tuple of one `Array[i64, 1]` for each dimension. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
 | `a.fill(value)` | Sets every element to `value`; `a` must be changeable |
 | `a.tofile(path)` | Writes every element to a binary file, as NumPy's `tofile` does; an `Array` only. See [Array files](files-and-processes.md#array-files) |

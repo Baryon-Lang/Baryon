@@ -196,7 +196,8 @@ A rank-1 `Fixed` array unpacks like a tuple of its elements: `x, y, z = up`.
 ## Shape
 
 `a.shape` is a tuple of the dimension lengths, `len(a)` is the length of the first dimension, and
-`a.size` is the total number of elements, as in NumPy. For a `Fixed` array, all three are
+`a.size` is the total number of elements, as in NumPy. `a.ndim` is the number of dimensions, the
+rank, which the compiler knows for every array. For a `Fixed` array, all four are
 compile-time values.
 `a.shape[k]` takes a constant `k`, a literal or a `Final`; a negative one counts from the end, so
 `a.shape[-1]` is the length of the last dimension.
@@ -276,6 +277,7 @@ as in NumPy ([decision 0074](../decisions/0074-transpose-and-reshape-views.md)):
 nothing, and writing through one changes `a`. They follow the rules of a slice, in
 [Values and references](values-and-references.md#slices): pass one to a function, use it in an
 array expression, or assign into it, but copy it, `a.T.copy()`, to keep it in a name.
+`a.transpose()` is `a.T` by NumPy's other name.
 
 ```python
 def main():
@@ -297,7 +299,22 @@ Current limits, each a compile error that says it is not built yet: `.T` of an a
 rank 2; `reshape` of a slice, a parameter or a field, or of a `case` capture of one, which may
 not lie in memory in the order the new shape reads (NumPy copies then), so copy it first,
 `a[1:].copy().reshape(2, 3)`; a length
-written as `-1`, which NumPy works out from the others; and `order=`.
+written as `-1`, which NumPy works out from the others; an order of axes, `a.transpose((2, 0, 1))`;
+and `order=`.
+
+`a.flatten()` is the elements of an array of any rank, or of a view of one, as a new rank-1 array,
+row by row (roadmap 1.14.30). It always copies, so it can be kept in a name and changed without
+changing `a`. NumPy's `a.ravel()`, which gives a view where it can, is `a.reshape(a.size)`.
+
+```python
+def main():
+    a = Array([[1, 2, 3], [4, 5, 6]])
+    print(a.ndim, a.flatten())    # 2 [1 2 3 4 5 6]
+    print(a.T.flatten())          # [1 4 2 5 3 6], column by column
+    a.reshape(a.size)[0] = 9      # writes a[0, 0]
+```
+
+Flattening costs one allocation and one pass over the elements.
 
 ## More on arrays
 

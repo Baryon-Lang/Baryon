@@ -3,7 +3,11 @@
 //! (1.14.15), called through `Array` as every `NumPy` function that makes an array is
 //! (decision 0043).
 //!
-//! The arrays are written out in a list, as the frames of `concat` are, and only read: the
+//! `Array.vstack` and `Array.hstack` are the two by `NumPy`'s other names (roadmap 1.14.30):
+//! `vstack` puts arrays one above another, rank-1 arrays as the rows of a matrix, and `hstack`
+//! side by side, rank-1 arrays end to end.
+//!
+//! The arrays are written out in a list or a tuple, as the frames of `concat` are, and only read: the
 //! list is never built, so no array moves into it and each can be used afterwards. They have
 //! one element type, a number type or `bool`, since Baryon mixes no element types on its own;
 //! `astype` converts one first, and one rank, as `NumPy` requires. `concatenate` gives an array
@@ -31,12 +35,12 @@ impl<'db> Body<'db> {
         name: &str,
         arguments: &Arguments,
     ) -> Type<'db> {
-        let Some((list, axis)) = self.joined_arguments(arguments) else {
+        let Some((list, axis)) = self.joined_arguments(name, arguments) else {
             // The arrays of a list are read here too, so that none is reported as moved.
             let given = arguments.positional.iter().copied();
             let given = given.chain(arguments.keywords.iter().map(|&(_, value)| value));
             for argument in given.collect::<Vec<_>>() {
-                if self.tree.kind(argument) == SyntaxKind::List {
+                if self.written_out(argument) {
                     let items: Vec<NodeId> =
                         self.tree.children_with(argument, Role::Item).collect();
                     for item in items {
@@ -46,9 +50,14 @@ impl<'db> Body<'db> {
                     self.expression(argument, None);
                 }
             }
-            let message = format!("`Array.{name}` takes the arrays to join, written out in a list");
-            let hint =
-                format!("for example `Array.{name}([a, b])` or `Array.{name}([a, b], axis=1)`");
+            let message = format!(
+                "`Array.{name}` takes the arrays to join, written out in a list or a tuple"
+            );
+            let hint = if matches!(name, "vstack" | "hstack") {
+                format!("for example `Array.{name}([a, b])`; it takes no axis")
+            } else {
+                format!("for example `Array.{name}([a, b])` or `Array.{name}([a, b], axis=1)`")
+            };
             return self
                 .lowerer
                 .error(node, &message, "wrong arguments", Some(&hint));
@@ -112,19 +121,32 @@ impl<'db> Body<'db> {
     /// The list of arrays and the axis argument, if there is one, of `Array.concatenate` or
     /// `Array.stack`: the list written out, then the axis as a second argument or `axis=`.
     /// `None` for any other arguments.
-    fn joined_arguments(&self, arguments: &Arguments) -> Option<(NodeId, Option<NodeId>)> {
+    fn joined_arguments(
+        &self,
+        name: &str,
+        arguments: &Arguments,
+    ) -> Option<(NodeId, Option<NodeId>)> {
+        let by_name = matches!(name, "vstack" | "hstack");
         let found = match (
             arguments.positional.as_slice(),
             arguments.keywords.as_slice(),
         ) {
             (&[list], []) => Some((list, None)),
-            (&[list, axis], []) => Some((list, Some(axis))),
-            (&[list], &[(keyword, axis)]) if self.tree.text(keyword, self.text) == "axis" => {
+            (&[list, axis], []) if !by_name => Some((list, Some(axis))),
+            (&[list], &[(keyword, axis)])
+                if !by_name && self.tree.text(keyword, self.text) == "axis" =>
+            {
                 Some((list, Some(axis)))
             }
             _ => None,
         };
-        found.filter(|&(list, _)| self.tree.kind(list) == SyntaxKind::List)
+        found.filter(|&(list, _)| self.written_out(list))
+    }
+
+    /// Whether `node` is a list or a tuple written out, the two ways `NumPy` code writes the
+    /// arrays to join.
+    fn written_out(&self, node: NodeId) -> bool {
+        matches!(self.tree.kind(node), SyntaxKind::List | SyntaxKind::Tuple)
     }
 
     /// The type `Array.{name}` gives for arrays of type `first`, of `element`s and `rank`,
@@ -136,7 +158,8 @@ impl<'db> Body<'db> {
         (first, element, rank): (Type<'db>, Type<'db>, u32),
         axis: Option<NodeId>,
     ) -> Type<'db> {
-        let result_rank = if name == "stack" { rank + 1 } else { rank };
+        let stacked = name == "stack" || (name == "vstack" && rank == 1);
+        let result_rank = if stacked { rank + 1 } else { rank };
         if let Some(axis) = axis {
             let count = i64::from(result_rank);
             let shown = if name == "stack" {
@@ -148,9 +171,7 @@ impl<'db> Body<'db> {
                 return failed;
             }
         }
-        if name == "concatenate" {
-            first
-        } else {
+        if stacked {
             Type::new(
                 self.db,
                 TypeKind::Array {
@@ -158,6 +179,8 @@ impl<'db> Body<'db> {
                     rank: result_rank,
                 },
             )
+        } else {
+            first
         }
     }
 
