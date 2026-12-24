@@ -261,12 +261,12 @@ class CatalogCore(Struct):
         return sky_error_pairs(self.sky, 0)
 
     @property
-    def sky_centroid_ra_err(self) -> Array[f64, 1] | None:
+    def sky_centroid_lon_err(self) -> Array[f64, 1] | None:
         """The centroid's error along east (the longitude), arcseconds. `None` without `wcs`."""
         return sky_error_column(self.sky, 0, 0)
 
     @property
-    def sky_centroid_dec_err(self) -> Array[f64, 1] | None:
+    def sky_centroid_lat_err(self) -> Array[f64, 1] | None:
         """The centroid's error along north (the latitude), arcseconds. `None` without `wcs`."""
         return sky_error_column(self.sky, 0, 1)
 
@@ -281,12 +281,12 @@ class CatalogCore(Struct):
         return sky_error_pairs(self.sky, 1)
 
     @property
-    def sky_centroid_win_ra_err(self) -> Array[f64, 1] | None:
+    def sky_centroid_win_lon_err(self) -> Array[f64, 1] | None:
         """The windowed centroid's error along east, arcseconds. `None` without `wcs`."""
         return sky_error_column(self.sky, 1, 0)
 
     @property
-    def sky_centroid_win_dec_err(self) -> Array[f64, 1] | None:
+    def sky_centroid_win_lat_err(self) -> Array[f64, 1] | None:
         """The windowed centroid's error along north, arcseconds. `None` without `wcs`."""
         return sky_error_column(self.sky, 1, 1)
 
@@ -301,12 +301,12 @@ class CatalogCore(Struct):
         return sky_error_pairs(self.sky, 2)
 
     @property
-    def sky_centroid_quad_ra_err(self) -> Array[f64, 1] | None:
+    def sky_centroid_quad_lon_err(self) -> Array[f64, 1] | None:
         """The quadratic centroid's error along east, arcseconds. `None` without `wcs`."""
         return sky_error_column(self.sky, 2, 0)
 
     @property
-    def sky_centroid_quad_dec_err(self) -> Array[f64, 1] | None:
+    def sky_centroid_quad_lat_err(self) -> Array[f64, 1] | None:
         """The quadratic centroid's error along north, arcseconds. `None` without `wcs`."""
         return sky_error_column(self.sky, 2, 1)
 

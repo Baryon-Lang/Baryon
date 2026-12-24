@@ -304,10 +304,9 @@ def _inward(
 
 def _uncertain(iso: Isophote, max_gradient_rel_err: f64) -> bool:
     """Whether the gradient has no relative error or one above `max_gradient_rel_err`."""
-    relative = iso.gradient_rel_err
-    if relative is None:
+    if iso.state.gradient_rel_err is None:
         return True
-    return relative > max_gradient_rel_err
+    return iso.gradient_rel_err > max_gradient_rel_err
 
 
 def _fit_one(

@@ -18,7 +18,7 @@ from photutils_isosample import Sampling
 class Isophote(Struct):
     """One fitted ellipse, as Photutils' `Isophote`: `fit_image` and `fit_isophote` make
     them. The geometry is read through `sma`, `ellipticity`, `orientation`, `x_center` and
-    `y_center`; a field is None where Photutils' is None.
+    `y_center`. A number that was not or could not be measured is NaN.
 
     ```
     isophote = ellipse.fit_isophote(20.0)
@@ -27,23 +27,23 @@ class Isophote(Struct):
     """
 
     state: Sampling  # the samples the ellipse was measured from, and its geometry
-    rms: f64 | None  # the samples' standard deviation; None for the central pixel
-    pixel_stddev: f64 | None  # `rms` times the root of the sector area; None for the centre
-    gradient_err: f64 | None  # the gradient's error
-    gradient_rel_err: f64 | None  # the gradient's error over its size
-    sector_area: f64 | None  # the mean area one sample stands for; None for the centre
-    total_flux_ellipse: f64 | None  # the flux inside the ellipse; None for the centre
-    total_flux_circle: f64 | None  # the flux inside the circle of radius `sma`; None for the centre
-    n_pixels_ellipse: int | None  # the unmasked pixels inside the ellipse; None for the centre
-    n_pixels_circle: int | None  # the unmasked pixels inside the circle; None for the centre
-    a3: f64 | None  # the third harmonic's sine amplitude over `sma` and the gradient
-    b3: f64 | None  # the third harmonic's cosine amplitude, scaled the same way
-    a4: f64 | None  # the fourth harmonic's sine amplitude, scaled the same way
-    b4: f64 | None  # the fourth harmonic's cosine amplitude, scaled the same way
-    a3_err: f64 | None  # `a3`'s error
-    b3_err: f64 | None  # `b3`'s error
-    a4_err: f64 | None  # `a4`'s error
-    b4_err: f64 | None  # `b4`'s error
+    rms: f64  # the samples' standard deviation; NaN for the central pixel
+    pixel_stddev: f64  # `rms` times the root of the sector area; NaN for the centre
+    gradient_err: f64  # the gradient's error
+    gradient_rel_err: f64  # the gradient's error over its size
+    sector_area: f64  # the mean area one sample stands for; NaN for the centre
+    total_flux_ellipse: f64  # the flux inside the ellipse; NaN for the centre
+    total_flux_circle: f64  # the flux inside the circle of radius `sma`; NaN for the centre
+    n_pixels_ellipse: f64  # the unmasked pixels inside the ellipse; NaN for the centre
+    n_pixels_circle: f64  # the unmasked pixels inside the circle; NaN for the centre
+    a3: f64  # the third harmonic's sine amplitude over `sma` and the gradient
+    b3: f64  # the third harmonic's cosine amplitude, scaled the same way
+    a4: f64  # the fourth harmonic's sine amplitude, scaled the same way
+    b4: f64  # the fourth harmonic's cosine amplitude, scaled the same way
+    a3_err: f64  # `a3`'s error
+    b3_err: f64  # `b3`'s error
+    a4_err: f64  # `a4`'s error
+    b4_err: f64  # `b4`'s error
     intensity: f64  # the samples' mean intensity
     intensity_err: f64  # its error; NaN for the central pixel
     gradient: f64  # the intensity's change per pixel of semimajor axis
@@ -134,7 +134,7 @@ class Isophote(Struct):
 
 class IsophoteRow(Struct):
     """One row of an isophote table, Photutils' main columns of `to_table()`: the angles in
-    degrees as plain numbers, and NaN where the isophote has None."""
+    degrees as plain numbers."""
 
     sma: f64  # the semimajor axis, pixels
     intensity: f64  # the mean intensity
@@ -162,8 +162,8 @@ def table_row(iso: Isophote) -> IsophoteRow:
         sma=iso.sma, intensity=iso.intensity, intensity_err=iso.intensity_err,
         ellipticity=iso.ellipticity, ellipticity_err=iso.ellipticity_err,
         orientation=iso.orientation.value, orientation_err=iso.orientation_err.value,
-        gradient=iso.gradient, gradient_err=or_nan(iso.gradient_err),
-        gradient_rel_err=or_nan(iso.gradient_rel_err), x_center=iso.x_center,
+        gradient=iso.gradient, gradient_err=iso.gradient_err,
+        gradient_rel_err=iso.gradient_rel_err, x_center=iso.x_center,
         x_center_err=iso.x_center_err, y_center=iso.y_center, y_center_err=iso.y_center_err,
         n_data=iso.n_data, n_discarded=iso.n_discarded, n_iter=iso.n_iter, stop_code=iso.stop_code,
     )
