@@ -1726,6 +1726,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
     ([#2855](https://github.com/Baryon-Lang/Baryon/issues/2855));
   - `Table.info` panicked on a FITS table with two columns of one name, which is now a
     `ValueError`, in `Table.read` too ([#2856](https://github.com/Baryon-Lang/Baryon/issues/2856)).
+- `WCS(header)` of an image of the Digitized Sky Survey uses the survey's own plate solution, as
+  AstroPy does. It used the header's other system, which is only near to it, and gave places up to
+  0.6 arcseconds away in a cutout of 3 arcminutes
+  ([#2862](https://github.com/Baryon-Lang/Baryon/issues/2862), found by Claude, roadmap 1.9.2198).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
