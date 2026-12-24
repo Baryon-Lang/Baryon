@@ -7,12 +7,25 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{Declaration, Item, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
+    /// Whether a value of type `ty` is copied rather than moved, as [`Builder::copies`] says.
+    ///
+    /// Every way out of a function asks it of every variable, and a generic struct's answer
+    /// builds the types of its fields, so each type is worked out once.
+    pub(crate) fn is_copy(&self, ty: Type<'db>) -> bool {
+        let known = self.copies.borrow().get(&ty).copied();
+        known.unwrap_or_else(|| {
+            let copies = self.copies(ty);
+            self.copies.borrow_mut().insert(ty, copies);
+            copies
+        })
+    }
+
     /// Whether a value of type `ty` is copied rather than moved: numbers, `bool`, `None`,
     /// enums, `Fixed` arrays, functions, `Copy` structs (a generic one when its type arguments
     /// make every field a copy type), and tuples, optionals and unions of those.
     /// The same rule as the checker's moves (decision 0006). A type parameter copies when its
     /// bound is `Copy`, `Number` or `Float`.
-    pub(crate) fn is_copy(&self, ty: Type<'db>) -> bool {
+    fn copies(&self, ty: Type<'db>) -> bool {
         match ty.kind(self.db) {
             TypeKind::Primitive(_)
             | TypeKind::None

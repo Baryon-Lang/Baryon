@@ -5,9 +5,10 @@
 //! tracked; every other part of a value lives and dies with its nearest tracked ancestor.
 
 use mir::{
-    Argument, BlockId, Callee, Elementwise, Operand, Place, Projection, Rvalue, StatementKind,
-    TerminatorKind,
+    Argument, BlockId, Callee, Elementwise, Local, Operand, Place, Projection, Rvalue,
+    StatementKind, TerminatorKind,
 };
+use std::collections::HashMap;
 
 /// What one step does to the move paths under a place.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,16 +20,20 @@ pub(crate) enum Effect {
 }
 
 /// The move paths of one body, each identified by its position.
+#[derive(Default)]
 pub(crate) struct Paths {
     /// Every tracked path, each a local followed only by field projections.
     places: Vec<Place>,
+    /// The positions of each local's paths, from low to high. A long function has thousands of
+    /// paths and a local only a few, so a search looks at its local's alone.
+    of_local: HashMap<Local, Vec<usize>>,
 }
 
 impl Paths {
     /// The paths of `blocks`: every place dropped, every place moved out, and the ancestors of
     /// each moved place, so a whole value and its moved part are related.
     pub(crate) fn collect(blocks: &[mir::BasicBlock<'_>]) -> Self {
-        let mut paths = Self { places: Vec::new() };
+        let mut paths = Self::default();
         for block in blocks {
             for statement in &block.statements {
                 if let StatementKind::Drop(place) = &statement.kind
@@ -68,12 +73,19 @@ impl Paths {
 
     /// The position of `place`, if it is tracked.
     pub(crate) fn index(&self, place: &Place) -> Option<usize> {
-        self.places.iter().position(|tracked| tracked == place)
+        let mut positions = self.of_local(place.local).iter().copied();
+        positions.find(|&index| self.places[index] == *place)
+    }
+
+    /// The positions of the paths of `local`, from low to high.
+    fn of_local(&self, local: Local) -> &[usize] {
+        self.of_local.get(&local).map_or(&[], Vec::as_slice)
     }
 
     /// The paths at or under `place`: those it is a prefix of.
     pub(crate) fn under<'a>(&'a self, place: &'a Place) -> impl Iterator<Item = usize> + 'a {
-        (0..self.places.len()).filter(move |&index| is_prefix(place, &self.places[index]))
+        let positions = self.of_local(place.local).iter().copied();
+        positions.filter(move |&index| is_prefix(place, &self.places[index]))
     }
 
     /// The paths strictly under `place`.
@@ -88,6 +100,8 @@ impl Paths {
     /// Adds `place` unless it is already tracked.
     fn add(&mut self, place: Place) {
         if self.index(&place).is_none() {
+            let positions = self.of_local.entry(place.local).or_default();
+            positions.push(self.places.len());
             self.places.push(place);
         }
     }
