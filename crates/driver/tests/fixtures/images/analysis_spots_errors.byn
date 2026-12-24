@@ -1,0 +1,103 @@
+"""What the functions of `images.analysis` for spots, lines and circles (roadmap 4.8.53) do with
+pictures without a pixel, NaN, infinity, tables too large to hold and settings that make no sense,
+one line each."""
+
+from math import inf, nan
+
+from images.analysis import (
+    blob_dog, blob_doh, blob_log, circle_perimeter, hough_circle, hough_circle_peaks, hough_line,
+    hough_line_peaks,
+)
+
+
+def refused(case: int, image: Array[f64, 2]) -> Raises[None, RuntimeError | ValueError]:
+    """Runs the call numbered `case`, which should raise."""
+    empty: Array[f64, 2] = Array.zeros((0, 5))
+    mask = image > 0.5
+    votes: Array[int, 2] = Array.zeros((3, 4), int)
+    space: Array[f64, 3] = Array.zeros((2, 4, 5))
+    match case:
+        case 0:
+            blob_log(empty)
+        case 1:
+            blob_log(image, 0.0)
+        case 2:
+            blob_log(image, 1.0, inf)
+        case 3:
+            blob_log(image, num_sigma=0)
+        case 4:
+            blob_log(image, overlap=1.5)
+        case 5:
+            blob_log(image, exclude_border=-1)
+        case 6:
+            blob_log(image, num_sigma=100000000)
+        case 7:
+            blob_dog(empty)
+        case 8:
+            blob_dog(image, nan)
+        case 9:
+            blob_dog(image, sigma_ratio=1.0)
+        case 10:
+            blob_dog(image, 5.0, 1.0)
+        case 11:
+            blob_dog(image, sigma_ratio=1.0000001)
+        case 12:
+            blob_doh(empty)
+        case 13:
+            blob_doh(image, overlap=nan)
+        case 14:
+            blob_doh(image, num_sigma=9000000000000000000)
+        case 15:
+            hough_line(mask, Array([0.0, nan]))
+        case 16:
+            hough_line_peaks(votes, Array.zeros(4), Array.zeros(4))
+        case 17:
+            hough_line_peaks(votes, Array.zeros(4), Array.zeros(3), -1)
+        case 18:
+            hough_circle(mask, -1)
+        case 19:
+            hough_circle(mask, 100000000, full_output=True)
+        case 20:
+            hough_circle_peaks(space, Array([3]))
+        case 21:
+            hough_circle_peaks(space, Array([3, 4]), -2)
+        case 22:
+            blob_doh(image, 1.0, 1e300)
+        case 23:
+            hough_circle(mask, 9000000000000)
+        case 24:
+            circle_perimeter(0, 0, -1)
+        case _:
+            circle_perimeter(4, 9223372036854775807, 3)
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    image: Array[f64, 2] = Array.zeros((9, 12))
+    image[4, 5] = 1.0
+    for case in range(26):
+        try:
+            refused(case, image)
+            print(case, "passed")
+        except ValueError as error:
+            print(case, error)
+        except RuntimeError as error:
+            print(case, "RuntimeError", error)
+
+    # Settings and pictures at the ends of their range.
+    flat: Array[f64, 2] = Array.ones((6, 7))
+    print(blob_log(flat).shape, blob_dog(flat).shape, blob_doh(flat, threshold=None).shape)
+    print(blob_log(image * nan).shape, blob_doh(image * nan).shape, blob_dog(image * inf).shape)
+    print(blob_log(image, 1.0, 2.0, 1, 0.1), blob_log(image, 1e-9, 1e-9, 1, 0.0).shape)
+    print(blob_log(image, 1.0, 2.0, 2, 0.1, exclude_border=9000000000000000000).shape)
+    votes, angles, distances = hough_line(image > 2.0)
+    print(votes.sum(), hough_line_peaks(votes, angles, distances)[0].shape)
+    none: Array[bool, 2] = Array.zeros((0, 0)) != 0.0
+    print(hough_line(none)[0].shape, hough_circle(none, 3).shape)
+    nothing: Array[f64, 1] = Array.zeros(0)
+    print(hough_line(image, nothing)[0].shape)
+    spot = image > 0.5
+    print(hough_circle(spot, 0).sum(), hough_circle(spot, 9000).sum())
+    found = hough_circle_peaks(hough_circle(spot, 2), Array([2]), num_peaks=-1)
+    print(len(found[0]), len(hough_circle_peaks(hough_circle(spot, 2), Array([2]), 900, 900)[0]))
+    rows, columns = circle_perimeter(4, 5, 0)
+    print(rows, columns)

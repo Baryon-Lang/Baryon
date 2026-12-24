@@ -1,0 +1,36 @@
+0 the image has no pixels
+1 min_sigma and max_sigma must be above 0 and at most 1e6, not 0.0
+2 min_sigma and max_sigma must be above 0 and at most 1e6, not inf
+3 num_sigma must be 1 or more, not 0
+4 overlap must be from 0 to 1, not 1.5
+5 exclude_border must be 0 or more, not -1
+6 this picture filtered for 100000000 sizes would take more than 8 GB; ask for fewer or shrink the picture
+7 the image has no pixels
+8 min_sigma and max_sigma must be above 0 and at most 1e6, not nan
+9 sigma_ratio must be > 1.0
+10 max_sigma must not be below min_sigma
+11 this picture filtered for 39120232 sizes would take more than 8 GB; ask for fewer or shrink the picture
+12 the image has no pixels
+13 overlap must be from 0 to 1, not nan
+14 this picture filtered for 9000000000000000000 sizes would take more than 8 GB; ask for fewer or shrink the picture
+15 theta must hold finite angles, not nan
+16 hspace must have a row for each distance and a column for each angle
+17 the least distances between peaks must be 0 or more
+18 radius must be 0 or more, not -1
+19 the places on the circle would take more than 8 GB; ask for fewer or shrink the picture
+20 hspaces must have a layer for each radius
+21 the least distances between peaks must be 0 or more
+22 min_sigma and max_sigma must be above 0 and at most 1e6, not 1e+300
+23 the places on the circle would take more than 8 GB; ask for fewer or shrink the picture
+24 radius must be 0 or more, not -1
+25 the centre (4, 9223372036854775807) is too far away
+(0, 3) (0, 3) (1, 3)
+(0, 3) (0, 3) (0, 3)
+[[4. 5. 1.]] (1, 3)
+(0, 3)
+0 (0,)
+(1, 180) (1, 0, 0)
+(31, 0)
+1.0 0.0
+0 1
+[4 4 4 4 4 4 4 4] [5 5 5 5 5 5 5 5]
