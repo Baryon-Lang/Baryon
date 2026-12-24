@@ -5,7 +5,9 @@ The `optimize` module is SciPy's `scipy.optimize` written in Baryon, with SciPy'
 `newton`, `root_scalar` and `minimize_scalar` (roadmap 3.20.1), `curve_fit` and
 `least_squares` by Trust Region Reflective with bounds (roadmap 3.20.6) and Levenberg-Marquardt
 (roadmap 3.20.2), and `minimize` by Nelder-Mead (roadmap 3.20.3) and L-BFGS-B with box bounds on
-both (roadmap 3.20.7) are built. SLSQP comes next.
+both (roadmap 3.20.7) are here. `minimize` by BFGS, conjugate gradients and Newton-CG, `root` for
+systems of equations and `linear_sum_assignment` are on
+[Gradients, equations and assignment](optimize-methods.md).
 
 | Name | Method | SciPy |
 | --- | --- | --- |
@@ -328,10 +330,10 @@ search that never ran, or `inf`, as a success (roadmap 1.9.1080). A negative tol
 
 ## Minimizing a function of several variables
 
-`minimize` minimizes a scalar function `fun(x, *args)` where `x` is an `Array[f64, 1]`. Because
-SciPy's default BFGS and most other methods are not built yet, `method` must be passed by
-keyword as a string literal: `"Nelder-Mead"` (or `"nelder-mead"`) or `"L-BFGS-B"` (or
-`"l-bfgs-b"`). Options are keyword arguments with SciPy's names and defaults, where SciPy takes
+`minimize` minimizes a scalar function `fun(x, *args)` where `x` is an `Array[f64, 1]`. Without
+`method` it uses BFGS, which with the other methods for a smooth function is on
+[Gradients, equations and assignment](optimize-methods.md). This section has the two that take
+bounds, `method="Nelder-Mead"` and `method="L-BFGS-B"`. Options are keyword arguments with SciPy's names and defaults, where SciPy takes
 `options={...}` ([decision 0071](../decisions/0071-optimize-api.md), amendment for card 87).
 
 Both methods accept `bounds` as `None` or a `(lb, ub)` pair of `Array[f64, 1]` bounds with

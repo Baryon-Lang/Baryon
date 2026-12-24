@@ -27,6 +27,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `stft` and `lombscargle`, `find_peaks`, smoothing with `savgol_filter` and `medfilt`, `resample`,
   `hilbert`, `convolve`, `correlate` and test waves
   ([reference](docs/reference/signal-spectra.md), roadmap 3.36.3).
+- `optimize.minimize` without a method, by BFGS as in SciPy, and by `"CG"` and `"Newton-CG"`, with
+  `jac`, `hess` and `hessp`; `root` and `fsolve` for systems of equations; `linear_sum_assignment`;
+  and `rosen` with its derivatives
+  ([reference](docs/reference/optimize-methods.md), roadmap 3.20.9 and 3.20.10).
 - **NumPy's random numbers.** `from random import default_rng` makes a generator that draws, for a
   seed, what NumPy's `np.random.default_rng(seed)` draws, bit for bit: `random`, `uniform`,
   `normal`, `exponential`, `poisson`, `integers`, `permutation`, `shuffle` and `choice`, one at a

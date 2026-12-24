@@ -1,0 +1,109 @@
+"""`root`, `fsolve` and `linear_sum_assignment` of `optimize` (roadmap 3.20.10). `record.py` records
+SciPy's lines."""
+
+from math import cos, exp, inf, sin, sqrt
+from optimize import fsolve, linear_sum_assignment, root
+from random import default_rng
+
+
+def show(name: str, values: Array[f64, 1]):
+    """Every digit but the last few."""
+    print(name, " ".join([f"{value + 10.0:.12f}" for value in values]))
+
+
+def one(x: Array[f64, 1]) -> Array[f64, 1]:
+    """One equation."""
+    return Array([x[0] + 2.0 * cos(x[0])])
+
+
+def pair(x: Array[f64, 1]) -> Array[f64, 1]:
+    """The guide's two equations."""
+    return Array([x[0] * cos(x[1]) - 4.0, x[1] * x[0] - x[1] - 5.0])
+
+
+def pair_jac(x: Array[f64, 1]) -> Array[f64, 2]:
+    """Their Jacobian."""
+    return Array([[cos(x[1]), -x[0] * sin(x[1])], [x[1], x[0] - 1.0]])
+
+
+def chain(x: Array[f64, 1], side: f64) -> Array[f64, 1]:
+    """Broyden's tridiagonal equations."""
+    n = len(x)
+    result = Array.zeros(n)
+    for k in range(n):
+        before = x[k - 1] if k > 0 else 0.0
+        after = x[k + 1] if k < n - 1 else 0.0
+        result[k] = (3.0 - 2.0 * x[k]) * x[k] - before - 2.0 * after + side
+    return result
+
+
+def nowhere(x: Array[f64, 1]) -> Array[f64, 1]:
+    """Equations without a root."""
+    return Array([x[0] ** 2 + 1.0, x[1] - x[0]])
+
+
+def powell(x: Array[f64, 1]) -> Array[f64, 1]:
+    """Powell's badly scaled equations."""
+    return Array([1.0e4 * x[0] * x[1] - 1.0, exp(-x[0]) + exp(-x[1]) - 1.0001])
+
+
+def singular(x: Array[f64, 1]) -> Array[f64, 1]:
+    """Powell's singular equations, whose Jacobian vanishes at the root."""
+    a = sqrt(5.0) * (x[2] - x[3])
+    return Array([
+        x[0] + 10.0 * x[1], a, (x[1] - 2.0 * x[2]) ** 2, sqrt(10.0) * (x[0] - x[3]) ** 2
+    ])
+
+
+def show_roots():
+    """Every kind of end of a search."""
+    a = root(one, Array([0.3]))
+    show("one", a.x)
+    print(a.nfev, a.status, a.success, a.message)
+    b = root(pair, Array([1.0, 1.0]))
+    show("pair", b.x)
+    show("pair", b.r * 0.1)
+    show("pair", b.fjac[0, :])
+    show("pair", b.fjac[1, :])
+    show("pair", b.qtf)
+    print(b.nfev, b.status)
+    c = root(pair, Array([1.0, 1.0]), jac=pair_jac)
+    show("pair", c.x)
+    show("pair", c.fun)
+    print(c.nfev, c.njev, c.status)
+    d = root(chain, Array.zeros(9) - 1.0, args=(1.0,), tol=1.0e-12)
+    show("chain", d.x)
+    print(d.nfev, d.status)
+    e = root(nowhere, Array([2.0, 1.0]))
+    print(e.nfev, e.status, e.success)
+    f = root(chain, Array.zeros(20) - 1.0, args=(1.5,), maxfev=23)
+    show("chain", f.x)
+    print(f.nfev, f.status, f.message)
+    g = root(powell, Array([0.0, 1.0]))
+    show("powell", g.x)
+    print(g.nfev, g.status)
+    h = root(singular, Array([3.0, -1.0, 0.0, 1.0]))
+    print(h.nfev, h.status, h.success)
+    show("fsolve", fsolve(pair, Array([1.0, 1.0])))
+    show("fsolve", fsolve(pair, Array([1.0, 1.0]), fprime=pair_jac))
+    show("fsolve", fsolve(chain, Array.zeros(5), (2.0,), factor=0.5))
+
+
+def show_assigned(cost: Array[f64, 2], maximize: bool) -> Raises[None, ValueError]:
+    """The rows and columns and what they cost."""
+    rows, columns = linear_sum_assignment(cost, maximize)
+    print(" ".join([str(i) for i in rows]), "|", " ".join([str(j) for j in columns]))
+    print(f"{sum([cost[rows[k], columns[k]] for k in range(len(rows))]):.9f}")
+
+
+def main() -> Raises[None, ValueError]:
+    show_roots()
+    rng = default_rng(4)
+    for shape in [(4, 5), (5, 4), (30, 30), (1, 6), (12, 40), (40, 12)]:
+        real = rng.standard_normal(shape)
+        whole = rng.integers(0, 6, size=shape) * 1.0
+        for maximize in [False, True]:
+            show_assigned(real, maximize)
+            show_assigned(whole, maximize)
+    show_assigned(Array.zeros((5, 5)), False)
+    show_assigned(Array([[inf, 1.0, 2.0], [1.0, inf, 3.0], [2.0, 1.0, inf]]), False)

@@ -186,6 +186,75 @@ license whose text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) a
 | [`crates/driver/library/integrate_events.byn`](crates/driver/library/integrate_events.byn) | The events of `ivp.py`, and `brentq` of `scipy/optimize/Zeros/brentq.c` |
 | [`crates/driver/library/integrate_solution.byn`](crates/driver/library/integrate_solution.byn) | `OdeResult` of `ivp.py`, and `OdeSolution` and the interpolants of `common.py`, `rk.py`, `radau.py` and `bdf.py` |
 
+## MINPACK
+
+The nonlinear solvers of J. J. Moré, B. S. Garbow and K. E. Hillstrom (Argonne National Laboratory,
+1980), as SciPy 1.18.1 carries them translated to C in `scipy/optimize/src/minpack.c`, ported to
+Baryon for `optimize` (roadmap 3.20.2 and 3.20.10). The C translation is part of SciPy, under the
+BSD 3-clause license whose text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
+This product includes software developed by the University of Chicago, as Operator of Argonne
+National Laboratory. MINPACK's own notice is:
+
+```text
+Minpack Copyright Notice (1999) University of Chicago.  All rights reserved
+
+Redistribution and use in source and binary forms, with or
+without modification, are permitted provided that the
+following conditions are met:
+
+1. Redistributions of source code must retain the above
+copyright notice, this list of conditions and the following
+disclaimer.
+
+2. Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following
+disclaimer in the documentation and/or other materials
+provided with the distribution.
+
+3. The end-user documentation included with the
+redistribution, if any, must include the following
+acknowledgment:
+
+   "This product includes software developed by the
+   University of Chicago, as Operator of Argonne National
+   Laboratory.
+
+Alternately, this acknowledgment may appear in the software
+itself, if and wherever such third-party acknowledgments
+normally appear.
+
+4. WARRANTY DISCLAIMER. THE SOFTWARE IS SUPPLIED "AS IS"
+WITHOUT WARRANTY OF ANY KIND. THE COPYRIGHT HOLDER, THE
+UNITED STATES, THE UNITED STATES DEPARTMENT OF ENERGY, AND
+THEIR EMPLOYEES: (1) DISCLAIM ANY WARRANTIES, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO ANY IMPLIED WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE
+OR NON-INFRINGEMENT, (2) DO NOT ASSUME ANY LEGAL LIABILITY
+OR RESPONSIBILITY FOR THE ACCURACY, COMPLETENESS, OR
+USEFULNESS OF THE SOFTWARE, (3) DO NOT REPRESENT THAT USE OF
+THE SOFTWARE WOULD NOT INFRINGE PRIVATELY OWNED RIGHTS, (4)
+DO NOT WARRANT THAT THE SOFTWARE WILL FUNCTION
+UNINTERRUPTED, THAT IT IS ERROR-FREE OR THAT ANY ERRORS WILL
+BE CORRECTED.
+
+5. LIMITATION OF LIABILITY. IN NO EVENT WILL THE COPYRIGHT
+HOLDER, THE UNITED STATES, THE UNITED STATES DEPARTMENT OF
+ENERGY, OR THEIR EMPLOYEES: BE LIABLE FOR ANY INDIRECT,
+INCIDENTAL, CONSEQUENTIAL, SPECIAL OR PUNITIVE DAMAGES OF
+ANY KIND OR NATURE, INCLUDING BUT NOT LIMITED TO LOSS OF
+PROFITS OR LOSS OF DATA, FOR ANY REASON WHATSOEVER, WHETHER
+SUCH LIABILITY IS ASSERTED ON THE BASIS OF CONTRACT, TORT
+(INCLUDING NEGLIGENCE OR STRICT LIABILITY), OR OTHERWISE,
+EVEN IF ANY OF SAID PARTIES HAS BEEN WARNED OF THE
+POSSIBILITY OF SUCH LOSS OR DAMAGES.
+```
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/optimize_minpack.byn`](crates/driver/library/optimize_minpack.byn) | `enorm`, `qrfac`, `qrsolv` and `lmpar` |
+| [`crates/driver/library/optimize_lmdif.byn`](crates/driver/library/optimize_lmdif.byn) | `lmdif`, for `curve_fit` and `least_squares` |
+| [`crates/driver/library/optimize_hybrid.byn`](crates/driver/library/optimize_hybrid.byn) | `hybrd`, `hybrj`, `dogleg`, `qform`, `r1updt` and `r1mpyq`, for `root` and `fsolve` |
+
 ## SciPy's optimize (TRF least squares)
 
 The Trust Region Reflective nonlinear least-squares solver (`method="trf"`) of SciPy 1.18.1
@@ -220,6 +289,23 @@ text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
 | [`crates/driver/library/optimize_lbfgsb_step.byn`](crates/driver/library/optimize_lbfgsb_step.byn) | Iteration step driver (`prepare_step`), line-search loop (`lnsrlb`), convergence tests, and SciPy status messages |
 | [`crates/driver/library/optimize_lbfgsb.byn`](crates/driver/library/optimize_lbfgsb.byn) | `LbfgsbResult` and the finite-difference and analytic-gradient `lbfgsb` entrypoints |
 | [`crates/driver/tests/oracle/fixtures/optimize/`](crates/driver/tests/oracle/fixtures/optimize/) | Reference results recorded from SciPy 1.18.1 (`lbfgsb.json`, `nelder_mead.json`) and [`generate.py`](crates/driver/tests/oracle/fixtures/optimize/generate.py) |
+
+## SciPy's optimize (gradients, equations and assignment)
+
+`minimize` by BFGS, CG and Newton-CG, `root`, `fsolve` and `linear_sum_assignment` of SciPy 1.18.1,
+ported to Baryon for `optimize` (roadmap 3.20.9 and 3.20.10). They are part of SciPy, under the BSD
+3-clause license whose text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) above. The
+hybrid method comes from SciPy's C translation of MINPACK, whose own notice is under
+[MINPACK](#minpack).
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/optimize_descent.byn`](crates/driver/library/optimize_descent.byn) | The three searches, from `scipy/optimize/_optimize.py` |
+| [`crates/driver/library/optimize_gradient.byn`](crates/driver/library/optimize_gradient.byn) | Their results and the calls of the functions, from `_optimize.py` and `_differentiable_functions.py` |
+| [`crates/driver/library/optimize_wolfe.byn`](crates/driver/library/optimize_wolfe.byn) | The line searches, from `_linesearch.py` |
+| [`crates/driver/library/optimize_rosen.byn`](crates/driver/library/optimize_rosen.byn) | Rosenbrock's function and its derivatives, from `_optimize.py` |
+| [`crates/driver/library/optimize_root.byn`](crates/driver/library/optimize_root.byn) | `root` and `fsolve`, from `_minpack_py.py` |
+| [`crates/driver/library/optimize_assignment.byn`](crates/driver/library/optimize_assignment.byn) | `linear_sum_assignment`, from `rectangular_lsap.cpp` by P. M. Larsen, under the same terms |
 
 ## ERFA
 
