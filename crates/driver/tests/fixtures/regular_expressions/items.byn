@@ -1,0 +1,33 @@
+import re
+
+
+def seconds(text: str) -> Raises[float, ValueError]:
+    return float(text) * 60.0
+
+
+def main() -> Raises[None, ValueError]:
+    entry = re.compile(r"(\S+) (?P<level>[A-Z]+) exposure (?P<number>\d+) took ([\d.]+) m( late)?")
+    lines = [
+        "2026-12-23T19:21:16 INFO exposure 0042 took 30.125 m",
+        "2026-12-23T19:52:03 WARNING exposure 0043 took 0.5 m late",
+        "no exposure",
+    ]
+    counts: dict[str, int] = {}
+    for line in lines:
+        m = entry.search(line)
+        if m is None:
+            print("not an exposure:", line)
+            continue
+        time = m[1]
+        row: list[str] = [m["level"], m[4], m[0]]
+        print(time, int(m["number"]) + 1, seconds(m[4]), len(m[2]), m["level"].lower())
+        print(row, m[0] == m.group(), m[2] == m["level"], m.group(5))
+        counts[m["level"]] = counts.get(m["level"], 0) + 1
+        if m["level"] == "WARNING":
+            print("late" in m[5], [found[0] for found in re.finditer("[a-z]+", m[0])])
+    print(counts)
+    print(re.sub(r"(\w+)@(\w+)", lambda m: m[2] + " " + m[1], "ra@deg dec@deg"))
+
+
+if __name__ == "__main__":
+    main()
