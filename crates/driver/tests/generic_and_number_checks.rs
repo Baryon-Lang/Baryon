@@ -473,3 +473,38 @@ def main() -> None:
 "#;
     assert_eq!(check_one(program), "");
 }
+
+/// Each item of a `with` is a statement of its own to the rule of decision 0075, as nested `with`
+/// statements are: a later one may change what an earlier one bound (roadmap 1.7.134), while one
+/// item still may not both change and read a value.
+#[test]
+fn a_later_with_item_may_change_an_earlier_one() {
+    let later = r"
+def run(path: str) -> Raises[None, OSError]:
+    with open(path) as a, open(a.readline().strip()) as b:
+        print(a.read(), b.read())
+";
+    assert_eq!(check_one(later), "");
+    let same = r"
+def joined(first: str, second: str) -> str:
+    return first + second
+
+
+def run(path: str) -> Raises[None, OSError]:
+    with open(path) as a, open(joined(a.name, a.readline())) as b:
+        print(b.read())
+";
+    assert_eq!(
+        check_one(same),
+        r"error: `a` is changed by a call in this statement and is also used in it
+ --> main.byn:6:39
+  |
+6 |     with open(path) as a, open(joined(a.name, a.readline())) as b:
+  |                                       ^^^^^^ `a.name` is used here
+ ::: main.byn:6:47
+  |
+6 |     with open(path) as a, open(joined(a.name, a.readline())) as b:
+  |                                               ------------ this call changes `a`
+  = note: the rest of the statement may see `a` before or after the call; compute one of them in a statement of its own: `value = a.readline()`"
+    );
+}

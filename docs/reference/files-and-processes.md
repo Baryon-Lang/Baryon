@@ -214,7 +214,8 @@ With `e.txt` holding the lines `# step energy`, `0 1.5` and `1 -0.25`, `total("e
   as a context manager's `__exit__` runs, so the file reads back whole after a `break` or a
   caught error (roadmap 1.9.369). A file in `with` takes one `as` name, and
   one `with` opens several files, `with open(a) as old, open(b, "w") as new:`: they close in
-  the opposite order, those already open also when a later one cannot be opened. The block holds the
+  the opposite order, those already open also when a later one cannot be opened. A later one may be found from
+  an earlier one, `with open(p) as a, open(a.readline().strip()) as b:`. The block holds the
   file: the body cannot close it, move it or assign the name, and the name cannot be used after
   the block, since the file is closed there. Python
   allows `f.close()` inside the block and reading `f` after it, such as `f.closed`; Baryon

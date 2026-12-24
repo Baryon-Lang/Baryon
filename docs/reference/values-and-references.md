@@ -446,7 +446,8 @@ What counts as a use is any other appearance of an overlapping place: a read, an
 even one passed to a call that changes it, an argument the call around it borrows, or an assignment
 target with steps, such as `xs[0]` or `box.data`. A plain variable that the statement assigns, as in
 `x = step(x)` or `xs = consume(xs)`, is not a use: it is bound after every call in the statement has
-run.
+run. Each item of a `with` counts as a statement of its own, so a later one may read what an earlier
+one opened: `with open(p) as a, open(a.readline().strip()) as b:`.
 
 Common Python idioms the rule rejects, each with a rewrite that keeps Python's meaning:
 
