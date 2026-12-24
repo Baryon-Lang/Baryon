@@ -2075,7 +2075,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`defaultdict[str, list[int]](list)`** with its types written in the call, and
   `defaultdict(set)`; before, the first passed `baryon check` and stopped at the build. The
   errors for `d.setdefault(k, []).append(x)` and `" ".join("ABC")` say what to write, and
-  `datetime.fromisoformat` takes half the time (roadmap 1.7.141).
+  `datetime.fromisoformat` takes a sixth of the time, less than Python's (roadmap 1.7.141 and
+  1.7.145).
 - **`argparse.parse_args(Options, args)`** reads a list of arguments instead of the command line, as
   Python's does, so a tool can have several commands
   ([Command-line tools](docs/reference/command-line-tools.md), roadmap 1.7.142).
