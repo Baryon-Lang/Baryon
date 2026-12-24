@@ -7,7 +7,7 @@ a plot's do. A colour is one number, `0xRRGGBB`.
 """
 
 from math import cos, floor, pi, sin
-from font import Font, load
+from font import Font, load_latin
 from raster import bounds, coverage, whole_pixel
 
 
@@ -80,6 +80,22 @@ class Canvas(Struct):
         """How many pixels wide `text` is at `size` pixels."""
         return self.font.width(text) / 2048.0 * size
 
+    def letters_before(self, text: str, size: f64, x: f64) -> int:
+        """How many characters of `text`, `size` pixels high, are before the gap between two that
+        is nearest to `x`, in pixels from its start."""
+        count = 0
+        nearest = 0
+        distance = abs(x)
+        before = ""
+        for letter in text:
+            count += 1
+            before = before + letter
+            away = abs(x - self.text_width(before, size))
+            if away < distance:
+                distance = away
+                nearest = count
+        return nearest
+
     def text(self: InOut[Self], text: str, x: f64, y: f64, size: f64, color: int) -> None:
         """Writes `text` in `color`, `size` pixels high, its baseline starting at `(x, y)`."""
         xs, ys = self.font.outline(text, size, x, y, False)
@@ -88,14 +104,14 @@ class Canvas(Struct):
     def picture(self: InOut[Self], picture: Array[u8, 3], left: int, top: int) -> None:
         """Copies the red, green and blue of `picture`, its top-left pixel at `(left, top)`.
         What falls outside is left out."""
-        first_row = max(0, -top)
+        first_row = max(0, top)
         first_column = max(0, -left)
-        rows = min(picture.shape[0], self.pixels.shape[0] - top)
+        last_row = min(top + picture.shape[0], self.pixels.shape[0])
         columns = min(picture.shape[1], self.pixels.shape[1] - left)
-        for row in range(first_row, rows):
+        for row in prange(first_row, last_row):
             for column in range(first_column, columns):
                 for channel in range(3):
-                    self.pixels[top + row, left + column, channel] = picture[row, column, channel]
+                    self.pixels[row, left + column, channel] = picture[row - top, column, channel]
 
     def _fill(self: InOut[Self], x: list[f64], y: list[f64], color: int) -> None:
         """Lays the polygons through `x` and `y` over the picture in `color`."""
@@ -129,4 +145,24 @@ def canvas(width: int, height: int) -> Canvas:
     milliseconds."""
     everything = Box(0.0, 0.0, float(width), float(height))
     pixels: Array[u8, 3] = Array.zeros((height, width, 3), dtype=u8)
-    return Canvas(pixels=pixels, font=load(), clip=everything)
+    return Canvas(pixels=pixels, font=load_latin(), clip=everything)
+
+
+def changed_rows(new: Array[u8, 3], old: Array[u8, 3]) -> tuple[int, int]:
+    """The first and the last row in which two pictures of one size differ, or a first past the last
+    when they are equal."""
+    rows = new.shape[0]
+    changed: Array[i32, 1] = Array.zeros(rows, dtype=i32)  # how many samples differ
+    for row in prange(rows):
+        differ: i32 = 0
+        for column in range(new.shape[1]):
+            for channel in range(3):
+                differ += i32(new[row, column, channel] != old[row, column, channel])
+        changed[row] = differ
+    first = rows
+    last = -1
+    for row in range(rows):
+        if changed[row] != 0:
+            first = min(first, row)
+            last = row
+    return first, last
