@@ -7,7 +7,8 @@ The `optimize` module is SciPy's `scipy.optimize` written in Baryon, with SciPy'
 (roadmap 3.20.2), and `minimize` by Nelder-Mead (roadmap 3.20.3) and L-BFGS-B with box bounds on
 both (roadmap 3.20.7) are here. `minimize` by BFGS, conjugate gradients and Newton-CG, `root` for
 systems of equations and `linear_sum_assignment` are on
-[Gradients, equations and assignment](optimize-methods.md).
+[Gradients, equations and assignment](optimize-methods.md), and `linprog` and `milp` on
+[Linear programs](optimize-programs.md).
 
 | Name | Method | SciPy |
 | --- | --- | --- |
