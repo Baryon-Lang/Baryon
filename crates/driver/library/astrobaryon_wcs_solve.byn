@@ -15,6 +15,8 @@ from math import isfinite, isnan, nan
 
 from astrobaryon_wcs_sip import Sip, distorted
 
+MANY: Final = 512  # points; below it, starting the threads costs more than they save
+
 
 class NoConvergence(Exception):
     """AstroPy's `NoConvergence`: `all_world2pix` did not reach its tolerance for every point.
@@ -55,21 +57,38 @@ def failure(found: Solution) -> NoConvergence:
     )
 
 
-def focal(sip: Sip | None, x: f64, y: f64, shift: f64) -> f64:
-    """The first focal-plane coordinate of the pixel `(x, y)` counted so that `shift` turns it
-    1-based, in the same counting, as AstroPy's `WCS.pix2foc` rounds it."""
+def focal(sip: Sip | None, x: f64, y: f64, shift: f64) -> tuple[f64, f64]:
+    """The focal-plane point of the pixel `(x, y)` counted so that `shift` turns it 1-based, in the
+    same counting, as AstroPy's `WCS.pix2foc` rounds it."""
     if sip is None:
-        return x + shift - shift
+        return (x + shift - shift, y + shift - shift)
     first, second = distorted(sip, x + shift, y + shift)
-    return first - shift
+    return (first - shift, second - shift)
 
 
-def focal_second(sip: Sip | None, x: f64, y: f64, shift: f64) -> f64:
-    """The second focal-plane coordinate of the pixel `(x, y)`, as `focal` gives the first."""
-    if sip is None:
-        return y + shift - shift
-    first, second = distorted(sip, x + shift, y + shift)
-    return second - shift
+def _step(
+    sip: Sip | None, x: f64, y: f64, start_x: f64, start_y: f64, shift: f64,
+) -> tuple[f64, f64, f64]:
+    """How far the focal-plane point of the pixel `(x, y)` is from `(start_x, start_y)` along each
+    axis, and the square of the distance: what the iteration takes off the pixel next."""
+    first, second = focal(sip, x, y, shift)
+    step_x = first - start_x
+    step_y = second - start_y
+    return (step_x, step_y, step_x * step_x + step_y * step_y)
+
+
+def _step_all(
+    sip: Sip | None, x: Array[f64, 1], y: Array[f64, 1], start_x: Array[f64, 1],
+    start_y: Array[f64, 1], shift: f64, step_x: InOut[Array[f64, 1]],
+    step_y: InOut[Array[f64, 1]], dn: InOut[Array[f64, 1]],
+):
+    """`_step` of every pixel, into `step_x`, `step_y` and `dn`."""
+    if len(x) < MANY:
+        for k in range(len(x)):
+            step_x[k], step_y[k], dn[k] = _step(sip, x[k], y[k], start_x[k], start_y[k], shift)
+    else:
+        for k in prange(len(x)):
+            step_x[k], step_y[k], dn[k] = _step(sip, x[k], y[k], start_x[k], start_y[k], shift)
 
 
 def solve(
@@ -92,12 +111,10 @@ def solve(
     step_x: Array[f64, 1] = Array.zeros(count)
     step_y: Array[f64, 1] = Array.zeros(count)
     dn: Array[f64, 1] = Array.zeros(count)
+    _step_all(sip, x, y, start_x, start_y, shift, step_x, step_y, dn)
     for k in range(count):
-        step_x[k] = focal(sip, x[k], y[k], shift) - start_x[k]
-        step_y[k] = focal_second(sip, x[k], y[k], shift) - start_y[k]
         x[k] = x[k] - step_x[k]
         y[k] = y[k] - step_y[k]
-        dn[k] = step_x[k] * step_x[k] + step_y[k] * step_y[k]
     previous = dn.copy()
     tolerance2 = tolerance * tolerance
     iterations = 1
@@ -106,10 +123,7 @@ def solve(
     adapting = adaptive
     if not adapting:
         while _largest(dn) >= tolerance2 and iterations < maxiter:
-            for k in range(count):
-                step_x[k] = focal(sip, x[k], y[k], shift) - start_x[k]
-                step_y[k] = focal_second(sip, x[k], y[k], shift) - start_y[k]
-                dn[k] = step_x[k] * step_x[k] + step_y[k] * step_y[k]
+            _step_all(sip, x, y, start_x, start_y, shift, step_x, step_y, dn)
             if detect_divergence and _diverging(dn, previous, tolerance2):
                 for k in range(count):
                     if dn[k] < previous[k]:
@@ -137,9 +151,7 @@ def solve(
         while len(active) > 0 and iterations < maxiter:
             kept: list[int] = []
             for k in active:
-                new_x = focal(sip, x[k], y[k], shift) - start_x[k]
-                new_y = focal_second(sip, x[k], y[k], shift) - start_y[k]
-                new_dn = new_x * new_x + new_y * new_y
+                new_x, new_y, new_dn = _step(sip, x[k], y[k], start_x[k], start_y[k], shift)
                 previous[k] = dn[k]
                 dn[k] = new_dn
                 converging = True

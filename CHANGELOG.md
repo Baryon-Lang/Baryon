@@ -791,6 +791,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `Cutout2D(image, position, (1.0 * u.arcmin, 30.0 * u.arcsec), wcs=w)` works
   ([Where a unit is converted](docs/reference/units.md#where-a-unit-is-converted-for-you), roadmap
   4.2.19.6).
+- A `WCS` maps many points on every core, with the same results: a million pixels to the sky take
+  0.05 s on four cores, where they took 0.19 s, and back 0.04 s, where they took 0.17; with a SIP
+  distortion 0.06 s and 0.10 s, where they took 0.25 and 0.54. On one core they take 12 to 50% less
+  time ([WCS cost](docs/reference/astrobaryon-wcs.md#cost), roadmap 4.2.14.13).
 
 ### Fixed
 

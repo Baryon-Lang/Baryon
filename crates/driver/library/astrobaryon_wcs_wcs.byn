@@ -17,7 +17,7 @@ from astrobaryon_wcs_prm import to_offsets, to_world
 from astrobaryon_wcs_sip import Sip, distorted, header_sip, inverse_pixels, relative_focal
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, framed_many
 from astrobaryon_wcs_sky import sky_position
-from astrobaryon_wcs_solve import NoConvergence, Solution, failure, focal, focal_second, solve
+from astrobaryon_wcs_solve import MANY, NoConvergence, Solution, failure, focal, solve
 from astrobaryon_wcs_write import wcs_header
 
 
@@ -159,9 +159,12 @@ class WCS(Struct):
         shift = 1.0 - float(origin)
         u: Array[f64, 1] = Array.zeros(x.shape[0])
         v: Array[f64, 1] = Array.zeros(x.shape[0])
-        for k in range(x.shape[0]):
-            u[k] = focal(self.sip, x[k], y[k], shift)
-            v[k] = focal_second(self.sip, x[k], y[k], shift)
+        if x.shape[0] < MANY:
+            for k in range(x.shape[0]):
+                u[k], v[k] = focal(self.sip, x[k], y[k], shift)
+        else:
+            for k in prange(x.shape[0]):
+                u[k], v[k] = focal(self.sip, x[k], y[k], shift)
         return (u, v)
 
     def sip_pix2foc(
@@ -274,6 +277,17 @@ class WCS(Struct):
         return (found.x.copy(), found.y.copy())
 
 
+def _world_of(ready: Setup, x: f64, y: f64) -> tuple[f64, f64]:
+    """The world coordinates of the 1-based pixel `(x, y)`."""
+    return to_world(ready, x - ready.crpix[0], y - ready.crpix[1])
+
+
+def _pixel_of(ready: Setup, first: f64, second: f64, shift: f64) -> tuple[f64, f64]:
+    """The pixel of a point of the world, counted so that `shift` turns it 1-based."""
+    u, v = to_offsets(ready, first, second)
+    return (u + ready.crpix[0] - shift, v + ready.crpix[1] - shift)
+
+
 def _pixel_to_world(
     ready: Setup, x: Array[f64, 1], y: Array[f64, 1], origin: int,
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
@@ -283,10 +297,12 @@ def _pixel_to_world(
     first: Array[f64, 1] = Array.zeros(x.shape[0])
     second: Array[f64, 1] = Array.zeros(x.shape[0])
     shift = 1.0 - float(origin)
-    for k in range(x.shape[0]):
-        u = x[k] + shift - ready.crpix[0]
-        v = y[k] + shift - ready.crpix[1]
-        first[k], second[k] = to_world(ready, u, v)
+    if x.shape[0] < MANY:
+        for k in range(x.shape[0]):
+            first[k], second[k] = _world_of(ready, x[k] + shift, y[k] + shift)
+    else:
+        for k in prange(x.shape[0]):
+            first[k], second[k] = _world_of(ready, x[k] + shift, y[k] + shift)
     return (first, second)
 
 
@@ -299,10 +315,12 @@ def _world_to_pixel(
     x: Array[f64, 1] = Array.zeros(first.shape[0])
     y: Array[f64, 1] = Array.zeros(first.shape[0])
     shift = 1.0 - float(origin)
-    for k in range(first.shape[0]):
-        u, v = to_offsets(ready, first[k], second[k])
-        x[k] = u + ready.crpix[0] - shift
-        y[k] = v + ready.crpix[1] - shift
+    if first.shape[0] < MANY:
+        for k in range(first.shape[0]):
+            x[k], y[k] = _pixel_of(ready, first[k], second[k], shift)
+    else:
+        for k in prange(first.shape[0]):
+            x[k], y[k] = _pixel_of(ready, first[k], second[k], shift)
     return (x, y)
 
 
@@ -340,7 +358,12 @@ def _distorted_to_world(
     first: Array[f64, 1] = Array.zeros(x.shape[0])
     second: Array[f64, 1] = Array.zeros(x.shape[0])
     shift = 1.0 - float(origin)
-    for k in range(x.shape[0]):
-        u, v = distorted(sip, x[k] + shift, y[k] + shift)
-        first[k], second[k] = to_world(ready, u - ready.crpix[0], v - ready.crpix[1])
+    if x.shape[0] < MANY:
+        for k in range(x.shape[0]):
+            u, v = distorted(sip, x[k] + shift, y[k] + shift)
+            first[k], second[k] = _world_of(ready, u, v)
+    else:
+        for k in prange(x.shape[0]):
+            u, v = distorted(sip, x[k] + shift, y[k] + shift)
+            first[k], second[k] = _world_of(ready, u, v)
     return (first, second)

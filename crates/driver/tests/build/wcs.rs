@@ -413,3 +413,51 @@ fn solar_axes_are_named_in_their_comments() -> io::Result<()> {
          Heliographic latitude, CAR projection\n",
     )
 }
+
+/// More points than one core takes alone, both ways, each beside the same point sent alone.
+const MANY_POINTS: &str = "\
+from astrobaryon.wcs import WCS, NoConvergence, Sip
+
+
+def main() -> Raises[None, ValueError | NoConvergence]:
+    checked = 0
+    for declination in [90.0, 2.5]:
+        w = WCS(naxis=2)
+        w.wcs.ctype = [\"RA---TAN-SIP\", \"DEC--TAN-SIP\"]
+        w.wcs.crpix = Array([512.5, 512.5])
+        w.wcs.crval = Array([150.0, declination])
+        w.wcs.cdelt = Array([-0.0002, 0.0002])
+        a, b = Array.zeros((3, 3)), Array.zeros((3, 3))
+        a[2, 0] = 1.3e-6
+        b[1, 1] = -2.3e-6
+        w.sip = Sip(a, b, None, None, Array([500.0, 520.0]))
+        x, y = Array.zeros(700), Array.zeros(700)
+        for k in range(700):
+            x[k] = float((k * 37) % 1024) + 0.25
+            y[k] = float((k * 101) % 1024)
+        ra, dec = w.all_pix2world(x, y, 0)
+        plain_ra, plain_dec = w.wcs_pix2world(x, y, 0)
+        plain_x, plain_y = w.wcs_world2pix(ra, dec, 0)
+        focal_x, focal_y = w.pix2foc(x, y, 0)
+        for k in range(700):
+            one_x, one_y = Array([x[k]]), Array([y[k]])
+            one_ra, one_dec = w.all_pix2world(one_x, one_y, 0)
+            assert one_ra[0] == ra[k] and one_dec[0] == dec[k]
+            one_ra, one_dec = w.wcs_pix2world(one_x, one_y, 0)
+            assert one_ra[0] == plain_ra[k] and one_dec[0] == plain_dec[k]
+            first, second = w.wcs_world2pix(ra[k:k + 1], dec[k:k + 1], 0)
+            assert first[0] == plain_x[k] and second[0] == plain_y[k]
+            first, second = w.pix2foc(one_x, one_y, 0)
+            assert first[0] == focal_x[k] and second[0] == focal_y[k]
+            checked += 1
+        back_x, back_y = w.all_world2pix(ra, dec, 0)
+        assert abs(back_x - x).max() < 1.0e-4 and abs(back_y - y).max() < 1.0e-4
+    print(checked)
+";
+
+/// Points mapped on every core come out as each does alone, bit for bit, with and without a SIP
+/// distortion, about a pole and away from it (roadmap 4.2.14.13).
+#[test]
+fn many_points_map_as_each_does_alone() -> io::Result<()> {
+    prints("astrobaryon-wcs-many", MANY_POINTS, "1400\n")
+}
