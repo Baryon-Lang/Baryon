@@ -145,7 +145,7 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
         fits: impl Fn(usize, usize, &Given<'db>) -> bool,
     ) -> Option<String> {
-        let nodes: Vec<NodeId> = arguments
+        let values: Vec<NodeId> = arguments
             .positional
             .iter()
             .copied()
@@ -154,7 +154,7 @@ impl<'db> Body<'db> {
         let conversions = |(index, candidate): (usize, &Candidate<'db>)| {
             let mut filled = vec![false; candidate.parameters.len()];
             let mut notes: Vec<String> = Vec::new();
-            for (position, ((keyword, argument), &node)) in given.iter().zip(&nodes).enumerate() {
+            for (position, ((keyword, argument), &node)) in given.iter().zip(&values).enumerate() {
                 let place = match keyword {
                     Some(name) => candidate
                         .parameters
