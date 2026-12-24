@@ -3,7 +3,8 @@
 Every function fixes its order of operations, so a result has the same bits on every machine.
 
 The functions live in internal files of the standard library, one for each family: solving and
-factoring in `linalg_factor`, symmetric eigenvalues in `linalg_symmetric`, the singular value
+factoring in `linalg_factor`, banded systems in `linalg_banded`, symmetric eigenvalues in
+`linalg_symmetric` and, of three diagonals, in `linalg_eigh_tridiagonal`, the singular value
 decomposition in `linalg_svd` and general eigenvalues in `linalg_eig`, whose QR iteration is in
 `linalg_schur`, with `LinAlgError` and what they share in `linalg_common`. This file re-exports each
 public name with `from linalg_factor import solve as solve` (decision 0062), so a program imports
@@ -13,8 +14,11 @@ public name with `from linalg_factor import solve as solve` (decision 0062), so 
 from linalg_common import LinAlgError as LinAlgError
 from linalg_factor import lu_factor as lu_factor, lu_solve as lu_solve, solve as solve
 from linalg_factor import det as det, inv as inv, cholesky as cholesky
+from linalg_banded import solve_banded as solve_banded
 from linalg_qr import qr as qr
 from linalg_symmetric import eigh as eigh, eigvalsh as eigvalsh
+from linalg_eigh_tridiagonal import eigh_tridiagonal as eigh_tridiagonal
+from linalg_eigh_tridiagonal import eigvalsh_tridiagonal as eigvalsh_tridiagonal
 from linalg_svd import svd as svd, svdvals as svdvals
 from linalg_eig import eig as eig, eigvals as eigvals
 from linalg_norm import norm as norm

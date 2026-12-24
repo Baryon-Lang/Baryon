@@ -2070,6 +2070,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **Special functions take arrays**, as SciPy's: `j1(x)`, `gammaln(x)`, `jv(2, x)` and 130 more,
   element by element and with no array in between
   ([reference](docs/reference/special-functions.md), roadmap 3.18.13).
+- **`linalg.solve_banded`**, for matrices of a few diagonals, real or complex, as a step of the heat
+  or the Schrödinger equation needs: three diagonals take half of SciPy's time, eleven about 1.6
+  times it; **`linalg.eigh_tridiagonal`**, all states of a Hamiltonian on a grid or the lowest few
+  with `select="i"`; and **`linalg.eigh(K, M)`**, the
+  frequencies and shapes of vibrating masses
+  ([reference](docs/reference/banded-matrices.md), roadmap 3.10.20).
 
 ### Fixed
 
