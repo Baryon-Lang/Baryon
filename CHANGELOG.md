@@ -17,6 +17,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   indexes a list, a `str` or an array. A `__getitem__` that returns `Borrow[T]` hands out the
   element itself, so `root[0].text = "x"` changes the tree
   ([reference](docs/reference/class-indexing.md), roadmap 3.34.3).
+- A guide page sets each line of NumPy's quickstart beside what you write in Baryon
+  ([NumPy's quickstart, line by line](docs/guide/numpy-quickstart.md), roadmap 0.8.29).
 - A comprehension goes over such a class, and so do `enumerate`, `zip` and `reversed`. A trait may
   list the methods, so a function with a type parameter uses `x[i]`, `len(x)` and `v in x`
   ([reference](docs/reference/class-indexing.md#through-a-trait), roadmap 3.34.4).
