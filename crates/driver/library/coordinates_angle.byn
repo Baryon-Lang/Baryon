@@ -61,6 +61,16 @@ class Angle[V](Struct):
         self.value = angle.value
         self.unit = angle.unit.copy()
 
+    def __init__(self: Angle[f64], longitude: Longitude[f64]):
+        """The angle of a longitude, `Angle(c.ra)`, in its unit: it no longer wraps."""
+        self.value = longitude.value
+        self.unit = longitude.unit.copy()
+
+    def __init__(self: Angle[f64], latitude: Latitude[f64]):
+        """The angle of a latitude, `Angle(c.dec)`, in its unit: it no longer stops at a pole."""
+        self.value = latitude.value
+        self.unit = latitude.unit.copy()
+
     def __init__(self: Angle[f64], angle: Quantity[_deg]):
         """The angle of a quantity in degrees, `Angle(10.5 * u.deg)`, kept in degrees."""
         self.value = angle.value
@@ -147,6 +157,16 @@ class Angle[V](Struct):
         """A copy of many angles."""
         self.value = angles.value.copy()
         self.unit = angles.unit.copy()
+
+    def __init__(self: Angle[Array[f64, 1]], longitudes: Longitude[Array[f64, 1]]):
+        """The angles of many longitudes, in their unit."""
+        self.value = longitudes.value.copy()
+        self.unit = longitudes.unit.copy()
+
+    def __init__(self: Angle[Array[f64, 1]], latitudes: Latitude[Array[f64, 1]]):
+        """The angles of many latitudes, in their unit."""
+        self.value = latitudes.value.copy()
+        self.unit = latitudes.unit.copy()
 
     def __init__(
         self: Angle[Array[f64, 1]], values: list[f64], unit: str,
