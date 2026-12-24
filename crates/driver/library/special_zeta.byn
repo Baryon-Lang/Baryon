@@ -272,6 +272,7 @@ def zeta(x: f64, q: f64 | None = None) -> f64:
     return hurwitz_zeta(x, shift)
 
 
+@elementwise
 def zetac(x: f64) -> f64:
     """ζ(x) − 1, as `scipy.special.zetac`, with its own precision where ζ is near 1: from 2
     to 12 it is a fitted formula of its own, and beyond the Hurwitz sum from 2, Σ (k + 2)⁻ˣ, never 1
@@ -318,6 +319,7 @@ def _dilogarithm_small(y: f64) -> f64:
     return u - 0.25 * w + u * w * s
 
 
+@elementwise
 def spence(x: f64) -> f64:
     """Spence's function ∫₁ˣ log t / (1 − t) dt = Li₂(1 − x) for `x` from 0 up, as
     `scipy.special.spence` for a real argument: NaN below 0 and, as SciPy gives, at ∞.

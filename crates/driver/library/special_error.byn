@@ -154,6 +154,7 @@ def _erfcx_positive(x: f64) -> f64:
     return 1.0 / _erfcx_reciprocal(x)
 
 
+@elementwise
 def erf(x: f64) -> f64:
     """The error function, erf(x) = (2/√π) ∫₀ˣ exp(−t²) dt, as `scipy.special.erf`.
 
@@ -192,6 +193,7 @@ def _erfc_positive(x: f64) -> f64:
     return exp(-high) * (1.0 - low) / _erfcx_reciprocal(x)
 
 
+@elementwise
 def erfc(x: f64) -> f64:
     """The complementary error function, erfc(x) = 1 − erf(x), as `scipy.special.erfc`.
 
@@ -217,6 +219,7 @@ def erfc(x: f64) -> f64:
     return _erfc_positive(x)
 
 
+@elementwise
 def erfcx(x: f64) -> f64:
     """The scaled complementary error function, exp(x²) erfc(x), as `scipy.special.erfcx`.
 
@@ -255,6 +258,7 @@ def _over_root_two(x: f64) -> tuple[f64, f64]:
     return (high, low)
 
 
+@elementwise
 def ndtr(x: f64) -> f64:
     """The standard normal cumulative distribution function, Φ(x) = erfc(−x/√2) / 2, as
     `scipy.special.ndtr`: the probability that a normal variable with mean 0 and standard
@@ -279,6 +283,7 @@ def ndtr(x: f64) -> f64:
     return 0.5 * _erfc_of_sum(high, low)
 
 
+@elementwise
 def log_ndtr(x: f64) -> f64:
     """The logarithm of `ndtr`, as `scipy.special.log_ndtr`, finite far into the lower tail,
     where `ndtr` itself is 0: `log_ndtr(-1e5)` is about −5e9.
@@ -380,6 +385,7 @@ def _dawson_above(z: f64) -> f64:
     return z * (even + z * odd)
 
 
+@elementwise
 def dawsn(x: f64) -> f64:
     """Dawson's integral, F(x) = exp(−x²) ∫₀ˣ exp(t²) dt, as `scipy.special.dawsn`.
 

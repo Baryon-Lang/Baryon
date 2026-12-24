@@ -294,6 +294,7 @@ def allowed(m: f64, least: f64) -> bool:
     return m == m and m >= least and is_integer(m) and m < 1.0e9
 
 
+@elementwise
 def mathieu_a(m: f64, q: f64) -> f64:
     """The characteristic value a_m(q) of the even Mathieu function ce_m(x, q), as
     `scipy.special.mathieu_a`: the a for which y″ + (a − 2q cos 2x) y = 0 has a solution of
@@ -310,6 +311,7 @@ def mathieu_a(m: f64, q: f64) -> f64:
     return _value(m, q, True)
 
 
+@elementwise
 def mathieu_b(m: f64, q: f64) -> f64:
     """The characteristic value b_m(q) of the odd Mathieu function se_m(x, q), as
     `scipy.special.mathieu_b`. m is a whole number from 1 up; any other m gives NaN.

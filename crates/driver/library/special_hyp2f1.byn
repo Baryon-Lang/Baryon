@@ -406,6 +406,7 @@ def _past_one(a: f64, b: f64, c: f64, x: f64) -> f64:
     return nan
 
 
+@elementwise
 def hyp2f1(a: f64, b: f64, c: f64, x: f64) -> f64:
     """The Gauss hypergeometric function F(a, b; c; x) = ₂F₁(a, b; c; x), as
     `scipy.special.hyp2f1` for real arguments: the solution of
