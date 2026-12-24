@@ -2707,6 +2707,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `read_parquet` of a damaged file whose page is shorter than its levels raises `ValueError`; it
   ended the program ([#3138](https://github.com/Baryon-Lang/Baryon/issues/3138), found by Claude,
   roadmap 1.9.2230).
+- `TRFLSQFitter`, `DogBoxLSQFitter`, `PSFPhotometry`, `fit_fwhm`, `centroid_2dg` and the other fits
+  of Photutils give the same answer in every unit of the data. Near 1e-17 they gave back the start,
+  as AstroPy does, and `PSFPhotometry` said that no error was known. `DAOStarFinder` finds the same
+  places in such images, where Photutils is off by up to 1.4 pixels
+  ([#2929](https://github.com/Baryon-Lang/Baryon/issues/2929), found by Claude, roadmap 1.9.2204).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
