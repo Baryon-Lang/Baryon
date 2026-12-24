@@ -85,15 +85,11 @@ impl<'db> Body<'db> {
             self.show(base),
             self.show(by)
         );
-        Some(self.lowerer.error(
-            node,
-            &message,
-            "not a choice of elements",
-            Some(
-                "an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a \
-                 rank-1 mask or `i64` positions choosing along its first axis, `a[order]`",
-            ),
-        ))
+        let hint = self.choice_advice(node, base, indices);
+        Some(
+            self.lowerer
+                .error(node, &message, "not a choice of elements", Some(&hint)),
+        )
     }
 
     /// The type of `base[by]` when `base` is an `Array` of numbers or `bool`s of rank 2 or more
@@ -146,7 +142,7 @@ impl<'db> Body<'db> {
     }
 
     /// The type the checker recorded for the expression `node`, once it has been typed.
-    fn recorded(&self, node: NodeId) -> Option<Type<'db>> {
+    pub(super) fn recorded(&self, node: NodeId) -> Option<Type<'db>> {
         self.typed.expressions.get(&types::Key(node)).copied()
     }
 

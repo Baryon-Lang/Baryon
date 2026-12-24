@@ -1,8 +1,9 @@
 """Internal file of `re` (roadmap 3.26): the parser, which turns the text of a pattern into a tree
 or says what is wrong with it. A program cannot import this file.
 
-It takes the steps of Python 3.13's `re._parser`, so it accepts the same patterns and gives the
-same messages.
+It is derived from Python 3.13's `re/_parser.py`, copyright (c) 1998-2001 by Secret Labs AB, under
+CNRI's license for Python 1.6.1: `THIRD-PARTY-NOTICES.md` holds both and says what changed.
+It takes that parser's steps, so it accepts the same patterns and gives the same messages.
 """
 
 from re_groups import (

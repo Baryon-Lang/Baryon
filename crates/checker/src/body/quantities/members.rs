@@ -77,17 +77,23 @@ impl<'db> Body<'db> {
                 })
             }
             ("to", &[target]) if alone && plain => {
-                let target = self.unit_argument(target, "to")?;
+                let Some(target) = self.unit_argument(target, "to") else {
+                    return Some(self.lowerer.unknown());
+                };
                 Some(self.number_in(node, value.0, &unit, &target, None))
             }
             ("to", &[target, number]) if alone && plain => {
-                let target = self.unit_argument(target, "to")?;
+                let Some(target) = self.unit_argument(target, "to") else {
+                    return Some(self.lowerer.unknown());
+                };
                 let float = self.unit_number();
                 let found = self.expression(number, Some(float));
                 Some(self.number_in(node, number, &unit, &target, Some(found)))
             }
             ("is_equivalent", &[target]) if plain => {
-                self.unit_argument(target, "is_equivalent")?;
+                if self.unit_argument(target, "is_equivalent").is_none() {
+                    return Some(self.lowerer.unknown());
+                }
                 let answer = TypeKind::Primitive(Primitive::Bool);
                 Some(self.unit_answer(node, "Unit.is_equivalent", &[value.0, target], answer))
             }
@@ -172,7 +178,7 @@ impl<'db> Body<'db> {
     /// The unit the argument `node` of the method `name` is; `None` after reporting any other
     /// value.
     pub(super) fn unit_argument(&mut self, node: NodeId, name: &str) -> Option<Unit> {
-        let found = self.expression(node, None);
+        let found = self.unit_or_text(node);
         match self.side(found) {
             Side::Unit(unit) => Some(unit),
             _ if matches!(found.kind(self.db), TypeKind::Unknown) => None,

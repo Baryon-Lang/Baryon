@@ -10,6 +10,7 @@ from byplot import Axes
 
 from photutils_psf_files import library_of
 from photutils_psf_plots import plot_grid
+from photutils_shown import long_text
 
 
 class STDPSFGrid(Struct):
@@ -66,3 +67,23 @@ class STDPSFGrid(Struct):
             self.data, x, y, self.meta, ax, vmax_scale, peak_norm, deltas, cmap, dividers,
             divider_color, divider_ls,
         )
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        words: list[tuple[str, str]] = []
+        for key, name in [
+            ("instrument", "Instrument"), ("detector", "Detector"), ("filter", "Filter"),
+        ]:
+            if key in self.meta:
+                words.append((name.copy(), self.meta[key].copy()))
+        words.extend([
+            ("Number of PSFs", f"{self.grid_xypos.shape[0]}"),
+            ("Grid shape", f"{self.grid_shape}"),
+            ("PSF shape (oversampled pixels)", f"({self.data.shape[1]}, {self.data.shape[2]})"),
+            ("Oversampling", f"{self.oversampling}"),
+        ])
+        return long_text("photutils.psf.gridded_models.STDPSFGrid", words)
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return f"{self}"

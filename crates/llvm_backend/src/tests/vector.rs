@@ -2,6 +2,7 @@
 //! vectorize the loop.
 
 use super::{Database, end, module, parameter, primitive, span};
+use crate::debug::FRAME;
 use mir::{BinaryOperator, BlockId, Body, Constant, Operand, Rvalue, TerminatorKind};
 use types::{Integer, Mode, Primitive, Type, TypeKind};
 
@@ -92,7 +93,7 @@ fn loop_nodes_share_the_debug_numbering() {
     module.define("second", &counting(&database), &[]).unwrap();
     let text = module.finish();
     assert!(
-        text.contains("define void @first(i64 %a1) uwtable !dbg !3 {"),
+        text.contains(&format!("define void @first(i64 %a1) {FRAME} !dbg !3 {{")),
         "{text}"
     );
     assert!(
@@ -100,7 +101,7 @@ fn loop_nodes_share_the_debug_numbering() {
         "{text}"
     );
     assert!(
-        text.contains("define void @second(i64 %a1) uwtable !dbg !5 {"),
+        text.contains(&format!("define void @second(i64 %a1) {FRAME} !dbg !5 {{")),
         "{text}"
     );
     assert!(

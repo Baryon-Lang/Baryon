@@ -184,6 +184,7 @@ mod instances;
 mod literals;
 mod lower;
 mod method_overloads;
+mod named_units;
 mod outline;
 mod packs;
 mod padding;
@@ -195,6 +196,7 @@ mod receivers;
 mod shown;
 mod standard_types;
 mod traits;
+mod unit_text;
 mod units;
 mod written_bounds;
 

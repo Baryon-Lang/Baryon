@@ -66,6 +66,7 @@ library modules that keep a Python module's name.
 
 | Python | Here | Why |
 | --- | --- | --- |
+| A function that calls itself more than 1,000 deep raises `RecursionError` | The program stops when the stack is full, some ten thousand calls deep or more, and names the function | Counting would cost time in each call. [Too many nested calls](errors.md#too-many-nested-calls) |
 | Exceptions unwind, and any function may raise | A function that can fail says so with `Raises[T, E]`; errors are return values | Failure is visible in signatures and costs one branch. [Errors](errors.md) |
 | Every failure is an exception and can be caught | Bugs such as an index out of range panic, and panics cannot be caught and run no `finally` | A caught bug is an ignored bug. [Panics](errors.md#panics) |
 | `re.compile` raises `re.PatternError` for a bad pattern | It stops the program; `re.try_compile` raises | A pattern written in the program should need no `try`. [Regular expressions](regular-expressions.md#differences-from-python) |
@@ -91,7 +92,7 @@ library modules that keep a Python module's name.
 | `x[i]` on a class gives whatever object `__getitem__` returns, so changing it may change `x`; a class with `__getitem__` alone is looped over until `IndexError`; `in` falls back on a loop | `-> Borrow[T]` marks a `__getitem__` that hands out the element itself, and any other gives a new value, which cannot be changed in place; a loop needs `__len__` too, or `__iter__`; `in` needs `__contains__` | The signature alone tells a caller, and the compiler, whether a change reaches `x`. [Indexing on classes](class-indexing.md), [decision 0101](../decisions/0101-indexing-on-user-classes.md) |
 | A `slice` past the end is cut short | A bound outside what it indexes panics, as in a written range | A range that is quietly shorter hides an error in its bounds. [Slices](class-indexing.md#slices) |
 | `@property` may have a setter and a deleter, and may cache what it computes | A property is read-only and computed on every read; `@x.setter` is an error; it takes `self` read-only and declares its return type | The card that decided it asked for read-only computed attributes first; a read then never changes the struct. [Properties](properties.md) |
-| `a.values[0] = 5.0`, where the property `values` makes a new list on each read, changes that list and drops it without a word | An error that says to name the value first; so is a method or an `InOut` argument that would change it | The change could never be seen, so the line is always a mistake. [Properties](properties.md) |
+| `a.values[0] = 5.0`, where the property `values` makes a new list on each read, changes that list and drops it without a word | An error that says to name the value first, or to change the field the property copies; so is a method or an `InOut` argument that would change it | The change could never be seen, so the line is always a mistake. [Properties](properties.md) |
 | `print` of a class instance writes `<Point object at 0x…>` unless the class defines `__repr__`; inside a list or tuple an enum member is `<Phase.GAS: 3>` | A struct prints as a dataclass does, `Point(x=1.0, y=2.0)`, unless its class defines [`__str__` or `__repr__`](structs.md#how-a-class-prints-__str__-and-__repr__), which cannot raise, and an enum member prints `Phase.GAS` everywhere | Every struct is a plain value, as a dataclass is, and the compiler keeps an enum member's position, not its value. [`print`](syntax.md#what-print-writes-for-each-value) |
 
 ### Functions and modules
@@ -138,6 +139,7 @@ library modules that keep a Python module's name.
 
 | Python | Here | Why |
 | --- | --- | --- |
+| `df.price.std()` and `df.price.var()` divide by one less than the count in pandas and by the count in AstroPy's tables | A column's `std` and `var` need `ddof=1` or `ddof=0`: leaving it out is a compile error | A column is an array, whose default is NumPy's `ddof=0`, so a program moved from pandas would give another number with nothing to show it. [Columns](dataframes.md#columns) |
 | `numpy.loadtxt` gives a rank-1 array for a file of one row or column and a table otherwise | `Array.loadtxt` gives a table, `Array[f64, 2]`, unless the context asks for `Array[f64, 1]`; a rank-1 result from a table raises `ValueError` | The rank is part of an array's type, so it is known before the file is read. [Text tables](data-files.md#text-tables) |
 | In h5py, `g = f.create_group("run1")` gives the group, and `g.create_dataset("t", data=t)` or `g.attrs["units"] = "K"` writes through it | `h5by` writes go through the `File`: `f.create_group("run1")`, `f["run1"].create_dataset("t", data=t)`, `f["run1/t"].attrs["units"] = "K"`; `create_group` and `create_dataset` give nothing, and a write through a `Group` or a `Dataset` kept in a variable is a compile error that shows the `f[...]` form | A kept `Group` or `Dataset` is a copy of what the file held when it was read, which a write through it would leave stale; writing through the one `File` keeps one owner of the open file. [Writing an HDF5 file](hdf5-files.md#writing-an-hdf5-file), [decision 0052](../decisions/0052-hdf5-files.md) |
 | `plt.plot(x, y)` then `plt.savefig("out.png")` draws on a hidden current figure | `byplot` has no current figure, and `plt.plot`, `plt.savefig` and the other state-machine functions do not exist: write `ax = plt.axes()`, `ax.plot(x, y)`, `ax.savefig("out.png")` | The current figure is a module-level variable, which Baryon has none of, since a parallel loop would race on it; a script that uses one fails to compile rather than drawing in the wrong place. [Coming from matplotlib](plotting.md#coming-from-matplotlib), [decision 0046](../decisions/0046-plotting.md) |
@@ -147,12 +149,11 @@ library modules that keep a Python module's name.
 
 Nested functions, a `lambda` kept in a variable rather than [given to a
 call](function-types.md#a-lambda), generators and `yield`, `async`, `global` and `nonlocal`, `del`
-other than `del d[k]`, `*args` in a definition, `*` on anything but a tuple in a call, `**kwargs`,
-star assignment, `:=`, generator expressions but in
-[`sum`, `any` and `all`](built-in-functions.md#generators-in-sum-any-and-all), `try` with
-`else`, `raise ... from`, `with` other than `with unsafe:`, files and
-[context managers](syntax.md#with-and-context-managers), decorators other than `@test`, `@bench`,
-`@layout("C")`, [`@deprecated`](warnings.md#deprecations) and
+other than `del d[k]`, `del xs[i]` and `del xs[i:j]`, `*args` in a definition, `*` on anything but
+a tuple in a call, `**kwargs`, star assignment, `:=`, generator expressions but in [the calls that
+go over one once](built-in-functions.md#generators), `raise ... from`, `with` other than
+`with unsafe:`, files and [context managers](syntax.md#with-and-context-managers), decorators other
+than `@test`, `@bench`, `@layout("C")`, [`@deprecated`](warnings.md#deprecations) and
 [`@property`](properties.md), and the `type` statement. The compiler rejects each with a message;
 none is silently ignored. Some will come later; the [Syntax](syntax.md) chapter lists what is
 accepted. Class inheritance will not come: it is left out by design (see the table above).
@@ -162,11 +163,12 @@ accepted. Class inheritance will not come: it is left out by design (see the tab
 `math`, `random`, `sys`, `os` and `subprocess` are this language's standard library modules, not
 CPython's. They follow Python's names where Python has the function, so `from math import sqrt`
 reads as expected, but `random` provides NumPy's `default_rng` and the counter-based `Philox`, which
-Python's module does not. Running a program under CPython therefore needs a small shim library; roadmap
-idea I.11 proposes one, to use CPython as a reference for checking the compiler's output.
+Python's module does not, and Python's `Random` without the functions on a hidden generator. Running
+a program under CPython therefore needs a small shim library; roadmap idea I.11 proposes one, to use
+CPython as a reference for checking the compiler's output.
 
 A Python name Baryon does without is an error that names its replacement: `import numpy` says that
 arrays are built in, `import pandas` that `DataFrame` is, and `FileNotFoundError`, `isinstance`,
-`repr`, `random.random()` and `plt.xlabel()` each say what to write. So do the names of NumPy and
+`format`, `random.random()` and `plt.xlabel()` each say what to write. So do the names of NumPy and
 pandas that are written another way here: `Array.square(a)` says to write `a ** 2`, `df.iloc[1:3]`
 to write `df[1:3]`, and `df * 2.0` to work on one column.

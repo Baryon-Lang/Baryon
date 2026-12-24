@@ -153,7 +153,7 @@ def main():
 
 /// The reductions skip the elements that are `None`: `count()` counts those that are there,
 /// `sum()` and `mean()` add them, with the bits `dropna()` and the array's own method give,
-/// and `min()` and `max()` compare them, a NaN that is there winning as in any array. With
+/// and `min()` and `max()` compare them. A NaN is skipped too, as in pandas. With
 /// no element there the count and the sum are 0 and the mean is NaN. Floats of both widths
 /// and integers reduce, a `bool` array counts, and a frame's column reduces as an array.
 #[test]
@@ -207,7 +207,7 @@ def main():
          0 0\n\
          1\n\
          2.0 6 2 4\n\
-         nan nan 3 nan\n"
+         1.0 2.0 2 3.0\n"
     );
     Ok(())
 }

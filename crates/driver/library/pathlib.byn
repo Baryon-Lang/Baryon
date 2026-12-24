@@ -15,3 +15,36 @@ class Path(Struct):
     """
 
     _text: str  # the path's text, in the form `pathlib` keeps; the compiler's to read
+
+    def with_name(self, name: str) -> Raises[Path, ValueError]:
+        """This path with `name` in place of its last part: `Path("raw/m31.fits")` with the name
+        `"m42.fits"` is `raw/m42.fits`. The file system is not touched. A `ValueError` says when
+        `name` is empty, is `.` or holds a `/`, and when this path has no name to replace.
+        """
+        if name == "" or name == "." or "/" in name:
+            raise ValueError(f"Invalid name {name!r}")
+        if self.name == "":
+            raise ValueError(f"PosixPath({str(self)!r}) has an empty name")
+        return self.parent / name
+
+    def with_stem(self, stem: str) -> Raises[Path, ValueError]:
+        """This path with `stem` as its name before the suffix, which is kept: `raw/m31.fits`
+        with the stem `"m31_flat"` is `raw/m31_flat.fits`. A `ValueError` says when `stem` is
+        empty and the path has a suffix, and when `with_name` refuses the new name.
+        """
+        if stem == "" and self.suffix != "":
+            raise ValueError(f"PosixPath({str(self)!r}) has a non-empty suffix")
+        return self.with_name(stem + self.suffix)
+
+    def with_suffix(self, suffix: str) -> Raises[Path, ValueError]:
+        """This path with `suffix` in place of its own, or added when it has none:
+        `Path("m31.fits").with_suffix(".png")` is `m31.png`, and `""` removes the suffix. Only the
+        last one changes, so `m31.tar.gz` gives `m31.tar.png`. A `ValueError` says when `suffix`
+        is not empty and does not start with `.`, or is a `.` alone, and when `with_name` refuses
+        the new name.
+        """
+        if self.name == "":
+            raise ValueError(f"PosixPath({str(self)!r}) has an empty name")
+        if suffix != "" and (not suffix.startswith(".") or suffix == "."):
+            raise ValueError(f"Invalid suffix {suffix!r}")
+        return self.with_name(self.stem + suffix)

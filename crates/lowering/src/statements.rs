@@ -101,6 +101,7 @@ impl<'db> Builder<'db> {
             }
             SyntaxKind::Delete => match child(Role::Target) {
                 Some(target) if self.is_class_item(target) => self.library_store(target),
+                Some(target) if self.is_list_item(target) => self.list_delete(target),
                 _ => self.dict_delete(statement),
             },
             SyntaxKind::Raise => self.raise(statement),
@@ -498,8 +499,20 @@ impl<'db> Builder<'db> {
         let Some(value) = self.tree.child(statement, Role::Value) else {
             return self.raise_again(statement);
         };
-        let error = self.operand(value);
-        self.fail(error, self.ty(value), statement);
+        let ty = self.ty(value);
+        let named = matches!(
+            self.tree.kind(value),
+            SyntaxKind::Name | SyntaxKind::Attribute
+        );
+        let error = if named && self.typed.call(value).is_some() {
+            // `raise ValueError`, the class alone, is a call of it with no arguments.
+            let error = self.temporary(ty, value);
+            self.call(Place::from(error), value);
+            Operand::Move(Place::from(error))
+        } else {
+            self.operand(value)
+        };
+        self.fail(error, ty, statement);
     }
 
     /// The `bool` value of a condition. Owning temporaries it made are dropped before control

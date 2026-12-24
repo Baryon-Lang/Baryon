@@ -1,0 +1,54 @@
+import csv
+import sys
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    names = ["Vega", 'the "big" one', "a,b", "two\nlines", " spaced ", ""]
+    masses = [1.5, 2.0, 1e-20, 3.25, 1e22, 0.1]
+    with open("out.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        print(w.writerow(["name", "mass"]))
+        for i in range(len(names)):
+            print(w.writerow([names[i], masses[i]]))
+        w.writerow((names[0], 7, True, None, names[0].upper(), f"{masses[0]:.3f}"))
+        w.writerow([""])
+        w.writerow([])
+        w.writerow(["", ""])
+        w.writerow([None])
+        w.writerow(masses)
+        w.writerow((1, "x"))
+        w.writerows(zip(names, masses))
+        w.writerows([[n, len(n)] for n in names])
+        w.writerows([["a", 1], ["b", 2.5]])
+        w.writerows([("a", 1), ("b", 2)])
+        pairs = [(1, 2.5), (3, 4.5)]
+        w.writerows(pairs)
+        f.write("between\n")
+        d = {"x": 1.5, "y": 2.5}
+        w.writerows(d.items())
+        w.writerow(d.keys())
+        w.writerow(d.values())
+        w.writerow(range(4))
+    with open("semi.csv", "w", newline="") as f:
+        w2 = csv.writer(f, delimiter=";", quotechar="'", lineterminator="\n", quoting=csv.QUOTE_ALL)
+        w2.writerow(["it's", 1, None, "a;b"])
+        w3 = csv.writer(f, delimiter="\t", lineterminator="|")
+        w3.writerow(["it's", 1, None, "a\tb", "a|b", "c,d"])
+    with open("dict.csv", "w", newline="") as f:
+        dw = csv.DictWriter(f, fieldnames=["name", "mass", "note"], restval="-")
+        print(dw.writeheader())
+        print(dw.writerow({"name": names[1], "mass": masses[2], "note": None}))
+        dw.writerow({"mass": 3})
+        rows = [{"name": "a", "note": "b"}, {"mass": "4"}]
+        dw.writerows(rows)
+        dw.writerows([{"name": "é", "mass": 1}, {"name": "ü", "mass": 2.5}])
+    print(names)
+    for path in ["out.csv", "semi.csv", "dict.csv"]:
+        with open(path, newline="") as f:
+            print(f"{f.read()!r}")
+    with open("out.csv", newline="") as f:
+        for row in csv.reader(f):
+            print(row)
+    out = csv.writer(sys.stdout, lineterminator="\n")
+    out.writerow(["to", "stdout", 3])
+    print("after")

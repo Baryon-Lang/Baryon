@@ -20,6 +20,9 @@ the rest of NumPy's statistics functions, with NumPy's names and results ([decis
 | `cov(x, y)` | The 2 by 2 covariance matrix of `x` and `y` | `numpy.cov(x, y)` |
 | `corrcoef(x, y)` | The 2 by 2 matrix of correlation coefficients of `x` and `y` | `numpy.corrcoef(x, y)` |
 
+For a list, [Python's `statistics` module](python-modules.md#statistics) has `mean`, `median`,
+`stdev` and the rest under Python's names.
+
 Each takes rank-1 `Array[f64, 1]`s, `median` and the `nan` functions a matrix or a stack of images
 too, and `percentile` a matrix; and each gives the bits NumPy gives for the same arrays: it
 rounds in the same places, not just to the same precision, so a test can compare a result with
@@ -27,7 +30,8 @@ NumPy's using `==`. The one exception is the last bit of `cov` and `corrcoef`, w
 order depends on the machine; see [`cov` and `corrcoef`](#cov-and-corrcoef).
 
 The module also has the [probability distributions](probability-distributions.md) of `scipy.stats`,
-such as `norm` and `t`, and its [tests](statistical-tests.md), such as `ttest_ind` and `linregress`.
+such as `norm` and `t`, and its [tests](statistical-tests.md), such as `ttest_ind` and `linregress`,
+and `bootstrap` and `gaussian_kde` under [resampling and densities](statistical-resampling.md).
 
 ```python
 from stats import median, percentile

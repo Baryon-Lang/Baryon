@@ -1,0 +1,45 @@
+import itertools
+from itertools import combinations, permutations, product
+
+
+def main():
+    empty: list[int] = []
+    print(list(combinations(empty, 2)), list(combinations([1], 2)), list(permutations([1, 2], 3)))
+    print(list(product(empty, [1])), list(product([1], empty)), list(product([1, 2], repeat=1)))
+    for r in range(4):
+        print(
+            [tuple_text(c) for c in combinations([1, 2, 3], r)], len(list(permutations("abc", r)))
+        )
+    print(len(list(product("ab", repeat=5))), len(list(permutations(range(5)))))
+    print(list(combinations("abcd", 4)), list(permutations([7], 1)))
+    names = ["Vega", "Altair", "Deneb"]
+    pairs = [(a, b) for a, b in combinations(names, 2) if len(a) < len(b)]
+    print(pairs, names)
+    print(list(itertools.accumulate(empty)), list(itertools.pairwise([1])))
+    print(list(itertools.islice([1, 2, 3], 0)), list(itertools.islice("abcdef", 2, 5)))
+    print(list(itertools.zip_longest(empty, ["a"])), list(itertools.chain(empty, empty)))
+    print([(k, len(g)) for k, g in itertools.groupby(empty)])
+    print([list(b) for b in itertools.batched(range(7), 3)])
+    print([x for x in itertools.repeat(0.5, 2)], sum(itertools.chain([0.1] * 5, [0.1] * 5)))
+    evens = itertools.count(0, 2)
+    print(next(evens, -1), next(evens, -1), next(evens, -1))
+    # The end stays the end, however often it is asked for.
+    orders = permutations([1, 2, 3], 2)
+    print(len([o for o in orders]), next(orders, None), next(orders, None))
+    longer = permutations([1, 2], 3)
+    print(next(longer, None), next(longer, None), next(longer, None))
+    chosen = combinations([1, 2, 3], 2)
+    print(len([c for c in chosen]), next(chosen, None), next(chosen, None))
+    pairs_of_two = product([1, 2], repeat=2)
+    print(len([c for c in pairs_of_two]), next(pairs_of_two, None), next(pairs_of_two, None))
+    nothing = combinations(empty, 2)
+    print(next(nothing, None), next(nothing, None))
+    # Each number is the last one and the step, added.
+    tenths = itertools.count(0.1, 0.1)
+    print([next(tenths, 0.0) for _ in range(12)])
+    down = itertools.count(5, -3)
+    print([next(down, 0) for _ in range(4)])
+
+
+def tuple_text(items: list[int]) -> str:
+    return "-".join([str(i) for i in items])

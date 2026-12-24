@@ -36,7 +36,31 @@ impl<'db> Body<'db> {
         let value = matches!(resolved, Some(Definition::Local(_)) | None)
             && self.tree.kind(function) != SyntaxKind::Attribute;
         let star = self.starred(arguments).filter(|_| !value)?;
+        if let Some(Definition::Builtin(name)) = resolved
+            && let Some(ty) = self.starred_built_in(name, arguments)
+        {
+            return Some(ty);
+        }
         Some(self.misplaced_star(arguments.positional[star], arguments))
+    }
+
+    /// The error for a `*value` among `arguments` of a call of the built-in `name`, whose note
+    /// says how to do the same; `None` when there is none, or no such note.
+    pub(super) fn starred_built_in(
+        &mut self,
+        name: &str,
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        let star = self.starred(arguments)?;
+        let note = super::python_notes::starred_built_in(name)?;
+        self.untyped(arguments);
+        let message = format!("`{name}` cannot take the items of a value as its arguments");
+        Some(self.lowerer.error(
+            arguments.positional[star],
+            &message,
+            "`*` is not supported here",
+            Some(note),
+        ))
     }
 
     /// The error for a `*value` argument where a call cannot take one: any call but a

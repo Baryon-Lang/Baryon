@@ -350,5 +350,5 @@
 302.4495836569436 -55.87649244017148
 206.54949199762632 57.59122994372339 373.2845164405904 pc
 Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 91.0 deg
-Coordinate frame name "fk4x" is not a known coordinate frame (['barycentricmeanecliptic', 'barycentrictrueecliptic', 'fk4', 'fk4noeterms', 'fk5', 'galactic', 'galactocentric', 'geocentricmeanecliptic', 'geocentrictrueecliptic', 'hcrs', 'heliocentricmeanecliptic', 'heliocentrictrueecliptic', 'icrs', 'lsr', 'lsrd', 'lsrk', 'precessedgeocentric', 'supergalactic'])
+Coordinate frame name "fk4x" is not a known coordinate frame (['barycentricmeanecliptic', 'barycentrictrueecliptic', 'fk4', 'fk4noeterms', 'fk5', 'galactic', 'galacticlsr', 'galactocentric', 'geocentricmeanecliptic', 'geocentrictrueecliptic', 'hcrs', 'heliocentriceclipticiau76', 'heliocentricmeanecliptic', 'heliocentrictrueecliptic', 'icrs', 'lsr', 'lsrd', 'lsrk', 'precessedgeocentric', 'supergalactic'])
 This object has no associated `obstime`. apply_space_motion() must receive a time difference, `dt`, and not a new obstime.

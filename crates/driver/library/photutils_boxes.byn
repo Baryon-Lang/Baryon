@@ -20,6 +20,7 @@ from photutils_plot import plot_shapes
 from photutils_polyaperture import PolygonAperture
 from photutils_polygon import simple_polygon
 from photutils_regular import rectangle_corners
+from photutils_shown import aperture_brief, aperture_text
 from photutils_skyboxes import SkyRectangularAnnulus, SkyRectangularAperture
 from photutils_to_sky import rectangle_to_sky, rectangular_annulus_to_sky
 from photutils_sizes import checked_positions, inner_size, listed_positions, one_position
@@ -195,6 +196,18 @@ class RectangularAperture(Struct, PixelAperture):
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
         return rectangle_shape(0.0, 0.0, self.w, self.h, self.theta)
+
+    def _words(self) -> list[tuple[str, str]]:
+        """The sizes that are printed, and their texts."""
+        return [("w", f"{self.w}"), ("h", f"{self.h}"), ("theta", f"{self.theta} rad")]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return aperture_text("RectangularAperture", self.positions, self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return aperture_brief("RectangularAperture", self.positions, self._words())
 
 
 class RectangularAnnulus(Struct, PixelAperture):
@@ -392,3 +405,21 @@ class RectangularAnnulus(Struct, PixelAperture):
     def _shape(self) -> Shape:
         """The shape the photometry driver measures."""
         return rectangle_shape(self.w_in, self.h_in, self.w_out, self.h_out, self.theta)
+
+    def _words(self) -> list[tuple[str, str]]:
+        """The sizes that are printed, and their texts."""
+        return [
+            ("w_in", f"{self.w_in}"),
+            ("w_out", f"{self.w_out}"),
+            ("h_in", f"{self.h_in}"),
+            ("h_out", f"{self.h_out}"),
+            ("theta", f"{self.theta} rad"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return aperture_text("RectangularAnnulus", self.positions, self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return aperture_brief("RectangularAnnulus", self.positions, self._words())

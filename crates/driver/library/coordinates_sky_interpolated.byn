@@ -26,14 +26,14 @@ def sky_start(
     """`c` where its transform into the frame numbered `target` starts: in ICRS, through the
     interpolated frame, when it is in one of the interpolator's frames, else as it is. Raises
     `ValueError` for a path `check_path` refuses."""
-    if c.attributes.offset is not None:
+    if c._attributes.offset is not None:
         return sky_start(out_of_offset(c), target, by)
-    check_path(c.frame_code, target)
-    here = c.attributes.dated
+    check_path(c._frame_code, target)
+    here = c._attributes.dated
     if here is None or not is_interpolated(here.code):
         return c
-    frame = interpolated_frame(here, c.attributes.observer, by.mjd_resolution)
-    return sky_holding(c, to_icrs_any(c.position, frame), None, ICRS_FRAME)
+    frame = interpolated_frame(here, c._attributes.observer, by.mjd_resolution)
+    return sky_holding(c, to_icrs_any(c._position, frame), None, ICRS_FRAME)
 
 
 def sky_interpolated_to(
@@ -41,13 +41,13 @@ def sky_interpolated_to(
 ) -> Raises[SkyCoord[f64], ValueError]:
     """`sky_dated_to` with `frame`, one of the interpolator's, interpolated; a position in
     `frame` already stays as it is."""
-    here = c.attributes.dated
+    here = c._attributes.dated
     if here is not None and same_frame(here, frame):
         return sky_dated_to(c, frame)
     start = sky_start(c, frame.code, by)
-    made = interpolated_frame(frame, c.attributes.observer, by.mjd_resolution)
+    made = interpolated_frame(frame, c._attributes.observer, by.mjd_resolution)
     out = sky_dated_to(start, made)
-    out.attributes.dated = frame
+    out._attributes.dated = frame
     return out
 
 
@@ -56,23 +56,23 @@ def many_start(
 ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
     """The positions `c` where their transform into the frame numbered `target` starts, as
     `sky_start` says for one."""
-    offset = c.attributes.offset
+    offset = c._attributes.offset
     if offset is not None:
         return many_start(many_out_of_offset(c, offset), target, by)
-    check_path(c.frame_code, target)
-    here = c.attributes.dated
+    check_path(c._frame_code, target)
+    here = c._attributes.dated
     if here is None or not is_interpolated(here.code):
         return SkyCoord(c)
-    observer = c.attributes.observer
+    observer = c._attributes.observer
     obstime = times_copy(c.obstime)
-    rows = rows_copy(c.rows)
+    rows = rows_copy(c._rows)
     if obstime is not None and rows is not None:
-        moved = rows_interpolated(c.position, TO_ICRS, here, obstime, rows, observer,
+        moved = rows_interpolated(c._position, TO_ICRS, here, obstime, rows, observer,
                                   by.mjd_resolution)
     else:
-        moved = to_icrs_many(c.position, interpolated_frame(here, observer, by.mjd_resolution))
+        moved = to_icrs_many(c._position, interpolated_frame(here, observer, by.mjd_resolution))
     out = many_holding(c, moved, None, ICRS_FRAME)
-    out.rows = None
+    out._rows = None
     return out
 
 
@@ -80,13 +80,13 @@ def many_interpolated_to(
     c: SkyCoord[Array[f64, 1]], frame: DatedFrame, by: ErfaAstromInterpolator,
 ) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
     """`many_dated_to` with `frame`, one of the interpolator's, interpolated."""
-    here = c.attributes.dated
-    if here is not None and c.rows is None and same_frame(here, frame):
+    here = c._attributes.dated
+    if here is not None and c._rows is None and same_frame(here, frame):
         return many_dated_to(c, frame)
     start = many_start(c, frame.code, by)
-    made = interpolated_frame(frame, c.attributes.observer, by.mjd_resolution)
+    made = interpolated_frame(frame, c._attributes.observer, by.mjd_resolution)
     out = many_dated_to(start, made)
-    out.attributes.dated = frame
+    out._attributes.dated = frame
     return out
 
 
@@ -95,9 +95,9 @@ def _same_rows(
 ) -> bool:
     """Whether the positions `c` are in `frame` at the times `obstime` already, each at its
     own, as AstroPy compares whole frames."""
-    here = c.attributes.dated
+    here = c._attributes.dated
     times = times_copy(c.obstime)
-    if here is None or times is None or c.rows is None or not same_frame(here, frame):
+    if here is None or times is None or c._rows is None or not same_frame(here, frame):
         return False
     if times.jd1.shape[0] != obstime.jd1.shape[0]:
         return False
@@ -117,6 +117,6 @@ def rows_interpolated_to(
         return many_rows_to(c, frame, obstime, rows)
     start = many_start(c, frame.code, by)
     there = many_icrs_at(start, obstime)
-    moved = rows_interpolated(there.position, FROM_ICRS, frame, obstime, rows,
-                              c.attributes.observer, by.mjd_resolution)
+    moved = rows_interpolated(there._position, FROM_ICRS, frame, obstime, rows,
+                              c._attributes.observer, by.mjd_resolution)
     return many_placed_rows(there, moved, frame, obstime, rows)

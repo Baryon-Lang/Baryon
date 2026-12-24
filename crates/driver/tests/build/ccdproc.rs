@@ -90,6 +90,17 @@ fn a_sky_flat_leaves_nan_pixels_out_as_ccdproc_does() -> io::Result<()> {
     )
 }
 
+/// Infinite pixels: the deviations of a median that is infinite are NaN, which once made `combine`
+/// run forever, and a sigma clip marks a pixel that is infinite in every frame.
+#[test]
+fn infinite_pixels_combine_as_in_ccdproc() -> io::Result<()> {
+    prints(
+        "ccdproc-infinite",
+        include_str!("../fixtures/ccdproc/infinite.byn"),
+        include_str!("../fixtures/ccdproc/infinite.txt"),
+    )
+}
+
 /// Each step on its own, and all in one call.
 #[test]
 fn every_step_gives_ccdprocs_numbers() -> io::Result<()> {
@@ -196,6 +207,43 @@ def main() -> Raises[None, ValueError]:
     print(combiner.data_arr.mask.sum(), f\"{combiner.average_combine().data[0, 0]:.6f}\")
 ";
     prints("ccdproc-differences", program, "[[10. 10.]]\n2 1.000000\n")
+}
+
+/// NaN pixels end up near other values in the medians of the cosmic ray steps, whatever those give
+/// there: the steps finish, and leave what is far from them alone.
+#[test]
+fn cosmic_ray_steps_finish_on_nan_pixels() -> io::Result<()> {
+    let program = "from math import nan
+import ccdproc
+from astrobaryon.nddata import CCDData
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((40, 40))
+    for i in range(40):
+        for j in range(40):
+            image[i, j] = 100.0 + float((i * 7 + j * 13) % 11)
+    image[3:9, 4:9] = nan
+    image[30, 30] = 5000.0
+    ccd = CCDData(image, unit=\"electron\")
+    for how in [\"median\", \"medmask\", \"meanmask\", \"idw\"]:
+        for separable in [True, False]:
+            clean = ccdproc.cosmicray_lacosmic(ccd, cleantype=how, sepmed=separable)
+            print(f\"{how} {clean.data[30, 30] < 120.0} {(clean.data[20:, 20:] < 120.0).all()}\")
+    bad = ccdproc.ccdmask(ccd)
+    print(bad[30, 30], bad[20:, 20:].sum())
+";
+    let expected = "median True True
+median True True
+medmask True True
+medmask True True
+meanmask True True
+meanmask True True
+idw True True
+idw True True
+True 1
+";
+    prints("ccdproc-nan-pixels", program, expected)
 }
 
 /// What does not fit together is told in words: shapes, units, no frames, a missing card, a section

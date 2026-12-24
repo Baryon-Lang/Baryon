@@ -202,7 +202,9 @@ With `e.txt` holding the lines `# step energy`, `0 1.5` and `1 -0.25`, `total("e
 - **Text is UTF-8.** `encoding="utf-8"` may be written and changes nothing; any other encoding is
   an error. Reading text that is not UTF-8 raises `OSError` with the kind `INVALID_DATA`.
 - **Line ends are universal.** Reading turns `"\r\n"` and `"\r"` into `"\n"`, as Python does.
-  Writing writes text as it is.
+  Writing writes text as it is. `open(path, newline="")` reads line ends as they are, and changes
+  nothing in writing: Python programs open a file so for the
+  [`csv` module](csv-files.md#rows-as-text-the-csv-module). No other `newline=` is built.
 - **Writes are buffered.** A file holds what is written, 64 KiB at a time, and writes it out when
   it fills, at `flush()`, at `close()`, and when the program calls `sys.exit`.
 - **A file has one owner.** Reading or writing changes the file, as `append` changes a list, so a
@@ -320,6 +322,8 @@ prints `runs/2026/step_3.csv step_3.csv step_3 .csv runs/2026`, then `-1.5`.
 | `path / other` | the two joined; `other` is a `Path` or a `str`, and one that starts with `/` replaces `path` |
 | `path.name`, `path.stem`, `path.suffix` | a `str` |
 | `path.parent` | a `Path` |
+| `path.with_suffix(".png")` | a `Path` with another suffix, `raw/m31.png` for `raw/m31.fits`; `""` removes it |
+| `path.with_name("m42.fits")`, `path.with_stem("m42")` | a `Path` with another name, or another name before the same suffix |
 | `path.exists()`, `path.is_file()`, `path.is_dir()` | a `bool`, following symbolic links; `False` when the system cannot tell |
 | `path.iterdir()` | a `list[Path]` of the directory's entries, in the order the system gives |
 | `path.glob(pattern)` | a `list[Path]` of what is below the directory and [matches the pattern](#finding-files-by-a-pattern), sorted |
@@ -329,6 +333,24 @@ prints `runs/2026/step_3.csv step_3.csv step_3 .csv runs/2026`, then `-1.5`.
 | `str(path)`, `print(path)`, `f"{path}"` | the text |
 | `path == other`, `path != other` | whether the two texts are equal |
 | `path.copy()` | a new `Path` with the same text |
+
+`with_name`, `with_stem` and `with_suffix` make a new path from text alone: the file keeps its name
+until `os.rename` moves it. They raise a `ValueError`, with Python's message, when the result
+would not be a name: a suffix without its `.` (`with_suffix("png")`), a name that is empty or
+holds a `/`, or a path without a name, such as `/`. The function that calls them catches it or
+declares it:
+
+```python
+from pathlib import Path
+
+
+def main() -> Raises[None, ValueError]:
+    source = Path("raw/m31.fits")
+    print(source.with_suffix(".png"))
+    print(source.with_stem("m31_flat"))
+```
+
+prints `raw/m31.png` and `raw/m31_flat.fits`.
 
 `sorted(paths)` and `paths.sort()` order a list of paths part by part, as Python does, so `a/b`
 comes before `a-b`. A slice of such a list, `paths[:10]`, copies the paths it takes, as a slice of
@@ -343,7 +365,8 @@ path does, `open` included:
 | `os.mkdir(path)` | makes one directory |
 | `os.makedirs(path)`, `os.makedirs(path, exist_ok=True)` | makes the directory and every missing one above it |
 | `os.remove(path)` | removes a file |
-| `os.rename(source, destination)` | moves `source`, replacing a file at `destination` |
+| `os.rmdir(path)` | removes an empty directory; [`shutil.rmtree`](python-modules.md#shutil) one with files in it |
+| `os.rename(source, destination)` | moves `source`, replacing a file at `destination`, on the same disk; [`shutil.move`](python-modules.md#shutil) goes to any |
 | `os.getcwd()` | the directory the program runs in, a `str` |
 
 ### `os.path`
@@ -513,8 +536,9 @@ elements, so a file cut short is never taken for a whole grid. In Python,
   the array is made, since it has no length to ask for.
 
 NumPy's text mode, `sep=`, is not in Baryon: an array file is binary, and text is read with
-[`open`](#text-files) and the `str` methods. `tofile` does not write to an open `File`, and the
-`.npy` format, which records the shape and the type, is not built yet (roadmap idea I.39).
+[`open`](#text-files) and the `str` methods. `tofile` does not write to an open `File`. The
+`.npy` format, which records the shape and the type, is [`Array.save` and
+`Array.load`](data-files.md#npy-files).
 
 ## What is not built yet
 

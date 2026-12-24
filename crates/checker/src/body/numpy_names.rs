@@ -114,6 +114,19 @@ const FUNCTIONS: &Notes = &[
         &["hsplit", "vsplit", "split", "array_split"],
         "take each part with a slice: `m[:, :2]` for columns and `m[:2, :]` for rows",
     ),
+    (
+        &["fromfunction"],
+        "write the function's value for each row and column: \
+         `Array([[10 * i + j for j in range(4)] for i in range(5)])`",
+    ),
+    (
+        &["ix_"],
+        "give each array a dimension of its own with `None`: `a[:, None] + b[None, :]`",
+    ),
+    (
+        &["resize"],
+        "give the new shape to a copy: `a.copy().reshape(2, 6)`",
+    ),
     (&["flipud"], "write `m[::-1, :]`"),
     (&["fliplr"], "write `m[:, ::-1]`"),
     (
@@ -172,7 +185,20 @@ const ARRAY_CALLS: &Notes = &[
     ),
     (&["len", "count"], "write `len(a)`"),
     (&["ptp"], "write `a.max() - a.min()`"),
-    (&["swapaxes"], "write `a.T` for a matrix"),
+    (
+        &["resize"],
+        "an array keeps its size; for another shape make a new one: \
+         `b = a.reshape(2, 6).copy()`",
+    ),
+    (
+        &["view"],
+        "two names cannot share one array's elements: pass `a` or a slice of it to a function, or \
+         keep `a.copy()`",
+    ),
+    (
+        &["swapaxes", "moveaxis"],
+        "write the axes in their new order, `c.transpose(0, 2, 1)`, or `a.T` for a matrix",
+    ),
     (&["take"], "index with the positions: `a[[0, 2]]`"),
     (&["abs"], "`abs` is built in: `abs(a)`"),
     (
@@ -214,11 +240,13 @@ const ARRAY_CALLS: &Notes = &[
     ),
     (
         &["isna", "isnull"],
-        "write `isnan(a)`, after `from math import isnan`",
+        "write `a.isna()` for a column of floats or one that may hold `None`; nothing is missing \
+         in any other, and `isnan(a)` takes an array of any rank",
     ),
     (
         &["notna", "notnull"],
-        "write `~isnan(a)`, after `from math import isnan`",
+        "write `a.notna()` for a column of floats or one that may hold `None`; nothing is \
+         missing in any other, and `~isnan(a)` takes an array of any rank",
     ),
 ];
 
