@@ -39,9 +39,10 @@ pub(crate) fn parameter_note(
             "an image with sky coordinates has its own axes: `from \
              astrobaryon.visualization.wcsaxes import WCSAxes`, then `ax = WCSAxes(wcs)`"
         }
-        ("subplots", "sharex" | "sharey") => {
-            "give both axes the same range: `fig.axes[1].set_xlim(0.0, 10.0)`, or `set_ylim`"
+        ("subplots", "gridspec_kw") => {
+            "write the ratios on their own: `plt.subplots(2, 1, height_ratios=[3, 1])`"
         }
+        ("legend", "ncol") => "write the name in full: `ncols=`",
         ("savefig", "bbox_inches" | "pad_inches") => {
             "leave it out: `fig.tight_layout()`, on a figure from `plt.subplots`, makes room for \
              the labels"
@@ -54,8 +55,8 @@ pub(crate) fn parameter_note(
             _,
             "edgecolor" | "edgecolors" | "ec" | "lw" | "linewidth" | "linewidths" | "ls"
             | "linestyle" | "fontsize" | "histtype" | "zorder" | "alpha" | "rasterized" | "clip_on"
-            | "frameon" | "framealpha" | "ncol" | "ncols" | "interpolation" | "labelpad"
-            | "elinewidth" | "capthick" | "facecolors" | "facecolor" | "constrained_layout",
+            | "frameon" | "framealpha" | "interpolation" | "labelpad" | "elinewidth" | "capthick"
+            | "facecolors" | "facecolor" | "constrained_layout",
         ) => "leave it out: `byplot` does not change that yet",
         _ => return None,
     };
@@ -74,15 +75,10 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
             "the axes save themselves, `ax.savefig(\"plot.png\")`, and draw their own colour bar, \
              `ax.colorbar(label=\"counts\")`"
         }
-        ("Axes" | "WCSAxes", "vlines") => "`ax.axvline(x)` draws one line from bottom to top",
-        ("Axes" | "WCSAxes", "hlines") => "`ax.axhline(y)` draws one line from side to side",
         ("Axes" | "WCSAxes", "annotate") => "`ax.text(x, y, \"M31\")` writes at a data point",
         ("Axes" | "WCSAxes", "add_artist") => "a shape is drawn with `ax.add_patch(...)`",
         ("Axes" | "WCSAxes", "pcolor") => "`ax.pcolormesh(X, Y, C)` draws the same cells",
         ("Axes" | "WCSAxes", "matshow") => "`ax.imshow(matrix)` draws the same picture",
-        ("Axes" | "WCSAxes", "set_aspect") => {
-            "an image's pixels are square unless `ax.imshow(data, aspect=\"auto\")` says otherwise"
-        }
         ("Axes" | "WCSAxes", "clear" | "cla") => "start again with new axes: `ax = plt.axes()`",
         ("Figure", "add_subplot" | "add_axes" | "add_gridspec" | "gca") => {
             "the figure is made with its grid of axes: `fig = plt.subplots(2, 1)`, then \
@@ -111,7 +107,8 @@ pub(crate) fn module_note(member: &str) -> Option<String> {
         }
         "plot" | "scatter" | "hist" | "imshow" | "errorbar" | "legend" | "grid" | "axhline"
         | "axvline" | "bar" | "pcolormesh" | "quiver" | "contour" | "contourf" | "fill_between"
-        | "hist2d" | "loglog" | "semilogx" | "semilogy" | "text" | "axis" => {
+        | "hist2d" | "loglog" | "semilogx" | "semilogy" | "text" | "axis" | "step" | "hlines"
+        | "vlines" | "axhspan" | "axvspan" => {
             return Some(format!(
                 "write it on the axes: `ax = plt.axes()`, then `ax.{member}(...)`"
             ));

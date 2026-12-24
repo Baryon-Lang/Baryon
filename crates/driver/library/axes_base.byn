@@ -48,10 +48,17 @@ class AxesBase(Struct):
     grid_y: GridLines | None  # the lines drawn across from the y axis's ticks, `None` for none
     xticks: Ticks | None  # the x axis's ticks when `set_xticks` fixes them
     yticks: Ticks | None  # the y axis's ticks when `set_yticks` fixes them
+    _aspect: f64  # how long a unit of y is, in units of x; 0 for as the box has it
     _turned_x: bool  # whether an x range that follows the data runs the other way round
     _turned_y: bool  # whether a y range that follows the data runs the other way round
     xlog: bool  # whether the x axis is logarithmic, as `set_xscale("log")` makes it
     ylog: bool  # whether the y axis is logarithmic
+    _fit_box: bool  # whether the box is narrowed to give `_aspect`, or the range shown widened
+    _hidden: bool  # whether `axis("off")` hides the box, the ticks and the labels
+    _bare_x: bool  # whether the x axis's ticks have no numbers
+    _bare_y: bool  # whether the y axis's ticks have no numbers
+    _linked_x: bool  # whether the x range is shared with the figure's other axes
+    _linked_y: bool  # whether the y range is
 
     def plot(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
@@ -271,6 +278,45 @@ class AxesBase(Struct):
         self.set_xlim(limits[0], limits[1])
         self.set_ylim(limits[2], limits[3])
 
+    def axis(self: InOut[Self], option: str) -> None:
+        """Changes how the axes are laid out, as matplotlib's `axis("equal")`: `"equal"` makes a
+        unit of x and of y the same length by widening the range one of them shows, `"scaled"` and
+        `"image"` by narrowing the box, `"off"` hides the box, the ticks and the labels and `"on"`
+        shows them, and `"auto"` and `"tight"` undo the first three. Panics on any other text, where
+        matplotlib raises `ValueError`."""
+        if option == "off" or option == "on":
+            self._hidden = option == "off"
+            return
+        equal = option == "equal" or option == "scaled" or option == "image"
+        assert equal or option == "auto" or option == "tight", (
+            f"Unrecognized string {option!r} to axis; try 'on', 'off', 'equal', 'scaled' or 'auto'"
+        )
+        self._aspect = 1.0 if equal else 0.0
+        self._fit_box = option != "equal"
+
+    def set_axis_off(self: InOut[Self]) -> None:
+        """Hides the box, the ticks and the labels, as `axis("off")` does."""
+        self._hidden = True
+
+    def set_aspect(self: InOut[Self], aspect: str, adjustable: str = "box") -> None:
+        """Makes a unit of x and of y the same length, `"equal"`, or stretches both to fill the
+        axes, `"auto"`, as matplotlib's `set_aspect`. The box is narrowed for it, or, with
+        `adjustable="datalim"`, the range one axis shows is widened. Panics on any other text, where
+        matplotlib raises `ValueError`."""
+        if aspect == "auto":
+            self._aspect = 0.0
+            return
+        assert aspect == "equal", f"{aspect!r} is not an aspect: use 'equal', 'auto' or a number"
+        self.set_aspect(1.0, adjustable)
+
+    def set_aspect(self: InOut[Self], aspect: f64, adjustable: str = "box") -> None:
+        """`set_aspect` with a unit of y `aspect` times as long as a unit of x."""
+        assert 0.0 < aspect < inf, f"aspect must be finite and positive, not {aspect}"
+        known = adjustable == "box" or adjustable == "datalim"
+        assert known, f"{adjustable!r} is not adjustable: use 'box' or 'datalim'"
+        self._aspect = aspect
+        self._fit_box = adjustable == "box"
+
     def grid(
         self: InOut[Self], visible: bool = True, axis: str = "both", color: str = "#b0b0b0",
         linestyle: str = "-", linewidth: f64 = 0.8, alpha: f64 = 1.0,
@@ -280,8 +326,8 @@ class AxesBase(Struct):
 
         `axis` is `"both"`, `"x"` for the lines at the x axis's ticks alone or `"y"` for those at
         the y axis's. `color`, `linestyle`, `linewidth` and `alpha` are `plot`'s. Panics on any
-        other `axis`, as `plot` does on a color or a style it does not know, and on an `alpha` outside
-        0 to 1."""
+        other `axis`, as `plot` does on a color or a style it does not know, and on an `alpha`
+        outside 0 to 1."""
         assert axis in ["both", "x", "y"], "grid's axis must be 'x', 'y' or 'both'"
         check_alpha(alpha)
         width = 0.0 if linestyle == "" or linestyle == "None" else drawn_size(linewidth)
@@ -329,8 +375,8 @@ class AxesBase(Struct):
 def axes_base() -> AxesBase:
     """An axes with nothing drawn, no titles, and ranges that follow the data."""
     return AxesBase(
-        [], [], "", 12.0, "", "", None, None, 0, 0, [], None, None, None, None, False, False, False,
-        False,
+        [], [], "", 12.0, "", "", None, None, 0, 0, [], None, None, None, None, 0.0, False, False,
+        False, False, True, False, False, False, False, False,
     )
 
 

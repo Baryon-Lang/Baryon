@@ -29,6 +29,8 @@ class Kind(Enum):
     ACROSS = 8  # a line from `axhline`, whose x are fractions of the axes' width
     UPRIGHT = 9  # a line from `axvline`, whose y are fractions of the axes' height
     UNSEEN = 10  # nothing: points the range shown holds, such as the tails of `quiver`'s arrows
+    COLUMN = 11  # a filled band from `axvspan`, whose y are fractions of the axes' height
+    ROW = 12  # a filled band from `axhspan`, whose x are fractions of the axes' width
 
 
 class Artist(Struct):
@@ -54,6 +56,7 @@ class Artist(Struct):
     label: str  # the legend's text; "" keeps the artist out of the legend
     alpha: f64  # the opacity it is drawn with, from 0 to 1
     mapped: int = -1  # the place in the axes' images of the `Image` that colors each marker, or -1
+    turn: int = 0  # when a legend names it: 1, after all the others, for `bar` and `errorbar`
 
 
 def histogram_bars(heights: Array[f64, 1], edges: Array[f64, 1], color: str, label: str) -> Artist:
@@ -143,10 +146,10 @@ class View(Struct):
 
     def points(self: Self, artist: Artist) -> tuple[Array[f64, 1], Array[f64, 1]]:
         """Where the points of `artist` fall on the page, in points: across, then down."""
-        if artist.kind == Kind.ACROSS:
+        if artist.kind == Kind.ACROSS or artist.kind == Kind.ROW:
             across = self.left + artist.x * (self.right - self.left)
             return (across, self.to_y(artist.y))
-        if artist.kind == Kind.UPRIGHT:
+        if artist.kind == Kind.UPRIGHT or artist.kind == Kind.COLUMN:
             down = self.bottom - artist.y * (self.bottom - self.top)
             return (self.to_x(artist.x), down)
         return (self.to_x(artist.x), self.to_y(artist.y))
@@ -184,7 +187,20 @@ def is_line(kind: Kind) -> bool:
 
 def takes_label(kind: Kind) -> bool:
     """Whether the legend can show a `kind`: a line, markers, bars or a filled area."""
-    return is_line(kind) or kind == Kind.MARKERS or kind == Kind.BARS or kind == Kind.FILL
+    return is_line(kind) or kind == Kind.MARKERS or kind == Kind.BARS or is_area(kind)
+
+
+def is_area(kind: Kind) -> bool:
+    """Whether `kind` is a filled area from `fill_between`, `axvspan` or `axhspan`."""
+    return kind == Kind.FILL or kind == Kind.COLUMN or kind == Kind.ROW
+
+
+def pixel_or(marker: str, size: f64, edge: f64) -> tuple[str, f64, f64]:
+    """`marker` with its `size` and the width of its `edge`, or for `","`, the pixel, a square one
+    dot of matplotlib's default 100 an inch across with no edge."""
+    if marker == ",":
+        return ("s", 0.72, 0.0)
+    return (marker.copy(), size, edge)
 
 
 def check_alpha(alpha: f64) -> None:
@@ -213,7 +229,7 @@ def plot_format(fmt: str) -> tuple[str, str, str]:
         if found == "C":
             while k + len(found) < len(fmt) and fmt[k + len(found)] in "0123456789":
                 found = fmt[k:k + len(found) + 1]
-        is_marker = found in ["o", ".", "s", "^", "v", "D", "+", "x", "_", "|"]
+        is_marker = found in ["o", ".", ",", "s", "^", "v", "D", "+", "x", "_", "|"]
         is_color = not is_marker and find_color(found) != ""
         assert is_style or is_marker or is_color, (
             f"{fmt!r} is not a valid format string (unrecognized character {found!r}): use a "

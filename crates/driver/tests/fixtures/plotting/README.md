@@ -73,7 +73,8 @@ with:
 
 ```text
 import matplotlib as m
-names = ["viridis", "plasma", "inferno", "magma", "cividis", "gray", "Greys", "coolwarm", "RdBu"]
+names = "viridis plasma inferno magma cividis gray Greys coolwarm RdBu".split()
+names += "Blues Reds Greens YlOrRd Spectral seismic bwr hot jet hsv".split()
 xs = [-0.5, 0.0, 0.001, 0.1, 0.25, 0.5, 0.7, 0.999, 1.0, 1.5, float("nan")]
 with open("matplotlib_colormaps.txt", "w") as f:
     for name in names + [n + "_r" for n in names]:
@@ -244,4 +245,37 @@ for name,args,kw in [("uv",(X,Y,U,V),{}),("xy",(X,Y,U,V),dict(angles="xy",scale_
     for a in p:
         if np.isfinite(a[0,0]): out.append(name+" "+" ".join(f"{c:.3f}" for c in a.ravel()))
 open("matplotlib_arrows.txt","w").write("\n".join(out)+"\n")
+```
+
+`matplotlib_layouts.txt` holds where matplotlib 3.11.2 puts the axes of three figures: two lines an
+axes, the name of the figure with the left, top, width and height of the frame in points from the
+figure's top left, then its tick labels and its legend's. The build tests in
+[`../../build/plotting_layout.rs`](../../build/plotting_layout.rs) draw the same three and compare.
+It was written with:
+
+```text
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt, numpy as np
+matplotlib.rcdefaults()
+x=np.linspace(0,10,200);y=np.sin(x);d=np.linspace(0,1,11);t=np.linspace(0,2*np.pi,100)
+tight,a=plt.subplots(2,2,figsize=(10,8),sharex=True,sharey=True);a=a.ravel()
+a[0].plot(x,y);a[1].plot(x,2*y,",");a[2].step(x[::10],y[::10],where="mid",label="mid");a[2].step(x[::10],y[::10],label="pre")
+a[2].legend(title="where",ncols=2);a[2].set_xlabel("t");a[3].axvspan(1,3,label="span");a[3].hlines([-1,1],2,8);a[3].vlines([4,6],-1.5,1.5);a[3].legend()
+tight.tight_layout()
+ratios,a=plt.subplots(2,1,sharex=True,height_ratios=[3,1])
+a[0].errorbar(d,d*d,.05,fmt="o",markersize=4,label="data");a[0].plot(d,d*d,label="fit");a[0].bar(d,.1*d,.02,label="bars");a[0].legend();a[1].plot(d,d-d*d);a[1].set_ylim(0,.3)
+scales,a=plt.subplots(2,2,width_ratios=[1,2]);a=a.ravel()
+a[0].plot(np.cos(t),np.sin(t));a[0].axis("equal");a[1].plot(np.cos(t),np.sin(t));a[1].set_aspect("equal");a[2].plot(np.cos(t),np.sin(t));a[2].axis("off")
+a[3].plot(3*np.cos(t),np.sin(t));a[3].axis("equal");a[3].fill_between(t,np.sin(t),.5)
+out=[]
+for name,fig in [("tight",tight),("ratios",ratios),("scales",scales)]:
+    fig.canvas.draw();f=72/fig.dpi;H=fig.get_figheight()*72
+    for ax in fig.axes:
+        if ax.axison:
+            b=ax.get_window_extent();out.append(name+" "+" ".join(f"{v:.2f}" for v in (b.x0*f,H-b.y1*f,b.width*f,b.height*f)))
+            words=[k.label1.get_text() for i in (ax.xaxis,ax.yaxis) for k in i._update_ticks() if k.label1.get_visible() and k.label1.get_text()]
+            if ax.get_legend(): words+=[w.get_text() for w in ax.get_legend().get_texts()]
+            out.append("  "+" ".join(words))
+open("matplotlib_layouts.txt","w").write("\n".join(out)+"\n")
 ```
