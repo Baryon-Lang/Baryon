@@ -4,16 +4,16 @@ images and their colorbars (decision 0046).
 It is internal to the standard library: `byplot` and the files under it import it, and a
 program cannot, so a program's own `cm.byn` is never hidden by it.
 
-Each colormap is matplotlib's table of 256 colors, written here as the bytes matplotlib's
-`cmap(x, bytes=True)` gives, so an image is colored exactly as matplotlib colors it. The
-perceptually uniform maps `viridis` (the default), `plasma`, `inferno`, `magma` and `cividis`
-are here, with `gray` and `Greys`, and the diverging `coolwarm` and `RdBu`; a name ending in
-`_r` is the same map reversed. Lines and filled areas take the colors rounded to the nearest
-byte, as matplotlib writes them into an SVG file, where images take them rounded down, as its
-images are; a second table, one bit a channel, records which way each rounds. `listed` makes a
-colormap of a program's own colors, as matplotlib's `ListedColormap`.
-"""
+Each colormap is matplotlib's table of 256 colors, written here as the bytes matplotlib's `cmap(x,
+bytes=True)` gives, so an image is colored exactly as matplotlib colors it. The perceptually uniform
+maps `viridis` (the default), `plasma`, `inferno`, `magma` and `cividis` are here, with `gray` and
+`Greys`, and the diverging `coolwarm` and `RdBu`; `cm_linear` has those that run evenly between a
+few colors. A name ending in `_r` is the same map reversed. Lines and filled areas take the colors
+rounded to the nearest byte, as matplotlib writes them into an SVG file, where images take them
+rounded down, as its images are; a second table, one bit a channel, records which way each rounds.
+`listed` makes a colormap of a program's own colors, as matplotlib's `ListedColormap`. """
 
+from cm_linear import linear_table
 from math import isnan
 
 
@@ -85,10 +85,17 @@ def get_cmap(name: str) -> Colormap:
     reverse = name.endswith("_r")
     base = name[0 : len(name) - 2] if reverse else name.copy()
     table = _table(base)
+    if len(table) == 0:
+        few = linear_table(base, reverse)
+        if few.shape[0] > 0:
+            made = listed(few)
+            made.name = name.copy()
+            return made
     known = len(table) == 1536
     assert known, (
         f"{name!r} is not a colormap: use 'viridis', 'plasma', 'inferno', 'magma', 'cividis', "
-        + "'gray', 'Greys', 'coolwarm' or 'RdBu', or one of them with '_r'"
+        + "'gray', 'Greys', 'Blues', 'Reds', 'Greens', 'YlOrRd', 'Spectral', 'coolwarm', "
+        + "'RdBu', 'seismic', 'bwr', 'hot', 'jet' or 'hsv', or one of them with '_r'"
     )
     colors: Array[u8, 2] = Array.zeros((256, 4))
     nearest: Array[u8, 2] = Array.zeros((256, 4))

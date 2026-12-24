@@ -262,13 +262,13 @@ import byplot as plt
 
 def main():
     ax = plt.axes()
-    ax.imshow(Array.zeros((2, 2)), cmap=\"jet\")
+    ax.imshow(Array.zeros((2, 2)), cmap=\"rainbow\")
 ";
     let (ran, _directory) = run("plotting-cmap", program).unwrap();
     assert_eq!(ran.status.code(), Some(101));
     assert!(
         panic_report(&ran).starts_with(
-            "panic: assertion failed: 'jet' is not a colormap: use 'viridis', 'plasma'"
+            "panic: assertion failed: 'rainbow' is not a colormap: use 'viridis', 'plasma'"
         ),
         "{}",
         panic_report(&ran)
