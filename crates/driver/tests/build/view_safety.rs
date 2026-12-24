@@ -229,7 +229,7 @@ fn counts_past_int_panic_in_a_release_build() {
         (
             "arange-past-int",
             "print(Array.arange(-p(62) * 2, p(62), 1).shape)",
-            "panic: assertion failed: arange holds too many numbers\n  --> <std>/arrays.byn:144:5\n",
+            "panic: assertion failed: arange holds too many numbers\n  --> <std>/arrays.byn:200:5\n",
         ),
     ] {
         let program =

@@ -1891,6 +1891,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   may use an earlier one, `with open(p) as a, open(a.readline().strip()) as b:` (roadmap 1.7.134).
 - `optimize.curve_fit` with `bounds=(lower, upper)`, as in SciPy, which also lets it go without a
   first guess ([reference](docs/reference/optimize.md#with-bounds), roadmap 3.20.17).
+- `Array.loadtxt(path, usecols=(0, 2))` reads some of a file's columns, past columns of text, and
+  `usecols=1` gives that column as a rank-1 array. `Array.savetxt(path, x, fmt="%.3f")` chooses how
+  the numbers are written, with one `%` format or one for each column. Both do what NumPy does
+  ([Text tables](docs/reference/data-files.md#text-tables), roadmap 1.14.48).
 
 ### Fixed
 
