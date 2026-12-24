@@ -15,7 +15,7 @@ impl<'db> Builder<'db> {
     /// The call `node`, its result written into `place`. A built-in's arguments are computed
     /// first, in source order (the `evaluation_order` module).
     pub(crate) fn call(&mut self, place: Place, node: NodeId) {
-        // `sum(range(3))` reduces a list of what the loop gives.
+        // `range(3)` as an argument of a library function stands for a list.
         if self.is_loop_call(node)
             && let Some(ty) = self.made_list(node)
         {
@@ -425,8 +425,10 @@ impl<'db> Builder<'db> {
         if let Some(name) = self.unit_name(argument, ty) {
             return self.borrowed_unit_name(name, ty, argument);
         }
-        if let Some(rows) = self.rows_of_text(argument, ty) {
-            return rows;
+        if let Some(list) =
+            (self.rows_of_text(argument, ty)).or_else(|| self.list_of_iterable(argument, ty))
+        {
+            return list;
         }
         let from = self.ty(argument);
         if !self.converts(from, ty) {

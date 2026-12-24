@@ -59,6 +59,7 @@ impl<'db> Body<'db> {
             iterating: None,
             user_loops: BTreeSet::new(),
             listed: BTreeSet::new(),
+            iterables: BTreeSet::new(),
             fetch_errors: BTreeMap::new(),
             raising: None,
             unhandled: Vec::new(),
