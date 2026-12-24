@@ -206,8 +206,8 @@ class Row(Struct):
     row: i64
 
 
-def main():
-    half = 30000
+def check(half: int):
+    """Groups twice `half` rows by every key, each value of which stands in two rows."""
     place = [at % half * 7919 % half for at in range(2 * half)]
     df: DataFrame[Row] = DataFrame({
         "level": Array([nan if at % 100 == 7 else f64(at) * 0.5 - 900.0 for at in place]),
@@ -237,10 +237,19 @@ def main():
         assert at == 0 or place[far.first[at]] > place[far.first[at - 1]]
     print(df.level.nunique(), len(df.level.unique()), df.far.nunique(), end=" ")
     print(len(df.drop_duplicates(subset="maybe")), len(df.value_counts("level")))
+
+
+def main():
+    # The first table is short enough for one core, the second is not.
+    check(1200)
+    check(30000)
 "#;
 
-/// What [`MANY_KEYS`] prints: the number of groups of each key, then of different values.
+/// What [`MANY_KEYS`] prints for each table: the number of groups of each key, then of different
+/// values.
 const MANY_KEYS_PRINTED: &str = r"
+1188 1188 1188 1080 1080
+1188 1189 1080 1081 1188
 29700 29700 29700 27000 27000
 29700 29701 27000 27001 29700
 ";
