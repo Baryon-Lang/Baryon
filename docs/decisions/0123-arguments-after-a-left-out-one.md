@@ -1,6 +1,6 @@
 # 0123. A library function takes the arguments after one it leaves out by name only
 
-Status: Proposed
+Status: Accepted (chief designer, 2026-12-24)
 Date: 2026-12-24
 Roadmap: 1.14.54, 1.14.55
 
