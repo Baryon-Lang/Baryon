@@ -201,7 +201,7 @@ def map_coordinates(
 ) -> Raises[Array[f64, 2], RuntimeError]:
     """The image's values on a grid of points: `coordinates[0, i, j]` and
     `coordinates[1, i, j]` give the row and column read for output pixel `(i, j)`, as from
-    `numpy.meshgrid(rows, columns, indexing="ij")`."""
+    `numpy.meshgrid(rows, columns, indexing="ij")`. The rows are shared among the cores."""
     if order < 0 or order > 5:
         raise RuntimeError("spline order not supported")
     if coordinates.shape[0] != 2:
@@ -212,7 +212,7 @@ def map_coordinates(
     columns = image.coefficients.shape[1]
     shift = f64(image.padding)
     result: Array[f64, 2] = Array.zeros((coordinates.shape[1], coordinates.shape[2]))
-    for i in range(coordinates.shape[1]):
+    for i in prange(coordinates.shape[1]):
         for j in range(coordinates.shape[2]):
             row = reach(coordinates[0, i, j] + shift, rows, order, code)
             column = reach(coordinates[1, i, j] + shift, columns, order, code)

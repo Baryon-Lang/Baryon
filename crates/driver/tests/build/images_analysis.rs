@@ -70,6 +70,21 @@ fn laying_shapes_gives_scikit_images_results() -> io::Result<()> {
     Ok(())
 }
 
+/// So do `rolling_ball`, `match_template`, `warp_polar` and `regionprops_table`.
+#[test]
+fn mistakes_with_backgrounds_and_templates_are_refused() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-background-errors",
+        include_str!("../fixtures/images/analysis_background_errors.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_background_errors.txt")
+    );
+    Ok(())
+}
+
 /// So do the texture functions, and settings at the ends of their range pass.
 #[test]
 fn mistakes_with_textures_are_refused() -> io::Result<()> {
@@ -94,6 +109,22 @@ fn finding_spots_gives_scikit_images_results() -> io::Result<()> {
         &[],
     )?;
     assert_eq!(found, include_str!("../fixtures/images/analysis_spots.txt"));
+    Ok(())
+}
+
+/// So do `rolling_ball`, `match_template`, `warp_polar` and `regionprops_table`, as
+/// `record_analysis_background.py` recorded.
+#[test]
+fn backgrounds_and_templates_give_scikit_images_results() -> io::Result<()> {
+    let found = printed(
+        "images-analysis-background",
+        include_str!("../fixtures/images/analysis_background.byn"),
+        &[],
+    )?;
+    assert_eq!(
+        found,
+        include_str!("../fixtures/images/analysis_background.txt")
+    );
     Ok(())
 }
 
@@ -239,6 +270,6 @@ fn the_analysis_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-analysis",
         include_str!("../../../../docs/reference/image-analysis.md"),
-        7,
+        8,
     )
 }
