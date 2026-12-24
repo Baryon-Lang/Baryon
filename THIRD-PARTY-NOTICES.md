@@ -1659,7 +1659,8 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ## scikit-image
 
-`images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46 and 4.8.47): the steps
+`images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46, 4.8.47, 4.8.49 and
+4.8.52): the steps
 of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
 whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 
@@ -1676,6 +1677,9 @@ whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 | [`crates/driver/library/images_analysis_contours.byn`](crates/driver/library/images_analysis_contours.byn) | `find_contours` |
 | [`crates/driver/library/images_analysis_colors.byn`](crates/driver/library/images_analysis_colors.byn) | `label2rgb` and `mark_boundaries` |
 | [`crates/driver/library/images_analysis_corners.byn`](crates/driver/library/images_analysis_corners.byn) | `structure_tensor`, `corner_harris` and `corner_peaks` |
+| [`crates/driver/library/images_analysis_contrast.byn`](crates/driver/library/images_analysis_contrast.byn) | `equalize_adapthist` and `match_histograms` |
+| [`crates/driver/library/images_analysis_rebuild.byn`](crates/driver/library/images_analysis_rebuild.byn) | The settings and messages of `reconstruction`; its method is our own, after the paper it names |
+| [`crates/driver/library/images_analysis_registration.byn`](crates/driver/library/images_analysis_registration.byn) | `phase_cross_correlation` and `estimate_transform` |
 | [`crates/driver/library/images_analysis_metrics.byn`](crates/driver/library/images_analysis_metrics.byn) | How far apart two pictures are, and `structural_similarity` |
 | [`crates/driver/library/images_analysis_models.byn`](crates/driver/library/images_analysis_models.byn) | `rgb2hsv`, `hsv2rgb`, `gray2rgb` and `invert` |
 | [`crates/driver/library/images_analysis_multilevel.byn`](crates/driver/library/images_analysis_multilevel.byn) | `threshold_multiotsu` and `threshold_minimum` |
@@ -1708,9 +1712,19 @@ Copyright: 2009-2015 Board of Regents of the University of
            2009 Almar Klein
 License: BSD-2-Clause
 
+File: skimage/morphology/grayreconstruct.py
+Copyright: 2003-2009 Massachusetts Institute of Technology
+           2009-2011 Broad Institute
+           2003 Lee Kamentsky
+License: BSD-3-Clause
+
 File: skimage/segmentation/_expand_labels.py
 Copyright: 2020 Broad Institute
            2020 CellProfiler team
+License: BSD-3-Clause
+
+File: skimage/exposure/_adapthist.py
+Copyright: 1994 Karel Zuiderveld
 License: BSD-3-Clause
 
 License: BSD-2-Clause
@@ -1749,6 +1763,38 @@ are met:
 3. Neither the name of the University nor the names of its contributors
    may be used to endorse or promote products derived from this software
    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE HOLDERS OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+scikit-image's `phase_cross_correlation` is a port of Manuel Guizar's `dftregistration`, number 18401
+of the MathWorks File Exchange. The licence file of version 1.1.0 there says:
+
+```text
+Copyright (c) 2016, Manuel Guizar Sicairos, James R. Fienup, University of Rochester
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. Neither the name of the University of Rochester nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
 ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT

@@ -1,0 +1,104 @@
+"""What the functions of roadmap 4.8.49 and 4.8.52 in `images.analysis` do with pictures without a
+pixel, NaN, infinity and settings that make no sense, one line each."""
+
+from math import inf, nan
+
+from images.analysis import (
+    equalize_adapthist, estimate_transform, match_histograms, phase_cross_correlation,
+    reconstruction,
+)
+
+
+def refused(case: int, image: Array[f64, 2], damaged: Array[f64, 2]) -> Raises[None, ValueError]:
+    """Runs the call numbered `case`, which should raise."""
+    empty: Array[f64, 2] = Array.zeros((0, 5))
+    colour: Array[u8, 3] = Array.zeros((4, 5, 3), dtype=u8)
+    corners = Array([[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]])
+    line = Array([[0.0, 0.0], [1.0, 1.0], [2.0, 2.0], [3.0, 3.0]])
+    match case:
+        case 0:
+            equalize_adapthist(empty)
+        case 1:
+            equalize_adapthist(image * 9.0)
+        case 2:
+            equalize_adapthist(damaged)
+        case 3:
+            equalize_adapthist(image, (0, 3))
+        case 4:
+            equalize_adapthist(image, nbins=0)
+        case 5:
+            equalize_adapthist(image, clip_limit=nan)
+        case 6:
+            match_histograms(image, empty)
+        case 7:
+            match_histograms(colour, colour[:, :, :2].copy())
+        case 8:
+            reconstruction(image, image[:3, :].copy())
+        case 9:
+            reconstruction(empty, empty)
+        case 10:
+            reconstruction(image, damaged)
+        case 11:
+            reconstruction(image + 0.1, image)
+        case 12:
+            reconstruction(image - 0.1, image, "erosion")
+        case 13:
+            reconstruction(image, image, "opening")
+        case 14:
+            phase_cross_correlation(image, image[:3, :].copy())
+        case 15:
+            phase_cross_correlation(empty, empty)
+        case 16:
+            phase_cross_correlation(image, damaged)
+        case 17:
+            phase_cross_correlation(image, image / 0.0)
+        case 18:
+            phase_cross_correlation(image, image, 0)
+        case 19:
+            phase_cross_correlation(image, image, 1, "amplitude")
+        case 20:
+            estimate_transform("polynomial", corners, corners)
+        case 21:
+            estimate_transform("euclidean", corners, line[:3, :].copy())
+        case 22:
+            estimate_transform("affine", image, image)
+        case 23:
+            estimate_transform("euclidean", corners[:1, :].copy(), corners[:1, :].copy())
+        case 24:
+            estimate_transform("affine", corners[:2, :].copy(), corners[:2, :].copy())
+        case 25:
+            estimate_transform("projective", corners[:3, :].copy(), corners[:3, :].copy())
+        case 26:
+            estimate_transform("similarity", corners * inf, corners)
+        case 27:
+            estimate_transform("similarity", corners * 0.0, corners)
+        case 28:
+            estimate_transform("affine", line, corners)
+        case _:
+            estimate_transform("projective", corners, line)
+
+
+def main() -> Raises[None, ValueError]:
+    image: Array[f64, 2] = Array.zeros((6, 7))
+    for i in range(6):
+        for j in range(7):
+            image[i, j] = f64((i * j) % 5) / 5.0
+    damaged = image.copy()
+    damaged[2, 3] = nan
+    for case in range(30):
+        try:
+            refused(case, image, damaged)
+            print(case, "gave a result")
+        except ValueError as error:
+            print(case, error.message)
+
+    # What has a result all the same.
+    even: Array[f64, 2] = Array.ones((6, 7)) * 0.5
+    print(equalize_adapthist(even, (9, 9), 0.0).max(), equalize_adapthist(image).shape)
+    print(match_histograms(even, image).min(), match_histograms(image, even).max())
+    print(reconstruction(image - inf, image).max(), reconstruction(image, image).max())
+    shift, error, phase = phase_cross_correlation(even * 0.0, even * 0.0)
+    print(shift, error, phase)
+    row = image[3:4, :].copy()
+    shift, error, phase = phase_cross_correlation(row, row, 10)
+    print(shift, f"{error:.3f} {phase:.3f}")
