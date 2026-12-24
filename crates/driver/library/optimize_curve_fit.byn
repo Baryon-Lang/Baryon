@@ -227,7 +227,7 @@ def curve_fit(
     epsfcn: f64 = 2.220446049250313e-16,
     factor: f64 = 100.0,
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError]:
-    """`curve_fit` for a model of six parameters, `f(x, a, b, c, d, e, f)`, each a number. Without
+    """`curve_fit` for a model of six parameters, `f(x, a, b, c, d, e, g)`, each a number. Without
     `p0` the search starts from 1 for each. The rest is as for a model of one parameter."""
     start = first_guess(p0, 6)
     tolerances = (ftol, xtol, gtol, epsfcn)
