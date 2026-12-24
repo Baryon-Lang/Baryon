@@ -2,7 +2,7 @@
 //! `u.Quantity(5.0, u.km)` and `u.def_unit("kmph", u.km / u.h)` (roadmap 3.35.3).
 //!
 //! `Quantity(value, unit)` is `value * unit` for numbers, and `value.to(unit)` for a quantity, so
-//! each is one [`UnitStep`](types::UnitStep) that lowering already builds. `def_unit` is a type
+//! each is one [`UnitStep`] that lowering already builds. `def_unit` is a type
 //! and no value, as `u.km / u.h` is.
 
 use super::super::Body;
@@ -10,7 +10,7 @@ use super::super::calls::Arguments;
 use super::super::units::Side;
 use database::Definition;
 use syntax::{NodeId, SyntaxKind};
-use types::{Type, TypeKind, Unit};
+use types::{Key, Type, TypeKind, Unit, UnitStep};
 
 impl<'db> Body<'db> {
     /// The type of the call `node`, `Quantity(value, unit)` or `Quantity(value, unit=unit)`: the
@@ -43,6 +43,8 @@ impl<'db> Body<'db> {
             );
         };
         let found = self.expression(value, None);
+        let text = self.tree.kind(value) == SyntaxKind::StringLiteral;
+        let written = text.then(|| self.lowerer.quantity_in_text(value));
         let target = match unit {
             Some(unit) => match self.unit_argument(unit, "Quantity") {
                 Some(unit) => Some(unit),
@@ -50,6 +52,13 @@ impl<'db> Body<'db> {
             },
             None => None,
         };
+        if let Some(read) = written {
+            let Some((number, held)) = read else {
+                return self.lowerer.unknown();
+            };
+            let target = target.unwrap_or_else(|| held.clone());
+            return self.text_quantity(node, value, (number, &held), target);
+        }
         match self.side(found) {
             Side::Quantity(_, held) => {
                 let target = target.unwrap_or_else(|| held.clone());
@@ -76,7 +85,8 @@ impl<'db> Body<'db> {
                 let hint = match found.kind(self.db) {
                     TypeKind::List(_) => "make the list an array: `Array([1.0, 2.0]) * u.km`",
                     TypeKind::Str => {
-                        "units are known when the program is compiled: `15.0 * u.m / u.s`"
+                        "a unit is known when the program is compiled: write the text out here, \
+                         `\"15 m / s\"`, or give the number a unit, `15.0 * u.m / u.s`"
                     }
                     _ => "for example `Quantity(5.0, u.km)`, which is `5.0 * u.km`",
                 };
@@ -84,6 +94,65 @@ impl<'db> Body<'db> {
                     .error(value, &message, "not a number", Some(hint))
             }
         }
+    }
+
+    /// The type of the unit argument `node`: a string literal is the unit it writes, as
+    /// `u.Unit(text)` is, and any other text is reported. A literal's type is then the unit, so
+    /// lowering reads it as it reads `u.km`.
+    pub(in super::super) fn unit_or_text(&mut self, node: NodeId) -> Type<'db> {
+        let found = self.expression(node, None);
+        if !matches!(found.kind(self.db), TypeKind::Str) {
+            return found;
+        }
+        if self.tree.kind(node) != SyntaxKind::StringLiteral {
+            self.lowerer.unit_text_unknown(node);
+            return self.lowerer.unknown();
+        }
+        let ty = match self.lowerer.text_unit(node) {
+            Some(unit) => Type::new(self.db, TypeKind::Unit(unit)),
+            None => self.lowerer.unknown(),
+        };
+        self.typed.expressions.insert(Key(node), ty);
+        ty
+    }
+
+    /// The type of the call `node`, `Unit("km / s")`: the unit the text writes.
+    pub(in super::super) fn unit_called(
+        &mut self,
+        node: NodeId,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        self.untyped(arguments);
+        match self.lowerer.unit_from_text(node) {
+            Some(unit) => Type::new(self.db, TypeKind::Unit(unit)),
+            None => self.lowerer.unknown(),
+        }
+    }
+
+    /// The type of the call `node`, `Quantity("3 km / s")`, whose text `value` is `number` in
+    /// `held`: a quantity in `target`. The text becomes the number one, as a unit is, and the
+    /// call's step multiplies it by the quantity's number.
+    fn text_quantity(
+        &mut self,
+        node: NodeId,
+        value: NodeId,
+        (number, held): (f64, &Unit),
+        target: Unit,
+    ) -> Type<'db> {
+        let Ok(factor) = held.conversion_factor(&target) else {
+            self.different_kinds(node, held, &target);
+            return self.lowerer.unknown();
+        };
+        let one = Type::new(self.db, TypeKind::Unit(held.clone()));
+        self.typed.expressions.insert(Key(value), one);
+        self.typed.units.insert(
+            Key(node),
+            UnitStep {
+                inner: Some(Key(value)),
+                factor: Some((number * factor).to_bits()),
+            },
+        );
+        self.quantity(self.unit_number(), target)
     }
 
     /// The type of the call `node`, `def_unit(name, unit)` in a function's body: the unit it

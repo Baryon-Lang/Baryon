@@ -30,8 +30,9 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 1. **Units are checked when the program is compiled.** A unit is part of a number's type,
    `Quantity[u.km]`, so adding metres to seconds is a compile error rather than a
    `UnitConversionError` at run time. Only a conversion with `equivalencies=`, such as
-   `u.spectral()`, is checked when the program runs, and raises that error. Units parsed from
-   text, such as `u.Unit("km / s")`, are not built yet
+   `u.spectral()`, is checked when the program runs, and raises that error. A unit may be
+   written as text, `u.Unit("km / s")`, when the text is in the program itself; one read while the
+   program runs is not built yet
    ([Units](units.md), [AstroPy's units](astrobaryon-units.md#for-astropy-users)).
 2. **The modules keep AstroPy's names under `astrobaryon`.** `from astrobaryon.coordinates import
    SkyCoord`, `from astrobaryon import units as u`; FITS files are the built-in `fits` module,

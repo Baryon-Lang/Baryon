@@ -567,7 +567,7 @@ error: `*=` gives `Quantity[Array[f64, 1], m]`, but the target has type `list[f6
 }
 
 /// `Quantity(value, unit)` and `def_unit(name, unit)` in a function (roadmap 3.35.3) say what they
-/// take: a number or a quantity of the unit's kind, never text or a list, and a unit made of
+/// take: a number or a quantity of the unit's kind, never a unit's text alone or a list, and a unit made of
 /// constants.
 #[test]
 fn a_quantity_or_a_unit_that_cannot_be_made_is_reported() {
@@ -579,7 +579,7 @@ def main():
     n = 3.0
     print(Quantity(1.0, 2.0))
     print(Quantity())
-    print(Quantity("15 m / s"))
+    print(Quantity("m / s"))
     print(Quantity([1.0, 2.0], u.m))
     print(Quantity(2.0 * u.km, u.s))
     print(def_unit("smoot"))
@@ -602,12 +602,12 @@ error: `Quantity` takes a value and its unit
   |           ^^^^^^^^^^ wrong arguments
   = note: for example `Quantity(5.0, u.km)`, which is `5.0 * u.km`
 
-error: `Quantity` takes a number, an array of numbers or a quantity, found `str`
+error: `m / s` is not a number and a unit
  --> main.byn:8:20
   |
-8 |     print(Quantity("15 m / s"))
-  |                    ^^^^^^^^^^ not a number
-  = note: units are known when the program is compiled: `15.0 * u.m / u.s`
+8 |     print(Quantity("m / s"))
+  |                    ^^^^^^^ no number at its start
+  = note: for example `u.Quantity("15 m / s")`, which is `15.0 * u.m / u.s`
 
 error: `Quantity` takes a number, an array of numbers or a quantity, found `list[f64]`
  --> main.byn:9:20

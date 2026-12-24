@@ -304,6 +304,10 @@ impl<'db> Body<'db> {
             return None;
         }
         let (number, unit) = self.quantity_parts(value.1)?;
+        // The argument is reported already.
+        if target.is_some_and(|(_, ty)| matches!(ty.kind(self.db), TypeKind::Unknown)) {
+            return Some(self.lowerer.unknown());
+        }
         let target_unit = target.and_then(|(_, ty)| match ty.kind(self.db) {
             TypeKind::Unit(unit) => Some(unit.clone()),
             _ => None,
