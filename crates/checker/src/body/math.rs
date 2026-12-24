@@ -163,11 +163,16 @@ impl<'db> Body<'db> {
                         "`{member}` takes a real number, not `{}`",
                         ty.display(self.db)
                     );
+                    let complex =
+                        matches!(ty.kind(self.db), TypeKind::Primitive(Primitive::Complex(_)));
+                    let hint = (complex && member == "exp").then_some(
+                        "with `z` complex, write `exp(z.real) * (cos(z.imag) + sin(z.imag) * 1j)`",
+                    );
                     return self.lowerer.error(
                         argument,
                         &message,
                         "not an integer or a float",
-                        None,
+                        hint,
                     );
                 }
             };

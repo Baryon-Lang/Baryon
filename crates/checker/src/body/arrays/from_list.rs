@@ -55,11 +55,22 @@ impl<'db> Body<'db> {
         };
         let [values] = arguments.positional.as_slice() else {
             self.untyped(arguments);
+            let written: Vec<&str> = arguments
+                .positional
+                .iter()
+                .map(|&value| self.tree.text(value, self.text))
+                .collect();
+            let hint = match written.join(", ") {
+                values if !values.is_empty() && values.len() < 40 => {
+                    format!("write the values as one list: `Array([{values}])`")
+                }
+                _ => "for example `Array(values)` with `values: list[f64]`".to_owned(),
+            };
             return self.lowerer.error(
                 node,
                 "`Array(...)` takes one list",
                 "wrong arguments",
-                Some("for example `Array(values)` with `values: list[f64]`"),
+                Some(&hint),
             );
         };
         self.list_tuples(*values);

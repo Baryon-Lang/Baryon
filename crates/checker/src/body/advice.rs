@@ -6,7 +6,7 @@
 
 use super::Body;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Primitive, Type, TypeKind};
+use types::{Integer, Primitive, Type, TypeKind};
 
 /// The most characters of the program's own text a note repeats; a longer value is written
 /// `value` in its place.
@@ -131,6 +131,11 @@ impl<'db> Body<'db> {
             Some(array) if indices.len() < rank => {
                 let mut written: Vec<String> =
                     indices.iter().map(|&index| self.quoted(index)).collect();
+                // NumPy's `c[1, ...]` stands for as many `:` as the array has dimensions left.
+                if let Some(at) = written.iter().position(|index| index == "...") {
+                    let filled = vec![":".to_owned(); rank + 1 - written.len()];
+                    written.splice(at..=at, filled);
+                }
                 written.resize(rank, ":".to_owned());
                 format!(
                     "take a row or column with a slice: `{}[{}]`",
@@ -139,6 +144,79 @@ impl<'db> Body<'db> {
                 )
             }
             _ => "take a row or column with a slice, such as `a[i, :]`".to_owned(),
+        }
+    }
+
+    /// How to choose elements of the array `node` indexes, of type `base`, when `indices` hold an
+    /// array in a way that is not built: `NumPy`'s choices along the second axis, `a[:, j]`, of
+    /// one element a row, `a[i, j]`, and by positions in two dimensions, `a[p]`, each written
+    /// with the choices along the first axis that are (roadmap 1.14.36). The rows chosen with a
+    /// slice beside them, `a[i, :]`, need no slice.
+    pub(super) fn choice_advice(
+        &self,
+        node: NodeId,
+        base: Type<'db>,
+        indices: &[NodeId],
+    ) -> String {
+        let rank_of = |index: &NodeId| match self.recorded(*index).map(|ty| ty.kind(self.db)) {
+            Some(TypeKind::Array { element, rank }) => {
+                let positions = matches!(
+                    element.kind(self.db),
+                    TypeKind::Primitive(Primitive::Integer(Integer::I64))
+                );
+                let mask = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
+                (positions || mask).then_some((*rank, positions))
+            }
+            _ => None,
+        };
+        let numbers = match base.kind(self.db) {
+            TypeKind::Array { element, rank } => {
+                matches!(element.kind(self.db), TypeKind::Primitive(_)).then_some(*rank)
+            }
+            _ => None,
+        };
+        let whole = |index: NodeId| self.tree.text(index, self.text) == ":";
+        let array = match self.tree.child(node, Role::Value) {
+            Some(array) => self.quoted(array),
+            None => "a".to_owned(),
+        };
+        match (numbers, indices) {
+            (Some(_), &[rows]) if matches!(rank_of(&rows), Some((2.., true))) => {
+                let rows = self.quoted(rows);
+                format!(
+                    "choose with the positions in one row, then give the result its shape: \
+                     `{array}[{rows}.flatten()].copy().reshape(...)`"
+                )
+            }
+            (Some(2), &[rows, columns]) if rank_of(&rows).is_some_and(|(rank, _)| rank == 1) => {
+                let chosen = self.quoted(rows);
+                if whole(columns) {
+                    return format!("rows are chosen with one index: `{array}[{chosen}]`");
+                }
+                // A mask in one of a pair stands for the positions where it is true.
+                let positions = |index: NodeId| match rank_of(&index)? {
+                    (1, true) => Some(self.quoted(index)),
+                    (1, false) => Some(format!("{}.nonzero()[0]", self.quoted(index))),
+                    _ => None,
+                };
+                if let (Some(rows), Some(columns)) = (positions(rows), positions(columns)) {
+                    return format!(
+                        "read one element for each pair: \
+                         `Array([{array}[r, c] for r, c in zip({rows}, {columns})])`"
+                    );
+                }
+                let columns = self.quoted(columns);
+                format!("choose the rows first: `{array}[{chosen}][:, {columns}]`")
+            }
+            (Some(2), &[rows, columns])
+                if whole(rows) && rank_of(&columns).is_some_and(|(rank, _)| rank == 1) =>
+            {
+                let columns = self.quoted(columns);
+                format!("columns are the rows of the transpose: `{array}.T[{columns}].T`")
+            }
+            _ => "an `Array` takes one array: a mask of `bool`s of its shape, `a[a > 0.0]`, or a \
+                  rank-1 mask or `i64` positions choosing along its first axis, `a[order]`"
+                .to_owned(),
         }
     }
 

@@ -159,6 +159,11 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
              `pd.read_csv(path)` (guide, \"A worked analysis with DataFrame\")"
         }
         "plt" => "import it first: `import byplot as plt`",
+        "newaxis" => "`None` adds a dimension, as `newaxis` does in NumPy: `a[:, None]`",
+        "id" => {
+            "each value has one owner, so two names never show one array or list; `==` compares \
+             what two hold"
+        }
         "Series" => "a column is an array: `Array([1.0, 2.0])`",
         "read_csv" => "write `DataFrame.read_csv(path)`",
         "exit" | "quit" => "write `sys.exit()`, after `import sys`",

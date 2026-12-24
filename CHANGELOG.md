@@ -651,6 +651,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `Array.concatenate((a, b))` with a tuple, as in NumPy
   ([Transpose and reshape](docs/reference/arrays.md#transpose-and-reshape),
   [Joining arrays](docs/reference/array-ranges.md#joining-arrays), roadmap 1.14.30).
+- The errors for the lines of NumPy's quickstart that are written another way show that way: `a[:, j]`
+  and `a[i, j]` with arrays of positions, `c[1, ...]`, `Array(1, 2, 3)`, `Array.fromfunction`,
+  `Array.ix_`, `newaxis`, `a.resize`, `a.view`, `id` and `exp` of complex numbers
+  ([Not built yet](docs/guide/numpy.md#5-not-built-yet), roadmap 1.14.36).
 - **More of NumPy's quickstart**: `cumsum` and `cumprod` of a matrix, whole or
   with `axis=`; `median` of a matrix, whole or with `axis=`; `Array.column_stack`; and `Array((a, b))`
   of arrays, `Array((2, 3, 4))` and `Array([(1.5, 2), (3, 4)])` of tuples
