@@ -70,7 +70,7 @@ pub(crate) fn allocate(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> 
     if layout.size() == 0 {
         return Ok(dangling(layout));
     }
-    let pointer = if layout.size() < large_blocks::LARGE {
+    let pointer = if layout.size() < large_blocks::SMALL {
         // SAFETY: `GlobalAlloc::alloc` requires a layout of non-zero size, checked above.
         #[allow(unsafe_code, reason = "calls the system allocator")]
         unsafe {
@@ -105,34 +105,52 @@ fn again(
     }
 }
 
-/// [`allocate`] for a layout of at least `large_blocks::LARGE` bytes. Null when the system
+/// [`allocate`] for a layout of at least `large_blocks::SMALL` bytes. Null when the system
 /// allocator returns null.
 #[cold]
 #[inline(never)]
 fn allocate_large(layout: Layout) -> *mut u8 {
+    large_blocks::raise();
+    if layout.size() < large_blocks::MAPPED {
+        // SAFETY: the caller's layout has at least `SMALL` bytes, so its size is not zero.
+        #[allow(unsafe_code, reason = "calls the system allocator")]
+        return unsafe { System.alloc(layout) };
+    }
     match large_blocks::whole(layout) {
         Some(whole) => large_blocks::allocate(whole, layout, false),
-        // SAFETY: the caller's layout has at least `LARGE` bytes, so its size is not zero.
+        // SAFETY: the caller's layout has at least `SMALL` bytes, so its size is not zero.
         #[allow(unsafe_code, reason = "calls the system allocator")]
-        None => large_blocks::plain(unsafe { System.alloc(layout) }, layout),
+        None => large_blocks::plain(unsafe { System.alloc(large_blocks::apart(layout)) }, layout),
     }
 }
 
-/// The size in bytes below which [`allocate_zeroed`] writes the zeros itself. The system's
-/// `malloc` keeps small blocks at hand for each thread and glibc's `calloc` does not use them, so
-/// asking for zeros costs about 8 ns more than asking for memory and writing them.
-const WRITTEN_ZEROS: usize = 4096;
+/// The size in bytes below which [`allocate_zeroed`] writes the zeros itself: 2.5 MiB, the size up
+/// to which an array gets the memory of a freed one, whose pages are there already.
+///
+/// Pages the system hands out empty are filled by the threads that first write them, and with pages
+/// of 4 KiB those threads wait for each other in the system: measuring the sources of a 512 by 512
+/// image, whose arrays have 2 MiB, took 73 ms on four cores with `calloc` and takes 40 with the
+/// zeros written here (roadmap 2.49). A larger array gains from a `prange` loop that fills it on
+/// every core. For the smallest blocks `calloc` is slower too, by about 8 ns, since glibc's does
+/// not use the blocks that `malloc` keeps at hand for each thread.
+const WRITTEN_ZEROS: usize = large_blocks::KEPT;
 
 /// Allocates memory for `layout` with every byte zero, for `Array.zeros` and for memory that is
 /// read into, such as an array filled from a file. A zero-sized layout allocates nothing, as in
 /// [`allocate`].
 ///
-/// Cost: the system allocator maps a large request as fresh pages, which the operating system
-/// zeroes as each is first touched, so this costs no pass over the memory.
+/// Cost: one pass over the memory below [`WRITTEN_ZEROS`] bytes. The system allocator maps a larger
+/// request as fresh pages, which the operating system zeroes as each is first touched, so that
+/// costs no pass.
 ///
 /// # Errors
 ///
 /// [`Failure::OutOfMemory`] when the system allocator returns null.
+#[allow(
+    clippy::inline_always,
+    reason = "a call of its own made a loop of small arrays 6% slower (roadmap 2.54)"
+)]
+#[inline(always)]
 pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> {
     if layout.size() == 0 {
         return Ok(dangling(layout));
@@ -140,21 +158,37 @@ pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'st
     if layout.size() < WRITTEN_ZEROS {
         let pointer = allocate(layout)?;
         // SAFETY: the allocation holds `layout.size()` bytes and nothing else refers to it.
-        #[allow(unsafe_code, reason = "writes the zeros of a small block")]
+        #[allow(unsafe_code, reason = "writes the zeros of a block of few pages")]
         unsafe {
             pointer.write_bytes(0, layout.size());
         }
         return Ok(pointer);
     }
+    allocate_zeroed_large(layout)
+}
+
+/// [`allocate_zeroed`] for a layout of at least [`WRITTEN_ZEROS`] bytes. It stands alone so that
+/// the rest, which a program calls for each small `Array.zeros`, is part of its callers, as
+/// [`allocate`] is.
+///
+/// # Errors
+///
+/// [`Failure::OutOfMemory`] when the system allocator returns null.
+#[cold]
+#[inline(never)]
+fn allocate_zeroed_large(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> {
     let pointer = match large_blocks::whole(layout) {
         Some(whole) => large_blocks::allocate(whole, layout, true),
         // SAFETY: `GlobalAlloc::alloc_zeroed` requires a layout of non-zero size, checked above.
         #[allow(unsafe_code, reason = "calls the system allocator")]
-        None => large_blocks::plain(unsafe { System.alloc_zeroed(layout) }, layout),
+        None => large_blocks::plain(
+            unsafe { System.alloc_zeroed(large_blocks::apart(layout)) },
+            layout,
+        ),
     };
     match NonNull::new(pointer) {
         Some(pointer) => Ok(pointer),
-        None => again(layout.size(), || allocate_zeroed(layout)),
+        None => again(layout.size(), || allocate_zeroed_large(layout)),
     }
 }
 
@@ -169,7 +203,7 @@ pub(crate) unsafe fn deallocate(pointer: NonNull<u8>, layout: Layout) {
     if layout.size() == 0 {
         return;
     }
-    if layout.size() < large_blocks::LARGE {
+    if layout.size() < large_blocks::MAPPED {
         // SAFETY: `allocate` got the memory from `System` with this layout, and the caller
         // guarantees that it has not been freed.
         unsafe { System.dealloc(pointer.as_ptr(), layout) }
@@ -179,7 +213,7 @@ pub(crate) unsafe fn deallocate(pointer: NonNull<u8>, layout: Layout) {
     }
 }
 
-/// [`deallocate`] for a layout of at least `large_blocks::LARGE` bytes.
+/// [`deallocate`] for a layout of at least `large_blocks::MAPPED` bytes.
 ///
 /// # Safety
 ///
@@ -194,9 +228,10 @@ unsafe fn deallocate_large(pointer: NonNull<u8>, layout: Layout) {
         unsafe { large_blocks::deallocate(pointer, whole, layout) }
         return;
     }
-    // SAFETY: `allocate` got `pointer` from `System` with this layout, and the caller guarantees
-    // that it has not been freed.
-    unsafe { System.dealloc(pointer.as_ptr(), layout) }
+    // SAFETY: `allocate` got `pointer` from `System` with the layout `apart` gives for this one,
+    // and the caller guarantees that it has not been freed.
+    unsafe { System.dealloc(pointer.as_ptr(), large_blocks::apart(layout)) }
+    large_blocks::freed(layout.size());
 }
 
 /// The longest text that moves to a block of its own when it outgrows the one it has, where a longer
@@ -327,6 +362,34 @@ mod tests {
         }
         let empty = array_layout(0, 8, 32).unwrap();
         assert_eq!(allocate_zeroed(empty).unwrap().as_ptr().addr(), 32);
+    }
+
+    /// Memory a freed array has written holds zeros again, on both sides of the size from which
+    /// the system provides them.
+    #[test]
+    fn reused_memory_is_all_zero() {
+        for size in [
+            WRITTEN_ZEROS / 2,
+            WRITTEN_ZEROS - 8,
+            WRITTEN_ZEROS,
+            2 * WRITTEN_ZEROS,
+        ] {
+            let layout = array_layout(1, size, 8).unwrap();
+            for _ in 0..2 {
+                let pointer = allocate_zeroed(layout).unwrap();
+                // SAFETY: the allocation holds `size` initialized bytes, and nothing else refers
+                // to it.
+                #[allow(unsafe_code, reason = "views the allocation under test as a slice")]
+                let bytes = unsafe { std::slice::from_raw_parts_mut(pointer.as_ptr(), size) };
+                assert!(bytes.iter().all(|&byte| byte == 0));
+                bytes.fill(255);
+                // SAFETY: `pointer` came from `allocate_zeroed` with `layout` and is freed once.
+                #[allow(unsafe_code, reason = "frees the allocation under test")]
+                unsafe {
+                    deallocate(pointer, layout);
+                }
+            }
+        }
     }
 
     /// A text's block is kept while it has room, and otherwise its bytes move to a longer one,

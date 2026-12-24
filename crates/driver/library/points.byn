@@ -1,0 +1,114 @@
+"""The `points` library file: draws the markers of a `scatter` whose sizes differ or whose edges
+have a color of their own, as matplotlib's `PathCollection` does (decision 0046).
+
+It is internal to the standard library: the files under `byplot` import it, and a program cannot, so
+a program's own `points.byn` is never hidden by it.
+"""
+
+from artist import Artist, Image, View, drawn_size
+from backend_bases import RendererBase
+from colors import to_hex
+from image import point_colors
+from markers import corners
+from math import cos, isfinite, pi, sin
+
+TURNS: Final = 48  # the corners of the polygon a round marker is drawn as
+
+
+class Points(Struct):
+    """How the markers of one of the axes' artists, a `Kind.POINTS`, look."""
+
+    which: int  # how many `Kind.POINTS` come before it, which has the places, marker and colors
+    sizes: Array[f64, 1]  # how far across each is, in points; just one when they all are
+    plain: bool  # whether an edge has the color of its marker
+
+
+def point_sizes(s: Array[f64, 1], count: int) -> Array[f64, 1]:
+    """How far across, in points, markers of the areas `s` are. Panics unless there are `count` of
+    them, where matplotlib raises `ValueError`."""
+    assert len(s) == count, (
+        f"s must be a scalar, or the same size as x and y: it has {len(s)} elements, not {count}"
+    )
+    return Array([drawn_size(area) ** 0.5 for area in s])
+
+
+def middle_size(sizes: Array[f64, 1]) -> f64:
+    """The size a legend shows for markers of `sizes`: that of the area halfway between the smallest
+    and the largest, as matplotlib's `HandlerRegularPolyCollection` has it."""
+    if len(sizes) == 0:
+        return 0.0
+    least = sizes[0]
+    most = sizes[0]
+    for size in sizes:
+        least = min(least, size)
+        most = max(most, size)
+    return (0.5 * (least * least + most * most)) ** 0.5
+
+
+def edge_color(edgecolors: str) -> str:
+    """The SVG color that `edgecolors` names, or `"none"`."""
+    return "none" if edgecolors == "none" else to_hex(edgecolors)
+
+
+def draw_points[R: RendererBase](
+    points: Points, artist: Artist, images: list[Image], view: View, renderer: InOut[R]
+) -> None:
+    """Draws the markers of `artist` as `points` says, the first at the bottom. Costs a polygon of
+    up to `TURNS` corners a point, or, where edges are plain, a marker a point."""
+    px, py = view.points(artist)
+    colors: list[str] = []
+    if artist.mapped >= 0:
+        colors = point_colors(images[artist.mapped])
+    for k in range(len(px)):
+        size = points.sizes[k if len(points.sizes) > 1 else 0]
+        if not (isfinite(px[k]) and isfinite(py[k]) and size > 0.0):
+            continue
+        fill = artist.color.copy() if len(colors) == 0 else colors[k].copy()
+        if points.plain:
+            renderer.draw_markers(
+                Array([px[k]]), Array([py[k]]), artist.marker, size, fill, artist.linewidth,
+                artist.alpha, True, [],
+            )
+            continue
+        across, down = _outline(artist.marker, 0.5 * size)
+        xs = Array([px[k] + x for x in across])
+        ys = Array([py[k] + y for y in down])
+        if fill != "none":
+            renderer.draw_polygon(xs, ys, fill, artist.alpha, True)
+        if artist.edge != "none" and artist.linewidth > 0.0:
+            renderer.draw_path(
+                joined(xs), joined(ys), artist.edge, artist.linewidth, [], "butt", artist.alpha,
+                True,
+            )
+
+
+def joined(at: Array[f64, 1]) -> Array[f64, 1]:
+    """The corners `at` and then the first two again, so that a path through them joins its last
+    corner like the others."""
+    around = Array.zeros(len(at) + 2)
+    for k in range(len(around)):
+        around[k] = at[k % len(at)]
+    return around
+
+
+def _outline(marker: str, half: f64) -> tuple[list[f64], list[f64]]:
+    """The corners of a filled `marker`, `2 * half` across and centred on 0, 0. Panics on a text
+    that is not a marker."""
+    if marker == "s":
+        return ([-half, half, half, -half], [-half, -half, half, half])
+    if marker == "^":
+        return ([0.0, half, -half], [-half, half, half])
+    if marker == "v":
+        return ([0.0, half, -half], [half, -half, -half])
+    if marker == "D":
+        return ([0.0, half, 0.0, -half], [-half, 0.0, half, 0.0])
+    if marker != "o" and marker != ".":
+        return corners(marker, half)
+    reach = half if marker == "o" else 0.5 * half
+    xs: list[f64] = []
+    ys: list[f64] = []
+    for k in range(TURNS):
+        angle = 2.0 * pi * f64(k) / f64(TURNS)
+        xs.append(reach * cos(angle))
+        ys.append(reach * sin(angle))
+    return (xs, ys)

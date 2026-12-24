@@ -31,6 +31,7 @@
 mod containers;
 mod links;
 
+use crate::call::call_word;
 use crate::function::{Function, block_label};
 use crate::ty::Repr;
 use crate::{Module, Unsupported};
@@ -230,7 +231,8 @@ impl<'db> Function<'_, '_, 'db> {
             return self.zero_padding(address, ty);
         }
         self.declare(symbol, &format!("declare {llvm} {callee}(ptr)"));
-        let copy = self.emit(&format!("call {llvm} {callee}(ptr {address})"));
+        let word = call_word(&llvm);
+        let copy = self.emit(&format!("{word} {llvm} {callee}(ptr {address})"));
         self.line(&format!("store {llvm} {copy}, ptr {address}"));
         self.zero_padding(address, ty)
     }

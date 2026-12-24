@@ -121,7 +121,7 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     show_centroids(
         "levels, errors",
         find_peaks(
-            data, levels, box_size=9, border_width=3, wcs=whole, centroid_func=centroid_2dg,
+            data, levels, box_size=9, border=3, wcs=whole, centroid_func=centroid_2dg,
             error=error,
         ),
     )

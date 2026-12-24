@@ -26,7 +26,7 @@ from special import j0, jn
 
 def main():
     # The first zero of J₀, rounded to f64: the true value there is -6.1e-17.
-    print(j0(2.404825557695773))    # 0.0, within a ULP of the envelope
+    print(j0(2.404825557695773))    # -4.163336342344337e-17
     print(jn(5, 2.0))               # 0.007039629755871685
 ```
 
@@ -89,7 +89,7 @@ from special import jv, kv, spherical_jn
 def main():
     print(jv(2.5, 3.0))             # 0.41271003220971597
     print(kv(0.5, 2.0))             # 0.11993777196806145, which is √(π/4) e⁻²
-    print(spherical_jn(0, 1.0))     # 0.8414709848078964, within a ULP of sin(1)
+    print(spherical_jn(0, 1.0))     # 0.8414709848078965, which is sin(1)
 ```
 
 **How they work.** For an order of 0 or more, by the method of Temme and Steed (as Numerical

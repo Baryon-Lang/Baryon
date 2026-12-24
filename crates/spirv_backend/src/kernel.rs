@@ -9,6 +9,7 @@ use crate::messages::without_messages;
 use crate::module::{Id, Module};
 use crate::opcode::{Opcode, Storage, operand};
 use crate::reduce::Reduced;
+use crate::tables::Tables;
 use crate::ty::{Form, Number};
 use crate::{Program, Unsupported};
 use database::Db;
@@ -46,8 +47,11 @@ pub struct Kernel<'db> {
     /// Where each argument of the loop starts in the run of arguments, in bytes. `None` for an
     /// argument that holds nothing.
     pub arguments: Vec<Option<u64>>,
-    /// The size of the run of arguments, in bytes.
+    /// The size of the run of arguments, in bytes, with the tables at its end.
     pub size: u64,
+    /// The tables of constants the kernel looks up, which the host copies to the last words of
+    /// the run of arguments (decision 0103). Empty for a kernel with none.
+    pub tables: Vec<u64>,
     /// The checks that can fail, each at the position a failure record names it by.
     pub checks: Vec<FailedCheck<'db>>,
 }
@@ -73,6 +77,8 @@ pub fn kernel<'a, 'db>(
     let condition = module.bool();
     let stopped = module.global(Storage::Private, condition);
     let record = module.global(Storage::Private, word);
+    let block = module.words_block(3);
+    let pushed = module.global(Storage::PushConstant, block);
     let mut writer = Writer {
         db,
         program,
@@ -84,6 +90,8 @@ pub fn kernel<'a, 'db>(
         report: None,
         stopped,
         record,
+        pushed,
+        tables: Tables::default(),
     };
     let body = &*without_messages(db, parallel.body);
     let parameters = body.parameter_count as usize;
@@ -104,6 +112,7 @@ pub fn kernel<'a, 'db>(
         });
     }
     let (arguments, size) = lay_out(&writer, &body.locals[2..2 + count], reductions.len())?;
+    writer.tables.start = size;
     let inputs = Inputs::new(&mut writer);
     let group = if reductions.is_empty() { GROUP } else { BLOCK };
     let main = entry(&mut writer, body, |function| {
@@ -120,7 +129,8 @@ pub fn kernel<'a, 'db>(
         words: writer.module.finish(),
         group,
         arguments,
-        size,
+        size: size + writer.tables.words.len() as u64 * 8,
+        tables: writer.tables.words,
         checks: writer.checks,
     })
 }
@@ -150,8 +160,6 @@ fn lay_out<'db>(
 
 /// The variables a dispatch fills in for every thread.
 struct Inputs {
-    /// The push constants.
-    pushed: Id,
     /// The group's position in the dispatch.
     group: Id,
     /// The thread's position in its group.
@@ -160,7 +168,7 @@ struct Inputs {
 
 /// One of the push constants, by its position.
 #[derive(Clone, Copy)]
-enum Pushed {
+pub(crate) enum Pushed {
     /// The device address of the arguments.
     Arguments = 0,
     /// The first iteration, or block of iterations, of the dispatch.
@@ -173,8 +181,6 @@ impl Inputs {
     /// Declares the variables.
     fn new(writer: &mut Writer<'_, '_>) -> Self {
         let module = &mut writer.module;
-        let block = module.words_block(3);
-        let pushed = module.global(Storage::PushConstant, block);
         let half = module.integer(32);
         let position = module.ty(Opcode::TypeVector, &[half.word(), 3]);
         let mut input = |built_in| {
@@ -183,7 +189,6 @@ impl Inputs {
             variable
         };
         Self {
-            pushed,
             group: input(operand::WORKGROUP_ID),
             local: input(operand::LOCAL_INVOCATION_ID),
         }
@@ -208,6 +213,7 @@ fn entry<'a, 'db>(
         selector: None,
         stored: HashSet::new(),
         locals: Vec::new(),
+        tables: HashMap::new(),
         span: body.span,
         fails: false,
     };
@@ -230,11 +236,15 @@ const WORD: Number = Number::Integer {
 
 impl<'db> Function<'_, '_, 'db> {
     /// The push constant `pushed`.
-    fn pushed(&mut self, inputs: &Inputs, pushed: Pushed) -> Id {
+    pub(crate) fn pushed(&mut self, pushed: Pushed) -> Id {
         let word = self.kernel.module.integer(64);
         let pointer = self.kernel.module.pointer(Storage::PushConstant, word);
         let position = self.kernel.module.constant(32, pushed as u64);
-        let pointer = self.emit(Opcode::AccessChain, pointer, &[inputs.pushed, position]);
+        let pointer = self.emit(
+            Opcode::AccessChain,
+            pointer,
+            &[self.kernel.pushed, position],
+        );
         self.emit(Opcode::Load, word, &[pointer])
     }
 
@@ -273,11 +283,11 @@ impl<'db> Function<'_, '_, 'db> {
 
     /// Clears the thread's failure and finds the failure record. Every entry point starts
     /// with it. Returns the address of the arguments and the number of iterations.
-    fn start(&mut self, inputs: &Inputs) -> (Id, Id) {
+    fn start(&mut self) -> (Id, Id) {
         let no = self.kernel.module.condition(false);
         let [stopped, record] = [self.kernel.stopped, self.kernel.record];
         self.code.act(Opcode::Store, &[stopped.word(), no.word()]);
-        let arguments = self.pushed(inputs, Pushed::Arguments);
+        let arguments = self.pushed(Pushed::Arguments);
         let count = self.load_number(arguments, WORD);
         let address = self.offset(arguments, 8);
         let address = self.load_number(address, WORD);
@@ -296,8 +306,8 @@ impl<'db> Function<'_, '_, 'db> {
     ) -> Result<(), Unsupported> {
         let word = self.kernel.module.integer(64);
         let condition = self.kernel.module.bool();
-        let (arguments, count) = self.start(inputs);
-        let first = self.pushed(inputs, Pushed::First);
+        let (arguments, count) = self.start();
+        let first = self.pushed(Pushed::First);
         let size = self.kernel.module.constant(64, u64::from(group));
         let position = self.position(inputs.group);
         let position = self.widen(position);
@@ -385,9 +395,9 @@ impl<'db> Function<'_, '_, 'db> {
     fn combine(&mut self, inputs: &Inputs, reductions: &[Reduced]) -> Result<(), Unsupported> {
         let word = self.kernel.module.integer(64);
         let condition = self.kernel.module.bool();
-        let (arguments, count) = self.start(inputs);
-        let first = self.pushed(inputs, Pushed::First);
-        let stride = self.pushed(inputs, Pushed::Stride);
+        let (arguments, count) = self.start();
+        let first = self.pushed(Pushed::First);
+        let stride = self.pushed(Pushed::Stride);
         let size = self.kernel.module.constant(64, u64::from(BLOCK));
         let blocks = self.divided_up(count, size);
         let group = self.position(inputs.group);

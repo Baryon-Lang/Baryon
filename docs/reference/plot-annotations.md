@@ -25,7 +25,7 @@ def main() -> Raises[None, OSError | ValueError]:
 
 | Method | Does | matplotlib |
 | --- | --- | --- |
-| `ax.annotate(text, xy, xytext=None, xycoords="data", textcoords=None, arrowprops=None, annotation_clip=None, *, fontsize=10.0, ha="left", va="baseline", color="k", bbox=None)` | Writes `text` at `xytext`, or at `xy` without it, about the point `xy`, with an arrow from one to the other when `arrowprops` is given | `Axes.annotate` |
+| `ax.annotate(text, xy, xytext=None, xycoords="data", textcoords=None, arrowprops=None, annotation_clip=None, *, fontsize=10.0, ha="left", va="baseline", color="k", bbox=None, rotation=0.0)` | Writes `text` at `xytext`, or at `xy` without it, about the point `xy`, with an arrow from one to the other when `arrowprops` is given | `Axes.annotate` |
 | `ax.text(x, y, s, ..., *, bbox=plt.FancyBboxPatch(...))` | Writes `s` in a box | `Axes.text` with `bbox` |
 
 In matplotlib `arrowprops` and `bbox` are dicts. The values of a Baryon `dict` have one type, so
@@ -39,7 +39,8 @@ The error for a dict writes your own keys in this form:
 
 Text and arrow do not change the range shown, and text that reaches past the axes is drawn, all as
 in matplotlib. An arrow whose point lies outside the axes is left out together with its text;
-`annotation_clip=False` draws both. A `"\n"` in any text of `text` or `annotate` starts a new line.
+`annotation_clip=False` draws both. A `"\n"` in any text of `text` or `annotate` starts a new line,
+and `rotation=90` turns the text to read upwards; `ha` and `va` then place the turned text.
 
 ## Where a place is
 
@@ -86,8 +87,8 @@ shrinkB=0))`.
 ## Differences from matplotlib
 
 - The other styles, `"fancy"`, `"wedge"`, `"]-["`, `"angle3"`, `"larrow"` and the rest are not built;
-  naming one panics with the styles that are. `"figure fraction"`, a pair of names as `xycoords`,
-  and `rotation` are not built either.
+  naming one panics with the styles that are. `"figure fraction"`, a pair of names as `xycoords` and
+  a `rotation` other than 0 and 90 are not built either.
 - In an SVG file the viewer draws the text, so its width is estimated: a box can be a few points
   wider or narrower than its text, and an arrow start as far off. PNG and PDF files measure it.
 - `tight_layout` does not make room for a label outside the axes.

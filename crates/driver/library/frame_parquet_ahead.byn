@@ -1,0 +1,252 @@
+"""Parquet files: the columns of a frame read at once, on every core (roadmap 3.14.10,
+decision 0045).
+
+The columns of a file do not depend on each other, so `parquet_columns` reads each in an
+iteration of a parallel loop: its bytes from the file, its pages decompressed and decoded,
+and its values turned into the type of its field by that type's function, such as
+`parquet_f64`. Lowering then takes the columns out one after the other with the function for
+the type of each, such as `parquet_take_f64`, since only it knows the frame's type. A program
+cannot import this file.
+
+A column that cannot be read raises nothing inside the loop. When the loop is done, the first
+such column is read again and raises there, so a file with several faults gives the same error
+on any number of cores.
+
+The cost in memory is the frame, and for each core the one column it is reading: a column's
+decoded pages are freed as soon as its values have their type.
+"""
+
+from frame_parquet_text import (
+    parquet_bool,
+    parquet_optional_bool,
+    parquet_optional_str,
+    parquet_optional_u64,
+    parquet_str,
+    parquet_u64,
+)
+from frame_parquet_types import (
+    parquet_f32,
+    parquet_f64,
+    parquet_optional_f32,
+    parquet_optional_f64,
+)
+from frame_parquet_whole import (
+    parquet_i16,
+    parquet_i32,
+    parquet_i64,
+    parquet_i8,
+    parquet_optional_i16,
+    parquet_optional_i32,
+    parquet_optional_i64,
+    parquet_optional_i8,
+    parquet_optional_u16,
+    parquet_optional_u32,
+    parquet_optional_u8,
+    parquet_u16,
+    parquet_u32,
+    parquet_u8,
+)
+
+
+class Ready(Struct):
+    """One column with its values in the type of its field. The field named after that type
+    holds them and the others are empty, which costs nothing: a list has one element type, and
+    this gives columns of any type one."""
+
+    bools: Array[bool, 1]
+    i8s: Array[i8, 1]
+    i16s: Array[i16, 1]
+    i32s: Array[i32, 1]
+    i64s: Array[i64, 1]
+    u8s: Array[u8, 1]
+    u16s: Array[u16, 1]
+    u32s: Array[u32, 1]
+    u64s: Array[u64, 1]
+    f32s: Array[f32, 1]
+    f64s: Array[f64, 1]
+    texts: tuple[Array[u8, 1], Array[i64, 1]]  # the bytes, and where each text ends
+    valid: Array[u8, 1]  # a bit for each row, for a field that may be `None`
+    failed: bool  # whether reading the column raised an error
+
+
+def _small() -> int:
+    """The rows under which the columns are read one after the other: handing work to other
+    cores costs more than so few rows take."""
+    return 4096
+
+
+def _empty() -> Ready:
+    """A column with nothing in it yet."""
+    return Ready(
+        Array.zeros(0, bool),
+        Array.zeros(0, i8),
+        Array.zeros(0, i16),
+        Array.zeros(0, i32),
+        Array.zeros(0, i64),
+        Array.zeros(0, u8),
+        Array.zeros(0, u16),
+        Array.zeros(0, u32),
+        Array.zeros(0, u64),
+        Array.zeros(0, f32),
+        Array.zeros(0, f64),
+        (Array.zeros(0, u8), Array.zeros(0, i64)),
+        Array.zeros(0, u8),
+        False,
+    )
+
+
+def _finished(
+    plan: list[int], column: int, path: str, name: str, kind: int
+) -> Raises[Ready, OSError | ValueError]:
+    """Column `column` of the columns that `plan` plans, named `name`, from the file `path`,
+    with its values in the type `kind` numbers: 0 `bool`, 1 to 4 `i8` to `i64`, 5 to 8 `u8` to
+    `u64`, 9 `f32`, 10 `f64` and 11 `str`, and 100 more for a field that may be `None`. Raises
+    what the function for that type raises."""
+    made = _empty()
+    if kind == 0:
+        made.bools = parquet_bool(plan, column, path, name)
+    elif kind == 1:
+        made.i8s = parquet_i8(plan, column, path, name)
+    elif kind == 2:
+        made.i16s = parquet_i16(plan, column, path, name)
+    elif kind == 3:
+        made.i32s = parquet_i32(plan, column, path, name)
+    elif kind == 4:
+        made.i64s = parquet_i64(plan, column, path, name)
+    elif kind == 5:
+        made.u8s = parquet_u8(plan, column, path, name)
+    elif kind == 6:
+        made.u16s = parquet_u16(plan, column, path, name)
+    elif kind == 7:
+        made.u32s = parquet_u32(plan, column, path, name)
+    elif kind == 8:
+        made.u64s = parquet_u64(plan, column, path, name)
+    elif kind == 9:
+        made.f32s = parquet_f32(plan, column, path, name)
+    elif kind == 10:
+        made.f64s = parquet_f64(plan, column, path, name)
+    elif kind == 11:
+        made.texts = parquet_str(plan, column, path, name)
+    elif kind == 100:
+        made.bools, made.valid = parquet_optional_bool(plan, column, path, name)
+    elif kind == 101:
+        made.i8s, made.valid = parquet_optional_i8(plan, column, path, name)
+    elif kind == 102:
+        made.i16s, made.valid = parquet_optional_i16(plan, column, path, name)
+    elif kind == 103:
+        made.i32s, made.valid = parquet_optional_i32(plan, column, path, name)
+    elif kind == 104:
+        made.i64s, made.valid = parquet_optional_i64(plan, column, path, name)
+    elif kind == 105:
+        made.u8s, made.valid = parquet_optional_u8(plan, column, path, name)
+    elif kind == 106:
+        made.u16s, made.valid = parquet_optional_u16(plan, column, path, name)
+    elif kind == 107:
+        made.u32s, made.valid = parquet_optional_u32(plan, column, path, name)
+    elif kind == 108:
+        made.u64s, made.valid = parquet_optional_u64(plan, column, path, name)
+    elif kind == 109:
+        made.f32s, made.valid = parquet_optional_f32(plan, column, path, name)
+    elif kind == 110:
+        made.f64s, made.valid = parquet_optional_f64(plan, column, path, name)
+    elif kind == 111:
+        made.texts, made.valid = parquet_optional_str(plan, column, path, name)
+    return made
+
+
+def _attempt(plan: list[int], column: int, path: str, kind: int) -> Ready:
+    """What `_finished` gives, or a column marked `failed` when it raises an error."""
+    try:
+        return _finished(plan, column, path, "", kind)
+    except (OSError, ValueError):
+        failed = _empty()
+        failed.failed = True
+        return failed
+
+
+def parquet_columns(
+    plan: list[int], path: str, names: list[str], kinds: list[int]
+) -> Raises[list[Ready], OSError | ValueError]:
+    """The columns that `plan` plans from the file `path`, the last one first, so that the
+    functions below take them off the end in order. `names` are the columns' names, for
+    messages, and `kinds` the types of their fields as `_finished` numbers them.
+
+    Raises the `ValueError` or `OSError` of the first column that cannot be read."""
+    count = len(names)
+    made = [_empty() for _ in range(count)]
+    together = plan[0] >= _small()
+    if together:
+        for place in prange(count):
+            column = count - 1 - place
+            made[place] = _attempt(plan, column, path, kinds[column])
+    for column in range(count):
+        place = count - 1 - column
+        if made[place].failed or not together:
+            made[place] = _finished(plan, column, path, names[column], kinds[column])
+    return made
+
+
+def parquet_take_valid(made: list[Ready]) -> Array[u8, 1]:
+    """The validity bitmap of the next column, copied: a bit for each row. The column stays
+    in the list, and the function for its type takes it."""
+    return made[len(made) - 1].valid.copy()
+
+
+def parquet_take_bool(made: InOut[list[Ready]]) -> Array[bool, 1]:
+    """Takes the next column, of a field of `bool`, off the list."""
+    return made.pop().bools
+
+
+def parquet_take_i8(made: InOut[list[Ready]]) -> Array[i8, 1]:
+    """Takes the next column, of a field of `i8`, off the list."""
+    return made.pop().i8s
+
+
+def parquet_take_i16(made: InOut[list[Ready]]) -> Array[i16, 1]:
+    """Takes the next column, of a field of `i16`, off the list."""
+    return made.pop().i16s
+
+
+def parquet_take_i32(made: InOut[list[Ready]]) -> Array[i32, 1]:
+    """Takes the next column, of a field of `i32`, off the list."""
+    return made.pop().i32s
+
+
+def parquet_take_i64(made: InOut[list[Ready]]) -> Array[i64, 1]:
+    """Takes the next column, of a field of `i64`, off the list."""
+    return made.pop().i64s
+
+
+def parquet_take_u8(made: InOut[list[Ready]]) -> Array[u8, 1]:
+    """Takes the next column, of a field of `u8`, off the list."""
+    return made.pop().u8s
+
+
+def parquet_take_u16(made: InOut[list[Ready]]) -> Array[u16, 1]:
+    """Takes the next column, of a field of `u16`, off the list."""
+    return made.pop().u16s
+
+
+def parquet_take_u32(made: InOut[list[Ready]]) -> Array[u32, 1]:
+    """Takes the next column, of a field of `u32`, off the list."""
+    return made.pop().u32s
+
+
+def parquet_take_u64(made: InOut[list[Ready]]) -> Array[u64, 1]:
+    """Takes the next column, of a field of `u64`, off the list."""
+    return made.pop().u64s
+
+
+def parquet_take_f32(made: InOut[list[Ready]]) -> Array[f32, 1]:
+    """Takes the next column, of a field of `f32`, off the list."""
+    return made.pop().f32s
+
+
+def parquet_take_f64(made: InOut[list[Ready]]) -> Array[f64, 1]:
+    """Takes the next column, of a field of `f64`, off the list."""
+    return made.pop().f64s
+
+
+def parquet_take_str(made: InOut[list[Ready]]) -> tuple[Array[u8, 1], Array[i64, 1]]:
+    """Takes the next column, of a field of `str`, off the list: its bytes and offsets."""
+    return made.pop().texts

@@ -52,6 +52,10 @@ and `basinhopping`, which has no bounds, finds a deeper one outside the box. All
 `bounds` and `ranges` are a pair of arrays, the least values and the greatest. `args=` holds what
 else the function takes. `rng=` is a seed, a whole number; without one each run differs.
 
+`differential_evolution` gives an `EvolutionResult` and `dual_annealing` an `AnnealingResult`. Both
+have the lowest point in `x`, its value in `fun`, the function's calls in `nfev`, the rounds in `nit`,
+and `success` and `message`, which say how the search ended.
+
 ## Settings that matter
 
 - `differential_evolution`: more points (`popsize`, for each variable) and a wider step (`mutation`)

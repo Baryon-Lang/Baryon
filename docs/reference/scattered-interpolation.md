@@ -34,7 +34,7 @@ cubic [11.83606382 14.01109658         nan]
 | `griddata(points, values, xi, method="linear", fill_value=nan, rescale=False)` | The values at `xi`, once |
 | `LinearNDInterpolator(points, values, fill_value=nan, rescale=False)` | The flat triangles, to ask again and again |
 | `CloughTocher2DInterpolator(points, values, fill_value=nan, tol=1e-6, maxiter=400, rescale=False)` | The smooth surface that `"cubic"` takes |
-| `NearestNDInterpolator(x, y, rescale=False)` | The value of the nearest point, in any number of dimensions |
+| `NearestNDInterpolator(x, y, rescale=False)` | The value of the nearest point, in any number of dimensions. NaN farther out than about 1e154, where a distance squared is no `f64` |
 
 - **`points`** has one point to a row and **`values`** one number for each.
 - **`xi`** has one place to a row. For a picture give `griddata` the pair `(grid_x, grid_y)` that

@@ -84,8 +84,8 @@ each side.
 `convolve(a, b, mode)` and `correlate(a, b, mode)` take two signals or two images and choose
 between adding up products and Fourier transforms by their sizes; `fftconvolve`, `convolve2d`,
 `correlate2d` and `sepfir2d` do it one way. `correlation_lags` gives the shift that each value of a
-correlation is for, and `deconvolve` undoes a convolution. `mode` is `"full"`, `"same"` or
-`"valid"`.
+correlation is for, and `deconvolve` undoes a convolution with a signal that does not start with 0.
+`mode` is `"full"`, `"same"` or `"valid"`.
 
 ## Test signals
 

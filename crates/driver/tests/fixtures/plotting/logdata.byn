@@ -1,0 +1,38 @@
+"""The figure of the `logdata.svg` reference file: bars, areas, error bars, images and limits that
+reach 0 on a logarithmic axis, which shows no 0."""
+
+import byplot as plt
+from math import inf, nan
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(0.0, 1.0, 11)
+    fig = plt.subplots(2, 4, figsize=(16, 7))
+    fig.axes[0].bar([1, 2, 3, 4], [1, 10, 0, 100], edgecolor="k")
+    fig.axes[0].set_yscale("log")
+    counts = Array([1.0, 2.0, 2.0, 3.0, 3.0, 3.0, nan, 9.0])
+    fig.axes[1].hist(counts, alpha=0.4)
+    fig.axes[1].hist(counts, histtype="step", color="k")
+    fig.axes[1].set_yscale("log")
+    fig.axes[1].invert_yaxis()
+    fig.axes[2].hist(Array([0.5, 2.0, 20.0, 30.0, 300.0]), bins=Array([0.0, 1.0, 10.0, 100.0, 1e3]))
+    fig.axes[2].set_xscale("log")
+    fig.axes[3].errorbar(
+        Array([1.0, 2.0, 3.0]), Array([1.0, 10.0, 100.0]), yerr=Array([2.0, 5.0, 100.0]), fmt="o",
+        capsize=4,
+    )
+    fig.axes[3].set_yscale("log")
+    fig.axes[4].axhspan(0.0, 0.2, color="C1", alpha=0.5)
+    fig.axes[4].fill_between(x, x, x + 1.0, alpha=0.5)
+    fig.axes[4].plot(x, x - 0.35, "k--")
+    fig.axes[4].set_yscale("log")
+    rows = Array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, inf], [10.0, nan, 12.0]])
+    fig.axes[5].imshow(rows, extent=(0.0, 3.0, 1.0, 1000.0), origin="lower", aspect="auto")
+    fig.axes[5].set_yscale("log")
+    fig.axes[6].imshow(rows, aspect="auto")
+    fig.axes[6].set_xscale("log")
+    fig.axes[7].plot(x, x + 1.0, "o-")
+    fig.axes[7].set_yscale("log")
+    fig.axes[7].set_ylim(0.0, 10.0)
+    fig.savefig("plot.svg")
+    fig.savefig("plot.png")

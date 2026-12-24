@@ -46,8 +46,9 @@ greatest, `-inf` or `inf` where there is no limit. An array of one value is for 
 
 The `LinprogResult` has SciPy's fields. Look at `success` first: `status` is 2 when no point meets
 the limits and 3 when the cost falls for ever, and `x` is NaN then. `slack` is the room each
-inequality has left. `ineqlin`, `eqlin`, `lower` and `upper` each have `marginals`, how much the
-least cost changes for one unit more at each limit; 0 means that the limit is not what stops you.
+inequality has left. `ineqlin`, `eqlin`, `lower` and `upper` are each a `Marginals`: `residual` is
+the room left at each limit, and `marginals` how much the least cost changes for one unit more of
+it; 0 means that the limit is not what stops you.
 
 ## `milp`
 
@@ -56,7 +57,8 @@ least cost changes for one unit more at each limit; 0 means that the limit is no
 `lb` and `ub` also take an array of one value for every row. It solves the program without the wish
 for whole numbers and splits it at a value that is not whole, again and again. That is quick for
 tens of variables and can double with each one more in the worst case; `node_limit` stops it, with
-`status` 1, the best point so far in `x` and in `mip_dual_bound` a cost that no point can beat.
+`status` 1, the best point so far in `x` and in `mip_dual_bound` a cost that no point can beat. The
+result is a `MilpResult`, with `fun`, `success` and `message` as in `LinprogResult`.
 
 ## Speed
 

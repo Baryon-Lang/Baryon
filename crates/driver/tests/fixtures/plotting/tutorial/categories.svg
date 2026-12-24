@@ -25,7 +25,7 @@
 <path d="M81.000 33.840L77.500 33.840" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>
 <text x="74.000" y="37.639" font-family="DejaVu Sans, Bitstream Vera Sans, Arial, Helvetica, sans-serif" font-size="10.0" text-anchor="end" fill="#000000">100</text>
 <clipPath id="axes2"><rect x="258.247" y="25.920" width="147.706" height="166.320"/></clipPath>
-<defs><path id="marker24" d="M-3.000 0A3.000 3.000 0 1 0 3.000 0A3.000 3.000 0 1 0 -3.000 0Z" fill="#1f77b4" stroke="#1f77b4" stroke-width="1.5"/></defs>
+<defs><path id="marker24" d="M-3.000 0A3.000 3.000 0 1 0 3.000 0A3.000 3.000 0 1 0 -3.000 0Z" fill="#1f77b4" stroke="#1f77b4" stroke-width="1.0"/></defs>
 <g clip-path="url(#axes2)"><use href="#marker24" x="264.961" y="184.680"/><use href="#marker24" x="332.100" y="170.935"/><use href="#marker24" x="399.239" y="33.480"/></g>
 <rect x="258.247" y="25.920" width="147.706" height="166.320" fill="none" stroke="#000000" stroke-width="0.8" stroke-linejoin="miter"/>
 <path d="M264.961 192.240L264.961 195.740" fill="none" stroke="#000000" stroke-width="0.8" stroke-linecap="butt" stroke-linejoin="round"/>

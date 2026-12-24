@@ -13,8 +13,11 @@ make these two, so a program that calls neither does not pay for them.
 """
 
 from annotation import Annotation, draw_annotation
-from artist import Artist, Image, Kind, Text, Ticks, View, is_area, is_line, pixel_or
+from artist import (
+    Artist, Image, Kind, Text, Ticks, View, is_area, is_line, pixel_or, place_of, scatter_edge,
+)
 from axes_base import GridLines
+from axes_extras import Steps, StyledTicks
 from axes_role import First, Second
 from aspect import widened
 from axis import XAxis, YAxis, is_shown, names_of
@@ -24,9 +27,12 @@ from colorbar import draw_colorbar
 from image import draw_image, point_colors
 from legend import draw_legend
 from math import isfinite, log10
-from mesh import draw_mesh
+from mesh import draw_mesh, draw_warped
+from points import Points, draw_points
 from quiver import Arrows, draw_arrows
+from steps import draw_steps
 from text_box import draw_lines, text_box
+from tick_marks import draw_tick_marks
 from transforms import autoscale
 
 FONT_SIZE: Final = 10.0  # tick labels and axis labels, in points
@@ -37,22 +43,40 @@ LINE_SPACING: Final = 1.2  # from one line of a title to the next, in font sizes
 
 def shown_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
     """The range one axis of `ax` shows: the limits `set_xlim` or `set_ylim` fixed, or else the
-    data's, as `transforms.autoscale` finds them."""
+    data's, as `transforms.autoscale` finds them. On a logarithmic axis a fixed limit at or below 0
+    is the data's, since matplotlib ignores such a limit."""
     fixed = ax.xlim if along_x else ax.ylim
+    log = ax.xlog if along_x else ax.ylog
     shown = (0.0, 0.0)
     if fixed is not None:
         shown = fixed
-    else:
+    if fixed is None or (log and min(shown[0], shown[1]) <= 0.0):
+        given = shown
         match ax._role:
             case First():
                 shown = _joint_range(ax, along_x)
             case _:
-                shown = autoscale(ax.artists, ax.images, along_x, ax.xlog if along_x else ax.ylog)
+                shown = autoscale(ax.artists, ax.images, along_x, log)
         if ax._turned_x if along_x else ax._turned_y:
             shown = (shown[1], shown[0])
+        if fixed is not None:
+            shown = _above_zero(given, shown)
     if along_x:
-        return _holding(shown, ax.xticks)
-    return _holding(shown, ax.yticks)
+        return _holding(shown, ax.xticks, log)
+    return _holding(shown, ax.yticks, log)
+
+
+def _above_zero(given: tuple[f64, f64], free: tuple[f64, f64]) -> tuple[f64, f64]:
+    """The limits `given` to a logarithmic axis, one or both of them at or below 0, with the lower
+    end of the data's range `free` in place of the lower one, or a tenth of the upper one when the
+    data are all above that; `free` when both are."""
+    high = max(given[0], given[1])
+    if high <= 0.0:
+        return free
+    low = min(free[0], free[1])
+    if low >= high:
+        low = 0.1 * high
+    return (high, low) if given[0] > given[1] else (low, high)
 
 
 def joint_range(grid: list[Axes], along_x: bool, log: bool) -> tuple[f64, f64]:
@@ -101,13 +125,15 @@ def _keeps(ax: Axes, along_x: bool) -> bool:
             return True
 
 
-def _holding(shown: tuple[f64, f64], ticks: Ticks | None) -> tuple[f64, f64]:
+def _holding(shown: tuple[f64, f64], ticks: Ticks | None, log: bool) -> tuple[f64, f64]:
     """The range `shown`, either way round, widened to hold `ticks`, as matplotlib's `set_ticks`
-    widens it."""
+    widens it. A tick at or below 0 has no place on a logarithmic axis, `log`."""
     low, high = shown
     if ticks is None:
         return shown
     for tick in ticks.at:
+        if log and tick <= 0.0:
+            continue
         if low <= high:
             low = min(low, tick)
             high = max(high, tick)
@@ -240,23 +266,28 @@ def _draw_one[R: RendererBase](
     for image in ax.images:
         if len(image.across) > 0:
             draw_mesh(image, view, renderer)
+        elif view.log_x or view.log_y:
+            draw_warped(image, view, renderer)
         else:
             draw_image(image, view, renderer)
     for artist in ax.artists:
         px, py = view.points(artist)
         if artist.kind == Kind.BARS:
-            base = view.to_y(Array([0.0]))[0] if not view.log_y else bottom
-            ends = view.to_x(artist.x + artist.widths)
+            base = view.end_y(Array([0.0]))[0]
+            ends = view.end_x(artist.x + artist.widths)
             for i in range(len(px)):
                 width = ends[i] - px[i]
                 height = base - py[i]
                 if not (isfinite(px[i]) and isfinite(width) and isfinite(height)):
                     continue  # a bar with a NaN or infinite side draws nothing, as in matplotlib
                 renderer.draw_rectangle(
-                    px[i], py[i], width, height, artist.color, artist.alpha, "none", 0.0, True
+                    px[i], py[i], width, height, artist.color, artist.alpha, artist.edge,
+                    artist.linewidth, True,
                 )
         elif artist.kind == Kind.MARKERS and artist.markersize > 0.0:
-            marker, size, edge = pixel_or(artist.marker, artist.markersize, 1.5)
+            marker, size, edge = pixel_or(
+                artist.marker, artist.markersize, scatter_edge(artist.marker)
+            )
             colors: list[str] = []
             if artist.mapped >= 0:
                 colors = point_colors(ax.images[artist.mapped])
@@ -271,10 +302,22 @@ def _draw_one[R: RendererBase](
         match extra:
             case Arrows() as arrows:
                 draw_arrows(arrows, ax.images, view, renderer)
+            case Steps() as steps:
+                place = place_of(ax.artists, Kind.STEPS, steps.which)
+                draw_steps(ax.artists[place], view, renderer)
+            case Points() as points:
+                place = place_of(ax.artists, Kind.POINTS, points.which)
+                draw_points(points, ax.artists[place], ax.images, view, renderer)
             case _:
                 pass
-    xaxis = XAxis(x0, x1, left, right, bottom, copied_ticks(ax.xticks), view.log_x, ax._bare_x)
-    yaxis = YAxis(y0, y1, bottom, top, left, copied_ticks(ax.yticks), view.log_y, ax._bare_y)
+    xaxis = XAxis(
+        x0, x1, left, right, bottom, copied_ticks(ax.xticks), view.log_x, ax._bare_x,
+        ax._outward[0],
+    )
+    yaxis = YAxis(
+        y0, y1, bottom, top, left, copied_ticks(ax.yticks), view.log_y, ax._bare_y,
+        ax._outward[1],
+    )
     if _keeps(ax, True) and not ax._hidden:
         for tick in xaxis.get_majorticklocs():
             if is_shown(tick, x0, x1, view.log_x):
@@ -320,13 +363,15 @@ def _draw_one[R: RendererBase](
         match extra:
             case Text() as text:
                 _draw_text(text, view, renderer)
+            case StyledTicks() as ticks:
+                if not ax._hidden:
+                    draw_tick_marks((ticks.x, ticks.y), xaxis, yaxis, view, renderer)
             case Annotation() as note:
                 draw_annotation(note, view, renderer)
             case _:
                 pass
-    if ax._legend_loc != "":
-        layout = (ax._legend_title.copy(), ax._legend_ncols)
-        draw_legend(ax.artists, ax._legend_loc, layout, view, renderer)
+    if ax._legend.loc != "":
+        draw_legend(ax.artists, ax._legend, view, renderer)
     if len(ax._colorbars) > 0:
         cell_left, cell_top, cell_right, cell_bottom = cell
         slot = cell_right - 0.15 * (cell_right - cell_left)

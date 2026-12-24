@@ -87,7 +87,7 @@ pub(crate) fn module_note(module: &str) -> Option<&'static str> {
     let note = match module {
         "ImageDraw" => {
             "shapes are drawn on the picture itself: `image.line((0, 0, 99, 99), fill=\"red\")`, \
-             and so with `rectangle`, `ellipse` and `text`; `images.paths` has polygons and curves"
+             and so with `rectangle`, `ellipse`, `arc`, `chord`, `pieslice`, `polygon` and `text`"
         }
         "ImageFont" => {
             "`images.fonts` has it: `from images.fonts import Font`, then \

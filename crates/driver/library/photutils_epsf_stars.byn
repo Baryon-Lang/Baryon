@@ -184,19 +184,19 @@ class EPSFStars(Struct):
     not_extracted: list[int]  # the places in its catalog of the stars `extract_stars` left out
 
     def __init__(
-        self, stars: Owned[list[EPSFStar]], *, linked: Owned[list[list[int]]] = [],
+        self, stars_list: Owned[list[EPSFStar]], *, linked: Owned[list[list[int]]] = [],
         wcs: Owned[list[WCS]] = [],
     ) -> Raises[None, ValueError]:
-        """The stars `stars`. `wcs` holds the world coordinate system of each image, by which
-        linked stars are held to one place on the sky; a star's `image` is its place there.
+        """The stars in `stars_list`. `wcs` holds the world coordinate system of each image, by
+        which linked stars are held to one place on the sky; a star's `image` is its place there.
         Raises `ValueError` for a place in `linked` that no star has, or that is there twice."""
-        seen: Array[bool, 1] = Array.zeros(len(stars), bool)
+        seen: Array[bool, 1] = Array.zeros(len(stars_list), bool)
         for group in linked:
             for k in group:
-                if k < 0 or k >= len(stars) or seen[k]:
+                if k < 0 or k >= len(stars_list) or seen[k]:
                     raise ValueError("linked must name each star at most once, by its place")
                 seen[k] = True
-        self.all_stars = stars
+        self.all_stars = stars_list
         self.linked = linked
         self.wcs = wcs
         self.not_extracted = []
@@ -265,7 +265,8 @@ class EPSFStars(Struct):
         return Array([star.flux for star in self.all_stars])
 
     def copied(self) -> Raises[EPSFStars, ValueError]:
-        """A copy, which costs the memory of the cutouts."""
+        """A copy, which costs the memory of the cutouts. For the library's own use: it may change
+        in any release."""
         return EPSFStars(self)
 
 

@@ -24,6 +24,7 @@ from math import isfinite
 
 from images import Image
 from images_blend import Blend, Composite
+from images_box import box_of
 from images_masks import Join, feathered, grown, inverted, joined, sharpened_mask, shrunk
 from images_masks import border as _border
 from images_masks import without_holes
@@ -78,6 +79,12 @@ class Selection(Struct):
         x, y = round_box(box, min(radius, half), min(radius, half))
         return Selection(filled(_shape(size), x, y))
 
+    def rectangle(
+        size: tuple[int, int], box: tuple[int, int, int, int], radius: f64 = 0.0
+    ) -> Raises[Selection, ValueError]:
+        """The same for a box of whole numbers, such as `(60, 20, photo.width - 60, 300)`."""
+        return Selection.rectangle(size, _numbers(box), radius)
+
     def ellipse(
         size: tuple[int, int], box: tuple[f64, f64, f64, f64]
     ) -> Raises[Selection, ValueError]:
@@ -97,6 +104,12 @@ class Selection(Struct):
         _check_box(box)
         x, y = round_box(box, 0.5 * (box[2] - box[0]), 0.5 * (box[3] - box[1]))
         return Selection(filled(_shape(size), x, y))
+
+    def ellipse(
+        size: tuple[int, int], box: tuple[int, int, int, int]
+    ) -> Raises[Selection, ValueError]:
+        """The same for a box of whole numbers."""
+        return Selection.ellipse(size, _numbers(box))
 
     def polygon(
         size: tuple[int, int], points: list[tuple[f64, f64]]
@@ -400,6 +413,20 @@ class Selection(Struct):
         ring around it is. What reaches the edge of the picture is not a hole."""
         return Selection(without_holes(self._mask))
 
+    def bounds(self) -> Raises[tuple[int, int, int, int], ValueError]:
+        """The left, top, right and bottom of the smallest box that holds every pixel selected, even
+        in small part, as `Image.crop` takes it. So `photo.crop(chosen.bounds())` is GIMP's Crop to
+        Selection. The box of a feathered selection takes in the whole of its soft edge.
+
+        # Errors
+
+        `ValueError` when nothing is selected.
+        """
+        box = box_of(self._mask)
+        if box[3] == 0:
+            raise ValueError("a selection of nothing has no bounds")
+        return box
+
     def apply(self, image: Image, changed: Image) -> Raises[Image, ValueError]:
         """`image` with `changed` in its place where selected, and a mix of the two where partly
         selected. So any filter, your own too, works on a part of a picture:
@@ -468,6 +495,11 @@ def _of_color(
     if not (threshold >= 0.0):
         raise ValueError(f"threshold must be >= 0, not {threshold}")
     return alike(samples, wanted, threshold, transparent)
+
+
+def _numbers(box: tuple[int, int, int, int]) -> tuple[f64, f64, f64, f64]:
+    """A box of whole numbers as one of floats."""
+    return (f64(box[0]), f64(box[1]), f64(box[2]), f64(box[3]))
 
 
 def _check_box(box: tuple[f64, f64, f64, f64]) -> Raises[None, ValueError]:

@@ -102,7 +102,7 @@ def band_image(levels: Array[f64, 1], cmap: str, alpha: f64) -> Image:
     high = last if even else f64(bands)
     place = (nan, nan, nan, nan)
     bar = Colormap("", colors, colors.copy())
-    return Image(Array.zeros((1, 0)), bar, low, high, place, False, alpha, levels.copy())
+    return Image(Array.zeros((1, 0)), bar, low, high, place, False, False, alpha, levels.copy())
 
 
 def contour_levels(z: Array[f64, 2], intervals: int = 7) -> list[f64]:

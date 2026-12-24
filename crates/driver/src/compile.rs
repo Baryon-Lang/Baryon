@@ -13,6 +13,7 @@
 
 mod cores;
 pub(crate) mod functions;
+mod gpu_math;
 mod growing;
 mod helpers;
 mod instances;
