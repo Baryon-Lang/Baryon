@@ -265,3 +265,87 @@ def main():
     assert_eq!((code, report.as_str()), (Some(0), ""));
     assert_eq!(stdout, "[ 3.  7. 12. 18.]\n");
 }
+
+/// An index that adds or takes away values the loop does not change (roadmap 2.15) reads what it
+/// reads with its checks, and one out of range panics at the same pass, after the same prints.
+#[test]
+fn a_shifted_index_computes_and_panics_as_written() {
+    let program = "\
+from sys import argv
+
+
+def shifted(row: Array[f64, 1], count: int, u: int, v: int) -> f64:
+    total = 0.0
+    for c in range(count):
+        total += row[c + u - v] * row[1 + (u + c)]
+        if count > 4:
+            print(total)
+    return total
+
+
+def main() -> Raises[None, ValueError]:
+    row = Array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    print(shifted(row, 3, 2, 1), shifted(row, 4, 1, 1), shifted(row, 0, 99, -99))
+    print(shifted(row, 5, int(argv[1]), int(argv[2])))
+";
+    let directory = package("hoisting-shifted", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let before = "47.0 50.0 0.0\n";
+    let cases = [
+        (["0", "0"], "2.0\n8.0\n20.0\n40.0\n70.0\n70.0\n", ""),
+        // Past the end on the fourth pass.
+        (["2", "2"], "4.0\n14.0\n32.0\n", "index 6 is"),
+        // Before the start on the first pass.
+        (["0", "1"], "", "index -1 is"),
+    ];
+    for (arguments, printed, problem) in cases {
+        let run = Command::new(&executable).args(arguments).output().unwrap();
+        let stdout = String::from_utf8_lossy(&run.stdout).into_owned();
+        assert_eq!(stdout, format!("{before}{printed}"), "{arguments:?}");
+        let report = panic_report(&run);
+        assert_eq!(report.is_empty(), problem.is_empty(), "{report}");
+        assert!(report.contains(problem), "{report}");
+    }
+}
+
+/// A shift near the ends of `i64`: the sums made before the loop would wrap round and seem to
+/// pass, so such a loop runs as written, and stops at the step that overflows.
+#[test]
+fn a_huge_shift_keeps_the_overflow_check_of_the_index() {
+    let program = "\
+from sys import argv
+
+
+def first(row: Array[f64, 1], start: int, u: int, v: int) -> f64:
+    total = 0.0
+    for c in range(start, start + 2):
+        half = c + u
+        total += row[half + v]
+    return total
+
+
+def main() -> Raises[None, ValueError]:
+    row = Array([1.0, 2.0, 3.0])
+    print(first(row, 1, 4611686018427387904, -4611686018427387904))
+    print(first(row, 1, int(argv[1]), int(argv[2])))
+";
+    let directory = package("hoisting-huge-shift", &[("main.byn", program)]).unwrap();
+    let (output, executable) = baryon_build(&directory).unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let cases = [
+        (
+            ["9223372036854775807", "-9223372036854775807"],
+            "panic: integer overflow in `+`\n  --> main.byn:7:16\n",
+        ),
+        (
+            ["-9223372036854775808", "-9223372036854775808"],
+            "panic: integer overflow in `+`\n  --> main.byn:8:22\n",
+        ),
+    ];
+    for (arguments, expected) in cases {
+        let run = Command::new(&executable).args(arguments).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&run.stdout), "5.0\n");
+        assert_eq!(panic_report(&run), expected, "{arguments:?}");
+    }
+}
