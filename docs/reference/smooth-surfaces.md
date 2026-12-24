@@ -102,7 +102,9 @@ def main():
 
 `SmoothBivariateSpline(x, y, z, w=None, bbox=[], kx=3, ky=3, s=None, eps=1e-16)` takes
 `s = m` by default. `LSQBivariateSpline(x, y, z, tx, ty, w=None, bbox=[], kx=3, ky=3, eps=1e-16)`
-takes the knots inside the rectangle, without those at its ends. Both have:
+takes the knots inside the rectangle, without those at its ends. Without `bbox` the rectangle is
+that of the points. SciPy's `LSQBivariateSpline` takes a larger one where 0 or a knot lies outside
+the points, and its surface then differs a little: give `bbox` in both to compare them. Both have:
 
 | Call | What it gives |
 | --- | --- |

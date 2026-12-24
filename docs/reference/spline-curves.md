@@ -47,7 +47,7 @@ The list takes the arrays, so write `[x.copy(), y.copy()]` for ones you use agai
 | `k` | The degree, 1 to 5; 3 is the default |
 | `t` with `task=-1` | The knots, which `splprep` otherwise chooses |
 
-Two points in a row at the same place give "Invalid inputs.", as in SciPy: leave one out.
+Two points in a row at the same place give "Error on input data", as in SciPy: leave one out.
 
 ## Where a spline takes a value
 
@@ -150,7 +150,9 @@ def main():
 
 `s=0`, the default, goes through every point, as `make_interp_spline` does. `make_splrep` also takes
 weights `w`, the ends `xb` and `xe`, the degree `k`, the knots `t` in full, and `nest`, the most
-knots it may use. `splrep` with the same `s` can choose other knots, in SciPy too: it estimates
+knots it may use. Where `t` or `nest` leaves too few knots to come within `s`, the result is the
+closest spline on them, as `splrep` gives; SciPy's `make_splrep` then gives one further from the
+points. `splrep` with the same `s` can choose other knots, in SciPy too: it estimates
 where the next knot helps, and `make_splrep` fits again to see.
 
 ## Agreement with SciPy

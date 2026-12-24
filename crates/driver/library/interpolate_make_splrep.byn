@@ -109,7 +109,9 @@ def make_splrep(
     Its knots are the last set `generate_knots` gives, or `t`, the whole knot vector. On them it
     is the spline whose `k`-th derivative jumps least at the knots while the weighted squared
     residual `sum((w[i] * (y[i] - spl(x[i])))**2)` stays at `s`, to within a thousandth. `s=0`,
-    the default, goes through every point, as `make_interp_spline` does.
+    the default, goes through every point, as `make_interp_spline` does. Where `t` or `nest`
+    allows too few knots to come within `s`, it is the closest spline on them, as `splrep` gives;
+    SciPy's `make_splrep` searches on and gives one that is further from the points.
 
     Current limit: `bc_type="periodic"` is not built. Panics with SciPy's message where SciPy
     raises: what `generate_knots` checks, weights, knots or `nest` given with `s=0`, `t` with
@@ -130,7 +132,8 @@ def make_splrep(
         assert fpchec(x, len(x), knots, len(knots), k) == 0, "Knots do not suit the points"
     fit = _least_squares_fit(x, y, weights, knots, k)
     n = len(knots)
-    if n > 2 * (k + 1):
+    # Where not even the closest spline on these knots comes within `s`, there is nothing to smooth.
+    if n > 2 * (k + 1) and fit.fp < s:
         without = _least_squares_fit(x, y, weights, _end_knots(start, end, k), k)
         values: Array[f64, 2] = Array.zeros((len(y), 1))
         values[:, 0] = y
