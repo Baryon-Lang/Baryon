@@ -45,7 +45,7 @@ def main() -> None:
     print(Array.unravel_index(cube.argmax(), cube.shape))
     v = Array([3, 9, 2])
     print(v.argmax(axis=0), v.argmin())
-    rows, columns = Array.unravel_index(Array([1, 5, 3]), m.shape)
+    rows, columns = Array.unravel_index(indices=Array([1, 5, 3]), shape=m.shape)
     print(rows, columns)
     print(Array.where(m > 2.0, m, 0.0))
     print(Array.where(v > 2, v, -1), Array.where(v > 2, 1.5, 0.0), Array.where(v > 2, v, 0.5))
