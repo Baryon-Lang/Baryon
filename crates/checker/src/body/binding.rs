@@ -82,7 +82,7 @@ impl<'db> Body<'db> {
                 self.expression(value, None);
                 return;
             }
-            if self.unchanging_assigned(target) {
+            if self.unchanging_assigned(target) || self.unit_part_changed(target, held) {
                 self.expression(value, None);
                 return;
             }
@@ -91,7 +91,7 @@ impl<'db> Body<'db> {
                 self.expression(value, None);
                 return;
             }
-            if self.path_part_changed(target) || self.unit_part_changed(target, held) {
+            if self.path_part_changed(target) {
                 self.expression(value, None);
                 return;
             }
@@ -315,14 +315,17 @@ impl<'db> Body<'db> {
         if self.is_class_item(target) || self.is_class_element(target) {
             return self.class_item_augmented(statement, (target, current), value);
         }
-        if self.property_changed(target) || self.unchanging_assigned(target) {
+        // `q.value += 5.0` changes a quantity's part as `q.value = ...` does (roadmap
+        // 1.9.1008, Neon's issue #1379).
+        if self.property_changed(target)
+            || self.unchanging_assigned(target)
+            || self.unit_part_changed(target, current)
+        {
             self.expression(value, None);
             return;
         }
         self.change(target);
-        // `q.value += 5.0` changes a quantity's part as `q.value = ...` does (roadmap
-        // 1.9.1008, Neon's issue #1379).
-        if self.path_part_changed(target) || self.unit_part_changed(target, current) {
+        if self.path_part_changed(target) {
             self.expression(value, None);
             return;
         }

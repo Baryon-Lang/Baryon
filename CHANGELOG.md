@@ -185,6 +185,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `string.byn`, `textwrap.byn` or `window.byn`, and the imports of it; the error names the file. A
   file called `constants.byn` stays as it is: it wins over the library's module
   ([Source files](docs/reference/syntax.md#source-files)).
+- **Changing the numbers of a quantity through `q.value` is an error.** `q.value` is a copy, so
+  `q.value[0] = 9.0`, `q.value.fill(0.0)` and lending `q.value` to a function that changes it did
+  nothing, where AstroPy changes `q`. Change `q` itself, `q[0] = 9.0 * u.m`, or name the copy first,
+  `numbers = q.value` ([Changing an element](docs/reference/units.md#changing-an-element), roadmap
+  3.35.10).
 - **The angles of a transformed position are in degrees**, as in AstroPy. `.value` gave a number of
   radians without saying so, so a program that turned it into degrees now gets a wrong number and
   no error. `print` and `to_string()` without a unit write degrees too. `.degree`, `.radian` and

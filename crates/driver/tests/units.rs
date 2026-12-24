@@ -350,6 +350,83 @@ error: a quantity's `value` and `unit` cannot be assigned
     );
 }
 
+/// A change to part of `q.value` or `q.to_value(unit)`, or to either through a method or a call,
+/// would be lost with the copy, so it is reported; a copy that has a name may change.
+#[test]
+fn a_change_to_a_copy_of_the_numbers_is_reported() {
+    let program = r"
+import units as u
+
+
+def fill(numbers: InOut[Array[f64, 1]]):
+    numbers[0] = 1.0
+
+
+def grow(number: InOut[f64]):
+    number += 1.0
+
+
+def main():
+    q = Array([1.0, 2.0]) * u.m
+    q.value[0] = 9.0
+    q.value[:] *= 2.0
+    q.to_value(u.km)[0] = 9.0
+    q.value.fill(0.0)
+    fill(q.value)
+    d = 3.0 * u.m
+    grow(d.value)
+    numbers = q.value
+    numbers[0] = 9.0
+    number = d.value
+    number += 1.0
+    q[0] = 9.0 * u.m
+";
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: `q.value` is a copy, so a change to it would be lost
+  --> main.byn:14:5
+   |
+14 |     q.value[0] = 9.0
+   |     ^^^^^^^^^^ a new value on every read
+   = note: change `q` itself, with a value that has a unit, as in `q[0] = 9.0 * u.m`, or name the copy first, `value = q.value`
+
+error: `q.value` is a copy, so a change to it would be lost
+  --> main.byn:15:5
+   |
+15 |     q.value[:] *= 2.0
+   |     ^^^^^^^^^^ a new value on every read
+   = note: change `q` itself, with a value that has a unit, as in `q[0] = 9.0 * u.m`, or name the copy first, `value = q.value`
+
+error: `q.to_value(u.km)` is a copy, so a change to it would be lost
+  --> main.byn:16:5
+   |
+16 |     q.to_value(u.km)[0] = 9.0
+   |     ^^^^^^^^^^^^^^^^^^^ a new value on every read
+   = note: change `q` itself, with a value that has a unit, as in `q[0] = 9.0 * u.m`, or name the copy first, `value = q.to_value(u.km)`
+
+error: `q.value` is a copy, so a change to it would be lost
+  --> main.byn:17:5
+   |
+17 |     q.value.fill(0.0)
+   |     ^^^^^^^ a new value on every read
+   = note: change `q` itself, with a value that has a unit, as in `q[0] = 9.0 * u.m`, or name the copy first, `value = q.value`
+
+error: `q.value` is a copy, so a change to it would be lost
+  --> main.byn:18:10
+   |
+18 |     fill(q.value)
+   |          ^^^^^^^ a new value on every read
+   = note: change `q` itself, with a value that has a unit, as in `q[0] = 9.0 * u.m`, or name the copy first, `value = q.value`
+
+error: `d.value` is a copy, so a change to it would be lost
+  --> main.byn:20:10
+   |
+20 |     grow(d.value)
+   |          ^^^^^^^ a new value on every read
+   = note: name the copy first, `value = d.value`"
+    );
+}
+
 /// A quantity has `value`, `unit`, `to` and `to_value`; `value` and `unit` are not assigned, and
 /// any other name is reported.
 #[test]
