@@ -25,6 +25,7 @@ from coordinates_dated import DatedFrame, altaz_frame
 from coordinates_dated_rows import Rows, first_time, table_rows
 from coordinates_earth import EarthLocation
 from coordinates_frames import HADEC_FRAME
+from coordinates_frames_shown import air_text, frame_alone, place_text
 
 
 @default_types(f64)
@@ -151,3 +152,9 @@ class HADec[V](Struct, Copy):
     def name(self) -> str:
         """AstroPy's name of the frame, `"hadec"`."""
         return "hadec"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("HADec", [
+            f"obstime={self.obstime}", place_text(self.frame.place), air_text(self.frame.air),
+        ])

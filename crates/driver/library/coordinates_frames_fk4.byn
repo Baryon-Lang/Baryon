@@ -12,6 +12,8 @@ equinox.
 from astrobaryon.time import Time
 from coordinates_frames import equinox_parts
 from coordinates_frames_more import B1950_TT1, B1950_TT2
+from coordinates_frames_shown import fk4_alone
+from coordinates_sky_parts import equinox_time
 
 
 class FK4(Struct, Copy):
@@ -47,9 +49,18 @@ class FK4(Struct, Copy):
         self.obstime = obstime
 
     @property
+    def equinox(self) -> Time[f64]:
+        """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
+        return equinox_time(self.equinox1, self.equinox2)
+
+    @property
     def name(self) -> str:
         """The frame's name, `"fk4"`."""
         return "fk4"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return fk4_alone("FK4", self.equinox1, self.equinox2, self.obstime)
 
 
 class FK4NoETerms(Struct, Copy):
@@ -84,6 +95,15 @@ class FK4NoETerms(Struct, Copy):
         self.obstime = obstime
 
     @property
+    def equinox(self) -> Time[f64]:
+        """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
+        return equinox_time(self.equinox1, self.equinox2)
+
+    @property
     def name(self) -> str:
         """The frame's name, `"fk4noeterms"`."""
         return "fk4noeterms"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return fk4_alone("FK4NoETerms", self.equinox1, self.equinox2, self.obstime)
