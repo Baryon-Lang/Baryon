@@ -621,6 +621,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "tight_layout",
     "transforms",
     "warnings",
+    "window",
     "xbm_files",
     "xcf_read",
     "xcf_write",

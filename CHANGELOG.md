@@ -659,6 +659,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   each to its calls. `zlib.compress` takes 20% less time at level 6 and 16% less at 9, and a
   program that uses much of the library is 4 to 5% smaller. Build time is the same
   ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.25).
+- **Windows on Linux**: `window.open` shows an `Array[u8, 3]` and gives what a person does with the
+  mouse and the keyboard as a list of events
+  ([reference](docs/reference/window.md), roadmap 4.6.6.1). A program's own `window.byn` must be
+  renamed. The module is a preview, which a later release may change.
 
 ### Changed
 

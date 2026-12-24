@@ -26,10 +26,10 @@ A union that a library defines, such as [`Model1D`](astrobaryon-modeling.md), ma
 The promise covers the names this reference describes. A name that starts with an underscore, or a
 library field, function or module that no reference page lists, may change in any release.
 
-Two parts are previews and may change in any release: the image library, and the
-[`gpu` module](gpu.md) with the loops that run on a graphics card. Each preview says so at the top
-of its page. The promise and its limits are
-[decision 0105](../decisions/0105-what-1-0-0-promises.md).
+Three parts are previews and may change in any release: the image library, the [`gpu`
+module](gpu.md) with the loops that run on a graphics card, and [windows](window.md). Each preview
+says so at the top of its page. The promise and its limits are [decision
+0105](../decisions/0105-what-1-0-0-promises.md).
 
 ## How it relates to the other documents
 
@@ -66,6 +66,7 @@ of its page. The promise and its limits are
 | [Warnings](warnings.md) | The `warnings` module: `warn`, categories, filters and `catch_warnings`, with Python's names and lines, and the categories `erfa`, AstroBaryon and Photutils-Baryon warn with, `astrobaryon.utils.exceptions` among them |
 | [Parallel and vector loops](parallel-loops.md) | `prange`, reductions, the disjoint-write rule, adding into shared arrays with `accumulate=`, and `simd` |
 | [Arrays and loops on a GPU](gpu.md) | The `gpu` module: `DeviceArray`, copies between the host and a graphics card, `prange` loops that run there, `DeviceError`, and what is exact |
+| [Windows, the mouse and the keyboard](window.md) | The `window` module: opening a window, showing pixels, and what a person does, as a list of events |
 | [Tests](tests.md) | `@test` functions and how `baryon test` runs and reports them |
 
 ### Arrays
