@@ -314,7 +314,7 @@ error: `DataFrame[symbol: str, price: f64]` has no column `cost`
   --> main.byn:11:24
    |
 11 |     g = df.copy().drop("cost", axis=1)
-   |                        ^^^ not a column
+   |                        ^^^^^^ not a column
    = note: its columns are `symbol`, `price`
 
 error: `drop` takes the columns to leave out as `columns=`, or first with `axis=1`
@@ -349,7 +349,7 @@ error: `DataFrame[symbol: str, price: f64]` has no column `cost`
   --> main.byn:16:34
    |
 16 |     l = df.copy().rename(mapper={"cost": "price"}, axis="columns")
-   |                                  ^^^ not a column
+   |                                  ^^^^^^ not a column
    = note: its columns are `symbol`, `price`"#
     );
 }
