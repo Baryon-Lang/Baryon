@@ -1,0 +1,314 @@
+"""The line search of SciPy's `minimize` methods that follow a gradient (roadmap 3.20.9): a step
+along a direction that lowers the value enough and flattens the slope enough, the strong conditions
+of Wolfe. An internal file.
+
+First the search of Moré and Thuente, `search_line`, then, if it stops short, the simpler one of
+Nocedal and Wright. The steps follow `_linesearch.py` of SciPy 1.18, whose license is in
+THIRD-PARTY-NOTICES.md.
+
+A struct cannot hold a function (decision 0026), so the search does not call one. It says in `ask`
+what it needs at the step `alpha`, and its caller gives it that and looks at `ask` again.
+"""
+
+from math import inf, isfinite, sqrt
+from optimize_lbfgsb_blas import LineSearchState, empty_line_search_state, search_line
+
+FOUND: Final = 0
+"""`ask` when `alpha` is the step."""
+VALUE: Final = 1
+"""`ask` when the search needs the function's value at `alpha`."""
+SLOPE: Final = 2
+"""`ask` when it needs the slope there."""
+BOTH: Final = 3
+"""`ask` when it needs the two."""
+CONFIRM: Final = 4
+"""`ask` when `alpha` will do unless the caller has a condition of its own that it fails."""
+FAILED: Final = 5
+"""`ask` when there is no such step."""
+
+_FIRST: Final = 1
+"""`stage` of the search of Moré and Thuente."""
+_GROWING: Final = 2
+"""`stage` of the second search as its steps grow."""
+_ZOOMING: Final = 3
+"""`stage` of the second search between two steps with a good one between them."""
+
+_ROUNDS: Final = 10
+"""How often the second search grows its step, and how often it narrows it."""
+
+
+class Wolfe(Struct):
+    """A line search as it runs."""
+
+    ask: int
+    """What the search needs, one of the constants above."""
+    alpha: f64
+    """The step it needs it at, or has found."""
+    value: f64
+    """The function's value at the step found."""
+    sloped: bool
+    """Whether the gradient was found at that step too."""
+    start_value: f64
+    """The value where the search started."""
+    start_slope: f64
+    """The slope there."""
+    first_step: f64
+    """The first step to try."""
+    limits: tuple[f64, f64]
+    """The least and greatest step of the first search."""
+    greatest: f64
+    """The greatest step of the second."""
+    fall: f64
+    """The part of the starting slope the value must fall by: SciPy's `c1`."""
+    flatness: f64
+    """The part of the starting slope that may be left: SciPy's `c2`."""
+    stage: int
+    """Which search is running."""
+    rounds: int
+    """How many steps it has tried."""
+    line: LineSearchState
+    """The first search."""
+    low: f64
+    """The second search's better step."""
+    low_value: f64
+    """The value there."""
+    low_slope: f64
+    """The slope there."""
+    high: f64
+    """Its other step."""
+    high_value: f64
+    """The value there."""
+    last: f64
+    """The step it dropped last."""
+    last_value: f64
+    """The value there."""
+
+    def _begin_second(self: InOut[Self]):
+        """Starts the second search."""
+        self.stage = _GROWING
+        self.rounds = 0
+        self.low = 0.0
+        self.low_value = self.start_value
+        self.low_slope = self.start_slope
+        self.alpha = min(self.first_step, self.greatest)
+        self.ask = FAILED if self.alpha == 0.0 else VALUE
+
+    def refused(self: InOut[Self]):
+        """Goes on after a step that failed the caller's own condition."""
+        if self.stage == _FIRST:
+            self._begin_second()
+        elif self.stage == _GROWING:
+            self._grow()
+        else:
+            self._keep_low()
+
+    def given(self: InOut[Self], value: f64, slope: f64):
+        """Takes the value or the slope asked for, or both, and goes on."""
+        if self.stage == _FIRST:
+            self._more_thuente(value, slope)
+        elif self.stage == _GROWING:
+            self._growing(value, slope)
+        else:
+            self._zooming(value, slope)
+
+    def _more_thuente(self: InOut[Self], value: f64, slope: f64):
+        """A round of the first search."""
+        if self.rounds == 100:
+            self._begin_second()
+            return
+        step = Array([self.alpha])
+        tolerances = (self.fall, self.flatness, 1.0e-14)
+        outcome = search_line(self.line, value, slope, step, self.limits, False, tolerances)
+        self.rounds += 1
+        if outcome[0] == 4:
+            self.value = value
+            self.sloped = True
+            self.ask = CONFIRM
+        elif outcome[0] != 3 or not isfinite(step[0]):
+            self._begin_second()
+        else:
+            self.alpha = step[0]
+
+    def _growing(self: InOut[Self], value: f64, slope: f64):
+        """A round of the second search before it has two steps to look between."""
+        if self.ask == VALUE:
+            self.value = value
+            above = value > self.start_value + self.fall * self.alpha * self.start_slope
+            if self.rounds >= _ROUNDS:
+                # SciPy takes the longest step it tried, though its slope is not flat enough.
+                self.sloped = False
+                self.ask = FOUND
+            elif above or value >= self.low_value and self.rounds > 0:
+                step = self.alpha
+                self._zoom(step, value)
+            else:
+                self.ask = SLOPE
+            return
+        self.high_value = slope
+        if abs(slope) <= -self.flatness * self.start_slope:
+            self.sloped = True
+            self.ask = CONFIRM
+            return
+        self._grow()
+
+    def _grow(self: InOut[Self]):
+        """Takes a step twice as long, or looks back if the last one went past the lowest value. The
+        slope at the last step is in `high_value`."""
+        slope = self.high_value
+        before = self.low
+        before_value = self.low_value
+        self.low = self.alpha
+        self.low_value = self.value
+        self.low_slope = slope
+        if slope >= 0.0:
+            self._zoom(before, before_value)
+            return
+        self.rounds += 1
+        if self.low > self.greatest:
+            self.ask = FAILED
+            return
+        self.alpha = min(2.0 * self.alpha, self.greatest)
+        self.ask = VALUE
+
+    def _zoom(self: InOut[Self], high: f64, high_value: f64):
+        """Starts to look between the better step and `high`."""
+        self.stage = _ZOOMING
+        self.rounds = 0
+        self.high = high
+        self.high_value = high_value
+        self.last = 0.0
+        self.last_value = self.start_value
+        self._between()
+
+    def _between(self: InOut[Self]):
+        """Asks for the value at the lowest point of a cubic or a parabola through what is known, or
+        halfway if that is too near an end."""
+        width = self.high - self.low
+        first = min(self.low, self.high)
+        second = max(self.low, self.high)
+        step = inf
+        if self.rounds > 0:
+            step = _cubic(self)
+            margin = 0.2 * width
+            if step > second - margin or step < first + margin:
+                step = inf
+        if not isfinite(step):
+            step = _parabola(self)
+            margin = 0.1 * width
+            if not isfinite(step) or step > second - margin or step < first + margin:
+                step = self.low + 0.5 * width
+        self.alpha = step
+        self.ask = VALUE
+
+    def _narrower(self: InOut[Self]):
+        """Goes on between the two steps, unless that was tried too often."""
+        self.rounds += 1
+        if self.rounds > _ROUNDS:
+            self.ask = FAILED
+        else:
+            self._between()
+
+    def _zooming(self: InOut[Self], value: f64, slope: f64):
+        """A round of the second search between two steps."""
+        if self.ask == VALUE:
+            above = value > self.start_value + self.fall * self.alpha * self.start_slope
+            if above or value >= self.low_value:
+                self.last = self.high
+                self.last_value = self.high_value
+                self.high = self.alpha
+                self.high_value = value
+                self._narrower()
+            else:
+                self.value = value
+                self.ask = SLOPE
+            return
+        # Kept in `first_step`, which this search needs no more, for `_keep_low`.
+        self.first_step = slope
+        if abs(slope) <= -self.flatness * self.start_slope:
+            self.sloped = True
+            self.ask = CONFIRM
+            return
+        self._keep_low()
+
+    def _keep_low(self: InOut[Self]):
+        """Makes the last step the better one, with its slope from `first_step`."""
+        slope = self.first_step
+        if slope * (self.high - self.low) >= 0.0:
+            self.last = self.high
+            self.last_value = self.high_value
+            self.high = self.low
+            self.high_value = self.low_value
+        else:
+            self.last = self.low
+            self.last_value = self.low_value
+        self.low = self.alpha
+        self.low_value = self.value
+        self.low_slope = slope
+        self._narrower()
+
+
+def _cubic(search: Wolfe) -> f64:
+    """Where the cubic through the three values and the slope at the better step is least, or
+    infinity."""
+    slope = search.low_slope
+    b = search.high - search.low
+    c = search.last - search.low
+    scale = (b * c) ** 2 * (b - c)
+    if scale == 0.0:
+        return inf
+    first = search.high_value - search.low_value - slope * b
+    second = search.last_value - search.low_value - slope * c
+    cube = (c**2 * first - b**2 * second) / scale
+    square = (-(c**3) * first + b**3 * second) / scale
+    inside = square * square - 3.0 * cube * slope
+    if cube == 0.0 or not inside >= 0.0:
+        return inf
+    return search.low + (-square + sqrt(inside)) / (3.0 * cube)
+
+
+def _parabola(search: Wolfe) -> f64:
+    """Where the parabola through the two values and the slope at the better step is least, or
+    infinity."""
+    width = search.high - search.low
+    if width * width == 0.0:
+        return inf
+    rise = search.high_value - search.low_value - search.low_slope * width
+    square = rise / (width * width)
+    if square == 0.0:
+        return inf
+    return search.low - search.low_slope / (2.0 * square)
+
+
+def wolfe(
+    value: f64,
+    before: f64 | None,
+    slope: f64,
+    conditions: tuple[f64, f64],
+    limits: tuple[f64, f64],
+    greatest: f64,
+) -> Wolfe:
+    """A search from a point with this value and this slope along the direction, `before` being the
+    value at the point before it, which suggests how far to go. `conditions` are SciPy's `c1` and
+    `c2`, `limits` the least and greatest step of the first search and `greatest` that of the
+    second."""
+    fall, flatness = conditions
+    assert 0.0 < fall and fall < flatness and flatness < 1.0, _CONDITIONS
+    step = 1.0
+    if before is not None and slope != 0.0:
+        step = min(1.0, 1.01 * 2.0 * (value - before) / slope)
+        if step < 0.0:
+            step = 1.0
+    search = Wolfe(
+        BOTH, step, value, False, value, slope, step, limits, greatest, fall, flatness, _FIRST, 1,
+        empty_line_search_state(), 0.0, value, slope, 0.0, value, 0.0, value,
+    )
+    box = Array([step])
+    tolerances = (fall, flatness, 1.0e-14)
+    outcome = search_line(search.line, value, slope, box, limits, True, tolerances)
+    if outcome[0] != 3:
+        search._begin_second()
+    return search
+
+
+_CONDITIONS: Final = "'c1' and 'c2' do not satisfy '0 < c1 < c2 < 1'."
+"""SciPy's message for conditions no step can meet."""

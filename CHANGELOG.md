@@ -1089,6 +1089,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Faster: loops in a function that calls itself and passes its arrays on, such as a solver that
   halves its range, compute several elements at once. One that solves for 400 columns of 400 rows
   takes 5.8 ms where it took 19.3 (roadmap 2.34).
+- `optimize.minimize` without a method, by BFGS as in SciPy, and by `"CG"` and `"Newton-CG"`, with
+  `jac`, `hess` and `hessp`; `root` and `fsolve` for systems of equations; `linear_sum_assignment`;
+  and `rosen` with its derivatives
+  ([reference](docs/reference/optimize-methods.md), roadmap 3.20.9 and 3.20.10).
 
 ### Changed
 

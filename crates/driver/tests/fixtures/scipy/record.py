@@ -54,7 +54,33 @@ def draw_by_inverse():
         type(getattr(stats, name))._rvs = rvs
 
 
-PREPARE = {"distributions": draw_by_inverse}
+def take_options_as_keywords():
+    """Makes `minimize` and `root` take a method's options as keywords, as Baryon's do (decision
+    0071), and leaves out of `root`'s count the two calls SciPy makes to look at the function."""
+    from scipy import optimize
+
+    root = optimize.root
+    own = {"args", "method", "jac", "hess", "hessp", "bounds", "tol"}
+
+    def with_keywords(function):
+        def called(fun, x0, **given):
+            options = {name: given.pop(name) for name in set(given) - own}
+            result = function(fun, x0, options=options, **given)
+            if function is root:
+                result.nfev -= 2
+            return result
+
+        return called
+
+    optimize.minimize = with_keywords(optimize.minimize)
+    optimize.root = with_keywords(root)
+
+
+PREPARE = {
+    "distributions": draw_by_inverse,
+    "gradients": take_options_as_keywords,
+    "roots": take_options_as_keywords,
+}
 """What to change in SciPy before a program runs, by the program's name."""
 
 
