@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 /// The files of the search.
-const SEARCH: [(&str, &str); 4] = [
+const SEARCH: [(&str, &str); 6] = [
     (
         "main.byn",
         include_str!("../../../../bench/applications/tess/main.byn"),
@@ -22,8 +22,16 @@ const SEARCH: [(&str, &str); 4] = [
         include_str!("../../../../bench/applications/tess/light_curve.byn"),
     ),
     (
+        "shape.byn",
+        include_str!("../../../../bench/applications/tess/shape.byn"),
+    ),
+    (
         "star.byn",
         include_str!("../../../../bench/applications/tess/star.byn"),
+    ),
+    (
+        "transit.byn",
+        include_str!("../../../../bench/applications/tess/transit.byn"),
     ),
 ];
 
@@ -60,6 +68,8 @@ fn the_tess_search_finds_what_astropy_finds() -> io::Result<()> {
         .args([
             "sector",
             "catalog.fits",
+            "--shapes",
+            "shapes.fits",
             "--figure",
             "folded.png",
             "--stars",
@@ -72,10 +82,32 @@ fn the_tess_search_finds_what_astropy_finds() -> io::Result<()> {
     let summary = String::from_utf8_lossy(&ran.stdout);
     assert!(summary.ends_with(SUMMARY), "{summary}");
     assert!(directory.join("folded.png").exists());
+    assert!(directory.join("shapes.fits").exists());
     let shown = Command::new(show)
         .arg("catalog.fits")
         .current_dir(&directory)
         .output()?;
     assert_eq!(String::from_utf8_lossy(&shown.stdout), CATALOG);
+    Ok(())
+}
+
+/// What `shape.byn` prints when the light a planet hides is right, and the measured length, size
+/// and depth of a transit made from it are within three of their stated errors.
+const SHAPE: &str = "True\nTrue\nTrue\n0.0 1.0\n7 6\nlength True True\nratio True True\n\
+    depth True True\nTrue True\nTrue\n0\n";
+
+/// The search's measurement of a transit finds the length, depth and size it was made with, gives
+/// the same answer twice, and leaves out a star with no transit in its light curve.
+#[test]
+fn a_transit_measures_as_it_was_made() -> io::Result<()> {
+    let main = include_str!("../fixtures/tess_search/shape.byn");
+    let mut files = vec![("main.byn", main)];
+    files.extend(SEARCH.iter().filter(|(name, _)| {
+        ["shape.byn", "transit.byn", "light_curve.byn", "star.byn"].contains(name)
+    }));
+    let (_built_in, program) = built("tess-shape", &files)?;
+    let ran = Command::new(program).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), SHAPE);
     Ok(())
 }

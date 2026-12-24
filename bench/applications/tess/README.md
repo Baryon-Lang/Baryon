@@ -10,6 +10,7 @@ what each step computes.
 | File | What it is |
 | --- | --- |
 | [`main.byn`](main.byn), [`light_curve.byn`](light_curve.byn), [`star.byn`](star.byn), [`folded.byn`](folded.byn) | The search: read, clean, search, list the candidates and draw them |
+| [`shape.byn`](shape.byn), [`transit.byn`](transit.byn) | Measuring the transits found: length, depth and the planet's size ([shapes](#measuring-the-planets)) |
 | [`search.py`](search.py) | The same search with AstroPy, SciPy and NumPy |
 | [`fetch.py`](fetch.py) | Downloads a sample of a sector, or all of it, from the archive's public copy |
 | [`run.py`](run.py) | Times both programs and compares their catalogs star by star |
@@ -47,8 +48,9 @@ python3 accuracy.py cuts /tmp/planted/truth.csv /tmp/catalogs/baryon-4.fits \
 ```
 
 `main --help` lists the program's options, among them `--period-step`, which spaces the trial
-periods more finely, and `--objective snr`, AstroPy's other way to rank dips
-([accuracy](#accuracy)).
+periods more finely, `--objective snr`, AstroPy's other way to rank dips
+([accuracy](#accuracy)), and `--shapes`, which measures each transit found
+([below](#measuring-the-planets)).
 
 ## The stars
 
@@ -165,10 +167,55 @@ longest trial length fits those changes better than the dip. NASA's method takes
 
 NASA fits a planet's rounded transit after the search, which is why its depths are larger.
 
+[Measuring the transits](#measuring-the-planets) after the search does the same here.
+
 **Against exact arithmetic.** For the 40 stars where the two programs' wave heights differ most, the
 exact height was worked out in 50-digit arithmetic. Baryon is the closer one for 26 of them and
 AstroPy for 14; the median distances are 5e-15 and 1.2e-14. The first run had Baryon behind on all
 40, up to 1e-12 off, which found a mean that lost digits; #2510 fixes it.
+
+## Measuring the planets
+
+`BoxLeastSquares` finds a planet with a flat box, which is quick but reads a real transit as too
+shallow and too short. With `--shapes shapes.fits` the program then measures each star's strongest
+dip as what it is, a round planet crossing a disc that is darker toward its edge, and writes the
+transit's length, its depth and the planet's size against its star's, each with its error. AstroPy
+has no such fit, so these times and answers stand beside the comparison above, not in it.
+
+It fits the light curve as it was before the running median, with a straight line under each
+transit, so the median's bend into the dip does not matter. It draws 7,200 shapes as often as each
+is likely (Goodman and Weare 2010), because a planet's edge covers only one or two points and the
+usual errors, from the curvature at the best fit, came out several times too small.
+
+| 413 planted transits found | The search's box | The measured shape | True value within one error | Within two |
+| --- | --- | --- | --- | --- |
+| Depth, off at the median | -10.3% | +0.3% | 65% | 93% |
+| Length, off at the median | -8.7% | +0.6% | 70% | 94% |
+| Planet's size, off at the median | not given | +1.5% | 77% | 98% |
+
+Errors that are right hold the true value 68% and 95% of the time. The middle two thirds of the
+sizes are between 6% too small and 8% too large. Both the planted transits and the shape give the
+star the Sun's limb darkening, so the table does not test that choice; the planets below do.
+
+NASA's fits of the six published planets, from the same light curves:
+
+| Planet | NASA's length | Measured | NASA's depth | Measured | NASA's size | Measured |
+| --- | --- | --- | --- | --- | --- | --- |
+| WASP-12 b | 2.96 ± 0.02 h | 2.99 ± 0.02 h | 1.554 ± 0.008% | 1.537 ± 0.006% | 0.1167 ± 0.0006 | 0.1151 ± 0.0005 |
+| XO-2 N b | 2.65 ± 0.04 h | 2.67 ± 0.03 h | 1.316 ± 0.015% | 1.297 ± 0.013% | 0.1046 ± 0.0019 | 0.1056 ± 0.0010 |
+| HAT-P-33 b | 4.36 ± 0.03 h | 4.42 ± 0.05 h | 1.213 ± 0.008% | 1.218 ± 0.009% | 0.1033 ± 0.0007 | 0.1019 ± 0.0010 |
+| XO-6 b | 3.03 ± 0.02 h | 3.02 ± 0.02 h | 1.347 ± 0.009% | 1.382 ± 0.008% | 0.1149 ± 0.0005 | 0.1150 ± 0.0006 |
+| HAT-P-9 b | 3.30 ± 0.05 h | 3.32 ± 0.05 h | 1.279 ± 0.019% | 1.280 ± 0.017% | 0.1067 ± 0.0015 | 0.1054 ± 0.0016 |
+| XO-4 b | 4.43 ± 0.04 h | 4.46 ± 0.02 h | 0.850 ± 0.006% | 0.852 ± 0.007% | 0.0861 ± 0.0007 | 0.0849 ± 0.0004 |
+
+The sizes are within 1.4% of NASA's. WASP-12 b's size and XO-6 b's depth differ by two to three
+errors: every star is given the Sun's limb darkening here, and the errors do not include that,
+which probably explains it. Measuring takes 0.4 to 0.8 s a star. `accuracy.py shapes` gives the first table:
+
+```sh
+/tmp/catalogs/tess /tmp/planted planted-baryon.fits --shapes shapes.fits
+python3 accuracy.py shapes /tmp/planted/truth.csv planted-baryon.fits shapes.fits
+```
 
 ## The candidates
 
