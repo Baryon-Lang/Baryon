@@ -2,15 +2,20 @@
 and K_ν(w) e^w for Re w of 0 or more, the machinery behind the complex `iv`, `kv`, `jv`, `yv`,
 `hankel1` and `hankel2` of `special_bessel_hankel`.
 
-`scaled_ik` carries the method of `special_bessel_steed`'s `bessel_ik` (Temme 1976, Barnett et
-al. 1974, Numerical Recipes §6.7) over to complex w, as Amos's algorithms (SciPy's) work in the
-right half plane and reach the rest by rotation:
+`scaled_ik` carries the method of `special_bessel_steed`'s `bessel_ik`, that of Boost.Math's
+`bessel_ik.hpp` (Temme 1976, Thompson and Barnett 1987), over to complex w, as Amos's algorithms
+(SciPy's) work in the right half plane and reach the rest by rotation:
 
 1. Write ν = μ + l, with l whole and |μ| at most ½.
-2. CF1 gives I′_ν/I_ν, and the recurrence run down from ν to μ gives I′_μ/I_μ.
-3. K_μ and K_{μ+1} come from Temme's series below |w| = 2 and from Steed's CF2 above it; the
-   Wronskian I K′ − I′ K = −1/w then gives I_μ, and so I_ν.
-4. The recurrence run up from μ to ν gives K_ν.
+2. K_μ and K_{μ+1} come from Temme's series below |w| = 2 and from the continued fraction CF2
+   above it, and the recurrence run up from μ to ν gives K_ν and K_{ν+1}.
+3. The continued fraction CF1 gives I_{ν+1}/I_ν, and the Wronskian I_ν K_{ν+1} + I_{ν+1} K_ν = 1/w
+   then gives I_ν.
+
+`_temme_k`, `cf2_k` and `cf1_i` are Boost's `temme_ik`, `CF2_ik` and `CF1_ik` with a complex
+argument, which Boost itself does not take. Boost.Math's file is copyright (c) 2006 Xiaogang Zhang
+and (c) 2024 Matt Borland, under the Boost Software License, version 1.0; the full notice is in
+`THIRD-PARTY-NOTICES.md`. Until 1.0.0 they followed Numerical Recipes, §6.7.
 
 Below |w|² = 6(ν + 1) the power series gives I_ν, which keeps its relative precision where
 the Wronskian, for |w| far below ν, does not. From |w| = 30 and |w| above ν², Hankel's
@@ -21,15 +26,15 @@ positive real axis `scaled_ik` is `bessel_ik` itself, so that a real argument gi
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import atan2, cos, cosh, exp, hypot, log, nan, pi, pow, sin, sinh, sqrt
-from special_bessel_k import temme_gammas
+from math import atan2, cos, cosh, exp, fabs, hypot, isfinite, log, nan, pi, pow, sin, sinh, sqrt
+from special_bessel_k import gamma_parts
 from special_bessel_steed import bessel_ik
-from special_common import cospi, sinpi
+from special_common import TWO_TO_600, TWO_TO_MINUS_600, cospi, sinpi, times_power_of_two
 from special_gamma import rgamma
 
-_EPSILON: Final = 1.0e-16  # the relative size at which a continued fraction or series stops
+_EPSILON: Final = 1.0e-16  # the relative size at which a series stops
 _TINY: Final = 1.0e-300  # stands in for 0 in a modified Lentz continued fraction
-_HUGE: Final = 1.0e250  # past it, the downward recurrence of I is scaled down
+_CLOSE: Final = 4.440892098500626e-16  # 2^−51: how near 1 a continued fraction's last factor is
 _STEPS: Final = 1000000  # a bound on the steps of CF1, which needs about |w| of them
 _FAR: Final = 30.0  # from this |w|, and above ν², Hankel's expansions converge to f64
 _LARGEST_ORDER: Final = 1.2e7  # past this ν, nearer than ν², the functions are NaN
@@ -71,6 +76,11 @@ def _sqrt(z: complex128) -> complex128:
     return complex(size, z.imag / (2.0 * size))
 
 
+def _size(z: complex128) -> f64:
+    """|Re z| + |Im z|, within √2 of |z| and without its square root, for the ends of loops."""
+    return fabs(z.real) + fabs(z.imag)
+
+
 def _sinh_over(e: complex128) -> complex128:
     """sinh(e)/e, which is 1 at e = 0, with each part of sinh e from the real `sinh` and `cosh`,
     so that it keeps its relative precision for small e."""
@@ -80,69 +90,87 @@ def _sinh_over(e: complex128) -> complex128:
 
 
 def _temme_k(mu: f64, w: complex128) -> tuple[complex128, complex128]:
-    """K_μ(w) and K_{μ+1}(w) for |μ| at most ½ and |w| below 2, by Temme's series (Numerical
-    Recipes 6.7.39 to 6.7.43) at complex w."""
-    half = w / 2.0
-    angle = pi * mu
-    fact = 1.0
-    if abs(angle) >= _EPSILON:
-        fact = angle / sin(angle)
-    d = -_log(half)
-    e = d * mu
-    first, second, plus, minus = temme_gammas(mu)
-    cosh_e = complex(cosh(e.real) * cos(e.imag), sinh(e.real) * sin(e.imag))
-    f = (cosh_e * first + _sinh_over(e) * d * second) * fact
+    """K_μ(w) and K_{μ+1}(w) for |μ| at most ½ and |w| below 2: Boost's `temme_ik`, Temme's
+    series, at complex w."""
+    logarithm = _log(w / 2.0)
+    sigma = logarithm * -mu
+    power = complex_exp(-sigma)  # (w/2)^μ
+    odd, even, plus, minus = gamma_parts(mu)
+    cosine = complex(cosh(sigma.real) * cos(sigma.imag), sinh(sigma.real) * sin(sigma.imag))
+    p = (0.5 / plus) / power
+    q = power * (0.5 / minus)
+    f = (cosine * odd - _sinh_over(sigma) * logarithm * even) / (plus * minus)
+    square = w * w / 4.0
+    coefficient = complex(1.0, 0.0)
     total = f
-    power = complex_exp(e)
-    p = power * (0.5 / plus)
-    q = (0.5 / minus) / power
-    c = complex(1.0, 0.0)
-    square = half * half
     total_next = p
-    for i in range(1, 300):
-        f = (f * i + p + q) / (i * i - mu * mu)
-        c = c * square / i
-        p = p / (i - mu)
-        q = q / (i + mu)
-        term = c * f
+    for k in range(1, 300):
+        f = (f * k + p + q) / (k * k - mu * mu)
+        p = p / (k - mu)
+        q = q / (k + mu)
+        coefficient = coefficient * square / k
+        term = coefficient * f
         total = total + term
-        total_next = total_next + c * (p - f * i)
-        if abs(term) < abs(total) * _EPSILON:
+        total_next = total_next + coefficient * (p - f * k)
+        if _size(term) < _size(total) * _EPSILON:
             break
     return total, total_next * 2.0 / w
 
 
-def _steed_k(mu: f64, w: complex128) -> tuple[complex128, complex128]:
-    """K_μ(w) eʷ and K_{μ+1}(w) eʷ for |μ| at most ½ and |w| from 2, Re w of 0 or more, by
-    Steed's CF2 in Temme's form (Numerical Recipes 6.7.47 to 6.7.50) at complex w."""
+def cf2_k(mu: f64, w: complex128) -> tuple[complex128, complex128]:
+    """K_μ(w) eʷ and K_{μ+1}(w) eʷ for |μ| at most ½ and |w| from 2, Re w of 0 or more: Boost's
+    `CF2_ik` at complex w, with its Cₖ and qₖ as products, as `special_bessel_k`'s `_cf2_k` has
+    them."""
+    a = mu * mu - 0.25
     b = (w + 1.0) * 2.0
     d = 1.0 / b
-    h = d
     delta = d
-    q1 = complex(0.0, 0.0)
-    q2 = complex(1.0, 0.0)
-    a1 = 0.25 - mu * mu
-    q = complex(a1, 0.0)
-    c = a1
-    a = -a1
+    fraction = d
+    before = complex(0.0, 0.0)  # Cₖ qₖ₋₁
+    term = complex(-a, 0.0)  # Cₖ qₖ
+    q = term
     s = q * delta + 1.0
-    for i in range(1, _STEPS):
-        a -= 2.0 * i
-        c = -a * c / (i + 1.0)
-        following = (q1 - b * q2) / a
-        q1 = q2
-        q2 = following
-        q = q + following * c
+    for k in range(2, _STEPS):
+        a -= 2.0 * (k - 1)
+        inverse = 1.0 / k
+        following = (b * term - before) * inverse
+        before = term * (-a * inverse)
+        term = following
+        q = q + term
         b = b + 2.0
         d = 1.0 / (b + d * a)
-        delta = (b * d - 1.0) * delta
-        h = h + delta
+        delta = delta * (b * d - 1.0)
+        fraction = fraction + delta
         change = q * delta
         s = s + change
-        if abs(change) < abs(s) * _EPSILON:
+        if _size(change) < _size(s) * _EPSILON:
             break
     k_mu = _sqrt(pi / (w * 2.0)) / s
-    return k_mu, k_mu * (w + (mu + 0.5) - h * a1) / w
+    return k_mu, k_mu * (w + (mu + 0.5) + fraction * (mu * mu - 0.25)) / w
+
+
+def cf1_i(nu: f64, w: complex128) -> complex128:
+    """I_{ν+1}(w)/I_ν(w) for Re w of 0 or more: Boost's `CF1_ik`, the continued fraction of
+    Abramowitz and Stegun 9.1.73 by the modified Lentz method (Lentz, Applied Optics 15, 668,
+    1976), at complex w. It takes few steps while |w| is below ν and about |w| above."""
+    twice = 2.0 / w
+    c = complex(_TINY, 0.0)
+    d = complex(0.0, 0.0)
+    fraction = c
+    for k in range(1, _STEPS):
+        b = twice * (nu + k)
+        c = b + 1.0 / c
+        d = b + d
+        if _size(c) == 0.0:
+            c = complex(_TINY, 0.0)
+        if _size(d) == 0.0:
+            d = complex(_TINY, 0.0)
+        d = 1.0 / d
+        change = c * d
+        fraction = fraction * change
+        if _size(change - 1.0) <= _CLOSE:
+            break
+    return fraction
 
 
 def _series_i(nu: f64, w: complex128) -> complex128:
@@ -210,50 +238,34 @@ def scaled_ik(nu: f64, w: complex128) -> tuple[complex128, complex128]:
     whole = int(nu + 0.5)
     mu = nu - whole
     inverse = 1.0 / w
-    twice = inverse * 2.0
-    ratio = inverse * nu
-    if abs(ratio) < _TINY:
-        ratio = complex(_TINY, 0.0)
-    b = twice * nu
-    d = complex(0.0, 0.0)
-    c = ratio
-    for step in range(_STEPS):
-        b = b + twice
-        d = b + d
-        if abs(d) < _TINY:
-            d = complex(_TINY, 0.0)
-        d = 1.0 / d
-        c = b + 1.0 / c
-        if abs(c) < _TINY:
-            c = complex(_TINY, 0.0)
-        change = c * d
-        ratio = ratio * change
-        if abs(change - 1.0) < _EPSILON:
-            break
-    value = complex(_TINY, 0.0)
-    slope = ratio * value
-    top = value
-    for level in range(whole):
-        following = inverse * (nu - level) * value + slope
-        slope = inverse * (nu - level - 1.0) * following + value
-        value = following
-        if abs(value) > _HUGE:
-            value = value / _HUGE
-            slope = slope / _HUGE
-            top = top / _HUGE
-    k_mu = complex(0.0, 0.0)
+    k_nu = complex(0.0, 0.0)
     k_next = complex(0.0, 0.0)
     if radius < 2.0:
-        k_mu, k_next = _temme_k(mu, w)
-        k_mu = k_mu * complex_exp(w)
-        k_next = k_next * complex_exp(w)
+        k_nu, k_next = _temme_k(mu, w)
+        growth = complex_exp(w)
+        k_nu = k_nu * growth
+        k_next = k_next * growth
     else:
-        k_mu, k_next = _steed_k(mu, w)
-    i_mu = inverse / (slope / value * k_mu - (inverse * mu * k_mu - k_next))
+        k_nu, k_next = cf2_k(mu, w)
+    # K_ν and K_{ν+1} are fractions times 2^`power`, so that a K_ν past the range of `f64` still
+    # gives I_ν, which is as small as K_ν is large.
+    power = 0
     for level in range(1, whole + 1):
-        following = twice * (mu + level) * k_next + k_mu
-        k_mu = k_next
+        following = inverse * (2.0 * (mu + level)) * k_next + k_nu
+        k_nu = k_next
         k_next = following
+        if _size(k_next) > TWO_TO_600:
+            k_nu = k_nu * TWO_TO_MINUS_600
+            k_next = k_next * TWO_TO_MINUS_600
+            power += 600
+    second = _times_power(k_nu, power)
+    if not (isfinite(second.real) and isfinite(second.imag)):
+        second = complex(nan, nan)  # an infinity of unknown direction, which SciPy gives as NaN too
     if nu < 170.0 and radius * radius < 6.0 * (nu + 1.0):
-        return _series_i(nu, w), k_mu
-    return top / value * i_mu, k_mu
+        return _series_i(nu, w), second
+    return _times_power(inverse / (k_nu * cf1_i(nu, w) + k_next), -power), second
+
+
+def _times_power(value: complex128, power: int) -> complex128:
+    """`value` 2^`power`, each part by `times_power_of_two`."""
+    return complex(times_power_of_two(value.real, power), times_power_of_two(value.imag, power))
