@@ -95,6 +95,23 @@ fn isophote_names_are_photutils() -> io::Result<()> {
     )
 }
 
+/// The arrays of an `IsophoteList` have the types of Photutils 3.2.0, what one sample cannot give
+/// is NaN, and the table reads back from CSV with its whole numbers (roadmap 1.14.62). The first
+/// four lines are Photutils' own output.
+#[test]
+fn isophote_lists_have_photutils_types() -> io::Result<()> {
+    prints(
+        "photutils-isophote-types",
+        include_str!("../fixtures/isophote/types.byn"),
+        "[ 1 13 13 13 14 19 29 43] 0 [ 0 10 10 10 12 10 20 10]\n\
+         [0 0 0 0 0 0 0 0] True [2.22222222 3.33333333 5.         7.5       ]\n\
+         nan nan nan 0.0 nan\n\
+         [ nan   1.   1.   5.  11.  31.  62. 143.]\n\
+         True True\n\
+         8 True [0 0 0 0 0 0 0 0] nan\n",
+    )
+}
+
 /// What Photutils 3.1.1 got wrong and 3.2.0 fixed: centres half a pixel off with the nearest
 /// pixel and from `find_center`, settings that stayed in the caller's ellipse, an ellipticity
 /// held at 0, a first ellipse that is a circle, a masked central pixel, pixels of NaN, images with

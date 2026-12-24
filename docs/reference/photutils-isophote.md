@@ -130,8 +130,11 @@ An `Isophote` has the ellipse, `.sma`, `.ellipticity`, `.orientation`, `.x_cente
 | `.n_iter`, `.stop_code`, `.valid` | The fit's iterations, its stop code and whether it is usable |
 | `.values`, `.sampled_coordinates()`, `.geometry` | The samples, their image coordinates, and a copy of the ellipse |
 
-A field is None where 3.1.1's is None: the central pixel's `rms`, and the errors and deviations
-where their fit fails. `iso.fix_geometry(other)` gives it `other`'s ellipse.
+A number that was not or could not be measured is NaN, as in Photutils 3.2.0: the central pixel's
+`rms`, areas, fluxes and pixel counts, and the errors and deviations where their fit fails. Test it
+with `isnan(iso.rms)`: 3.1.1 and Baryon 0.5.0 gave None, so a test `iso.rms is None` left from them
+is now always false. The counts of pixels are floats for that reason. `iso.fix_geometry(other)`
+gives an isophote `other`'s ellipse.
 
 ### What the errors mean
 
@@ -159,10 +162,11 @@ An `IsophoteList` is used as a list: `isolist[0]` and `isolist[-1]` are its isop
 `len(isolist)` counts them, `for iso in isolist:` goes through them, and `isolist[2:5]` and `isolist
 + other` are lists of copies. `isolist[1] = iso`, `del isolist[1]`, `.insert(1, iso)` and
 `.extend(other)` change it. `.isophotes` is the `list[Isophote]` it holds. Each field above, `sma`
-to `b4_err`, is also a property of the list: an `Array[f64, 1]` with one value per isophote, NaN for
-None and 1 or 0 for `valid`; `.get_names()` lists the names of these properties. `.sort()` sorts by
-semimajor axis, `.append(iso)` adds one and `.get_closest(sma)` gives a copy of the nearest, or
-raises `ValueError` for an empty list.
+to `b4_err`, is also a property of the list, an array with one value per isophote: whole numbers for
+`n_data`, `n_discarded`, `n_iter` and `stop_code`, booleans for `valid`, so that
+`isolist.sma[isolist.valid]` chooses the usable ones, and floats for the rest. `.get_names()` lists
+the names of these properties. `.sort()` sorts by semimajor axis, `.append(iso)` adds one and
+`.get_closest(sma)` gives a copy of the nearest, or raises `ValueError` for an empty list.
 
 `isolist.to_table()` is a `DataFrame[IsophoteRow]`, one row per isophote, and `iso.to_table()` one
 of a single row. The columns are Photutils' main ones: `sma`, `intensity`, `intensity_err`,
@@ -414,6 +418,8 @@ Photutils 3.2.0, of December 2026, says that these results of 3.1.1 were wrong. 
 | `fix_center`, `fix_pa`, `fix_eps` and `linear` stay in force for the next call | They end with the call |
 | A pixel of NaN spoils the isophotes that cross it | It is left out |
 | A masked central pixel raises `IndexError` | Its isophote has an intensity of NaN |
+| A number that was not measured, such as the central pixel's `rms`, is None | NaN |
+| Baryon 0.5.0: a list's `n_data`, `n_flag`, `n_iter` and `stop_code` are floats, and `valid` is 1.0 or 0.0 | Whole numbers, and booleans |
 | An `x0` or `y0` of 0 in `EllipseSample` means the image's centre | It means 0 |
 | `build_ellipse_model` swings round where the position angle passes 0 or 180 degrees, leaves out the last isophote, and draws `fill` where the model is 0 | It does none of these |
 
@@ -435,7 +441,7 @@ Photutils 3.2.0, of December 2026, says that these results of 3.1.1 were wrong. 
 | `isolist[2:5]`, `isolist + other`, `isolist.extend(other)` | The same | The isophotes are copied, where Photutils shares them |
 | `isolist += other` | `isolist.extend(other)` | `+=` on the list copies it all again |
 | `iso.sample` | `iso.values`, `iso.geometry`, `iso.sampled_coordinates()` | An isophote keeps its samples, not the image |
-| `isolist.to_table()`, `iso.to_table()` | The same, a `DataFrame[IsophoteRow]` | The main columns only, read as `table.sma`; angles are plain numbers of degrees; None is NaN |
+| `isolist.to_table()`, `iso.to_table()` | The same, a `DataFrame[IsophoteRow]` | The main columns only, read as `table.sma`; angles are plain numbers of degrees |
 | `print(iso)` | `print(iso.to_table())` | `print` shows a struct's fields |
 | `isolist.to_table(columns="all")` | `DataFrame({"sma": isolist.sma, "rms": isolist.rms})`, with the columns wanted | [The columns are named with their values](photutils-catalog.md#choosing-the-tables-columns) |
 | `INTEGRATORS` | Not provided | A dictionary of Photutils' internal classes; `integration_mode` takes their names |

@@ -193,6 +193,24 @@ million rows by the number of different values of the first key, before (`main` 
 | `sum` by two integers, 4 cores | 39, 25 | 47, 45 | 63, 50 | 66, 52 | 72, 55 |
 | `drop_duplicates` of a float, 4 cores | 30, 12 | 28, 24 | 32, 32 | 40, 39 | 43, 46 |
 
+In smaller tables the hash table still fits in the processor's cache, so it pays for more keys: up
+to about one different key in four rows, or 30,000 of them (roadmap 3.13.56). Running sums and the
+like sort the rows in any case and keep the limit of one in 12. `unique` of numbers needs no order
+of the keys, so it uses the hash table up to one in four at every size. Tables with one different
+float in five rows, before and now, in milliseconds, the fastest over four runs of the program:
+
+| | 5,000 rows | 20,000 | 100,000 | 200,000 with 25,000 keys |
+| --- | --- | --- | --- | --- |
+| `mean`, 1 core | 0.12, 0.07 | 0.53, 0.41 | 4.2, 2.8 | 10.7, 5.0 |
+| `mean`, 4 cores | 0.14, 0.07 | 0.60, 0.37 | 4.5, 3.0 | 7.4, 5.2 |
+| `median`, 1 core | 0.12, 0.10 | 0.55, 0.53 | 4.4, 3.9 | 12.7, 6.9 |
+| `median` by two integers, 1 core | 0.17, 0.11 | 0.87, 0.58 | 6.0, 4.4 | 19.6, 7.0 |
+| `drop_duplicates`, 1 core | 0.09, 0.06 | 0.43, 0.29 | 2.9, 1.9 | 9.2, 3.6 |
+| `unique`, 1 core | 0.08, 0.02 | 0.36, 0.17 | 2.3, 0.9 | 7.0, 2.2 |
+
+At 50,000 rows with 10,000 keys a `median` and a `nunique` on one core take 0.3 ms longer, and on
+four cores as long as before.
+
 A sample of 256 rows or more says the same for tables from 1,000 rows on. For two keys with a float
 among them it looks at the pairs, before either column is numbered. When many pairs are different the
 rows are sorted once by both. A million rows by the number of different pairs of two floats, such as
