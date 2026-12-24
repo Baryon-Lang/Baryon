@@ -80,6 +80,7 @@ from images_analysis_multilevel import threshold_minimum as threshold_minimum
 from images_analysis_multilevel import threshold_multiotsu as threshold_multiotsu
 from images_analysis_noise import denoise_tv_chambolle as denoise_tv_chambolle
 from images_analysis_noise import random_noise as random_noise
+from images_analysis_patches import denoise_nl_means as denoise_nl_means
 from images_analysis_peaks import peak_local_max as peak_local_max
 from images_analysis_rebuild import reconstruction as reconstruction
 from images_analysis_regions import RegionProperties as RegionProperties
@@ -105,3 +106,5 @@ from images_analysis_warps import rescale as rescale
 from images_analysis_warps import resize as resize
 from images_analysis_warps import rotate as rotate
 from images_analysis_warps import warp as warp
+from images_analysis_wavelets import denoise_wavelet as denoise_wavelet
+from images_analysis_wavelets import estimate_sigma as estimate_sigma
