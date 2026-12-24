@@ -45,19 +45,22 @@ fn faults_fixed_in_photutils_3_2_are_not_here() -> io::Result<()> {
     )
 }
 
-/// Circles and rings, whose edge pixels are worked out in batches (roadmap 4.7.48), sum to the
-/// last bit what the weights of their masks, found one pixel at a time, sum: from a part of a
-/// pixel to more edge pixels than a batch holds, on pixel centres, on their edges, between and
-/// across the edges of the image, by every method, with NaN and infinite pixels left out.
+/// Circles, ellipses and their rings, whose pixels are settled a few rows at a time and a circle's
+/// edge pixels worked out in batches (roadmap 4.7.48 and 4.7.68), and rectangles, whose pixels are
+/// asked for one by one, sum to the last bit what the weights of their masks, found one pixel at
+/// a time, sum: from a part of a pixel to more edge pixels than a batch and more rows than a strip
+/// hold, on pixel centres, on their edges, between and across the edges of the image, by every
+/// method, with NaN and infinite pixels left out by the statistics and by a mask.
 #[test]
-fn circles_and_rings_sum_what_their_masks_weigh() -> io::Result<()> {
+fn apertures_sum_what_their_masks_weigh() -> io::Result<()> {
     prints(
-        "photutils-circles-and-masks",
+        "photutils-apertures-and-masks",
         "\
 from math import isfinite
 
 from photutils.aperture import ApertureMask, ApertureStats, CircularAnnulus, CircularAperture
-from photutils.aperture import PixelAperture
+from photutils.aperture import EllipticalAnnulus, EllipticalAperture, PixelAperture
+from photutils.aperture import RectangularAnnulus, RectangularAperture, aperture_photometry
 
 
 def weighed(mask: ApertureMask, data: Array[f64, 2]) -> tuple[f64, f64]:
@@ -78,11 +81,16 @@ def weighed(mask: ApertureMask, data: Array[f64, 2]) -> tuple[f64, f64]:
 def differences[A: PixelAperture](
     data: Array[f64, 2], aperture: A, masks: list[ApertureMask], method: str, subpixels: int,
 ) -> Raises[int, ValueError]:
+    table = aperture_photometry(
+        data, aperture, mask=~isfinite(data), method=method, subpixels=subpixels,
+    )
     stats = ApertureStats(data, aperture, sum_method=method, subpixels=subpixels)
     found = 0
     for k in range(len(masks)):
         total, area = weighed(masks[k], data)
         if area > 0.0 and (stats.sum[k] != total or stats.sum_aper_area[k] != area):
+            found += 1
+        if area > 0.0 and table.aperture_sum[k] != total:
             found += 1
     return found
 
@@ -101,10 +109,23 @@ def main() -> Raises[None, ValueError]:
             circle = CircularAperture(places, r)
             masks = circle.to_mask(method=method, subpixels=subpixels)
             different += differences(data, circle, masks, method, subpixels)
+            ellipse = EllipticalAperture(places, r, 0.6 * r, theta=0.4)
+            masks = ellipse.to_mask(method=method, subpixels=subpixels)
+            different += differences(data, ellipse, masks, method, subpixels)
+            box = RectangularAperture(places, r, 0.6 * r, theta=0.4)
+            masks = box.to_mask(method=method, subpixels=subpixels)
+            different += differences(data, box, masks, method, subpixels)
             for width in [0.05, 0.6, 4.0]:
-                ring = CircularAnnulus(places, r, r + width)
+                far = r + width
+                ring = CircularAnnulus(places, r, far)
                 masks = ring.to_mask(method=method, subpixels=subpixels)
                 different += differences(data, ring, masks, method, subpixels)
+                oval = EllipticalAnnulus(places, r, far, 0.6 * far, theta=2.0)
+                masks = oval.to_mask(method=method, subpixels=subpixels)
+                different += differences(data, oval, masks, method, subpixels)
+                frame = RectangularAnnulus(places, r, far, 0.6 * far, theta=2.0)
+                masks = frame.to_mask(method=method, subpixels=subpixels)
+                different += differences(data, frame, masks, method, subpixels)
     print(different)
 ",
         "0\n",

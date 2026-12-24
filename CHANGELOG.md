@@ -78,6 +78,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `int(text)` takes less than half the time, with the same results: a million short numbers take 8 ms
   on one core, where they took 19 in 0.5.0. `float(text)`, 11 to 16% slower since 0.5.0, is level
   with it again (roadmap 2.43).
+- Faster: photometry in apertures of every shape, with the same digits. Against 0.5.0 on one core,
+  exact sums in ellipses of 4 pixels and more take a fifth to a half less time, sums by the pixels'
+  centres up to half less, and no combination of shape, size and method takes longer
+  ([times](bench/photutils/README.md#every-shape-size-and-method), roadmap 4.7.68).
 
 ### What may need a change in your program
 

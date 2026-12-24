@@ -99,6 +99,37 @@ What they say:
   made, on every core. So on one core Baryon takes 1.7 times as long for three properties and 1.1
   times for thirteen, and on four cores it is 1.4 and 2.4 times faster.
 
+### Every shape, size and method
+
+`aperture_photometry` on one core, its time over that of Baryon 0.5.0, whose digits it gives
+(roadmap 4.7.48 and 4.7.68). Below 1 is faster. `r` is the radius or the longer half-width in
+pixels, `subpixel` takes 5 by 5 samples, and the rows of 0.4 and 2 pixels time 10,000 apertures.
+Measured on 2026-12-24, each the fastest of 20 runs taken in turns.
+
+| r | Method | Circle | Its ring | Ellipse | Its ring | Rectangle | Its ring | Polygon |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.4 | `exact` | 0.81 | 0.62 | 0.96 | 0.99 | 0.31 | 0.26 | 0.19 |
+| 0.4 | `center` | 0.90 | 0.71 | 0.90 | 0.90 | 0.97 | 0.87 | 0.42 |
+| 0.4 | `subpixel` | 0.82 | 0.86 | 0.93 | 0.96 | 1.00 | 1.01 | 0.64 |
+| 2 | `exact` | 0.49 | 0.56 | 0.86 | 0.92 | 0.26 | 0.24 | 0.16 |
+| 2 | `center` | 0.69 | 0.72 | 0.72 | 0.74 | 0.90 | 0.86 | 0.33 |
+| 2 | `subpixel` | 0.69 | 0.86 | 0.90 | 0.89 | 0.95 | 0.94 | 0.61 |
+| 12 | `exact` | 0.55 | 0.62 | 0.73 | 0.72 | 0.33 | 0.34 | 0.11 |
+| 12 | `center` | 0.45 | 0.62 | 0.48 | 0.54 | 0.65 | 0.73 | 0.15 |
+| 12 | `subpixel` | 0.67 | 0.87 | 0.73 | 0.65 | 0.88 | 0.98 | 0.30 |
+| 60 | `exact` | 0.58 | 0.86 | 0.58 | 0.58 | 0.46 | 0.50 | 0.07 |
+| 60 | `center` | 0.43 | 0.64 | 0.44 | 0.48 | 0.75 | 0.76 | 0.08 |
+| 60 | `subpixel` | 0.65 | 0.92 | 0.54 | 0.54 | 0.91 | 1.00 | 0.12 |
+| 300 | `exact` | 0.59 | 0.93 | 0.42 | 0.49 | 0.68 | 0.77 | 0.06 |
+| 300 | `center` | 0.44 | 0.67 | 0.38 | 0.43 | 0.73 | 0.74 | 0.06 |
+| 300 | `subpixel` | 0.56 | 0.96 | 0.44 | 0.45 | 0.91 | 1.00 | 0.07 |
+
+With errors and a mask, and at 1 and 4 pixels, the ratios lie in the same range. Three things make
+them so. A circle's and an ellipse's fractions are found a few rows at a time, few enough to stay in
+the nearest cache: finding a whole box first made a circle of 900 pixels a tenth slower. An aperture
+of a few pixels is still asked for one pixel at a time, as preparing the rows costs more than it
+saves. And the table is filled a column at a time, which saves every aperture 25 nanoseconds.
+
 ### Polygons by their corners
 
 20,000 regular polygons 4 pixels from the centre, in milliseconds, before and after roadmap 4.7.60,
