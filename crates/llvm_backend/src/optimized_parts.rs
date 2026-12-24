@@ -32,7 +32,7 @@
 //! modules depends on the program alone, never on the machine's cores, so a program is compiled to
 //! the same machine code everywhere.
 
-use crate::library_parts::{gather, is_library, library_count};
+use crate::library_parts::{gather, library_count, may_part};
 use crate::module::Definition;
 use crate::second_calls::second_calls;
 use crate::{Module, linkage, split};
@@ -53,8 +53,8 @@ pub(crate) const FEW: usize = 4;
 /// about a second of `clang -O2`. A program with less than twice this stays whole: it takes about
 /// two seconds as it is, and what LLVM concludes from all calls of a function together is worth
 /// more to a small program. One of 3.9 MB that solves equations with `solve_ivp` took 1 to 7% more
-/// instructions when it was cut in two. One that is mostly the standard library's code is cut finer
-/// (the `library_parts` module).
+/// instructions when it was cut in two. One that is mostly the library's code for
+/// tables or FITS files is cut finer (the `library_parts` module).
 const SMALL_PART: usize = 2_000_000;
 
 /// The largest function a module gets a copy of, in bytes of text: about 200 instructions, or five
@@ -66,8 +66,9 @@ impl Module<'_, '_> {
     /// The program as at most `parts` modules that `clang` can optimize at once and link together,
     /// running as fast as one module would (the `optimized_parts` module says how). Each function
     /// is defined in one module, with internal copies of small ones where others call them. A
-    /// program with less than 4 MB of function text, and less than 1 MB of the standard library's,
-    /// comes back as one module, the same text [`finish`](Self::finish) writes.
+    /// program with less than 4 MB of function text, and less than 1.5 MB of the library's for
+    /// tables and FITS files, comes back as one module, the same text [`finish`](Self::finish)
+    /// writes.
     ///
     /// Splitting changes no result: each function's text is the same in any module.
     ///
@@ -105,7 +106,7 @@ impl Module<'_, '_> {
             .collect();
         let total: usize = sizes.iter().sum();
         let library: Vec<bool> = (self.definitions.iter())
-            .map(|definition| is_library(&definition.symbol))
+            .map(|definition| may_part(&definition.symbol))
             .collect();
         let shared: usize = (sizes.iter().zip(&library))
             .filter(|(_, library)| **library)

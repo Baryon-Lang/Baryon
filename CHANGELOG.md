@@ -2047,9 +2047,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   time on four cores: a program that reads, groups and joins tables builds in 2.0 s where it took
   4.6, and the example `find_stars.byn` in 1.9 s where it took 4.0. They run as fast as before
   ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.44).
-- Release builds of small programs take about as long as in 0.5.0 again, and the programs run as fast
-  as before: on four cores, one that prints a CSV file builds in 0.7 s where it took 1.4, one that
-  groups it in 1.2 s where it took 3.5, and one that prints a FITS header in 0.65 s where it took 1.5
+- Release builds of small programs with tables or FITS files take less time on four cores, and the
+  programs run as fast as before: one that prints a CSV file builds in 0.6 s where it took 1.4, one
+  that groups it in 1.5 s where it took 3.5, and one that prints a FITS header in 0.9 s where it took
+  2.6
   ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.53).
 - **Labels of PNG and PDF plots draw the signs of formulas**: `"B (W m⁻²)"`, `"1/√N"`, `"λ (Å)"`
   and `"iħ ∂ψ/∂t"`, whose signs came out as empty boxes. A PDF file holds only the characters it
