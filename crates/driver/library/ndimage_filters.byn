@@ -19,6 +19,10 @@ from ndimage_lines import line_count, line_of, mapped, mapping, mode_code, set_l
 
 DBL_EPSILON: Final = 2.220446049250313e-16  # C's DBL_EPSILON: weights this close are "equal"
 
+# How many values of a long line are worked out at once. They and the part of the line they read
+# take 64 KiB, and stay in the processor's caches while every weight passes over them.
+STRETCH: Final = 4096
+
 
 def _symmetry(weights: Array[f64, 1]) -> int:
     """1 when the odd-length `weights` are symmetric about their centre to within
@@ -44,28 +48,76 @@ def _correlated_line(
     line: Array[f64, 1], weights: Array[f64, 1], symmetry: int, origin: int, mode: int,
     cval: f64,
 ) -> Array[f64, 1]:
-    """`line` correlated with `weights` centred at `len(weights) // 2 + origin`, with
-    `NI_Correlate1D`'s three sums. The whole line takes one weight before the next: each value
-    gets its terms in SciPy's order, so the bits are the same, and the processor adds several
-    values at once. Cost: one multiply-add per value and weight, half that for a symmetric
-    kernel."""
+    """`line` correlated with `weights` centred at `len(weights) // 2 + origin`. A line longer
+    than a stretch is worked out a stretch at a time, on every core unless it is small."""
     length = len(line)
     size = len(weights)
     before = size // 2
     after = size - before - 1
     buffer = extended(line, before + origin, after - origin, mode, cval)
+    if length <= STRETCH:
+        return _correlated_stretch(buffer, weights, symmetry, 0, length)
+    if length * size < SHARED_STEPS:
+        result: Array[f64, 1] = Array.zeros(length)
+        for first in range(0, length, STRETCH):
+            taken = min(STRETCH, length - first)
+            result[first:first + taken] = _correlated_stretch(
+                buffer, weights, symmetry, first, taken
+            )
+        return result
+    count = (length + STRETCH - 1) // STRETCH
+    values: Array[f64, 2] = Array.zeros((count, STRETCH))
+    for run in prange(count):
+        start = run * STRETCH
+        some = min(STRETCH, length - start)
+        values[run, :some] = _correlated_stretch(buffer, weights, symmetry, start, some)
+    return values.reshape(count * STRETCH)[:length].copy()
+
+
+def _correlated_stretch(
+    buffer: Array[f64, 1], weights: Array[f64, 1], symmetry: int, first: int, length: int,
+) -> Array[f64, 1]:
+    """The `length` values from `first` on of the extended line `buffer` correlated with
+    `weights`, with `NI_Correlate1D`'s three sums. The stretch takes a few weights before the
+    next: each value gets its terms in SciPy's order, so the bits are the same, and the processor
+    adds several values at once. Cost: one multiply-add per value and weight, half that for a
+    symmetric kernel."""
+    size = len(weights)
+    before = size // 2
     if symmetry == 0:
-        plain = weights[size - 1] * buffer[size - 1:size - 1 + length]
-        for k in range(size - 1):
-            plain += weights[k] * buffer[k:k + length]
+        plain = weights[size - 1] * buffer[first + size - 1:first + size - 1 + length]
+        together = (size - 1) // 4 * 4
+        for k in range(0, together, 4):
+            a = first + k
+            plain = (
+                plain
+                + weights[k] * buffer[a:a + length]
+                + weights[k + 1] * buffer[a + 1:a + 1 + length]
+                + weights[k + 2] * buffer[a + 2:a + 2 + length]
+                + weights[k + 3] * buffer[a + 3:a + 3 + length]
+            )
+        for k in range(together, size - 1):
+            plain += weights[k] * buffer[first + k:first + k + length]
         return plain
-    result = weights[before] * buffer[before:before + length]
-    for k in range(before):
-        far = size - 1 - k
+    middle = first + before
+    result = weights[before] * buffer[middle:middle + length]
+    pairs = before // 2 * 2 if symmetry > 0 else 0
+    for k in range(0, pairs, 2):
+        near = first + k
+        far = first + size - 1 - k
+        result = (
+            result
+            + (buffer[near:near + length] + buffer[far:far + length]) * weights[k]
+            + (buffer[near + 1:near + 1 + length] + buffer[far - 1:far - 1 + length])
+            * weights[k + 1]
+        )
+    for k in range(pairs, before):
+        near = first + k
+        far = first + size - 1 - k
         if symmetry > 0:
-            result += (buffer[k:k + length] + buffer[far:far + length]) * weights[k]
+            result += (buffer[near:near + length] + buffer[far:far + length]) * weights[k]
         else:
-            result += (buffer[k:k + length] - buffer[far:far + length]) * weights[k]
+            result += (buffer[near:near + length] - buffer[far:far + length]) * weights[k]
     return result
 
 

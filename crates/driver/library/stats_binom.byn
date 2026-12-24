@@ -1,0 +1,266 @@
+"""The binomial distribution of the `stats` module, `scipy.stats.binom` (roadmap 3.23.1).
+
+The functions above the class are the standard distribution, with `loc` 0;
+the class shifts them. An internal file: a program imports `binom` from `stats`.
+"""
+
+from math import nan, sqrt
+from random import Generator
+
+from special import bdtr, bdtrc
+from stats_densities import binomial_logarithm, binomial_probability
+from stats_draws import open_uniforms
+
+
+def _valid(n: int, p: f64) -> bool:
+    """Whether `n` and `p` describe a binomial distribution."""
+    return n >= 0 and p >= 0.0 and p <= 1.0
+
+
+@elementwise
+def _pmf(k: f64, n: int, p: f64) -> f64:
+    """The probability of `k` successes, by Loader's saddle-point form."""
+    return binomial_probability(k, f64(n), p, 1.0 - p) if _valid(n, p) else nan
+
+
+@elementwise
+def _logpmf(k: f64, n: int, p: f64) -> f64:
+    """The logarithm of `_pmf`."""
+    return binomial_logarithm(k, f64(n), p, 1.0 - p) if _valid(n, p) else nan
+
+
+@elementwise
+def _cdf(k: f64, n: int, p: f64) -> f64:
+    """The probability of at most `k` successes."""
+    if not _valid(n, p):
+        return nan
+    if k < 0.0:
+        return 0.0
+    return 1.0 if k >= f64(n) else bdtr(k, f64(n), p)
+
+
+@elementwise
+def _sf(k: f64, n: int, p: f64) -> f64:
+    """The probability of more than `k` successes."""
+    if not _valid(n, p):
+        return nan
+    if k < 0.0:
+        return 1.0
+    return 0.0 if k >= f64(n) else bdtrc(k, f64(n), p)
+
+
+@elementwise
+def _ppf(q: f64, n: int, p: f64) -> f64:
+    """The smallest number whose `_cdf` is at least `q`, by halving the range from 0 to `n`."""
+    if not (_valid(n, p) and q >= 0.0 and q <= 1.0):
+        return nan
+    if q == 0.0:
+        return -1.0
+    if q == 1.0:
+        return f64(n)
+    high = f64(n)
+    low = -1.0
+    while high - low > 1.0:
+        middle = (low + high) // 2.0
+        if middle <= low or middle >= high:
+            break  # past 2**53 no number lies between them
+        if _cdf(middle, n, p) >= q:
+            high = middle
+        else:
+            low = middle
+    return high
+
+
+@elementwise
+def _isf(q: f64, n: int, p: f64) -> f64:
+    """The smallest number whose `_sf` is at most `q`, by halving the range from 0 to `n`."""
+    if not (_valid(n, p) and q >= 0.0 and q <= 1.0):
+        return nan
+    if q == 1.0:
+        return -1.0
+    if q == 0.0:
+        return f64(n)
+    high = f64(n)
+    low = -1.0
+    while high - low > 1.0:
+        middle = (low + high) // 2.0
+        if middle <= low or middle >= high:
+            break  # past 2**53 no number lies between them
+        if _sf(middle, n, p) <= q:
+            high = middle
+        else:
+            low = middle
+    return high
+
+
+class binom(Struct, Copy):
+    """The binomial distribution: how many of `n` tries succeed, each with probability `p`.
+
+    `binom(n, p)` fixes the parameters, and its methods take what is left, `binom(n, p).cdf(k)`.
+    Each method can also be called on the class with the parameters after its own argument, as in
+    SciPy: `binom.cdf(k, n, p)`. A number gives a number and an array gives an array, element by
+    element. A parameter outside its range gives NaN.
+    """
+
+    n: int
+    """The number of tries, 0 or more."""
+    p: f64
+    """The probability that one try succeeds, from 0 to 1."""
+    loc: int = 0
+    """What is added to each value."""
+
+    def pmf(self, k: int) -> f64:
+        """The probability of the value `k`, as `scipy.stats.binom.pmf`."""
+        return _pmf(f64(k - self.loc), self.n, self.p)
+
+    def pmf(self, k: Array[int, 1]) -> Array[f64, 1]:
+        """`pmf` of each element of `k`."""
+        return _pmf((k - self.loc).astype(f64), self.n, self.p)
+
+    def pmf(k: int, n: int, p: f64, loc: int = 0) -> f64:
+        """`pmf` with the parameters given in the call: `binom.pmf(k, n, p, loc)`."""
+        return _pmf(f64(k - loc), n, p)
+
+    def pmf(k: Array[int, 1], n: int, p: f64, loc: int = 0) -> Array[f64, 1]:
+        """`pmf` of each element of `k`, with the parameters given in the call."""
+        return _pmf((k - loc).astype(f64), n, p)
+
+    def logpmf(self, k: int) -> f64:
+        """The natural logarithm of `pmf(k)`, as `scipy.stats.binom.logpmf`."""
+        return _logpmf(f64(k - self.loc), self.n, self.p)
+
+    def logpmf(self, k: Array[int, 1]) -> Array[f64, 1]:
+        """`logpmf` of each element of `k`."""
+        return _logpmf((k - self.loc).astype(f64), self.n, self.p)
+
+    def logpmf(k: int, n: int, p: f64, loc: int = 0) -> f64:
+        """`logpmf` with the parameters given in the call: `binom.logpmf(k, n, p, loc)`."""
+        return _logpmf(f64(k - loc), n, p)
+
+    def logpmf(k: Array[int, 1], n: int, p: f64, loc: int = 0) -> Array[f64, 1]:
+        """`logpmf` of each element of `k`, with the parameters given in the call."""
+        return _logpmf((k - loc).astype(f64), n, p)
+
+    def cdf(self, k: int) -> f64:
+        """The probability of a value of at most `k`, as `scipy.stats.binom.cdf`."""
+        return _cdf(f64(k - self.loc), self.n, self.p)
+
+    def cdf(self, k: Array[int, 1]) -> Array[f64, 1]:
+        """`cdf` of each element of `k`."""
+        return _cdf((k - self.loc).astype(f64), self.n, self.p)
+
+    def cdf(k: int, n: int, p: f64, loc: int = 0) -> f64:
+        """`cdf` with the parameters given in the call: `binom.cdf(k, n, p, loc)`."""
+        return _cdf(f64(k - loc), n, p)
+
+    def cdf(k: Array[int, 1], n: int, p: f64, loc: int = 0) -> Array[f64, 1]:
+        """`cdf` of each element of `k`, with the parameters given in the call."""
+        return _cdf((k - loc).astype(f64), n, p)
+
+    def sf(self, k: int) -> f64:
+        """The probability of a value above `k`, as `scipy.stats.binom.sf`."""
+        return _sf(f64(k - self.loc), self.n, self.p)
+
+    def sf(self, k: Array[int, 1]) -> Array[f64, 1]:
+        """`sf` of each element of `k`."""
+        return _sf((k - self.loc).astype(f64), self.n, self.p)
+
+    def sf(k: int, n: int, p: f64, loc: int = 0) -> f64:
+        """`sf` with the parameters given in the call: `binom.sf(k, n, p, loc)`."""
+        return _sf(f64(k - loc), n, p)
+
+    def sf(k: Array[int, 1], n: int, p: f64, loc: int = 0) -> Array[f64, 1]:
+        """`sf` of each element of `k`, with the parameters given in the call."""
+        return _sf((k - loc).astype(f64), n, p)
+
+    def ppf(self, q: f64) -> f64:
+        """The smallest value whose `cdf` is at least `q`, as `scipy.stats.binom.ppf`."""
+        return _ppf(q, self.n, self.p) + f64(self.loc)
+
+    def ppf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`ppf` of each element of `q`."""
+        return _ppf(q, self.n, self.p) + f64(self.loc)
+
+    def ppf(q: f64, n: int, p: f64, loc: int = 0) -> f64:
+        """`ppf` with the parameters given in the call: `binom.ppf(q, n, p, loc)`."""
+        return _ppf(q, n, p) + f64(loc)
+
+    def ppf(q: Array[f64, 1], n: int, p: f64, loc: int = 0) -> Array[f64, 1]:
+        """`ppf` of each element of `q`, with the parameters given in the call."""
+        return _ppf(q, n, p) + f64(loc)
+
+    def isf(self, q: f64) -> f64:
+        """The smallest value whose `sf` is at most `q`, as `scipy.stats.binom.isf`."""
+        return _isf(q, self.n, self.p) + f64(self.loc)
+
+    def isf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`isf` of each element of `q`."""
+        return _isf(q, self.n, self.p) + f64(self.loc)
+
+    def isf(q: f64, n: int, p: f64, loc: int = 0) -> f64:
+        """`isf` with the parameters given in the call: `binom.isf(q, n, p, loc)`."""
+        return _isf(q, n, p) + f64(loc)
+
+    def isf(q: Array[f64, 1], n: int, p: f64, loc: int = 0) -> Array[f64, 1]:
+        """`isf` of each element of `q`, with the parameters given in the call."""
+        return _isf(q, n, p) + f64(loc)
+
+    def mean(self) -> f64:
+        """The mean, as `scipy.stats.binom.mean`."""
+        return (f64(self.n) * self.p if _valid(self.n, self.p) else nan) + f64(self.loc)
+
+    def mean(n: int, p: f64, loc: int = 0) -> f64:
+        """The mean with the parameters given in the call."""
+        return binom(n, p, loc).mean()
+
+    def var(self) -> f64:
+        """The variance, as `scipy.stats.binom.var`."""
+        return f64(self.n) * self.p * (1.0 - self.p) if _valid(self.n, self.p) else nan
+
+    def var(n: int, p: f64, loc: int = 0) -> f64:
+        """The variance with the parameters given in the call."""
+        return binom(n, p, loc).var()
+
+    def std(self) -> f64:
+        """The standard deviation, as `scipy.stats.binom.std`."""
+        return sqrt(self.var())
+
+    def std(n: int, p: f64, loc: int = 0) -> f64:
+        """The standard deviation with the parameters given in the call."""
+        return binom(n, p, loc).std()
+
+    def median(self) -> f64:
+        """The median, as `scipy.stats.binom.median`."""
+        return self.ppf(0.5)
+
+    def median(n: int, p: f64, loc: int = 0) -> f64:
+        """The median with the parameters given in the call."""
+        return binom(n, p, loc).median()
+
+    def stats(self) -> tuple[f64, f64]:
+        """The mean and the variance, as `scipy.stats.binom.stats` gives by default."""
+        return (self.mean(), self.var())
+
+    def stats(n: int, p: f64, loc: int = 0) -> tuple[f64, f64]:
+        """The mean and the variance with the parameters given in the call."""
+        return binom(n, p, loc).stats()
+
+    def interval(self, confidence: f64) -> tuple[f64, f64]:
+        """The two ends of the range about the median that holds a value with probability
+        `confidence`, with the same chance on each side."""
+        return (self.ppf((1.0 - confidence) / 2.0), self.ppf((1.0 + confidence) / 2.0))
+
+    def interval(confidence: f64, n: int, p: f64, loc: int = 0) -> tuple[f64, f64]:
+        """`interval` with the parameters given in the call."""
+        return binom(n, p, loc).interval(confidence)
+
+    def rvs(self, size: int, random_state: InOut[Generator]) -> Array[int, 1]:
+        """`size` values drawn at random: `ppf` of each number the generator `random_state` draws.
+        """
+        return self.ppf(open_uniforms(size, random_state)).astype(int)
+
+    def rvs(
+        n: int, p: f64, loc: int = 0, *, size: int, random_state: InOut[Generator]
+    ) -> Array[int, 1]:
+        """`rvs` with the parameters given in the call."""
+        return binom(n, p, loc).rvs(size, random_state)

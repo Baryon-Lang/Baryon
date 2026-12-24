@@ -118,7 +118,8 @@ for event in ui.events:
 ```
 
 A turn can hold several movements of the mouse, and at most one press, release, key or character, so
-no click is lost while a program is slow.
+no click is lost while a program is slow. A turn in which the window loses the keyboard ends there
+too, so what the mouse does later is not taken for a part of a drag before it.
 
 `ui.view` is the `window.Window`, for its `width`, `height`, `scale` and `set_title`.
 
@@ -219,6 +220,8 @@ away again.
 
 [`photo_editor.byn`](../examples/photo_editor.byn) among the example programs is a larger one, with
 layers, a brush, undo, zooming and files to open and save.
+[`fits_viewer.byn`](../examples/fits_viewer.byn) shows a FITS image and measures its stars
+([its page](../guide/astronomy-viewer.md)).
 
 ## Limits
 

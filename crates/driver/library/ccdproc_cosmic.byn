@@ -1,0 +1,249 @@
+"""Internal file of `ccdproc` (roadmap 4.2.15.8): marks and replaces the cosmic rays of one frame,
+and marks the bad pixels of a camera. A program cannot import this file.
+
+Ported from `ccdproc` 2.5.1's `core.py`, which is copyright (c) 2011-2025, Astropy-ccdproc
+Developers, under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, isnan
+
+from astrobaryon.nddata import CCDData, Uncertainty
+from ccdproc_lacosmic import Search, find_cosmic_rays
+from ndimage import maximum_filter, median_filter, percentile_filter
+import warnings
+
+
+def cosmicray_lacosmic(
+    ccd: CCDData, sigclip: f64 = 4.5, sigfrac: f64 = 0.3, objlim: f64 = 5.0, gain: f64 = 1.0,
+    readnoise: f64 = 6.5, satlevel: f64 = 65535.0, niter: int = 4, sepmed: bool = True,
+    cleantype: str = "meanmask", gain_apply: bool = True,
+) -> Raises[CCDData, ValueError]:
+    """Finds the cosmic rays in one frame by their edges, which are sharper than a star's, and
+    replaces them from the pixels around: L.A.Cosmic (van Dokkum 2001, PASP 113, 1420), as
+    `astroscrappy` works it out. The result is `ccd` with the new pixels, and a mask that marks what
+    was replaced besides what `ccd` masks.
+
+    `sigclip` is how many times the noise a cosmic ray's edge stands out, and `sigfrac` the share of
+    it that is enough in the pixels beside one. `objlim` is how much stronger than the fine
+    structure, as of a star, it must be: **raise it when the hearts of stars are taken for cosmic
+    rays**. `readnoise` is in electrons, and `gain` the electrons for a count: give it for a frame
+    in `adu`, and leave it at 1 for one in `electron`. Stars that reach `satlevel` electrons, and
+    the pixels that `ccd` masks, are left alone. At most `niter` passes are made.
+
+    A cosmic ray is replaced by the mean of the good pixels in the square of 5 about it
+    (`cleantype="meanmask"`), their median (`"medmask"`), their mean by one over the distance
+    (`"idw"`), or the median of all of them (`"median"`). With `sepmed` the medians go along the
+    rows and then the columns, which is faster and nearly the same.
+
+    The pixels are multiplied by `gain` unless `gain_apply` is false. They have the precision of
+    `f32`, as in ccdproc. The uncertainty is unchanged. It takes 5 bytes of memory for each byte of
+    the frame.
+
+    # Errors
+
+    `ValueError` for a frame in a unit other than counts or electrons, another `cleantype`, `niter`
+    below 1, and a limit, gain or noise that is not finite and above 0.
+    """
+    if ccd.unit != "adu" and ccd.unit != "electron":
+        raise ValueError(f"Inconsistent units for gain, ccd ({ccd.unit}) and readnoise.")
+    if ccd.unit == "electron" and gain != 1.0:
+        warnings.warn(
+            "Image unit is electron but gain value is not 1.0. Data maybe end up being gain "
+            "corrected twice."
+        )
+    search = _search(
+        sigclip, sigfrac, objlim, gain, readnoise, satlevel, niter, sepmed, cleantype
+    )
+    out = ccd[:, :]
+    rays, clean = find_cosmic_rays(ccd.data, _or_none(ccd.mask, ccd.data.shape), search)
+    if gain_apply:
+        if gain != 1.0:
+            clean *= gain
+        out.unit = "electron"
+    out.data = clean
+    out.mask = _either(rays, ccd.mask)
+    return out
+
+
+def cosmicray_lacosmic(
+    ccd: Array[f64, 2], sigclip: f64 = 4.5, sigfrac: f64 = 0.3, objlim: f64 = 5.0,
+    gain: f64 = 1.0, readnoise: f64 = 6.5, satlevel: f64 = 65535.0, niter: int = 4,
+    sepmed: bool = True, cleantype: str = "meanmask", gain_apply: bool = True,
+) -> Raises[tuple[Array[f64, 2], Array[bool, 2]], ValueError]:
+    """The same for an array: gives the new pixels, and the mask of those replaced."""
+    search = _search(
+        sigclip, sigfrac, objlim, gain, readnoise, satlevel, niter, sepmed, cleantype
+    )
+    rays, clean = find_cosmic_rays(ccd, _or_none(None, ccd.shape), search)
+    if gain_apply and gain != 1.0:
+        clean *= gain
+    return clean, rays
+
+
+def _search(
+    sigclip: f64, sigfrac: f64, objlim: f64, gain: f64, readnoise: f64, satlevel: f64, niter: int,
+    sepmed: bool, cleantype: str,
+) -> Raises[Search, ValueError]:
+    """The arguments of `cosmicray_lacosmic`, checked."""
+    for number, name in [
+        (sigclip, "sigclip"), (sigfrac, "sigfrac"), (objlim, "objlim"), (gain, "gain"),
+    ]:
+        if not (number > 0.0 and isfinite(number)):
+            raise ValueError(f"{name} must be finite and > 0")
+    if not (readnoise >= 0.0 and isfinite(readnoise)):
+        raise ValueError("readnoise must be finite and >= 0")
+    if isnan(satlevel):
+        raise ValueError("satlevel must be a number")
+    if niter < 1:
+        raise ValueError("niter must be >= 1")
+    if cleantype not in ["median", "meanmask", "medmask", "idw"]:
+        raise ValueError(
+            "cleantype must be one of the following values: [median, meanmask, medmask, idw]"
+        )
+    return Search(
+        sigclip, sigfrac, objlim, gain, readnoise, satlevel, niter, sepmed, cleantype.copy()
+    )
+
+
+def _or_none(mask: Array[bool, 2] | None, shape: tuple[int, int]) -> Array[bool, 2]:
+    """A copy of `mask`, or one that marks nothing without one."""
+    if mask is None:
+        return Array.fill((shape[0], shape[1]), False)
+    return mask.copy()
+
+
+def _either(marked: Array[bool, 2], mask: Array[bool, 2] | None) -> Array[bool, 2]:
+    """What `marked` or `mask` marks."""
+    out = marked.copy()
+    if mask is not None:
+        for row in range(out.shape[0]):
+            for column in range(out.shape[1]):
+                out[row, column] = out[row, column] or mask[row, column]
+    return out
+
+
+def cosmicray_median(
+    ccd: CCDData, error_image: Array[f64, 2] | None = None, thresh: f64 = 5.0, mbox: int = 11,
+    gbox: int = 0, rbox: int = 0,
+) -> Raises[CCDData, ValueError]:
+    """Marks the pixels of `ccd` that are more than `thresh` times their error above the median of
+    the square of `mbox` about them, as IRAF's `crmedian`: `ccd` with a mask of them besides its
+    own. The errors are `error_image`, or the uncertainty of `ccd`.
+
+    With `gbox` above 0, the pixels in the square of `gbox` about each are marked too. With `rbox`
+    above 0, those marked are replaced by the median of the square of `rbox` about them. **The heart
+    of a star is marked like a cosmic ray**: use `cosmicray_lacosmic` for frames with sharp stars.
+
+    # Errors
+
+    `ValueError` when there are no errors or they have another shape than `ccd`, and for a box below
+    1, or below 0 for `gbox` and `rbox`.
+    """
+    error = _errors(error_image, ccd.uncertainty)
+    if error.shape[0] != ccd.data.shape[0] or error.shape[1] != ccd.data.shape[1]:
+        raise ValueError("error_image is not the same shape as data.")
+    data, rays = _median_rays(ccd.data, error, thresh, mbox, gbox, rbox)
+    out = ccd[:, :]
+    out.data = data
+    out.mask = _either(rays, ccd.mask)
+    return out
+
+
+def cosmicray_median(
+    ccd: Array[f64, 2], error_image: Array[f64, 2] | None = None, thresh: f64 = 5.0,
+    mbox: int = 11, gbox: int = 0, rbox: int = 0,
+) -> Raises[tuple[Array[f64, 2], Array[bool, 2]], ValueError]:
+    """The same for an array: gives the pixels, and the mask of those marked. Without `error_image`
+    every error is the standard deviation of the array."""
+    if error_image is None:
+        error = Array.fill((ccd.shape[0], ccd.shape[1]), ccd.std())
+    else:
+        error = error_image.copy()
+        if error.shape[0] != ccd.shape[0] or error.shape[1] != ccd.shape[1]:
+            raise ValueError("error_image is not the same shape as data.")
+    return _median_rays(ccd, error, thresh, mbox, gbox, rbox)
+
+
+def _errors(
+    given: Array[f64, 2] | None, uncertainty: Uncertainty | None
+) -> Raises[Array[f64, 2], ValueError]:
+    """The errors `given`, or those of `uncertainty`."""
+    if given is not None:
+        return given.copy()
+    if uncertainty is None:
+        raise ValueError("give an error_image for a frame without an uncertainty")
+    return uncertainty.array.copy()
+
+
+def _median_rays(
+    data: Array[f64, 2], error: Array[f64, 2], thresh: f64, mbox: int, gbox: int, rbox: int
+) -> Raises[tuple[Array[f64, 2], Array[bool, 2]], ValueError]:
+    """What the two forms of `cosmicray_median` have in common."""
+    if mbox < 1 or gbox < 0 or rbox < 0:
+        raise ValueError("mbox must be >= 1, and gbox and rbox >= 0")
+    rows, columns = data.shape
+    try:
+        smooth = median_filter(data, mbox)
+        marked: Array[f64, 2] = Array.zeros((rows, columns))
+        for row in prange(rows):
+            for column in range(columns):
+                above = (data[row, column] - smooth[row, column]) / error[row, column]
+                marked[row, column] = 1.0 if above > thresh else 0.0
+        if gbox > 0:
+            marked = maximum_filter(marked, gbox)
+        out = data.copy()
+        if rbox > 0:
+            instead = median_filter(data, rbox)
+            for row in range(rows):
+                for column in range(columns):
+                    if marked[row, column] > 0.0:
+                        out[row, column] = instead[row, column]
+        return out, marked > 0.0
+    except RuntimeError as error:
+        raise ValueError(error.message)
+
+
+def ccdmask(
+    ratio: CCDData, *, ncmed: int = 7, nlmed: int = 7, ncsig: int = 15, nlsig: int = 15,
+    lsigma: f64 = 9.0, hsigma: f64 = 9.0,
+) -> Raises[Array[bool, 2], ValueError]:
+    """The bad pixels of a camera, told from `ratio`, the ratio of a flat of much light and one of
+    little, as IRAF's `ccdmask`: true for each pixel that is not finite, or more than `lsigma`
+    deviations below or `hsigma` above the median of the `nlmed` rows by `ncmed` columns about it.
+    The deviation is half the distance of the 30.9 and 69.1 percentiles of the `nlsig` by `ncsig`
+    pixels about each.
+
+    Not built are ccdproc's `byblocks`, and `findbadcolumns` with its `ngood`.
+
+    # Errors
+
+    `ValueError` for a box below 1 on a side.
+    """
+    if ncmed < 1 or nlmed < 1 or ncsig < 1 or nlsig < 1:
+        raise ValueError("ncmed, nlmed, ncsig and nlsig must be >= 1")
+    rows, columns = ratio.data.shape
+    rest = ratio.data.copy()
+    try:
+        about: Array[bool, 2] = Array.fill((nlmed, ncmed), True)
+        smooth = (
+            median_filter(ratio.data, nlmed) if nlmed == ncmed
+            else median_filter(ratio.data, footprint=about)
+        )
+        for row in prange(rows):
+            for column in range(columns):
+                rest[row, column] -= smooth[row, column]
+        wide: Array[bool, 2] = Array.fill((nlsig, ncsig), True)
+        high = percentile_filter(rest, 69.1, footprint=wide)
+        low = percentile_filter(rest, 30.9, footprint=wide)
+    except RuntimeError as error:
+        raise ValueError(error.message)
+    out: Array[bool, 2] = Array.fill((rows, columns), False)
+    for row in prange(rows):
+        for column in range(columns):
+            sigma = (high[row, column] - low[row, column]) / 2.0
+            value = rest[row, column]
+            out[row, column] = (
+                not isfinite(ratio.data[row, column]) or value < -lsigma * sigma
+                or value > hsigma * sigma
+            )
+    return out

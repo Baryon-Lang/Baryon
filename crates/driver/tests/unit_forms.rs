@@ -94,7 +94,7 @@ error: `<` cannot compare `Unit[km]` and `Unit[m]`
   |
 9 |     print(not d, ~d, u.km + u.m, -u.km, u.km < u.m)
   |                                             ^^^^^^ not two quantities
-  = note: two quantities of one kind compare; a unit's own value does not"
+  = note: two quantities of one kind compare, and two units with `==` or `!=`"
     );
 }
 
@@ -563,5 +563,91 @@ error: `*=` gives `Quantity[Array[f64, 1], m]`, but the target has type `list[f6
 10 |     xs *= u.m
    |     ^^^^^^^^^ would change the target's type
    = note: a variable keeps one type for its whole scope; convert the value, or use a new name"
+    );
+}
+
+/// `Quantity(value, unit)` and `def_unit(name, unit)` in a function (roadmap 3.35.3) say what they
+/// take: a number or a quantity of the unit's kind, never text or a list, and a unit made of
+/// constants.
+#[test]
+fn a_quantity_or_a_unit_that_cannot_be_made_is_reported() {
+    let program = r#"
+import units as u
+
+
+def main():
+    n = 3.0
+    print(Quantity(1.0, 2.0))
+    print(Quantity())
+    print(Quantity("15 m / s"))
+    print(Quantity([1.0, 2.0], u.m))
+    print(Quantity(2.0 * u.km, u.s))
+    print(def_unit("smoot"))
+    print(def_unit("odd", n * u.m))
+    print(def_unit("odd", 3.0))
+"#;
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r#"error: `Quantity` takes a unit, found `f64`
+ --> main.byn:6:25
+  |
+6 |     print(Quantity(1.0, 2.0))
+  |                         ^^^ not a unit
+  = note: for example `Quantity(5.0, u.km)`
+
+error: `Quantity` takes a value and its unit
+ --> main.byn:7:11
+  |
+7 |     print(Quantity())
+  |           ^^^^^^^^^^ wrong arguments
+  = note: for example `Quantity(5.0, u.km)`, which is `5.0 * u.km`
+
+error: `Quantity` takes a number, an array of numbers or a quantity, found `str`
+ --> main.byn:8:20
+  |
+8 |     print(Quantity("15 m / s"))
+  |                    ^^^^^^^^^^ not a number
+  = note: units are known when the program is compiled: `15.0 * u.m / u.s`
+
+error: `Quantity` takes a number, an array of numbers or a quantity, found `list[f64]`
+ --> main.byn:9:20
+  |
+9 |     print(Quantity([1.0, 2.0], u.m))
+  |                    ^^^^^^^^^^ not a number
+  = note: make the list an array: `Array([1.0, 2.0]) * u.km`
+
+error: `km` and `s` are different kinds of unit
+  --> main.byn:10:11
+   |
+10 |     print(Quantity(2.0 * u.km, u.s))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^ cannot be converted
+   = note: `km` reduces to `1000 m` and `s` to `s`
+
+error: a unit of a new kind is not built yet
+  --> main.byn:11:11
+   |
+11 |     print(def_unit("smoot"))
+   |           ^^^^^^^^^^^^^^^^^ not built yet
+   = note: say what it stands for: `def_unit("furlong", 201.168 * u.m)`
+
+error: `n` is not a constant
+  --> main.byn:12:27
+   |
+12 |     print(def_unit("odd", n * u.m))
+   |                           ^ used in a constant expression
+
+error: `def_unit` takes the unit the name stands for
+  --> main.byn:12:27
+   |
+12 |     print(def_unit("odd", n * u.m))
+   |                           ^^^^^^^ not a unit
+   = note: for example `def_unit("furlong", 201.168 * u.m)`
+
+error: `def_unit` takes the unit the name stands for
+  --> main.byn:13:27
+   |
+13 |     print(def_unit("odd", 3.0))
+   |                           ^^^ not a unit
+   = note: for example `def_unit("furlong", 201.168 * u.m)`"#
     );
 }

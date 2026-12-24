@@ -24,6 +24,12 @@ module is a preview: names and results may still change.
 This file only names them. The files `images_analysis_...` hold them, with their documentation.
 """
 
+from images_analysis_background import ball_kernel as ball_kernel
+from images_analysis_background import ellipsoid_kernel as ellipsoid_kernel
+from images_analysis_background import rolling_ball as rolling_ball
+from images_analysis_blobs import blob_dog as blob_dog
+from images_analysis_blobs import blob_doh as blob_doh
+from images_analysis_blobs import blob_log as blob_log
 from images_analysis_colors import label2rgb as label2rgb
 from images_analysis_colors import mark_boundaries as mark_boundaries
 from images_analysis_contours import find_contours as find_contours
@@ -39,7 +45,19 @@ from images_analysis_edges import prewitt as prewitt
 from images_analysis_edges import roberts as roberts
 from images_analysis_edges import scharr as scharr
 from images_analysis_edges import sobel as sobel
+from images_analysis_fits import CircleModel as CircleModel
+from images_analysis_fits import LineModelND as LineModelND
+from images_analysis_fits import RansacModelProtocol as RansacModelProtocol
+from images_analysis_fits import ransac as ransac
+from images_analysis_hog import hog as hog
+from images_analysis_hough import circle_perimeter as circle_perimeter
+from images_analysis_hough import hough_circle as hough_circle
+from images_analysis_hough import hough_circle_peaks as hough_circle_peaks
+from images_analysis_hough import hough_line as hough_line
+from images_analysis_hough import hough_line_peaks as hough_line_peaks
 from images_analysis_hull import convex_hull_image as convex_hull_image
+from images_analysis_lab import lab2rgb as lab2rgb
+from images_analysis_lab import rgb2lab as rgb2lab
 from images_analysis_labels import clear_border as clear_border
 from images_analysis_labels import expand_labels as expand_labels
 from images_analysis_labels import find_boundaries as find_boundaries
@@ -78,13 +96,22 @@ from images_analysis_multilevel import threshold_minimum as threshold_minimum
 from images_analysis_multilevel import threshold_multiotsu as threshold_multiotsu
 from images_analysis_noise import denoise_tv_chambolle as denoise_tv_chambolle
 from images_analysis_noise import random_noise as random_noise
+from images_analysis_patches import denoise_nl_means as denoise_nl_means
 from images_analysis_peaks import peak_local_max as peak_local_max
+from images_analysis_polar import warp_polar as warp_polar
 from images_analysis_rebuild import reconstruction as reconstruction
 from images_analysis_regions import RegionProperties as RegionProperties
 from images_analysis_regions import regionprops as regionprops
+from images_analysis_regions import regionprops_table as regionprops_table
 from images_analysis_registration import estimate_transform as estimate_transform
 from images_analysis_registration import phase_cross_correlation as phase_cross_correlation
+from images_analysis_segments import probabilistic_hough_line as probabilistic_hough_line
 from images_analysis_skeleton import skeletonize as skeletonize
+from images_analysis_superpixels import slic as slic
+from images_analysis_template import match_template as match_template
+from images_analysis_texture import graycomatrix as graycomatrix
+from images_analysis_texture import graycoprops as graycoprops
+from images_analysis_texture import local_binary_pattern as local_binary_pattern
 from images_analysis_thresholds import apply_hysteresis_threshold as apply_hysteresis_threshold
 from images_analysis_thresholds import threshold_isodata as threshold_isodata
 from images_analysis_thresholds import threshold_li as threshold_li
@@ -102,3 +129,5 @@ from images_analysis_warps import rescale as rescale
 from images_analysis_warps import resize as resize
 from images_analysis_warps import rotate as rotate
 from images_analysis_warps import warp as warp
+from images_analysis_wavelets import denoise_wavelet as denoise_wavelet
+from images_analysis_wavelets import estimate_sigma as estimate_sigma

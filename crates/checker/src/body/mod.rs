@@ -91,6 +91,7 @@ mod frame_everyday;
 mod frame_group_loops;
 mod frame_group_methods;
 mod frame_groups;
+mod frame_info;
 mod frame_join_keys;
 mod frame_joins;
 mod frame_members;
@@ -128,6 +129,7 @@ mod library;
 mod list_copies;
 mod list_methods;
 mod literal_overloads;
+mod loop_characters;
 mod loop_exits;
 mod loop_moves;
 mod loops;
@@ -354,6 +356,8 @@ struct Body<'db> {
     /// The borrowing captures whose name already holds a value of another type, an error
     /// reported where it is bound; their uses are not reported again (the `captures` module).
     mistyped_captures: BTreeSet<NodeId>,
+    /// The tuple displays read as lists: those `Array(...)` is given (the `arrays` module).
+    listed_tuples: BTreeSet<NodeId>,
     /// The enclosing `for` loops over collections, innermost last (the `loops` module).
     loops: Vec<loops::Loop>,
     /// The loop targets that ended a borrow: a loop variable that borrows an element is

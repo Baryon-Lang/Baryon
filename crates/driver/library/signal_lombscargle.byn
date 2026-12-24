@@ -1,0 +1,113 @@
+"""The spectrum of samples taken at uneven times: `lombscargle` (roadmap 3.36.3). An internal file:
+a program imports from `signal`.
+
+The steps are those of `lombscargle` in SciPy 1.18's `_spectral_py.py`, whose license is in
+THIRD-PARTY-NOTICES.md.
+"""
+
+from math import atan2, cos, sin
+
+
+def _waves(
+    x: Array[f64, 1], weights: Array[f64, 1], frequency: f64, shift: f64
+) -> tuple[Array[f64, 1], Array[f64, 1], f64, f64, f64, f64]:
+    """The cosine and the sine of the frequency at each time, `shift` radians later, and the
+    weighted means of the cosine, the sine, the cosine's square and their product."""
+    cosine = Array.zeros(len(x))
+    sine = Array.zeros(len(x))
+    c = 0.0
+    s = 0.0
+    square = 0.0
+    product = 0.0
+    for k in range(len(x)):
+        angle = frequency * x[k] - shift
+        cosine[k] = cos(angle)
+        sine[k] = sin(angle)
+        c += weights[k] * cosine[k]
+        s += weights[k] * sine[k]
+        square += weights[k] * (cosine[k] * cosine[k])
+        product += weights[k] * (cosine[k] * sine[k])
+    return cosine, sine, c, s, square, product
+
+
+def lombscargle(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    freqs: Array[f64, 1],
+    *,
+    normalize: str,
+    weights: Array[f64, 1] | None = None,
+    floating_mean: bool = False,
+) -> Array[f64, 1]:
+    """`lombscargle` with the scale by name: "power", or "normalize" for the part of the variance of
+    `y` that a wave of the frequency explains, from 0 to 1."""
+    n = len(x)
+    assert n > 0 and n == len(y), "Parameters x, y, weights must be 1-D arrays of equal length!"
+    assert normalize != "amplitude", "'amplitude' is not built: take \"power\" or \"normalize\""
+    assert normalize == "power" or normalize == "normalize", _SCALE
+    share = Array.ones(n)
+    if weights is not None:
+        assert len(weights) == n, "Parameters x, y, weights must be 1-D arrays of equal length!"
+        assert weights.min() >= 0.0 and weights.sum() > 0.0, _WEIGHTS
+        share = weights.copy()
+    share = share * (1.0 / share.sum())
+    mean = (share * y).sum()
+    variance = (share * y * y).sum()
+    if floating_mean:
+        variance -= mean * mean
+    power = Array.zeros(len(freqs))
+    for k in range(len(freqs)):
+        _, _, c, s, cc, cs = _waves(x, share, freqs[k], 0.0)
+        ss = 1.0 - cc
+        if floating_mean:
+            cc -= c * c
+            ss -= s * s
+            cs -= c * s
+        # Shifted by tau, the cosine and the sine are orthogonal over these times.
+        tau = 0.5 * atan2(2.0 * cs, cc - ss)
+        cosine, sine, c, s, cc, cs = _waves(x, share, freqs[k], tau)
+        ss = 1.0 - cc
+        yc = (share * y * cosine).sum()
+        ys = (share * y * sine).sum()
+        if floating_mean:
+            yc -= mean * c
+            ys -= mean * s
+            cc -= c * c
+            ss -= s * s
+        cc = max(cc, _LEAST)
+        ss = max(ss, _LEAST)
+        power[k] = 2.0 * (yc / cc * yc + ys / ss * ys)
+    if normalize == "power":
+        return power * (f64(n) / 4.0)
+    return power * (0.5 / variance)
+
+
+def lombscargle(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    freqs: Array[f64, 1],
+    *,
+    normalize: bool = False,
+    weights: Array[f64, 1] | None = None,
+    floating_mean: bool = False,
+) -> Array[f64, 1]:
+    """The power at each of the angular frequencies `freqs`, in radians for each unit of `x`, of the
+    samples `y` taken at the times `x`, which need no even spacing, as `scipy.signal.lombscargle`.
+    `normalize` gives the part of the variance a wave of the frequency explains, from 0 to 1;
+    `floating_mean` fits a constant with each wave, which data that is not centred needs; `weights`
+    has one weight for each sample. It takes time in proportion to samples times frequencies.
+    """
+    scale = "normalize" if normalize else "power"
+    return lombscargle(
+        x, y, freqs, normalize=scale, weights=weights, floating_mean=floating_mean
+    )
+
+
+_LEAST: Final = 1.1102230246251565e-16
+"""The least a mean square is taken to be, so that a frequency of 0 gives no division by 0."""
+
+_SCALE: Final = "normalize must be False (or 'power') or True (or 'normalize')"
+"""The message for another scale."""
+
+_WEIGHTS: Final = "weights must have only non-negative entries which sum to a positive value!"
+"""SciPy's message for weights that are not."""

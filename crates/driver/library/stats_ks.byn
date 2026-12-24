@@ -1,0 +1,227 @@
+"""The Kolmogorov-Smirnov tests of the `stats` module, `ks_1samp`, `ks_2samp` and `kstest`, as
+`scipy.stats` has them (roadmap 3.23.2). An internal file: a program imports from `stats`.
+"""
+
+from math import exp, isnan, nan, sqrt
+
+from special import smirnov
+from stats_expon import expon
+from stats_kolmogorov import two_sided
+from stats_norm import norm
+from stats_results import side
+from stats_uniform import uniform
+
+
+class KstestResult(Struct, Copy):
+    """What the Kolmogorov-Smirnov tests give."""
+
+    statistic: f64
+    """The largest distance between the two distribution functions."""
+    pvalue: f64
+    """The probability of a distance at least as large where the distributions are the same."""
+    statistic_location: f64
+    """The value at which the distance is largest."""
+    statistic_sign: int
+    """1 where the sample's distribution function is above the other there, and -1 below."""
+
+
+def ks_1samp(
+    x: Array[f64, 1],
+    cdf: Callable[[f64], f64],
+    alternative: str = "two-sided",
+    method: str = "auto",
+) -> KstestResult:
+    """Whether the sample `x` could come from the distribution with the distribution function
+    `cdf`, a function of the program's own, as `scipy.stats.ks_1samp`. Sorts a copy of `x`.
+
+    `alternative` "greater" looks only where the sample's distribution function is above `cdf`, so
+    its values are smaller, and "less" where it is below. The p-value is exact, and by `method`
+    "approx" twice the one-sided one. NaN for an empty sample or one that holds a NaN."""
+    way = side(alternative)
+    n = len(x)
+    if n == 0 or isnan(x.sum() * 0.0) and isnan(x[x.argsort()[n - 1]]):
+        return KstestResult(nan, nan, nan, 1)
+    ordered = x[x.argsort()]
+    above = -1.0
+    below = -1.0
+    above_at = 0
+    below_at = 0
+    for i in range(n):
+        value = cdf(ordered[i])
+        if f64(i + 1) / f64(n) - value > above:
+            above = f64(i + 1) / f64(n) - value
+            above_at = i
+        if value - f64(i) / f64(n) > below:
+            below = value - f64(i) / f64(n)
+            below_at = i
+    if way > 0 or way == 0 and above > below:
+        chance = _one_sample(above, n, way, method)
+        return KstestResult(above, chance, ordered[above_at], 1)
+    return KstestResult(below, _one_sample(below, n, way, method), ordered[below_at], -1)
+
+
+def _one_sample(distance: f64, n: int, alternative: int, method: str) -> f64:
+    """The p-value of a `distance` for a sample of `n`."""
+    if alternative != 0:
+        return smirnov(f64(n), distance)
+    if method == "approx":
+        return min(2.0 * smirnov(f64(n), distance), 1.0)
+    assert method == "auto" or method == "exact", "method must be 'auto', 'exact' or 'approx'"
+    return two_sided(n, distance)
+
+
+def _standard_normal(value: f64) -> f64:
+    """The standard normal distribution function."""
+    return norm.cdf(value)
+
+
+def kstest(
+    rvs: Array[f64, 1],
+    cdf: str,
+    args: tuple[f64, f64] = (0.0, 1.0),
+    alternative: str = "two-sided",
+    method: str = "auto",
+) -> KstestResult:
+    """Whether the sample `rvs` could come from the distribution named `cdf`: "norm", "uniform" or
+    "expon", with `args` its `loc` and `scale`, as `scipy.stats.kstest`. For another distribution
+    pass its distribution function to `ks_1samp`. Panics for another name."""
+    loc, scale = args
+    values = (rvs - loc) / scale
+    if cdf == "norm":
+        found = ks_1samp(values, _standard_normal, alternative, method)
+    elif cdf == "uniform":
+        found = ks_1samp(values, _standard_uniform, alternative, method)
+    else:
+        assert cdf == "expon", "cdf must be 'norm', 'uniform' or 'expon'; pass others to `ks_1samp`"
+        found = ks_1samp(values, _standard_expon, alternative, method)
+    place = found.statistic_location * scale + loc
+    return KstestResult(found.statistic, found.pvalue, place, found.statistic_sign)
+
+
+def kstest(
+    rvs: Array[f64, 1],
+    cdf: Callable[[f64], f64],
+    alternative: str = "two-sided",
+    method: str = "auto",
+) -> KstestResult:
+    """`ks_1samp(rvs, cdf)`."""
+    return ks_1samp(rvs, cdf, alternative, method)
+
+
+def kstest(
+    rvs: Array[f64, 1],
+    cdf: Array[f64, 1],
+    alternative: str = "two-sided",
+    method: str = "auto",
+) -> KstestResult:
+    """`ks_2samp(rvs, cdf)`: whether two samples come from one distribution."""
+    return ks_2samp(rvs, cdf, alternative, method)
+
+
+def _standard_uniform(value: f64) -> f64:
+    """The distribution function of the uniform distribution from 0 to 1."""
+    return uniform.cdf(value)
+
+
+def _standard_expon(value: f64) -> f64:
+    """The distribution function of the exponential distribution of mean 1."""
+    return expon.cdf(value)
+
+
+def ks_2samp(
+    data1: Array[f64, 1],
+    data2: Array[f64, 1],
+    alternative: str = "two-sided",
+    method: str = "auto",
+) -> KstestResult:
+    """Whether two samples come from one distribution, as `scipy.stats.ks_2samp`.
+
+    `alternative` "greater" looks only where the first sample's distribution function is above the
+    second's. By `method` "exact" the p-value counts every order of the values, in about
+    `len(data1) * len(data2)` steps; "asymp" takes the limit for large samples; "auto" is exact for
+    up to 10,000 values in each. NaN for a sample that holds a NaN. Panics for an empty one."""
+    way = side(alternative)
+    n1 = len(data1)
+    n2 = len(data2)
+    assert min(n1, n2) > 0, "Data passed to ks_2samp must not be empty"
+    first = data1[data1.argsort()]
+    second = data2[data2.argsort()]
+    if isnan(first[n1 - 1]) or isnan(second[n2 - 1]):
+        return KstestResult(nan, nan, nan, 1)
+    i = 0
+    j = 0
+    above = 0  # distances times n1 * n2, exact whole numbers
+    below = 0
+    above_at = min(first[0], second[0])
+    below_at = above_at
+    while i < n1 or j < n2:
+        value = first[i] if j == n2 or i < n1 and first[i] <= second[j] else second[j]
+        while i < n1 and first[i] == value:
+            i += 1
+        while j < n2 and second[j] == value:
+            j += 1
+        distance = i * n2 - j * n1
+        if distance > above:
+            above = distance
+            above_at = value
+        if -distance > below:
+            below = -distance
+            below_at = value
+    lower = way < 0 or way == 0 and below > above
+    steps = below if lower else above
+    assert method == "auto" or method == "exact" or method == "asymp", _TWO_METHODS
+    exact = method == "exact" or method == "auto" and max(n1, n2) <= 10000
+    largest = f64(steps) / (f64(n1) * f64(n2))
+    chance = _paths(steps, n1, n2, way == 0) if exact else _limit(largest, n1, n2, way == 0)
+    if lower:
+        return KstestResult(largest, chance, below_at, -1)
+    return KstestResult(largest, chance, above_at, 1)
+
+
+_TWO_METHODS: Final = "method must be 'auto', 'exact' or 'asymp'"
+
+
+def _limit(distance: f64, n1: int, n2: int, both: bool) -> f64:
+    """The p-value of a `distance` between large samples, for either sign of it or for one."""
+    m = f64(max(n1, n2))
+    n = f64(min(n1, n2))
+    size = m * n / (m + n)
+    if both:
+        return two_sided(round(size), distance)
+    z = sqrt(size) * distance
+    return min(exp(-2.0 * z * z - 2.0 * z * (m + 2.0 * n) / sqrt(m * n * (m + n)) / 3.0), 1.0)
+
+
+def _paths(steps: int, n1: int, n2: int, both: bool) -> f64:
+    """The probability that a random order of `n1` values of one sample and `n2` of the other takes
+    the distribution functions at least `steps / (n1 * n2)` apart, the first above the second or,
+    with `both`, either way. Each order is a path on a grid from corner to corner. The fraction of
+    the paths to each point that have been that far apart is computed row by row."""
+    if steps == 0:
+        return 1.0
+    m = max(n1, n2)
+    n = min(n1, n2)
+    # The chance that a path to the point (i, j) has touched the limit on its way.
+    touched = Array.zeros(n + 1)
+    for j in range(n + 1):
+        far = _far(0, j, m, n, steps, both, n1 >= n2)
+        touched[j] = 1.0 if far or j > 0 and touched[j - 1] == 1.0 else 0.0
+    for i in range(1, m + 1):
+        if _far(i, 0, m, n, steps, both, n1 >= n2):
+            touched[0] = 1.0
+        for j in range(1, n + 1):
+            if _far(i, j, m, n, steps, both, n1 >= n2):
+                touched[j] = 1.0
+            else:
+                share = f64(i) / f64(i + j)  # of the paths to (i, j), those from (i - 1, j)
+                touched[j] = touched[j] * share + touched[j - 1] * (1.0 - share)
+    return min(touched[n], 1.0)
+
+
+def _far(i: int, j: int, m: int, n: int, steps: int, both: bool, kept: bool) -> bool:
+    """Whether after `i` values of the larger sample and `j` of the smaller the two functions are
+    `steps` apart; `kept` where the larger is the first sample."""
+    distance = i * n - j * m
+    if both:
+        return abs(distance) >= steps
+    return (distance if kept else -distance) >= steps

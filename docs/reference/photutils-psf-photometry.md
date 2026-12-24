@@ -136,7 +136,9 @@ are plain numbers in the frame's unit, whose name is then `photometry.unit`.
 
 `init_params=PSFInitParams(x, y, ...)` gives the stars' first places, and if you have them their
 `flux`, `id`, `group_id`, `local_bkg` and, in `extra`, other free parameters by name, as
-`extra={"fwhm": widths}`. A place within a pixel or so of the star is close enough.
+`extra={"fwhm": widths}`. A place within a pixel or so of the star is close enough. A
+`PSFInitParams` keeps what `extra` gave as `extra_names`, a `list[str]`, and `extra_values`, an
+array with a row for each star and a column for each name.
 
 ## A fitter or a finder of your own choice
 
@@ -277,7 +279,7 @@ the covariance of its free parameters, or `None`.
 numbers they have in the table.
 
 `photometry.decode_flags()` names each star's flags by its `id`, and `decode_psf_flags(flags)` does
-it for one value or an array:
+it for one value, a list or an array:
 
 | Bit | Name | Meaning |
 | --- | --- | --- |
@@ -354,7 +356,7 @@ what the fit did not explain: a missed star, a galaxy, or a model of the wrong w
 `fit_2dgaussian(data, xypos=..., fwhm=..., fix_fwhm=True, fit_shape=..., mask=..., error=...)` fits
 a round Gaussian and returns the `PSFPhotometry` that did it. `xypos` has a row `(x, y)` for each
 star, or is a list of pairs `(x, y)`; without it the image is taken for a cutout of one star, near
-its centre of mass.
+its centre of mass. `fit_shape` is the box fitted: `7` for 7 by 7 pixels, or `(rows, columns)`.
 `fit_fwhm(...)` takes the same arguments but `fix_fwhm`, and gives each star's full width at half
 maximum, which is the width to give a model for the rest of the image.
 

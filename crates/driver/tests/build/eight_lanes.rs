@@ -1,5 +1,6 @@
-//! Loops of `math.exp`, `math.sin`, `math.cos` and powers, which a release build computes eight
-//! iterations of at once (roadmap 1.13.26 and 1.13.28): no result may show it.
+//! Loops of `math.exp`, `math.sin`, `math.cos`, arctangents, hypotenuses and powers, which a
+//! release build computes eight iterations of at once (roadmap 1.13.26, 1.13.28 and 1.13.42): no
+//! result may show it.
 
 use super::{BARYON, build_runtime, package, panic_report, stderr};
 use std::io;
@@ -54,6 +55,15 @@ def show(n: int) -> None:
     for i in range(n):
         out[i] = min(math.pow(abs(x[i]), 0.125 * x[n - 1 - i]), 1.0e9)
     print(mixed(out))
+    for i in range(n):
+        out[i] = math.atan(x[i]) + 2.0 * math.atan2(x[i], x[n - 1 - i])
+    print(mixed(out))
+    for i in range(n):
+        out[i] = math.atan2(-x[n - 1 - i], math.hypot(x[i], 0.5)) * 180.0 / math.pi
+    print(mixed(out))
+    for i in range(n):
+        out[i] = min(math.hypot(x[i], x[n - 1 - i]), 1.0e9)
+    print(mixed(out))
     total = 0.0
     for i in range(n):
         total += math.sin(x[i])
@@ -82,7 +92,8 @@ def main() -> None:
 
 /// Functions behind a test, in loops that skip none, some or all of their calls: an `if`, a
 /// `continue`, `and`, a conditional expression, a `while` loop with two ways back, an early
-/// `break`, a call after one that can raise, and powers. Each prints what the debug build does.
+/// `break`, a call after one that can raise, powers, arctangents and hypotenuses. Each prints what the
+/// debug build does.
 const BEHIND_A_TEST: &str = "\
 import math
 
@@ -153,6 +164,11 @@ def show(x: Array[f64, 1], cutoff: f64) -> None:
         if x[i] < cutoff:
             total += x[i] ** 0.23
             out[i] = math.pow(x[i], -cutoff)
+    print(total, out.sum())
+    for i in range(len(x)):
+        if x[i] < cutoff:
+            total += math.atan(x[i])
+            out[i] = math.atan2(x[i] - 1.0, cutoff) + math.hypot(x[i], cutoff)
     print(total, out.sum())
 
 
@@ -321,6 +337,10 @@ def bent(x: f64, index: f64) -> f64:
     return (1.0 + x) ** index
 
 
+def apart(x: f64, y: f64) -> f64:
+    return math.atan2(math.hypot(x, 1.0), y)
+
+
 def two[T: Float](x: T, scale: T) -> T:
     return math.exp(-x) * scale + math.sin(x)
 
@@ -378,7 +398,7 @@ def show(x: Array[f64, 1]) -> None:
     print(total, out.sum(), apply(piece, x), apply(down, x))
     for i in range(len(x)):
         out[i] = turned(x[i], 2.0, 0.5 * x[i])
-        total += bent(x[i], -1.7)
+        total += bent(x[i], -1.7) + apart(x[i], 0.5 - x[i])
     print(out.sum())
     try:
         for i in range(len(x)):

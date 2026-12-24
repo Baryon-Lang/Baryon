@@ -17,7 +17,7 @@ fn check(program: &str) -> String {
         .join("\n\n")
 }
 
-/// Keeping a view, `reshape` of a parameter or a slice, a length of `-1`, `.T` of a rank-1
+/// Keeping a view, `reshape` of a parameter or a slice, a second length of `-1`, `.T` of a rank-1
 /// array, five lengths and `order=` are each reported where they are written; `reshape` of a
 /// new array, `a[0:1, :].copy()`, is accepted.
 #[test]
@@ -65,7 +65,7 @@ def main():
     a = Array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
     b = a.T
     c = a.reshape(3, 2)
-    d = a.reshape(-1)
+    d = a.reshape(-1, 2, -1)
     v = Array([1.0, 2.0])
     print(v.T, a[0:1, :].reshape(3), a[0:1, :].copy().reshape(3))
     print(a.reshape(1, 1, 1, 1, 6), a.reshape(3, order=\"C\"))
@@ -91,14 +91,14 @@ error: a view of an array cannot be kept
   |
 8 |     c = a.reshape(3, 2)
   |         ^^^^^^^^^^^^^^^ a view of the array's memory
-  = note: a view can be passed to a call or assigned to, but to keep it, copy it: `a.reshape(3, 2).copy()`
+  = note: `a` still holds this array, so to keep it in another shape, copy it: `a.reshape(3, 2).copy()`; only an array made in the same expression, as in `Array.arange(6).reshape(2, 3)`, needs no copy
 
-error: a length of `-1` in `reshape` is not built yet
- --> main.byn:9:19
+error: only one length of `reshape` may be `-1`
+ --> main.byn:9:26
   |
-9 |     d = a.reshape(-1)
-  |                   ^^ worked out from the others in NumPy
-  = note: write the length out: `a.size // n`
+9 |     d = a.reshape(-1, 2, -1)
+  |                          ^^ a second length to work out
+  = note: `-1` is worked out from the other lengths, so write this one out
 
 error: `.T` takes an array of rank 2, found `Array[f64, 1]`
   --> main.byn:11:11
@@ -214,6 +214,33 @@ error: `a.reshape(4)` cannot be changed while a loop goes over it
 18 |     for x in a.reshape(4):
    |              ------------ the loop goes over `a.reshape(4)` here
    = note: loop over the indices instead: `for i in range(len(a.reshape(4))):`";
+
+/// Only an array made in the same expression is kept in its new shape: its transpose, a second
+/// reshape, and a conditional that may lend an array with a name are still views (decision 0074).
+#[test]
+fn only_the_reshape_of_a_new_array_is_kept() {
+    let program = r"def main():
+    a = Array.arange(6)
+    kept = (a + 1).reshape(2, 3)
+    turned = a.copy().reshape(2, 3).T
+    either = (a if len(a) > 2 else a.copy()).reshape(2, 3)
+    print(kept, turned, either)
+";
+    let expected = "error: a view of an array cannot be kept
+ --> main.byn:4:14
+  |
+4 |     turned = a.copy().reshape(2, 3).T
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^ a view of the array's memory
+  = note: a view can be passed to a call or assigned to, but to keep it, copy it: `a.copy().reshape(2, 3).T.copy()`
+
+error: a view of an array cannot be kept
+ --> main.byn:5:14
+  |
+5 |     either = (a if len(a) > 2 else a.copy()).reshape(2, 3)
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a view of the array's memory
+  = note: a view can be passed to a call or assigned to, but to keep it, copy it: `(a if len(a) > 2 else a.copy()).reshape(2, 3).copy()`";
+    assert_eq!(check(program), expected);
+}
 
 /// A `case` capture has a name of its own, so `reshape` of one took it for an array the function
 /// owns (roadmap 1.9.1045, Neon's issue #1444): `case x:` of a borrowed `a`, or of an optional

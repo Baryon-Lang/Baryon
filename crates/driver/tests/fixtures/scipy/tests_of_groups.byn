@@ -1,0 +1,95 @@
+"""Tests of several samples, of ranks and of whole distributions in `stats` (roadmap 3.23.2).
+`record.py` records SciPy's lines."""
+
+from random import default_rng
+from stats import bartlett, f_oneway, fligner, friedmanchisquare, kruskal, ks_1samp, ks_2samp
+from stats import kstest, levene, mannwhitneyu, t, wilcoxon
+
+
+def heavy(x: f64) -> f64:
+    """The distribution function of Student's t with 4 degrees of freedom."""
+    return t.cdf(x, 4.0)
+
+
+def show_groups(a: Array[f64, 1], b: Array[f64, 1], c: Array[f64, 1], d: Array[f64, 1]):
+    """Whether four samples differ."""
+    r = f_oneway(a, b)
+    print(r.statistic, r.pvalue)
+    r = f_oneway(a, b, c, d)
+    print(r.statistic, r.pvalue)
+    r = f_oneway(a, b, c, equal_var=False)
+    print(r.statistic, r.pvalue)
+    r = kruskal(a, b, c, d)
+    print(r.statistic, r.pvalue)
+    r = bartlett(a, b, c, d)
+    print(r.statistic, r.pvalue)
+    for center in ["median", "mean", "trimmed"]:
+        r = levene(a, b, c, center=center)
+        print(r.statistic, r.pvalue)
+        r = fligner(a, b, c, d, center=center, proportiontocut=0.1)
+        print(r.statistic, r.pvalue)
+    r = friedmanchisquare(a[0:9], b[0:9], c[0:9])
+    print(r.statistic, r.pvalue)
+
+
+def show_ranks(a: Array[f64, 1], b: Array[f64, 1]):
+    """Two samples by rank."""
+    for alternative in ["two-sided", "less", "greater"]:
+        r = mannwhitneyu(a, b, alternative=alternative)
+        print(r.statistic, r.pvalue)
+        r = mannwhitneyu(a, b[0:7], alternative=alternative)
+        print(r.statistic, r.pvalue)
+        r = mannwhitneyu(a, b, use_continuity=False, alternative=alternative, method="asymptotic")
+        print(r.statistic, r.pvalue)
+        r = mannwhitneyu(b, a, alternative=alternative, method="exact")
+        print(r.statistic, r.pvalue)
+        r = wilcoxon(a - 0.1, alternative=alternative)
+        print(r.statistic, r.pvalue)
+        r = wilcoxon(a[0:9], b[0:9], alternative=alternative)
+        print(r.statistic, r.pvalue)
+        for zero in ["wilcox", "pratt", "zsplit"]:
+            r = wilcoxon(a, zero_method=zero, correction=True, method="asymptotic")
+            print(r.statistic, r.pvalue)
+            r = wilcoxon(a[0:12], zero_method=zero, correction=False, alternative=alternative)
+            print(r.statistic, r.pvalue)
+
+
+def show_distances(a: Array[f64, 1], b: Array[f64, 1]):
+    """The Kolmogorov-Smirnov tests."""
+    for alternative in ["two-sided", "less", "greater"]:
+        r = ks_1samp(a, heavy, alternative=alternative)
+        print(r.statistic, r.pvalue, r.statistic_location, r.statistic_sign)
+        r = kstest((a - 0.1) / 1.2, "norm", alternative=alternative)
+        print(r.statistic, r.pvalue, r.statistic_location, r.statistic_sign)
+        r = kstest(abs(a), "expon", alternative=alternative)
+        print(r.statistic, r.pvalue)
+        r = kstest(a, "uniform", args=(-3.0, 6.0), alternative=alternative)
+        print(r.statistic, r.pvalue)
+        r = ks_2samp(a, b, alternative=alternative)
+        print(r.statistic, r.pvalue, r.statistic_sign)
+        if r.statistic > 0.0:
+            print(r.statistic_location)
+        r = ks_2samp(a, b, alternative=alternative, method="asymp")
+        print(r.statistic, r.pvalue)
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(3)
+    a = rng.normal(0.0, 1.0, size=30)
+    b = rng.normal(0.4, 1.5, size=22)
+    c = rng.normal(0.8, 1.0, size=17)
+    d = rng.normal(0.1, 2.0, size=40)
+    show_groups(a, b, c, d)
+    show_ranks(a, b)
+    show_distances(a, b)
+    show_distances(b, a)
+    ties = Array([0.0, 1.0, -1.0, 2.0, 2.0, -3.0, 0.0, 4.0, 5.0, 5.0, 6.0, -2.0, 7.0])
+    show_groups(ties, ties[2:] + 1.0, ties[3:], ties * 2.0)
+    show_ranks(ties, ties[2:] + 1.0)
+    show_distances(ties, ties[2:] + 1.0)
+    large = rng.normal(0.0, 1.0, size=3000)
+    show_distances(large, b)
+    show_distances(large[0:600], large[600:1200] + 0.2)
+    show_distances(large[0:139], large[600:739] * 1.1)
+    same = Array([3.0, 3.0, 3.0])
+    print(f_oneway(same, same).pvalue, f_oneway(same, same + 1.0).statistic)

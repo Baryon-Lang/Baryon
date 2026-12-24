@@ -1,0 +1,116 @@
+"""Spectra of a noisy signal by `signal` (roadmap 3.36.3): `periodogram`, `welch`, `csd`,
+`coherence`, `spectrogram`, `stft`, `istft` and `lombscargle`. `record.py` records SciPy's lines."""
+
+from math import cos, pi, sin
+from random import default_rng
+from signal import check_COLA, check_NOLA, coherence, csd, detrend, get_window, istft, lombscargle
+from signal import periodogram, spectrogram, stft, welch
+
+
+def show(name: str, values: Array[f64, 1]):
+    """Up to 40 of the values, to 11 decimals: the smallest are zero but for rounding."""
+    step = max(len(values) // 40, 1)
+    print(name, " ".join([f"{value + 10.0:.11f}" for value in values[::step]]))
+
+
+def show_complex(name: str, values: Array[complex128, 1]):
+    """The real and the imaginary parts."""
+    show(name, Array([value.real for value in values]))
+    show(name, Array([value.imag for value in values]))
+
+
+def show_powers(x: Array[f64, 1], y: Array[f64, 1]):
+    """Spectra averaged over the segments."""
+    f, p = periodogram(x, 100.0)
+    show("periodogram", f)
+    show("periodogram", p)
+    f, p = periodogram(x, 100.0, "flattop", scaling="spectrum")
+    show("flattop", p)
+    f, p = periodogram(x, 100.0, window=("kaiser", 8.0), nfft=700, detrend="linear")
+    show("kaiser", f)
+    show("kaiser", p)
+    f, p = welch(x, 100.0)
+    show("welch", f)
+    show("welch", p)
+    f, p = welch(x, 100.0, nperseg=64)
+    show("welch", p)
+    f, p = welch(x, 100.0, "blackman", nperseg=65, noverlap=50, nfft=128, scaling="spectrum")
+    show("welch", f)
+    show("welch", p)
+    f, p = welch(x, 100.0, nperseg=100, average="median", detrend=None)
+    show("median", p)
+    f, p = welch(x, 100.0, nperseg=50, return_onesided=False, detrend="linear")
+    show("both", f)
+    show("both", p)
+    f, p = welch(x, 100.0, window=get_window("hamming", 90))
+    show("array", p)
+    f, c = csd(x, y, 100.0, nperseg=64)
+    show_complex("csd", c)
+    f, c = csd(x, y, 100.0, nperseg=64, average="median")
+    show_complex("csd", c)
+    f, c = csd(x, y, 100.0, window=("tukey", 0.5), nperseg=63, return_onesided=False)
+    show_complex("csd", c)
+    f, p = coherence(x, y, 100.0, nperseg=64)
+    show("coherence", f)
+    show("coherence", p)
+
+
+def show_times(x: Array[f64, 1]):
+    """Spectra by time, and the way back."""
+    f, t, s = spectrogram(x, 100.0)
+    show("spectrogram", t)
+    show("spectrogram", s[:, 0])
+    f, t, s = spectrogram(x, 100.0, nperseg=64, window="hann")
+    show("spectrogram", f)
+    show("spectrogram", t)
+    show("spectrogram", s[:, 5])
+    f, t, s = spectrogram(x, 100.0, nperseg=64, noverlap=32, mode="magnitude", scaling="spectrum")
+    show("magnitude", s[:, 3])
+    f, t, s = spectrogram(x, 100.0, nperseg=64, mode="angle", return_onesided=False)
+    show("angle", s[1:30, 3])
+    f, t, z = stft(x, 100.0, nperseg=64)
+    show("stft", f)
+    show("stft", t)
+    show_complex("stft", z[:, 0])
+    show_complex("stft", z[:, len(t) - 1])
+    back_t, back = istft(z, 100.0)
+    show("istft", back_t)
+    show("istft", back)
+    print("istft", len(back), float(abs(back[0 : len(x)] - x).max()) < 1.0e-14)
+    f, t, z = stft(x, 100.0, nperseg=50, noverlap=30, boundary="even", scaling="psd", padded=False)
+    show("psd", t)
+    show_complex("psd", z[:, 0])
+    back_t, back = istft(z, 100.0, nperseg=50, noverlap=30, scaling="psd")
+    show("istft", back)
+    f, t, z = stft(x, window=("gaussian", 9.0), nperseg=51, boundary=None)
+    show("gaussian", t)
+    show_complex("gaussian", z[:, 2])
+    back_t, back = istft(z, window=("gaussian", 9.0), nperseg=51, boundary=False)
+    show("istft", back)
+    for boundary in ["odd", "constant"]:
+        f, t, z = stft(x, 100.0, nperseg=64, boundary=boundary)
+        show_complex(boundary, z[:, 0])
+    print("NOLA", check_NOLA("hann", 64, 32), check_NOLA("hann", 64, 0))
+    print("COLA", check_COLA("hann", 64, 32), check_COLA("hann", 64, 10))
+
+
+def main() -> Raises[None, ValueError]:
+    rng = default_rng(5)
+    times = Array.arange(600.0) / 100.0
+    wave = Array([sin(25.0 * pi * t) + 0.5 * cos(62.0 * pi * t) + 0.2 * t for t in times])
+    x = wave + 0.3 * rng.standard_normal(600)
+    y = wave * 0.5 + 0.5 * rng.standard_normal(600)
+    show_powers(x, y)
+    show_times(x)
+    show("detrend", detrend(x))
+    show("detrend", detrend(x, type="constant"))
+    show("detrend", detrend(x, bp=200))
+    uneven = Array(sorted([float(v) for v in rng.uniform(0.0, 20.0, 150)]))
+    values = Array([1.5 * sin(3.0 * t + 0.4) + 2.0 for t in uneven]) + rng.standard_normal(150)
+    w = Array.linspace(0.1, 8.0, 50)
+    show("lombscargle", lombscargle(uneven, values, w))
+    show("lombscargle", lombscargle(uneven, values, w, normalize=True))
+    show("lombscargle", lombscargle(uneven, values, w, floating_mean=True, normalize=True))
+    weights = Array.linspace(0.5, 2.0, 150)
+    show("lombscargle", lombscargle(uneven, values, w, weights=weights, normalize="power"))
+    show("lombscargle", lombscargle(uneven, values, Array([0.0, 1.0]), floating_mean=True))

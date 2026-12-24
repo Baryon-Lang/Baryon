@@ -25,8 +25,15 @@ impl<'db> Builder<'db> {
     /// a `Quantity[unit] | None` with its unit ([`Builder::optional_quantity_text`]),
     /// a text array's elements as `NumPy` shows them, which the library's `text_shown` writes,
     /// each into a new `str` dropped with the statement's temporaries, a `Path`'s text
-    /// ([`Builder::text_place`]), and any other value as it is.
-    pub(crate) fn shown_place(&mut self, node: NodeId, place: Place, ty: Type<'db>) -> Place {
+    /// ([`Builder::text_place`]), and any other value as it is. `inside` says that the text is
+    /// that of the value inside another one, as `f"{x!r}"` writes it.
+    pub(crate) fn shown_place(
+        &mut self,
+        node: NodeId,
+        place: Place,
+        ty: Type<'db>,
+        inside: bool,
+    ) -> Place {
         if let Some(element) = self.optional_array_element(node) {
             if let Some(shown) = self.optional_array_text(&place, element, node) {
                 self.drop_later(shown);
@@ -41,7 +48,7 @@ impl<'db> Builder<'db> {
         if let Some(shown) = self
             .typed
             .expression(node)
-            .and_then(|written| self.holder_text(&place, written, node))
+            .and_then(|written| self.holder_text(&place, written, (inside, node)))
         {
             return shown;
         }
@@ -188,7 +195,8 @@ impl<'db> Builder<'db> {
     /// new `str` the caller owns, with the lists made on the way, which the caller drops
     /// once the text is made. A frame printed alone leaves them to the statement's end; one
     /// inside a list is written in a loop, so each turn drops its own (the `shown_holders`
-    /// module). The flag beside `frame` asks for every row and column, as `to_string` does. `None` after a report.
+    /// module). The flag beside `frame` asks for every row and column, as `to_string` does.
+    /// `None` after a report.
     pub(crate) fn table_text(
         &mut self,
         columns: &[Column<'db>],
@@ -429,8 +437,8 @@ impl<'db> Builder<'db> {
     /// `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`, `<std>/frame_lookup.byn`,
     /// `<std>/frame_missing.byn`, `<std>/frame_outer.byn`, `<std>/frame_masks.byn`,
     /// `<std>/frame_order.byn`, `<std>/frame_distinct.byn`, `<std>/frame_holders.byn`,
-    /// `<std>/frame_groups.byn`, `<std>/frame_members.byn`, `<std>/frame_middles.byn`,
-    /// `<std>/frame_reshape.byn`, `<std>/frame_sums.byn`, `<std>/frame_whole.byn`, the files of
+    /// `<std>/frame_groups.byn`, `<std>/frame_info.byn`, `<std>/frame_members.byn`,
+    /// `<std>/frame_middles.byn`, `<std>/frame_reshape.byn`, `<std>/frame_sums.byn`, `<std>/frame_whole.byn`, the files of
     /// the Parquet reader and writer, `<std>/frame_parquet.byn`, `<std>/frame_parquet_text.byn`,
     /// `<std>/frame_parquet_types.byn`, `<std>/frame_parquet_whole.byn`,
     /// `<std>/frame_parquet_put.byn` and `<std>/frame_parquet_write.byn`,
@@ -456,6 +464,7 @@ impl<'db> Builder<'db> {
             "frame_csv",
             "frame_csv_types",
             "frame_csv_write",
+            "frame_info",
             "frame_joins",
             "frame_lookup",
             "frame_missing",

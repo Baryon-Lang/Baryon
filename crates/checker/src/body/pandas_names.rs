@@ -91,8 +91,8 @@ const METHODS: &Notes = &[
          `df[\"a\"].isna()` for a column that may hold `None`",
     ),
     (
-        &["info"],
-        "print what you need: `df.shape`, `df.columns`, `df.head()` and `df.describe()`",
+        &["memory_usage"],
+        "a column of numbers takes the size of its type for each row, 8 bytes for an `f64`",
     ),
     (
         &["nlargest"],
@@ -103,6 +103,11 @@ const METHODS: &Notes = &[
         "sort and take the first rows: `df.sort_values(\"a\").head(3)`",
     ),
     (&["plot", "hist"], PLOT),
+    (
+        &["agg", "aggregate"],
+        "reduce one column, `df[\"a\"].min()`, every column, `df.min()`, or every column in \
+         eight ways, `df.describe()`; `agg` is for groups: `df.groupby(\"key\").agg(...)`",
+    ),
     (
         &["query", "where"],
         "choose rows with a mask: `df[df[\"a\"] > 1.0]`",

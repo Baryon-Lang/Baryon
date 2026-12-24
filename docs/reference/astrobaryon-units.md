@@ -57,8 +57,9 @@ AstroPy by
 ## Equivalencies
 
 An equivalency joins units of different kinds for one purpose: a wavelength and a frequency
-for light, a parallax and a distance. Pass one to `to` or `to_value` with `equivalencies=`, as
-in AstroPy ([decision 0094](../decisions/0094-unit-equivalencies.md)):
+for light, a parallax and a distance. Pass one to `to` or `to_value` with `equivalencies=`,
+or second without the name, `q.to(u.pc, u.parallax())`, as in AstroPy
+([decision 0094](../decisions/0094-unit-equivalencies.md)):
 
 ```python
 from astrobaryon import units as u
@@ -77,8 +78,9 @@ def main() -> Raises[None, u.UnitConversionError]:
         print(error.message)    # 'nm' (length) and 's' (time) are not convertible
 ```
 
-- **The equivalencies**: `u.spectral()`, `u.parallax()`, `u.temperature()`,
-  `u.temperature_energy()`, `u.mass_energy()` and `u.dimensionless_angles()`;
+- **The equivalencies**: `u.spectral()`, `u.parallax()`, `u.temperature()` between kelvins and
+  degrees Celsius and [Fahrenheit](#imperial-units), `u.temperature_energy()`,
+  `u.mass_energy()` and `u.dimensionless_angles()`;
   `u.doppler_radio(rest)`, `u.doppler_optical(rest)` and `u.doppler_relativistic(rest)` from a
   rest frequency, wavelength or energy; `u.spectral_density(wav)` at a wavelength or frequency;
   and `u.brightness_temperature(frequency)` with or without a beam's solid angle. Each gives an
@@ -234,6 +236,29 @@ own.
 Every unit `astropy.units` names is in the table except AstroPy's function units of a
 physical unit, `ABmag`, `STmag`, `M_bol` and `m_bol` ([Magnitudes](#magnitudes)).
 
+## Imperial units
+
+Miles, pounds, gallons, horsepower and the rest of AstroPy's `u.imperial` are in a module of their
+own, `astrobaryon.units.imperial`, with AstroPy's 59 names for 30 units. Write
+`u.imperial.mile`, or import the module:
+
+```python
+from astrobaryon import units as u
+from astrobaryon.units import imperial
+
+
+def main() -> Raises[None, u.UnitConversionError]:
+    speed = 30.0 * imperial.mile / u.hour
+    print(speed.to(u.m / u.s))                                               # 13.4112 m / s
+    print((20.0 * u.deg_C).to(imperial.deg_F, equivalencies=u.temperature()))  # 68.0 deg_F
+```
+
+`deg_F` is a base unit, as in AstroPy, because a Fahrenheit reading starts from another zero than
+a kelvin's: `u.temperature()` converts between them. `imperial.deg_R`, the degree Rankine, starts
+at absolute zero, so it converts to kelvins without. `cal`, `kcal` and `BTU` are here too. AstroPy's
+`u.imperial.enable()`, which adds these names to those that text is read with, is not built: a
+unit's text is read with the names of [`astropy.units`](#units-as-text) alone.
+
 ## Units as text
 
 A unit decided when the program runs, such as a FITS file's `BUNIT`, is text, as `NDData` and
@@ -247,17 +272,20 @@ AstroPy's `Unit(text)` reads it, with every name of AstroPy's unit registry, fro
 | --- | --- |
 | `import astropy.units as u` | `from astrobaryon import units as u` |
 | `5.0 * u.km / u.s`, `q.to(u.pc / u.Myr)`, `q.value`, `q.unit` | The same |
-| `u.Quantity[u.km]` in an annotation | `Quantity[u.km]`: the compiler provides `Quantity` while the library cannot re-export it |
-| `u.def_unit("furlong", 201.168 * u.m)` | `def_unit("furlong", 201.168 * u.m)`, at module level, as `Quantity` |
-| `u.Quantity(5.0, u.km)` | `5.0 * u.km` |
+| `u.Quantity[u.km]` in an annotation | The same, or `Quantity[u.km]` |
+| `u.def_unit("furlong", 201.168 * u.m)` | The same, at module level or [in a function](units.md#defining-units) |
+| `u.Quantity(5.0, u.km)`, `u.Quantity(q, u.m)` | The same ([Making one with `Quantity`](units.md#making-one-with-quantity)) |
+| `u.Quantity("15 m / s")`, `u.Quantity([1, 2], u.m)` | `15.0 * u.m / u.s` and `Array([1.0, 2.0]) * u.m` |
 | `Angle(1.0, u.deg)`, `Distance(8.2, u.kpc)`, `CCDData(image, unit=u.adu)`, `SkyCoord(text, unit=(u.hourangle, u.deg))` | The same | A unit is given to the `unit` of these classes; a function of your own takes a quantity |
 | `u.Unit("km / s")`, units parsed from text | Not yet: units are known when the program is compiled (roadmap 4.2.3) |
 | `q.si`, `q.cgs`, `q.decompose()`, `unit.to_string("latex")`, `f"{q:latex}"` | The same ([Functions of quantities](quantity-functions.md)) |
 | `np.sin(30 * u.deg)`, `np.exp(-h * nu / (k_B * T))`, `np.sqrt(area)` | `math.sin(30 * u.deg)` and so on, for one value or an array |
 | `q.to(u.GHz, equivalencies=u.spectral())` and AstroPy's other equivalencies | The same, checked when the program runs ([Equivalencies](#equivalencies)) |
+| `np.trapezoid(flux, nu)` | [`integrate.trapezoid(flux, nu)`](integration.md#the-rules), in the product of the units |
 | `u.allclose(a, b)`, `u.isclose(a, b, atol=0.1 * u.lyr)` | The same; other kinds of unit are a compile error ([Comparing within a tolerance](#comparing-within-a-tolerance)) |
 | `u.percent`, `u.one`, `u.dimensionless_unscaled` | The same |
 | `u.mag`, `u.mmag`, `u.dex`, `u.dB` | The same, as plain units ([Magnitudes](#magnitudes)) |
 | `u.Magnitude(flux)`, `u.ABmag`, `u.STmag` | Not yet ([Magnitudes](#magnitudes)) |
-| `u.imperial.inch`, `u.cds.mmHg` | Not yet: AstroPy keeps these out of `astropy.units` too, in modules of their own |
+| `u.imperial.inch`, `from astropy.units import imperial` | The same ([Imperial units](#imperial-units)); `imperial.enable()` is not built |
+| `u.cds.mmHg` | Not yet: AstroPy keeps these out of `astropy.units` too, in a module of their own |
 | `astropy.constants` | `astrobaryon.constants` ([AstroPy's constants](astrobaryon-constants.md)) |

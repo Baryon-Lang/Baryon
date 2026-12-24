@@ -87,7 +87,7 @@ Sersic profile: both sit within the bounds of [accuracy](#accuracy).
 | `Moffat1D` | `amplitude=1.0`, `x_0=0.0`, `gamma=1.0`, `alpha=1.0` | `amplitude * (1 + ((x - x_0) / gamma)**2)**(-alpha)`; `fwhm` as `Moffat2D`'s |
 | `Voigt1D` | `x_0=0.0`, `amplitude_L=1.0`, `fwhm_L=2/π`, `fwhm_G=ln 2` | A Lorentzian of height `amplitude_L` and width `fwhm_L` smoothed by a Gaussian of width `fwhm_G`, by the Faddeeva function `special.wofz` |
 | `Const1D` | `amplitude=1.0` | `amplitude` everywhere |
-| `Linear1D` | `slope=1.0`, `intercept=0.0` | `slope * x + intercept` |
+| `Linear1D` | `slope=1.0`, `intercept=0.0` | `slope * x + intercept`; `inverse` is the line that gives `x` back |
 | `PowerLaw1D` | `amplitude=1.0`, `x_0=1.0`, `alpha=1.0` | `amplitude * (x / x_0)**(-alpha)` |
 | `BrokenPowerLaw1D` | `amplitude=1.0`, `x_break=1.0`, `alpha_1=1.0`, `alpha_2=1.0` | `amplitude * (x / x_break)**(-alpha_1)` below the break, `alpha_2` above |
 | `ExponentialCutoffPowerLaw1D` | `amplitude=1.0`, `x_0=1.0`, `alpha=1.0`, `x_cutoff=1.0` | `amplitude * (x / x_0)**(-alpha) * exp(-x / x_cutoff)` |

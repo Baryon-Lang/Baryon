@@ -48,6 +48,7 @@ impl<'db> Builder<'db> {
             return;
         }
         match (method, rest) {
+            ("info", _) => return self.frame_info(frame, node),
             ("melt", _) => return self.frame_melt(place, frame, node),
             ("group_head" | "group_tail", _) => {
                 let last = method == "group_tail";

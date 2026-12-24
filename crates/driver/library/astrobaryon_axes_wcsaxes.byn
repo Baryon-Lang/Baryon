@@ -115,9 +115,12 @@ class WCSAxes(Struct):
     def imshow(
         self: InOut[Self], X: Array[f64, 2], cmap: str = "viridis", vmin: f64 | None = None,
         vmax: f64 | None = None, aspect: str = "equal", alpha: f64 = 1.0,
+        origin: str = "lower",
     ) -> None:
         """Draws `X` as `Axes.imshow` does, row 0 at the bottom, as AstroPy's `WCSAxes` always
-        does, so `X[i, j]` is centred on the pixel `(j, i)` that `wcs` measures from."""
+        does, so `X[i, j]` is centred on the pixel `(j, i)` that `wcs` measures from. `origin` is
+        `"lower"`; any other panics with AstroPy's message, where AstroPy raises `ValueError`."""
+        assert origin == "lower", "Cannot use images with origin='upper' in WCSAxes."
         self.axes.imshow(X, cmap, vmin, vmax, "lower", aspect, None, alpha)
 
     def grid(

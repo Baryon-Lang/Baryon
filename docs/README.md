@@ -78,6 +78,8 @@ each as written, so every program in them builds and prints what the page shows.
     measuring things in pictures.
 22. [Coming from AstroPy's tables](guide/astropy-tables.md) says what to write for each thing
     AstroPy's guide to data tables does.
+23. [Look at a FITS image and measure a star](guide/astronomy-viewer.md) is a FITS viewer in a
+    window, to use and to change.
 
 To work in an editor, [Coding Baryon in VS Code](guide/vscode.md) sets up VS Code and walks
 through a first program there.

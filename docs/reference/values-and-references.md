@@ -210,6 +210,8 @@ other fields are destroyed when the function returns. In any other case, such as
 list elements at all, and neither can their fields: `first = people[0].name` is an error, because
 the list still owns that `str` and would free it a second time. Copy it instead,
 `first = people[0].name.copy()`, in a comprehension too. Elements of arrays are copy types anyway.
+A character of a text is no such element: `text[i]` makes a new `str`, so `c = text[i]` keeps it
+([Strings](types.md#indexing-slicing-and-methods)).
 
 ```text
 error: a value cannot be moved out of an element
@@ -504,9 +506,15 @@ A loop variable that borrows a non-copy element cannot be changed or moved eithe
 copy. A loop over a temporary, such as `range(n)` or a call's result,
 borrows no collection, so the body may change any variable. Its elements are borrowed all the
 same, because the loop frees the temporary when it ends: in `for word in words(3):`, keeping
-`word` takes `kept.append(word.copy())`. A string literal is the exception: it is never freed
-([decision 0022](../decisions/0022-str-values.md)), so
-`for c in "aeiou":` may keep, change or move each `c`.
+`word` takes `kept.append(word.copy())`.
+
+The characters of a text are different. `for c in text:` lends each `c` too, but no `str` of one
+character is part of `text`, so keeping one always makes a new `str`, and the program need not say
+so: `found.append(c)`, `[c for c in text if c.isdigit()]` and `return c` work as they are, also in a
+loop over `enumerate`, `zip` or `reversed` of a text. Keeping an ASCII character asks for no memory,
+and any other a small block. An element of a `list[str]` still takes `word.copy()`. A string literal
+is never freed ([decision 0022](../decisions/0022-str-values.md)), so `for c in "aeiou":` may also
+change each `c`.
 
 The borrow ends with the loop. In Python, `name` still holds the last element after
 `for name in names:`; here a variable that borrowed a non-copy element holds nothing after its
@@ -556,6 +564,10 @@ reach those elements. A function may also give an `InOut` parameter a whole new 
 cannot take one of another shape, so that panics, as whole-array arithmetic on arrays of different
 lengths does. Today the compiler passes such a view as a copy that it writes back after the call,
 which costs one pass over the view each way; roadmap idea I.35 removes the copy.
+
+The `reshape` of an array made in the same expression, `a = Array.arange(6).reshape(2, 3)`, is not a
+borrow: nothing else holds that array, so it moves into its new shape and `a` owns it
+([Keeping a new array in another shape](arrays.md#keeping-a-new-array-in-another-shape)).
 
 Binding a view to a name, `edge = grid[:, 0]`, is an error that suggests `.copy()`. Python
 programmers expect the name to share memory with the array (NumPy's rule), and silently copying

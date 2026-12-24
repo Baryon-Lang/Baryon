@@ -24,6 +24,7 @@ Read them in order:
 | [Arrays and numbers](arrays-and-numbers.md) | `Array`, parallel and vector loops, `math`, exact sums, random numbers, `linalg`, `fft` and `stats` |
 | [Coming from NumPy](numpy.md) | NumPy code beside the Baryon that does the same: making arrays, slicing, broadcasting, reductions, and what is not built yet |
 | [NumPy's and pandas's beginner guides, line by line](beginner-guides.md) | Each line of "the absolute basics for beginners" and "10 minutes to pandas", with what you type here and what differs |
+| [pandas's getting started tutorials, line by line](pandas-tutorials.md) | The ten tutorials with the Titanic and air-quality tables, the same way |
 | [Data, files and plots](data-files-and-plots.md) | `DataFrame`, files and paths, text tables and `.npy`, NetCDF, HDF5 and FITS, compression, and plots with `byplot` |
 | [A worked analysis with DataFrame](dataframes.md) | One pandas analysis written again in Baryon, from a CSV file with missing values to a CSV file, and how fast `DataFrame` runs beside pandas and Polars |
 | [Special functions](special-functions.md) | `scipy.special`'s functions: probability, elliptic integrals, Bessel functions and Gauss quadrature; moving from SciPy; speed against SciPy |
@@ -36,6 +37,7 @@ Read them in order:
 | [Choosing how to measure](astronomy-choices.md) | The choices in photometry: which point a coordinate names, one sky or a map of it, five ways to centre a star, widths and curves of growth, images of different sharpness, stars that must be fitted together, and what makes it fast, each beside its Photutils version |
 | [Line up and stack a night's frames](astronomy-align.md) | Find the stars in five exposures, match them, move each frame onto the first and stack them, leaving out one of another field |
 | [Calibrated frames, crowded stars and spectra](astronomy-calibration.md) | Turn a raw camera frame into light with an error for every pixel, measure stars that overlap by fitting the shape of a star, fit a galaxy's emission lines with your own model joined to others, and draw a finding chart with sky axes, each beside its AstroPy and Photutils version |
+| [Look at a FITS image and measure a star](astronomy-viewer.md) | A FITS viewer in a window: stretch and limits, zoom, the place in the sky under the mouse, and a star's flux on a click |
 | [Coming from Pillow](coming-from-pillow.md) | The jobs of Pillow's tutorial as Baryon programs: a folder of thumbnails, cutting and joining, colours, animations, and what is written another way |
 | [Coming from scikit-image](coming-from-scikit-image.md) | The jobs of scikit-image's tutorials as Baryon programs: thresholds, objects found and measured, edges, touching things parted, and dull pictures made clear |
 | [Coming from AstroPy's tables](astropy-tables.md) | AstroPy's guide to data tables section by section: what to write for each thing it does, what works in another way, and what is not here |

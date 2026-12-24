@@ -62,7 +62,8 @@ near = stars[stars.parallax > 10.0 * u.mas]
 8. **Missing values.** A missing number in a `Quantity` column reads as NaN. A missing time or
    position is a `ValueError` naming the row, except that `TimeSeries.read` drops rows with no time.
    `Quantity[u.mas] | None` and the joins that would make one (left, right and outer) are compile
-   errors at first, and can be allowed later without breaking a program.
+   errors at first, and can be allowed later without breaking a program. Since roadmap 4.2.6.20 the
+   three joins are allowed and leave NaN in the `Quantity` column.
 9. **Printing.** `print` shows a second heading line with the units when a column has one. Frames
    without units print as before. `describe` is a compile error on a frame with such a column: its
    result puts a count, a mean and a minimum in one column, and a count has no unit.

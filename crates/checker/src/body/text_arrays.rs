@@ -8,9 +8,10 @@ use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Integer, Primitive, Type, TypeKind};
 
 /// What an array of `str` can do, for messages.
-const BUILT: &str = "an array of `str` has `len`, indexing, slices, masks, comparisons, \
-                     `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, \
-                     `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60";
+const BUILT: &str = "an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, \
+                     masks, comparisons, `in`, `for` loops, `print`, `str` and the methods \
+                     `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is \
+                     roadmap idea I.60";
 
 impl<'db> Body<'db> {
     /// `names[i]` on a text array: the element, a `str` borrowed from the array. A slice,
@@ -47,11 +48,16 @@ impl<'db> Body<'db> {
     /// which does not have it yet, and gives the unknown type.
     pub(super) fn text_array_unbuilt(&mut self, node: NodeId, what: &str) -> Type<'db> {
         let message = format!("{what} is not built for an array of `str` yet");
-        // pandas's `names.str.lower()` (roadmap 1.7.99).
         let hint = match what {
+            // pandas's `names.str.lower()` (roadmap 1.7.99).
             "`str`" => {
                 "`str` stands before a method, as in `names.str.lower()`; for any other work, go \
                  through the elements: `Array([name[:3] for name in names])`"
+            }
+            // pandas's `dates.dt.month`.
+            "`dt`" => {
+                "dates are not built yet: take a part of each text, such as the month of an ISO \
+                 date, `Array([day[5:7] for day in days])`"
             }
             _ => BUILT,
         };
@@ -107,50 +113,49 @@ impl<'db> Body<'db> {
 
     /// Whether the assignment target `target`, whose type is recorded, is several elements of
     /// an array of text, with missing values or without: `names[mask]`, `names[positions]` or
-    /// `names[1:3]`. Setting them makes the array once more, in one pass, so it is built, and
-    /// one element is not (roadmap 3.24.3).
+    /// `names[1:3]`. Setting them makes the array once more, in one pass (roadmap 3.24.3).
     pub(super) fn is_chosen_text(&self, target: NodeId) -> bool {
         self.tree.kind(target) == SyntaxKind::Subscript
-            && self.typed.expression(target).is_some_and(|ty| {
-                self.is_text_array(ty)
-                    || matches!(ty.kind(self.db), TypeKind::OptionalArray(element)
-                        if matches!(element.kind(self.db), TypeKind::Str))
-            })
+            && self
+                .typed
+                .expression(target)
+                .is_some_and(|ty| self.holds_text(ty))
     }
 
-    /// Reports the assignment whose target is `target` when it writes into an array of text,
-    /// with missing values or without, `names[i] = "x"`, and returns whether it was one. The
-    /// elements lie end to end in one buffer, so one of another length moves all that follow:
-    /// a loop over the elements would take time that grows with their number squared.
+    /// Whether the assignment target `target` is one or several elements of an array of text,
+    /// with missing values or without.
+    pub(super) fn is_text_array_target(&self, target: NodeId) -> bool {
+        self.tree.kind(target) == SyntaxKind::Subscript
+            && self
+                .tree
+                .child(target, Role::Value)
+                .and_then(|value| self.typed.expression(value))
+                .is_some_and(|ty| self.holds_text(ty))
+    }
+
+    /// Whether `ty` is an array of text, with missing values or without.
+    fn holds_text(&self, ty: Type<'db>) -> bool {
+        self.is_text_array(ty)
+            || matches!(ty.kind(self.db), TypeKind::OptionalArray(element)
+                if matches!(element.kind(self.db), TypeKind::Str))
+    }
+
+    /// Reports the statement whose target is `target` when it changes elements of an array of
+    /// text, with missing values or without, by anything but a plain `=` with one target, such
+    /// as `names[i] += "x"`, and returns whether it was one. Only the plain form is built.
     pub(super) fn array_element_unassignable(&mut self, target: NodeId) -> bool {
-        let base = (self.tree.kind(target) == SyntaxKind::Subscript)
-            .then(|| self.tree.child(target, Role::Value))
-            .flatten()
-            .and_then(|value| self.typed.expression(value));
-        let text = base.is_some_and(|base| {
-            self.is_text_array(base)
-                || matches!(base.kind(self.db), TypeKind::OptionalArray(element)
-                    if matches!(element.kind(self.db), TypeKind::Str))
-        });
-        if !text {
+        if !self.is_text_array_target(target) {
             return false;
         }
-        let (message, hint) = if self.is_chosen_text(target) {
-            (
-                "elements of an array of `str` cannot be changed in place",
-                "give the elements a mask chooses one new text, `names[mask] = \"x\"`, or build \
-                 a new array from a list, `Array(words)`",
-            )
-        } else {
-            (
-                "an element of an array of `str` cannot be assigned",
-                "the elements are stored end to end, so changing one would move all that follow; \
-                 set all that a mask chooses at once, `names[names == \"old\"] = \"new\"`, or \
-                 build a new array from a list, `Array(words)`",
-            )
-        };
-        self.lowerer
-            .error(target, message, "assigned here", Some(hint));
+        self.lowerer.error(
+            target,
+            "elements of an array of `str` can only be set by a plain `=`",
+            "changed here",
+            Some(
+                "give each its whole text in a statement of its own, \
+                 `names[0] = names[0] + \"!\"` or `names[mask] = \"x\"`",
+            ),
+        );
         true
     }
 

@@ -112,6 +112,11 @@ def decode_segmentation_flags(flags: Array[int, 1]) -> Raises[list[list[str]], V
     return decoded
 
 
+def decode_segmentation_flags(flags: list[int]) -> Raises[list[list[str]], ValueError]:
+    """The same for a list."""
+    return decode_segmentation_flags(Array(flags))
+
+
 def _flag_names() -> list[str]:
     """Photutils' name for each flag bit, 1, 2, 4, ... 524288 in turn."""
     return [

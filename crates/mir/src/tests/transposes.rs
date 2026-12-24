@@ -1,7 +1,7 @@
 //! Tests of the [`Transpose`](crate::Projection::Transpose) and
 //! [`Reshape`](crate::Projection::Reshape) views (decision 0074): their text form, the rule
-//! that they are only borrowed, as a slice is, and the [`ReshapeSize`](crate::Check::ReshapeSize)
-//! check.
+//! that they are only borrowed, as a slice is, the [`ReshapeSize`](crate::Check::ReshapeSize)
+//! check, and the [`Reshaped`](crate::Rvalue::Reshaped) value that moves an array into a new shape.
 
 use super::{Database, assign, end, primitive, span};
 use crate::{
@@ -124,4 +124,38 @@ fn the_reshape_check_reports_both_sizes() {
     assert_eq!(body.validate(&database), Vec::new());
     let text = body.display(&database).to_string();
     assert!(text.contains("assert(copy _4, same size: copy _3 == copy _2) -> bb1;"));
+}
+
+/// A reshaped array is a value: its text form names the array it moves, and moving one that is
+/// lent is reported, as any other move of it is.
+#[test]
+fn a_reshaped_array_moves_the_one_it_is_made_from() {
+    let database = Database::default();
+    let mut body = grid(&database);
+    let matrix = body.locals[1].ty;
+    let kept = body.push_local(matrix, LocalKind::Temporary, span());
+    let entry = body.push_block(end(TerminatorKind::Return));
+    body.blocks[entry.index()].statements = vec![assign(
+        Place::from(kept),
+        Rvalue::Reshaped(
+            matrix,
+            vec![
+                Operand::Move(Local::new(1).into()),
+                Operand::Copy(Local::new(2).into()),
+                Operand::Copy(Local::new(3).into()),
+            ],
+        ),
+    )];
+
+    assert_eq!(body.validate(&database), Vec::new());
+    let text = body.display(&database).to_string();
+    assert!(
+        text.contains("_4 = reshaped Array[f64, 2](move _1, copy _2, copy _3);"),
+        "{text}"
+    );
+    body.lent.insert(Local::new(1));
+    assert_eq!(
+        body.validate(&database),
+        [Invalid::TakenWhileLent(entry, Local::new(1))]
+    );
 }

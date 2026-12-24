@@ -309,7 +309,7 @@ its NaN centre pixel, and the second aperture runs off the image's right edge.
 | `all_masked` | 256 | Every weighted pixel on the image was left out |
 
 `decode_aperture_flags(flags)` names the bits of one flag value, lowest first, or of each value
-of an `Array[int, 1]`, and raises `ValueError` for a negative value. The other bits of
+of a list or an `Array[int, 1]`, and raises `ValueError` for a negative value. The other bits of
 Photutils' flag table, 512 to 16384, belong to
 [`ApertureStats`](photutils-aperture-stats.md); it names them too.
 
