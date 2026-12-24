@@ -2,9 +2,9 @@
 //! in Baryon, and `a.astype(dtype)` (roadmap 1.14.7).
 //!
 //! `Array.interp(x, xp, fp)` (decision 0069), `Array.arange` and `Array.linspace` (roadmap
-//! 1.14.7) and `Array.diff(a)` (roadmap 1.14.9), which is generic over the element type,
-//! are functions of the same names in `<std>/arrays.byn` (decision 0038), called
-//! through `Array` as `numpy.loadtxt` became `Array.loadtxt` (decision 0043). Each call is
+//! 1.14.7) and `Array.diff(a)` (roadmap 1.14.9), which is generic over the element type, and
+//! `Array.unravel_index(index, shape)` (roadmap 4.2.18.21) are functions of the same names in
+//! `<std>/arrays.byn` or `<std>/arrays_positions.byn` (decision 0038), called through `Array` as `numpy.loadtxt` became `Array.loadtxt` (decision 0043). Each call is
 //! checked as a call of that function, so its arguments, keywords and defaults are the
 //! function's. `arange` and `linspace` are overloaded (decision 0067), one function for whole
 //! numbers and one for floats, so `Array.arange(5)` is an `Array[int, 1]` and
