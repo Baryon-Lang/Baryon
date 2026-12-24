@@ -62,8 +62,8 @@ def main() -> Raises[None, LinAlgError]:
 }
 
 /// Three points for a polynomial of degree 4, and a large `rcond`, leave coefficients unsettled:
-/// each gives `NumPy`'s coefficients of least size, and the warning with `NumPy`'s text, shown once for one
-/// place in the program, as Python shows it.
+/// each gives `NumPy`'s coefficients of least size, and the warning with `NumPy`'s text, shown
+/// once for one place in the program, as Python shows it.
 #[test]
 fn polyfit_warns_of_points_that_settle_too_little() {
     let program = "\
