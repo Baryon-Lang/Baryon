@@ -24,6 +24,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `HCRS().obstime` and the `obstime` of the FK4 and ecliptic frames are a `Time` when none is given,
   where they were `None`; `AltAz(...).location` is an `EarthLocation`; and `c.pm_lat` and
   `c.pm_lon_coslat` are quantities, in the ecliptic and offset frames only (roadmap 4.2.18.39).
+- **`.std()` and `.var()` of a table's column need `ddof=0` or `ddof=1`.** pandas divides by one less
+  than the count, NumPy and AstroPy by the count, and Baryon gave NumPy's number with nothing to
+  show it. The error writes both calls for you. Arrays that are not a column keep NumPy's default
+  ([Columns](docs/reference/dataframes.md#columns), roadmap 3.13.42).
+
+  ```python
+  spread = df.price.std()        # 0.5.0: divided by n; now an error
+  spread = df.price.std(ddof=0)  # the same number as before
+  spread = df.price.std(ddof=1)  # the number pandas prints
+  ```
 
 ### Added
 
