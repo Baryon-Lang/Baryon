@@ -263,36 +263,78 @@ def extreme_footprint(
     the first point of the footprint in row-major order, then each later point that beats it.
     When `weighted`, each value first has the `structure` value at its point added, or
     subtracted for a minimum, as grey morphology does. Cost: one comparison per pixel and
-    footprint point."""
+    footprint point, the rows shared between the cores."""
     _footprint_checked(footprint, origins)
     code = mode_code(mode)
     height = footprint.shape[0]
     width = footprint.shape[1]
     row_map = mapping(input.shape[0], height, origins[0], code)
     column_map = mapping(input.shape[1], width, origins[1], code)
-    result: Array[f64, 2] = Array.zeros((input.shape[0], input.shape[1]))
-    for i in range(input.shape[0]):
-        for j in range(input.shape[1]):
-            first = True
-            best = 0.0
-            for a in range(height):
-                for b in range(width):
-                    if footprint[a, b]:
-                        value = cval
-                        row = row_map[i, a]
-                        column = column_map[j, b]
-                        if row != OUTSIDE and column != OUTSIDE:
-                            value = input[row, column]
-                        if weighted and minimum:
-                            value = value - structure[a, b]
-                        elif weighted:
-                            value = value + structure[a, b]
-                        if first:
-                            best = value
-                            first = False
-                        elif (minimum and value < best) or (not minimum and value > best):
-                            best = value
-            result[i, j] = best
+    rows = input.shape[0]
+    columns = input.shape[1]
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    if rows == 0 or columns == 0:
+        return result
+    # The column each place of a row extended past both ends reads: pixel `j` finds the
+    # footprint's column `b` at place `j + b`.
+    reads: Array[int, 1] = Array.zeros(columns + width - 1, dtype=int)
+    for j in range(columns):
+        reads[j] = column_map[j, 0]
+    for b in range(1, width):
+        reads[columns - 1 + b] = column_map[columns - 1, b]
+    if rows * columns * height * width < SHARED_STEPS:
+        for i in range(rows):
+            result[i, :] = _footprint_row(
+                input, footprint, structure, weighted, row_map[i, :].copy(), reads, cval, minimum,
+            )
+        return result
+    for i in prange(rows):
+        result[i, :] = _footprint_row(
+            input, footprint, structure, weighted, row_map[i, :].copy(), reads, cval, minimum,
+        )
+    return result
+
+
+def _footprint_row(
+    input: Array[f64, 2], footprint: Array[bool, 2], structure: Array[f64, 2], weighted: bool,
+    rows: Array[int, 1], reads: Array[int, 1], cval: f64, minimum: bool,
+) -> Array[f64, 1]:
+    """One row of `extreme_footprint`, whose footprint covers the image's `rows`, an extended row
+    being read at the columns `reads`. It takes the points of the footprint one after another,
+    each for the whole row, which the processor does several pixels at a time."""
+    width = footprint.shape[1]
+    columns = len(reads) - width + 1
+    best: Array[f64, 1] = Array.zeros(columns)
+    first = True
+    for a in range(footprint.shape[0]):
+        line = Array.fill((len(reads),), cval)
+        if rows[a] != OUTSIDE:
+            for j in range(len(reads)):
+                if reads[j] != OUTSIDE:
+                    line[j] = input[rows[a], reads[j]]
+        for b in range(width):
+            if not footprint[a, b]:
+                continue
+            later = line[b:b + columns].copy()
+            if weighted:
+                added = -structure[a, b] if minimum else structure[a, b]
+                for j in range(columns):
+                    later[j] += added
+            best = later if first else _beaten(best, later, minimum)
+            first = False
+    return best
+
+
+def _beaten(best: Array[f64, 1], later: Array[f64, 1], minimum: bool) -> Array[f64, 1]:
+    """Each value of `best`, or that of `later` where it is more extreme; `best` keeps its place
+    when they are equal and when either is NaN."""
+    result: Array[f64, 1] = Array.zeros(len(best))
+    if minimum:
+        for j in range(len(result)):
+            result[j] = later[j] if later[j] < best[j] else best[j]
+        return result
+    for j in range(len(result)):
+        result[j] = later[j] if later[j] > best[j] else best[j]
     return result
 
 

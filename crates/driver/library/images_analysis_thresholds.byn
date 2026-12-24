@@ -1,0 +1,433 @@
+"""Thresholds for the `images.analysis` module (roadmap 4.8.42): the level that parts a picture's
+bright pixels from its dark ones, found as scikit-image 0.26.0's `threshold_otsu`,
+`threshold_isodata`, `threshold_li`, `threshold_yen`, `threshold_triangle`, `threshold_mean`,
+`threshold_local`, `threshold_niblack` and `threshold_sauvola` find it, and
+`apply_hysteresis_threshold`.
+
+The first four count pixels in single precision, as scikit-image does, so that two levels that
+nearly tie are chosen between as it chooses.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image's
+thresholds are copyright (c) 2009-2015 Board of Regents of the University of Wisconsin-Madison,
+Broad Institute of MIT and Harvard, and Max Planck Institute of Molecular Cell Biology and Genetics,
+2009 Zachary Pincus and 2009 Almar Klein, under the BSD 2-clause license; the full notice is in
+`THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import inf, log, sqrt
+
+from images_analysis_levels import checked_pixels, flat, histogram
+from ndimage_filters import uniform_filter
+from ndimage_gaussian import gaussian_filter
+from ndimage_measure import label
+from ndimage_order import median_filter
+
+
+class _Bins(Struct):
+    """A histogram as the thresholds use it."""
+
+    counts: Array[f32, 1]  # how many pixels each bin holds, in single precision
+    middles: Array[f64, 1]  # the level at the middle of each bin
+
+
+def _bins(image: Array[u8, 2]) -> Raises[_Bins, ValueError]:
+    """The bins of a picture of bytes, one for each level."""
+    counts, middles = histogram(image)
+    return _Bins(counts=counts.astype(f32), middles=middles)
+
+
+def _bins(image: Array[f64, 2], nbins: int) -> Raises[_Bins, ValueError]:
+    """The `nbins` bins of a picture of floats."""
+    counts, middles = histogram(image, nbins)
+    return _Bins(counts=counts.astype(f32), middles=middles)
+
+
+def _from_the_end(values: Array[f32, 1]) -> Array[f32, 1]:
+    """The running sums of `values` taken from the last one back, each at its own place."""
+    totals = values.copy()
+    for k in range(len(values) - 2, -1, -1):
+        totals[k] = totals[k + 1] + values[k]
+    return totals
+
+
+def _otsu(bins: _Bins) -> f64:
+    """The level at which the pixels below it and those above it lie furthest apart: the largest
+    variance between the two groups."""
+    below = bins.counts.cumsum()
+    above = _from_the_end(bins.counts)
+    light = bins.counts.astype(f64) * bins.middles
+    light_below = light.cumsum()
+    light_above = light.copy()
+    for k in range(len(light) - 2, -1, -1):
+        light_above[k] = light_above[k + 1] + light[k]
+    best = 0
+    largest = -inf
+    for k in range(len(light) - 1):
+        apart = light_below[k] / f64(below[k]) - light_above[k + 1] / f64(above[k + 1])
+        variance = f64(below[k] * above[k + 1]) * (apart * apart)
+        if variance > largest:
+            largest = variance
+            best = k
+    return bins.middles[best]
+
+
+def threshold_otsu(image: Array[u8, 2]) -> Raises[f64, ValueError]:
+    """The level that parts the pixels into the two groups furthest apart, by Otsu's method:
+    `image > threshold_otsu(image)` marks the bright one. A picture of one level gives that level.
+    Raises `ValueError` for a picture without a pixel.
+
+    N. Otsu, "A threshold selection method from gray-level histograms", 1979."""
+    return _otsu(_bins(image))
+
+
+def threshold_otsu(image: Array[f64, 2], nbins: int = 256) -> Raises[f64, ValueError]:
+    """Otsu's level for a picture of floats, one of the middles of `nbins` bins."""
+    checked_pixels(image.shape[0], image.shape[1])
+    if image.min() == image.max():
+        return image[0, 0]
+    return _otsu(_bins(image, nbins))
+
+
+def _isodata(bins: _Bins) -> Raises[f64, ValueError]:
+    """The lowest level halfway between the mean of the pixels up to it and that of the rest."""
+    size = len(bins.middles)
+    if size == 1:
+        return bins.middles[0]
+    below = bins.counts.cumsum()
+    light = (bins.counts.astype(f64) * bins.middles).cumsum()
+    width = bins.middles[1] - bins.middles[0]
+    for k in range(size - 1):
+        lower = light[k] / f64(below[k])
+        higher = (light[size - 1] - light[k]) / f64(below[size - 1] - below[k])
+        distance = (lower + higher) / 2.0 - bins.middles[k]
+        if distance >= 0.0 and distance < width:
+            return bins.middles[k]
+    raise ValueError("no level lies halfway between the means of the pixels on its two sides")
+
+
+def threshold_isodata(image: Array[u8, 2]) -> Raises[f64, ValueError]:
+    """The lowest level that lies halfway between the mean of the pixels up to it and the mean of
+    those above it (Ridler and Calvard, 1978). Raises `ValueError` for a picture without a
+    pixel."""
+    return _isodata(_bins(image))
+
+
+def threshold_isodata(image: Array[f64, 2], nbins: int = 256) -> Raises[f64, ValueError]:
+    """The ISODATA level of a picture of floats, one of the middles of `nbins` bins."""
+    return _isodata(_bins(image, nbins))
+
+
+def _yen(bins: _Bins) -> f64:
+    """The level with the largest maximum correlation criterion."""
+    size = len(bins.middles)
+    if size == 1:
+        return bins.middles[0]
+    share = bins.counts / bins.counts.sum()
+    below = share.cumsum()
+    squares = share * share
+    squares_below = squares.cumsum()
+    squares_above = _from_the_end(squares)
+    one: f32 = 1.0
+    best = 0
+    largest = f32(-inf)
+    for k in range(size - 1):
+        spread = below[k] * (one - below[k])
+        criterion = log(one / (squares_below[k] * squares_above[k + 1]) * (spread * spread))
+        if criterion > largest:
+            largest = criterion
+            best = k
+    return bins.middles[best]
+
+
+def threshold_yen(image: Array[u8, 2]) -> Raises[f64, ValueError]:
+    """The level with the largest correlation criterion of Yen, Chang and Chang (1995), which
+    suits small bright things on a dark ground. Raises `ValueError` for a picture without a
+    pixel."""
+    return _yen(_bins(image))
+
+
+def threshold_yen(image: Array[f64, 2], nbins: int = 256) -> Raises[f64, ValueError]:
+    """Yen's level for a picture of floats, one of the middles of `nbins` bins."""
+    return _yen(_bins(image, nbins))
+
+
+def _triangle(counts: Array[int, 1], middles: Array[f64, 1]) -> f64:
+    """The level furthest below the straight line from the histogram's peak to its longer tail."""
+    size = len(counts)
+    peak = counts.argmax()
+    first = 0
+    while counts[first] == 0:
+        first += 1
+    last = size - 1
+    while counts[last] == 0:
+        last -= 1
+    if first == last:
+        return middles[first]
+    flip = peak - first < last - peak
+    if flip:
+        first = size - last - 1
+        peak = size - peak - 1
+    height = f64(counts[size - 1 - peak if flip else peak])
+    width = f64(peak - first)
+    length = sqrt(height * height + width * width)
+    height /= length
+    width /= length
+    best = 0
+    largest = -inf
+    for k in range(peak - first):
+        place = k + first
+        count = counts[size - 1 - place if flip else place]
+        below = height * f64(k) - width * f64(count)
+        if below > largest:
+            largest = below
+            best = k
+    level = best + first
+    return middles[size - level - 1 if flip else level]
+
+
+def threshold_triangle(image: Array[u8, 2]) -> Raises[f64, ValueError]:
+    """The level where the histogram lies furthest below the straight line from its peak to its
+    longer tail (Zack, Rogers and Latt, 1977). Raises `ValueError` for a picture without a
+    pixel."""
+    counts, middles = histogram(image)
+    return _triangle(counts, middles)
+
+
+def threshold_triangle(image: Array[f64, 2], nbins: int = 256) -> Raises[f64, ValueError]:
+    """The triangle level of a picture of floats, one of the middles of `nbins` bins."""
+    checked_pixels(image.shape[0], image.shape[1])
+    if image.min() == image.max():
+        return image[0, 0]
+    counts, middles = histogram(image, nbins)
+    return _triangle(counts, middles)
+
+
+def threshold_mean(image: Array[u8, 2]) -> Raises[f64, ValueError]:
+    """The mean of the pixels. Raises `ValueError` for a picture without one."""
+    checked_pixels(image.shape[0], image.shape[1])
+    return image.mean()
+
+
+def threshold_mean(image: Array[f64, 2]) -> Raises[f64, ValueError]:
+    """The mean of the pixels of a picture of floats."""
+    checked_pixels(image.shape[0], image.shape[1])
+    return image.mean()
+
+
+def threshold_li(image: Array[u8, 2]) -> Raises[f64, ValueError]:
+    """The level that keeps the cross entropy between the picture and its two-level version
+    smallest, by Li and Tam's iteration (1998), from the mean until a step moves it by half a level
+    or less. Raises `ValueError` for a picture without a pixel."""
+    counts, _ = histogram(image)
+    size = len(counts)
+    lowest = f64(image.min())
+    if size == 1:
+        return lowest
+    current = -1.0
+    following = image.mean() - lowest
+    while abs(following - current) > 0.5:
+        current = following
+        pixels_below = 0.0
+        pixels_above = 0.0
+        light_below = 0.0
+        light_above = 0.0
+        for level in range(size):
+            if f64(level) > current:
+                pixels_above += f64(counts[level])
+                light_above += f64(level) * f64(counts[level])
+            else:
+                pixels_below += f64(counts[level])
+                light_below += f64(level) * f64(counts[level])
+        if light_below == 0.0:
+            break
+        above = light_above / pixels_above
+        below = light_below / pixels_below
+        following = (below - above) / (log(below) - log(above))
+    return following + lowest
+
+
+def threshold_li(
+    image: Array[f64, 2], tolerance: f64 | None = None,
+) -> Raises[f64, ValueError]:
+    """Li's level for a picture of floats, from the mean until a step is no larger than
+    `tolerance`: by default half the smallest step between two of its levels. Raises `ValueError`
+    for a picture without a pixel or with NaN or infinity in it, and a tolerance below 0. Cost: a
+    sort, and two passes for each step."""
+    checked_pixels(image.shape[0], image.shape[1])
+    if tolerance is not None and not tolerance >= 0.0:
+        raise ValueError("the tolerance must be 0 or more")
+    lowest = image.min()
+    if not image.max() - lowest < inf:
+        raise ValueError("the image holds NaN or infinity")
+    if image.max() == lowest:
+        return lowest
+    values = flat(image) - lowest
+    smallest = 0.0
+    if tolerance is None or tolerance == 0.0:
+        ordered = values[values.argsort()]
+        smallest = inf
+        for k in range(1, len(ordered)):
+            if ordered[k] > ordered[k - 1]:
+                smallest = min(smallest, ordered[k] - ordered[k - 1])
+        smallest /= 2.0
+    else:
+        smallest = tolerance
+    current = -2.0 * smallest
+    following = values.mean()
+    while abs(following - current) > smallest:
+        current = following
+        above = values[values > current].mean()
+        below = values[values <= current].mean()
+        if below == 0.0:
+            break
+        following = (below - above) / (log(below) - log(above))
+    return following + lowest
+
+
+def _odd(size: int, name: str) -> Raises[None, ValueError]:
+    """Raises `ValueError` naming `name` unless `size` is odd and above 0."""
+    if size < 1 or size % 2 == 0:
+        raise ValueError(f"{name} must be odd! Given {name} {size} is even or below 1.")
+
+
+def threshold_local(
+    image: Array[f64, 2], block_size: int = 3, method: str = "gaussian", offset: f64 = 0.0,
+    param: f64 | None = None,
+) -> Raises[Array[f64, 2], ValueError | RuntimeError]:
+    """A level for each pixel, from the `block_size` by `block_size` pixels about it, less
+    `offset`: `image > threshold_local(image, 35)` works where the light is uneven and one level
+    for the whole picture fails. `method` is `"gaussian"`, a blur whose standard deviation is
+    `param` or `(block_size - 1) / 6`, `"mean"` or `"median"`. Past the edges the picture is
+    mirrored. Raises `ValueError` for an even `block_size` or another method."""
+    _odd(block_size, "block_size")
+    if method == "gaussian":
+        sigma = f64(block_size - 1) / 6.0 if param is None else param
+        return gaussian_filter(image, sigma) - offset
+    if method == "mean":
+        return uniform_filter(image, block_size) - offset
+    if method == "median":
+        return median_filter(image, block_size) - offset
+    raise ValueError(
+        "Invalid method specified. Please use `gaussian`, `mean`, or `median`."
+    )
+
+
+def threshold_local(
+    image: Array[u8, 2], block_size: int = 3, method: str = "gaussian", offset: f64 = 0.0,
+    param: f64 | None = None,
+) -> Raises[Array[f64, 2], ValueError | RuntimeError]:
+    """A level from 0 to 255 for each pixel of a picture of bytes."""
+    return threshold_local(image.astype(f64), block_size, method, offset, param)
+
+
+def _mirrored(place: int, size: int) -> int:
+    """The place inside `0` to `size - 1` that `place` stands for when a line is mirrored about
+    its end pixels, which are not repeated."""
+    if size == 1:
+        return 0
+    around = 2 * (size - 1)
+    inside = place % around
+    return inside if inside < size else around - inside
+
+
+def _mean_and_spread(
+    image: Array[f64, 2], window: int,
+) -> Raises[tuple[Array[f64, 2], Array[f64, 2]], ValueError]:
+    """The mean and the standard deviation of the `window` by `window` pixels about each one, from
+    running sums over the picture, so that the cost does not grow with the window."""
+    checked_pixels(image.shape[0], image.shape[1])
+    _odd(window, "window_size")
+    rows = image.shape[0]
+    columns = image.shape[1]
+    before = window // 2 + 1
+    height = rows + window
+    width = columns + window
+    sums: Array[f64, 2] = Array.zeros((height, width))
+    squares: Array[f64, 2] = Array.zeros((height, width))
+    for i in prange(height):
+        row = _mirrored(i - before, rows)
+        for j in range(width):
+            value = image[row, _mirrored(j - before, columns)]
+            sums[i, j] = value
+            squares[i, j] = value * value
+    for i in range(1, height):
+        for j in range(width):
+            sums[i, j] += sums[i - 1, j]
+            squares[i, j] += squares[i - 1, j]
+    for i in prange(height):
+        for j in range(1, width):
+            sums[i, j] += sums[i, j - 1]
+            squares[i, j] += squares[i, j - 1]
+    pixels = f64(window * window)
+    mean: Array[f64, 2] = Array.zeros((rows, columns))
+    spread: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in prange(rows):
+        for j in range(columns):
+            total = sums[i, j] - sums[i, j + window] - sums[i + window, j]
+            total += sums[i + window, j + window]
+            square = squares[i, j] - squares[i, j + window] - squares[i + window, j]
+            square += squares[i + window, j + window]
+            middle = total / pixels
+            mean[i, j] = middle
+            spread[i, j] = sqrt(max(square / pixels - middle * middle, 0.0))
+    return mean, spread
+
+
+def threshold_niblack(
+    image: Array[f64, 2], window_size: int = 15, k: f64 = 0.2,
+) -> Raises[Array[f64, 2], ValueError]:
+    """A level for each pixel, the mean less `k` standard deviations of the `window_size` by
+    `window_size` pixels about it (Niblack, 1986), for text on uneven paper. Raises `ValueError`
+    for an even window and a picture without a pixel."""
+    mean, spread = _mean_and_spread(image, window_size)
+    return mean - k * spread
+
+
+def threshold_niblack(
+    image: Array[u8, 2], window_size: int = 15, k: f64 = 0.2,
+) -> Raises[Array[f64, 2], ValueError]:
+    """Niblack's levels, from 0 to 255, for a picture of bytes."""
+    return threshold_niblack(image.astype(f64), window_size, k)
+
+
+def threshold_sauvola(
+    image: Array[f64, 2], window_size: int = 15, k: f64 = 0.2, r: f64 = 1.0,
+) -> Raises[Array[f64, 2], ValueError]:
+    """A level for each pixel, `mean * (1 + k * (deviation / r - 1))` of the `window_size` by
+    `window_size` pixels about it (Sauvola and Pietikainen, 2000), for text on stained paper; `r`
+    is the largest deviation a window can have. Raises `ValueError` for an even window."""
+    mean, spread = _mean_and_spread(image, window_size)
+    return mean * (1.0 + k * (spread / r - 1.0))
+
+
+def threshold_sauvola(
+    image: Array[u8, 2], window_size: int = 15, k: f64 = 0.2, r: f64 = 127.5,
+) -> Raises[Array[f64, 2], ValueError]:
+    """Sauvola's levels, from 0 to 255, for a picture of bytes."""
+    return threshold_sauvola(image.astype(f64), window_size, k, r)
+
+
+def apply_hysteresis_threshold(
+    image: Array[f64, 2], low: f64, high: f64,
+) -> Raises[Array[bool, 2], RuntimeError]:
+    """The pixels above `high`, and those above `low` that touch them through others above `low`:
+    whole objects, without the faint specks a single low level would keep. Pixels touch along an
+    edge."""
+    marked, count = label(image > min(low, high))
+    kept: Array[bool, 1] = Array.zeros(count + 1) != 0.0
+    for i in range(image.shape[0]):
+        for j in range(image.shape[1]):
+            if image[i, j] > high:
+                kept[marked[i, j]] = True
+    result: Array[bool, 2] = marked != 0
+    for i in prange(image.shape[0]):
+        for j in range(marked.shape[1]):
+            result[i, j] = kept[marked[i, j]]
+    return result
+
+
+def apply_hysteresis_threshold(
+    image: Array[u8, 2], low: f64, high: f64,
+) -> Raises[Array[bool, 2], RuntimeError]:
+    """The two-level mask of a picture of bytes, `low` and `high` from 0 to 255."""
+    return apply_hysteresis_threshold(image.astype(f64), low, high)
