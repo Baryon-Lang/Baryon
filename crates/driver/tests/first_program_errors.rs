@@ -312,8 +312,14 @@ def pair():
     return 1, 2
 
 
+def named(n: int):
+    if n == 0:
+        return None
+    return "a"
+
+
 def main():
-    print(totals([1.0])["all"] + 1.0)
+    print(totals([1.0])["all"] + 1.0, named(2))
     for name in totals([2.0]):
         print(name)
     print(pair()[0] + 1)
@@ -323,6 +329,7 @@ def main():
         [
             "declare what it returns: `-> dict[str, f64]`",
             "declare what it returns: `-> tuple[i64, i64]`",
+            "declare what it returns: `-> str`",
         ]
     );
 }
@@ -432,6 +439,31 @@ def main():
             format!("{above} `last: f64 | None`"),
         ]
     );
+}
+
+/// The struct being built is the first parameter of its `__init__`, whatever its name.
+#[test]
+fn a_field_set_on_another_struct_by_an_initializer_is_reported() {
+    let program = r"
+class B(Struct):
+    y: int
+
+
+class A(Struct):
+    x: int
+
+    def __init__(this, self: InOut[B]):
+        this.x = 1
+        self.y = 2
+
+
+def main():
+    b = B(1)
+    a = A(b)
+    print(a.y)
+";
+    let found = check_one(program);
+    assert!(found.contains("`A` has no field or method `y`"), "{found}");
 }
 
 /// The `__init__` of an error type is a method like any other, so a field it sets that the class
