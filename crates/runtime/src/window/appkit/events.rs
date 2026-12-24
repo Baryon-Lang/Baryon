@@ -62,12 +62,13 @@ impl Window {
                 } else {
                     EventKind::Release
                 };
-                told.detail = match send!(calls, event, c"buttonNumber"; isize) {
-                    0 => 1,
-                    1 => 3,
-                    2 => 2,
+                told.detail = match (kind, send!(calls, event, c"buttonNumber"; isize)) {
+                    (1 | 2, _) => 1,
+                    // An event that another program made may leave the number out.
+                    (3 | 4, _) => 3,
+                    (_, 2) => 2,
                     // Back and forward, as X11 numbers them.
-                    other => u32::try_from(other).unwrap_or(0) + 5,
+                    (_, other) => u32::try_from(other).unwrap_or(0) + 5,
                 };
             }
             _ => {}

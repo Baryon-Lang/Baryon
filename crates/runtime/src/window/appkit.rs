@@ -1,7 +1,7 @@
 //! Windows on a Mac, through `AppKit` (decision 0089).
 //!
-//! Written from Apple's documentation and checked by the compiler for a Mac, but not yet run on
-//! one.
+//! `crates/runtime/tests/mac_window.rs` tests it on the screen of GitHub's Macs, where a unit is
+//! one pixel. A screen of scale 2 and a touch pad have not been tried.
 //!
 //! `AppKit` measures in units of a design, from the bottom left; Baryon in pixels, from the top
 //! left. This file converts between them, so on a screen of scale 2 a window of 400 pixels is 200
