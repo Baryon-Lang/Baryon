@@ -41,6 +41,14 @@ def made_angle(value: f64, unit: str) -> Angle[f64]:
         return Angle(nan * _deg)
 
 
+def made_angles(values: Array[f64, 1], unit: str) -> Angle[Array[f64, 1]]:
+    """The angles `values` in `unit`, a unit the engine knows, as `made_angle` makes one."""
+    try:
+        return Angle(values, unit)
+    except ValueError:
+        return Angle(values * nan * _deg)
+
+
 def wrap_or_full(wrap_angle: Angle[f64] | None) -> Angle[f64]:
     """`wrap_angle`, or 360° when it is `None`, as a new `Angle`."""
     if wrap_angle is None:

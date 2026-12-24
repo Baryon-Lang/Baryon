@@ -1,8 +1,10 @@
 //! What `print` and f-strings write for sky positions, angles, times, distances and places
-//! (roadmap 4.2.18.23), against the text `AstroPy` 8.0.3 wrote for the same program.
+//! (roadmap 4.2.18.23), and the arithmetic of angles and distances (4.2.18.24), against the text
+//! `AstroPy` 8.0.3 wrote for the same program.
 //! `tests/fixtures/sky_shown/generate.py` runs the programs as Python and records it.
 
 use super::{baryon_build, package, panic_report, program_command, stderr};
+use std::fmt::Write as _;
 use std::io;
 
 /// The reference page of what these classes print.
@@ -78,6 +80,18 @@ fn positions_print_as_astropy_s() -> io::Result<()> {
     Ok(())
 }
 
+/// Sums, differences, products and quotients of angles and distances in every unit, one and many,
+/// with each other, with quantities and with numbers, and their comparisons (roadmap 4.2.18.24).
+#[test]
+fn arithmetic_of_angles_and_distances_matches_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-shown-arithmetic",
+        include_str!("../fixtures/sky_shown/arithmetic.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_shown/arithmetic.txt"));
+    Ok(())
+}
+
 /// The reference's program prints what the page says, `AstroPy`'s own text.
 #[test]
 fn the_reference_s_printing_example_runs() -> io::Result<()> {
@@ -90,19 +104,34 @@ fn the_reference_s_printing_example_runs() -> io::Result<()> {
     Ok(())
 }
 
-/// A format outside those of the reference stops the program and names itself.
+/// A format outside those of the reference stops the program and names itself, those that Python
+/// refuses among them: two signs, and a space, a sign or an underscore in a number.
 #[test]
 fn a_format_no_angle_takes_is_reported() -> io::Result<()> {
-    let program = "from astrobaryon import units as u\n\
-                   from astrobaryon.coordinates import Angle\n\n\n\
-                   def main() -> Raises[None, ValueError]:\n    \
-                   print(f\"{Angle(10.5 * u.deg):latex}\")\n";
-    let directory = package("sky-shown-refused", &[("main.byn", program)])?;
+    let refused = [
+        "latex", ">>9.2f", "+-8.1f", "8 .2f", "8.+2f", "1_0.1f", "8.f", "8.2g", ".13f",
+    ];
+    let mut program = "import sys\n\nfrom astrobaryon import units as u\n\
+                       from astrobaryon.coordinates import Angle\n\n\n\
+                       def main() -> Raises[None, ValueError]:\n    \
+                       a = Angle(10.5 * u.deg)\n    chosen = int(sys.argv[1])\n"
+        .to_owned();
+    for (index, format) in refused.iter().enumerate() {
+        let _ = write!(
+            program,
+            "    if chosen == {index}:\n        print(f\"{{a:{format}}}\")\n"
+        );
+    }
+    let directory = package("sky-shown-refused", &[("main.byn", &program)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
-    let ran = program_command(&executable).output()?;
-    assert_ne!(ran.status.code(), Some(0));
-    let report = panic_report(&ran);
-    assert!(report.contains("`latex`"), "{report}");
+    for (index, format) in refused.iter().enumerate() {
+        let ran = program_command(&executable)
+            .arg(index.to_string())
+            .output()?;
+        assert_ne!(ran.status.code(), Some(0), "{format}");
+        let report = panic_report(&ran);
+        assert!(report.contains(&format!("`{format}`")), "{report}");
+    }
     Ok(())
 }

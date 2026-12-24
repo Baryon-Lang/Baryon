@@ -64,7 +64,7 @@ prints, as the same program with AstroPy 8.0.3 does:
 - **`f"{angle}"` is not what `print(angle)` writes**, in AstroPy and here: an f-string writes the
   number and its unit, `10.5 deg`, so that a format has something to act on.
 - **`f"{angle:.3f}"`** and **`f"{distance:.3f}"`** format the number and add the unit. The formats
-  taken are a sign `+`, a width with or without a leading `0` or `>`, a precision up to 12, and the
+  taken are a sign, `+` or `-`, a width with or without a leading `0` or `>`, a precision up to 12, and the
   letters `f` and `e`. Any other stops the program with a message that names it: AstroPy raises
   for some of them and writes LaTeX for `latex`. Format `angle.deg` for the rest.
 - **A `Time`, a `TimeDelta`, an `EarthLocation` and a `SkyCoord` take no format**, which is a

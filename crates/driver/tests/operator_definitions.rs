@@ -165,3 +165,29 @@ def main():
    = note: the overloads are `def __add__(self, k: A | B) -> str`, `def __add__(self, k: A | C) -> str`"#
     );
 }
+
+/// A quantity on the left of a class whose definitions differ in the unit they keep: a unit with
+/// no definition is refused with what to write, `a + 3.0 * u.arcmin`, and one with a definition is
+/// clean (roadmap 4.2.18.24).
+#[test]
+fn a_quantity_on_the_left_in_a_unit_the_class_does_not_hold_says_what_to_write() {
+    let program = r#"
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle
+
+
+def main() -> Raises[None, ValueError]:
+    a = Angle(1.0, "deg")
+    print(3.0 * u.deg + a, a + 3.0 * u.arcmin)
+    print(3.0 * u.arcmin - a)
+"#;
+    assert_eq!(
+        check(program.strip_prefix('\n').unwrap_or(program)),
+        r"error: this operand fits more than one `__rsub__` of `Angle[f64]`
+ --> main.byn:8:11
+  |
+8 |     print(3.0 * u.arcmin - a)
+  |           ^^^^^^^^^^^^^^ ambiguous operator
+  = note: the result keeps the unit on the left, and `Angle[f64]` has no form in this one: write the `Angle[f64]` first, `a + q` for `q + a`, or convert the quantity with `.to(...)`"
+    );
+}
