@@ -125,10 +125,9 @@ pub(crate) fn within_file(
     Ok(())
 }
 
-/// The address, stored size and largest inflated size of each deflated chunk a read of the values `selection` picks
-/// of `variable` of `header`, the file at `path`, takes inflated, in the order
-/// [`read_variable`] takes them: none for a classic file, whose variables are never
-/// compressed.
+/// The address, stored size and largest inflated size of each deflated chunk a read of the values
+/// `selection` picks of `variable` of `header`, the file at `path`, takes inflated, in the order
+/// [`read_variable`] takes them: none for a classic file, whose variables are never compressed.
 ///
 /// # Errors
 ///

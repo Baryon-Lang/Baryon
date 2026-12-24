@@ -251,9 +251,13 @@ def _inflate(path: str, chunks: list[str]) -> Raises[_Inflated, OSError]:
         address = _whole(_field(chunk, 0))
         size = _whole(_field(chunk, 1))
         stored = Array.fromfile(path, u8, count=size, offset=address)
-        piece, error = _first_bytes(stored, _whole(_field(chunk, 2)))
+        most = _whole(_field(chunk, 2))
+        piece, error = _first_bytes(stored, most + 1)
         if error != 0:
             raise OSError(ErrorKind.INVALID_DATA, i32(0), _message(error), "")
+        if len(piece) > most:
+            text = f"the chunk at {address} inflates to more bytes than its shape holds"
+            raise OSError(ErrorKind.INVALID_DATA, i32(0), text, path.copy())
         total += len(piece)
         pieces.append(piece)
     data = Array.zeros(total, u8)

@@ -275,9 +275,10 @@ impl Deflated {
     }
 }
 
-/// The place in the file, stored size and largest inflated size of each chunk of the dataset `name` of `file`, the file at
-/// `path`, that passed through deflate and holds a value `items` pick, in the order
-/// [`read_dataset`] hands them to its inflater: the chunks a caller inflates for it.
+/// The place in the file, stored size and largest inflated size of each chunk of the dataset
+/// `name` of `file`, the file at `path`, that passed through deflate and holds a value `items`
+/// pick, in the order [`read_dataset`] hands them to its inflater: the chunks a caller inflates
+/// for it.
 ///
 /// # Errors
 ///
@@ -307,7 +308,7 @@ pub(crate) fn deflated_chunks(
     let most = grid
         .chunk_bytes()
         .saturating_add(grid.chunk_bytes() / 64 + 64);
-    let most = most.min(i64::MAX as u64);
+    let most = most.min(i64::MAX as u64 - 1);
     let damaged = |failure: String| {
         OsFailure::new(
             ErrorKind::InvalidData,

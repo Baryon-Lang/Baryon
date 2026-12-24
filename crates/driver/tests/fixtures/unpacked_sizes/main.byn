@@ -5,6 +5,7 @@ import fits
 import h5by
 import zlib
 from images.stacking import stack
+from netCDF4 import Dataset
 
 
 class Row(Struct):
@@ -56,6 +57,13 @@ def main() -> Raises[None, OSError | ValueError | KeyError]:
             print("HDF5:", read.shape, read.sum())
     except OSError as error:
         print("HDF5:", error)
+    planted("deflated.nc", Array([120]).astype(u8), zlib.compress(zeros)[:30].copy())
+    try:
+        with Dataset("damaged") as data:
+            warm: Array[f64, 3] = data.variables["temp"][:]
+            print("NetCDF:", warm.shape, warm.sum())
+    except OSError as error:
+        print("NetCDF:", error)
     gzip = Array([31, 139, 8]).astype(u8)
     member = zlib.compress(zeros, wbits=31)[:60].copy()
     image = (values * 1000.0).astype(i32)
