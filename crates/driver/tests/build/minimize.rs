@@ -147,12 +147,12 @@ const BAD_INPUT: [(&str, &str); 2] = [
     (
         "Array.zeros((2, 2))",
         "panic: assertion failed: `initial_simplex` should be an array \
-         of shape (N+1,N)\n  --> <std>/optimize_minimize.byn:222:9\n",
+         of shape (N+1,N)\n  --> <std>/optimize_neldermead.byn:213:9\n",
     ),
     (
         "Array.zeros((4, 3))",
         "panic: assertion failed: Size of `initial_simplex` is not consistent \
-         with `x0`\n  --> <std>/optimize_minimize.byn:223:9\n",
+         with `x0`\n  --> <std>/optimize_neldermead.byn:214:9\n",
     ),
 ];
 
@@ -178,24 +178,26 @@ fn a_simplex_of_the_wrong_shape_panics() {
     }
 }
 
-/// A method not built, such as `"BFGS"`, is not one of the listed literals.
+/// A method not built, such as `"Powell"`, is not one of the listed literals.
 #[test]
 fn a_method_not_built_is_a_compile_error() {
     let program = format!(
         "{HEADER}def main():\n    found = minimize(level, Array([1.0, 2.0]), \
-         method=\"BFGS\")\n    print(found.fun)\n"
+         method=\"Powell\")\n    print(found.fun)\n"
     );
-    let directory = package("minimize-bfgs", &[("main.byn", &program)]).unwrap();
+    let directory = package("minimize-powell", &[("main.byn", &program)]).unwrap();
     let (output, _) = baryon_build(&directory).unwrap();
     assert!(!output.status.success());
     let expected = concat!(
-        "error: `\"BFGS\"` is not a `method` that `minimize` takes\n",
+        "error: `\"Powell\"` is not a `method` that `minimize` takes\n",
         " --> main.byn:9:55\n",
         "  |\n",
-        "9 |     found = minimize(level, Array([1.0, 2.0]), method=\"BFGS\")\n",
-        "  |                                                       ^^^^^^ not one of the listed \
-         values\n",
-        "  = note: `method` takes \"Nelder-Mead\", \"nelder-mead\", \"L-BFGS-B\", \"l-bfgs-b\"\n\n",
+        "9 |     found = minimize(level, Array([1.0, 2.0]), method=\"Powell\")\n",
+        "  |                                                       ^^^^^^^^ not one of the \
+         listed values\n",
+        "  = note: `method` takes \"Nelder-Mead\", \"nelder-mead\", \"L-BFGS-B\", ",
+        "\"l-bfgs-b\", \"BFGS\", \"bfgs\", \"CG\", \"cg\", \"Newton-CG\", ",
+        "\"newton-cg\"\n\n",
     );
     assert_eq!(stderr(&output), expected);
 }

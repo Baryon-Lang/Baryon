@@ -1,0 +1,125 @@
+"""`linear_sum_assignment`: which worker does which job at the least cost (roadmap 3.20.10). An
+internal file: a program imports from `optimize`.
+
+The shortest augmenting paths of D. F. Crouse, "On implementing 2D rectangular assignment
+algorithms", IEEE Transactions on Aerospace and Electronic Systems 52(4), 2016, as written in SciPy
+1.18's `rectangular_lsap.cpp`, whose license is in THIRD-PARTY-NOTICES.md. Of several equally cheap
+answers it gives SciPy's.
+"""
+
+from math import inf, isnan
+
+
+class _Matching(Struct):
+    """The rows matched so far and the prices that prove them cheapest."""
+
+    row_prices: Array[f64, 1]
+    """The price of each row."""
+    column_prices: Array[f64, 1]
+    """The price of each column."""
+    column_of: Array[int, 1]
+    """The column of each row, or -1."""
+    row_of: Array[int, 1]
+    """The row of each column, or -1."""
+
+
+def _add_row(cost: Array[f64, 2], matching: InOut[_Matching], added: int) -> bool:
+    """Matches one more row, moving others where that is cheaper. False if there is no way."""
+    rows, columns = cost.shape
+    path = Array.fill(columns, -1)
+    costs = Array.fill(columns, inf)
+    row_seen = Array.fill(rows, False)
+    column_seen = Array.fill(columns, False)
+    # Backwards, so that equal costs give each row its own column.
+    left = [columns - k - 1 for k in range(columns)]
+    lowest = 0.0
+    row = added
+    sink = -1
+    while sink == -1:
+        row_seen[row] = True
+        best = inf
+        place = -1
+        for k in range(len(left)):
+            j = left[k]
+            total = lowest + cost[row, j] - matching.row_prices[row] - matching.column_prices[j]
+            if total < costs[j]:
+                path[j] = row
+                costs[j] = total
+            # Of equal costs a free column ends the search.
+            if costs[j] < best or costs[j] == best and matching.row_of[j] == -1:
+                best = costs[j]
+                place = k
+        lowest = best
+        if lowest == inf:
+            return False
+        j = left[place]
+        if matching.row_of[j] == -1:
+            sink = j
+        else:
+            row = matching.row_of[j]
+        column_seen[j] = True
+        end = left.pop()
+        if place < len(left):
+            left[place] = end
+    matching.row_prices[added] += lowest
+    for i in range(rows):
+        if row_seen[i] and i != added:
+            matching.row_prices[i] += lowest - costs[matching.column_of[i]]
+    for j in range(columns):
+        if column_seen[j]:
+            matching.column_prices[j] -= lowest - costs[j]
+    j = sink
+    while True:
+        i = path[j]
+        matching.row_of[j] = i
+        before = matching.column_of[i]
+        matching.column_of[i] = j
+        if i == added:
+            return True
+        j = before
+
+
+def linear_sum_assignment(
+    cost_matrix: Array[f64, 2], maximize: bool = False
+) -> Raises[tuple[Array[int, 1], Array[int, 1]], ValueError]:
+    """The rows and the column of each that cost the least together, no column twice, as
+    `scipy.optimize.linear_sum_assignment`; `cost_matrix[i, j]` is what row `i` costs in column `j`.
+    `maximize` takes the greatest sum instead. If there are more rows than columns some rows are
+    left out. An infinite cost forbids a pair. The time grows as the cube of the size.
+
+    # Errors
+
+    Raises `ValueError` if a cost is NaN or minus infinity, or if infinite costs leave no way.
+
+    # Examples
+
+    ```python
+    from optimize import linear_sum_assignment
+
+
+    def main() -> Raises[None, ValueError]:
+        cost = Array([[4.0, 1.0, 3.0], [2.0, 0.0, 5.0], [3.0, 2.0, 2.0]])
+        rows, columns = linear_sum_assignment(cost)
+        assert sum(cost[i, j] for i, j in zip(rows, columns)) == 5.0
+    ```
+    """
+    turned = cost_matrix.shape[1] < cost_matrix.shape[0]
+    rows = min(cost_matrix.shape[0], cost_matrix.shape[1])
+    columns = max(cost_matrix.shape[0], cost_matrix.shape[1])
+    cost = Array.zeros((rows, columns))
+    for i in range(rows):
+        for j in range(columns):
+            value = cost_matrix[j, i] if turned else cost_matrix[i, j]
+            cost[i, j] = -value if maximize else value
+            if isnan(value) or cost[i, j] == -inf:
+                raise ValueError("matrix contains invalid numeric entries")
+    matching = _Matching(
+        Array.zeros(rows), Array.zeros(columns), Array.fill(rows, -1), Array.fill(columns, -1)
+    )
+    for i in range(rows):
+        if not _add_row(cost, matching, i):
+            raise ValueError("cost matrix is infeasible")
+    if not turned:
+        return Array([i for i in range(rows)]), matching.column_of.copy()
+    order = matching.column_of.argsort()
+    return matching.column_of[order], order

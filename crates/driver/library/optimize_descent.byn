@@ -1,0 +1,361 @@
+"""The `minimize` methods that follow a gradient: BFGS, conjugate gradients and Newton-CG (roadmap
+3.20.9). An internal file: a program imports `minimize` from `optimize`.
+
+A struct cannot hold a function (decision 0026), so `Descent` says in `ask` what it needs next at
+`point`, and `optimize_gradient.byn` calls the program's functions. The steps follow
+`_minimize_bfgs`, `_minimize_cg` and `_minimize_newtoncg` of SciPy 1.18's `_optimize.py`, whose
+license is in THIRD-PARTY-NOTICES.md.
+"""
+
+from math import inf, isnan, sqrt
+from optimize_wolfe import BOTH, CONFIRM, FAILED, FOUND, SLOPE, Wolfe, wolfe
+
+BFGS: Final = 0
+"""The method of Broyden, Fletcher, Goldfarb and Shanno."""
+CG: Final = 1
+"""The conjugate gradients of Polak and Ribière."""
+NEWTON: Final = 2
+"""Newton's method, its system solved by conjugate gradients."""
+
+DONE: Final = 0
+"""`ask` when the search has ended."""
+PRODUCT: Final = 6
+"""`ask` when it needs the Hessian at `x` times `inner`."""
+
+_START: Final = 0
+"""`stage` before the first value and gradient."""
+_LINE: Final = 1
+"""`stage` in a line search."""
+_AFTER: Final = 2
+"""`stage` when only the gradient after a step is missing."""
+_INNER: Final = 3
+"""`stage` in Newton's inner search for a direction."""
+
+SUCCESS: Final = "Optimization terminated successfully."
+"""SciPy's message for status 0."""
+TOO_LONG: Final = "Maximum number of iterations has been exceeded."
+"""SciPy's message for status 1."""
+PRECISION: Final = "Desired error not necessarily achieved due to precision loss."
+"""SciPy's message for status 2."""
+NOT_A_NUMBER: Final = "NaN result encountered."
+"""SciPy's message for status 3."""
+NOT_CONVEX: Final = (
+    "Warning: CG iterations didn't converge. The Hessian is not positive definite."
+)
+"""SciPy's message for status 3 of Newton-CG."""
+
+
+class Descent(Struct):
+    """A search for a minimum as it runs."""
+
+    method: int
+    """`BFGS`, `CG` or `NEWTON`."""
+    ask: int
+    """What it needs next: a value, slope or both at `point` as `Wolfe` has them, `PRODUCT` or
+    `DONE`."""
+    point: Array[f64, 1]
+    """Where it needs a value or gradient."""
+    x: Array[f64, 1]
+    """The best point so far."""
+    value: f64
+    """The function there."""
+    gradient: Array[f64, 1]
+    """Its gradient there."""
+    before: f64 | None
+    """The value at the point before."""
+    direction: Array[f64, 1]
+    """Where the line search goes."""
+    line: Wolfe
+    """The line search."""
+    trial: Array[f64, 1]
+    """The last gradient it was given."""
+    inverse: Array[f64, 2]
+    """BFGS's estimate of the inverse of the Hessian; empty for the others."""
+    size: f64
+    """The greatest part of the gradient; for Newton-CG the length of the last step, as the sum of
+    its parts' sizes."""
+    stage: int
+    """What the search is in the middle of."""
+    iterations: int
+    """How many steps it has taken."""
+    most: int
+    """How many it may take."""
+    tolerance: f64
+    """What `size` has to fall to."""
+    relative: f64
+    """BFGS's `xrtol`: ends the search when a step is this small a part of `x`."""
+    conditions: tuple[f64, f64]
+    """`c1` and `c2` of the line search."""
+    status: int
+    """SciPy's `status` of the result."""
+    message: str
+    """What the status means."""
+    inner: Array[f64, 1]
+    """Newton-CG's inner direction, for the Hessian to multiply."""
+    residual: Array[f64, 1]
+    """What is left of its system."""
+    inner_rounds: int
+    """How many inner steps it has taken."""
+
+    def _end(self: InOut[Self], status: int, message: Owned[str]):
+        """Ends the search."""
+        self.ask = DONE
+        self.status = status
+        self.message = message
+
+    def _along(self: InOut[Self]):
+        """Starts a line search along `direction`."""
+        limits = (1.0e-8, 50.0) if self.method == NEWTON else (1.0e-100, 1.0e100)
+        greatest = inf if self.method == NEWTON else 1.0e100
+        slope = _dot(self.gradient, self.direction)
+        self.line = wolfe(self.value, self.before, slope, self.conditions, limits, greatest)
+        self.stage = _LINE
+        self._follow()
+
+    def _follow(self: InOut[Self]):
+        """Does what the line search asks for next."""
+        while self.line.ask == CONFIRM:
+            if self.method == CG and not self._descends():
+                self.line.refused()
+            else:
+                self.line.ask = FOUND
+        if self.line.ask == FAILED:
+            lost: str = PRECISION
+            self._end(2, "Warning: " + lost if self.method == NEWTON else lost)
+            return
+        self.point = self.x + self.line.alpha * self.direction
+        if self.line.ask != FOUND:
+            self.ask = self.line.ask
+        elif self.line.sloped or self.method == NEWTON:
+            self._stepped()
+        else:
+            self.stage = _AFTER
+            self.ask = SLOPE
+
+    def _next_direction(self) -> Array[f64, 1]:
+        """The conjugate direction after a step to a point with the gradient `trial`."""
+        change = self.trial - self.gradient
+        share = _dot(change, self.trial) / _dot(self.gradient, self.gradient)
+        return max(share, 0.0) * self.direction - self.trial
+
+    def _descends(self) -> bool:
+        """Whether the direction after this step goes down, which conjugate gradients need."""
+        if largest(self.trial) <= self.tolerance:
+            return True
+        return _dot(self._next_direction(), self.trial) <= -0.01 * _dot(self.trial, self.trial)
+
+    def given(self: InOut[Self], value: f64, gradient: Array[f64, 1]):
+        """Takes the value and gradient at `point`, of which it uses what it asked for, and goes
+        on."""
+        if self.stage == _START:
+            self.value = value
+            self.gradient = gradient.copy()
+            if self.method == NEWTON:
+                self.size = inf
+            else:
+                self.before = value + sqrt(_dot(gradient, gradient)) / 2.0
+                self.direction = -1.0 * gradient
+                self.size = largest(gradient)
+            self._begin()
+            return
+        if self.ask != 1:
+            self.trial = gradient.copy()
+        if self.stage == _AFTER:
+            if self.method == NEWTON:
+                self.gradient = gradient.copy()
+                self._begin()
+            else:
+                self._stepped()
+            return
+        slope = _dot(gradient, self.direction) if self.ask != 1 else 0.0
+        self.line.given(value, slope)
+        self._follow()
+
+    def _begin(self: InOut[Self]):
+        """Starts an iteration, or ends the search."""
+        if self.method == NEWTON:
+            if not self.size > self.tolerance:
+                if isnan(self.value) or isnan(self.size):
+                    self._end(3, NOT_A_NUMBER)
+                else:
+                    self._end(0, SUCCESS)
+            elif self.iterations >= self.most:
+                self._end(1, "Warning: " + TOO_LONG)
+            else:
+                self._begin_inner()
+            return
+        if self.size > self.tolerance and self.iterations < self.most:
+            if self.method == BFGS:
+                self.direction = _against(self.inverse, self.gradient)
+            self._along()
+            return
+        self._finish()
+
+    def _finish(self: InOut[Self]):
+        """Ends BFGS or conjugate gradients with SciPy's reason."""
+        if self.iterations >= self.most:
+            self._end(1, TOO_LONG)
+        elif isnan(self.size) or isnan(self.value) or _any_nan(self.x):
+            self._end(3, NOT_A_NUMBER)
+        else:
+            self._end(0, SUCCESS)
+
+    def _stepped(self: InOut[Self]):
+        """Takes the step the line search found."""
+        step = self.line.alpha * self.direction
+        self.before = self.value
+        self.value = self.line.value
+        self.iterations += 1
+        if self.method == NEWTON:
+            self.x = self.x + step
+            self.size = abs(step).sum()
+            self._after_newton()
+            return
+        self.x = self.point.copy()
+        self.size = largest(self.trial)
+        if self.method == CG:
+            self.direction = self._next_direction()
+            self.gradient = self.trial.copy()
+            self._begin()
+            return
+        change = self.trial - self.gradient
+        self.gradient = self.trial.copy()
+        if self.size <= self.tolerance:
+            self._finish()
+            return
+        length = sqrt(_dot(step, step))
+        if length <= self.relative * (self.relative + sqrt(_dot(self.x, self.x))):
+            self._finish()
+        elif self.value - self.value != 0.0:
+            self._end(2, PRECISION)
+        else:
+            _update(self.inverse, step, change)
+            self._begin()
+
+    def _after_newton(self: InOut[Self]):
+        """Goes on to Newton-CG's next iteration, which needs the gradient if there is one."""
+        if self.size > self.tolerance and self.iterations < self.most:
+            if not self.line.sloped:
+                self.point = self.x.copy()
+                self.stage = _AFTER
+                self.ask = SLOPE
+                return
+            self.gradient = self.trial.copy()
+        self._begin()
+
+    def _begin_inner(self: InOut[Self]):
+        """Starts Newton-CG's search for a direction: conjugate gradients on the system of the
+        Hessian and the gradient, stopped early far from the minimum."""
+        self.direction = Array.zeros(len(self.x))
+        self.residual = self.gradient.copy()
+        self.inner = -1.0 * self.gradient
+        self.inner_rounds = 0
+        self.stage = _INNER
+        self._next_inner()
+
+    def _next_inner(self: InOut[Self]):
+        """Asks for the next product, or starts along the direction found."""
+        sum_of_sizes = abs(self.gradient).sum()
+        enough = min(0.5, sqrt(sum_of_sizes)) * sum_of_sizes
+        if self.inner_rounds >= 20 * len(self.x):
+            self._end(3, NOT_CONVEX)
+        elif abs(self.residual).sum() <= enough:
+            self._along()
+        else:
+            self.ask = PRODUCT
+
+    def product(self: InOut[Self], product: Array[f64, 1]):
+        """Takes the Hessian times `inner` and goes on."""
+        curvature = _dot(self.inner, product)
+        square = _dot(self.residual, self.residual)
+        if curvature >= 0.0 and curvature <= 3.0 * 2.220446049250313e-16:
+            self._along()
+            return
+        if curvature < 0.0:
+            if self.inner_rounds == 0:
+                self.direction = square / curvature * self.gradient
+            self._along()
+            return
+        step = square / curvature
+        self.direction = self.direction + step * self.inner
+        self.residual = self.residual + step * product
+        share = _dot(self.residual, self.residual) / square
+        self.inner = share * self.inner - self.residual
+        self.inner_rounds += 1
+        self._next_inner()
+
+
+def _dot(a: Array[f64, 1], b: Array[f64, 1]) -> f64:
+    """The sum of the products."""
+    total = 0.0
+    for k in range(len(a)):
+        total += a[k] * b[k]
+    return total
+
+
+def largest(values: Array[f64, 1]) -> f64:
+    """The greatest size of a value, or NaN if one is NaN."""
+    most = 0.0
+    for value in values:
+        if isnan(value):
+            return value
+        most = max(most, abs(value))
+    return most
+
+
+def _any_nan(values: Array[f64, 1]) -> bool:
+    """Whether one of the values is NaN."""
+    return isnan(largest(values))
+
+
+def _against(matrix: Array[f64, 2], gradient: Array[f64, 1]) -> Array[f64, 1]:
+    """The direction `-matrix @ gradient`."""
+    n = len(gradient)
+    direction = Array.zeros(n)
+    for i in range(n):
+        total = 0.0
+        for j in range(n):
+            total += matrix[i, j] * gradient[j]
+        direction[i] = -total
+    return direction
+
+
+def _update(inverse: InOut[Array[f64, 2]], step: Array[f64, 1], change: Array[f64, 1]):
+    """BFGS's better estimate of the inverse Hessian after a step that changed the gradient by
+    `change`. Written out it costs `n * n` operations, where SciPy's two matrix products cost
+    `n * n * n`."""
+    n = len(step)
+    fall = _dot(change, step)
+    share = 1000.0 if fall == 0.0 else 1.0 / fall
+    # The estimate is symmetric, so this is both `inverse @ change` and `change @ inverse`.
+    turned = -1.0 * _against(inverse, change)
+    square = share * share * _dot(change, turned) + share
+    for i in range(n):
+        for j in range(n):
+            mixed = step[i] * turned[j] + turned[i] * step[j]
+            inverse[i, j] += square * step[i] * step[j] - share * mixed
+
+
+def descent(
+    method: int,
+    x0: Array[f64, 1],
+    tolerance: f64,
+    conditions: tuple[f64, f64],
+    maxiter: int | None,
+    relative: f64 = 0.0,
+) -> Descent:
+    """A search from `x0`, which asks first for the value and the gradient there."""
+    n = len(x0)
+    most = 200 * n
+    if maxiter is not None:
+        most = maxiter
+    inverse = Array.zeros((n if method == BFGS else 0, n if method == BFGS else 0))
+    for k in range(inverse.shape[0]):
+        inverse[k, k] = 1.0
+    none = Array.zeros(n)
+    return Descent(
+        method, BOTH, x0.copy(), x0.copy(), 0.0, none.copy(), None, none.copy(),
+        wolfe(0.0, None, -1.0, conditions, (1.0e-100, 1.0e100), inf), none.copy(), inverse, inf,
+        _START, 0, most, tolerance * f64(n) if method == NEWTON else tolerance, relative,
+        conditions, 0, SUCCESS, none.copy(), none.copy(), 0,
+    )
