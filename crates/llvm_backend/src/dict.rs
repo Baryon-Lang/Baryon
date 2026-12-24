@@ -23,7 +23,7 @@
 //! | [`DictInsert`](mir::Builtin::DictInsert) | `baryon_rt_dict_insert(&table, layout, key, location)` |
 //! | [`DictRemove`](mir::Builtin::DictRemove) | the value moved out, the key dropped, then `baryon_rt_dict_remove` |
 //! | [`DictNext`](mir::Builtin::DictNext) | `baryon_rt_dict_next(table, layout, position)` |
-//! | [`DictLast`](mir::Builtin::DictLast) | `baryon_rt_dict_last(table)` |
+//! | [`SetPop`](mir::Builtin::SetPop) | the key at `baryon_rt_dict_last(table)` moved out, then `baryon_rt_dict_remove` |
 //! | `Length` of a `dict` | `baryon_rt_dict_length(table)` |
 //! | a copy | `baryon_rt_dict_copy`, then what each key and value owns copied (the `copies` module) |
 //! | a drop | each key and value dropped when they own memory, then `baryon_rt_dict_free` |
