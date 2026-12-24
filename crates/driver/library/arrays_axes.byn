@@ -164,8 +164,8 @@ def cumprod_layers[T: Number](a: Array[T, 3], axis: int) -> Array[T, 3]:
 
 
 def _table_as[T: Number, W: Number](a: Array[T, 2], _like: W) -> Array[W, 2]:
-    """The matrix `a` as numbers of `_like`'s type. A type parameter's value converts to another type
-    parameter only (decision 0066), so the functions below cannot write `int(a[i, j])`."""
+    """The matrix `a` as numbers of `_like`'s type. A type parameter's value converts to another
+    type parameter only (decision 0066), so the functions below cannot write `int(a[i, j])`."""
     rows, columns = a.shape
     wide: Array[W, 2] = Array.zeros((rows, columns), W)
     for i in range(rows):
