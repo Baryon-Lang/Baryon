@@ -74,9 +74,6 @@ are read as AstroPy reads them:
   `CUNITi` are in degrees. Any other unit raises `ValueError`. Linear axes keep their unit and
   their numbers. Mapping turns a unit the program sets, `w.wcs.cunit = ["arcsec", "arcsec"]`, too,
   and leaves `w.wcs` as the program wrote it.
-- An image of the Digitized Sky Survey carries its plate solution, `PLTRAH`, `AMDXi`, `AMDYi`,
-  beside the usual cards. AstroPy fits its map to the plate solution; AstroBaryon reads the usual
-  cards, and the two differ by up to about 0.02 arcseconds.
 - An image of the **Digitized Sky Survey** holds the survey's own plate solution, `PLTRAH`, `AMDXi`,
   `AMDYi` and the rest. It comes before the header's other system, which is only near to it: 0.6
   arcseconds away in a cutout of 3 arcminutes. The solution's polynomial is read into `w.sip`,
@@ -606,11 +603,12 @@ packaged test data that describe a system, 63 give the same positions of 81 pixe
 degrees, and the pixels back within 6e-8. AstroPy and Baryon both refuse five; six are of
 projections not built; in six with a SIP distortion a single point comes back up to 7e-5 pixels from
 the same point of an array, as in AstroPy, whose iteration goes on until every point is found; three
-have AstroPy raise an `IndexError`; and one is the plate of the Digitized Sky Survey above. Of 6,380
-random headers, 220 for each of 29 kinds of projection, distortion, cube, spectrum and linear
-system, all agree within 5e-10 degrees and 1e-6 pixels but those of the slant `SIN` and `NCP`: there
-AstroPy's own pixels come back up to 1.3e-4 pixels off, and Baryon's within 4e-9. Arrays of 200,000
-points give the same bits on one core and on four, and the bits of single points.
+have AstroPy raise an `IndexError`; and one is an image of the Digitized Sky Survey, whose
+polynomial is in `w.sip` here, so `all_pix2world` agrees and `wcs_pix2world` leaves the polynomial
+out. Of 6,380 random headers, 220 for each of 29 kinds of projection, distortion, cube, spectrum and
+linear system, all agree within 5e-10 degrees and 1e-6 pixels but those of the slant `SIN` and
+`NCP`: there AstroPy's own pixels come back up to 1.3e-4 pixels off, and Baryon's within 4e-9.
+Arrays of 200,000 points give the same bits on one core and on four, and the bits of single points.
 
 ## Not built yet
 
