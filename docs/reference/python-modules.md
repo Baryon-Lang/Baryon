@@ -130,8 +130,8 @@ def main() -> Raises[None, OSError]:
 | `copyfile(src, dst)` | Copies the contents of a file to the file `dst` |
 | `copy(src, dst)` | Copies a file and who may read, write and run it, to `dst`, or into it when it is a folder |
 | `copy2(src, dst)` | As `copy`, and when the file was last read and changed |
-| `copytree(src, dst, dirs_exist_ok=False)` | Copies a folder with everything in it to a new folder `dst`, or adds to one that exists |
-| `move(src, dst)` | Moves a file or a folder to `dst`, or into it when it is a folder; to another disk, copies and then removes |
+| `copytree(src, dst, symlinks=False, dirs_exist_ok=False)` | Copies a folder with everything in it to a new folder `dst`, or adds to one that exists. A symbolic link gives a copy of what it names, or with `symlinks=True` a link to the same |
+| `move(src, dst)` | Moves a file or a folder to `dst`, or into it when it is a folder; to another disk, copies, links as links, and then removes |
 | `rmtree(path)` | Removes a folder and everything in it, for good. Of a link inside, only the link goes |
 
 A path is a `str` or a [`Path`](files-and-processes.md#paths). Each that makes something gives its
@@ -141,6 +141,7 @@ refuses, with the `kind` that says why.
 | Python | Baryon | Why |
 | --- | --- | --- |
 | `copytree` goes on past a file it cannot copy, then raises an error listing all | It stops at the first | One error, raised where it happened |
+| `copytree(symlinks=True)` and `move` to another disk keep when a link was made | The new link has the time it was made | Few programs read it |
 | `copyfile(a, a)` raises `SameFileError` | It raises `OSError`; the file stays as it was | `OSError` is the one error of files |
-| `rmtree(path, ignore_errors=True)`, `copytree(ignore=...)`, `symlinks=True` | Not built | Write the `try`, or a loop over `os.listdir` |
+| `rmtree(path, ignore_errors=True)`, `copytree(ignore=...)` | Not built | Write the `try`, or a loop over `os.listdir` |
 | `disk_usage`, `which`, `make_archive`, `unpack_archive`, `get_terminal_size` | Not built | Add them to the roadmap's ideas when a program needs one |

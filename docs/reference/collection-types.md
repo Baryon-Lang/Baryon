@@ -167,7 +167,9 @@ def main():
 
 `sum(values)`, `min(values)` and `max(values)` reduce a list, or a rank-1 array, of numbers, and so
 they do whatever else a `for` loop goes over: `max(masses.values())`, `sum(range(10))`,
-`max(zip(xs, ys))` or an [iterator](syntax.md#iterators) class.
+`max(zip(xs, ys))` or an [iterator](syntax.md#iterators) class. The values of these are put in a
+list first, 8 bytes for each number: `sum(range(n))` for 200 million takes 1.6 GB, and the
+generator `sum(i for i in range(n))` takes none.
 `sum` of `bool`s counts the `True`s, and `sum` also takes a
 [generator](built-in-functions.md#generators-in-sum-any-all-and-next), `sum(x * x for x in xs)`.
 [`min` and `max`](#the-smallest-and-largest-element) also take a list of `bool`s, `str`s or tuples,
@@ -448,7 +450,9 @@ def main():
   it for each key, which differs only for a function that gives something new each time.
 - **`groups[key]` changes `groups`** when the key is new, though it reads as if it only looked. So a
   parameter that is only read, `groups: defaultdict[str, list[str]]`, cannot be indexed: take
-  `InOut[...]`, or ask `key in groups` and `groups.get(key)`, which add nothing.
+  `InOut[...]`, or ask `key in groups` and `groups.get(key)`, which add nothing. A
+  [parallel loop](parallel-loops.md) refuses `groups[i]` for the same reason, as its iterations
+  would change one table at once.
 - It has the `dict`'s `in`, `len`, `del`, `get`, `keys()`, `values()`, `items()`, `clear()` and
   loops, and `dict(groups)` is a plain `dict` with copies of its entries.
 - **`print(groups)`** shows the entries, `defaultdict({'A': ['Vega']})`; Python names the factory
