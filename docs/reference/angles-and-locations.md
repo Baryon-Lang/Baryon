@@ -152,8 +152,33 @@ five and gives their range otherwise: `Latitude angle(s) must be within -90 deg 
 got 10.0 deg <= angle <= 189.4 deg`. `a[2]` is one of them, and `a[1:3]`, `a[mask]` and `a[order]`
 the chosen ones, copied. `a.shape`, `a.size`, `a.ndim` and `a.isscalar` are those of the array.
 `a.max()` and `a.min()` are the largest and smallest, and `a.argmax()` and `a.argmin()` their places:
-`times[altaz.alt.argmax()]` is when a star stands highest. `wrap_at` wraps each, and `to_string`,
-with the same keywords, gives a `list[str]`, a text for each.
+`times[altaz.alt.argmax()]` is when a star stands highest. `a.mean()` is the mean of the numbers, as
+AstroPy's is, so of 359° and 1° it is 180°: use it away from a longitude's end. `wrap_at` wraps
+each, and `to_string`, with the same keywords, gives a `list[str]`, a text for each.
+
+## Sines and cosines
+
+`sin`, `cos` and `tan` of `math` take an `Angle`, a `Longitude` or a `Latitude`, one or many, in
+whatever unit it is held, and give a number or an array of them, as NumPy's do for AstroPy's angles:
+
+```python
+from math import cos, sin
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, SkyCoord
+
+
+def main() -> Raises[None, ValueError]:
+    star = SkyCoord("18h36m56.3s", "+38d47m01s")
+    latitude = Angle("19d49m35s")
+    hour_angle = Angle(2.5 * u.hourangle)
+    across = cos(latitude) * cos(star.dec) * cos(hour_angle)
+    print(sin(latitude) * sin(star.dec) + across)            # 0.7942251130180534
+    print(sin(Angle(30.0 * u.deg)))                          # 0.49999999999999994
+```
+
+The first line is the sine of the star's altitude. The other functions of `math` take the number:
+`sqrt(a.degree)`.
 
 ## Distances
 
@@ -228,7 +253,9 @@ def main() -> Raises[None, ValueError | KeyError]:
   plain numbers it takes their unit, `from_geocentric(1814.985, -5213.917, 3187.688, unit=u.km)`.
 - **`EarthLocation(lat=30.0 * u.deg, lon=-100.0 * u.deg, height=1000.0 * u.m)`** with two angles
   is the place `from_geodetic` gives, in any order by name or longitude first without names. The
-  height is 0 m and the `ellipsoid` WGS84 unless given.
+  height is 0 m and the `ellipsoid` WGS84 unless given. The angles may be texts,
+  `EarthLocation(lat="52d09m16s", lon="4d29m01s", height=6.0 * u.m)`, read as an `Angle`'s text is
+  and in degrees without a unit; `from_geodetic` takes them too.
 - **`x`, `y` and `z`** are quantities in metres. **`lon`, `lat` and `height`** are properties:
   the place's geodetic coordinates on its own ellipsoid.
 - **`to_geocentric()`** and the property **`geocentric`** give `(x, y, z)`, a tuple of quantities.
@@ -303,6 +330,9 @@ ellipsoid height at these sites; AstroPy's list takes such heights the same way.
 | `apart < 1 * u.arcsec`, `angles[mask]` | The same | `==` and `!=` too |
 | `a + b`, `a - 3 * u.arcmin`, `2 * a`, `a / 2`, `-a`, `d1 - d2`, `d / 2` | The same | `3 * u.arcmin + a` is a compile error: write `a + 3 * u.arcmin`; `a / b` of two units is a plain number ([arithmetic](#arithmetic)) |
 | `EarthLocation.from_geodetic(lon, lat, height)` | The same, one place | Arrays go through `earth_geocentric_many` |
+| `np.sin(a)`, `np.cos(c.ra)`, `np.tan(altaz.alt)` | `sin(a)`, `cos(c.ra)`, `tan(altaz.alt)` from `math` | None, to the last digit |
+| `a.mean()`, `a.max()`, `a.argmin()` | The same | None |
+| `EarthLocation(lat="52d09m16s", lon="4d29m01s")` | The same | None |
 | `EarthLocation(lat=30 * u.deg, lon=-100 * u.deg, height=1000 * u.m)` | The same | `ellipsoid` may be given too |
 | `EarthLocation(x, y, z)`, `loc.x`, `loc.lon`, `loc.lat`, `loc.height` | The same | `x`, `y`, `z` are kept in metres, where AstroPy keeps the unit given; `loc.lat` is an `Angle` |
 | `print(a)`, `f"{a:.2f}"`, `print(d)`, `print(loc)`, `[a]` | The same text | `loc` prints in metres; formats are a sign, a width, a precision, `f` and `e` ([What they print](printing-sky-values.md)) |
