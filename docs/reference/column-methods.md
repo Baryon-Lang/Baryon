@@ -125,8 +125,8 @@ This prints the two best sales of each shop:
    shop  sold
 0     1     3
 1     2     1
-3     1     5
-4     2     4
+2     1     5
+3     2     4
 ```
 
 ## Cost
