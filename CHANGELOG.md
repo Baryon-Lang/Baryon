@@ -225,6 +225,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   the text itself is needed, write `str(t.datetime)`. `t.to_datetime("silent")` becomes
   `t.to_datetime(leap_second_strict="silent")`, since AstroPy's first argument is a time zone
   (roadmap 4.2.18.61).
+- **The mean of an `f32` column in a `groupby`** is an `f64`, as in pandas, where it was an `f32` and
+  dropped digits. A declared frame type that names such a column as `f32` needs `f64` (roadmap
+  1.9.2217).
 
 ### Added
 
@@ -2408,6 +2411,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   every value and gave NaN, and `astrobaryon.stats.histogram` counts the values beside a NaN edge
   as NumPy does, which the rules `"scott"` and `"freedman"` give for data with a NaN (roadmap
   4.2.9.10).
+- Fixed: an `i32`, `i64`, `u32` or `u64` was rounded to an `f32` before it was compared with one, so
+  16777217 equalled `f32(16777216.0)`. It is compared in `f64` now, as in NumPy, on single numbers,
+  arrays, tuples and lists. `math.floor`, `ceil` and `trunc` of integer arrays and `abs` of an array
+  of `bool`s build, and `a.dot(b)` of `bool`s is an error of the check (roadmap 1.9.2217).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

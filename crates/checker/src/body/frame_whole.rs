@@ -5,7 +5,7 @@
 //! pandas gives a `Series` whose index names the columns. A frame here has neither, so the
 //! result is a frame of one row whose columns have the names of the columns reduced: what
 //! `df.groupby(key).mean()` gives when every row is in one group, by the same rules for text,
-//! `None`, NaN and units.
+//! `None`, NaN and units. Only the mean of an `f32` column differs, an `f32` here, as in pandas.
 
 use super::Body;
 use super::calls::Arguments;
