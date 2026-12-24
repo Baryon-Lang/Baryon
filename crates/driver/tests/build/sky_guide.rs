@@ -152,3 +152,26 @@ fn a_frame_gives_its_attributes_as_in_astropy() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/attributes.txt"));
     Ok(())
 }
+
+/// Lines of `AstroPy`'s own tutorials: many angles and distances wrapped, written and
+/// chosen (roadmap 4.2.18.42).
+#[test]
+fn many_angles_and_distances_read_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-tutorials",
+        include_str!("../fixtures/sky_guide/tutorials.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/tutorials.txt"));
+    Ok(())
+}
+
+/// The text of a `WCS` (roadmap 4.2.18.41).
+#[test]
+fn a_wcs_prints_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-wcs-text",
+        include_str!("../fixtures/sky_guide/wcs_text.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/wcs_text.txt"));
+    Ok(())
+}
