@@ -106,6 +106,7 @@ def _tail(size: f64) -> f64:
     return r - (_far_tail(r - 8.0) - lost)
 
 
+@elementwise
 def ndtri(p: f64) -> f64:
     """The inverse of `ndtr`, as `scipy.special.ndtri`: the `x` with Φ(x) = p, for `p`
     from 0 to 1. −∞ at 0, ∞ at 1 and NaN outside [0, 1].
@@ -137,6 +138,7 @@ def ndtri(p: f64) -> f64:
     return x
 
 
+@elementwise
 def erfinv(y: f64) -> f64:
     """The inverse of the error function, as `scipy.special.erfinv`: the `x` with
     erf(x) = y, for `y` from −1 to 1.
@@ -166,6 +168,7 @@ def erfinv(y: f64) -> f64:
     return x
 
 
+@elementwise
 def erfcinv(q: f64) -> f64:
     """The inverse of the complementary error function, as `scipy.special.erfcinv`: the `x`
     with erfc(x) = q, for `q` from 0 to 2.

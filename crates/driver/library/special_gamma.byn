@@ -69,6 +69,7 @@ def _gamma_large(x: f64) -> f64:
     return SQRT_TWO_PI * half * (exp(-x) * half) * (1.0 + s * inverse)
 
 
+@elementwise
 def gamma(x: f64) -> f64:
     """The gamma function Γ(x), as `scipy.special.gamma`: (x − 1)! at whole numbers.
 
@@ -129,6 +130,7 @@ def _eight_up(y: f64) -> f64:
     return value
 
 
+@elementwise
 def rgamma(x: f64) -> f64:
     """The reciprocal of the gamma function, 1/Γ(x), as `scipy.special.rgamma`.
 
@@ -171,6 +173,7 @@ def rgamma(x: f64) -> f64:
     return exp(x) / half / half * exp(-stirling(x)) / SQRT_TWO_PI
 
 
+@elementwise
 def gammasgn(x: f64) -> f64:
     """The sign of the gamma function, as `scipy.special.gammasgn`: 1.0 or −1.0.
 
@@ -199,6 +202,7 @@ def gammasgn(x: f64) -> f64:
     return 1.0
 
 
+@elementwise
 def gammaln(x: f64) -> f64:
     """The logarithm of the absolute value of the gamma function, log|Γ(x)|, as
     `scipy.special.gammaln`.
@@ -238,6 +242,7 @@ def gammaln(x: f64) -> f64:
     return x * (logarithm - 1.0) - 0.5 * logarithm + HALF_LOG_TWO_PI + stirling(x)
 
 
+@elementwise
 def psi(x: f64) -> f64:
     """The digamma function ψ(x) = Γ′(x) / Γ(x), as `scipy.special.psi`.
 
@@ -286,6 +291,7 @@ def psi(x: f64) -> f64:
     return log(x) - (0.5 * inverse + s * w)
 
 
+@elementwise
 def digamma(x: f64) -> f64:
     """The digamma function, SciPy's other name for `psi`.
 
@@ -298,6 +304,7 @@ def digamma(x: f64) -> f64:
     return psi(x)
 
 
+@elementwise
 def polygamma(n: int, x: f64) -> f64:
     """The polygamma function ψ⁽ⁿ⁾(x), the `n`th derivative of `psi`, as
     `scipy.special.polygamma`: `psi(x)` for `n` 0, and (−1)ⁿ⁺¹ n! ζ(n + 1, x) above.

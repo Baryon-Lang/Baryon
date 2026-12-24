@@ -24,6 +24,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- **Special functions take arrays**, as SciPy's: `j1(x)`, `gammaln(x)`, `jv(2, x)` and 130 more,
+  element by element and with no array in between
+  ([reference](docs/reference/special-functions.md), roadmap 3.18.13).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also

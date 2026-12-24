@@ -172,6 +172,15 @@ impl<'db> Body<'db> {
             if let Some(chosen) = nearest(&fitting) {
                 return Ok(chosen);
             }
+            if let Some(elements) = self.of_elements(&given) {
+                let mut each = fit(&elements);
+                each.retain(|&(overload, _)| {
+                    crate::elementwise::is_elementwise(self.db, file, overload)
+                });
+                if let Some(chosen) = nearest(&each) {
+                    return Ok(chosen);
+                }
+            }
         }
         if fitting.is_empty() {
             return Err(self.no_overload(node, callee, file, &signatures, &given, arguments));
@@ -185,6 +194,28 @@ impl<'db> Body<'db> {
         Err(self
             .lowerer
             .error(node, &message, "ambiguous call", Some(&hint)))
+    }
+
+    /// The arguments `given` with the element in place of each array, by which an `@elementwise`
+    /// overload is chosen, `jv(v: f64, x: f64)` for `jv(0, xs)` (decision 0073); `None` when no
+    /// argument is an array.
+    fn of_elements(
+        &self,
+        given: &[(Option<String>, Given<'db>)],
+    ) -> Option<Vec<(Option<String>, Given<'db>)>> {
+        let arrays = given
+            .iter()
+            .any(|(_, argument)| self.is_any_array(argument.ty));
+        arrays.then(|| {
+            given
+                .iter()
+                .map(|(keyword, argument)| {
+                    let mut argument = argument.clone();
+                    argument.ty = self.element_of(argument.ty);
+                    (keyword.clone(), argument)
+                })
+                .collect()
+        })
     }
 
     /// The definition the function name `node`, read as a value, stands for: `name` itself when

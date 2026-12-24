@@ -44,6 +44,7 @@ def _legendre_whole(n: int, x: f64) -> f64:
     return value / factorial
 
 
+@elementwise
 def eval_legendre(n: int, x: f64) -> f64:
     """The Legendre polynomial Pₙ(x), as `scipy.special.eval_legendre` for a whole degree, by
     (k + 1) Pₖ₊₁ = (2k + 1) x Pₖ − k Pₖ₋₁. A negative degree is P₋ₙ₋₁ = Pₙ, as SciPy gives.
@@ -81,6 +82,7 @@ def eval_legendre(n: int, x: f64) -> f64:
     return times_power_of_two(current, 600 * shift)
 
 
+@elementwise
 def lpmv(m: int, v: f64, x: f64) -> f64:
     """The associated Legendre function Pᵥᵐ(x) of order `m` and degree `v`, with the
     Condon–Shortley phase (−1)ᵐ, as `scipy.special.lpmv`, for a whole degree `v` and x in
@@ -150,6 +152,7 @@ def _associated_legendre(m: int, degree: int, x: f64, ratio: bool) -> tuple[f64,
     return current, 600 * shift
 
 
+@elementwise
 def sph_harm_y(n: int, m: int, theta: f64, phi: f64) -> complex128:
     """The spherical harmonic Yₙᵐ(θ, φ), with polar angle `theta` and azimuth `phi`, as
     `scipy.special.sph_harm_y`: √((2n + 1)/(4π) (n − m)!/(n + m)!) Pₙᵐ(cos θ) e^(imφ), with the

@@ -29,6 +29,9 @@ The rules:
 - A quantity in another unit of the kind a parameter names fits it, after one in exactly that unit,
   and is converted, as for any other function: `search_around_sky(a, b, 10.0 * u.arcsec)` takes the
   overload with one limit in degrees.
+- A call with an array that no overload takes goes to the overload its elements fit, when that one
+  is marked `@elementwise`: `jv(0, x)` of an `Array[f64, 1]` is the real `jv` of each element
+  ([decision 0073](../decisions/0073-elementwise-functions.md)).
 - A call no overload fits is an error that lists the overloads.
 - An overloaded name used as a value, without calling it, must go where a `Callable` is expected,
   such as `apply(special.loggamma, z)` with `f: Callable[[complex128], complex128]`; it stands for

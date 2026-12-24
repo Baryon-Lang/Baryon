@@ -388,6 +388,7 @@ def _edge(a: f64, b: f64, x: f64) -> f64:
     return inf
 
 
+@elementwise
 def hyperu(a: f64, b: f64, x: f64) -> f64:
     """Tricomi's confluent hypergeometric function U(a, b, x), as `scipy.special.hyperu`: the
     solution of x w″ + (b − x) w′ − a w = 0 that behaves as x⁻ᵃ for large x.

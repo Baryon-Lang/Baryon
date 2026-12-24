@@ -75,6 +75,7 @@ def _e_fitted(x: f64, fall: f64) -> f64:
     return (p_even + x * p_odd) + fall * (q_even + x * q_odd)
 
 
+@elementwise
 def ellipk(m: f64) -> f64:
     """The complete elliptic integral of the first kind,
     K(m) = ∫₀^(π/2) dθ / √(1 − m sin²θ) = R_F(0, 1 − m, 1), as `scipy.special.ellipk`: ∞ at
@@ -95,6 +96,7 @@ def ellipk(m: f64) -> f64:
     return ellipkm1(1.0 - m)
 
 
+@elementwise
 def ellipkm1(p: f64) -> f64:
     """K(1 − p), the complete elliptic integral of the first kind at m = 1 − `p`, as
     `scipy.special.ellipkm1`: for `p` near 0, where 1 − p would lose the digits of `p`. ∞ at 0,
@@ -118,6 +120,7 @@ def ellipkm1(p: f64) -> f64:
     return _k_fitted(p, -log(p))
 
 
+@elementwise
 def ellipe(m: f64) -> f64:
     """The complete elliptic integral of the second kind,
     E(m) = ∫₀^(π/2) √(1 − m sin²θ) dθ = 2 R_G(0, 1 − m, 1), as `scipy.special.ellipe`: 1 at
@@ -151,6 +154,7 @@ def _reduce(phi: f64) -> tuple[f64, f64]:
     return n, phi - n * pi
 
 
+@elementwise
 def ellipkinc(phi: f64, m: f64) -> f64:
     """The incomplete elliptic integral of the first kind,
     F(φ, m) = ∫₀^φ dθ / √(1 − m sin²θ), as `scipy.special.ellipkinc`, with `phi` = φ. Outside
@@ -192,6 +196,7 @@ def _incomplete_first(phi: f64, m: f64) -> f64:
     return s * carlson_rf(c * c, delta, 1.0)
 
 
+@elementwise
 def ellipeinc(phi: f64, m: f64) -> f64:
     """The incomplete elliptic integral of the second kind,
     E(φ, m) = ∫₀^φ √(1 − m sin²θ) dθ, as `scipy.special.ellipeinc`, with `phi` = φ. Outside

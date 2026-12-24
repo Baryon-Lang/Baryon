@@ -222,6 +222,7 @@ def _bessel_hankel(order: int, x: f64) -> tuple[f64, f64]:
     return (scale * (p * along - q * across), scale * (p * across + q * along))
 
 
+@elementwise
 def j0(x: f64) -> f64:
     """The Bessel function of the first kind of order 0, J₀(x), as `scipy.special.j0`.
 
@@ -246,6 +247,7 @@ def j0(x: f64) -> f64:
     return first
 
 
+@elementwise
 def j1(x: f64) -> f64:
     """The Bessel function of the first kind of order 1, J₁(x), as `scipy.special.j1`: an odd
     function, 0 at 0, computed as `j0` is.
@@ -320,6 +322,7 @@ def _bessel_y_ladder(x: f64) -> tuple[f64, f64]:
     return (zeroth, first)
 
 
+@elementwise
 def y0(x: f64) -> f64:
     """The Bessel function of the second kind of order 0, Y₀(x), as `scipy.special.y0`.
 
@@ -347,6 +350,7 @@ def y0(x: f64) -> f64:
     return second
 
 
+@elementwise
 def y1(x: f64) -> f64:
     """The Bessel function of the second kind of order 1, Y₁(x), as `scipy.special.y1`: about
     −2/(πx) near 0, −∞ at 0 and NaN below 0.
@@ -372,6 +376,7 @@ def y1(x: f64) -> f64:
     return second
 
 
+@elementwise
 def jn(n: int, x: f64) -> f64:
     """The Bessel function of the first kind of whole order `n`, Jₙ(x), as `scipy.special.jn`.
 
@@ -454,6 +459,7 @@ def _bessel_j_high(n: int, x: f64) -> f64:
     return wanted / norm
 
 
+@elementwise
 def yn(n: int, x: f64) -> f64:
     """The Bessel function of the second kind of whole order `n`, Yₙ(x), as
     `scipy.special.yn`, by upward recurrence from Y₀ and Y₁, which is stable for Y at every

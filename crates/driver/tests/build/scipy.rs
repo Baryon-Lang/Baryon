@@ -249,3 +249,15 @@ fn savgol_coefficients_of_a_high_degree_are_exact() -> io::Result<()> {
         1e-12,
     )
 }
+
+/// Functions of `special` given arrays, numbers and arrays mixed, matrices and complex arrays,
+/// those with a real and a complex form among them.
+#[test]
+fn special_functions_take_arrays() -> io::Result<()> {
+    matches_scipy(
+        "special-arrays",
+        include_str!("../fixtures/scipy/special_arrays.byn"),
+        include_str!("../fixtures/scipy/special_arrays.txt"),
+        1e-7,
+    )
+}
