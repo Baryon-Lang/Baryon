@@ -294,7 +294,7 @@ estimate. `tol <= 0`, `maxiter < 1` and an `x1` equal to `x0` panic with SciPy's
 
 ## One entry for every method
 
-`root_scalar(f, args=(), method=...)` reaches each root finder above through one name, as SciPy's
+`root_scalar(f, args=(), *, method=...)` reaches each root finder above through one name, as SciPy's
 `scipy.optimize.root_scalar` does, and always gives a `RootResults`. The method is written as a
 literal, and it decides which other arguments the call takes; each method's options are keyword
 arguments with that method's defaults ([decision 0071](../decisions/0071-optimize-api.md),

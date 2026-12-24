@@ -50,7 +50,7 @@ largest literal context. Decoding takes about three times the time Python's take
 
 ## `lzma.compress`
 
-`compress(data, preset=6)` gives `data` as one xz stream with a CRC-64 check, which any xz
+`compress(data, *, preset=6)` gives `data` as one xz stream with a CRC-64 check, which any xz
 decoder reads, Python's `lzma` and the `xz` tool included. `preset` runs from 0, fastest, to 9,
 and sets the dictionary, from 256 KiB at 0 to 8 MiB at 6 and 64 MiB at 9, as XZ Utils sets it.
 A preset outside 0 to 9 raises `OSError` with the kind `INVALID_DATA` and Python's message,
