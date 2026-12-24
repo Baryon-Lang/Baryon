@@ -109,5 +109,5 @@ They keep the old file as safe (roadmap 4.2.19.17):
 
 ## Not built yet
 
-The modes `"append"` and `"ostream"`, and the arguments `memmap=`, `save_backup=` and
-`output_verify=`.
+The modes `"append"` and `"ostream"`, and the arguments `save_backup=` and `output_verify=`.
+`memmap=` is accepted and changes nothing.
