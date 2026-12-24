@@ -3362,8 +3362,7 @@ open("faddeeva.txt", "w").write("\n".join(lines) + "\n")
 Some functions are a ratio of fitted polynomials rather than a series (roadmap 3.18.17): one
 rational function costs a dozen multiplications, where a series or an iteration costs many
 more. This script, run with mpmath 1.4, prints the coefficients of each, lowest power first,
-exactly as the library holds them: `_k_fitted` and `_e_fitted` in `special_elliptic.byn`, the four
-`_hankel_` functions in `special_bessel_jy.byn` and `_erfcx_far` in `special_error.byn`. The
+exactly as the library holds them: `_k_fitted` and `_e_fitted` in `special_elliptic.byn` and `_erfcx_far` in `special_error.byn`. The
 tests in `error_functions.txt`, `elliptic_functions.txt` and `bessel_functions.txt` check the
 result.
 
@@ -3371,7 +3370,8 @@ From roadmap 3.18.37 on, the fits are of a small correction to a term that is ex
 two functions the script defines on the way, `polynomial` and `ratio`; `_zeta_right` in
 `special_zeta.byn`, followed by `_centre`, `_near_tail` and `_far_tail` in `special_ndtri.byn`. The
 functions of `special_gamma_fitted.byn` are fitted there too, with `stirling` and `_gamma_large` in
-`special_gamma.byn`; `gamma_family.txt` checks them.
+`special_gamma.byn`; `gamma_family.txt` checks them. So
+are `_bessel_j_below_5` and the four `_hankel_` functions in `special_bessel_jy.byn`.
 
 ```python
 
@@ -3422,22 +3422,6 @@ points = [(1 - mp.cos(mp.pi * (i + 0.5) / 600)) / 2 for i in range(600)]
 points += [mp.mpf(10) ** (-k) for k in range(2, 40, 2)]
 print("_k_fitted", fit_logarithmic(lambda x: mp.ellipk(1 - x), points, 9))
 print("_e_fitted", fit_logarithmic(lambda x: mp.ellipe(1 - x), points, 10))
-
-
-def hankel(order, x):
-    """P and x Q of Hankel's expansion of Jₙ and Yₙ, from mpmath's J and Y."""
-    chi = x - (2 * order + 1) * mp.pi / 4
-    j, y, s = mp.besselj(order, x), mp.bessely(order, x), mp.sqrt(mp.pi * x / 2)
-    return s * (j * mp.cos(chi) + y * mp.sin(chi)), s * (y * mp.cos(chi) - j * mp.sin(chi)) * x
-
-
-mp.mp.dps = 60
-far = chebyshev(0, mp.mpf(1) / 25, 200)
-for order in (0, 1):
-    p = lambda z: hankel(order, 1 / mp.sqrt(z))[0] if z > 0 else mp.mpf(1)
-    q = lambda z: hankel(order, 1 / mp.sqrt(z))[1] if z > 0 else mp.mpf(4 * order * order - 1) / 8
-    print(f"_hankel_p{order}", fit(p, far, lambda z: z, 7, 7, 6))
-    print(f"_hankel_q{order}", fit(q, far, lambda z: z, 7, 7, 6))
 
 
 def scaled_erfc_rest(z):
@@ -3602,4 +3586,32 @@ for name, function, less, low, high, degree in (
         ("psi_rest_to_128", mp.digamma, 4.25, 32, 128, 8)):
     show(name, *ratio(lambda u: function(u + low) - less, lambda u: 1 / abs(function(u + low)),
                       0, high - low, degree))
+
+
+def hankel(order, x):
+    """P and x Q of Hankel's expansion of Jₙ and Yₙ, from mpmath's J and Y."""
+    chi = x - (2 * order + 1) * mp.pi / 4
+    j, y, s = mp.besselj(order, x), mp.bessely(order, x), mp.sqrt(mp.pi * x / 2)
+    return s * (j * mp.cos(chi) + y * mp.sin(chi)), s * (y * mp.cos(chi) - j * mp.sin(chi)) * x
+
+
+def by_square(order, w):
+    """J₀(x) or J₁(x)/x at w = x²."""
+    if w < mp.mpf(10) ** -25:
+        return mp.mpf(1) / (order + 1)
+    return mp.besselj(order, mp.sqrt(w)) / mp.sqrt(w) ** order
+
+
+mp.mp.dps = 50
+for order in (0, 1):
+    first = mp.mpf(1) / (order + 1)
+    rest = lambda w: (by_square(order, w) - first) / w if w > mp.mpf(10) ** -25 else -first**3 / (
+        4 if order == 0 else 2)
+    show(f"_bessel_j_below_5 {order}", polynomial(rest, 0, 4, 8, 0),
+         polynomial(lambda w: by_square(order, w), 4, 25, 12 - order))
+    p = lambda z: hankel(order, 1 / mp.sqrt(z))[0] if z > 0 else mp.mpf(1)
+    q = lambda z: hankel(order, 1 / mp.sqrt(z))[1] if z > 0 else mp.mpf(4 * order * order - 1) / 8
+    end = mp.mpf(1) / 25
+    show(f"_hankel_p{order}", *ratio(p, lambda z: 1, 0, end, 6))
+    show(f"_hankel_q{order}", *ratio(q, lambda z: mp.sqrt(z) + mp.mpf("1e-9"), 0, end, 6))
 ```
