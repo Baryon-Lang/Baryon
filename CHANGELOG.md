@@ -1482,6 +1482,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   is J2000, where it was `None`; `AltAz(...).location` is an `EarthLocation`; and `c.pm_lat` and
   `c.pm_lon_coslat`, in an ecliptic or offset frame, are quantities, where they were plain numbers
   in every frame (roadmap 4.2.18.39).
+- Arguments that AstroPy and matplotlib keep in other places are given by name alone, so a value by
+  place cannot set the wrong one: `convolve_fft`'s from `fft_pad` on, the style of `WCSAxes.grid`,
+  and `errorbar`'s from `color` on, which matplotlib also takes by name alone. A program that gave
+  them by place is told to name them (roadmap 4.2.19.28).
 
 ### Fixed
 

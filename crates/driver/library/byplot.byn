@@ -246,7 +246,7 @@ class Axes(Struct):
     def errorbar(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1],
         yerr: Array[f64, 1] = Array.zeros(0), xerr: Array[f64, 1] = Array.zeros(0), fmt: str = "",
-        color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
+        *, color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
     ) -> None:
         """Draws the points `(x[i], y[i])` with an error bar from `y[i] - yerr[i]` to
         `y[i] + yerr[i]` and one from `x[i] - xerr[i]` to `x[i] + xerr[i]`, as matplotlib's
@@ -281,13 +281,15 @@ class Axes(Struct):
 
     def errorbar(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], yerr: f64, xerr: f64 = 0.0,
-        fmt: str = "", color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
+        fmt: str = "", *, color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
     ) -> None:
         """`errorbar` with the same error at every point, as matplotlib's with a number. An error
         of 0 draws no bars."""
         above = Array.fill(len(x) if yerr != 0.0 else 0, yerr)
         beside = Array.fill(len(x) if xerr != 0.0 else 0, xerr)
-        self.errorbar(x, y, above, beside, fmt, color, capsize, label, ecolor)
+        self.errorbar(
+            x, y, above, beside, fmt, color=color, capsize=capsize, label=label, ecolor=ecolor
+        )
 
     def fill_between(
         self: InOut[Self],
