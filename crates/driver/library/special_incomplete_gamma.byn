@@ -132,35 +132,36 @@ def _gamma_small_parts(a: f64, x: f64) -> tuple[f64, f64]:
 def _temme_coefficients(eta: f64) -> tuple[f64, f64]:
     """c₀(η) and c₁(η) of Temme's uniform expansion (DLMF 8.12.8), with λ = x/a: c₀ =
     1/(λ − 1) − 1/η and c₁ = 1/η³ − 1/(λ − 1)³ − 1/(λ − 1)² − 1/(12(λ − 1)). Both cancel near
-    η = 0, so below 0.3 they are Taylor series in η, with DiDonato and Morris's coefficients
-    (TOMS 654) to η¹³ and η¹², whose first left-out terms are below 1e-17 there."""
-    c0 = 4.38203601845335e-09
-    c0 = c0 * eta + 1.02618097842403e-08
-    c0 = c0 * eta + 6.7078535434015e-09
-    c0 = c0 * eta - 1.76659527368261e-07
-    c0 = c0 * eta + 8.29671134095309e-07
+    η = 0, so below 0.3 they are Taylor series in η to η¹³ and η¹², whose first left-out terms
+    are below 1e-17 there. The coefficients are our own: a script works them out in fractions
+    (`crates/driver/tests/fixtures/special/README.md`, "Series for large shapes")."""
+    c0 = -4.382036018453353e-09
+    c0 = c0 * eta + 1.0261809784240309e-08
+    c0 = c0 * eta + 6.707853543401498e-09
+    c0 = c0 * eta - 1.7665952736826078e-07
+    c0 = c0 * eta + 8.296711340953087e-07
     c0 = c0 * eta - 1.85406221071516e-06
-    c0 = c0 * eta - 2.18544851067999e-06
-    c0 = c0 * eta + 3.91926317852244e-05
-    c0 = c0 * eta - 1.78755144032922e-04
-    c0 = c0 * eta + 3.52733686067019e-04
-    c0 = c0 * eta + 1.15740740740741e-03
-    c0 = c0 * eta - 1.48148148148148e-02
-    c0 = c0 * eta + 8.33333333333333e-02
+    c0 = c0 * eta - 2.185448510679992e-06
+    c0 = c0 * eta + 3.919263178522438e-05
+    c0 = c0 * eta - 0.0001787551440329218
+    c0 = c0 * eta + 0.0003527336860670194
+    c0 = c0 * eta + 0.0011574074074074073
+    c0 = c0 * eta - 0.014814814814814815
+    c0 = c0 * eta + 0.08333333333333333
     c0 = c0 * eta - 0.3333333333333333
-    c1 = 1.19516285997781e-08
-    c1 = c1 * eta - 5.7525456035177e-08
-    c1 = c1 * eta + 1.37863344691572e-07
-    c1 = c1 * eta + 4.64712780280743e-09
-    c1 = c1 * eta - 1.61209008945634e-06
+    c1 = 1.1951628599778148e-08
+    c1 = c1 * eta - 5.752545603517705e-08
+    c1 = c1 * eta + 1.378633446915721e-07
+    c1 = c1 * eta + 4.647127802807434e-09
+    c1 = c1 * eta - 1.6120900894563446e-06
     c1 = c1 * eta + 7.64916091608111e-06
-    c1 = c1 * eta - 1.809855033449e-05
-    c1 = c1 * eta - 4.01877572016461e-07
-    c1 = c1 * eta + 2.05761316872428e-04
-    c1 = c1 * eta - 9.9022633744856e-04
-    c1 = c1 * eta + 2.64550264550265e-03
-    c1 = c1 * eta - 3.47222222222222e-03
-    c1 = c1 * eta - 1.85185185185185e-03
+    c1 = c1 * eta - 1.8098550334489977e-05
+    c1 = c1 * eta - 4.018775720164609e-07
+    c1 = c1 * eta + 0.00020576131687242798
+    c1 = c1 * eta - 0.0009902263374485596
+    c1 = c1 * eta + 0.0026455026455026454
+    c1 = c1 * eta - 0.003472222222222222
+    c1 = c1 * eta - 0.001851851851851852
     return c0, c1
 
 
