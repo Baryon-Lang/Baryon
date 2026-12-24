@@ -234,10 +234,11 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The body and the `except` clauses of the `try` `statement`; the `finally` module checks
-    /// the rest. The errors the clauses name are handled in the `try` body; each clause's body
-    /// runs with its name bound to the error it caught. Returns whether control can pass them:
-    /// when the body or any clause falls through.
+    /// The body, the `except` clauses and the `else` of the `try` `statement`; the `finally`
+    /// module checks the rest. The errors the clauses name are handled in the `try` body; each
+    /// clause's body runs with its name bound to the error it caught, and `else` after a body
+    /// that finished. Returns whether control can pass them: when the body with its `else`, or
+    /// any clause, falls through.
     pub(super) fn try_clauses(&mut self, statement: NodeId) -> bool {
         let handlers: Vec<NodeId> = self.tree.children_with(statement, Role::Handler).collect();
         let caught: Vec<Vec<Type<'db>>> = handlers
@@ -252,7 +253,13 @@ impl<'db> Body<'db> {
         self.handled.push(caught.concat());
         self.raised.push(BTreeMap::new());
         self.try_loops.push((self.loops.len(), self.held.len()));
-        if self.block(statement, Role::Body) {
+        let body_falls = self.block(statement, Role::Body);
+        self.handled.pop();
+        let raised = self.raised.pop().unwrap_or_default();
+        self.try_loops.pop();
+        // `else` goes on from the end of the body, outside its handlers: the clauses do not catch
+        // an error raised in it.
+        if self.block(statement, Role::Else) && body_falls {
             let first = self.tree.children_with(statement, Role::Body).next();
             let label = "not assigned when the `try` body succeeds";
             ends.push(End {
@@ -263,9 +270,6 @@ impl<'db> Body<'db> {
                 },
             });
         }
-        self.handled.pop();
-        let raised = self.raised.pop().unwrap_or_default();
-        self.try_loops.pop();
         for (handler, errors) in handlers.into_iter().zip(caught) {
             self.state.clone_from(&entry);
             // The body stopped at a call or `raise` that failed, after the moves before it
@@ -306,7 +310,6 @@ impl<'db> Body<'db> {
             }
             self.caught.pop();
         }
-        self.block(statement, Role::Else);
         self.merge(entry, &ends)
     }
 

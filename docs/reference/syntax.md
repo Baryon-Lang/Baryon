@@ -86,7 +86,8 @@ the spelling to use instead.
 | `class` | yes | Only with the base `Struct` (optionally with `Copy`), `Exception`, `Enum` or `Warning` ([warning categories](warnings.md#categories)). No inheritance, by [decision 0015](../decisions/0015-no-class-inheritance.md); see [Types](structs.md#structs) |
 | `import m`, `from m import x`, `as` | yes | No `from m import *`, no relative imports; see [Source files](#source-files) |
 | `raise E(...)` | yes | Only inside a function that declares it can fail; see [Errors](errors.md). No `raise ... from`: errors do not chain, so keep a cause in a field ([decision 0034](../decisions/0034-no-error-chaining.md)) |
-| `try` with `except` | yes | Each `except` names the error types it handles. No bare `except:`, no `else` |
+| `try` with `except` | yes | Each `except` names the error types it handles. No bare `except:` |
+| `try` with `else` | yes | The block runs when the `try` body finished with no error; see [Errors](errors.md#code-for-when-nothing-failed) |
 | `try` with `finally` | yes | The block runs on [every way out](errors.md#cleaning-up-with-finally); `return`, `break` and `continue` cannot leave it |
 | `with` | yes | `with unsafe:`, `with open(...) as f:` and the other files, and any class with `__enter__` and `__exit__`; see [`with` and context managers](#with-and-context-managers). The name after `as` is one name |
 | `match` | yes | Literal, such as `0` or `"stop"`, enum, tuple, [class](structs.md#unions-of-structs) and wildcard patterns; must be exhaustive |

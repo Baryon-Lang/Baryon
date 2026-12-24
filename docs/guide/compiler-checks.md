@@ -418,7 +418,7 @@ checked 2 file(s): 4 error(s)
 ## 6. Not built yet
 
 Some Python features are not in version 0 of the language: `lambda`, nested functions,
-generators, `global` and `nonlocal`, `:=`, `try` with `else`, and the rest listed in
+generators, `global` and `nonlocal`, `:=`, and the rest listed in
 [Differences from Python](../reference/differences-from-python.md#what-python-has-that-version-0-does-not).
 Each is a compile error with a note on what to write instead; none is silently ignored.
 
@@ -432,11 +432,6 @@ def apply(f: Callable[[f64], f64], x: f64) -> f64:
 def main():
     if (n := 3) > 2:
         print(apply(lambda x: x * x, 3.0))
-    try:
-        print(int("three"))
-    except ValueError:
-        print("not a number")
-    else:
         print(n)
 ```
 
@@ -456,14 +451,7 @@ error: `lambda` is not supported
   |                     ^^^^^^^^^^^^^^^
   = note: pass a function defined with `def` at the top level of the module instead
 
-error: `try` with `else` is not supported
-  --> main.byn:12:5
-   |
-12 |     else:
-   |     ^^^^
-   = note: move this code to the end of the `try` body
-
-checked 1 file(s): 3 error(s)
+checked 1 file(s): 2 error(s)
 ```
 
 A few things pass `baryon check` and stop when the program is built instead, because the

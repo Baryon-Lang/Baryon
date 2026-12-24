@@ -123,8 +123,8 @@ impl Checker<'_> {
         }
     }
 
-    /// Checks a `try` statement: every `except` names its types, there is no `except*` or
-    /// `else`, and nothing jumps out of `finally`.
+    /// Checks a `try` statement: every `except` names its types, there is no `except*`, and
+    /// nothing jumps out of `finally`.
     fn try_statement(&mut self, id: NodeId) {
         let handlers: Vec<NodeId> = self.tree.children_with(id, Role::Handler).collect();
         if self.tree.node(id).flags().contains(Flags::STAR) {
@@ -156,15 +156,6 @@ impl Checker<'_> {
                     ],
                 );
             }
-        }
-        if let Some(clause) = self.tree.child(id, Role::Else) {
-            let span = self.clause_keyword("else", id, clause);
-            self.error(
-                "`try` with `else` is not supported",
-                span,
-                "",
-                &["move this code to the end of the `try` body"],
-            );
         }
         let block: Vec<NodeId> = self.tree.children_with(id, Role::Finally).collect();
         for statement in block {

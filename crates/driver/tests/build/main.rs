@@ -478,6 +478,7 @@ mod time_columns;
 mod timings;
 mod traits;
 mod union_members;
+mod try_else;
 mod union_with_none;
 mod unions;
 mod unit_scales;

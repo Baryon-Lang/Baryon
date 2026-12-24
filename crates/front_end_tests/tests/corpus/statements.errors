@@ -44,13 +44,6 @@ error: `except` must name the error types it handles
    = note: a function's signature lists every error it can raise, so the handler can name them
    = note: write `except ErrorType:`, or `except (FirstError, SecondError):`
 
-error: `try` with `else` is not supported
-  --> statements.byn:21:5
-   |
-21 |     else:
-   |     ^^^^
-   = note: move this code to the end of the `try` body
-
 error: `except*` is not supported
   --> statements.byn:27:5
    |
