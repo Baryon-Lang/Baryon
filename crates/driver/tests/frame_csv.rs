@@ -333,7 +333,7 @@ error: `DataFrame.read_csv` does not take `na_rep` yet
    |
 18 |     wrong: DataFrame[Trade] = DataFrame.read_csv("trades.csv", na_rep="NA")
    |                                                                ^^^^^^ not built yet
-   = note: this version takes the path, `sep=`, `na_values=`, `nrows=`, `skiprows=` and `columns=`, for a file with a header row"#;
+   = note: this version takes the path, `sep=`, `na_values=`, `nrows=`, `skiprows=`, `columns=`, `comment=`, `thousands=` and `decimal=`, for a file with a header row"#;
     assert_eq!(check_one(program), expected);
 }
 
@@ -453,7 +453,7 @@ error: `DataFrame.read_csv` does not take `header` yet
    |
 16 |     again: DataFrame[Trade] = DataFrame.read_csv("out.csv", header=False)
    |                                                             ^^^^^^ not built yet
-   = note: this version takes the path, `sep=`, `na_values=`, `nrows=`, `skiprows=` and `columns=`, for a file with a header row"#;
+   = note: this version takes the path, `sep=`, `na_values=`, `nrows=`, `skiprows=`, `columns=`, `comment=`, `thousands=` and `decimal=`, for a file with a header row"#;
     assert_eq!(check_one(program), expected);
 }
 
