@@ -1501,6 +1501,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   place cannot set the wrong one: `convolve_fft`'s from `fft_pad` on, the style of `WCSAxes.grid`,
   and `errorbar`'s from `color` on, which matplotlib also takes by name alone. A program that gave
   them by place is told to name them (roadmap 4.2.19.28).
+- Faster on Linux: arithmetic, copies and image steps that make a new 2048 by 2048 or 4096 by 4096
+  array each time. The memory of a freed array of 32 MiB or more whose size 1 MiB divides, 256 MiB
+  at most, serves the next array of its size, where the system had to find and clear thousands of
+  small pages. On one core a copy of a 2048 by 2048 array takes 2.5 ms instead of 10, and 300 radial
+  profiles of such an image 2.9 s instead of 4.6
+  ([Layout](docs/reference/arrays.md#layout), roadmap 2.33).
 
 ### Fixed
 
