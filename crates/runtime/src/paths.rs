@@ -13,7 +13,7 @@
 
 use crate::files::{ErrorKind, OsFailure};
 use std::cmp::Ordering;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 use std::{fs, io};
 
@@ -381,7 +381,13 @@ pub(crate) fn copy(source: &str, destination: &str, what: i64) -> Result<(), OsF
             return Err(OsFailure::new(ErrorKind::Other, message, destination));
         }
         let mut reader = fs::File::open(source).map_err(unread)?;
-        let mut writer = fs::File::create(destination).map_err(unwritten)?;
+        let mut options = fs::File::options();
+        options.write(true).create(true).truncate(true);
+        if what & COPY_PERMISSIONS != 0 {
+            // A copy of a private file is private from its first byte on.
+            options.mode(from.mode() & 0o777 | 0o600);
+        }
+        let mut writer = options.open(destination).map_err(unwritten)?;
         io::copy(&mut reader, &mut writer).map_err(unwritten)?;
     }
     if what & COPY_TIMES != 0 {

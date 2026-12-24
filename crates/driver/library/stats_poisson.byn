@@ -207,7 +207,7 @@ class poisson(Struct, Copy):
 
     def mean(self) -> f64:
         """The mean, as `scipy.stats.poisson.mean`."""
-        return self.mu + f64(self.loc)
+        return self.var() + f64(self.loc)
 
     def mean(mu: f64, loc: int = 0) -> f64:
         """The mean with the parameters given in the call."""
@@ -215,7 +215,7 @@ class poisson(Struct, Copy):
 
     def var(self) -> f64:
         """The variance, as `scipy.stats.poisson.var`."""
-        return self.mu
+        return self.mu if self.mu >= 0.0 else nan
 
     def var(mu: f64, loc: int = 0) -> f64:
         """The variance with the parameters given in the call."""

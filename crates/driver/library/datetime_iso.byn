@@ -31,6 +31,72 @@ class _Clock(Struct, Copy):
     microsecond: int
 
 
+@builtin
+def _letter(text: str, at: int) -> int:
+    """The byte of `text` at `at`, the code of a letter of plain text, or -1 past the end."""
+    ...
+
+
+def _pair(text: str, at: int) -> int:
+    """The number the two digits of `text` from the byte `at` on write, or a number below zero when
+    they are not two digits."""
+    tens = _letter(text, at) - ZERO
+    ones = _letter(text, at + 1) - ZERO
+    return tens * 10 + ones if 0 <= tens <= 9 and 0 <= ones <= 9 else -10000
+
+
+def _usual(text: str) -> Fields | None:
+    """The date and time of `text` in the forms programs write most: `2026-12-24`, or
+    `2026-12-24T05:06:07` with any separator, then `.25` to nine digits, then `Z` or `+02:00`.
+    `None` for any other text, which `read_moment` then reads in full (roadmap 1.7.145). Reads each
+    letter where it is, so nothing is copied."""
+    year = _pair(text, 0) * 100 + _pair(text, 2)
+    month = _pair(text, 5)
+    day = _pair(text, 8)
+    if year < 0 or month < 0 or day < 0:
+        return None
+    if _letter(text, 4) != DASH or _letter(text, 7) != DASH:
+        return None
+    # A separator that is not plain text is more than one byte.
+    separator = _letter(text, 10)
+    if separator < 0:
+        return Fields(year, month, day, 0, 0, 0, 0, 0, False)
+    hour = _pair(text, 11)
+    minute = _pair(text, 14)
+    second = _pair(text, 17)
+    # Hour 24 has rules of its own.
+    if separator > 127 or hour < 0 or hour > 23 or minute < 0 or second < 0:
+        return None
+    if _letter(text, 13) != COLON or _letter(text, 16) != COLON:
+        return None
+    at = 19
+    microsecond = 0
+    if _letter(text, at) == POINT:
+        at += 1
+        scale = SECOND
+        while at < 29 and ZERO <= _letter(text, at) < ZERO + 10:
+            scale = scale // 10
+            microsecond += (_letter(text, at) - ZERO) * scale
+            at += 1
+        if at == 20:
+            return None
+    sign = _letter(text, at)
+    if sign < 0:
+        return Fields(year, month, day, hour, minute, second, microsecond, 0, False)
+    if sign == ZULU and _letter(text, at + 1) < 0:
+        return Fields(year, month, day, hour, minute, second, microsecond, 0, True)
+    hours = _pair(text, at + 1)
+    minutes = _pair(text, at + 4)
+    if (sign != PLUS and sign != DASH) or hours < 0 or minutes < 0:
+        return None
+    if _letter(text, at + 3) != COLON or _letter(text, at + 6) >= 0:
+        return None
+    offset = (hours * 60 + minutes) * 60 * SECOND
+    if sign == DASH:
+        offset = -offset
+    return Fields(year, month, day, hour, minute, second, microsecond, offset, True)
+
+
 def _digits(letters: list[int], start: int, count: int) -> int | None:
     """The number `count` digits from `start` on write, or `None` when they are not digits."""
     if start + count > len(letters):
@@ -201,6 +267,9 @@ def read_moment(text: str) -> Raises[Fields | None, ValueError]:
     """The date and time of `text`, separated by any one character, or midnight for a date alone.
     `None` for a form that is not ISO 8601's; the numbers are not checked. Hour 24, with nothing
     after it, is midnight at the end of the day. Raises `ValueError` when something is after it."""
+    usual = _usual(text)
+    if usual is not None:
+        return usual
     letters = [ord(letter) for letter in text]
     if len(letters) < 7:
         return None

@@ -11,6 +11,7 @@ mod array_files;
 mod blas;
 mod clock;
 mod complex;
+mod datetime_iso;
 mod dict;
 mod files;
 mod fits;
@@ -65,6 +66,7 @@ pub use complex::{
     baryon_rt_power_complex64, baryon_rt_power_complex128, baryon_rt_print_complex64,
     baryon_rt_print_complex128,
 };
+pub use datetime_iso::{DatedText, baryon_rt_datetime_iso_letter};
 pub use dict::{
     baryon_rt_dict_copy, baryon_rt_dict_find, baryon_rt_dict_free, baryon_rt_dict_insert,
     baryon_rt_dict_last, baryon_rt_dict_length, baryon_rt_dict_next, baryon_rt_dict_remove,
@@ -84,7 +86,10 @@ pub use gpu::{
     baryon_rt_gpu_allocate, baryon_rt_gpu_allocate_like, baryon_rt_gpu_copy, baryon_rt_gpu_device,
     baryon_rt_gpu_free, baryon_rt_gpu_read, baryon_rt_gpu_run, baryon_rt_gpu_write,
 };
-pub use hashlib::{HashState, HashedBytes, baryon_rt_hashlib_sha256};
+pub use hashlib::{
+    HashConstants, HashState, HashedBytes, baryon_rt_hashlib_sha1, baryon_rt_hashlib_sha256,
+    baryon_rt_hashlib_sha512,
+};
 pub use hdf5::{
     baryon_rt_hdf5_change, baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop,
     baryon_rt_hdf5_open, baryon_rt_hdf5_read,
@@ -136,7 +141,7 @@ pub use print_array::{
 };
 pub use process::{
     baryon_rt_argument, baryon_rt_argument_count, baryon_rt_environment_entries,
-    baryon_rt_environment_get, baryon_rt_exit,
+    baryon_rt_environment_get, baryon_rt_exit, baryon_rt_start,
 };
 pub use round::{baryon_rt_round_f32, baryon_rt_round_f64, baryon_rt_round_i64};
 pub use rounded::{

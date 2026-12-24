@@ -113,7 +113,7 @@ impl<'db> Body<'db> {
             matches!(found, Lookup::Found { .. })
         };
         if self.module_of(nominal.file)?.starts_with("photutils")
-            && let Some(note) = photutils_names::renamed_note(wanted, has)
+            && let Some(note) = photutils_names::renamed_value_note(wanted, has)
         {
             return Some(note);
         }
@@ -157,16 +157,13 @@ impl<'db> Body<'db> {
 
     /// The unit `wanted` was probably meant to name, when `module` is `astrobaryon.units`: the one
     /// spelled alike but for its capitals or a plural's `s`, as `parsec` for `parsecs` and `keV`
-    /// for `kev`, or the light year for `ly`. `None` when there is none, or for another module.
+    /// for `kev`. `None` when there is none, or for another module.
     pub(super) fn near_unit(&self, module: &str, wanted: &str) -> Option<String> {
         if module != "astrobaryon.units" {
             return None;
         }
         let file = database::modules(self.db, self.lowerer.package).library(module)?;
-        let wanted = match wanted {
-            "ly" => "lyr".to_owned(),
-            _ => wanted.to_lowercase(),
-        };
+        let wanted = wanted.to_lowercase();
         let single = wanted.strip_suffix('s').unwrap_or(&wanted);
         let alike = |name: &&str| [single, &wanted].contains(&name.to_lowercase().as_str());
         let outline = outline(self.db, file);

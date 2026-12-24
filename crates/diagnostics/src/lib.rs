@@ -27,9 +27,11 @@
 //! # Ok::<(), source::SourceError>(())
 //! ```
 
+mod nearest;
 mod render;
 
-pub use render::{Rendered, render};
+pub use nearest::nearest;
+pub use render::{Rendered, printable, render};
 
 use source::Span;
 use std::fmt;

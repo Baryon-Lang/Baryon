@@ -156,6 +156,7 @@ Both functions take the path first. These keywords are built so far:
 | `na_rep=` | `to_csv` | The text written for a missing value: a `str` | `""` |
 | `header=` | `to_csv` | Whether the header row is written: a `bool` | `True` |
 | `columns=` | `to_csv` | The columns to write, in this order: a list of names, written out | every column |
+| `index=False` | `to_csv` | Nothing: a frame has no index to write. `index=True` is a compile error | `False` |
 
 ```python
 def main() -> Raises[None, OSError | ValueError]:
@@ -301,6 +302,7 @@ alone, when the file cannot be made or written.
   | --- | --- |
   | has no column a field names | `trades.csv: the header has no column 'volume'; it has symbol, price` |
   | holds a cell that is not a value of its field's type | `column 'volume', row 2: could not read '1e3' as i64` |
+  | holds a word that pandas reads as missing, such as `NA` or `null` | ``column 'volume', row 2: could not read 'NA' as i64; `na_values=["NA"]` reads it as missing`` |
   | holds a number outside the range of its field's type | `column 'lots', row 2: could not read '70000' as i16` |
   | has an empty cell where the field has no `None` | `column 'volume', row 2: the cell is empty, and the column's type has no None` |
   | has a row with more cells than the header | `trades.csv: expected 4 fields in row 2, saw 5` |
@@ -317,13 +319,13 @@ columns it gives are as large as the same columns built any other way. A column 
 of a whole number type narrower than `i64` is read as `f64` or `i64` first, 8 bytes for each
 cell, and narrowed.
 
-A file of 128 KiB or more is read on every core, as a [`prange`](parallel-loops.md) loop runs,
-and gives the same frame or the same error, naming the same row, as one read in order. Ten
-million rows of an `i64` and two `f64`, 424 MB, take 0.59 s on a machine with 4 cores and 1.8 s
-on one of them, where pandas 3.1.2 takes 0.20 s and 0.72 s. Three things keep part of the work
-on one core:
+A file of 128 KiB or more is read on every core, as a [`prange`](parallel-loops.md) loop runs, and
+gives the same frame or the same error, naming the same row, as one read in order. Ten million rows
+of an `i64` and two `f64`, 424 MB, take 0.59 s on a machine with 4 cores and 1.8 s on one of them,
+where pandas 3.1.2 takes 0.20 s and 0.72 s. A million orders of eight columns, three of them of
+`str`, 60 MB, take 0.12 s and 0.37 s, where pandas takes 0.07 s and 0.19 s. Two things keep part of
+the work on one core:
 
-- the bytes of a column of `str` are put together there;
 - a file with a double quote written twice inside a quoted field, `"a ""b"" c"`, or with many
   quotes inside unquoted ones, `24" monitor`, has its rows found there, and so has one read with
   `nrows=`;
@@ -362,10 +364,10 @@ took 2.5 s, where pandas took 2.0 s.
   column of whole numbers as 12 and 1234. Here both are errors.
 - **Some keywords only**, listed under [Keywords](#keywords). `header=` and `names=` of
   `read_csv`, `usecols=` and the rest are compile errors that name the keyword, never
-  ignored. The same holds for `to_csv`: `index=`, `float_format=` and the rest.
+  ignored. The same holds for `to_csv`: `float_format=` and the rest.
 - **`to_csv` writes no index column.** pandas writes its row index as a first column unless
   `index=False` is given. A frame has no index here, so the file is the one pandas writes
-  with `index=False`.
+  with `index=False`, which may be written here too.
 - **`to_csv` needs a path.** In pandas, `df.to_csv()` with no path gives the text back.
 
 ## Not built yet
@@ -411,9 +413,11 @@ def main() -> Raises[None, OSError | ValueError | StopIteration]:
   quote written twice; a quote inside a bare cell is a character like any other.
 - Line ends are read as `"\n"`, inside quotes too. To keep those of a quoted cell as they are, open
   the file with `newline=""`, as Python programs do.
-- A reader is an [iterator](syntax.md#iterators): a `for` loop, a comprehension such as
-  `rows = [row for row in csv.reader(f)]`, and `next(rows)` take its rows. `reader.line_num` counts
-  the lines read so far, and `DictReader(f).fieldnames` holds the names.
+- `csv.reader` gives a `csv.Reader`, and `csv.writer` below a `csv.Writer`. A function that reads
+  or writes with one takes it as `rows: InOut[csv.Reader]`, since each row moves it on. A reader is
+  an [iterator](syntax.md#iterators): a `for` loop, a comprehension such
+  as `rows = [row for row in csv.reader(f)]`, and `next(rows)` take its rows. `reader.line_num`
+  counts the lines read so far, and `DictReader(f).fieldnames` holds the names.
 
 **Cost.** The rest of the file is read into memory when the reader is made. Then each row costs one
 `split` of its line, or a few when it has quotes. A file of a million rows and 44 MB takes about as

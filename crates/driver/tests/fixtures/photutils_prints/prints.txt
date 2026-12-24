@@ -181,7 +181,7 @@ peak_max: None
 SourceFinder(n_pixels=(10, 10), deblend=True, connectivity=8, n_levels=32, contrast=0.001, contrast_method=None, mode='exponential', relabel=True)
 LocalBackground(inner_radius=5.0, outer_radius=10.0, bkg_estimator=MedianBackground(sigma_clip=None))
 LocalBackground(inner_radius=5.0, outer_radius=10.0, bkg_estimator=StdBackgroundRMS(sigma_clip=None))
-ImageDepth(aper_radius=4.0, n_sigma=5.0, mask_pad=0.0, n_apertures=1000, n_iters=10, overlap=True, seed=None, zeropoint=0.0, sigma_clip=None)
+ImageDepth(aper_radius=4.0, n_sigma=5.0, mask_pad=0.0, n_apertures=1000, n_iters=10, overlap=True, rng=None, zeropoint=0.0, sigma_clip=None)
 [<CircularGaussianPRF(flux=1., x_0=0., y_0=0., fwhm=2.7)>]
 [<GaussianPSF(flux=0.33333333, x_0=0., y_0=0., x_fwhm=2., y_fwhm=3., theta=10.)>]
 [<MoffatPSF(flux=71.5, x_0=0., y_0=0., alpha=3.2, beta=1.5)>]

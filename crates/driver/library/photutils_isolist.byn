@@ -9,6 +9,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import isnan, nan
 
+from astrobaryon.units import deg as _deg
 from photutils_isoresult import Isophote, IsophoteRow, table_row
 from photutils_isosample import copied
 from photutils_places import chosen_places
@@ -21,11 +22,15 @@ class IsophoteList(Struct):
 
     ```
     isolist = ellipse.fit_image()
-    print(len(isolist), isolist[0].intens, isolist.sma[0])
+    print(len(isolist), isolist[0].intensity, isolist.sma[0])
     ```
     """
 
     isophotes: list[Isophote]  # the isophotes, by semimajor axis once sorted
+
+    def __init__(self, iso_list: Owned[list[Isophote]]):
+        """A list of the isophotes in `iso_list`."""
+        self.isophotes = iso_list
 
     def __len__(self) -> int:
         """How many isophotes there are."""
@@ -98,9 +103,10 @@ class IsophoteList(Struct):
 
     def to_table(self) -> DataFrame[IsophoteRow]:
         """A table of Photutils' main columns, one row per isophote, as `to_table()`: `sma`,
-        `intens`, `intens_err`, `ellipticity`, `ellipticity_err`, `pa` and `pa_err` in degrees,
-        `grad`, `gradient_err`, `gradient_rel_err`, `x0`, `x0_err`, `y0`, `y0_err`, `n_data`,
-        `n_flag`, `n_iter` and `stop_code`."""
+        `intensity`, `intensity_err`, `ellipticity`, `ellipticity_err`, `orientation` and
+        `orientation_err` in degrees, `gradient`, `gradient_err`, `gradient_rel_err`, `x_center`,
+        `x_center_err`, `y_center`, `y_center_err`, `n_data`, `n_discarded`, `n_iter` and
+        `stop_code`."""
         rows: list[IsophoteRow] = []
         for k in range(len(self.isophotes)):
             rows.append(table_row(self.isophotes[k]))
@@ -108,12 +114,14 @@ class IsophoteList(Struct):
 
     def get_names(self) -> list[str]:
         """The names of the properties, as Photutils' `get_names`: each is one quantity gathered
-        from every isophote, such as `sma` or `intens`, in the order this struct defines them."""
+        from every isophote, such as `sma` or `intensity`, in the order this struct defines them."""
         return [
-            "sma", "intens", "int_err", "eps", "ellip_err", "pa", "pa_err", "x0", "x0_err", "y0",
-            "y0_err", "rms", "pix_stddev", "grad", "gradient_err", "gradient_rel_err", "sarea",
-            "n_data", "n_flag", "n_iter", "valid", "stop_code", "tflux_e", "tflux_c", "npix_e",
-            "npix_c", "a3", "b3", "a4", "b4", "a3_err", "b3_err", "a4_err", "b4_err",
+            "sma", "intensity", "intensity_err", "ellipticity", "ellipticity_err", "orientation",
+            "orientation_err", "x_center", "x_center_err", "y_center", "y_center_err", "rms",
+            "pixel_stddev", "gradient", "gradient_err", "gradient_rel_err", "sector_area", "n_data",
+            "n_discarded", "n_iter", "valid", "stop_code", "total_flux_ellipse",
+            "total_flux_circle", "n_pixels_ellipse", "n_pixels_circle", "a3", "b3", "a4", "b4",
+            "a3_err", "b3_err", "a4_err", "b4_err",
         ]
 
     def get_closest(self, sma: f64) -> Raises[Isophote, ValueError]:
@@ -140,52 +148,52 @@ class IsophoteList(Struct):
         return _gather(self, 0)
 
     @property
-    def intens(self) -> Array[f64, 1]:
+    def intensity(self) -> Array[f64, 1]:
         """Each mean intensity."""
         return _gather(self, 1)
 
     @property
-    def int_err(self) -> Array[f64, 1]:
+    def intensity_err(self) -> Array[f64, 1]:
         """Each mean intensity's error."""
         return _gather(self, 2)
 
     @property
-    def eps(self) -> Array[f64, 1]:
+    def ellipticity(self) -> Array[f64, 1]:
         """Each ellipticity."""
         return _gather(self, 3)
 
     @property
-    def ellip_err(self) -> Array[f64, 1]:
+    def ellipticity_err(self) -> Array[f64, 1]:
         """Each ellipticity's error."""
         return _gather(self, 4)
 
     @property
-    def pa(self) -> Array[f64, 1]:
-        """Each position angle, radians."""
-        return _gather(self, 5)
+    def orientation(self) -> Quantity[Array[f64, 1], _deg]:
+        """Each major axis's angle counterclockwise from the x axis, in degrees."""
+        return _gather(self, 5) * _deg
 
     @property
-    def pa_err(self) -> Array[f64, 1]:
-        """Each position angle's error, radians."""
-        return _gather(self, 6)
+    def orientation_err(self) -> Quantity[Array[f64, 1], _deg]:
+        """Each orientation's error, in degrees."""
+        return _gather(self, 6) * _deg
 
     @property
-    def x0(self) -> Array[f64, 1]:
+    def x_center(self) -> Array[f64, 1]:
         """Each centre's x, pixels."""
         return _gather(self, 7)
 
     @property
-    def x0_err(self) -> Array[f64, 1]:
+    def x_center_err(self) -> Array[f64, 1]:
         """Each centre's x error, pixels."""
         return _gather(self, 8)
 
     @property
-    def y0(self) -> Array[f64, 1]:
+    def y_center(self) -> Array[f64, 1]:
         """Each centre's y, pixels."""
         return _gather(self, 9)
 
     @property
-    def y0_err(self) -> Array[f64, 1]:
+    def y_center_err(self) -> Array[f64, 1]:
         """Each centre's y error, pixels."""
         return _gather(self, 10)
 
@@ -195,12 +203,12 @@ class IsophoteList(Struct):
         return _gather(self, 11)
 
     @property
-    def pix_stddev(self) -> Array[f64, 1]:
+    def pixel_stddev(self) -> Array[f64, 1]:
         """Each sample scatter times the root of the sector area."""
         return _gather(self, 12)
 
     @property
-    def grad(self) -> Array[f64, 1]:
+    def gradient(self) -> Array[f64, 1]:
         """Each gradient, intensity per pixel of semimajor axis."""
         return _gather(self, 13)
 
@@ -215,7 +223,7 @@ class IsophoteList(Struct):
         return _gather(self, 15)
 
     @property
-    def sarea(self) -> Array[f64, 1]:
+    def sector_area(self) -> Array[f64, 1]:
         """Each mean sector area, square pixels."""
         return _gather(self, 16)
 
@@ -225,7 +233,7 @@ class IsophoteList(Struct):
         return _gather(self, 17)
 
     @property
-    def n_flag(self) -> Array[f64, 1]:
+    def n_discarded(self) -> Array[f64, 1]:
         """Each count of samples left out."""
         return _gather(self, 18)
 
@@ -245,22 +253,22 @@ class IsophoteList(Struct):
         return _gather(self, 21)
 
     @property
-    def tflux_e(self) -> Array[f64, 1]:
+    def total_flux_ellipse(self) -> Array[f64, 1]:
         """Each flux inside the ellipse."""
         return _gather(self, 22)
 
     @property
-    def tflux_c(self) -> Array[f64, 1]:
+    def total_flux_circle(self) -> Array[f64, 1]:
         """Each flux inside the circle of radius `sma`."""
         return _gather(self, 23)
 
     @property
-    def npix_e(self) -> Array[f64, 1]:
+    def n_pixels_ellipse(self) -> Array[f64, 1]:
         """Each count of unmasked pixels inside the ellipse."""
         return _gather(self, 24)
 
     @property
-    def npix_c(self) -> Array[f64, 1]:
+    def n_pixels_circle(self) -> Array[f64, 1]:
         """Each count of unmasked pixels inside the circle."""
         return _gather(self, 25)
 
@@ -318,13 +326,15 @@ def quantity(iso: Isophote, field: int) -> f64:
     """Quantity number `field` of `iso`, in `IsophoteList`'s property order, as a float:
     NaN for None."""
     values = [
-        iso.sma, iso.intens, iso.int_err, iso.eps, iso.ellip_err, iso.pa, iso.pa_err, iso.x0,
-        iso.x0_err, iso.y0, iso.y0_err, _number(iso.rms), _number(iso.pix_stddev), iso.grad,
-        _number(iso.gradient_err), _number(iso.gradient_rel_err), _number(iso.sarea),
-        f64(iso.n_data), f64(iso.n_flag), f64(iso.n_iter), _flag(iso.valid),
-        f64(iso.stop_code), _number(iso.tflux_e), _number(iso.tflux_c), _count(iso.npix_e),
-        _count(iso.npix_c), _number(iso.a3), _number(iso.b3), _number(iso.a4), _number(iso.b4),
-        _number(iso.a3_err), _number(iso.b3_err), _number(iso.a4_err), _number(iso.b4_err),
+        iso.sma, iso.intensity, iso.intensity_err, iso.ellipticity, iso.ellipticity_err,
+        iso.orientation.value, iso.orientation_err.value, iso.x_center, iso.x_center_err,
+        iso.y_center, iso.y_center_err, _number(iso.rms), _number(iso.pixel_stddev), iso.gradient,
+        _number(iso.gradient_err), _number(iso.gradient_rel_err), _number(iso.sector_area),
+        f64(iso.n_data), f64(iso.n_discarded), f64(iso.n_iter), _flag(iso.valid),
+        f64(iso.stop_code), _number(iso.total_flux_ellipse), _number(iso.total_flux_circle),
+        _count(iso.n_pixels_ellipse), _count(iso.n_pixels_circle), _number(iso.a3), _number(iso.b3),
+        _number(iso.a4), _number(iso.b4), _number(iso.a3_err), _number(iso.b3_err),
+        _number(iso.a4_err), _number(iso.b4_err),
     ]
     return values[field]
 
@@ -353,12 +363,15 @@ def _flag(value: bool) -> f64:
 def isophote_copy(iso: Isophote) -> Isophote:
     """A copy of `iso`, its samples included."""
     return Isophote(
-        state=copied(iso.state), rms=iso.rms, pix_stddev=iso.pix_stddev,
-        gradient_err=iso.gradient_err, gradient_rel_err=iso.gradient_rel_err, sarea=iso.sarea,
-        tflux_e=iso.tflux_e, tflux_c=iso.tflux_c, npix_e=iso.npix_e, npix_c=iso.npix_c,
-        a3=iso.a3, b3=iso.b3, a4=iso.a4, b4=iso.b4, a3_err=iso.a3_err, b3_err=iso.b3_err,
-        a4_err=iso.a4_err, b4_err=iso.b4_err, intens=iso.intens, int_err=iso.int_err,
-        grad=iso.grad, x0_err=iso.x0_err, y0_err=iso.y0_err, pa_err=iso.pa_err,
-        ellip_err=iso.ellip_err, n_iter=iso.n_iter, stop_code=iso.stop_code,
-        n_data=iso.n_data, n_flag=iso.n_flag, valid=iso.valid, central=iso.central,
+        state=copied(iso.state), rms=iso.rms, pixel_stddev=iso.pixel_stddev,
+        gradient_err=iso.gradient_err, gradient_rel_err=iso.gradient_rel_err,
+        sector_area=iso.sector_area, total_flux_ellipse=iso.total_flux_ellipse,
+        total_flux_circle=iso.total_flux_circle, n_pixels_ellipse=iso.n_pixels_ellipse,
+        n_pixels_circle=iso.n_pixels_circle, a3=iso.a3, b3=iso.b3, a4=iso.a4, b4=iso.b4,
+        a3_err=iso.a3_err, b3_err=iso.b3_err, a4_err=iso.a4_err, b4_err=iso.b4_err,
+        intensity=iso.intensity, intensity_err=iso.intensity_err, gradient=iso.gradient,
+        x_center_err=iso.x_center_err, y_center_err=iso.y_center_err,
+        orientation_err=iso.orientation_err, ellipticity_err=iso.ellipticity_err, n_iter=iso.n_iter,
+        stop_code=iso.stop_code, n_data=iso.n_data, n_discarded=iso.n_discarded, valid=iso.valid,
+        central=iso.central,
     )

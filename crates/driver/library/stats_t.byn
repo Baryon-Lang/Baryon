@@ -8,7 +8,7 @@ from math import exp, inf, isnan, lgamma, log, log1p, nan, pi, sqrt, tan
 from random import Generator
 
 from special import stdtr, stdtrit
-from stats_densities import log_of, positive, stirling_error
+from stats_densities import log_of, positive, squared_scale, stirling_error
 from stats_draws import open_uniforms
 
 
@@ -237,7 +237,7 @@ class t(Struct, Copy):
 
     def mean(self) -> f64:
         """The mean, infinite for `df` of 1 or less, as `scipy.stats.t.mean`."""
-        return self.loc + self.scale * _center(self.df)
+        return self.loc + positive(self.scale) * _center(self.df)
 
     def mean(df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
         """The mean with the parameters given in the call."""
@@ -246,7 +246,7 @@ class t(Struct, Copy):
     def var(self) -> f64:
         """The variance, infinite for `df` from 1 to 2 and NaN for 1 or less, as
         `scipy.stats.t.var`."""
-        return positive(self.scale) * self.scale * _spread(self.df)
+        return squared_scale(self.loc, self.scale) * _spread(self.df)
 
     def var(df: f64, loc: f64 = 0.0, scale: f64 = 1.0) -> f64:
         """The variance with the parameters given in the call."""

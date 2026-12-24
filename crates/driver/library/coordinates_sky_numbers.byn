@@ -18,9 +18,9 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon import units as u
 from astrobaryon.time import Time
 from coordinates_angle import Angle
-from coordinates_angle_many import angles_to
+from coordinates_angle_many import angles_to, longitudes_degrees
 from coordinates_angle_text import latitude_text, longitude_text
-from coordinates_angles import angle_unit
+from coordinates_angles import angle_unit, longitude_degrees
 from coordinates_frames import frame_code, is_galactic
 from coordinates_sky import SkyCoord
 from coordinates_sky_many import times_filled
@@ -243,7 +243,7 @@ def arrays_made(
     """The positions at `lon` and `lat`, numbers in `units`, all observed at `obstime` when there is
     one. Raises `ValueError` as `SkyCoord` made from two quantities does."""
     return observed_once(
-        angles_to(lon, units[0], "deg") * u.deg, angles_to(lat, units[1], "deg") * u.deg,
+        longitudes_degrees(lon, units[0]) * u.deg, angles_to(lat, units[1], "deg") * u.deg,
         distance, frame, equinox, obstime,
     )
 
@@ -263,7 +263,8 @@ def text_lists_made(
     for i in range(len(lon)):
         longitude_text(lon[i])
         latitude_text(lat[i])
-        lons[i] = Angle(lon[i], units[0]).degree
+        read = Angle(lon[i], units[0])
+        lons[i] = longitude_degrees(read.value, read.unit)
         lats[i] = Angle(lat[i], units[1]).degree
     return observed_once(lons * u.deg, lats * u.deg, distance, frame, equinox, obstime)
 

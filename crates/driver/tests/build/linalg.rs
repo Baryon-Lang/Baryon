@@ -8,6 +8,7 @@ mod blas;
 mod blocks;
 mod complex;
 mod edges;
+mod least_squares;
 mod norm;
 mod orthogonal;
 mod tiny;

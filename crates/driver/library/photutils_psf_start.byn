@@ -138,7 +138,7 @@ class PSFInitParams(Struct):
         self.extra_values = other.extra_values.copy()
 
     def copied(self) -> PSFInitParams:
-        """A copy."""
+        """A copy. For the library's own use: it may change in any release."""
         return PSFInitParams(self)
 
 

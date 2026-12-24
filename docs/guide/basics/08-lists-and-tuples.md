@@ -164,6 +164,7 @@ panic: index 3 is out of range for dimension 0 of length 3
   --> main.byn:4:22
 backtrace, most recent call last:
   ...
+note: the indices go from 0 to 2
 ```
 
 The message says which index was asked for, how long the list is, and where in the program it

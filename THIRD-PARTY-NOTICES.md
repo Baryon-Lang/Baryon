@@ -405,8 +405,9 @@ AstroPy's `scipy` method calls, ported to Baryon with their weights and their fl
 squared sums, for `astrobaryon.timeseries` (roadmap 4.2.9.2); and the design of filters, the
 windows, the ways to run a filter, the spectra, the peaks and the test waves of its
 `_filter_design.py`, `_fir_filter_design.py`, `_signaltools.py`, `_spectral_py.py`,
-`_peak_finding.py`, `_peak_finding_utils.pyx`, `_waveforms.py` and `windows/_windows.py`, for the `signal` module (roadmap 3.36). They are part
-of SciPy, under the BSD 3-clause license whose text is given under
+`_peak_finding.py`, `_peak_finding_utils.pyx`, `_waveforms.py`, `_ltisys.py`,
+`_lti_conversion.py` and `windows/_windows.py`, for the `signal` module (roadmap 3.36). They are
+part of SciPy, under the BSD 3-clause license whose text is given under
 [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
 
 | File | Holds |
@@ -429,6 +430,7 @@ of SciPy, under the BSD 3-clause license whose text is given under
 | [`crates/driver/library/signal_stft.byn`](crates/driver/library/signal_stft.byn) | `stft`, `istft`, `check_COLA` and `check_NOLA`, from `_spectral_py.py` |
 | [`crates/driver/library/signal_lombscargle.byn`](crates/driver/library/signal_lombscargle.byn) | `lombscargle` with weights and a floating mean, from `_spectral_py.py` |
 | [`crates/driver/library/signal_resampling.byn`](crates/driver/library/signal_resampling.byn) | `resample`, `resample_poly`, `decimate` and `hilbert`, from `_signaltools.py` |
+| [`crates/driver/library/signal_systems.byn`](crates/driver/library/signal_systems.byn) | `TransferFunction`, `step`, `impulse` and `lsim`, from `_ltisys.py` and `_lti_conversion.py` |
 | [`crates/driver/library/signal_waves.byn`](crates/driver/library/signal_waves.byn) | The test waves, from `_waveforms.py` |
 
 ## SciPy's integrate (solve_ivp)
@@ -2481,7 +2483,8 @@ mechanisms:
 ## Pillow
 
 `images` follows Pillow 13.0.0's `src/libImaging/Draw.c` step for step to choose the pixels of a
-line, a rectangle and an ellipse (roadmap 4.6.5.4), and its `Paste.c`, `Blend.c`, `Filter.c`,
+line, a rectangle and an ellipse (roadmap 4.6.5.4), and of an arc, a chord, a slice of a pie and a
+polygon (roadmap 4.8.62), and its `Paste.c`, `Blend.c`, `Filter.c`,
 `BoxBlur.c`, `UnsharpMask.c`, `ModeFilter.c` and `Chops.c`, and `ImageFilter.py`, `ImageOps.py` and
 `ImageEnhance.py`, for the filters and tools of its own names (roadmap 4.8.38 and 4.8.39). The
 steps in which `Image.reduce` and `Image.alpha_composite` round are those of its `Reduce.c` and
@@ -2490,6 +2493,7 @@ steps in which `Image.reduce` and `Image.alpha_composite` round are those of its
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/images_shapes.byn`](crates/driver/library/images_shapes.byn) | The lines, rectangles, ellipses and the polygon behind a wide line |
+| [`crates/driver/library/images_arcs.byn`](crates/driver/library/images_arcs.byn) | The arcs, chords, slices of a pie and the outline of a polygon |
 | [`crates/driver/library/images_paste.byn`](crates/driver/library/images_paste.byn) | A colour filled in through a mask |
 | [`crates/driver/library/images_each_sample.byn`](crates/driver/library/images_each_sample.byn) | Two pictures blended, and the sum of `UnsharpMask` |
 | [`crates/driver/library/images_matrices.byn`](crates/driver/library/images_matrices.byn) | The weights of the ready-made filters, and the sums with them |

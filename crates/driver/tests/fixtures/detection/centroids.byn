@@ -94,12 +94,12 @@ def _by_image(
     if name == "1dg":
         return find_peaks(
             data, threshold, box_size=call.box, footprint=call.footprint, mask=call.mask,
-            border_width=call.border, n_peaks=call.n_peaks, min_separation=call.separation,
+            border=call.border, n_peaks=call.n_peaks, min_separation=call.separation,
             centroid_func=centroid_1dg, error=call.error,
         )
     return find_peaks(
         data, threshold, box_size=call.box, footprint=call.footprint, mask=call.mask,
-        border_width=call.border, n_peaks=call.n_peaks, min_separation=call.separation,
+        border=call.border, n_peaks=call.n_peaks, min_separation=call.separation,
         centroid_func=centroid_com,
     )
 
@@ -111,18 +111,18 @@ def _by_number(
     if name == "2dg":
         return find_peaks(
             data, threshold, box_size=call.box, footprint=call.footprint, mask=call.mask,
-            border_width=call.border, n_peaks=call.n_peaks, min_separation=call.separation,
+            border=call.border, n_peaks=call.n_peaks, min_separation=call.separation,
             centroid_func=centroid_2dg, error=call.error,
         )
     if name == "quadratic":
         return find_peaks(
             data, threshold, box_size=call.box, footprint=call.footprint, mask=call.mask,
-            border_width=call.border, n_peaks=call.n_peaks, min_separation=call.separation,
+            border=call.border, n_peaks=call.n_peaks, min_separation=call.separation,
             centroid_func=_quadratic,
         )
     return find_peaks(
         data, threshold, box_size=call.box, footprint=call.footprint, mask=call.mask,
-        border_width=call.border, n_peaks=call.n_peaks, min_separation=call.separation,
+        border=call.border, n_peaks=call.n_peaks, min_separation=call.separation,
         centroid_func=centroid_com,
     )
 

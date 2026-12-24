@@ -247,8 +247,54 @@ def main() -> Raises[None, OSError | ValueError]:
     let listed = notes("NAMES = [\"a\"]\n");
     assert_eq!(
         listed.last().map(String::as_str),
-        Some("make `NAMES` in the function that uses it, or pass it in")
+        Some(
+            "write a function that gives it, `def make_names() -> list[str]:` with `return [\"a\"]`, \
+             and call `make_names()` where `NAMES` is used; in a loop, call it once before"
+        )
     );
+    // In small letters the name is a built-in's, which a function of that name would hide.
+    let hiding = notes("LIST = [1]\n");
+    assert!(
+        hiding
+            .last()
+            .is_some_and(|last| last.contains("`def make_list() -> list[int]:`")),
+        "{hiding:?}"
+    );
+}
+
+/// What stands at the top of a file and `Final` cannot hold is given by a function, whose type the
+/// note writes when the value alone says it (roadmap 1.7.143).
+#[test]
+fn a_list_at_the_top_of_a_file_becomes_a_function() {
+    for (value, given) in [
+        ("[(1, 2.5), (3, 4.0)]", "list[tuple[int, float]]"),
+        ("{\"a\": 1, \"b\": 2.5}", "dict[str, float]"),
+        ("{True}", "set[bool]"),
+        ("(1, \"a\")", "tuple[int, str]"),
+        ("[1, \"a\"]", "list[...]"),
+        ("[]", "list[...]"),
+        ("{n: n for n in range(3)}", "dict[...]"),
+    ] {
+        let found = notes(&format!("table = {value}\n"));
+        let expected = format!(
+            "write a function that gives it, `def make_table() -> {given}:` with `return {value}`, \
+             and call `make_table()` where `table` is used; in a loop, call it once before"
+        );
+        assert_eq!(found.last(), Some(&expected));
+    }
+    for (value, note) in [
+        ("[1, 2]", "with `return [\"a\", \"b\"]`, and call it"),
+        (
+            "str(1)",
+            "for any other value, write a function that gives it",
+        ),
+    ] {
+        let found = notes(&format!("N: Final = {value}\n"));
+        assert!(
+            found.last().is_some_and(|last| last.contains(note)),
+            "{found:?}"
+        );
+    }
 }
 
 /// Where a `bool` is needed, the note writes the comparison that Python's truth of the value
@@ -292,6 +338,36 @@ def main():
             "write the whole question again: `word == \"blue\"`",
             "write the whole question again, after `and`: `word != \"red\" and word != \"blue\"`",
             "write the whole question again: `word != \"blue\"`",
+        ]
+    );
+}
+
+/// The question to write again is the one before the value, and never one with `in` or `is`, which
+/// would not ask for a number or a text: `x in 5`.
+#[test]
+fn the_question_before_a_value_is_written_again() {
+    let program = r#"
+def check(x: int, y: int, name: str | None):
+    if x == 1 or y == 2 or 3:
+        print(1)
+    if x in [1, 2] or 5:
+        print(2)
+    if x not in [1, 2] and 5:
+        print(3)
+    if name is None or "Vega":
+        print(4)
+    if x == 1 or y in [2] or 3:
+        print(5)
+"#;
+    let whole = "`and` and `or` take `bool`s and give a `bool`, never one of the values";
+    assert_eq!(
+        notes(program),
+        [
+            "write the whole question again: `y == 3`",
+            whole,
+            whole,
+            whole,
+            whole
         ]
     );
 }

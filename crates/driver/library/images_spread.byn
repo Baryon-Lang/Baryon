@@ -124,6 +124,38 @@ def equalized(samples: Array[f64, 3], steps: int) -> Array[f64, 3]:
     return result
 
 
+def equalized_whole[T: Number](
+    samples: Array[T, 3], steps: int, number: Callable[[T], f64], store: Callable[[f64], T]
+) -> Array[T, 3]:
+    """`equalized` for samples that are whole numbers below `steps`, with 1 to 4 channels, of which
+    the last of an even count is an alpha and stays. Each sample is looked up, so the picture needs
+    no copy in floats."""
+    rows, columns, channels = samples.shape
+    colors = channels - 1 if channels % 2 == 0 else channels
+    # Each part of the rows counts by itself, for the cores to share.
+    parts = 16
+    some = Array.zeros((parts, colors, steps), int)
+    for part in prange(parts):
+        for row in range(part * rows // parts, (part + 1) * rows // parts):
+            for column in range(columns):
+                for channel in range(colors):
+                    some[part, channel, int(number(samples[row, column, channel]))] += 1
+    becomes: Array[T, 2] = Array.zeros((colors, steps), T)
+    for channel in range(colors):
+        passed = 0
+        for place in range(steps):
+            for part in range(parts):
+                passed += some[part, channel, place]
+            becomes[channel, place] = store(f64(passed) / f64(rows * columns) * f64(steps - 1))
+    result = samples.copy()
+    for row in prange(rows):
+        for column in range(columns):
+            for channel in range(colors):
+                place = int(number(samples[row, column, channel]))
+                result[row, column, channel] = becomes[channel, place]
+    return result
+
+
 def _spread(colors: InOut[Array[f64, 3]], channel: int, top: f64) -> None:
     """Stretches one channel over 0 to `top`."""
     if colors.size == 0:

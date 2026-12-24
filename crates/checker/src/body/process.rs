@@ -16,6 +16,11 @@ use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Call, Callee, Integer, Key, Mode, Primitive, Type, TypeKind};
 
+/// Why the environment cannot be changed, and what does the job.
+pub(super) const READ_ONLY_ENVIRONMENT: &str = "changing it would race with every thread that \
+     reads it; to run a program with another environment, pass it one: \
+     `subprocess.run(..., env=...)` (decision 0036)";
+
 impl<'db> Body<'db> {
     /// The type of `sys.argv`: a `list[str]`, a new list of the arguments at each read.
     pub(super) fn argv(&self) -> Type<'db> {
@@ -94,10 +99,7 @@ impl<'db> Body<'db> {
             node,
             "the environment is read-only",
             "cannot be changed",
-            Some(
-                "changing it would race with every thread that reads it; to run a program with \
-                 another environment, pass it one: `subprocess.run(..., env=...)` (decision 0036)",
-            ),
+            Some(READ_ONLY_ENVIRONMENT),
         )
     }
 

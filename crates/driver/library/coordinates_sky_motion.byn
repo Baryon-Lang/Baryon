@@ -89,7 +89,12 @@ def carried_motion(
 ) -> SkyMotion:
     """The velocity `motion` of a coordinate that `path` takes from the position `before` to
     `after`. Stops the program, as AstroPy raises, for a
-    change of velocity of a coordinate with only a proper motion or only a radial velocity."""
+    change of velocity of a coordinate with only a proper motion or only a radial velocity.
+
+    At a distance of 0 there is no line of sight for a proper motion to be across, and no
+    direction once the position is x, y and z. As in AstroPy, the motion is then NaN, and the
+    radial velocity is what the velocity has along the new frame's x axis, the direction of
+    longitude and latitude 0."""
     moves = has_rates(motion.across, motion.up)
     recedes = not isnan(motion.away)
     if len(path) == 0 or not (moves or recedes):
@@ -101,13 +106,15 @@ def carried_motion(
     if not moves:
         return motion
     # A proper motion alone stays an angle in a time; one with a speed added becomes km/s.
-    speed = held_parsecs(before, before.distance) * KM_S_AT_ONE_PARSEC if boosted else 1.0
+    here = before.distance == 0.0
+    vector = boosted or here
+    speed = held_parsecs(before, before.distance) * KM_S_AT_ONE_PARSEC if vector else 1.0
     lon, lat = held_radians(before)
     east = Vec3(-sin(lon), cos(lon), 0.0)
     north = Vec3(-sin(lat) * cos(lon), -sin(lat) * sin(lon), cos(lat))
     velocity = east * (motion.across * speed) + north * (motion.up * speed)
     toward = Vec3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat))
-    if boosted:
+    if vector:
         velocity = velocity + toward * motion.away
     for step in path:
         toward, velocity = _stepped(step, toward, velocity)
@@ -115,9 +122,11 @@ def carried_motion(
     east = Vec3(-sin(lon), cos(lon), 0.0)
     north = Vec3(-sin(lat) * cos(lon), -sin(lat) * sin(lon), cos(lat))
     away = motion.away
-    if boosted:
+    if vector:
         speed = held_parsecs(after, after.distance) * KM_S_AT_ONE_PARSEC
         away = velocity.dot(Vec3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat)))
+    if here:
+        return SkyMotion(nan, nan, away)
     return SkyMotion(velocity.dot(east) / speed, velocity.dot(north) / speed, away)
 
 
