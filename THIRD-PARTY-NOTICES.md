@@ -547,6 +547,9 @@ whose own notice is under [MINPACK](#minpack).
 | [`crates/driver/library/optimize_slsqp.byn`](crates/driver/library/optimize_slsqp.byn) | SLSQP, by D. Kraft, from `src/slsqp.c` |
 | [`crates/driver/library/optimize_quadratic.byn`](crates/driver/library/optimize_quadratic.byn) | Its least squares with constraints, `lsq`, `lsei`, `lsi` and `ldp`, from `src/slsqp.c` |
 | [`crates/driver/library/optimize_nnls.byn`](crates/driver/library/optimize_nnls.byn) | `nnls`, from `src/nnls.c` and `_nnls.py` |
+| [`crates/driver/library/optimize_evolution.byn`](crates/driver/library/optimize_evolution.byn) | `differential_evolution`, by A. Nelson, from `_differentialevolution.py` |
+| [`crates/driver/library/optimize_annealing.byn`](crates/driver/library/optimize_annealing.byn) | `dual_annealing`, by S. Gubian and Y. Xiang, from `_dual_annealing.py` |
+| [`crates/driver/library/optimize_hopping.byn`](crates/driver/library/optimize_hopping.byn) | `basinhopping`, from `_basinhopping.py` |
 
 ## ERFA
 
