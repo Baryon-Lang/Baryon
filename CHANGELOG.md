@@ -915,6 +915,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   stay as they were. A list of positions in different frames is now a `ValueError`
   ([reference](docs/reference/photutils-catalog.md#sky-properties), roadmap 4.7.56):
 
+  | 0.5.0 | Now |
+  | --- | --- |
+  | `Array([place.ra.degree for place in places])` | `places.ra.degree`; the old line works too |
+  | `def show(places: list[SkyCoord])` | `def show(places: SkyCoord[Array[f64, 1]])`, or pass `places.each()` |
+
 ### Fixed
 
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
