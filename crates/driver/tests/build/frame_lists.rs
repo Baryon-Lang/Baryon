@@ -16,6 +16,9 @@ def main():
     print(\"lists\")
     df = DataFrame({\"A\": 1.0, \"C\": Array.ones(4), \"D\": Array([3] * 4), \"E\": [\"test\", \"train\", \"test\", \"train\"], \"F\": \"foo\", \"ok\": True})
     print(df)
+    kinds = [\"p\", \"q\", \"r\", \"s\"]
+    more = df.assign(kind=kinds, D=[1, 2, 3, None], n=[4, 3, 2, 1])
+    print(kinds, more[\"kind\"], more[\"D\"], more[\"n\"])
     names = [\"a\", \"b\"]
     g = DataFrame({\"n\": names, \"v\": [1, None], \"t\": [\"x\", None], \"z\": [1.5 + 1j, 2j], \"b\": [True, False], \"d\": 2.0 * u.m})
     print(names, g[\"n\"], g[\"v\"].isna(), g[\"t\"], g[\"z\"], g[\"b\"], g[\"d\"])
@@ -30,6 +33,7 @@ lists
 1  1.0  1.0  3  train  foo  True
 2  1.0  1.0  3   test  foo  True
 3  1.0  1.0  3  train  foo  True
+['p', 'q', 'r', 's'] ['p' 'q' 'r' 's'] [1 2 3 None] [4 3 2 1]
 ['a', 'b'] ['a' 'b'] [False  True] ['x' None] [1.5+1.j 0. +2.j] [ True False] [2. 2.] m
    a  b
 0  1  2

@@ -172,13 +172,21 @@ impl<'db> Body<'db> {
             found = wanted;
         }
         // A list is read into the column, as `Array(values)` reads it, so it stays usable.
+        if !matches!(found.kind(self.db), TypeKind::List(_)) {
+            self.consume(value, found);
+        }
+        let element = self.given_column(value, found)?;
+        name.map(|name| Column { name, element })
+    }
+
+    /// The elements of the column that `value`, an expression of the type `found`, becomes in a
+    /// frame: those of an array of rank 1 or of a list, or the value itself, which every row then
+    /// holds. `None` after an error, or when `found` is not known.
+    pub(super) fn given_column(&mut self, value: NodeId, found: Type<'db>) -> Option<Type<'db>> {
         let listed = match found.kind(self.db) {
             TypeKind::List(item) => Some(*item),
             _ => None,
         };
-        if listed.is_none() {
-            self.consume(value, found);
-        }
         let many = listed.is_some_and(|item| {
             let item = match item.kind(self.db) {
                 TypeKind::Optional(item) => *item,
@@ -197,9 +205,9 @@ impl<'db> Body<'db> {
                 .error(value, &message, "a list of these", Some(hint));
             return None;
         }
-        let element = match listed.or_else(|| column_element(self.db, found)) {
-            Some(element) if is_column(self.db, element) => element,
-            _ if relations::is_open(self.db, found) => return None,
+        match listed.or_else(|| column_element(self.db, found)) {
+            Some(element) if is_column(self.db, element) => Some(element),
+            _ if relations::is_open(self.db, found) => None,
             Some(element) => {
                 let message = format!(
                     "a column of a `DataFrame` cannot hold `{}` yet",
@@ -207,19 +215,20 @@ impl<'db> Body<'db> {
                 );
                 self.lowerer
                     .error(value, &message, "not a column yet", Some(COLUMN_TYPES));
-                return None;
+                None
             }
             // One value for every row, as in pandas: the column holds its type.
-            None if is_value(self.db, found) => found,
+            None if is_value(self.db, found) => Some(found),
             _ => {
                 let message = format!(
                     "a column is an array of rank 1, a list or one value for every row, found `{}`",
                     self.show(found)
                 );
-                self.lowerer.error(value, &message, "not a column", None);
-                return None;
+                let hint = "one number, `bool`, `str`, quantity or `Time` fills every row";
+                self.lowerer
+                    .error(value, &message, "not a column", Some(hint));
+                None
             }
-        };
-        name.map(|name| Column { name, element })
+        }
     }
 }

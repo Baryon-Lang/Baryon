@@ -277,12 +277,14 @@ error: a column is an array of rank 1, a list or one value for every row, found 
   |
 9 |     c = DataFrame({"a": grid.copy(), "b": (1.0, 2.0)})
   |                         ^^^^^^^^^^^ not a column
+  = note: one number, `bool`, `str`, quantity or `Time` fills every row
 
 error: a column is an array of rank 1, a list or one value for every row, found `tuple[f64, f64]`
  --> main.byn:9:43
   |
 9 |     c = DataFrame({"a": grid.copy(), "b": (1.0, 2.0)})
   |                                           ^^^^^^^^^^ not a column
+  = note: one number, `bool`, `str`, quantity or `Time` fills every row
 
 error: the column `a` is given twice
   --> main.byn:10:40
