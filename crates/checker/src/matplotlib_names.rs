@@ -5,9 +5,14 @@
 //! and its pictures as values. Most programs that draw meet one of the three first, so the
 //! compiler's error says what to write. A name is listed only while `byplot` lacks it.
 
-/// The long form of a short keyword of matplotlib's, `linewidth` for `lw`.
-fn long_form(wanted: &str) -> Option<&'static str> {
+/// `byplot`'s form of a keyword of matplotlib's that has two, `linewidth` for `lw`.
+fn other_form(wanted: &str, has: impl Fn(&str) -> bool) -> Option<&'static str> {
     Some(match wanted {
+        "fc" if has("facecolor") => "facecolor",
+        "ec" => "edgecolor",
+        "horizontalalignment" => "ha",
+        "verticalalignment" => "va",
+        "size" => "fontsize",
         "lw" | "linewidths" => "linewidth",
         "ls" | "linestyles" => "linestyle",
         "ms" => "markersize",
@@ -23,8 +28,12 @@ pub(crate) fn parameter_note(
     wanted: &str,
     has: impl Fn(&str) -> bool,
 ) -> Option<String> {
-    if let Some(long) = long_form(wanted).filter(|long| has(long)) {
-        return Some(format!("write the name in full: `{long}=`"));
+    if let Some(form) = other_form(wanted, &has).filter(|form| has(form)) {
+        return Some(if form.len() < wanted.len() {
+            format!("write the short name: `{form}=`")
+        } else {
+            format!("write the name in full: `{form}=`")
+        });
     }
     let note = match (callee, wanted) {
         ("imshow", "norm") => {
@@ -41,6 +50,10 @@ pub(crate) fn parameter_note(
         }
         ("subplots", "gridspec_kw") => {
             "write the ratios on their own: `plt.subplots(2, 1, height_ratios=[3, 1])`"
+        }
+        ("text", "transform") => {
+            "`ax.annotate(\"M31\", (0.05, 0.9), xycoords=\"axes fraction\")` writes at a place in the \
+             axes, 0 to 1 each way"
         }
         ("legend", "ncol") => "write the name in full: `ncols=`",
         ("savefig", "bbox_inches" | "pad_inches") => {
@@ -75,7 +88,10 @@ pub(crate) fn member_note(class: &str, wanted: &str) -> Option<&'static str> {
             "the axes save themselves, `ax.savefig(\"plot.png\")`, and draw their own colour bar, \
              `ax.colorbar(label=\"counts\")`"
         }
-        ("Axes" | "WCSAxes", "annotate") => "`ax.text(x, y, \"M31\")` writes at a data point",
+        ("Axes" | "WCSAxes", "transAxes") => {
+            "write at a place in the axes, 0 to 1 each way, with `ax.annotate(\"M31\", (0.05, 0.9), \
+             xycoords=\"axes fraction\")`"
+        }
         ("Axes" | "WCSAxes", "add_artist") => "a shape is drawn with `ax.add_patch(...)`",
         ("Axes" | "WCSAxes", "pcolor") => "`ax.pcolormesh(X, Y, C)` draws the same cells",
         ("Axes" | "WCSAxes", "matshow") => "`ax.imshow(matrix)` draws the same picture",
