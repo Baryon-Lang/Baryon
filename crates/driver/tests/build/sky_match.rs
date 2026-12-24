@@ -47,3 +47,62 @@ fn cross_match_example_matches_astropy() -> io::Result<()> {
     assert_eq!(printed, expected);
     Ok(())
 }
+
+/// Pairs within limits from a small one to nearly the whole sky are those whose angle is within them, each
+/// with the angle the two positions alone have, in rising order (roadmap 4.2.14.14): in a scattered
+/// set, in one with many positions in each place, and close to a pole.
+#[test]
+fn close_pairs_are_all_those_within_the_limit() -> io::Result<()> {
+    let program = "\
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord, search_around_3d, search_around_sky
+from random import Philox
+
+
+def places(rng: InOut[Philox], count: int, kind: int) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    lon, lat = Array.zeros(count), Array.zeros(count)
+    for k in range(count):
+        lon[k], lat[k] = 360.0 * rng.uniform(), 180.0 * rng.uniform() - 90.0
+        if kind == 1:
+            lon[k], lat[k] = float(int(lon[k] / 30.0) * 30), float(int(lat[k] / 30.0) * 30)
+        elif kind == 2:
+            lat[k] = 89.9 + lat[k] / 3600.0
+    return (lon, lat)
+
+
+def main() -> Raises[None, ValueError]:
+    rng = Philox(7)
+    total = 0
+    for kind in range(3):
+        a, b = places(rng, 60, kind)
+        c, d = places(rng, 70, kind)
+        first = SkyCoord(a * u.deg, b * u.deg)
+        second = SkyCoord(c * u.deg, d * u.deg)
+        for limit in [0.05, 7.0, 95.0, 179.5]:
+            ones, twos, apart, away = search_around_sky(first, second, limit * u.deg)
+            at = 0
+            for i in range(60):
+                alone = SkyCoord(a[i] * u.deg, b[i] * u.deg)
+                angles = alone.separation(second).degree
+                for j in range(70):
+                    if angles[j] <= limit:
+                        assert ones[at] == i and twos[at] == j and apart.degree[at] == angles[j]
+                        at += 1
+            assert at == len(ones)
+            total += at
+        far = Array.fill(60, 10.0)
+        near = Array.fill(70, 11.0)
+        one = SkyCoord(a * u.deg, b * u.deg, distance=far * u.pc)
+        two = SkyCoord(c * u.deg, d * u.deg, distance=near * u.pc)
+        ones, twos, apart, away = search_around_3d(one, two, 5.0 * u.pc)
+        assert len(ones) > 0 and away.value.max() <= 5.0 and away.value.min() >= 1.0 - 1.0e-9
+    print(total > 13000)
+";
+    let directory = package("sky-close-pairs", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "True\n");
+    Ok(())
+}

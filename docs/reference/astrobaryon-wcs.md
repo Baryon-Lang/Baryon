@@ -270,9 +270,11 @@ gives it: 0 to 360 from a reference at or east of 0, -360 to 0 from one west of 
 ### Cost
 
 Each point costs a few trigonometric functions each way; a system is made ready once per call.
-Mapping pixels makes one pass over the arrays, on every core from 512 points on: a million pixels
-to the sky take 0.18 s on one core and 0.05 on four, and back 0.16 and 0.04. A SIP distortion adds
-its polynomials once per point to the sky, and once per point and step of the iteration back.
+Mapping pixels makes one pass over the arrays, 256 points at a time so that a release build computes
+their sines and arctangents [eight at once](array-functions.md#in-loops), and on every core from
+2,000 points on: a million pixels to the sky take 0.06 s on one core and 0.03 on four, and back the
+same, where AstroPy takes 0.10 and 0.11. A few points cost about 0.2 to 1 µs each. A SIP distortion
+adds its polynomials once per point to the sky, and once per point and step of the iteration back.
 
 ## Writing a header
 

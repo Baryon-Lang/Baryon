@@ -126,9 +126,10 @@ pairs = stars.separation(seen_again)           # star i of one set and star i of
   `AltAz` match AstroPy 8.0.3's to the last bit, the same point and opposite points among them.
 - **The angles compare with a quantity**: `stars[apart < 1.0 * u.deg]` is the same cone search.
 
-One center against 1,000,000 positions takes 0.03 s on 4 cores with `baryon build --release`, where
-AstroPy takes 0.10 s on the same machine. To find the neighbors of many positions,
-[`search_around_sky`](sky-matching.md) builds a tree instead of comparing every pair.
+One center against 1,000,000 positions takes 0.05 s on one core with `baryon build --release` and
+0.03 on 4, making the `SkyCoord` included, where AstroPy takes 0.10 s on the same machine. To find
+the neighbors of many positions, [`search_around_sky`](sky-matching.md) builds a tree instead of
+comparing every pair.
 
 How much memory and time many positions take is under
 [Cost](sky-coordinates.md#cost) on the page for one position, and what many positions cannot do

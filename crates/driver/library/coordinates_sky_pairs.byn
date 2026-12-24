@@ -1,0 +1,151 @@
+"""Close pairs of positions of two sets, for `search_around_sky` and `search_around_3d` of a
+`SkyCoord` that holds many (roadmap 4.2.4.5), as SciPy's `query_ball_tree` finds them. The
+compiler reads this file for `coordinates_sky`; a program cannot import it.
+"""
+
+from astrobaryon_frames import DEG_TO_RAD
+from coordinates_dated_many import HeldMany, held_at
+from coordinates_sky_match import has_nan, held_apart, parsecs_apart, query_order
+from coordinates_sky_match import sky_tree, unit_points
+from erfa import Vec3
+from math import sin
+from spatial_tree import LEAF, Tree
+
+
+# What searching two sets of positions for close pairs finds, one element per pair, in rising
+# order of the first set's index and then the second's: the index in the first set, the index
+# in the second, the angle between them in degrees, and their distance in parsecs, NaN without
+# distances.
+Pairs = tuple[Array[int, 1], Array[int, 1], Array[f64, 1], Array[f64, 1]]
+
+
+def chord(degrees: f64) -> f64:
+    """The straight-line distance between two unit vectors `degrees` apart, as AstroPy's
+    `search_around_sky` turns its angle into the tree's radius, `2 sin(angle / 2)`."""
+    return 2.0 * sin(0.5 * degrees * DEG_TO_RAD)
+
+
+def _take_all(tree: Tree, node: int, found: InOut[list[int]]):
+    """Adds every point of `tree` under `node`."""
+    if tree.axes[node] == LEAF:
+        for j in range(tree.starts[node], tree.ends[node]):
+            found.append(tree.indices[j])
+        return
+    _take_all(tree, tree.lesser[node], found)
+    _take_all(tree, tree.greater[node], found)
+
+
+class _Ball(Struct, Copy):
+    """The points at most a radius from a point in space, as `_gather` looks for them."""
+
+    x0: f64  # the point's coordinates
+    x1: f64
+    x2: f64
+    bound: f64  # the square of the radius
+
+
+def _span(x: f64, low: f64, high: f64) -> tuple[f64, f64]:
+    """The squares of the least and the greatest distance from `x` to the interval from `low` to
+    `high`, as `_interval_p` of `spatial_ranges` has them for a box that is a point."""
+    near = max(0.0, max(x - high, low - x))
+    far = max(x - low, high - x)
+    return (near * near, far * far)
+
+
+def _gather(
+    tree: Tree, ball: _Ball, node: int, low: Vec3, high: Vec3, found: InOut[list[int]],
+):
+    """Adds the points of `tree` under `node`, whose box is from `low` to `high`, that are in
+    `ball`. This is `ball` of `spatial_ranges` for three axes, `p` 2 and no `eps`: it makes the
+    same sums in the same order, so it skips and takes the same nodes and finds the same points,
+    but passes the box on, where `ball` changes a `Tracker` in memory and back."""
+    near0, far0 = _span(ball.x0, low[0], high[0])
+    near1, far1 = _span(ball.x1, low[1], high[1])
+    near2, far2 = _span(ball.x2, low[2], high[2])
+    if near0 + near1 + near2 > ball.bound:
+        return
+    if far0 + far1 + far2 < ball.bound:
+        _take_all(tree, node, found)
+        return
+    axis = tree.axes[node]
+    if axis == LEAF:
+        for j in range(tree.starts[node], tree.ends[node]):
+            point = tree.indices[j]
+            d0 = tree.data[point, 0] - ball.x0
+            d1 = tree.data[point, 1] - ball.x1
+            d2 = tree.data[point, 2] - ball.x2
+            if d0 * d0 + d1 * d1 + d2 * d2 <= ball.bound:
+                found.append(point)
+        return
+    split = tree.splits[node]
+    cut = high
+    cut[axis] = split
+    _gather(tree, ball, tree.lesser[node], low, cut, found)
+    cut = low
+    cut[axis] = split
+    _gather(tree, ball, tree.greater[node], cut, high, found)
+
+
+def pairs_within(
+    first: HeldMany, second: HeldMany, back: HeldMany, radii: Array[f64, 1],
+) -> Raises[Pairs, ValueError]:
+    """Every pair of a position of `first` and one of `second`, `first` already put in
+    `second`'s frame, at most `radii[i]` degrees apart for position `i` of `first`, as
+    AstroPy's `search_around_sky` finds them. Its angles and distances are measured, as
+    AstroPy measures them, from `first` to `back`, `second` put into `first`'s frame once more,
+    which a step from FK5 to FK5 at one equinox can move by the last bits. Each position's
+    finds come in rising order, as SciPy's `query_ball_tree` gives them for one limit; for a
+    limit each AstroPy asks `query_ball_point`, which leaves them in the order its search meets
+    them, an order that comes from the C++ library's partition and is not copied here (the
+    chief designer, 2026-12-14, for the `spatial` module). Raises `ValueError`
+    with AstroPy's message for a NaN position in either set."""
+    points = unit_points(first)
+    if has_nan(points):
+        raise ValueError("Catalog coordinates cannot contain NaN entries.")
+    tree = sky_tree(second)
+    limits = [chord(radius) for radius in radii]
+    return pairs_near(points, query_order(points), tree, first, back, limits)
+
+
+def pairs_near(
+    points: Array[f64, 2], order: Array[int, 1], tree: Tree, first: HeldMany, back: HeldMany,
+    radii: list[f64],
+) -> Pairs:
+    """Every pair of a row of `points`, those of the positions `first`, and a point of `tree` at
+    most `radii[i]` away in a straight line, with the angle and the distance between the two
+    positions measured from `first` to `back`, those of the tree in `first`'s frame. The rows are
+    looked up in `order`, which changes no pair: neighbours one after another find the tree's
+    nodes still in the cache."""
+    n = first.lon.shape[0]
+    low = Vec3(tree.mins[0], tree.mins[1], tree.mins[2])
+    high = Vec3(tree.maxes[0], tree.maxes[1], tree.maxes[2])
+    found: list[list[int]] = []
+    for r in range(n):
+        found.append([])
+    ranks: Array[int, 1] = Array.zeros(n, dtype=int)
+    for r in range(n):
+        ranks[order[r]] = r
+    total = 0
+    for r in prange(n):
+        i = order[r]
+        ball = _Ball(points[i, 0], points[i, 1], points[i, 2], radii[i] * radii[i])
+        within: list[int] = []
+        _gather(tree, ball, 0, low, high, within)
+        within.sort()
+        total += len(within)
+        found[r] = within
+    ones: Array[int, 1] = Array.zeros(total, dtype=int)
+    twos: Array[int, 1] = Array.zeros(total, dtype=int)
+    at = 0
+    for i in range(n):
+        for j in found[ranks[i]]:
+            ones[at] = i
+            twos[at] = j
+            at += 1
+    degrees = Array.zeros(total)
+    for k in prange(total):
+        degrees[k] = held_apart(held_at(first, ones[k]), held_at(back, twos[k]))
+    parsecs = Array.zeros(total)
+    for k in prange(total):
+        parsecs[k] = parsecs_apart(held_at(first, ones[k]), held_at(back, twos[k]))
+    return (ones, twos, degrees, parsecs)
