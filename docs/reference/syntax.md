@@ -18,6 +18,9 @@ names it adds where Python has no spelling.
   and classes. There is no other top-level code and there are no module-level variables. A program
   starts at its `main` function, which takes no parameters and is defined in `main.byn` at the
   package's root. No other module may define a function named `main`.
+- Python's `if __name__ == "__main__": main()` may be a file's last statement, so one file can run in
+  both languages. It says what happens anyway. Any other body, place or use of `__name__` is an
+  error: code that should run belongs in `main`.
 
   Why: top-level statements and global variables are shared mutable state, which a parallel loop
   could race on. Without them, every function's inputs are its parameters.
