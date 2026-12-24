@@ -927,7 +927,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([#2837](https://github.com/Baryon-Lang/Baryon/issues/2837), found by Claude, roadmap 4.2.18.44).
 - `star.separation(old)`, with `old` in FK4, no longer depends on an `obstime` that `star`'s frame
   does not have, as in AstroPy; nor do `position_angle`, `separation_3d` and offsets from `star`. It
-  was 0.13″ off for a `star` observed in 2016
+  was 0.13″ off for a `star` observed in 2016. `old.separation(star)`, with `old` in FK4 or
+  FK4NoETerms and no `obstime`, takes `star` at `old`'s equinox, not at `star`'s time: 0.31″
   ([#2838](https://github.com/Baryon-Lang/Baryon/issues/2838), found by Claude, roadmap 4.2.18.44).
 - A `WCS` made from a header whose `DATE-OBS` has no seconds, `2026-01-10 03:04`, or is written
   `10/01/2026` or `10/01/98 03:04`, has its date, as in AstroPy: `w.wcs.mjdobs` was NaN (roadmap

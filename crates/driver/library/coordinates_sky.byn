@@ -919,7 +919,7 @@ class SkyCoord[V](Struct, Copy):
         frame = other._attributes.dated
         if frame is not None:
             return self._dated_to(frame)
-        seen = frame_time(other._frame_code, other.obstime)
+        seen = frame_time(other._frame_code, other.obstime, other._equinox1, other._equinox2)
         return self._to(other._frame_code, other._equinox1, other._equinox2, seen)
 
     def _into(
@@ -1354,7 +1354,7 @@ class SkyCoord[V](Struct, Copy):
         frame = self._attributes.dated
         if frame is not None:
             return held_copy(other._dated_to(frame)._position)
-        seen = frame_time(self._frame_code, self.obstime)
+        seen = frame_time(self._frame_code, self.obstime, self._equinox1, self._equinox2)
         there = other._to(self._frame_code, self._equinox1, self._equinox2, seen)
         return held_copy(there._position)
 
@@ -1512,7 +1512,7 @@ class SkyCoord[V](Struct, Copy):
         frame = other._attributes.dated
         if frame is not None:
             return self._dated_to(frame)
-        seen = frame_time(other._frame_code, other.obstime)
+        seen = frame_time(other._frame_code, other.obstime, other._equinox1, other._equinox2)
         return self._to(other._frame_code, other._equinox1, other._equinox2, seen)
 
     def match_to_catalog_sky(
@@ -3156,7 +3156,7 @@ class SkyCoord[V](Struct, Copy):
         frame = other._attributes.dated
         if frame is not None:
             return self._at_times(frame, other.obstime, other._rows)
-        seen = frame_time(other._frame_code, other.obstime)
+        seen = frame_time(other._frame_code, other.obstime, other._equinox1, other._equinox2)
         return self._to(other._frame_code, other._equinox1, other._equinox2, seen)
 
     def _at_times(
