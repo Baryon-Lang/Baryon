@@ -78,10 +78,9 @@ impl<'db> Body<'db> {
     /// here the program says which.
     pub(super) fn filling_note(&self, node: NodeId, element: Type<'db>) -> String {
         let value = match self.tree.kind(node) {
-            SyntaxKind::Name
-            | SyntaxKind::Attribute
-            | SyntaxKind::Subscript
-            | SyntaxKind::Call => self.quoted(node),
+            SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript | SyntaxKind::Call => {
+                self.quoted(node)
+            }
             _ => format!("({})", self.quoted(node)),
         };
         let left_out = format!("`{value}.dropna()` leaves the missing values out");
