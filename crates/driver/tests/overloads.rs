@@ -225,7 +225,7 @@ error: `+` cannot combine `f64` and `str`
   |
 6 |     print(loggamma(1.0 + \"a\"))
   |                    ^^^^^^^^^ no such operation
-  = note: write the number inside an f-string: `f\"n = {n}\"`"
+  = note: write the number inside an f-string, `f\"n = {n}\"`, or turn text that holds a number into one: `int(text)`"
     );
 }
 

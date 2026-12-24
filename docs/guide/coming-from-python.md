@@ -17,6 +17,7 @@ Most lines carry over as they are. Four rules explain nearly all of the rest:
 4. **A function that can fail says so**, and its caller handles the error or passes it on.
 
 What Baryon refuses, it refuses before the program runs, with a note that shows what to write.
+[Section 9](#9-the-ten-errors-you-will-meet-first) shows the ten such errors you will meet first.
 [How strict the compiler is](compiler-checks.md) lists those errors, and
 [Differences from Python](../reference/differences-from-python.md) is the full list to look things
 up in.
@@ -88,6 +89,7 @@ S n tur Salt
 | `[1, "two", 3.0]` | a list holds one type; use a tuple or a class |
 | `word[0:100]` stops at the end of the text | a slice past the end stops the program: `word[:min(100, len(word))]` |
 | `b = a`, then both name one list | `b = a.copy()`, or go on with `b` alone |
+| `first = line.split(",")[0]`, `path = sys.argv[1]` | a text kept from a list is copied: `line.split(",")[0].copy()`, `sys.argv[1].copy()`. One that is only read, `print(sys.argv[1])`, needs no copy |
 
 ## 2. Conditions, loops and functions
 
@@ -777,7 +779,217 @@ it is here:
 | `csv`, `xml` | [`csv`](../reference/csv-files.md#rows-as-text-the-csv-module) row by row, [`DataFrame.read_csv`](../reference/csv-files.md) for a whole table, [XML](../reference/xml.md) |
 | `json`, `urllib`, `smtplib`, `sqlite3`, `logging`, `threading` | not here yet; a loop over many cores is [`prange`](../reference/parallel-loops.md) |
 
-## 9. Where to go next
+## 9. The ten errors you will meet first
+
+Most errors of the first hour come from two habits: giving one value two names, and letting a
+variable or a list hold values of several types. This program has ten of them. Each line would be
+fine in Python, or wrong only once it runs:
+
+File `survey/main.byn`:
+
+```python
+def note(log: list[str], line: str):
+    log.append(line)
+
+
+def place(names: list[str], wanted: str) -> int | None:
+    for i, name in enumerate(names):
+        if name == wanted:
+            return i
+    return None
+
+
+def main():
+    names = ["Altair", "Deneb", "Rigel"]
+    tonight = names
+    note(tonight, "Vega")
+    print(len(names), len(tonight))
+
+    stars = ["Altair", "Deneb", "Rigel"]
+    first = stars[0]
+    for star in stars:
+        if star == "Deneb":
+            stars.remove(star)
+    print(first, place(stars, "Rigel") + 1)
+
+    counts = Array([3.0, 1.0, 2.0])
+    start = counts[:2]
+    total = 0
+    for count in counts:
+        total += count
+    print(start, total, ["Rigel", 0.13])
+
+    squares: list[int] = []
+    for i in prange(4):
+        squares.append(i * i)
+```
+
+`baryon check` reports them all at once. Each says where it is and why, and most end with your own
+line corrected, ready to paste:
+
+```text
+$ baryon check survey
+error: `line` is borrowed from the caller, so it cannot be moved
+ --> main.byn:2:16
+  |
+2 |     log.append(line)
+  |                ^^^^ moved here
+  = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `log.append(line.copy())`, or take it over with `line: Owned[str]`
+
+error: `log` is a read-only parameter, so it cannot be changed
+ --> main.byn:2:5
+  |
+2 |     log.append(line)
+  |     ^^^ changed here
+  = note: to change the caller's value, declare `log: InOut[list[str]]`; to change a copy, start with `work = log.copy()`
+
+error: `names` was moved
+  --> main.byn:16:15
+   |
+16 |     print(len(names), len(tonight))
+   |               ^^^^^ read after the move
+  ::: main.byn:14:15
+   |
+14 |     tonight = names
+   |               ----- `names` moved here
+   = note: a value has one owner, so once it is moved `names` no longer holds it; to keep both, move a copy: `tonight = names.copy()`
+
+error: `stars[0]` belongs to `stars`, so it cannot be moved out
+  --> main.byn:19:13
+   |
+19 |     first = stars[0]
+   |             ^^^^^^^^ moved out of an element
+   = note: move a copy instead: `first = stars[0].copy()`
+
+error: `stars` cannot be changed while a loop goes over it
+  --> main.byn:22:13
+   |
+22 |             stars.remove(star)
+   |             ^^^^^ changed here
+  ::: main.byn:20:17
+   |
+20 |     for star in stars:
+   |                 ----- the loop goes over `stars` here
+   = note: loop over a copy instead: `for star in stars.copy():`
+
+error: this value may be `None`
+  --> main.byn:23:18
+   |
+23 |     print(first, place(stars, "Rigel") + 1)
+   |                  ^^^^^^^^^^^^^^^^^^^^^ has type `i64 | None`
+   = note: give it a name and check it first: `if value is not None:`
+
+error: a slice of an array cannot be kept
+  --> main.byn:26:13
+   |
+26 |     start = counts[:2]
+   |             ^^^^^^^^^^ a view of the array's memory
+   = note: a slice shows part of an array and holds no numbers of its own; to keep it, copy it: `start = counts[:2].copy()`
+
+error: `+=` gives `f64`, but the target has type `i64`
+  --> main.byn:29:9
+   |
+29 |         total += count
+   |         ^^^^^^^^^^^^^^ would change the target's type
+   = note: `total` started as a whole number; start it as a float: `total = 0.0`
+
+error: list items must share one type, found `str` and `f64`
+  --> main.byn:30:35
+   |
+30 |     print(start, total, ["Rigel", 0.13])
+   |                                   ^^^^ a different type
+   = note: a list holds values of one type; a tuple, `(1, "a")`, or a `Struct` holds different ones
+
+error: iterations of this parallel loop all write `squares`
+  --> main.byn:34:9
+   |
+34 |         squares.append(i * i)
+   |         ^^^^^^^ not a reduction
+  ::: main.byn:33:14
+   |
+33 |     for i in prange(4):
+   |              --------- iterations run in parallel
+   = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
+   = note: to keep a value for one iteration, assign a new variable inside the loop
+
+checked 1 file(s): 10 error(s)
+```
+
+| The error | What it means |
+| --- | --- |
+| `line` is borrowed from the caller | A call lends the function its values. Keeping one takes a copy, or a parameter that takes the value over, `Owned[str]` |
+| `log` is a read-only parameter | A function that changes what it is given says so: `InOut[...]` |
+| `names` was moved | `tonight = names` gave the list its new name and took the old one away, since a value has one owner |
+| `stars[0]` belongs to `stars` | Taking the text out would leave a hole in the list. Numbers are copied by themselves, so `xs[0]` of a list of numbers is fine |
+| `stars` cannot be changed while a loop goes over it | Python lets you, and skips the element after each one removed |
+| this value may be `None` | The function returns `None` when it finds nothing. After `if at is not None:`, `at` is a plain number |
+| a slice of an array cannot be kept | As in NumPy, a slice shows the array's own memory, so a kept one would change with the array, or outlive it |
+| `+=` gives `f64`, but the target has type `i64` | `total = 0` is a whole number and stays one. `i64` and `f64` are the full names of `int` and `float` |
+| list items must share one type | Things that belong together, such as a name and a brightness, make a class |
+| iterations of this parallel loop all write `squares` | Two cores would append at the same moment. Give each pass its own element of an array |
+
+With each corrected, the program runs. `Star` replaces the mixed list, and `f64(...)` makes the
+whole numbers fit an array of floats:
+
+File `corrected/main.byn`:
+
+```python
+class Star(Struct):
+    name: str
+    magnitude: float
+
+
+def note(log: InOut[list[str]], line: str):
+    log.append(line.copy())
+
+
+def place(names: list[str], wanted: str) -> int | None:
+    for i, name in enumerate(names):
+        if name == wanted:
+            return i
+    return None
+
+
+def main():
+    names = ["Altair", "Deneb", "Rigel"]
+    tonight = names.copy()
+    note(tonight, "Vega")
+    print(len(names), len(tonight))
+
+    stars = ["Altair", "Deneb", "Rigel"]
+    first = stars[0].copy()
+    for star in stars.copy():
+        if star == "Deneb":
+            stars.remove(star)
+    at = place(stars, "Rigel")
+    if at is not None:
+        print(first, at + 1)
+
+    counts = Array([3.0, 1.0, 2.0])
+    start = counts[:2].copy()
+    total = 0.0
+    for count in counts:
+        total += count
+    print(start, total, [Star("Rigel", 0.13)])
+
+    squares = Array.zeros(4)
+    for i in prange(4):
+        squares[i] = f64(i * i)
+    print(squares)
+```
+
+```text
+$ baryon run corrected
+3 4
+Altair 2
+[3. 1.] 6.0 [Star(name='Rigel', magnitude=0.13)]
+[0. 1. 4. 9.]
+```
+
+[Ownership errors and how to fix them](ownership-rules.md) goes through the rest of the first kind,
+one by one.
+
+## 10. Where to go next
 
 - [Ownership errors and how to fix them](ownership-rules.md): rule 3 above is the one with no
   Python counterpart, and this page has each of its errors with the fix.

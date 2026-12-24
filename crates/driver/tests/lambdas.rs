@@ -142,6 +142,7 @@ error: expected `i64`, found `f64`
    |
 26 |     print(each(xs, lambda x: 1.5))
    |                              ^^^ the `lambda` must give `i64`
+   = note: say how it becomes whole: `int(1.5)` drops the fraction, `round(1.5)` rounds
 
 error: `key=` of `sorted` gives `None`, which cannot be sorted by
   --> main.byn:28:26
@@ -155,7 +156,7 @@ error: `word` is borrowed from the caller, so it cannot be moved
    |
 29 |     print(sorted(["a"], key=lambda word: word))
    |                                          ^^^^ moved here
-   = note: move a copy instead: `word.copy()`
+   = note: move a copy instead: `print(sorted(["a"], key=lambda word: word.copy()))`
 
 error: the types of this `lambda`'s parameters are not known here
   --> main.byn:30:14
@@ -194,7 +195,7 @@ error: a `lambda` only reads the variables around it, so `xs` cannot be moved
    |
 26 |     print(each(xs, lambda x: eat(xs)))
    |                                  ^^ moved here
-   = note: give a copy instead: `xs.copy()`
+   = note: give a copy instead: `print(each(xs, lambda x: eat(xs.copy())))`
 
 error: `xs` is changed by this call and also passed to it
   --> main.byn:27:24

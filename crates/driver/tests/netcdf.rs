@@ -224,7 +224,7 @@ error: `ds` is a read-only parameter, so it cannot be changed
    |
 15 |     ds.createDimension("x", 2)
    |     ^^ changed here
-   = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = ds.copy()`
+   = note: to change the caller's value, declare `ds: InOut[Dataset]`; to change a copy, start with `work = ds.copy()`
 
 error: `ds.createDimension` can fail with `OSError`, which is not handled here
   --> main.byn:15:5
@@ -275,15 +275,14 @@ error: `v` is a read-only parameter, so it cannot be changed
   |
 5 |     v[:] = data
   |     ^^^^ changed here
-  = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = v.copy()`
+  = note: to change the caller's value, declare `v: InOut[netCDF4.Variable]`; to change a copy, start with `work = v.copy()`
 
 error: `ds` is a read-only parameter, so it cannot be changed
  --> main.byn:9:5
   |
 9 |     ds.variables[\"x\"][:] = data
   |     ^^^^^^^^^^^^^^^^^^^^ changed here
-  = note: take it as `InOut[...]` to change the caller's value, or change a copy: `work = \
-ds.copy()`
+  = note: to change the caller's value, declare `ds: InOut[netCDF4.Dataset]`; to change a copy, start with `work = ds.copy()`
 
 error: iterations of this parallel loop all write `v[i : i + 1]`
   --> main.byn:18:13

@@ -362,6 +362,7 @@ def main() -> Raises[None, OSError | ValueError]:
    |
 10 |     half: DataFrame[Trade] = DataFrame.read_csv("trades.csv", nrows=1.5)
    |                                                                     ^^^ `nrows` is `i64`
+   = note: say how it becomes whole: `int(1.5)` drops the fraction, `round(1.5)` rounds
 
 error: expected `i64`, found `list[i64]`
   --> main.byn:11:73

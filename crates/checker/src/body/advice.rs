@@ -6,7 +6,7 @@
 
 use super::Body;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
-use types::{Primitive, Type, TypeKind};
+use types::{Integer, Primitive, Type, TypeKind};
 
 /// The most characters of the program's own text a note repeats; a longer value is written
 /// `value` in its place.
@@ -69,6 +69,13 @@ impl<'db> Body<'db> {
                 TypeKind::Primitive(Primitive::Float(_)),
                 TypeKind::Primitive(Primitive::Integer(_)),
             ) => Some(format!("convert it: `{}({value})`", self.show(wanted))),
+            // `n: int = 3.0`: Python keeps the float under an `int` annotation without a word.
+            (
+                TypeKind::Primitive(Primitive::Integer(Integer::I64)),
+                TypeKind::Primitive(Primitive::Float(_)),
+            ) => Some(format!(
+                "say how it becomes whole: `int({value})` drops the fraction, `round({value})` rounds"
+            )),
             (
                 TypeKind::Array { element, rank },
                 TypeKind::Array {
@@ -134,7 +141,10 @@ impl<'db> Body<'db> {
             && (text(left) && self.is_arithmetic_number(right)
                 || self.is_arithmetic_number(left) && text(right))
         {
-            return Some("write the number inside an f-string: `f\"n = {n}\"`");
+            return Some(
+                "write the number inside an f-string, `f\"n = {n}\"`, or turn text that holds a \
+                 number into one: `int(text)`",
+            );
         }
         let arithmetic = matches!(
             operator,

@@ -51,7 +51,7 @@ error: `e` is borrowed from the caller, so it cannot be moved
   |
 6 |     raise e
   |           ^ moved here
-  = note: move a copy instead: `e.copy()`, or take the parameter as `Owned[...]`"
+  = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `raise e.copy()`, or take it over with `e: Owned[MyErr]`"
     );
 }
 
@@ -85,7 +85,7 @@ error: `e` was moved
    |
 10 |             raise e
    |                   - `e` moved here
-   = note: to keep both, move a copy: `e.copy()`"
+   = note: a value has one owner, so once it is moved `e` no longer holds it; to keep both, move a copy: `raise e.copy()`"
     );
 }
 
@@ -111,12 +111,12 @@ def main():
     assert_eq!(
         check_one(program),
         "\
-error: a value cannot be moved out of an element
+error: `xs[0]` belongs to `xs`, so it cannot be moved out
  --> main.byn:7:11
   |
 7 |     raise xs[0]
   |           ^^^^^ moved out of an element
-  = note: move a copy instead: `xs[0].copy()`"
+  = note: move a copy instead: `raise xs[0].copy()`; changing the copy leaves `xs` as it is"
     );
 }
 
@@ -156,7 +156,7 @@ error: a field cannot be moved out of a value whose class has `__del__`
    |
 15 |     raise h.err
    |           ^^^^^ moved out here
-   = note: `__del__` runs on the whole value when it is dropped (decision 0063); move a copy instead: `h.err.copy()`"
+   = note: `__del__` runs on the whole value when it is dropped (decision 0063); move a copy instead: `raise h.err.copy()`"
     );
 }
 
