@@ -584,6 +584,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- Fields no page described are private now: `poly` of the cubic interpolators, `y_old`,
+  `coefficients`, `terms` and `interpolant` of `OdeSolution`, and `legend_loc`, `aspect_equal` and
+  `colorbars` of byplot's `Axes` (roadmap 4.2.19.20).
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is

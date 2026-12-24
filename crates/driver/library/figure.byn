@@ -257,9 +257,9 @@ def _box(
     about its centre so a unit of x and of y are the same length, as matplotlib's
     `apply_aspect` narrows it."""
     left, top, right, bottom = cell
-    if len(ax.colorbars) > 0:
+    if len(ax._colorbars) > 0:
         right = right - 0.2 * (right - left)
-    if ax.aspect_equal and len(ax.images) > 0:
+    if ax._aspect_equal and len(ax.images) > 0:
         across = abs(x1 - x0)
         down = abs(y1 - y0)
         if (right - left) / across > (bottom - top) / down:
@@ -360,9 +360,9 @@ def draw_axes[R: RendererBase](
         draw_heading(renderer, ax.title, ax.title_size, middle, above)
     for text in ax.texts:
         _draw_text(text, view, renderer)
-    if ax.legend_loc != "":
-        draw_legend(ax.artists, ax.legend_loc, view, renderer)
-    if len(ax.colorbars) > 0:
+    if ax._legend_loc != "":
+        draw_legend(ax.artists, ax._legend_loc, view, renderer)
+    if len(ax._colorbars) > 0:
         cell_left, cell_top, cell_right, cell_bottom = cell
         slot = cell_right - 0.15 * (cell_right - cell_left)
         height = cell_bottom - cell_top
@@ -372,7 +372,7 @@ def draw_axes[R: RendererBase](
             cell_top,
             height / 20.0,
             height,
-            ax.colorbars[len(ax.colorbars) - 1],
+            ax._colorbars[len(ax._colorbars) - 1],
             renderer,
         )
 
