@@ -162,10 +162,28 @@ impl<'db> Body<'db> {
         {
             let message = format!("`{callee}` of a `{}` is not built yet", self.show(list));
             let hint = "a list of numbers, `bool`s, `str`s or tuples of those can be sorted; give \
-                        `key=` for any other";
+                        `key=` for any other"
+                .to_owned();
+            let hint = self.first_item_key(item).unwrap_or(hint);
             self.lowerer
-                .error(node, &message, "not built yet", Some(hint));
+                .error(node, &message, "not built yet", Some(&hint));
         }
+    }
+
+    /// What to write to sort a list of `item`s, tuples that hold a value without an order, by
+    /// their first item: `sorted(d.items())` of a `dict` whose values are lists, where Python
+    /// never compares the values, since no two keys are equal (roadmap 1.7.137). `None` when the
+    /// first item has no order either, or `item` is no tuple.
+    fn first_item_key(&self, item: Type<'db>) -> Option<String> {
+        let TypeKind::Tuple(items) = item.kind(self.db) else {
+            return None;
+        };
+        let first = *items.first().filter(|&&first| self.has_order(first))?;
+        let copied = if self.moves(first) { ".copy()" } else { "" };
+        Some(format!(
+            "each item holds a value a sort cannot compare yet; sort by the first of its values: \
+             `key=lambda pair: pair[0]{copied}`"
+        ))
     }
 
     /// Gives the built-in written at `value`, `len`, `abs`, `str.lower` or `str.upper`, the type
