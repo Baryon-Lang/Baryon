@@ -2184,6 +2184,15 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `ax.hist(x, histtype="step")`, bars with an `edgecolor`, `ax.text(..., rotation=90)`, star markers
   `"*"`, and contour `levels` in a list
   ([Laying plots out](docs/reference/plot-layout.md#ticks), roadmap 3.15.18).
+- `Array.zeros` of less than 2.5 MiB writes its zeros at once again, so that the threads of a `prange`
+  loop do not wait for each other to get its pages: finding and measuring the sources of a 512 by
+  512 image takes 0.040 s on four cores, 0.050 in 0.5.0 (roadmap 2.49).
+- Faster on Linux: loops that make arrays of 128 KiB to 2.5 MiB on each pass. A new array gets the
+  memory of a freed one, where the system often had to find and clear its pages again.
+  `b = a + 1.0`, `c = b * a` and `d = c - b` together take a third of the time for 300 by 300 numbers
+  and two thirds for 500 by 500, and a list that grows to 200,000 numbers takes a third. Memory that
+  no array uses goes back to the system when arrays take 64 MiB less than they once did
+  ([Layout](docs/reference/arrays.md#layout), roadmap 2.51).
 
 ### Fixed
 
