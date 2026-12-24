@@ -117,6 +117,10 @@ Plots are drawn with [`byplot`](../reference/plotting.md), which has matplotlib'
 
 ## How to calculate summary statistics
 
+One call to watch, though the tutorial does not make it: the standard deviation of a column says
+how it divides. `titanic["Age"].std(ddof=1)` is the number pandas prints for
+`titanic["Age"].std()`, and leaving `ddof` out is an error that says so.
+
 | pandas | Baryon | What differs |
 | --- | --- | --- |
 | `titanic["Age"].mean()` | `titanic["Age"].mean()` | |
