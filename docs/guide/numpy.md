@@ -126,7 +126,7 @@ Everything else, `mean(axis=0)`, broadcasting `readings - hourly`, the compariso
 | `np.array([3, 1, 2])` | `Array([3, 1, 2])`, an `Array[int, 1]` |
 | `np.array([[1.0, 2.0], [3.0, 4.0]])` | `Array([[1.0, 2.0], [3.0, 4.0]])`, an `Array[f64, 2]` |
 | `np.arange(5)`, `np.arange(0.0, 1.0, 0.25)` | `Array.arange(5)`, `Array.arange(0.0, 1.0, 0.25)` |
-| `np.linspace(0.0, 1.0, 5)` | `Array.linspace(0.0, 1.0, 5)` |
+| `np.linspace(0.0, 1.0, 5)`, `np.logspace(-1, 2, 4)` | `Array.linspace(0.0, 1.0, 5)`, `Array.logspace(-1, 2, 4)` |
 | `np.indices((3, 4))`, `np.mgrid[:3, :4]` | `Array.indices((3, 4))`, or `Array.indices((3, 4), f64)` for floats ([Grids](../reference/array-ranges.md#grids-of-coordinates)) |
 | `np.meshgrid(x, y)` | `Array.meshgrid(x, y)` |
 | `counts.astype(float)` | `counts.astype(float)` |

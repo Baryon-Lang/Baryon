@@ -224,6 +224,40 @@ def linspace(start: f64, stop: int, num: int = 50, endpoint: bool = True) -> Arr
     return linspace(start, f64(stop), num, endpoint)
 
 
+def logspace(
+    start: f64, stop: f64, num: int = 50, endpoint: bool = True, base: f64 = 10.0
+) -> Array[f64, 1]:
+    """`Array.logspace(start, stop, num)`: `numpy.logspace`, `num` numbers from `base ** start` to
+    `base ** stop`, each the same multiple of the one before, as a new `Array[f64, 1]`: `base`
+    raised to each number `Array.linspace(start, stop, num, endpoint)` gives. Panics on a
+    negative `num`, as `linspace` does. Costs one power a number."""
+    result = linspace(start, stop, num, endpoint)
+    for i in range(num):
+        result[i] = base ** result[i]
+    return result
+
+
+def logspace(
+    start: int, stop: int, num: int = 50, endpoint: bool = True, base: f64 = 10.0
+) -> Array[f64, 1]:
+    """`Array.logspace` between two whole powers, converted to `f64` as NumPy converts them."""
+    return logspace(f64(start), f64(stop), num, endpoint, base)
+
+
+def logspace(
+    start: int, stop: f64, num: int = 50, endpoint: bool = True, base: f64 = 10.0
+) -> Array[f64, 1]:
+    """`Array.logspace` from a whole number to a float."""
+    return logspace(f64(start), stop, num, endpoint, base)
+
+
+def logspace(
+    start: f64, stop: int, num: int = 50, endpoint: bool = True, base: f64 = 10.0
+) -> Array[f64, 1]:
+    """`Array.logspace` from a float to a whole number."""
+    return logspace(start, f64(stop), num, endpoint, base)
+
+
 def diff[T: Number](a: Array[T, 1]) -> Array[T, 1]:
     """`Array.diff(a)`: `numpy.diff`, each element of a rank-1 array less the one before it, a
     new array one element shorter (roadmap 1.14.9).

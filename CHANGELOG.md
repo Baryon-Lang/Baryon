@@ -659,6 +659,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   each to its calls. `zlib.compress` takes 20% less time at level 6 and 16% less at 9, and a
   program that uses much of the library is 4 to 5% smaller. Build time is the same
   ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.25).
+- **Plots colored by values**: `scatter(x, y, c=values)` with `cmap`, `vmin` and `vmax`, and
+  `hist2d`, which counts points on a grid; `colorbar` shows either one's values
+  ([Plotting](docs/reference/plotting.md#markers-colored-by-a-value), roadmap 4.2.19.22).
+- **`stats.histogram2d` and `Array.logspace`**, as NumPy's
+  ([`histogram2d`](docs/reference/statistics.md#histogram2d),
+  [Evenly spaced numbers](docs/reference/array-ranges.md#evenly-spaced-numbers), roadmap 4.2.19.22).
 
 ### Changed
 

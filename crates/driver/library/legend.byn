@@ -95,7 +95,8 @@ def draw_legend[R: RendererBase](
                 level = Array([middle])
                 size = artist.markersize
                 renderer.draw_markers(
-                    at, level, artist.marker, size, artist.color, edge, artist.alpha, False
+                    at, level, artist.marker, size, artist.color, edge, artist.alpha, False,
+                    [],
                 )
             baseline = middle + 0.5 * row - descent
             text_left = start + 28.0
@@ -123,7 +124,8 @@ def _draw_errors[R: RendererBase](
         if artists[k].markersize > 0.0:
             size = artists[k].markersize
             cap = "|" if across else "_"
-            renderer.draw_markers(ends_x, ends_y, cap, size, artists[k].color, 1.0, 1.0, False)
+            hue = artists[k].color.copy()
+            renderer.draw_markers(ends_x, ends_y, cap, size, hue, 1.0, 1.0, False, [])
 
 
 def _corner(code: int, view: View, width: f64, height: f64) -> tuple[f64, f64]:

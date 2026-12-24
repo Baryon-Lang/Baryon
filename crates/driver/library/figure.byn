@@ -16,7 +16,7 @@ from backend_bases import RendererBase
 from backend_pdf import renderer_pdf
 from backend_svg import RendererSVG
 from colorbar import draw_colorbar
-from image import draw_image
+from image import draw_image, point_colors
 from legend import draw_legend
 from math import inf, isfinite
 from byplot import Axes, axes
@@ -337,8 +337,11 @@ def draw_axes[R: RendererBase](
                 )
         elif artist.kind == Kind.MARKERS and artist.markersize > 0.0:
             size = artist.markersize
+            colors: list[str] = []
+            if artist.mapped >= 0:
+                colors = point_colors(ax.images[artist.mapped])
             renderer.draw_markers(
-                px, py, artist.marker, size, artist.color, 1.5, artist.alpha, True
+                px, py, artist.marker, size, artist.color, 1.5, artist.alpha, True, colors
             )
         elif artist.kind == Kind.FILL or artist.kind == Kind.FILLED:
             renderer.draw_polygon(px, py, artist.color, artist.alpha, True)
@@ -374,7 +377,7 @@ def draw_axes[R: RendererBase](
             if artist.marker != "" and artist.markersize > 0.0:
                 size = artist.markersize
                 renderer.draw_markers(
-                    px, py, artist.marker, size, artist.color, 1.0, artist.alpha, True
+                    px, py, artist.marker, size, artist.color, 1.0, artist.alpha, True, []
                 )
     width = right - left
     renderer.draw_rectangle(left, top, width, bottom - top, "none", 1.0, "#000000", 0.8, False)
