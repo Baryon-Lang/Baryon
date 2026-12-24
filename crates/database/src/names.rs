@@ -192,8 +192,9 @@ pub const BUILTINS: [&str; 76] = [
 /// files by row and `collections` roadmap 1.7.94's `Counter`, all with Python's names.
 /// `itertools` is roadmap 1.7.111's loops over products and combinations, and `statistics`,
 /// `string`, `textwrap`, `functools` and `shutil` are other modules that short Python programs use
-/// most (roadmap 1.7.113 to 1.7.117), with Python's names and answers.
-pub const STANDARD_MODULES: [&str; 95] = [
+/// most (roadmap 1.7.113 to 1.7.117), with Python's names and answers. `glob` and `fnmatch` are
+/// roadmap 1.7.127's files and names that match a pattern.
+pub const STANDARD_MODULES: [&str; 97] = [
     "math",
     "random",
     "sys",
@@ -286,6 +287,8 @@ pub const STANDARD_MODULES: [&str; 95] = [
     "textwrap",
     "functools",
     "shutil",
+    "glob",
+    "fnmatch",
     "warnings",
     "bytest",
     "gpu",
