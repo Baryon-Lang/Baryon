@@ -755,6 +755,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   the bound to write. A type that lacks a form, such as complex numbers for `max` or a struct with no
   `__eq__` for `==`, is an error at the call, with the form beside it
   ([What a bound allows](docs/reference/generics.md#what-a-bound-allows), roadmap 1.7.32).
+- `text.copy()` copies in one step, where it built the text as an f-string does (roadmap 1.13.38).
 
 ### Changed
 
