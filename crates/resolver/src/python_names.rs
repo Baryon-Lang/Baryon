@@ -8,7 +8,8 @@
 use database::STANDARD_MODULES;
 
 /// `SciPy`'s and `NumPy`'s modules that Baryon has under the last part of their names.
-pub(crate) const SCIENTIFIC: [&str; 11] = [
+pub(crate) const SCIENTIFIC: [&str; 12] = [
+    "constants",
     "fft",
     "integrate",
     "interpolate",
