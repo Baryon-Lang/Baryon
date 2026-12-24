@@ -1,0 +1,187 @@
+# The methods of lists, dicts, sets and deques, and the containers built from others.
+# Places that take a value (roadmap 1.18.6), each the body of one function.
+# See crates/driver/tests/build/borrowed_values.rs.
+
+# place: join_generator
+result = "-".join(BORROWED for i in range(2))
+
+# place: join_list
+result = "-".join([BORROWED, NEW2])
+
+# place: join_separator
+result = BORROWED.join(["a" * 20, "b"])
+
+# place: dict_get
+table = {1: NEW1}
+result = table.get(9, BORROWED)
+
+# place: dict_get_found
+table = {1: NEW1}
+result = table.get(1, BORROWED)
+
+# place: borrowed_get
+result = {1: BORROWED}.get(1, BORROWED)
+
+# place: get_shown
+table = {1: NEW1}
+print(size(table.get(9, BORROWED)))
+
+# place: setdefault
+table = {1: NEW1}
+result = table.setdefault(9, BORROWED)
+
+# place: setdefault_bare
+table = {1: NEW1}
+table.setdefault(9, BORROWED)
+
+# place: setdefault_found
+table = {1: NEW1}
+table.setdefault(1, BORROWED)
+
+# place: pop_default
+table = {1: NEW1}
+result = table.pop(9, BORROWED)
+
+# place: pop_default_found
+table = {1: NEW1}
+result = table.pop(1, BORROWED)
+
+# place: update
+table = {1: NEW1}
+table.update({5: BORROWED})
+
+# place: dict_store
+table = {1: NEW1}
+table[4] = BORROWED
+
+# place: dict_store_found
+table = {1: NEW1}
+table[1] = BORROWED
+
+# place: dict_merge
+table = {1: NEW1}
+result = table | {6: BORROWED}
+
+# place: defaultdict_store
+filled: defaultdict[int, ITEM] = defaultdict(lambda: NEW1)
+filled[3] = BORROWED
+
+# place: fromkeys
+result = dict.fromkeys([1, 2], BORROWED)
+
+# place: append
+items = [NEW1, NEW2]
+items.append(BORROWED)
+
+# place: insert
+items = [NEW1, NEW2]
+items.insert(0, BORROWED)
+
+# place: extend
+items = [NEW1, NEW2]
+items.extend([BORROWED])
+
+# place: extend_generator
+items = [NEW1, NEW2]
+items.extend(BORROWED for i in range(2))
+
+# place: deque_append
+queue = deque([NEW1])
+queue.append(BORROWED)
+
+# place: deque_appendleft
+queue = deque([NEW1])
+queue.appendleft(BORROWED)
+
+# place: deque_extend
+queue = deque([NEW1])
+queue.extend([BORROWED, NEW2])
+
+# place: deque_of
+result = deque([BORROWED])
+
+# place: deque_generator
+result = deque(BORROWED for i in range(2))
+
+# place: set_add
+members = {NEW1}
+members.add(BORROWED)
+
+# place: counter_of
+result = Counter([BORROWED])
+
+# place: index
+items = [NEW1, NEW2]
+print(items.index(BORROWED) if BORROWED in items else -1)
+
+# place: count
+print(xs.count(BORROWED))
+
+# place: remove
+items = [NEW1, NEW2]
+if BORROWED in items:
+    items.remove(BORROWED)
+
+# place: copy
+result = BORROWED.copy()
+
+# place: array_of
+result = Array([BORROWED, NEW2])
+
+# place: frame_of
+result = DataFrame({"c": [BORROWED, BORROWED]})
+
+# place: getenv
+result = os.getenv("NONE_SUCH", BORROWED)
+
+# place: environ_get
+result = os.environ.get("NONE_SUCH", BORROWED)
+
+# place: attribute_call
+result = BORROWED.upper()
+
+# place: strip
+result = BORROWED.strip()
+
+# place: replace
+result = "abc".replace("b", BORROWED)
+
+# place: split
+result = BORROWED.split(BORROWED)
+
+# place: pop_key
+keys = {BORROWED: 1}
+print(keys.pop(BORROWED))
+
+# place: set_remove
+members = {NEW1}
+members.add(BORROWED)
+members.remove(BORROWED)
+
+# place: set_discard
+members = {NEW1}
+members.discard(BORROWED)
+
+# place: set_update
+members = {NEW1}
+members.update({BORROWED})
+
+# place: set_union
+members = {NEW1}
+result = members.union({BORROWED})
+
+# place: set_intersection
+members = {NEW1}
+result = members.intersection({BORROWED})
+
+# place: set_difference
+members = {NEW1}
+result = {BORROWED}.difference(members)
+
+# place: set_symmetric_difference
+members = {NEW1}
+result = members.symmetric_difference({BORROWED})
+
+# place: set_comparisons
+members = {NEW1}
+print({BORROWED}.issubset(members), members.issuperset({BORROWED}), members.isdisjoint({BORROWED}))

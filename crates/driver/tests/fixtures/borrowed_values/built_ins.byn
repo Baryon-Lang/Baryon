@@ -1,0 +1,176 @@
+# The built-in functions, and the functions of `functools` and `itertools`.
+# Places that take a value (roadmap 1.18.6), each the body of one function.
+# See crates/driver/tests/build/borrowed_values.rs.
+
+# place: next_default
+result = next((make(i) for i in range(n) if i > 5), BORROWED)
+
+# place: next_value
+result = next((BORROWED for i in range(2) if i > 0), NEW2)
+
+# place: next_value_and_default
+result = next((BORROWED for i in range(2) if i > n), BORROWED)
+
+# place: next_default_used
+print(size(next((BORROWED for i in range(2) if i > 5), BORROWED)))
+
+# place: next_no_default
+result = next(BORROWED for i in range(2))
+
+# place: next_of_iterator
+countdown = Countdown(2)
+result = next(countdown, BORROWED)
+
+# place: list_of_generator
+result = list(BORROWED for i in range(2))
+
+# place: sorted
+result = sorted([BORROWED, NEW2], key=lambda each: size(each))
+
+# place: sorted_generator
+result = sorted((BORROWED for i in range(2)), key=lambda each: size(each))
+
+# place: sorted_plain
+result = sorted([BORROWED, NEW2])
+
+# place: sorted_plain_generator
+result = sorted(BORROWED for i in range(2))
+
+# place: sorted_key_gives
+result = sorted([3, 1], key=lambda each: BORROWED)
+
+# place: sorted_key_of_names
+result = sorted(xs, key=lambda each: each)
+
+# place: min_two
+result = min(BORROWED, NEW2)
+
+# place: max_two
+result = max(BORROWED, NEW2)
+
+# place: min_key
+result = min([BORROWED, NEW2], key=lambda each: size(each))
+
+# place: max_generator_key
+result = max((BORROWED for i in range(2)), key=lambda each: size(each))
+
+# place: max_generator
+result = max(BORROWED for i in range(2))
+
+# place: min_default
+result = min((make(i) for i in range(0)), default=BORROWED, key=lambda each: size(each))
+
+# place: max_default
+result = max((make(i) for i in range(0)), default=BORROWED)
+
+# place: max_list_default
+result = max(empty(), default=BORROWED, key=lambda each: size(each))
+
+# place: max_key_gives
+result = max([3, 1], key=lambda each: BORROWED)
+
+# place: sum_start
+result = sum([NEW2], BORROWED)
+
+# place: sum_start_keyword
+result = sum((make(i) for i in range(2)), start=BORROWED)
+
+# place: sum_generator
+result = sum(size(BORROWED) for i in range(2))
+
+# place: any
+result = any(size(BORROWED) > i for i in range(2))
+
+# place: reduce
+result = reduce(lambda total, entry: total.copy(), [NEW2], BORROWED)
+
+# place: reduce_body
+result = reduce(lambda total, entry: entry.copy(), [BORROWED, NEW2])
+
+# place: reduce_gives
+result = reduce(lambda total, entry: BORROWED, [NEW2, NEW2])
+
+# place: str
+result = str(BORROWED)
+
+# place: print
+print(BORROWED)
+
+# place: print_end
+print("a", end=BORROWED)
+
+# place: print_sep
+print("a", "b", sep=BORROWED)
+
+# place: set_of
+result = set([BORROWED])
+
+# place: list_of_value
+result = list(BORROWED)
+
+# place: sorted_value
+result = sorted(BORROWED)
+
+# place: tuple_of_value
+result = tuple(BORROWED)
+
+# place: reversed_value
+result = list(reversed(BORROWED))
+
+# place: enumerate_value
+result = list(enumerate(BORROWED))
+
+# place: zip_value
+result = list(zip(BORROWED, BORROWED))
+
+# place: map
+result = list(map(lambda each: each, [BORROWED]))
+
+# place: filter
+result = list(filter(lambda each: size(each) > 3, [BORROWED, NEW2]))
+
+# place: chain
+result = list(chain([BORROWED], [NEW2]))
+
+# place: repeat
+result = list(islice(repeat(BORROWED), 2))
+
+# place: accumulate
+result = list(accumulate([BORROWED, NEW2], lambda total, entry: entry.copy()))
+
+# place: number_functions
+print(divmod(size(BORROWED), 2), pow(size(BORROWED), 2), abs(size(BORROWED)))
+print(int(size(BORROWED)), float(size(BORROWED)))
+print(complex(size(BORROWED)), round(size(BORROWED) / 2))
+
+# place: bool
+print(bool(size(BORROWED)))
+
+# place: repr
+result = repr(BORROWED)
+
+# place: ord
+print(chr(65 + size(BORROWED) % 20), ord(str(size(BORROWED) % 10)))
+
+# place: range
+for i in range(size(BORROWED)):
+    print(i)
+
+# place: length
+print(len(BORROWED))
+
+# place: all
+result = all(size(BORROWED) > i for i in range(2))
+
+# place: set_of_generator
+result = set(BORROWED for i in range(2))
+
+# place: dict_of
+result = dict([(1, BORROWED)])
+
+# place: open
+try:
+    with open("/missing/" + str(BORROWED)) as source:
+        print(source.read())
+except OSError:
+    print("missing")

@@ -1,0 +1,195 @@
+# Assignments, `return`, `match`, `with`, `raise` and the other statements.
+# Places that take a value (roadmap 1.18.6), each the body of one function.
+# See crates/driver/tests/build/borrowed_values.rs.
+
+# place: match_arms
+match n:
+    case 0:
+        result = BORROWED
+    case 1:
+        result = NEW2
+    case _:
+        result = BORROWED
+
+# place: match_subject
+match BORROWED:
+    case each:
+        print(size(each))
+
+# place: match_subject_kept
+match [BORROWED]:
+    case [each]:
+        print(size(each))
+    case _:
+        pass
+
+# place: match_guard
+match n:
+    case each if size(BORROWED) > each:
+        print(each)
+    case _:
+        pass
+
+# place: format
+result = "{}".format(BORROWED)
+
+# place: raise
+try:
+    raise Oops(f"{BORROWED}")
+except Oops as entry:
+    print(entry.what)
+
+# place: raise_value
+try:
+    raise Failure(BORROWED)
+except Failure as entry:
+    show(entry.value)
+
+# place: error_field
+result = Failure(BORROWED)
+
+# place: return returns
+return BORROWED
+
+# place: return_in_list returns
+return [BORROWED][0].copy()
+
+# place: return_conditional returns
+return BORROWED if n > 0 else NEW2
+
+# place: return_call returns
+return same(BORROWED)
+
+# place: assign
+result = BORROWED
+
+# place: annotated
+result: ITEM = BORROWED
+
+# place: reassign
+result = NEW2
+result = BORROWED
+
+# place: field_store
+holder = Holder(NEW1)
+holder.item = BORROWED
+
+# place: element_store
+items = [NEW1, NEW2]
+items[0] = BORROWED
+
+# place: slice_store
+items = [NEW1, NEW2]
+items[0:1] = [BORROWED]
+
+# place: swap
+items = [NEW1, NEW2]
+result, items[0] = NEW2, BORROWED
+
+# place: unpack
+result, other = BORROWED, NEW2
+
+# place: unpack_list
+[result, other] = [BORROWED, NEW2]
+
+# place: unpack_star
+result, *other = [BORROWED, NEW2]
+
+# place: unpack_tuple
+result, other = (BORROWED, 1)
+
+# place: unpack_the_value
+result, other = BORROWED
+
+# place: tuple_store
+items = [NEW1, NEW2]
+holder = Holder(NEW1)
+holder.item, items[0] = BORROWED, BORROWED
+
+# place: plus_equals
+items = [NEW1, NEW2]
+items += [BORROWED]
+
+# place: value_plus_equals
+result = NEW2
+result += BORROWED
+
+# place: inout_store
+changed = NEW1
+replace(changed, BORROWED)
+show(changed)
+
+# place: with
+with Guard(BORROWED) as guarded:
+    print(size(guarded.item))
+
+# place: with_as_kept
+with Guard(BORROWED) as guarded:
+    result = guarded.item.copy()
+
+# place: assert
+assert size(BORROWED) > 0, "short"
+
+# place: for_over
+for each in [BORROWED, NEW2]:
+    print(size(each))
+
+# place: for_over_value
+for each in BORROWED:
+    print(each)
+
+# place: while
+while size(BORROWED) < 0:
+    pass
+
+# place: match_class
+match Holder(BORROWED):
+    case Holder(each):
+        print(size(each))
+
+# place: match_star
+match [BORROWED, NEW2]:
+    case [each, *_]:
+        print(size(each))
+    case _:
+        pass
+
+# place: match_mapping
+match {1: BORROWED}:
+    case {1: each}:
+        print(size(each))
+    case _:
+        pass
+
+# place: match_or
+match n:
+    case 0 | 1:
+        result = BORROWED
+    case _:
+        result = NEW2
+
+# place: match_none
+chosen: ITEM | None = BORROWED
+match chosen:
+    case None:
+        pass
+    case each:
+        print(size(each))
+
+# place: if_else
+if n > 0:
+    result = BORROWED
+else:
+    result = NEW2
+
+# place: if
+if size(BORROWED) > 0:
+    print(1)
+elif size(BORROWED) < 0:
+    print(2)
+
+# place: delete
+table = {1: NEW1}
+table.pop(1)
+table[1] = BORROWED
+del table[1]
