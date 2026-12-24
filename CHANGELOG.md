@@ -679,6 +679,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   55 ms in AstroPy. Every method keeps more digits on a long light curve, where its peaks' heights
   are now as close to the exact ones as AstroPy's
   ([Lomb-Scargle cost](docs/reference/astrobaryon-lombscargle.md#cost), roadmap 4.2.14.11).
+- `baryon run main.byn` says to name the folder that holds the file, `baryon hello` says to write
+  `baryon run hello`, a command called wrongly shows how to call that command, and
+  `baryon --help` gives each command and option a line
+  ([The `baryon` command](docs/reference/commands.md#exit-status), roadmap 1.7.88).
 
 ### Fixed
 
