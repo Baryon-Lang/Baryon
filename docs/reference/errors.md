@@ -182,6 +182,30 @@ the same rules as a call.
 The editor marks every call that can fail, because the source alone does not show which calls may
 return early.
 
+## Code for when nothing failed
+
+An `else` block after the `except` clauses runs when the `try` body finished with no error:
+
+```python
+def doubled(text: str) -> str:
+    try:
+        number = int(text)
+    except ValueError:
+        return f"{text!r} is not a number"
+    else:
+        return f"twice {text} is {number * 2}"
+
+
+def main():
+    print(doubled("21"))     # twice 21 is 42
+    print(doubled("one"))    # 'one' is not a number
+```
+
+It keeps the `try` body to the one call that may fail. As in Python, the `except` clauses do not
+catch an error raised in `else`: it goes to a `try` further out or to the caller. A `return`,
+`break` or `continue` in the body skips `else`, and `finally` runs after it. What the body assigned
+is known in it. It compiles to what the same lines at the end of the body do.
+
 ## Cleaning up with `finally`
 
 A `finally` block runs when its `try` ends, however it ends:
@@ -249,6 +273,17 @@ printed with all its fields instead:
 error: ConfigError(line=3, strict=True, path='heat.toml')
 ```
 
+Under a file that is not there, a second line says where it was looked for, which is the folder the
+program was started in and not the one its source is in:
+
+```text
+error: OSError: [Errno 2] No such file or directory: 'm31.fits'
+  = note: there is no such file in /home/ada/night, where the program was started
+```
+
+When the folder itself is missing, as for a plot saved to `plots/m31.png`, the line names the folder;
+`os.makedirs("plots", exist_ok=True)` makes it.
+
 ## Panics
 
 These panic:
@@ -267,7 +302,10 @@ These panic:
 | A negative exponent in integer `**` | The exponent |
 | A `range` whose step is zero, where Python raises `ValueError` | Nothing more: the step is zero |
 
-A panic prints its message and the source location, with a backtrace in debug builds, and ends the
+A panic prints its message and the source location, a [backtrace](#the-backtrace) and, for the
+failures a Python programmer may not expect, a last line that starts with `note:` and says what to
+do: which indices would have been right, or that `d.get(key)` gives `None` for a missing key. The
+texts of all of these may change in any 1.x release. It ends the
 program with exit status 101, so a script can tell a panic from an error that reached the end of
 `main` (status 1). A panic in any iteration of a parallel loop ends the whole
 program.
@@ -318,6 +356,7 @@ backtrace, most recent call last:
   main.main at /home/ada/heat/main.byn:11:11
   main.total at /home/ada/heat/main.byn:7:12
   main.pick at /home/ada/heat/main.byn:2:19
+note: the indices go from 0 to 3
 ```
 
 Debug and release builds both include the debug information a backtrace needs

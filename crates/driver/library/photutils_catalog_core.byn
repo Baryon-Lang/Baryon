@@ -9,6 +9,8 @@ under the BSD 3-clause license; the full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from math import sqrt
+
+from astrobaryon.units import deg as _deg
 from coordinates_sky import SkyCoord
 from ndimage_measure import ObjectSlice
 from photutils_catkron import Kron
@@ -104,12 +106,14 @@ class CatalogCore(Struct):
     @property
     def moments(self) -> Array[f64, 3]:
         """Each source's raw image moments to third order, `[p, q]` the sum of
-        `value * y**p * x**q` over its pixels, with `x` and `y` from its box's first pixel."""
+        `value * y**p * x**q` over its pixels, with `x` and `y` from its box's first pixel; NaN
+        for a source without one good pixel, all masked or not finite."""
         return self.measured.moments.copy()
 
     @property
     def moments_central(self) -> Array[f64, 3]:
-        """Each source's central image moments to third order, about its cutout centroid."""
+        """Each source's central image moments to third order, about its cutout centroid; NaN
+        for a source without one good pixel."""
         return self.measured.central.copy()
 
     @property
@@ -327,7 +331,7 @@ class CatalogCore(Struct):
         return sky_part(self.sky, 6)
 
     @property
-    def sky_orientation(self) -> Array[f64, 1] | None:
+    def sky_orientation(self) -> Quantity[Array[f64, 1], _deg] | None:
         """The major axis's position angle on the sky, degrees from north toward east, -90 to
         90. `None` without `wcs`."""
         return sky_angles(self.sky)

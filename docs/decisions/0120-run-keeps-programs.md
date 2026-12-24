@@ -1,6 +1,6 @@
 # 0120. `baryon run` keeps the programs it builds
 
-Status: Proposed
+Status: Accepted (chief designer, 2026-12-24)
 Date: 2026-12-24
 Roadmap: 2.40
 
@@ -23,7 +23,7 @@ Milliseconds from start to finish on four cores, debug builds:
 disk, and named "no new files on the user's disk" as a consequence. It looked at the time of a
 build after an edit, where a cache on disk spares little. This record is about a run after no edit
 at all, where it spares everything. It leaves files on the disk all the same, so the chief designer
-decides.
+decided.
 
 ## Decision
 
@@ -37,8 +37,8 @@ decides.
 3. The programs take at most 512 MB together. The ones used longest ago go first.
 4. A program is started only when it and its folders belong to the user and nobody else may write
    to them. The cache folder may itself be a link, as on clusters. Nothing is created in a folder of
-   another user, which matters under `sudo`. Any trouble with the files means a normal build, never
-   an error.
+   another user, which matters under `sudo`, or on a disk that cannot lock files. Any trouble with
+   the files means a normal build, never an error.
 5. There is no option and no command for it. Deleting the folder is safe at any time.
 6. `baryon build`, `baryon test` and `baryon watch` keep working from nothing, as decision 0050
    says.

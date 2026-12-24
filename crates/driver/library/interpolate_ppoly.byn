@@ -18,6 +18,7 @@ The compiler reads this file for `<std>/interpolate.byn`, which re-exports `PPol
 """
 
 from math import fmod, isinf, nan
+from interpolate_ppoly_roots import solve_pieces
 from interpolate_runs import Runs, evaluate_runs
 
 
@@ -170,6 +171,25 @@ class PPoly(Struct, Runs):
             total += _integrate(self.c, self.x, low, end, False)
             total += _integrate(self.c, self.x, start, start + left + low - end, False)
         return total * sign
+
+    def solve(
+        self, y: f64 = 0.0, discontinuity: bool = True, extrapolate: bool | None = None
+    ) -> Array[f64, 1]:
+        """Where the polynomial takes the value `y`, in increasing order, SciPy's `PPoly.solve`.
+
+        `extrapolate` overrides the polynomial's own choice: with it, the first and last pieces
+        are followed past the breakpoints; a periodic polynomial gives one period.
+        `discontinuity` adds a breakpoint where the polynomial jumps over `y`. A piece that is
+        `y` throughout gives its start followed by NaN. Costs a few dozen evaluations of each
+        piece."""
+        extend = self.extrapolate and not self._periodic
+        if extrapolate is not None:
+            extend = extrapolate
+        return solve_pieces(self.c, self.x, y, discontinuity, extend)
+
+    def roots(self, discontinuity: bool = True, extrapolate: bool | None = None) -> Array[f64, 1]:
+        """The zeros of the polynomial, SciPy's `PPoly.roots`: `solve` for the value 0."""
+        return self.solve(0.0, discontinuity, extrapolate)
 
 
 def find_interval_ascending(

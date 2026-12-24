@@ -13,12 +13,15 @@
 //! amendment of 2026-12-23).
 
 use super::calls::Arguments;
-use super::{Body, relations};
+use super::{Body, numpy_names, relations};
 use crate::outline::{Base, Kind, outline};
 use crate::traits::{self, UserTrait};
 use database::{Definition, library_module};
 use syntax::{NodeId, Role};
-use types::{Callee, Declaration, Item, Key, Nominal, Primitive, Type, TypeKind};
+use types::{Call, Callee, Declaration, Item, Key, Nominal, Primitive, Type, TypeKind};
+
+/// The fixed values of the `datetime` module's classes, such as `timezone.utc`.
+const CLASS_CONSTANTS: [&str; 3] = ["utc", "min", "max"];
 
 impl<'db> Body<'db> {
     /// `S.function(arguments)` where `S` is a type parameter bounded by the user trait `bound`,
@@ -189,6 +192,55 @@ impl<'db> Body<'db> {
         self.lowerer.error(node, &message, label, Some(&hint))
     }
 
+    /// The type of the attribute `node` when it is read before its value is typed: a field inside
+    /// `__init__`, or a name of `Array`, which is no value.
+    pub(super) fn read_early(&mut self, node: NodeId) -> Option<Type<'db>> {
+        self.initializer_read(node)
+            .or_else(|| self.array_name(node))
+    }
+
+    /// Reports `Array.name` read and not called, such as `NumPy`'s `mgrid` in
+    /// `Array.mgrid[0:3, 0:4]`, with what to write instead (roadmap 1.14.46). `None` when `node`
+    /// is an attribute of anything else.
+    fn array_name(&mut self, node: NodeId) -> Option<Type<'db>> {
+        let value = self.tree.child(node, Role::Value)?;
+        let Some(Definition::Builtin("Array")) = self.lowerer.definition(value) else {
+            return None;
+        };
+        let name = self
+            .tree
+            .text(self.tree.child(node, Role::Attribute)?, self.text);
+        let message = format!("`Array` has no `{name}` to read");
+        let hint = numpy_names::member_note(name)
+            .unwrap_or_else(|| format!("call it if it is a function: `Array.{name}(...)`"));
+        Some(
+            self.lowerer
+                .error(node, &message, "not a value", Some(&hint)),
+        )
+    }
+
+    /// Whether `item` is a function that a call with no arguments runs, so that `name().member` is
+    /// what a member taken from its name most likely means.
+    pub(super) fn makes_a_value(&self, item: Item<'db>) -> bool {
+        matches!(
+            &self.db.declaration(item).declaration,
+            Declaration::Function(signature)
+                if signature.parameters.iter().all(|parameter| parameter.default)
+        )
+    }
+
+    /// Reports the member `attribute` taken from `function`, the name of a function that was not
+    /// called: `Planck18.age(0.5)`, where `AstroPy`'s `Planck18` is a value and `AstroBaryon`'s a
+    /// function that makes it.
+    pub(super) fn member_of_function(&mut self, function: NodeId, attribute: NodeId) -> Type<'db> {
+        let shown = self.tree.text(function, self.text);
+        let wanted = self.tree.text(attribute, self.text);
+        let message = format!("`{shown}` is a function, which has no `{wanted}`");
+        let hint = format!("call it for the value it makes, as in `{shown}().{wanted}`");
+        self.lowerer
+            .error(function, &message, "a function, not called", Some(&hint))
+    }
+
     /// `Class.name` on a class that is not an enum: an error when `name` is one of the class's
     /// methods or functions, which version 0 cannot pass as a value (decision 0026), one of its
     /// fields, which only a value of the class has, or not defined there at all. So is any name
@@ -209,6 +261,9 @@ impl<'db> Body<'db> {
                 return self.lowerer.unknown();
             }
             let shown = self.tree.child(node, Role::Value).unwrap_or(node);
+            if self.makes_a_value(class) {
+                return self.member_of_function(shown, attribute);
+            }
             let shown = self.tree.text(shown, self.text);
             let message = format!("`{shown}` has no attribute `{wanted}`");
             return self
@@ -220,6 +275,9 @@ impl<'db> Body<'db> {
             let tree = self.db.parse(file).tree();
             tree.text(method.name(self.db), file.source(self.db).text()) == wanted
         });
+        if is_method && let Some(value) = self.class_constant(node, class, wanted) {
+            return value;
+        }
         if is_method {
             return self.method_value(node, wanted);
         }
@@ -237,11 +295,45 @@ impl<'db> Body<'db> {
                 .error(node, &message, "read off the class", Some(&hint));
         }
         let message = format!("`{class_name}` has no field or method `{wanted}`");
-        let pillow = (library_module(file.source(self.db).name()) == Some("images"))
-            .then(|| crate::pillow_names::member_note(class_name, wanted))
-            .flatten();
+        let advice = self.library_member_note(file, class_name, wanted);
         self.lowerer
-            .error(node, &message, "not defined on this class", pillow)
+            .error(node, &message, "not defined on this class", advice)
+    }
+
+    /// `Class.name` where the class is the `datetime` module's and the name one of its fixed
+    /// values, [`CLASS_CONSTANTS`]: a call of the function of that name, which takes nothing.
+    /// `None` for any other class or name. A class of Baryon has no values of its own, so the
+    /// library writes these as functions and a program reads them as Python's attributes.
+    fn class_constant(
+        &mut self,
+        node: NodeId,
+        class: Item<'db>,
+        wanted: &str,
+    ) -> Option<Type<'db>> {
+        let module = library_module(class.file(self.db).source(self.db).name())?;
+        if !matches!(module, "datetime" | "datetime_days") || !CLASS_CONSTANTS.contains(&wanted) {
+            return None;
+        }
+        let Declaration::Struct { methods, .. } = &self.db.declaration(class).declaration else {
+            return None;
+        };
+        let item = *methods.iter().find(|method| {
+            let file = method.file(self.db);
+            let tree = self.db.parse(file).tree();
+            tree.text(method.name(self.db), file.source(self.db).text()) == wanted
+        })?;
+        let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
+            return None;
+        };
+        self.typed.calls.insert(
+            Key(node),
+            Call {
+                callee: Callee::Method(item),
+                type_arguments: Vec::new(),
+                arguments: Vec::new(),
+            },
+        );
+        Some(signature.returns)
     }
 
     /// `type[C]` for the class `C`, declared at `name` in `file`, named where a `type[...]` is

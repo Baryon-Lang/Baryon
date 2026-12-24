@@ -37,8 +37,8 @@ def main() -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:
             wrong += differs(f"{fields[0]} z", place.z, v[5])
             ra = v[6] * DEG_TO_RAD
             dec = v[7] * DEG_TO_RAD
-            xp, yp = table.pm_xy(v[8], v[9])
-            when = instant(v[8], v[9], table.ut1_utc(v[8], v[9]), xp, yp)
+            x, y = table.pm_xy(v[8], v[9])
+            when = instant(v[8], v[9], table.ut1_utc(v[8], v[9]).value, x.value, y.value)
             az, alt = icrs_to_altaz(ra, dec, observer_astrom(when, place, 0.0, 0.0))
             wrong += differs("az", az * RAD_TO_DEG, v[10])
             wrong += differs("alt", alt * RAD_TO_DEG, v[11])

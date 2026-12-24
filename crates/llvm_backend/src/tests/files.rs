@@ -10,6 +10,7 @@ use types::{Float, Integer, Primitive, StandardType, Type, TypeKind};
 
 mod hdf5;
 mod netcdf;
+mod npz;
 
 /// `out = open("out.txt", "w")`, then `out.write("hi")`, then the drop of `out`; either call's
 /// failure goes to the last block with the error in its local. `i64` stands for `OSError`,

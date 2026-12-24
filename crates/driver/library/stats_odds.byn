@@ -1,0 +1,187 @@
+"""`odds_ratio` of the `stats` module, for tables of two groups and two outcomes (roadmap 3.23.3).
+An internal file: a program imports from `stats`.
+"""
+
+from math import exp, inf, log, nan, sqrt
+from special import gammaln, ndtri
+from stats_results import ConfidenceInterval
+
+
+class OddsRatioResult(Struct):
+    """What `odds_ratio` gives."""
+
+    statistic: f64
+    """The odds ratio."""
+    _table: Array[int, 2]
+    """The table it comes from."""
+    _sample: bool
+    """Whether it is the ratio of the table itself."""
+
+    def confidence_interval(
+        self, confidence_level: f64 = 0.95, alternative: str = "two-sided"
+    ) -> Raises[ConfidenceInterval, ValueError]:
+        """The range that holds the true odds ratio with probability `confidence_level`: from 0 for
+        `alternative="less"`, up to infinity for `"greater"`. Raises `ValueError` for another
+        alternative or a level outside 0 to 1."""
+        if alternative not in ["two-sided", "less", "greater"]:
+            raise ValueError("`alternative` must be 'two-sided', 'less' or 'greater'.")
+        if not (confidence_level >= 0.0 and confidence_level <= 1.0):
+            raise ValueError("confidence_level must be between 0 and 1")
+        if _empty(self._table):
+            return ConfidenceInterval(0.0, inf)
+        alpha = 1.0 - confidence_level
+        if alternative == "two-sided":
+            alpha *= 0.5
+        low = 0.0
+        high = inf
+        if self._sample:
+            t = self._table.copy()
+            error = 0.0
+            for count in [t[0, 0], t[0, 1], t[1, 0], t[1, 1]]:
+                error += 1.0 / count
+            reach = ndtri(1.0 - alpha) * sqrt(error)
+            low = exp(log(self.statistic) - reach)
+            high = exp(log(self.statistic) + reach)
+        else:
+            ratio = _plain(self._table)
+            draw = _drawing(self._table)
+            if ratio != 0.0:
+                low = draw.solved(alpha, 1)
+            if ratio != inf:
+                high = draw.solved(alpha, -1)
+        if alternative == "less":
+            low = 0.0
+        elif alternative == "greater":
+            high = inf
+        return ConfidenceInterval(low, high)
+
+
+class _Drawing(Struct):
+    """The counts a table can have with its sums held, and how likely each is."""
+
+    logs: Array[f64, 1]
+    """The logarithm of the number of ways to get each count."""
+    least: int
+    """The least count."""
+    seen: int
+    """The count in the table."""
+
+    def chances(self, ratio: f64) -> Array[f64, 1]:
+        """How likely each count is where the odds ratio is `ratio`."""
+        found = self.logs.copy()
+        step = log(ratio)
+        for i in range(len(found)):
+            found[i] += step * i
+        most = found.max()
+        total = 0.0
+        for i in range(len(found)):
+            found[i] = exp(found[i] - most)
+            total += found[i]
+        return found / total
+
+    def beyond(self, ratio: f64, way: int) -> f64:
+        """With `way` 1, how likely the count in the table or more is; with -1, that or less; with
+        0, how far the average count is above it."""
+        chances = self.chances(ratio)
+        total = 0.0
+        for i in range(len(chances)):
+            count = self.least + i
+            if way == 0:
+                total += chances[i] * (count - self.seen)
+            elif (way > 0 and count >= self.seen) or (way < 0 and count <= self.seen):
+                total += chances[i]
+        return total
+
+    def solved(self, goal: f64, way: int) -> f64:
+        """The ratio for which `beyond` is `goal`, by halving in the logarithm."""
+        sign = -1.0 if way < 0 else 1.0
+        low = 1.0
+        high = 1.0
+        while sign * (self.beyond(low, way) - goal) > 0.0 and low > 1.0e-300:
+            low *= 0.25
+        while sign * (self.beyond(high, way) - goal) < 0.0 and high < 1.0e300:
+            high *= 4.0
+        for _ in range(200):
+            middle = sqrt(low) * sqrt(high)
+            if middle <= low or middle >= high:
+                break
+            if sign * (self.beyond(middle, way) - goal) > 0.0:
+                high = middle
+            else:
+                low = middle
+        return low + 0.5 * (high - low)
+
+
+def _drawing(table: Array[int, 2]) -> _Drawing:
+    """The counts that the first place of the table can have."""
+    top = table[0, 0] + table[0, 1]
+    bottom = table[1, 0] + table[1, 1]
+    left = table[0, 0] + table[1, 0]
+    least = max(0, left - bottom)
+    most = min(top, left)
+    logs = Array.zeros(most - least + 1)
+    for i in range(len(logs)):
+        x = 1.0 * (least + i)
+        logs[i] = -(
+            gammaln(x + 1.0) + gammaln(top - x + 1.0) + gammaln(left - x + 1.0)
+            + gammaln(bottom - left + x + 1.0)
+        )
+    return _Drawing(logs, least, table[0, 0])
+
+
+def _empty(table: Array[int, 2]) -> bool:
+    """Whether a row or a column has nothing."""
+    rows = table[0, 0] + table[0, 1] == 0 or table[1, 0] + table[1, 1] == 0
+    return rows or table[0, 0] + table[1, 0] == 0 or table[0, 1] + table[1, 1] == 0
+
+
+def _plain(table: Array[int, 2]) -> f64:
+    """The ratio of the table itself."""
+    if table[1, 0] > 0 and table[0, 1] > 0:
+        return 1.0 * table[0, 0] * table[1, 1] / (1.0 * table[1, 0] * table[0, 1])
+    return nan if table[0, 0] == 0 or table[1, 1] == 0 else inf
+
+
+def odds_ratio(
+    table: Array[int, 2], *, kind: str = "conditional"
+) -> Raises[OddsRatioResult, ValueError]:
+    """How much greater the odds of an outcome are in one group than in the other, as
+    `scipy.stats.contingency.odds_ratio`, from a table of counts with two rows and two columns.
+    With `kind="sample"` it is the ratio in the table, `a d / (b c)`; `"conditional"` is the
+    estimate that goes with Fisher's exact test. The result's `confidence_interval()` is the range
+    that holds the true ratio.
+
+    # Errors
+
+    Raises `ValueError` for a table of another shape, a count below 0 or another `kind`.
+
+    # Examples
+
+    ```python
+    from stats import odds_ratio
+
+
+    def main() -> Raises[None, ValueError]:
+        found = odds_ratio(Array([[176, 230], [21035, 21018]]), kind="sample")
+        assert abs(found.statistic - 0.76460246) < 1e-8
+    ```
+    """
+    if kind != "conditional" and kind != "sample":
+        raise ValueError("`kind` must be 'conditional' or 'sample'.")
+    if table.shape[0] != 2 or table.shape[1] != 2:
+        raise ValueError("The input `table` must be of shape (2, 2).")
+    for row in range(2):
+        if table[row, 0] < 0 or table[row, 1] < 0:
+            raise ValueError("All values in `table` must be nonnegative.")
+    ratio = nan
+    if not _empty(table):
+        ratio = _plain(table)
+        if kind == "conditional":
+            draw = _drawing(table)
+            if draw.seen == draw.least:
+                ratio = 0.0
+            elif draw.seen == draw.least + len(draw.logs) - 1:
+                ratio = inf
+            else:
+                ratio = draw.solved(0.0, 0)
+    return OddsRatioResult(ratio, table.copy(), kind == "sample")

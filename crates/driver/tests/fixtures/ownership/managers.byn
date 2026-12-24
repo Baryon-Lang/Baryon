@@ -234,6 +234,23 @@ def next_values():
         print("no more")
 
 
+# site: next_of_generator
+# The first value of a generator that passes a test, copied from a variable's element, taken
+# from an iterator, and made there; then the default, given a value or `None`.
+def next_of_generator():
+    xs = make_list(3)
+    show(next((x.copy() for x in xs if size(x) > 0), NEW1))
+    show(next((v for v in ForIteratorMaker(0, 3)), NEW3))
+    show(next((make(i + j) for i in range(2) for j in range(2) if j > 0), NEW1))
+    spare = make(4)
+    kept = next((x.copy() for x in xs if size(x) < 0), spare)
+    show(kept)
+    found = next((x.copy() for x in xs if size(x) > 0), None)
+    if found is not None:
+        show(found)
+    show(xs[1])
+
+
 # site: comprehension_iterator
 # A comprehension over an iterator and over an iterable, which keeps each value or drops it at a
 # condition, and is dropped half built when the iterator fails.

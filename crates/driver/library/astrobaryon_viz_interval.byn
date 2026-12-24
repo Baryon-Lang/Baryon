@@ -276,6 +276,17 @@ def limits_of(interval: Interval, values: Array[f64, 1]) -> Raises[tuple[f64, f6
             return zscale.get_limits(values)
 
 
+def image_limits(
+    interval: Interval, image: Array[f64, 2],
+) -> Raises[tuple[f64, f64], ValueError]:
+    """`interval`'s limits for `image`, which zscale samples where it lies."""
+    match interval:
+        case ZScaleInterval() as zscale:
+            return zscale.get_limits(image)
+        case _:
+            return limits_of(interval, flat(image))
+
+
 def duplicate_interval(interval: Interval) -> Interval:
     """A new interval equal to `interval`, for a combination to own."""
     match interval:

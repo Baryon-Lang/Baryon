@@ -331,7 +331,7 @@ error: `s` cannot be changed while a loop goes over it
   |
 5 |     for x in s:
   |              - the loop goes over `s` here
-  = note: loop over a copy instead: `for k in s.copy():`
+  = note: loop over a copy instead: `for x in s.copy():`
 
 error: `s` was moved
  --> main.byn:8:11
@@ -342,6 +342,6 @@ error: `s` was moved
   |
 7 |     t = s
   |         - `s` moved here
-  = note: to keep both, move a copy: `s.copy()`";
+  = note: a value has one owner, so once it is moved `s` no longer holds it; to keep both, move a copy: `t = s.copy()`";
     assert_eq!(check_one(program), expected);
 }

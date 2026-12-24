@@ -54,13 +54,16 @@ impl<'db> Builder<'db> {
                 let last = method == "group_tail";
                 return self.group_edges(place, frame, (rest.first().copied(), last), node);
             }
+            (method, _) if method.starts_with("group_") => {
+                return self.walk_groups(place, &method["group_".len()..], frame, node);
+            }
             ("dropna", _) => return self.frame_dropna(place, frame, node),
             ("take" | "round" | "equals" | "to_string", _) => {
                 return self.everyday_method(place, method, (frame, rest), node);
             }
             ("fillna", &[value]) => return self.frame_fillna(place, frame, value, node),
             ("to_csv", &[path, ..]) => return self.frame_to_csv(place, frame, path, node),
-            ("to_parquet", &[path]) => return self.frame_to_parquet(place, frame, path, node),
+            ("to_parquet", &[path, ..]) => return self.frame_to_parquet(place, frame, path, node),
             _ => {}
         }
         if method == "merge" {
@@ -72,6 +75,12 @@ impl<'db> Builder<'db> {
         if method == "value_counts" {
             return self.frame_counts(place, frame, node);
         }
+        if matches!(method, "nlargest" | "nsmallest") {
+            return self.extreme_rows(place, (frame, method == "nlargest"), node);
+        }
+        if method == "duplicated" {
+            return self.frame_repeats(place, frame, node);
+        }
         if method == "drop_duplicates" {
             return self.frame_distinct(place, frame, node);
         }
@@ -82,7 +91,7 @@ impl<'db> Builder<'db> {
             return self.frame_sort(place, frame, node);
         }
         let function = match (method, rest.len()) {
-            ("copy", 0) => return self.frame_copy(place, frame, node),
+            ("copy", 0) | ("reset_index", _) => return self.frame_copy(place, frame, node),
             ("head", 0 | 1) => "head_positions",
             ("tail", 0 | 1) => "tail_positions",
             _ => return self.unsupported(node, "this method of a `DataFrame`"),

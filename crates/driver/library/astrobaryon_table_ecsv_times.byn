@@ -10,7 +10,7 @@ The compiler calls these functions for a field that is a `Time`; a program canno
 from astrobaryon.time import Time
 from astrobaryon_table_stored import time_cells
 from astrobaryon_table_ecsv_write import ecsv_text_cells
-from astrobaryon_time_many import numbers_written, texts_written
+from astrobaryon_time_many import datetime_texts, numbers_written, texts_written
 from astrobaryon_time_rules import DATETIME
 from frame_csv import csv_floats
 from frame_csv_parts import csv_cell, csv_column, csv_rows
@@ -87,7 +87,7 @@ def ecsv_time_cells(times: Time[Array[f64, 1]]) -> Raises[list[str], OSError | V
         numbers = numbers_written(times.jd1, times.jd2, times._scale_code, kind)
         return csv_float_cells(numbers, "nan")
     if kind == DATETIME:
-        dates = times.to_datetime()
+        dates = datetime_texts(times.jd1, times.jd2, times._scale_code)
         return [date.replace(" ", "T") for date in dates]
     return ecsv_text_cells(
         texts_written(times.jd1, times.jd2, times._scale_code, times.precision, kind)

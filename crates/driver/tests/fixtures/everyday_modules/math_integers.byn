@@ -1,0 +1,18 @@
+import math
+from math import comb, factorial, gcd
+
+
+def main():
+    print(
+        gcd(12, 18), gcd(-4, 6), gcd(0, 0), gcd(0, 5), math.gcd(24, 36, 60), math.gcd(8, 12, 20, 6)
+    )
+    print(math.lcm(4, 6), math.lcm(0, 3), math.lcm(2, 3, 7), math.lcm(-4, 6, 10, 15))
+    print([factorial(n) for n in range(21)])
+    print([comb(n, k) for n in range(12) for k in range(n + 2)], comb(62, 31))
+    print(comb(66, 33), comb(1000000, 3))
+    print(math.perm(5), math.perm(10, 3), math.perm(3, 5), math.perm(20, 20))
+    print([math.isqrt(n) for n in range(30)], math.isqrt(9223372036854775807))
+    square = 3037000499 * 3037000499
+    print(math.isqrt(square), math.isqrt(square - 1), math.isqrt(10**16 - 1))
+    print(math.prod([1, 2, 3, 4]), math.prod(range(1, 6)), math.prod([0.5, 4.0]))
+    print(math.prod([2, 3], start=10), math.prod([1.5, 2.0], start=2.0))

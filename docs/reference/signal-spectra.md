@@ -59,9 +59,9 @@ The cost is one Fourier transform for each segment; `lombscargle` costs samples 
 
 `find_peaks(x)` gives the positions of the peaks and a `PeakProperties` with what it measured. Each
 condition is the least a peak must have: `height`, `threshold`, `distance`, `prominence`, `width`
-and `plateau_size`. For noisy data take `prominence`, how far a peak stands above the dips beside it. A
-measure is there when its condition was asked for, `found.prominences` after `prominence=0.0`, and
-empty otherwise.
+and `plateau_size`. For noisy data take `prominence`, how far a peak stands above the dips beside
+it. A measure is there when its condition was asked for, `found.prominences` after `prominence=0.0`,
+and empty otherwise.
 
 `peak_prominences(x, peaks)` and `peak_widths(x, peaks)` measure peaks found before, and
 `argrelmax(x, order=5)` and `argrelmin` give the values higher or lower than `order` neighbours on
@@ -102,7 +102,9 @@ for a high degree: at degree 11 of 51 samples SciPy keeps 4 decimals, where Bary
   from the result: `peaks[found.prominences <= 0.6]`.
 - Signals are `Array[f64, 1]`, with no `axis=` and no complex values.
 - `ShortTimeFFT` is not built: `stft`, `istft` and `spectrogram` do its work. For the complex values
-  of `spectrogram(mode="complex")` take `stft`.
+  of `spectrogram(mode="complex")` take `stft`; `mode="phase"` is not built.
+- Give the window of `spectrogram` by keyword, `window="hann"`.
+- `resample_poly` pads with a constant, not by `padtype="median"` or `"line"`.
 - `lombscargle` has no `normalize="amplitude"`.
 - Not built: `cspline2d` and its relatives, `find_peaks_cwt`, `czt`, `zoom_fft`, `envelope`,
   `max_len_seq`, `order_filter` and `vectorstrength`.

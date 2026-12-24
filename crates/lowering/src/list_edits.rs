@@ -1,6 +1,6 @@
 //! The methods that put elements into a list or take them out anywhere but at its end (language
-//! reference, "Lists", roadmap 1.7.54): `xs.insert(index, value)`, `xs.pop(index)`
-//! and `xs.clear()`.
+//! reference, "Lists", roadmap 1.7.54): `xs.insert(index, value)`, `xs.pop(index)`,
+//! `xs.clear()`, and the statement `del xs[i]` (roadmap 1.7.121.2).
 //!
 //! Each is written with [`Builtin::Append`] and [`Builtin::Pop`], which already know how to grow
 //! a list and shorten it, and plain loops, so the mid-level IR needs nothing new. An insertion
@@ -12,9 +12,9 @@
 use crate::builder::Builder;
 use mir::{
     Argument, BinaryOperator, Builtin, Constant, ConstantValue, Local, Operand, Place, Projection,
-    Rvalue, TerminatorKind,
+    Rvalue, SliceIndex, StatementKind, TerminatorKind,
 };
-use syntax::NodeId;
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
 impl<'db> Builder<'db> {
@@ -86,6 +86,81 @@ impl<'db> Builder<'db> {
         self.assign(empty.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
         self.replace(list, Operand::Move(empty), node);
         self.gives_none(place, node);
+    }
+
+    /// Whether `target`, a subscript, is of a list.
+    pub(crate) fn is_list_item(&self, target: NodeId) -> bool {
+        (self.tree.child(target, Role::Value))
+            .is_some_and(|list| matches!(self.ty(list).kind(self.db), TypeKind::List(_)))
+    }
+
+    /// `del xs[i]` or `del xs[i:j]`, whose `target` is the subscript: the elements there leave
+    /// the list and are dropped. A position is checked as `xs[i]` checks it, and a range as a
+    /// slice that is read.
+    ///
+    /// Each element after the range trades places with the one that far before it, so those
+    /// removed gather at the end, where they are popped. Nothing is copied, and nothing in the
+    /// exchange can panic, so any type of element can be removed.
+    ///
+    /// Cost: one pass over the elements after the first one removed.
+    pub(crate) fn list_delete(&mut self, target: NodeId) {
+        let (Some(list), Some(index)) = (
+            self.tree.child(target, Role::Value),
+            self.tree.child(target, Role::Index),
+        ) else {
+            return;
+        };
+        let ty = self.ty(list);
+        let Some(element) = self.list_element(ty, target) else {
+            return;
+        };
+        if self.tree.kind(index) != SyntaxKind::Slice {
+            let removed = Place::from(self.temporary(element, target));
+            self.list_pop_at(removed.clone(), list, index, target);
+            return self.drop_removed(removed, element, target);
+        }
+        let Some(list) = self.changed_place(list) else {
+            return;
+        };
+        let SliceIndex::Range { start, length, .. } = self.slice_range(&list, ty, 0, index) else {
+            return;
+        };
+        let copy = |local: Local| Operand::Copy(Place::from(local));
+        let after = self.computed(BinaryOperator::Add, copy(start), copy(length), target);
+        let total = self.length(&list, ty, 0, target);
+        let rest = self.computed(BinaryOperator::Subtract, total, copy(after), target);
+        let at = |index: Local| list.clone().project(Projection::Index(vec![index]));
+        self.loop_nest(
+            &[copy(rest)],
+            &mut Vec::new(),
+            target,
+            &mut |builder, done| {
+                let to = builder.computed(BinaryOperator::Add, copy(start), copy(done[0]), target);
+                let from =
+                    builder.computed(BinaryOperator::Add, copy(after), copy(done[0]), target);
+                let kept = builder.held(element, Operand::Copy(at(from)), target);
+                builder.assign(at(from), Rvalue::Use(Operand::Copy(at(to))), target);
+                builder.assign(at(to), Rvalue::Use(copy(kept)), target);
+            },
+        );
+        self.loop_nest(
+            &[copy(length)],
+            &mut Vec::new(),
+            target,
+            &mut |builder, _| {
+                let removed = Place::from(builder.temporary(element, target));
+                let arguments = vec![Argument::InOut(list.clone())];
+                builder.builtin_call(Builtin::Pop, arguments, removed.clone(), target);
+                builder.drop_removed(removed, element, target);
+            },
+        );
+    }
+
+    /// Drops the `element` in `removed`, a temporary it was popped into.
+    fn drop_removed(&mut self, removed: Place, element: Type<'db>, node: NodeId) {
+        if self.needs_drop(element) {
+            self.push(StatementKind::Drop(removed), node);
+        }
     }
 
     /// Carries the `element` at `from` of the list at `list` to the index `to`, and moves each

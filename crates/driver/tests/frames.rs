@@ -192,7 +192,7 @@ error: `trades` is borrowed from the caller, so it cannot be moved
    |
 15 |     i = trades
    |         ^^^^^^ moved here
-   = note: move a copy instead: `trades.copy()`, or take the parameter as `Owned[...]`"#
+   = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `i = trades.copy()`, or take it over with `trades: Owned[DataFrame[Trade]]`"#
     );
 }
 
@@ -309,7 +309,7 @@ error: `column` is borrowed from the caller, so it cannot be moved
    |
 13 |     g = DataFrame({"a": column})
    |                         ^^^^^^ moved here
-   = note: move a copy instead: `column.copy()`, or take the parameter as `Owned[...]`"#
+   = note: a call only lends its values, so the function cannot store or return one; move a copy instead: `g = DataFrame({"a": column.copy()})`, or take it over with `column: Owned[Array[f64, 1]]`"#
     );
 }
 
@@ -430,6 +430,7 @@ def main():
     a = Array[i64 | None, 1]([10, None])
     f = DataFrame[Trade]({"price": Array([1.5])})
     xs = list[f64]([1.0])
+    v = Fixed[f64, (2,)](1.0, 2.0)
 "#;
     assert_eq!(
         check_one(program),
@@ -453,6 +454,13 @@ error: `list` takes no type arguments at a call
   |
 8 |     xs = list[f64]([1.0])
   |          ^^^^^^^^^ type arguments written
-  = note: name the type on the variable: `x: list[f64] = list(...)`"
+  = note: name the type on the variable: `x: list[f64] = list(...)`
+
+error: `Fixed` takes no type arguments at a call
+ --> main.byn:9:9
+  |
+9 |     v = Fixed[f64, (2,)](1.0, 2.0)
+  |         ^^^^^^^^^^^^^^^^ type arguments written
+  = note: name the type first: `Vector = Fixed[f64, (2,)]`, then `Vector(...)`"
     );
 }

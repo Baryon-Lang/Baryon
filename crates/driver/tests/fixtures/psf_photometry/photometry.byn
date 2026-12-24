@@ -1,4 +1,4 @@
-"""Checks Photutils-Baryon's `PSFPhotometry` against what Photutils 3.1.1 recorded in
+"""Checks Photutils-Baryon's `PSFPhotometry` against what Photutils 3.2.0 recorded in
 `photometry.txt` (see `record.py`): every column of the table, the other free parameters, and the
 images of the model and of what it leaves. Four stars lie where no pixel measures them, and there
 Baryon gives no error where Photutils gives 0 or a number of no meaning. Prints how many cases

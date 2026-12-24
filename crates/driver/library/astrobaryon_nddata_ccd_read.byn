@@ -1,0 +1,208 @@
+"""How `CCDData.read` finds its way in a FITS file (roadmap 4.2.15.1): which HDU holds the image,
+which extensions hold its mask and uncertainty, and what its cards say of the unit and the world
+coordinate system. A program cannot import this file.
+"""
+
+from astrobaryon_nddata_ccd_parts import drop
+from astrobaryon_nddata_data import uncertainty_kind
+from astrobaryon_units_text import unit_text
+from astrobaryon_wcs_wcs import WCS
+import fits
+
+
+def extension_at(filename: str, name: str) -> Raises[int, OSError | KeyError]:
+    """The number of the first HDU of `filename` named `name`, in any case; the primary HDU has the
+    name `PRIMARY` too. Raises `KeyError` with AstroPy's message when there is none."""
+    wanted = name.strip().upper()
+    fits.getheader(filename)
+    for number in range(extensions(filename)):
+        given = name_of(fits.getheader(filename, number))
+        if given == wanted or number == 0 and wanted == "PRIMARY":
+            return number
+    raise KeyError(f"Extension '{name}' not found.")
+
+
+def axes_of(header: fits.Header) -> int:
+    """The `NAXIS` of `header`, 0 without one."""
+    if "NAXIS" not in header:
+        return 0
+    try:
+        axes: int = header["NAXIS"]
+        return axes
+    except KeyError:
+        return 0
+
+
+def first_image(filename: str) -> Raises[int, OSError]:
+    """The first extension of `filename` that is an image with axes, -1 when none is."""
+    for extension in range(1, extensions(filename)):
+        header = fits.getheader(filename, extension)
+        kind = ""
+        if "XTENSION" in header:
+            try:
+                written: str = header["XTENSION"]
+                kind = written.strip()
+            except KeyError:
+                kind = ""
+        if kind == "IMAGE" and axes_of(header) > 0:
+            return extension
+    return -1
+
+
+def combined(extension: fits.Header, primary: fits.Header) -> fits.Header:
+    """The extension's cards, then each of the primary HDU's it lacks, as AstroPy's
+    `extend(unique=True)` adds them: the structural cards left out, commentary cards always
+    added."""
+    out = fits.Header(extension.cards)
+    structural = ["SIMPLE", "XTENSION", "BITPIX", "NAXIS", "EXTEND", "PCOUNT", "GCOUNT", "END"]
+    for card in primary.cards:
+        keyword = card.keyword
+        axis = keyword.startswith("NAXIS")
+        commentary = keyword == "COMMENT" or keyword == "HISTORY" or keyword == ""
+        if keyword in structural or axis:
+            continue
+        if commentary or keyword not in out:
+            out.append(card)
+    return out
+
+
+def extensions(filename: str) -> int:
+    """How many HDUs the FITS file `filename` holds, counting each whose header can be read."""
+    count = 1
+    while True:
+        try:
+            fits.getheader(filename, count)
+        except OSError:
+            return count
+        count += 1
+
+
+def name_of(header: fits.Header) -> str:
+    """An extension's `EXTNAME` in capitals, as AstroPy matches names, or `""` without one."""
+    if "EXTNAME" not in header:
+        return ""
+    try:
+        name: str = header["EXTNAME"]
+        return name.upper()
+    except KeyError:
+        return ""
+
+
+def kind_of(header: fits.Header, key: str) -> str:
+    """The kind of uncertainty an extension's card `key` names, a standard deviation without
+    one, as AstroPy reads files written before the card was."""
+    if key not in header:
+        return "std"
+    try:
+        name: str = header[key]
+        return uncertainty_kind(name)
+    except KeyError:
+        return "std"
+
+
+def file_unit(header: fits.Header, unit: str | None) -> Raises[str, ValueError]:
+    """The unit `CCDData.read` gives the image: `unit` when given, else the header's `BUNIT`,
+    with AstroPy's corrections of `ADU` and of three spellings of electrons. Raises
+    `ValueError` with AstroPy's messages for a `BUNIT` that is not a unit, and for neither; a
+    blank `BUNIT` is a dimensionless unit."""
+    if unit is not None:
+        return unit_text(unit)
+    text = ""
+    given = False
+    if "BUNIT" in header:
+        try:
+            written: str = header["BUNIT"]
+            text = written
+            given = True
+        except KeyError:
+            text = ""
+    if text.strip().lower() == "adu":
+        text = text.lower()
+    if not given:
+        raise ValueError("a unit for CCDData must be specified.")
+    if text == "ELECTRONS/S":
+        return "electron / s"
+    if text == "ELECTRONS" or text == "electrons":
+        return "electron"
+    try:
+        return unit_text(text)
+    except ValueError:
+        message = f"The Header value for the key BUNIT ({text}) cannot be interpreted as valid "
+        message = message + "unit. To successfully read the file as CCDData you can pass in a "
+        message = message + "valid `unit` argument explicitly or change the header of the FITS "
+        raise ValueError(message + "file before reading it.")
+
+
+def wcs_of(header: fits.Header) -> WCS | None:
+    """The world coordinate system `header`'s cards give, or None when they give none or
+    cannot be read, as AstroPy's reader decides."""
+    try:
+        wcs = WCS(header)
+        if len(wcs.wcs.ctype) == 0 or wcs.wcs.ctype[0] == "":
+            return None
+        # A system not built yet leaves its cards in `meta`, so the image can still be read.
+        _ = wcs.to_header()
+        return wcs
+    except KeyError:
+        return None
+    except ValueError:
+        return None
+
+
+def without_wcs(header: fits.Header, wcs: WCS | None) -> Raises[fits.Header, ValueError]:
+    """`header` without the cards of `wcs`, as AstroPy's reader takes them out: each keyword
+    of `wcs.to_header(relax=True)` but `JD-OBS`, `MJD-OBS` and `DATE-OBS`, then the `CDi_j`
+    cards when that writes `PCi_j` ones, and the SIP coefficients below each polynomial's order
+    in both indices. An `MJDREF` other than 0, or beside another card about the reference time,
+    stays, since a `WCS` does not hold it (issues #2030 and #2081)."""
+    out = fits.Header(header.cards)
+    if wcs is None:
+        return out
+    written = wcs.to_header(relax=True)
+    dated = _has_reference(header)
+    for keyword in written.keys():
+        if dated and keyword == "MJDREF":
+            continue
+        if keyword != "JD-OBS" and keyword != "MJD-OBS" and keyword != "DATE-OBS":
+            drop(out, keyword)
+    pc = False
+    for keyword in written.keys():
+        pc = pc or keyword.startswith("PC")
+    for row in range(1, 3):
+        for column in range(1, 3):
+            if pc:
+                drop(out, f"CD{row}_{column}")
+    for name in ["A", "B", "AP", "BP"]:
+        order = _order(header, name)
+        for first in range(order):
+            for second in range(order):
+                drop(out, f"{name}_{first}_{second}")
+    return out
+
+
+def _has_reference(header: fits.Header) -> bool:
+    """Whether `header` has an `MJDREF` card, the reference time in days, that says something: one
+    that is not 0, or a 0 beside another card about that time (issue #2081)."""
+    if "MJDREF" not in header:
+        return False
+    for keyword in ["MJDREFI", "MJDREFF", "DATEREF"]:
+        if keyword in header:
+            return True
+    try:
+        days: float = header["MJDREF"]
+        return days != 0.0
+    except KeyError:
+        return True
+
+
+def _order(header: fits.Header, name: str) -> int:
+    """The order of the SIP polynomial `name` in `header`, from its `name_ORDER` card, 0
+    without one."""
+    keyword = name + "_ORDER"
+    if keyword not in header:
+        return 0
+    try:
+        order: int = header[keyword]
+        return order
+    except KeyError:
+        return 0

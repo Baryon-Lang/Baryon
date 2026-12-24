@@ -10,9 +10,10 @@ from math import nan, sqrt
 
 from photutils_apsegment import BACKGROUND_ONLY, NONE, method_code
 from photutils_labels import index_of, list_text
-from photutils_photometry import Method, Shape, Sums, named_method, segmented_sums
+from photutils_photometry import Method, Shape, named_method
 from photutils_placing import Placed
 from photutils_segmimage import SegmentationImage
+from photutils_sums import Sums, segmented_sums
 
 
 class Measured(Struct):

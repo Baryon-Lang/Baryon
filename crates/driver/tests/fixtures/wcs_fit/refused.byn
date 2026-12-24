@@ -21,7 +21,7 @@ def tried(case: int) -> Raises[None, ValueError]:
     elif case == 1:
         fit_wcs_from_points((x, y), stars, projection="sin")
     elif case == 2:
-        fit_wcs_from_points((x, y), stars, projection="HPX")
+        fit_wcs_from_points((x, y), stars, projection="TSC")
     elif case == 3:
         fit_wcs_from_points((x, Array([1.0])), stars)
     elif case == 4:

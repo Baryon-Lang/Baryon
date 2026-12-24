@@ -364,7 +364,7 @@ line is but not where each variable lives. Print a value with `print` while that
 | You changed **Baryon: Path** and nothing happened | The server starts once per window; run **Developer: Reload Window** from the Command Palette |
 | `baryon run` says `` `clang` was not found `` or `` `clang` is version 14 `` | Install `clang` 15 or newer: step 2 of [Install Baryon](install.md) |
 | `baryon run` says the runtime library `libruntime.a` is missing | `baryon` was moved or copied away from `libruntime.a`. [Install Baryon](install.md#troubleshooting) says how to put them together again |
-| `baryon run` reports an error that ends in `not lowered yet` or names the backend | The program is valid Baryon that the prototype compiler cannot build yet. [What works and what is coming](../reference/status.md) lists what does |
+| `baryon run` reports an error that says `the compiler cannot handle ... yet` | The program is valid Baryon that the prototype compiler cannot build yet. [What works and what is coming](../reference/status.md) lists what does |
 | `.byn` files show a blank page or another icon, not the Baryon logo | A file icon theme draws its own icons and does not know `.byn`. Pick **Seti** or **None** with **File > Preferences > Theme > File Icon Theme**; the [extension's README](../../editors/vscode/README.md#icons) explains |
 
 ## Where to go next

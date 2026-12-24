@@ -158,7 +158,7 @@ class Sample(Struct):
 
 def save(trades: DataFrame[Trade], samples: DataFrame[Sample]) -> Raises[None, OSError]:
     trades.to_csv("trades.csv")
-    trades.to_csv("trades.csv", index=False)
+    trades.to_csv("trades.csv", index=True)
     trades.to_csv()
     trades.to_csv(3)
     samples.to_csv("samples.csv")
@@ -168,12 +168,12 @@ def main():
     trades = DataFrame({"symbol": Array(["A"]), "price": Array([1.5, None])})
     trades.to_csv("trades.csv")
 "#;
-    let expected = r#"error: `to_csv` does not take `index` yet
+    let expected = r#"error: `to_csv` writes no index column
   --> main.byn:13:33
    |
-13 |     trades.to_csv("trades.csv", index=False)
-   |                                 ^^^^^ not built yet
-   = note: this version takes the path, `sep=`, `na_rep=`, `header=` and `columns=`, and writes no index column
+13 |     trades.to_csv("trades.csv", index=True)
+   |                                 ^^^^^ a frame has no index
+   = note: leave `index` out or write `index=False`; to write the row numbers, give the frame a column: `df.assign(row=Array.arange(len(df)))`
 
 error: `to_csv` takes the path of the file to write
   --> main.byn:14:5
@@ -333,7 +333,7 @@ error: `DataFrame.read_csv` does not take `na_rep` yet
    |
 18 |     wrong: DataFrame[Trade] = DataFrame.read_csv("trades.csv", na_rep="NA")
    |                                                                ^^^^^^ not built yet
-   = note: this version takes the path, `sep=`, `na_values=`, `nrows=`, `skiprows=` and `columns=`, for a file with a header row"#;
+   = note: this version takes the path, `sep=`, `na_values=`, `nrows=`, `skiprows=`, `columns=`, `comment=`, `thousands=` and `decimal=`, for a file with a header row"#;
     assert_eq!(check_one(program), expected);
 }
 
@@ -362,6 +362,7 @@ def main() -> Raises[None, OSError | ValueError]:
    |
 10 |     half: DataFrame[Trade] = DataFrame.read_csv("trades.csv", nrows=1.5)
    |                                                                     ^^^ `nrows` is `i64`
+   = note: say how it becomes whole: `int(1.5)` drops the fraction, `round(1.5)` rounds
 
 error: expected `i64`, found `list[i64]`
   --> main.byn:11:73
@@ -453,7 +454,7 @@ error: `DataFrame.read_csv` does not take `header` yet
    |
 16 |     again: DataFrame[Trade] = DataFrame.read_csv("out.csv", header=False)
    |                                                             ^^^^^^ not built yet
-   = note: this version takes the path, `sep=`, `na_values=`, `nrows=`, `skiprows=` and `columns=`, for a file with a header row"#;
+   = note: this version takes the path, `sep=`, `na_values=`, `nrows=`, `skiprows=`, `columns=`, `comment=`, `thousands=` and `decimal=`, for a file with a header row"#;
     assert_eq!(check_one(program), expected);
 }
 

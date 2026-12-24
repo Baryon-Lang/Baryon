@@ -196,8 +196,8 @@ fn a_method_not_built_is_a_compile_error() {
         "  |                                                       ^^^^^^^^ not one of the \
          listed values\n",
         "  = note: `method` takes \"Nelder-Mead\", \"nelder-mead\", \"L-BFGS-B\", ",
-        "\"l-bfgs-b\", \"BFGS\", \"bfgs\", \"CG\", \"cg\", \"Newton-CG\", ",
-        "\"newton-cg\"\n\n",
+        "\"l-bfgs-b\", \"BFGS\", \"bfgs\", \"CG\", \"cg\", \"Newton-CG\", \"newton-cg\", ",
+        "\"SLSQP\", \"slsqp\"\n\n",
     );
     assert_eq!(stderr(&output), expected);
 }

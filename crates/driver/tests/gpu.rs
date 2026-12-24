@@ -276,3 +276,26 @@ name: str = gpu.device().name",
         ),
     ]);
 }
+
+/// `d[i]` of a table on a GPU is no view of its row, as it is on the host (decision 0074): a loop
+/// there takes no slice, so every index is written (roadmap 1.14.39).
+#[test]
+fn a_device_array_needs_every_index() {
+    let program = "\
+from gpu import DeviceArray, DeviceError
+
+
+def clear(d: InOut[DeviceArray[f64, 2]]) -> Raises[None, DeviceError]:
+    for i in prange(d.shape[0]):
+        d[i] = 0.0
+";
+    assert_eq!(
+        rendered(program),
+        "error: `DeviceArray[f64, 2]` takes 2 indices, found 1
+ --> main.byn:6:9
+  |
+6 |         d[i] = 0.0
+  |         ^^^^ one index per dimension
+  = note: a loop on a GPU reads and writes one element at a time: write all 2 indices"
+    );
+}

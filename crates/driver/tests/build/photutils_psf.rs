@@ -1,5 +1,5 @@
 //! Photutils-Baryon's models of a star's image and PSF photometry, `photutils.psf` (roadmap
-//! 4.7.11), against the results Photutils 3.1.1 recorded in `tests/fixtures/psf_models/`,
+//! 4.7.11), against the results Photutils recorded in `tests/fixtures/psf_models/`,
 //! `tests/fixtures/psf_images/` and `tests/fixtures/psf_photometry/`, and their errors.
 
 use super::examples::prints;

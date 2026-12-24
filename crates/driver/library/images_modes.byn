@@ -26,6 +26,25 @@ def depth_in(mode: str) -> int:
     return 0
 
 
+def no_such_mode(mode: str) -> str:
+    """What `Image.convert` says of a `mode` that there is not: for one of Pillow's, what does its
+    job here."""
+    for name, model in [
+        ("HSV", "HSV"), ("LAB", "LAB"), ("CMYK", "CMYK"), ("YCbCr", "YCBCR_601")
+    ]:
+        if mode == name:
+            return (
+                f"image has wrong mode: no picture is in {mode}, but `decompose(image, "
+                f"Model.{model})` in `images.filters` gives its channels, and `compose` a picture"
+            )
+    if mode == "1":
+        return (
+            "image has wrong mode: there is no mode 1, but `convert(\"L\")` and then `point` make "
+            "a picture black and white"
+        )
+    return f"image has wrong mode: there is no mode {mode!r}"
+
+
 def channels_in(mode: str) -> int:
     """How many channels a pixel of `mode`, one that `depth_in` knows, has."""
     code = mode.split(";")[0].copy()

@@ -188,31 +188,32 @@ def epj2jd(epj: f64) -> tuple[f64, f64]:
     return (DJM0, DJM00 + (epj - 2000.0) * 365.25)
 
 
-_Changes = Fixed[f64, (42, 3)]  # year, month and TAI − UTC of each entry of `eraDat`'s table
+def _change(month: int) -> int:
+    """The entry of `eraDat`'s table in force in `month`, counted as 12 times the year plus the
+    month from 1 to 12; −1 before the first entry. The search starts from the newest entry, and
+    the table is read in place."""
+    months = [
+        23521, 23533, 23540, 23545, 23567, 23569, 23572, 23577, 23581, 23583, 23587, 23589, 23593,
+        23618, 23665, 23671, 23677, 23689, 23701, 23713, 23725, 23737, 23749, 23761, 23779, 23791,
+        23803, 23827, 23857, 23881, 23893, 23911, 23923, 23935, 23953, 23971, 23989, 24073, 24109,
+        24151, 24187, 24205,
+    ]
+    entry = len(months) - 1
+    while entry >= 0 and month < months[entry]:
+        entry -= 1
+    return entry
 
 
-def _changes() -> _Changes:
-    """`eraDat`'s table: from each year and month (whole numbers held as `f64`), TAI − UTC in
-    seconds at the date's 0 h; before 1972 it then drifts, as `_drift` gives."""
-    return _Changes(
-        (1960.0, 1.0, 1.4178180), (1961.0, 1.0, 1.4228180), (1961.0, 8.0, 1.3728180),
-        (1962.0, 1.0, 1.8458580), (1963.0, 11.0, 1.9458580), (1964.0, 1.0, 3.2401300),
-        (1964.0, 4.0, 3.3401300), (1964.0, 9.0, 3.4401300), (1965.0, 1.0, 3.5401300),
-        (1965.0, 3.0, 3.6401300), (1965.0, 7.0, 3.7401300), (1965.0, 9.0, 3.8401300),
-        (1966.0, 1.0, 4.3131700), (1968.0, 2.0, 4.2131700), (1972.0, 1.0, 10.0),
-        (1972.0, 7.0, 11.0), (1973.0, 1.0, 12.0), (1974.0, 1.0, 13.0),
-        (1975.0, 1.0, 14.0), (1976.0, 1.0, 15.0), (1977.0, 1.0, 16.0),
-        (1978.0, 1.0, 17.0), (1979.0, 1.0, 18.0), (1980.0, 1.0, 19.0),
-        (1981.0, 7.0, 20.0), (1982.0, 7.0, 21.0), (1983.0, 7.0, 22.0),
-        (1985.0, 7.0, 23.0), (1988.0, 1.0, 24.0), (1990.0, 1.0, 25.0),
-        (1991.0, 1.0, 26.0), (1992.0, 7.0, 27.0), (1993.0, 7.0, 28.0),
-        (1994.0, 7.0, 29.0), (1996.0, 1.0, 30.0), (1997.0, 7.0, 31.0),
-        (1999.0, 1.0, 32.0), (2006.0, 1.0, 33.0), (2009.0, 1.0, 34.0),
-        (2012.0, 7.0, 35.0), (2015.0, 7.0, 36.0), (2017.0, 1.0, 37.0),
-    )
-
-
-_CHANGES: Final = 42  # the entries of `_change`'s table
+def _offset(entry: int) -> f64:
+    """TAI − UTC in seconds at 0 h of the date from which entry `entry` of `eraDat`'s table is in
+    force; before 1972 it then drifts, as `_drift` gives. The table is read in place."""
+    offsets = [
+        1.4178180, 1.4228180, 1.3728180, 1.8458580, 1.9458580, 3.2401300, 3.3401300, 3.4401300,
+        3.5401300, 3.6401300, 3.7401300, 3.8401300, 4.3131700, 4.2131700, 10.0, 11.0, 12.0, 13.0,
+        14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0,
+        29.0, 30.0, 31.0, 32.0, 33.0, 34.0, 35.0, 36.0, 37.0,
+    ]
+    return offsets[entry]
 
 
 def _drift(index: int) -> tuple[f64, f64]:
@@ -240,16 +241,10 @@ def dat_status(iy: int, im: int, id: int, fd: f64) -> tuple[int, f64]:
         return (1, 0.0)
     if iy > _RELEASE_YEAR + 5:
         status = 1
-    changes = _changes()
-    m = 12 * iy + im
-    i = _CHANGES - 1
-    while i >= 0:
-        if m >= 12 * int(changes[i, 0]) + int(changes[i, 1]):
-            break
-        i -= 1
+    i = _change(12 * iy + im)
     if i < 0:
         return (-5, 0.0)
-    da = changes[i, 2]
+    da = _offset(i)
     if i < _DRIFTS:
         start, rate = _drift(i)
         da += (djm + fd - start) * rate

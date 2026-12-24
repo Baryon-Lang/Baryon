@@ -16,6 +16,7 @@
 //!   vector and a matrix.
 
 use super::Body;
+use crate::traits::Trait;
 use syntax::{NodeId, Operator};
 use types::{Callee, Primitive, Shape, Type, TypeKind};
 
@@ -212,9 +213,25 @@ impl<'db> Body<'db> {
         Some(Type::new(self.db, result))
     }
 
+    /// Whether both types are `Array`s whose element is one type parameter bounded by `Float`, so
+    /// every instance multiplies matrices of `f32` or of `f64` (roadmap 3.10.16).
+    pub(super) fn float_arrays(&self, left: Type<'db>, right: Type<'db>) -> bool {
+        match (left.kind(self.db), right.kind(self.db)) {
+            (TypeKind::Array { element, .. }, TypeKind::Array { element: other, .. }) => {
+                element == other && self.trait_of(*element) == Some(Trait::Float)
+            }
+            _ => false,
+        }
+    }
+
     /// `a @ b`: the matrix product of two matrices, of a matrix and a vector, or of a vector
     /// and a matrix.
-    fn matrix_product(&mut self, node: NodeId, left: Type<'db>, right: Type<'db>) -> Type<'db> {
+    pub(super) fn matrix_product(
+        &mut self,
+        node: NodeId,
+        left: Type<'db>,
+        right: Type<'db>,
+    ) -> Type<'db> {
         use TypeKind::{Array, Fixed};
         let product = match (left.kind(self.db), right.kind(self.db)) {
             (
@@ -268,6 +285,33 @@ impl<'db> Body<'db> {
             Some(kind) => Type::new(self.db, kind),
             None => self.shape_error(node, "@", left, right),
         }
+    }
+
+    /// `a.dot(b)` of two vectors of one type: the type of their elements. `bool`s are refused,
+    /// as `@` refuses them: `NumPy` gives a `bool` there, true where any pair is.
+    pub(super) fn dot_product(
+        &mut self,
+        node: NodeId,
+        base: Type<'db>,
+        element: Type<'db>,
+        other: NodeId,
+    ) -> Type<'db> {
+        let found = self.expression(other, Some(base));
+        self.expect(other, base, found, "the dot product needs");
+        if !matches!(base.kind(self.db), TypeKind::Array { rank: 1, .. })
+            && !matches!(base.kind(self.db), TypeKind::Fixed { shape, .. } if shape.rank() == 1)
+        {
+            let message = format!("`dot` needs a vector, found `{}`", self.show(base));
+            let hint = "for a matrix product, use `@`";
+            return self.lowerer.error(node, &message, "not rank 1", Some(hint));
+        }
+        if matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool)) {
+            let message = "`dot` needs numbers, found an array of `bool`s";
+            let hint = "`(a & b).any()` tells whether both are true anywhere, and \
+                        `(a & b).sum()` counts where";
+            return self.lowerer.error(node, message, "not numbers", Some(hint));
+        }
+        element
     }
 
     /// Reports two operands whose ranks or shapes do not match.

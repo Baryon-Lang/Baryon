@@ -1,0 +1,17 @@
+from collections import defaultdict, deque
+
+
+def main():
+    waiting = deque(["a", "it's"])
+    waiting.appendleft("first")
+    print(waiting, f"{waiting}", [waiting.copy()])
+    recent: deque[float] = deque(maxlen=2)
+    print(recent)
+    for flux in [1.0, 2.5, 6.0]:
+        recent.append(flux)
+    print(recent)
+    groups: defaultdict[str, list[int]] = defaultdict(list)
+    print(groups)
+    groups["a"].append(1)
+    groups["b"].append(2)
+    print(groups)

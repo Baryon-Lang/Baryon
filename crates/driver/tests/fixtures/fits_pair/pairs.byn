@@ -1,0 +1,47 @@
+"""`fits.getdata(path, header=True)`: an image and the header of the HDU it is in (roadmap
+4.2.5.10)."""
+
+import fits
+
+
+def both(path: str, ext: int) -> Raises[tuple[Array[f64, 2], fits.Header], OSError]:
+    return fits.getdata(path, ext, header=True)
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
+    header = fits.Header()
+    header["EXPTIME"] = 90.0
+    image = Array.arange(6.0).reshape((2, 3))
+    fits.writeto("one.fits", image, header, overwrite=True)
+    data, hdr = fits.getdata("one.fits", header=True)
+    seconds: f64 = hdr["EXPTIME"]
+    print(data, seconds, len(hdr))
+
+    # Without an HDU number, the first with an image, and its own header.
+    hdul = fits.HDUList([fits.PrimaryHDU(), fits.ImageHDU(image * 2.0, name="SCI")])
+    hdul.writeto("two.fits", overwrite=True)
+    data, hdr = fits.getdata("two.fits", header=True)
+    name: str = hdr["EXTNAME"]
+    print(data[1, 2], name, len(hdr))
+    pair: tuple[Array[f32, 2], fits.Header] = fits.getdata(
+        "two.fits", ext=1, header=True, checksum=False,
+    )
+    print(pair[0], len(pair[1]))
+    word = "one"
+    again, _ = fits.getdata(f"{word}.fits", header=True)
+    print(again.sum(), both("one.fits", 0)[0].sum(), fits.getdata("one.fits", header=False).sum())
+    for path, ext in [("none.fits", 0), ("two.fits", 5), ("two.fits", 0)]:
+        try:
+            data, hdr = both(path, ext)
+            print(data.shape)
+        except OSError as error:
+            print(error)
+    image = fits.getdata("one.fits", header=True)[0].copy()
+    print(image[0, 1])
+
+    # A compressed image gives its own header, not that of the table that holds it.
+    tiles = fits.CompImageHDU(Array.ones((40, 50)))
+    tiles.writeto("tiles.fits.fz", overwrite=True)
+    data, hdr = fits.getdata("tiles.fits.fz", header=True)
+    axes: int = hdr["NAXIS1"]
+    print(data.sum(), axes)
