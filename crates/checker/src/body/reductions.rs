@@ -68,7 +68,7 @@ impl<'db> Body<'db> {
                 types::Primitive::Integer(types::Integer::I64)
             }
             _ if name != "sum" => return Some(self.extreme_of(name, (sequence, ty), element)),
-            _ if self.trait_of(element) == Some(Trait::Float) => {
+            _ if self.trait_of(element).is_some_and(Trait::is_numeric) => {
                 return Some(self.parameter_sum(arguments, types, element));
             }
             _ => return Some(self.not_numbers(sequence, ty)),
@@ -102,9 +102,9 @@ impl<'db> Body<'db> {
         Some(self.sum_start(node, (arguments, types), primitive, element))
     }
 
-    /// The type of `sum(values)` or `sum(values, start)` whose elements are of the `Float` type
-    /// parameter `element`: that type. The start has it too, since the number type that holds
-    /// both would depend on the instance (roadmap 1.7.32).
+    /// The type of `sum(values)` or `sum(values, start)` whose elements are of the type
+    /// parameter `element`, a number: that type. The start has it too, since the number type that
+    /// holds both would depend on the instance (roadmap 1.7.32).
     fn parameter_sum(
         &mut self,
         arguments: &Arguments,

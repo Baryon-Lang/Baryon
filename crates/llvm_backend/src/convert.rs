@@ -36,9 +36,9 @@ impl<'db> Function<'_, '_, 'db> {
         to: Type<'db>,
     ) -> Result<String, Unsupported> {
         let value = value.to_owned();
-        // The checker refuses a complex number converted to a real type, but a type
-        // parameter's instance, `T(y)` with `y: U` under `Number` given `complex`, reaches here
-        // until each instance is checked (roadmap 1.7.32, issue #1211).
+        // The checker refuses a complex number converted to a real type, and `T(y)` where a call
+        // makes `y` complex and `T` real at that call (roadmap 1.7.32, issue #1211). This stands
+        // behind it, so that no such instance gives invalid IR.
         if self.complex_part(from).is_some() {
             return Err(Unsupported::new(format!(
                 "converting the complex type `{}` to the real type `{}` in an instance of a \
