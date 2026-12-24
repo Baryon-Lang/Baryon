@@ -185,9 +185,9 @@ def _pixels(points: Array[f64, 2], precision: int) -> str:
 
 def _degrees(position: SkyCoord, precision: int) -> Raises[str, ValueError]:
     """The longitude and latitude of `position` in its own frame, degrees."""
-    unit = unit_name(position.position.unit_code)
-    lon = angle_to(position.position.lon, unit, "deg")
-    lat = angle_to(position.position.lat, unit, "deg")
+    unit = unit_name(position._position.unit_code)
+    lon = angle_to(position._position.lon, unit, "deg")
+    lat = angle_to(position._position.lat, unit, "deg")
     return _fixed(lon, precision) + "," + _fixed(lat, precision)
 
 

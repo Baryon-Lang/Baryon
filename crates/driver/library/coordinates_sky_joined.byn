@@ -32,8 +32,8 @@ def _checked(first: SkyCoord[f64], other: SkyCoord[f64]) -> Raises[None, ValueEr
         )
     if first.has_distance != other.has_distance:
         raise ValueError("Input representations must all have the same type.")
-    moving = not (isnan(first.pm_lon_coslat) and isnan(first._radial_velocity_km_s))
-    if moving != (not (isnan(other.pm_lon_coslat) and isnan(other._radial_velocity_km_s))):
+    moving = not (isnan(first._pm_lon_coslat) and isnan(first._radial_velocity_km_s))
+    if moving != (not (isnan(other._pm_lon_coslat) and isnan(other._radial_velocity_km_s))):
         raise ValueError(
             "Input representations must either all contain differentials, or not contain "
             "differentials."
@@ -42,7 +42,7 @@ def _checked(first: SkyCoord[f64], other: SkyCoord[f64]) -> Raises[None, ValueEr
 
 def _own_attributes(first: SkyCoord[f64]) -> Attributes:
     """The attributes of `first` that its frame has, which the joined positions keep."""
-    out = first.attributes
+    out = first._attributes
     if out.dated is None:
         out.carried = None
         out.given = out.given & frame_attributes(first._frame_code)
@@ -59,7 +59,7 @@ def concatenate(
     n = 0
     first: SkyCoord[f64] | None = None
     for c in coords:
-        if c.rows is not None:
+        if c._rows is not None:
             raise ValueError("positions in a frame at many times cannot be concatenated")
         if len(c) > 0:
             one = c.at(0)
@@ -73,26 +73,26 @@ def concatenate(
             raise ValueError("concatenate needs at least one coordinate")
         return coords[0][0:0]
     out = SkyCoord(first, n)
-    out.attributes = _own_attributes(first)
+    out._attributes = _own_attributes(first)
     out.obstime = None
     moment = first.obstime
     if frame_attributes(first._frame_code) & OBSTIME != 0 and moment is not None:
         out.obstime = times_filled(moment, n)
     at = 0
     for c in coords:
-        turn = angle_factor(unit_name(c.position.unit_code), unit_name(out.position.unit_code))
-        scale = length_factor(c.position.length_unit, out.position.length_unit)
-        out.position.is_vector = out.position.is_vector and c.position.is_vector
+        turn = angle_factor(unit_name(c._position.unit_code), unit_name(out._position.unit_code))
+        scale = length_factor(c._position.length_unit, out._position.length_unit)
+        out._position.is_vector = out._position.is_vector and c._position.is_vector
         for i in range(len(c)):
-            out.position.lon[at] = c.position.lon[i] * turn
-            out.position.lat[at] = c.position.lat[i] * turn
-            out.position.distance[at] = c.position.distance[i] * scale
-            stretch = 1.0 if isnan(c.position.distance[i]) else scale
-            out.position.x[at] = c.position.x[i] * stretch
-            out.position.y[at] = c.position.y[i] * stretch
-            out.position.z[at] = c.position.z[i] * stretch
-            out.pm_lon_coslat[at] = c.pm_lon_coslat[i]
-            out.pm_lat[at] = c.pm_lat[i]
+            out._position.lon[at] = c._position.lon[i] * turn
+            out._position.lat[at] = c._position.lat[i] * turn
+            out._position.distance[at] = c._position.distance[i] * scale
+            stretch = 1.0 if isnan(c._position.distance[i]) else scale
+            out._position.x[at] = c._position.x[i] * stretch
+            out._position.y[at] = c._position.y[i] * stretch
+            out._position.z[at] = c._position.z[i] * stretch
+            out._pm_lon_coslat[at] = c._pm_lon_coslat[i]
+            out._pm_lat[at] = c._pm_lat[i]
             out._radial_velocity_km_s[at] = c._radial_velocity_km_s[i]
             at += 1
     return out

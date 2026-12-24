@@ -100,9 +100,9 @@ def part_values(positions: SkyCoord[Array[f64, 1]], held: HeldMany, at: int) -> 
     if at == 1:
         return degrees_many(held.lat, held.unit_code)
     if at == 2:
-        return positions.pm_lon_coslat.copy()
+        return positions._pm_lon_coslat.copy()
     if at == 3:
-        return positions.pm_lat.copy()
+        return positions._pm_lat.copy()
     return many_parsecs(held) if at == 4 else positions._radial_velocity_km_s.copy()
 
 
@@ -116,11 +116,11 @@ def ecsv_position_kind(
     It never raises `OSError`: the compiler calls it for `Table.write`, and its errors must be that
     call's."""
     frame = positions.frame_name
-    if not frame_is_stored(frame) or positions.rows is not None:
+    if not frame_is_stored(frame) or positions._rows is not None:
         message = f"positions in the frame '{frame}' cannot be written to a file yet"
         raise ValueError(message + "; transform them first, with `place.icrs`")
     # Positions that have been in an offset frame keep that they were, and nothing else of it.
-    if positions.attributes.given & ~(OBSTIME | EQUINOX | ORIGIN) != 0:
+    if positions._attributes.given & ~(OBSTIME | EQUINOX | ORIGIN) != 0:
         message = "these positions carry the place or the air of a frame they came through, which"
         raise ValueError(
             message + " a file would lose; make them again, `SkyCoord(c.ra, c.dec)`"
@@ -128,14 +128,14 @@ def ecsv_position_kind(
     code = positions._frame_code
     kind = PositionKind(frame.copy(), "", "", "", False, [], [], [])
     of_frame = frame_attributes(code)
-    if (of_frame | positions.attributes.given) & EQUINOX != 0:
+    if (of_frame | positions._attributes.given) & EQUINOX != 0:
         kind.equinox = _date_text(positions._equinox1, positions._equinox2)
     parts = frame_parts(frame)
     kind.parts = [parts[0].copy(), parts[1].copy()]
-    if _any(positions.position.distance):
+    if _any(positions._position.distance):
         kind.parts.append("distance")
-    if not positions.moved:
-        if _any(positions.pm_lon_coslat) or _any(positions.pm_lat):
+    if not positions._moved:
+        if _any(positions._pm_lon_coslat) or _any(positions._pm_lat):
             kind.parts.append(parts[2].copy())
             kind.parts.append(parts[3].copy())
         if _any(positions._radial_velocity_km_s):
@@ -167,7 +167,7 @@ def ecsv_position_cells(
             continue
         for at in range(len(names)):
             if names[at] == part:
-                values = part_values(positions, positions.position, at)
+                values = part_values(positions, positions._position, at)
                 for cell in csv_float_cells(values, "nan"):
                     cells.append(cell.copy())
     return cells

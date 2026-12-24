@@ -12,7 +12,7 @@ equinox.
 from astrobaryon.time import Time
 from coordinates_frames import equinox_parts
 from coordinates_frames_more import B1950_TT1, B1950_TT2
-from coordinates_frames_shown import fk4_alone
+from coordinates_frames_shown import frame_alone
 from coordinates_sky_parts import equinox_time
 
 
@@ -24,7 +24,7 @@ class FK4(Struct, Copy):
     _equinox1: f64  # the equinox, a two-part Julian date in TT
     _equinox2: f64
     _has_equinox: bool  # whether the equinox was given
-    obstime: Time[f64] | None  # the time of observation, `None` for the equinox
+    _obstime: Time[f64] | None  # the time of observation, `None` for the equinox
 
     def __init__(
         self, equinox: str | None = None, obstime: Time[f64] | None = None,
@@ -38,7 +38,7 @@ class FK4(Struct, Copy):
         self._equinox1 = parts[0]
         self._equinox2 = parts[1]
         self._has_equinox = equinox is not None
-        self.obstime = obstime
+        self._obstime = obstime
 
     def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
         """The frame at the time `equinox`, and at `obstime`:
@@ -46,12 +46,18 @@ class FK4(Struct, Copy):
         self._equinox1 = equinox.tt.jd1
         self._equinox2 = equinox.tt.jd2
         self._has_equinox = True
-        self.obstime = obstime
+        self._obstime = obstime
 
     @property
     def equinox(self) -> Time[f64]:
         """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
         return equinox_time(self._equinox1, self._equinox2)
+
+    @property
+    def obstime(self) -> Time[f64]:
+        """The time of observation given, or AstroPy's default for the frame, its equinox."""
+        given = self._obstime
+        return given if given is not None else self.equinox
 
     @property
     def name(self) -> str:
@@ -60,7 +66,7 @@ class FK4(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return fk4_alone("FK4", self._equinox1, self._equinox2, self.obstime)
+        return frame_alone("FK4", [f"equinox={self.equinox}", f"obstime={self.obstime}"])
 
 
 class FK4NoETerms(Struct, Copy):
@@ -70,7 +76,7 @@ class FK4NoETerms(Struct, Copy):
     _equinox1: f64  # the equinox, a two-part Julian date in TT
     _equinox2: f64
     _has_equinox: bool  # whether the equinox was given
-    obstime: Time[f64] | None  # the time of observation, `None` for the equinox
+    _obstime: Time[f64] | None  # the time of observation, `None` for the equinox
 
     def __init__(
         self, equinox: str | None = None, obstime: Time[f64] | None = None,
@@ -84,7 +90,7 @@ class FK4NoETerms(Struct, Copy):
         self._equinox1 = parts[0]
         self._equinox2 = parts[1]
         self._has_equinox = equinox is not None
-        self.obstime = obstime
+        self._obstime = obstime
 
     def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
         """The frame at the time `equinox`, and at `obstime`:
@@ -92,12 +98,18 @@ class FK4NoETerms(Struct, Copy):
         self._equinox1 = equinox.tt.jd1
         self._equinox2 = equinox.tt.jd2
         self._has_equinox = True
-        self.obstime = obstime
+        self._obstime = obstime
 
     @property
     def equinox(self) -> Time[f64]:
         """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
         return equinox_time(self._equinox1, self._equinox2)
+
+    @property
+    def obstime(self) -> Time[f64]:
+        """The time of observation given, or AstroPy's default for the frame, its equinox."""
+        given = self._obstime
+        return given if given is not None else self.equinox
 
     @property
     def name(self) -> str:
@@ -106,4 +118,4 @@ class FK4NoETerms(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return fk4_alone("FK4NoETerms", self._equinox1, self._equinox2, self.obstime)
+        return frame_alone("FK4NoETerms", [f"equinox={self.equinox}", f"obstime={self.obstime}"])

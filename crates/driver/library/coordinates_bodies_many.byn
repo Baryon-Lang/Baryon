@@ -68,11 +68,11 @@ def _in_gcrs(
     n = lon.shape[0]
     out = SkyCoord(ra=Array.zeros(n) * u.deg, dec=Array.zeros(n) * u.deg)
     out._frame_code = GCRS_FRAME
-    out.position = Held(lon.copy(), lat.copy(), 2, distance.copy(), length_unit, False,
+    out._position = Held(lon.copy(), lat.copy(), 2, distance.copy(), length_unit, False,
                         Array.zeros(n), Array.zeros(n), Array.zeros(n))
     out.obstime = time.copy()
-    out.rows = rows
-    out.attributes = Attributes(frame, None, given, observer, False, None)
+    out._rows = rows
+    out._attributes = Attributes(frame, None, given, observer, False, None)
     return out
 
 

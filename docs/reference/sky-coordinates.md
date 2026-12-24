@@ -99,11 +99,12 @@ name here, all of which it can be made in but Galactocentric.
   AstroPy's message, `'SkyCoord' object has no attribute 'ra'`.
 - **`distance`** is the distance in parsecs, NaN parsecs for a position without one;
   **`has_distance`** says which.
-- **`pm_ra_cosdec`**, **`pm_dec`**, **`pm_l_cosb`**, **`pm_b`** in mas/yr and
-  **`radial_velocity`** in km/s are the velocity, for one position or many. A transform between
-  the fixed frames carries it: `star.galactic.pm_l_cosb` is a catalog's proper motion in Galactic
-  longitude. [Velocities of stars](sky-velocities.md) has the frames, `v_x`, `v_y` and `v_z` in the
-  Galaxy, and the correction of a measured radial velocity.
+- **`pm_ra_cosdec`**, **`pm_dec`**, **`pm_l_cosb`**, **`pm_b`** and, in an ecliptic or offset
+  frame, **`pm_lon_coslat`** and **`pm_lat`** in mas/yr, and **`radial_velocity`** in km/s, are
+  the velocity, for one position or many. A transform between the fixed frames carries it:
+  `star.galactic.pm_l_cosb` is a catalog's proper motion in Galactic longitude. [Velocities of
+  stars](sky-velocities.md) has the frames, `v_x`, `v_y` and `v_z` in the Galaxy, and the
+  correction of a measured radial velocity.
 - **`to_string(style="decimal", precision=None, pad=False, ...)`** is the two angles as AstroPy
   writes them, `"decimal"`, `"dms"` or `"hmsdms"`: `star.to_string("hmsdms", precision=2)` is
   `17h57m47.05s +04d46m16.24s`. Many positions give a list of texts.

@@ -122,15 +122,15 @@ def positions_made(
                 if times is not None and len(times) > 0:
                     first = times.at(0)
                 equinox = (placed._equinox1, placed._equinox2)
-                placed.attributes.dated = made_frame(code, equinox, first)
+                placed._attributes.dated = made_frame(code, equinox, first)
         along = _part(kind, values, named[2])
         across = _part(kind, values, named[3])
         away = _part(kind, values, "radial_velocity")
         if (along is None) != (across is None):
             raise ValueError("only one of the two proper motions is there")
         if along is not None and across is not None:
-            placed.pm_lon_coslat = along
-            placed.pm_lat = across
+            placed._pm_lon_coslat = along
+            placed._pm_lat = across
         if away is not None:
             placed._radial_velocity_km_s = away
         return placed
