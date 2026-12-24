@@ -173,6 +173,7 @@ for those working on the library. A panic inside a function names the file it is
 | `special_bessel_real` | `jv`, `yv`, `iv`, `kv`, `jve`, `yve`, `ive`, `kve`, `jvp`, `yvp`, `ivp` and `kvp`, and the overloads of a complex argument |
 | `special_bessel_complex` | I e^−w and K eʷ of a complex w in the right half plane, the method behind the complex Bessel functions |
 | `special_bessel_hankel` | `hankel1`, `hankel2`, `hankel1e` and `hankel2e`, and the complex J, Y, I and K behind the overloads in `special_bessel_real` |
+| `special_bessel_zeros` | `jn_zeros`, `yn_zeros`, `jnp_zeros` and `ynp_zeros` |
 | `special_bessel_spherical` | `spherical_jn`, `spherical_yn`, `spherical_in` and `spherical_kn` |
 | `special_airy` | `airy` and `airye` |
 | `special_kelvin` | `kelvin`, `ber`, `bei`, `ker`, `kei`, `berp`, `beip`, `kerp` and `keip` |

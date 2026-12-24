@@ -134,3 +134,33 @@ def _along_4(x: InOut[Array[complex128, 4]], axis: int, sign: f64):
                 for t in range(length):
                     index[axis] = t
                     x[index[0], index[1], index[2], index[3]] = transformed[t]
+
+
+def fftn(x: Array[f64, 1]) -> Array[complex128, 1]:
+    """`fftn` of a real vector."""
+    return fftn(x.astype(complex128))
+
+
+def fftn(x: Array[f64, 2]) -> Array[complex128, 2]:
+    """`fftn` of a real matrix."""
+    return fftn(x.astype(complex128))
+
+
+def fftn(x: Array[f64, 3]) -> Array[complex128, 3]:
+    """`fftn` of a real rank-3 array."""
+    return fftn(x.astype(complex128))
+
+
+def ifftn(x: Array[f64, 1]) -> Array[complex128, 1]:
+    """`ifftn` of a real vector."""
+    return ifftn(x.astype(complex128))
+
+
+def ifftn(x: Array[f64, 2]) -> Array[complex128, 2]:
+    """`ifftn` of a real matrix."""
+    return ifftn(x.astype(complex128))
+
+
+def ifftn(x: Array[f64, 3]) -> Array[complex128, 3]:
+    """`ifftn` of a real rank-3 array."""
+    return ifftn(x.astype(complex128))

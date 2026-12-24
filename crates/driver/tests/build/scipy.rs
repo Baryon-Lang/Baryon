@@ -499,3 +499,14 @@ fn the_odeint_page_s_examples_run() -> io::Result<()> {
         include_str!("../../../../docs/reference/odeint.md"),
     )
 }
+
+/// `truncnorm` and `hypergeom`, the zeros of Bessel functions, and transforms of real arrays.
+#[test]
+fn more_functions_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "more-functions",
+        include_str!("../fixtures/scipy/more_functions.byn"),
+        include_str!("../fixtures/scipy/more_functions.txt"),
+        1e-11,
+    )
+}
