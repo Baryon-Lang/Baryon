@@ -259,11 +259,12 @@ Names along y are not offered.
 
 `imshow` draws `X[i, j]` as a cell centred on x = `j` and y = `i`, colored by its colormap from
 `vmin`, the first color, to `vmax`, the last; they default to the smallest and largest finite
-element, and a value outside them takes the end color, as matplotlib's does. NaN and infinity
-are left transparent. On a logarithmic axis each cell keeps its place on the scale. Row 0 is at the top, so the y axis runs downwards, until `origin="lower"` puts it
-at the bottom; `extent=(left, right, bottom, top)` stretches the image over that rectangle of
-data instead. With `aspect="equal"`, the default, a unit of x and of y have the same length, so
-the axes narrow about their centre as matplotlib's do; `aspect="auto"` lets the image fill them.
+element, and a value outside them takes the end color, as matplotlib's does. NaN and infinity are
+left transparent. On a logarithmic axis each cell keeps its place on the scale. Row 0 is at the top,
+so the y axis runs downwards, until `origin="lower"` puts it at the bottom; `extent=(left, right,
+bottom, top)` stretches the image over that rectangle of data instead. With `aspect="equal"`, the
+default, a unit of x and of y have the same length, so the axes narrow about their centre as
+matplotlib's do; `aspect="auto"` lets the image fill them.
 
 `cmap` is one of matplotlib's colormaps: `"viridis"`, `"plasma"`, `"inferno"`, `"magma"`,
 `"cividis"`, `"gray"`, `"Greys"`, `"Blues"`, `"Reds"`, `"Greens"`, `"YlOrRd"`, `"Spectral"`,
@@ -416,7 +417,8 @@ as `plot`'s [short form](#short-forms) does: `""` or `"-"` joins them with a lin
 `"o"` marks each one, `"o-"` does both, and `"none"` draws the bars alone. An error is an array with
 one value a point, or one number for them all. `capsize` puts a cap across each end of each bar,
 `capsize` points long on each side; the default, 0, draws none, as matplotlib's default does. The
-range shown covers the ends of the bars. An error below 0 panics, with matplotlib's words. A legend shows the bars, caps and points together.
+range shown covers the ends of the bars. An error below 0 panics, with matplotlib's words. A legend
+shows the bars, caps and points together.
 
 `fill_between` fills the polygon that runs along `y1` and back along `y2`, with no edge, in the
 next color of the cycle bars take from, as matplotlib's does; `alpha` from 0 to 1 sets its
@@ -658,11 +660,12 @@ dashes.
 ### Ranges and ticks
 
 Each axis shows the finite data with a margin of 5% of its spread on each side, as matplotlib's
-default, until `set_xlim` or `set_ylim` fixes it. With nothing drawn an axis shows 0 to 1, with
-no finite point in what is drawn -0.055 to 0.055, as matplotlib's does, and a line whose values are all equal is widened by 5% of its value. Fixed limits too close to tell apart
-are widened by 5% each way, as matplotlib widens them, and a NaN or infinite limit panics with
-matplotlib's message, `Axis limits cannot be NaN or Inf`. An axis can reach the largest `f64`,
-about 1.8e308, where matplotlib fails with `OverflowError`; a range wider than that panics.
+default, until `set_xlim` or `set_ylim` fixes it. With nothing drawn an axis shows 0 to 1, with no
+finite point in what is drawn -0.055 to 0.055, as matplotlib's does, and a line whose values are all
+equal is widened by 5% of its value. Fixed limits too close to tell apart are widened by 5% each
+way, as matplotlib widens them, and a NaN or infinite limit panics with matplotlib's message, `Axis
+limits cannot be NaN or Inf`. An axis can reach the largest `f64`, about 1.8e308, where matplotlib
+fails with `OverflowError`; a range wider than that panics.
 
 Ticks fall at multiples of a step of 1, 2, 2.5 or 5 times a power of ten, chosen so at most 9
 intervals fit, which is what matplotlib's `AutoLocator` chooses at the default figure size. Their
@@ -696,17 +699,17 @@ def main() -> Raises[None, OSError | ValueError]:
 
 ### Logarithmic axes
 
-`ax.set_xscale("log")` or `ax.set_yscale("log")`, or drawing with `loglog`, `semilogx` or
-`semilogy` in place of `plot`, lays an axis out by the logarithm of the value,
-base 10, as matplotlib's `"log"` scale does. The range follows the data above 0, with a margin of
-5% of its logarithm on each side; with no such data it is 1 to 10 and the margin. Such an axis has
-no place for 0: a marker there is left out, and a line, an area, a bar or an error bar that reaches 0
-or less leaves the axes at the low end, as matplotlib's do. So `hist`, whose bars start at 0, works
-on one, and an error bar longer than its value shows its upper half. A limit or a tick at or below 0
-is ignored, as in matplotlib: `set_ylim(0, 100)` starts where the data do. Ticks fall at powers of ten, every second or third one when many
-decades show, labelled `10⁻²`, `10⁰`, `10³` with the exponent raised; shorter minor ticks mark 2
-to 9 times each power when fewer than ten decades show. Inside one decade the minor ticks carry
-the labels instead, `2×10⁰`, `3×10⁰`, as matplotlib's do.
+`ax.set_xscale("log")` or `ax.set_yscale("log")`, or drawing with `loglog`, `semilogx` or `semilogy`
+in place of `plot`, lays an axis out by the logarithm of the value, base 10, as matplotlib's `"log"`
+scale does. The range follows the data above 0, with a margin of 5% of its logarithm on each side;
+with no such data it is 1 to 10 and the margin. Such an axis has no place for 0: a marker there is
+left out, and a line, an area, a bar or an error bar that reaches 0 or less leaves the axes at the
+low end, as matplotlib's do. So `hist`, whose bars start at 0, works on one, and an error bar longer
+than its value shows its upper half. A limit or a tick at or below 0 is ignored, as in matplotlib:
+`set_ylim(0, 100)` starts where the data do. Ticks fall at powers of ten, every second or third one
+when many decades show, labelled `10⁻²`, `10⁰`, `10³` with the exponent raised; shorter minor ticks
+mark 2 to 9 times each power when fewer than ten decades show. Inside one decade the minor ticks
+carry the labels instead, `2×10⁰`, `3×10⁰`, as matplotlib's do.
 
 ```python
 import byplot as plt

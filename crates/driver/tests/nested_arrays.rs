@@ -93,3 +93,58 @@ error: an array built from nested lists holds a copy type such as `f64`, found `
   |               ^^^^^ not a copy type"
     );
 }
+
+/// Only numbers written in the call mix (roadmap 1.14.59): a plain list, a variable beside a
+/// float and a whole number that an `f64` cannot hold exactly are still errors, each reported
+/// once.
+#[test]
+fn only_written_numbers_mix() {
+    let program = r"
+def main() -> None:
+    n = 3
+    a = Array([1, 2.5])
+    b = [1, 2.5]
+    c = Array([n, 2.5])
+    d = Array([9007199254740993, 0.5])
+    e = Array([1, 99999999999999999999, 0.5])
+    print(a, b, c, d, e)
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: list items must share one type, found `i64` and `f64`
+ --> main.byn:4:13
+  |
+4 |     b = [1, 2.5]
+  |             ^^^ a different type
+  = note: write each number as the same type: `1.0` for `1`, and `f64(n)` for an integer `n`
+
+error: list items must share one type, found `i64` and `f64`
+ --> main.byn:5:19
+  |
+5 |     c = Array([n, 2.5])
+  |                   ^^^ a different type
+  = note: write each number as the same type: `1.0` for `1`, and `f64(n)` for an integer `n`
+
+error: list items must share one type, found `i64` and `f64`
+ --> main.byn:6:34
+  |
+6 |     d = Array([9007199254740993, 0.5])
+  |                                  ^^^ a different type
+  = note: write each number as the same type: `1.0` for `1`, and `f64(n)` for an integer `n`
+
+error: this integer does not fit in `i64`
+ --> main.byn:7:19
+  |
+7 |     e = Array([1, 99999999999999999999, 0.5])
+  |                   ^^^^^^^^^^^^^^^^^^^^ too large
+  = note: integers are 64-bit, from -2^63 to 2^63 - 1
+
+error: list items must share one type, found `i64` and `f64`
+ --> main.byn:7:41
+  |
+7 |     e = Array([1, 99999999999999999999, 0.5])
+  |                                         ^^^ a different type
+  = note: write each number as the same type: `1.0` for `1`, and `f64(n)` for an integer `n`"
+    );
+}

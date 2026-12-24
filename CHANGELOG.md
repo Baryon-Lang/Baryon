@@ -2260,6 +2260,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   orders of eight columns are read in 0.040 s on 4 cores where they took 0.110. It needs room for
   one more column on each core besides the frame, where it needed one in all
   ([Cost](docs/reference/parquet-files.md#cost), roadmap 3.14.10).
+- `Array([1, 2.5])` holds floats, as in NumPy: a whole number written before a float used to be an
+  error, though `Array([2.5, 1])` worked. Rows mix too, `Array([[1, 2.5], [3, 4]])`. A whole number
+  that no `f64` holds exactly stays an error there, and so does a plain list `[1, 2.5]`
+  ([From nested lists](docs/reference/arrays.md#from-nested-lists), roadmap 1.14.59).
 
 ### Fixed
 
@@ -2596,12 +2600,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   where 1, 10 and 100 were drawn alike ([#3112](https://github.com/Baryon-Lang/Baryon/issues/3112));
   an error bar longer than its value shows its upper half, where it was left out
   ([#3113](https://github.com/Baryon-Lang/Baryon/issues/3113)); an image's cells lie at their values
-  ([#3114](https://github.com/Baryon-Lang/Baryon/issues/3114)); and `set_ylim(0, 10)` no longer stops the
-  program ([#3115](https://github.com/Baryon-Lang/Baryon/issues/3115)). All found by Claude, roadmap 3.15.20.
+  ([#3114](https://github.com/Baryon-Lang/Baryon/issues/3114)); and `set_ylim(0, 10)` no longer
+  stops the program ([#3115](https://github.com/Baryon-Lang/Baryon/issues/3115)). All found by
+  Claude, roadmap 3.15.20.
 - An infinite pixel in `imshow` and `pcolormesh` is left clear, as NaN is
-  ([#3116](https://github.com/Baryon-Lang/Baryon/issues/3116)), `hist` leaves NaN elements out, a line
-  whose values differ in their last digits alone gets ticks that can be read, and an error below 0
-  in `errorbar` panics with matplotlib's words, found by Claude, roadmap 3.15.20.
+  ([#3116](https://github.com/Baryon-Lang/Baryon/issues/3116)), `hist` leaves NaN elements out, a
+  line whose values differ in their last digits alone gets ticks that can be read, and an error
+  below 0 in `errorbar` panics with matplotlib's words, found by Claude, roadmap 3.15.20.
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
