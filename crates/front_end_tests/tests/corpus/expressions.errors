@@ -1,9 +1,9 @@
-error: `lambda` is not supported
+error: a `lambda` is written as an argument of a call
  --> expressions.byn:2:14
   |
 2 |     square = lambda x: x * x
   |              ^^^^^^^^^^^^^^^
-  = note: pass a function defined with `def` at the top level of the module instead
+  = note: `sorted(words, key=lambda word: len(word))` runs it and lets go of it; a function to keep, store or return is defined with `def` at the top level of the module
 
 error: generator expressions are not supported
  --> expressions.byn:7:17
