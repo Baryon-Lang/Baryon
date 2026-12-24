@@ -19,7 +19,9 @@ impl<'db> Body<'db> {
         if self.compares_no_function(node, symbol, (left, right)) {
             return;
         }
-        if self.compared_sequences(node, operator, left, right) {
+        if self.compared_sequences(node, operator, left, right)
+            || self.compared_sets(node, operator, left, right)
+        {
             return;
         }
         let ordering = matches!(

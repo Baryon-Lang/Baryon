@@ -60,6 +60,7 @@ library modules that keep a Python module's name.
 | `xs.pop(i)` with `i = -1` takes the last element out | `xs.pop(-1)` does; a negative index computed at run time panics, as in `xs[i]`. `xs.insert(i, x)` takes any `i`, as in Python | [Lists](collection-types.md#lists) |
 | `xs.remove(x)` and `xs.index(x)` raise `ValueError` when `x` is missing | The program stops: `'flux' is not in the list` | A missing `dict` key does the same. Ask `if x in xs:` first when it may be missing. [Lists](collection-types.md#lists) |
 | Any hashable value is a `dict` key, floats included, and `d[k]` for a missing key raises `KeyError` | Keys are integers, `bool`, `str`, enums and tuples of them; a missing key panics | A float key that misses by rounding is a silent bug. [Dictionaries](collection-types.md#dictionaries) |
+| A `set` keeps no order, and its loop may go differently on each run; `union`, `issubset` and others name what the operators do | A `set` keeps the order its elements were added in; `a \| b` and `a <= b` are the one spelling | A program prints and computes the same on every run. [Sets](collection-types.md#sets) |
 
 ### Errors
 
@@ -145,7 +146,7 @@ library modules that keep a Python module's name.
 
 `lambda` and nested functions, generators and `yield`, `async`, `global` and `nonlocal`, `del`
 other than `del d[k]`, `*args` in a definition, `*` on anything but a tuple in a call, `**kwargs`,
-star assignment, `:=`, `set` displays, `set` comprehensions, generator expressions but in
+star assignment, `:=`, generator expressions but in
 [`sum`, `any` and `all`](built-in-functions.md#generators-in-sum-any-and-all), `try` with
 `else`, `raise ... from`, `with` other than `with unsafe:`, files and
 [context managers](syntax.md#with-and-context-managers), decorators other than `@test`, `@bench`,

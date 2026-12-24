@@ -41,25 +41,35 @@ impl<'db> Builder<'db> {
         let made = Place::from(self.temporary(ty, node));
         self.assign(made.clone(), Rvalue::Aggregate(ty, Vec::new()), node);
         let list = made.clone();
-        let append = &mut |builder: &mut Self, from, element| {
+        self.each_walked(source, node, &mut |builder, from, element| {
             let copy = builder.copied_part(from, element, node);
             let nothing = Type::new(builder.db, TypeKind::None);
             let done = Place::from(builder.temporary(nothing, node));
             let arguments = vec![Argument::InOut(list.clone()), Argument::Owned(copy)];
             builder.builtin_call(Builtin::Append, arguments, done, node);
-        };
+        });
+        self.assign(place.clone(), Rvalue::Use(Operand::Move(made)), node);
+    }
+
+    /// Runs `visit` with the place and the type of each element of `source`, in the order a
+    /// `for` loop gives them, for the call `node`.
+    pub(crate) fn each_walked(
+        &mut self,
+        source: NodeId,
+        node: NodeId,
+        visit: &mut dyn FnMut(&mut Self, Place, Type<'db>),
+    ) {
         let pass = &mut |builder: &mut Self, next, _| {
             builder.terminate(TerminatorKind::Goto(next), node);
         };
         if self.is_dict_loop(source) {
-            self.dict_entries(node, source, append, pass);
+            self.dict_entries(node, source, visit, pass);
         } else {
             let Some(walk) = self.walk(source, false) else {
                 return;
             };
-            self.walk_loop((node, node, source), &walk, append, pass);
+            self.walk_loop((node, node, source), &walk, visit, pass);
         }
-        self.assign(place.clone(), Rvalue::Use(Operand::Move(made)), node);
     }
 
     /// Whether the call `node` gives something only a loop reads: `d.keys()`, `d.values()` or
