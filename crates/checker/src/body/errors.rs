@@ -189,15 +189,16 @@ impl<'db> Body<'db> {
             if self.tree.span(node).start() >= before {
                 continue;
             }
-            if let Some(target) = self.tree.child(node, Role::Target)
-                && matches!(
-                    self.tree.kind(node),
-                    SyntaxKind::Assign
-                        | SyntaxKind::AnnotatedAssign
-                        | SyntaxKind::AugmentedAssign
-                        | SyntaxKind::For
-                )
-                && let Some(found) = self.names_binding(target, binding)
+            if matches!(
+                self.tree.kind(node),
+                SyntaxKind::Assign
+                    | SyntaxKind::AnnotatedAssign
+                    | SyntaxKind::AugmentedAssign
+                    | SyntaxKind::For
+            ) && let Some(found) = self
+                .tree
+                .children_with(node, Role::Target)
+                .find_map(|target| self.names_binding(target, binding))
             {
                 return Some(found);
             }

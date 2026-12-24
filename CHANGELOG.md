@@ -624,6 +624,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `[T: Float]`. A type that lacks a form, such as complex numbers for `max` or a struct with no
   `__eq__` for `==`, is an error at the call, with the form beside it
   ([What a bound allows](docs/reference/generics.md#what-a-bound-allows), roadmap 1.7.32).
+- **Assignment to several targets**, `rows = columns = 100` and `self.x = self.y = 0.0`, for values
+  copied by their bits; for a list, an array or a `str`, which Python would share, the error shows the
+  lines to write ([Several targets](docs/reference/values-and-references.md#several-targets), roadmap
+  1.7.98).
 
 ### Changed
 
