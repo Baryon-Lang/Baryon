@@ -1,12 +1,14 @@
 """`curve_fit`: the parameters of a model that fit a curve through points (roadmaps 3.20.2,
-3.20.17 and 3.20.18), as `scipy.optimize.curve_fit` with `method="lm"`, or with `bounds=` and
-`method="trf"`.
+3.20.17, 3.20.18 and 3.20.20), as `scipy.optimize.curve_fit` with `method="lm"`, or with `bounds=`
+and `method="trf"`.
 
 A model is written as in SciPy, `f(x, a, b)`, with one number for each of its one to six
 parameters, or takes them all as one array, `f(x, p)`, which has no limit on how many. Each way is
 an overload, told apart by what `f` takes (decision 0071 point 2, amended 2026-12-24). A model of
 numbers is handed to the fitter as `lambda x, p: f(x, p[0], p[1])`, so both take the same steps to
-the same bits. `optimize_lmdif` holds the steps, and `optimize_bounded_fit` those with bounds.
+the same bits. The first guess of two numbers or more may be a list too, `p0=[10, 2, 0]`, in the
+overloads at the end of the file, which make it an array. `optimize_lmdif` holds the steps, and
+`optimize_bounded_fit` those with bounds.
 """
 
 from math import inf, isfinite, isnan
@@ -556,3 +558,183 @@ def fitted(
             for j in range(n):
                 pcov[i, j] = inf
     return (fit.x, pcov)
+
+
+def curve_fit(
+    f: Callable[[Array[f64, 1], f64, f64], Array[f64, 1]],
+    xdata: Array[f64, 1], ydata: Array[f64, 1], p0: list[f64],
+    sigma: Array[f64, 1] | None = None, absolute_sigma: bool = False,
+    *,
+    method: Literal["lm"] = "lm", ftol: f64 = 1.49012e-8, xtol: f64 = 1.49012e-8, gtol: f64 = 0.0,
+    maxfev: int = 0, epsfcn: f64 = 2.220446049250313e-16, factor: f64 = 100.0,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError]:
+    """`curve_fit` for a model of two parameters, with `p0` written as a list."""
+    return curve_fit(
+        f, xdata, ydata, Array(p0), sigma, absolute_sigma,
+        method="lm", ftol=ftol, xtol=xtol, gtol=gtol, maxfev=maxfev, epsfcn=epsfcn, factor=factor,
+    )
+
+
+def curve_fit(
+    f: Callable[[Array[f64, 1], f64, f64, f64], Array[f64, 1]],
+    xdata: Array[f64, 1], ydata: Array[f64, 1], p0: list[f64],
+    sigma: Array[f64, 1] | None = None, absolute_sigma: bool = False,
+    *,
+    method: Literal["lm"] = "lm", ftol: f64 = 1.49012e-8, xtol: f64 = 1.49012e-8, gtol: f64 = 0.0,
+    maxfev: int = 0, epsfcn: f64 = 2.220446049250313e-16, factor: f64 = 100.0,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError]:
+    """`curve_fit` for a model of three parameters, with `p0` written as a list."""
+    return curve_fit(
+        f, xdata, ydata, Array(p0), sigma, absolute_sigma,
+        method="lm", ftol=ftol, xtol=xtol, gtol=gtol, maxfev=maxfev, epsfcn=epsfcn, factor=factor,
+    )
+
+
+def curve_fit(
+    f: Callable[[Array[f64, 1], f64, f64, f64, f64], Array[f64, 1]],
+    xdata: Array[f64, 1], ydata: Array[f64, 1], p0: list[f64],
+    sigma: Array[f64, 1] | None = None, absolute_sigma: bool = False,
+    *,
+    method: Literal["lm"] = "lm", ftol: f64 = 1.49012e-8, xtol: f64 = 1.49012e-8, gtol: f64 = 0.0,
+    maxfev: int = 0, epsfcn: f64 = 2.220446049250313e-16, factor: f64 = 100.0,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError]:
+    """`curve_fit` for a model of four parameters, with `p0` written as a list."""
+    return curve_fit(
+        f, xdata, ydata, Array(p0), sigma, absolute_sigma,
+        method="lm", ftol=ftol, xtol=xtol, gtol=gtol, maxfev=maxfev, epsfcn=epsfcn, factor=factor,
+    )
+
+
+def curve_fit(
+    f: Callable[[Array[f64, 1], f64, f64, f64, f64, f64], Array[f64, 1]],
+    xdata: Array[f64, 1], ydata: Array[f64, 1], p0: list[f64],
+    sigma: Array[f64, 1] | None = None, absolute_sigma: bool = False,
+    *,
+    method: Literal["lm"] = "lm", ftol: f64 = 1.49012e-8, xtol: f64 = 1.49012e-8, gtol: f64 = 0.0,
+    maxfev: int = 0, epsfcn: f64 = 2.220446049250313e-16, factor: f64 = 100.0,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError]:
+    """`curve_fit` for a model of five parameters, with `p0` written as a list."""
+    return curve_fit(
+        f, xdata, ydata, Array(p0), sigma, absolute_sigma,
+        method="lm", ftol=ftol, xtol=xtol, gtol=gtol, maxfev=maxfev, epsfcn=epsfcn, factor=factor,
+    )
+
+
+def curve_fit(
+    f: Callable[[Array[f64, 1], f64, f64, f64, f64, f64, f64], Array[f64, 1]],
+    xdata: Array[f64, 1], ydata: Array[f64, 1], p0: list[f64],
+    sigma: Array[f64, 1] | None = None, absolute_sigma: bool = False,
+    *,
+    method: Literal["lm"] = "lm", ftol: f64 = 1.49012e-8, xtol: f64 = 1.49012e-8, gtol: f64 = 0.0,
+    maxfev: int = 0, epsfcn: f64 = 2.220446049250313e-16, factor: f64 = 100.0,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError]:
+    """`curve_fit` for a model of six parameters, with `p0` written as a list."""
+    return curve_fit(
+        f, xdata, ydata, Array(p0), sigma, absolute_sigma,
+        method="lm", ftol=ftol, xtol=xtol, gtol=gtol, maxfev=maxfev, epsfcn=epsfcn, factor=factor,
+    )
+
+
+def curve_fit(
+    f: Callable[[Array[f64, 1], f64, f64], Array[f64, 1]],
+    xdata: Array[f64, 1], ydata: Array[f64, 1], p0: list[f64],
+    sigma: Array[f64, 1] | None = None, absolute_sigma: bool = False,
+    *,
+    bounds: tuple[Array[f64, 1], Array[f64, 1]], method: Literal["trf"] = "trf",
+    ftol: f64 | None = 1e-8, xtol: f64 | None = 1e-8, gtol: f64 | None = 1e-8,
+    x_scale: Array[f64, 1] | None = None,
+    loss: Literal["linear", "soft_l1", "huber", "cauchy", "arctan"] = "linear", f_scale: f64 = 1.0,
+    max_nfev: int | None = None,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError | ValueError]:
+    """`curve_fit` with `bounds=` for a model of two parameters, with `p0` written as a list."""
+    check_count(len(p0), 2)
+    scales: Array[f64, 1] | None = x_scale.copy() if x_scale is not None else None
+    options = FitOptions(ftol, xtol, gtol, scales, loss.copy(), f_scale, max_nfev)
+    return fitted_between(
+        lambda x, p: f(x, p[0], p[1]),
+        xdata, ydata, Array(p0), sigma, absolute_sigma, bounds, options,
+    )
+
+
+def curve_fit(
+    f: Callable[[Array[f64, 1], f64, f64, f64], Array[f64, 1]],
+    xdata: Array[f64, 1], ydata: Array[f64, 1], p0: list[f64],
+    sigma: Array[f64, 1] | None = None, absolute_sigma: bool = False,
+    *,
+    bounds: tuple[Array[f64, 1], Array[f64, 1]], method: Literal["trf"] = "trf",
+    ftol: f64 | None = 1e-8, xtol: f64 | None = 1e-8, gtol: f64 | None = 1e-8,
+    x_scale: Array[f64, 1] | None = None,
+    loss: Literal["linear", "soft_l1", "huber", "cauchy", "arctan"] = "linear", f_scale: f64 = 1.0,
+    max_nfev: int | None = None,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError | ValueError]:
+    """`curve_fit` with `bounds=` for a model of three parameters, with `p0` written as a list."""
+    check_count(len(p0), 3)
+    scales: Array[f64, 1] | None = x_scale.copy() if x_scale is not None else None
+    options = FitOptions(ftol, xtol, gtol, scales, loss.copy(), f_scale, max_nfev)
+    return fitted_between(
+        lambda x, p: f(x, p[0], p[1], p[2]),
+        xdata, ydata, Array(p0), sigma, absolute_sigma, bounds, options,
+    )
+
+
+def curve_fit(
+    f: Callable[[Array[f64, 1], f64, f64, f64, f64], Array[f64, 1]],
+    xdata: Array[f64, 1], ydata: Array[f64, 1], p0: list[f64],
+    sigma: Array[f64, 1] | None = None, absolute_sigma: bool = False,
+    *,
+    bounds: tuple[Array[f64, 1], Array[f64, 1]], method: Literal["trf"] = "trf",
+    ftol: f64 | None = 1e-8, xtol: f64 | None = 1e-8, gtol: f64 | None = 1e-8,
+    x_scale: Array[f64, 1] | None = None,
+    loss: Literal["linear", "soft_l1", "huber", "cauchy", "arctan"] = "linear", f_scale: f64 = 1.0,
+    max_nfev: int | None = None,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError | ValueError]:
+    """`curve_fit` with `bounds=` for a model of four parameters, with `p0` written as a list."""
+    check_count(len(p0), 4)
+    scales: Array[f64, 1] | None = x_scale.copy() if x_scale is not None else None
+    options = FitOptions(ftol, xtol, gtol, scales, loss.copy(), f_scale, max_nfev)
+    return fitted_between(
+        lambda x, p: f(x, p[0], p[1], p[2], p[3]),
+        xdata, ydata, Array(p0), sigma, absolute_sigma, bounds, options,
+    )
+
+
+def curve_fit(
+    f: Callable[[Array[f64, 1], f64, f64, f64, f64, f64], Array[f64, 1]],
+    xdata: Array[f64, 1], ydata: Array[f64, 1], p0: list[f64],
+    sigma: Array[f64, 1] | None = None, absolute_sigma: bool = False,
+    *,
+    bounds: tuple[Array[f64, 1], Array[f64, 1]], method: Literal["trf"] = "trf",
+    ftol: f64 | None = 1e-8, xtol: f64 | None = 1e-8, gtol: f64 | None = 1e-8,
+    x_scale: Array[f64, 1] | None = None,
+    loss: Literal["linear", "soft_l1", "huber", "cauchy", "arctan"] = "linear", f_scale: f64 = 1.0,
+    max_nfev: int | None = None,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError | ValueError]:
+    """`curve_fit` with `bounds=` for a model of five parameters, with `p0` written as a list."""
+    check_count(len(p0), 5)
+    scales: Array[f64, 1] | None = x_scale.copy() if x_scale is not None else None
+    options = FitOptions(ftol, xtol, gtol, scales, loss.copy(), f_scale, max_nfev)
+    return fitted_between(
+        lambda x, p: f(x, p[0], p[1], p[2], p[3], p[4]),
+        xdata, ydata, Array(p0), sigma, absolute_sigma, bounds, options,
+    )
+
+
+def curve_fit(
+    f: Callable[[Array[f64, 1], f64, f64, f64, f64, f64, f64], Array[f64, 1]],
+    xdata: Array[f64, 1], ydata: Array[f64, 1], p0: list[f64],
+    sigma: Array[f64, 1] | None = None, absolute_sigma: bool = False,
+    *,
+    bounds: tuple[Array[f64, 1], Array[f64, 1]], method: Literal["trf"] = "trf",
+    ftol: f64 | None = 1e-8, xtol: f64 | None = 1e-8, gtol: f64 | None = 1e-8,
+    x_scale: Array[f64, 1] | None = None,
+    loss: Literal["linear", "soft_l1", "huber", "cauchy", "arctan"] = "linear", f_scale: f64 = 1.0,
+    max_nfev: int | None = None,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], RuntimeError | ValueError]:
+    """`curve_fit` with `bounds=` for a model of six parameters, with `p0` written as a list."""
+    check_count(len(p0), 6)
+    scales: Array[f64, 1] | None = x_scale.copy() if x_scale is not None else None
+    options = FitOptions(ftol, xtol, gtol, scales, loss.copy(), f_scale, max_nfev)
+    return fitted_between(
+        lambda x, p: f(x, p[0], p[1], p[2], p[3], p[4], p[5]),
+        xdata, ydata, Array(p0), sigma, absolute_sigma, bounds, options,
+    )

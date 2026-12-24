@@ -446,13 +446,12 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     assert_eq!(
         notes,
         [
-            "`p0` takes `Array[f64, 1]` or `f64 | None` or `Array[f64, 1] | None`, found \
-             `list[f64]`; write `1.5`",
+            "with the other arguments, `p0` takes `f64 | None`, found `list[f64]`; write `1.5`",
             "with the other arguments, `p0` takes `f64 | None`, found `Array[f64, 1]`; write `1.5`",
             "with the other arguments, `p0` takes `f64 | None`, found `Array[f64, 1]`",
             "`bounds` takes `tuple[Array[f64, 1], Array[f64, 1]]` or `tuple[f64, f64]`, found \
              `tuple[list[f64], list[i64]]`; write `(0.0, 5)`",
-            "`p0` takes `Array[f64, 1]` or `f64 | None` or `Array[f64, 1] | None`, found \
+            "`p0` takes `Array[f64, 1]` or `f64 | None` or `Array[f64, 1] | None` or 1 more, found \
              `list[i64]`",
         ],
         "{output}"
