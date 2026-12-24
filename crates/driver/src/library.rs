@@ -664,6 +664,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "regions_region",
     "sgi_files",
     "shown_numbers",
+    "shutil",
     "signal",
     "signal.windows",
     "signal_convolution",

@@ -9,7 +9,6 @@
 
 use super::Body;
 use super::calls::Arguments;
-use database::library_module;
 use syntax::{NodeId, SyntaxKind};
 use types::{Call, Callee, Integer, Key, Primitive, StandardType, Type, TypeKind};
 
@@ -185,7 +184,7 @@ impl<'db> Body<'db> {
             "read" | "readline" => Some(str),
             "readlines" => Some(Type::new(self.db, TypeKind::List(str))),
             "flush" | "close" => Some(nothing),
-            "_share" if library_module(self.lowerer.file.source(self.db).name()).is_some() => {
+            "_share" if self.in_library() => {
                 Some(Type::new(self.db, TypeKind::Standard(StandardType::File)))
             }
             "write" => None,

@@ -109,3 +109,38 @@ what they do, and are as fast; `reduce` is for the rest. It costs one direct cal
 | `@lru_cache`, `@cache` | Keep a `dict` and pass it to the function | A program has no variables that every call shares |
 | `partial(f, 2)` | `lambda x: f(2, x)`, written in the call that takes it | A function value holds no arguments |
 | `cmp_to_key(f)` | `key=` with a tuple | A key is compared as a value |
+
+## `shutil`
+
+Files and whole folders copied, moved and removed (roadmap 1.7.117):
+
+```python
+import shutil
+
+
+def main() -> Raises[None, OSError]:
+    shutil.copytree("runs/2026", "backup/2026")
+    shutil.copy2("notes.txt", "backup")          # backup/notes.txt
+    shutil.move("report.pdf", "backup/final.pdf")
+    shutil.rmtree("runs/old")
+```
+
+| Function | What it does |
+| --- | --- |
+| `copyfile(src, dst)` | Copies the contents of a file to the file `dst` |
+| `copy(src, dst)` | Copies a file and who may read, write and run it, to `dst`, or into it when it is a folder |
+| `copy2(src, dst)` | As `copy`, and when the file was last read and changed |
+| `copytree(src, dst, dirs_exist_ok=False)` | Copies a folder with everything in it to a new folder `dst`, or adds to one that exists |
+| `move(src, dst)` | Moves a file or a folder to `dst`, or into it when it is a folder; to another disk, copies and then removes |
+| `rmtree(path)` | Removes a folder and everything in it, for good. Of a link inside, only the link goes |
+
+A path is a `str` or a [`Path`](files-and-processes.md#paths). Each that makes something gives its
+path as a `str`. Each raises [`OSError`](files-and-processes.md#errors-oserror) when the system
+refuses, with the `kind` that says why.
+
+| Python | Baryon | Why |
+| --- | --- | --- |
+| `copytree` goes on past a file it cannot copy, then raises an error listing all | It stops at the first | One error, raised where it happened |
+| `copyfile(a, a)` raises `SameFileError` | It raises `OSError`; the file stays as it was | `OSError` is the one error of files |
+| `rmtree(path, ignore_errors=True)`, `copytree(ignore=...)`, `symlinks=True` | Not built | Write the `try`, or a loop over `os.listdir` |
+| `disk_usage`, `which`, `make_archive`, `unpack_archive`, `get_terminal_size` | Not built | Add them to the roadmap's ideas when a program needs one |
