@@ -2607,6 +2607,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([#3116](https://github.com/Baryon-Lang/Baryon/issues/3116)), `hist` leaves NaN elements out, a
   line whose values differ in their last digits alone gets ticks that can be read, and an error
   below 0 in `errorbar` panics with matplotlib's words, found by Claude, roadmap 3.15.20.
+- Assigning to what is looked up in a file is a compile error that shows how to write it.
+  `ds.variables["temp"] = v`, `ds.dimensions["time"] = d` and `f["run1/temp"] = d` of a NetCDF or
+  HDF5 file **read memory that was never set**; the same by unpacking, `ds.variables["temp"][:] +=
+  1.0`, `f["temp"][...] += 1.0`, `header.comments["EXPTIME"] += " (s)"` and
+  `Array.load("run.npz")["temp"], n = x, 1` did nothing at all. The forms that write a file have not
+  changed ([#3118](https://github.com/Baryon-Lang/Baryon/issues/3118), found by Claude, roadmap
+  1.9.2226).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

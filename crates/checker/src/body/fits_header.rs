@@ -192,7 +192,7 @@ impl<'db> Body<'db> {
 
     /// The header whose `comments` the attribute `node` reads, `header.comments`, or
     /// `None` for any other node.
-    fn comments_of(&mut self, node: NodeId) -> Option<NodeId> {
+    pub(super) fn comments_of(&mut self, node: NodeId) -> Option<NodeId> {
         let header = self.tree.child(node, Role::Value)?;
         let attribute = self.tree.child(node, Role::Attribute)?;
         let comments = self.tree.kind(node) == SyntaxKind::Attribute
