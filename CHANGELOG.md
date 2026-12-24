@@ -1727,6 +1727,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `groupby` and `merge` of columns that may hold `None` are faster, with the same results: a million
   rows add up by group in 2.7 ms on four cores, from 14, and join on such a key of numbers in 14 ms,
   from 60 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.44).
+- `DataFrame.read_csv` takes `comment="#"`, `thousands="."` and `decimal=","`, so files with notes
+  in them and files that write 1234.5 as `1.234,5` are read without cleaning them first
+  ([CSV files](docs/reference/csv-files.md#comments-and-the-marks-of-numbers)).
 
 ### Fixed
 
