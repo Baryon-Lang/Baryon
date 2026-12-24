@@ -5,7 +5,7 @@
 //! memory. Panics cannot be caught (decision 0005), so ending the process is the whole job: print
 //! the message, where it happened and the calls that led there, then exit with [`EXIT_STATUS`].
 
-use crate::{Location, backtrace};
+use crate::{Location, backtrace, panic_notes};
 use std::fmt;
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -216,8 +216,8 @@ pub(crate) fn report(failure: Failure<'_>, location: Option<&Location>) -> Strin
 /// and the process exits once.
 pub(crate) static PANICKING: AtomicBool = AtomicBool::new(false);
 
-/// Prints the panic's [`report`] and the [`backtrace`] of the calling thread to standard error,
-/// and ends the process with [`EXIT_STATUS`].
+/// Prints the panic's [`report`], the [`backtrace`] of the calling thread and what to do about the
+/// failure ([`panic_notes`]) to standard error, and ends the process with [`EXIT_STATUS`].
 ///
 /// This is the runtime's one place that prints and exits: it is the job the language reference
 /// gives a panic. When threads of a parallel loop panic at once, the first one reports and the
@@ -231,7 +231,10 @@ pub(crate) fn panic(failure: Failure<'_>, location: Option<&Location>) -> ! {
     crate::deep_calls::reporting();
     // What the program printed before the panic comes first, its unended line included.
     crate::print::flush();
-    let text = report(failure, location) + &backtrace::capture().text;
+    let mut text = report(failure, location) + &backtrace::capture().text;
+    if let Some(note) = panic_notes::note(failure) {
+        text = text + "note: " + &note + "\n";
+    }
     {
         // The race check's stream lock is released before the exit, which Helgrind would
         // otherwise report as a thread exiting while it holds a lock.

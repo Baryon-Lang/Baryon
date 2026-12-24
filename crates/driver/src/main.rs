@@ -141,6 +141,9 @@ fn main() -> ExitCode {
     let watching = arguments.first().is_some_and(|command| command == "watch");
     let run_each = take_flag(&mut arguments, watching, RUN);
     let outcome = match arguments.as_slice() {
+        [command, flag] if let Some(help) = usage::help_of(command, flag) => {
+            println_to_stdout(&help)
+        }
         [command, directory] if command == "check" => check(Path::new(directory)),
         [command, directory, output] if command == "build" => {
             build(Path::new(directory), Path::new(output), options)

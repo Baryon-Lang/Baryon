@@ -336,7 +336,10 @@ These panic:
 | A `range` whose step is zero, where Python raises `ValueError` | Nothing more: the step is zero |
 | [Too many nested calls](#too-many-nested-calls), as when a function calls itself without an end, where Python raises `RecursionError` | The function that has the most calls open |
 
-A panic prints its message and the source location, with a backtrace in debug builds, and ends the
+A panic prints its message and the source location, a [backtrace](#the-backtrace) and, for the
+failures a Python programmer may not expect, a last line that starts with `note:` and says what to
+do: which indices would have been right, or that `d.get(key)` gives `None` for a missing key. The
+texts of all of these may change in any 1.x release. It ends the
 program with exit status 101, so a script can tell a panic from an error that reached the end of
 `main` (status 1). A panic in any iteration of a parallel loop ends the whole
 program.
@@ -423,6 +426,7 @@ backtrace, most recent call last:
   main.main at /home/ada/heat/main.byn:11:11
   main.total at /home/ada/heat/main.byn:7:12
   main.pick at /home/ada/heat/main.byn:2:19
+note: the indices go from 0 to 3
 ```
 
 A call that repeats, as in recursion, is listed three times with a line that counts the rest, as in

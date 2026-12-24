@@ -126,6 +126,7 @@ mod matrix;
 mod memory;
 mod numbers;
 mod panic;
+mod panic_notes;
 mod parallel;
 mod paths;
 mod philox;

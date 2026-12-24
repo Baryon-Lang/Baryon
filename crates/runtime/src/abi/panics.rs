@@ -361,7 +361,8 @@ mod tests {
         assert_eq!(output.status.code(), Some(101));
         assert_eq!(
             String::from_utf8_lossy(&output.stderr),
-            "panic: index 10 is out of range for dimension 0 of length 8\n  --> md.byn:58:13\n"
+            "panic: index 10 is out of range for dimension 0 of length 8\n  --> md.byn:58:13\n\
+             note: the indices go from 0 to 7\n"
         );
     }
 }
