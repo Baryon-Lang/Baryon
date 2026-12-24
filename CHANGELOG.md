@@ -9,6 +9,13 @@ each may carry new features as well as fixes.
 
 Changes merged since 0.5.0. They become the notes of the next release.
 
+### What may need a change in your program
+
+- **An item of a tuple cannot be changed**, as in Python: `t[0] = 8` and `t[0] += 1` built in 0.5.0
+  and are compile errors. Write a new tuple, `t = (8, t[1])`, which runs as fast, or use a `Struct`,
+  whose fields can change ([Tuples](docs/reference/collection-types.md#tuples), roadmap
+  1.7.121.10).
+
 ### Added
 
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,

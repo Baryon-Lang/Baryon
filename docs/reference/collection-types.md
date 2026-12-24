@@ -15,6 +15,26 @@ An index is a constant, counting from the end when it is negative, as in Python:
 tuple needs items of one type; inside a generic function, `for v in (x, 1)` with `x: T` is an
 error too, since `T` may be another type in each instance.
 
+A tuple never changes, as in Python
+([decision 0118](../decisions/0118-tuples-never-change.md)): `position[0] = 1.0` and
+`position[0] += 1.0` are compile errors. Give the variable a new tuple, which costs no more, or use
+a [struct](structs.md), whose fields can change:
+
+```python
+def main():
+    pair = (1, 2)
+    pair = (8, pair[1])           # numbers are copied out of the old tuple
+    named = ("sun", [1.0, 2.0])
+    name, masses = named          # text and lists move out, by unpacking it
+    named = ("moon", masses)
+    named[1].append(3.0)          # what an item holds may still change
+    print(pair, named)            # (8, 2) ('moon', [1.0, 2.0, 3.0])
+```
+
+An `InOut` parameter takes a list, dict, array or struct from a tuple, `grow(named[1])`, and changes
+what is in it. It takes no number, `bool`, text, enum member or tuple from one, since the function
+could only put another in its place.
+
 Where the tuple's type is written, in an annotation, a return type or a parameter, an item may
 be `None` or a plain value where that type has a `T | None`, and a member where it has a union,
 as in Python:

@@ -147,7 +147,8 @@ def fits_described(
         if datatypes[index] == "SkyCoord":
             entries = written_columns(names[index], datatypes[index], kinds[index])
         elif quantities[index]:
-            entries[0][2] = unit_written(units[index], scales[index], bases[index])
+            unit = unit_written(units[index], scales[index], bases[index])
+            entries[0] = (names[index].copy(), datatypes[index].copy(), unit)
         for name, datatype, unit in entries:
             if name in headings:
                 raise ValueError(f"{path}: two columns would be named '{name}'")
