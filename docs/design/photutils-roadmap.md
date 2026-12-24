@@ -178,8 +178,8 @@ No row is `Done` until its results are checked against Photutils 3.1.1's.
   Photutils' own tests (77,332 lines of pytest, whose inputs and expected values are recorded
   rather than translated) and from generated images: the 4- and 100-Gaussian images, star
   fields from `make_model_image` with Gaussian, Moffat and Airy PSFs, and noise from
-  `make_noise_image`. NumPy's random numbers differ from Baryon's, so the recorder stores the
-  generated images too, and the generators are tested separately for their statistics.
+  `make_noise_image`. The recorder stores the generated images too. `make_noise_image` first drew from a
+  generator of Baryon's own; since row 4.7.57 it gives Photutils' numbers for a seed.
 - **Tolerances**, targets stated in each row's documentation: exact-overlap aperture sums and
   areas to 1e-12 relative; background maps, sigma-clipped statistics and catalog moments to 1e-10
   relative; fitted fluxes and positions to 1e-6 relative, since a fit's last digits depend on
