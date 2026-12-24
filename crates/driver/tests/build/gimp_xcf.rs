@@ -147,6 +147,7 @@ the channel \"Small\" is 5 by 5 and the picture 9 by 7
 XCF file: it is 524288 by 524288, more than the limit of 178956970 pixels
 XCF file: it is 70 by 66, more than the limit of 4619 pixels
 70 by 66
+Ellipse, Ellipse #1
 ";
 
 /// The saved channels of GIMP's files are what GIMP selects by them, in every kind of sample, and
@@ -181,7 +182,8 @@ place: XCF file: path \"Leaf ✓\": a path must stay within 1e9 pixels of the co
 older count: XCF file: the file ends too soon
 older version: XCF file: a path is of version 4
 older order: XCF file: the points of a path are out of order
-the same path four times: opened with 4 paths
+the same path four times: opened with Leaf ✓, Leaf ✓ #1, Leaf ✓ #2, Leaf ✓ #3
+a path without points 46 times: XCF file: it claims more paths than its bytes can hold
 the same path 120 times: XCF file: it claims more paths than its bytes can hold
 ";
 

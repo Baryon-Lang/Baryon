@@ -15,7 +15,7 @@ def damaged(data: Array[u8, 1], at: int, value: int, what: str) -> Raises[None, 
     wrong.tofile("damaged.xcf")
     try:
         picture = open_layers("damaged.xcf")
-        print(what, "opened with", len(picture.paths), "paths")
+        print(what, "opened with", ", ".join([name.copy() for name in picture.paths]))
     except OSError as error:
         print(what, error.strerror)
 
@@ -66,8 +66,14 @@ def main() -> Raises[None, OSError | ValueError]:
     # Without layers the list of paths starts at byte 847, and here it goes on over other parts.
     for at in range(831, 839):
         data[at] = u8(0)
+    leaf = data[879:887].copy()
+    for at in range(847, 1215):
+        data[at] = u8([0, 0, 0, 0, 0, 0, 4, 205][(at - 847) % 8])
+    for at in range(1215, 1223):
+        data[at] = u8(0)
+    damaged(data, 0, 103, "a path without points 46 times:")
     for at in range(847, 1807):
-        data[at] = data[879 + (at - 847) % 8]
+        data[at] = leaf[(at - 847) % 8]
     for at in range(1807, 1815):
         data[at] = u8(0)
     damaged(data, 0, 103, "the same path 120 times:")

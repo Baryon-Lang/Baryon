@@ -20,7 +20,7 @@ from images_blend import Blend, Composite, usual_composite
 from images_colors import encoded
 from images_layered import Layer
 from images_limit import MOST_PIXELS
-from xcf_paths import paths_of
+from xcf_paths import own_name, paths_of
 from xcf_read import (
     APPLY_MASK,
     BLEND_SPACE,
@@ -96,12 +96,9 @@ def gimp_picture(
     if depth > 8:
         mode += ";16" if depth == 16 else ";F"
     channels: dict[str, Selection] = {}
+    taken: dict[str, int] = {}
     for channel in file.channels:
-        # GIMP gives each its own name. A file from elsewhere may not.
-        name = channel.name.copy()
-        while name in channels:
-            name += "'"
-        channels[name] = _selection(_shares(file, channel.pixels))
+        channels[own_name(taken, channel.name)] = _selection(_shares(file, channel.pixels))
     paths = paths_of(file)
     return GimpPicture(
         waiting.pop(), channels, paths, left_out, file.width, file.height, mode

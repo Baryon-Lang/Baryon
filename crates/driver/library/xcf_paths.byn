@@ -25,13 +25,14 @@ def paths_of(file: Xcf) -> Raises[dict[str, Path], OSError]:
 
     `OSError` when one is damaged, or has a place more than 1e9 pixels away."""
     found: dict[str, Path] = {}
+    taken: dict[str, int] = {}
     i = last(file.properties, PATHS)
     if i >= 0:
         at = file.properties[i].start + 8
         for _ in range(word(file.data, at - 4)):
             name, start = text(file.data, at)
             path, at = _oldest(file.data, start)
-            _keep(found, name, path)
+            _keep(found, taken, name, path)
     i = last(file.properties, VECTORS)
     if i >= 0:
         at = file.properties[i].start + 12
@@ -44,36 +45,48 @@ def paths_of(file: Xcf) -> Raises[dict[str, Path], OSError]:
                 after = text(file.data, at)[1]
                 at = after + 8 + word(file.data, after + 4)
             path, at = _strokes(file.data, at, strokes)
-            _keep(found, name, path)
-    left = len(file.data)  # how many more bytes of points the file may hold
+            _keep(found, taken, name, path)
+    left = len(file.data)  # how many more bytes of paths the file may hold
     for place in file.paths:
         name, at = text(file.data, place)
         at += 4
         while word(file.data, at) != 0:
             at += 8 + word(file.data, at + 4)
-        start = at + 16
-        path, at = _strokes(file.data, start, word(file.data, at + 12))
+        path, at = _strokes(file.data, at + 16, word(file.data, at + 12))
         # Many paths may claim the same bytes.
-        left -= at - start
+        left -= at - place
         if left < 0:
             raise bad_xcf("it claims more paths than its bytes can hold")
-        _keep(found, name, path)
+        _keep(found, taken, name, path)
     return found
 
 
 def _keep(
-    found: InOut[dict[str, Path]], name: str, path: Owned[Path]
+    found: InOut[dict[str, Path]], taken: InOut[dict[str, int]], name: str, path: Owned[Path]
 ) -> Raises[None, OSError]:
-    """Adds `path` to `found`. GIMP gives each its own name. A file from elsewhere may not."""
+    """Adds `path` to `found`, by the name `own_name` gives it among those in `taken`."""
     try:
         if len(path.curves) > 0:
             path.bounds()
     except ValueError as error:
         raise bad_xcf(f"path \"{name}\": {error.message}")
+    found[own_name(taken, name)] = path
+
+
+def own_name(taken: InOut[dict[str, int]], name: str) -> str:
+    """`name`, or the first of `name #1`, `name #2` and so on that is not in `taken` yet, where it is
+    then added. GIMP gives each channel and path its own name, in this way. A file from elsewhere may
+    not. `taken` holds for each name the last number tried after it, so that a file with thousands of
+    equal names is read as fast as any."""
     other = name.copy()
-    while other in found:
-        other += "'"
-    found[other] = path
+    if name in taken:
+        number = taken[name]
+        while other in taken:
+            number += 1
+            other = f"{name} #{number}"
+        taken[name] = number
+    taken[other] = 0
+    return other
 
 
 def _strokes(
