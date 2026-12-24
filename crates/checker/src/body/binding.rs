@@ -73,6 +73,7 @@ impl<'db> Body<'db> {
             let reported = self.lowerer.diagnostics.len();
             let held = self.expression(target, None);
             self.advise_new_column(target, reported);
+            self.advise_new_field(target, reported);
             if self.property_changed(target) {
                 self.expression(value, None);
                 return;

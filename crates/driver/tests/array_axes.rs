@@ -155,6 +155,7 @@ error: list items must share one type, found `i64` and `str`
   |
 3 |     print(Array((1, "a")))
   |                     ^^^ a different type
+  = note: a list holds values of one type; a tuple, `(1, "a")`, or a `Struct` holds different ones
 
 error: expected `list[i64]`, found `tuple[i64, i64]`
  --> main.byn:4:25
