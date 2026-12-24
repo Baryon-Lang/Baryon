@@ -247,13 +247,11 @@ pub(crate) fn parameter_note(callee: &str, wanted: &str) -> Option<&'static str>
         (_, "disp" | "verbose") => {
             "nothing is printed on the way; the result says how the search went"
         }
-        ("differential_evolution" | "dual_annealing" | "basinhopping", "seed") => {
-            "the seed is `rng=1`, as in SciPy since 1.15"
-        }
         ("basinhopping", "minimizer_kwargs") => {
             "give the method itself: `basinhopping(f, x0, method=\"BFGS\", rng=1)`"
         }
-        ("bootstrap" | "permutation_test", "random_state") => {
+        ("differential_evolution" | "dual_annealing" | "basinhopping", "seed")
+        | ("bootstrap" | "permutation_test", "random_state") => {
             "the seed is `rng=1`, as in SciPy since 1.15"
         }
         ("stats", "moments") => "`stats()` gives the mean and the variance",
