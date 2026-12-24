@@ -257,6 +257,13 @@ print(trades[::-1].head(2))
 - **A mask is built from columns.** A comparison of a column is an array of `bool`, and `&`,
   `|` and `~` combine such arrays; each comparison needs its own parentheses, as in pandas. A
   mask of another length than the frame panics.
+- **`isin` keeps the rows whose value is in a list**, as in pandas:
+  `trades[trades["volume"].isin([50, 250])]`, and `~` in front of the mask keeps the others.
+  `values.isin(wanted)` works on any array of rank 1 of whole numbers, floats or `str`. `wanted`
+  is a list or an array of the same type, such as another frame's column; a value of another
+  type, which pandas never finds, is a compile error. NaN finds NaN, and a `None` is never found.
+  Cost: a few values are compared one by one; more are looked up, one look for each row, so a
+  list as long as the frame is fine.
 - **The result is a new frame.** Its columns are copies of the rows chosen, at the cost of one
   pass over each column, so changing it does not change the frame it came from. To keep only
   some rows of a frame, assign the result back: `trades = trades[trades.volume > 0]`.

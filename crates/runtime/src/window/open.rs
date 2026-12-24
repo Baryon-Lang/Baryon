@@ -1,0 +1,98 @@
+//! The open windows, each under the number that compiled code knows it by.
+//!
+//! The number is looked up on every call and is never a window's address, because nothing stops
+//! a program from making a `Window` value of its own with any number in it, or from keeping the
+//! number of a window that has closed. Such a number finds no window here, and the call does
+//! nothing. Numbers count up and are never used again.
+//!
+//! This table and the lock of each window in it are the only state of windows that threads share
+//! (decision 0021). A thread that waits for an event holds the lock of that window alone.
+
+#![allow(unsafe_code, reason = "moves windows between threads under a lock")]
+
+use super::{Fault, Window};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+/// Every open window of the program.
+static WINDOWS: Mutex<Windows> = Mutex::new(Windows {
+    last: 0,
+    open: BTreeMap::new(),
+});
+
+/// The windows and the number given last.
+struct Windows {
+    /// The number of the newest window; the first is 1.
+    last: i64,
+    /// Each open window by its number.
+    open: BTreeMap<i64, Arc<Mutex<Held>>>,
+}
+
+/// A window that one thread at a time uses, through the lock around it.
+struct Held(Window);
+
+// SAFETY: a window holds the only copies of the addresses in it, and a system's functions take
+// them from any thread as long as two do not use a window at once, which the lock around every
+// `Held` rules out. Xlib allows it once `XInitThreads` has been called, which opening does.
+unsafe impl Send for Held {}
+
+/// What `lock` guards. A thread that panicked with it has ended the program already.
+fn locked<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Opens a window as [`Window::open`] does and gives its number, 1 or more.
+///
+/// # Errors
+///
+/// The [`Fault`] of [`Window::open`].
+pub(crate) fn open(title: &str, width: u32, height: u32) -> Result<i64, Fault> {
+    let window = Window::open(title, width, height)?;
+    let mut windows = locked(&WINDOWS);
+    windows.last += 1;
+    let number = windows.last;
+    windows
+        .open
+        .insert(number, Arc::new(Mutex::new(Held(window))));
+    Ok(number)
+}
+
+/// Closes the window `number`, if it is open.
+pub(crate) fn close(number: i64) {
+    // The table's lock is free again before the window closes.
+    let window = locked(&WINDOWS).open.remove(&number);
+    drop(window);
+}
+
+/// What `use_window` gives for the window `number`, or `None` when it is not open.
+pub(crate) fn with<T>(number: i64, use_window: impl FnOnce(&mut Window) -> T) -> Option<T> {
+    let window = locked(&WINDOWS).open.get(&number).map(Arc::clone)?;
+    let mut held = locked(&window);
+    Some(use_window(&mut held.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A number that no open window has finds nothing, and closing it does nothing.
+    #[test]
+    fn numbers_without_a_window_find_nothing() {
+        for number in [i64::MIN, -1, 0, 4096, i64::MAX] {
+            close(number);
+            assert_eq!(with(number, |window| window.scale()), None);
+        }
+    }
+
+    /// A window is found until it closes, and its number is not used again.
+    #[test]
+    fn a_closed_window_is_not_found() {
+        // `Err` on a machine with no screen, and on a Mac, where a test is not the main thread.
+        if let Ok(number) = open("Test", 64, 48) {
+            assert!(with(number, |window| window.scale()).is_some());
+            close(number);
+            assert_eq!(with(number, |window| window.scale()), None);
+            close(number);
+        }
+    }
+}

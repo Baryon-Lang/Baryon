@@ -61,6 +61,7 @@ it by name. The first set:
 | `baryon_rt_panic_unpack(expected, found, location)` | An `UnpackLength` check that failed (added 2026-12-23 with roadmap 1.9.428) |
 | `baryon_rt_panic_stepped_slice(expected, found, location)` | A `SteppedSliceLength` check that failed (added 2026-12-23 with roadmap 1.7.55) |
 | `baryon_rt_panic_item(value, length, location)` | An `ItemPresent` check that failed: a value that `xs.remove` or `xs.index` did not find (added 2026-12-23 with roadmap 1.7.58) |
+| `baryon_rt_panic_element(element, length, location)` | An `ElementPresent` check that failed (added 2026-12-23 with roadmap 1.7.97) |
 | `baryon_rt_chunk_count(iterations)`, `baryon_rt_parallel_for(iterations, body, context)` | A `prange` loop on the thread pool, in fixed chunks |
 | `baryon_rt_sin_f64(x)`, `baryon_rt_sin_f32(x)` and the same for 16 more mathematical functions, and `baryon_rt_sin_and_cos_f64(x)` | Correctly rounded mathematics, the same bits on every platform (added 2026-12-23 with roadmap 1.13.25). The one `unsafe` in it calls the copy of a function compiled for fused multiply-add, after checking that the processor has it |
 | `baryon_rt_exp_f64x8(results, first, second, third, fourth, needed)` and the same for `sin`, `cos` and `sin_and_cos` | The function of eight numbers, two in each register, for a loop compiled code runs eight iterations of at once: the same bits as eight calls, for the numbers whose bit `needed` has set (added 2026-12-23 with roadmap 1.13.26; `needed` and the sine with the cosine with 1.13.31). Its `unsafe` blocks call code compiled for AVX2, after checking that the processor has it, or for NEON, which every arm64 processor has, and move eight floats between registers and an array |
@@ -134,6 +135,15 @@ with its devices, and on each device the kernels already built. A program has on
 it takes tens of milliseconds and building a kernel takes several, so neither can be done per
 loop. It holds nothing more than that and the memory it copies through, and
 `crates/runtime/src/gpu/open.rs` documents it.
+
+**Accepted 2026-12-23** by the chief designer, for the preview in 1.0.0 (D.30, roadmap 4.6.6).
+Windows add one shared state: the table of open windows by number, behind a lock, in
+`crates/runtime/src/window/open.rs`. A `Window` in Baryon holds only its number, because a program
+can write any number into one, and an address there would be memory unsafety. (The table came from
+the review of the same day; the accepted text had no shared state.) Opening the first one changes
+two settings that Xlib and C keep for the whole process: a request the X server refuses no longer
+ends the program, and `LC_CTYPE`, the language of typed text, is the person's.
+`crates/runtime/src/window/x11.rs` documents both.
 
 ## Consequences
 

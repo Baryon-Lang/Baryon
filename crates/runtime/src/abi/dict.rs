@@ -312,6 +312,43 @@ pub unsafe extern "C" fn baryon_rt_panic_key(
     })
 }
 
+/// Ends the program with a panic for `s.remove(x)` of an element that is not in the `set`
+/// (roadmap 1.7.97). `element` is the element as Python's `repr` writes it, which compiled code
+/// builds on the failing path only.
+///
+/// Prints `panic: <element> is not in the set` and the location, as `baryon_rt_panic` does.
+///
+/// # Safety
+///
+/// `element` points to `length` readable bytes, and `location` is null or points to a valid
+/// [`Location`] that lives as long as the program.
+///
+/// # Example
+///
+/// ```no_run
+/// use runtime::{Location, baryon_rt_panic_element};
+///
+/// static HERE: Location = Location::new("md.byn", 14, 12);
+/// let element = "'Xe'";
+/// // SAFETY: the element is a constant, the location a static.
+/// unsafe { baryon_rt_panic_element(element.as_ptr(), element.len(), &HERE) }
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_panic_element(
+    element: *const u8,
+    length: usize,
+    location: *const Location,
+) -> ! {
+    // SAFETY: the caller guarantees `length` readable bytes at `element`.
+    let bytes = unsafe { super::strings::bytes(element, length) };
+    let element = String::from_utf8_lossy(bytes);
+    // SAFETY: the caller's promise about `location`, passed on.
+    panic(Failure::MissingElement { element: &element }, unsafe {
+        super::location(location)
+    })
+}
+
 /// The key of `layout`'s type at `key`.
 ///
 /// # Safety

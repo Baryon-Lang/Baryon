@@ -1,7 +1,7 @@
 //! The transition guide from `AstroPy` (roadmap 4.2.11): its coverage list,
-//! `docs/reference/astropy-coverage.md` and `astropy-coverage-stats-to-wcs.md`, checked against the
-//! public names of `AstroPy` 8.0.3 that `tests/fixtures/astropy_names/record.py` recorded from
-//! `AstroPy`'s source.
+//! `docs/reference/astropy-coverage.md`, `astropy-coverage-stats-to-wcs.md` and
+//! `astropy-coverage-table.md`, checked against the public names of `AstroPy` 8.0.3 that
+//! `tests/fixtures/astropy_names/record.py` recorded from `AstroPy`'s source.
 //!
 //! A name `AstroPy` adds, or a name the list drops, fails the test, so the list stays whole as
 //! `AstroPy` grows and as `AstroBaryon`'s rows add their entries.
@@ -19,10 +19,11 @@ fn every_astropy_name_is_in_the_coverage_list() -> io::Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let recorded = fs::read_to_string(root.join("tests/fixtures/astropy_names/public_names.txt"))?;
     let expected: BTreeSet<String> = recorded.lines().map(str::to_owned).collect();
-    assert_eq!(expected.len(), 867);
+    assert_eq!(expected.len(), 919);
     let pages = root.join("../../docs/reference");
     let text = fs::read_to_string(pages.join("astropy-coverage.md"))?
-        + &fs::read_to_string(pages.join("astropy-coverage-stats-to-wcs.md"))?;
+        + &fs::read_to_string(pages.join("astropy-coverage-stats-to-wcs.md"))?
+        + &fs::read_to_string(pages.join("astropy-coverage-table.md"))?;
     let mut listed = BTreeSet::new();
     let mut subpackage = String::new();
     for line in text.lines() {

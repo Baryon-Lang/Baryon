@@ -47,7 +47,10 @@ each as written, so every program in them builds and prints what the page shows.
     in other units, each program beside its AstroPy and Photutils version.
 14. [Photometry with Photutils-Baryon](guide/astronomy-photometry.md) takes the sky away and
     measures every source, measures stars given by their place on the sky, follows a star's
-    light outward and fits ellipses to a galaxy, each program beside its Photutils version.
+    light outward and fits ellipses to a galaxy, each program beside its Photutils version. To
+    bring over a script of your own, [stars](guide/photutils-stars.md) and
+    [galaxies](guide/photutils-galaxies.md) take six whole Photutils programs and list what has
+    to change.
 15. [Choosing how to measure](guide/astronomy-choices.md) compares the ways to estimate the sky,
     centre a star, measure its width, match images of different sharpness and group crowded
     stars, each program beside its Photutils version.
@@ -119,6 +122,7 @@ but `baryon build`, `baryon run` and `baryon test` compile only part of the lang
 | [`design/astrobaryon-performance-target.md`](design/astrobaryon-performance-target.md) | How much faster than AstroPy AstroBaryon can be on large telescope data, on one core and on several: three end-to-end pipelines measured stage by stage, the measured verdict on 5 and 3 times, the work that closes the gap, and the chief designer's answers to five questions |
 | [`design/correctly-rounded-maths-study.md`](design/correctly-rounded-maths-study.md) | Whether Baryon's `sin`, `cos`, `exp` and the rest should return the correctly rounded result: how often glibc, NumPy and Apple differ, what it costs, which libraries could supply it under which licence, and three questions for the chief designer |
 | [`design/gpu-study.md`](design/gpu-study.md) | How GPU arrays and kernels fit Baryon: device arrays as their own type, kernels from checked `prange` loops, reductions, panics and device errors, a spike on Mesa's lavapipe, and the proposal for D.28 with five questions for the chief designer |
+| [`design/windows-and-controls-study.md`](design/windows-and-controls-study.md) | Windows, input, drawing and controls for the image editor: what was measured, and a recommendation for D.30 to D.35 |
 | [`design/astrobaryon-modeling-design.md`](design/astrobaryon-modeling-design.md) | Study: AstroBaryon modeling design. Compound models, parameters that carry units and tied parameters: AstroPy's behaviour, the options with their costs, measured run-time dispatch, and three questions for the chief designer |
 | [`design/regular-expressions-design.md`](design/regular-expressions-design.md) | Regular expressions, Python's `re`: the matching engine, how it keeps patterns that explode elsewhere to a bounded time, what is built first, and what was settled |
 | [`design/user-complaints-study.md`](design/user-complaints-study.md) | What users complain about in AstroPy, Photutils and GIMP, with sources and measurements, and whether AstroBaryon, Photutils-Baryon and the image editor should do anything about each |

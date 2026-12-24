@@ -9,7 +9,7 @@ scale, as AstroPy converts them.
 
 from astrobaryon.time import Time
 from astrobaryon_time_formats import to_iso
-from astrobaryon_time_many import at_geocentre_many, numbers_written, texts_written
+from astrobaryon_time_many import at_geocentre_many, numbers_written, ranks, texts_written
 from astrobaryon_time_rules import (
     BYEAR, CXCSEC, DATETIME, DECIMALYEAR, GPS, ISO, JD, JYEAR, MJD, UNIX, UNIX_TAI, scale_name,
 )
@@ -36,6 +36,12 @@ def masked(times: Time[Array[f64, 1]], mask: Array[bool, 1]) -> Time[Array[f64, 
 def taken(times: Time[Array[f64, 1]], rows: Array[i64, 1]) -> Time[Array[f64, 1]]:
     """The rows at the positions `rows`, in that order."""
     return times[rows]
+
+
+def ranked(times: Time[Array[f64, 1]]) -> Array[i64, 1]:
+    """A whole number for each row, in the order of the times, by which `agg` finds the earliest
+    and the latest time of a group."""
+    return ranks(times.jd1, times.jd2)
 
 
 def element(times: Time[Array[f64, 1]], row: int) -> Time[f64]:

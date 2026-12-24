@@ -238,6 +238,9 @@ checked 1 file(s): 1 error(s)
 | `a.sum(axis=1, keepdims=True)` | the same, with `keepdims` written `True` or `False` |
 | `a @ b`, `a.dot(b)` | the same |
 | `np.clip(a, 0.0, 1.0)`, `np.round(a, 2)`, `np.nonzero(a)` | `a.clip(0.0, 1.0)`, `a.round(2)`, `a.nonzero()`, with NumPy's bits |
+| `np.argmax(a)`, `np.argmin(a, axis=0)` | `a.argmax()`, `a.argmin(axis=0)` |
+| `np.unravel_index(i, a.shape)` | `Array.unravel_index(i, a.shape)`, for one, two or three dimensions |
+| `np.where(a > 0.0, a, 0.0)` | `Array.where(a > 0.0, a, 0.0)`; `np.where(mask)` is `mask.nonzero()` |
 | `np.sort(a)`, `a.sort()`, `np.argsort(a)` | `Array.sort(a)`, `a.sort()`, `a.argsort()` |
 | `np.unique(a, return_counts=True)` | `Array.unique(a, return_counts=True)`; `a.unique()` is pandas's, in the order of first appearance |
 | `np.flip(a)`, `np.searchsorted(a, v)` | `Array.flip(a)`, `Array.searchsorted(a, v)` |
@@ -262,6 +265,34 @@ These NumPy habits do not compile today. Each is a gap to be filled, not a desig
 | `x[1:].reshape(2, 3)`, `a.reshape(-1)` | `x[1:].copy().reshape(2, 3)`, `a.reshape(a.size)` |
 | `v = a[1:]`, kept | `v = a[1:].copy()` |
 | `rng.normal()`, `rng.integers()` | `Philox.uniform()` only, for now |
+
+When you type a NumPy name that is written another way here, the error says what to write.
+File `habits/main.byn`:
+
+```python
+def main():
+    a = Array([1.0, 2.0, 3.0])
+    print(Array.square(a), a.tolist())
+```
+
+```text
+$ baryon check habits
+error: `Array` has no function `square`
+ --> main.byn:3:11
+  |
+3 |     print(Array.square(a), a.tolist())
+  |           ^^^^^^^^^^^^^^^ not defined
+  = note: write `a ** 2`
+
+error: `Array[f64, 1]` has no method `tolist` taking these arguments
+ --> main.byn:3:28
+  |
+3 |     print(Array.square(a), a.tolist())
+  |                            ^^^^^^^^^^ not defined
+  = note: write `[x for x in a]`
+
+checked 1 file(s): 2 error(s)
+```
 
 A loop is not the slow path here that it is in Python: it compiles to machine code, as the
 whole-array form does, so writing one costs lines, not speed.

@@ -1,0 +1,271 @@
+//! Buttons, sliders, check boxes and text fields (roadmap 4.6.10), used by mouse and keyboard on a
+//! screen of the test's own, as `window.rs` makes one.
+
+use super::stderr;
+use super::window::{Screen, build};
+use std::io;
+use std::process::{Command, Stdio};
+
+/// Shows every control and prints the program's own variables whenever they changed and no mouse
+/// button is down, until Escape.
+const CONTROLS: &str = r#"
+import gui
+
+
+def main() -> Raises[None, gui.WindowError | ValueError]:
+    ui = gui.open("Controls", 420, 300)
+    mass = 1.0
+    grid = False
+    name = "Sun"
+    count = 0
+    layers = ["a", "b", "c"]
+    swatch: Array[u8, 3] = Array.ones((10, 20, 3), dtype=u8)
+    held = False
+    before = ""
+    while ui.frame():
+        for event in ui.events:
+            if event.kind == gui.EventKind.PRESS:
+                held = True
+            elif event.kind == gui.EventKind.RELEASE:
+                held = False
+            elif event.kind == gui.EventKind.KEY_PRESS and event.key == "escape":
+                return
+        ui.text(f"{name}, {mass:.3f}")
+        mass = ui.slider("Mass", mass, 0.0, 10.0)
+        grid = ui.check_box("Grid", grid)
+        name = ui.text_field("Name", name)
+        if ui.button("Reset"):
+            mass = 1.0
+        ui.beside()
+        if ui.button("Add"):
+            count += 1
+        ui.beside()
+        if ui.button("Add"):
+            count += 10
+        gone = ""
+        for layer in layers:
+            if ui.button("Delete", key=layer):
+                gone = layer.copy()
+            ui.beside()
+        if gone != "":
+            layers = [layer.copy() for layer in layers if layer != gone]
+        ui.picture("a swatch", swatch)
+        now = f"{mass:.2f} {grid} '{name}' {count} {len(layers)}"
+        if now != before and not held:
+            print(now)
+            before = now
+    print("closed")
+"#;
+
+/// What that program prints for what the test does.
+const USED: &str = "\
+1.00 False 'Sun' 0 3
+5.90 False 'Sun' 0 3
+5.90 True 'Sun' 0 3
+5.90 True 'Sun!' 0 3
+5.90 True 'Sun' 0 3
+5.90 True 'Suxn' 0 3
+5.90 True 'ySuxn' 0 3
+1.00 True 'ySuxn' 0 3
+1.00 True 'ySuxn' 1 3
+1.00 True 'ySuxn' 11 3
+1.00 True 'ySuxn' 11 2
+1.10 True 'ySuxn' 11 2
+10.00 True 'ySuxn' 11 2
+10.00 False 'ySuxn' 11 2
+";
+
+/// Each control answers to the mouse and to the keyboard; two buttons with one label are two; a
+/// button deleted from a list does not hand the keyboard to the next; and a press that ends
+/// outside a button does nothing.
+#[test]
+fn controls_answer_to_the_mouse_and_the_keyboard() -> io::Result<()> {
+    let (directory, program) = build("gui-controls", CONTROLS)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let running = Command::new(program)
+        .env("DISPLAY", &screen.name)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Controls windowfocus --sync")?;
+    // Drag the slider and let go below it, turn the grid on, and type in the text field.
+    screen.act("mousemove 100 58 mousedown 1 mousemove 130 58 mousemove 160 280 mouseup 1")?;
+    screen.act("mousemove 20 94 click 1 mousemove 200 130 click 1")?;
+    screen.act("key exclam key BackSpace key Left key x key Home key y")?;
+    // Reset, both buttons named Add, then the second layer's Delete, twice.
+    screen.act("key Tab key space key Tab key space key Tab key Return")?;
+    screen.act("key Tab key Tab key space key space")?;
+    // Press a button and leave it before letting go.
+    screen.act("mousemove 40 166 mousedown 1 mousemove 400 280 mouseup 1")?;
+    // The keyboard's first control is the slider; Shift and Tab go back round to it.
+    screen.act("mousemove 100 280 click 1 key Tab key Right key End key Tab key space")?;
+    screen.act("mousemove 400 280 key shift+Tab key Escape")?;
+    let output = running.wait_with_output()?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), USED);
+    Ok(())
+}
+
+/// The programs of the reference pages for `window` and `gui` build, and the photo editor saves a
+/// picture that was painted on.
+#[test]
+fn the_pages_programs_build_and_the_photo_editor_saves() -> io::Result<()> {
+    let pages = [
+        include_str!("../../../../docs/reference/window.md"),
+        include_str!("../../../../docs/reference/gui.md"),
+    ];
+    let mut built = Vec::new();
+    for page in pages {
+        for block in page.split("```python\n").skip(1) {
+            let program = block.split("```").next().unwrap_or_default();
+            if program.contains("def main()") {
+                built.push(build(&format!("gui-page-{}", built.len()), program)?);
+            }
+        }
+    }
+    assert_eq!(built.len(), 3);
+    let Some((directory, editor)) = built.pop() else {
+        return Ok(());
+    };
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(editor)
+        .current_dir(&*directory)
+        .env("DISPLAY", &screen.name)
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Photo windowfocus --sync")?;
+    screen
+        .act("mousemove 50 120 mousedown 1 mousemove 60 130 mouseup 1 mousemove 30 58 click 1")?;
+    let saved = directory.join("edited.png");
+    let mut waits = 0;
+    while !saved.exists() && waits < 500 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        waits += 1;
+    }
+    // The paint is where the mouse was let go, on the screen too.
+    let colors = screen.colors([(60, 130), (208, 230), (300, 330)])?;
+    running.kill()?;
+    running.wait()?;
+    assert!(saved.exists());
+    assert_eq!(colors, [[64, 200, 255], [200, 144, 64], [0, 0, 0]]);
+    Ok(())
+}
+
+/// Shows a check box that is on, and ends once a letter was typed.
+const LOOKS: &str = r#"
+import gui
+
+
+def main() -> Raises[None, gui.WindowError | ValueError]:
+    ui = gui.open("Looks", 200, 100)
+    while ui.frame(wait=20.0):
+        ui.check_box("Grid", True)
+        ui.button("Go")
+        if len(ui.events) > 0 and ui.events[-1].kind == gui.EventKind.TEXT:
+            ui.beside()
+            ui.text("typed")
+            for control in ui.controls:
+                print(control.role, control.label, control.value, control.focused)
+            print(ui.controls[1].box.y, flush=True)
+            return
+"#;
+
+/// The controls are on the screen in their colours, and the list a screen reader will need says
+/// what each is.
+#[test]
+fn controls_are_drawn_and_described() -> io::Result<()> {
+    let (directory, program) = build("gui-looks", LOOKS)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let running = Command::new(program)
+        .env("DISPLAY", &screen.name)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Looks windowfocus --sync")?;
+    // The first turn of the loop is on the screen once its background is.
+    let places = [(190, 90), (12, 16), (12, 50), (190, 5)];
+    let mut colors = screen.colors(places)?;
+    for _ in 0..200 {
+        if colors[0] != [0, 0, 0] {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        colors = screen.colors(places)?;
+    }
+    screen.act("key Tab key Tab key a")?;
+    let output = running.wait_with_output()?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let background = [246, 246, 248];
+    let on = [38, 102, 204];
+    assert_eq!(colors, [background, on, [224, 226, 231], background]);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "Role.CHECK_BOX Grid on False\nRole.BUTTON Go  True\nRole.TEXT typed  False\n44.0\n"
+    );
+    Ok(())
+}
+
+/// Shows a text field and says how high the window is for each letter typed, until it is `z`.
+const SIZES: &str = r#"
+import gui
+
+
+def main() -> Raises[None, gui.WindowError | ValueError]:
+    ui = gui.open("Sizes", 200, 100)
+    name = "a name too long for its field, so it is cut at both ends of it"
+    while ui.frame(wait=20.0):
+        name = ui.text_field("Name", name)
+        ui.button("Go")
+        for event in ui.events:
+            if event.kind == gui.EventKind.TEXT:
+                print(ui.view.height, flush=True)
+                if event.text == "z":
+                    return
+"#;
+
+/// A window smaller than its controls draws the part that fits, and one that shrank and grew
+/// back before the program looked is drawn whole again.
+#[test]
+fn a_window_of_any_size_is_drawn() -> io::Result<()> {
+    let (directory, program) = build("gui-sizes", SIZES)?;
+    let Some(screen) = Screen::start(&directory)? else {
+        return Ok(());
+    };
+    let mut running = Command::new(program)
+        .env("DISPLAY", &screen.name)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    screen.act("search --sync --onlyvisible --name Sizes windowfocus --sync")?;
+    for size in ["200 24", "60 100", "1 1", "200 100"] {
+        screen.act(&format!("search --name Sizes windowsize {size}"))?;
+        screen.act("key a")?;
+    }
+    let signal = |name: &str| {
+        let process = running.id().to_string();
+        Command::new("kill").args([name, &process]).status()
+    };
+    // The program sleeps through both changes.
+    assert!(signal("-STOP")?.success());
+    screen.act("search --name Sizes windowsize 200 20 windowsize 200 100")?;
+    assert!(signal("-CONT")?.success());
+    let mut waits = 0;
+    while screen.colors([(190, 90)])? != [[246, 246, 248]] && waits < 200 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        waits += 1;
+    }
+    let colors = screen.colors([(190, 90), (190, 5)])?;
+    if running.try_wait()?.is_none() {
+        screen.act("key z")?;
+    }
+    let output = running.wait_with_output()?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(output.stdout, b"24\n100\n1\n100\n100\n");
+    assert_eq!(colors, [[246, 246, 248]; 2]);
+    Ok(())
+}

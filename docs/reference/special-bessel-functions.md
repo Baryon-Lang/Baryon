@@ -30,14 +30,13 @@ def main():
 
 How each is computed:
 
-- **J₀ and J₁** sum their power series up to |x| = 2, where the first term is the largest.
-  From 2 to 5, Miller's backward recurrence Jₖ₋₁ = (2k/x) Jₖ − Jₖ₊₁ runs down from an order
-  about x/2 + 15 + √x above the one wanted, where the starting guess no longer matters, and the
-  ladder is scaled so that J₀ + 2 Σ J₂ₖ = 1. From 5 up, Hankel's form √(2/(πx)) (P cos χ −
-  Q sin χ), with P and xQ rational functions of 1/x² fitted with mpmath (roadmap 3.18.17) and
-  the phase formed from `cos(x)` and `sin(x)` of the exact argument.
-- **Y₀ and Y₁** use their logarithmic series up to 2, Neumann's series over the same ladder of J
-  from 2 to 5, and Hankel's form beyond.
+- **J₀ and J₁** are polynomials in x² fitted with mpmath up to |x| = 5, one below 2 and one above
+  (roadmap 3.18.40). From 5 up, Hankel's form √(2/(πx)) (P cos χ − Q sin χ), with P and xQ fitted
+  rational functions of 1/x² and the phase formed from `cos(x)` and `sin(x)` of the exact argument.
+- **Y₀ and Y₁** use their logarithmic series up to 2 and Hankel's form from 5 up. Between,
+  Miller's backward recurrence Jₖ₋₁ = (2k/x) Jₖ − Jₖ₊₁ runs down from an order about
+  x/2 + 15 + √x, where the starting guess no longer matters, the ladder is scaled so that
+  J₀ + 2 Σ J₂ₖ = 1, and Neumann's series sums it.
 - **`jn`** recurs upward from J₀ and J₁ while the order is below |x|, where that is stable, and
   runs Miller's recurrence above. **`yn`** and **`kn`** recur upward from orders 0 and 1, which
   is stable for Y and K at every order.
@@ -93,6 +92,8 @@ def main():
 Recipes §6.7 sets it out): a continued fraction gives Jᵥ′/Jᵥ, the recurrence carries it down
 to an order μ within ½ of 0, Temme's series (below x = 2) or Steed's complex continued fraction
 (above) gives Y there, the Wronskian fixes the scale, and the recurrence carries Y back up.
+K alone needs neither the continued fraction of I nor the Wronskian, so `kv` and `kve` start from
+Temme's series or Steed's fraction at once (roadmap 3.18.40).
 Three other methods take over where they are more accurate:
 
 - Below x² = 6(v + 1) for J, and 100(v + 1) for I, the power series, which keeps each value's

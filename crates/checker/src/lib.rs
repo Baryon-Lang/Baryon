@@ -158,6 +158,7 @@
 
 mod bases;
 mod body;
+mod builtin_functions;
 mod callables;
 mod classes;
 mod conformance;
@@ -189,14 +190,17 @@ mod padding;
 mod properties;
 mod quantity_constants;
 mod receivers;
+mod shown;
 mod standard_types;
 mod traits;
 mod units;
 mod written_bounds;
 
+pub use builtin_functions::is_builtin;
 pub use copies::copier;
 pub use destructors::destructor;
 pub use fields::{FieldReading, FieldShape, field_reading, fields_file};
+pub use shown::shown_by;
 
 use database::{File, Package};
 use diagnostics::Diagnostic;
@@ -456,11 +460,13 @@ pub fn check_file(db: &dyn TypeDb, package: Package, file: File) -> Vec<Diagnost
                         .clone()
                 }),
         )
+        .chain(builtin_functions::check(db, package, file))
         .chain(classes::check(db, package, file))
         .chain(deprecated::check(db, file))
         .chain(destructors::check(db, package, file))
         .chain(elementwise::check(db, package, file))
         .chain(padding::padding(db, package, file))
+        .chain(shown::check(db, package, file))
         .chain(written_bounds::check(db, package, file))
         .chain(instances::check(db, package, file))
         .collect()

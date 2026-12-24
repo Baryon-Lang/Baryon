@@ -1,7 +1,7 @@
-# Tuples, lists, dictionaries and optional values
+# Tuples, lists, dictionaries, sets and optional values
 
 The types that hold other values, continuing [Types](types.md): tuples, lists, dictionaries,
-and `T | None`, a value that may be missing.
+sets and `T | None`, a value that may be missing.
 [What works and what is coming](status.md#types) says which parts of this page the compiler builds
 into programs yet.
 
@@ -355,6 +355,61 @@ so keep a copy to store it elsewhere: `out.append(v.copy())`. A key is copied in
 moves like a list ([values and references](values-and-references.md#moves)). Lookups hash with a
 fixed seed, so a program behaves the same on every run. `popitem`, `fromkeys`, `|` and `**` in a
 display are not in the language yet.
+
+## Sets
+
+`set[T]` holds each value once, as Python's `set` does. An element is what a `dict` key can be: an
+integer, `bool`, `str`, enum or a tuple of them. A set is built on the same hash table as a
+[`dict`](#dictionaries) and follows the same rules, so its elements stay **in the order they were
+first added**, where a Python set keeps no order and may loop differently on each run.
+
+```python
+def main():
+    primes = {2, 3, 5, 3}                  # set[int] of three elements
+    odd = {n for n in range(8) if n % 2 == 1}
+    print(primes | odd)                    # {2, 3, 5, 1, 7}
+    print(primes & odd, primes - odd)      # {3, 5} {2}
+    print(primes ^ odd, {3} <= primes)     # {2, 1, 7} True
+
+    seen: set[str] = set()                 # an empty set needs its type written
+    for star in ["Vega", "Rigel", "Vega"]:
+        if star in seen:
+            print("again:", star)
+        seen.add(star)                     # `star` stays usable
+    seen.discard("Deneb")                  # not there: nothing happens
+    seen.remove("Rigel")                   # a missing element panics
+    seen |= {"Altair"}
+    print(seen, len(seen), sorted(seen))   # {'Vega', 'Altair'} 2 ['Altair', 'Vega']
+```
+
+| Operation | Meaning |
+| --- | --- |
+| `{a, b, ...}`, `set()` | A display, and the empty set. `{}` is an empty `dict`, as in Python |
+| `set(xs)` | The different elements of what a `for` loop goes over: a list, a `dict` or its views, a `range`, a `str`, an array, another set |
+| `{f(x) for x in e if c}` | A set comprehension |
+| `x in s`, `x not in s`, `len(s)` | Whether the element is there, and how many there are |
+| `s.add(x)` | Adds `x` last, or leaves the set as it is when `x` is there |
+| `s.remove(x)`, `s.discard(x)` | Takes `x` out. When it is missing, `remove` panics, `'Xe' is not in the set`, and `discard` does nothing |
+| `s.update(other)`, `s.clear()`, `s.copy()` | Adds the elements of another set, removes every element, and gives a new set |
+| `a \| b`, `a & b`, `a - b`, `a ^ b` | In both or either, in both, in `a` only, in one but not both: a new set, the elements of `a` first |
+| `a \|= b`, `a &= b`, `a -= b`, `a ^= b` | The same, changing `a` in place |
+| `a <= b`, `a < b`, `a >= b`, `a > b` | Whether `a` is a subset of `b`, a smaller one, or the other way round |
+| `a == b`, `a != b` | Whether they hold the same elements, in any order |
+| `for x in s`, `list(s)`, `sorted(s)` | The elements in the order they were added, or sorted |
+
+- **An empty set prints as `set()`**, and any other as Python writes it, `{2, 3}`.
+- **Both sides of an operator are sets of one type.** For a list, write `a | set(xs)`.
+- **An operator has one spelling.** `a.union(b)`, `a.issubset(b)` and the like are errors that show
+  the operator. `pop`, which takes out an element of no particular place, and `frozenset` are not in
+  the language; `sorted(s)[0]` and a tuple serve instead.
+- **A set changed by the call cannot be its argument**: `s |= s` and `s.update(s)` are errors, and
+  so is changing a set in a loop over it. Use `s.copy()`.
+- **A set is not an element of a set**, nor a `dict` key, since it can change.
+- **What is copied:** `add`, `set(xs)` and a comprehension copy an element they read from a variable
+  or a list, and only when it is new; a display moves its elements in. A set moves like a list
+  ([values and references](values-and-references.md#moves)).
+- **Cost:** adding and looking up cost what they do in a `dict` with no value to store, and an
+  operator does one lookup for each element of `a`, or of both for `|` and `^`.
 
 ## Optional values
 

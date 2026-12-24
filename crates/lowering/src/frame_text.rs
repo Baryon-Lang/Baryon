@@ -429,8 +429,9 @@ impl<'db> Builder<'db> {
     /// `<std>/frame_csv_write.byn`, `<std>/frame_joins.byn`, `<std>/frame_lookup.byn`,
     /// `<std>/frame_missing.byn`, `<std>/frame_outer.byn`, `<std>/frame_masks.byn`,
     /// `<std>/frame_order.byn`, `<std>/frame_distinct.byn`, `<std>/frame_holders.byn`,
-    /// `<std>/frame_groups.byn`, `<std>/frame_middles.byn`, `<std>/frame_sums.byn`, the files of
-    /// the Parquet reader and writer, `<std>/frame_parquet.byn`, `<std>/frame_parquet_text.byn`,
+    /// `<std>/frame_groups.byn`, `<std>/frame_members.byn`, `<std>/frame_middles.byn`,
+    /// `<std>/frame_sums.byn`, `<std>/frame_whole.byn`, the files of the Parquet reader and
+    /// writer, `<std>/frame_parquet.byn`, `<std>/frame_parquet_text.byn`,
     /// `<std>/frame_parquet_types.byn`, `<std>/frame_parquet_whole.byn`,
     /// `<std>/frame_parquet_put.byn` and `<std>/frame_parquet_write.byn`,
     /// `<std>/sort_keys.byn`, `<std>/text_repeats.byn` and, last,
@@ -478,8 +479,10 @@ impl<'db> Builder<'db> {
             "sort_keys",
             "text_repeats",
             "frame_groups",
+            "frame_members",
             "frame_middles",
             "frame_sums",
+            "frame_whole",
             "arrays",
         ]
         .into_iter()

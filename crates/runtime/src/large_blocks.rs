@@ -23,15 +23,19 @@
 //! | Adding up the columns of 4000 by 4000 `f64` | 139 | 38 | 38 |
 //! | Transposing 4000 by 4000 `f64` | 134 | 81 | 81 |
 //!
+//! An array of single bytes is left where the system puts it, and only asks for its pages: a text is
+//! one, and a text the runtime built, or that `text += piece` grew with the system's `realloc`
+//! (roadmap 1.13.37), lies in a block of its own that `place` never saw.
+//!
 //! macOS has pages of 16 KiB and offers no choice, so blocks there are the system allocator's own.
 
 use std::alloc::Layout;
 use std::ptr::NonNull;
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) use elsewhere::{place, start, whole};
+pub(crate) use elsewhere::{place, plain, start, whole};
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{place, start, whole};
+pub(crate) use linux::{place, plain, start, whole};
 
 /// The blocks of Linux.
 #[cfg(target_os = "linux")]
@@ -64,10 +68,11 @@ mod linux {
     static PLACED: AtomicUsize = AtomicUsize::new(0);
 
     /// The block to ask the system for to hold an array of `layout`, or `None` when the array is
-    /// small, or aligned to more than a line of the cache, and takes a block of just its size. The
-    /// answer for one layout is always the same, so freeing an array can ask again.
+    /// small, of single bytes, or aligned to more than a line of the cache, and takes a block of
+    /// just its size. The answer for one layout is always the same, so freeing an array can ask
+    /// again.
     pub(crate) fn whole(layout: Layout) -> Option<Layout> {
-        if layout.size() < LARGE || layout.align() > LINE {
+        if layout.size() < LARGE || layout.align() == 1 || layout.align() > LINE {
             return None;
         }
         // One line to start the array at a multiple of one, and one for the block's own address,
@@ -99,6 +104,16 @@ mod linux {
             before.cast::<*mut u8>().write_unaligned(block);
         }
         array
+    }
+
+    /// The block at `block`, which the system gave for `layout` itself, once a large one of single
+    /// bytes has asked for its pages. Null when `block` is.
+    pub(crate) fn plain(block: *mut u8, layout: Layout) -> *mut u8 {
+        let asks = layout.size() >= LARGE && !layout.size().is_multiple_of(SCATTERED);
+        if asks && layout.align() == 1 && !block.is_null() {
+            advise_large_pages(block, layout.size());
+        }
+        block
     }
 
     /// The block that `place` put the array at `array` in.
@@ -153,6 +168,11 @@ mod elsewhere {
         block
     }
 
+    /// The block, whose pages the system chose.
+    pub(crate) fn plain(block: *mut u8, _: Layout) -> *mut u8 {
+        block
+    }
+
     /// Never called, since `whole` gives no block.
     ///
     /// # Safety
@@ -177,6 +197,8 @@ mod tests {
         let block = whole(large).unwrap();
         assert_eq!(block.size(), LARGE + 2 * LINE + STARTS * STEP);
         assert_eq!(block.align(), 8);
+        let bytes = array_layout(1, LARGE, 1).unwrap();
+        assert_eq!(whole(bytes), None);
         let page_aligned = array_layout(1, LARGE, 4096).unwrap();
         assert_eq!(whole(page_aligned), None);
         let largest = array_layout(1, isize::MAX.cast_unsigned() - 64, 8).unwrap();

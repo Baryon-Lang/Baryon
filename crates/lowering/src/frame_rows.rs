@@ -42,7 +42,9 @@ impl<'db> Builder<'db> {
         (frame, rest): (NodeId, &[NodeId]),
         node: NodeId,
     ) {
-        if self.schema_method(&place, method, frame, node) {
+        if self.schema_method(&place, method, frame, node)
+            || self.frame_whole(&place, method, frame, node)
+        {
             return;
         }
         match (method, rest) {

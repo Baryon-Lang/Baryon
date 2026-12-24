@@ -238,3 +238,74 @@ def main():
     ];
     assert_eq!(stdout, expected.join("\n"));
 }
+
+/// A class that says how it is written, with `__str__` or `__repr__` (decision 0108), is written so
+/// when it holds a quantity too: `__str__` for the value itself, `__repr__` for `!r` and inside a
+/// list, a tuple, a dict or another class, and its fields with their units where it has neither.
+#[test]
+fn a_class_with_a_quantity_is_written_as_it_says() {
+    let program = r#"
+from astrobaryon import units as u
+
+
+class Named(Struct):
+    q: Quantity[u.m]
+
+    def __repr__(self) -> str:
+        return "a named one"
+
+
+class Said(Struct):
+    q: Quantity[u.m]
+
+    def __str__(self) -> str:
+        return f"said {self.q}"
+
+
+class Both(Struct):
+    q: Quantity[u.m]
+
+    def __str__(self) -> str:
+        return "str"
+
+    def __repr__(self) -> str:
+        return "repr"
+
+
+class Outer(Struct):
+    named: Named
+    said: Said
+    both: Both
+    far: Quantity[u.km]
+
+
+def main():
+    q = 1.0 * u.m
+    n = Named(q)
+    s = Said(q)
+    b = Both(q)
+    print(n, s, b)
+    print(f"{n} {s} {b}", str(n), str(s), str(b))
+    print(f"{n!r} {s!r} {b!r}")
+    print([n.copy()], [s.copy()], [b.copy()])
+    print((n.copy(), q), (s.copy(), q), (b.copy(), q), {"a": s.copy(), "b": s.copy()})
+    print(Outer(n.copy(), s.copy(), b.copy(), 2.0 * u.km))
+    m: Said | None = s.copy()
+    print(m, f"{m!r}")
+    w: Named | None = n.copy()
+    print(w, f"{w!r}")
+"#;
+    let (code, stdout, report) = run("holders-of-described-classes", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    let expected = "\
+a named one said 1.0 m str
+a named one said 1.0 m str a named one said 1.0 m str
+a named one Said(q=1.0 m) repr
+[a named one] [Said(q=1.0 m)] [repr]
+(a named one, 1.0 m) (Said(q=1.0 m), 1.0 m) (repr, 1.0 m) {'a': Said(q=1.0 m), 'b': Said(q=1.0 m)}
+Outer(named=a named one, said=Said(q=1.0 m), both=repr, far=2.0 km)
+said 1.0 m Said(q=1.0 m)
+a named one a named one
+";
+    assert_eq!(stdout, expected);
+}
