@@ -1502,6 +1502,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   write the real values; now the operating system hands out memory that holds zeros. A new array of
   24 million numbers filled by a `prange` loop on four cores takes 0.024 s where it took 0.041
   ([Creating arrays](docs/reference/arrays.md#creating-arrays), roadmap 1.13.33).
+- Faster: text built piece by piece on every core. Threads that added to a text waited for each other
+  in the system's memory allocator; a text that has room for the piece now takes it without asking.
+  Adding a letter in a `prange` loop takes 3 ns where it took 19, and on one core 10 where it took
+  13. The `Time.isot` of 100,000 times takes 0.037 s on four cores, 0.071 in 0.5.0 (roadmap 2.50).
 - `x.copy()` of an array of two or more dimensions held in a field or a parameter is faster: a
   24-megapixel photograph takes 0.023 s, where it took 0.080 s, and a part cut out of it 0.014 s,
   where it took 0.051 s (roadmap 2.29).
