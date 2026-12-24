@@ -430,18 +430,19 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `[1, 2] * 3` still repeats the list
   ([decision 0112](docs/decisions/0112-a-list-beside-a-unit.md),
   [reference](docs/reference/units.md#quantities-and-their-types), roadmap 4.2.18.29).
-- **`SkyCoord` from lists**, `SkyCoord([1, 2, 3], [-30, 45, 8], unit="deg")`, from lists of texts, from
-  galactic numbers by name, and in a frame given as an object, `frame=FK5(equinox="J1975")`; many
-  positions given in order take one `obstime`
+- **`SkyCoord` from lists**, `SkyCoord([1, 2, 3], [-30, 45, 8], unit="deg")`, from lists of texts,
+  from galactic numbers by name, and in a frame given as an object, `frame=FK5(equinox="J1975")`;
+  many positions given in order take one `obstime`
   ([reference](docs/reference/sky-coordinate-arrays.md), roadmap 4.2.18.31).
-- **`Angle`, `Longitude` and `Latitude` from lists** of numbers and of texts, `Angle(["10d", "2h"])`, and
-  from another angle ([reference](docs/reference/angles-and-locations.md), roadmap 4.2.18.32).
+- **`Angle`, `Longitude` and `Latitude` from lists** of numbers and of texts, `Angle(["10d",
+  "2h"])`, and from another angle ([reference](docs/reference/angles-and-locations.md), roadmap
+  4.2.18.32).
 - **Times joined, ordered and averaged**: `Time([start, end])`, `Time(t, format="mjd", scale="tt")`,
-  `t.copy(format="isot")`, and `min`, `max`, `mean`, `sort`, `argmin`, `argmax`, `argsort`, `shape` and
-  `size` of many ([reference](docs/reference/astrobaryon-time.md#many-times-at-once), roadmap
+  `t.copy(format="isot")`, and `min`, `max`, `mean`, `sort`, `argmin`, `argmax`, `argsort`, `shape`
+  and `size` of many ([reference](docs/reference/astrobaryon-time.md#many-times-at-once), roadmap
   4.2.18.33).
-- **More arithmetic on `TimeDelta`**: from a list, times an array, `step * Array.arange(0.0, 60.0)`, over
-  another interval, plus and minus a quantity, one with many, and many compared with each other
+- **More arithmetic on `TimeDelta`**: from a list, times an array, `step * Array.arange(0.0, 60.0)`,
+  over another interval, plus and minus a quantity, one with many, and many compared with each other
   ([reference](docs/reference/astrobaryon-time.md#many-times-at-once), roadmap 4.2.18.34).
 - **A frame prints as AstroPy writes it**, `<FK5 Frame (equinox=J1975.000)>`, not as its fields, and
   has its `equinox` ([reference](docs/reference/printing-sky-values.md), roadmap 4.2.18.35).
@@ -913,6 +914,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- A `WCS` made from a header whose `DATE-OBS` has no seconds, `2026-01-10 03:04`, or is written
+  `10/01/2026` or `10/01/98 03:04`, has its date, as in AstroPy: `w.wcs.mjdobs` was NaN (roadmap
+  4.2.18.43).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

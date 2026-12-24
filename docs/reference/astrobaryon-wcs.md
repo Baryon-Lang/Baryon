@@ -307,9 +307,10 @@ def main() -> Raises[None, KeyError | ValueError]:
   reference time of the header it was read from.
 - **The date of the observation** is `w.wcs.dateobs`, text, and `w.wcs.mjdobs`, a Modified Julian
   Date, from the header's `DATE-OBS` and `MJD-OBS`. When the header has one of them, the other is
-  made from it, as in AstroPy, and `DATE-OBS` in the old form `10/01/98` becomes `1998-01-10`. Set
-  either on a system of your own to have it written. The dates of the start, middle and end of an
-  exposure, `DATE-BEG`, `DATE-AVG` and `DATE-END`, and `TIMESYS` are not kept.
+  made from it, as in AstroPy, and `DATE-OBS` in the old form `10/01/98` becomes `1998-01-10`, and
+  `2026-01-10 03:04`, without seconds, `2026-01-10T03:04:00.0`. Set either on a system of your own
+  to have it written. The dates of the start, middle and end of an exposure, `DATE-BEG`, `DATE-AVG`
+  and `DATE-END`, and `TIMESYS` are not kept.
 - **What the system uses is written.** A `CD` matrix becomes `PCi_j` with `CDELTi` 1, celestial
   axes are in degrees, `LONPOLE` and `LATPOLE` are the pole the transformation uses, and
   `RADESYS` and `EQUINOX` take paper II's defaults: ICRS without an equinox, FK4 before 1984 and
