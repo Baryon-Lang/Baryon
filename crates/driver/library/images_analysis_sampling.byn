@@ -2,7 +2,8 @@
 scikit-image 0.26.0's `warp`, whose cubic is that of Keys ("Cubic convolution interpolation for
 digital image processing", 1981), not the spline of `ndimage`.
 
-Internal to the standard library: `images_analysis_warps` uses it. scikit-image is copyright (c)
+Internal to the standard library: `images_analysis_warps` uses it, and `images_analysis_template`
+its pictures continued past their edges. scikit-image is copyright (c)
 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is in
 `THIRD-PARTY-NOTICES.md`.
 """
@@ -175,4 +176,22 @@ def sampled(
             result[row, column] = _value(
                 image, _limited(down), _limited(across), order, edges, cval,
             )
+    return result
+
+
+def continued(
+    image: Array[f64, 2], before: tuple[int, int], after: tuple[int, int], mode: str, cval: f64,
+) -> Array[f64, 2]:
+    """The picture with `before` and `after` more rows and columns on its sides, made up as
+    `numpy.pad` does for a `mode` that `checked_edges` lets pass."""
+    edges = 0
+    for k, name in enumerate(_edge_names()):
+        if name == mode:
+            edges = k
+    rows = image.shape[0] + before[0] + after[0]
+    columns = image.shape[1] + before[1] + after[1]
+    result: Array[f64, 2] = Array.zeros((rows, columns))
+    for i in prange(rows):
+        for j in range(columns):
+            result[i, j] = _pixel(image, i - before[0], j - before[1], edges, cval)
     return result
