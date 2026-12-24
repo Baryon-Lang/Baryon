@@ -2008,8 +2008,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   texts, `EarthLocation(lat="52d09m16s", lon="4d29m01s")`; positions from a table of two columns,
   `SkyCoord(w.calc_footprint(), unit="deg")`; and `a.is_equivalent_frame(b)` (roadmap 4.2.18.60).
 - **`hashlib.md5`**, with Python's name and digests, for finding equal files and not for security,
-  and `sha256` uses the processor's own instructions where it has them, several times as fast
-  ([reference](docs/reference/hashlib.md), roadmap 1.7.138).
+  and `sha256` and `sha1` use the processor's own instructions where it has them, several times as
+  fast; `sha512` takes half the time
+  ([reference](docs/reference/hashlib.md), roadmap 1.7.138 and 1.7.146).
 - **A Photutils script with older names is told the newer ones**: the error for `xcentroid`,
   `npixels`, `nlabels`, `brightest`, `localbkg_width` and the like says `x_centroid` and `n_pixels`,
   on a class, in a table and in a call. `progress_bar=` and `do_photometry` have a note too
