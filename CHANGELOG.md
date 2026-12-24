@@ -1617,6 +1617,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A `WCS` made from a header whose `DATE-OBS` has no seconds, `2026-01-10 03:04`, or is written
   `10/01/2026` or `10/01/98 03:04`, has its date, as in AstroPy: `w.wcs.mjdobs` was NaN (roadmap
   4.2.18.43).
+- The errors for a value that may be `None` in a field or an element suggest code that builds, a
+  `match star.name:` with `case None:` and `case value:`, where they suggested a copy or a name
+  that was refused in turn. `[1.0] if c else None` says to write the type of what it is assigned
+  to ([#2784](https://github.com/Baryon-Lang/Baryon/issues/2784), found by Claude, roadmap 1.9.2191).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
