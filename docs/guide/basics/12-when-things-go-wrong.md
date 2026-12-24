@@ -108,7 +108,8 @@ through by itself, with no `try`. Whoever calls `parse_line` has to deal with bo
 in turn.
 
 At the end of the chain stands `main`. When `main` says `Raises`, an error that nobody caught ends
-the program with a short message. For small programs, that is often all you need.
+the program with a short message, below the lines of your program that it came through. For small
+programs, that is often all you need.
 
 > **In Python**
 >

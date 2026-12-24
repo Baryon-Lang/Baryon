@@ -367,8 +367,8 @@ def main() -> Raises[None, OSError | ValueError]:
 - **An empty field is `None`** in a column that may hold it. In a `str` column it is the empty text,
   and in a plain column of numbers an error.
 - **`Table.info("survey.csv")`** gives each column the narrowest type that reads all its cells:
-  `bool` for `True` and `False`, `int64`, `float64` or `string`. A cell such as `12_3` is text, as in
-  AstroPy. Its `struct` writes the class to paste.
+  `bool` for `True` and `False`, `int64`, `float64` or `string`. A cell such as `12_3` is text, as
+  in AstroPy. Its [`struct("Star")`](#tableinfo) writes the class to paste.
 - **An ECSV file named `.csv`** is a `ValueError` that names `format="ecsv"`, which reads it with its
   units.
 - **Text comes back as it was**, but for `None` and the empty text, which are one empty field, and a

@@ -245,7 +245,7 @@ for a negative label.
 | `is_consecutive`, `missing_labels` | Whether the labels are 1, 2, 3 and on with no gap, and the numbers below `max_label` that are not labels |
 | `get_index(label)`, `get_indices(labels)` | Where a label sits in `labels` |
 | `get_area(label)`, `get_areas(labels)` | A label's area |
-| `get_label_mapping(other, labels=None)` | A `dict` from each label, or each of `labels`, to the labels `other` has on its pixels, in increasing order, with 0 for background: which sources of one detection became which of another. `ValueError` for images of different shapes |
+| `get_label_mapping(other, *, labels=None)` | A `dict` from each label, or each of `labels`, to the labels `other` has on its pixels, in increasing order, with 0 for background: which sources of one detection became which of another. `ValueError` for images of different shapes |
 | `check_label(label)`, `check_labels(labels)` | Raise `ValueError` naming every label the image lacks |
 | `copy()` | An independent copy |
 | `reassign_label(label, new_label, relabel=False)`, `reassign_labels(labels, new_label, relabel=False)` | Give the pixels of each label `new_label`: an existing label merges the sources, 0 removes them. With `relabel`, the labels left are then numbered 1, 2, 3 and on in order |
@@ -347,7 +347,7 @@ with matplotlib's message for a colour that is not one.
 
 `imshow(ax, cmap=None, alpha=1.0)` draws the labels on `ax` with row 0 at the bottom, each in its
 row of `cmap`: the image's own colours, another table, or the name of a `byplot` colormap.
-`imshow_map(ax, cmap=None, alpha=1.0, max_labels=25)` suits a few labels with numbers far apart.
+`imshow_map(ax, *, cmap=None, alpha=1.0, max_labels=25)` suits a few labels with numbers far apart.
 It numbers the values 0, 1, 2 and on, draws those, and adds a colorbar that names each label. It
 gives the colorbar's ticks and labels, or None when there are more than `max_labels` labels or
 none at all, which get no colorbar.

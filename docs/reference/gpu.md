@@ -58,6 +58,8 @@ says what it is called, and you ask for it by that name.
 
 ```text
 $ baryon run simulation
+backtrace, most recent call last:
+  ...
 error: DeviceError(kind=DeviceErrorKind.NO_DEVICE, message='this machine has no GPU; to compute on
 the processor with the driver `llvmpipe (LLVM 20.1.2, 256 bits)`, which is slow, give that name to
 `gpu.device` or set the environment variable BARYON_GPU to it')

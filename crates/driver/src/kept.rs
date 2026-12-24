@@ -53,8 +53,8 @@ pub(crate) const PROGRAM: &str = "program";
 /// The name of the file that says what a program was built from.
 const INPUTS: &str = "inputs";
 
-/// The bit of a folder's mode that lets only the owner of a file in it rename or remove the file, as
-/// in `/tmp`.
+/// The bit of a folder's mode that lets only the owner of a file in it rename or remove the file,
+/// as in `/tmp`.
 const STICKY: u32 = 0o1000;
 
 /// The user that a container shows in place of every user it does not know, such as the root of the
