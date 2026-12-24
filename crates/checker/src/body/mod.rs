@@ -91,6 +91,7 @@ mod frame_everyday;
 mod frame_group_loops;
 mod frame_group_methods;
 mod frame_groups;
+mod frame_info;
 mod frame_join_keys;
 mod frame_joins;
 mod frame_members;

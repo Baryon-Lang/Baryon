@@ -945,6 +945,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   4.8.44, 4.8.46, 4.8.47 and 4.8.49 to 4.8.53). The minimum, maximum and grey morphology of
   `ndimage` over a footprint that is not a square use every core and take several pixels at a time,
   with the same results.
+- **`df.info()`** prints each column of a frame, its type and how many of its values are there, as
+  pandas does ([`info`](docs/reference/dataframes.md#info)), and columns of text or with missing
+  values have `shape`, `size` and `ndim` (roadmap 3.13.39).
 
 ### Changed
 
