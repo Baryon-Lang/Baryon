@@ -1827,6 +1827,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   library files that follow Python's and matplotlib's own source, such as those of `argparse`,
   `base64` and the ticks of `byplot`, with their licenses. A program built with 0.5.0 that you share
   needs this newer file (roadmap 0.8.30).
+- `centroid_1dg` of an image whose rows or columns all have one sum says so, as Photutils does; it
+  could say "Initial guess is outside of provided bounds"
+  ([#2891](https://github.com/Baryon-Lang/Baryon/issues/2891), found by Claude, roadmap 4.7.63).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

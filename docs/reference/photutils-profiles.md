@@ -177,6 +177,7 @@ agree with Photutils' within 1e-14 relative (2.2e-15 seen), the bound the chief 
 | `theta` as an angle `Quantity` | The same | `profile.theta` is a number of radians |
 | Photutils' warnings (masked non-finite pixels, a profile that cannot be normalized or fitted) | The same | None |
 | `rp.gaussian_fit` and the five like it | The same, or `None` | `None` too when the fit fails; fitted at each read, where Photutils keeps the fit |
+| A Gaussian or Moffat fit to three or fewer finite points of a profile | The same call | Many curves pass through so few points, so the two can end at different ones |
 | `profile.plot(ax)`, `profile.plot_error(ax)` | The same | `ax` is needed, and they return nothing |
 | `print(profile)` | The fields | Not Photutils' short form |
 

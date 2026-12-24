@@ -389,6 +389,8 @@ Photutils 3.1.1 took as long with `n_threads=4` as without:
 | `PSFPhotometry(model, shape, finder=mine)(data)` | `PSFPhotometry(model, shape)(data, finder=mine)` | Only a finder [of your own](#a-fitter-or-a-finder-of-your-own-choice) goes in the call. It is a struct with the trait `PSFFinder`, not a function |
 | `xy_bounds=0.5` | `xy_bounds=(0.5, 0.5)` | Always a pair, as is `fit_shape` |
 | `x_err` of a star its pixels do not measure: 0, or a number of no meaning | NaN, and flag 16 | [No error is known](#stars-the-pixels-do-not-measure) |
+| Blended stars, or stars off the edge, whose fit has several answers equally good | One of them | Each fitter can end at another; the fits' chi-squared are equal |
+| `fit_fwhm` or `fit_2dgaussian` of a source with no usable pixel | NaN | Photutils raises `ValueError` |
 | `PSF_FLAGS.NO_CONVERGENCE` | The bits in the table above | `decode_psf_flags` names them |
 | `make_model_image`, `make_residual_image` | The same | None |
 | `results_to_init_params(remove_invalid=, reset_ids=)` | The same | A `PSFInitParams`; `None`, not an empty table, when no star is left |
