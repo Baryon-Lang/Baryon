@@ -22,6 +22,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   l = star.galactic.l.degree          # the same number in both
   ```
 
+- `HCRS().obstime` and the `obstime` of the FK4 and ecliptic frames are a `Time` when none is given,
+  where they were `None`; `AltAz(...).location` is an `EarthLocation`; and `c.pm_lat` and
+  `c.pm_lon_coslat` are quantities, in the ecliptic and offset frames only (roadmap 4.2.18.39).
+
 ### Added
 
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
@@ -441,6 +445,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([reference](docs/reference/astrobaryon-time.md#many-times-at-once), roadmap 4.2.18.34).
 - **A frame prints as AstroPy writes it**, `<FK5 Frame (equinox=J1975.000)>`, not as its fields, and
   has its `equinox` ([reference](docs/reference/printing-sky-values.md), roadmap 4.2.18.35).
+- `wrap_at` and `to_string` of many angles, `a.wrap_at(180 * u.deg)` and `a.wrap_at("180d")`, and
+  `d[1:3]`, `d[mask]`, `d[order]` and `Distance([1.0, 2.0], u.kpc)` of many distances
+  ([reference](docs/reference/angles-and-locations.md#many-angles), roadmap 4.2.18.42).
+- `print(w)` of a `WCS` writes AstroPy's list of its keywords
+  ([reference](docs/reference/astrobaryon-wcs.md#mapping-points), roadmap 4.2.18.41).
 - **[Five AstroPy programs in Baryon](docs/reference/astropy-programs.md)**, side by side with the
   same output: an observing plan, proper motions, a catalog match, a light curve and image cutouts,
   with every line that has to change and why (roadmap 4.2.18.20).

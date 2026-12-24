@@ -264,6 +264,16 @@ class Distance[V](Struct):
         self.unit = kept
 
     def __init__(
+        self: Distance[Array[f64, 1]], value: list[f64], unit: str,
+        *, allow_negative: bool = False,
+    ) -> Raises[None, ValueError]:
+        """The distances of a list of numbers in `unit`, `Distance([1.0, 2.0], u.kpc)` (roadmap
+        4.2.18.42). Raises `ValueError` as one distance does."""
+        held, kept = _held_many(Array(value), unit, None, allow_negative)
+        self.value = held
+        self.unit = kept
+
+    def __init__(
         self: Distance[Array[f64, 1]], value: Array[f64, 1], unit: str,
         *, allow_negative: bool = False,
     ) -> Raises[None, ValueError]:
@@ -676,6 +686,22 @@ class Distance[V](Struct):
             assert False, error.message
         assert out is not None
         return out
+
+    def __getitem__(self: Distance[Array[f64, 1]], rows: slice) -> Distance[Array[f64, 1]]:
+        """The distances in a range, `[1:3]`, holding an array of their own."""
+        return _distances(self.value[rows], self.unit)
+
+    def __getitem__(
+        self: Distance[Array[f64, 1]], mask: Array[bool, 1],
+    ) -> Distance[Array[f64, 1]]:
+        """The distances where `mask`, one `bool` for each, is true."""
+        return _distances(self.value[mask], self.unit)
+
+    def __getitem__(
+        self: Distance[Array[f64, 1]], places: Array[i64, 1],
+    ) -> Distance[Array[f64, 1]]:
+        """The distances at `places`, in their order, such as a match's indices."""
+        return _distances(self.value[places], self.unit)
 
     # Arithmetic and comparisons, as in AstroPy (roadmap 4.2.18.24). A difference may be negative.
 

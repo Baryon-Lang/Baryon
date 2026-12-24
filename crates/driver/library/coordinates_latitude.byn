@@ -213,6 +213,20 @@ class Latitude[V](Struct):
         angle = made_angle(self.value, self.unit)
         return angle.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)
 
+    def to_string(
+        self: Latitude[Array[f64, 1]],
+        unit: str = "",
+        decimal: bool = False,
+        sep: str = "fromunit",
+        precision: int | None = None,
+        alwayssign: bool = False,
+        pad: bool = False,
+        fields: int = 3,
+    ) -> Raises[list[str], ValueError]:
+        """The text of each latitude, as one's `to_string` writes it (roadmap 4.2.18.42)."""
+        angles = made_angles(self.value, self.unit)
+        return angles.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)
+
     def __str__(self: Latitude[f64]) -> str:
         """What `print` writes, AstroPy's text: `10d30m00s` in degrees, `10h30m00s` in hours."""
         return angle_shown(self.value, self.unit)
