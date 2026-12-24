@@ -115,7 +115,7 @@ def _each_two(
     first: Array[u8, 3], second: Array[u8, 3], settings: _Settings,
     of: Callable[[int, int, _Settings], int],
 ) -> Array[u8, 3]:
-    """What `of` gives for each two samples, as far as both arrays go. They have as many channels."""
+    """What `of` gives for each two samples, as far as both arrays go. The channels match."""
     rows = min(first.shape[0], second.shape[0])
     columns, channels = min(first.shape[1], second.shape[1]), first.shape[2]
     out: Array[u8, 3] = Array.zeros((rows, columns, channels), u8)

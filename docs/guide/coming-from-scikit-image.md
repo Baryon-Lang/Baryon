@@ -275,7 +275,7 @@ skeleton of 64 pixels
 
 ## What is not here yet
 
-Colour spaces beyond grey, HSV and L*a*b*, matching features between pictures, blobs, the Hough
-transforms, `ransac` and stacks of pictures. `from skimage import ...` says where to look. [The
+Colour spaces beyond grey, HSV and L*a*b*, matching features between pictures, `ransac` and
+stacks of pictures. `from skimage import ...` says where to look. [The
 reference](../reference/image-analysis.md) lists every function, and where a result can differ from
 scikit-image's.
