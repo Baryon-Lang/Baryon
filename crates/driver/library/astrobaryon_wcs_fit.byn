@@ -148,7 +148,7 @@ def _empty(world_coords: SkyCoord[Array[f64, 1]], projection: str) -> Raises[WCS
             "Must specify valid projection code from list of supported types: " + _PROJECTIONS
         )
     return wcs_of_code(
-        world_coords.frame_code, world_coords.equinox1, world_coords.equinox2, projection,
+        world_coords._frame_code, world_coords._equinox1, world_coords._equinox2, projection,
     )
 
 
@@ -194,7 +194,7 @@ def _in_frame_of(
 ) -> Raises[tuple[f64, f64], ValueError]:
     """The longitude and latitude, degrees, of `point` in the positions' frame."""
     named = wcs_of_code(
-        world_coords.frame_code, world_coords.equinox1, world_coords.equinox2, "TAN",
+        world_coords._frame_code, world_coords._equinox1, world_coords._equinox2, "TAN",
     )
     return framed_degrees(celestial_frame(named.wcs), point)
 

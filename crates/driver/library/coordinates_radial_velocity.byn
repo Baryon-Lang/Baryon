@@ -128,7 +128,7 @@ def target_at(star: SkyCoord[f64], obstime: Time[f64]) -> Raises[Target, ValueEr
     beta = Vec3.zeros()
     if not is_direction(star.position):
         motion = SkyMotion(_or_zero(star.pm_lon_coslat), _or_zero(star.pm_lat),
-                           _or_zero(star.radial_velocity_km_s))
+                           _or_zero(star._radial_velocity_km_s))
         beta = velocity_vector(star.position, motion) * (1000.0 / SPEED_OF_LIGHT)
     return Target(_unit(moved), distance, _unit(star), beta)
 
@@ -190,7 +190,7 @@ def timed(given: Time[f64] | None, own: Time[f64] | None) -> Raises[Time[f64], V
 def warn_of_motion(star: SkyCoord[f64], given: bool, heliocentric: bool) -> None:
     """Warns, as AstroPy does, of a star with a velocity but no time it is for, when a time of
     correction was `given`, and of one whose velocity needs a distance."""
-    speeds = has_rates(star.pm_lon_coslat, star.pm_lat) or not isnan(star.radial_velocity_km_s)
+    speeds = has_rates(star.pm_lon_coslat, star.pm_lat) or not isnan(star._radial_velocity_km_s)
     if not speeds:
         return
     if given and star.obstime is None:

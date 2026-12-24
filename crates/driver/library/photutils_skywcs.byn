@@ -297,7 +297,7 @@ def _same_frame(frame: CelestialFrame, coordinate: SkyCoord) -> Raises[bool, Val
     if frame.name == "icrs" or frame.name == "galactic":
         return True
     first, second = equinox_parts(_equinox_text(frame.name, frame.equinox))
-    return first == coordinate.equinox1 and second == coordinate.equinox2
+    return first == coordinate._equinox1 and second == coordinate._equinox2
 
 
 def _equinox_text(name: str, equinox: str | None) -> str:

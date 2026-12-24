@@ -47,7 +47,7 @@ def _position_class(h: HeldMany) -> str:
 def _motion_class(c: SkyCoord[Array[f64, 1]]) -> str:
     """AstroPy's class for the motions of `c`, or no text when it has none."""
     turning = _any_given(c.pm_lon_coslat) or _any_given(c.pm_lat)
-    if _any_given(c.radial_velocity_km_s):
+    if _any_given(c._radial_velocity_km_s):
         return "SphericalCosLatDifferential" if turning else "RadialDifferential"
     return "UnitSphericalCosLatDifferential" if turning else ""
 
@@ -61,19 +61,19 @@ def _same_class(first: str, second: str) -> Raises[None, ValueError]:
 def _base(c: SkyCoord[Array[f64, 1]]) -> int:
     """The number of the frame `c` is in, or for an offset frame of the one its origin is in."""
     offset = c.attributes.offset
-    return c.frame_code if offset is None else offset.base
+    return c._frame_code if offset is None else offset.base
 
 
 def _same_axes(a: SkyCoord[Array[f64, 1]], b: SkyCoord[Array[f64, 1]]) -> bool:
     """Whether the two are in one kind of frame, at one equinox, place and offset, whatever the
     times of positions that have one each."""
-    if a.frame_code != b.frame_code or not same_offset(a.attributes.offset, b.attributes.offset):
+    if a._frame_code != b._frame_code or not same_offset(a.attributes.offset, b.attributes.offset):
         return False
     here = a.attributes.dated
     there = b.attributes.dated
     if here is not None and there is not None:
         return same_frame(here, there)
-    equal = a.equinox1 == b.equinox1 and a.equinox2 == b.equinox2
+    equal = a._equinox1 == b._equinox1 and a._equinox2 == b._equinox2
     return equal or not frame_has_equinox(_base(a))
 
 
@@ -86,7 +86,7 @@ def _times(c: SkyCoord[Array[f64, 1]]) -> Time[Array[f64, 1]] | None:
     if frame_attributes(code) & OBSTIME == 0 or c.attributes.dated is not None:
         return None
     if is_fk4(code):
-        return times_filled(equinox_time(c.equinox1, c.equinox2), 1)
+        return times_filled(equinox_time(c._equinox1, c._equinox2), 1)
     return times_filled(equinox_time(J2000, 0.0), 1)
 
 
@@ -135,12 +135,12 @@ def _checked(
     code = _base(a)
     has = frame_attributes(code)
     equal_times = _same_times(a, b)
-    if a.frame_code == b.frame_code:
+    if a._frame_code == b._frame_code:
         if has & OBSTIME == 0 and not equal_times:
             raise _different("obstime")
         if has & EQUINOX == 0:
             given = a.attributes.given & EQUINOX
-            same = a.equinox1 == b.equinox1 and a.equinox2 == b.equinox2
+            same = a._equinox1 == b._equinox1 and a._equinox2 == b._equinox2
             if given != b.attributes.given & EQUINOX or (given != 0 and not same):
                 raise _different("equinox")
         _attributes_checked(code, a.attributes, b.attributes)
@@ -210,7 +210,7 @@ def equal_many(
     _places_narrowed(same, a.position, b.position)
     _narrowed(same, a.pm_lon_coslat, b.pm_lon_coslat, 1.0)
     _narrowed(same, a.pm_lat, b.pm_lat, 1.0)
-    _narrowed(same, a.radial_velocity_km_s, b.radial_velocity_km_s, 1.0)
+    _narrowed(same, a._radial_velocity_km_s, b._radial_velocity_km_s, 1.0)
     return same
 
 

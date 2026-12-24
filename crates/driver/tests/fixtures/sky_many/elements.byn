@@ -64,7 +64,7 @@ def wrong_choice(
             wrong += 1
         if not same(chosen.pm_lat[k], many.pm_lat[places[k]]):
             wrong += 1
-        if not same(chosen.radial_velocity_km_s[k], many.radial_velocity_km_s[places[k]]):
+        if not same(chosen._radial_velocity_km_s[k], many._radial_velocity_km_s[places[k]]):
             wrong += 1
         seen = one.obstime
         then = other.obstime

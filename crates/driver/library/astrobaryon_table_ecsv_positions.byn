@@ -103,7 +103,7 @@ def part_values(positions: SkyCoord[Array[f64, 1]], held: HeldMany, at: int) -> 
         return positions.pm_lon_coslat.copy()
     if at == 3:
         return positions.pm_lat.copy()
-    return many_parsecs(held) if at == 4 else positions.radial_velocity_km_s.copy()
+    return many_parsecs(held) if at == 4 else positions._radial_velocity_km_s.copy()
 
 
 def ecsv_position_kind(
@@ -125,11 +125,11 @@ def ecsv_position_kind(
         raise ValueError(
             message + " a file would lose; make them again, `SkyCoord(c.ra, c.dec)`"
         )
-    code = positions.frame_code
+    code = positions._frame_code
     kind = PositionKind(frame.copy(), "", "", "", False, [], [], [])
     of_frame = frame_attributes(code)
     if (of_frame | positions.attributes.given) & EQUINOX != 0:
-        kind.equinox = _date_text(positions.equinox1, positions.equinox2)
+        kind.equinox = _date_text(positions._equinox1, positions._equinox2)
     parts = frame_parts(frame)
     kind.parts = [parts[0].copy(), parts[1].copy()]
     if _any(positions.position.distance):
@@ -138,7 +138,7 @@ def ecsv_position_kind(
         if _any(positions.pm_lon_coslat) or _any(positions.pm_lat):
             kind.parts.append(parts[2].copy())
             kind.parts.append(parts[3].copy())
-        if _any(positions.radial_velocity_km_s):
+        if _any(positions._radial_velocity_km_s):
             kind.parts.append("radial_velocity")
     if positions.obstime is not None and len(positions) > 0:
         _observed_kind(positions.obstime, kind)
