@@ -6,6 +6,7 @@ use super::calls::Arguments;
 use super::exclusive::Passed;
 use super::members::Member;
 use super::{Body, relations};
+use crate::forms::is_copy;
 use crate::outline::{Base, Kind, outline};
 use crate::properties::is_property;
 use crate::traits::{self, Trait, UserTrait};
@@ -125,6 +126,11 @@ impl<'db> Body<'db> {
         };
         if let Some(Trait::User(bound)) = self.trait_of(base) {
             return self.trait_method_call(node, function, base, bound, &receiver, arguments);
+        }
+        // A body checked for one choice of its type parameters still copies a number by
+        // `value.copy()`, as the type parameter it is written with does.
+        if callee == "copy" && self.lowerer.is_instance() && is_copy(self.db, base) {
+            return self.parameter_copy(node, base, receiver, arguments);
         }
         let nominal = match base.kind(self.db) {
             TypeKind::Union(_) => return self.union_method(node, function, value, base, arguments),

@@ -320,6 +320,16 @@ impl<'db> Body<'db> {
         {
             return Some(refused);
         }
+        if matches!(name, "min" | "max") && self.complex(element).is_some() {
+            let message = format!("`{name}` is not defined on complex numbers");
+            let hint =
+                "complex numbers have no order; compare the moduli, `abs(z)` of each element";
+            self.untyped(arguments);
+            return Some(
+                self.lowerer
+                    .error(node, &message, "a complex array", Some(hint)),
+            );
+        }
         let reduced = if matches!(name, "sum" | "prod") {
             self.summed(element)
         } else {
