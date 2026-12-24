@@ -1,13 +1,14 @@
 //! What a standard library module has in place of a name of the Python library it follows:
 //! Pillow's for `images` ([`crate::pillow_names`]), matplotlib's for `byplot`
-//! ([`crate::matplotlib_names`]), `AstroPy`'s for `astrobaryon` ([`crate::astropy_names`]) and
-//! `Photutils`' for `photutils` ([`crate::photutils_names`]).
+//! ([`crate::matplotlib_names`]), `AstroPy`'s for `astrobaryon` ([`crate::astropy_names`]),
+//! `Photutils`' for `photutils` ([`crate::photutils_names`]) and `SciPy`'s for `optimize` and its
+//! like ([`crate::scipy_names`]).
 
 use super::Body;
 use super::calls::Arguments;
 use crate::embed::{self, Lookup};
 use crate::outline::{Kind, outline};
-use crate::{astropy_names, matplotlib_names, photutils_names, pillow_names};
+use crate::{astropy_names, matplotlib_names, photutils_names, pillow_names, scipy_names};
 use database::{File, library_module};
 use types::{Callee, Nominal, Parameter, Type, TypeKind};
 
@@ -15,6 +16,13 @@ use types::{Callee, Nominal, Parameter, Type, TypeKind};
 fn is_byplot(module: &str) -> bool {
     matches!(module, "byplot" | "figure" | "astrobaryon_axes_wcsaxes")
         || module.starts_with("axes_")
+}
+
+/// Whether the library file `module` is one of the modules with `SciPy`'s names, or a part of one,
+/// such as `optimize_minimize`.
+fn follows_scipy(module: &str) -> bool {
+    let whole = module.split('_').next().unwrap_or(module);
+    matches!(whole, "integrate" | "optimize" | "signal" | "stats")
 }
 
 impl<'db> Body<'db> {
@@ -43,11 +51,14 @@ impl<'db> Body<'db> {
         if module.starts_with("photutils") {
             return photutils_names::parameter_note(wanted, has);
         }
-        module
-            .starts_with("astrobaryon")
-            .then(|| astropy_names::parameter_note(callee, wanted))
-            .flatten()
-            .map(str::to_owned)
+        let note = if module.starts_with("astrobaryon") {
+            astropy_names::parameter_note(callee, wanted)
+        } else if follows_scipy(module) {
+            scipy_names::parameter_note(callee, wanted)
+        } else {
+            None
+        };
+        note.map(str::to_owned)
     }
 
     /// [`library_parameter_note`](Self::library_parameter_note) for a call of `target`, whose
