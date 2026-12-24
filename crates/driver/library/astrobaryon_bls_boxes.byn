@@ -14,6 +14,7 @@ from math import inf, sqrt
 
 DBL_EPSILON: Final = 2.220446049250313e-16  # C's `DBL_EPSILON`, the gap above 1
 _RUN: Final = 64  # the boxes ruled out together
+_SMALLEST: Final = 1e-290  # a product above this has lost no digits to underflow
 _SCORE_SLACK: Final = 1.4210854715202004e-14  # 64 `DBL_EPSILON`: what rounding does to a score
 
 
@@ -61,7 +62,8 @@ def _rivals(
     `top = Y w - y W`, the depth is `top / (w o)`, so the score is `top**2 / (w o)` by signal to
     noise and `top**2 / (w o**2)` by likelihood, and both sides are multiplied by what is below.
     Rounding moves `top` here, and the depth `objective` works out times `w o`, by less than 3
-    `DBL_EPSILON` of `|Y| w + |y| W` between them; the margin is over five times that."""
+    `DBL_EPSILON` of `|Y| w + |y| W` between them; the margin is over five times that. A box whose
+    side of the bar overflows, or is so small that `top**2` may lose digits, counts."""
     one = 0.0 if use_likelihood else 1.0
     out = 1.0 if use_likelihood else 0.0
     rivals = 0
@@ -73,19 +75,24 @@ def _rivals(
         right = y_in * total.ivar
         most = left - right + 16.0 * DBL_EPSILON * (abs(left) + abs(right))
         below = ivar_in * ivar_out * (one + out * ivar_out)
+        limit = bar * below
+        lower = limit > _SMALLEST and limit < inf and most * most <= limit
         # Written so that a sum that is not a number counts as a rival.
-        rivals += 0 if most <= 0.0 or most * most <= bar * below else 1
+        rivals += 0 if most <= 0.0 or lower else 1
     return rivals
 
 
 def _score(value: f64, total: Sums, use_likelihood: bool) -> f64:
     """What `_rivals` compares, for the objective `value`: `W` times the square of a signal to
     noise, or twice a log likelihood, a hair lower to allow for rounding. 0, which rules nothing
-    out, for no box yet and for a score so far from 1 that it may have lost digits."""
-    if not (value > 0.0):
+    out, for no box yet and for an objective so far from 1 that a product here overflows or loses
+    digits."""
+    if not (value > _SMALLEST):
         return 0.0
-    score = 2.0 * value if use_likelihood else value * value * total.ivar
-    return score * (1.0 - _SCORE_SLACK) if score > 1e-290 and score < 1e290 else 0.0
+    square = 2.0 * value if use_likelihood else value * value
+    score = square if use_likelihood else square * total.ivar
+    in_range = square > _SMALLEST and score > _SMALLEST and score < inf
+    return score * (1.0 - _SCORE_SLACK) if in_range else 0.0
 
 
 def best_box(
