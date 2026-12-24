@@ -123,7 +123,11 @@ fn page_example_runs(name: &str, page: &str) -> io::Result<()> {
     };
     let programs = blocks("```python\n");
     let outputs = blocks("```text\n");
-    assert_eq!(programs.len(), outputs.len(), "a program without its output");
+    assert_eq!(
+        programs.len(),
+        outputs.len(),
+        "a program without its output"
+    );
     for (index, (program, output)) in programs.iter().zip(&outputs).enumerate() {
         matches_scipy(&format!("{name}-{index}"), program, output, 0.0)?;
     }
