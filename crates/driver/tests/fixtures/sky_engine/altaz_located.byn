@@ -29,8 +29,8 @@ def main() -> Raises[None, OSError | ValueError | ErfaError | IERSRangeError]:
             v: list[f64] = []
             for field in line.strip().split(" "):
                 v.append(float(field))
-            xp, yp = table.pm_xy(v[2], v[3])
-            when = instant_at(v[2], v[3], table.ut1_utc(v[2], v[3]), xp, yp, place)
+            x, y = table.pm_xy(v[2], v[3])
+            when = instant_at(v[2], v[3], table.ut1_utc(v[2], v[3]).value, x.value, y.value, place)
             lon = Array.zeros(1)
             lat = Array.zeros(1)
             lon[0] = v[0]

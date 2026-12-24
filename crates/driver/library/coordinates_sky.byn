@@ -49,7 +49,7 @@ from coordinates_frames_lsr import LSR, LSRD, LSRK
 from coordinates_frames_solar import GeocentricMeanEcliptic, GeocentricTrueEcliptic, HCRS
 from coordinates_frames_solar import HeliocentricMeanEcliptic, HeliocentricTrueEcliptic
 from coordinates_frames_solar import PrecessedGeocentric
-from coordinates_sky_parts import bearing, equinox_time, held_latitude, held_length
+from coordinates_sky_parts import bearing, equinox_carried, held_latitude, held_length
 from coordinates_sky_parts import held_longitude, held_parsecs, held_unit, keyword_family
 from coordinates_sky_parts import ecliptic_frames, equatorial_frames, new_place, no_attribute
 from coordinates_sky_parts import frame_target, many_place_frame, place_frame, sides, unit_name
@@ -661,10 +661,13 @@ class SkyCoord[V](Struct, Copy):
         return coord_frame_name(self._frame_code, self._attributes.offset)
 
     @property
-    def equinox(self: SkyCoord[f64]) -> Time[f64]:
+    def equinox(self: SkyCoord[f64]) -> Time[f64] | None:
         """The coordinate's equinox, a `Time` in TT: J2000 unless it was given one, B1950 in
-        FK4."""
-        return equinox_time(self._equinox1, self._equinox2)
+        FK4. `None` in a frame without one, such as ICRS or Galactic, for a coordinate that was
+        given none and came from no frame with one, as in AstroPy."""
+        return equinox_carried(
+            self._frame_code, self._attributes, self._equinox1, self._equinox2,
+        )
 
     # The position, by the names AstroPy gives it in each frame.
 
@@ -917,7 +920,8 @@ class SkyCoord[V](Struct, Copy):
         frame = other._attributes.dated
         if frame is not None:
             return self._dated_to(frame)
-        return self._to(other._frame_code, other._equinox1, other._equinox2, other.obstime)
+        seen = frame_time(other._frame_code, other.obstime, other._equinox1, other._equinox2)
+        return self._to(other._frame_code, other._equinox1, other._equinox2, seen)
 
     def _into(
         self: SkyCoord[f64], code: int, frame_given: bool, equinox: tuple[f64, f64],
@@ -1351,7 +1355,8 @@ class SkyCoord[V](Struct, Copy):
         frame = self._attributes.dated
         if frame is not None:
             return held_copy(other._dated_to(frame)._position)
-        there = other._to(self._frame_code, self._equinox1, self._equinox2, self.obstime)
+        seen = frame_time(self._frame_code, self.obstime, self._equinox1, self._equinox2)
+        there = other._to(self._frame_code, self._equinox1, self._equinox2, seen)
         return held_copy(there._position)
 
     def _pairs(
@@ -1508,7 +1513,7 @@ class SkyCoord[V](Struct, Copy):
         frame = other._attributes.dated
         if frame is not None:
             return self._dated_to(frame)
-        seen = frame_time(other._frame_code, other.obstime)
+        seen = frame_time(other._frame_code, other.obstime, other._equinox1, other._equinox2)
         return self._to(other._frame_code, other._equinox1, other._equinox2, seen)
 
     def match_to_catalog_sky(
@@ -2427,6 +2432,13 @@ class SkyCoord[V](Struct, Copy):
         return coord_frame_name(self._frame_code, self._attributes.offset)
 
     @property
+    def equinox(self: SkyCoord[Array[f64, 1]]) -> Time[f64] | None:
+        """The positions' equinox, one for all of them, as one position's is, or `None`."""
+        return equinox_carried(
+            self._frame_code, self._attributes, self._equinox1, self._equinox2,
+        )
+
+    @property
     def ra(self: SkyCoord[Array[f64, 1]]) -> Longitude[Array[f64, 1]]:
         """The right ascensions, in ICRS, FK5, FK4, FK4NoETerms, GCRS, CIRS and TETE."""
         assert self._frame_code in equatorial_frames(), "no ra here"
@@ -3145,7 +3157,7 @@ class SkyCoord[V](Struct, Copy):
         frame = other._attributes.dated
         if frame is not None:
             return self._at_times(frame, other.obstime, other._rows)
-        seen = frame_time(other._frame_code, other.obstime)
+        seen = frame_time(other._frame_code, other.obstime, other._equinox1, other._equinox2)
         return self._to(other._frame_code, other._equinox1, other._equinox2, seen)
 
     def _at_times(

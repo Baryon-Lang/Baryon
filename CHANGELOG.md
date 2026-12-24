@@ -50,6 +50,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   spread = df.price.std(ddof=0)  # the same number as before
   spread = df.price.std(ddof=1)  # the number pandas prints
   ```
+- `c.equinox` of a `SkyCoord` is `None` when its frame has no equinox and it was given none, as in
+  AstroPy; it was J2000. Test it with `is not None` before using it (roadmap 4.2.18.44).
+- `IERS_A.ut1_utc` and `pm_xy` give quantities, in seconds and arcseconds, as in AstroPy, where they
+  gave plain numbers: `table.ut1_utc(jd1, jd2).value` is the number (roadmap 4.2.18.44).
 
 ### Added
 
@@ -1855,6 +1859,18 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `centroid_1dg` of an image whose rows or columns all have one sum says so, as Photutils does; it
   could say "Initial guess is outside of provided bounds"
   ([#2891](https://github.com/Baryon-Lang/Baryon/issues/2891), found by Claude, roadmap 4.7.63).
+- The Moon and the planets as `get_body` finds them from a place on the Earth stay seen from there
+  in `PrecessedGeocentric`, as in AstroPy. The numbers were those from the Earth's centre, a degree
+  off for the Moon ([#2836](https://github.com/Baryon-Lang/Baryon/issues/2836), found by Claude,
+  roadmap 4.2.18.44).
+- `c.equinox` is `None` for a position in ICRS, Galactic or another frame without an equinox, as in
+  AstroPy, and a `SkyCoord` of many positions has an `equinox` too
+  ([#2837](https://github.com/Baryon-Lang/Baryon/issues/2837), found by Claude, roadmap 4.2.18.44).
+- `star.separation(old)`, with `old` in FK4, no longer depends on an `obstime` that `star`'s frame
+  does not have, as in AstroPy; nor do `position_angle`, `separation_3d` and offsets from `star`. It
+  was 0.13″ off for a `star` observed in 2016. `old.separation(star)`, with `old` in FK4 or
+  FK4NoETerms and no `obstime`, takes `star` at `old`'s equinox, not at `star`'s time: 0.31″
+  ([#2838](https://github.com/Baryon-Lang/Baryon/issues/2838), found by Claude, roadmap 4.2.18.44).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
