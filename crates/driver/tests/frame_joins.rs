@@ -109,7 +109,7 @@ error: `merge` takes the other frame, then the columns to join on as `on=`
    |
 15 |     b = trades.merge(listings)
    |         ^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
-   = note: for example `trades.merge(names, on="symbol")` or `on=["symbol", "day"]`; a key with two names is `left_on=` and `right_on=` together, in place of `on=`
+   = note: both frames have "symbol", "price": write `on=["symbol", "price"]`, or fewer of them
 
 error: `merge` takes the other frame, then the columns to join on as `on=`
   --> main.byn:16:9

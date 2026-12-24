@@ -6,8 +6,12 @@
 //! or `text_joined` for a column of `str` (`<std>/frame_joins.byn`, decision 0038). A column
 //! that may hold `None` has its values and its validity bitmap put end to end apart, by
 //! `stacked`, or `text_joined` for text, and `stacked_bits` (`<std>/frame_missing.byn`). Every
-//! frame is borrowed. Cost: the result's columns are copied once for each frame after the
-//! first, so stacking many frames in one call copies the early ones several times.
+//! frame is borrowed.
+//!
+//! A frame that lacks a column of the result, or whose column cannot hold the `None` of
+//! another's, gives a column made for the purpose (`frame_beside.rs`), as `axis=1` has. Cost: the
+//! result's columns are copied once for each frame after the first, so stacking many frames in one
+//! call copies the early ones several times.
 
 use crate::builder::Builder;
 use crate::frames::erase;
@@ -21,18 +25,25 @@ impl<'db> Builder<'db> {
     pub(crate) fn frame_concat(&mut self, place: Place, list: NodeId, node: NodeId) {
         let ty = self.ty(node);
         let frames: Vec<NodeId> = self.tree.children_with(list, Role::Item).collect();
-        let columns = frames.first().and_then(|&first| self.frame_columns(first));
-        let Some(columns) = columns else {
+        let Some(columns) = self.frame_columns(node) else {
             return self.unsupported(node, "this `concat`");
         };
         let sources: Vec<Place> = frames.iter().map(|&frame| self.borrow(frame)).collect();
+        if self
+            .keyword_of(node, "axis")
+            .is_some_and(|axis| self.text_of(axis) == "1")
+        {
+            return self.frames_beside(place, &frames, &sources, node);
+        }
         let mut made = Vec::with_capacity(columns.len());
-        for (position, column) in (0_u32..).zip(columns) {
-            let part = |source: &Place| {
-                let stored = source.clone().project(Projection::Field(position));
-                (stored, column.element)
+        for column in columns {
+            let Some(parts) = self.stacked_parts(column, &frames, &sources, node) else {
+                return self.unsupported(node, "this `concat`");
             };
-            let parts = sources.iter().map(part).collect();
+            let parts = parts
+                .into_iter()
+                .map(|part| (part, column.element))
+                .collect();
             let Some(whole) = self.columns_stacked(parts, column, node) else {
                 return;
             };
