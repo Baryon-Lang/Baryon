@@ -1448,6 +1448,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- `shapiro` tests values of any size. Values spread over less than 1e-19, as fluxes in SI units
+  are, always gave a p-value of 1. Equal values give NaN, as in SciPy 1.18
+  ([#2907](https://github.com/Baryon-Lang/Baryon/issues/2907), found by Claude, roadmap 1.9.2202).
+- `copy()` of a `Fixed` array builds. An operator on a whole array of `Fixed` arrays, which is not
+  built yet, is reported where it stands
+  ([#2908](https://github.com/Baryon-Lang/Baryon/issues/2908), found by Claude, roadmap 1.9.2202).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

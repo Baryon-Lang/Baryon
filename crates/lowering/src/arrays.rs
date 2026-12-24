@@ -323,6 +323,9 @@ impl<'db> Builder<'db> {
                 // (roadmap 1.9.472, issue #1626). Before, it took the outer float type, so
                 // `big - k` lost bits, `c % 2` was a float remainder and `5 // zero` gave `inf`.
                 let own = self.element(ty);
+                if self.refused_vectors(own, node) {
+                    return None;
+                }
                 let (left, right) = (child(Role::Left)?, child(Role::Right)?);
                 let left = self.tree_of(left, own)?;
                 let right = self.right_tree(operator, right, own)?;
@@ -368,6 +371,9 @@ impl<'db> Builder<'db> {
             }
         };
         let (left_element, right_element) = (element(self, left), element(self, right));
+        if self.refused_vectors(left_element, node) || self.refused_vectors(right_element, node) {
+            return None;
+        }
         let common = self.common(left_element, right_element);
         let side = |builder: &mut Self, side: NodeId, own: Type<'db>| {
             if builder.is_array(builder.ty(side)) {
