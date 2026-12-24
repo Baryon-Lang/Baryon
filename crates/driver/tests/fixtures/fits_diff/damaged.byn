@@ -3,10 +3,12 @@
 import fits
 
 
-def altered(ext: int, start: str, card: str) -> Raises[None, OSError]:
-    """Writes `damaged.fits`, `first.fits` with the card of the HDU `ext` that starts with `start`
+def altered(
+    ext: int, start: str, card: str, source: str = "first.fits"
+) -> Raises[None, OSError]:
+    """Writes `damaged.fits`, the file `source` with the card of the HDU `ext` that starts with `start`
     replaced by `card`."""
-    raw = Array.fromfile("first.fits", u8)
+    raw = Array.fromfile(source, u8)
     seen = -1
     for at in range(0, len(raw), 80):
         line = raw[at : at + 80].copy()
@@ -25,16 +27,16 @@ def altered(ext: int, start: str, card: str) -> Raises[None, OSError]:
     raw.tofile("damaged.fits")
 
 
-def compared(what: str) -> None:
-    """Prints what a comparison with `damaged.fits` says of the data."""
+def compared(what: str, source: str = "first.fits") -> None:
+    """Prints what a comparison of `source` with `damaged.fits` says of the data."""
     try:
-        found = fits.FITSDiff("first.fits", "damaged.fits", ignore_keywords=["*"])
+        found = fits.FITSDiff(source, "damaged.fits", ignore_keywords=["*"])
         print(what, found.identical)
     except OSError as error:
         print(what, error.strerror)
 
 
-def main() -> Raises[None, OSError]:
+def main() -> Raises[None, OSError | ValueError]:
     altered(1, "PCOUNT", "PCOUNT  =                    2")
     compared("bytes after the pixels:")
     altered(5, "TBCOL2", "TBCOL2  =  9223372036854775807")
@@ -49,3 +51,7 @@ def main() -> Raises[None, OSError]:
     compared("a column far before the rows:")
     altered(5, "TFIELDS", "TFIELDS =  9223372036854775807")
     compared("a table of 2^63 columns:")
+    image = fits.CompImageHDU(Array.zeros((8, 8), i16), compression_type="GZIP_1")
+    image.writeto("packed.fits", overwrite=True)
+    altered(1, "ZNAXIS ", "ZNAXIS  =           4294967296", "packed.fits")
+    compared("a compressed image of 2^32 axes:", "packed.fits")
