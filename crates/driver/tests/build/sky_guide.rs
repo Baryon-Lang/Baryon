@@ -87,3 +87,44 @@ fn transformed_angles_are_in_degrees() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/degrees.txt"));
     Ok(())
 }
+
+/// Times joined, given another format, scale and precision, put in order and averaged, across a
+/// leap second and 10 picoseconds apart (roadmap 4.2.18.33).
+#[test]
+fn times_are_joined_ordered_and_averaged_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-times",
+        include_str!("../fixtures/sky_guide/times.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/times.txt"));
+    Ok(())
+}
+
+/// Intervals multiplied, divided, added to a quantity, compared and put in order, one and many on
+/// either side (roadmap 4.2.18.34).
+#[test]
+fn intervals_are_multiplied_divided_and_compared_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-intervals",
+        include_str!("../fixtures/sky_guide/intervals.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/intervals.txt"));
+    Ok(())
+}
+
+/// The program of the page on times that makes them from an interval prints the text beside it
+/// (roadmap 4.2.18.33).
+#[test]
+fn the_page_on_times_prints_what_it_says() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-time.md");
+    let mut blocks = page
+        .split("The same times from an interval")
+        .nth(1)
+        .unwrap_or_default()
+        .split("```");
+    let program = blocks.nth(1).unwrap_or_default();
+    let text = blocks.nth(1).unwrap_or_default();
+    let ran = printed("sky-guide-page", program.trim_start_matches("python\n"))?;
+    assert_eq!(ran, text.trim_start_matches("text\n"));
+    Ok(())
+}
