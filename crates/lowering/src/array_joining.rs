@@ -9,9 +9,11 @@ use syntax::{NodeId, Role};
 use types::{Type, TypeKind};
 
 impl Builder<'_> {
-    /// The call `node`, `Array.concatenate(list)` or, when `stack`, `Array.stack(list)`, into
-    /// `place`. `arguments` are `list`, the arrays written out, and then the constant axis
-    /// argument, if one is given; the axis is 0 when none is.
+    /// The call `node` of `Array.concatenate`, `Array.stack`, `Array.vstack` or `Array.hstack`,
+    /// the function `function`, into `place`. `arguments` are the list or tuple of the arrays
+    /// written out, and then the constant axis argument, if one is given; the axis is 0 when none
+    /// is. `vstack` stacks rank-1 arrays as the rows of a matrix and joins others along axis 0,
+    /// and `hstack` joins rank-1 arrays along axis 0 and others along axis 1 (roadmap 1.14.30).
     ///
     /// `concatenate` allocates an array whose length along the axis is the sum of the arrays'
     /// and copies each array after the one before along it. `stack` allocates an array with a
@@ -22,7 +24,7 @@ impl Builder<'_> {
     pub(crate) fn array_joined(
         &mut self,
         place: Place,
-        stack: bool,
+        function: &str,
         arguments: &[NodeId],
         node: NodeId,
     ) {
@@ -30,14 +32,18 @@ impl Builder<'_> {
         let Some(&list) = arguments.first() else {
             return self.unsupported(node, "joining no list");
         };
+        let items: Vec<NodeId> = self.tree.children_with(list, Role::Item).collect();
+        let row = items
+            .first()
+            .is_some_and(|&item| self.rank(self.ty(item)) == 1);
+        let stack = function == "stack" || (function == "vstack" && row);
         let axis = match arguments.get(1) {
             Some(&axis) => match self.axis_position(axis, self.rank(ty)) {
                 Some(axis) => axis as usize,
                 None => return,
             },
-            None => 0,
+            None => usize::from(function == "hstack" && !row),
         };
-        let items: Vec<NodeId> = self.tree.children_with(list, Role::Item).collect();
         let sources: Vec<Place> = items.iter().map(|&item| self.borrow(item)).collect();
         let lengths: Vec<Vec<Local>> = items
             .iter()
@@ -69,39 +75,7 @@ impl Builder<'_> {
             let count = i128::try_from(items.len()).unwrap_or(i128::MAX);
             shape.insert(axis, number(count));
         } else {
-            let total = self.held(int, number(0), node);
-            let overflowed = self.held(int, number(0), node);
-            let boolean = self.boolean_type();
-            let pair = self.temporary(
-                Type::new(self.db, TypeKind::Tuple(vec![int, boolean])),
-                node,
-            );
-            let flag = self.temporary(int, node);
-            for each in &lengths {
-                let sum = Rvalue::CheckedBinary(BinaryOperator::Add, copy(total), copy(each[axis]));
-                self.assign(Place::from(pair), sum, node);
-                let at = |field| Operand::Copy(Place::from(pair).project(Projection::Field(field)));
-                self.assign(Place::from(total), Rvalue::Use(at(0)), node);
-                self.assign(Place::from(flag), Rvalue::Convert(at(1), int), node);
-                let either = Rvalue::Binary(BinaryOperator::BitOr, copy(overflowed), copy(flag));
-                self.assign(Place::from(overflowed), either, node);
-            }
-            // A sum past an `int` becomes `int`'s minimum, which the new array refuses as a
-            // negative length in a release build too, where it wrapped to a length that might
-            // pass (roadmap 1.9.122): total * (1 - overflowed) + overflowed * minimum.
-            let kept = Rvalue::Binary(BinaryOperator::Subtract, number(1), copy(overflowed));
-            self.assign(Place::from(flag), kept, node);
-            let product = Rvalue::Binary(BinaryOperator::Multiply, copy(total), copy(flag));
-            self.assign(Place::from(total), product, node);
-            let minimum = Rvalue::Binary(
-                BinaryOperator::Multiply,
-                copy(overflowed),
-                number(i128::from(i64::MIN)),
-            );
-            self.assign(Place::from(flag), minimum, node);
-            let sum = Rvalue::Binary(BinaryOperator::Add, copy(total), copy(flag));
-            self.assign(Place::from(total), sum, node);
-            shape[axis] = copy(total);
+            shape[axis] = copy(self.total_length(&lengths, axis, node));
         }
         let result = self.temporary(ty, node);
         self.assign(Place::from(result), Rvalue::NewArray(ty, shape), node);
@@ -130,5 +104,46 @@ impl Builder<'_> {
         }
         let moved = self.take(Place::from(result), ty);
         self.assign(place, Rvalue::Use(moved), node);
+    }
+
+    /// The sum of the arrays' `lengths` along `axis`, or `int`'s minimum when it does not fit in
+    /// an `int`, which a new array refuses.
+    fn total_length(&mut self, lengths: &[Vec<Local>], axis: usize, node: NodeId) -> Local {
+        let int = self.int_type();
+        let copy = |local: Local| Operand::Copy(Place::from(local));
+        let number = |value: i128| Operand::Constant(Constant::integer(int, value));
+        let total = self.held(int, number(0), node);
+        let overflowed = self.held(int, number(0), node);
+        let boolean = self.boolean_type();
+        let pair = self.temporary(
+            Type::new(self.db, TypeKind::Tuple(vec![int, boolean])),
+            node,
+        );
+        let flag = self.temporary(int, node);
+        for each in lengths {
+            let sum = Rvalue::CheckedBinary(BinaryOperator::Add, copy(total), copy(each[axis]));
+            self.assign(Place::from(pair), sum, node);
+            let at = |field| Operand::Copy(Place::from(pair).project(Projection::Field(field)));
+            self.assign(Place::from(total), Rvalue::Use(at(0)), node);
+            self.assign(Place::from(flag), Rvalue::Convert(at(1), int), node);
+            let either = Rvalue::Binary(BinaryOperator::BitOr, copy(overflowed), copy(flag));
+            self.assign(Place::from(overflowed), either, node);
+        }
+        // A sum past an `int` becomes `int`'s minimum, which the new array refuses as a
+        // negative length in a release build too, where it wrapped to a length that might
+        // pass (roadmap 1.9.122): total * (1 - overflowed) + overflowed * minimum.
+        let kept = Rvalue::Binary(BinaryOperator::Subtract, number(1), copy(overflowed));
+        self.assign(Place::from(flag), kept, node);
+        let product = Rvalue::Binary(BinaryOperator::Multiply, copy(total), copy(flag));
+        self.assign(Place::from(total), product, node);
+        let minimum = Rvalue::Binary(
+            BinaryOperator::Multiply,
+            copy(overflowed),
+            number(i128::from(i64::MIN)),
+        );
+        self.assign(Place::from(flag), minimum, node);
+        let sum = Rvalue::Binary(BinaryOperator::Add, copy(total), copy(flag));
+        self.assign(Place::from(total), sum, node);
+        total
     }
 }

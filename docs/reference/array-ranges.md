@@ -83,8 +83,9 @@ def main() -> None:
 ## Joining arrays
 
 `Array.concatenate` and `Array.stack` are NumPy's `concatenate` and `stack`, for arrays of any
-rank (roadmap 1.14.9 and 1.14.15). The arrays are written out in a list, and `axis=` chooses
-the axis, the first when it is not given.
+rank (roadmap 1.14.9 and 1.14.15). The arrays are written out in a list or a tuple, and `axis=`
+chooses the axis, the first when it is not given. `Array.vstack` and `Array.hstack` are the same by
+NumPy's other names (roadmap 1.14.30), and take no axis.
 
 | Call | Result |
 | --- | --- |
@@ -92,6 +93,8 @@ the axis, the first when it is not given.
 | `Array.concatenate([a, b], axis=1)` | The same along axis 1: for matrices, `b`'s columns to the right of `a`'s |
 | `Array.stack([a, b, c])` | An array of a rank more, with `a`, `b` and `c` along a new first axis: for rank-1 arrays, a matrix with them as its rows, of shape `(3, len(a))` |
 | `Array.stack([a, b], axis=1)` | The same with the new axis second: for rank-1 arrays, a matrix with them as its columns |
+| `Array.vstack((a, b))` | `a` above `b`: rank-1 arrays become the rows of a matrix, others join along axis 0 |
+| `Array.hstack((a, b))` | `a` beside `b`: rank-1 arrays join end to end, others along axis 1 |
 
 ```python
 def main() -> None:
@@ -106,11 +109,13 @@ def main() -> None:
     print(week.shape)   # (2, 6)
     pairs = Array.stack([morning, evening], axis=1)
     print(pairs[0, :])  # [ 1.5 -1. ]
+    print(Array.vstack((morning, evening)).shape)  # (2, 3)
+    print(Array.hstack((morning, evening)).shape)  # (6,)
 ```
 
-- **The arrays are only read.** The list is not built, so no array moves into it and each
+- **The arrays are only read.** The list or tuple is not built, so no array moves into it and each
   can be used afterwards, as the frames of [`concat`](dataframe-operations.md) can. The list
-  must be written out in the call: a list held in a variable is not taken yet.
+  or tuple must be written out in the call: one held in a variable is not taken yet.
 - **One element type**, a number type or `bool`. NumPy converts mixed arrays to a common
   type; here that is a compile error, and `astype` converts one first:
   `Array.concatenate([counts.astype(f64), weights])`.

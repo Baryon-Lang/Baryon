@@ -187,8 +187,11 @@ names, imported from `math` rather than called as `np.sin`
 | `x[:, None] - x[None, :]` | the same | `x[None]` is written `x[None, :]` |
 | `a[mask]`, `a[[3, 0]]`, `a[mask] = 0.0` | the same | On a matrix or higher, `m[m > 0.0]` and `m[[3, 0]]` choose as in NumPy, to read or assign, with values broadcast over the rows |
 | `a[mask] = b`, `a[mask] += 1.0`, `a[[0, 0]] += 1` | the same, on a rank-1 array | `b` is an array of `a`'s element type; a repeated position is changed once, as in NumPy |
-| `np.concatenate([a, b], axis=1)`, `np.stack([a, b])` | `Array.concatenate([a, b], axis=1)`, `Array.stack([a, b])` | Arrays of one element type and one rank, written out in the list; the axis is a constant ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
-| `a.T`, `a.reshape(n, m)` | the same, views of `a` | Kept in a name only as a copy, `a.T.copy()`; `reshape` of a slice or a parameter, and a length of `-1`, are not built yet ([Transpose and reshape](../reference/arrays.md#transpose-and-reshape)) |
+| `np.concatenate([a, b], axis=1)`, `np.stack([a, b])` | `Array.concatenate([a, b], axis=1)`, `Array.stack([a, b])` | Arrays of one element type and one rank, written out in a list or a tuple; the axis is a constant ([Joining arrays](../reference/array-ranges.md#joining-arrays)) |
+| `np.vstack((a, b))`, `np.hstack((a, b))` | `Array.vstack((a, b))`, `Array.hstack((a, b))` | |
+| `a.flatten()`, `a.ravel()` | `a.flatten()`, `a.reshape(a.size)` | `flatten` copies and the other is a view, as in NumPy |
+| `a.ndim`, `len(a.shape)` | `a.ndim` | |
+| `a.T`, `a.transpose()`, `a.reshape(n, m)` | the same, views of `a` | Kept in a name only as a copy, `a.T.copy()`; `reshape` of a slice or a parameter, and a length of `-1`, are not built yet ([Transpose and reshape](../reference/arrays.md#transpose-and-reshape)) |
 
 Every index is checked in every build, and the compiler removes the check from a loop when it
 can prove the index stays in range. A negative index computed at run time panics on purpose: in
@@ -233,7 +236,9 @@ checked 1 file(s): 1 error(s)
 | `a.sum(axis=1, keepdims=True)` | the same, with `keepdims` written `True` or `False` |
 | `a @ b`, `a.dot(b)` | the same |
 | `np.clip(a, 0.0, 1.0)`, `np.round(a, 2)`, `np.nonzero(a)` | `a.clip(0.0, 1.0)`, `a.round(2)`, `a.nonzero()`, with NumPy's bits |
-| `np.argsort(a)`, `np.unique(a)` | `a.argsort()`, and `a.unique()`, which keeps first-appearance order where NumPy's sorts |
+| `np.sort(a)`, `a.sort()`, `np.argsort(a)` | `Array.sort(a)`, `a.sort()`, `a.argsort()` |
+| `np.unique(a, return_counts=True)` | `Array.unique(a, return_counts=True)`; `a.unique()` is pandas's, in the order of first appearance |
+| `np.flip(a)`, `np.searchsorted(a, v)` | `Array.flip(a)`, `Array.searchsorted(a, v)` |
 | `np.median`, `np.percentile` | `median`, `percentile` from `stats` |
 | `np.interp(x, xp, fp)` | `Array.interp(x, xp, fp)` |
 | `np.linalg.solve`, `np.fft.rfft` | `solve` from `linalg`, `rfft` from `fft` |

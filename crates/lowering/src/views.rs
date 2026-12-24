@@ -17,25 +17,30 @@ use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
 impl<'db> Builder<'db> {
-    /// Whether `node` is `a.T` or `a.reshape(...)` of an array, a view of its memory.
+    /// Whether `node` is `a.T`, `a.transpose()` or `a.reshape(...)` of an array, a view of its
+    /// memory.
     pub(crate) fn is_array_view(&self, node: NodeId) -> bool {
         self.view_parts(node).is_some()
     }
 
-    /// The array `node` views and the attribute named, `T` or `reshape`, for `a.T` or
-    /// `a.reshape(...)`; `None` for any other node.
+    /// The array `node` views and the view it is, `T` or `reshape`, for `a.T`, `a.transpose()`,
+    /// which is the same view, or `a.reshape(...)`; `None` for any other node.
     fn view_parts(&self, node: NodeId) -> Option<(NodeId, &'static str)> {
-        let (attribute, wanted) = match self.tree.kind(node) {
-            SyntaxKind::Attribute => (node, "T"),
-            SyntaxKind::Call => (self.tree.child(node, Role::Function)?, "reshape"),
-            _ => return None,
+        let called = self.tree.kind(node) == SyntaxKind::Call;
+        let attribute = if called {
+            self.tree.child(node, Role::Function)?
+        } else {
+            node
         };
-        if self.tree.kind(attribute) != SyntaxKind::Attribute
-            || !self.is_array(self.ty(node))
-            || self.text_of(self.tree.child(attribute, Role::Attribute)?) != wanted
-        {
+        if self.tree.kind(attribute) != SyntaxKind::Attribute || !self.is_array(self.ty(node)) {
             return None;
         }
+        let name = self.text_of(self.tree.child(attribute, Role::Attribute)?);
+        let wanted = match (called, name) {
+            (false, "T") | (true, "transpose") => "T",
+            (true, "reshape") => "reshape",
+            _ => return None,
+        };
         let value = self.tree.child(attribute, Role::Value)?;
         self.is_array(self.ty(value)).then_some((value, wanted))
     }

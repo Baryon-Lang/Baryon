@@ -71,12 +71,13 @@ impl<'db> Builder<'db> {
             ("clip", [array, ..]) if !fixed => {
                 self.array_clip(place, *array, node);
             }
+            ("flatten", [array]) if !fixed => self.array_flatten(place, *array, node),
             ("nonzero", [array]) if !fixed => self.array_nonzero(place, *array, node),
             ("fill", [array, value]) => self.array_fill(place, (*array, *value), node),
             ("tofile", [array, path]) if !fixed => self.array_tofile(place, *array, *path, node),
             ("tobytes", [array]) if !fixed => self.array_tobytes(place, *array, node),
-            ("concatenate" | "stack", [_, ..]) => {
-                self.array_joined(place, method == "stack", arguments, node);
+            ("concatenate" | "stack" | "vstack" | "hstack", [_, ..]) => {
+                self.array_joined(place, method, arguments, node);
             }
             ("astype", [array, ..]) if !fixed => self.array_astype(place, *array, node),
             ("argmax" | "argmin" | "cumsum" | "cumprod", [array]) if !fixed => {
@@ -299,6 +300,42 @@ impl<'db> Builder<'db> {
             let value = Operand::Copy(source.clone().project(index.clone()));
             let converted = Rvalue::Convert(value, target);
             builder.assign(Place::from(result).project(index), converted, node);
+        });
+        let moved = self.take(Place::from(result), to);
+        self.assign(place, Rvalue::Use(moved), node);
+    }
+
+    /// `a.flatten()` on an `Array` of any rank or a view of one, into `place`: a new rank-1 array
+    /// of its elements in row-major order (roadmap 1.14.30). Cost: one allocation and one pass.
+    fn array_flatten(&mut self, place: Place, array: NodeId, node: NodeId) {
+        let (from, to, int) = (self.ty(array), self.ty(node), self.int_type());
+        let source = self.borrow(array);
+        let lengths: Vec<Operand<'db>> = (0..self.rank(from))
+            .map(|dimension| self.length(&source, from, dimension, node))
+            .collect();
+        let count = self.held(int, Operand::Constant(Constant::integer(int, 1)), node);
+        for length in lengths.clone() {
+            let product = Rvalue::Binary(
+                BinaryOperator::Multiply,
+                Operand::Copy(Place::from(count)),
+                length,
+            );
+            self.assign(Place::from(count), product, node);
+        }
+        let result = self.temporary(to, node);
+        let size = vec![Operand::Copy(Place::from(count))];
+        self.assign(Place::from(result), Rvalue::NewArray(to, size), node);
+        let at = self.held(int, Operand::Constant(Constant::integer(int, 0)), node);
+        self.loop_nest(&lengths, &mut Vec::new(), node, &mut |builder, indices| {
+            let from = source.clone().project(Projection::Index(indices.to_vec()));
+            let into = Place::from(result).project(Projection::Index(vec![at]));
+            builder.assign(into, Rvalue::Use(Operand::Copy(from)), node);
+            let next = Rvalue::Binary(
+                BinaryOperator::Add,
+                Operand::Copy(Place::from(at)),
+                Operand::Constant(Constant::integer(int, 1)),
+            );
+            builder.assign(Place::from(at), next, node);
         });
         let moved = self.take(Place::from(result), to);
         self.assign(place, Rvalue::Use(moved), node);

@@ -25,11 +25,13 @@ set.
 | `a.cumsum()`, `a.cumprod()` | The running sums and products of a rank-1 `Array`, a new array of the same length. See [Positions and running totals](#positions-and-running-totals) |
 | `Array.diff(a)` | Each element of a rank-1 `Array` less the one before it, a new array one element shorter. See [Positions and running totals](#positions-and-running-totals) |
 | `a.argsort()` | The positions that put a rank-1 `Array` in rising order, an `Array[i64, 1]`. See [Sorting positions](#sorting-positions) |
+| `a.sort()` | Puts a rank-1 `Array` in rising order; `a` must be changeable. See [Sorting](array-order.md#sorting) |
 | `a.unique()`, `a.nunique()` | The distinct elements of a rank-1 `Array` in the order they first appear, and how many there are. See [Distinct elements](#distinct-elements) |
 | `a.astype(dtype)` | A new array of the same shape with each element converted to `dtype`, as NumPy's `astype` gives; an `Array` only. See [Converting elements](array-ranges.md#converting-elements) |
 | `a.round()` | A new array with each element rounded to the nearest whole number, ties to even |
 | `a.round(decimals)` | A new array with each element rounded to `decimals` places, NumPy's bits. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
 | `a.clip(lo, hi)` | A new array with each element raised to `lo` and lowered to `hi`, of any rank; either can be `None`, and they can be named `min=` and `max=`. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
+| `a.flatten()` | The elements of an `Array` of any rank as a new rank-1 array, row by row. See [Transpose and reshape](arrays.md#transpose-and-reshape) |
 | `a.nonzero()` | The positions of the elements of an `Array` that are not zero, as a tuple of one `Array[i64, 1]` for each dimension. See [Clipping, rounding and nonzero](#clipping-rounding-and-nonzero) |
 | `a.fill(value)` | Sets every element to `value`; `a` must be changeable |
 | `a.tofile(path)` | Writes every element to a binary file, as NumPy's `tofile` does; an `Array` only. See [Array files](files-and-processes.md#array-files) |
@@ -159,7 +161,7 @@ def main() -> None:
 ### Sorting positions
 
 `a.argsort()` gives the positions of the elements of a rank-1 `Array` in rising order, so
-`a[a.argsort()]` is `a` sorted and `a.argsort()[0]` is where its smallest element stands.
+`a[a.argsort()]` is `a` sorted, as [`Array.sort(a)`](array-order.md) gives it, and `a.argsort()[0]` is where its smallest element stands.
 
 ```python
 prices = Array([189.5, 410.0, 171.0])
@@ -198,7 +200,7 @@ print(days.unique(), days.nunique())
 This prints `[3 1 2] 3`.
 
 - **The order is the order of first appearance**, as in pandas. NumPy's `np.unique` sorts
-  instead; for that, sort the result: `u = a.unique()`, then `u[u.argsort()]`.
+  instead: that is [`Array.unique(a)`](array-order.md#distinct-elements-in-order).
 - **NaN is one element of `unique`, and `nunique` does not count it**, as in pandas. `0.0`
   and `-0.0` are one element, the one that comes first.
 - **Complex elements are a compile error** for now, since the elements are compared by

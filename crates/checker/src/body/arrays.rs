@@ -12,6 +12,8 @@
 //! - `a.sum(axis=k)`, `a.min(axis=k)` and `a.max(axis=k)` are in the `axes` module.
 //! - `a.mean()`, `a.var()` and `a.std()` are in the `statistics` module.
 //! - `a.T` and `a.reshape(shape)`, views of the array, are in `views`.
+//! - `Array.sort`, `Array.flip`, `Array.searchsorted`, `Array.unique` and `a.sort()` are in
+//!   `ordering`.
 //! - `x in a`, whether any element equals `x`, is in `contains`.
 
 mod contains;
@@ -19,6 +21,7 @@ mod from_list;
 mod joining;
 mod numpy_methods;
 mod order;
+mod ordering;
 mod ranges;
 mod typed;
 mod views;
@@ -32,15 +35,15 @@ use types::{Float, Integer, Primitive, Type, TypeKind};
 
 /// The methods version 0 defines on a `Fixed` array, for messages.
 const FIXED_METHODS: &str = concat!(
-    "`copy`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `reshape` ",
-    "and `fill`"
+    "`copy`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `reshape`, ",
+    "`transpose` and `fill`"
 );
 
 /// The methods version 0 defines on an `Array`, for messages.
 const ARRAY_METHODS: &str = concat!(
     "`copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, ",
-    "`clip`, `reshape`, `fill`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, ",
-    "`nunique`, `argmax`, `argmin`, `cumsum`, `cumprod` and `nonzero`"
+    "`clip`, `reshape`, `transpose`, `flatten`, `fill`, `tofile`, `tobytes` and, for one ",
+    "dimension, `argsort`, `unique`, `nunique`, `isin`, `argmax`, `argmin`, `cumsum`, `cumprod`, `sort` and `nonzero`"
 );
 
 impl<'db> Body<'db> {
@@ -60,9 +63,14 @@ impl<'db> Body<'db> {
             "savetxt" => return self.array_savetxt(node, arguments),
             "load" => return self.array_load(node, arguments, expected),
             "save" => return self.array_save(node, arguments),
-            "concatenate" | "stack" => return self.array_joined(node, name, arguments),
+            "concatenate" | "stack" | "vstack" | "hstack" => {
+                return self.array_joined(node, name, arguments);
+            }
             "interp" | "arange" | "linspace" | "diff" => {
                 return self.array_library(node, name, arguments);
+            }
+            "sort" | "flip" | "searchsorted" | "unique" => {
+                return self.array_ordered(node, name, arguments);
             }
             _ => {}
         }
@@ -333,6 +341,7 @@ impl<'db> Body<'db> {
         Some(match (name, arguments.positional.as_slice()) {
             ("copy" | "round", []) => base,
             ("reshape", _) => self.reshape(node, (base, element), arguments),
+            ("transpose", _) => self.transpose_call(node, base, arguments),
             ("sum" | "prod" | "min" | "max", []) if arguments.keywords.is_empty() => reduced,
             ("sum" | "prod" | "min" | "max", _) => {
                 self.axis_or_whole(node, (base, reduced), name, arguments)
@@ -381,7 +390,7 @@ impl<'db> Body<'db> {
     }
 
     /// A method only an `Array` has, `tofile`, `tobytes`, `astype`, `decode`, `clip`,
-    /// `nonzero` or `round` with places, or `None` for any other name.
+    /// `flatten`, `sort`, `nonzero` or `round` with places, or `None` for any other name.
     fn array_only_method(
         &mut self,
         node: NodeId,
@@ -394,12 +403,14 @@ impl<'db> Body<'db> {
             "tofile" | "tobytes" | "astype" => self.array_only(node, name, base, arguments),
             "decode" => self.decode(node, base, arguments),
             "clip" | "nonzero" => self.numpy_method(node, name, (base, element), arguments),
+            "flatten" => self.flattened(node, element, arguments),
+            "sort" => self.sorted_in_place(node, base, arguments),
             "round" if given => self.numpy_method(node, name, (base, element), arguments),
             _ => return None,
         })
     }
 
-    /// `a.shape` or `a.size` on an array, or `None` when `base` is not an array.
+    /// `a.shape`, `a.size`, `a.ndim` or `a.T` on an array, or `None` when `base` is not an array.
     pub(super) fn array_attribute(
         &mut self,
         node: NodeId,
@@ -417,7 +428,7 @@ impl<'db> Body<'db> {
         );
         Some(match name {
             "shape" => Type::new(self.db, TypeKind::Tuple(vec![int; rank])),
-            "size" => int,
+            "size" | "ndim" => int,
             "T" => self.transpose(node, base),
             // `a.unchecked[i]` inside `with unsafe:` reads like `a[i]`, with no bounds check, so
             // outside one it is an error (decision 0010; roadmap 1.9.1002, Neon's issue #1372).
@@ -431,7 +442,7 @@ impl<'db> Body<'db> {
             _ => {
                 let message = format!("`{}` has no attribute `{name}`", self.show(base));
                 let hint = numpy_names::attribute_note(name).unwrap_or_else(|| {
-                    "an array has `shape`, `size` and, at rank 2, `T`".to_owned()
+                    "an array has `shape`, `size`, `ndim` and, at rank 2, `T`".to_owned()
                 });
                 self.lowerer
                     .error(node, &message, "not defined", Some(&hint))
