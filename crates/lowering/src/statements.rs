@@ -49,6 +49,9 @@ impl<'db> Builder<'db> {
                     && self.tree.kind(value) != SyntaxKind::StringLiteral
                 {
                     self.discard(value);
+                    if self.ends_program(value) {
+                        self.terminate(TerminatorKind::Unreachable, statement);
+                    }
                 }
             }
             SyntaxKind::Assign => {
