@@ -70,6 +70,8 @@ import:
 | --- | --- |
 | Nothing, or only `fft` | [LLVM's C library](../../THIRD-PARTY-NOTICES.md#llvms-c-library), [Unicode](../../THIRD-PARTY-NOTICES.md#the-unicode-character-database), [NumPy](../../THIRD-PARTY-NOTICES.md#numpy) |
 | `linalg` | [LAPACK](../../THIRD-PARTY-NOTICES.md#lapack) and [JAMA](../../THIRD-PARTY-NOTICES.md#jama-and-eispack) |
+| Nothing for it, but calls `read_parquet` | [zlib](../../THIRD-PARTY-NOTICES.md#zlib) and [Zstandard](../../THIRD-PARTY-NOTICES.md#zstandard) |
+| Nothing for it, but reads or writes `.npz` files | [zlib](../../THIRD-PARTY-NOTICES.md#zlib) and [miniz](../../THIRD-PARTY-NOTICES.md#miniz) |
 | `h5by`, `netCDF4` | [The HDF5 library](../../THIRD-PARTY-NOTICES.md#the-hdf5-library), [h5py](../../THIRD-PARTY-NOTICES.md#h5py), [zlib](../../THIRD-PARTY-NOTICES.md#zlib) and [miniz](../../THIRD-PARTY-NOTICES.md#miniz) |
 | `zlib`, `gzip`, `bz2`, `lzma`, `compression.zstd` | [zlib](../../THIRD-PARTY-NOTICES.md#zlib), [miniz](../../THIRD-PARTY-NOTICES.md#miniz), [Zstandard](../../THIRD-PARTY-NOTICES.md#zstandard), [bzip2](../../THIRD-PARTY-NOTICES.md#bzip2) and [XZ Utils](../../THIRD-PARTY-NOTICES.md#xz-utils) |
 | `xml.etree.ElementTree` | [Expat](../../THIRD-PARTY-NOTICES.md#expat) |
@@ -78,7 +80,7 @@ import:
 | `optimize` | [MINPACK](../../THIRD-PARTY-NOTICES.md#minpack), [LAPACK](../../THIRD-PARTY-NOTICES.md#lapack) and SciPy |
 | `interpolate`, `integrate`, `ndimage`, `spatial`, `signal`, `stats` | SciPy, whose text is under [FITPACK](../../THIRD-PARTY-NOTICES.md#scipys-fitpack-in-c); for `interpolate` and `integrate`, [LAPACK](../../THIRD-PARTY-NOTICES.md#lapack) too; for `integrate`, [QUADPACK](../../THIRD-PARTY-NOTICES.md#quadpack) and [ODEPACK](../../THIRD-PARTY-NOTICES.md#odepacks-lsoda-by-way-of-scipy) too |
 | `random` | [NumPy's random numbers](../../THIRD-PARTY-NOTICES.md#numpys-random-numbers), and for `Random` [Python's standard library](../../THIRD-PARTY-NOTICES.md#pythons-standard-library) and [the Mersenne Twister](../../THIRD-PARTY-NOTICES.md#the-mersenne-twister) |
-| `byplot` | [matplotlib](../../THIRD-PARTY-NOTICES.md#matplotlib), with ColorBrewer's colors, and [DejaVu Sans](../../THIRD-PARTY-NOTICES.md#dejavu-sans), the font in the plots |
+| `byplot` | [matplotlib](../../THIRD-PARTY-NOTICES.md#matplotlib), with ColorBrewer's colors, [DejaVu Sans](../../THIRD-PARTY-NOTICES.md#dejavu-sans), the font in the plots, and for the files it saves [zlib](../../THIRD-PARTY-NOTICES.md#zlib) and [miniz](../../THIRD-PARTY-NOTICES.md#miniz) |
 | `images` | [Pillow](../../THIRD-PARTY-NOTICES.md#pillow), [zlib](../../THIRD-PARTY-NOTICES.md#zlib) and [miniz](../../THIRD-PARTY-NOTICES.md#miniz), and for `images.analysis` [scikit-image](../../THIRD-PARTY-NOTICES.md#scikit-image) and [PyWavelets](../../THIRD-PARTY-NOTICES.md#pywavelets) |
 | `astrobaryon`, `erfa` | [ERFA](../../THIRD-PARTY-NOTICES.md#erfa), [AstroPy](../../THIRD-PARTY-NOTICES.md#astropys-time-units-statistics-and-convolution) and the sections after it |
 | `photutils` | [Photutils](../../THIRD-PARTY-NOTICES.md#photutils), and those of AstroPy and SciPy |
