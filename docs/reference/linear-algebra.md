@@ -495,6 +495,39 @@ curves take about 6 µs, 100,000 points and 4 curves 9 ms. Many curves are slow,
 points and 300 curves take 243 ms, where NumPy takes 14. They raise `LinAlgError` as `svd` does,
 and `lstsq` panics when `b` has not one row for each of `a`. They take `f64` only.
 
+## `linalg.expm`
+
+```python
+def expm(a: Array[f64, 2]) -> Array[f64, 2]: ...
+def expm(a: Array[complex128, 2]) -> Array[complex128, 2]: ...
+```
+
+The exponential of a square matrix, as `scipy.linalg.expm`: the sum of `aⁿ / n!`. It is not
+`exp(a)`, which takes the exponential of each entry. It solves an equation with constant
+coefficients in one step: when `dy/dt == a @ y`, `y` at time `t` is `expm(a * t) @ y0`, and a
+quantum state moves on by `expm(-1j * t * h) @ state` in units where ħ = 1. A decay of two steps,
+one gram of the first kind at the start:
+
+```python
+from linalg import expm
+
+
+def main():
+    rates = Array([[-0.5, 0.0, 0.0], [0.5, -0.2, 0.0], [0.0, 0.2, 0.0]])
+    print(expm(rates * 3.0) @ Array([1.0, 0.0, 0.0]))
+```
+
+```text
+[0.22313016 0.54280246 0.23406738]
+```
+
+Panics when `a` is not square. A matrix with a value that is not finite gives NaN throughout, as in
+SciPy. The method is SciPy's: scaling and squaring with the Padé approximant of degree 13, scaled by
+the size of the powers of `a` (Al-Mohy and Higham, 2009). It costs six to eight matrix products, a
+`solve` and one product for each squaring; a 4 by 4 matrix takes about 2 µs. Against 80
+digits, 122 matrices with norms from 0.1 to 10¹⁰, half of them triangular, were off by at most 2e-13
+of the largest entry.
+
 ## Files under `linalg`
 
 `linalg` is one public file, `<std>/linalg.byn`, that re-exports each function and
@@ -518,6 +551,7 @@ for those working on the library. A panic inside a function names the file it is
 | `linalg_svd` | `svd` and `svdvals`: one-sided Jacobi rotations |
 | `linalg_eig` | `eig` and `eigvals`: balancing and Hessenberg reduction |
 | `linalg_lstsq` | `lstsq`, `pinv` and `matrix_rank`, by singular values |
+| `linalg_expm` | `expm` |
 | `linalg_norm` | `norm`: one overload for each type, and the generic functions behind them |
 | `linalg_schur` | The shifted double QR iteration and back-substitution that `eig` ends with |
 
