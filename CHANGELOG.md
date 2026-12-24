@@ -2146,6 +2146,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   **`linalg.matrix_rank`**
   ([reference](docs/reference/linear-algebra.md#linalglstsq-linalgpinv-and-linalgmatrix_rank),
   roadmap 3.10.21).
+- How a linear system answers, in `signal`: `TransferFunction` with `step`, `impulse`, `lsim`,
+  `bode` and `freqresp`, as in `scipy.signal`; and `linalg.expm`, the exponential of a matrix
+  ([reference](docs/reference/linear-systems.md), roadmap 3.36.7).
 
 ### Fixed
 

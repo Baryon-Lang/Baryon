@@ -213,6 +213,7 @@ PREPARE = {
     "programs": take_bounds_as_a_pair,
     "searches": take_searches_as_keywords,
     "resampling": seed_the_samplers,
+    "linear_systems": take_arrays_in_math,
     "roots": take_options_as_keywords,
     "bounded_fits": take_the_model_with_an_array,
 }
