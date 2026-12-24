@@ -56,3 +56,55 @@ fn distributions_match_scipy() -> io::Result<()> {
         1e-12,
     )
 }
+
+/// Tests of one, two and paired samples, correlations, lines, tables of counts and the shape of a
+/// sample, with ties and equal values among them.
+#[test]
+fn tests_of_samples_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "samples",
+        include_str!("../fixtures/scipy/tests_of_samples.byn"),
+        include_str!("../fixtures/scipy/tests_of_samples.txt"),
+        1e-12,
+    )
+}
+
+/// `shapiro`, whose p-value is a fit of about six digits in any program: `SciPy` runs it in single
+/// precision, `stats` in double.
+#[test]
+fn shapiro_matches_scipy() -> io::Result<()> {
+    matches_scipy(
+        "shapiro",
+        include_str!("../fixtures/scipy/shapiro.byn"),
+        include_str!("../fixtures/scipy/shapiro.txt"),
+        1e-6,
+    )
+}
+
+/// Tests of several samples, of ranks and of whole distributions, with small, large, tied and
+/// equal samples. `SciPy`'s exact Kolmogorov-Smirnov p-values are right to 12 digits.
+#[test]
+fn tests_of_groups_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "groups",
+        include_str!("../fixtures/scipy/tests_of_groups.byn"),
+        include_str!("../fixtures/scipy/tests_of_groups.txt"),
+        1e-11,
+    )
+}
+
+/// The exact one-sided p-value of two samples of 600 and 800 values, against a count of the paths
+/// in whole numbers. `SciPy` gives up on it and returns the limit's 0.32135 with a warning.
+#[test]
+fn a_one_sided_distance_of_large_samples_is_exact() -> io::Result<()> {
+    matches_scipy(
+        "exact-distance",
+        "from stats import ks_2samp\n\n\ndef main():\n    \
+         a = Array([(f64(i) + 0.5) / 600.0 for i in range(600)])\n    \
+         b = Array([(f64(i) + 0.5) / 800.0 + 0.0389 for i in range(800)])\n    \
+         r = ks_2samp(a, b, alternative=\"greater\", method=\"exact\")\n    \
+         print(r.statistic, r.pvalue)\n",
+        "0.04 0.3262427282028777\n",
+        1e-12,
+    )
+}

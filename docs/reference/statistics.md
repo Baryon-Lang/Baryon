@@ -21,7 +21,7 @@ NumPy's using `==`. The one exception is the last bit of `cov` and `corrcoef`, w
 order depends on the machine; see [`cov` and `corrcoef`](#cov-and-corrcoef).
 
 The module also has the [probability distributions](probability-distributions.md) of `scipy.stats`,
-such as `norm` and `t`.
+such as `norm` and `t`, and its [tests](statistical-tests.md), such as `ttest_ind` and `linregress`.
 
 ```python
 from stats import median, percentile
