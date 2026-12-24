@@ -2102,6 +2102,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `from io import BytesIO`: a file in memory, with Python's names. `image.save(memory, format="JPEG")`
   writes a picture to it and `Image.open(memory)` reads one
   ([`io`](docs/reference/python-modules.md#io)).
+- `groupby` and `merge` by several columns, by text or by floats, and outer joins, no longer sort the
+  rows, and give the same results. On one core a million rows add up by two texts in 42 ms, from 401
+  in 0.5.0, by an integer and a text in 28 ms, from 283, and join on a text in 32 ms, from 401;
+  four cores halve most of that. `drop_duplicates`, `value_counts`, `unique` and `nunique` are
+  faster on such columns too (roadmap 3.13.45).
 
 ### Fixed
 
