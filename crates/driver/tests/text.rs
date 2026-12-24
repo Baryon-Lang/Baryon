@@ -127,46 +127,76 @@ error: `q` is not a format specification
     );
 }
 
-/// `!a`, and `!r` and `{value=}` of a value whose `repr` in Python is not what `print` shows, are
-/// reported by the checker, in the message of an `assert` too (roadmap 1.9.71, 1.7.45). `!r` and
-/// `{value=}` of text, numbers and collections of them are allowed, and so are `!s` and a
-/// `{value=}` with a format specification.
+/// `!a` is reported by the checker, since lowering does not build it, in the message of an
+/// `assert` too (roadmap 1.9.71); `{value=}`, `!r` and `!s` are allowed. A specification that holds
+/// whole numbers is checked whatever the numbers are, one that holds other values only for
+/// its use on the type, and one after a conversion as a specification of text (roadmap 1.7.75).
 #[test]
-fn conversions_not_built_in_f_strings_are_reported() {
-    let program = r#"
-def show(xs: Array[f64, 1], names: list[str], x: f64) -> str:
-    assert len(xs) > 0, f"{names!r} {x=} {xs!r}"
-    return f"{xs=} {names[0]!r:>9} {names[0]!a} {xs=!s} {x=:.2f} {x!r:.2f}"
+fn conversions_and_made_specifications_are_checked() {
+    let program = r#"def f(xs: list[i64], name: str, n: i64) -> str:
+    assert len(xs) > 0, f"{name!a} is empty"
+    return f"{xs=} {name!r} {name!a} {name!s} {xs!r:>{n}}"
+
+
+def g(xs: list[i64], name: str, n: i64) -> str:
+    a = f"{name:{n}d} {n:.{n}} {n:{n}q} {xs:{n}} {n!r:d}"
+    return a + f"{name:{name}{n}} {xs:{name}}"
 "#;
     assert_eq!(
         check(program),
-        r#"error: `!r` of a value of type `Array[f64, 1]` is not supported yet
- --> main.byn:3:42
+        r#"error: `!a` in an f-string is not supported yet
+ --> main.byn:2:27
   |
-3 |     assert len(xs) > 0, f"{names!r} {x=} {xs!r}"
-  |                                          ^^^^^^ not supported yet
-  = note: leave out `!r`; the value is shown as `print` shows it
-
-error: `{value=}` of a value of type `Array[f64, 1]` is not supported yet
- --> main.byn:4:14
-  |
-4 |     return f"{xs=} {names[0]!r:>9} {names[0]!a} {xs=!s} {x=:.2f} {x!r:.2f}"
-  |              ^^^^^ not supported yet
-  = note: write `{value=!s}`, which shows the value as `print` does
+2 |     assert len(xs) > 0, f"{name!a} is empty"
+  |                           ^^^^^^^^ not supported yet
+  = note: write `!r`, which leaves letters outside ASCII as they are
 
 error: `!a` in an f-string is not supported yet
- --> main.byn:4:36
+ --> main.byn:3:29
   |
-4 |     return f"{xs=} {names[0]!r:>9} {names[0]!a} {xs=!s} {x=:.2f} {x!r:.2f}"
-  |                                    ^^^^^^^^^^^^ not supported yet
-  = note: leave out `!a`; the value is shown as `print` shows it
+3 |     return f"{xs=} {name!r} {name!a} {name!s} {xs!r:>{n}}"
+  |                             ^^^^^^^^ not supported yet
+  = note: write `!r`, which leaves letters outside ASCII as they are
 
-error: format code `f` cannot format a `str`
- --> main.byn:4:71
+error: format code `d` cannot format a `str`
+ --> main.byn:7:17
   |
-4 |     return f"{xs=} {names[0]!r:>9} {names[0]!a} {xs=!s} {x=:.2f} {x!r:.2f}"
-  |                                                                       ^^^ formats a value of type `str`
-  = note: an f-string's format specification follows Python's format mini-language"#
+7 |     a = f"{name:{n}d} {n:.{n}} {n:{n}q} {xs:{n}} {n!r:d}"
+  |                 ^^^^ formats a value of type `str`
+  = note: an f-string's format specification follows Python's format mini-language
+
+error: a precision cannot format an integer
+ --> main.byn:7:26
+  |
+7 |     a = f"{name:{n}d} {n:.{n}} {n:{n}q} {xs:{n}} {n!r:d}"
+  |                          ^^^^ formats a value of type `i64`
+  = note: an f-string's format specification follows Python's format mini-language
+
+error: `{n}q` is not a format specification
+ --> main.byn:7:35
+  |
+7 |     a = f"{name:{n}d} {n:.{n}} {n:{n}q} {xs:{n}} {n!r:d}"
+  |                                   ^^^^ formats a value of type `i64`
+  = note: an f-string's format specification follows Python's format mini-language
+
+error: a value of type `list[i64]` takes no format specification
+ --> main.byn:7:45
+  |
+7 |     a = f"{name:{n}d} {n:.{n}} {n:{n}q} {xs:{n}} {n!r:d}"
+  |                                             ^^^ a format specification
+
+error: format code `d` cannot format a `str`
+ --> main.byn:7:55
+  |
+7 |     a = f"{name:{n}d} {n:.{n}} {n:{n}q} {xs:{n}} {n!r:d}"
+  |                                                       ^ formats a value of type `str`
+  = note: an f-string's format specification follows Python's format mini-language
+
+error: a value of type `list[i64]` takes no format specification
+ --> main.byn:8:39
+  |
+8 |     return a + f"{name:{name}{n}} {xs:{name}}"
+  |                                       ^^^^^^ a format specification"#
     );
 }
 

@@ -6,7 +6,8 @@ use std::io;
 
 /// Boxes inside, across and off the edges of an image, and an aperture's mask, share the pixels
 /// Photutils says. The labels of two segmentation images map to each other both ways as in
-/// Photutils, pixels that became background included, and wrong calls are refused with its messages.
+/// Photutils, pixels that became background included, and wrong calls are refused with its
+/// messages.
 #[test]
 fn overlaps_and_label_mappings_match_photutils() -> io::Result<()> {
     prints(

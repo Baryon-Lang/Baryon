@@ -8,7 +8,7 @@ approximation of Ruiz-Antolin and Townsend (2018): each time is rounded to the F
 the rounding corrected by K Chebyshev terms, enough for the accuracy `eps`. `"fasper"` is
 Press and Rybicki's (1989) extirpolation of each time onto `Mfft` grid points. `"lra"` runs its
 K transforms at once with `<std>/fft_lines.byn`, `"fasper"` its one with
-`<std>/fft_long.byn`; the two give the same bits, which round where NumPy's pocketfft rounds
+`<std>/fft_engine.byn`; the two give the same bits, which round where NumPy's pocketfft rounds
 otherwise, so the sums agree with AstroPy's to rounding, not to the bit.
 
 Cost: for n times and N frequencies, an FFT of about max(N, n) points (5 N for `"fasper"`)

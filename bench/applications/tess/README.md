@@ -66,21 +66,21 @@ one with [#2480](https://github.com/Baryon-Lang/Baryon/pull/2480) and
 
 | 1,000 stars | AstroPy, 4 processes | Baryon, 4 cores | AstroPy, 1 core | Baryon, 1 core |
 | --- | --- | --- | --- | --- |
-| **Whole run** | **1,020 s** | **625 s** | **4,070 s** | **@B1@ s** |
-| Per star | 1.02 s | 0.63 s | 4.07 s | @B1S@ s |
-| Read the files | 10.4 s | 3.9 s | 10.4 s | @B1R@ s |
-| Clean and flatten | 2.7 s | 5.8 s | 2.7 s | @B1C@ s |
-| Wave search | 78.6 s | 39.9 s | 75.0 s | @B1W@ s |
-| Transit search | 3,982 s | 2,447 s | 3,981 s | @B1X@ s |
+| **Whole run** | **1,020 s** | **625 s** | **4,070 s** | **2,228 s** |
+| Per star | 1.02 s | 0.63 s | 4.07 s | 2.23 s |
+| Read the files | 10.4 s | 3.9 s | 10.4 s | 3.3 s |
+| Clean and flatten | 2.7 s | 5.8 s | 2.7 s | 5.2 s |
+| Wave search | 78.6 s | 39.9 s | 75.0 s | 35.5 s |
+| Transit search | 3,982 s | 2,447 s | 3,981 s | 2,184 s |
 
 The steps are summed over the cores, so on four cores they add up to about four times the run.
 Each column is the fastest of its runs: two for AstroPy on four processes, three for Baryon on
 four cores, one each on one core. The machine is shared, and its speed moved by about a tenth
 between runs. During both one-core runs its other cores did other work.
 
-- **On four cores Baryon takes 61% of the time** that AstroPy takes on four processes, which is
-  how an astronomer would run 20,000 independent stars. Against the AstroPy program as first
-  written, on one core, Baryon on four cores is @RX@ times faster.
+- **On four cores Baryon takes 61% of the time** that AstroPy takes on four processes, which is how
+  an astronomer would run 20,000 independent stars. On one core it takes 55%. Against the AstroPy
+  program as first written, on one core, Baryon on four cores is 6.5 times faster.
 - **AstroPy's transit search is compiled C,** not Python, and it is 97% of the run. The lead is
   Baryon over C.
 - **What limits it now** is adding each point to its bin at each trial period, in the order that

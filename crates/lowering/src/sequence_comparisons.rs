@@ -92,8 +92,9 @@ impl<'db> Builder<'db> {
     }
 
     /// `value in container` or `value not in container` into `place`, for a tuple, or for a list
-    /// whose elements are tuples or lists: whether any item equals `value`, stopping at the first
-    /// that does. An item of another kind than `value`, as in `1 in (1, "a")`, equals nothing.
+    /// whose elements are tuples, lists, structs or a `T | None`: whether any item equals `value`,
+    /// stopping at the first that does. The item is the left side of each `==`, as in Python. An
+    /// item of another kind than `value`, as in `1 in (1, "a")`, equals nothing.
     ///
     /// Cost: up to one comparison an item.
     pub(crate) fn sequence_contains(
@@ -126,7 +127,7 @@ impl<'db> Builder<'db> {
                     if !self.items_compare(&sought, &item, operator.symbol(), node) {
                         return;
                     }
-                    self.items_equal(&found, &sought, &item, node);
+                    self.items_equal(&found, &item, &sought, node);
                     let next = self.new_block();
                     self.branch(Operand::Copy(found.clone()), (done, next), node);
                     self.start(next);
@@ -141,7 +142,7 @@ impl<'db> Builder<'db> {
                 let length = self.length(&held.place, held.ty, 0, node);
                 let end = self.pairs(length, node, &mut |builder, index| {
                     let item = held.part(Projection::Index(vec![index]), element);
-                    builder.items_equal(walk.found, &sought, &item, node);
+                    builder.items_equal(walk.found, &item, &sought, node);
                     let next = builder.new_block();
                     let found = Operand::Copy(walk.found.clone());
                     builder.branch(found, (walk.done, next), node);
@@ -174,9 +175,9 @@ impl<'db> Builder<'db> {
     }
 
     /// The first type inside `left` and `right` whose values `==` does not compare yet: a struct
-    /// other than a path, a dict, an array, a union, or two quantities of different units or
-    /// values of different type parameters. `None` when there is none, and beside a `None`,
-    /// which is compared with whether a value is there.
+    /// other than a path or one with an [`__eq__`](Self::equality), a dict, an array, a union, or
+    /// two quantities of different units or values of different type parameters. `None` when there
+    /// is none, and beside a `None`, which is compared with whether a value is there.
     pub(crate) fn unbuilt_item(&self, left: Type<'db>, right: Type<'db>) -> Option<Type<'db>> {
         let present = |ty: Type<'db>| self.optional_value(ty).unwrap_or(ty);
         let (left, right) = (present(left), present(right));
@@ -202,7 +203,7 @@ impl<'db> Builder<'db> {
             | TypeKind::Str
             | TypeKind::Primitive(_)
             | TypeKind::Enum(_) => true,
-            TypeKind::Struct(_) => self.is_path(ty),
+            TypeKind::Struct(_) => self.is_path(ty) || same && self.equality(ty).is_some(),
             TypeKind::Fixed { .. } | TypeKind::Callable { .. } | TypeKind::Function { .. } => false,
             _ => same && self.is_copy(ty),
         }
@@ -251,6 +252,9 @@ impl<'db> Builder<'db> {
                 || self.is_path(left.ty) && self.is_path(right.ty) =>
             {
                 self.texts_ordered(found, BinaryOperator::Equal, left, right, node);
+            }
+            _ if left.ty == right.ty && self.equality(left.ty).is_some() => {
+                self.structs_equal(found, left, right, node);
             }
             _ if left.ty == right.ty => {
                 let same = (BinaryOperator::Equal, left.ty);

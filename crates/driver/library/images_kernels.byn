@@ -1,0 +1,140 @@
+"""Internal file of `images.transforms` (roadmap 4.8.9.1): the curves that say how much each old
+pixel counts in a new one. A program cannot import this file.
+
+Sources: linear; Keys, "Cubic convolution interpolation for digital image processing" (1981), with
+his a = -1/2; Mitchell and Netravali, "Reconstruction Filters in Computer Graphics" (1988), with
+B = C = 1/3; and Duchon, "Lanczos Filtering in One and Two Dimensions" (1979), with a reach of 3.
+"""
+
+from math import cos, floor, pi, sin, sqrt
+
+
+class Kernel(Enum):
+    """How a new pixel is read from the old ones around its place.
+
+    `NEAREST` takes the nearest one, and suits masks and labels, whose numbers must not be mixed.
+    `LINEAR` weighs 2 in each direction, never leaves their range, and blurs a little. `CUBIC`
+    weighs 4 and `LANCZOS` 6, each sharper than the last, and both overshoot at a sharp edge.
+    `MITCHELL` weighs 4, overshoots less than `CUBIC`, and blurs more."""
+
+    NEAREST = 0
+    LINEAR = 1
+    CUBIC = 2
+    MITCHELL = 3
+    LANCZOS = 4
+
+
+def kernel_reach(kernel: Kernel) -> f64:
+    """How far from its centre the curve of `kernel` is not 0, in pixels."""
+    if kernel == Kernel.LANCZOS:
+        return 3.0
+    return 2.0 if kernel == Kernel.CUBIC or kernel == Kernel.MITCHELL else 1.0
+
+
+def line_weights(
+    kernel: Kernel, center: f64, widened: f64, length: int, weights: InOut[Array[f64, 1]]
+) -> tuple[int, int]:
+    """Puts in `weights` how much each pixel of a line of `length` counts at `center`, and gives the
+    first that counts and how many do. Pixel centres are at whole numbers.
+
+    `widened` is how many old pixels one new pixel covers, at least 1: the curve is widened by it,
+    so that a picture that shrinks uses every pixel (Turkowski, "Filters for Common Resampling
+    Tasks", 1990). The weights add up to 1 over the pixels there are, so that a flat picture stays flat up
+    to its edge. `center` is at most half a pixel outside the line, and `weights` holds `length`."""
+    if kernel == Kernel.NEAREST:
+        weights[0] = 1.0
+        return (min(max(int(floor(center + 0.5)), 0), length - 1), 1)
+    if kernel == Kernel.LINEAR and widened == 1.0 and center >= 0.0 and center < f64(length - 1):
+        left = int(center)
+        weights[1] = center - f64(left)
+        weights[0] = 1.0 - weights[1]
+        return (left, 2)
+    if kernel == Kernel.LANCZOS and widened == 1.0:
+        return _lanczos_weights(center, length, weights)
+    if kernel == Kernel.CUBIC and widened == 1.0 and center >= 1.0 and center < f64(length - 2):
+        return _cubic_weights(center, weights)
+    reach = kernel_reach(kernel) * widened
+    # Cut to the line before they become whole numbers, which cannot hold every `reach`.
+    first = floor(max(center - reach, -1.0)) + 1
+    last = floor(min(center + reach, f64(length - 1)))
+    count = last - first + 1
+    total = 0.0
+    for i in range(count):
+        weight = _curve(kernel, abs(f64(first + i) - center) / widened)
+        weights[i] = weight
+        total += weight
+    share = 1.0 / total
+    for i in range(count):
+        weights[i] *= share
+    return (first, count)
+
+
+def _lanczos_weights(
+    center: f64, length: int, weights: InOut[Array[f64, 1]]
+) -> tuple[int, int]:
+    """`line_weights` for `LANCZOS` where the picture does not shrink, with one sine and one cosine
+    for all six pixels. One pixel on, sin(πx) changes its sign and πx/3 grows by 60 degrees, so
+    the product of the two sines takes three values in turn."""
+    nearest = int(floor(center + 0.5))
+    off = f64(nearest) - center
+    if off == 0.0:
+        weights[0] = 1.0
+        return (nearest, 1)
+    angle = off * pi / 3.0
+    half = 0.5 * sin(angle)
+    rest = 0.5 * sqrt(3.0) * cos(angle)
+    turns: Fixed[f64, (3,)] = Fixed[f64, (3,)].zeros()
+    turns[0] = 2.0 * half
+    turns[1] = -half - rest
+    turns[2] = rest - half
+    first = max(nearest - (3 if off > 0.0 else 2), 0)
+    count = min(nearest + (2 if off > 0.0 else 3), length - 1) - first + 1
+    total = 0.0
+    for i in range(count):
+        step = first + i - nearest
+        away = off + f64(step)
+        # Times `off`, which all share, so that the nearest one's weight stays finite.
+        weight = turns[(step + 3) % 3] / away * (off / away)
+        weights[i] = weight
+        total += weight
+    share = 1.0 / total
+    for i in range(count):
+        weights[i] *= share
+    return (first, count)
+
+
+def _cubic_weights(center: f64, weights: InOut[Array[f64, 1]]) -> tuple[int, int]:
+    """`line_weights` for `CUBIC`, the default, where the picture does not shrink and has all four
+    pixels: Keys's two cubics worked out for the four at once. They add up to 1 as they are."""
+    left = int(floor(center))
+    x = center - f64(left)
+    weights[0] = ((-0.5 * x + 1.0) * x - 0.5) * x
+    weights[1] = (1.5 * x - 2.5) * x * x + 1.0
+    weights[2] = ((-1.5 * x + 2.0) * x + 0.5) * x
+    weights[3] = (0.5 * x - 0.5) * x * x
+    return (left - 1, 4)
+
+
+def _curve(kernel: Kernel, away: f64) -> f64:
+    """The curve of `kernel`, any but `NEAREST`, at `away`, at least 0, from its centre."""
+    if kernel == Kernel.LINEAR:
+        return max(1.0 - away, 0.0)
+    if kernel == Kernel.CUBIC:
+        if away < 1.0:
+            return (1.5 * away - 2.5) * away * away + 1.0
+        if away < 2.0:
+            return ((-0.5 * away + 2.5) * away - 4.0) * away + 2.0
+        return 0.0
+    if kernel == Kernel.MITCHELL:
+        if away < 1.0:
+            return ((7.0 * away - 12.0) * away * away + 16.0 / 3.0) / 6.0
+        if away < 2.0:
+            inner = (-7.0 / 3.0 * away + 12.0) * away - 20.0
+            return (inner * away + 32.0 / 3.0) / 6.0
+        return 0.0
+    if away == 0.0:
+        return 1.0
+    if away >= 3.0:
+        return 0.0
+    angle = away * pi
+    return 3.0 * sin(angle) * sin(angle / 3.0) / (angle * angle)

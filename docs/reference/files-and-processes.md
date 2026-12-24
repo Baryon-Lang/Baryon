@@ -28,6 +28,8 @@ def main():
 ```
 
 `baryon build . heat` followed by `./heat 64 1000` prints `argument: 64` and `argument: 1000`.
+`baryon run . -- 64 1000` does the same without keeping the program
+([Arguments for the program](commands.md#arguments-for-the-program)).
 Turning the text into numbers is `int(text)` and `float(text)`, which raise `ValueError` on text
 that is not a number ([Types](types.md#indexing-slicing-and-methods)). A tool with options and
 a help screen declares them as a struct and reads them with `argparse.parse_args`
@@ -374,6 +376,9 @@ platform Baryon supports is little-endian, so a file written on one reads on any
 | `a.tofile(path)` | `None` | makes the file, or empties the one there, and writes every element of `a` |
 | `Array.fromfile(path, dtype)` | `Array[dtype, 1]` | reads every element in the file |
 | `Array.fromfile(path, dtype, count=n, offset=k)` | `Array[dtype, 1]` | skips `k` bytes, then reads `n` elements |
+
+A file of more than 4 MiB is read in pieces on every core: 424 MB that the system already holds in
+memory take 0.05 s on 4 cores, where one core took 0.15 s.
 
 Each can fail with [`OSError`](#errors-oserror). A simulation saves its state and picks it up
 again in a later run:

@@ -11,7 +11,7 @@ import sys
 import time
 
 from astrobaryon.modeling.fitting import NonFiniteValueError
-from photutils.aperture import AperturePhotometry, CircularAperture
+from photutils.aperture import AperturePhotometry, CircularAperture, RectangularAperture
 from photutils.background import Background2D
 from photutils.detection import DAOStarFinder
 from photutils.psf import CircularGaussianPRF, PSFInitParams, PSFPhotometry, SourceGrouper
@@ -81,15 +81,19 @@ def segments(image: Array[f64, 2], case: str) -> Raises[Result, RuntimeError | V
     return Result(time.perf_counter() - start, total)
 
 
-def apertures(image: Array[f64, 2], count: int) -> Raises[Result, ValueError]:
-    """`count` circles of 4 pixels across the field, with exact overlap."""
+def apertures(image: Array[f64, 2], count: int, circles: bool) -> Raises[Result, ValueError]:
+    """`count` circles of 4 pixels across the field, or rectangles 9 by 5 pixels turned half a
+    radian, with exact overlap."""
     places: Array[f64, 2] = Array.zeros((count, 2))
     side = f64(image.shape[0])
     for k in range(count):
         places[k, 0] = side * (f64(k) + 0.5) / f64(count)
         places[k, 1] = side * (f64((k * 7919) % count) + 0.5) / f64(count)
     start = time.perf_counter()
-    flux = AperturePhotometry(image, CircularAperture(places, 4.0)).flux
+    if circles:
+        flux = AperturePhotometry(image, CircularAperture(places, 4.0)).flux
+    else:
+        flux = AperturePhotometry(image, RectangularAperture(places, 9.0, 5.0, 0.5)).flux
     seconds = time.perf_counter() - start
     return Result(seconds, flux.sum())
 
@@ -121,8 +125,8 @@ def main() -> Raises[None, NonFiniteValueError | OSError | RuntimeError | ValueE
         image = field - SKY
         if case == "star_finder":
             result = star_finder(image)
-        elif case == "apertures":
-            result = apertures(image, 100_000)
+        elif case == "apertures" or case == "rectangles":
+            result = apertures(image, 100_000, case == "apertures")
         elif case == "psf_alone" or case == "psf_groups":
             x: Array[f64, 1] = Array.load(sys.argv[2] + "/x.npy")
             y: Array[f64, 1] = Array.load(sys.argv[2] + "/y.npy")

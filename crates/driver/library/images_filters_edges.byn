@@ -14,6 +14,7 @@ from images_edges import (
 from images_maps import Metric, distance_map as distances_in, normal_map as normals_of
 from images_maps import spread_by_one
 from images_modes import channels_in, depth_in, mode_name
+from images_solid import solid_mode
 from images_whole import closed, opened
 
 
@@ -243,7 +244,7 @@ def normal_map(
     """
     check_finite(scale)
     # A landscape has 1 or 3 colours, and an alpha of its own beside them.
-    channels = 3 if channels_in(image.mode) % 2 == 1 else 4
-    result = image.convert(mode_name(depth_in(image.mode), channels))
+    channels = 3 if channels_in(solid_mode(image)) % 2 == 1 else 4
+    result = image.convert(mode_name(depth_in(solid_mode(image)), channels))
     normals = normals_of(opened(image, True, 4), scale, flip, full_range, tiled)
     return closed(result, normals, True)

@@ -24,15 +24,17 @@ dip, which finds a planet passing in front of its star (a **transit**).
 - **Nearly all the time is one step.** The box search is about 97% of the run in both programs,
   and AstroPy's is compiled C, so this demo pits Baryon against C, not against Python. Row
   4.2.14.9 took Baryon's from 1.25 times slower than that C to faster, on the same answers.
-- **Against AstroPy on 4 processes the lead is small; against AstroPy as written, on one core,
-  it is several times.** A sector is 20,000 independent stars, so an astronomer can split the
+- **Baryon takes 61% of the time of AstroPy on 4 processes, and is 6.5 times faster than AstroPy
+  as first written, on one core** ([measured](../../bench/applications/tess/README.md#results)). A
+  sector is 20,000 independent stars, so an astronomer can split the
   AstroPy program over `multiprocessing` in a few lines. The demo leads with that figure
   and gives the one-core figure the performance target uses beside it (card 208). A larger lead
   needs the GPU (4.2.14.8) or wider vector instructions than every x86-64 processor has.
-- **"Better quality" would mean a finer search in the same time, not different answers.** Speed
-  can buy a denser grid of trial periods and durations, the exact Lomb-Scargle method in place of
-  the fast approximation, and bootstrap false-alarm probabilities. The demo claims none of this
-  until row 4.2.14.6 measures how many more planets it finds.
+- **Speed does not buy better answers here.** The plan was to spend it on a finer search. Row
+  4.2.14.6 measured that on planted planets: a denser grid of trial periods finds no more of them,
+  and neither does ranking dips by signal to noise once false ones are counted
+  ([accuracy](../../bench/applications/tess/README.md#accuracy)). It buys more stars in the same
+  time.
 
 ## The data
 
