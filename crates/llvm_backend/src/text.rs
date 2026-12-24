@@ -8,6 +8,7 @@
 
 use crate::Unsupported;
 use crate::function::{Function, block_label};
+use crate::late_loops::place_type;
 use crate::print::{CAPTURE, Form};
 use crate::ty::Number;
 use mir::{Argument, BlockId, Piece, Place};
@@ -96,8 +97,19 @@ impl<'db> Function<'_, '_, 'db> {
     }
 
     /// The new, owned `str` that `pieces` build, through the runtime's string builder: one call
-    /// per piece, then one that hands the bytes over (the `Format` rvalue).
+    /// per piece, then one that hands the bytes over (the `Format` rvalue). A `str` alone, which is
+    /// how `text.copy()` arrives, is copied in one call instead.
     pub(crate) fn format(&mut self, pieces: &[Piece]) -> Result<String, Unsupported> {
+        if let [Piece::Value(place, spec)] = pieces
+            && *spec == FormatSpec::default()
+            && place_type(self.types, self.body, place)
+                .is_some_and(|ty| matches!(ty.kind(self.types.db), TypeKind::Str))
+        {
+            let (address, ty) = self.place(place)?;
+            if let Some(value) = self.load(&address, ty)? {
+                return Ok(self.copy_text(&value));
+            }
+        }
         self.declare(
             "baryon_rt_text_new",
             "declare ptr @baryon_rt_text_new() nounwind",

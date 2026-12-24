@@ -796,6 +796,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   a loop takes time in proportion to its length; each addition copied the whole text before. Fifty
   thousand additions take under 1 ms, where they took 1,026
   ([Strings](docs/reference/types.md#strings), roadmap 1.13.37).
+- `text.copy()` copies in one step, where it built the text as an f-string does (roadmap 1.13.38).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
