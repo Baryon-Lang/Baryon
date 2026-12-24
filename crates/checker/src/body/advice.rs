@@ -69,6 +69,30 @@ impl<'db> Body<'db> {
                 TypeKind::Primitive(Primitive::Float(_)),
                 TypeKind::Primitive(Primitive::Integer(_)),
             ) => Some(format!("convert it: `{}({value})`", self.show(wanted))),
+            (
+                TypeKind::Array { element, rank },
+                TypeKind::Array {
+                    element: item,
+                    rank: given,
+                },
+            ) if rank == given
+                && self.is_arithmetic_number(*item)
+                && matches!(
+                    element.kind(self.db),
+                    TypeKind::Primitive(Primitive::Float(_))
+                ) =>
+            {
+                let value = match self.tree.kind(node) {
+                    // A call that makes the array is better told the type to make.
+                    SyntaxKind::Call => return None,
+                    SyntaxKind::Name | SyntaxKind::Attribute | SyntaxKind::Subscript => value,
+                    _ => format!("({value})"),
+                };
+                Some(format!(
+                    "convert it: `{value}.astype({})`",
+                    self.show(*element)
+                ))
+            }
             _ => None,
         }
     }

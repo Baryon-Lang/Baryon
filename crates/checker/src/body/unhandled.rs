@@ -8,9 +8,8 @@
 //! 1.7.90).
 
 use super::Body;
-use database::LIBRARY_ROOT;
 use diagnostics::Diagnostic;
-use syntax::{NodeId, Role, SyntaxKind};
+use syntax::NodeId;
 use types::{Type, TypeKind};
 
 /// An error reported as neither handled nor declared, whose note is still to be written.
@@ -65,14 +64,9 @@ impl<'db> Body<'db> {
             _ => self.show(self.signature.returns),
         };
         for unhandled in std::mem::take(&mut self.unhandled) {
-            let first = if self.needs_import(unhandled.error) {
-                format!(
-                    "import `{}` from the module that raises it, then ",
-                    self.show(unhandled.error)
-                )
-            } else {
-                String::new()
-            };
+            let first = self
+                .import_of(unhandled.error)
+                .map_or(String::new(), |line| format!("write `{line}`, then "));
             let note = format!(
                 "{first}catch it with `try:` and `except {}:`, or let it pass on by declaring `-> Raises[{returned}, {}]`",
                 self.show(unhandled.error),
@@ -83,24 +77,5 @@ impl<'db> Body<'db> {
                 *diagnostic = bare.with_note(note);
             }
         }
-    }
-
-    /// Whether the file can write the error type `error` only after an import: a class of
-    /// another file that is no built-in, such as `LinAlgError`, which no `from` line here names.
-    fn needs_import(&self, error: Type<'db>) -> bool {
-        let TypeKind::Struct(class) = error.kind(self.db) else {
-            return false;
-        };
-        let text = class.file.source(self.db).text();
-        let name = self.db.parse(class.file).tree().text(class.name, text);
-        class.file != self.lowerer.file
-            && class.file.source(self.db).name() != format!("{LIBRARY_ROOT}builtins.byn")
-            && !self
-                .tree
-                .children_with(self.tree.root(), Role::Body)
-                .filter(|&statement| self.tree.kind(statement) == SyntaxKind::ImportFrom)
-                .flat_map(|statement| self.tree.children_with(statement, Role::Item))
-                .filter_map(|alias| self.tree.child(alias, Role::Name))
-                .any(|imported| self.tree.text(imported, self.text) == name)
     }
 }
