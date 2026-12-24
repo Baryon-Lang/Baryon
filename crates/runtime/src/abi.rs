@@ -62,8 +62,8 @@ pub use complex::{
 };
 pub use dict::{
     baryon_rt_dict_copy, baryon_rt_dict_find, baryon_rt_dict_free, baryon_rt_dict_insert,
-    baryon_rt_dict_length, baryon_rt_dict_next, baryon_rt_dict_remove, baryon_rt_panic_element,
-    baryon_rt_panic_key,
+    baryon_rt_dict_last, baryon_rt_dict_length, baryon_rt_dict_next, baryon_rt_dict_remove,
+    baryon_rt_panic_element, baryon_rt_panic_key,
 };
 pub use files::{
     OsError, RaisedError, baryon_rt_file_close, baryon_rt_file_drop, baryon_rt_file_flush,
