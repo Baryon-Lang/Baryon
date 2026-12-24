@@ -22,8 +22,9 @@ use syntax::NodeId;
 /// measure, and `def_unit`, which names a unit, are decision 0078's. `default_types` is the class
 /// decorator decision 0091 gives a generic class's default type arguments. `Warning` is the base
 /// of a warning category, as `Exception` is of an error type (decision 0082). `Borrow` marks a
-/// `__getitem__` that hands out the element itself (decision 0101).
-pub const BUILTINS: [&str; 74] = [
+/// `__getitem__` that hands out the element itself (decision 0101). `builtin` is the decorator
+/// decision 0072 gives the standard library's declarations of functions the runtime implements.
+pub const BUILTINS: [&str; 75] = [
     "f64",
     "f32",
     "i64",
@@ -54,6 +55,7 @@ pub const BUILTINS: [&str; 74] = [
     "layout",
     "default_types",
     "elementwise",
+    "builtin",
     "property",
     "Callable",
     "print",
@@ -184,7 +186,8 @@ pub const BUILTINS: [&str; 74] = [
 /// frames.
 /// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
 /// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
-pub const STANDARD_MODULES: [&str; 86] = [
+/// `window` is roadmap 4.6.6's windows, mouse and keyboard, and `gui` 4.6.10's controls.
+pub const STANDARD_MODULES: [&str; 88] = [
     "math",
     "random",
     "sys",
@@ -271,6 +274,8 @@ pub const STANDARD_MODULES: [&str; 86] = [
     "warnings",
     "bytest",
     "gpu",
+    "window",
+    "gui",
 ];
 
 /// What a name refers to.
