@@ -21,6 +21,7 @@ mod complex_arrays;
 mod contains;
 mod from_list;
 mod joining;
+mod numpy_functions;
 mod numpy_methods;
 mod order;
 mod ordering;
@@ -89,9 +90,6 @@ impl<'db> Body<'db> {
             "indices" | "meshgrid" | "interp" => {
                 return self.array_library(node, "arrays_grids", name, arguments);
             }
-            "polyfit" | "polyval" => {
-                return self.array_library(node, "arrays_polynomial", name, arguments);
-            }
             "sort" | "flip" | "searchsorted" | "unique" => {
                 return self.array_ordered(node, name, arguments);
             }
@@ -102,7 +100,9 @@ impl<'db> Body<'db> {
             _ => {}
         }
         if !matches!(name, "zeros" | "ones" | "fill") {
-            return self.no_array_function(node, name, arguments);
+            return self
+                .numpy_function(node, name, arguments)
+                .unwrap_or_else(|| self.no_array_function(node, name, arguments));
         }
         if let Some(refused) = self.creation_keyword(name, arguments) {
             return refused;

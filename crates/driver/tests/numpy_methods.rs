@@ -108,3 +108,59 @@ error: `round` needs whole numbers or floats, found `Array[complex128, 1]`
   = note: `clip` and `round` take arrays of whole numbers or floats, and `nonzero` those and arrays of `bool`s"
     );
 }
+
+/// The functions whose library function the array decides (roadmap 1.14.47): `diag` makes a matrix
+/// of a line and a line of a matrix, a `dtype` names the elements, and `axis=` leaves one array.
+#[test]
+fn numpy_functions_check() {
+    let program = r"
+def main() -> None:
+    a = Array([1.0, 2.0])
+    m: Array[f64, 2] = Array.diag(a)
+    line: Array[f64, 1] = Array.diag(m)
+    ones: Array[i64, 2] = Array.eye(2, dtype=int)
+    counts: Array[i64, 1] = Array.zeros_like(a, dtype=int)
+    down, along = Array.gradient(m)
+    one: Array[f64, 2] = Array.gradient(m, axis=0)
+    whole: Array[i64, 1] = Array.sign(counts)
+    part: f64 = (a > 1.0).mean()
+    print(line, ones, down, along, one, whole, part)
+";
+    assert_eq!(check_one(program), "");
+}
+
+/// A rank a function does not take, and a value for `deg` that only the running program knows, are
+/// reported; a name Baryon writes another way says how.
+#[test]
+fn numpy_function_mistakes_are_reported() {
+    let program = r"
+def main(flag: bool) -> None:
+    m = Array.zeros((2, 2, 2))
+    print(Array.diag(m))
+    print(Array.angle(Array([1j]), deg=flag))
+    print(Array.diagonal(Array.eye(2)))
+";
+    assert_eq!(
+        check_one(program),
+        "\
+error: `Array.diag` takes an array of rank 1 or 2, found `Array[f64, 3]`
+ --> main.byn:3:11
+  |
+3 |     print(Array.diag(m))
+  |           ^^^^^^^^^^^^^ a rank not built yet
+
+error: `deg` is written out as `True` or `False`
+ --> main.byn:4:40
+  |
+4 |     print(Array.angle(Array([1j]), deg=flag))
+  |                                        ^^^^ not `True` or `False`
+  = note: it decides what the call gives, so the compiler reads it
+
+error: `Array` has no function `diagonal`
+ --> main.byn:5:11
+  |
+5 |     print(Array.diagonal(Array.eye(2)))
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not defined
+  = note: it is `diag` here: `Array.diag(m)`"
+    );
+}
