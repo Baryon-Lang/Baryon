@@ -331,10 +331,11 @@ search that never ran, or `inf`, as a success (roadmap 1.9.1080). A negative tol
 ## Minimizing a function of several variables
 
 `minimize` minimizes a scalar function `fun(x, *args)` where `x` is an `Array[f64, 1]`. Without
-`method` it uses BFGS, which with the other methods for a smooth function is on
-[Gradients, equations and assignment](optimize-methods.md). This section has the two that take
-bounds, `method="Nelder-Mead"` and `method="L-BFGS-B"`. Options are keyword arguments with SciPy's names and defaults, where SciPy takes
-`options={...}` ([decision 0071](../decisions/0071-optimize-api.md), amendment for card 87).
+`method` it uses BFGS, which with the other methods for a smooth function is on [Gradients,
+equations and assignment](optimize-methods.md). This section has the two that take bounds,
+`method="Nelder-Mead"` and `method="L-BFGS-B"`. Options are keyword arguments with SciPy's names and
+defaults, where SciPy takes `options={...}` ([decision 0071](../decisions/0071-optimize-api.md),
+amendment for card 87).
 
 Both methods accept `bounds` as `None` or a `(lb, ub)` pair of `Array[f64, 1]` bounds with
 `-inf` and `inf` for unbounded coordinates (matching `least_squares` and SciPy's `Bounds`).
