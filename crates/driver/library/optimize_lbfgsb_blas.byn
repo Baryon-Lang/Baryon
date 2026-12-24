@@ -316,13 +316,16 @@ def search_line(
     stp: InOut[Array[f64, 1]],
     limits: tuple[f64, f64],
     start: bool,
+    tolerances: tuple[f64, f64, f64] = (SEARCH_FTOL, SEARCH_GTOL, SEARCH_XTOL),
 ) -> tuple[int, int]:
     """MINPACK-2 `dcsrch` More-Thuente line search step. Returns a `(task_major, task_minor)`
     code matching `_lbfgsb`: `(3, 301)` to request an evaluation at `stp[0]`, `(4, 401)` on
     strong Wolfe convergence, `(6, 601..604)` on line-search warnings, or `(7, 703..710)` on
     invalid inputs. A step that comes out NaN, as an infinite trial value makes it, gives
     `(9, 902)`, where SciPy clamps it to `stpmin` and so goes back to the start (roadmap
-    1.9.1108); one from an infinite slope alone halves the bracket."""
+    1.9.1108); one from an infinite slope alone halves the bracket. `tolerances` are how much the
+    value must fall, how much the slope must, and the narrowest bracket as a part of its end."""
+    fall, flatness, narrowest = tolerances
     stpmin, stpmax = limits
     step = stp[0]
     if start:
@@ -332,11 +335,11 @@ def search_line(
             return (7, 707)
         if g >= 0.0:
             return (7, 710)
-        if SEARCH_FTOL < 0.0:
+        if fall < 0.0:
             return (7, 703)
-        if SEARCH_GTOL < 0.0:
+        if flatness < 0.0:
             return (7, 704)
-        if SEARCH_XTOL < 0.0:
+        if narrowest < 0.0:
             return (7, 705)
         if stpmin < 0.0:
             return (7, 708)
@@ -346,7 +349,7 @@ def search_line(
         state.stage = 1
         state.finit = f
         state.ginit = g
-        state.gtest = SEARCH_FTOL * g
+        state.gtest = fall * g
         state.width = stpmax - stpmin
         state.width1 = state.width / 0.5
         state.stx = 0.0
@@ -366,13 +369,13 @@ def search_line(
     outcome = (3, 301)
     if state.bracketed and (step <= state.stmin or step >= state.stmax):
         outcome = (6, 601)
-    elif state.bracketed and state.stmax - state.stmin <= SEARCH_XTOL * state.stmax:
+    elif state.bracketed and state.stmax - state.stmin <= narrowest * state.stmax:
         outcome = (6, 604)
     elif step == stpmax and f <= ftest and g <= state.gtest:
         outcome = (6, 602)
     elif step == stpmin and (f > ftest or g >= state.gtest):
         outcome = (6, 603)
-    elif f <= ftest and abs(g) <= SEARCH_GTOL * (-state.ginit):
+    elif f <= ftest and abs(g) <= flatness * (-state.ginit):
         outcome = (4, 401)
     if outcome[0] != 3:
         return outcome
@@ -423,7 +426,7 @@ def search_line(
     if state.bracketed and (
         step <= state.stmin
         or step >= state.stmax
-        or state.stmax - state.stmin <= SEARCH_XTOL * state.stmax
+        or state.stmax - state.stmin <= narrowest * state.stmax
     ):
         step = state.stx
     stp[0] = step
