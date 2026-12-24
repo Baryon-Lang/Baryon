@@ -28,8 +28,8 @@ SCALES = ["tai", "tcb", "tcg", "tdb", "tt", "utc"]
 """The scales `astrobaryon.time` has: AstroPy's, less UT1, which waits for row 4.2.2.1."""
 
 ALLOWED = (
-    "['byear', 'byear_str', 'cxcsec', 'datetime', 'decimalyear', 'fits', 'gps', 'iso', 'isot', "
-    "'jd', 'jyear', 'jyear_str', 'mjd', 'unix', 'unix_tai', 'yday']"
+    "['byear', 'byear_str', 'cxcsec', 'datetime', 'decimalyear', 'fits', 'galexsec', 'gps', "
+    "'iso', 'isot', 'jd', 'jyear', 'jyear_str', 'mjd', 'stardate', 'unix', 'unix_tai', 'yday']"
 )
 """The formats `Time` reads, as its error for another lists them (roadmap 4.2.2.3)."""
 
