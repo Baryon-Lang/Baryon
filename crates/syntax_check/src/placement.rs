@@ -36,16 +36,7 @@ impl Checker<'_> {
                     let target = self.tree.child(id, Role::Target);
                     let name = target.map_or("NAME", |target| self.text(target));
                     let value = self.tree.child(id, Role::Value);
-                    let suggestion = match value.map(|value| self.tree.kind(value)) {
-                        // `Final` holds a number or a text, never one of these.
-                        Some(
-                            SyntaxKind::List
-                            | SyntaxKind::Dictionary
-                            | SyntaxKind::ListComprehension
-                            | SyntaxKind::DictionaryComprehension,
-                        ) => format!("make `{name}` in the function that uses it, or pass it in"),
-                        _ => format!("mark a constant with `Final`: `{name}: Final = ...`"),
-                    };
+                    let suggestion = self.constant_advice(name, value);
                     self.error(
                         "module-level variables are not supported",
                         span,
@@ -86,6 +77,93 @@ impl Checker<'_> {
                     .child(call, Role::Function)
                     .is_some_and(|function| self.text(function) == "main")
         })
+    }
+
+    /// What to write in place of the variable `name` at the top of a file, which holds `value`: a
+    /// `Final` constant for a number or a text, and for a list, a tuple or a `dict`, which
+    /// `Final` cannot hold, a function that gives it (roadmap 1.7.143).
+    fn constant_advice(&self, name: &str, value: Option<NodeId>) -> String {
+        let Some(value) = value.filter(|&value| {
+            matches!(
+                self.tree.kind(value),
+                SyntaxKind::List
+                    | SyntaxKind::Dictionary
+                    | SyntaxKind::Set
+                    | SyntaxKind::Tuple
+                    | SyntaxKind::ListComprehension
+                    | SyntaxKind::DictionaryComprehension
+                    | SyntaxKind::SetComprehension
+            )
+        }) else {
+            return format!("mark a constant with `Final`: `{name}: Final = ...`");
+        };
+        let function = name.to_lowercase();
+        // The function cannot have the name of the variable it replaces, which may stay in use.
+        let function = if function == name {
+            format!("make_{name}")
+        } else {
+            function
+        };
+        let gives = self.written_type(value);
+        let gives = gives.as_deref().unwrap_or(match self.tree.kind(value) {
+            SyntaxKind::Dictionary | SyntaxKind::DictionaryComprehension => "dict[...]",
+            SyntaxKind::Set | SyntaxKind::SetComprehension => "set[...]",
+            SyntaxKind::Tuple => "tuple[...]",
+            _ => "list[...]",
+        });
+        let written = self.text(value);
+        let written = if written.contains('\n') || written.len() > 40 {
+            "..."
+        } else {
+            written
+        };
+        format!(
+            "write a function that gives it, `def {function}() -> {gives}:` with \
+             `return {written}`, and call `{function}()` where `{name}` is used; in a loop, \
+             call it once before"
+        )
+    }
+
+    /// The type of `value` as far as its text alone says: a number, a text, a `bool`, or a list,
+    /// `dict`, `set` or tuple of these. `None` when a name or a call would have to be looked up,
+    /// and for an empty list or one of several types.
+    fn written_type(&self, value: NodeId) -> Option<String> {
+        let items = || self.tree.children_with(value, Role::Item);
+        Some(match self.tree.kind(value) {
+            SyntaxKind::Integer => "int".to_owned(),
+            SyntaxKind::Float => "float".to_owned(),
+            SyntaxKind::StringLiteral => "str".to_owned(),
+            SyntaxKind::True | SyntaxKind::False => "bool".to_owned(),
+            SyntaxKind::List => format!("list[{}]", self.shared_type(items().map(Some))?),
+            SyntaxKind::Set => format!("set[{}]", self.shared_type(items().map(Some))?),
+            SyntaxKind::Tuple => {
+                let types: Option<Vec<_>> = items().map(|item| self.written_type(item)).collect();
+                format!("tuple[{}]", types?.join(", "))
+            }
+            SyntaxKind::Dictionary => {
+                let part = |role| self.shared_type(items().map(|item| self.tree.child(item, role)));
+                format!("dict[{}, {}]", part(Role::Key)?, part(Role::Value)?)
+            }
+            _ => return None,
+        })
+    }
+
+    /// The one [`written_type`](Self::written_type) of all `values`, `float` when some are `int`
+    /// and some `float`; `None` for any other mix, for no values, and when one is missing.
+    fn shared_type(&self, values: impl Iterator<Item = Option<NodeId>>) -> Option<String> {
+        let mut shared: Option<String> = None;
+        for value in values {
+            let found = self.written_type(value?)?;
+            shared = Some(match shared.as_deref() {
+                None => found,
+                Some(before) if before == found => found,
+                Some("int" | "float") if matches!(found.as_str(), "int" | "float") => {
+                    "float".to_owned()
+                }
+                Some(_) => return None,
+            });
+        }
+        shared
     }
 
     /// Checks a statement directly in a class body, which may only declare fields, enum

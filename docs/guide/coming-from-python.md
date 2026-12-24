@@ -397,8 +397,10 @@ $ baryon run modules
 8.0 31560000.0
 ```
 
-A name at the top of a file is a constant, marked `Final`; there are no global variables, and
-importing a file runs nothing. The program starts at `main` whatever the last two lines say. They
+A name at the top of a file is a constant, marked `Final`: a number, a `bool` or a text. A list or a
+`dict` there becomes a function that gives it, `def words() -> list[str]:` with
+`return ["galaxy", "comet"]`, and `words()` where the name was used. There are no global variables,
+and importing a file runs nothing. The program starts at `main` whatever the last two lines say. They
 are accepted, in exactly this form and in `main.byn`, so that a file runs in both languages. The
 self-test that Python keeps under them belongs in a function marked `@test`, which `baryon test`
 runs ([the first page of this guide](README.md#6-tests) shows one).

@@ -162,7 +162,7 @@ error: the compiler cannot compute this value
   |
 5 | COUNT: Final = len("abc")
   |                ^^^^^^^^^^ not a constant expression
-  = note: a constant is built from number literals, other constants, `math.pi` and the like, arithmetic and `math.sqrt`"#
+  = note: a constant is built from number literals, other constants, `math.pi` and the like, arithmetic and `math.sqrt`; for any other value, write a function that gives it, and call it where it is needed"#
     );
 }
 
@@ -188,7 +188,7 @@ error: the compiler cannot compute this value
   |
 3 | G: Final = 2.0 * math.sin(1.0)
   |                  ^^^^^^^^^^^^^ not a constant expression
-  = note: a constant is built from number literals, other constants, `math.pi` and the like, arithmetic and `math.sqrt`"
+  = note: a constant is built from number literals, other constants, `math.pi` and the like, arithmetic and `math.sqrt`; for any other value, write a function that gives it, and call it where it is needed"
     );
 }
 

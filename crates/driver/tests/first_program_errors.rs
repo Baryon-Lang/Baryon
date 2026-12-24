@@ -247,8 +247,46 @@ def main() -> Raises[None, OSError | ValueError]:
     let listed = notes("NAMES = [\"a\"]\n");
     assert_eq!(
         listed.last().map(String::as_str),
-        Some("make `NAMES` in the function that uses it, or pass it in")
+        Some(
+            "write a function that gives it, `def names() -> list[str]:` with `return [\"a\"]`, and \
+             call `names()` where `NAMES` is used; in a loop, call it once before"
+        )
     );
+}
+
+/// What stands at the top of a file and `Final` cannot hold is given by a function, whose type the
+/// note writes when the value alone says it (roadmap 1.7.143).
+#[test]
+fn a_list_at_the_top_of_a_file_becomes_a_function() {
+    for (value, given) in [
+        ("[(1, 2.5), (3, 4.0)]", "list[tuple[int, float]]"),
+        ("{\"a\": 1, \"b\": 2.5}", "dict[str, float]"),
+        ("{True}", "set[bool]"),
+        ("(1, \"a\")", "tuple[int, str]"),
+        ("[1, \"a\"]", "list[...]"),
+        ("[]", "list[...]"),
+        ("{n: n for n in range(3)}", "dict[...]"),
+    ] {
+        let found = notes(&format!("table = {value}\n"));
+        let expected = format!(
+            "write a function that gives it, `def make_table() -> {given}:` with `return {value}`, \
+             and call `make_table()` where `table` is used; in a loop, call it once before"
+        );
+        assert_eq!(found.last(), Some(&expected));
+    }
+    for (value, note) in [
+        ("[1, 2]", "with `return [\"a\", \"b\"]`, and call it"),
+        (
+            "str(1)",
+            "for any other value, write a function that gives it",
+        ),
+    ] {
+        let found = notes(&format!("N: Final = {value}\n"));
+        assert!(
+            found.last().is_some_and(|last| last.contains(note)),
+            "{found:?}"
+        );
+    }
 }
 
 /// Where a `bool` is needed, the note writes the comparison that Python's truth of the value
