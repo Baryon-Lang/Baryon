@@ -54,7 +54,8 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
    many times, positions or angles, chosen as in AstroPy: `stars[2]`, `stars[1:5]`, `stars[mask]`
    ([Many positions on the sky](sky-coordinate-arrays.md),
    [Many times at once](astrobaryon-time.md#many-times-at-once)).
-7. **Distances are held in parsecs.** A `SkyCoord`'s distance is kept and printed in parsecs,
+7. **Distances are held in parsecs.** A `SkyCoord`'s distance is kept and printed in parsecs
+   ([What they print](printing-sky-values.md)),
    and an `ITRS` position's `x`, `y` and `z` are parsecs that stop the program for a direction
    with no distance ([Positions on the sky](sky-coordinates.md#for-astropy-users)).
 8. **Nothing is downloaded.** The Earth orientation table comes with the release or from the

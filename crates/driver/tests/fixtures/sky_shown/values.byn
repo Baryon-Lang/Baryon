@@ -1,0 +1,87 @@
+# What `print` and f-strings write for angles, distances, places and times (decision 0108).
+# `generate.py` runs this same text as Python with AstroPy 8.0.3 for the expected output.
+from astrobaryon import units as u
+from astrobaryon.coordinates import (
+    Angle, Distance, EarthLocation, Latitude, Longitude, SkyCoord,
+)
+from astrobaryon.time import Time, TimeDelta
+from math import nan
+
+
+def angles() -> Raises[None, ValueError]:
+    for value in [10.5, -0.25, 0.0, 359.99999999, 1.0 / 3.0, 1e-9, 123456.789, nan]:
+        for unit in ["deg", "hourangle", "rad"]:
+            a = Angle(value, unit)
+            print(a, f"{a!r}", str(a), [a.wrap_at(Angle(180.0 * u.deg))])
+    print(Longitude(-10.0, "deg"), [Longitude(-10.0, "deg")], [Latitude(-10.25, "deg")])
+    print(Latitude(-10.25, "deg"), Longitude(Array([1.5, 370.0]), "deg"))
+    print(Latitude(Array([0.5]), "rad"))
+    few = Angle(Array([1.5, 2.5, -10.0, 100.125]), "deg")
+    print(few, f"{few!r}")
+    print([Longitude(Array([1e-10, 2.5]), "deg")], [Latitude(Array([1e-10, nan, 3.0]), "deg")])
+    many = Angle(Array.linspace(0.0, 100.0, 37), "hourangle")
+    print(many, f"{many!r}")
+    big = Angle(Array.linspace(0.0, 100.0, 1001), "deg")
+    print(big, f"{big!r}")
+    whole = Angle(Array.linspace(0.0, 10.0, 1000), "rad")
+    print(len(f"{whole}"), len(f"{whole!r}"))
+
+
+def distances() -> Raises[None, ValueError]:
+    for value in [10.0, 1.0 / 3.0, 1e-12, 4.2e20]:
+        d = Distance(value, "kpc")
+        print(d, f"{d!r}", [Distance(value, "pc")])
+    some = Distance(Array([10.0, 0.25, 1234.5]), "Mpc")
+    print(some, f"{some!r}", Distance(1.0, "AU"))
+    e = Distance(Array.linspace(0.001, 7000.0, 60), "lyr")
+    print(e, f"{e!r}")
+    site = EarthLocation(1814985.3 * u.m, -5213916.8 * u.m, 3187738.1 * u.m)
+    print(site, f"{site!r}")
+    lick = EarthLocation(-121.6 * u.deg, 37.3 * u.deg, 1283.0 * u.m)
+    print(lick, f"{lick!r}")
+
+
+def times() -> Raises[None, ValueError]:
+    t = Time("2026-01-02 03:04:05.678")
+    print(t, [t], f"{t!r}", t.tt, t.tdb)
+    print(Time("2026-01-02T03:04:05"), Time("2026:002:03:04:05"), Time("J2000.0"), Time("B1950.0"))
+    print([Time("J2000.0")], [Time("2026:002:03:04:05", scale="tdb")])
+    formats = ["jd", "mjd", "unix", "unix_tai", "gps", "cxcsec", "decimalyear", "jyear", "byear"]
+    values = [2460000.25, 60000.125, 1.7e9, 1.7e9, 1.4e9, 8e8, 2025.5, 2025.5, 2025.5]
+    for format, value in zip(formats, values):
+        one = Time(value, format=format)
+        print(one, [one])
+        many = Time(value + Array([0.0, 0.25, 0.375]), format=format)
+        print(many, f"{many!r}")
+    print(Time("2026-01-02 03:04:05", format="iso", precision=0))
+    several = Time("2026-01-02 03:04:05") + Array.linspace(0.0, 1.0, 11) * u.day
+    print(several, f"{several!r}", several.tai)
+    grid = Time("2026-01-02 03:04:05") + Array.linspace(0.0, 1.0, 1000) * u.day
+    print(grid, f"{grid!r}")
+    nearly = Time("2026-01-02 03:04:05") + Array.linspace(0.0, 1.0, 999) * u.day
+    print(len(f"{nearly}"))
+    dt = t - Time("2026-01-01")
+    print(dt, f"{dt!r}", [TimeDelta(3600.0, format="sec")], TimeDelta(0.1, format="jd", scale="tt"))
+    dts = several - t
+    print(dts, f"{dts!r}")
+
+
+def formats() -> Raises[None, ValueError]:
+    a = Angle(10.68458, "deg")
+    d = Distance(1234.5, "kpc")
+    print(f"{a} {a:.2f}|{a:8.3f}|{a:>20.1f}|{a:.3e}|{a:+.1f}|{a:08.2f}|{a:20.4e}|{a:.0f}|{a:f}")
+    print(f"{d} {d:.2f}|{d:8.3f}|{d:>20.1f}|{d:.3e}|{d:+.1f}|{d:08.2f}|{d:20.4e}|{d:.0f}|{d:e}")
+    n = Latitude(-10.68458, "deg")
+    print(f"{n} {n:.2f}|{n:12.3f}|{n:>20.1f}|{n:.3e}|{n:+.1f}|{n:012.2f}")
+    print(f"{n:20.4e}|{n:.0f}|{n!r}|{n!s}")
+    many = Longitude(Array([10.5, 370.25]), "deg")
+    print(f"{many} {many!s} {Angle(Array([1.5]), 'rad')} {Distance(Array([1.0, 2.5]), 'pc')}")
+    c = SkyCoord(ra=10.68458 * u.deg, dec=41.26917 * u.deg)
+    print(f"{c.ra} {c.dec:.3f} {c.ra!s}", c.ra, str(c.dec))
+
+
+def main() -> Raises[None, ValueError]:
+    formats()
+    angles()
+    distances()
+    times()

@@ -50,6 +50,7 @@ from astrobaryon_time_rules import (
     with_table as _with_table, format_name as _format_name,
     checked_precision as _checked_precision, rescaled as _rescaled,
 )
+from astrobaryon_time_shown import time_text as _time_text, times_text as _times_text
 from coordinates_earth import EarthLocation
 from coordinates_light_time import seconds_at_times, seconds_through, seconds_toward
 from coordinates_light_time import seconds_toward_many
@@ -464,6 +465,16 @@ class Time[V](Struct, Copy):
         """Whether this time is after `other` or the same instant."""
         return self._after(other) >= 0.0
 
+    def __str__(self: Time[f64]) -> str:
+        """What `print` writes, AstroPy's text: the time in its format, `2025-01-15 08:00:00.000`.
+        A time read as a `datetime` that falls in a leap second is written as `iso`."""
+        return _time_text(self)
+
+    def __repr__(self: Time[f64]) -> str:
+        """The scale, the format and the time, as AstroPy writes them:
+        `<Time object: scale='utc' format='iso' value=2025-01-15 08:00:00.000>`."""
+        return f"<Time object: scale='{self.scale}' format='{self.format}' value={self}>"
+
     # Many times, `Time[Array[f64, 1]]`, one element each (decision 0084, roadmap 4.2.2.2).
     # Each form is a short call into `astrobaryon_time_many` (card 181), which runs the one-time
     # step on every element, so each element holds one time's bits.
@@ -619,6 +630,15 @@ class Time[V](Struct, Copy):
         """`datetime` text of each time, as one time's `to_datetime`. Raises its `ValueError`
         for the first time that raises."""
         return _datetimes(self.jd1, self.jd2, self.scale_code, leap_second_strict)
+
+    def __str__(self: Time[Array[f64, 1]]) -> str:
+        """What `print` writes for many, AstroPy's text: `['2025-01-15 08:00:00.000' ...]`, or
+        numbers, the middle left out from 1000 on."""
+        return _times_text(self)
+
+    def __repr__(self: Time[Array[f64, 1]]) -> str:
+        """The scale, the format and the times, as one time's `repr` writes them."""
+        return f"<Time object: scale='{self.scale}' format='{self.format}' value={self}>"
 
     def at(self: Time[Array[f64, 1]], index: int) -> Time[f64]:
         """The time at `index`, one `Time`, as AstroPy's `t[index]`; a negative index counts
