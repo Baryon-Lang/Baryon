@@ -30,6 +30,18 @@ fn every_depth_agrees_and_mistakes_are_refused() -> io::Result<()> {
     Ok(())
 }
 
+/// A picture is opened and saved by a `Path` as by text, with the same errors (roadmap 4.8.57).
+#[test]
+fn a_path_names_a_file() -> io::Result<()> {
+    let found = printed(
+        "images-path-names",
+        include_str!("../fixtures/images/path_names.byn"),
+        &[],
+    )?;
+    assert_eq!(found, PATH_NAMES);
+    Ok(())
+}
+
 /// Each program of the reference page prints what the page says.
 #[test]
 fn the_pillow_page_prints_what_it_says() -> io::Result<()> {
@@ -39,6 +51,15 @@ fn the_pillow_page_prints_what_it_says() -> io::Result<()> {
         3,
     )
 }
+
+/// What `path_names.byn` prints.
+const PATH_NAMES: &str = "\
+(8, 6) RGB PNG
+JPEG
+2
+shots/none.png
+ValueError(message='unknown file extension: .what')
+";
 
 /// What `pillow_deep.byn` prints: how far 16 bits and floats are from 8 bits, in steps of 8 bits,
 /// then the errors.

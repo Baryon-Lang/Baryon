@@ -431,6 +431,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   for some 50 names of Pillow's that `images` does another way, such as `Image.Transpose` and
   `ImageDraw`. `Image.open_all` lists every picture of an animation or a TIFF file (roadmap 4.8.40,
   4.8.41).
+- `Image.open`, `Image.open_all`, `image.save` and `Image.save_all` take a `Path` as well as text
+  ([Opening a file](docs/reference/images.md#opening-a-file), roadmap 4.8.57).
 - **scikit-image's tutorials in Baryon.** The new module
   [`images.analysis`](docs/reference/image-analysis.md) finds and measures things in pictures with
   84 of scikit-image's names and its results: thresholds, Canny's edges, labels, the watershed,
