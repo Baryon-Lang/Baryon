@@ -25,7 +25,7 @@ impl<'db> Body<'db> {
 
     /// The value `df` of the call `df.groupby(...)` at `iterator`, whatever its type; `None`
     /// when `iterator` is any other expression.
-    fn groupby_receiver(&self, iterator: NodeId) -> Option<NodeId> {
+    pub(super) fn groupby_receiver(&self, iterator: NodeId) -> Option<NodeId> {
         if self.tree.kind(iterator) != SyntaxKind::Call {
             return None;
         }

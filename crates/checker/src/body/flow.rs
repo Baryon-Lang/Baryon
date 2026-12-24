@@ -27,6 +27,7 @@
 //! remembers where that path starts, so the error can point at it.
 
 use super::Body;
+use super::moves::matched;
 use std::collections::{BTreeMap, BTreeSet};
 use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Type, TypeKind};
@@ -465,6 +466,12 @@ impl<'db> Body<'db> {
                 format!("`{name}` may be `None`"),
                 format!("check it first: `if {name} is not None:`"),
             )
+        } else if self.held_optional(ty)
+            && self.place(node).is_some()
+            && !self.reads_new_value(node, ty)
+        {
+            let place = self.tree.text(node, self.text);
+            ("this value may be `None`".to_owned(), matched(place))
         } else {
             (
                 "this value may be `None`".to_owned(),

@@ -9,8 +9,8 @@
 //! `a[mask] = values`, or changed in place, `a[mask] += 1.0` (roadmap 1.14.11).
 
 use crate::builder::Builder;
+use mir::TerminatorKind;
 use mir::{BinaryOperator, Check, Constant, Local, Operand, Place, Projection, Rvalue};
-use mir::{StatementKind, TerminatorKind};
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Type, TypeKind};
 
@@ -184,26 +184,39 @@ impl<'db> Builder<'db> {
         let Some((by, chosen, masked)) = self.store_chooser(index, &destination, &length) else {
             return;
         };
-        let (int, boolean) = (self.int_type(), self.boolean_type());
         let count = if masked {
-            let count = self.temporary(int, target);
-            let zero = Operand::Constant(Constant::integer(int, 0));
-            self.assign(Place::from(count), Rvalue::Use(zero), target);
-            self.loop_nest(
-                &[chosen],
-                &mut Vec::new(),
-                target,
-                &mut |builder, indices| {
-                    builder.where_set(&by, indices, target, &mut |builder| {
-                        builder.increment(count, target);
-                    });
-                },
-            );
-            Operand::Copy(Place::from(count))
+            self.count_set(&by, chosen, target)
         } else {
             chosen
         };
         let given = self.length(&values, array_type, 0, value);
+        self.one_or_each(count, given, value);
+        self.put(destination, array_type, (by, masked), values, target);
+    }
+
+    /// How many of the `length` elements of the mask at `mask` are `True`. Cost: one pass.
+    pub(crate) fn count_set(
+        &mut self,
+        mask: &Place,
+        length: Operand<'db>,
+        node: NodeId,
+    ) -> Operand<'db> {
+        let int = self.int_type();
+        let count = self.temporary(int, node);
+        let zero = Operand::Constant(Constant::integer(int, 0));
+        self.assign(Place::from(count), Rvalue::Use(zero), node);
+        self.loop_nest(&[length], &mut Vec::new(), node, &mut |builder, indices| {
+            builder.where_set(mask, indices, node, &mut |builder| {
+                builder.increment(count, node);
+            });
+        });
+        Operand::Copy(Place::from(count))
+    }
+
+    /// Panics unless the `given` elements of the value `value` are one for each of the `count`
+    /// elements chosen, or one for all of them, which `NumPy` broadcasts.
+    pub(crate) fn one_or_each(&mut self, count: Operand<'db>, given: Operand<'db>, value: NodeId) {
+        let (int, boolean) = (self.int_type(), self.boolean_type());
         let one = Operand::Constant(Constant::integer(int, 1));
         let (each, single, fits) = (
             self.temporary(boolean, value),
@@ -230,7 +243,6 @@ impl<'db> Builder<'db> {
             },
             target,
         });
-        self.put(destination, array_type, (by, masked), values, target);
     }
 
     /// `a[mask] op= value` or `a[positions] op= value` (roadmap 1.14.11), as `NumPy` does
@@ -418,82 +430,5 @@ impl<'db> Builder<'db> {
             target,
         });
         position
-    }
-
-    /// The elements of `source` where `mask` is `True`, into `result`, a rank-1 array: one loop
-    /// nest counts them, the array is allocated with that length, and a second copies them in
-    /// row-major order. `lengths` are the lengths of both, which the caller has checked to be
-    /// equal.
-    pub(crate) fn masked(
-        &mut self,
-        result: Local,
-        source: &Place,
-        mask: &Place,
-        lengths: &[Operand<'db>],
-        node: NodeId,
-    ) {
-        let int = self.int_type();
-        let ty = self.local_type(result);
-        let zero = || Rvalue::Use(Operand::Constant(Constant::integer(int, 0)));
-        let count = self.temporary(int, node);
-        self.assign(Place::from(count), zero(), node);
-        self.loop_nest(lengths, &mut Vec::new(), node, &mut |builder, indices| {
-            builder.where_set(mask, indices, node, &mut |builder| {
-                builder.increment(count, node);
-            });
-        });
-        self.assign(
-            Place::from(result),
-            Rvalue::NewArray(ty, vec![Operand::Copy(Place::from(count))]),
-            node,
-        );
-        let next = self.temporary(int, node);
-        self.assign(Place::from(next), zero(), node);
-        self.loop_nest(lengths, &mut Vec::new(), node, &mut |builder, indices| {
-            builder.where_set(mask, indices, node, &mut |builder| {
-                let from = source.clone().project(Projection::Index(indices.to_vec()));
-                let to = Place::from(result).project(Projection::Index(vec![next]));
-                builder.assign(to, Rvalue::Use(Operand::Copy(from)), node);
-                builder.increment(next, node);
-            });
-        });
-    }
-
-    /// Runs `then` when the `bool` at `mask[indices]` is `True`, and carries on after it either
-    /// way.
-    pub(crate) fn where_set(
-        &mut self,
-        mask: &Place,
-        indices: &[Local],
-        node: NodeId,
-        then: &mut dyn FnMut(&mut Self),
-    ) {
-        let (set, after) = (self.new_block(), self.new_block());
-        let flag = mask.clone().project(Projection::Index(indices.to_vec()));
-        self.terminate(
-            TerminatorKind::Branch {
-                condition: Operand::Copy(flag),
-                then: set,
-                otherwise: after,
-            },
-            node,
-        );
-        self.start(set);
-        then(self);
-        self.terminate(TerminatorKind::Goto(after), node);
-        self.start(after);
-    }
-
-    /// Adds 1 to the `i64` counter `local`. It counts elements of an array that exists, so it
-    /// cannot overflow.
-    pub(crate) fn increment(&mut self, local: Local, node: NodeId) {
-        let one = Operand::Constant(Constant::integer(self.int_type(), 1));
-        self.push(
-            StatementKind::Assign(
-                Place::from(local),
-                Rvalue::Binary(BinaryOperator::Add, Operand::Copy(Place::from(local)), one),
-            ),
-            node,
-        );
     }
 }

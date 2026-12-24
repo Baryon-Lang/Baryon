@@ -12,12 +12,18 @@ Current limits:
   their units and properties; `to_string` and `wrap_at` are built for one angle only.
 """
 
-from astrobaryon.units import deg as _deg, hourangle as _hourangle, rad as _rad
-from coordinates_angle_many import angles_to, angles_wrap, latitudes_check
-from coordinates_angle_parts import checked_latitude, checked_unit, made_angle
-from coordinates_angle_parts import precision_digits, wrap_or_full, wrapped_at
-from coordinates_angle_text import angle_parse, latitude_text, longitude_text
-from coordinates_angles import angle_string, angle_to, angle_wrap
+from astrobaryon.units import arcmin as _arcmin, arcsec as _arcsec, deg as _deg
+from astrobaryon.units import hourangle as _hourangle, one as _one, rad as _rad
+from coordinates_angle_many import angles_to, angles_wrap
+from coordinates_angle_parts import angle_shown, angles_shown, made_angle
+from coordinates_angle_parts import precision_digits, quantities_named, made_angles
+from coordinates_angle_parts import texts_read, wrap_or_full, wrapped_at
+from coordinates_angle_text import angle_parse, longitude_text
+from coordinates_angles import angle_string, angle_to, angle_unit, angle_wrap
+from coordinates_latitude import Latitude as Latitude
+from coordinates_sexagesimal import dms_tuple, hms_tuple, many_dms, many_hms, many_signed_dms
+from coordinates_sexagesimal import one_dms, one_hms, one_signed_dms, signed_dms_tuple
+from shown_numbers import shown_number, unit_text, units_text
 
 
 @default_types(f64)
@@ -31,7 +37,7 @@ class Angle[V](Struct):
     def __init__(self: Angle[f64], value: f64, unit: str) -> Raises[None, ValueError]:
         """The angle `value` in `unit`: `"deg"` (or `"degree"`), `"hourangle"` or `"rad"` (or
         `"radian"`). Raises `ValueError` for another unit."""
-        self.unit = checked_unit(unit)
+        self.unit = angle_unit(unit)
         self.value = value
 
     def __init__(self: Angle[f64], text: str, unit: str = "") -> Raises[None, ValueError]:
@@ -46,8 +52,13 @@ class Angle[V](Struct):
         angle unit.
         """
         parsed = angle_parse(text, unit)
-        self.unit = checked_unit(parsed[1])
+        self.unit = angle_unit(parsed[1])
         self.value = parsed[0]
+
+    def __init__(self: Angle[f64], angle: Angle[f64]):
+        """The same angle as another, `Angle(Angle("10d30m"))`."""
+        self.value = angle.value
+        self.unit = angle.unit.copy()
 
     def __init__(self: Angle[f64], angle: Quantity[_deg]):
         """The angle of a quantity in degrees, `Angle(10.5 * u.deg)`, kept in degrees."""
@@ -94,14 +105,52 @@ class Angle[V](Struct):
         """The same as `radian`, AstroPy's short name."""
         return angle_to(self.value, self.unit, "rad")
 
+    @property
+    def hms(self: Angle[f64]) -> hms_tuple[f64]:
+        """The angle in hours, minutes and seconds: `.hms.h`, `.hms.m`, `.hms.s`."""
+        return one_hms(self.value, self.unit)
+
+    @property
+    def dms(self: Angle[f64]) -> dms_tuple[f64]:
+        """The angle in degrees, minutes and seconds of arc, `.dms.d` and so on."""
+        return one_dms(self.value, self.unit)
+
+    @property
+    def signed_dms(self: Angle[f64]) -> signed_dms_tuple[f64]:
+        """`dms` without its sign, and the sign."""
+        return one_signed_dms(self.value, self.unit)
+
     # Many angles, `Angle[Array[f64, 1]]`, one element each (decision 0084, roadmap 4.2.16).
+
+    def __init__(self: Angle[Array[f64, 1]], angles: Angle[Array[f64, 1]]):
+        """A copy of many angles."""
+        self.value = angles.value.copy()
+        self.unit = angles.unit.copy()
+
+    def __init__(
+        self: Angle[Array[f64, 1]], values: list[f64], unit: str,
+    ) -> Raises[None, ValueError]:
+        """Many angles from a list, `Angle([1, 2, 3], unit="deg")` (roadmap 4.2.18.32). Raises
+        `ValueError` for a unit that is not an angle unit."""
+        self.unit = angle_unit(unit)
+        self.value = Array(values)
+
+    def __init__(
+        self: Angle[Array[f64, 1]], texts: list[str], unit: str = "",
+    ) -> Raises[None, ValueError]:
+        """The angles a list of texts writes, each read as `Angle(text, unit)` reads one,
+        `Angle(["10d30m", "-20d"])`, in `unit` or in the first one's (roadmap 4.2.18.32). Raises
+        `ValueError` as that does, and for no texts and no unit."""
+        read = texts_read(texts, unit)
+        self.value = read.value.copy()
+        self.unit = read.unit.copy()
 
     def __init__(
         self: Angle[Array[f64, 1]], values: Array[f64, 1], unit: str,
     ) -> Raises[None, ValueError]:
         """Many angles, `values` in `unit`, as AstroPy's `Angle(array, unit)`; the array is
         copied. Raises `ValueError` for a unit that is not an angle unit."""
-        self.unit = checked_unit(unit)
+        self.unit = angle_unit(unit)
         self.value = values.copy()
 
     def __init__(self: Angle[Array[f64, 1]], angles: Quantity[Array[f64, 1], _deg]):
@@ -149,6 +198,21 @@ class Angle[V](Struct):
         """The same as `radian`."""
         return angles_to(self.value, self.unit, "rad")
 
+    @property
+    def hms(self: Angle[Array[f64, 1]]) -> hms_tuple[Array[f64, 1]]:
+        """The angles in hours, minutes and seconds, an array of each."""
+        return many_hms(self.value, self.unit)
+
+    @property
+    def dms(self: Angle[Array[f64, 1]]) -> dms_tuple[Array[f64, 1]]:
+        """The angles in degrees, minutes and seconds of arc."""
+        return many_dms(self.value, self.unit)
+
+    @property
+    def signed_dms(self: Angle[Array[f64, 1]]) -> signed_dms_tuple[Array[f64, 1]]:
+        """`dms` without the signs, and the signs."""
+        return many_signed_dms(self.value, self.unit)
+
     def to_string(
         self: Angle[f64],
         unit: str = "",
@@ -173,12 +237,481 @@ class Angle[V](Struct):
             self.value, self.unit, unit, decimal, sep, digits, alwayssign, pad, fields
         )
 
+    def to_string(
+        self: Angle[Array[f64, 1]],
+        unit: str = "",
+        decimal: bool = False,
+        sep: str = "fromunit",
+        precision: int | None = None,
+        alwayssign: bool = False,
+        pad: bool = False,
+        fields: int = 3,
+    ) -> Raises[list[str], ValueError]:
+        """The text of each angle, as one's `to_string` writes it (roadmap 4.2.18.42)."""
+        texts: list[str] = []
+        for value in self.value:
+            angle = made_angle(value, self.unit)
+            texts.append(
+                angle.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)
+            )
+        return texts
+
+    def __str__(self: Angle[f64]) -> str:
+        """What `print` writes, AstroPy's text: `10d30m00s` in degrees, `10h30m00s` in hours."""
+        return angle_shown(self.value, self.unit)
+
+    def __repr__(self: Angle[f64]) -> str:
+        """The class, the number and its unit, as AstroPy writes them: `<Angle 10.5 deg>`."""
+        return f"<Angle {shown_number(self.value)} {self.unit}>"
+
+    def __str__(self: Angle[Array[f64, 1]]) -> str:
+        """What `print` writes for many, `[1d30m00s 2d30m00s]`, the middle left out past 1000."""
+        return angles_shown(self.value, self.unit)
+
+    def __repr__(self: Angle[Array[f64, 1]]) -> str:
+        """The class, the numbers and their unit: `<Angle [1.5, 2.5] deg>`."""
+        return quantities_named("Angle", self.value, self.unit)
+
+    def __format__(self: Angle[f64], specification: str) -> str:
+        """What an f-string writes: the number and its unit, as AstroPy's, `f"{a}"` `10.5 deg` and
+        `f"{a:.2f}"` `10.50 deg`; `print` writes `10d30m00s`."""
+        return unit_text(self.value, self.unit, specification)
+
+    def __format__(self: Angle[Array[f64, 1]], specification: str) -> str:
+        """What an f-string writes for many, with no specification: `[1.5 2.5] deg`."""
+        return units_text(self.value, self.unit, specification)
+
     def wrap_at(self: Angle[f64], wrap_angle: Angle[f64]) -> Angle[f64]:
         """The angle wrapped into the 360° that end at `wrap_angle`, its start included, in
         this angle's unit, as AstroPy's `Angle.wrap_at` gives it: `Angle(370.0, "deg")` wrapped
         at 180° is 10°."""
         wrap = angle_to(wrap_angle.value, wrap_angle.unit, self.unit)
         return made_angle(angle_wrap(self.value, self.unit, wrap), self.unit)
+
+    def wrap_at(
+        self: Angle[Array[f64, 1]], wrap_angle: Angle[f64],
+    ) -> Angle[Array[f64, 1]]:
+        """Many angles, each wrapped as `wrap_at` wraps one (roadmap 4.2.18.42)."""
+        wrap = angle_to(wrap_angle.value, wrap_angle.unit, self.unit)
+        return made_angles(angles_wrap(self.value, self.unit, wrap), self.unit)
+
+    def wrap_at(self: Angle[f64], wrap_angle: Quantity[_deg]) -> Angle[f64]:
+        """The same at a quantity: `angle.wrap_at(180.0 * u.deg)`."""
+        return self.wrap_at(Angle(wrap_angle))
+
+    def wrap_at(self: Angle[Array[f64, 1]], wrap_angle: Quantity[_deg]) -> Angle[Array[f64, 1]]:
+        """The same at a quantity."""
+        return self.wrap_at(Angle(wrap_angle))
+
+    def wrap_at(self: Angle[f64], wrap_angle: str) -> Raises[Angle[f64], ValueError]:
+        """The same at the angle a text writes, `angle.wrap_at("180d")`. Raises `ValueError` as
+        `Angle(text)` does."""
+        return self.wrap_at(Angle(wrap_angle))
+
+    def wrap_at(
+        self: Angle[Array[f64, 1]], wrap_angle: str,
+    ) -> Raises[Angle[Array[f64, 1]], ValueError]:
+        """The same at the angle a text writes. Raises `ValueError` as `Angle(text)` does."""
+        return self.wrap_at(Angle(wrap_angle))
+
+    # Choosing among many angles, and comparing with a quantity (roadmap 4.2.18.18).
+
+    def __init__(self: Angle[f64], many: Angle[Array[f64, 1]], index: int):
+        """The angle of `many` at `index`. Internal: a program writes `many[index]`."""
+        self.value = many.value[index + len(many) if -len(many) <= index < 0 else index]
+        self.unit = many.unit.copy()
+
+    def __init__(self: Angle[Array[f64, 1]], many: Angle[Array[f64, 1]], places: Array[i64, 1]):
+        """The angles of `many` at `places`. Internal: a program writes `many[places]`."""
+        self.value = many.value[places]
+        self.unit = many.unit.copy()
+
+    def __len__(self: Angle[Array[f64, 1]]) -> int:
+        """How many angles there are."""
+        return self.value.shape[0]
+
+    def __getitem__(self: Angle[Array[f64, 1]], index: int) -> Angle[f64]:
+        """The angle at `index`; `-1` is the last."""
+        return Angle(self, index)
+
+    def __getitem__(self: Angle[Array[f64, 1]], rows: slice) -> Angle[Array[f64, 1]]:
+        """The angles in a range, `[1:3]`, holding an array of their own."""
+        return Angle(self, Array.arange(len(self))[rows].copy())
+
+    def __getitem__(self: Angle[Array[f64, 1]], mask: Array[bool, 1]) -> Angle[Array[f64, 1]]:
+        """The angles where `mask`, one `bool` for each, is true."""
+        return Angle(self, Array.arange(len(self))[mask])
+
+    def __getitem__(self: Angle[Array[f64, 1]], places: Array[i64, 1]) -> Angle[Array[f64, 1]]:
+        """The angles at `places`, in their order, such as a match's indices."""
+        return Angle(self, places)
+
+    @property
+    def arcmin(self: Angle[f64]) -> f64:
+        """The angle in minutes of arc."""
+        return self.quantity.to(_arcmin).value
+
+    @property
+    def arcminute(self: Angle[f64]) -> f64:
+        """`arcmin`, by AstroPy's longer name."""
+        return self.arcmin
+
+    @property
+    def arcsec(self: Angle[f64]) -> f64:
+        """The angle in seconds of arc."""
+        return self.quantity.to(_arcsec).value
+
+    @property
+    def arcsecond(self: Angle[f64]) -> f64:
+        """`arcsec`, by AstroPy's longer name."""
+        return self.arcsec
+
+    @property
+    def quantity(self: Angle[f64]) -> Quantity[_deg]:
+        """The angle in degrees as a quantity, which `.to(unit)` reads: AstroPy's
+        `.to(u.arcsec)` is written the same here."""
+        return self.degree * _deg
+
+    @property
+    def arcmin(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The angles in minutes of arc."""
+        return self.quantity.to(_arcmin).value
+
+    @property
+    def arcminute(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """`arcmin`, by AstroPy's longer name."""
+        return self.arcmin
+
+    @property
+    def arcsec(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """The angles in seconds of arc."""
+        return self.quantity.to(_arcsec).value
+
+    @property
+    def arcsecond(self: Angle[Array[f64, 1]]) -> Array[f64, 1]:
+        """`arcsec`, by AstroPy's longer name."""
+        return self.arcsec
+
+    @property
+    def quantity(self: Angle[Array[f64, 1]]) -> Quantity[Array[f64, 1], _deg]:
+        """The angles in degrees as a quantity, which `.to(unit)` reads."""
+        return self.degree * _deg
+
+    def __lt__(self: Angle[f64], other: Quantity[_deg]) -> bool:
+        """Whether the angle is less than `other`, a quantity in any unit of angle."""
+        return self.degree < other.value
+
+    def __lt__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each angle is less than `other`, a quantity in any unit of angle: a mask."""
+        return self.degree < other.value
+
+    def __le__(self: Angle[f64], other: Quantity[_deg]) -> bool:
+        """Whether the angle is at most `other`, a quantity in any unit of angle."""
+        return self.degree <= other.value
+
+    def __le__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each angle is at most `other`, a quantity in any unit of angle: a mask."""
+        return self.degree <= other.value
+
+    def __gt__(self: Angle[f64], other: Quantity[_deg]) -> bool:
+        """Whether the angle is more than `other`, a quantity in any unit of angle."""
+        return self.degree > other.value
+
+    def __gt__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each angle is more than `other`, a quantity in any unit of angle: a mask."""
+        return self.degree > other.value
+
+    def __ge__(self: Angle[f64], other: Quantity[_deg]) -> bool:
+        """Whether the angle is at least `other`, a quantity in any unit of angle."""
+        return self.degree >= other.value
+
+    def __ge__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each angle is at least `other`, a quantity in any unit of angle: a mask."""
+        return self.degree >= other.value
+
+    def __eq__(self: Angle[f64], other: Quantity[_deg]) -> bool:
+        """Whether the angle is equal to `other`, a quantity in any unit of angle."""
+        return self.degree == other.value
+
+    def __eq__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each angle is equal to `other`, a quantity in any unit of angle: a mask."""
+        return self.degree == other.value
+
+    def __ne__(self: Angle[f64], other: Quantity[_deg]) -> bool:
+        """Whether the angle is other than `other`, a quantity in any unit of angle."""
+        return self.degree != other.value
+
+    def __ne__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each angle is other than `other`, a quantity in any unit of angle: a mask."""
+        return self.degree != other.value
+
+    def __lt__(self: Angle[f64], other: Angle[f64]) -> bool:
+        """Whether the angle is less than the angle `other`."""
+        return self.degree < other.degree
+
+    def __lt__(self: Angle[Array[f64, 1]], other: Angle[f64]) -> Array[bool, 1]:
+        """Whether each angle is less than the angle `other`: a mask."""
+        return self.degree < other.degree
+
+    def __le__(self: Angle[f64], other: Angle[f64]) -> bool:
+        """Whether the angle is at most the angle `other`."""
+        return self.degree <= other.degree
+
+    def __le__(self: Angle[Array[f64, 1]], other: Angle[f64]) -> Array[bool, 1]:
+        """Whether each angle is at most the angle `other`: a mask."""
+        return self.degree <= other.degree
+
+    def __gt__(self: Angle[f64], other: Angle[f64]) -> bool:
+        """Whether the angle is more than the angle `other`."""
+        return self.degree > other.degree
+
+    def __gt__(self: Angle[Array[f64, 1]], other: Angle[f64]) -> Array[bool, 1]:
+        """Whether each angle is more than the angle `other`: a mask."""
+        return self.degree > other.degree
+
+    def __ge__(self: Angle[f64], other: Angle[f64]) -> bool:
+        """Whether the angle is at least the angle `other`."""
+        return self.degree >= other.degree
+
+    def __ge__(self: Angle[Array[f64, 1]], other: Angle[f64]) -> Array[bool, 1]:
+        """Whether each angle is at least the angle `other`: a mask."""
+        return self.degree >= other.degree
+
+    def __eq__(self: Angle[f64], other: Angle[f64]) -> bool:
+        """Whether the angle is equal to the angle `other`."""
+        return self.degree == other.degree
+
+    def __eq__(self: Angle[Array[f64, 1]], other: Angle[f64]) -> Array[bool, 1]:
+        """Whether each angle is equal to the angle `other`: a mask."""
+        return self.degree == other.degree
+
+    def __ne__(self: Angle[f64], other: Angle[f64]) -> bool:
+        """Whether the angle is other than the angle `other`."""
+        return self.degree != other.degree
+
+    def __ne__(self: Angle[Array[f64, 1]], other: Angle[f64]) -> Array[bool, 1]:
+        """Whether each angle is other than the angle `other`: a mask."""
+        return self.degree != other.degree
+
+    # Arithmetic, which gives an `Angle`, as in AstroPy (roadmap 4.2.18.24).
+
+    def __add__(self: Angle[f64], other: Angle[f64]) -> Angle[f64]:
+        """The angle and an angle, an `Angle` in the angle's unit."""
+        return made_angle(self.value + angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(self: Angle[Array[f64, 1]], other: Angle[f64]) -> Angle[Array[f64, 1]]:
+        """Each angle and an angle."""
+        return made_angles(self.value + angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(self: Angle[Array[f64, 1]], other: Angle[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
+        """Each angle and the angle in its place; panics when their numbers differ."""
+        return made_angles(self.value + angles_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(self: Angle[f64], other: Angle[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
+        """The angle and each of the angles."""
+        return made_angles(self.value + angles_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(self: Angle[f64], other: Longitude[f64]) -> Angle[f64]:
+        """The angle and a longitude, an `Angle` in the angle's unit."""
+        return made_angle(self.value + angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(self: Angle[Array[f64, 1]], other: Longitude[f64]) -> Angle[Array[f64, 1]]:
+        """Each angle and a longitude."""
+        return made_angles(self.value + angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(
+        self: Angle[Array[f64, 1]], other: Longitude[Array[f64, 1]],
+    ) -> Angle[Array[f64, 1]]:
+        """Each angle and the longitude in its place; panics when their numbers differ."""
+        return made_angles(self.value + angles_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(self: Angle[f64], other: Latitude[f64]) -> Angle[f64]:
+        """The angle and a latitude, an `Angle` in the angle's unit."""
+        return made_angle(self.value + angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(self: Angle[Array[f64, 1]], other: Latitude[f64]) -> Angle[Array[f64, 1]]:
+        """Each angle and a latitude."""
+        return made_angles(self.value + angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(self: Angle[Array[f64, 1]], other: Latitude[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
+        """Each angle and the latitude in its place; panics when their numbers differ."""
+        return made_angles(self.value + angles_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(self: Angle[f64], other: Quantity[_deg]) -> Angle[f64]:
+        """The angle and a quantity in any unit of angle, in the angle's unit."""
+        return made_angle(self.value + angle_to(other.value, "deg", self.unit), self.unit)
+
+    def __add__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Angle[Array[f64, 1]]:
+        """Each angle and a quantity in any unit of angle."""
+        return made_angles(self.value + angle_to(other.value, "deg", self.unit), self.unit)
+
+    def __add__(
+        self: Angle[Array[f64, 1]], other: Quantity[Array[f64, 1], _deg],
+    ) -> Angle[Array[f64, 1]]:
+        """Each angle and the quantity in its place."""
+        return made_angles(self.value + angles_to(other.value, "deg", self.unit), self.unit)
+
+    def __radd__(self: Angle[f64], other: Quantity[_deg]) -> Angle[f64]:
+        """A quantity in degrees and the angle, in degrees."""
+        return made_angle(other.value + angle_to(self.value, self.unit, "deg"), "deg")
+
+    def __radd__(self: Angle[f64], other: Quantity[_hourangle]) -> Angle[f64]:
+        """A quantity in hours and the angle, in hours."""
+        return made_angle(other.value + angle_to(self.value, self.unit, "hourangle"), "hourangle")
+
+    def __radd__(self: Angle[f64], other: Quantity[_rad]) -> Angle[f64]:
+        """A quantity in radians and the angle, in radians."""
+        return made_angle(other.value + angle_to(self.value, self.unit, "rad"), "rad")
+
+    def __radd__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Angle[Array[f64, 1]]:
+        """A quantity in degrees and each angle, in degrees."""
+        return made_angles(other.value + angles_to(self.value, self.unit, "deg"), "deg")
+
+    def __radd__(self: Angle[Array[f64, 1]], other: Quantity[_hourangle]) -> Angle[Array[f64, 1]]:
+        """A quantity in hours and each angle, in hours."""
+        return made_angles(other.value + angles_to(self.value, self.unit, "hourangle"), "hourangle")
+
+    def __radd__(self: Angle[Array[f64, 1]], other: Quantity[_rad]) -> Angle[Array[f64, 1]]:
+        """A quantity in radians and each angle, in radians."""
+        return made_angles(other.value + angles_to(self.value, self.unit, "rad"), "rad")
+
+    def __sub__(self: Angle[f64], other: Angle[f64]) -> Angle[f64]:
+        """The angle less an angle, an `Angle` in the angle's unit."""
+        return made_angle(self.value - angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(self: Angle[Array[f64, 1]], other: Angle[f64]) -> Angle[Array[f64, 1]]:
+        """Each angle less an angle."""
+        return made_angles(self.value - angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(self: Angle[Array[f64, 1]], other: Angle[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
+        """Each angle less the angle in its place; panics when their numbers differ."""
+        return made_angles(self.value - angles_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(self: Angle[f64], other: Angle[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
+        """The angle less each of the angles."""
+        return made_angles(self.value - angles_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(self: Angle[f64], other: Longitude[f64]) -> Angle[f64]:
+        """The angle less a longitude, an `Angle` in the angle's unit."""
+        return made_angle(self.value - angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(self: Angle[Array[f64, 1]], other: Longitude[f64]) -> Angle[Array[f64, 1]]:
+        """Each angle less a longitude."""
+        return made_angles(self.value - angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(
+        self: Angle[Array[f64, 1]], other: Longitude[Array[f64, 1]],
+    ) -> Angle[Array[f64, 1]]:
+        """Each angle less the longitude in its place; panics when their numbers differ."""
+        return made_angles(self.value - angles_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(self: Angle[f64], other: Latitude[f64]) -> Angle[f64]:
+        """The angle less a latitude, an `Angle` in the angle's unit."""
+        return made_angle(self.value - angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(self: Angle[Array[f64, 1]], other: Latitude[f64]) -> Angle[Array[f64, 1]]:
+        """Each angle less a latitude."""
+        return made_angles(self.value - angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(self: Angle[Array[f64, 1]], other: Latitude[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
+        """Each angle less the latitude in its place; panics when their numbers differ."""
+        return made_angles(self.value - angles_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(self: Angle[f64], other: Quantity[_deg]) -> Angle[f64]:
+        """The angle less a quantity in any unit of angle, in the angle's unit."""
+        return made_angle(self.value - angle_to(other.value, "deg", self.unit), self.unit)
+
+    def __sub__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Angle[Array[f64, 1]]:
+        """Each angle less a quantity in any unit of angle."""
+        return made_angles(self.value - angle_to(other.value, "deg", self.unit), self.unit)
+
+    def __sub__(
+        self: Angle[Array[f64, 1]], other: Quantity[Array[f64, 1], _deg],
+    ) -> Angle[Array[f64, 1]]:
+        """Each angle less the quantity in its place."""
+        return made_angles(self.value - angles_to(other.value, "deg", self.unit), self.unit)
+
+    def __rsub__(self: Angle[f64], other: Quantity[_deg]) -> Angle[f64]:
+        """A quantity in degrees less the angle, in degrees."""
+        return made_angle(other.value - angle_to(self.value, self.unit, "deg"), "deg")
+
+    def __rsub__(self: Angle[f64], other: Quantity[_hourangle]) -> Angle[f64]:
+        """A quantity in hours less the angle, in hours."""
+        return made_angle(other.value - angle_to(self.value, self.unit, "hourangle"), "hourangle")
+
+    def __rsub__(self: Angle[f64], other: Quantity[_rad]) -> Angle[f64]:
+        """A quantity in radians less the angle, in radians."""
+        return made_angle(other.value - angle_to(self.value, self.unit, "rad"), "rad")
+
+    def __rsub__(self: Angle[Array[f64, 1]], other: Quantity[_deg]) -> Angle[Array[f64, 1]]:
+        """A quantity in degrees less each angle, in degrees."""
+        return made_angles(other.value - angles_to(self.value, self.unit, "deg"), "deg")
+
+    def __rsub__(self: Angle[Array[f64, 1]], other: Quantity[_hourangle]) -> Angle[Array[f64, 1]]:
+        """A quantity in hours less each angle, in hours."""
+        return made_angles(other.value - angles_to(self.value, self.unit, "hourangle"), "hourangle")
+
+    def __rsub__(self: Angle[Array[f64, 1]], other: Quantity[_rad]) -> Angle[Array[f64, 1]]:
+        """A quantity in radians less each angle, in radians."""
+        return made_angles(other.value - angles_to(self.value, self.unit, "rad"), "rad")
+
+    def __mul__(self: Angle[f64], other: f64) -> Angle[f64]:
+        """The angle times a number."""
+        return made_angle(self.value * other, self.unit)
+
+    def __rmul__(self: Angle[f64], other: f64) -> Angle[f64]:
+        """A number times the angle."""
+        return self * other
+
+    def __truediv__(self: Angle[f64], other: f64) -> Angle[f64]:
+        """The angle divided by a number."""
+        return made_angle(self.value / other, self.unit)
+
+    def __neg__(self: Angle[f64]) -> Angle[f64]:
+        """The angle with the other sign."""
+        return made_angle(-self.value, self.unit)
+
+    def __abs__(self: Angle[f64]) -> Angle[f64]:
+        """The angle without its sign."""
+        return made_angle(abs(self.value), self.unit)
+
+    def __truediv__(self: Angle[f64], other: Angle[f64]) -> Quantity[_one]:
+        """How many times an `Angle` goes into the angle, a plain number."""
+        return (self.value / angle_to(other.value, other.unit, self.unit)) * _one
+
+    def __truediv__(self: Angle[f64], other: Quantity[_deg]) -> Quantity[_one]:
+        """How many times a quantity in any unit of angle goes into the angle."""
+        return (self.value / angle_to(other.value, "deg", self.unit)) * _one
+
+    def __mul__(self: Angle[Array[f64, 1]], other: f64) -> Angle[Array[f64, 1]]:
+        """Each angle times a number."""
+        return made_angles(self.value * other, self.unit)
+
+    def __rmul__(self: Angle[Array[f64, 1]], other: f64) -> Angle[Array[f64, 1]]:
+        """A number times each angle."""
+        return self * other
+
+    def __truediv__(self: Angle[Array[f64, 1]], other: f64) -> Angle[Array[f64, 1]]:
+        """Each angle divided by a number."""
+        return made_angles(self.value / other, self.unit)
+
+    def __neg__(self: Angle[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
+        """Each angle with the other sign."""
+        return made_angles(-self.value, self.unit)
+
+    def __abs__(self: Angle[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
+        """Each angle without its sign."""
+        return made_angles(abs(self.value), self.unit)
+
+    def __truediv__(self: Angle[Array[f64, 1]], other: Angle[f64]) -> Quantity[Array[f64, 1], _one]:
+        """How many times an `Angle` goes into each angle, a plain number."""
+        return (self.value / angle_to(other.value, other.unit, self.unit)) * _one
+
+    def __truediv__(
+        self: Angle[Array[f64, 1]], other: Quantity[_deg],
+    ) -> Quantity[Array[f64, 1], _one]:
+        """How many times a quantity in any unit of angle goes into each angle."""
+        return (self.value / angle_to(other.value, "deg", self.unit)) * _one
 
 
 @default_types(f64)
@@ -209,6 +742,15 @@ class Longitude[V](Struct):
         `S`, a latitude's."""
         longitude_text(text)
         wrapped = wrapped_at(Angle(text, unit), wrap_angle)
+        self.value = wrapped[0].value
+        self.unit = wrapped[0].unit.copy()
+        self.wrap_angle = made_angle(wrapped[1].value, wrapped[1].unit)
+
+    def __init__(
+        self: Longitude[f64], angle: Angle[f64], wrap_angle: Angle[f64] | None = None,
+    ):
+        """The angle as a longitude, `Longitude(Angle("-10d"))`, wrapped."""
+        wrapped = wrapped_at(angle, wrap_angle)
         self.value = wrapped[0].value
         self.unit = wrapped[0].unit.copy()
         self.wrap_angle = made_angle(wrapped[1].value, wrapped[1].unit)
@@ -263,7 +805,57 @@ class Longitude[V](Struct):
         """The same as `radian`, AstroPy's short name."""
         return angle_to(self.value, self.unit, "rad")
 
+    @property
+    def hms(self: Longitude[f64]) -> hms_tuple[f64]:
+        """The longitude in hours, minutes and seconds: `.hms.h`, `.hms.m`, `.hms.s`."""
+        return one_hms(self.value, self.unit)
+
+    @property
+    def dms(self: Longitude[f64]) -> dms_tuple[f64]:
+        """The longitude in degrees, minutes and seconds of arc, `.dms.d` and so on."""
+        return one_dms(self.value, self.unit)
+
+    @property
+    def signed_dms(self: Longitude[f64]) -> signed_dms_tuple[f64]:
+        """`dms` without its sign, and the sign."""
+        return one_signed_dms(self.value, self.unit)
+
     # Many longitudes, `Longitude[Array[f64, 1]]`, one element each (decision 0084, roadmap 4.2.16).
+
+    def __init__(
+        self: Longitude[Array[f64, 1]], angles: Angle[Array[f64, 1]],
+        wrap_angle: Angle[f64] | None = None,
+    ):
+        """Many angles as longitudes, each wrapped."""
+        wrap = wrap_or_full(wrap_angle)
+        at = angle_to(wrap.value, wrap.unit, angles.unit)
+        self.value = angles_wrap(angles.value, angles.unit, at)
+        self.unit = angles.unit.copy()
+        self.wrap_angle = wrap
+
+    def __init__(
+        self: Longitude[Array[f64, 1]], values: list[f64], unit: str,
+        wrap_angle: Angle[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """Many longitudes from a list, `Longitude([1, 2, 3], unit="deg")` (roadmap 4.2.18.32).
+        Raises `ValueError` for a unit that is not an angle unit."""
+        made = Longitude(Angle(values, unit), wrap_angle)
+        self.value = made.value.copy()
+        self.unit = made.unit.copy()
+        self.wrap_angle = wrap_or_full(wrap_angle)
+
+    def __init__(
+        self: Longitude[Array[f64, 1]], texts: list[str], unit: str = "",
+        wrap_angle: Angle[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The longitudes a list of texts writes, as `Angle(texts, unit)` reads them, wrapped.
+        Raises `ValueError` as that does and for text that ends in `N` or `S`."""
+        for text in texts:
+            longitude_text(text)
+        made = Longitude(texts_read(texts, unit), wrap_angle)
+        self.value = made.value.copy()
+        self.unit = made.unit.copy()
+        self.wrap_angle = wrap_or_full(wrap_angle)
 
     def __init__(
         self: Longitude[Array[f64, 1]], values: Array[f64, 1], unit: str,
@@ -271,7 +863,7 @@ class Longitude[V](Struct):
     ) -> Raises[None, ValueError]:
         """Many longitudes, `values` in `unit`, each wrapped at `wrap_angle`, or at 360° when
         it is `None`. Raises `ValueError` for a unit that is not an angle unit."""
-        unit_checked = checked_unit(unit)
+        unit_checked = angle_unit(unit)
         wrap = wrap_or_full(wrap_angle)
         at = angle_to(wrap.value, wrap.unit, unit_checked)
         self.value = angles_wrap(values, unit_checked, at)
@@ -329,6 +921,21 @@ class Longitude[V](Struct):
         """The same as `radian`."""
         return angles_to(self.value, self.unit, "rad")
 
+    @property
+    def hms(self: Longitude[Array[f64, 1]]) -> hms_tuple[Array[f64, 1]]:
+        """The longitudes in hours, minutes and seconds, an array of each."""
+        return many_hms(self.value, self.unit)
+
+    @property
+    def dms(self: Longitude[Array[f64, 1]]) -> dms_tuple[Array[f64, 1]]:
+        """The longitudes in degrees, minutes and seconds of arc."""
+        return many_dms(self.value, self.unit)
+
+    @property
+    def signed_dms(self: Longitude[Array[f64, 1]]) -> signed_dms_tuple[Array[f64, 1]]:
+        """`dms` without the signs, and the signs."""
+        return many_signed_dms(self.value, self.unit)
+
     def to_string(
         self: Longitude[f64],
         unit: str = "",
@@ -343,126 +950,8 @@ class Longitude[V](Struct):
         angle = made_angle(self.value, self.unit)
         return angle.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)
 
-    def wrap_at(self: Longitude[f64], wrap_angle: Angle[f64]) -> Angle[f64]:
-        """The longitude as an `Angle` wrapped at `wrap_angle`, as `Angle.wrap_at` wraps one."""
-        return made_angle(self.value, self.unit).wrap_at(wrap_angle)
-
-
-@default_types(f64)
-class Latitude[V](Struct):
-    """A latitude, AstroPy's `Latitude`: an angle from -90° to 90°, with `Angle`'s properties
-    and methods. Making one past either pole raises `ValueError`."""
-
-    value: V  # the latitude in `unit`, one or many
-    unit: str  # "deg", "hourangle" or "rad"
-
-    def __init__(self: Latitude[f64], value: f64, unit: str) -> Raises[None, ValueError]:
-        """The latitude `value` in `unit`. Raises `ValueError` for a unit that is not an angle
-        unit and for a latitude past ±90°, with AstroPy's message."""
-        angle = Angle(value, unit)
-        checked_latitude(angle)
-        self.value = angle.value
-        self.unit = angle.unit.copy()
-
-    def __init__(self: Latitude[f64], text: str, unit: str = "") -> Raises[None, ValueError]:
-        """The latitude the text `text` writes, read as `Angle(text, unit)` reads it. Raises
-        `ValueError` as that `Angle` does, for a latitude past ±90° and for text that ends in
-        `E` or `W`, a longitude's."""
-        latitude_text(text)
-        angle = Angle(text, unit)
-        checked_latitude(angle)
-        self.value = angle.value
-        self.unit = angle.unit.copy()
-
-    def __init__(self: Latitude[f64], latitude: Quantity[_deg]) -> Raises[None, ValueError]:
-        """The latitude of a quantity in degrees, `Latitude(-30.2 * u.deg)`. Raises
-        `ValueError` past ±90°."""
-        checked_latitude(made_angle(latitude.value, "deg"))
-        self.value = latitude.value
-        self.unit = "deg"
-
-    @property
-    def degree(self: Latitude[f64]) -> f64:
-        """The latitude in degrees."""
-        return angle_to(self.value, self.unit, "deg")
-
-    @property
-    def hour(self: Latitude[f64]) -> f64:
-        """The latitude in hours."""
-        return angle_to(self.value, self.unit, "hourangle")
-
-    @property
-    def hourangle(self: Latitude[f64]) -> f64:
-        """The same as `hour`."""
-        return angle_to(self.value, self.unit, "hourangle")
-
-    @property
-    def radian(self: Latitude[f64]) -> f64:
-        """The latitude in radians."""
-        return angle_to(self.value, self.unit, "rad")
-
-    @property
-    def deg(self: Latitude[f64]) -> f64:
-        """The same as `degree`, AstroPy's short name."""
-        return angle_to(self.value, self.unit, "deg")
-
-    @property
-    def rad(self: Latitude[f64]) -> f64:
-        """The same as `radian`, AstroPy's short name."""
-        return angle_to(self.value, self.unit, "rad")
-
-    # Many latitudes, `Latitude[Array[f64, 1]]`, one element each (decision 0084, roadmap 4.2.16).
-
-    def __init__(
-        self: Latitude[Array[f64, 1]], values: Array[f64, 1], unit: str,
-    ) -> Raises[None, ValueError]:
-        """Many latitudes, `values` in `unit`. Raises `ValueError` for a unit that is not an
-        angle unit and for any latitude past ±90°, with AstroPy's message."""
-        unit_checked = checked_unit(unit)
-        latitudes_check(values, unit_checked)
-        self.value = values.copy()
-        self.unit = unit_checked
-
-    def __init__(
-        self: Latitude[Array[f64, 1]], latitudes: Quantity[Array[f64, 1], _deg],
-    ) -> Raises[None, ValueError]:
-        """Many latitudes from a quantity in degrees. Raises `ValueError` past ±90°."""
-        latitudes_check(latitudes.value, "deg")
-        self.value = latitudes.value.copy()
-        self.unit = "deg"
-
-    @property
-    def degree(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
-        """The latitudes in degrees."""
-        return angles_to(self.value, self.unit, "deg")
-
-    @property
-    def hour(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
-        """The latitudes in hours."""
-        return angles_to(self.value, self.unit, "hourangle")
-
-    @property
-    def hourangle(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
-        """The same as `hour`."""
-        return angles_to(self.value, self.unit, "hourangle")
-
-    @property
-    def radian(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
-        """The latitudes in radians."""
-        return angles_to(self.value, self.unit, "rad")
-
-    @property
-    def deg(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
-        """The same as `degree`."""
-        return angles_to(self.value, self.unit, "deg")
-
-    @property
-    def rad(self: Latitude[Array[f64, 1]]) -> Array[f64, 1]:
-        """The same as `radian`."""
-        return angles_to(self.value, self.unit, "rad")
-
     def to_string(
-        self: Latitude[f64],
+        self: Longitude[Array[f64, 1]],
         unit: str = "",
         decimal: bool = False,
         sep: str = "fromunit",
@@ -470,7 +959,456 @@ class Latitude[V](Struct):
         alwayssign: bool = False,
         pad: bool = False,
         fields: int = 3,
-    ) -> Raises[str, ValueError]:
-        """The latitude as `Angle.to_string` writes an angle, keyword for keyword."""
-        angle = made_angle(self.value, self.unit)
-        return angle.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)
+    ) -> Raises[list[str], ValueError]:
+        """The text of each longitude, as one's `to_string` writes it (roadmap 4.2.18.42)."""
+        angles = made_angles(self.value, self.unit)
+        return angles.to_string(unit, decimal, sep, precision, alwayssign, pad, fields)
+
+    def __str__(self: Longitude[f64]) -> str:
+        """What `print` writes, AstroPy's text: `10d30m00s` in degrees, `10h30m00s` in hours."""
+        return angle_shown(self.value, self.unit)
+
+    def __repr__(self: Longitude[f64]) -> str:
+        """The class, the number and its unit, as AstroPy writes them: `<Longitude 10.5 deg>`."""
+        return f"<Longitude {shown_number(self.value)} {self.unit}>"
+
+    def __str__(self: Longitude[Array[f64, 1]]) -> str:
+        """What `print` writes for many, `[1d30m00s 2d30m00s]`, the middle left out past 1000."""
+        return angles_shown(self.value, self.unit)
+
+    def __repr__(self: Longitude[Array[f64, 1]]) -> str:
+        """The class, the numbers and their unit: `<Longitude [1.5, 2.5] deg>`."""
+        return quantities_named("Longitude", self.value, self.unit)
+
+    def __format__(self: Longitude[f64], specification: str) -> str:
+        """What an f-string writes: the number and its unit, as AstroPy's, `f"{a}"` `10.5 deg` and
+        `f"{a:.2f}"` `10.50 deg`; `print` writes `10d30m00s`."""
+        return unit_text(self.value, self.unit, specification)
+
+    def __format__(self: Longitude[Array[f64, 1]], specification: str) -> str:
+        """What an f-string writes for many, with no specification: `[1.5 2.5] deg`."""
+        return units_text(self.value, self.unit, specification)
+
+    def wrap_at(self: Longitude[f64], wrap_angle: Angle[f64]) -> Angle[f64]:
+        """The longitude as an `Angle` wrapped at `wrap_angle`, as `Angle.wrap_at` wraps one."""
+        return made_angle(self.value, self.unit).wrap_at(wrap_angle)
+
+    def wrap_at(
+        self: Longitude[Array[f64, 1]], wrap_angle: Angle[f64],
+    ) -> Angle[Array[f64, 1]]:
+        """Many longitudes as an `Angle`, each wrapped at `wrap_angle` (roadmap 4.2.18.42)."""
+        return made_angles(self.value, self.unit).wrap_at(wrap_angle)
+
+    def wrap_at(self: Longitude[f64], wrap_angle: Quantity[_deg]) -> Angle[f64]:
+        """The same at a quantity: `c.ra.wrap_at(180.0 * u.deg)`."""
+        return self.wrap_at(Angle(wrap_angle))
+
+    def wrap_at(
+        self: Longitude[Array[f64, 1]], wrap_angle: Quantity[_deg],
+    ) -> Angle[Array[f64, 1]]:
+        """The same at a quantity."""
+        return self.wrap_at(Angle(wrap_angle))
+
+    def wrap_at(self: Longitude[f64], wrap_angle: str) -> Raises[Angle[f64], ValueError]:
+        """The same at the angle a text writes, `c.ra.wrap_at("180d")`. Raises `ValueError` as
+        `Angle(text)` does."""
+        return self.wrap_at(Angle(wrap_angle))
+
+    def wrap_at(
+        self: Longitude[Array[f64, 1]], wrap_angle: str,
+    ) -> Raises[Angle[Array[f64, 1]], ValueError]:
+        """The same at the angle a text writes. Raises `ValueError` as `Angle(text)` does."""
+        return self.wrap_at(Angle(wrap_angle))
+
+    # Choosing among many longitudes, and comparing with a quantity (roadmap 4.2.18.18).
+
+    def __init__(self: Longitude[f64], many: Longitude[Array[f64, 1]], index: int):
+        """The longitude of `many` at `index`. Internal: a program writes `many[index]`."""
+        self.value = many.value[index + len(many) if -len(many) <= index < 0 else index]
+        self.unit = many.unit.copy()
+        self.wrap_angle = made_angle(many.wrap_angle.value, many.wrap_angle.unit)
+
+    def __init__(
+        self: Longitude[Array[f64, 1]], many: Longitude[Array[f64, 1]], places: Array[i64, 1],
+    ):
+        """The longitudes of `many` at `places`. Internal: a program writes `many[places]`."""
+        self.value = many.value[places]
+        self.unit = many.unit.copy()
+        self.wrap_angle = made_angle(many.wrap_angle.value, many.wrap_angle.unit)
+
+    def __len__(self: Longitude[Array[f64, 1]]) -> int:
+        """How many longitudes there are."""
+        return self.value.shape[0]
+
+    def __getitem__(self: Longitude[Array[f64, 1]], index: int) -> Longitude[f64]:
+        """The longitude at `index`; `-1` is the last."""
+        return Longitude(self, index)
+
+    def __getitem__(self: Longitude[Array[f64, 1]], rows: slice) -> Longitude[Array[f64, 1]]:
+        """The longitudes in a range, `[1:3]`, holding an array of their own."""
+        return Longitude(self, Array.arange(len(self))[rows].copy())
+
+    def __getitem__(
+        self: Longitude[Array[f64, 1]], mask: Array[bool, 1],
+    ) -> Longitude[Array[f64, 1]]:
+        """The longitudes where `mask`, one `bool` for each, is true."""
+        return Longitude(self, Array.arange(len(self))[mask])
+
+    def __getitem__(
+        self: Longitude[Array[f64, 1]], places: Array[i64, 1],
+    ) -> Longitude[Array[f64, 1]]:
+        """The longitudes at `places`, in their order, such as a match's indices."""
+        return Longitude(self, places)
+
+    @property
+    def arcmin(self: Longitude[f64]) -> f64:
+        """The longitude in minutes of arc."""
+        return self.quantity.to(_arcmin).value
+
+    @property
+    def arcminute(self: Longitude[f64]) -> f64:
+        """`arcmin`, by AstroPy's longer name."""
+        return self.arcmin
+
+    @property
+    def arcsec(self: Longitude[f64]) -> f64:
+        """The longitude in seconds of arc."""
+        return self.quantity.to(_arcsec).value
+
+    @property
+    def arcsecond(self: Longitude[f64]) -> f64:
+        """`arcsec`, by AstroPy's longer name."""
+        return self.arcsec
+
+    @property
+    def quantity(self: Longitude[f64]) -> Quantity[_deg]:
+        """The longitude in degrees as a quantity, which `.to(unit)` reads: AstroPy's
+        `.to(u.arcsec)` is written the same here."""
+        return self.degree * _deg
+
+    @property
+    def arcmin(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The longitudes in minutes of arc."""
+        return self.quantity.to(_arcmin).value
+
+    @property
+    def arcminute(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """`arcmin`, by AstroPy's longer name."""
+        return self.arcmin
+
+    @property
+    def arcsec(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """The longitudes in seconds of arc."""
+        return self.quantity.to(_arcsec).value
+
+    @property
+    def arcsecond(self: Longitude[Array[f64, 1]]) -> Array[f64, 1]:
+        """`arcsec`, by AstroPy's longer name."""
+        return self.arcsec
+
+    @property
+    def quantity(self: Longitude[Array[f64, 1]]) -> Quantity[Array[f64, 1], _deg]:
+        """The longitudes in degrees as a quantity, which `.to(unit)` reads."""
+        return self.degree * _deg
+
+    def __lt__(self: Longitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the longitude is less than `other`, a quantity in any unit of angle."""
+        return self.degree < other.value
+
+    def __lt__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each longitude is less than `other`, a quantity in any unit of angle: a mask."""
+        return self.degree < other.value
+
+    def __le__(self: Longitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the longitude is at most `other`, a quantity in any unit of angle."""
+        return self.degree <= other.value
+
+    def __le__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each longitude is at most `other`, a quantity in any unit of angle: a mask."""
+        return self.degree <= other.value
+
+    def __gt__(self: Longitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the longitude is more than `other`, a quantity in any unit of angle."""
+        return self.degree > other.value
+
+    def __gt__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each longitude is more than `other`, a quantity in any unit of angle: a mask."""
+        return self.degree > other.value
+
+    def __ge__(self: Longitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the longitude is at least `other`, a quantity in any unit of angle."""
+        return self.degree >= other.value
+
+    def __ge__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each longitude is at least `other`, a quantity in any unit of angle: a mask."""
+        return self.degree >= other.value
+
+    def __eq__(self: Longitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the longitude is equal to `other`, a quantity in any unit of angle."""
+        return self.degree == other.value
+
+    def __eq__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each longitude is equal to `other`, a quantity in any unit of angle: a mask."""
+        return self.degree == other.value
+
+    def __ne__(self: Longitude[f64], other: Quantity[_deg]) -> bool:
+        """Whether the longitude is other than `other`, a quantity in any unit of angle."""
+        return self.degree != other.value
+
+    def __ne__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Array[bool, 1]:
+        """Whether each longitude is other than `other`, a quantity in any unit of angle: a mask."""
+        return self.degree != other.value
+
+    # Arithmetic, which gives an `Angle`, as in AstroPy (roadmap 4.2.18.24).
+
+    def __add__(self: Longitude[f64], other: Angle[f64]) -> Angle[f64]:
+        """The longitude and an angle, an `Angle` in the longitude's unit."""
+        return made_angle(self.value + angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(self: Longitude[Array[f64, 1]], other: Angle[f64]) -> Angle[Array[f64, 1]]:
+        """Each longitude and an angle."""
+        return made_angles(self.value + angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(
+        self: Longitude[Array[f64, 1]], other: Angle[Array[f64, 1]],
+    ) -> Angle[Array[f64, 1]]:
+        """Each longitude and the angle in its place; panics when their numbers differ."""
+        return made_angles(self.value + angles_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(self: Longitude[f64], other: Angle[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
+        """The longitude and each of the angles."""
+        return made_angles(self.value + angles_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(self: Longitude[f64], other: Longitude[f64]) -> Angle[f64]:
+        """The longitude and a longitude, an `Angle` in the longitude's unit."""
+        return made_angle(self.value + angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(self: Longitude[Array[f64, 1]], other: Longitude[f64]) -> Angle[Array[f64, 1]]:
+        """Each longitude and a longitude."""
+        return made_angles(self.value + angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(
+        self: Longitude[Array[f64, 1]], other: Longitude[Array[f64, 1]],
+    ) -> Angle[Array[f64, 1]]:
+        """Each longitude and the longitude in its place; panics when their numbers differ."""
+        return made_angles(self.value + angles_to(other.value, other.unit, self.unit), self.unit)
+
+    def __add__(self: Longitude[f64], other: Quantity[_deg]) -> Angle[f64]:
+        """The longitude and a quantity in any unit of angle, in the longitude's unit."""
+        return made_angle(self.value + angle_to(other.value, "deg", self.unit), self.unit)
+
+    def __add__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Angle[Array[f64, 1]]:
+        """Each longitude and a quantity in any unit of angle."""
+        return made_angles(self.value + angle_to(other.value, "deg", self.unit), self.unit)
+
+    def __add__(
+        self: Longitude[Array[f64, 1]], other: Quantity[Array[f64, 1], _deg],
+    ) -> Angle[Array[f64, 1]]:
+        """Each longitude and the quantity in its place."""
+        return made_angles(self.value + angles_to(other.value, "deg", self.unit), self.unit)
+
+    def __radd__(self: Longitude[f64], other: Quantity[_deg]) -> Angle[f64]:
+        """A quantity in degrees and the longitude, in degrees."""
+        return made_angle(other.value + angle_to(self.value, self.unit, "deg"), "deg")
+
+    def __radd__(self: Longitude[f64], other: Quantity[_hourangle]) -> Angle[f64]:
+        """A quantity in hours and the longitude, in hours."""
+        return made_angle(other.value + angle_to(self.value, self.unit, "hourangle"), "hourangle")
+
+    def __radd__(self: Longitude[f64], other: Quantity[_rad]) -> Angle[f64]:
+        """A quantity in radians and the longitude, in radians."""
+        return made_angle(other.value + angle_to(self.value, self.unit, "rad"), "rad")
+
+    def __radd__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Angle[Array[f64, 1]]:
+        """A quantity in degrees and each longitude, in degrees."""
+        return made_angles(other.value + angles_to(self.value, self.unit, "deg"), "deg")
+
+    def __radd__(
+        self: Longitude[Array[f64, 1]], other: Quantity[_hourangle],
+    ) -> Angle[Array[f64, 1]]:
+        """A quantity in hours and each longitude, in hours."""
+        return made_angles(other.value + angles_to(self.value, self.unit, "hourangle"), "hourangle")
+
+    def __radd__(self: Longitude[Array[f64, 1]], other: Quantity[_rad]) -> Angle[Array[f64, 1]]:
+        """A quantity in radians and each longitude, in radians."""
+        return made_angles(other.value + angles_to(self.value, self.unit, "rad"), "rad")
+
+    def __sub__(self: Longitude[f64], other: Angle[f64]) -> Angle[f64]:
+        """The longitude less an angle, an `Angle` in the longitude's unit."""
+        return made_angle(self.value - angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(self: Longitude[Array[f64, 1]], other: Angle[f64]) -> Angle[Array[f64, 1]]:
+        """Each longitude less an angle."""
+        return made_angles(self.value - angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(
+        self: Longitude[Array[f64, 1]], other: Angle[Array[f64, 1]],
+    ) -> Angle[Array[f64, 1]]:
+        """Each longitude less the angle in its place; panics when their numbers differ."""
+        return made_angles(self.value - angles_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(self: Longitude[f64], other: Angle[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
+        """The longitude less each of the angles."""
+        return made_angles(self.value - angles_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(self: Longitude[f64], other: Longitude[f64]) -> Angle[f64]:
+        """The longitude less a longitude, an `Angle` in the longitude's unit."""
+        return made_angle(self.value - angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(self: Longitude[Array[f64, 1]], other: Longitude[f64]) -> Angle[Array[f64, 1]]:
+        """Each longitude less a longitude."""
+        return made_angles(self.value - angle_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(
+        self: Longitude[Array[f64, 1]], other: Longitude[Array[f64, 1]],
+    ) -> Angle[Array[f64, 1]]:
+        """Each longitude less the longitude in its place; panics when their numbers differ."""
+        return made_angles(self.value - angles_to(other.value, other.unit, self.unit), self.unit)
+
+    def __sub__(self: Longitude[f64], other: Quantity[_deg]) -> Angle[f64]:
+        """The longitude less a quantity in any unit of angle, in the longitude's unit."""
+        return made_angle(self.value - angle_to(other.value, "deg", self.unit), self.unit)
+
+    def __sub__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Angle[Array[f64, 1]]:
+        """Each longitude less a quantity in any unit of angle."""
+        return made_angles(self.value - angle_to(other.value, "deg", self.unit), self.unit)
+
+    def __sub__(
+        self: Longitude[Array[f64, 1]], other: Quantity[Array[f64, 1], _deg],
+    ) -> Angle[Array[f64, 1]]:
+        """Each longitude less the quantity in its place."""
+        return made_angles(self.value - angles_to(other.value, "deg", self.unit), self.unit)
+
+    def __rsub__(self: Longitude[f64], other: Quantity[_deg]) -> Angle[f64]:
+        """A quantity in degrees less the longitude, in degrees."""
+        return made_angle(other.value - angle_to(self.value, self.unit, "deg"), "deg")
+
+    def __rsub__(self: Longitude[f64], other: Quantity[_hourangle]) -> Angle[f64]:
+        """A quantity in hours less the longitude, in hours."""
+        return made_angle(other.value - angle_to(self.value, self.unit, "hourangle"), "hourangle")
+
+    def __rsub__(self: Longitude[f64], other: Quantity[_rad]) -> Angle[f64]:
+        """A quantity in radians less the longitude, in radians."""
+        return made_angle(other.value - angle_to(self.value, self.unit, "rad"), "rad")
+
+    def __rsub__(self: Longitude[Array[f64, 1]], other: Quantity[_deg]) -> Angle[Array[f64, 1]]:
+        """A quantity in degrees less each longitude, in degrees."""
+        return made_angles(other.value - angles_to(self.value, self.unit, "deg"), "deg")
+
+    def __rsub__(
+        self: Longitude[Array[f64, 1]], other: Quantity[_hourangle],
+    ) -> Angle[Array[f64, 1]]:
+        """A quantity in hours less each longitude, in hours."""
+        return made_angles(other.value - angles_to(self.value, self.unit, "hourangle"), "hourangle")
+
+    def __rsub__(self: Longitude[Array[f64, 1]], other: Quantity[_rad]) -> Angle[Array[f64, 1]]:
+        """A quantity in radians less each longitude, in radians."""
+        return made_angles(other.value - angles_to(self.value, self.unit, "rad"), "rad")
+
+    def __mul__(self: Longitude[f64], other: f64) -> Angle[f64]:
+        """The longitude times a number, not wrapped."""
+        return made_angle(self.value * other, self.unit)
+
+    def __rmul__(self: Longitude[f64], other: f64) -> Angle[f64]:
+        """A number times the longitude."""
+        return self * other
+
+    def __truediv__(self: Longitude[f64], other: f64) -> Angle[f64]:
+        """The longitude divided by a number."""
+        return made_angle(self.value / other, self.unit)
+
+    def __neg__(self: Longitude[f64]) -> Angle[f64]:
+        """The longitude with the other sign."""
+        return made_angle(-self.value, self.unit)
+
+    def __abs__(self: Longitude[f64]) -> Angle[f64]:
+        """The longitude without its sign."""
+        return made_angle(abs(self.value), self.unit)
+
+    def __truediv__(self: Longitude[f64], other: Angle[f64]) -> Quantity[_one]:
+        """How many times an `Angle` goes into the longitude, a plain number."""
+        return (self.value / angle_to(other.value, other.unit, self.unit)) * _one
+
+    def __truediv__(self: Longitude[f64], other: Quantity[_deg]) -> Quantity[_one]:
+        """How many times a quantity in any unit of angle goes into the longitude."""
+        return (self.value / angle_to(other.value, "deg", self.unit)) * _one
+
+    def __mul__(self: Longitude[Array[f64, 1]], other: f64) -> Angle[Array[f64, 1]]:
+        """Each longitude times a number, not wrapped."""
+        return made_angles(self.value * other, self.unit)
+
+    def __rmul__(self: Longitude[Array[f64, 1]], other: f64) -> Angle[Array[f64, 1]]:
+        """A number times each longitude."""
+        return self * other
+
+    def __truediv__(self: Longitude[Array[f64, 1]], other: f64) -> Angle[Array[f64, 1]]:
+        """Each longitude divided by a number."""
+        return made_angles(self.value / other, self.unit)
+
+    def __neg__(self: Longitude[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
+        """Each longitude with the other sign."""
+        return made_angles(-self.value, self.unit)
+
+    def __abs__(self: Longitude[Array[f64, 1]]) -> Angle[Array[f64, 1]]:
+        """Each longitude without its sign."""
+        return made_angles(abs(self.value), self.unit)
+
+    def __truediv__(
+        self: Longitude[Array[f64, 1]], other: Angle[f64],
+    ) -> Quantity[Array[f64, 1], _one]:
+        """How many times an `Angle` goes into each longitude, a plain number."""
+        return (self.value / angle_to(other.value, other.unit, self.unit)) * _one
+
+    def __truediv__(
+        self: Longitude[Array[f64, 1]], other: Quantity[_deg],
+    ) -> Quantity[Array[f64, 1], _one]:
+        """How many times a quantity in any unit of angle goes into each longitude."""
+        return (self.value / angle_to(other.value, "deg", self.unit)) * _one
+
+    def __lt__(self: Longitude[f64], other: Longitude[f64]) -> bool:
+        """Whether the longitude is less than another."""
+        return self.value < angle_to(other.value, other.unit, self.unit)
+
+    def __lt__(self: Longitude[Array[f64, 1]], other: Longitude[f64]) -> Array[bool, 1]:
+        """Whether each longitude is less than another: a mask."""
+        return self.value < angle_to(other.value, other.unit, self.unit)
+
+    def __le__(self: Longitude[f64], other: Longitude[f64]) -> bool:
+        """Whether the longitude is at most another."""
+        return self.value <= angle_to(other.value, other.unit, self.unit)
+
+    def __le__(self: Longitude[Array[f64, 1]], other: Longitude[f64]) -> Array[bool, 1]:
+        """Whether each longitude is at most another: a mask."""
+        return self.value <= angle_to(other.value, other.unit, self.unit)
+
+    def __gt__(self: Longitude[f64], other: Longitude[f64]) -> bool:
+        """Whether the longitude is more than another."""
+        return self.value > angle_to(other.value, other.unit, self.unit)
+
+    def __gt__(self: Longitude[Array[f64, 1]], other: Longitude[f64]) -> Array[bool, 1]:
+        """Whether each longitude is more than another: a mask."""
+        return self.value > angle_to(other.value, other.unit, self.unit)
+
+    def __ge__(self: Longitude[f64], other: Longitude[f64]) -> bool:
+        """Whether the longitude is at least another."""
+        return self.value >= angle_to(other.value, other.unit, self.unit)
+
+    def __ge__(self: Longitude[Array[f64, 1]], other: Longitude[f64]) -> Array[bool, 1]:
+        """Whether each longitude is at least another: a mask."""
+        return self.value >= angle_to(other.value, other.unit, self.unit)
+
+    def __eq__(self: Longitude[f64], other: Longitude[f64]) -> bool:
+        """Whether the longitude is equal to another."""
+        return self.value == angle_to(other.value, other.unit, self.unit)
+
+    def __eq__(self: Longitude[Array[f64, 1]], other: Longitude[f64]) -> Array[bool, 1]:
+        """Whether each longitude is equal to another: a mask."""
+        return self.value == angle_to(other.value, other.unit, self.unit)
+
+    def __ne__(self: Longitude[f64], other: Longitude[f64]) -> bool:
+        """Whether the longitude is other than another."""
+        return self.value != angle_to(other.value, other.unit, self.unit)
+
+    def __ne__(self: Longitude[Array[f64, 1]], other: Longitude[f64]) -> Array[bool, 1]:
+        """Whether each longitude is other than another: a mask."""
+        return self.value != angle_to(other.value, other.unit, self.unit)

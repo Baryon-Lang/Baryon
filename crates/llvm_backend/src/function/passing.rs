@@ -9,6 +9,13 @@
 //! `readonly` the store was undefined behaviour that let LLVM read a loop's condition once
 //! (roadmap 1.9.161). A parameter this module finds changed is copied into a slot of its own on
 //! entry instead; one the body only reads keeps the caller's pointer and costs no copy.
+//!
+//! Both pointers are `nocapture`: no function keeps the address of what it borrows, since a
+//! reference cannot be stored, and a method that hands out a `Borrow[T]` returns the element's
+//! position, not its address (decision 0101). LLVM works that out for most functions, but not for
+//! one that calls itself (the [`cycles`](crate::cycles) module). There it took every element
+//! stored for a possible change of the array's own header, read the header again for each element,
+//! and computed one element at a time (roadmap 2.34).
 
 use super::Function;
 use crate::Unsupported;
@@ -56,7 +63,16 @@ impl Function<'_, '_, '_> {
             let slot = format!("%_{index}");
             let promoted = self.ssa.is_promoted(index);
             let LocalKind::Parameter { mode, .. } = &local.kind else {
-                if !promoted {
+                if index == 0 && self.types.large(local.ty) {
+                    // The caller's slot for the value returned is the return local itself.
+                    parameters.push(format!(
+                        "ptr noalias{} {slot}",
+                        self.types.pointee(local.ty)
+                    ));
+                    if self.holds_box(local.ty) {
+                        let _ = writeln!(entry, "  store {ty} zeroinitializer, ptr {slot}");
+                    }
+                } else if !promoted {
                     let _ = writeln!(entry, "  {slot} = alloca {ty}");
                     if self.types.boxed(local.ty) {
                         let _ = writeln!(entry, "  store ptr null, ptr {slot}");
@@ -70,13 +86,20 @@ impl Function<'_, '_, '_> {
             match mode {
                 Mode::Borrow if !self.types.by_value(local.ty) => {
                     let pointee = self.types.pointee(local.ty);
-                    parameters.push(format!("ptr noalias readonly{pointee} {argument}"));
+                    parameters.push(format!(
+                        "ptr noalias nocapture readonly{pointee} {argument}"
+                    ));
                     self.passing[index] = if changed[index] {
                         // `%copied`, not `%c`: blocks are labelled `c0`, `c1`, ... and share
                         // the namespace (roadmap 1.9.1033, issues #1428 and #1313).
                         let _ = writeln!(entry, "  {slot} = alloca {ty}");
-                        let _ = writeln!(entry, "  %copied{index} = load {ty}, ptr {argument}");
-                        let _ = writeln!(entry, "  store {ty} %copied{index}, ptr {slot}");
+                        if self.types.large(local.ty) {
+                            let copy = self.large_copy(&slot, &argument, local.ty)?;
+                            let _ = writeln!(entry, "  {copy}");
+                        } else {
+                            let _ = writeln!(entry, "  %copied{index} = load {ty}, ptr {argument}");
+                            let _ = writeln!(entry, "  store {ty} %copied{index}, ptr {slot}");
+                        }
                         stored.push((slot.clone(), local.ty));
                         Passing::Copied
                     } else {
@@ -85,7 +108,7 @@ impl Function<'_, '_, '_> {
                 }
                 Mode::InOut => {
                     let pointee = self.types.pointee(local.ty);
-                    parameters.push(format!("ptr noalias{pointee} {argument}"));
+                    parameters.push(format!("ptr noalias nocapture{pointee} {argument}"));
                     self.passing[index] = Passing::Pointer;
                 }
                 Mode::Borrow | Mode::Owned => {

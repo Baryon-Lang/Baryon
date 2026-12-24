@@ -21,13 +21,14 @@ impl<'db> Builder<'db> {
     pub(crate) fn built_copy(&mut self, place: Place, value: NodeId, node: NodeId) {
         let ty = self.ty(value);
         let source = self.borrow(value);
-        let copied = self.copy_of(source, ty, node);
+        let copied = self.built_copy_of(source, ty, node);
         self.assign(place, Rvalue::Use(Operand::Move(copied)), node);
     }
 
-    /// A new local that owns a copy of the value at `source`, of type `ty`, made by a
-    /// [`Builtin::Copy`] at `node`.
-    pub(crate) fn copy_of(&mut self, source: Place, ty: Type<'db>, node: NodeId) -> Place {
+    /// A new local that owns a copy of the value of type `ty` at `source`.
+    ///
+    /// Cost: as [`Self::built_copy`].
+    pub(crate) fn built_copy_of(&mut self, source: Place, ty: Type<'db>, node: NodeId) -> Place {
         let copied = self.temporary(ty, node);
         let next = self.new_block();
         self.terminate(

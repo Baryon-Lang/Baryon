@@ -5,7 +5,7 @@
 //! each away.
 
 use super::calls::Arguments;
-use super::dicts::key_error;
+use super::keys::{Holder, key_error};
 use super::{Body, relations};
 use database::{File, library_module};
 use syntax::{NodeId, Role, SyntaxKind};
@@ -81,8 +81,11 @@ impl<'db> Body<'db> {
     }
 
     /// The type of `dict(source)`, whose argument has type `ty`: a new `dict` of the pairs a
-    /// loop over it gives, or a copy of a `dict`. `None` for anything else, which gives no pairs.
+    /// loop over it gives, or a copy of a `dict`. `None` for anything else, a `set` too, which gives no pairs.
     pub(super) fn dict_made(&mut self, source: NodeId, ty: Type<'db>) -> Option<Type<'db>> {
+        if ty.set_item(self.db).is_some() {
+            return None;
+        }
         if matches!(ty.kind(self.db), TypeKind::Dict { .. }) {
             self.refuse_no_copy(source, ty);
             return Some(ty);
@@ -96,7 +99,7 @@ impl<'db> Body<'db> {
         let &[key, value] = parts.as_slice() else {
             return None;
         };
-        if let Some((message, label, hint)) = key_error(self.db, key) {
+        if let Some((message, label, hint)) = key_error(self.db, key, Holder::Dict) {
             return Some(self.lowerer.error(source, &message, label, Some(&hint)));
         }
         self.refuse_no_copy(source, ty);
@@ -222,7 +225,7 @@ impl<'db> Body<'db> {
     /// The type of `list(argument)`, or of the list `sorted(argument)` puts in order, where
     /// `argument` has type `ty`; `None` when no list of it is built. Reports elements that have
     /// no copy.
-    fn made_from(&mut self, argument: NodeId, ty: Type<'db>) -> Option<Type<'db>> {
+    pub(super) fn made_from(&mut self, argument: NodeId, ty: Type<'db>) -> Option<Type<'db>> {
         let element = match ty.kind(self.db) {
             TypeKind::Dict { key, .. } => *key,
             TypeKind::List(element) | TypeKind::Array { element, rank: 1 } => *element,

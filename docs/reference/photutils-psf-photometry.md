@@ -136,7 +136,9 @@ are plain numbers in the frame's unit, whose name is then `photometry.unit`.
 
 `init_params=PSFInitParams(x, y, ...)` gives the stars' first places, and if you have them their
 `flux`, `id`, `group_id`, `local_bkg` and, in `extra`, other free parameters by name, as
-`extra={"fwhm": widths}`. A place within a pixel or so of the star is close enough.
+`extra={"fwhm": widths}`. A place within a pixel or so of the star is close enough. A
+`PSFInitParams` keeps what `extra` gave as `extra_names`, a `list[str]`, and `extra_values`, an
+array with a row for each star and a column for each name.
 
 ## A fitter or a finder of your own choice
 
@@ -260,12 +262,14 @@ for star in photometry.results_to_model_params():
 | `reduced_chi2` | The reduced chi-squared of its pixels, NaN without `error` |
 | `flags` | What went wrong, bits added together; 0 for a clean fit |
 
-`IterativePSFPhotometry`'s table adds `iter_detected`, the pass that found the star, from 1.
+The table is a `DataFrame[PSFSource]`. `IterativePSFPhotometry`'s is a
+`DataFrame[IterativePSFSource]`, which adds `iter_detected`, the pass that found the star, from 1.
 
 `photometry.results` is the last table again. `param_init(name)`, `param_fit(name)` and
 `param_err(name)` give any parameter's first value, fitted value and error for each star, which is
-how to read a width: `photometry.param_fit("fwhm")`. `fit_info` says how each fit ended, with its
-covariance.
+how to read a width: `photometry.param_fit("fwhm")`. `fit_info` is a list with a `PSFFitInfo` for
+each star: `status`, 1 to 4 when the fit converged, the same in words as `message`, and `param_cov`,
+the covariance of its free parameters, or `None`.
 
 `results_to_init_params()` gives the results as the start of another run, a `PSFInitParams`, and
 `results_to_model_params()` gives the fitted parameters by the model's own names, `x_0`, `y_0`,
@@ -275,7 +279,7 @@ covariance.
 numbers they have in the table.
 
 `photometry.decode_flags()` names each star's flags by its `id`, and `decode_psf_flags(flags)` does
-it for one value or an array:
+it for one value, a list or an array:
 
 | Bit | Name | Meaning |
 | --- | --- | --- |
@@ -298,8 +302,18 @@ it for one value or an array:
 `SourceGrouper(min_separation)` links any two stars at most `min_separation` pixels apart, and
 those linked to them, into one group, which is fitted at the same time. About 2.5 times the
 star's width at half maximum is a good distance. Called on `x` and `y` it gives each star's group,
-numbered from 1; `SourceGroups(x, y, groups)` then has the groups' number, sizes, centres and
-members. In a dense field groups grow long chains, and a fit's cost rises steeply with its group:
+numbered from 1. With `return_groups_object=True` it gives a `SourceGroups`, which describes the
+groups; `SourceGroups(x, y, groups)` makes one from the numbers:
+
+| Field or method | Gives |
+| --- | --- |
+| `.n_sources`, `.n_groups` | How many stars and how many groups there are |
+| `.sizes` | For each star, how many are in its group |
+| `.size_map` | A `dict` from each group's number to its size |
+| `.group_centers` | A `dict` from each group's number to the mean place of its stars, `(x, y)` |
+| `.get_group_sources(group_id)` | The `x` and `y` of one group's stars, or `ValueError` for a number there is not |
+
+In a dense field groups grow long chains, and a fit's cost rises steeply with its group:
 keep `min_separation` as small as the field allows. `groups.plot(ax, radius)` on a `SourceGroups`
 draws a circle about each star on a [`byplot`](plotting.md) axes, one color to a group, and with
 `label_groups=True` each group's number.
@@ -341,7 +355,8 @@ what the fit did not explain: a missed star, a galaxy, or a model of the wrong w
 
 `fit_2dgaussian(data, xypos=..., fwhm=..., fix_fwhm=True, fit_shape=..., mask=..., error=...)` fits
 a round Gaussian and returns the `PSFPhotometry` that did it. `xypos` has a row `(x, y)` for each
-star; without it the image is taken for a cutout of one star, near its centre of mass.
+star, or is a list of pairs `(x, y)`; without it the image is taken for a cutout of one star, near
+its centre of mass. `fit_shape` is the box fitted: `7` for 7 by 7 pixels, or `(rows, columns)`.
 `fit_fwhm(...)` takes the same arguments but `fix_fwhm`, and gives each star's full width at half
 maximum, which is the width to give a model for the rest of the image.
 
@@ -368,7 +383,7 @@ Photutils 3.1.1 took as long with `n_threads=4` as without:
 | `init_params=QTable({"x": x, "y": y})` | `init_params=PSFInitParams(x, y)` | A struct, not a table whose columns may be named in several ways |
 | `table["fwhm_fit"]` | `photometry.param_fit("fwhm")` | A table's columns are fixed when a program compiles, so other free parameters are read by name |
 | `init_params["fwhm_init"]` | `PSFInitParams(x, y, extra={"fwhm": widths})` | The same values |
-| `fitter=LevMarLSQFitter()` | The same | `TRFLSQFitter`, the default, or `LevMarLSQFitter`; `DogBoxLSQFitter`, `LMLSQFitter` and the fitters without errors are not in Baryon. The fitter's own `fit_info` is not filled in |
+| `fitter=LevMarLSQFitter()` | The same | `TRFLSQFitter`, the default, or `LevMarLSQFitter`; `DogBoxLSQFitter`, `LMLSQFitter` and the fitters without errors are not taken here. The fitter's own `fit_info` is not filled in |
 | A PSF model with a `tied` parameter | `ValueError` that says so | Photutils does not fit one either: it stops with `cannot reshape array` |
 | A group's fit | The same method with exact derivatives | Photutils' model of a group has none, so its fitter estimates them. Places and fluxes agree to 1e-6 of their value; a star with no useful pixels can differ more |
 | `PSFPhotometry(model, shape, finder=mine)(data)` | `PSFPhotometry(model, shape)(data, finder=mine)` | Only a finder [of your own](#a-fitter-or-a-finder-of-your-own-choice) goes in the call. It is a struct with the trait `PSFFinder`, not a function |

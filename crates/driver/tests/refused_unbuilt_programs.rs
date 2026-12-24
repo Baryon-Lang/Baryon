@@ -55,12 +55,12 @@ def main():
     assert_eq!(
         check_one(program),
         "\
-error: an element of an array of `str` cannot be assigned yet
+error: elements of an array of `str` can only be set by a plain `=`
   --> main.byn:14:5
    |
 14 |     texts[0], b = (\"abc\" + \"def\", 1)
-   |     ^^^^^^^^ assigned here
-   = note: the elements are stored end to end, so one cannot change length in place; build a new array from a list, `Array(words)`
+   |     ^^^^^^^^ changed here
+   = note: give each its whole text in a statement of its own, `names[0] = names[0] + \"!\"` or `names[mask] = \"x\"`
 
 error: `xs[xs < 0.0]` cannot be a target of unpacking or of a loop yet
   --> main.byn:16:5

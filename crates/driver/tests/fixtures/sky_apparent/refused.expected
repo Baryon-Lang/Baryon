@@ -1,0 +1,7 @@
+Latitude angle(s) must be within -90 deg <= angle <= 90 deg, got 95.0 deg
+3 positions cannot be paired with a frame of 2 times
+3 positions cannot be paired with a frame of 2 times
+Input parameters x, y, and z cannot be broadcast
+erfa_astrom cannot interpolate tete to altaz: leave it out for the exact transform
+10.0 5.0
+tete teme

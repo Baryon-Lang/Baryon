@@ -141,7 +141,7 @@ column of `f64 | None` is written as an empty cell too, which reads back as `Non
 
 ## Keywords
 
-Both functions take the path first. Seven keywords of pandas are built so far:
+Both functions take the path first. These keywords are built so far:
 
 | Keyword | Of | Meaning | Default |
 | --- | --- | --- | --- |
@@ -149,6 +149,7 @@ Both functions take the path first. Seven keywords of pandas are built so far:
 | `na_values=` | `read_csv` | More cells to read as missing: a `str` or a `list[str]` | none |
 | `skiprows=` | `read_csv` | How many lines to pass over before the header: an `int` | `0` |
 | `nrows=` | `read_csv` | How many rows to read at most: an `int` | every row |
+| `columns=` | `read_csv` | The file's name for a field: a dict, `{"date": "date.utc"}` | each field's own name |
 | `na_rep=` | `to_csv` | The text written for a missing value: a `str` | `""` |
 | `header=` | `to_csv` | Whether the header row is written: a `bool` | `True` |
 | `columns=` | `to_csv` | The columns to write, in this order: a list of names, written out | every column |
@@ -197,6 +198,26 @@ def main() -> Raises[None, OSError | ValueError]:
   gives a frame of no rows, a count past the end reads what there is, and a negative one
   raises `ValueError`. Reading the first rows of a large file still loads the whole file
   into memory first.
+
+- **`columns` of `read_csv` names a column whose name cannot be a field's.** A field is a
+  Baryon name, so a column headed `date.utc`, `B-V` or `Total (kg)` needs one of its own:
+  `columns={"date": "date.utc"}` reads the column `date.utc` into the field `date`. Each key
+  is a field of the struct, written out; each value is any `str`, so a program can work a
+  file's name out. A field that is not in the dict is read from the column of its own name.
+  `Table.read` of [AstroPy's tables](astrobaryon-table.md) takes the same `columns=`. pandas has no such
+  argument: there a program reads the file, then calls `rename`.
+
+```python
+class Reading(Struct):
+    city: str
+    date: str
+    value: f64
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    air: DataFrame[Reading] = DataFrame.read_csv("air.csv", columns={"date": "date.utc"})
+    print(air.head())
+```
 
 - **`header=False` writes the rows alone.** `header` is any `bool`. pandas also takes a list
   of other names to write as the header, which is a compile error here; `rename` the
@@ -274,7 +295,7 @@ took 2.5 s, where pandas took 2.0 s.
 - **The schema chooses the columns.** pandas has `usecols=` for reading some of them. Here a
   column the schema does not name is skipped, and one it names that the file lacks is an
   error.
-- **Seven keywords so far**, listed under [Keywords](#keywords). `header=` and `names=` of
+- **Some keywords only**, listed under [Keywords](#keywords). `header=` and `names=` of
   `read_csv`, `usecols=` and the rest are compile errors that name the keyword, never
   ignored. The same holds for `to_csv`: `index=`, `float_format=` and the rest.
 - **`to_csv` writes no index column.** pandas writes its row index as a first column unless
@@ -284,7 +305,7 @@ took 2.5 s, where pandas took 2.0 s.
 
 ## Not built yet
 
-- The keywords of `pandas.read_csv` and of `to_csv` other than the seven under
+- The keywords of `pandas.read_csv` and of `to_csv` other than those under
   [Keywords](#keywords) (roadmap 3.14.4.2).
 - Columns of complex numbers.
 

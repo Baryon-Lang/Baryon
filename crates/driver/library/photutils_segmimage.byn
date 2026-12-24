@@ -32,6 +32,7 @@ from photutils_segmrecord import (
     parent_to_labels, record_info, remapped,
 )
 from photutils_segmregions import add_regions
+from photutils_shown import labels_text, long_text
 from regions import Regions
 
 
@@ -541,3 +542,26 @@ class SegmentationImage(Struct):
         """True at every pixel the reflected `footprint`, centred on a labelled pixel, covers.
         Raises SciPy's `ValueError` for an empty footprint, as Photutils does."""
         return grown_mask(self._data != 0, footprint)
+
+    def make_source_mask(
+        self, *, footprint: Array[int, 2],
+    ) -> Raises[Array[bool, 2], ValueError]:
+        """The same with a `footprint` of numbers, whose nonzero points count, such as
+        `circular_footprint(5)`."""
+        return grown_mask(self._data != 0, footprint != 0)
+
+    def _words(self) -> list[tuple[str, str]]:
+        """What is printed: the names and their texts."""
+        return [
+            ("shape", f"{self.shape}"),
+            ("n_labels", f"{self.n_labels}"),
+            ("labels", labels_text(self._stats.labels)),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return long_text("photutils.segmentation.core.SegmentationImage", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return f"{self}"

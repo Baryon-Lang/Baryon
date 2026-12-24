@@ -1,0 +1,64 @@
+"""The frames a `SkyCoord` may be made in with the frame itself, `frame=FK5(equinox="J1975")`,
+beside its name (roadmap 4.2.18.31): those that need no place on Earth and no Earth orientation.
+
+Internal to the standard library: `SkyCoord` in `coordinates_sky` gives them to users. AstroPy also
+takes the class alone, `frame=FK5`; here a frame is made with its brackets, `FK5()`.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.time import Time
+from coordinates_frames import (
+    BarycentricMeanEcliptic, BarycentricTrueEcliptic, FK5, Galactic, ICRS, Supergalactic,
+    default_equinox, frame_code,
+)
+from coordinates_frames_fk4 import FK4, FK4NoETerms
+
+# The frames a new coordinate takes as objects.
+FixedFrame = (
+    ICRS | FK5 | FK4 | FK4NoETerms | Galactic | Supergalactic | BarycentricMeanEcliptic
+    | BarycentricTrueEcliptic
+)
+
+
+class FixedPlace(Struct):
+    """What a frame says of a coordinate made in it."""
+
+    name: str  # AstroPy's name of the frame
+    _equinox1: f64  # the equinox, a two-part TT Julian date, the frame's default unless given
+    _equinox2: f64
+    _has_equinox: bool  # whether the equinox was given
+    obstime: Time[f64] | None  # the frame's time of observation, when it has one
+
+
+def fixed_place(frame: FixedFrame) -> FixedPlace:
+    """The name, equinox and time of `frame`."""
+    match frame:
+        case ICRS():
+            return _undated("icrs")
+        case Galactic():
+            return _undated("galactic")
+        case Supergalactic():
+            return _undated("supergalactic")
+        case FK5(equinox1, equinox2, has_equinox):
+            return FixedPlace("fk5", equinox1, equinox2, has_equinox, None)
+        case BarycentricMeanEcliptic(equinox1, equinox2, has_equinox):
+            return FixedPlace("barycentricmeanecliptic", equinox1, equinox2, has_equinox, None)
+        case BarycentricTrueEcliptic(equinox1, equinox2, has_equinox):
+            return FixedPlace("barycentrictrueecliptic", equinox1, equinox2, has_equinox, None)
+        case FK4(equinox1, equinox2, has_equinox, obstime):
+            return FixedPlace("fk4", equinox1, equinox2, has_equinox, obstime)
+        case FK4NoETerms(equinox1, equinox2, has_equinox, obstime):
+            return FixedPlace("fk4noeterms", equinox1, equinox2, has_equinox, obstime)
+
+
+def _undated(name: str) -> FixedPlace:
+    """A frame with no equinox of its own, which holds the one every frame starts with."""
+    code = -1
+    try:
+        code = frame_code(name)
+    except ValueError as error:
+        assert False, error.message
+    equinox = default_equinox(code)
+    return FixedPlace(name.copy(), equinox[0], equinox[1], False, None)

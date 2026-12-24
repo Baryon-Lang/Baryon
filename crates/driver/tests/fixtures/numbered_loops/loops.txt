@@ -18,3 +18,5 @@
 [0, 0, 4, 4]
 0 1 p argon 39.948
 1 2 q helium 4.0026
+1 Vega
+2 Rigel

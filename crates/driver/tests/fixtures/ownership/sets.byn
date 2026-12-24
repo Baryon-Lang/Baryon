@@ -1,0 +1,169 @@
+# Ownership sweep sites (roadmap 1.7.97): sets of text, whose elements are moved in, copied when
+# new, left where they are when already there, and dropped with the set.
+# Each `# site:` block is one function the test calls; `once` marks a site that does not use
+# `ITEM` and runs only in the first kind's program. See crates/driver/tests/build/ownership.rs.
+
+
+# site: set_display once
+# A display of new values, a variable moved in and a repeated element, which is dropped.
+def set_display():
+    a = f"a{1}"
+    s = {a, f"b{1}", f"a{1}"}
+    print(s, len({f"c{1}"}))
+
+
+# site: set_display_raises once
+# A display whose third element raises, after two went in.
+def set_display_raises_at(k: int) -> Raises[str, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return f"e{k}"
+
+
+def set_display_raises():
+    try:
+        s = {set_display_raises_at(0), set_display_raises_at(1), set_display_raises_at(5)}
+        print(s)
+    except Oops as e:
+        print("caught", e.what)
+
+
+# site: set_add once
+# `add` of a new value, a variable read afterwards, a list's element and each of them again.
+def set_add():
+    s: set[str] = set()
+    xs = [f"x{1}", f"y{1}"]
+    a = f"a{1}"
+    for _ in range(2):
+        s.add(f"n{1}")
+        s.add(a)
+        s.add(xs[1])
+        s.add(a + "!")
+    xs[1] = f"z{1}"
+    print(s, a, xs)
+
+
+# site: set_add_raises once
+# `add` whose element raises: the set keeps what it held.
+def set_add_raises():
+    s = {f"k{1}"}
+    try:
+        s.add(set_display_raises_at_again(1))
+        s.add(set_display_raises_at_again(5))
+    except Oops as e:
+        print("caught", e.what)
+    print(s)
+
+
+def set_display_raises_at_again(k: int) -> Raises[str, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return f"e{k}"
+
+
+# site: set_remove once
+# `remove`, `discard` and `clear`, with new values and variables, and the set filled again.
+def set_remove():
+    s = {f"a{k}" for k in range(5)}
+    a = f"a{1}"
+    s.remove(a)
+    s.remove(f"a{2}")
+    s.discard(a)
+    s.discard(f"a{3}")
+    print(s, a)
+    s.clear()
+    s.add(a)
+    print(s)
+
+
+# site: set_operators once
+# Every operator between variables and between sets that only the expression holds.
+def set_operators_make(low: int, high: int) -> set[str]:
+    return {f"m{k}" for k in range(low, high)}
+
+
+def set_operators():
+    a = set_operators_make(0, 4)
+    b = set_operators_make(2, 6)
+    print(a | b, a & b, a - b, a ^ b)
+    print(set_operators_make(0, 3) | b, a & set_operators_make(1, 2))
+    print(set_operators_make(0, 3) - set_operators_make(1, 2), (a | b) ^ (a & b))
+    print(a <= b, a < a | b, set_operators_make(0, 9) >= b, a == set_operators_make(0, 4), a != b)
+
+
+# site: set_operators_in_place once
+# The operators in place and `update`, on a variable, a struct's field and a dict's value.
+class SetOperatorsHeld(Struct):
+    names: set[str]
+
+
+def set_operators_in_place():
+    a = {f"p{k}" for k in range(4)}
+    b = {f"p{k}" for k in range(2, 6)}
+    a |= b
+    a.update({f"p{9}"})
+    a -= {f"p{0}"}
+    a &= b | {f"p{9}"}
+    a ^= b
+    print(a, b)
+    held = SetOperatorsHeld({f"h{1}"})
+    held.names |= {f"h{1}", f"h{2}"}
+    d = {"k": {f"d{1}"}}
+    d["k"] |= held.names
+    d["k"].add(f"d{2}")
+    print(held.names, d)
+
+
+# site: set_call once
+# `set` of a list, of a temporary list, of a dict's keys and of another set, all copies.
+def set_call():
+    words = [f"w{k % 2}" for k in range(4)]
+    d = {f"d{k}": k for k in range(2)}
+    s = set(words)
+    t = set([f"t{1}", f"t{1}"])
+    print(s, t, set(d), set(d.keys()), set(s), words, d)
+
+
+# site: set_comprehension once
+# A comprehension of new values and one of a list's own elements, which it copies.
+def set_comprehension():
+    words = [f"w{k % 2}" for k in range(4)]
+    print({w for w in words}, {w + "?" for w in words if w != "w0"}, words)
+
+
+# site: set_comprehension_raises once
+# A comprehension whose element raises part way.
+def set_comprehension_raises_at(k: int) -> Raises[str, Oops]:
+    if k > 1:
+        raise Oops(f"bad{k}")
+    return f"e{k}"
+
+
+def set_comprehension_raises():
+    try:
+        print({set_comprehension_raises_at(k) for k in range(4)})
+    except Oops as e:
+        print("caught", e.what)
+
+
+# site: set_pairs once
+# Tuples that own text as elements, copied, sorted and looked up.
+def set_pairs():
+    pairs = {(k % 2, f"q{k % 2}") for k in range(4)}
+    other = pairs.copy()
+    other.add((5, f"q{5}"))
+    print((1, f"q{1}") in pairs, sorted(other), list(pairs), other - pairs)
+
+
+# site: set_grows once
+# Enough elements to move the table and squeeze out the removed ones.
+def set_grows():
+    s: set[str] = set()
+    for k in range(300):
+        s.add(f"g{k}")
+        if k % 3 != 0:
+            s.remove(f"g{k}")
+    total = 0
+    for name in s:
+        total += len(name)
+    print(len(s), total)

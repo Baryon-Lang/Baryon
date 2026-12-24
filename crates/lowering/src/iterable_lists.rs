@@ -108,10 +108,10 @@ impl<'db> Builder<'db> {
         node: NodeId,
         take: &mut dyn FnMut(&mut Self, Operand<'db>, Type<'db>),
     ) {
-        let pass = &mut |builder: &mut Self, next, _| {
-            builder.terminate(TerminatorKind::Goto(next), node);
-        };
         if matches!(self.ty(source).kind(self.db), TypeKind::Struct(_)) {
+            let pass = &mut |builder: &mut Self, next, _| {
+                builder.terminate(TerminatorKind::Goto(next), node);
+            };
             let given = &mut |builder: &mut Self, given, element| {
                 let value = match given {
                     Given::Value(value) => builder.take(Place::from(value), element),
@@ -130,10 +130,24 @@ impl<'db> Builder<'db> {
             let copy = builder.copied_part(from, element, node);
             take(builder, copy, element);
         };
+        self.each_walked(source, node, copied);
+    }
+
+    /// Runs `visit` with the place and the type of each element of `source`, in the order a
+    /// `for` loop gives them, for the call `node`. `source` is no value of a class.
+    pub(crate) fn each_walked(
+        &mut self,
+        source: NodeId,
+        node: NodeId,
+        visit: &mut dyn FnMut(&mut Self, Place, Type<'db>),
+    ) {
+        let pass = &mut |builder: &mut Self, next, _| {
+            builder.terminate(TerminatorKind::Goto(next), node);
+        };
         if self.is_dict_loop(source) {
-            self.dict_entries(node, source, copied, pass);
+            self.dict_entries(node, source, visit, pass);
         } else if let Some(walk) = self.walk(source, false) {
-            self.walk_loop((node, node, source), &walk, copied, pass);
+            self.walk_loop((node, node, source), &walk, visit, pass);
         }
     }
 

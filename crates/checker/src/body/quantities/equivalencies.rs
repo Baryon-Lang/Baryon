@@ -21,10 +21,10 @@ use types::{Call, Callee, Float, Key, Primitive, Type, TypeKind};
 const LIBRARY_FILE: &str = "astrobaryon_units_equivalencies";
 
 impl<'db> Body<'db> {
-    /// The type of the call `node`, `value.to(...)` or `value.to_value(...)` as `name` says,
-    /// when `value` is a quantity of type `base`: a conversion through equivalencies when the
-    /// call passes `equivalencies=`, else a conversion checked here (decision 0078). `None`
-    /// for any other method or receiver, which the caller types.
+    /// The type of the call `node`, `value.to(...)` or `value.to_value(...)` as `name` says, when
+    /// `value` is a quantity of type `base`: a conversion through equivalencies when the call
+    /// passes `equivalencies=`, by name or second, else a conversion checked here (decision 0078).
+    /// `None` for any other method or receiver, which the caller types.
     pub(in super::super) fn quantity_to(
         &mut self,
         node: NodeId,
@@ -35,18 +35,27 @@ impl<'db> Body<'db> {
         if self.quantity_parts(value.1).is_none() || !matches!(name, "to" | "to_value") {
             return None;
         }
-        if let (&[unit], &[(keyword, given)]) = (
+        let through = match (
             arguments.positional.as_slice(),
             arguments.keywords.as_slice(),
-        ) && self.tree.text(keyword, self.text) == "equivalencies"
-        {
+        ) {
+            // `q.to(unit, u.parallax())`, the second argument as `AstroPy` also takes it.
+            (&[unit, given], &[]) => Some((unit, given)),
+            (&[unit], &[(keyword, given)])
+                if self.tree.text(keyword, self.text) == "equivalencies" =>
+            {
+                Some((unit, given))
+            }
+            _ => None,
+        };
+        if let Some((unit, given)) = through {
             return Some(self.equivalent_conversion(node, value, name, unit, given));
         }
         let target = if let (&[unit], true) = (
             arguments.positional.as_slice(),
             arguments.keywords.is_empty(),
         ) {
-            Some((unit, self.expression(unit, None)))
+            Some((unit, self.unit_or_text(unit)))
         } else {
             self.untyped(arguments);
             None
@@ -69,7 +78,7 @@ impl<'db> Body<'db> {
         let Some((number, _)) = self.quantity_parts(value.1) else {
             return self.lowerer.unknown();
         };
-        let target = self.expression(unit, None);
+        let target = self.unit_or_text(unit);
         let expected = self.library_class_in(LIBRARY_FILE, "Equivalencies");
         let error = self.library_class_in(LIBRARY_FILE, "UnitConversionError");
         let found = self.expression(given, expected);
@@ -77,6 +86,9 @@ impl<'db> Body<'db> {
             let message = "`Equivalencies` is missing from the standard library";
             return self.lowerer.error(node, message, "cannot be typed", None);
         };
+        if matches!(target.kind(self.db), TypeKind::Unknown) {
+            return target;
+        }
         let TypeKind::Unit(target_unit) = target.kind(self.db) else {
             let message = format!("`{name}` takes the unit to convert to");
             let hint = format!("for example `frequency.{name}(u.nm, equivalencies=u.spectral())`");

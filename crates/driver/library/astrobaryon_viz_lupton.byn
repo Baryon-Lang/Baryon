@@ -36,8 +36,8 @@ class LuptonAsinhStretch(Struct):
 
     stretch: f64  # the value the linear part of the curve reaches
     Q: f64  # how soon the curve turns logarithmic
-    slope: f64  # the factor after the curve
-    soften: f64  # the factor before it
+    _slope: f64  # the factor after the curve
+    _soften: f64  # the factor before it
 
     def __init__(self, stretch: f64 = 5.0, Q: f64 = 8.0) -> Raises[None, ValueError]:
         """A stretch of `stretch` and softening `Q`; a `Q` of nearly 0 counts as 0.1, and one
@@ -51,12 +51,12 @@ class LuptonAsinhStretch(Struct):
             raise ValueError("float division by zero")
         self.stretch = stretch
         self.Q = _bounded(Q)
-        self.slope = _FRACTION / asinh(_FRACTION * self.Q)
-        self.soften = self.Q / stretch
+        self._slope = _FRACTION / asinh(_FRACTION * self.Q)
+        self._soften = self.Q / stretch
 
     def _one(self, x: f64) -> f64:
         """The stretch of one value."""
-        return asinh(x * self.soften) * self.slope
+        return asinh(x * self._soften) * self._slope
 
     def _stretch(self, values: InOut[Array[f64, 1]], clip: bool) -> None:
         """Replaces each of `values` by its stretch, clipped into 0 to 1 first when `clip`."""
@@ -195,7 +195,7 @@ class LinearMapping(Struct):
 
     minimum: list[f64]  # what is black, for red, green and blue
     maximum: f64  # what is white
-    width: f64  # the difference
+    _range: f64  # the difference
 
     def __init__(
         self, minimum: f64 | None = None, maximum: f64 | None = None,
@@ -221,7 +221,7 @@ class LinearMapping(Struct):
             raise ValueError("minimum and maximum values must not be equal")
         self.minimum = [low, low, low]
         self.maximum = high
-        self.width = high - low
+        self._range = high - low
 
     def intensity(
         self, image_r: Array[f64, 2], image_g: Array[f64, 2], image_b: Array[f64, 2],
@@ -235,10 +235,10 @@ class LinearMapping(Struct):
         factors: Array[f64, 2] = Array.zeros((I.shape[0], I.shape[1]))
         for i in range(I.shape[0]):
             for j in range(I.shape[1]):
-                if I[i, j] >= self.width and not I[i, j] <= 0.0:
+                if I[i, j] >= self._range and not I[i, j] <= 0.0:
                     factors[i, j] = _WHITE / I[i, j]
                 elif not I[i, j] <= 0.0:
-                    factors[i, j] = _WHITE / self.width
+                    factors[i, j] = _WHITE / self._range
         return factors
 
     def make_rgb_image(
@@ -267,8 +267,8 @@ class AsinhMapping(Struct):
     """
 
     minimum: list[f64]  # what is black, for red, green and blue
-    slope: f64  # the factor after the curve
-    soften: f64  # the factor before it
+    _slope: f64  # the factor after the curve
+    _soften: f64  # the factor before it
 
     def __init__(self, minimum: f64, stretch: f64, Q: f64 = 8.0) -> Raises[None, ValueError]:
         """The mapping with `minimum` as black in every band, a linear part up to `stretch`, and
@@ -276,8 +276,8 @@ class AsinhMapping(Struct):
         `ZeroDivisionError`."""
         self.minimum = [minimum, minimum, minimum]
         slope, soften = _curve(stretch, Q)
-        self.slope = slope
-        self.soften = soften
+        self._slope = slope
+        self._soften = soften
 
     def __init__(
         self, minimum: Owned[list[f64]], stretch: f64, Q: f64 = 8.0,
@@ -288,8 +288,8 @@ class AsinhMapping(Struct):
             raise ValueError("please provide 1 or 3 values for minimum.")
         self.minimum = minimum
         slope, soften = _curve(stretch, Q)
-        self.slope = slope
-        self.soften = soften
+        self._slope = slope
+        self._soften = soften
 
     def intensity(
         self, image_r: Array[f64, 2], image_g: Array[f64, 2], image_b: Array[f64, 2],
@@ -303,7 +303,7 @@ class AsinhMapping(Struct):
         for i in range(I.shape[0]):
             for j in range(I.shape[1]):
                 if not I[i, j] <= 0.0:
-                    factors[i, j] = asinh(I[i, j] * self.soften) * self.slope / I[i, j]
+                    factors[i, j] = asinh(I[i, j] * self._soften) * self._slope / I[i, j]
         return factors
 
     def make_rgb_image(

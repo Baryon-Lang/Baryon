@@ -1,7 +1,8 @@
 //! `a.T` and `a.reshape(shape)`, views of an array's memory under the rules slices follow
 //! (decision 0074, roadmap 1.14.8).
 //!
-//! - `a.T` of a rank-2 `Array`, `Fixed` or slice is its transpose, an `Array` of rank 2.
+//! - `a.T` of a rank-2 `Array`, `Fixed` or slice is its transpose, an `Array` of rank 2, and
+//!   `a.transpose()` is the same view (roadmap 1.14.30).
 //! - `a.reshape(n, m)` or `a.reshape((n, m))`, of 1 to 4 `int` lengths, reads the elements of
 //!   an array in a new shape, an `Array` of that rank. It is a view of a variable or a `Fixed`
 //!   array, and of a new array such as `a.copy()` it views that array for the statement.
@@ -43,6 +44,44 @@ impl<'db> Body<'db> {
         Type::new(self.db, TypeKind::Array { element, rank: 2 })
     }
 
+    /// The type of `a.transpose()`, the call `node` of the array `base`: the view `a.T` is.
+    pub(super) fn transpose_call(
+        &mut self,
+        node: NodeId,
+        base: Type<'db>,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        if arguments.positional.is_empty() && arguments.keywords.is_empty() {
+            return self.transpose(node, base);
+        }
+        self.untyped(arguments);
+        self.lowerer.error(
+            node,
+            "`transpose` takes no arguments yet",
+            "an order of axes is not built yet",
+            Some("`a.transpose()` turns a matrix, as `a.T` does"),
+        )
+    }
+
+    /// The type of `a.flatten()`, the call `node` of the array `base` of `element`s: a new
+    /// `Array` of rank 1, never a view.
+    pub(super) fn flattened(
+        &mut self,
+        node: NodeId,
+        element: Type<'db>,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        if arguments.positional.is_empty() && arguments.keywords.is_empty() {
+            return Type::new(self.db, TypeKind::Array { element, rank: 1 });
+        }
+        self.untyped(arguments);
+        let hint = "it reads the elements row by row, `NumPy`'s `order=\"C\"`; for column by \
+                    column, flatten the transpose: `m.T.flatten()`";
+        let message = "`flatten` takes no arguments";
+        self.lowerer
+            .error(node, message, "arguments given", Some(hint))
+    }
+
     /// The type of `a.reshape(...)`, the call `node` of the array `base` of `element`s with
     /// `arguments`: an `Array` with one dimension per length.
     pub(super) fn reshape(
@@ -56,17 +95,29 @@ impl<'db> Body<'db> {
             TypeKind::Primitive(Primitive::Integer(Integer::I64)),
         );
         let lengths = self.reshape_lengths(arguments);
+        // One tuple held in a variable or read from another array, `a.reshape(b.shape)`, gives
+        // as many dimensions as it has items (roadmap 1.7.100).
+        let mut dimensions = lengths.len();
         let mut failed = false;
+        // One length written `-1` is worked out from the others when the program runs (decision
+        // 0074, amended 2026-12-24); two leave no way to tell.
+        let mut inferred = false;
         for &length in &lengths {
             let found = self.expression(length, Some(int));
+            if let (TypeKind::Tuple(items), 1) = (found.kind(self.db), lengths.len())
+                && items.iter().all(|&item| item == int)
+            {
+                dimensions = items.len();
+                continue;
+            }
             failed |= !relations::compatible(self.db, int, found);
             self.expect(length, int, found, "each length is");
-            if self.is_minus_one(length) {
+            if self.is_minus_one(length) && std::mem::replace(&mut inferred, true) {
                 self.lowerer.error(
                     length,
-                    "a length of `-1` in `reshape` is not built yet",
-                    "worked out from the others in NumPy",
-                    Some("write the length out: `a.size // n`"),
+                    "only one length of `reshape` may be `-1`",
+                    "a second length to work out",
+                    Some("`-1` is worked out from the other lengths, so write this one out"),
                 );
                 failed = true;
             }
@@ -82,9 +133,8 @@ impl<'db> Body<'db> {
                 None,
             );
         }
-        if lengths.is_empty() || lengths.len() > 4 {
-            let found = lengths.len();
-            let message = format!("`reshape` takes 1 to 4 lengths, found {found}");
+        if dimensions == 0 || dimensions > 4 {
+            let message = format!("`reshape` takes 1 to 4 lengths, found {dimensions}");
             return self.lowerer.error(
                 node,
                 &message,
@@ -110,7 +160,7 @@ impl<'db> Body<'db> {
         if failed {
             return self.lowerer.unknown();
         }
-        let rank = u32::try_from(lengths.len()).unwrap_or(4);
+        let rank = u32::try_from(dimensions).unwrap_or(4);
         Type::new(self.db, TypeKind::Array { element, rank })
     }
 
@@ -125,7 +175,7 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Whether `node` is written `-1`.
+    /// Whether `node` is written `-1`, as lowering's `views` module asks too.
     fn is_minus_one(&self, node: NodeId) -> bool {
         self.tree.kind(node) == SyntaxKind::UnaryOperation
             && self.tree.text(node, self.text).replace(' ', "") == "-1"
@@ -181,8 +231,8 @@ impl<'db> Body<'db> {
             .is_none_or(|parameter| parameter.mode == Mode::Owned)
     }
 
-    /// Whether `node` is a view `a.T` or `a.reshape(...)` gives, which cannot be kept, of an
-    /// array or of a quantity's array.
+    /// Whether `node` is a view `a.T`, `a.transpose()` or `a.reshape(...)` gives, which cannot
+    /// be kept, of an array or of a quantity's array.
     pub(in crate::body) fn is_array_view(&self, node: NodeId) -> bool {
         let (attribute, value) = match self.tree.kind(node) {
             SyntaxKind::Attribute => (Some(node), self.tree.child(node, Role::Value)),
@@ -199,11 +249,17 @@ impl<'db> Body<'db> {
         if self.tree.kind(attribute) != SyntaxKind::Attribute {
             return false;
         }
-        let wanted = if node == attribute { "T" } else { "reshape" };
+        let wanted = |name: &str| {
+            if node == attribute {
+                name == "T"
+            } else {
+                matches!(name, "reshape" | "transpose")
+            }
+        };
         let named = self
             .tree
             .child(attribute, Role::Attribute)
-            .is_some_and(|name| self.tree.text(name, self.text) == wanted);
+            .is_some_and(|name| wanted(self.tree.text(name, self.text)));
         // A quantity's array has the same views, in its unit (roadmap 1.9.983, Neon's #1228).
         named
             && self.typed.expression(value).is_some_and(|ty| {
@@ -212,6 +268,56 @@ impl<'db> Body<'db> {
                     TypeKind::Array { .. } | TypeKind::Fixed { .. }
                 )
             })
+    }
+
+    /// The array that `node` reshapes, `a` of `a.reshape(...)`, when it is an `Array`. `None` for
+    /// any other expression, and for a `Fixed` or a quantity array.
+    fn reshaped(&self, node: NodeId) -> Option<NodeId> {
+        if self.tree.kind(node) != SyntaxKind::Call || !self.is_array_view(node) {
+            return None;
+        }
+        let function = self.tree.child(node, Role::Function)?;
+        let name = self.tree.child(function, Role::Attribute)?;
+        let array = self.tree.child(function, Role::Value)?;
+        let ty = self.typed.expression(array)?;
+        (self.tree.text(name, self.text) == "reshape"
+            && matches!(ty.kind(self.db), TypeKind::Array { .. }))
+        .then_some(array)
+    }
+
+    /// Whether `node` is `a.reshape(...)` of an array made in the same expression, by a call or an
+    /// operation, as in `Array.arange(15).reshape(3, 5)`. Nothing else holds that array, so
+    /// keeping its reshape keeps the array itself in its new shape, with no copy (decision 0074,
+    /// amended 2026-12-24). A `Fixed` array's elements are not memory that can be handed over, and
+    /// a conditional may lend an array that has a name, so the reshape of either is a view.
+    pub(in crate::body) fn reshapes_new_array(&self, node: NodeId) -> bool {
+        self.reshaped(node).is_some_and(|array| {
+            matches!(
+                self.tree.kind(array),
+                SyntaxKind::Call
+                    | SyntaxKind::BinaryOperation
+                    | SyntaxKind::UnaryOperation
+                    | SyntaxKind::Compare
+            ) && !self.is_array_view(array)
+        })
+    }
+
+    /// How to keep the view `node` in a name: with a copy. The reshape of an array that has a name
+    /// says why it needs one, since that of an array made in the same expression does not.
+    pub(in crate::body) fn kept_view_advice(&self, node: NodeId) -> String {
+        let view = self.tree.text(node, self.text);
+        match self.reshaped(node) {
+            Some(array) if self.tree.kind(array) == SyntaxKind::Name => format!(
+                "`{}` still holds this array, so to keep it in another shape, copy it: \
+                 `{view}.copy()`; only an array made in the same expression, as in \
+                 `Array.arange(6).reshape(2, 3)`, needs no copy",
+                self.tree.text(array, self.text)
+            ),
+            _ => format!(
+                "a view can be passed to a call or assigned to, but to keep it, copy it: \
+                 `{view}.copy()`"
+            ),
+        }
     }
 
     /// Reports `target`, a target of unpacking or of a `for` loop, when it is a view of an

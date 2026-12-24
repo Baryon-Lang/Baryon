@@ -55,10 +55,14 @@ impl<'db> Function<'_, '_, 'db> {
         let copy = self.emit(&format!(
             "call ptr @baryon_rt_dict_copy(ptr {table}, ptr {location})"
         ));
-        if self.has_parts(shape.key) || self.has_parts(shape.value) {
-            self.each_entry(&copy, &shape, &mut |function, key, value| {
-                function.own_parts(key, shape.key, None)?;
-                function.own_parts(value, shape.value, None)
+        let parts: Vec<_> = shape.parts().collect();
+        if parts.iter().any(|&(_, ty)| self.has_parts(ty)) {
+            self.each_entry(&copy, &shape, &mut |function, pair| {
+                for &(field, ty) in &parts {
+                    let at = function.pair_part(pair, &shape, field)?;
+                    function.own_parts(&at, ty, None)?;
+                }
+                Ok(())
             })?;
         }
         self.line(&format!("store ptr {copy}, ptr {address}"));
@@ -149,11 +153,16 @@ impl<'db> Function<'_, '_, 'db> {
             let from = function.emit(&format!(
                 "getelementptr inbounds {llvm}, ptr {data}, i64 {from}"
             ));
-            let value = function.emit(&format!("load {llvm}, ptr {from}"));
+            let value = if function.types.large(element) {
+                function.load_large(&llvm, &from)
+            } else {
+                function.emit(&format!("load {llvm}, ptr {from}"))
+            };
+            let from = function.large_address(&value, element)?;
             let to = function.emit(&format!(
                 "getelementptr inbounds {llvm}, ptr {buffer}, i64 {to}"
             ));
-            function.line(&format!("store {llvm} {value}, ptr {to}"));
+            function.store_from(&to, (element, &llvm), &value, from.as_deref())?;
             // A whole-value store leaves padding undefined (roadmap 1.9.1126).
             function.zero_padding(&to, element)
         };

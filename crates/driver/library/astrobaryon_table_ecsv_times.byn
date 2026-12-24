@@ -34,7 +34,8 @@ def ecsv_times(
 def times_read(
     data: Array[u8, 1], bounds: Array[i64, 2], kind: str, column: int, columns: int, name: str
 ) -> Raises[Time[Array[f64, 1]], OSError | ValueError]:
-    """`ecsv_times` for the one format, scale and precision `kind`."""
+    """`ecsv_times` for the one format, scale and precision `kind`, which in a VOTable may go on
+    with the Julian date that the numbers count from and how many of them make a day."""
     rows = csv_rows(bounds)
     cells = csv_column(bounds, columns, column)
     for row in range(rows):
@@ -49,6 +50,11 @@ def times_read(
     if time_cells(format) == "float64":
         numbers = csv_floats(data, bounds, column, columns, False, name)
         try:
+            if len(parts) > 3:
+                # A VOTable's times count from a date of their own, in a unit of their own.
+                first = Array.fill((rows,), float(parts[3]))
+                days = numbers / float(parts[4])
+                return Time(first, days, format="jd", scale=scale, precision=precision)
             return Time(numbers, format=format, scale=scale, precision=precision)
         except ValueError as error:
             raise ValueError(f"column '{name}': {error.message}")
@@ -76,13 +82,13 @@ def ecsv_time_cells(times: Time[Array[f64, 1]]) -> Raises[list[str], OSError | V
     nearest `f64` to a Julian date is within 20 microseconds. Raises `ValueError` for a `datetime`
     in a leap second, which that format cannot hold. It never raises `OSError`: the compiler calls
     it for `Table.write`, and its errors must be that call's."""
-    kind = times.format_code
+    kind = times._format_code
     if time_cells(times.format) == "float64":
-        numbers = numbers_written(times.jd1, times.jd2, times.scale_code, kind)
+        numbers = numbers_written(times.jd1, times.jd2, times._scale_code, kind)
         return csv_float_cells(numbers, "nan")
     if kind == DATETIME:
         dates = times.to_datetime()
         return [date.replace(" ", "T") for date in dates]
     return ecsv_text_cells(
-        texts_written(times.jd1, times.jd2, times.scale_code, times.precision, kind)
+        texts_written(times.jd1, times.jd2, times._scale_code, times.precision, kind)
     )

@@ -1,0 +1,151 @@
+"""Internal file of `images` (roadmap 4.8.39): filters that weigh the 9 or 25 pixels around each,
+Pillow's ready-made ones among them, and to the same numbers. A program cannot import this file.
+
+The arithmetic and the ready-made weights are those of Pillow's `Filter.c` and `ImageFilter.py`,
+followed step for step; `THIRD-PARTY-NOTICES.md` has its license.
+"""
+
+
+class Weights(Struct):
+    """The weights of the pixels around one, `side` by `side`, 3 or 5, the lowest row first as in
+    Pillow, and what is added to the sum, on the scale of 0 to 255."""
+
+    side: int
+    values: Array[f32, 1]
+    offset: f32
+
+
+def weights_of(
+    side: int, values: list[f64], scale: f64, offset: f64
+) -> Weights:
+    """The weights `values`, `side` times `side` of them, each divided by `scale`."""
+    held: Array[f32, 1] = Array.zeros(len(values), f32)
+    for i in range(len(values)):
+        held[i] = f32(values[i]) / f32(scale)
+    return Weights(side, held, f32(offset))
+
+
+def kernel_named(name: str) -> Raises[Weights, ValueError]:
+    """The ready-made filter called `name`, one of the constants of `images.ImageFilter`.
+
+    # Errors
+
+    `ValueError` for another name.
+    """
+    if name == "BLUR":
+        ring = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+        for last in [1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]:
+            ring.append(last)
+        return weights_of(5, ring, 16.0, 0.0)
+    if name == "CONTOUR":
+        return _around(-1.0, -1.0, 8.0, 1.0, 255.0)
+    if name == "DETAIL":
+        return _around(0.0, -1.0, 10.0, 6.0, 0.0)
+    if name == "EDGE_ENHANCE":
+        return _around(-1.0, -1.0, 10.0, 2.0, 0.0)
+    if name == "EDGE_ENHANCE_MORE":
+        return _around(-1.0, -1.0, 9.0, 1.0, 0.0)
+    if name == "EMBOSS":
+        return weights_of(3, [-1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0], 1.0, 128.0)
+    if name == "FIND_EDGES":
+        return _around(-1.0, -1.0, 8.0, 1.0, 0.0)
+    if name == "SHARPEN":
+        return _around(-2.0, -2.0, 32.0, 16.0, 0.0)
+    if name == "SMOOTH":
+        return _around(1.0, 1.0, 5.0, 13.0, 0.0)
+    if name == "SMOOTH_MORE":
+        rings = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 5.0, 5.0, 5.0, 1.0, 1.0, 5.0, 44.0, 5.0, 1.0]
+        for last in [1.0, 5.0, 5.0, 5.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]:
+            rings.append(last)
+        return weights_of(5, rings, 100.0, 0.0)
+    raise ValueError(f"no filter is called '{name}': images.ImageFilter has the names")
+
+
+def _around(corner: f64, side: f64, middle: f64, scale: f64, offset: f64) -> Weights:
+    """The 3 by 3 weights with one value at the corners, one at the sides and one in the middle."""
+    values = [corner, side, corner, side, middle, side, corner, side, corner]
+    return weights_of(3, values, scale, offset)
+
+
+def convolved(samples: Array[u8, 3], weights: Weights) -> Array[u8, 3]:
+    """8-bit `samples` with each replaced by the weighed sum of those around it in its channel,
+    alpha too. The outermost pixels, one deep or two, stay as they are."""
+    return _convolved(samples, weights, weights.offset + f32(0.5), _from_byte, _cut_to_byte)
+
+
+def convolved(samples: Array[u16, 3], weights: Weights) -> Array[u16, 3]:
+    """The same for 16-bit `samples`. The offset is scaled with the samples."""
+    start = weights.offset * f32(257) + f32(0.5)
+    return _convolved(samples, weights, start, _from_word, _cut_to_word)
+
+
+def convolved(samples: Array[f32, 3], weights: Weights) -> Array[f32, 3]:
+    """The same for float `samples`, neither rounded nor clipped."""
+    return _convolved(samples, weights, weights.offset / f32(255), _same, _same)
+
+
+def _convolved[T: Number](
+    samples: Array[T, 3], weights: Weights, start: f32, load: Callable[[T], f32],
+    store: Callable[[f32], T],
+) -> Array[T, 3]:
+    """`convolved` for any number type, with `start` added to each sum. A row of weights is summed
+    by itself first, as in Pillow, since the order shows in the last digit."""
+    rows, columns, channels = samples.shape
+    out = samples.copy()
+    reach = weights.side // 2
+    if rows <= 2 * reach or columns <= 2 * reach:
+        return out
+    width = columns * channels
+    for row in prange(reach, rows - reach):
+        totals: Array[f32, 1] = Array.zeros(width, f32)
+        totals.fill(start)
+        line: Array[f32, 1] = Array.zeros(width, f32)
+        for i in range(weights.side):
+            for column in range(columns):
+                for channel in range(channels):
+                    line[column * channels + channel] = load(
+                        samples[row + reach - i, column, channel]
+                    )
+            if reach == 1:
+                a, b = weights.values[3 * i], weights.values[3 * i + 1]
+                c = weights.values[3 * i + 2]
+                for at in range(channels, width - channels):
+                    sides = line[at - channels] * a + line[at] * b
+                    totals[at] += sides + line[at + channels] * c
+            else:
+                far = 2 * channels
+                a, b = weights.values[5 * i], weights.values[5 * i + 1]
+                c, d = weights.values[5 * i + 2], weights.values[5 * i + 3]
+                e = weights.values[5 * i + 4]
+                for at in range(far, width - far):
+                    sides = line[at - far] * a + line[at - channels] * b + line[at] * c
+                    totals[at] += sides + line[at + channels] * d + line[at + far] * e
+        for column in range(reach, columns - reach):
+            for channel in range(channels):
+                out[row, column, channel] = store(totals[column * channels + channel])
+    return out
+
+
+def _from_byte(sample: u8) -> f32:
+    """An 8-bit sample as a float, its number unchanged."""
+    return f32(sample)
+
+
+def _from_word(sample: u16) -> f32:
+    """The same for a 16-bit sample."""
+    return f32(sample)
+
+
+def _same(sample: f32) -> f32:
+    """A float sample as it is."""
+    return sample
+
+
+def _cut_to_byte(number: f32) -> u8:
+    """`number` clipped to 0 to 255, its fraction cut off."""
+    return u8(int(min(max(number, f32(0)), f32(255))))
+
+
+def _cut_to_word(number: f32) -> u16:
+    """`number` clipped to 0 to 65535, its fraction cut off."""
+    return u16(int(min(max(number, f32(0)), f32(65535))))

@@ -27,8 +27,11 @@ impl<'db> Body<'db> {
             self.raise_again(target);
             return;
         }
+        if targets.len() > 1 {
+            return self.several_targets(&targets, value);
+        }
         let expected = match targets.as_slice() {
-            [target] => self.declared(*target),
+            [target] => self.declared(*target).map(|ty| self.without_units(ty)),
             _ => None,
         };
         let ty = self.swap_or_value(&targets, value, expected);
@@ -40,22 +43,17 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Whether `y, x = value`, with the targets `targets`, only reads `value`, a list of type
-    /// `ty` whose elements are copies, so a borrowed list may be unpacked and any list stays
-    /// usable. A list whose elements own memory gives them to the names, and moves.
-    fn unpacks_copies(&self, targets: &[NodeId], ty: Type<'db>) -> bool {
-        matches!(targets, [target] if self.tree.kind(*target) == SyntaxKind::Tuple)
-            && matches!(ty.kind(self.db), TypeKind::List(element) if !self.moves(*element))
-    }
-
     /// `target = value` for one attribute or subscript `target`: checks the place, then the
     /// value in its context.
-    fn place_assignment(&mut self, target: NodeId, value: NodeId) {
+    pub(super) fn place_assignment(&mut self, target: NodeId, value: NodeId) {
         {
             // The place's type is the value's context, so `p.mass = 2` on an `f32` field
             // makes `2` an `f32`, as `x: f32 = 2` does.
             // `path.name = "x"` is reported before `change`, which would add that a borrowed
             // `path` cannot change; a part reached through a field is reported once typed.
+            if self.hdu_data_store(target, value) {
+                return;
+            }
             if self.path_part_changed(target) || self.property_changed(target) {
                 self.expression(value, None);
                 return;
@@ -80,10 +78,7 @@ impl<'db> Body<'db> {
                 return;
             }
             self.change(target);
-            if self.array_element_unassignable(target)
-                || self.frame_attribute_assigned(target)
-                || self.device_slice_assigned(target, held)
-            {
+            if self.frame_attribute_assigned(target) || self.device_slice_assigned(target, held) {
                 self.expression(value, None);
                 return;
             }
@@ -94,9 +89,15 @@ impl<'db> Body<'db> {
             self.assigned_complex_part(target);
             self.assigned_state_element(target);
             self.assigned_module_member(target);
+            if self.is_text_array_target(target) && !self.is_chosen_text(target) {
+                // The array takes a copy of the text, so a variable given stays usable.
+                let ty = self.expression(value, Some(held));
+                self.expect(value, held, ty, "the elements hold");
+                return;
+            }
             // A slice takes a number for every element, `a[1:n] = 0.0` (reference, "Slices").
             // So do the elements an array chooses, `a[a < 0.0] = 0.0` (roadmap 3.13.1).
-            let chosen = self.is_selection(target);
+            let chosen = self.is_selection(target) || self.is_chosen_text(target);
             let filled = self.filled_element(target, held, chosen);
             let ty = self.expression(value, Some(filled.unwrap_or(held)));
             if let Some(element) = filled
@@ -141,13 +142,14 @@ impl<'db> Body<'db> {
                     };
                     self.expect(value, held, ty, "the target holds");
                 }
+                None if self.one_value_for_all((value, ty), (target, held)) => {}
                 None => self.expect(value, held, ty, "the target holds"),
             }
         }
     }
 
     /// Checks the value assigned to the elements an array chooses, `a[mask] = value`: one
-    /// `element`, set in every chosen element, or, for an array of numbers or `bool`s, an
+    /// `element`, set in every chosen element, or, for an array of numbers, `bool`s or text, an
     /// array of the type `held` that `a` has, or of lower rank, which gives each chosen element
     /// or row its own value, as in `NumPy` (roadmap 1.14.11 and 1.14.20). The array is only
     /// read. `ty` is the value's type.
@@ -157,10 +159,13 @@ impl<'db> Body<'db> {
         (element, held): (Type<'db>, Type<'db>),
         ty: Type<'db>,
     ) {
-        let numbers = matches!(element.kind(self.db), TypeKind::Primitive(_));
+        let several = matches!(
+            element.kind(self.db),
+            TypeKind::Primitive(_) | TypeKind::Str
+        );
         if self.is_scalar(ty) || ty == element {
             self.expect(value, element, ty, "each chosen element holds");
-        } else if numbers && !self.broadcasts_into(ty, held) && !relations::is_unknown(self.db, ty)
+        } else if several && !self.broadcasts_into(ty, held) && !relations::is_unknown(self.db, ty)
         {
             let message = format!(
                 "the chosen elements take one `{}` or an `{}`, found `{}`",
@@ -177,7 +182,7 @@ impl<'db> Body<'db> {
             };
             self.lowerer
                 .error(value, &message, "neither of them", Some(&note));
-        } else if !numbers && !relations::is_unknown(self.db, ty) {
+        } else if !several && !relations::is_unknown(self.db, ty) {
             let message = format!(
                 "the chosen elements take one `{}`, found `{}`",
                 self.show(element),
@@ -201,7 +206,9 @@ impl<'db> Body<'db> {
         while let TypeKind::List(inner) = *ty.kind(self.db) {
             (ty, rank) = (inner, rank + 1);
         }
-        if rank > 0 {
+        if rank == 1 && matches!(ty.kind(self.db), TypeKind::Str) {
+            ty = Type::new(self.db, TypeKind::TextArray);
+        } else if rank > 0 {
             ty = Type::new(self.db, TypeKind::Array { element: ty, rank });
         }
         match (ty.kind(self.db), held.kind(self.db)) {
@@ -226,6 +233,7 @@ impl<'db> Body<'db> {
             &TypeKind::OptionalArray(element) if chosen => {
                 Some(Type::new(self.db, TypeKind::Optional(element)))
             }
+            TypeKind::TextArray if chosen => Some(Type::new(self.db, TypeKind::Str)),
             _ => None,
         }
     }
@@ -306,8 +314,8 @@ impl<'db> Body<'db> {
             self.expression(value, None);
             return;
         }
-        // `words[0] += "!"` writes an element as `words[0] = ...` does, which an array of text
-        // cannot hold yet (roadmap 1.9.892, Neon's issue #1350).
+        // `words[0] += "!"` on an array of text is not built (roadmap 1.9.892, Neon's issue
+        // #1350).
         if self.array_element_unassignable(target) {
             self.expression(value, None);
             return;
@@ -367,7 +375,9 @@ impl<'db> Body<'db> {
             );
             return;
         }
-        if self.list_grown(statement, operator, current, (value, operand)) {
+        if self.list_grown(statement, operator, current, (value, operand))
+            || self.set_changed_in_place(operator, (target, current), (value, operand))
+        {
             return;
         }
         // `bids += 1.0` is `bids = bids + 1.0` for an array with missing values.
@@ -491,6 +501,9 @@ impl<'db> Body<'db> {
                     }
                     // The number of elements is checked at run time.
                     TypeKind::List(element) => vec![*element; targets.len()],
+                    TypeKind::Array { element, .. } if self.unpacked_array(ty).is_some() => {
+                        vec![*element; targets.len()]
+                    }
                     TypeKind::Unknown => vec![ty; targets.len()],
                     // A number type parameter's value holds no parts (roadmap 1.9.430).
                     _ if relations::is_open(self.db, ty) && !self.scalar_parameter(ty) => {
@@ -502,10 +515,7 @@ impl<'db> Body<'db> {
                             self.show(ty),
                             targets.len()
                         );
-                        let hint = (self.show(ty) == "Figure").then_some(
-                            "a figure owns its axes: for one set write `ax = plt.axes()`, and for \
-                             a grid `fig = plt.subplots(2, 2)`, then `fig.axes[0].plot(x, y)`",
-                        );
+                        let hint = self.unpacking_hint(ty);
                         self.lowerer
                             .error(target, &message, "does not match the value", hint);
                         vec![self.lowerer.unknown(); targets.len()]

@@ -13,12 +13,12 @@ from astrobaryon.coordinates import SkyCoord
 
 def main() -> Raises[None, ValueError | IndexError]:
     catalog = SkyCoord(
-        ra=Array([83.8221, 83.8186, 83.8259, 83.8105, 83.8330, 83.8015]) * u.deg,
-        dec=Array([-5.3911, -5.3897, -5.3870, -5.3950, -5.3920, -5.3840]) * u.deg,
+        ra=[83.8221, 83.8186, 83.8259, 83.8105, 83.8330, 83.8015] * u.deg,
+        dec=[-5.3911, -5.3897, -5.3870, -5.3950, -5.3920, -5.3840] * u.deg,
     )
     found = SkyCoord(
-        l=Array([209.01374, 209.01080, 209.01200, 209.01980, 209.00500]) * u.deg,
-        b=Array([-19.38160, -19.38400, -19.37640, -19.37225, -19.39000]) * u.deg,
+        l=[209.01374, 209.01080, 209.01200, 209.01980, 209.00500] * u.deg,
+        b=[-19.38160, -19.38400, -19.37640, -19.37225, -19.39000] * u.deg,
         frame="galactic",
     )
     idx, d2d, d3d = found.match_to_catalog_sky(catalog)

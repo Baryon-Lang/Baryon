@@ -1,0 +1,329 @@
+"""Lines and circles for the `images.analysis` module (roadmap 4.8.53): scikit-image 0.26.0's
+`hough_line`, `hough_circle`, the peaks of both, and `circle_perimeter`.
+
+In a Hough transform every marked pixel votes for each line or circle that could pass through it.
+The ones with the most votes are in the picture.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, cos, hypot, isfinite, pi, sin, sqrt
+
+from images_analysis_labels import label
+from images_analysis_levels import check_room
+from ndimage_rank import maximum_filter1d
+
+# How far from 0 a circle's centre may be: 2**62, so that no place on the circle leaves `int`.
+_FAR: Final = 4611686018427387904
+
+
+def circle_perimeter(
+    r: int, c: int, radius: int, shape: tuple[int, int] | None = None,
+) -> Raises[tuple[Array[int, 1], Array[int, 1]], ValueError]:
+    """The rows and the columns of the pixels on a circle about row `r` and column `c`, by
+    Bresenham's method; some come twice. With the `shape` of a picture, only those inside it. Raises
+    `ValueError` for a `radius` below 0 or so large that the places would take more than 8 GB, and
+    for a centre 2**62 or more from 0."""
+    if radius < 0:
+        raise ValueError(f"radius must be 0 or more, not {radius}")
+    if not (-_FAR < r < _FAR and -_FAR < c < _FAR):
+        raise ValueError(f"the centre ({r}, {c}) is too far away")
+    check_room(16, radius, "the places on the circle")
+    rows: list[int] = []
+    columns: list[int] = []
+    along, down = 0, radius
+    error = 3 - 2 * radius
+    while down >= along:
+        for turn in range(8):
+            row, column = (down, along) if turn < 4 else (along, down)
+            row = r + (row if turn % 2 == 0 else -row)
+            column = c + (column if turn % 4 < 2 else -column)
+            if shape is not None:
+                if not (0 <= row < shape[0] and 0 <= column < shape[1]):
+                    continue
+            rows.append(row)
+            columns.append(column)
+        if error < 0:
+            error += 4 * along + 6
+        else:
+            error += 4 * (along - down) + 10
+            down -= 1
+        along += 1
+    return (Array(rows), Array(columns))
+
+
+def hough_line(
+    image: Array[bool, 2], theta: Array[f64, 1] | None = None,
+) -> Raises[tuple[Array[int, 2], Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The votes of the True pixels of `image`, such as those of `canny`, for straight lines: an
+    array with a row for each distance of a line from the top left corner and a column for each
+    angle, then the angles and the distances. An angle is that of the shortest way from the corner
+    to the line, 0 for an upright line. `theta` gives the angles in radians; by default they are 180
+    from a quarter turn below 0 to one above. `hough_line_peaks` picks the lines. Cost: one vote for
+    each pixel and angle.
+
+    Raises `ValueError` for an angle that is not a finite number, and for so many angles that the
+    votes would take more than 8 GB."""
+    if theta is None:
+        return _line_votes(image, Array.linspace(-pi / 2.0, pi / 2.0, 180, endpoint=False))
+    return _line_votes(image, theta.copy())
+
+
+def hough_line(
+    image: Array[u8, 2], theta: Array[f64, 1] | None = None,
+) -> Raises[tuple[Array[int, 2], Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The same for a picture of bytes, each pixel above 0 voting once."""
+    return hough_line(image != u8(0), theta)
+
+
+def hough_line(
+    image: Array[f64, 2], theta: Array[f64, 1] | None = None,
+) -> Raises[tuple[Array[int, 2], Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The same for a picture of floats, each pixel that is not 0 voting once."""
+    return hough_line(image != 0.0, theta)
+
+
+def _line_votes(
+    image: Array[bool, 2], angles: Owned[Array[f64, 1]],
+) -> Raises[tuple[Array[int, 2], Array[f64, 1], Array[f64, 1]], ValueError]:
+    """What `hough_line` gives for these angles."""
+    rows, columns = image.shape
+    count = len(angles)
+    farthest = int(ceil(sqrt(f64(rows * rows + columns * columns))))
+    for k in range(count):
+        if not isfinite(angles[k]):
+            raise ValueError(f"theta must hold finite angles, not {angles[k]}")
+    check_room(count, 2 * farthest + 1, f"the votes for {count} angles")
+    down, along = image.nonzero()
+    by_angle: Array[int, 2] = Array.zeros((count, 2 * farthest + 1), int)
+    for k in prange(count):
+        across, up = cos(angles[k]), sin(angles[k])
+        for pixel in range(len(down)):
+            distance = across * f64(along[pixel]) + up * f64(down[pixel])
+            place = int(distance + 0.5) if distance > 0.0 else int(distance - 0.5)
+            by_angle[k, place + farthest] += 1
+    distances = Array.linspace(-f64(farthest), f64(farthest), 2 * farthest + 1)
+    return (by_angle.T.copy(), angles, distances)
+
+
+def hough_circle(
+    image: Array[bool, 2], radius: Array[int, 1], normalize: bool = True,
+    full_output: bool = False,
+) -> Raises[Array[f64, 3], ValueError]:
+    """The votes of the True pixels of `image`, such as those of `canny`, for circles: for each
+    `radius` in pixels, an array as large as the picture with the votes for a circle about each
+    pixel. With `normalize` they are divided by how many pixels the circle has, so that 1 is a whole
+    circle. With `full_output` each array has a margin as wide as the largest radius on every side,
+    for circles whose middle is outside the picture. `hough_circle_peaks` picks the circles. Cost:
+    one vote for each pixel of the picture and of each circle.
+
+    Raises `ValueError` for a radius below 0, and for so many or so large ones that the votes would
+    take more than 8 GB."""
+    rows, columns = image.shape
+    count = len(radius)
+    for k in range(count):
+        if radius[k] < 0:
+            raise ValueError(f"radius must be 0 or more, not {radius[k]}")
+        check_room(16, radius[k], "the places on the circle")
+    margin = radius.max() if full_output and count > 0 else 0
+    check_room(margin, 1, "the votes about the picture")
+    height, width = rows + 2 * margin, columns + 2 * margin
+    check_room(height, width, "the votes for one radius")
+    check_room(count, height * width, f"the votes for {count} radii")
+    down, along = image.nonzero()
+    votes = Array.zeros((count, height, width))
+    for k in prange(count):
+        try:
+            ring_rows, ring_columns = circle_perimeter(0, 0, radius[k])
+            size = len(ring_rows)
+            share = 1.0 / f64(size) if normalize else 1.0
+            for pixel in range(len(down)):
+                for step in range(size):
+                    row = down[pixel] + margin + ring_rows[step]
+                    column = along[pixel] + margin + ring_columns[step]
+                    if 0 <= row < height and 0 <= column < width:
+                        votes[k, row, column] += share
+        except ValueError:
+            continue
+    return votes
+
+
+def hough_circle(
+    image: Array[bool, 2], radius: int, normalize: bool = True, full_output: bool = False,
+) -> Raises[Array[f64, 3], ValueError]:
+    """The same for one radius: an array of one layer."""
+    return hough_circle(image, Array([radius]), normalize, full_output)
+
+
+class _Peaks(Struct):
+    """The peaks of an array of votes, the highest first."""
+
+    votes: list[f64]
+    columns: list[int]
+    rows: list[int]
+
+
+def _peaks_of(
+    space: Array[f64, 2], apart_along: int, apart_down: int, threshold: f64 | None,
+    most: int | None,
+) -> Raises[_Peaks, RuntimeError | ValueError]:
+    """The places of `space` with more votes than `threshold`, half the most by default, that none
+    within `apart_down` rows and `apart_along` columns beats, `most` of them at most. Past its first
+    and last column the array goes on at the other end, upside down, as the angles of lines do; of
+    places that touch, the middle one is given."""
+    if apart_along < 0 or apart_down < 0:
+        raise ValueError("the least distances between peaks must be 0 or more")
+    rows, columns = space.shape
+    result = _Peaks([], [], [])
+    if space.size == 0:
+        return result
+    level = 0.5 * space.max() if threshold is None else threshold
+    wide, high = min(apart_along, columns), min(apart_down, rows)
+    highest = maximum_filter1d(space, 2 * high + 1, 0, "constant")
+    highest = maximum_filter1d(highest, 2 * wide + 1, 1, "constant")
+    standing: Array[bool, 2] = space > level
+    for i in range(rows):
+        for j in range(columns):
+            here = space[i, j] if space[i, j] == highest[i, j] else space[i, j] * 0.0
+            standing[i, j] = here > level
+    groups = label(standing)
+    count = groups.max()
+    totals = Array.zeros((count, 3), int)
+    tops = Array.zeros(count) - 1.7976931348623157e308
+    for i in range(rows):
+        for j in range(columns):
+            if groups[i, j] > 0:
+                group = groups[i, j] - 1
+                totals[group, 0] += i
+                totals[group, 1] += j
+                totals[group, 2] += 1
+                tops[group] = max(tops[group], highest[i, j])
+    order = tops.argsort()
+    for k in range(count):
+        group = order[count - 1 - k]
+        row = int(round(f64(totals[group, 0]) / f64(totals[group, 2])))
+        column = int(round(f64(totals[group, 1]) / f64(totals[group, 2])))
+        votes = highest[row, column]
+        if votes > level:
+            _put_out(highest, row, column, high, wide)
+            result.votes.append(votes)
+            result.columns.append(column)
+            result.rows.append(row)
+    if most is None or most >= len(result.votes):
+        return result
+    return _highest(result, most)
+
+
+def _put_out(highest: InOut[Array[f64, 2]], row: int, column: int, high: int, wide: int):
+    """Sets the votes about a peak to 0, `high` rows and `wide` columns each way, so that no other
+    peak is found there."""
+    rows, columns = highest.shape
+    for i in range(max(row - high, 1), min(row + high + 1, rows)):
+        for j in range(column - wide, column + wide + 1):
+            if j < 0:
+                highest[rows - i, j + columns] = 0.0
+            elif j >= columns:
+                highest[rows - i, j - columns] = 0.0
+            else:
+                highest[i, j] = 0.0
+
+
+def _highest(peaks: _Peaks, most: int) -> _Peaks:
+    """The `most` peaks with the most votes, the highest first."""
+    result = _Peaks([], [], [])
+    order = Array(peaks.votes).argsort()
+    for k in range(max(most, 0)):
+        place = order[len(order) - 1 - k]
+        result.votes.append(peaks.votes[place])
+        result.columns.append(peaks.columns[place])
+        result.rows.append(peaks.rows[place])
+    return result
+
+
+def hough_line_peaks(
+    hspace: Array[int, 2], angles: Array[f64, 1], dists: Array[f64, 1], min_distance: int = 9,
+    min_angle: int = 10, threshold: f64 | None = None, num_peaks: int | None = None,
+) -> Raises[tuple[Array[int, 1], Array[f64, 1], Array[f64, 1]], RuntimeError | ValueError]:
+    """The lines with the most votes in what `hough_line` gives: their votes, angles and distances,
+    the most votes first. Two lines are at least `min_distance` distances and `min_angle` angles
+    apart. A line needs more votes than `threshold`, by default half the most, and `num_peaks`
+    keeps the best ones only. The line of an angle and a distance holds every point whose
+    `column * cos(angle) + row * sin(angle)` is the distance.
+
+    Raises `ValueError` when the angles or the distances are not as many as the columns or the rows
+    of `hspace`, and for a `min_distance` or `min_angle` below 0."""
+    if len(dists) != hspace.shape[0] or len(angles) != hspace.shape[1]:
+        raise ValueError("hspace must have a row for each distance and a column for each angle")
+    peaks = _peaks_of(hspace.astype(f64), min_angle, min_distance, threshold, num_peaks)
+    count = len(peaks.votes)
+    votes = Array.zeros(count, int)
+    found_angles, found_distances = Array.zeros(count), Array.zeros(count)
+    for k in range(count):
+        votes[k] = int(peaks.votes[k])
+        found_angles[k] = angles[peaks.columns[k]]
+        found_distances[k] = dists[peaks.rows[k]]
+    return (votes, found_angles, found_distances)
+
+
+def hough_circle_peaks(
+    hspaces: Array[f64, 3], radii: Array[int, 1], min_xdistance: int = 1, min_ydistance: int = 1,
+    threshold: f64 | None = None, num_peaks: int | None = None,
+    total_num_peaks: int | None = None, normalize: bool = False,
+) -> Raises[
+    tuple[Array[f64, 1], Array[int, 1], Array[int, 1], Array[int, 1]], RuntimeError | ValueError
+]:
+    """The circles with the most votes in what `hough_circle` gives for `radii`: their votes, the
+    column and the row of their middles, and their radii, the most votes first. Two of one radius
+    are at least `min_xdistance` columns or `min_ydistance` rows apart, and with either above 1 two
+    of different radii are too. A circle needs more votes than `threshold`, by default half the most
+    for its radius. `num_peaks` is the most to give for each radius and `total_num_peaks` for all.
+    With `normalize` they are ordered by votes divided by radius, which favours small circles.
+
+    Raises `ValueError` when the radii are not as many as the layers of `hspaces`, and for a least
+    distance below 0."""
+    if len(radii) != hspaces.shape[0]:
+        raise ValueError("hspaces must have a layer for each radius")
+    votes: list[f64] = []
+    columns: list[int] = []
+    rows: list[int] = []
+    sizes: list[int] = []
+    for k in range(len(radii)):
+        peaks = _peaks_of(
+            hspaces[k, :, :].copy(), min_xdistance, min_ydistance, threshold, num_peaks,
+        )
+        for place in range(len(peaks.votes)):
+            votes.append(peaks.votes[place])
+            columns.append(peaks.columns[place])
+            rows.append(peaks.rows[place])
+            sizes.append(radii[k])
+    worth = Array.zeros(len(votes))
+    for k in range(len(votes)):
+        worth[k] = votes[k] / f64(sizes[k]) if normalize else votes[k]
+    order = worth.argsort()
+    most = len(votes) if total_num_peaks is None else total_num_peaks
+    apart = min_xdistance != 1 or min_ydistance != 1
+    # scikit-image looks for the others in a circle through the corners of the box, whose rounding
+    # leaves the corners out for some boxes.
+    reach = hypot(f64(min_xdistance), f64(min_ydistance)) ** 2
+    kept: list[int] = []
+    for k in range(len(votes)):
+        if len(kept) >= most:
+            break
+        place = order[len(votes) - 1 - k]
+        free = True
+        if apart:
+            for other in kept:
+                along = abs(columns[place] - columns[other])
+                down = abs(rows[place] - rows[other])
+                near = f64(along * along + down * down) <= reach
+                free = free and not (near and along <= min_xdistance and down <= min_ydistance)
+        if free:
+            kept.append(place)
+    return (
+        Array([votes[place] for place in kept]),
+        Array([columns[place] for place in kept]),
+        Array([rows[place] for place in kept]),
+        Array([sizes[place] for place in kept]),
+    )

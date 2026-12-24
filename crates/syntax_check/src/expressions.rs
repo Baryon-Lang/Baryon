@@ -124,9 +124,7 @@ impl Checker<'_> {
     pub(crate) fn is_rejected_expression(kind: SyntaxKind) -> bool {
         matches!(
             kind,
-            SyntaxKind::Set
-                | SyntaxKind::SetComprehension
-                | SyntaxKind::Generator
+            SyntaxKind::Generator
                 | SyntaxKind::NamedExpression
                 | SyntaxKind::Await
                 | SyntaxKind::Yield
@@ -139,12 +137,6 @@ impl Checker<'_> {
     fn rejected_expression(&mut self, id: NodeId, parent_kind: SyntaxKind, context: Context) {
         let span = self.tree.span(id);
         match self.tree.kind(id) {
-            SyntaxKind::Set | SyntaxKind::SetComprehension => self.error(
-                "sets are not supported yet",
-                span,
-                "",
-                &["sets are not in version 0; use a `list`"],
-            ),
             SyntaxKind::Generator => {
                 let suggestion = self.list_comprehension(id);
                 self.error(

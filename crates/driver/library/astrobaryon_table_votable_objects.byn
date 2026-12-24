@@ -1,0 +1,423 @@
+"""Columns of times and of sky positions in VOTable files (roadmap 4.2.6.18, decision 0100, rules 4,
+6 and 7), as the Virtual Observatory's standard has them. A program cannot import this file.
+
+AstroPy refuses to write either to a VOTable and reads them as plain numbers, so this follows the
+VOTable standard, version 1.4. A `TIMESYS` element holds the scale of times and the Julian date they
+count from, a `COOSYS` element a frame and its equinox, and the columns name the element they are in
+with `ref`. A column of positions is a column for each part, `place.ra`, `place.dec`, as in
+AstroPy's ECSV and FITS files.
+
+`votable_objects` splits a frame's columns into those of the file for
+`<std>/astrobaryon_table_votable_write.byn`. `mark_objects` says in a file's `TableColumns` which
+columns make a time or a position, as the header of an ECSV file would, so that the readers of ECSV
+columns make them.
+"""
+
+from astrobaryon_table_columns import TableColumns
+from astrobaryon_table_stored import (
+    PositionKind, frame_parts, position_kind, two_parts, written_columns, written_objects,
+)
+from astrobaryon_units_text import unit_factor
+from erfa import epb, epb2jd, epj, epj2jd
+
+
+class VotableSystem(Struct):
+    """A `COOSYS` or a `TIMESYS` element of a file."""
+
+    identity: str
+    """Its `ID`, which the columns in it name."""
+    times: bool
+    """Whether it is a `TIMESYS`."""
+    name: str
+    """The frame of a `COOSYS`, its `system`, or the scale of a `TIMESYS`, its `timescale`."""
+    start: str
+    """The `equinox` of a `COOSYS`, or the `timeorigin` of a `TIMESYS`; empty for none."""
+    epoch: str
+    """The `epoch` of a `COOSYS`, the date its positions are of; empty for none."""
+
+
+class VotableObjects(Struct):
+    """A frame's columns as a VOTable holds them: each time and each part of a position a column."""
+
+    names: list[str]
+    """The columns' names."""
+    datatypes: list[str]
+    """Their types in ECSV's names, and `timestamp` for a time written as text."""
+    units: list[str]
+    """Their units as AstroPy writes them; empty for none."""
+    quantities: list[bool]
+    """Whether each has a unit, which for a plain number is an empty one."""
+    columns: list[list[str]]
+    """Their cells, as an ECSV file has them."""
+    systems: list[int]
+    """For each column, the place in `elements` of the one it is in; -1 for none."""
+    elements: list[VotableSystem]
+    """The systems, whose identities are the names to make them of."""
+
+
+def _day_text(cell: str) -> str:
+    """A date and time as VOTable writes them, with a `T` between and no quotes."""
+    return cell.replace("\"", "").replace(" ", "T")
+
+
+def _time_system(
+    where: str, name: str, kind: str
+) -> Raises[tuple[VotableSystem, str, str], ValueError]:
+    """The `TIMESYS` of the times `name`, of the format, scale and precision `kind`, with the type
+    and the unit of the column. Raises `ValueError`, which starts with `where`, for a format that
+    the standard does not have."""
+    words = kind.split(" ")
+    system = VotableSystem(f"{name}_scale", True, words[1].upper(), "", "")
+    if words[0] == "jd" or words[0] == "mjd":
+        system.start = "JD-origin" if words[0] == "jd" else "MJD-origin"
+        return (system, "float64", "d")
+    if words[0] == "jyear" or words[0] == "jyear_str":
+        return (system, "float64", "yr")
+    if words[0] in ["iso", "isot", "fits", "datetime"]:
+        return (system, "timestamp", "")
+    message = f"{where} holds times in the format '{words[0]}', which a VOTable does not have"
+    message += "; make them again in days, "
+    raise ValueError(message + "`Time(t.mjd, format=\"mjd\", scale=t.scale)`")
+
+
+def _time_cells(cells: list[str], format: str) -> list[str]:
+    """The cells of times in the format `format` as the file holds them."""
+    if format == "jyear_str":
+        return [cell.replace("\"", "").replace("J", "") for cell in cells]
+    if format in ["iso", "isot", "fits", "datetime"]:
+        return [_day_text(cell) for cell in cells]
+    return cells.copy()
+
+
+def _frame_system(
+    where: str, name: str, kind: PositionKind
+) -> Raises[VotableSystem, ValueError]:
+    """The `COOSYS` of the positions `name`, described by `kind`. Raises `ValueError`, which starts
+    with `where`, for a frame that the standard does not have."""
+    systems = {
+        "icrs": "ICRS", "fk5": "eq_FK5", "fk4": "eq_FK4", "galactic": "galactic",
+        "supergalactic": "supergalactic",
+    }
+    if kind.frame not in systems:
+        message = f"{where} holds positions in the frame '{kind.frame}', which a VOTable does not"
+        raise ValueError(message + " have; transform them first, with `place.icrs`")
+    system = VotableSystem(f"{name}_frame", False, systems[kind.frame].copy(), "", "")
+    if kind.equinox != "" and (kind.frame == "fk5" or kind.frame == "fk4"):
+        first, second = two_parts(kind.equinox)
+        if kind.frame == "fk4":
+            system.start = f"B{round(epb(first, second) * 1e9) / 1e9}"
+        else:
+            system.start = f"J{round(epj(first, second) * 1e9) / 1e9}"
+    return system
+
+
+def votable_objects(
+    path: str,
+    names: list[str],
+    datatypes: list[str],
+    quantities: list[bool],
+    units: list[str],
+    kinds: list[str],
+    columns: list[list[str]],
+    rows: int,
+) -> Raises[VotableObjects, ValueError]:
+    """The columns of a frame as the VOTable `path` is to hold them. The lists are those of
+    `ecsv_write` in `<std>/astrobaryon_table_ecsv_write.byn`. Raises `ValueError`, naming the file
+    and the column, for times or positions that the format cannot hold."""
+    made = VotableObjects([], [], [], [], [], [], [])
+    for at in range(len(names)):
+        where = f"{path}: the column '{names[at]}'"
+        if datatypes[at] == "Time":
+            system, datatype, unit = _time_system(where, names[at], kinds[at])
+            cells = _time_cells(columns[at], kinds[at].split(" ")[0])
+            _add(made, names[at], datatype, unit, cells, len(made.elements))
+            made.elements.append(system)
+        elif datatypes[at] == "SkyCoord":
+            kind = position_kind(kinds[at])
+            place = len(made.elements)
+            made.elements.append(_frame_system(where, names[at], kind))
+            parts = written_columns(names[at], datatypes[at], kinds[at])
+            for part in range(len(parts)):
+                name = parts[part][0].copy()
+                cells = columns[at][part * rows : (part + 1) * rows].copy()
+                if name.endswith(".obstime"):
+                    system, held, days = _time_system(where, name, kind.time)
+                    cells = _time_cells(cells, kind.time.split(" ")[0])
+                    _add(made, name, held, days, cells, len(made.elements))
+                    made.elements.append(system)
+                else:
+                    _add(made, name, parts[part][1], parts[part][2], cells, place)
+            if kind.obstime != "":
+                # One time for every row: a column of it, since a `COOSYS` holds no scale.
+                first, second = two_parts(kind.obstime)
+                scale = kind.time.split(" ")[1].copy()
+                name = f"{names[at]}.obstime"
+                system, held, days = _time_system(where, name, f"mjd {scale} 3")
+                same = f"{first - 2400000.5 + second}"
+                _add(made, name, held, days, [same.copy() for _ in range(rows)], len(made.elements))
+                made.elements.append(system)
+        else:
+            _add(made, names[at], datatypes[at], units[at], columns[at], -1)
+            made.quantities[-1] = quantities[at]
+    return made
+
+
+def _add(
+    made: InOut[VotableObjects], name: str, datatype: str, unit: str, cells: list[str], system: int
+) -> None:
+    """Adds a column to `made`."""
+    made.names.append(name.copy())
+    made.datatypes.append(datatype.copy())
+    made.units.append(unit.copy())
+    made.quantities.append(unit != "")
+    made.columns.append(cells.copy())
+    made.systems.append(system)
+
+
+def _system_of(systems: list[VotableSystem], reference: str, times: bool) -> int:
+    """The place in `systems` of the one that `reference` names, a `TIMESYS` when `times`; -1 when
+    it names none."""
+    for at in range(len(systems)):
+        if reference != "" and systems[at].identity == reference and systems[at].times == times:
+            return at
+    return -1
+
+
+def _scale_read(name: str) -> str:
+    """The scale of a `Time` that the standard calls `name`; empty for one that a `Time` does not
+    have."""
+    scales = {
+        "TAI": "tai", "IAT": "tai", "TT": "tt", "TDT": "tt", "ET": "tt", "TDB": "tdb",
+        "TCB": "tcb", "TCG": "tcg", "UT1": "ut1", "UT": "utc", "UTC": "utc", "GMT": "utc",
+    }
+    return scales[name.upper()].copy() if name.upper() in scales else ""
+
+
+def _time_kind(system: VotableSystem, datatype: str, unit: str, size: int) -> str:
+    """What `times_read` of `<std>/astrobaryon_table_ecsv_times.byn` needs to read a column in the
+    `TIMESYS` `system`: the format, scale and precision of its times, then for days or seconds that
+    count from another date than a format's own, that date as a Julian date and how many of the
+    column's unit make a day. Empty for a column that holds no times a `Time` can be made of."""
+    scale = _scale_read(system.name)
+    if scale == "":
+        return ""
+    if datatype == "string":
+        # AstroPy's precision: the characters past the 20 of a date, a time and a point.
+        return f"isot {scale} {min(max(size - 20, 0), 9) if size > 0 else 3}"
+    if datatype.find(" ") >= 0 or not (datatype.startswith("float") or datatype.startswith("int")):
+        return ""
+    if system.start == "":
+        return f"jyear {scale} 3" if unit in ["yr", "a"] else ""
+    try:
+        days = unit_factor(unit, 86400.0, "s")
+        if days is None:
+            return ""
+        exact = abs(days - 1.0) < 1e-14
+        # 86,400 seconds, a whole number, so that dividing by it rounds once.
+        count = 1.0 / days
+        if abs(count - round(count)) < 1e-9:
+            count = float(round(count))
+        if system.start == "JD-origin":
+            return f"jd {scale} 3" if exact else f"jd {scale} 3 0.0 {count}"
+        if system.start == "MJD-origin":
+            return f"mjd {scale} 3" if exact else f"mjd {scale} 3 2400000.5 {count}"
+        zero = float(system.start)
+        return f"jd {scale} 3 {zero} {count}"
+    except ValueError:
+        return ""
+
+
+def _frame_read(system: VotableSystem) -> Raises[tuple[str, str], ValueError]:
+    """The frame of a `SkyCoord` that a `COOSYS` names, and its equinox as a two-part Julian date.
+    The frame is empty for one that is not read. Raises `ValueError` for an equinox that is not a
+    year of at most four digits."""
+    frames = {
+        "icrs": "icrs", "eq_fk5": "fk5", "fk5": "fk5", "eq_fk4": "fk4", "fk4": "fk4",
+        "galactic": "galactic", "supergalactic": "supergalactic", "super_galactic": "supergalactic",
+    }
+    name = system.name.lower()
+    if name not in frames:
+        return ("", "")
+    frame = frames[name].copy()
+    if frame != "fk5" and frame != "fk4":
+        return (frame, "")
+    first = "B1950" if frame == "fk4" else "J2000"
+    year = first if system.start == "" else system.start.copy()
+    date = _year_read(year, frame == "fk4")
+    return (frame, date)
+
+
+def _year_read(text: str, besselian: bool) -> Raises[str, ValueError]:
+    """The two-part Julian date of the year `text`, `J2016.0`, `B1950` or `2016.0`, which without
+    a letter is a Besselian year when `besselian`. Raises `ValueError` when it is not a year of at
+    most four digits."""
+    year = text.copy()
+    old = besselian
+    if text.startswith("J") or text.startswith("B"):
+        old = text.startswith("B")
+        year = text[1:].copy()
+    count = float(year)
+    if not abs(count) < 10000.0:
+        raise ValueError(f"'{text}' is not a year")
+    first, second = epb2jd(count) if old else epj2jd(count)
+    return f"{first} {second}"
+
+
+def _frame_text(system: VotableSystem) -> str:
+    """What a message calls the `COOSYS` `system`: its frame, and its equinox when it has one."""
+    return f"'{system.name}'" + (f" of {system.start}" if system.start != "" else "")
+
+
+def _one_frame(
+    where: str, header: TableColumns, name: str, parts: list[str], references: list[str],
+    systems: list[VotableSystem],
+) -> Raises[None, ValueError]:
+    """Checks that the columns `parts` of the positions `name` are all in the frame of the first,
+    however each spells it: `ICRS` and `icrs`, `J2000` and `2000.0`. Raises `ValueError`, which
+    starts with `where` and names the two, for one in another."""
+    lon = _place(header.names, f"{name}.{parts[0]}")
+    main = _system_of(systems, references[lon], False)
+    frame, equinox = _frame_read(systems[main])
+    for part in parts:
+        at = _system_of(systems, references[_place(header.names, f"{name}.{part}")], False)
+        if at < 0:
+            continue  # it names no frame, so it says nothing against the first's
+        other = ("", "")
+        try:
+            other = _frame_read(systems[at])
+        except ValueError:
+            raise ValueError(f"{where} has the equinox '{systems[at].start}', not a year")
+        if other[0] != frame or other[1] != equinox:
+            message = f"{where} is in two frames: '{name}.{parts[0]}' in "
+            message += f"{_frame_text(systems[main])} and '{name}.{part}' in "
+            message += _frame_text(systems[at])
+            raise ValueError(message)
+
+
+def _mark_position(
+    path: str, header: InOut[TableColumns], name: str, references: list[str], sizes: list[int],
+    systems: list[VotableSystem],
+) -> Raises[None, ValueError]:
+    """Says in `header` that the columns `name.ra`, `name.dec` and so on make the positions `name`.
+    Does nothing when the file has no such columns, and raises `ValueError`, naming the file, when
+    it does not say what frame they are in."""
+    for pair in ["ra dec", "l b", "sgl sgb"]:
+        words = pair.split(" ")
+        lon = f"{name}.{words[0]}"
+        if lon not in header.names or f"{name}.{words[1]}" not in header.names:
+            continue
+        where = f"{path}: the column '{name}'"
+        system = _system_of(systems, references[_place(header.names, lon)], False)
+        if system < 0:
+            message = f"{where} has no frame: '{lon}' names no `COOSYS` of the file"
+            raise ValueError(message + "; read its parts and make a `SkyCoord` of them")
+        frame = ""
+        equinox = ""
+        try:
+            frame, equinox = _frame_read(systems[system])
+        except ValueError:
+            raise ValueError(f"{where} has the equinox '{systems[system].start}', not a year")
+        if frame == "":
+            raise ValueError(f"{where} is in the frame '{systems[system].name}', not read yet")
+        if frame_parts(frame)[0] != words[0]:
+            message = f"{where} is in the frame '{systems[system].name}', which has no '{words[0]}'"
+            raise ValueError(message + f"; its parts are '{frame_parts(frame)[0]}' and so on")
+        kind = PositionKind(frame, equinox, "", "", False, [], [], [])
+        for part in frame_parts(kind.frame):
+            if f"{name}.{part}" in header.names:
+                kind.parts.append(part.copy())
+        _one_frame(where, header, name, kind.parts, references, systems)
+        date = _place(header.names, f"{name}.obstime")
+        if date < 0 and systems[system].epoch != "":
+            kind.time = "jyear_str tt 3"
+            try:
+                kind.obstime = _year_read(systems[system].epoch, False)
+            except ValueError:
+                raise ValueError(f"{where} has the epoch '{systems[system].epoch}', not a year")
+        if date >= 0:
+            clock = _system_of(systems, references[date], True)
+            if clock >= 0:
+                kind.time = _time_kind(
+                    systems[clock], header.types[date], header.units[date], sizes[date]
+                )
+            if len(kind.time.split(" ")) != 3:
+                raise ValueError(f"{where} has times of observation that `Table` does not read yet")
+            kind.parts.append("obstime")
+        node = written_objects([name.copy()], ["SkyCoord"], [kind.text()])
+        header.placed.append(node.items[0].copied())
+        header.placed.append(node.items[1].copied())
+        for part in kind.parts:
+            header.whole[_place(header.names, f"{name}.{part}")] = f"'{name}', a SkyCoord"
+        return
+
+
+def _place(names: list[str], name: str) -> int:
+    """Where `name` is in `names`, -1 when it is not there."""
+    for at in range(len(names)):
+        if names[at] == name:
+            return at
+    return -1
+
+
+def mark_objects(
+    path: str,
+    header: InOut[TableColumns],
+    references: list[str],
+    sizes: list[int],
+    systems: list[VotableSystem],
+    names: list[str],
+    datatypes: list[str],
+) -> Raises[None, ValueError]:
+    """Says in `header`, the columns of the file `path`, which of them make each field of `names`
+    that is a `Time` or a `SkyCoord`, as `datatypes` says. `references` holds each column's `ref`,
+    `sizes` how many values or letters a row holds in it, and `systems` the file's systems.
+
+    A field that is a plain number reads a column of times or a part of a position as it is, as
+    AstroPy does. Raises `ValueError` for a time in a scale or from a date that is not read, and as
+    `_mark_position` does."""
+    for index in range(len(names)):
+        if datatypes[index] == "SkyCoord":
+            _mark_position(path, header, names[index], references, sizes, systems)
+        if datatypes[index] != "Time":
+            continue
+        at = _place(header.names, names[index])
+        if at < 0:
+            continue
+        where = f"{path}: the column '{names[index]}'"
+        system = _system_of(systems, references[at], True)
+        if system < 0:
+            message = f"{where} has no scale of time: it names no `TIMESYS` of the file"
+            raise ValueError(message + "; read it as a number or a text and make a `Time` of it")
+        kind = _time_kind(systems[system], header.types[at], header.units[at], sizes[at])
+        if kind == "":
+            message = f"{where} holds times that `Table` does not read: {header.types[at]}"
+            if header.units[at] != "":
+                message += f" in '{header.units[at]}'"
+            message += f" from '{systems[system].start}'" if systems[system].start != "" else ""
+            message += f" in the scale '{systems[system].name}'"
+            raise ValueError(message + "; read it as a number or a text")
+        header.times[at] = kind
+        header.whole[at] = f"'{names[index]}', a Time"
+
+
+def object_fields(
+    header: TableColumns, references: list[str], sizes: list[int], systems: list[VotableSystem]
+) -> tuple[list[str], list[str]]:
+    """The fields that read the file's times and positions, for `Table.info`: their names, and
+    `Time` or `SkyCoord` for each, as `mark_objects` takes them. A column that would not be read as
+    either is left out."""
+    names: list[str] = []
+    datatypes: list[str] = []
+    for at in range(len(header.names)):
+        name = header.names[at].copy()
+        system = _system_of(systems, references[at], True)
+        if system >= 0 and not name.endswith(".obstime"):
+            if _time_kind(systems[system], header.types[at], header.units[at], sizes[at]) != "":
+                names.append(name)
+                datatypes.append("Time")
+        elif _system_of(systems, references[at], False) >= 0:
+            for ending in [".ra", ".l", ".sgl"]:
+                if name.endswith(ending):
+                    names.append(name[: len(name) - len(ending)].copy())
+                    datatypes.append("SkyCoord")
+    return (names, datatypes)

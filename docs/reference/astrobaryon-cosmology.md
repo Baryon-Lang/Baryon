@@ -81,6 +81,7 @@ At a redshift `z`:
 | `Om(z)`, `Ob(z)`, `Odm(z)`, `Ok(z)`, `Ode(z)`, `Ogamma(z)`, `Onu(z)`, `Otot(z)` | Numbers |
 | `efunc(z)`, `inv_efunc(z)`, `w(z)`, `de_density_scale(z)`, `nu_relative_density(z)` | Numbers |
 | `scale_factor(z)` | `1 / (1 + z)` |
+| `scale_factor0` | The scale factor today, 1, a property |
 
 The distances, times and volumes are integrals of `1 / E(z)`, computed as AstroPy computes them:
 SciPy's `quad` over AstroPy's compiled integrand for the model's class, or AstroPy's closed form
@@ -90,6 +91,13 @@ of the same integral there ([Accuracy](#accuracy)). Where `quad` misses its tole
 method raises `integrate`'s `IntegrationError`, where SciPy would warn and return its estimate
 ([decision 0065](../decisions/0065-integrate-api.md)), so those methods are written
 `Raises[..., IntegrationError]`.
+
+## Comparing two cosmologies
+
+`cosmology_equal(a, b)` is whether two cosmologies are equal, as AstroPy's: made by one constructor
+with equal parameters, and with one name, `Planck18` or none. With `allow_equivalent=True` the names
+may differ, and `FlatLambdaCDM(70.0, 0.3)` equals `LambdaCDM(70.0, 0.3, 0.7)`, which is flat too.
+AstroPy's `format=` is for cosmologies in other forms, such as tables, which are not here.
 
 ## Many redshifts at once
 
@@ -160,7 +168,7 @@ method, and `Tcmb0` carries its unit.
 | `from astropy.cosmology import FlatLambdaCDM, Planck18` | `from astrobaryon.cosmology import FlatLambdaCDM, Planck18` |
 | `FlatLambdaCDM(H0=70, Om0=0.3)` | The same; `H0` may also be `70 * u.km / u.s / u.Mpc` |
 | `FlatLambdaCDM(..., Tcmb0=2.725)` | `Tcmb0=2.725 * u.K`: a temperature is a `Quantity` |
-| `LambdaCDM(..., m_nu=[0, 0, 0.06] * u.eV)` | `m_nu=masses * u.eV` with `masses` an `Array` |
+| `LambdaCDM(..., m_nu=[0, 0, 0.06] * u.eV)` | The same |
 | `Planck18.luminosity_distance(z)` | `Planck18().luminosity_distance(z)` |
 | `cosmo.distmod(z)` | The same, a `Quantity` in `u.mag` |
 | `z_at_value(cosmo.age, 2 * u.Gyr)` | `cosmo.z_at_value("age", 2.0 * u.Gyr)` |
@@ -187,6 +195,7 @@ These differ from AstroPy, each a choice of the prototype that the chief designe
 - **A flat model with `Om0` above 1 and no radiation gives real distances.** AstroPy's closed form
   gives complex numbers there; Baryon gives their real part. Past the redshift where such a
   model stops growing, below 0, both keep the distance and age of that moment.
+- **Without neutrinos, `m_nu` is an empty array**, where AstroPy gives None: a model with `Tcmb0` 0.
 - **A per-species `m_nu` is named**, `m_nu=masses * u.eV`, as the overload that takes one mass
   for every species keeps the place after `Neff`.
 

@@ -1,20 +1,41 @@
 """The `stats` module: statistics written in Baryon (decision 0042), with NumPy's names.
 
 Each function rounds where NumPy's does, so a result has NumPy's bits. The mean, variance and
-standard deviation are array methods, `a.mean()`, `a.var()` and `a.std()`, as in NumPy.
+standard deviation are array methods, `a.mean()`, `a.var()` and `a.std()`, as in NumPy. The
+distributions and tests, each in a file of its own, have `scipy.stats`' names (roadmap 3.23).
 """
 
-from math import isfinite, isnan, nan, sqrt, trunc
+from math import isfinite, nan, sqrt, trunc
 
-from stats_select import median_of, quantile_of
-
-
-def _has_nan(a: Array[f64, 1]) -> bool:
-    """Whether any element of `a` is NaN."""
-    for i in range(len(a)):
-        if isnan(a[i]):
-            return True
-    return False
+from stats_beta import beta as beta
+from stats_binom import binom as binom
+from stats_chi2 import chi2 as chi2
+from stats_correlation import kendalltau as kendalltau, linregress as linregress
+from stats_correlation import pearsonr as pearsonr, rankdata as rankdata, spearmanr as spearmanr
+from stats_expon import expon as expon
+from stats_f import f as f
+from stats_gamma import gamma as gamma
+from stats_groups import bartlett as bartlett, f_oneway as f_oneway, fligner as fligner
+from stats_groups import friedmanchisquare as friedmanchisquare, kruskal as kruskal
+from stats_groups import levene as levene
+from stats_ks import ks_1samp as ks_1samp, ks_2samp as ks_2samp, kstest as kstest
+from stats_lognorm import lognorm as lognorm
+from stats_norm import norm as norm
+from stats_normality import jarque_bera as jarque_bera, kurtosistest as kurtosistest
+from stats_normality import normaltest as normaltest, shapiro as shapiro, skewtest as skewtest
+from stats_poisson import poisson as poisson
+from stats_ranks import mannwhitneyu as mannwhitneyu, wilcoxon as wilcoxon
+from stats_select import unmoved_median, unmoved_quantile
+from stats_shape import describe as describe, gmean as gmean, hmean as hmean, iqr as iqr
+from stats_shape import kurtosis as kurtosis, mode as mode, moment as moment, sem as sem
+from stats_shape import skew as skew, trim_mean as trim_mean, zscore as zscore
+from stats_t import t as t
+from stats_tables import chi2_contingency as chi2_contingency, chisquare as chisquare
+from stats_tables import fisher_exact as fisher_exact
+from stats_ttest import ttest_1samp as ttest_1samp, ttest_ind as ttest_ind
+from stats_ttest import ttest_ind_from_stats as ttest_ind_from_stats, ttest_rel as ttest_rel
+from stats_uniform import uniform as uniform
+from stats_weibull_min import weibull_min as weibull_min
 
 
 def median(a: Array[f64, 1]) -> f64:
@@ -24,13 +45,37 @@ def median(a: Array[f64, 1]) -> f64:
     NaN when any element is NaN, and NaN for an empty array, as NumPy gives (it also warns).
     A middle of `-0.0` gives `0.0`: NumPy takes the mean of the middle elements, and a mean adds
     them to `0.0`, so the `0.0 +` here is for that sign alone.
-    Copies `a` once and selects in place, about 1.5n comparisons on average; `a` is unchanged.
+    Copies a short `a` and selects in place, about 1.5n comparisons on average; reads one of
+    2,500 elements or more twice, on every core, without a copy. `a` is unchanged.
     """
-    n = len(a)
-    if n == 0 or _has_nan(a):
-        return nan
-    values = a.copy()
-    return median_of(values, n)
+    return unmoved_median(a, len(a))
+
+
+def median(a: Array[f64, 2]) -> f64:
+    """The median of every element of the matrix `a`, as `numpy.median` with no axis: the median
+    of its rows put end to end. Copies `a` once."""
+    values = a.flatten()
+    return median(values)
+
+
+def median(a: Array[f64, 2], axis: int) -> Array[f64, 1]:
+    """The median along one axis of the matrix `a`, as `numpy.median(a, axis=k)`: of each column
+    for axis 0, and of each row for axis 1. An axis counts from the end when it is negative, and
+    one the matrix does not have panics, where NumPy raises `AxisError`.
+
+    Copies one row or column at a time, so it needs the memory of one of them besides the result.
+    """
+    assert -2 <= axis and axis < 2, f"axis {axis} is out of bounds for array of dimension 2"
+    rows, columns = a.shape
+    if axis == 0 or axis == -2:
+        result = Array.zeros(columns)
+        for j in range(columns):
+            result[j] = median(a[:, j])
+        return result
+    result = Array.zeros(rows)
+    for i in range(rows):
+        result[i] = median(a[i, :])
+    return result
 
 
 def quantile(a: Array[f64, 1], q: f64) -> f64:
@@ -39,15 +84,12 @@ def quantile(a: Array[f64, 1], q: f64) -> f64:
     interpolated linearly between its two neighbours, rounded as NumPy rounds.
 
     NaN when any element is NaN. Panics when `q` is outside 0 to 1, where NumPy raises
-    `ValueError`, or when `a` is empty. Copies `a` once and selects in place; `a` is unchanged.
+    `ValueError`, or when `a` is empty. Costs what `median` does; `a` is unchanged.
     """
     assert q >= 0.0 and q <= 1.0, "quantile needs q from 0 to 1"
     n = len(a)
     assert n > 0, "quantile of an empty array"
-    if _has_nan(a):
-        return nan
-    values = a.copy()
-    return quantile_of(values, q)
+    return unmoved_quantile(a, q)
 
 
 def percentile(a: Array[f64, 1], q: f64) -> f64:
@@ -88,6 +130,15 @@ def histogram(a: Array[f64, 1], bins: int) -> tuple[Array[int, 1], Array[f64, 1]
     element is NaN or infinite, or when the bins are too narrow for two edges to differ in
     `f64`, where NumPy raises `ValueError`. Two passes over `a`.
     """
+    edges = _bin_edges(a, bins)
+    counts = Array.zeros(bins, dtype=int)
+    for i in range(len(a)):
+        counts[_bin_of(a[i], edges)] += 1
+    return counts, edges
+
+
+def _bin_edges(a: Array[f64, 1], bins: int) -> Array[f64, 1]:
+    """The `bins + 1` edges `histogram` gives for `a`, and its panics. Two passes over `a`."""
     assert bins >= 1, "histogram needs at least one bin"
     # `bins + 1` edges must be countable (roadmap 1.9.1377).
     assert bins < 9223372036854775807, "histogram needs fewer bins"
@@ -113,18 +164,49 @@ def histogram(a: Array[f64, 1], bins: int) -> tuple[Array[int, 1], Array[f64, 1]
         # Bins narrower than the spacing of `f64` at the data repeat an edge, as NumPy checks
         # (roadmap 1.9.395).
         assert edges[k] < edges[k + 1], "Too many bins for data range: two edges are equal"
-    counts = Array.zeros(bins, dtype=int)
-    for i in range(len(a)):
-        x = a[i]
-        index = trunc((x - first) / delta * bins)
-        if index == bins:
-            index -= 1
-        if x < edges[index]:
-            index -= 1
-        if x >= edges[index + 1] and index != bins - 1:
-            index += 1
-        counts[index] += 1
-    return counts, edges
+    return edges
+
+
+def _bin_of(x: f64, edges: Array[f64, 1]) -> int:
+    """The bin of `edges`, from `_bin_edges`, that holds `x`, which lies between the first and the
+    last: placed by NumPy's arithmetic and corrected against the edges as NumPy's is."""
+    bins = len(edges) - 1
+    index = trunc((x - edges[0]) / (edges[bins] - edges[0]) * bins)
+    if index == bins:
+        index -= 1
+    if x < edges[index]:
+        index -= 1
+    if x >= edges[index + 1] and index != bins - 1:
+        index += 1
+    return index
+
+
+def histogram2d(
+    x: Array[f64, 1], y: Array[f64, 1], bins: int = 10
+) -> tuple[Array[f64, 2], Array[f64, 1], Array[f64, 1]]:
+    """The number of points `(x[i], y[i])` in each cell of a grid of `bins` by `bins` equal
+    cells, and the grid's `bins + 1` edges in x and in y, as `numpy.histogram2d(x, y, bins)`.
+
+    Element `[i, j]` counts the points in bin `i` of x and bin `j` of y, as an `f64` as NumPy
+    gives it, so an image of it with x across is its transpose, `H.T`. Each direction has the
+    edges `histogram` gives, and a point on an edge goes to the cell above it, but for the last.
+    Panics when `x` and `y` differ in length and as `histogram` does. Three passes over the
+    points.
+    """
+    return histogram2d(x, y, (bins, bins))
+
+
+def histogram2d(
+    x: Array[f64, 1], y: Array[f64, 1], bins: tuple[int, int]
+) -> tuple[Array[f64, 2], Array[f64, 1], Array[f64, 1]]:
+    """`histogram2d` with `bins[0]` bins in x and `bins[1]` in y."""
+    assert len(x) == len(y), "histogram2d needs x and y of the same length"
+    xedges = _bin_edges(x, bins[0])
+    yedges = _bin_edges(y, bins[1])
+    counts = Array.zeros((bins[0], bins[1]))
+    for i in range(len(x)):
+        counts[_bin_of(x[i], xedges), _bin_of(y[i], yedges)] += 1.0
+    return counts, xedges, yedges
 
 
 def _cov_entries(x: Array[f64, 1], y: Array[f64, 1]) -> tuple[f64, f64, f64]:

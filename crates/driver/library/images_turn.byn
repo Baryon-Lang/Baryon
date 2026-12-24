@@ -60,14 +60,21 @@ def turned[T: Number](samples: Array[T, 3], method: Transpose) -> Array[T, 3]:
     height = rows if kept else columns
     width = columns if kept else rows
     out: Array[T, 3] = Array.zeros((height, width, channels), T)
+    if kept:
+        # A channel at a time, so that the processor takes many samples at once.
+        for row in prange(height):
+            old = rows - 1 - row if up else row
+            for channel in range(channels):
+                if back:
+                    for column in range(width):
+                        out[row, column, channel] = samples[old, columns - 1 - column, channel]
+                else:
+                    out[row, :, channel] = samples[old, :, channel]
+        return out
     for row in prange(height):
+        place = columns - 1 - row if back else row
         for column in range(width):
-            old = row if kept else column
-            place = column if kept else row
-            if up:
-                old = rows - 1 - old
-            if back:
-                place = columns - 1 - place
+            old = rows - 1 - column if up else column
             for channel in range(channels):
                 out[row, column, channel] = samples[old, place, channel]
     return out

@@ -99,6 +99,9 @@ impl<'db> Body<'db> {
                 return None;
             }
         };
+        if !keyed && self.without_order(name, sequence, element).is_some() {
+            return None;
+        }
         let ordered = relations::is_open(self.db, element)
             || (self.has_order(element) && (list || self.is_number(element)));
         if !keyed && !ordered {

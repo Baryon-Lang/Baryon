@@ -45,6 +45,7 @@ from photutils_ellipticals import EllipticalAperture
 from photutils_places import chosen_places
 from photutils_segmimage import SegmentationImage
 from photutils_shapes import CircularAperture
+from photutils_shown import labels_text, long_text
 
 
 class SourceCatalog(Struct):
@@ -204,7 +205,7 @@ class SourceCatalog(Struct):
         about each source's centroid; None where the centroid is not finite or the whole
         source is masked. `mode` is `"partial"`, which keeps `shape` and puts `fill_value`
         off the image, or `"trim"`. Raises Photutils' `ValueError` for an `array` of another
-        shape or another `mode`."""
+        shape, another `mode` or a centroid so far off the image that its cutout misses it."""
         shapes = ellipses(self.measured, self.inputs.boxes)
         if array is None:
             held = placed(ellipses(self.measured, self.inputs.boxes), self.inputs)
@@ -337,6 +338,18 @@ class SourceCatalog(Struct):
             self.inputs, self.measured, self.kron_measured, self.kron_params, fraction,
             method_code(self.aperture_mask_method),
         )
+
+    def _words(self) -> list[tuple[str, str]]:
+        """What is printed: the names and their texts."""
+        return [("Length", f"{self.n_labels}"), ("labels", labels_text(self.inputs.labels))]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return long_text("photutils.segmentation.catalog.SourceCatalog", self._words())
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return f"{self}"
 
 
 def _flux_radius(

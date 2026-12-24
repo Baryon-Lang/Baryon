@@ -1,0 +1,222 @@
+"""AstroBaryon's `sigma_clipped_stats` (roadmaps 4.2.9.1 and 4.2.19.10): the mean, median and
+standard deviation of what sigma clipping leaves, of the whole of an array or of each line along
+an axis, as `AstroPy` 8.0's `astropy.stats` has it, with `AstroPy`'s bits; and the masks that
+`SigmaClippedStats` leaves out first in the same way. The clipping is `SigmaClip`'s, in
+`astrobaryon_stats_clip`.
+
+Internal to the standard library: `astrobaryon.stats` re-exports the public names. `AstroPy` is
+copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import isfinite, nan
+from stats import median
+
+from astrobaryon_stats_axis import image_line_stats, stack_line_stats
+from astrobaryon_stats_biweight import flat
+from astrobaryon_stats_bounds import whole_bounds
+from astrobaryon_stats_clip import SigmaClip, axis_of, finite_values, warn_invalid, whole_values
+from astrobaryon_stats_grow import grown
+from astrobaryon_stats_nan import nan_mean, nan_median, nan_std
+
+
+def close_to(value: f64, target: f64) -> bool:
+    """Whether `value` is `target` as NumPy's `masked_values` decides: `numpy.isclose` with its
+    default tolerances, `|value - target| <= 1e-8 + 1e-5 * |target|`, or equal."""
+    return value == target or abs(value - target) <= 1e-8 + 1e-5 * abs(target)
+
+
+def _left(
+    values: Array[f64, 1], mask: Array[bool, 1], mask_value: f64 | None,
+) -> Array[f64, 1]:
+    """`values` with NaN where `mask` is True, where a value is close to `mask_value` and where
+    it is not finite, with `AstroPy`'s warning when a value neither of the two leaves out is
+    not finite."""
+    left = Array.fill(len(values), nan)
+    invalid = False
+    for i in range(len(values)):
+        if not mask[i] and (mask_value is None or not close_to(values[i], mask_value)):
+            if isfinite(values[i]):
+                left[i] = values[i]
+            else:
+                invalid = True
+    if invalid:
+        warn_invalid()
+    return left
+
+
+def unmasked(
+    values: Array[f64, 1], mask: Array[bool, 1], mask_value: f64 | None,
+) -> Array[f64, 1]:
+    """The finite values that `mask` leaves and that are not close to `mask_value`, in order,
+    with `AstroPy`'s warning when a value so left is not finite."""
+    return finite_values(_left(values, mask, mask_value))
+
+
+def _grown_stats(
+    values: Array[f64, 1], columns: int, clipper: SigmaClip, std_ddof: int,
+) -> tuple[f64, f64, f64]:
+    """`_stats` of an image of `columns` columns in C order clipped with `grow`: the values
+    clipped keep their places as NaN, where NumPy's sums add 0."""
+    left = grown(values, columns, clipper._clipping()).values
+    return nan_mean(left), nan_median(left), nan_std(left, std_ddof)
+
+
+def line_mask(
+    data: Array[f64, 1], mask: Array[bool, 1] | None,
+) -> Raises[Array[bool, 1], ValueError]:
+    """`mask`, or a mask that marks nothing. Raises NumPy's `ValueError` for a mask of another
+    size than `data`."""
+    if mask is None:
+        return Array.zeros(len(data), dtype=bool)
+    if len(mask) != len(data):
+        raise ValueError(
+            f"Mask and data not compatible: data size is {len(data)}, mask size is {len(mask)}."
+        )
+    return mask.copy()
+
+
+def image_mask(
+    data: Array[f64, 2], mask: Array[bool, 2] | None,
+) -> Raises[Array[bool, 1], ValueError]:
+    """`mask` row after row, or a mask that marks nothing. NumPy reshapes a mask of the data's
+    size to the data's shape, in C order. Raises its `ValueError` for a mask of another size."""
+    count = data.shape[0] * data.shape[1]
+    marked = Array.zeros(count, dtype=bool)
+    if mask is not None:
+        size = mask.shape[0] * mask.shape[1]
+        if size != count:
+            raise ValueError(
+                f"Mask and data not compatible: data size is {count}, mask size is {size}."
+            )
+        width = mask.shape[1]
+        for i in range(mask.shape[0]):
+            for j in range(width):
+                marked[i * width + j] = mask[i, j]
+    return marked
+
+
+def all_masked(
+    values: Array[f64, 1], mask: Array[bool, 1], mask_value: f64 | None,
+) -> bool:
+    """Whether `mask` marks, or `mask_value` is close to, every one of `values`: False when
+    there are no values."""
+    if len(values) == 0:
+        return False
+    for i in range(len(values)):
+        if not mask[i] and (mask_value is None or not close_to(values[i], mask_value)):
+            return False
+    return True
+
+
+def _stats(finite: Owned[Array[f64, 1]], clipper: SigmaClip, std_ddof: int) -> tuple[f64, f64, f64]:
+    """The mean, median and standard deviation of the values of `finite` kept when it is clipped
+    with no axis, as `AstroPy`'s `SigmaClippedStats` finds them: NumPy's `nanmean`, `nanmedian`
+    and `nanstd` of them. NaN for all three when nothing is left."""
+    kept = whole_bounds(finite, clipper._clipping())
+    if len(kept.values) == 0:
+        return nan, nan, nan
+    return kept.values.mean(), median(kept.values), kept.values.std(ddof=std_ddof)
+
+
+def sigma_clipped_stats(
+    data: Array[f64, 1], mask: Array[bool, 1] | None = None, mask_value: f64 | None = None,
+    sigma: f64 = 3.0, sigma_lower: f64 | None = None, sigma_upper: f64 | None = None,
+    maxiters: int | None = 5, cenfunc: str = "median", stdfunc: str = "std", std_ddof: int = 0,
+    grow: f64 | None = None,
+) -> Raises[tuple[f64, f64, f64], ValueError]:
+    """The mean, median and standard deviation of `data` after sigma clipping, as `AstroPy`'s
+    `sigma_clipped_stats`, with the elements `mask` marks True, and those close to
+    `mask_value`, left out first. NaN for all three when every element is left out, where
+    `AstroPy` returns masked values. Raises `ValueError` for a bad `cenfunc` or `stdfunc`, or a
+    mask of another length, with NumPy's message."""
+    clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc, grow)
+    left = _left(data, line_mask(data, mask), mask_value)
+    if clipper.grow > 0.0:
+        return _grown_stats(left, len(left), clipper, std_ddof)
+    return _stats(finite_values(left), clipper, std_ddof)
+
+
+def sigma_clipped_stats(
+    data: Array[f64, 2], mask: Array[bool, 2] | None = None, mask_value: f64 | None = None,
+    sigma: f64 = 3.0, sigma_lower: f64 | None = None, sigma_upper: f64 | None = None,
+    maxiters: int | None = 5, cenfunc: str = "median", stdfunc: str = "std", std_ddof: int = 0,
+    grow: f64 | None = None,
+) -> Raises[tuple[f64, f64, f64], ValueError]:
+    """The mean, median and standard deviation of an image after sigma clipping as a whole, as
+    `AstroPy`'s `sigma_clipped_stats` with no axis."""
+    clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc, grow)
+    if mask is None and mask_value is None and clipper.grow == 0.0:
+        return _stats(whole_values(data), clipper, std_ddof)
+    left = _left(flat(data), image_mask(data, mask), mask_value)
+    if clipper.grow > 0.0:
+        return _grown_stats(left, data.shape[1], clipper, std_ddof)
+    return _stats(finite_values(left), clipper, std_ddof)
+
+
+def _left_out(value: f64, masked: bool, mask_value: f64 | None) -> bool:
+    """Whether `value` is left out before the clipping: `masked`, or close to `mask_value`."""
+    return masked or (mask_value is not None and close_to(value, mask_value))
+
+
+def sigma_clipped_stats(
+    data: Array[f64, 2], mask: Array[bool, 2] | None = None, mask_value: f64 | None = None,
+    sigma: f64 = 3.0, sigma_lower: f64 | None = None, sigma_upper: f64 | None = None,
+    maxiters: int | None = 5, cenfunc: str = "median", stdfunc: str = "std", std_ddof: int = 0,
+    *, axis: int,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The mean, median and standard deviation of each line of an image along `axis` after sigma
+    clipping it, as `AstroPy`'s `sigma_clipped_stats` with an axis: with `axis=0`, a value for
+    each column. NaN for a line with nothing left. Raises `ValueError` for an axis the image
+    lacks, and as without an axis."""
+    clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc)
+    along = axis_of(axis, 2)
+    if mask is None and mask_value is None:
+        if not isfinite(data).all():
+            warn_invalid()
+        return image_line_stats(data, along, clipper._clipping(), std_ddof)
+    excluded = image_mask(data, mask)
+    left = data.copy()
+    invalid = False
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            if _left_out(data[i, j], excluded[i * data.shape[1] + j], mask_value):
+                left[i, j] = nan
+            elif not isfinite(data[i, j]):
+                invalid = True
+    if invalid:
+        warn_invalid()
+    return image_line_stats(left, along, clipper._clipping(), std_ddof)
+
+
+def sigma_clipped_stats(
+    data: Array[f64, 3], mask: Array[bool, 3] | None = None, mask_value: f64 | None = None,
+    sigma: f64 = 3.0, sigma_lower: f64 | None = None, sigma_upper: f64 | None = None,
+    maxiters: int | None = 5, cenfunc: str = "median", stdfunc: str = "std", std_ddof: int = 0,
+    *, axis: int,
+) -> Raises[tuple[Array[f64, 2], Array[f64, 2], Array[f64, 2]], ValueError]:
+    """The mean, median and standard deviation of each line of a stack of images along `axis`
+    after sigma clipping it, as `AstroPy`'s `sigma_clipped_stats` with an axis. `axis=0` combines
+    the images: three images, each pixel from that pixel's values. Raises as for an image."""
+    clipper = SigmaClip(sigma, sigma_lower, sigma_upper, maxiters, cenfunc, stdfunc)
+    along = axis_of(axis, 3)
+    if mask is None and mask_value is None:
+        if not isfinite(data).all():
+            warn_invalid()
+        return stack_line_stats(data, along, clipper._clipping(), std_ddof)
+    if mask is not None and mask.shape != data.shape:
+        raise ValueError(
+            f"Mask and data not compatible: data size is {data.size}, mask size is {mask.size}."
+        )
+    left = data.copy()
+    invalid = False
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            for k in range(data.shape[2]):
+                if _left_out(data[i, j, k], mask is not None and mask[i, j, k], mask_value):
+                    left[i, j, k] = nan
+                elif not isfinite(data[i, j, k]):
+                    invalid = True
+    if invalid:
+        warn_invalid()
+    return stack_line_stats(left, along, clipper._clipping(), std_ddof)

@@ -17,6 +17,11 @@ use super::methods::copy_signature;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Callee, Integer, Mode, Parameter, Primitive, Signature, Type, TypeKind};
 
+/// What to write instead of `text.format(...)`, which reads its template as the program runs and
+/// so could not check it when it is compiled.
+const FORMAT_HINT: &str = "write the values inside an f-string: `f\"{name} is {mass:.2f}\"` for \
+                           `\"{} is {:.2f}\".format(name, mass)`";
+
 /// The methods of `str` a program can call, for the hint of an unknown one.
 const METHODS: &str = "`split`, `rsplit`, `splitlines`, `partition`, `rpartition`, `strip`, \
                        `lstrip`, `rstrip`, `removeprefix`, `removesuffix`, `join`, \
@@ -92,7 +97,11 @@ impl<'db> Body<'db> {
             _ => {
                 self.untyped(arguments);
                 let message = format!("`str` has no method `{name}`");
-                let hint = format!("a `str` has the methods {METHODS}");
+                let hint = if name == "format" {
+                    FORMAT_HINT.to_owned()
+                } else {
+                    format!("a `str` has the methods {METHODS}")
+                };
                 return self
                     .lowerer
                     .error(function, &message, "not defined on `str`", Some(&hint));

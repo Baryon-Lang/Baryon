@@ -1,7 +1,7 @@
 //! The `re` module (roadmap 3.26), built and run: 1,200 patterns used in every way the module has
 //! give Python 3.13.18's results, as `fixtures/regular_expressions/record_uses.py` recorded them.
 //!
-//! Its engine alone: 3,324 patterns and texts give the match,
+//! Its engine alone: 3,684 patterns and texts give the match,
 //! the groups and the error messages of Python 3.13.18, as
 //! `fixtures/regular_expressions/record.py` recorded them, and patterns that make an engine
 //! which only backs up take a time that doubles with each character end at once.
@@ -10,6 +10,8 @@
 //! and on 79,331 texts made to fit, or nearly fit, the 534 patterns that `AstroPy` 8.0.3,
 //! Photutils 3.1.1, Matplotlib and `SciPy` 1.18.1 write out or `AstroPy` and Photutils build,
 //! both as it is and with states marked from the first step. It agreed on every one.
+//! Another 900,000 cases, of patterns whose matches start with some plain text, were compared when
+//! the search began to look for that text first (roadmap 3.26.1), with no difference.
 
 use super::examples::prints;
 use super::{Scratch, baryon_build, package, program_command, stderr};

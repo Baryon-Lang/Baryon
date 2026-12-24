@@ -20,6 +20,8 @@ pub(crate) struct CountedLoop<'db> {
     pub(crate) header: usize,
     /// Every block of the loop, the header and the latch included, in order.
     pub(crate) blocks: Vec<usize>,
+    /// The block that adds 1 to the counter and jumps back to the header.
+    pub(crate) latch: usize,
     /// The counter.
     pub(crate) counter: Local,
     /// Where the counter stops, a constant or a local the loop does not write.
@@ -39,6 +41,19 @@ pub(crate) fn counted_loops<'a, 'db>(
     (0..body.blocks.len())
         .filter(|header| !done.contains(header))
         .filter_map(move |header| counted_loop(body, header, &predecessors))
+}
+
+/// The counted loops inside `counted`, at any depth, given the blocks that jump to each block.
+pub(crate) fn inner_loops<'db>(
+    body: &Body<'db>,
+    counted: &CountedLoop<'db>,
+    predecessors: &[Vec<usize>],
+) -> Vec<CountedLoop<'db>> {
+    let headers = counted.blocks.iter().filter(|&&it| it != counted.header);
+    headers
+        .filter_map(|&header| counted_loop(body, header, predecessors))
+        .filter(|inner| inner.blocks.iter().all(|it| counted.blocks.contains(it)))
+        .collect()
 }
 
 /// Whether each block of `body` is the header of a counted loop, worked out only for the blocks
@@ -123,6 +138,7 @@ fn counted_loop<'db>(
     (!stop_written && !counter_written && !entries.is_empty()).then(|| CountedLoop {
         header,
         blocks,
+        latch: *latch,
         counter,
         stop: stop.clone(),
         entries,
@@ -333,7 +349,8 @@ fn moves(rvalue: &Rvalue<'_>, local: Local) -> bool {
         }
         Rvalue::Aggregate(_, operands)
         | Rvalue::NewArray(_, operands)
-        | Rvalue::ZeroedArray(_, operands) => operands.iter().any(|operand| moved(operand, local)),
+        | Rvalue::ZeroedArray(_, operands)
+        | Rvalue::Reshaped(_, operands) => operands.iter().any(|operand| moved(operand, local)),
         Rvalue::Length(..)
         | Rvalue::Stride(..)
         | Rvalue::IsPresent(_)

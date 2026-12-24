@@ -161,7 +161,8 @@ def _in_pixels(
 
 
 def _on_sky(
-    name: str, positions: list[SkyCoord], sizes: list[f64], theta: f64 | None, precision: int,
+    name: str, positions: SkyCoord[Array[f64, 1]], sizes: list[f64], theta: f64 | None,
+    precision: int,
 ) -> Raises[_Shape, ValueError]:
     """The shape `name` with `sizes` in arcseconds, turned `theta` degrees from north."""
     written = "".join([f",{_fixed(size, precision)}\"" for size in sizes])
@@ -184,9 +185,9 @@ def _pixels(points: Array[f64, 2], precision: int) -> str:
 
 def _degrees(position: SkyCoord, precision: int) -> Raises[str, ValueError]:
     """The longitude and latitude of `position` in its own frame, degrees."""
-    unit = unit_name(position.position.unit_code)
-    lon = angle_to(position.position.lon, unit, "deg")
-    lat = angle_to(position.position.lat, unit, "deg")
+    unit = unit_name(position._position.unit_code)
+    lon = angle_to(position._position.lon, unit, "deg")
+    lat = angle_to(position._position.lat, unit, "deg")
     return _fixed(lon, precision) + "," + _fixed(lat, precision)
 
 
@@ -195,7 +196,7 @@ def _frame(position: SkyCoord) -> Raises[str, ValueError]:
     name = position.frame_name.copy()
     if name == "icrs" or name == "galactic":
         return name
-    equinox = position.equinox1 + position.equinox2
+    equinox = position._equinox1 + position._equinox2
     if name == "fk4" and equinox != _B1950 or name != "fk4" and equinox != _J2000:
         raise ValueError(f"a DS9 region file has {name} at its usual equinox only")
     if name == "fk4" or name == "fk5":

@@ -3,7 +3,9 @@
 //! writes of a `Header`'s values, each a call of a library function.
 //!
 //! - `fits.getheader(filename, ext)` reads the HDU's cards, a `list[str]`, and moves them into
-//!   the `Header`'s one field. An `ext` left out is 0, the primary HDU.
+//!   the `Header`'s one field. An `ext` left out is 0, the primary HDU. The cards of a
+//!   tile-compressed image go through `<std>/fits_image_header.byn`'s `header_cards` on the way,
+//!   which gives the image's instead of its table's (roadmap 4.2.19.26).
 //! - `fits.getdata(filename, ext, checksum=checksum)` checks the file's checksums first when
 //!   `checksum` is given, asks `<std>/fits.byn`'s `_tiles` to decode the HDU when it is a
 //!   tile-compressed image, then passes the path, the HDU and the decoded pixels; the element type
@@ -12,7 +14,7 @@
 //!   as `fits.table`, a binary table that the `fits_table` module reads (decision 0079).
 //!   `fits.writeto` of a frame the checker recorded as `fits.write_table`, a binary table that
 //!   module writes (roadmap 4.2.5.2).
-//!   For the `data` of an `HDU`, `<std>/fits_open.byn`'s `hdu_held` stands in for `_tiles`: of one
+//!   For the `data` of an `HDU`, `<std>/fits_made.byn`'s `hdu_held` stands in for `_tiles`: of one
 //!   the program made, whose path is empty, it gives a FITS file in memory for the runtime to read
 //!   in the file's place (roadmap 4.2.19.4).
 //! - `fits.writeto(filename, data, header, overwrite, checksum=checksum)` borrows the array
@@ -28,6 +30,7 @@
 use crate::builder::Builder;
 use mir::{
     Argument, ArrayFile, Builtin, Callee, Constant, ConstantValue, Operand, Place, Projection,
+    Rvalue,
 };
 use syntax::{NodeId, SyntaxKind};
 use types::{Item, Primitive, Type, TypeKind};
@@ -44,6 +47,9 @@ impl<'db> Builder<'db> {
     ) {
         let int = self.int_type();
         match (name, arguments) {
+            ("fits.section", [Some(section), items @ ..]) => {
+                return self.fits_section(place, *section, items, node);
+            }
             ("fits.table", &[Some(path), ext]) => {
                 return self.frame_read_fits(place, path, ext, node);
             }
@@ -61,6 +67,15 @@ impl<'db> Builder<'db> {
             ("fits.BinTableHDU", &[Some(frame), header, name, version]) => {
                 return self.fits_table_hdu(place, frame, (header, name, version), node);
             }
+            ("fits.append", &[Some(path), Some(data), header, checksum]) => {
+                return self.fits_append(place, path, (data, header), checksum, node);
+            }
+            ("fits.update", &[Some(path), Some(data), header, Some(ext), version]) => {
+                return self.fits_update(place, path, (data, header), (ext, version), node);
+            }
+            ("fits.set_data", &[Some(hdu), Some(data)]) => {
+                return self.fits_set_data(place, hdu, data, node);
+            }
             _ => {}
         }
         let given = match (name, arguments) {
@@ -70,8 +85,7 @@ impl<'db> Builder<'db> {
                     || Operand::Constant(Constant::integer(int, 0)),
                     |ext| self.operand_as(ext, int),
                 ));
-                let given = vec![path, ext];
-                return self.wrapped_call(ArrayFile::FitsHeader, given, Vec::new(), place, node);
+                return self.fits_getheader(place, vec![path, ext], node);
             }
             ("fits.writeto", &[Some(path), Some(data), overwrite, header, checksum]) => {
                 let path = self.text_argument(path);
@@ -90,8 +104,39 @@ impl<'db> Builder<'db> {
         self.raising_call(Builtin::ArrayFile(ArrayFile::FitsWrite), given, place, node);
     }
 
+    /// `fits.getheader(path, ext)` into `place`, `given` being its arguments: the runtime reads the
+    /// cards, and `<std>/fits_image_header.byn`'s `header_cards` turns those of a tile-compressed
+    /// image's table into the image's, as `AstroPy` gives them (roadmap 4.2.19.26). The header is
+    /// written at once, as [`Self::wrapped_call`] says.
+    fn fits_getheader(&mut self, place: Place, given: Vec<Argument<'db>>, node: NodeId) {
+        let Some(item) = self.library_item("fits_image_header", "header_cards") else {
+            return self.unsupported(node, "`fits.getheader` without the standard library");
+        };
+        let texts = Type::new(self.db, TypeKind::List(Type::new(self.db, TypeKind::Str)));
+        let read = Place::from(self.temporary(texts, node));
+        self.raising_call(
+            Builtin::ArrayFile(ArrayFile::FitsHeader),
+            given,
+            read.clone(),
+            node,
+        );
+        let cards = Place::from(self.temporary(texts, node));
+        let callee = Callee::Function {
+            item,
+            type_arguments: Vec::new(),
+        };
+        let given = vec![Argument::Owned(Operand::Move(read))];
+        self.raising_callee(callee, given, cards.clone(), node);
+        let ty = self.ty(node);
+        self.assign(
+            place,
+            Rvalue::Aggregate(ty, vec![Operand::Move(cards)]),
+            node,
+        );
+    }
+
     /// The value of a flag of `fits.writeto` or `fits.getdata`, `False` when left out.
-    fn fits_flag(&mut self, flag: Option<NodeId>) -> Operand<'db> {
+    pub(crate) fn fits_flag(&mut self, flag: Option<NodeId>) -> Operand<'db> {
         let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
         flag.map_or_else(
             || {
@@ -127,7 +172,7 @@ impl<'db> Builder<'db> {
         };
         // An HDU that the program made has no file; the library function gives its bytes.
         let (hdu, path, given) = self.fits_place(path, ext, node);
-        let held = hdu.and_then(|hdu| Some((self.library_item("fits_open", "hdu_held")?, hdu)));
+        let held = hdu.and_then(|hdu| Some((self.library_item("fits_made", "hdu_held")?, hdu)));
         if checksum.is_some() {
             let checking = Argument::Owned(self.fits_flag(checksum));
             let nothing = Type::new(self.db, TypeKind::None);
@@ -224,11 +269,16 @@ impl<'db> Builder<'db> {
                     matches!(
                         name.as_str(),
                         "fits.getdata"
+                            | "fits.section"
+                            | "fits.set_data"
                             | "fits.table"
                             | "netCDF4.read"
                             | "netCDF4.write"
                             | "h5by.read"
                             | "h5by.set_array"
+                            | "Unit.physical_type"
+                            | "Unit.equals"
+                            | "Unit.differs"
                     )
                 }
                 _ => false,

@@ -301,6 +301,11 @@ impl<'db> Body<'db> {
                 TypeKind::Primitive(Primitive::Float(Float::F64))
             )
         };
+        if left == right
+            && let Some(refused) = self.whole_division(node, operator, left)
+        {
+            return Some(refused);
+        }
         let result = match (left_bound, right_bound) {
             (Some(bound), _) if left == right && bound.is_numeric() && arithmetic => Some(left),
             (Some(Trait::VectorSpace), _)
@@ -330,6 +335,35 @@ impl<'db> Body<'db> {
                 Some("a `Number` or `Float` type parameter combines with itself and literals; a `VectorSpace` one adds to itself and scales by an `f64`"),
             )
         }))
+    }
+
+    /// Whether `left operator right` is arithmetic on two arrays of one type, `a - b` with both an
+    /// `Array[T, 2]`, whose result has that type whatever a call makes `T` (issue #2833). `/` of
+    /// whole numbers gives floats, so it is known only under `Float`; `//`, `%` and `**` are
+    /// judged at the call.
+    pub(super) fn adds_generic_arrays(
+        &self,
+        operator: Operator,
+        left: Type<'db>,
+        right: Type<'db>,
+    ) -> bool {
+        let element = |ty: Type<'db>| match ty.kind(self.db) {
+            TypeKind::Array { element, .. } => self.trait_of(*element),
+            _ => None,
+        };
+        let same = match operator {
+            Operator::Add | Operator::Subtract | Operator::Multiply => true,
+            Operator::Divide => element(left) == Some(Trait::Float),
+            _ => false,
+        };
+        same && left == right && self.is_generic_number_array(left)
+    }
+
+    /// Whether `ty` is an array of a type parameter that stands for numbers, `Array[T, 1]` with
+    /// `T: Number` or `T: Float`.
+    pub(super) fn is_generic_number_array(&self, ty: Type<'db>) -> bool {
+        matches!(ty.kind(self.db), TypeKind::Array { element, .. }
+            if self.trait_of(*element).is_some_and(Trait::is_numeric))
     }
 
     /// The type a number literal next to a type parameter takes: the parameter itself under a

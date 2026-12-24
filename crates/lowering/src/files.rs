@@ -17,13 +17,13 @@
 
 use crate::builder::Builder;
 use crate::loops::Pass;
-use crate::managers::Exit;
+use crate::managers::WithEnd;
 use mir::{
     Argument, ArrayFile, BinaryOperator, Builtin, Callee, Constant, ConstantValue, FileMethod,
     Operand, Place, Rvalue, StatementKind, TerminatorKind,
 };
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Integer, Primitive, StandardType, Type, TypeKind};
+use types::{Declaration, Integer, Item, Primitive, StandardType, Type, TypeKind};
 
 /// The modes `open` takes and the number each passes, as the checker accepts them.
 const MODES: [(&str, i128); 4] = [("r", 0), ("w", 1), ("a", 2), ("x", 3)];
@@ -119,14 +119,9 @@ impl<'db> Builder<'db> {
             return self.block(statement, Role::Body);
         }
         let file = self.held_part(file, self.ty(value));
-        let exit = Exit::close(file, self.loops.len(), self.handlers.len(), statement);
-        self.exits.push(exit);
+        self.enter_with(WithEnd::close(file, statement));
         self.block(statement, Role::Body);
-        if let Some(exit) = self.exits.pop()
-            && !self.is_dead()
-        {
-            self.exit_call(&exit);
-        }
+        self.leave_with();
     }
 
     /// `for target in file: body`, or a comprehension's clause over a file. Each pass reads
@@ -252,9 +247,11 @@ impl<'db> Builder<'db> {
         self.raising_callee(Callee::Builtin(builtin), arguments, place, node);
     }
 
-    /// A call of `callee`, a built-in or a function, its result written into `place`, with the
-    /// error edge for the errors the checker recorded at `node`, as [`Self::raising_call`]
-    /// writes one: a library function that lowering calls for the program raises through it.
+    /// A call of `callee`, a built-in or a function, its result written into `place`, with an
+    /// error edge. A built-in raises the errors the checker recorded at `node`, as
+    /// [`Self::raising_call`] says; a library function that lowering calls for the program raises
+    /// those its own signature declares, in that order, and has no edge when it declares none.
+    /// The checker must have recorded each of them at `node`, so that something handles it.
     pub(crate) fn raising_callee(
         &mut self,
         callee: Callee<'db>,
@@ -262,8 +259,24 @@ impl<'db> Builder<'db> {
         place: Place,
         node: NodeId,
     ) {
-        let errors = self.typed.errors(node).to_vec();
-        let edge = self.error_edge(&errors, node);
+        let errors = match &callee {
+            Callee::Function { item, .. } => self.declared_errors(*item),
+            _ => self.typed.errors(node).to_vec(),
+        };
+        self.call_raising(callee, arguments, place, &errors, node);
+    }
+
+    /// A call of `callee` that raises `errors`, its result written into `place`, with an error edge
+    /// unless there are none.
+    pub(crate) fn call_raising(
+        &mut self,
+        callee: Callee<'db>,
+        arguments: Vec<Argument<'db>>,
+        place: Place,
+        errors: &[Type<'db>],
+        node: NodeId,
+    ) {
+        let edge = self.error_edge(errors, node);
         let next = self.new_block();
         self.terminate(
             TerminatorKind::Call {
@@ -276,8 +289,19 @@ impl<'db> Builder<'db> {
             node,
         );
         if let Some(edge) = edge {
-            self.dispatch(&edge, &errors, node);
+            self.dispatch(&edge, errors, node);
         }
         self.start(next);
+    }
+
+    /// The errors that the library function `item` declares, in its order.
+    fn declared_errors(&self, item: Item<'db>) -> Vec<Type<'db>> {
+        let Declaration::Function(signature) = &self.db.declaration(item).declaration else {
+            return Vec::new();
+        };
+        match signature.returns.kind(self.db) {
+            TypeKind::Fallible { errors, .. } => errors.clone(),
+            _ => Vec::new(),
+        }
     }
 }

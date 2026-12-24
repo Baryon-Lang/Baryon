@@ -22,10 +22,11 @@ use syntax::{NodeId, SyntaxTree};
 /// measure, and `def_unit`, which names a unit, are decision 0078's. `default_types` is the class
 /// decorator decision 0091 gives a generic class's default type arguments. `Warning` is the base
 /// of a warning category, as `Exception` is of an error type (decision 0082). `Borrow` marks a
-/// `__getitem__` that hands out the element itself (decision 0101). `next` takes one value from an
-/// iterator, as decision 0053's loops do (roadmap 1.7.93). `Hashable` bounds a type parameter that
-/// is the key of a `dict` (roadmap 1.7.94).
-pub const BUILTINS: [&str; 76] = [
+/// `__getitem__` that hands out the element itself (decision 0101). `builtin` is the decorator
+/// decision 0072 gives the standard library's declarations of functions the runtime implements.
+/// `next` takes one value from an iterator, as decision 0053's loops do (roadmap 1.7.93).
+/// `Hashable` bounds a type parameter that is the key of a `dict` (roadmap 1.7.94).
+pub const BUILTINS: [&str; 78] = [
     "f64",
     "f32",
     "i64",
@@ -56,6 +57,7 @@ pub const BUILTINS: [&str; 76] = [
     "layout",
     "default_types",
     "elementwise",
+    "builtin",
     "property",
     "Callable",
     "print",
@@ -84,6 +86,7 @@ pub const BUILTINS: [&str; 76] = [
     "str",
     "list",
     "dict",
+    "set",
     "tuple",
     "open",
     "File",
@@ -139,7 +142,8 @@ pub const BUILTINS: [&str; 76] = [
 /// and `TimeDelta`,
 /// named as `AstroPy`'s `astropy.time` is, and `astrobaryon.units` and `astrobaryon.constants`
 /// roadmap 4.2.3.1's table of units and its physical and astronomical constants, named as
-/// `astropy.units` and `astropy.constants` are. `astrobaryon.stats` is roadmap 4.2.9.1's sigma
+/// `astropy.units` and `astropy.constants` are; `astrobaryon.units.imperial` is its imperial units,
+/// `astropy.units.imperial` (roadmap 3.35.3). `astrobaryon.stats` is roadmap 4.2.9.1's sigma
 /// clipping and robust statistics and `astrobaryon.convolution` its convolution with kernels,
 /// named as `astropy.stats` and `astropy.convolution` are, and `astrobaryon.modeling.models`
 /// and `astrobaryon.modeling.fitting` roadmap 4.2.7.1's models and the fitters that fit them to
@@ -188,12 +192,18 @@ pub const BUILTINS: [&str; 76] = [
 /// frames.
 /// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
 /// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
+/// `images.ImageChops`, `images.ImageEnhance`, `images.ImageFilter` and `images.ImageOps` are
+/// roadmap 4.8.39's modules of Pillow's names, and `images.analysis` roadmap 4.8.42's functions of
+/// scikit-image's names (decision 0109).
+/// `window` is roadmap 4.6.6's windows, mouse and keyboard, and `gui` 4.6.10's controls.
 /// `os.path` is roadmap 1.7.92's questions about paths, `csv` roadmap 1.7.93's reader of CSV
 /// files by row and `collections` roadmap 1.7.94's `Counter`, all with Python's names.
+/// `signal` is roadmap 3.36's signal processing and `signal.windows` its windows, named as
+/// `scipy.signal` and `scipy.signal.windows` are (decision 0115).
 /// `itertools` is roadmap 1.7.111's loops over products and combinations, and `statistics`,
 /// `string`, `textwrap`, `functools` and `shutil` are other modules that short Python programs use
 /// most (roadmap 1.7.113 to 1.7.117), with Python's names and answers.
-pub const STANDARD_MODULES: [&str; 95] = [
+pub const STANDARD_MODULES: [&str; 106] = [
     "math",
     "random",
     "sys",
@@ -209,6 +219,11 @@ pub const STANDARD_MODULES: [&str; 95] = [
     "interpolate",
     "ndimage",
     "images",
+    "images.ImageChops",
+    "images.ImageEnhance",
+    "images.ImageFilter",
+    "images.ImageOps",
+    "images.analysis",
     "images.brushes",
     "images.figures",
     "images.fills",
@@ -226,6 +241,8 @@ pub const STANDARD_MODULES: [&str; 95] = [
     "images.transforms",
     "images.vectors",
     "spatial",
+    "signal",
+    "signal.windows",
     "optimize",
     "fits",
     "netCDF4",
@@ -250,6 +267,7 @@ pub const STANDARD_MODULES: [&str; 95] = [
     "astrobaryon.cosmology",
     "astrobaryon.time",
     "astrobaryon.units",
+    "astrobaryon.units.imperial",
     "astrobaryon.constants",
     "astrobaryon.stats",
     "astrobaryon.table",
@@ -275,6 +293,7 @@ pub const STANDARD_MODULES: [&str; 95] = [
     "photutils.psf_matching",
     "photutils.utils",
     "photutils.isophote",
+    "ccdproc",
     "regions",
     "argparse",
     "enum",
@@ -289,6 +308,8 @@ pub const STANDARD_MODULES: [&str; 95] = [
     "warnings",
     "bytest",
     "gpu",
+    "window",
+    "gui",
 ];
 
 /// What a name refers to.

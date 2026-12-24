@@ -247,12 +247,12 @@ for line, call in [
             + "'fk5', 'galactic', 'galactocentric', 'geocentricmeanecliptic', "
             + "'geocentrictrueecliptic', 'hcrs', 'heliocentricmeanecliptic', "
             + "'heliocentrictrueecliptic', 'icrs', "
-            + "'precessedgeocentric', 'supergalactic'])"
+            + "'lsr', 'lsrd', 'lsrk', 'precessedgeocentric', 'supergalactic'])"
         )
     else:
         expected.append(
-            "This object has no associated `obstime`. apply_space_motion() must receive an "
-            + "obstime"
+            "This object has no associated `obstime`. apply_space_motion() must receive a "
+            + "time difference, `dt`, and not a new obstime."
         )
 
 with open("main.byn", "w", encoding="utf-8") as out:

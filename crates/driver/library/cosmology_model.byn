@@ -14,6 +14,7 @@ The compiler reads this file for `<std>/astrobaryon.cosmology.byn`; a program ca
 
 from astrobaryon import units as u
 from integrate import IntegrationError
+from cosmology_compare import models_equal
 from cosmology_flrw import FLRW as _Model
 from cosmology_solve import CosmologyError, DISTANCES, MAGNITUDES, NUMBERS, TIMES, z_at
 from cosmology_densities import H as _H, Ob as _Ob, Ode as _Ode, Odm as _Odm, Odm0 as _Odm0
@@ -423,3 +424,13 @@ class FLRW(Struct):
         """The redshift at which the method `name` that gives a plain number, such as `"Om"`,
         equals `fval`."""
         return z_at(self._model, name, NUMBERS, fval, zmin, zmax, ztol, maxfun)
+
+
+def cosmology_equal(cosmo1: FLRW, cosmo2: FLRW, *, allow_equivalent: bool = False) -> bool:
+    """Whether two cosmologies are equal, as AstroPy's `cosmology_equal`: of one kind, such as
+    `FlatLambdaCDM`, with equal parameters and one name. With `allow_equivalent` the names may
+    differ, and a flat model equals one of its kind that takes a curvature and is flat, such as
+    `LambdaCDM` made with the dark energy that leaves none."""
+    if not allow_equivalent and cosmo1.name != cosmo2.name:
+        return False
+    return models_equal(cosmo1._model, cosmo2._model, allow_equivalent)

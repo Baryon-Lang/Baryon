@@ -2,15 +2,16 @@
 
 NumPy's most used names for making one [array](arrays.md) from numbers or from other arrays,
 under the same names: `Array.arange` and `Array.linspace` make an array of evenly spaced
-numbers, `a.astype(dtype)` converts an array's elements to another number type (roadmap
+numbers, `Array.indices` and `Array.meshgrid` make the [coordinates of a
+grid](#grids-of-coordinates), `a.astype(dtype)` converts an array's elements to another number type (roadmap
 1.14.7), and `Array.concatenate` and `Array.stack` join arrays (roadmap 1.14.9). The other
 ways to make an array are in [Creating arrays](arrays.md#creating-arrays), and the other
 methods in [Methods](array-methods.md#methods).
 
 ## Evenly spaced numbers
 
-`Array.arange` and `Array.linspace` are NumPy's `arange` and `linspace` (roadmap 1.14.7), and
-give NumPy's results bit for bit.
+`Array.arange`, `Array.linspace` and `Array.logspace` are NumPy's `arange`, `linspace` and
+`logspace` (roadmap 1.14.7 and 4.2.19.22). The first two give NumPy's results bit for bit.
 
 | Call | Result |
 | --- | --- |
@@ -18,6 +19,8 @@ give NumPy's results bit for bit.
 | `Array.arange(start, stop)`, `Array.arange(start, stop, step)` | `start`, `start + step`, … up to but not including `stop`; `step` is 1 when left out and may be negative |
 | `Array.linspace(start, stop)`, `Array.linspace(start, stop, num)` | `num` points from `start` to `stop`, both included; 50 points when `num` is left out |
 | `Array.linspace(start, stop, num, endpoint=False)` | `num` points from `start`, the last one step short of `stop` |
+| `Array.logspace(start, stop, num)` | `num` numbers from `10 ** start` to `10 ** stop`, each the same multiple of the one before; `num`, 50 when left out, and `endpoint` are `linspace`'s |
+| `Array.logspace(start, stop, num, base=2.0)` | the same with the powers of another `base` |
 
 ```python
 def main() -> None:
@@ -26,12 +29,17 @@ def main() -> None:
     print(Array.arange(0.0, 1.0, 0.25))                 # [0.   0.25 0.5  0.75]
     print(Array.linspace(0, 1, 5))                      # [0.   0.25 0.5  0.75 1.  ]
     print(Array.linspace(0.0, 4.0, 3, endpoint=False))  # [0.         1.33333333 2.66666667]
+    print(Array.logspace(1, 4, 4))                      # [   10.   100.  1000. 10000.]
 ```
 
 - **`arange` of whole numbers is an `Array[int, 1]` and of floats an `Array[f64, 1]`**, as
   in NumPy. The arguments are all whole numbers or all floats: with an `int` variable `n`,
   write `Array.arange(0.0, float(n), 0.5)`. For now there is no `dtype=`; convert the result
   with [`astype`](#converting-elements), as in `Array.arange(n).astype(f32)`.
+- **`logspace` takes the powers, not the numbers**: `Array.logspace(-3, 2, 6)` runs from 0.001 to
+  100. It is `base ** Array.linspace(start, stop, num)`, as in NumPy, which is within one unit in
+  the last digit of ours, since the two compute a power each its own way. For now `base` is one
+  number, and there is no `dtype=` or `axis=`.
 - **Prefer `linspace` for floats.** `arange`'s length is `(stop - start) / step` rounded up,
   so a `step` that is not exact in binary can give one element more than expected, as in
   NumPy: `Array.arange(1.0, 1.3, 0.1)` has four elements, the last a little under 1.3.
@@ -45,6 +53,40 @@ def main() -> None:
   float length that is infinite or not a number, and a negative `num`. Neither function has
   a `Raises`.
 - **Cost**: one allocation and one pass.
+
+## Grids of coordinates
+
+`Array.indices` and `Array.meshgrid` are NumPy's `indices` and `meshgrid` for two axes (roadmap
+4.7.52): two arrays that hold the coordinates of every element of an image, so that a formula in
+`x` and `y` makes the whole image.
+
+| Call | Result |
+| --- | --- |
+| `Array.indices((rows, columns))` | the row and the column of each element, two `Array[int, 2]` |
+| `Array.indices((rows, columns), f64)` | the same as numbers of that type |
+| `Array.meshgrid(x, y)` | the `x` and the `y` of each point of the grid of two rank-1 arrays, a row for each `y` |
+| `Array.meshgrid(x, y, indexing="ij")` | the same with a row for each `x` |
+
+```python
+from math import exp
+
+
+def main() -> None:
+    y, x = Array.indices((3, 4), f64)
+    star = exp(-((x - 1.0) ** 2 + (y - 1.0) ** 2) / 2.0)
+    print(star.round(2))
+    # [[0.37 0.61 0.37 0.08]
+    #  [0.61 1.   0.61 0.14]
+    #  [0.37 0.61 0.37 0.08]]
+```
+
+- **`np.mgrid[:rows, :columns]` is `Array.indices((rows, columns))`.** For a grid that starts
+  elsewhere, `np.mgrid[y0:y1, x0:x1]`, add the start to each array: `y + y0` and `x + x0`.
+- **The shape has two axes**, and `meshgrid` takes two arrays of one element type. NumPy takes any
+  number of either.
+- **Another `indexing` panics**, where NumPy raises `ValueError`.
+- **Cost**: two arrays of the grid's size. In a hot loop over a large image, compute from the
+  loop's `i` and `j` instead, which stores nothing.
 
 ## Converting elements
 
@@ -83,8 +125,10 @@ def main() -> None:
 ## Joining arrays
 
 `Array.concatenate` and `Array.stack` are NumPy's `concatenate` and `stack`, for arrays of any
-rank (roadmap 1.14.9 and 1.14.15). The arrays are written out in a list, and `axis=` chooses
-the axis, the first when it is not given.
+rank (roadmap 1.14.9 and 1.14.15). The arrays are written out in a list or a tuple, and `axis=`
+chooses the axis, the first when it is not given. `Array.vstack` and `Array.hstack` are the same by
+NumPy's other names (roadmap 1.14.30), and take no axis; so is `Array.column_stack`, and
+`Array([a, b])` of arrays written out is `Array.stack([a, b])` (roadmap 1.14.32).
 
 | Call | Result |
 | --- | --- |
@@ -92,6 +136,10 @@ the axis, the first when it is not given.
 | `Array.concatenate([a, b], axis=1)` | The same along axis 1: for matrices, `b`'s columns to the right of `a`'s |
 | `Array.stack([a, b, c])` | An array of a rank more, with `a`, `b` and `c` along a new first axis: for rank-1 arrays, a matrix with them as its rows, of shape `(3, len(a))` |
 | `Array.stack([a, b], axis=1)` | The same with the new axis second: for rank-1 arrays, a matrix with them as its columns |
+| `Array.vstack((a, b))` | `a` above `b`: rank-1 arrays become the rows of a matrix, others join along axis 0 |
+| `Array.hstack((a, b))` | `a` beside `b`: rank-1 arrays join end to end, others along axis 1 |
+| `Array.column_stack((a, b))` | `a` beside `b`: rank-1 arrays become the columns of a matrix, others join along axis 1 |
+| `Array((a, b))`, `Array([a, b])` | The same as `Array.stack([a, b])` |
 
 ```python
 def main() -> None:
@@ -106,11 +154,15 @@ def main() -> None:
     print(week.shape)   # (2, 6)
     pairs = Array.stack([morning, evening], axis=1)
     print(pairs[0, :])  # [ 1.5 -1. ]
+    print(Array.vstack((morning, evening)).shape)  # (2, 3)
+    print(Array.hstack((morning, evening)).shape)  # (6,)
+    print(Array.column_stack((morning, evening)).shape)  # (3, 2)
+    print(Array((morning, evening)).shape)  # (2, 3)
 ```
 
-- **The arrays are only read.** The list is not built, so no array moves into it and each
+- **The arrays are only read.** The list or tuple is not built, so no array moves into it and each
   can be used afterwards, as the frames of [`concat`](dataframe-operations.md) can. The list
-  must be written out in the call: a list held in a variable is not taken yet.
+  or tuple must be written out in the call: one held in a variable is not taken yet.
 - **One element type**, a number type or `bool`. NumPy converts mixed arrays to a common
   type; here that is a compile error, and `astype` converts one first:
   `Array.concatenate([counts.astype(f64), weights])`.

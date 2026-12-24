@@ -89,8 +89,13 @@ impl<'db> Builder<'db> {
         let (length, items) = self.loop_elements(&collection, ty, iterator);
         let limit = self.temporary(self.int_type(), iterator);
         self.assign(Place::from(limit), Rvalue::Use(length), iterator);
+        // A character of a literal lives as long as the program, so it moves as it is.
+        let text = matches!(items, Elements::Text(_)) && !self.is_literal(iterator);
         let bind = &mut |builder: &mut Self, counter| {
             builder.bind_pass(target, (&collection, &items), counter, element);
+            if text && let Some(variable) = builder.target_variable(target) {
+                builder.characters.insert(variable);
+            }
         };
         self.counted_loop(statement, (iterator, limit), bind, pass);
     }
@@ -147,13 +152,21 @@ impl<'db> Builder<'db> {
         bind: &mut dyn FnMut(&mut Self, Local),
         pass: Pass<'_, 'db>,
     ) {
+        let zero = Operand::Constant(Constant::integer(self.int_type(), 0));
+        self.counted_loop_from(statement, (iterator, zero, limit), bind, pass);
+    }
+
+    /// [`counted_loop`](Self::counted_loop) with a counter that runs from `first`, an `i64`.
+    pub(crate) fn counted_loop_from(
+        &mut self,
+        statement: NodeId,
+        (iterator, first, limit): (NodeId, Operand<'db>, Local),
+        bind: &mut dyn FnMut(&mut Self, Local),
+        pass: Pass<'_, 'db>,
+    ) {
         let int = self.int_type();
         let counter = self.temporary(int, iterator);
-        self.assign(
-            Place::from(counter),
-            Rvalue::Use(Operand::Constant(Constant::integer(int, 0))),
-            iterator,
-        );
+        self.assign(Place::from(counter), Rvalue::Use(first), iterator);
 
         let header = self.new_block();
         self.terminate(TerminatorKind::Goto(header), statement);
@@ -161,10 +174,10 @@ impl<'db> Builder<'db> {
         let (body, next, end) = (self.new_block(), self.new_block(), self.new_block());
         self.loop_test((BinaryOperator::Less, counter, limit, body, end), iterator);
         self.start(body);
-        let aliases = self.aliases.clone();
+        let (aliases, characters) = (self.aliases.clone(), self.characters.clone());
         bind(self, counter);
         pass(self, next, end);
-        self.aliases = aliases;
+        (self.aliases, self.characters) = (aliases, characters);
         self.start(next);
         self.assign(
             Place::from(counter),
@@ -342,7 +355,8 @@ impl<'db> Builder<'db> {
                     self.bind_element(part, at, item);
                 }
             }
-            (SyntaxKind::Tuple, &TypeKind::List(element)) => {
+            (SyntaxKind::Tuple, _) if self.counted_element(ty).is_some() => {
+                let element = self.counted_element(ty).unwrap_or(ty);
                 let parts: Vec<NodeId> = self.tree.children_with(target, Role::Item).collect();
                 self.check_unpacked_length(target, &place, ty, parts.len());
                 for (position, part) in (0u64..).zip(parts) {

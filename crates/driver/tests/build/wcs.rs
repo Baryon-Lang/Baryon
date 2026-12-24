@@ -54,6 +54,18 @@ fn headers_write_as_astropy_writes_them() -> io::Result<()> {
     Ok(())
 }
 
+/// The date of an observation, given as `DATE-OBS` in 24 spellings, as `MJD-OBS` or as both, is
+/// filled in and written by `to_header` as `AstroPy` does, and `calc_footprint` gives its corners
+/// of four images, with and without SIP and to the pixels' centres and edges (roadmap 4.2.18.25).
+#[test]
+fn dates_and_footprints_match_astropy() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/dates.byn");
+    let files = ["cd.fits", "crota.fits", "pc.fits", "sip.fits"];
+    let printed = fixture_output("astrobaryon-wcs-dates", program, &files)?;
+    assert_eq!(printed, include_str!("../fixtures/wcs/dates.txt"));
+    Ok(())
+}
+
 /// Four FITS headers, with `CD`, `PC` and `CDELT`, `CROTA2` and `PV` cards, give `AstroPy`'s
 /// world coordinates and pixels to nine decimals, and the header's image shape and frame.
 #[test]
@@ -77,6 +89,21 @@ fn older_and_unusual_cards_match_astropy() -> io::Result<()> {
     let program = include_str!("../fixtures/wcs/cards.byn");
     let printed = fixture_output("astrobaryon-wcs-cards", program, &["cards.fits"])?;
     assert_eq!(printed, include_str!("../fixtures/wcs/cards.txt"));
+    Ok(())
+}
+
+/// 22 headers with axes in arcseconds, arcminutes, milliarcseconds, radians or turns, with `CDELT`,
+/// `CD` and `CROTA2` cards, are read in degrees as `AstroPy` reads them: reference value, unit,
+/// pixel scales and world coordinates. Linear axes keep their unit, and a celestial axis in a
+/// unit that is not an angle raises `ValueError` (roadmap 4.2.19.25).
+#[test]
+fn angles_are_read_in_degrees() -> io::Result<()> {
+    let program = include_str!("../fixtures/wcs/units.byn");
+    let printed = fixture_output("astrobaryon-wcs-units", program, &["units.fits"])?;
+    let expected = include_str!("../fixtures/wcs/units.txt");
+    let refused = ["m", "Arcsec", "hour"]
+        .map(|unit| format!("CUNIT2: a celestial axis needs an angle, not '{unit}'\n"));
+    assert_eq!(printed, format!("{expected}{}", refused.concat()));
     Ok(())
 }
 
@@ -109,7 +136,7 @@ fn bad_systems_raise_their_errors() -> io::Result<()> {
          Both AP and BP SIP transform must be defined.\n\
          SIP object does not have coefficients for pix2foc transformation (A and B)\n\
          SIP object does not have coefficients for foc2pix transformation (AP and BP)\n\
-         the FK4 frame is not built yet\n\
+         fk4\n\
          Could not determine celestial frame corresponding to the specified WCS object\n\
          fk5\n\
          WCS should contain celestial component\n\
@@ -412,4 +439,52 @@ fn solar_axes_are_named_in_their_comments() -> io::Result<()> {
          Heliographic longitude, CAR projection\n\
          Heliographic latitude, CAR projection\n",
     )
+}
+
+/// More points than one core takes alone, both ways, each beside the same point sent alone.
+const MANY_POINTS: &str = "\
+from astrobaryon.wcs import WCS, NoConvergence, Sip
+
+
+def main() -> Raises[None, ValueError | NoConvergence]:
+    checked = 0
+    for declination in [90.0, 2.5]:
+        w = WCS(naxis=2)
+        w.wcs.ctype = [\"RA---TAN-SIP\", \"DEC--TAN-SIP\"]
+        w.wcs.crpix = Array([512.5, 512.5])
+        w.wcs.crval = Array([150.0, declination])
+        w.wcs.cdelt = Array([-0.0002, 0.0002])
+        a, b = Array.zeros((3, 3)), Array.zeros((3, 3))
+        a[2, 0] = 1.3e-6
+        b[1, 1] = -2.3e-6
+        w.sip = Sip(a, b, None, None, Array([500.0, 520.0]))
+        x, y = Array.zeros(700), Array.zeros(700)
+        for k in range(700):
+            x[k] = float((k * 37) % 1024) + 0.25
+            y[k] = float((k * 101) % 1024)
+        ra, dec = w.all_pix2world(x, y, 0)
+        plain_ra, plain_dec = w.wcs_pix2world(x, y, 0)
+        plain_x, plain_y = w.wcs_world2pix(ra, dec, 0)
+        focal_x, focal_y = w.pix2foc(x, y, 0)
+        for k in range(700):
+            one_x, one_y = Array([x[k]]), Array([y[k]])
+            one_ra, one_dec = w.all_pix2world(one_x, one_y, 0)
+            assert one_ra[0] == ra[k] and one_dec[0] == dec[k]
+            one_ra, one_dec = w.wcs_pix2world(one_x, one_y, 0)
+            assert one_ra[0] == plain_ra[k] and one_dec[0] == plain_dec[k]
+            first, second = w.wcs_world2pix(ra[k:k + 1], dec[k:k + 1], 0)
+            assert first[0] == plain_x[k] and second[0] == plain_y[k]
+            first, second = w.pix2foc(one_x, one_y, 0)
+            assert first[0] == focal_x[k] and second[0] == focal_y[k]
+            checked += 1
+        back_x, back_y = w.all_world2pix(ra, dec, 0)
+        assert abs(back_x - x).max() < 1.0e-4 and abs(back_y - y).max() < 1.0e-4
+    print(checked)
+";
+
+/// Points mapped on every core come out as each does alone, bit for bit, with and without a SIP
+/// distortion, about a pole and away from it (roadmap 4.2.14.13).
+#[test]
+fn many_points_map_as_each_does_alone() -> io::Result<()> {
+    prints("astrobaryon-wcs-many", MANY_POINTS, "1400\n")
 }

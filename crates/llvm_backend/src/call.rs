@@ -8,12 +8,13 @@
 //! error leaves the destination as it was.
 
 use crate::Unsupported;
-use crate::function::{Function, block_label};
+use crate::function::{Destination, Function, block_label};
 use crate::literal::global;
 use crate::print::{STDERR, STDOUT};
-use crate::strings::{COMPARE, CONTAINS, LENGTH};
+use crate::strings::CONTAINS;
 use crate::ty::Repr;
 use mir::{Argument, BlockId, Builtin, Callee, ErrorEdge, Place, TextMethod};
+use types::Type;
 
 impl<'db> Function<'_, '_, 'db> {
     /// Writes a call of `callee` with `arguments`, storing its result at `destination` and going
@@ -52,6 +53,14 @@ impl<'db> Function<'_, '_, 'db> {
             Repr::Empty => None,
             Repr::Value(llvm) => Some(llvm),
         };
+        // A large value comes back in a slot of this function's.
+        let large = self.types.large(ty).then(|| value.clone()).flatten();
+        let slot = large.as_ref().map(|llvm| self.slot(llvm));
+        if let Some(slot) = &slot {
+            written.insert(0, format!("ptr {slot}"));
+            parameters.insert(0, "ptr".to_owned());
+        }
+        let value = value.filter(|_| slot.is_none());
         let returns = match (&value, error) {
             (None, None) => "void".to_owned(),
             (Some(llvm), None) => llvm.clone(),
@@ -69,18 +78,30 @@ impl<'db> Function<'_, '_, 'db> {
         );
         let target = block_label(target);
         match (value, error) {
-            (None, None) => self.line(&call),
+            (None, None) => {
+                self.line(&call);
+                self.store_returned(&address, ty, slot.as_deref())?;
+            }
             (Some(llvm), None) => {
                 let result = self.emit(&call);
                 self.store(&address, (ty, &llvm), &result)?;
             }
             (None, Some(edge)) => {
                 let failed = self.emit(&call);
+                if slot.is_none() {
+                    self.line(&format!(
+                        "br i1 {failed}, label %{}, label %{target}",
+                        block_label(edge.target)
+                    ));
+                    return Ok(());
+                }
+                let succeeded = self.fresh_block();
                 self.line(&format!(
-                    "br i1 {failed}, label %{}, label %{target}",
+                    "br i1 {failed}, label %{}, label %{succeeded}",
                     block_label(edge.target)
                 ));
-                return Ok(());
+                self.line_label(&succeeded);
+                self.store_returned(&address, ty, slot.as_deref())?;
             }
             (Some(llvm), Some(edge)) => {
                 let result = self.emit(&call);
@@ -96,6 +117,24 @@ impl<'db> Function<'_, '_, 'db> {
             }
         }
         self.line(&format!("br label %{target}"));
+        Ok(())
+    }
+
+    /// Stores a large value of type `ty` that a call left in `slot` at `address`. Without a slot
+    /// there is nothing to store.
+    fn store_returned(
+        &mut self,
+        address: &Destination,
+        ty: Type<'db>,
+        slot: Option<&str>,
+    ) -> Result<(), Unsupported> {
+        let Some(slot) = slot else {
+            return Ok(());
+        };
+        if let Some(value) = self.load(slot, ty)? {
+            let llvm = self.types.value(ty)?;
+            self.store(address, (ty, &llvm), &value)?;
+        }
         Ok(())
     }
 
@@ -219,16 +258,19 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::PairwiseCombine => self.pairwise_combine(arguments, destination, target),
             Builtin::Philox => self.philox(arguments, destination, target),
             Builtin::Uniform => self.uniform(arguments, destination, target),
-            Builtin::CompareStr => self.text_builtin(&COMPARE, arguments, destination, target),
+            Builtin::CarryingProduct => self.carrying_product(arguments, destination, target),
+            Builtin::CompareStr => self.compare_text(arguments, destination, target),
             Builtin::ContainsStr => self.text_builtin(&CONTAINS, arguments, destination, target),
-            Builtin::LengthStr => self.text_builtin(&LENGTH, arguments, destination, target),
+            Builtin::LengthStr => self.count_characters(arguments, destination, target),
             Builtin::CharacterStr => self.text_character(arguments, destination, target),
             Builtin::TextArray(step) => self.text_array_step(step, arguments, destination, target),
+            Builtin::Text(TextMethod::Append) => self.text_append(arguments, target),
             Builtin::Text(method) => self.text_method(method, arguments, destination, target),
             Builtin::DictFind => self.dict_find(arguments, destination, target),
             Builtin::DictInsert => self.dict_insert(arguments, destination, target),
             Builtin::DictRemove => self.dict_remove(arguments, destination, target),
             Builtin::DictNext => self.dict_next(arguments, destination, target),
+            Builtin::SetPop => self.set_pop(arguments, destination, target),
             Builtin::ArgumentCount => self.argument_count(arguments, destination, target),
             Builtin::Argument => self.argument(arguments, destination, target),
             Builtin::EnvironmentGet => self.environment_get(arguments, destination, target),
@@ -237,9 +279,10 @@ impl<'db> Function<'_, '_, 'db> {
             Builtin::MonotonicClock => self.clock(false, arguments, destination, target),
             Builtin::WallClock => self.clock(true, arguments, destination, target),
             Builtin::Sleep => self.sleep(arguments, target),
-            Builtin::Sort => self.list_sort(arguments, target),
+            Builtin::Sort => self.list_sort(arguments, target, false),
             Builtin::RoundDigits => self.round_digits(arguments, destination, target),
-            Builtin::MatrixProduct => self.matrix_product(arguments, target),
+            Builtin::MatrixProduct { blas: true } => self.blas_product(arguments, target),
+            Builtin::MatrixProduct { blas: false } => self.matrix_product(arguments, target),
             Builtin::Copy => self.copy_built(arguments, destination, target),
             Builtin::FromBuffer => self.read_buffer(arguments, destination, target),
             Builtin::ToBytes => self.write_bytes(arguments, destination, target),

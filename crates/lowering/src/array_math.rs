@@ -19,8 +19,11 @@
 //! kind of node, calling the function on each element; the checker has already checked that
 //! each argument's element fits its parameter.
 //!
-//! Not built yet: `floor`, `ceil` and `trunc` of integers other than `int`, and `abs` of
-//! integers or complex numbers, which report that lowering does not handle them.
+//! `abs` of complex numbers arrives as such a call, of the library's `modulus`, and so do
+//! `z.real`, `z.imag` and `z.conjugate()` of an array of them.
+//!
+//! Not built yet: `floor`, `ceil` and `trunc` of integers other than `int`, which report that
+//! lowering does not handle them.
 
 use crate::builder::Builder;
 use crate::math::{float_constant, function};
@@ -61,7 +64,7 @@ impl<'db> Builder<'db> {
     }
 
     /// Whether `node` is a call applied to arrays element by element: a `math` function, `abs`
-    /// or an `@elementwise` library function.
+    /// or an `@elementwise` library function, which `z.real` calls too.
     pub(crate) fn is_element_call(&self, node: NodeId) -> bool {
         self.array_math_call(node).is_some() || self.array_function_call(node).is_some()
     }
@@ -75,8 +78,9 @@ impl<'db> Builder<'db> {
         }
     }
 
-    /// The member of `math`, or `"abs"`, that the call `node` applies to arrays element by
-    /// element, with its arguments in order; `None` for any other node.
+    /// The member of `math`, `"abs"`, or `"where"` for `Array.where`, that the call `node`
+    /// applies to arrays element by element, with its arguments in order; `None` for any other
+    /// node.
     fn array_math_call(&self, node: NodeId) -> Option<(String, Vec<NodeId>)> {
         if self.tree.kind(node) != SyntaxKind::Call || !self.is_array(self.ty(node)) {
             return None;
@@ -86,7 +90,7 @@ impl<'db> Builder<'db> {
             return None;
         };
         let member = match name.split_once('.') {
-            Some(("math", member)) => member,
+            Some(("math", member) | ("Array", member @ "where")) => member,
             None if name == "abs" => name.as_str(),
             _ => return None,
         };
@@ -109,6 +113,9 @@ impl<'db> Builder<'db> {
         }
         let element = self.element(self.ty(*arguments.first()?));
         let count = trees.len();
+        if member == "where" {
+            return self.array_where_tree(trees, result, node);
+        }
         let mut trees = trees.into_iter();
         match (member.as_str(), count) {
             ("floor" | "ceil" | "trunc", 1) => {
@@ -177,7 +184,7 @@ impl<'db> Builder<'db> {
                 if let TypeKind::Primitive(Primitive::Integer(integer)) = *element.kind(self.db) {
                     return Some(integer_absolute(trees.next()?, element, integer));
                 }
-                self.unsupported(node, "`abs` of an array of complex numbers");
+                self.unsupported(node, "`abs` of an array of this type");
                 None
             }
             _ => match function(&member) {
@@ -192,11 +199,41 @@ impl<'db> Builder<'db> {
         }
     }
 
+    /// The [`Elementwise`] tree of `Array.where(condition, x, y)`, the call `node` with the trees
+    /// `arguments`: `chosen` of `<std>/arrays_positions.byn` at each element, whose type is
+    /// `element`.
+    fn array_where_tree(
+        &mut self,
+        arguments: Vec<Elementwise<'db>>,
+        element: Type<'db>,
+        node: NodeId,
+    ) -> Option<Elementwise<'db>> {
+        let Some(item) = self.library_function("arrays_positions", "chosen") else {
+            self.unsupported(node, "`Array.where` without the standard library");
+            return None;
+        };
+        Some(Elementwise::Call(Box::new(ElementCall {
+            callee: Callee::Function {
+                item,
+                type_arguments: vec![element],
+            },
+            arguments,
+            parameters: vec![self.boolean_type(), element, element],
+            returns: element,
+            result: element,
+        })))
+    }
+
     /// The `@elementwise` library function the call `node` applies to arrays, with its
-    /// arguments in order; `None` for any other node. The checker gives such a call an array
+    /// arguments in order; `None` for any other node. `z.real` of an array of complex numbers
+    /// is such a call, recorded at an attribute. The checker gives such a call an array
     /// type although the function returns a number, which is how it is told apart.
     fn array_function_call(&self, node: NodeId) -> Option<(Item<'db>, Vec<NodeId>)> {
-        if self.tree.kind(node) != SyntaxKind::Call || !self.is_array(self.ty(node)) {
+        if !matches!(
+            self.tree.kind(node),
+            SyntaxKind::Call | SyntaxKind::Attribute
+        ) || !self.is_array(self.ty(node))
+        {
             return None;
         }
         let call = self.typed.call(node)?;

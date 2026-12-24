@@ -1,0 +1,41 @@
+"""One star's light curve as the TESS period search uses it: the columns read from its file and
+the cleaning done before the searches."""
+
+from astrobaryon.stats import sigma_clip
+from math import inf, isfinite
+from ndimage import median_filter
+from stats import median
+
+BAD_QUALITY: Final[i32] = 0b0101001010111111  # the flags the TESS archive advises dropping
+DAY: Final = 721  # points in the running median: one day of 2-minute points, made odd
+
+
+class LightCurve(Struct):
+    """The columns the search reads from a file's `LIGHTCURVE` table."""
+
+    TIME: f64  # days, barycentric, as BJD - 2457000
+    PDCSAP_FLUX: f64  # electrons per second, the spacecraft's trends removed
+    PDCSAP_FLUX_ERR: f64  # electrons per second
+    QUALITY: i32  # bit flags, 0 for a good point
+
+
+class Cleaned(Struct):
+    """A light curve's good points, with the flux divided by its median."""
+
+    t: Array[f64, 1]  # days, as BJD - 2457000
+    flux: Array[f64, 1]
+    error: Array[f64, 1]
+    flat: Array[f64, 1]  # the flux over its running median, NaN where it was clipped
+    kept: Array[bool, 1]  # which points of `flat` were not clipped
+
+
+def cleaned(lc: DataFrame[LightCurve]) -> Raises[Cleaned, RuntimeError | ValueError]:
+    """The points of `lc` with good quality flags and a flux, and the flux flattened: divided
+    by its running median one day wide, which takes out the star's own slow changes and leaves
+    a transit of a few hours, then clipped 5 sigma above, which drops flares and keeps dips."""
+    good = isfinite(lc.TIME) & isfinite(lc.PDCSAP_FLUX) & ((lc.QUALITY & BAD_QUALITY) == 0)
+    level = median(lc.PDCSAP_FLUX[good])
+    flux = lc.PDCSAP_FLUX[good] / level
+    flat = sigma_clip(flux / median_filter(flux, DAY), sigma_lower=inf, sigma_upper=5.0)
+    kept = isfinite(flat)
+    return Cleaned(lc.TIME[good], flux, lc.PDCSAP_FLUX_ERR[good] / level, flat, kept)

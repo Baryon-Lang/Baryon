@@ -11,6 +11,7 @@ from astrobaryon_models_compound import CompoundModel1D, joined, piped
 from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Fittable1DModel, Linear1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
+from astrobaryon_models_text import text_1d
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 
 
@@ -30,6 +31,10 @@ class Shift(Struct, Fittable1DModel):
     def __init__(self, offset: f64 = 0.0):
         """A model with `AstroPy`'s default, 0.0."""
         self.offset = Parameter("offset", offset)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("Shift", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:
@@ -140,6 +145,10 @@ class Scale(Struct, Linear1DModel):
     def __init__(self, factor: f64 = 1.0):
         """A model with `AstroPy`'s default, 1.0."""
         self.factor = Parameter("factor", factor)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("Scale", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:
@@ -258,6 +267,10 @@ class Multiply(Struct, Linear1DModel):
     def __init__(self, factor: f64 = 1.0):
         """A model with `AstroPy`'s default, 1.0."""
         self.factor = Parameter("factor", factor)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_1d("Multiply", self.fit_parameters())
 
     @property
     def param_names(self) -> list[str]:

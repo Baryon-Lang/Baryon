@@ -21,7 +21,8 @@
 //!   else refers to it during the call, which is what lets LLVM vectorize without overlap tests.
 //!   Both pointers are also `dereferenceable` for the value's size, at its alignment, so LLVM
 //!   reads an array's element pointer and strides once before a loop rather than on every
-//!   element (roadmap 3.3.3).
+//!   element (roadmap 3.3.3), and `nocapture`, so it does the same in a function that calls
+//!   itself (roadmap 2.34).
 //! - **Checks panic through the runtime.** A failed [`Assert`](mir::TerminatorKind::Assert), or
 //!   a conversion that loses its value (language reference, "Conversions"), branches to a block
 //!   of its own that calls the runtime's panic function (decision 0021) with the message and the
@@ -65,6 +66,9 @@
 //! - **A function that can call itself is `weak_odr hidden`**, directly or through others, so LLVM
 //!   does not work out what memory it touches, which `clang` 15 to 17 get wrong (the `cycles`
 //!   module, roadmap 1.9.1437).
+//! - **A program's functions are its own.** With [`Module::keep_private`], as in a release build,
+//!   a program written as one module defines each function but `main` as `internal`, so LLVM
+//!   fits it to the calls it has (the `linkage` module).
 //! - **`print` calls the runtime once per argument**, which writes the value as Python does.
 //!   Lowering passes the space between arguments and the line end as `str` constants, which
 //!   become byte constants. A tuple or a struct is taken apart into those calls when the program
@@ -80,7 +84,7 @@
 //!   `complex` module).
 //!
 //! - **A `str` is its bytes and a length** (decision 0022). A literal's bytes are a constant
-//!   that is never copied; the top bit of its length says so, and a drop frees only a string
+//!   that is never copied; the top bit of its length word says so, and a drop frees only a string
 //!   whose bit is clear.
 //!
 //! The backend so far (roadmap 1.10.1 to 1.10.10, and 1.10.13) covers numbers, complex numbers
@@ -181,14 +185,17 @@ mod function;
 mod functions_of_eight;
 mod helpers;
 mod independent;
+mod large_fixed;
 mod late_checks;
 mod late_loops;
 mod late_narrowing;
 mod late_replay;
+mod linkage;
 mod list;
 mod literal;
 mod math;
 mod module;
+mod optimized_parts;
 mod padding;
 mod pairwise;
 mod panic;
@@ -196,6 +203,7 @@ mod parallel;
 mod parallel_chunk;
 mod parts;
 mod paths;
+mod plain_text;
 mod print;
 mod print_array;
 mod print_collections;
@@ -203,6 +211,7 @@ mod process;
 mod random;
 mod rounded;
 mod rvalue;
+mod shown;
 mod sort;
 mod split;
 mod streams;
@@ -220,6 +229,7 @@ mod unchanging;
 mod unions;
 mod view;
 mod warnings;
+mod wide;
 mod written;
 
 use source::Span;
@@ -231,6 +241,11 @@ pub use functions_of_eight::without_masks;
 pub use helpers::{FindHelper, Helper};
 pub use module::Module;
 pub use written::Written;
+
+/// The symbol of the method that writes a struct as text, `__str__` or `__repr__`, when its class
+/// has one (decision 0108): the one for a value inside another when the flag is set. The type
+/// checker knows it; the application passes it to [`Module::shown_by`] through a callback.
+pub type ShownBy<'a, 'db> = dyn Fn(&types::Nominal<'db>, bool) -> Option<String> + 'a;
 
 /// One test of a test program, as [`Module::tests`] takes it: the symbol of its function, and the
 /// error types the function can raise.
@@ -247,6 +262,9 @@ pub struct ClassNames {
     pub class: String,
     /// A struct's field names, or an enum's member names, in declaration order.
     pub members: Vec<String>,
+    /// The position of the field that `print` writes in place of the value, unquoted: the message
+    /// of an error whose class has no `__str__` (decision 0108).
+    pub message: Option<usize>,
 }
 
 /// The `__del__` of a struct's class, which a drop of the struct calls before it drops the

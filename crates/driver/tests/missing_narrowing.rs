@@ -120,12 +120,14 @@ error: expected `Array[f64, 1]`, found `Array[f64 | None, 1]`
    |
 13 |     still: Array[f64, 1] = df.dropna(how="all").bid.copy()
    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `Array[f64, 1]`
+   = note: `df.dropna(how="all").bid.copy().dropna()` leaves the missing values out, and `df.dropna(how="all").bid.copy().fillna(nan)`, after `from math import nan`, puts NaN in their place
 
 error: expected `Array[i64, 1]`, found `Array[i64 | None, 1]`
   --> main.byn:14:28
    |
 14 |     other: Array[i64, 1] = df.dropna(subset="bid").size.copy()
    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `Array[i64, 1]`
+   = note: `df.dropna(subset="bid").size.copy().dropna()` leaves the missing values out, and `df.dropna(subset="bid").size.copy().fillna(0)` puts a number in their place
 
 error: expected `i64`, found `f64`
   --> main.byn:15:23

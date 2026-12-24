@@ -13,6 +13,7 @@ caller.
 """
 
 from math import copysign, floor, fmod, isnan
+from shown_numbers import fixed_text
 
 
 def angle_units() -> list[str]:
@@ -41,12 +42,15 @@ def angle_to(value: f64, unit: str, to: str) -> f64:
 
 
 def angle_unit(unit: str) -> Raises[str, ValueError]:
-    """`unit` checked against the units the engine knows; `"degree"` is `"deg"`, as AstroPy
-    reads both."""
+    """`unit` as the engine names it, `"degree"` read as `"deg"`, `"radian"` as `"rad"`, and an
+    hour, the name of `u.hour`, as `"hourangle"`, as AstroPy reads the unit of an angle. Raises
+    `ValueError` when it is not an angle unit."""
     if unit == "degree":
         return "deg"
     if unit == "radian":
         return "rad"
+    if unit == "h" or unit == "hour":
+        return "hourangle"
     if unit not in ["deg", "hourangle", "rad"]:
         known = ", ".join(angle_units())
         raise ValueError(f"'{unit}' is not an angle unit; the units are {known}")
@@ -116,40 +120,6 @@ def latitude_check(value: f64, unit: str) -> Raises[f64, ValueError]:
     return value
 
 
-def _fixed(value: f64, digits: int) -> Raises[str, ValueError]:
-    """`value` with `digits` digits after the point, as Python's `f"{value:.{digits}f}"`
-    writes it, for 0 to 12 digits."""
-    match digits:
-        case 0:
-            return f"{value:.0f}"
-        case 1:
-            return f"{value:.1f}"
-        case 2:
-            return f"{value:.2f}"
-        case 3:
-            return f"{value:.3f}"
-        case 4:
-            return f"{value:.4f}"
-        case 5:
-            return f"{value:.5f}"
-        case 6:
-            return f"{value:.6f}"
-        case 7:
-            return f"{value:.7f}"
-        case 8:
-            return f"{value:.8f}"
-        case 9:
-            return f"{value:.9f}"
-        case 10:
-            return f"{value:.10f}"
-        case 11:
-            return f"{value:.11f}"
-        case 12:
-            return f"{value:.12f}"
-        case _:
-            raise ValueError(f"precision must be from 0 to 12, not {digits}")
-
-
 def _separators(sep: str, fields: int) -> Raises[list[str], ValueError]:
     """The three separators AstroPy puts after the fields of a sexagesimal angle: each
     character of `sep` in turn when it has two or three, the one character after the first
@@ -200,7 +170,7 @@ def _sexagesimal_string(
     if fields >= 2 and minutes >= 60.0:
         minutes = 0.0
         first += 1.0
-    lead = _fixed(first, 0)
+    lead = fixed_text(first, 0)
     if sign < 0.0:
         lead = "-" + lead
     if pad:
@@ -209,12 +179,12 @@ def _sexagesimal_string(
             lead = "-0" + lead[1:] if lead.startswith("-") else "0" + lead
     text = lead + separators[0]
     if fields >= 2:
-        whole_minutes = _fixed(minutes, 0)
+        whole_minutes = fixed_text(minutes, 0)
         if len(whole_minutes) == 1:
             whole_minutes = "0" + whole_minutes
         text = text + whole_minutes + separators[1]
     if fields == 3:
-        last = _fixed(seconds, digits)
+        last = fixed_text(seconds, digits)
         if precision < 0:
             last = last.rstrip("0").rstrip(".")
         if len(last) == 1 or last[1:2] == ".":
@@ -270,7 +240,7 @@ def angle_string(
     else:
         if precision < -1:
             raise _missing_precision()
-        text = f"{shown:g}" if precision < 0 else _fixed(shown, precision)
+        text = f"{shown:g}" if precision < 0 else fixed_text(shown, precision)
         if not decimal:
             text = text + " rad"
     if alwayssign and not text.startswith("-"):

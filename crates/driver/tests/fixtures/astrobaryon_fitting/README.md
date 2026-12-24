@@ -5,8 +5,10 @@ The fixtures of `crates/driver/tests/build/astrobaryon_fitting.rs` (roadmap 4.2.
 | File | What it is |
 | --- | --- |
 | `fits.txt` | 120 fits AstroPy 8.0.3 made with SciPy 1.18, half by `LevMarLSQFitter` and half by `TRFLSQFitter`, of `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D` to noisy data: on lines and grids, with weights, fixed parameters, bounds that bind, five calls allowed, `estimate_jacobian`, `filter_non_finite`, and data that are not finite. Each holds the start, the constraints, the data and options, and AstroPy's fitted parameters, counts, status and `param_cov`, or its error |
-| `record.py` | The script that writes `fits.txt` |
-| `fits.byn` | The program that runs each fit and compares it with AstroPy's |
+| `least_squares.txt` | As many fits by `LMLSQFitter` and `DogBoxLSQFitter` (roadmap 4.2.19.14), none that ran out of 100 calls, since such a fit ends wherever its last bits led it, by up to 1% in AstroPy too |
+| `record.py` | The script that writes both |
+| `fits.byn` | The program that runs each fit and compares it with AstroPy's; the test puts the other two fitters' names in it for `least_squares.txt` |
+| `edges.byn`, `edges.txt` | A fit of `Gaussian1D` with odd settings by those two fitters, and what it prints, checked by hand against AstroPy 8.0.3 on 2026-12-24 |
 
 `fits.txt` was written with AstroPy 8.0.3, NumPy 2.5.5 and SciPy 1.18.1:
 

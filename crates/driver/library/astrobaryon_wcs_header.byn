@@ -1,24 +1,28 @@
 """AstroBaryon's world coordinate systems (roadmap 3.32.1): reading a `Wcsprm` from the cards of a
 FITS header, as FITS WCS papers I and II name them. Internal to `astrobaryon.wcs`.
 
-Read: `WCSAXES` or `NAXIS`, `CRPIXi`, `CDELTi`, `CRVALi`, `CTYPEi`, `CUNITi`, `PCi_j`, `CDi_j`,
-the older `PC00i00j`, `CD00i00j` and `CROTAi`, `LONPOLE`, `LATPOLE`, `RADESYS` or the older
-`RADECSYS`, whichever comes last, `EQUINOX` or `EPOCH`, and `PVi_m` for `m` up to 99, SCAMP's
-distortion among them, so that one no projection takes is refused, not left out. A header
+Read: `WCSAXES` or `NAXIS`, `CRPIXi`, `CDELTi`, `CRVALi`, `CTYPEi`, `CUNITi`, `PCi_j`, `CDi_j`, the
+older `PC00i00j`, `CD00i00j` and `CROTAi`, `LONPOLE`, `LATPOLE`, `RADESYS` or the older `RADECSYS`,
+whichever comes last, `EQUINOX` or `EPOCH`, `DATE-OBS` and `MJD-OBS`, and `PVi_m` for `m` up to 99,
+SCAMP's distortion among them, so that one no projection takes is refused, not left out. A header
 with `CDi_j` uses it in place of `PCi_j` and `CDELTi`; one with the `CROTAi` of its latitude axis
-and no `PCi_j` turns the rotation into a `PC` matrix as paper II's appendix does.
+and no `PCi_j` turns the rotation into a `PC` matrix as paper II's appendix does. The steps and
+reference values of celestial axes in arcseconds or another angle are turned into degrees, as
+wcslib turns them.
 """
 
 import fits
-from math import nan
+from math import isnan, nan, pi
 
+from astrobaryon_wcs_dates import date_mjd, mjd_date, whole_date
 from astrobaryon_wcs_prm import Wcsprm, latitude_axis, reference_frame, takes_frame
 from astrobaryon_wcs_trig import cosd, sind
 
 
 def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
     """The keywords of `header`'s world coordinate system. Raises `KeyError` for a card of the
-    wrong type and `ValueError` for anything but two axes."""
+    wrong type and `ValueError` for anything but two axes, and for a celestial axis in a unit
+    that is not an angle."""
     naxis: int = header.get("NAXIS", 2)
     if "WCSAXES" in header:
         naxis = header["WCSAXES"]
@@ -49,6 +53,11 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
             if f"PV{i}_{m}" in header:
                 value: f64 = header[f"PV{i}_{m}"]
                 prm.pv.append((i, m, value))
+    if latitude_axis(prm) >= 0:
+        # A longitude and a latitude are in degrees when no card says so, as in AstroPy.
+        for i in range(2):
+            if prm.cunit[i] == "":
+                prm.cunit[i] = "deg"
     if has_cd and not has_pc:
         for i in range(1, 3):
             for j in range(1, 3):
@@ -58,12 +67,14 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
             for i in range(2):
                 if prm.cd[i, i] == 0.0:
                     prm.cd[i, i] = 1.0
-    elif not has_pc:
+    _in_degrees(prm)
+    if not has_pc and not has_cd:
         lat = latitude_axis(prm)
         if lat >= 0 and f"CROTA{lat + 1}" in header:
             _rotate(prm, lat, header[f"CROTA{lat + 1}"])
     prm.lonpole = header.get("LONPOLE", nan)
     prm.latpole = header.get("LATPOLE", 90.0)
+    _dated(prm, header)
     if takes_frame(prm):
         prm.radesys = _frame_name(header)
         prm.equinox = header.get("EQUINOX", nan)
@@ -71,6 +82,64 @@ def header_wcsprm(header: fits.Header) -> Raises[Wcsprm, KeyError | ValueError]:
             prm.equinox = header["EPOCH"]
         prm.radesys, prm.equinox = reference_frame(prm)
     return prm
+
+
+def _dated(prm: InOut[Wcsprm], header: fits.Header):
+    """Sets `prm`'s date of observation from `DATE-OBS` and `MJD-OBS`, each from the
+    other when one is missing, as AstroPy does. A card of the wrong type is left out, as there."""
+    try:
+        text: str = header.get("DATE-OBS", "")
+        prm.dateobs = whole_date(text)
+    except KeyError:
+        pass
+    try:
+        prm.mjdobs = header.get("MJD-OBS", nan)
+    except KeyError:
+        pass
+    if isnan(prm.mjdobs):
+        prm.mjdobs = date_mjd(prm.dateobs)
+    elif prm.dateobs == "":
+        prm.dateobs = mjd_date(prm.mjdobs)
+
+
+def _in_degrees(prm: InOut[Wcsprm]) -> Raises[None, ValueError]:
+    """Turns the steps and the reference values of celestial axes into degrees, by the `CUNITi` of
+    each, which becomes `"deg"`, as one without a card does. Linear axes keep their units."""
+    if latitude_axis(prm) < 0:
+        return
+    for i in range(2):
+        unit = prm.cunit[i].copy()
+        prm.cunit[i] = "deg"
+        if unit == "" or unit == "deg":
+            continue
+        degrees = _degrees(unit)
+        if degrees == 0.0:
+            raise ValueError(f"CUNIT{i + 1}: a celestial axis needs an angle, not '{unit}'")
+        prm.crval[i] = prm.crval[i] * degrees
+        prm.cdelt[i] = prm.cdelt[i] * degrees
+        for j in range(2):
+            prm.cd[i, j] = prm.cd[i, j] * degrees
+
+
+def _degrees(unit: str) -> f64:
+    """The degrees in one `unit`, 0 for a unit that is not an angle or not one wcslib reads. As
+    there, the common units may be in capitals."""
+    name = unit.lower() if unit == unit.upper() else unit.copy()
+    if name in ["arcmin", "arcmins"]:
+        return 1.0 / 60.0
+    if name in ["arcsec", "arcsecs"]:
+        return 1.0 / 3600.0
+    if name in ["rad", "radian", "radians"]:
+        return 180.0 / pi
+    if unit == "mas":
+        return 1.0 / 3600000.0
+    if unit == "mrad":
+        return 180.0 / pi * 1e-3
+    if unit == "urad":
+        return 180.0 / pi * 1e-6
+    if unit == "turn":
+        return 360.0
+    return 0.0
 
 
 def _frame_name(header: fits.Header) -> Raises[str, KeyError | ValueError]:

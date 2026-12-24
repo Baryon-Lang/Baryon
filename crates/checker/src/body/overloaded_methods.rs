@@ -17,13 +17,14 @@
 
 use super::Body;
 use super::calls::Arguments;
+use super::literal_overloads::nearest;
 use super::operator_methods::Method;
 use super::overload_notes::Candidate;
 use super::overloads::Given;
 use super::relations;
 use crate::outline::outline;
 use syntax::NodeId;
-use types::{Declaration, Item, Parameter, Type, TypeKind};
+use types::{Callee, Declaration, Item, Parameter, Type, TypeKind};
 
 /// The rank at which a parameter whose type names a type parameter takes an argument: after
 /// every rank a concrete parameter gives, the widest literal's included.
@@ -49,28 +50,28 @@ impl<'db> Body<'db> {
         if failed || unknown {
             return Err(self.lowerer.unknown());
         }
-        let fitting: Vec<(usize, Vec<u8>)> = candidates
-            .iter()
-            .enumerate()
-            .filter_map(|(index, (item, signature))| {
-                let parameters = signature.parameters.get(skip..).unwrap_or_default();
-                self.method_ranks((*item, skip), parameters, &given, arguments)
-                    .map(|ranks| (index, ranks))
-            })
-            .collect();
-        let best: Vec<usize> = fitting
-            .iter()
-            .filter(|(_, ranks)| {
-                fitting
-                    .iter()
-                    .all(|(_, other)| ranks.iter().zip(other).all(|(mine, theirs)| mine <= theirs))
-            })
-            .map(|&(index, _)| index)
-            .collect();
-        if let [chosen] = best[..] {
+        let fit = |given: &[(Option<String>, Given<'db>)]| -> Vec<(usize, Vec<u8>)> {
+            candidates
+                .iter()
+                .enumerate()
+                .filter_map(|(index, (item, signature))| {
+                    let parameters = signature.parameters.get(skip..).unwrap_or_default();
+                    self.method_ranks((*item, skip), parameters, given, arguments)
+                        .map(|ranks| (index, ranks))
+                })
+                .collect()
+        };
+        let mut fitting = fit(&given);
+        if fitting.is_empty() {
+            fitting = fit(&Given::climbing(&given));
+        }
+        if let Some(chosen) = nearest(&fitting) {
             return Ok(candidates[chosen].clone());
         }
         if fitting.is_empty() {
+            if let Some(refused) = self.refused_pillow_parameters(callee, candidates, arguments) {
+                return Err(refused);
+            }
             let shown: Vec<Candidate<'db>> = candidates
                 .iter()
                 .map(|(item, signature)| {
@@ -108,6 +109,37 @@ impl<'db> Body<'db> {
             .error(node, &message, "ambiguous call", Some(&hint)))
     }
 
+    /// Reports each keyword of `arguments` that Pillow's method `callee` has and none of
+    /// `candidates`, the overloads of the one in `images`, takes, with what to write instead. The
+    /// list of overloads would not say. `None` when there is no such keyword.
+    fn refused_pillow_parameters(
+        &mut self,
+        callee: &str,
+        candidates: &[Method<'db>],
+        arguments: &Arguments,
+    ) -> Option<Type<'db>> {
+        let target = Callee::Method(candidates.first()?.0);
+        let mut refused = None;
+        for &(name, _) in &arguments.keywords {
+            let written = self.tree.text(name, self.text);
+            let taken = candidates.iter().any(|(_, signature)| {
+                let mut parameters = signature.parameters.iter();
+                parameters.any(|parameter| parameter.name == written)
+            });
+            if taken {
+                continue;
+            }
+            if let Some(note) = self.pillow_parameter_note(&target, callee, written) {
+                let message = format!("`{callee}` has no parameter `{written}`");
+                refused = Some(
+                    self.lowerer
+                        .error(name, &message, "unknown parameter", Some(note)),
+                );
+            }
+        }
+        refused
+    }
+
     /// The rank at which each of `given`, the call's arguments in order, fits its parameter of
     /// `parameters`, the parameters of the method `item` after its first `skip`, or `None`
     /// when one does not fit, a keyword names no parameter, more are given in order than stand
@@ -136,6 +168,10 @@ impl<'db> Body<'db> {
                 return None;
             }
             filled[index] = true;
+            if self.takes_unit_name(item.file(self.db), &parameters[index], argument.ty) {
+                ranks.push(0);
+                continue;
+            }
             ranks.extend(self.parameter_ranks(
                 item,
                 skip + index,
@@ -204,13 +240,18 @@ impl<'db> Body<'db> {
     /// The ranks at which `argument` fits `parameter`, as `display_ranks` gives them, or 2 for a
     /// quantity in another unit of the parameter's kind, which fits after one in exactly its unit
     /// and is converted as a plain call converts it (decision 0078 point 4, roadmap 1.9.452 for
-    /// methods and 4.2.18.2 for library functions).
+    /// methods and 4.2.18.2 for library functions), and so for each quantity of a tuple written out
+    /// in the call.
     pub(super) fn converting_ranks(
         &self,
         parameter: Type<'db>,
         argument: &Given<'db>,
     ) -> Option<Vec<u8>> {
-        let converts = || self.converts_to(parameter, argument.ty).then(|| vec![2]);
+        let converts = || {
+            let fits = self.converts_to(parameter, argument.ty)
+                || self.tuple_converts(parameter, argument);
+            fits.then(|| vec![2; argument.leaves()])
+        };
         self.display_ranks(parameter, argument).or_else(converts)
     }
 
@@ -225,6 +266,22 @@ impl<'db> Body<'db> {
         match (self.quantity_parts(parameter), self.quantity_parts(found)) {
             (Some((value, target)), Some((found_value, unit))) => {
                 value == found_value && unit != target && unit.conversion_factor(&target).is_ok()
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `argument` is a tuple written out in the call that a place of the tuple type
+    /// `parameter` takes by converting some of its quantities ([`Self::converts_to`]). A tuple
+    /// held in a variable keeps its units, since its items have no place of their own in the call.
+    fn tuple_converts(&self, parameter: Type<'db>, argument: &Given<'db>) -> bool {
+        match (parameter.kind(self.db), argument.ty.kind(self.db)) {
+            (TypeKind::Tuple(places), TypeKind::Tuple(items)) if argument.tuple => {
+                places.len() == items.len()
+                    && places
+                        .iter()
+                        .zip(items)
+                        .all(|(place, item)| place == item || self.converts_to(*place, *item))
             }
             _ => false,
         }

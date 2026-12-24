@@ -1,0 +1,189 @@
+"""`SkyCoord` made in a frame of a time from what the program has there (roadmap 4.2.18.9): the
+angles of an apparent place, or the x, y and z of a satellite, a ground station or a star in the
+Galaxy, for one position or many, at one time or a time each.
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import ITRS, SkyCoord, TEME
+    from astrobaryon.time import Time
+
+    t = Time("2025-03-01 03:00:00")
+    satellite = SkyCoord(x=-4400.594 * u.km, y=1932.870 * u.km, z=4760.712 * u.km,
+                         frame=TEME(obstime=t))
+    below = satellite.transform_to(ITRS(obstime=t)).earth_location
+    print(below.lon.degree, below.lat.degree, below.height.to(u.km).value)
+
+`coordinates_sky_observed` makes the angles, which it does for `AltAz` and `HADec` too. AstroPy is
+copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon import units as u
+from astrobaryon.time import Time
+from coordinates_apparent_frames import TEME, TETE, ApparentFrames
+from coordinates_dated import DatedFrame
+from coordinates_dated_frames import CIRS, GCRS, ITRS
+from coordinates_dated_many import HeldMany
+from coordinates_dated_paths import Held, held, held_at_vector
+from coordinates_dated_rows import Rows
+from coordinates_earth import EarthLocation
+from coordinates_frames import GALACTOCENTRIC_FRAME
+from coordinates_frames_galactocentric import Galactocentric
+from coordinates_galactocentric import centre_frame, merged_centre
+from coordinates_lengths import LENGTH_PC
+from coordinates_sky import SkyCoord
+from coordinates_sky_many import times_filled, times_paired
+from coordinates_sky_observed import each_made, many_start, sky_start
+from coordinates_sky_steps import many_holding, many_placed_rows, many_rows_to, sky_holding
+from erfa import Vec3
+
+# The frames of a time whose angles are a right ascension and a declination, at one and at many.
+EquatorialFrame = GCRS | CIRS | TETE
+EquatorialFrames = GCRS[Array[f64, 1]] | CIRS[Array[f64, 1]] | TETE[Array[f64, 1]]
+# The frames that hold a position as x, y and z, at one time and at many.
+CartesianFrame = ITRS | TEME | Galactocentric
+CartesianFrames = ITRS[Array[f64, 1]] | TEME[Array[f64, 1]]
+
+
+def equatorial_frame(frame: EquatorialFrame) -> DatedFrame:
+    """What a transform needs of `frame`."""
+    match frame:
+        case GCRS() as geocentric:
+            return geocentric._frame
+        case CIRS() as intermediate:
+            return intermediate._frame
+        case TETE() as true:
+            return true._frame
+
+
+def each_equatorial_made(
+    ra: Array[f64, 1], dec: Array[f64, 1], distance: Quantity[Array[f64, 1], u.pc] | None,
+    frame: EquatorialFrames,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """Positions at `ra` and `dec` in degrees, position `i` at time `i` of `frame`. Raises
+    `ValueError` for a latitude past ±90°, a negative distance, and arrays or times whose counts
+    differ."""
+    match frame:
+        case GCRS() as geocentric:
+            return each_made(ra, dec, distance, geocentric._frame, geocentric.obstime,
+                             geocentric._rows)
+        case CIRS() as intermediate:
+            return each_made(ra, dec, distance, intermediate._frame, intermediate.obstime,
+                             intermediate._rows)
+        case TETE() as true:
+            return each_made(ra, dec, distance, true._frame, true.obstime, true._rows)
+
+
+def _cartesian_frame(frame: CartesianFrame) -> DatedFrame:
+    """What a transform needs of `frame`."""
+    match frame:
+        case ITRS() as terrestrial:
+            return terrestrial._frame
+        case TEME() as mean:
+            return mean._frame
+        case Galactocentric() as centre:
+            return centre_frame(merged_centre(centre._centre))
+
+
+def cartesian_made(x: f64, y: f64, z: f64, frame: CartesianFrame) -> SkyCoord[f64]:
+    """The position at `x`, `y` and `z` in parsecs in `frame`."""
+    there = _cartesian_frame(frame)
+    like = held(0.0, 0.0, 2, 0.0, LENGTH_PC, True, Vec3.zeros())
+    out = sky_holding(sky_start(), held_at_vector(Vec3(x, y, z), like), there, there.code)
+    out._attributes.whole_velocity = False
+    if there.code != GALACTOCENTRIC_FRAME:
+        out.obstime = there.obstime
+    return out
+
+
+def _vectors_held(
+    x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1],
+) -> Raises[HeldMany, ValueError]:
+    """New positions at `x`, `y` and `z` in parsecs. Raises `ValueError` with AstroPy's message for
+    arrays of different lengths."""
+    n = x.shape[0]
+    if y.shape[0] != n or z.shape[0] != n:
+        raise ValueError("Input parameters x, y, and z cannot be broadcast")
+    lon = Array.zeros(n)
+    lat = Array.zeros(n)
+    distance = Array.zeros(n)
+    like = held(0.0, 0.0, 2, 0.0, LENGTH_PC, True, Vec3.zeros())
+    for i in prange(n):
+        one = held_at_vector(Vec3(x[i], y[i], z[i]), like)
+        lon[i] = one.lon
+        lat[i] = one.lat
+        distance[i] = one.distance
+    return Held(lon, lat, 2, distance, LENGTH_PC, True, x.copy(), y.copy(), z.copy())
+
+
+def many_cartesian_made(
+    x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1], frame: CartesianFrame,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """`cartesian_made` for many positions. Raises as `_vectors_held` does."""
+    there = _cartesian_frame(frame)
+    n = x.shape[0]
+    out = many_holding(many_start(n), _vectors_held(x, y, z), there, there.code)
+    out._attributes.whole_velocity = False
+    if there.code != GALACTOCENTRIC_FRAME:
+        out.obstime = times_filled(there.obstime, n)
+    return out
+
+
+def _each_vector_made(
+    x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1], frame: DatedFrame,
+    obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]],
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """`many_cartesian_made` with each position at its own time of `obstime`."""
+    n = x.shape[0]
+    position = _vectors_held(x, y, z)
+    times_paired(rows, n)
+    out = many_placed_rows(many_start(n), position, frame, obstime, rows)
+    out._attributes.whole_velocity = False
+    return out
+
+
+def each_cartesian_made(
+    x: Array[f64, 1], y: Array[f64, 1], z: Array[f64, 1], frame: CartesianFrames,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """`many_cartesian_made` in a frame at many times, position `i` at time `i`: an orbit. Raises
+    `ValueError` as that does, and when the counts of positions and times differ."""
+    match frame:
+        case ITRS() as terrestrial:
+            return _each_vector_made(x, y, z, terrestrial._frame, terrestrial.obstime,
+                                     terrestrial._rows)
+        case TEME() as mean:
+            return _each_vector_made(x, y, z, mean._frame, mean.obstime, mean._rows)
+
+
+def first_apparent(frame: ApparentFrames) -> DatedFrame:
+    """What a transform needs of `frame` at its first time."""
+    match frame:
+        case TETE() as true:
+            return true._frame
+        case TEME() as mean:
+            return mean._frame
+
+
+def apparent_count(frame: ApparentFrames) -> int:
+    """How many times `frame` has."""
+    match frame:
+        case TETE() as true:
+            return len(true.obstime)
+        case TEME() as mean:
+            return len(mean.obstime)
+
+
+def many_apparent_to(
+    c: SkyCoord[Array[f64, 1]], frame: ApparentFrames, there: DatedFrame,
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """The positions `c` in `frame`, whose first time's frame is `there`, each at its own time.
+    Raises `ValueError` when the counts of positions and times differ."""
+    match frame:
+        case TETE() as true:
+            return many_rows_to(c, there, true.obstime, true._rows)
+        case TEME() as mean:
+            return many_rows_to(c, there, mean.obstime, mean._rows)
+
+
+def placed_location(x: Quantity[u.pc], y: Quantity[u.pc], z: Quantity[u.pc]) -> EarthLocation:
+    """The place on or above the Earth at the ITRS position `x`, `y` and `z`."""
+    return EarthLocation(x.to(u.m), y.to(u.m), z.to(u.m))

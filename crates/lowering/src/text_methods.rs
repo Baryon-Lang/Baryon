@@ -117,6 +117,10 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) {
         let text_method = match (method, arguments.len()) {
+            // `text[i]` is a new `str` already, so `text[i].copy()` is that one, not a second.
+            ("copy", 1) if self.is_text_subscript(arguments[0]) => {
+                return self.text_subscript(place, arguments[0]);
+            }
             ("copy", 1) => return self.joined(place, arguments, node),
             ("split" | "rsplit", 1) => TextMethod::SplitWhitespace,
             ("split", 2) if self.is_text(arguments[1]) => TextMethod::Split,

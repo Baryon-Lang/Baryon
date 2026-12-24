@@ -1,0 +1,108 @@
+"""What the compiler calls for `fits.append`, `fits.update` and `hdu.data = image` (roadmap
+4.2.19.5), from AstroPy 8.0.3's `astropy/io/fits/convenience.py` and `hdu/image.py`. Each takes the
+HDU that the compiler made of the program's array or frame, as `fits.ImageHDU` and
+`fits.BinTableHDU` make one. A program cannot import this file.
+
+AstroPy is copyright (c) 2011-2026, The Astropy Developers, under the BSD 3-clause license; the
+full notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+import os
+from pathlib import Path
+
+from fits import Header
+from fits_card_class import VerifyError
+from fits_make import image_reset, layout_of
+from fits_open import HDU, HDUList
+from fits_opening import fitsopen
+from fits_plan import Plan
+from fits_tiles_header import plain, text, value
+
+
+def hdu_appended(
+    name: str, hdu: Owned[HDU], checksum: bool
+) -> Raises[None, OSError | VerifyError]:
+    """`fits.append(name, data, header, checksum=checksum)`, `hdu` being the primary HDU, or the
+    table, of `data` and `header`: a file that is not there or is empty is written as
+    `fits.writeto` writes it, and any other gets the HDU at its end, as an extension, its own
+    bytes unchanged. Cost: a copy of the file, which the system makes."""
+    if not Path(name).exists() or os.path.getsize(name) == 0:
+        hdu.writeto(name, overwrite=True, checksum=checksum)
+        return
+    fitsopen(name)
+    added = (hdu._turned(False) if hdu._place.primary else hdu)._bytes(name, checksum, False)
+    plan = Plan()
+    plan.copied(name, 0, os.path.getsize(name))
+    plan.data(added)
+    plan.save(name)
+
+
+def hdu_updated(
+    name: str, hdu: Owned[HDU], ext: int
+) -> Raises[None, OSError | IndexError | VerifyError]:
+    """`fits.update(name, data, header, ext)`, `hdu` being the extension of `data` and `header`:
+    the HDU `ext` of the file, counted from the end below 0, is replaced. Raises AstroPy's
+    `IndexError` when there is none."""
+    hdul = fitsopen(name)
+    place = ext if ext >= 0 else len(hdul) + ext
+    if place < 0 or place >= len(hdul):
+        raise IndexError(f"Extension {ext} is out of bound or not found.")
+    _replaced(name, hdul, place, hdu)
+
+
+def hdu_updated_named(
+    name: str, hdu: Owned[HDU], ext: str, ver: int
+) -> Raises[None, OSError | KeyError | VerifyError]:
+    """`fits.update(name, data, header, ext, ver)`: the first HDU of the name and the version is
+    replaced. Raises AstroPy's `KeyError` when there is none."""
+    hdul = fitsopen(name)
+    _replaced(name, hdul, hdul.index_of((ext.copy(), ver)), hdu)
+
+
+def _replaced(
+    name: str, hdul: InOut[HDUList], place: int, hdu: Owned[HDU]
+) -> Raises[None, OSError | VerifyError]:
+    """Writes the file `name`, whose HDUs are `hdul`, again with `hdu` in place of the one at
+    `place` and every other HDU as it was, but for the `EXTEND` card a primary header may lack.
+    The first cannot be replaced, as `hdu` is an extension: AstroPy's `VerifyError`."""
+    start = _end(hdul, place - 1)
+    end = _end(hdul, place)
+    made = hdu._bytes(name, False, False)
+    hdul._hdus[place] = hdu
+    hdul._checked()
+    length = os.path.getsize(name)
+    # The primary HDU's header is written again only to say that extensions follow.
+    first = _end(hdul, 0)
+    says = plain(value(hdul._hdus[0].header._cards, "EXTEND")) == "T"
+    plan = Plan()
+    if says:
+        plan.copied(name, 0, start)
+    else:
+        plan.data(hdul._hdus[0]._bytes(name, False, True))
+        plan.copied(name, first, start - first)
+    plan.data(made)
+    plan.copied(name, min(end, length), length - min(end, length))
+    plan.save(name)
+
+
+def _end(hdul: HDUList, place: int) -> int:
+    """Where the HDU at `place` ends in its file, its last block whole; 0 before the first."""
+    if place < 0:
+        return 0
+    return hdul._hdus[place]._place.start + (hdul._hdus[place]._place.size + 2879) // 2880 * 2880
+
+
+def hdu_data_set(hdu: InOut[HDU], made: Owned[HDU]) -> Raises[None, ValueError]:
+    """`hdu.data = image`, `made` being an HDU of `image` alone: the HDU holds the image from now
+    on, and its header says how it is stored, as AstroPy's setter does. A table's data cannot be
+    set to an image: `ValueError`."""
+    if not hdu._place.primary and text(value(hdu._place.layout, "XTENSION")) != "IMAGE":
+        what = "a compressed image" if hdu._compressed() else "a table"
+        raise ValueError(f"the HDU is {what}, whose data cannot be set to an image")
+    records = hdu._stored()
+    image_reset(records, made._place.layout, made._place.zero)
+    hdu.header = Header(records)
+    hdu._place = made._place.copy()
+    hdu._place.primary = plain(value(records, "SIMPLE")) != ""
+    hdu._place.ext = 0 if hdu._place.primary else 1
+    hdu._place.layout = layout_of(records)

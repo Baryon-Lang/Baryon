@@ -13,11 +13,15 @@
 //! | A key in a `dict` | `baryon_rt_panic_key` | The key, as Python's `repr` writes it |
 //! | An `assert` with a message | `baryon_rt_panic` | The message, which the program built |
 //! | A value in a `list` | `baryon_rt_panic_item` | The value, as Python's `repr` writes it |
+//! | An element in a `set` | `baryon_rt_panic_element` | The element, as Python's `repr` writes it |
 //! | Everything else | `baryon_rt_panic` | A message the backend writes as a constant |
 //!
 //! Each call passes a pointer to a `Location` constant, the runtime's `#[repr(C)]` structure
 //! `{ ptr file, i64 file_length, i32 line, i32 column }`. The `i64` is the runtime's `usize`, so
 //! the module targets 64-bit machines only, which every target in the design plan is.
+//!
+//! The panic functions are declared `nomerge`: LLVM would join two failing checks that differ only
+//! in what they pass into one call, which has no line, and the backtrace would lose the frame.
 //!
 //! Constants are shared across the module: one per distinct message, file name and location.
 //! The `constants` module writes them.
@@ -103,6 +107,14 @@ pub(crate) enum Failure {
     /// A key that is not in a `dict`: the key as Python's `repr` writes it, a `str`'s byte
     /// pointer and byte count.
     Key {
+        /// The text's bytes, a `ptr` operand.
+        bytes: String,
+        /// The number of bytes, an `i64` operand.
+        length: String,
+    },
+    /// An element that is not in a `set`: the element as Python's `repr` writes it, a `str`'s
+    /// byte pointer and byte count.
+    Element {
         /// The text's bytes, a `ptr` operand.
         bytes: String,
         /// The number of bytes, an `i64` operand.
@@ -225,6 +237,11 @@ impl<'db> Function<'_, '_, 'db> {
                 let (bytes, length) = self.text_parts(&text);
                 Failure::Item { bytes, length }
             }
+            Check::ElementPresent { element } => {
+                let (text, _) = self.value(element)?;
+                let (bytes, length) = self.text_parts(&text);
+                Failure::Element { bytes, length }
+            }
             Check::NotEmpty { list } => {
                 let call = self.constants.source(self.span);
                 let sequence = if *list { "list" } else { "array" };
@@ -290,7 +307,8 @@ pub(crate) fn call(
                  ptr {location})"
             ),
             "baryon_rt_panic_index",
-            "declare void @baryon_rt_panic_index(i64, i32, i64, ptr) cold noreturn nounwind",
+            "declare void @baryon_rt_panic_index(i64, i32, i64, ptr) \
+             cold nomerge noreturn nounwind",
         ),
         Failure::Slice {
             start,
@@ -303,7 +321,8 @@ pub(crate) fn call(
                  i64 {length}, ptr {location})"
             ),
             "baryon_rt_panic_slice",
-            "declare void @baryon_rt_panic_slice(i64, i64, i32, i64, ptr) cold noreturn nounwind",
+            "declare void @baryon_rt_panic_slice(i64, i64, i32, i64, ptr) \
+             cold nomerge noreturn nounwind",
         ),
         Failure::Length {
             dimension,
@@ -315,21 +334,22 @@ pub(crate) fn call(
                  i64 {found}, ptr {location})"
             ),
             "baryon_rt_panic_length_mismatch",
-            "declare void @baryon_rt_panic_length_mismatch(i32, i64, i64, ptr) cold noreturn nounwind",
+            "declare void @baryon_rt_panic_length_mismatch(i32, i64, i64, ptr) \
+             cold nomerge noreturn nounwind",
         ),
         Failure::Reshape { size, elements } => (
             format!(
                 "call void @baryon_rt_panic_reshape(i64 {size}, i64 {elements}, ptr {location})"
             ),
             "baryon_rt_panic_reshape",
-            "declare void @baryon_rt_panic_reshape(i64, i64, ptr) cold noreturn nounwind",
+            "declare void @baryon_rt_panic_reshape(i64, i64, ptr) cold nomerge noreturn nounwind",
         ),
         Failure::Unpack { expected, found } => (
             format!(
                 "call void @baryon_rt_panic_unpack(i32 {expected}, i64 {found}, ptr {location})"
             ),
             "baryon_rt_panic_unpack",
-            "declare void @baryon_rt_panic_unpack(i32, i64, ptr) cold noreturn nounwind",
+            "declare void @baryon_rt_panic_unpack(i32, i64, ptr) cold nomerge noreturn nounwind",
         ),
         Failure::SteppedSlice { expected, found } => (
             format!(
@@ -337,22 +357,30 @@ pub(crate) fn call(
                  ptr {location})"
             ),
             "baryon_rt_panic_stepped_slice",
-            "declare void @baryon_rt_panic_stepped_slice(i64, i64, ptr) cold noreturn nounwind",
+            "declare void @baryon_rt_panic_stepped_slice(i64, i64, ptr) \
+             cold nomerge noreturn nounwind",
         ),
         Failure::Key { bytes, length } => (
             format!("call void @baryon_rt_panic_key(ptr {bytes}, i64 {length}, ptr {location})"),
             "baryon_rt_panic_key",
-            "declare void @baryon_rt_panic_key(ptr, i64, ptr) cold noreturn nounwind",
+            "declare void @baryon_rt_panic_key(ptr, i64, ptr) cold nomerge noreturn nounwind",
         ),
         Failure::Item { bytes, length } => (
             format!("call void @baryon_rt_panic_item(ptr {bytes}, i64 {length}, ptr {location})"),
             "baryon_rt_panic_item",
-            "declare void @baryon_rt_panic_item(ptr, i64, ptr) cold noreturn nounwind",
+            "declare void @baryon_rt_panic_item(ptr, i64, ptr) cold nomerge noreturn nounwind",
+        ),
+        Failure::Element { bytes, length } => (
+            format!(
+                "call void @baryon_rt_panic_element(ptr {bytes}, i64 {length}, ptr {location})"
+            ),
+            "baryon_rt_panic_element",
+            "declare void @baryon_rt_panic_element(ptr, i64, ptr) cold noreturn nounwind",
         ),
         Failure::Exponent { exponent } => (
             format!("call void @baryon_rt_panic_exponent(i64 {exponent}, ptr {location})"),
             "baryon_rt_panic_exponent",
-            "declare void @baryon_rt_panic_exponent(i64, ptr) cold noreturn nounwind",
+            "declare void @baryon_rt_panic_exponent(i64, ptr) cold nomerge noreturn nounwind",
         ),
     }
 }
@@ -362,7 +390,7 @@ fn panic_with(bytes: &str, length: &str, location: &str) -> (String, &'static st
     (
         format!("call void @baryon_rt_panic(ptr {bytes}, i64 {length}, ptr {location})"),
         "baryon_rt_panic",
-        "declare void @baryon_rt_panic(ptr, i64, ptr) cold noreturn nounwind",
+        "declare void @baryon_rt_panic(ptr, i64, ptr) cold nomerge noreturn nounwind",
     )
 }
 

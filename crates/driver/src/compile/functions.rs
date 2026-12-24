@@ -128,6 +128,11 @@ pub(super) fn file_functions(
                 let earlier = defined.entry(own).or_insert(0);
                 *earlier += 1;
                 let symbol = match *earlier {
+                    // The runtime's function, whose C name holds no dots (decision 0072).
+                    1 if checker::is_builtin(database, file, node) => {
+                        let module = module.trim_start_matches("<std>.").replace('.', "_");
+                        format!("baryon_rt_{module}_{}", own.trim_start_matches('_'))
+                    }
                     1 => format!("{module}.{own}"),
                     count => format!("{module}.{own}#{count}"),
                 };

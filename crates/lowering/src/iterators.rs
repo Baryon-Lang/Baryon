@@ -475,6 +475,7 @@ impl<'db> Builder<'db> {
                             ],
                             target,
                         );
+                        self.characters.insert(character);
                         Place::from(character)
                     }
                 }
@@ -511,12 +512,19 @@ impl<'db> Builder<'db> {
             }
             Walk::Groups(groups) => self.group_at(groups, counter, target),
             Walk::Group(parts) => {
-                let operands = parts
+                let places: Vec<Place> = parts
                     .iter()
-                    .map(|part| Operand::Copy(self.walk_element(part, counter, target)))
+                    .map(|part| self.walk_element(part, counter, target))
                     .collect();
                 let ty = self.walk_type(walk);
                 let tuple = self.temporary(ty, target);
+                if places
+                    .iter()
+                    .any(|part| self.characters.contains(&part.local))
+                {
+                    self.characters.insert(tuple);
+                }
+                let operands = places.into_iter().map(Operand::Copy).collect();
                 self.assign(Place::from(tuple), Rvalue::Aggregate(ty, operands), target);
                 Place::from(tuple)
             }

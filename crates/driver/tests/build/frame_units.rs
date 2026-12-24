@@ -167,3 +167,77 @@ fn groups_and_joins_keep_the_unit() -> io::Result<()> {
     assert_eq!(run("frame-units-groups", GROUPS)?, GROUPS_PRINTED);
     Ok(())
 }
+
+/// Joins and stacks frames whose columns differ, so that values with a unit are missing.
+const GAPS: &str = r#"
+from astrobaryon import units as u
+
+
+class Optical(Struct):
+    name: str
+    magnitude: Quantity[u.mag]
+
+
+class Xray(Struct):
+    name: str
+    log_x: f64
+    flux: Quantity[u.Jy]
+
+
+def main():
+    optical = DataFrame([Optical("M31", 17.0 * u.mag), Optical("M82", 16.2 * u.mag)])
+    xray = DataFrame([Xray("M82", 45.0, 2.0 * u.Jy), Xray("NGC3516", 42.1, 1.0 * u.Jy)])
+    print(optical.merge(xray, on="name", how="left"))
+    print(optical.merge(xray, on="name", how="right"))
+    print(optical.merge(xray, on="name", how="outer"))
+    print(concat([optical, xray, optical], join="outer"))
+    print(concat([optical, xray], join="inner"))
+    print(concat([optical, xray.rename(columns={"name": "source"})], axis=1))
+    print(concat([optical, optical], axis=0, ignore_index=True))
+"#;
+
+/// What [`GAPS`] prints.
+const GAPS_PRINTED: &str = "  name  magnitude  log_x  flux
+              mag           Jy
+0  M31       17.0   <NA>   NaN
+1  M82       16.2   45.0   2.0
+      name  magnitude  log_x  flux
+                  mag           Jy
+0      M82       16.2   45.0   2.0
+1  NGC3516        NaN   42.1   1.0
+      name  magnitude  log_x  flux
+                  mag           Jy
+0      M31       17.0   <NA>   NaN
+1      M82       16.2   45.0   2.0
+2  NGC3516        NaN   42.1   1.0
+      name  magnitude  log_x  flux
+                  mag           Jy
+0      M31       17.0   <NA>   NaN
+1      M82       16.2   <NA>   NaN
+2      M82        NaN   45.0   2.0
+3  NGC3516        NaN   42.1   1.0
+4      M31       17.0   <NA>   NaN
+5      M82       16.2   <NA>   NaN
+      name
+0      M31
+1      M82
+2      M82
+3  NGC3516
+  name  magnitude   source  log_x  flux
+              mag                    Jy
+0  M31       17.0      M82   45.0   2.0
+1  M82       16.2  NGC3516   42.1   1.0
+  name  magnitude
+              mag
+0  M31       17.0
+1  M82       16.2
+2  M31       17.0
+3  M82       16.2
+";
+
+/// A value with a unit that a join or a stack leaves out is NaN, and one without is `None`.
+#[test]
+fn joins_and_stacks_leave_nan_for_a_missing_quantity() -> io::Result<()> {
+    assert_eq!(run("frame-units-gaps", GAPS)?, GAPS_PRINTED);
+    Ok(())
+}

@@ -249,3 +249,97 @@ def main() -> None:
 "
     );
 }
+
+/// Grids of rows and columns, of whole numbers and of floats, and of two axes in both orders;
+/// `interp` at one number. Every line is what `NumPy` prints.
+#[test]
+fn grids_of_coordinates_are_numpys() {
+    let program = r#"
+def main() -> None:
+    i, j = Array.indices((2, 3))
+    print(i)
+    print(j)
+    y, x = Array.indices((2, 3), f64)
+    print(x * 0.5 + y)
+    print(((x - 1.0) ** 2 + (y - 1.0) ** 2) < 1.5)
+    a, b = Array.meshgrid(Array([1.0, 2.0, 3.0]), Array([10.0, 20.0]))
+    print(a)
+    print(b)
+    c, d = Array.meshgrid(Array([1, 2, 3]), Array([10, 20]), indexing="ij")
+    print(c, d)
+    r = Array([0.0, 1.0, 2.0])
+    v = Array([0.0, 10.0, 40.0])
+    print(Array.interp(1.5, r, v), Array.interp(r + 0.25, r, v), Array.interp(9.0, r, v, right=-1.0))
+    data = Array.zeros((4, 5))
+    rows, columns = Array.indices(data.shape)
+    print(rows.sum(), columns.sum())
+"#;
+    let (status, printed, errors) = run("array-grids", program.trim_start()).unwrap();
+    assert_eq!((status, errors.as_str()), (Some(0), ""));
+    assert_eq!(
+        printed,
+        "\
+[[0 0 0]
+ [1 1 1]]
+[[0 1 2]
+ [0 1 2]]
+[[0.  0.5 1. ]
+ [1.  1.5 2. ]]
+[[False  True False]
+ [ True  True  True]]
+[[1. 2. 3.]
+ [1. 2. 3.]]
+[[10. 10. 10.]
+ [20. 20. 20.]]
+[[1 1]
+ [2 2]
+ [3 3]] [[10 20]
+ [10 20]
+ [10 20]]
+25.0 [ 2.5 17.5 40. ] -1.0
+30 40
+"
+    );
+}
+
+/// An order of axes `meshgrid` does not know panics with `NumPy`'s message.
+#[test]
+fn meshgrid_panics_on_another_indexing() {
+    let program = "\
+def main() -> None:
+    x, y = Array.meshgrid(Array([1.0]), Array([2.0]), indexing=\"yx\")
+    print(x, y)
+";
+    let (status, printed, errors) = run("array-meshgrid-indexing", program).unwrap();
+    assert_eq!((status, printed.as_str()), (Some(101), ""));
+    assert!(
+        errors.contains("Valid values for `indexing` are 'xy' and 'ij'."),
+        "{errors}"
+    );
+}
+
+/// `Array.logspace` gives `NumPy`'s numbers between two powers, with `num`, `endpoint` and `base`,
+/// from whole numbers and floats.
+#[test]
+fn logspace_is_even_in_the_logarithm() {
+    let program = "\
+def main() -> None:
+    print(Array.logspace(1, 4, 4))
+    print(Array.logspace(0, 3, 3, endpoint=False, base=2.0))
+    print(Array.logspace(-1, 0.5, 4))
+    print(Array.logspace(0.5, -1, 4))
+    print(len(Array.logspace(0.0, 1.0)), len(Array.logspace(0.0, 1.0, 0)))
+";
+    let (status, printed, errors) = run("array-logspace", program).unwrap();
+    assert_eq!((status, errors.as_str()), (Some(0), ""));
+    assert_eq!(
+        printed,
+        "\
+[   10.   100.  1000. 10000.]
+[1. 2. 4.]
+[0.1        0.31622777 1.         3.16227766]
+[3.16227766 1.         0.31622777 0.1       ]
+50 0
+"
+    );
+}

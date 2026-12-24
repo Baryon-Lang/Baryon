@@ -235,6 +235,9 @@ impl Writer<'_> {
             Rvalue::ZeroedArray(ty, lengths) => {
                 format!("zeroed {}({})", self.ty(*ty), self.operands(lengths))
             }
+            Rvalue::Reshaped(ty, operands) => {
+                format!("reshaped {}({})", self.ty(*ty), self.operands(operands))
+            }
             Rvalue::Length(place, dimension) => format!("len({}, {dimension})", place_text(place)),
             Rvalue::Stride(place, dimension) => {
                 format!("stride({}, {dimension})", place_text(place))
@@ -449,6 +452,9 @@ impl Writer<'_> {
             Check::NotEmpty { list: true } => "list not empty".to_owned(),
             Check::KeyPresent { key } => format!("key present: {}", self.operand(key)),
             Check::ItemPresent { value } => format!("item present: {}", self.operand(value)),
+            Check::ElementPresent { element } => {
+                format!("element present: {}", self.operand(element))
+            }
             Check::UnpackLength { expected, found } => {
                 format!("{expected} to unpack: {}", self.operand(found))
             }

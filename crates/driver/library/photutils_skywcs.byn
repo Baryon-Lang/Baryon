@@ -136,8 +136,8 @@ def sky_to_pixel_jacobian(
     arcsecond, as Photutils' `_sky_to_pixel_jacobian`. Raises its `ValueError` for a position
     with no pixel or a singular Jacobian."""
     if not (isfinite(x) and isfinite(y)):
-        lon = held_longitude(coordinate.position).degree
-        lat = held_latitude(coordinate.position).degree
+        lon = held_longitude(coordinate._position).degree
+        lat = held_latitude(coordinate._position).degree
         raise ValueError(
             f"The sky coordinate ({lon:g} {lat:g} {coordinate.frame_name}) has no pixel "
             + "position under the WCS, e.g., it lies outside the valid region of the projection"
@@ -276,12 +276,12 @@ def frame_rotation(wcs: WCS, coordinate: SkyCoord) -> Raises[f64, ValueError]:
     frame = celestial_frame(wcs.wcs)
     if _same_frame(frame, coordinate):
         return 0.0
-    unit = unit_name(coordinate.position.unit_code)
-    lon = angle_to(coordinate.position.lon, unit, "rad")
-    lat = angle_to(coordinate.position.lat, unit, "rad")
+    unit = unit_name(coordinate._position.unit_code)
+    lon = angle_to(coordinate._position.lon, unit, "rad")
+    lat = angle_to(coordinate._position.lat, unit, "rad")
     north_lon, north_lat = offset_north(lon, lat)
     north = coordinate
-    north.position = held_degrees(north_lon, north_lat, None)
+    north._position = held_degrees(north_lon, north_lat, None)
     centre_lon, centre_lat = framed_degrees(frame, coordinate)
     centre = sky_position(frame, centre_lon, centre_lat)
     moved_lon, moved_lat = framed_degrees(frame, north)
@@ -291,20 +291,21 @@ def frame_rotation(wcs: WCS, coordinate: SkyCoord) -> Raises[f64, ValueError]:
 
 
 def _same_frame(frame: CelestialFrame, coordinate: SkyCoord) -> Raises[bool, ValueError]:
-    """Whether `coordinate` is in `frame`, at its equinox for FK5."""
+    """Whether `coordinate` is in `frame`, at its equinox for FK5 and FK4."""
     if coordinate.frame_name != frame.name:
         return False
-    if frame.name != "fk5":
+    if frame.name == "icrs" or frame.name == "galactic":
         return True
-    first, second = equinox_parts(_equinox_text(frame.equinox))
-    return first == coordinate.equinox1 and second == coordinate.equinox2
+    first, second = equinox_parts(_equinox_text(frame.name, frame.equinox))
+    return first == coordinate._equinox1 and second == coordinate._equinox2
 
 
-def _equinox_text(equinox: str | None) -> str:
-    """The frame's equinox as text, J2000 when the WCS names none."""
+def _equinox_text(name: str, equinox: str | None) -> str:
+    """The equinox of the frame called `name` as text, J2000 for FK5 and B1950 for FK4 when the
+    WCS names none."""
     if equinox is not None:
         return equinox.copy()
-    return "J2000"
+    return "J2000" if name == "fk5" else "B1950"
 
 
 def offset_north(lon: f64, lat: f64) -> tuple[f64, f64]:

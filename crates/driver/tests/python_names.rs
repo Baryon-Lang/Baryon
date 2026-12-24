@@ -78,6 +78,31 @@ error: undefined name `repr`
     assert_eq!(check_one(program), expected.trim_start());
 }
 
+/// `str.format` and `frozenset` say what to write instead.
+#[test]
+fn text_formatting_and_frozen_sets_say_what_to_write() {
+    let program = r#"
+def main():
+    print("{} is {:.2f}".format("argon", 39.948))
+    print(frozenset([1]))
+"#;
+    let expected = r#"
+error: undefined name `frozenset`
+ --> main.byn:3:11
+  |
+3 |     print(frozenset([1]))
+  |           ^^^^^^^^^ not defined in this scope
+  = note: use a `set`: a function that takes one cannot change it, unless its parameter is `InOut[set[T]]`
+
+error: `str` has no method `format`
+ --> main.byn:2:11
+  |
+2 |     print("{} is {:.2f}".format("argon", 39.948))
+  |           ^^^^^^^^^^^^^^^^^^^^^ not defined on `str`
+  = note: write the values inside an f-string: `f"{name} is {mass:.2f}"` for `"{} is {:.2f}".format(name, mass)`"#;
+    assert_eq!(check_one(program), expected.trim_start());
+}
+
 /// `random.random()` and pyplot's functions on the current axes say how the same is written.
 #[test]
 fn a_module_function_done_another_way_says_which() {
@@ -96,7 +121,7 @@ error: `random.random` is not in Baryon yet
   |
 6 |     print(random.random())
   |           ^^^^^^^^^^^^^^^ not built
-  = note: every random number comes from a generator you make with its seed: `from random import Philox`, `rng = Philox(42)`, then `rng.uniform()` is the next number from 0 up to 1
+  = note: every random number comes from a generator you make with its seed: `from random import default_rng`, `rng = default_rng(42)`, then `rng.random()` is the next number from 0 up to 1
 
 error: `byplot.xlabel` is not in Baryon yet
  --> main.byn:7:5
@@ -113,13 +138,13 @@ fn the_advice_passes_the_check() {
     let program = r#"
 import byplot as plt
 from os import ErrorKind
-from random import Philox
+from random import default_rng
 
 
 def main() -> Raises[None, OSError | ValueError]:
-    rng = Philox(42)
+    rng = default_rng(42)
     ax = plt.axes()
-    ax.plot(Array([1.0, 2.0]), Array([rng.uniform(), rng.uniform()]))
+    ax.plot(Array([1.0, 2.0]), rng.random(2))
     ax.set_xlabel("time")
     try:
         with open("notes.txt") as file:
@@ -130,4 +155,153 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("plot.png")
 "#;
     assert_eq!(check_one(program), "");
+}
+
+/// `skimage` says which module has its functions (roadmap 4.8.44).
+#[test]
+fn skimage_says_where_its_functions_are() {
+    let program = r"
+from skimage.filters import threshold_otsu
+";
+    let expected = r"
+error: no module named `skimage.filters`
+ --> main.byn:1:6
+  |
+1 | from skimage.filters import threshold_otsu
+  |      ^^^^^^^^^^^^^^^ no such module
+  = note: scikit-image's functions are in one module here, under their own names: `from images.analysis import label, threshold_otsu`";
+    assert_eq!(check_one(program), expected.trim_start());
+}
+
+/// A name of Pillow's that `images` does another way says which (roadmap 4.8.40).
+#[test]
+fn a_name_of_pillow_says_what_images_has() {
+    let program = r"
+from PIL import Image
+";
+    let expected = r"
+error: no module named `PIL`
+ --> main.byn:1:6
+  |
+1 | from PIL import Image
+  |      ^^^ no such module
+  = note: the module is `images` here, with Pillow's names: `from images import Image, ImageOps`";
+    assert_eq!(check_one(program), expected.trim_start());
+
+    let program = r#"
+from images import Image, ImageDraw
+
+
+def main() -> Raises[None, ValueError]:
+    image = Image.new("RGB", (9, 9))
+    image.transpose(Image.Transpose.ROTATE_90)
+    draw = ImageDraw.Draw(image)
+    image.show()
+"#;
+    let expected = r#"
+error: `Image` has no field or method `Transpose`
+ --> main.byn:6:21
+  |
+6 |     image.transpose(Image.Transpose.ROTATE_90)
+  |                     ^^^^^^^^^^^^^^^ not defined on this class
+  = note: import it beside `Image`: `from images import Image, Transpose`, then `Transpose.FLIP_LEFT_RIGHT`
+
+error: `images.ImageDraw` is not a value in Baryon
+ --> main.byn:7:12
+  |
+7 |     draw = ImageDraw.Draw(image)
+  |            ^^^^^^^^^ not a constant
+  = note: shapes are drawn on the picture itself: `image.line((0, 0, 99, 99), fill="red")`, and so with `rectangle` and `ellipse`; `images.paths` has polygons and curves
+
+error: `Image` has no field or method `show`
+ --> main.byn:8:5
+  |
+8 |     image.show()
+  |     ^^^^^^^^^^ not defined on this struct
+  = note: save it and open the file in a viewer: `image.save("look.png")`"#;
+    assert_eq!(check_one(program), expected.trim_start());
+}
+
+/// A parameter that a method of Pillow's `Image` has and Baryon's has not says what to write.
+#[test]
+fn a_parameter_of_pillow_says_what_to_write() {
+    let program = r#"
+from images import Image
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    image = Image.new("RGB", (9, 9))
+    image.save("a.jpg", optimize=True, quality=80)
+    image.save("a.gif", save_all=True)
+"#;
+    let expected = r#"
+error: `save` has no parameter `optimize`
+ --> main.byn:6:25
+  |
+6 |     image.save("a.jpg", optimize=True, quality=80)
+  |                         ^^^^^^^^ unknown parameter
+  = note: leave it out: the picture is the same without it. `quality` sets the size of a JPEG file, and `compress_level` that of a PNG or TIFF file
+
+error: `save` has no parameter `save_all`
+ --> main.byn:7:25
+  |
+7 |     image.save("a.gif", save_all=True)
+  |                         ^^^^^^^^ unknown parameter
+  = note: `Image.save_all(path, frames, duration=100, loop=0)` writes a list of pictures as an animation"#;
+    assert_eq!(check_one(program), expected.trim_start());
+}
+
+/// Python's last lines are accepted in the one shape that does what a program does anyway, and
+/// only at the end of the file (roadmap 1.7.121.5).
+#[test]
+fn a_file_may_end_by_calling_main() {
+    let main = "def main():\n    print(1)\n\n\n";
+    for last in [
+        "if __name__ == \"__main__\":\n    main()\n",
+        "if __name__ == '__main__': main()  # start\n",
+    ] {
+        assert_eq!(check_one(&format!("{main}{last}")), "", "{last}");
+    }
+    for other in [
+        "if __name__ == \"__main__\":\n    print(2)\n",
+        "if __name__ == \"__main__\":\n    main()\n    main()\n",
+        "if __name__ == \"__main__\":\n    main()\nelse:\n    main()\n",
+        "if __name__ == \"__main__\":\n    main(1)\n",
+        "if __name__ != \"__main__\":\n    main()\n",
+        "if __name__ == \"main\":\n    main()\n",
+        "if __name__ == \"__main__\":\n    main()\n\n\nLIMIT: Final = 1\n",
+    ] {
+        let report = check_one(&format!("{main}{other}"));
+        assert!(
+            report.contains("only definitions may be at the top level of a module"),
+            "{other}: {report}"
+        );
+    }
+    let program = r#"
+import sys
+
+
+def main() -> int:
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+"#;
+    let expected = r#"
+error: only definitions may be at the top level of a module
+ --> main.byn:8:1
+  |
+8 | if __name__ == "__main__":
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^ this is code that would run when the module loads
+  = note: a module holds only imports, `Final` constants, type aliases, functions and classes; the program starts at its `main` function
+  = note: move this into `main` or another function
+
+error: undefined name `__name__`
+ --> main.byn:8:4
+  |
+8 | if __name__ == "__main__":
+  |    ^^^^^^^^ not defined in this scope
+  = note: a program always starts at `main`, so nothing needs to ask: `if __name__ == "__main__": main()` is accepted as a file's last lines, in only that shape. Put other code in `main`, which ends with `sys.exit(status)` to give a status"#;
+    assert_eq!(check_one(program), expected.trim_start());
 }

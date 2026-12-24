@@ -287,8 +287,8 @@ Plx   float64  mas            Parallax (1)
 bright.dat: the table has no column 'GLON'; it has Name, Vmag, Plx
 ReadMe: no line `Byte-by-byte Description of file` names 'ReadMe'
 bright.dat: no line `Byte-by-byte Description of file` names 'bright.dat'
-OSError(kind=ErrorKind.FILE_NOT_FOUND, errno=2, strerror='No such file or directory', filename='NoSuchFile')
-OSError(kind=ErrorKind.FILE_NOT_FOUND, errno=2, strerror='No such file or directory', filename='NoSuchFile')
+[Errno 2] No such file or directory: 'NoSuchFile'
+[Errno 2] No such file or directory: 'NoSuchFile'
 bright.dat: `readme=` goes with the format 'ascii.cds', and no format is given
 bright.fits: `readme=` goes with the format 'ascii.cds', and no format is given
 bright.dat: `readme=` goes with the format 'ascii.cds', and the format given is 'ascii.mrt'
@@ -441,7 +441,7 @@ wrote x
 y.txt: row 1 would be the start of another description in this format, and be lost; write an ECSV file
 y.txt: the column 'x' has a text with the character 10, which a line of a table of text cannot hold
 u.txt: the column 'x': the format cannot write the unit 'm(1/2)', with a power not whole
-u.txt: the column 'x' holds times, which `Table` reads and writes in ECSV and FITS files, not in ascii.mrt files
+u.txt: the column 'x' holds times, which `Table` reads and writes in ECSV, FITS and VOTable files, not in ascii.mrt files
 u.txt.gz: `Table` reads compressed tables of text and does not write them
 False False
 "#;

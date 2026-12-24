@@ -124,3 +124,8 @@ def _close[T: Number](
                 samples[row, column, 2] = store(blue, tables)
             if held % 2 == 0 and changed.shape[2] == 4:
                 samples[row, column, held - 1] = share(changed[row, column, 3], tables)
+
+
+def is_empty(image: Image) -> bool:
+    """Whether `image` has no pixels, so that there is no smallest or largest among them."""
+    return image.width == 0 or image.height == 0

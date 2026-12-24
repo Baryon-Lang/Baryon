@@ -9,6 +9,7 @@
 
 use super::{Body, relations};
 use crate::copies::no_copy;
+use crate::forms::is_copy;
 use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Key, Type, TypeKind};
 
@@ -135,14 +136,47 @@ impl<'db> Body<'db> {
         (list, element): (Type<'db>, Type<'db>),
         hint: &str,
     ) {
+        let plain = self.plain_struct(element);
+        let which = if plain.is_some() {
+            "are not `Copy`"
+        } else {
+            "own memory"
+        };
         let message = format!(
-            "{what} of a `{}` would copy elements that own memory",
+            "{what} of a `{}` would copy elements that {which}",
             self.show(list)
         );
         let reason = no_copy(self.db, self.lowerer.package, element).map(|why| why.note(self.db));
-        let hint = reason.as_deref().unwrap_or(hint);
+        let hint = match (reason, plain) {
+            (Some(reason), _) => reason,
+            (None, Some(name)) => format!(
+                "{hint}. Or let every copy be made unasked, as a number's is: \
+                 `class {name}(Struct, Copy)`"
+            ),
+            (None, None) => hint.to_owned(),
+        };
         self.lowerer
-            .error(node, &message, "not copied unasked", Some(hint));
+            .error(node, &message, "not copied unasked", Some(&hint));
+    }
+
+    /// The name of `ty` when it is a struct of the program's own that could name `Copy` as it
+    /// stands: every field is a copy type, and it has no type parameters, no `copy` and no
+    /// `__del__` of its own.
+    fn plain_struct(&self, ty: Type<'db>) -> Option<String> {
+        let TypeKind::Struct(nominal) = ty.kind(self.db) else {
+            return None;
+        };
+        let package = self.lowerer.package;
+        let library = nominal.file.source(self.db).name().starts_with("<std>");
+        if library || !nominal.arguments.is_empty() {
+            return None;
+        }
+        let own = |name| crate::embed::own(self.db, package, nominal, name).is_some();
+        let fields = crate::embed::fields(self.db, package, nominal);
+        let plain = !own("copy")
+            && !own("__del__")
+            && fields.iter().all(|&(_, field)| is_copy(self.db, field));
+        plain.then(|| self.show(ty))
     }
 
     /// An expression that copies the element `text` of type `element`, as
@@ -175,14 +209,15 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The element type of `list` when its elements own memory and are not texts. `None` for a
-    /// type parameter, which each instance settles.
+    /// The element type of `list` when its elements own memory and are not texts or `Path`s, which
+    /// are texts too. `None` for a type parameter, which each instance settles.
     fn owning_element(&self, list: Type<'db>) -> Option<Type<'db>> {
         let &TypeKind::List(element) = list.kind(self.db) else {
             return None;
         };
         let owning = self.moves(element)
             && !matches!(element.kind(self.db), TypeKind::Str)
+            && !self.is_path(element)
             && !relations::is_open(self.db, element);
         owning.then_some(element)
     }

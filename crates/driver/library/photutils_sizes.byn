@@ -39,6 +39,24 @@ def one_position(position: tuple[f64, f64]) -> Array[f64, 2]:
     return one
 
 
+def one_position(position: Array[f64, 1]) -> Raises[Array[f64, 2], ValueError]:
+    """The one position of a two-element array, as `centroid_2dg` and its kin give, as a 1 by 2
+    array. Raises `ValueError` for another length."""
+    return one_position(position_pair(position))
+
+
+def position_pair(position: tuple[f64, f64]) -> tuple[f64, f64]:
+    """The position itself, so that a caller treats both forms alike."""
+    return position
+
+
+def position_pair(position: Array[f64, 1]) -> Raises[tuple[f64, f64], ValueError]:
+    """The two numbers of an array `[x, y]`. Raises `ValueError` for another length."""
+    if len(position) != 2:
+        raise ValueError("a position must be the two numbers (x, y)")
+    return position[0], position[1]
+
+
 def listed_positions(positions: list[tuple[f64, f64]]) -> Array[f64, 2]:
     """The positions `(x, y)` of a list as an `N` by 2 array."""
     rows: Array[f64, 2] = Array.zeros((len(positions), 2))
@@ -95,3 +113,18 @@ def inner_size(
     if not outer > value:
         raise ValueError(f"'{outer_name}' must be greater than '{inner_name}'")
     return value
+
+
+def as_floats[N: Number](values: Array[N, 1]) -> Array[f64, 1]:
+    """A copy of `values` as `f64`, such as the radii of `Array.arange(26)`. Complex numbers stop
+    the build."""
+    return _converted(values, 0.0)
+
+
+def _converted[N: Number, T: Number](values: Array[N, 1], _like: T) -> Array[T, 1]:
+    """`values` as numbers of `_like`'s type. A type parameter's value converts to another type
+    parameter only (decision 0066), which is why `as_floats` calls this."""
+    found: Array[T, 1] = Array.zeros(len(values), T)
+    for k in range(len(values)):
+        found[k] = T(values[k])
+    return found

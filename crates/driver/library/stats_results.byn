@@ -1,0 +1,89 @@
+"""What the tests of the `stats` module return, with SciPy's names for the fields (roadmap 3.23.2),
+and the p-values they share. An internal file: a program meets the types as results.
+"""
+
+from math import inf
+
+from special import ndtr, stdtr
+from stats_t import t
+
+
+class SignificanceResult(Struct, Copy):
+    """A test's result: how far the data are from what the null hypothesis expects, and how likely
+    data at least that far are where it is true."""
+
+    statistic: f64
+    """The test's statistic."""
+    pvalue: f64
+    """The probability of a statistic at least as extreme under the null hypothesis."""
+
+
+class TtestResult(Struct, Copy):
+    """The result of a t-test."""
+
+    statistic: f64
+    """The difference of the means over its standard error."""
+    pvalue: f64
+    """The probability of a statistic at least as extreme where the means are equal."""
+    df: f64
+    """The degrees of freedom of the t distribution the statistic follows."""
+    _difference: f64
+    """The mean, or the difference of the two means, that `confidence_interval` is about."""
+    _error: f64
+    """The standard error of the difference."""
+    _alternative: int
+    """-1 where the test was for "less", 1 for "greater" and 0 for "two-sided"."""
+
+    def __str__(self) -> str:
+        """The three public fields, as SciPy prints them."""
+        shown = f"statistic={self.statistic}, pvalue={self.pvalue}, df={self.df}"
+        return f"TtestResult({shown})"
+
+    def confidence_interval(self, confidence_level: f64 = 0.95) -> ConfidenceInterval:
+        """The range that holds the true mean, or difference of means, with probability
+        `confidence_level`. One end is infinite after a one-sided test. Panics for a level that is
+        not between 0 and 1."""
+        assert confidence_level > 0.0 and confidence_level < 1.0, _LEVEL
+        tails = 2.0 if self._alternative == 0 else 1.0
+        reach = t.isf((1.0 - confidence_level) / tails, self.df) * self._error
+        low = -inf if self._alternative < 0 else self._difference - reach
+        high = inf if self._alternative > 0 else self._difference + reach
+        return ConfidenceInterval(low, high)
+
+
+class ConfidenceInterval(Struct, Copy):
+    """A range that holds a value with a chosen probability."""
+
+    low: f64
+    """The lower end."""
+    high: f64
+    """The upper end."""
+
+
+_LEVEL: Final = "`confidence_level` must be a number between 0 and 1."
+
+
+def side(alternative: str) -> int:
+    """-1 for "less", 1 for "greater" and 0 for "two-sided". Panics for other text, with SciPy's
+    message."""
+    if alternative == "two-sided":
+        return 0
+    if alternative == "less":
+        return -1
+    assert alternative == "greater", "`alternative` must be 'less', 'greater', or 'two-sided'."
+    return 1
+
+
+def normal_pvalue(z: f64, alternative: int) -> f64:
+    """The p-value of `z`, which is standard normal under the null hypothesis; `alternative` is as
+    `side` gives it."""
+    if alternative == 0:
+        return 2.0 * ndtr(-abs(z))
+    return ndtr(z) if alternative < 0 else ndtr(-z)
+
+
+def t_pvalue(statistic: f64, df: f64, alternative: int) -> f64:
+    """The p-value of a statistic with Student's t distribution under the null hypothesis."""
+    if alternative == 0:
+        return 2.0 * stdtr(df, -abs(statistic))
+    return stdtr(df, statistic) if alternative < 0 else stdtr(df, -statistic)

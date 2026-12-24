@@ -135,8 +135,13 @@ impl Body<'_> {
             .child(node, Role::Value)
             .and_then(|value| self.typed.expression(value))
             .is_some_and(|ty| {
+                // An array with a unit is the array of its numbers (roadmap 3.35.5).
+                let kind = match ty.kind(self.db) {
+                    TypeKind::Quantity { value, .. } => value.kind(self.db),
+                    kind => kind,
+                };
                 matches!(
-                    ty.kind(self.db),
+                    kind,
                     TypeKind::Array { .. }
                         | TypeKind::DeviceArray { .. }
                         | TypeKind::Fixed { .. }

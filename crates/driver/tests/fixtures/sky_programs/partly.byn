@@ -1,0 +1,31 @@
+"""An array in which some stars lack a part of their velocity, as Gaia's tables do, for
+`tests/build/sky_programs.rs`: each star keeps through a transform what it alone would keep."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from math import isnan
+
+
+def same(one: f64, other: f64) -> bool:
+    """Whether the two have the same bits, or are both NaN."""
+    return one == other or (isnan(one) and isnan(other))
+
+
+def main() -> Raises[None, ValueError]:
+    """Turns three stars at once and one at a time."""
+    nan = float("nan")
+    ra, dec = Array([10.0, 200.0, 330.0]), Array([5.0, -60.0, 80.0])
+    across, up = Array([100.0, -50.0, nan]), Array([20.0, 7.0, nan])
+    speed = Array([-30.0, nan, 12.0])
+    stars = SkyCoord(ra=ra * u.deg, dec=dec * u.deg, pm_ra_cosdec=across * (u.mas / u.yr),
+                     pm_dec=up * (u.mas / u.yr), radial_velocity=speed * (u.km / u.s))
+    turned = stars.galactic
+    for i, star in enumerate(stars):
+        alone = star.galactic
+        along = turned.radial_velocity.value[i]
+        print(f"{turned.pm_l_cosb.value[i]:.6f} {turned.pm_b.value[i]:.6f} {along:.6f}")
+        if i < 2:
+            assert same(turned.pm_l_cosb.value[i], alone.pm_l_cosb.value)
+            assert same(turned.pm_b.value[i], alone.pm_b.value)
+        if i != 1:
+            assert same(along, alone.radial_velocity.value)

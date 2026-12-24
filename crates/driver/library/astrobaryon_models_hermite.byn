@@ -13,6 +13,7 @@ from astrobaryon_models_compound_leaves import Operand1D
 from astrobaryon_models_fittable import Linear1DModel, copied, holding
 from astrobaryon_models_parameter import Parameter
 from astrobaryon_models_series_terms import coefficient_names
+from astrobaryon_models_text import text_series
 from astrobaryon_models_tree import ADD, DIVIDE, MULTIPLY, POWER, SUBTRACT
 from astrobaryon_models_windows import (
     low_high, mapped_all, named_coefficients, turned, window_of,
@@ -52,6 +53,10 @@ class Hermite1D(Struct, Linear1DModel):
         self.domain = domain
         self.window = (-1.0, 1.0) if window is None else window
         self.coefficients = named_coefficients(coefficient_names(degree), coefficients)
+
+    def __str__(self) -> str:
+        """What `print` shows, `AstroPy`'s text."""
+        return text_series("Hermite1D", self.degree, self.coefficients, self.domain, self.window)
 
     @property
     def param_names(self) -> list[str]:

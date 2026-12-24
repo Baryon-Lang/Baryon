@@ -41,6 +41,15 @@ impl<'db> Body<'db> {
             let file = types.iter().position(|&ty| is_file(self, ty))?;
             return Some(self.not_walked(name, arguments[file], "a file", "print `f.read()`"));
         }
+        if name == "Fixed" {
+            let hint = "name the type and give it the numbers: `Vec3 = Fixed[f64, (3,)]`, then \
+                        `Vec3(1.0, 2.0, 3.0)`";
+            let message = "`Fixed(...)` has no element type and shape";
+            return Some(
+                self.lowerer
+                    .error(node, message, "which `Fixed`?", Some(hint)),
+            );
+        }
         let (&[argument], &[ty]) = (arguments, types) else {
             return self.wrong_count(node, name, types.len());
         };
@@ -55,7 +64,8 @@ impl<'db> Body<'db> {
             }
             ("dict", _) => "it takes a list of pairs, `zip(keys, values)` or another `dict`",
             ("len", TypeKind::Tuple(_)) => {
-                "a tuple's length is part of its type, so write the number"
+                "a tuple's length is part of its type, so write the number; an array's number of \
+                 dimensions is `a.ndim`"
             }
             ("str", _) if is_file(self, ty) => "read its text: `f.read()`",
             ("bool", kind)

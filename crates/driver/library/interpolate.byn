@@ -3,7 +3,7 @@
 
 Each interpolator is a struct built by calling its class with the data, as in SciPy:
 `CubicSpline(x, y)` runs its `__init__` (decision 0068). It is then called on one `f64` to give
-one `f64`, `cs(0.5)`; calling it on an array waits for idea I.61 (decision 0069 point 1). Every
+one `f64`, `cs(0.5)`, or on an array to give an array, `cs(times)` (roadmap 3.21.9). Every
 routine follows SciPy 1.18's order of operations, so results have SciPy's bits on Linux x86_64.
 Bad input panics with SciPy's message, where SciPy raises `ValueError`.
 

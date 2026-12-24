@@ -3,16 +3,15 @@
 //! a group holds in a column, with `None` and NaN left out, as pandas counts them.
 //!
 //! Both read any column, whatever it holds, and give a column of `i64`. `size` needs only
-//! the groups. `nunique` gives every row the number of its value among the column's values
-//! ([`Builder::key_ids`], the numbering a join uses) and the library's `group_distinct`
-//! counts the numbers each group holds.
+//! the groups. `nunique` counts each group's values on their own, in the library's
+//! `different_floats` and `different_integers` (roadmap 3.13.33).
 
 use crate::builder::Builder;
 use crate::frame_groups::Groups;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Constant, Operand, Place, Projection};
 use syntax::NodeId;
-use types::{Column, Primitive, TypeKind};
+use types::{Column, Float, Integer, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// The place of a new array holding the number of rows of each group of `groups`, the
@@ -46,9 +45,11 @@ impl<'db> Builder<'db> {
     /// The place of a new array holding how many different values each group of `groups`
     /// holds in `read`, a column's place and its column: the `nunique` of `agg`. A `None`
     /// leaves its group first, as for any reduction of a column that may hold `None`, and
-    /// `group_distinct` skips a NaN. Text is counted by the whole numbers `text_codes` gives
-    /// it, and a `bool` as 0 or 1. Cost: a sort of the column to number its values, then
-    /// one pass over the rows and an array of one number for each row.
+    /// the library skips a NaN. Text is counted by the whole numbers `text_codes` gives it, a
+    /// `bool` as 0 or 1, a `u64` by its number among the column's sorted values
+    /// ([`Builder::key_ids`]), and any other column as `f64` or `i64`, which tell the values of
+    /// every shorter type apart. Cost: a few passes over the rows, on every core, and a copy of
+    /// the column; for `u64` a sort of the column too.
     pub(crate) fn group_distinct(
         &mut self,
         groups: &Groups,
@@ -56,33 +57,57 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) -> Option<Place> {
         let int = self.int_type();
-        let positions = self.positions_type();
         let (values, element, there) = match column.element.kind(self.db) {
             &TypeKind::Optional(element) => {
                 let bits = stored.clone().project(Projection::Field(VALIDITY));
                 let there = self.present_groups(groups, bits, node)?;
                 let values = stored.project(Projection::Field(VALUES));
-                (values, element, (there.order, there.starts))
+                (values, element, Some(there))
             }
-            _ => (stored, column.element, (groups.order, groups.starts)),
+            _ => (stored, column.element, None),
         };
-        let (values, compared) = match element.kind(self.db) {
-            TypeKind::Str => (self.text_codes(values, node)?, int),
-            TypeKind::Primitive(Primitive::Bool) => {
-                (self.converted(values, element, int, node), int)
+        let groups = there.as_ref().unwrap_or(groups);
+        let (function, through) = match element.kind(self.db) {
+            TypeKind::Primitive(Primitive::Float(_)) => {
+                let float = TypeKind::Primitive(Primitive::Float(Float::F64));
+                ("different_floats", Type::new(self.db, float))
             }
-            _ => (values, element),
+            _ => ("different_integers", int),
         };
-        let ids = self.key_ids(&[(values.clone(), compared)], node)?;
-        let arguments = vec![
-            values,
-            Place::from(ids),
-            Place::from(there.0),
-            Place::from(there.1),
-        ];
-        let counts =
-            self.frame_call("group_distinct", vec![compared], arguments, positions, node)?;
+        let values = match element.kind(self.db) {
+            TypeKind::Str => self.text_codes(values, node)?,
+            // No signed number tells every `u64` apart, so the values are numbered by a sort.
+            TypeKind::Primitive(Primitive::Integer(Integer::U64)) => {
+                Place::from(self.key_ids(&[(values, element)], node)?)
+            }
+            _ => self.converted(values, element, through, node),
+        };
+        let arguments = self.side_by_side(groups, values, node);
+        let positions = self.positions_type();
+        let counts = self.frame_call(function, Vec::new(), arguments, positions, node)?;
         Some(Place::from(counts))
+    }
+
+    /// The arguments of the library's `group_medians`, `different_floats` and
+    /// `different_integers`, which put the values of each group side by side: the column
+    /// `values`, the key column, the rows and the starts of `groups`, and whether the groups were
+    /// made without a sort. The library reads the key only then, so sorted groups give their
+    /// rows in its place.
+    pub(crate) fn side_by_side(
+        &mut self,
+        groups: &Groups,
+        values: Place,
+        node: NodeId,
+    ) -> Vec<Place> {
+        let order = Place::from(groups.order);
+        let key = groups.key.clone().filter(|_| groups.firsts);
+        vec![
+            values,
+            key.unwrap_or_else(|| order.clone()),
+            order,
+            Place::from(groups.starts),
+            Place::from(self.held_flag(groups.firsts, node)),
+        ]
     }
 
     /// The groups of `groups` without the rows whose validity bit in `bits` is clear: the

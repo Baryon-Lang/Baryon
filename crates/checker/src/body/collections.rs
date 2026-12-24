@@ -10,6 +10,10 @@ use types::{Type, TypeKind};
 const LIST_FIRST: &str = "put its keys in a list first: `[key.copy() for key in d]`, or \
      `[key for key in d]` where the keys are numbers";
 
+/// What to write where only a sequence works and a set stands, for the errors that say so.
+const SET_FIRST: &str = "put its elements in a list first: `sorted(s)`, or `list(s)` \
+     in the order they were added";
+
 impl<'db> Body<'db> {
     /// `[a, b, c]`: a list whose items share one type. An empty list takes its type from the
     /// context, and is an error without one.
@@ -91,25 +95,6 @@ impl<'db> Body<'db> {
         Type::new(self.db, TypeKind::Tuple(items))
     }
 
-    /// Binds the targets of a comprehension's `for` clauses and checks its conditions.
-    pub(super) fn comprehensions(&mut self, node: NodeId) {
-        let clauses: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
-        for clause in clauses {
-            let element = match self.tree.child(clause, Role::Iterator) {
-                Some(iterator) => self.iteration(iterator),
-                None => self.lowerer.unknown(),
-            };
-            if let Some(target) = self.tree.child(clause, Role::Target) {
-                self.bind(target, element, None);
-            }
-            let conditions: Vec<NodeId> =
-                self.tree.children_with(clause, Role::Condition).collect();
-            for condition in conditions {
-                self.condition(Some(condition));
-            }
-        }
-    }
-
     /// The type of each element of `sequence`, an argument of `enumerate`, `zip` or `reversed`,
     /// the built-in `name`. They read a sequence by position, so what a plain loop walks in
     /// another way is an error here: a `dict` or one of its views, a file and an iterator
@@ -141,6 +126,9 @@ impl<'db> Body<'db> {
             return element;
         };
         match ty.kind(self.db) {
+            _ if ty.set_item(self.db).is_some() => {
+                self.not_walked(name, sequence, "a `set`", SET_FIRST)
+            }
             TypeKind::Dict { .. } => self.not_walked(name, sequence, "a `dict`", keys),
             TypeKind::Standard(types::StandardType::File) => {
                 self.not_walked(name, sequence, "a file", count)
@@ -240,6 +228,9 @@ impl<'db> Body<'db> {
                 self.lowerer
                     .error(iterator, &message, "mixed types", Some(hint))
             }
+            TypeKind::Parameter { .. } if !self.scalar_parameter(ty) => {
+                self.not_walked_parameter(iterator, "a `for` loop", ty)
+            }
             _ if matches!(ty.kind(self.db), TypeKind::Primitive(_)) || self.no_sequence_of(ty) => {
                 let message = format!("a value of type `{}` cannot be looped over", self.show(ty));
                 let hint = self.class_hint(ty, "__iter__");
@@ -254,13 +245,22 @@ impl<'db> Body<'db> {
     /// `found` stands for it as a `None` or a `T` stands for `T | None`, or a member for its
     /// union; otherwise `found`. So `return (x, None)` builds a `tuple[f64, f64 | None]` where
     /// the function returns one, and lowering converts the item as it does a list's. A `None`
-    /// with no such written type is reported ([`Body::bare_none`]).
+    /// with no such written type is reported ([`Body::bare_none`]). A quantity in another unit of
+    /// the kind `written` names converts to it, as an argument alone does (decision 0078
+    /// point 4), so `(36.0 * u.arcsec, 18.0 * u.arcsec)` is a size in degrees where one is asked.
     fn tuple_item(
         &mut self,
         item: NodeId,
         written: Option<Type<'db>>,
         found: Type<'db>,
     ) -> Type<'db> {
+        let found = match written {
+            Some(written) if self.converts_to(written, found) => {
+                self.unit_expected(item, written, found);
+                self.typed.expression(item).unwrap_or(found)
+            }
+            _ => found,
+        };
         match written {
             Some(written)
                 if matches!(

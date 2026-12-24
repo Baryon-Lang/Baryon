@@ -17,20 +17,60 @@
 //!
 //! A counted loop is the loop lowering writes for `for i in range(start, stop)`: the counter
 //! goes from its value on entry up to `stop`, by 1, and nothing else in the loop writes it. A
-//! check in such a loop is hoisted when its index is the counter, a local the loop does not
-//! write, or a constant, plus a constant, and its length is a constant, a local the loop does
-//! not write, or the length of an array the loop does not replace. Then the check passes on
-//! every pass exactly when it passes at the two ends of the counter's range, which a few
-//! comparisons before the loop decide:
+//! check in such a loop is hoisted when its index is a sum of a constant and up to four terms,
+//! each the counter, a local the loop does not write, or one of them times a constant or
+//! another such local, and its length is a constant, a local the loop does not write, or the
+//! length of an array the loop does not replace. Such an index moves by the same step on every
+//! pass, so the check passes on every pass exactly when it passes at the two ends of the
+//! counter's range, which a few comparisons before the loop decide:
 //!
 //! ```text
 //! pre-check: fast = start >= 1 & stop <= len(a) - 1 & ...
 //!            branch fast -> [true: the copy, false: the loop as it was]
 //! ```
 //!
+//! `row[c + shift]` is one of them: the comparisons are `start >= -shift` and
+//! `stop <= len(row) - shift`, and one more keeps `shift` within 2⁵⁹ of 0, so that no sum in
+//! them or in the copy can overflow. Without it such a loop ran in 0.30 s, against 0.09 s when
+//! the same values came through a slice (roadmap 2.15).
+//!
+//! `row[k * stride]`, `grid[i * width + j]` and `row[n - 1 - i]` are others (roadmap 2.17). When
+//! the counter is multiplied or taken away, the comparisons are of the index itself, computed on
+//! the first pass and on the last, and each factor has a limit for the same reason: 2³⁴ for the
+//! counter and 2²⁵ for its factor, 2²⁹ for each of two locals.
+//!
+//! # Loops inside the loop
+//!
+//! An index may also hold the counter of a loop inside this one, when that loop starts and stops
+//! at values this one does not change (roadmap 2.22). So all the checks of
+//!
+//! ```python
+//! for x in range(width):
+//!     for color in range(3):
+//!         out[y, x, color] = image[y, x, color] * gain
+//! ```
+//!
+//! are made once, before the outermost loop, where they were made for every pixel. The comparisons
+//! are of the least and of the largest value of the
+//! index, with each counter at one end of its range, whether or not the loops reach them together.
+//!
+//! A check may lie behind a test that goes the same way on every pass, such as the one for a
+//! fourth channel, `if colors < channels: alpha = image[y, x, colors]`. It fails for an image of
+//! three channels, where the loop never makes it. So the copy also runs when the test says that
+//! the check is not made. The tests looked at compare two integers.
+//!
+//! # The copy
+//!
 //! The copy is the loop with each hoisted check, and each overflow check on the way to its
 //! index, replaced by a jump to where it would go when it passes. The steps that computed the
 //! check's condition stay, unread, and the backend removes them.
+//!
+//! # Elements read before a test
+//!
+//! In `if u[i] < c: total += exp(-x[i])`, eight iterations can share the exponential only when
+//! `x[i]` may be read for each of them, and the test alone says which may. The checks made before
+//! the loop say that `x[i]` is there on every pass, so the copy reads it before the test (the
+//! `early_reads` module, roadmap 2.30). The loop as it was does not.
 //!
 //! # Why it changes nothing a program can see
 //!
@@ -58,8 +98,10 @@
 //! # Cost
 //!
 //! A versioned loop is in the program twice, and a loop nested `d` deep in versioned loops up
-//! to `2^d` times. The analysis of one loop walks its blocks and the definitions its indices
-//! are computed through, and the body once for each definition found in another block.
+//! to `2^d` times, or `d + 1` times when the outermost loop makes all its checks. The analysis of
+//! one loop walks its blocks and the definitions its indices are computed through, and the body
+//! once for each definition found in another block, and for each test that never changes with
+//! each check.
 //!
 //! # Example
 //!
@@ -133,6 +175,8 @@
 //! assert_eq!(body.blocks[6].terminator.kind, TerminatorKind::Goto(BlockId::new(7)));
 //! ```
 
+mod affine;
+mod early_reads;
 mod loops;
 mod pixels;
 mod unit;
@@ -166,19 +210,24 @@ fn hoist_checks<'db>(db: &'db dyn salsa::Database, body: &mut Body<'db>) {
     let mut done = Vec::new();
     loop {
         let mut next = None;
+        let predecessors = loops::predecessors(body);
         for counted in loops::counted_loops(body, &done.clone()) {
-            let hoisted = values::hoistable(body, &counted);
+            let inner = loops::inner_loops(body, &counted, &predecessors);
+            let (hoisted, ranges) = values::hoistable(body, &counted, &inner, &predecessors);
             if hoisted.is_empty() {
                 done.push(counted.header);
             } else {
-                next = Some((counted, hoisted));
+                let early = early_reads::find(db, body, &counted, &inner, &predecessors, &hoisted);
+                next = Some((counted, hoisted, ranges, early));
                 break;
             }
         }
-        let Some((counted, hoisted)) = next else {
+        let Some((counted, hoisted, ranges, early)) = next else {
             return;
         };
-        version::version(db, body, &counted, &hoisted, &mut done);
+        let first = body.blocks.len();
+        version::version(db, body, &counted, (&hoisted, &ranges), &mut done);
+        early_reads::apply(body, &counted, first, &early);
     }
 }
 

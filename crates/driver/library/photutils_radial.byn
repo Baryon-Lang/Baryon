@@ -11,10 +11,65 @@ from astrobaryon.modeling.models import Gaussian1D, Moffat1D
 from byplot import Axes
 from photutils.aperture import CircularAnnulus, CircularAperture
 from photutils_photometry import Shape, circle_shape
-from photutils_profile import Measured, checked_setup, measured, normalization
+from photutils_profile import Measured, checked_setup, copied_image, measured, normalization
 from photutils_profile_plots import draw_errors, draw_profile
 from photutils_radial_fits import fitted_gaussian, fitted_moffat
-from photutils_sizes import positive_size
+from photutils_shown import brief_text
+from photutils_sizes import as_floats, position_pair, positive_size
+
+
+class Annuli(Struct):
+    """What a `RadialProfile` measures when it is made and keeps."""
+
+    data: Array[f64, 2]  # the image
+    xycen: tuple[f64, f64]  # the centre, (x, y) pixels
+    radii: Array[f64, 1]  # the annuli's edges, increasing, the first 0 or more
+    error: Array[f64, 2] | None  # each pixel's 1-sigma error, or None
+    mask: Array[bool, 2]  # the pixels left out: the given mask and every non-finite pixel
+    method: str  # `"exact"`, `"center"` or `"subpixel"`
+    subpixels: int  # samples a side with `"subpixel"`
+    normalization_value: f64  # what the profile is divided by; 1 until `normalize`
+    radius: Array[f64, 1]  # each annulus's mid radius
+    area: Array[f64, 1]  # each annulus's unmasked area, square pixels
+    data_radius: Array[f64, 1]  # the distance of each unmasked pixel within the radii
+    _flux: Array[f64, 1]  # each annulus's flux
+    _flux_err: Array[f64, 1]  # its error, empty without an error image
+    _values: Array[f64, 1]  # the data value of each pixel of `data_radius`
+
+    def __init__(
+        self, data: Array[f64, 2], xycen: tuple[f64, f64], radii: Array[f64, 1],
+        error: Array[f64, 2] | None, mask: Array[bool, 2] | None, method: str, subpixels: int,
+    ) -> Raises[None, ValueError]:
+        """Measures the annuli between `radii` about `xycen`, as `RadialProfile` says."""
+        setup = checked_setup(data, error, mask, radii, "radii", method, subpixels)
+        shapes: list[Shape] = []
+        leading = 0
+        for k in range(radii.shape[0]):
+            if radii[k] > 0.0:
+                shapes.append(circle_shape(0.0, positive_size(radii[k], "r")))
+            else:
+                leading += 1
+        sums = measured(data, error, setup, xycen, shapes, leading)
+        count = radii.shape[0] - 1
+        self.radius = Array.zeros(count)
+        self.area = Array.zeros(count)
+        self._flux = Array.zeros(count)
+        for k in range(count):
+            self.radius[k] = (radii[k] + radii[k + 1]) / 2.0
+            self.area[k] = sums.areas[k + 1] - sums.areas[k]
+            self._flux[k] = sums.fluxes[k + 1] - sums.fluxes[k]
+        self._flux_err = _differenced_errors(sums)
+        distances, values = _pixels(data, setup.mask, xycen, radii)
+        self.data_radius = distances
+        self._values = values
+        self.data = data.copy()
+        self.xycen = xycen
+        self.radii = setup.radii.copy()
+        self.error = copied_image(error)
+        self.mask = setup.mask
+        self.method = method.copy()
+        self.subpixels = subpixels
+        self.normalization_value = 1.0
 
 
 class RadialProfile(Struct):
@@ -40,23 +95,10 @@ class RadialProfile(Struct):
     ```
     """
 
-    data: Array[f64, 2]  # the image
-    xycen: tuple[f64, f64]  # the centre, (x, y) pixels
-    radii: Array[f64, 1]  # the annuli's edges, increasing, the first 0 or more
-    error: Array[f64, 2] | None  # each pixel's 1-sigma error, or None
-    mask: Array[bool, 2]  # the pixels left out: the given mask and every non-finite pixel
-    method: str  # `"exact"`, `"center"` or `"subpixel"`
-    subpixels: int  # samples a side with `"subpixel"`
-    normalization_value: f64  # what the profile is divided by; 1 until `normalize`
-    radius: Array[f64, 1]  # each annulus's mid radius
-    area: Array[f64, 1]  # each annulus's unmasked area, square pixels
-    data_radius: Array[f64, 1]  # the distance of each unmasked pixel within the radii
-    _flux: Array[f64, 1]  # each annulus's flux
-    _flux_err: Array[f64, 1]  # its error, empty without an error image
-    _values: Array[f64, 1]  # the data value of each pixel of `data_radius`
+    annuli: Embed[Annuli]  # the image, the centre and what each annulus holds
 
-    def __init__(
-        self, data: Array[f64, 2], xycen: tuple[f64, f64], radii: Array[f64, 1],
+    def __init__[N: Number](
+        self, data: Array[f64, 2], xycen: tuple[f64, f64], radii: Array[N, 1],
         error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
         method: str = "exact", subpixels: int = 5,
     ) -> Raises[None, ValueError]:
@@ -65,35 +107,19 @@ class RadialProfile(Struct):
         `data`, fewer than two radii, a negative or not increasing radius, a radius the circular
         apertures refuse, or a centre that is not finite. Cost: the pixels of the largest
         circle's box, once per radius."""
-        setup = checked_setup(data, error, mask, radii, "radii", method, subpixels)
-        shapes: list[Shape] = []
-        leading = 0
-        for k in range(radii.shape[0]):
-            if radii[k] > 0.0:
-                shapes.append(circle_shape(0.0, positive_size(radii[k], "r")))
-            else:
-                leading += 1
-        sums = measured(data, error, setup, xycen, shapes, leading)
-        count = radii.shape[0] - 1
-        self.radius = Array.zeros(count)
-        self.area = Array.zeros(count)
-        self._flux = Array.zeros(count)
-        for k in range(count):
-            self.radius[k] = (radii[k] + radii[k + 1]) / 2.0
-            self.area[k] = sums.areas[k + 1] - sums.areas[k]
-            self._flux[k] = sums.fluxes[k + 1] - sums.fluxes[k]
-        self._flux_err = _differenced_errors(sums)
-        distances, values = _pixels(data, setup.mask, xycen, radii)
-        self.data_radius = distances
-        self._values = values
-        self.data = data.copy()
-        self.xycen = xycen
-        self.radii = setup.radii.copy()
-        self.error = _copied(error)
-        self.mask = setup.mask.copy()
-        self.method = method.copy()
-        self.subpixels = subpixels
-        self.normalization_value = 1.0
+        self.annuli = Annuli(
+            data, xycen, as_floats(radii), error, mask, method, subpixels,
+        )
+
+    def __init__[N: Number](
+        self, data: Array[f64, 2], xycen: Array[f64, 1], radii: Array[N, 1],
+        error: Array[f64, 2] | None = None, mask: Array[bool, 2] | None = None,
+        method: str = "exact", subpixels: int = 5,
+    ) -> Raises[None, ValueError]:
+        """The same about a centre in an array, as `centroid_2dg` gives."""
+        self.annuli = Annuli(
+            data, position_pair(xycen), as_floats(radii), error, mask, method, subpixels,
+        )
 
     @property
     def profile(self) -> Array[f64, 1]:
@@ -223,6 +249,15 @@ class RadialProfile(Struct):
         """Undoes `normalize`."""
         self.normalization_value = 1.0
 
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        words = [
+            ("xycen", f"{self.xycen}"),
+            ("n_radii", f"{len(self.radii)}"),
+            ("normalized", f"{self.normalization_value != 1.0}"),
+        ]
+        return brief_text("RadialProfile", words)
+
 
 def _differenced_errors(sums: Measured) -> Array[f64, 1]:
     """Each annulus's flux error from its circles': `sqrt(e[k+1]**2 - e[k]**2)`; empty
@@ -263,10 +298,3 @@ def _pixels(
                     distances.append(distance)
                     values.append(data[i, j])
     return (Array(distances), Array(values))
-
-
-def _copied(image: Array[f64, 2] | None) -> Array[f64, 2] | None:
-    """A copy of `image`, or None."""
-    if image is None:
-        return None
-    return image.copy()

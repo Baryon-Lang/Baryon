@@ -54,6 +54,23 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
 - A body's distance is held in au, as AstroPy holds it, so every transform keeps AstroPy's
   bits; `distance` gives it in parsecs, and `.to(u.au)` or `.to(u.km)` back.
 
+## At many times
+
+`get_body("moon", times, site)` and `get_sun(times)` with a `Time` of many give one `SkyCoord` with
+a position for each time, in the GCRS at that time, each with the bits one time gives. It goes into
+the frame of the same times, as a night's plan needs:
+
+```python
+times = Time("2026-03-14 01:00:00") + Array.linspace(-6.0, 6.0, 25) * u.hour
+frame = AltAz(obstime=times, location=site)
+moon = get_body("moon", times, site).transform_to(frame)
+dark = get_sun(times).transform_to(frame).alt < -18.0 * u.deg
+```
+
+The orientation table is read once and the times run in parallel. Positions seen from a place go
+into `AltAz` and the frames of the same times, and to ICRS; into the GCRS at other times they stop
+the program with a message, as the frame would need the place's motion at each time.
+
 ## Where a body is, from the barycentre
 
 `get_body_barycentric(body, time)` is where a body is at `time`, not where it is seen: its x, y

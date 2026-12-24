@@ -45,6 +45,23 @@ Each reads its arrays once. `cumulative_trapezoid` stores its result, one `f64` 
 `trapezoid` adds `(x[i + 1] - x[i]) * (y[i + 1] + y[i]) / 2.0` for each interval. Fewer than two
 samples give 0.0.
 
+`trapezoid` also takes [quantities](astrobaryon-units.md), as NumPy's does with AstroPy's: the
+result has the unit of `x`, or of `dx`, times that of `y`, and a plain number counts as having no
+unit. The other rules take plain numbers alone for now.
+
+```python
+import astrobaryon.units as u
+from integrate import trapezoid
+
+
+def main() -> None:
+    frequency = Array([1.0, 2.0, 4.0]) * u.THz
+    flux = Array([3.0, 5.0, 4.0]) * u.erg / u.s / u.cm**2 / u.Hz
+    total = trapezoid(flux, frequency)
+    print(total)                             # 13.0 THz erg / (Hz s cm2)
+    print(total.to(u.erg / u.s / u.cm**2))   # 13000000000000.002 erg / (s cm2)
+```
+
 `cumulative_trapezoid` gives the same intervals added one at a time, left to right, as NumPy's
 `cumsum` adds: element `i` is the integral from the first sample to sample `i + 1`, so the result
 is one shorter than `y`. With `initial=0.0` it starts with that 0.0 and is as long as `y`. SciPy

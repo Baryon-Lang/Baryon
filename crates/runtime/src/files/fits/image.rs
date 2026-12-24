@@ -1,11 +1,19 @@
 //! The pixels of a FITS image: checking that the file holds them all, then reading them a chunk
-//! at a time and converting them, through `numbers`, from the big-endian type `BITPIX` names to
-//! the element type the program asked for. Split from the parent module, which finds the HDU;
-//! the tile-compressed reader (`tiled`) converts decoded pixels the same way.
+//! at a time, on every core, and converting them, through `numbers`, from the big-endian type
+//! `BITPIX` names to the element type the program asked for. Split from the parent module, which
+//! finds the HDU; the tile-compressed reader (`tiled`) converts decoded pixels the same way.
 
 use super::numbers::{floats, load};
 use super::{CHUNK, ErrorKind, Hdu, OsFailure, Pixel, Source};
-use std::io::{self, Read, Seek, SeekFrom};
+use crate::parallel;
+use std::io;
+use std::sync::{Mutex, PoisonError};
+
+/// The most pieces of an image, of [`CHUNK`] bytes, that one thread turns alone.
+const FEW: usize = 4;
+
+/// The most runs of pixels, each at its own place in the file, that make a piece.
+const RUNS: usize = 1024;
 
 /// Checks that the file at `path` holds every byte of `hdu`'s image, before memory is asked
 /// for it: a header of 2,880 bytes can name an image of 800 GB, which ended the program when
@@ -55,37 +63,73 @@ pub(crate) fn read_image<'a>(
 ) -> Result<(), OsFailure> {
     let source = source.into();
     let path = source.path();
-    let failed = |error: io::Error| OsFailure::from_io(&error, path);
     let invalid = |message: String| OsFailure::new(ErrorKind::InvalidData, message, path);
     let width = fitting(hdu, pixel).map_err(invalid)?;
-    let (mut file, _) = source.open()?;
-    file.seek(SeekFrom::Start(hdu.offset)).map_err(failed)?;
-    let mut read = |numbers: &mut [u8]| {
-        file.read_exact(numbers).map_err(|error| {
-            if error.kind() == io::ErrorKind::UnexpectedEof {
-                invalid("the file ends inside the FITS image".to_owned())
-            } else {
-                failed(error)
-            }
-        })
-    };
-    if keeps_bits(hdu, pixel) {
-        // Read into the array itself and turned there, a chunk at a time, while the chunk is
-        // still in the processor's cache.
-        for elements in memory.chunks_mut(CHUNK) {
+    let input = source.input()?;
+    let keeps = keeps_bits(hdu, pixel);
+    // Short runs spread over the file take longer to fetch than their bytes say.
+    let run = source.runs.map_or(CHUNK, |runs| runs.length);
+    let per_piece = run.saturating_mul(RUNS).min(CHUNK) / width * pixel.size();
+    let turn = |index: usize, elements: &mut [u8]| {
+        let numbers = |bytes: usize| bytes / pixel.size() * width;
+        let from = (index as u64) * numbers(per_piece) as u64;
+        let read = |stored: &mut [u8]| match source.runs {
+            Some(runs) => runs.read(&input, hdu.offset, from, stored),
+            None => input.read(stored, hdu.offset + from),
+        };
+        if keeps {
+            // Read into the array itself and turned there, while the piece is still in the
+            // processor's cache.
             read(elements)?;
             load(elements, pixel);
+        } else {
+            let mut stored = vec![0_u8; numbers(elements.len())];
+            read(&mut stored)?;
+            converted(&stored, width, hdu, pixel, elements);
         }
-        return Ok(());
+        Ok(())
+    };
+    on_every_core(memory, per_piece, &turn).map_err(|error: io::Error| {
+        if error.kind() == io::ErrorKind::UnexpectedEof {
+            invalid("the file ends inside the FITS image".to_owned())
+        } else {
+            OsFailure::from_io(&error, path)
+        }
+    })
+}
+
+/// Calls `turn` with the number and the memory of each piece of `memory`, `size` bytes but for the
+/// last: on every core when there are more than [`FEW`], which cost less than waking the threads.
+///
+/// # Errors
+///
+/// Fails with the error of the first piece whose `turn` fails, as turning them in order does.
+fn on_every_core(
+    memory: &mut [u8],
+    size: usize,
+    turn: &(impl Fn(usize, &mut [u8]) -> io::Result<()> + Sync),
+) -> io::Result<()> {
+    let mut pieces = memory.chunks_mut(size).enumerate();
+    if pieces.len() <= FEW {
+        return pieces.try_for_each(|(index, piece)| turn(index, piece));
     }
-    let mut stored = vec![0_u8; CHUNK];
-    let per_chunk = stored.len() / width * pixel.size();
-    for elements in memory.chunks_mut(per_chunk) {
-        let stored = &mut stored[..elements.len() / pixel.size() * width];
-        read(stored)?;
-        converted(stored, width, hdu, pixel, elements);
-    }
-    Ok(())
+    // Each lock is taken once, by the thread that turns the piece: it only proves to the compiler
+    // that no two threads write one piece.
+    let pieces: Vec<Mutex<(&mut [u8], io::Result<()>)>> = pieces
+        .map(|(_, piece)| Mutex::new((piece, Ok(()))))
+        .collect();
+    let count = i64::try_from(pieces.len()).unwrap_or(i64::MAX);
+    parallel::run(count, &|chunk| {
+        for index in chunk.start..chunk.end {
+            let index = usize::try_from(index).unwrap_or(usize::MAX);
+            let mut piece = pieces[index].lock().unwrap_or_else(PoisonError::into_inner);
+            piece.1 = turn(index, piece.0);
+        }
+    });
+    pieces.into_iter().try_for_each(|piece| {
+        let piece = piece.into_inner().unwrap_or_else(PoisonError::into_inner);
+        piece.1
+    })
 }
 
 /// Whether each element of `pixel` keeps the bits `hdu`'s image stores for it, but for their

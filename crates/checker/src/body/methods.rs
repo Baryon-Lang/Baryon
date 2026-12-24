@@ -6,6 +6,7 @@ use super::calls::Arguments;
 use super::exclusive::Passed;
 use super::members::Member;
 use super::{Body, relations};
+use crate::forms::is_copy;
 use crate::outline::{Base, Kind, outline};
 use crate::properties::is_property;
 use crate::traits::{self, Trait, UserTrait};
@@ -29,8 +30,8 @@ impl<'db> Body<'db> {
     }
 
     /// `value.method(arguments)` when `value`, of type `base`, is of a class of the standard
-    /// library whose methods the checker types itself: a `Path`'s, a FITS `Header`'s `get`, or
-    /// a `NetCDF` or HDF5 file's; or is a `DeviceArray`. `None` for any other call.
+    /// library whose methods the checker types itself: a `Path`'s, a FITS `Header`'s `get`, `set`
+    /// and `pop`, or a `NetCDF` or HDF5 file's; or is a `DeviceArray`. `None` for any other call.
     fn library_class_method(
         &mut self,
         node: NodeId,
@@ -44,8 +45,11 @@ impl<'db> Body<'db> {
         {
             return Some(result);
         }
-        if self.is_header(base) && callee == "get" {
-            return Some(self.header_get(node, value, base, arguments));
+        if self.is_header(base)
+            && let Some(result) =
+                self.header_method(node, (value, base), callee, arguments, expected)
+        {
+            return Some(result);
         }
         self.device_method(node, (value, base), callee, arguments)
             .or_else(|| self.netcdf_method(node, (value, base), callee, arguments, expected))
@@ -82,20 +86,25 @@ impl<'db> Body<'db> {
             self.untyped(arguments);
             return self.lowerer.unknown();
         }
-        if let Some(result) = self.quantity_to(node, (value, base), &callee, arguments) {
+        let converted = self.standing_quantity(function, (value, base), &callee);
+        if let Some(result) = self
+            .quantity_to(node, converted, &callee, arguments)
+            .or_else(|| self.unit_method(node, (value, base), &callee, arguments))
+            .or_else(|| self.quantity_dot(node, base, &callee, arguments))
+        {
             return result;
         }
         // A method of a quantity's array, such as `sum`, is the array's, in its unit (0078).
         let written = base;
         let Some((base, unit)) = self.unit_method_view(node, base, &callee) else {
-            self.untyped(arguments);
-            return self.lowerer.unknown();
+            return self.untyped(arguments);
         };
         if base != written {
-            let result = match self.container_method(node, base, &callee, arguments) {
-                Some(result) => result,
-                None => self.untyped(arguments),
-            };
+            let checked = self.method_units(node, written, &callee, arguments);
+            let result = self
+                .container_method(node, base, &callee, arguments)
+                .unwrap_or_else(|| self.untyped(arguments));
+            self.forget_early(&checked);
             return self.with_unit(result, unit);
         }
         if let Some(result) =
@@ -107,6 +116,9 @@ impl<'db> Body<'db> {
             let result = self.standard_method(node, standard, &callee, arguments);
             self.used_receiver(value, base, &callee);
             return result;
+        }
+        if let Some(item) = base.set_item(self.db) {
+            return self.set_method(node, (value, base), item, &callee, arguments);
         }
         if let &TypeKind::Dict { key, value: held } = base.kind(self.db) {
             return self.dict_method(node, (value, base), (key, held), &callee, arguments);
@@ -124,6 +136,11 @@ impl<'db> Body<'db> {
         };
         if let Some(Trait::User(bound)) = self.trait_of(base) {
             return self.trait_method_call(node, function, base, bound, &receiver, arguments);
+        }
+        // A body checked for one choice of its type parameters still copies a number by
+        // `value.copy()`, as the type parameter it is written with does.
+        if callee == "copy" && self.lowerer.is_instance() && is_copy(self.db, base) {
+            return self.parameter_copy(node, base, receiver, arguments);
         }
         let nominal = match base.kind(self.db) {
             TypeKind::Union(_) => return self.union_method(node, function, value, base, arguments),

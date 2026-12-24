@@ -33,7 +33,7 @@ class XAxis(Struct):
     vmax: f64  # the value at the right end; smaller than `vmin` turns the axis around
     left: f64  # where the left end is, in points
     right: f64  # where the right end is, in points
-    bottom: f64  # where the axis line is, in points from the top
+    bottom: f64  # where the axis line is, in points from the top; `draw_top`'s is the top edge
     log: bool  # whether the scale is logarithmic, as `set_xscale("log")` makes it
     ticks: Ticks | None  # the ticks a program fixed, or `None` for `ticker`'s
 
@@ -55,15 +55,30 @@ class XAxis(Struct):
         """Draws the ticks inside the range, pointing down, their labels under them and the
         offset text, if any, under the right end; returns how far down the labels reach, in
         points, where an x label goes."""
+        return self._draw_side(renderer, 1.0)[0]
+
+    def draw_top[R: RendererBase](self: Self, renderer: InOut[R]) -> tuple[f64, f64]:
+        """Draws the axis along the top of an axes, whose edge is at `bottom`, as matplotlib's
+        `tick_top` puts it: ticks pointing up, their labels over them and the offset text, if any,
+        over the right end; returns how far up the labels reach, in points, where an x label
+        goes, and how far up the offset text does."""
+        return self._draw_side(renderer, -1.0)
+
+    def _draw_side[R: RendererBase](
+        self: Self, renderer: InOut[R], down: f64
+    ) -> tuple[f64, f64]:
+        """Draws the axis with its ticks and labels on the side `down` points to: 1 for below the
+        line, -1 for above it. Returns how far out the labels reach, and how far out all of it
+        does."""
         ticks = self.get_majorticklocs()
         minor = self.get_minorticklocs()
-        names = _names(self.ticks)
+        names = names_of(self.ticks)
         named = len(names) > 0
         labels = names.copy() if named else _labels(self.vmin, self.vmax, ticks, self.log)
         for label in _labels(self.vmin, self.vmax, minor, self.log):
             labels.append(label.copy())
         _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
-        reach = self.bottom + TICK_LENGTH + TICK_PAD + height
+        reach = self.bottom + down * (TICK_LENGTH + TICK_PAD + height)
         low = _scaled(self.vmin, self.log)
         scale = (self.right - self.left) / (_scaled(self.vmax, self.log) - low)
         for k in range(len(ticks) + len(minor)):
@@ -72,21 +87,23 @@ class XAxis(Struct):
             if _inside(value, self.vmin, self.vmax):
                 length = TICK_LENGTH if major else MINOR_LENGTH
                 at = self.left + (_scaled(value, self.log) - low) * scale
-                ends = Array([self.bottom, self.bottom + length])
+                ends = Array([self.bottom, self.bottom + down * length])
                 width = 0.8 if major else 0.6
-                renderer.draw_path(Array([at, at]), ends, "#000000", width, [], "butt", False)
-                top = self.bottom + length + (TICK_PAD if major else MINOR_PAD)
+                renderer.draw_path(Array([at, at]), ends, "#000000", width, [], "butt", 1.0, False)
+                edge = self.bottom + down * (length + (TICK_PAD if major else MINOR_PAD))
                 _, tall, deep = renderer.get_text_width_height_descent(labels[k], FONT_SIZE)
-                baseline = top + tall - deep
+                baseline = edge + tall - deep if down > 0.0 else edge - deep
                 renderer.draw_text(at, baseline, labels[k], FONT_SIZE, "middle", False, "#000000")
                 if labels[k] != "":
-                    reach = max(reach, top + tall)
+                    reach = max(reach, edge + tall) if down > 0.0 else min(reach, edge - tall)
+        furthest = reach
         if not self.log and not named:
             offset = ScalarFormatter(self.vmin, self.vmax).get_offset(ticks)
             if offset != "":
-                under = reach - descent + height + OFFSET_PAD
-                renderer.draw_text(self.right, under, offset, FONT_SIZE, "end", False, "#000000")
-        return reach
+                furthest = reach + down * (height + OFFSET_PAD)
+                baseline = (furthest if down > 0.0 else reach - OFFSET_PAD) - descent
+                renderer.draw_text(self.right, baseline, offset, FONT_SIZE, "end", False, "#000000")
+        return (reach, furthest)
 
 
 class YAxis(Struct):
@@ -116,7 +133,7 @@ class YAxis(Struct):
         """Draws the ticks inside the range, pointing left, their labels left of them and the
         offset text, if any, above the top end; returns how far left the labels reach, in
         points, where a y label goes."""
-        return self._draw_side(renderer, -1.0, self.get_majorticklocs(), _names(self.ticks))
+        return self._draw_side(renderer, -1.0, self.get_majorticklocs(), names_of(self.ticks))
 
     def draw_right[R: RendererBase](
         self: Self, renderer: InOut[R], ticks: Array[f64, 1], ticklabels: list[str]
@@ -154,7 +171,7 @@ class YAxis(Struct):
                 at = self.bottom - (_scaled(value, self.log) - low) * scale
                 ends = Array([self.left, self.left + outward * length])
                 width = 0.8 if major else 0.6
-                renderer.draw_path(ends, Array([at, at]), "#000000", width, [], "butt", False)
+                renderer.draw_path(ends, Array([at, at]), "#000000", width, [], "butt", 1.0, False)
                 edge = self.left + outward * (length + (TICK_PAD if major else MINOR_PAD))
                 wide, tall, deep = renderer.get_text_width_height_descent(labels[k], FONT_SIZE)
                 middle = at + 0.5 * (tall - deep)
@@ -180,7 +197,7 @@ def make_ticks(ticks: Array[f64, 1], labels: list[str]) -> Ticks:
     return Ticks(ticks.copy(), labels.copy())
 
 
-def _names(ticks: Ticks | None) -> list[str]:
+def names_of(ticks: Ticks | None) -> list[str]:
     """The labels a program fixed, or none."""
     if ticks is not None:
         return ticks.labels.copy()

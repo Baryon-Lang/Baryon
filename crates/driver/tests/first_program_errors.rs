@@ -130,9 +130,9 @@ error: `Array[f64, 2]` takes 2 indices, found 1
 }
 
 /// A call that no overload of a long list takes says what is wrong with it, and lists no
-/// signatures: the note was 8,000 characters.
+/// signatures: the note was 8,000 characters. Two plain numbers fit the form that takes `unit=`.
 #[test]
-fn a_call_of_many_overloads_names_the_wrong_argument() {
+fn a_call_of_many_overloads_names_what_it_lacks() {
     let program = r"
 from astrobaryon.coordinates import SkyCoord
 
@@ -146,7 +146,7 @@ error: no overload of `SkyCoord` takes these arguments
   |
 5 |     print(SkyCoord(ra=10.68, dec=41.27))
   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
-  = note: `ra` takes `Quantity[f64, deg] | None` or `Longitude[f64] | None` or `Quantity[Array[f64, 1], deg] | None` or 1 more, found `f64`; give the number its unit: `10.68 * u.deg`";
+  = note: with these arguments it also needs `unit`";
     assert_eq!(check_one(program), expected.trim_start());
 }
 
@@ -237,4 +237,58 @@ def main() -> Raises[None, OSError | ValueError]:
         listed.last().map(String::as_str),
         Some("make `NAMES` in the function that uses it, or pass it in")
     );
+}
+
+/// An argument whose place is another one's in `AstroPy` or matplotlib is given by name alone, so a
+/// moved program cannot set the wrong one in silence (roadmap 4.2.19.28).
+#[test]
+fn arguments_with_another_place_in_astropy_are_named() {
+    let program = r#"
+import byplot as plt
+from astrobaryon.convolution import convolve_fft
+
+
+def main() -> Raises[None, ValueError | IndexError]:
+    x = Array([1.0, 2.0, 3.0])
+    smooth = convolve_fft(x, x, "fill", 0.0, "interpolate", True, 1e-8, False, None, True, False)
+    ax = plt.axes()
+    ax.errorbar(x, x, x, x, "o", "red")
+"#;
+    let report = check_one(program);
+    assert_eq!(report.matches("error:").count(), 2, "{report}");
+    assert!(report.contains("give the arguments by name"), "{report}");
+}
+
+/// matplotlib's `top = ax.twiny()` cannot be, since a value has one owner, so the error writes the
+/// form Baryon has, for `twinx` too, and the axes cannot be used once they are attached
+/// (decision 0046).
+#[test]
+fn matplotlibs_twin_axes_show_how_to_attach_them() {
+    let program = r"
+import byplot as plt
+
+
+def main():
+    ax = plt.axes()
+    top = ax.twiny()
+    right = ax.twinx()
+";
+    assert_eq!(
+        notes(program),
+        [
+            "draw the second axes, then attach them: `top = plt.axes()`, `top.plot(x, y)`, then `ax.twiny(top)`",
+            "draw the second axes, then attach them: `right = plt.axes()`, `right.plot(x, y)`, then `ax.twinx(right)`",
+        ]
+    );
+    let late = r#"
+import byplot as plt
+
+
+def main():
+    ax = plt.axes()
+    top = plt.axes()
+    ax.twiny(top)
+    top.set_xlabel("late")
+"#;
+    assert_eq!(notes(late), ["to keep both, move a copy: `top.copy()`"]);
 }

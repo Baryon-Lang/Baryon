@@ -53,6 +53,7 @@ class RendererPDF(Struct, RendererBase):
         linewidth: f64,
         dashes: list[f64],
         capstyle: str,
+        opacity: f64,
         clip: bool,
     ) -> None:
         """Strokes the line as `RendererSVG.draw_path` describes, with round joins."""
@@ -63,7 +64,8 @@ class RendererPDF(Struct, RendererBase):
         pattern = " ".join([number(length) for length in dashes])
         red, green, blue = to_rgb(color)
         self._add(
-            f"{_triple(red, green, blue)} RG {number(linewidth)} w {cap} J 1 j "
+            f"{self._opacity(opacity)}{_triple(red, green, blue)} RG "
+            + f"{number(linewidth)} w {cap} J 1 j "
             + f"[{pattern}] 0 d {path}S",
             clip,
         )
@@ -86,19 +88,25 @@ class RendererPDF(Struct, RendererBase):
         size: f64,
         color: str,
         edgewidth: f64,
+        opacity: f64,
         clip: bool,
+        colors: list[str],
     ) -> None:
         """Draws the marker at each finite point, as `RendererSVG.draw_markers` describes: its
-        path is written once a point, moved there."""
+        path is written once a point, moved there, after its color when each has its own."""
         shape, paint = _marker(marker, 0.5 * size)
         red, green, blue = to_rgb(color)
         parts: list[str] = [
-            f"{_triple(red, green, blue)} rg {_triple(red, green, blue)} RG "
+            f"{self._opacity(opacity)}{_triple(red, green, blue)} rg "
+            + f"{_triple(red, green, blue)} RG "
             + f"{number(edgewidth)} w 0 J 0 j [] 0 d "
         ]
         for k in range(len(x)):
             if isfinite(x[k]) and isfinite(y[k]):
                 place = f"{number(x[k])} {number(self.height - y[k])}"
+                if len(colors) > 0:
+                    red, green, blue = to_rgb(colors[k])
+                    parts.append(f"{_triple(red, green, blue)} rg {_triple(red, green, blue)} RG ")
                 parts.append(f"q 1 0 0 1 {place} cm {shape}{paint} Q ")
         if len(parts) > 1:
             self._add("".join(parts), clip)

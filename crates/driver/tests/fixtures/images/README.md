@@ -29,6 +29,10 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `record.py` | The script that writes `modes.txt` |
 | `record_files.py` | The script that writes `turns.txt` and `pages.txt` |
 | `record_sizes.py` | The script that writes `sizes.txt` |
+| `pillow.byn` | The program that calls every filter and function of `images.ImageFilter`, `ImageOps`, `ImageEnhance` and `ImageChops`, and the methods of `Image` beside them |
+| `pillow.txt` | What it prints, a CRC-32 for each result, as Pillow makes them |
+| `record_pillow.py` | The script that writes `pillow.txt` |
+| `pillow_deep.byn` | The program that compares the same calls in 8 bits, 16 bits and floats, and tries the errors |
 | `record_shapes.py` | The script that writes `shapes.txt` and `colors.txt` |
 | `filters.byn` | The program that checks `images.filters` and `images.layers` as a program calls them; the maths behind them is checked in [`../gimp`](../gimp/README.md) |
 | `adjust.byn` | The program that checks the colour adjustments of `images.filters` one pixel at a time: what each gives, that all depths agree, and each error |

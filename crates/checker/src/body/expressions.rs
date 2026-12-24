@@ -44,6 +44,9 @@ impl<'db> Body<'db> {
             {
                 self.cell_row(node)
             }
+            SyntaxKind::Tuple if self.listed_tuples.contains(&node) => {
+                self.list(node, self.inside_optional(expected))
+            }
             SyntaxKind::Tuple => self.tuple(node, self.inside_optional(expected)),
             SyntaxKind::List => self.list(node, self.inside_optional(expected)),
             SyntaxKind::Dictionary => self.dictionary(node, self.inside_optional(expected)),
@@ -54,14 +57,15 @@ impl<'db> Body<'db> {
             SyntaxKind::DictionaryComprehension => {
                 self.dict_comprehension(node, self.inside_optional(expected))
             }
+            SyntaxKind::Set => self.set_display(node, self.inside_optional(expected)),
+            SyntaxKind::SetComprehension => {
+                self.set_comprehension(node, self.inside_optional(expected))
+            }
             SyntaxKind::Generator => self.generator(node),
             _ => {
                 // Constructs a later slice types, or the syntax check rejects: their parts are
                 // still checked.
                 let children: Vec<NodeId> = self.tree.children(node).collect();
-                if self.tree.kind(node) == SyntaxKind::SetComprehension {
-                    self.comprehensions(node);
-                }
                 for child in children {
                     if self.tree.kind(child).is_expression()
                         && self.tree.kind(child) != SyntaxKind::Comprehension
@@ -254,6 +258,9 @@ impl<'db> Body<'db> {
                         returns: signature.returns,
                     },
                 );
+                if let Some(error) = self.named_parameter_in_value(node, item) {
+                    return error;
+                }
                 Type::new(
                     self.db,
                     TypeKind::Function {
@@ -317,8 +324,8 @@ impl<'db> Body<'db> {
             if self.maybe_none(value, base) {
                 return self.lowerer.unknown();
             }
-            if self.is_header(base) {
-                return self.header_item(node, value, base, expected);
+            if let Some(ty) = self.fits_item(node, (value, base), expected) {
+                return ty;
             }
             if let Some(ty) = self.class_item(node, value, base) {
                 return ty;
@@ -338,7 +345,7 @@ impl<'db> Body<'db> {
             vec![index]
         };
         if let &TypeKind::Dict { key, value } = base.kind(self.db) {
-            return self.dict_subscript(node, (key, value), &indices);
+            return self.keyed_item(node, base, (key, value), &indices);
         }
         let is_none = |index: NodeId| self.tree.kind(index) == SyntaxKind::None;
         let new_axes = indices.iter().any(|&index| is_none(index));

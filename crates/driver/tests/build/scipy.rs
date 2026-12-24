@@ -1,0 +1,305 @@
+//! What `SciPy`'s user guide uses, against `SciPy` 1.18.1. Each `tests/fixtures/scipy/<name>.byn`
+//! is a Python program too: `record.py` ran it with `SciPy` and wrote `<name>.txt`, the output it
+//! must have here.
+
+use super::{baryon_build, package, stderr};
+use std::io;
+use std::process::Command;
+
+/// The words of a printed line, with the brackets and commas of tuples and arrays dropped.
+fn words(line: &str) -> Vec<&str> {
+    line.split(|letter: char| letter.is_whitespace() || "[](),".contains(letter))
+        .filter(|word| !word.is_empty())
+        .collect()
+}
+
+/// Builds and runs `program` and compares its lines with `expected`: the same words, and each
+/// number within `bound` of `SciPy`'s as a part of it.
+///
+/// # Errors
+///
+/// When writing the package or starting `baryon` or the program fails.
+///
+/// # Panics
+///
+/// When a line differs by more than that.
+fn matches_scipy(name: &str, program: &str, expected: &str, bound: f64) -> io::Result<()> {
+    let directory = package(&format!("scipy-{name}"), &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    let printed = String::from_utf8_lossy(&ran.stdout);
+    assert_eq!(printed.lines().count(), expected.lines().count());
+    for (got, want) in printed.lines().zip(expected.lines()) {
+        let (mine, theirs) = (words(got), words(want));
+        assert_eq!(mine.len(), theirs.len(), "{got}\nSciPy: {want}");
+        for (word, wanted) in mine.iter().zip(theirs) {
+            let close = match (word.parse::<f64>(), wanted.parse::<f64>()) {
+                (Ok(one), Ok(other)) => (one - other).abs() <= bound * other.abs(),
+                _ => false,
+            };
+            assert!(*word == wanted || close, "{got}\nSciPy: {want}");
+        }
+    }
+    Ok(())
+}
+
+/// Every method of the twelve distributions of `stats`, called on the class and on fixed
+/// parameters, with numbers and arrays, far out in the tails and with parameters out of range.
+#[test]
+fn distributions_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "distributions",
+        include_str!("../fixtures/scipy/distributions.byn"),
+        include_str!("../fixtures/scipy/distributions.txt"),
+        1e-12,
+    )
+}
+
+/// `ppf` and `isf` of the two discrete distributions end past 2**53, where whole numbers are more
+/// than 1 apart, and give NaN for an infinite mean. `SciPy` gives NaN for the first line's first
+/// two numbers and the second line's; Baryon finds them.
+#[test]
+fn discrete_inverses_end_for_huge_parameters() -> io::Result<()> {
+    matches_scipy(
+        "huge-discrete",
+        r"
+from math import inf
+
+from stats import binom, poisson
+
+
+def main():
+    print(poisson.ppf(0.5, 1.0e17), poisson.isf(0.5, 1.0e17), poisson.ppf(0.999, 1.0e19))
+    print(binom.ppf(0.5, 10 ** 18, 0.5), binom.isf(0.5, 10 ** 18, 0.5))
+    print(poisson.ppf(0.5, inf), poisson.isf(0.5, inf), poisson.ppf(0.0, inf))
+    print(poisson.ppf(1.0, inf), poisson.isf(0.999, 1.0e12), binom.ppf(0.25, 2 ** 60, 0.5))
+",
+        "1e+17 1e+17 1.0000000009772171e+19\n\
+         5e+17 5e+17\n\
+         nan nan -1.0\n\
+         inf 999996909769.0 5.764607519413095e+17\n",
+        1e-12,
+    )
+}
+
+/// Tests of one, two and paired samples, correlations, lines, tables of counts and the shape of a
+/// sample, with ties and equal values among them.
+#[test]
+fn tests_of_samples_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "samples",
+        include_str!("../fixtures/scipy/tests_of_samples.byn"),
+        include_str!("../fixtures/scipy/tests_of_samples.txt"),
+        1e-12,
+    )
+}
+
+/// `shapiro`, whose p-value is a fit of about six digits in any program: `SciPy` runs it in single
+/// precision, `stats` in double.
+#[test]
+fn shapiro_matches_scipy() -> io::Result<()> {
+    matches_scipy(
+        "shapiro",
+        include_str!("../fixtures/scipy/shapiro.byn"),
+        include_str!("../fixtures/scipy/shapiro.txt"),
+        1e-6,
+    )
+}
+
+/// Tests of several samples, of ranks and of whole distributions, with small, large, tied and
+/// equal samples. `SciPy`'s exact Kolmogorov-Smirnov p-values are right to 12 digits.
+#[test]
+fn tests_of_groups_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "groups",
+        include_str!("../fixtures/scipy/tests_of_groups.byn"),
+        include_str!("../fixtures/scipy/tests_of_groups.txt"),
+        1e-11,
+    )
+}
+
+/// The exact one-sided p-value of two samples of 600 and 800 values, against a count of the paths
+/// in whole numbers. `SciPy` gives up on it and returns the limit's 0.32135 with a warning.
+#[test]
+fn a_one_sided_distance_of_large_samples_is_exact() -> io::Result<()> {
+    matches_scipy(
+        "exact-distance",
+        "from stats import ks_2samp\n\n\ndef main():\n    \
+         a = Array([(f64(i) + 0.5) / 600.0 for i in range(600)])\n    \
+         b = Array([(f64(i) + 0.5) / 800.0 + 0.0389 for i in range(800)])\n    \
+         r = ks_2samp(a, b, alternative=\"greater\", method=\"exact\")\n    \
+         print(r.statistic, r.pvalue)\n",
+        "0.04 0.3262427282028777\n",
+        1e-12,
+    )
+}
+
+/// Runs the first program of a reference page, which prints what the page shows under it.
+///
+/// # Errors
+///
+/// When writing the package or starting `baryon` or the program fails.
+fn page_example_runs(name: &str, page: &str) -> io::Result<()> {
+    let block = |fence: &str| {
+        let start = page.split(fence).nth(1).unwrap_or_default();
+        start.split("```").next().unwrap_or_default().to_owned()
+    };
+    matches_scipy(name, &block("```python\n"), &block("```text\n"), 0.0)
+}
+
+/// Filters designed by `butter`, `cheby1`, `cheby2`, `ellip` and `iirfilter` for every kind of
+/// band and form of result, the orders `iirdesign` and the rest choose, and the conversions.
+#[test]
+fn filter_design_matches_scipy() -> io::Result<()> {
+    matches_scipy(
+        "filter-design",
+        include_str!("../fixtures/scipy/filter_design.byn"),
+        include_str!("../fixtures/scipy/filter_design.txt"),
+        3e-11,
+    )
+}
+
+/// The windows of `signal.windows`, symmetric and periodic, of odd, even and tiny lengths.
+#[test]
+fn windows_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "windows",
+        include_str!("../fixtures/scipy/windows.byn"),
+        include_str!("../fixtures/scipy/windows.txt"),
+        1e-11,
+    )
+}
+
+/// Filters run along a noisy signal, with states and paddings, their responses, and filters
+/// without feedback.
+#[test]
+fn filtering_matches_scipy() -> io::Result<()> {
+    matches_scipy(
+        "filtering",
+        include_str!("../fixtures/scipy/filtering.byn"),
+        include_str!("../fixtures/scipy/filtering.txt"),
+        1e-11,
+    )
+}
+
+/// The program of the filters page prints what the page shows.
+#[test]
+fn the_filters_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "filters-page",
+        include_str!("../../../../docs/reference/signal-filters.md"),
+    )
+}
+
+/// Averaged spectra, spectra by time and the way back, trends, and samples at uneven times.
+#[test]
+fn spectra_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "spectra",
+        include_str!("../fixtures/scipy/spectra.byn"),
+        include_str!("../fixtures/scipy/spectra.txt"),
+        1e-11,
+    )
+}
+
+/// Peaks chosen by each condition, their measures, and convolutions and correlations of signals
+/// and images with every mode and boundary.
+#[test]
+fn peaks_and_convolutions_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "peaks",
+        include_str!("../fixtures/scipy/peaks.byn"),
+        include_str!("../fixtures/scipy/peaks.txt"),
+        1e-11,
+    )
+}
+
+/// Smoothing, other sampling rates, the analytic signal and the test waves.
+#[test]
+fn smoothing_matches_scipy() -> io::Result<()> {
+    matches_scipy(
+        "smoothing",
+        include_str!("../fixtures/scipy/smoothing.byn"),
+        include_str!("../fixtures/scipy/smoothing.txt"),
+        1e-11,
+    )
+}
+
+/// The program of the spectra page prints what the page shows.
+#[test]
+fn the_spectra_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "spectra-page",
+        include_str!("../../../../docs/reference/signal-spectra.md"),
+    )
+}
+
+/// Coefficients of a high degree, against the exact ones worked out in 80 digits. `SciPy` keeps
+/// four of their decimals.
+#[test]
+fn savgol_coefficients_of_a_high_degree_are_exact() -> io::Result<()> {
+    matches_scipy(
+        "savgol-exact",
+        "from signal import savgol_coeffs\n\n\ndef main():\n    \
+         c = savgol_coeffs(51, 11)\n    \
+         print(c[0] + 10.0, c[1] + 10.0, c[25] + 10.0)\n",
+        "9.985512653112991 10.02474921759864 10.14491104996526\n",
+        1e-12,
+    )
+}
+
+/// `minimize` by BFGS, conjugate gradients and Newton-CG, with and without derivatives, and every
+/// way a search can end. The counts are exact; the points are printed to 5 decimals.
+#[test]
+fn gradient_methods_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "gradients",
+        include_str!("../fixtures/scipy/gradients.byn"),
+        include_str!("../fixtures/scipy/gradients.txt"),
+        1e-11,
+    )
+}
+
+/// Systems of equations with and without a Jacobian, every way a search can end, and assignments of
+/// real and equal costs.
+#[test]
+fn roots_and_assignments_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "roots",
+        include_str!("../fixtures/scipy/roots.byn"),
+        include_str!("../fixtures/scipy/roots.txt"),
+        1e-11,
+    )
+}
+
+/// The program of the page on gradients prints what the page shows.
+#[test]
+fn the_gradients_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "gradients-page",
+        include_str!("../../../../docs/reference/optimize-methods.md"),
+    )
+}
+
+/// Cosine and sine transforms of every type, scale and length, along either axis, and the lengths
+/// and scales of Fourier transforms.
+#[test]
+fn cosine_transforms_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "cosines",
+        include_str!("../fixtures/scipy/cosines.byn"),
+        include_str!("../fixtures/scipy/cosines.txt"),
+        1e-11,
+    )
+}
+
+/// The program of the page on cosine transforms prints what the page shows.
+#[test]
+fn the_transforms_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "transforms-page",
+        include_str!("../../../../docs/reference/fourier-transforms.md"),
+    )
+}

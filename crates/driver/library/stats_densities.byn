@@ -1,0 +1,115 @@
+"""What the densities of the `stats` module's distributions share (roadmap 3.23.1): the binomial
+and Poisson probabilities, which the gamma, chi-squared, F, t and beta densities are made of.
+
+Written as `exp(k * log(p) + ... - gammaln(k + 1))`, a probability loses a digit for each factor
+of ten in `k`, because the terms are large and cancel. Catherine Loader's form ("Fast and Accurate
+Computation of Binomial Probabilities", 2000) takes the large parts out by hand: a probability is
+its value at the peak times `exp` of two small terms, the error of Stirling's formula and the
+deviance, each computed without cancellation. An internal file, which no program can import.
+"""
+
+from math import exp, inf, isnan, lgamma, log, log1p, nan, pi, sqrt
+
+
+@elementwise
+def positive(scale: f64) -> f64:
+    """`scale` when it is above 0, and NaN otherwise, so a wrong scale gives NaN, as in SciPy."""
+    return scale if scale > 0.0 else nan
+
+
+def stirling_error(n: f64) -> f64:
+    """`log(n!) - log(sqrt(2 pi n) (n / e)**n)` for `n > 0`: what Stirling's formula leaves out,
+    about `1 / (12 n)`. The series from 16 up is exact to rounding; below, the difference itself is
+    taken, whose terms are small enough that its error stays below 1e-14."""
+    if n < 16.0:
+        return lgamma(n + 1.0) - (n + 0.5) * log(n) + n - 0.5 * log(2.0 * pi)
+    square = 1.0 / (n * n)
+    series = 1.0 / 1260.0 - square * (1.0 / 1680.0 - square * (1.0 / 1188.0))
+    return (1.0 / 12.0 - square * (1.0 / 360.0 - square * series)) / n
+
+
+def deviance(x: f64, mean: f64) -> f64:
+    """`x log(x / mean) + mean - x` for positive `x` and `mean`, without cancellation when the two
+    are close: there it is a series in `(x - mean) / (x + mean)`."""
+    difference = x - mean
+    if abs(difference) >= 0.1 * (x + mean):
+        return x * log(x / mean) + mean - x
+    ratio = difference / (x + mean)
+    total = difference * ratio
+    term = 2.0 * x * ratio
+    square = ratio * ratio
+    for j in range(1, 1000):
+        term *= square
+        following = total + term / (2.0 * j + 1.0)
+        if following == total:
+            break
+        total = following
+    return total
+
+
+def poisson_logarithm(k: f64, mean: f64) -> f64:
+    """The logarithm of `poisson_probability(k, mean)`, which is finite where that is too small for
+    an `f64`."""
+    if isnan(k) or isnan(mean):
+        return nan
+    if mean == 0.0:
+        return 0.0 if k == 0.0 else -inf
+    if k < 0.0 or mean == inf or k == inf:
+        return -inf
+    if k == 0.0:
+        return -mean
+    if k < 1.0e-300 * mean:
+        return -mean + k * log(mean) - lgamma(k + 1.0)
+    return -stirling_error(k) - deviance(k, mean) - log(2.0 * pi * k) / 2.0
+
+
+def poisson_probability(k: f64, mean: f64) -> f64:
+    """`mean**k exp(-mean) / k!` for real `k >= 0`, with `k!` read as `gamma(k + 1)`. A `mean` of 0
+    gives 1 at `k = 0` and 0 elsewhere; NaN when either is NaN."""
+    if k > 0.0 and k < inf and mean > 0.0 and mean < inf and k >= 1.0e-300 * mean:
+        return exp(-stirling_error(k) - deviance(k, mean)) / sqrt(2.0 * pi * k)
+    return exp(poisson_logarithm(k, mean))
+
+
+def _binomial_exponent(k: f64, n: f64, p: f64, q: f64) -> f64:
+    """The logarithm of what `binomial_probability` is times its value at the peak, for `k` strictly
+    between 0 and `n` and `p` strictly between 0 and 1."""
+    left = n - k
+    error = stirling_error(n) - stirling_error(k) - stirling_error(left)
+    return error - deviance(k, n * p) - deviance(left, n * q)
+
+
+def binomial_logarithm(k: f64, n: f64, p: f64, q: f64) -> f64:
+    """The logarithm of `binomial_probability(k, n, p, q)`, which is finite where that is too small
+    for an `f64`."""
+    if isnan(k) or isnan(n) or isnan(p):
+        return nan
+    if k < 0.0 or k > n:
+        return -inf
+    if p == 0.0:
+        return 0.0 if k == 0.0 else -inf
+    if q == 0.0:
+        return 0.0 if k == n else -inf
+    if k == 0.0:
+        return n * log1p(-p) if p < 0.5 else n * log(q)
+    if k == n:
+        return n * log(p) if p < 0.5 else n * log1p(-q)
+    return _binomial_exponent(k, n, p, q) + log(n / (2.0 * pi * k * (n - k))) / 2.0
+
+
+def binomial_probability(k: f64, n: f64, p: f64, q: f64) -> f64:
+    """`gamma(n + 1) / (gamma(k + 1) gamma(n - k + 1)) p**k q**(n - k)` for real `k` from 0 to `n`,
+    where `q` is `1 - p`, given apart so a tiny one keeps its digits. 0 outside that range."""
+    if k > 0.0 and k < n and p > 0.0 and q > 0.0:
+        peak = sqrt(n / (2.0 * pi * k * (n - k)))
+        return exp(_binomial_exponent(k, n, p, q)) * peak
+    return exp(binomial_logarithm(k, n, p, q))
+
+
+@elementwise
+def log_of(chance: f64, rest: f64) -> f64:
+    """`log(chance)` of a probability, where `rest` is `1 - chance`: a chance near 1 has the
+    digits of its logarithm in `rest`. Minus infinity at 0."""
+    if chance > 0.5:
+        return log1p(-rest)
+    return -inf if chance <= 0.0 else log(chance)

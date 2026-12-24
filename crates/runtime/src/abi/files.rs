@@ -11,7 +11,7 @@
 
 use super::string_lists::{OwnedList, write_list};
 use super::strings::text;
-use super::text::{OwnedText, owned};
+use super::text::{OwnedText, handed_over, owned};
 use crate::files::{ErrorKind, Mode, OpenFile, OsFailure};
 use crate::panic::{Failure, panic};
 
@@ -173,7 +173,7 @@ pub unsafe extern "C" fn baryon_rt_file_read(
     // SAFETY: the caller's promise about `file`, passed on.
     let result = unsafe { open_file(file) }.read();
     // SAFETY: the caller guarantees `out` is writable.
-    let write = |text: String| unsafe { out.write(owned(&text)) };
+    let write = |text: String| unsafe { out.write(handed_over(text)) };
     // SAFETY: the caller guarantees `error` is writable.
     unsafe { finish(result, write, error) }
 }
@@ -193,7 +193,7 @@ pub unsafe extern "C" fn baryon_rt_file_read_line(
     // SAFETY: the caller's promise about `file`, passed on.
     let result = unsafe { open_file(file) }.read_line();
     // SAFETY: the caller guarantees `out` is writable.
-    let write = |line: String| unsafe { out.write(owned(&line)) };
+    let write = |line: String| unsafe { out.write(handed_over(line)) };
     // SAFETY: the caller guarantees `error` is writable.
     unsafe { finish(result, write, error) }
 }

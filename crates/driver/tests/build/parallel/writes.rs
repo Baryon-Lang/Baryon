@@ -231,3 +231,34 @@ def main():
     assert_eq!((code, report.as_str()), (Some(0), ""));
     assert_eq!(printed, "10 11 13 20 23 [0.  0.5 1. ]\n");
 }
+
+/// The calls of a `prange` loop's body stand in a function that keeps the shared arrays' addresses
+/// for a whole chunk, but for a body with a loop in a loop, such as a stencil's, which has other
+/// uses for the registers (roadmap 2.35).
+#[test]
+fn a_stencil_is_called_from_the_chunk_function() {
+    let program = "\
+def fill(out: InOut[Array[f64, 2]]):
+    for i in prange(out.shape[0]):
+        for j in range(4):
+            out[i, j] = 1.0
+
+
+def main():
+    a = Array.zeros((3, 4))
+    fill(a)
+    print(a.sum())
+";
+    let stencil = include_str!("../../../../../docs/examples/heat_equation.byn");
+    for (text, function, apart) in [(program, "fill", true), (stencil, "step", false)] {
+        let mut session = driver::Session::new();
+        session.add_file("main.byn", text).unwrap();
+        let module = session.compile(None, driver::Profile::Release).unwrap();
+        assert!(module.contains(&format!("@main.{function}.chunk0")));
+        assert_eq!(
+            module.contains(&format!("@main.{function}.loop0")),
+            apart,
+            "{module}"
+        );
+    }
+}

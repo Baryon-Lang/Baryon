@@ -7,6 +7,7 @@ them. Internal to `astrobaryon.wcs`; `WCS.pixel_to_world` and `WCS.world_to_pixe
 
 from astrobaryon import units as u
 from coordinates_frames import FK5, Galactic, ICRS
+from coordinates_frames_fk4 import FK4, FK4NoETerms
 from coordinates_sky import SkyCoord
 from coordinates_sky_many import many_latitudes, many_longitudes
 from coordinates_sky_parts import held_latitude, held_longitude
@@ -16,11 +17,12 @@ from astrobaryon_wcs_prm import Setup, Wcsprm, setup
 
 
 class CelestialFrame(Struct):
-    """The frame of a system's celestial axes: AstroPy's name of it, `"icrs"`, `"fk5"` or
-    `"galactic"`, and for FK5 its equinox as a Julian epoch, `"J2000.0"`."""
+    """The frame of a system's celestial axes: AstroPy's name of it, `"icrs"`, `"fk5"`, `"fk4"`,
+    `"fk4noeterms"` or `"galactic"`, and the equinox of FK5 as a Julian epoch, `"J2000.0"`, or of
+    FK4 as a Besselian one, `"B1950.0"`."""
 
     name: str  # AstroPy's name of the frame
-    equinox: str | None  # FK5's equinox, a Julian epoch; None for its default, J2000
+    equinox: str | None  # the equinox, an epoch; None for the frame's own, J2000 or B1950
 
 
 def celestial_frame(prm: Wcsprm) -> Raises[CelestialFrame, ValueError]:
@@ -29,8 +31,8 @@ def celestial_frame(prm: Wcsprm) -> Raises[CelestialFrame, ValueError]:
     `RADESYS` for equatorial and ecliptic axes (`RA`, `ELON`, `HLON`), by paper I's rule when it
     is not given, ICRS without an `EQUINOX`, FK4 with one before 1984 and FK5 from then on.
     Ecliptic axes so take an equatorial frame, as they do in AstroPy. Raises
-    `ValueError` for a system without celestial axes, FK4 (not built), and axes AstroPy finds
-    no frame for, such as `SLON` and `SLAT`."""
+    `ValueError` for a system without celestial axes, and for axes AstroPy finds no frame for,
+    such as `SLON` and `SLAT`."""
     ready = setup(prm)
     if not ready.celestial:
         raise ValueError("WCS should contain celestial component")
@@ -48,10 +50,13 @@ def celestial_frame(prm: Wcsprm) -> Raises[CelestialFrame, ValueError]:
         system = "ICRS"
         if not isnan(prm.equinox):
             system = "FK4" if prm.equinox < 1984.0 else "FK5"
+    equinox: str | None = None
     if system == "FK4" or system == "FK4-NO-E":
-        raise ValueError(f"the {system} frame is not built yet")
+        if not isnan(prm.equinox):
+            equinox = f"B{prm.equinox}"
+        name = "fk4" if system == "FK4" else "fk4noeterms"
+        return CelestialFrame(name=name, equinox=equinox)
     if system == "FK5":
-        equinox: str | None = None
         if not isnan(prm.equinox):
             equinox = f"J{prm.equinox}"
         return CelestialFrame(name="fk5", equinox=equinox)
@@ -71,19 +76,32 @@ def sky_position(frame: CelestialFrame, lon: f64, lat: f64) -> Raises[SkyCoord, 
     return SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame=frame.name, equinox=frame.equinox)
 
 
+def sky_positions(
+    frame: CelestialFrame, lon: Array[f64, 1], lat: Array[f64, 1],
+) -> Raises[SkyCoord[Array[f64, 1]], ValueError]:
+    """`sky_position` for many angles, all in one `SkyCoord`."""
+    if frame.name == "galactic":
+        return SkyCoord(l=lon * u.deg, b=lat * u.deg, frame=frame.name)
+    return SkyCoord(ra=lon * u.deg, dec=lat * u.deg, frame=frame.name, equinox=frame.equinox)
+
+
 def framed_degrees(
     frame: CelestialFrame, coordinate: SkyCoord,
 ) -> Raises[tuple[f64, f64], ValueError]:
     """`coordinate` transformed to `frame`, its longitude and latitude in degrees, as AstroPy's
     `skycoord_to_pixel` reads them."""
     moved = _moved(frame, coordinate)
-    return (held_longitude(moved.position).degree, held_latitude(moved.position).degree)
+    return (held_longitude(moved._position).degree, held_latitude(moved._position).degree)
 
 
 def _moved(frame: CelestialFrame, coordinate: SkyCoord) -> Raises[SkyCoord, ValueError]:
     """`coordinate` transformed to `frame`."""
     if frame.name == "fk5":
         return coordinate.transform_to(FK5(equinox=frame.equinox))
+    if frame.name == "fk4":
+        return coordinate.transform_to(FK4(equinox=frame.equinox))
+    if frame.name == "fk4noeterms":
+        return coordinate.transform_to(FK4NoETerms(equinox=frame.equinox))
     if frame.name == "galactic":
         return coordinate.transform_to(Galactic())
     return coordinate.transform_to(ICRS())
@@ -96,12 +114,16 @@ def framed_many(
     in the system's axis order."""
     if frame.name == "fk5":
         moved = coordinates.transform_to(FK5(equinox=frame.equinox))
+    elif frame.name == "fk4":
+        moved = coordinates.transform_to(FK4(equinox=frame.equinox))
+    elif frame.name == "fk4noeterms":
+        moved = coordinates.transform_to(FK4NoETerms(equinox=frame.equinox))
     elif frame.name == "galactic":
         moved = coordinates.transform_to(Galactic())
     else:
         moved = coordinates.transform_to(ICRS())
-    lon = many_longitudes(moved.position)
-    lat = many_latitudes(moved.position)
+    lon = many_longitudes(moved._position)
+    lat = many_latitudes(moved._position)
     if ready.lng == 1:
         return (lat.degree, lon.degree)
     return (lon.degree, lat.degree)

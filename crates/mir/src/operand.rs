@@ -149,6 +149,16 @@ pub enum Rvalue<'db> {
     /// pages of zeros and each core that writes a part first touches that part, where a loop that
     /// stores the zeros runs on one core and touches all of it.
     ZeroedArray(Type<'db>, Vec<Operand<'db>>),
+    /// An owned `Array` read in a new shape, as an array of the given type: the array itself, which
+    /// is moved, then one `i64` length per dimension of the new shape, outermost first. The result
+    /// holds the array's memory, so nothing is allocated or copied, and the place it is assigned to
+    /// drops it (decision 0074, amended 2026-12-24).
+    ///
+    /// The array is one that owns its elements, which lie in row-major order from the start of its
+    /// memory, never a view. The lengths hold as many elements as it has; the writer checks that
+    /// with a [`ReshapeSize`](crate::Check::ReshapeSize) check first. Reading an array that keeps
+    /// its owner in a new shape is a [`Reshape`](crate::Projection::Reshape) step instead.
+    Reshaped(Type<'db>, Vec<Operand<'db>>),
     /// The length of one dimension of the array at the place, as an `i64`; dimension 0 is the
     /// outermost. For a list, dimension 0 is its number of elements, and for a `dict` its number
     /// of keys.

@@ -87,7 +87,8 @@ impl<'db> Builder<'db> {
     /// `math.floor`, `math.ceil`, `math.trunc` or `round` of `argument` into the `int` at
     /// `place`: the
     /// float rounded by `function`, then converted, which panics when the result does not fit,
-    /// as every float-to-integer conversion does. An integer is already whole.
+    /// as every float-to-integer conversion does. For a quantity `place` holds a float, the
+    /// rounded one. An integer is already whole.
     ///
     /// `trunc` is the conversion alone: converting a float to an integer rounds toward zero and
     /// checks the rounded value fits, so a separate `trunc` first changes nothing but the cost.
@@ -101,6 +102,10 @@ impl<'db> Builder<'db> {
         // A `Float` type parameter's instance is a float too, rounded in its own type (roadmap
         // 1.9.431) or converted as it is, once the parameter is replaced (1.7.82); an integer or
         // a `bool` only converts.
+        // `floor(distance)` keeps its unit, so its number stays a float.
+        if self.is_float(to) {
+            return self.math_call(place, function, vec![value], node);
+        }
         let parameter = self.is_float_parameter(from);
         let float = self.is_float(from) || parameter;
         if parameter && function == MathFunction::Truncate {

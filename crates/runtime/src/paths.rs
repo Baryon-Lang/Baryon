@@ -12,6 +12,7 @@
 //! an [`OsFailure`], which compiled code receives as an `OSError`.
 
 use crate::files::{ErrorKind, OsFailure};
+use std::cmp::Ordering;
 use std::os::unix::fs::MetadataExt;
 use std::{fs, io};
 
@@ -109,6 +110,14 @@ pub(crate) fn parent(path: &str) -> &str {
     }
 }
 
+/// How Python orders two paths: part by part, so `a/b` comes before `a-b`, though `-` comes
+/// before `/` in a text. `a` and `b` are the bytes of two paths in the form `pathlib` keeps.
+pub(crate) fn order(a: &[u8], b: &[u8]) -> Ordering {
+    // The end of a part comes before any character.
+    let rank = |&byte: &u8| if byte == b'/' { 0 } else { u16::from(byte) + 1 };
+    a.iter().map(rank).cmp(b.iter().map(rank))
+}
+
 /// `path.exists()`: whether `path` names anything, following symbolic links. Any failure to
 /// find out, such as a directory that may not be searched, is `false`, as in Python.
 pub(crate) fn exists(path: &str) -> bool {
@@ -177,6 +186,18 @@ pub(crate) fn make_directory(path: &str) -> Result<(), OsFailure> {
     fs::create_dir(path).map_err(|error| OsFailure::from_io(&error, path))
 }
 
+/// `path.mkdir(exist_ok=True)`: makes the directory `path`, or leaves the one that is there.
+///
+/// # Errors
+///
+/// Fails as [`make_directory`] does, but not when `path` is a directory already.
+pub(crate) fn make_missing_directory(path: &str) -> Result<(), OsFailure> {
+    match make_directory(path) {
+        Err(_) if is_directory(path) => Ok(()),
+        other => other,
+    }
+}
+
 /// `os.makedirs(path, exist_ok=exist_ok)`: makes the directory `path` and every missing
 /// directory on the way to it, as Python's does: the parents first, then `path` itself.
 ///
@@ -209,9 +230,10 @@ pub(crate) fn make_directories(path: &str, exist_ok: bool) -> Result<(), OsFailu
             other => other?,
         }
     }
-    match make_directory(path) {
-        Err(_) if exist_ok && is_directory(path) => Ok(()),
-        other => other,
+    if exist_ok {
+        make_missing_directory(path)
+    } else {
+        make_directory(path)
     }
 }
 

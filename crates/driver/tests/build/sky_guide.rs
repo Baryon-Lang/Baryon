@@ -1,0 +1,177 @@
+//! What the pages on coordinates and time of `AstroPy`'s guide write, against the text `AstroPy`
+//! 8.0.3 printed for the same programs. `tests/fixtures/sky_guide/generate.py` runs them as
+//! Python and records it.
+
+use super::sky_shown::{assert_as_astropy, printed};
+use std::io;
+
+/// A unit given by itself to an angle, a distance, a position and an image, two in a tuple, one
+/// held in a variable, and one that is no angle's (roadmap 4.2.18.28).
+#[test]
+fn a_unit_given_by_itself_is_taken_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-units",
+        include_str!("../fixtures/sky_guide/units.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/units.txt"));
+    Ok(())
+}
+
+/// Lists times and divided by a unit, written in place, held in a variable, from a function and
+/// two deep, and the positions they make (roadmap 4.2.18.29).
+#[test]
+fn a_list_times_a_unit_is_an_array_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-lists",
+        include_str!("../fixtures/sky_guide/lists.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/lists.txt"));
+    Ok(())
+}
+
+/// Positions made from lists of numbers and of texts, from galactic numbers and in frames given as
+/// objects, one and many (roadmap 4.2.18.31).
+#[test]
+fn positions_are_made_from_lists_and_frames_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-made",
+        include_str!("../fixtures/sky_guide/made.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/made.txt"));
+    Ok(())
+}
+
+/// The time an FK4 position prints when only its equinox was given, and `c.fk4` of a position in
+/// FK4 already, which is the position itself (roadmap 4.2.18.31).
+#[test]
+fn a_position_in_fk4_prints_its_equinox_as_its_time() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-fk4",
+        include_str!("../fixtures/sky_guide/fk4.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/fk4.txt"));
+    Ok(())
+}
+
+/// `Angle`, `Longitude` and `Latitude` of lists of numbers and of texts and of other angles, and
+/// what each refuses (roadmap 4.2.18.32).
+#[test]
+fn angles_are_made_from_lists_and_texts_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-angles",
+        include_str!("../fixtures/sky_guide/angles.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/angles.txt"));
+    Ok(())
+}
+
+/// Distances in space across every pair of frames, `==` and `!=` with what each refuses, a star
+/// moved for a span of time, and the point halfway between two (roadmap 4.2.18.30).
+#[test]
+fn positions_are_compared_and_moved_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-compared",
+        include_str!("../fixtures/sky_guide/compared.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/compared.txt"));
+    Ok(())
+}
+
+/// The angles of a transformed position in degrees, as `AstroPy` gives them (roadmap 4.2.18.40).
+#[test]
+fn transformed_angles_are_in_degrees() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-degrees",
+        include_str!("../fixtures/sky_guide/degrees.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/degrees.txt"));
+    Ok(())
+}
+
+/// Times joined, given another format, scale and precision, put in order and averaged, across a
+/// leap second and 10 picoseconds apart (roadmap 4.2.18.33).
+#[test]
+fn times_are_joined_ordered_and_averaged_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-times",
+        include_str!("../fixtures/sky_guide/times.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/times.txt"));
+    Ok(())
+}
+
+/// Intervals multiplied, divided, added to a quantity, compared and put in order, one and many on
+/// either side (roadmap 4.2.18.34).
+#[test]
+fn intervals_are_multiplied_divided_and_compared_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-intervals",
+        include_str!("../fixtures/sky_guide/intervals.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/intervals.txt"));
+    Ok(())
+}
+
+/// The program of the page on times that makes them from an interval prints the text beside it
+/// (roadmap 4.2.18.33).
+#[test]
+fn the_page_on_times_prints_what_it_says() -> io::Result<()> {
+    let page = include_str!("../../../../docs/reference/astrobaryon-time.md");
+    let mut blocks = page
+        .split("The same times from an interval")
+        .nth(1)
+        .unwrap_or_default()
+        .split("```");
+    let program = blocks.nth(1).unwrap_or_default();
+    let text = blocks.nth(1).unwrap_or_default();
+    let ran = printed("sky-guide-page", program.trim_start_matches("python\n"))?;
+    assert_eq!(ran, text.trim_start_matches("text\n"));
+    Ok(())
+}
+
+/// Every frame printed by itself, with no attributes, some and all of them, and the equinox of
+/// those that have one (roadmap 4.2.18.35).
+#[test]
+fn a_frame_by_itself_prints_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-frames",
+        include_str!("../fixtures/sky_guide/frames.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/frames.txt"));
+    Ok(())
+}
+
+/// The time and place a frame gives, defaults included, and the proper motions named after an
+/// ecliptic frame's angles (roadmap 4.2.18.39).
+#[test]
+fn a_frame_gives_its_attributes_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-attributes",
+        include_str!("../fixtures/sky_guide/attributes.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/attributes.txt"));
+    Ok(())
+}
+
+/// Lines of `AstroPy`'s own tutorials: many angles and distances wrapped, written and
+/// chosen (roadmap 4.2.18.42).
+#[test]
+fn many_angles_and_distances_read_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-tutorials",
+        include_str!("../fixtures/sky_guide/tutorials.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/tutorials.txt"));
+    Ok(())
+}
+
+/// The text of a `WCS` (roadmap 4.2.18.41).
+#[test]
+fn a_wcs_prints_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-wcs-text",
+        include_str!("../fixtures/sky_guide/wcs_text.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/wcs_text.txt"));
+    Ok(())
+}

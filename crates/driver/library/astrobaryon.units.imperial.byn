@@ -1,0 +1,81 @@
+"""The `astrobaryon.units.imperial` module: AstroPy's imperial and US customary units, with
+AstroPy's names (roadmap 3.35.3).
+
+`from astrobaryon.units import imperial` gives `imperial.mile`, `imperial.lb`, `imperial.gallon` and
+the others, and `u.imperial.mile` names one through `from astrobaryon import units as u`. AstroPy
+keeps them out of `astropy.units` too, since names such as `st` and `cup` are easily mistaken.
+
+GENERATED FILE: do not edit it by hand. `crates/driver/tests/fixtures/astrobaryon_units/record.py`
+writes it from AstroPy 8.0.3; change that script and run it again.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.units import K as K
+from astrobaryon.units import kg as kg
+from astrobaryon.units import m as m
+from astrobaryon.units import s as s
+
+# Every unit, by its decomposition into AstroPy's irreducible units.
+inch: Final = def_unit("inch", 0.025400000000000002 * m)
+ft: Final = def_unit("ft", 0.3048 * m)
+yd: Final = def_unit("yd", 0.9144000000000001 * m)
+mi: Final = def_unit("mi", 1609.344 * m)
+mil: Final = def_unit("mil", 2.5400000000000004e-05 * m)
+nmi: Final = def_unit("nmi", 1852.0 * m)
+fur: Final = def_unit("fur", 201.168 * m)
+ac: Final = def_unit("ac", 4046.8564224 * m ** 2)
+gallon: Final = def_unit("gallon", 0.0037854117891320325 * m ** 3)
+quart: Final = def_unit("quart", 0.0009463529472830081 * m ** 3)
+pint: Final = def_unit("pint", 0.00047317647364150407 * m ** 3)
+cup: Final = def_unit("cup", 0.00023658823682075203 * m ** 3)
+foz: Final = def_unit("foz", 2.9573529602594004e-05 * m ** 3)
+tbsp: Final = def_unit("tbsp", 1.4786764801297002e-05 * m ** 3)
+tsp: Final = def_unit("tsp", 4.928921600432334e-06 * m ** 3)
+oz: Final = def_unit("oz", 0.028349523125 * kg)
+lb: Final = def_unit("lb", 0.45359237 * kg)
+st: Final = def_unit("st", 6.35029318 * kg)
+ton: Final = def_unit("ton", 907.18474 * kg)
+slug: Final = def_unit("slug", 14.593903138406128 * kg)
+kn: Final = def_unit("kn", 0.5144444444444445 * m / s)
+lbf: Final = def_unit("lbf", 4.448221676586188 * kg * m / s ** 2)
+kip: Final = def_unit("kip", 4448.221676586189 * kg * m / s ** 2)
+BTU: Final = def_unit("BTU", 1055.05585 * m ** 2 * kg / s ** 2)
+cal: Final = def_unit("cal", 4.184 * m ** 2 * kg / s ** 2)
+kcal: Final = def_unit("kcal", 4184.0 * m ** 2 * kg / s ** 2)
+psi: Final = def_unit("psi", 6894.757388223366 * kg / m / s ** 2)
+hp: Final = def_unit("hp", 745.6998713570781 * m ** 2 * kg / s ** 3)
+deg_F: Final = def_unit("deg_F")
+deg_R: Final = def_unit("deg_R", 0.5555555555555556 * K)
+
+# AstroPy's other names for the units above.
+foot: Final = ft
+yard: Final = yd
+mile: Final = mi
+thou: Final = mil
+nauticalmile: Final = nmi
+NM: Final = nmi
+furlong: Final = fur
+acre: Final = ac
+fluid_oz: Final = foz
+fluid_ounce: Final = foz
+tablespoon: Final = tbsp
+teaspoon: Final = tsp
+ounce: Final = oz
+lbm: Final = lb
+pound: Final = lb
+stone: Final = st
+kt: Final = kn
+knot: Final = kn
+NMPH: Final = kn
+kilopound: Final = kip
+btu: Final = BTU
+calorie: Final = cal
+Cal: Final = kcal
+Calorie: Final = kcal
+kilocal: Final = kcal
+kilocalorie: Final = kcal
+horsepower: Final = hp
+Fahrenheit: Final = deg_F
+Rankine: Final = deg_R

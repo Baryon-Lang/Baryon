@@ -47,6 +47,21 @@ fn run(name: &str, program: &str) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
 }
 
+/// Builds `program` as the package `name` and runs it without Valgrind, as a program with a
+/// parallel loop needs. Returns what it printed.
+///
+/// # Errors
+///
+/// When writing the package or starting `baryon` or the program fails.
+fn run_on_threads(name: &str, program: &str) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    Ok(String::from_utf8_lossy(&ran.stdout).into_owned())
+}
+
 /// Single numbers with units: arithmetic that multiplies and divides units, sums and
 /// comparisons that convert the right side, conversion at a parameter, a return type, a
 /// struct's field and an annotation, `to`, `to_value`, `value` and `unit`, and printing.
@@ -92,6 +107,22 @@ fn array_quantities_print_what_astropy_prints() {
     assert_eq!(
         printed,
         include_str!("../fixtures/quantities/arrays.expected")
+    );
+}
+
+/// A list times a unit (roadmap 4.2.18.29, decision 0112): given where another unit is named, with
+/// items that can raise, a list from a function, one of `f32`s or `i32`s, one from a
+/// comprehension, a tuple and a list of them, a branch, and read while it is still whole.
+#[test]
+fn lists_times_a_unit_print_what_astropy_prints() {
+    let printed = run(
+        "quantities-lists",
+        include_str!("../fixtures/quantities/lists.byn"),
+    )
+    .unwrap();
+    assert_eq!(
+        printed,
+        include_str!("../fixtures/quantities/lists.expected")
     );
 }
 
@@ -171,12 +202,30 @@ fn quantities_convert_once_in_a_parallel_loop() -> io::Result<()> {
         def main():\n    totals = Array.zeros(2)\n    for name in [\"a\"]:\n        \
         for i in prange(2):\n            totals[i] = degrees(60.0 * u.arcmin)\n    \
         print(totals)\n";
-    let directory = package("units-in-prange", &[("main.byn", program)])?;
-    let (output, executable) = baryon_build(&directory)?;
-    assert!(output.status.success(), "{}", stderr(&output));
-    let ran = Command::new(&executable).output()?;
-    assert!(ran.status.success(), "{}", stderr(&ran));
-    assert_eq!(String::from_utf8_lossy(&ran.stdout), "[1. 1.]\n");
+    assert_eq!(run_on_threads("units-in-prange", program)?, "[1. 1.]\n");
+    Ok(())
+}
+
+/// Each iteration of a parallel loop writes its own element of an array with a unit, converted
+/// to the array's unit, as it does for a plain array (roadmap 3.35.5).
+#[test]
+fn a_parallel_loop_writes_an_array_with_a_unit() -> io::Result<()> {
+    let program = "\
+from astrobaryon import units as u
+
+
+def main():
+    apart = Array.arange(5.0) * u.km
+    total = Array.zeros(5) * u.m
+    for i in prange(5):
+        total[i] = apart[i]
+        total[i] += 0.5 * u.m
+    print(total)
+";
+    assert_eq!(
+        run_on_threads("quantities-parallel-writes", program)?,
+        "[5.0000e-01 1.0005e+03 2.0005e+03 3.0005e+03 4.0005e+03] m\n"
+    );
     Ok(())
 }
 
@@ -346,6 +395,77 @@ def main():
             "[1.  2.5] J 0\n",
             "[1.  2.5] J 1\n",
             "8.0 J 1.0 J 2\n",
+        )
+    );
+}
+
+/// Quantities in a tuple written out convert one by one to the units a parameter, a field, an
+/// annotation or a return type names, `| None` included, once each in a loop, and choose among an
+/// overloaded method's definitions, one in exactly its units first (roadmap 4.2.19.6).
+#[test]
+fn quantities_convert_in_a_tuple_written_out() {
+    let program = "\
+from astrobaryon import units as u
+
+
+class Slab(Struct):
+    side: tuple[Quantity[u.m], Quantity[u.m]]
+
+    def __init__(self, side: tuple[Quantity[u.m], Quantity[u.m]]) -> None:
+        self.side = side
+
+    def __init__(self, side: tuple[Quantity[u.km], Quantity[u.km]], twice: bool = True) -> None:
+        self.side = (2.0 * side[0], 2.0 * side[1])
+
+    def __init__(self, side: tuple[f64, f64]) -> None:
+        self.side = (side[0] * u.m, side[1] * u.m)
+
+
+class Ramp(Struct):
+    side: tuple[Quantity[u.m], Quantity[u.s] | None]
+
+
+def times() -> tuple[Quantity[u.m], Quantity[u.s] | None]:
+    return (1.0 * u.km, 1.0 * u.minute)
+
+
+def nested(at: tuple[int, tuple[Quantity[u.m], Quantity[u.m]]]) -> Quantity[u.m]:
+    return float(at[0]) * at[1][0] + at[1][1]
+
+
+def main():
+    exact = Slab((1.0 * u.km, 2.0 * u.km))
+    print(exact.side[0], exact.side[1])
+    metres = Slab((1.0 * u.m, 2.0 * u.m))
+    print(metres.side[0], metres.side[1])
+    plain = Slab((1, 2))
+    print(plain.side[0], plain.side[1])
+    plain.side = (3.0 * u.km, 4.0 * u.cm)
+    print(plain.side[0], plain.side[1])
+    ramp = Ramp((5.0 * u.km, None))
+    print(ramp.side[0], ramp.side[1] is None)
+    first, second = times()
+    if second is not None:
+        print(first, second)
+    print(nested((2, (1.0 * u.km, 50.0 * u.cm))))
+    step = 7.0 * u.km
+    for _ in range(2):
+        pair: tuple[Quantity[u.m], int] = (step.to(u.cm), 4)
+        print(pair[0], step)
+";
+    let printed = run("quantities-in-tuples", program).unwrap();
+    assert_eq!(
+        printed,
+        concat!(
+            "2000.0 m 4000.0 m\n",
+            "1.0 m 2.0 m\n",
+            "1.0 m 2.0 m\n",
+            "3000.0 m 0.04 m\n",
+            "5000.0 m True\n",
+            "1000.0 m 60.0 s\n",
+            "2000.5 m\n",
+            "7000.0 m 7.0 km\n",
+            "7000.0 m 7.0 km\n",
         )
     );
 }

@@ -6,7 +6,8 @@ Usage: NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR" python3 -I record
 Run it with AstroPy 8.0.3, NumPy 2.5.5 and SciPy 1.18 installed. The variable turns off NumPy's
 AVX-512 code, whose `exp` and `power` can round the last bit differently from the C library's,
 so every fit is what AstroPy gives on any other processor; the script checks that it is off. It
-writes `fits.txt` beside itself: 120 fits, half by `LevMarLSQFitter` and half by
+writes `fits.txt` beside itself, and `least_squares.txt` with as many fits by `LMLSQFitter` and
+`DogBoxLSQFitter` (roadmap 4.2.19.14): 120 fits, half by `LevMarLSQFitter` and half by
 `TRFLSQFitter`, of `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D` to noisy data drawn
 from a random model, from a start near it: on lines of points and on grids, with and without
 weights, with fixed parameters, with bounds that bind, with few calls allowed, with
@@ -185,24 +186,38 @@ def case(rng, fitter_name, kind, plan):
 
 
 def main():
-    """Write `fits.txt`."""
+    """Write `fits.txt` and `least_squares.txt`."""
     assert astropy.__version__ == "8.0.3", astropy.__version__
     assert np.__version__ == "2.5.5", np.__version__
     assert scipy.__version__.startswith("1.18"), scipy.__version__
     sample = np.random.default_rng(0).uniform(0, 1, 10000)
     assert all(sample**4 == [math.pow(x, 4.0) for x in sample]), "turn off NumPy's AVX-512"
     assert all(np.exp(-sample) == [math.exp(-x) for x in sample]), "turn off NumPy's AVX-512"
-    rng = np.random.default_rng(20261220)
+    files = (
+        ("fits.txt", 20261220, ("LevMarLSQFitter", "TRFLSQFitter")),
+        ("least_squares.txt", 20261224, ("LMLSQFitter", "DogBoxLSQFitter")),
+    )
+    for name, seed, fitters in files:
+        (HERE / name).write_text("\n".join(fits(seed, fitters)) + "\n")
+
+
+def fits(seed, fitters):
+    """The lines of 60 fits by each of the `fitters`, drawn from `seed`."""
+    rng = np.random.default_rng(seed)
     plans = ["plain", "plain", "weights", "fixed", "bounds", "few", "estimate", "filter"]
     lines = []
-    for fitter_name in ("LevMarLSQFitter", "TRFLSQFitter"):
+    for fitter_name in fitters:
         for k in range(60):
             kind = list(MODELS)[k % 4]
             plan = plans[(k // 4) % len(plans)]
             if k in (57, 58):
                 plan = "nonfinite"
-            lines += case(rng, fitter_name, kind, plan)
-    (HERE / "fits.txt").write_text("\n".join(lines) + "\n")
+            found = case(rng, fitter_name, kind, plan)
+            while seed != 20261220 and found[-1].startswith("100 "):
+                # One that runs out of calls ends wherever its last bits led it: draw another.
+                found = case(rng, fitter_name, kind, plan)
+            lines += found
+    return lines
 
 
 if __name__ == "__main__":

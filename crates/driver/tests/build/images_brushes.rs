@@ -20,6 +20,10 @@ fn marks_and_strokes_are_where_they_should_be() -> io::Result<()> {
                 "images_brushes_strokes.byn",
                 include_str!("../../library/images_brushes_strokes.byn"),
             ),
+            (
+                "images_checks.byn",
+                include_str!("../../library/images_checks.byn"),
+            ),
         ],
         &[],
     )?;
@@ -253,26 +257,26 @@ RGBA;F RGBA;F [92, 67, 42, 67, 92] RGBA;F [234, 123, 51, 123, 234]
 True
 [0. 1. 1. 1. 0.] True
 what a brush refuses
-ValueError(message='size is 0 to 1e+09, not -1.0')
-ValueError(message='size is 0 to 1e+09, not nan')
-ValueError(message='hardness is 0 to 1, not 1.5')
-ValueError(message='aspect must be above 0')
-ValueError(message='angle must be finite, not inf')
-ValueError(message='spacing must be finite and >= 0, not -0.1')
-ValueError(message='jitter is 0 to 1e+09, not nan')
-ValueError(message='opacity is 0 to 1, not 2.0')
-ValueError(message='flow is 0 to 1, not -0.5')
-ValueError(message='full must be above 0, not 0.0')
-ValueError(message='a curve needs a point')
-ValueError(message='the places on a curve must be finite, the values 0 to 1e9')
-ValueError(message='the points of a curve go from left to right')
-ValueError(message='a path must stay within 1e9 pixels of the corner')
-ValueError(message='a touch must be finite')
-ValueError(message='size is 0 to 1e+09, not 10000000000.0')
-ValueError(message='the stroke has more than a million marks')
-ValueError(message='a picture has at least one pixel, not 0 by 4')
-ValueError(message='a path must stay within 1e9 pixels of the corner')
-ValueError(message=\"unknown color specifier: 'no colour'\")
+size is 0 to 1e+09, not -1.0
+size is 0 to 1e+09, not nan
+hardness is 0 to 1, not 1.5
+aspect must be above 0
+angle must be finite, not inf
+spacing must be finite and >= 0, not -0.1
+jitter is 0 to 1e+09, not nan
+opacity is 0 to 1, not 2.0
+flow is 0 to 1, not -0.5
+full must be above 0, not 0.0
+a curve needs a point
+the places on a curve must be finite, the values 0 to 1e9
+the points of a curve go from left to right
+a path must stay within 1e9 pixels of the corner
+a touch must be finite
+size is 0 to 1e+09, not 10000000000.0
+the stroke has more than a million marks
+a picture has at least one pixel, not 0 by 4
+a path must stay within 1e9 pixels of the corner
+unknown color specifier: 'no colour'
 ";
 
 /// What `fills.byn` prints.
@@ -316,15 +320,15 @@ patterns
  [  0 255 255 188   0   0   0]
  [  0   0   0   0   0   0   0]]
 what is refused
-ValueError(message='a gradient needs a stop')
-ValueError(message='a stop is from 0 to 1, not 1.5')
-ValueError(message='a stop is from 0 to 1, not nan')
-ValueError(message='stops go from the start to the end')
-ValueError(message=\"unknown color specifier: 'no colour'\")
-ValueError(message='a gradient ends elsewhere than it starts')
-ValueError(message='a gradient must be finite')
-ValueError(message='a picture has at least one pixel, not 0 by 5')
-ValueError(message='images do not match')
+a gradient needs a stop
+a stop is from 0 to 1, not 1.5
+a stop is from 0 to 1, not nan
+stops go from the start to the end
+unknown color specifier: 'no colour'
+a gradient ends elsewhere than it starts
+a gradient must be finite
+a picture has at least one pixel, not 0 by 5
+images do not match
 ";
 
 /// What `resources.byn` prints.

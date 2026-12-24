@@ -1,0 +1,238 @@
+"""How two series go together: `pearsonr`, `spearmanr`, `kendalltau`, `linregress` and `rankdata`
+of the `stats` module, as `scipy.stats` has them (roadmap 3.23.2). An internal file: a program
+imports from `stats`.
+"""
+
+from math import atanh, inf, isnan, nan, sqrt, tanh
+
+from special import betainc, ndtri
+from stats_kendall import discordant_pairs, exact_pvalue, tie_sums
+from stats_results import ConfidenceInterval, SignificanceResult, normal_pvalue, side, t_pvalue
+
+
+class PearsonRResult(Struct, Copy):
+    """What `pearsonr` gives."""
+
+    statistic: f64
+    """Pearson's correlation coefficient, from -1 to 1."""
+    pvalue: f64
+    """The probability of a coefficient at least as extreme where the two are unrelated."""
+    _pairs: int
+    """How many pairs there were."""
+    _alternative: int
+    """The alternative as `side` gives it."""
+
+    def __str__(self) -> str:
+        """The two public fields, as SciPy prints them."""
+        return f"PearsonRResult(statistic={self.statistic}, pvalue={self.pvalue})"
+
+    def confidence_interval(self, confidence_level: f64 = 0.95) -> ConfidenceInterval:
+        """The range that holds the true coefficient with probability `confidence_level`, by
+        Fisher's transformation, as SciPy gives it: all of -1 to 1 for fewer than four pairs."""
+        if self._pairs < 4:
+            return ConfidenceInterval(-1.0, 1.0)
+        center = atanh(self.statistic)
+        tails = 2.0 if self._alternative == 0 else 1.0
+        reach = -ndtri((1.0 - confidence_level) / tails) / sqrt(f64(self._pairs - 3))
+        low = -1.0 if self._alternative < 0 else tanh(center - reach)
+        high = 1.0 if self._alternative > 0 else tanh(center + reach)
+        return ConfidenceInterval(low, high)
+
+
+class LinregressResult(Struct, Copy):
+    """What `linregress` gives: the line `y = slope * x + intercept`."""
+
+    slope: f64
+    """The slope of the line."""
+    intercept: f64
+    """Where the line crosses `x = 0`."""
+    rvalue: f64
+    """The correlation coefficient. Its square is the part of the variance the line explains."""
+    pvalue: f64
+    """The probability of a slope at least as extreme where the true slope is 0."""
+    stderr: f64
+    """The standard error of the slope."""
+    intercept_stderr: f64
+    """The standard error of the intercept."""
+
+
+def _deviations(a: Array[f64, 1]) -> tuple[Array[f64, 1], f64]:
+    """`a` less its mean, scaled to length 1, and that length. The largest deviation is taken out
+    first, so squares cannot overflow."""
+    apart = a - a.mean()
+    largest = 0.0
+    for i in range(len(apart)):
+        largest = max(largest, abs(apart[i]))
+    apart /= largest
+    length = sqrt(apart.dot(apart))
+    apart /= length
+    return (apart, largest * length)
+
+
+def _same(a: Array[f64, 1]) -> bool:
+    """Whether all values of `a` are equal."""
+    for i in range(1, len(a)):
+        if a[i] != a[0]:
+            return False
+    return True
+
+
+def pearsonr(
+    x: Array[f64, 1], y: Array[f64, 1], alternative: str = "two-sided"
+) -> PearsonRResult:
+    """Pearson's correlation of `x` and `y` and the test of whether they are unrelated, as
+    `scipy.stats.pearsonr`. NaN where either is constant. Panics where the lengths differ or are
+    below 2."""
+    assert len(x) == len(y), "`x` and `y` must have the same length along `axis`."
+    assert len(x) >= 2, "`x` and `y` must have length at least 2."
+    way = side(alternative)
+    n = len(x)
+    if _same(x) or _same(y):
+        return PearsonRResult(nan, nan, n, way)
+    one, _ = _deviations(x)
+    other, _ = _deviations(y)
+    r = min(max(one.dot(other), -1.0), 1.0)
+    if n == 2:
+        return PearsonRResult(1.0 if r > 0.0 else -1.0, 1.0, n, way)
+    half = f64(n) / 2.0 - 1.0
+    if way == 0:
+        pvalue = 2.0 * betainc(half, half, (1.0 - abs(r)) / 2.0)
+    else:
+        pvalue = betainc(half, half, (1.0 + r) / 2.0 if way < 0 else (1.0 - r) / 2.0)
+    return PearsonRResult(r, pvalue, n, way)
+
+
+def rankdata(a: Array[f64, 1], method: str = "average") -> Array[f64, 1]:
+    """The place of each value of `a` in the sorted order, from 1, as `scipy.stats.rankdata`. Equal
+    values share the mean of their places, or by `method` the lowest, "min", the highest, "max",
+    the number of different values up to them, "dense", or take them in turn, "ordinal". Every
+    place is NaN where any value is. Panics for another `method`."""
+    n = len(a)
+    order = a.argsort()
+    ranks = Array.zeros(n)
+    if n > 0 and isnan(a[order[n - 1]]):
+        return ranks + nan
+    start = 0
+    different = 0
+    while start < n:
+        stop = start + 1
+        while stop < n and a[order[stop]] == a[order[start]]:
+            stop += 1
+        different += 1
+        for i in range(start, stop):
+            ranks[order[i]] = _rank(method, start, stop, different, i)
+        start = stop
+    return ranks
+
+
+def _rank(method: str, start: int, stop: int, different: int, place: int) -> f64:
+    """The rank `rankdata` gives the value at `place` of a run of equal ones from `start` up to
+    `stop`, the run numbered `different`."""
+    if method == "average":
+        return f64(start + stop + 1) / 2.0
+    if method == "min":
+        return f64(start + 1)
+    if method == "max":
+        return f64(stop)
+    if method == "dense":
+        return f64(different)
+    assert method == "ordinal", "unknown method"
+    return f64(place + 1)
+
+
+def spearmanr(
+    a: Array[f64, 1], b: Array[f64, 1], alternative: str = "two-sided"
+) -> SignificanceResult:
+    """Spearman's correlation, that of the ranks of `a` and `b`, which finds any steady rise or
+    fall and not only a straight line, as `scipy.stats.spearmanr`. NaN where either is constant
+    or holds a NaN. Panics where the lengths differ."""
+    assert len(a) == len(b), "`a` and `b` must have the same length"
+    way = side(alternative)
+    if len(a) < 2 or _same(a) or _same(b):
+        return SignificanceResult(nan, nan)
+    one, _ = _deviations(rankdata(a))
+    other, _ = _deviations(rankdata(b))
+    r = one.dot(other)
+    if not isnan(r):
+        r = min(max(r, -1.0), 1.0)
+    df = f64(len(a) - 2)
+    return SignificanceResult(r, t_pvalue(_t_of(r, df), df, way))
+
+
+def _t_of(r: f64, df: f64) -> f64:
+    """The t statistic of a correlation coefficient `r`, infinite where it is -1 or 1."""
+    if abs(r) == 1.0:
+        return r * inf
+    return r * sqrt(df / ((1.0 + r) * (1.0 - r)))
+
+
+def linregress(
+    x: Array[f64, 1], y: Array[f64, 1], alternative: str = "two-sided"
+) -> LinregressResult:
+    """The straight line through `(x, y)` with the least sum of squared distances in `y`, as
+    `scipy.stats.linregress`. The slope is NaN where all of `x` are equal. Panics where the
+    lengths differ or are 0."""
+    assert len(x) == len(y), "`x` and `y` must have the same length"
+    assert len(x) > 0, "Inputs must not be empty."
+    way = side(alternative)
+    n = f64(len(x))
+    center = x.mean()
+    one = x - center
+    other = y - y.mean()
+    xx = one.dot(one) / n
+    yy = other.dot(other) / n
+    xy = one.dot(other) / n
+    r = xy / sqrt(xx * yy)
+    if xx == 0.0 or yy == 0.0:
+        r = nan if xy == 0.0 else 0.0
+    if not isnan(r):
+        r = min(max(r, -1.0), 1.0)
+    slope = xy / xx
+    df = n - 2.0
+    statistic = r * sqrt(df / ((1.0 - r + 1.0e-20) * (1.0 + r + 1.0e-20)))
+    error = sqrt((1.0 - r * r) * yy / xx / df)
+    return LinregressResult(
+        slope,
+        y.mean() - slope * center,
+        r,
+        t_pvalue(statistic, df, way),
+        error,
+        error * sqrt(xx + center * center),
+    )
+
+
+def kendalltau(
+    x: Array[f64, 1], y: Array[f64, 1], method: str = "auto", alternative: str = "two-sided"
+) -> SignificanceResult:
+    """Kendall's tau-b, how much more often two pairs are in the same order than not, as
+    `scipy.stats.kendalltau`. The p-value is exact by `method` "exact", which needs values that all
+    differ, or from a normal distribution by "asymptotic"; "auto" is exact where they differ and
+    there are at most 33. NaN for a constant or empty input or one that holds a NaN.
+
+    Sorts and merges, so a million pairs take about a second. Panics where the lengths differ."""
+    assert len(x) == len(y), "`x` and `y` must have the same length"
+    way = side(alternative)
+    n = len(x)
+    if n < 2 or isnan(x.dot(y) * 0.0) and (isnan(rankdata(x)[0]) or isnan(rankdata(y)[0])):
+        return SignificanceResult(nan, nan)
+    discordant, joint = discordant_pairs(x, y)
+    ties_x = tie_sums(x)
+    ties_y = tie_sums(y)
+    pairs = f64(n) * f64(n - 1) / 2.0
+    if ties_x[0] == pairs or ties_y[0] == pairs:
+        return SignificanceResult(nan, nan)
+    ahead = pairs - ties_x[0] - ties_y[0] + joint - 2.0 * discordant
+    tau = ahead / sqrt(pairs - ties_x[0]) / sqrt(pairs - ties_y[0])
+    tau = min(max(tau, -1.0), 1.0)
+    different = ties_x[0] == 0.0 and ties_y[0] == 0.0
+    few = n <= 33 or min(discordant, pairs - discordant) <= 1.0
+    if method == "exact" or method == "auto" and different and few:
+        assert different, "Ties found; exact method cannot be used."
+        return SignificanceResult(tau, exact_pvalue(n, int(pairs - discordant), way))
+    assert method == "auto" or method == "asymptotic", "method must be auto, exact or asymptotic"
+    m = 2.0 * pairs
+    variance = (m * (2.0 * f64(n) + 5.0) - ties_x[2] - ties_y[2]) / 18.0
+    variance += 2.0 * ties_x[0] * ties_y[0] / m
+    if n > 2:
+        variance += ties_x[1] * ties_y[1] / (9.0 * m * f64(n - 2))
+    return SignificanceResult(tau, normal_pvalue(ahead / sqrt(variance), way))

@@ -18,11 +18,28 @@ class OSError(Exception):
     strerror: str  # the operating system's message, such as "No such file or directory"
     filename: str  # the path involved, or "" when there is none
 
+    def __str__(self) -> str:
+        """`[Errno 2] No such file or directory: 'heat.toml'`, as Python writes it: the number and
+        the path only when there is one, and the path once, when the message starts with it."""
+        text = self.strerror.copy()
+        if self.errno != 0:
+            text = f"[Errno {self.errno}] {text}"
+        told = self.strerror.startswith(self.filename)  # as every text does with an empty path
+        return text if told else f"{text}: {self.filename!r}"
+
+    def __repr__(self) -> str:
+        """`OSError(2, 'No such file or directory')`, as Python writes it, without the path."""
+        return f"OSError({self.errno}, {self.strerror!r})"
+
 
 class EOFError(Exception):
     """The end of standard input, where `input` has no line left to give (decision 0036,
     part 6). It has no fields: there is nothing more to say about it.
     """
+
+    def __str__(self) -> str:
+        """No text, as in Python."""
+        return ""
 
 
 class ValueError(Exception):
@@ -31,7 +48,11 @@ class ValueError(Exception):
     Python's words where Python has them.
     """
 
-    message: str
+    message: str = ""
+
+    def __repr__(self) -> str:
+        """`ValueError('no good')`, as Python writes it."""
+        return f"ValueError({self.message!r})"
 
 
 class IndexError(Exception):
@@ -41,7 +62,11 @@ class IndexError(Exception):
     `message` says which index, and which dimension.
     """
 
-    message: str
+    message: str = ""
+
+    def __repr__(self) -> str:
+        """`IndexError('index 5 is out of bounds')`, as Python writes it."""
+        return f"IndexError({self.message!r})"
 
 
 class KeyError(Exception):
@@ -50,7 +75,15 @@ class KeyError(Exception):
     which key, and why.
     """
 
-    message: str
+    message: str = ""
+
+    def __str__(self) -> str:
+        """The message in quotes, as Python writes the key."""
+        return f"{self.message!r}"
+
+    def __repr__(self) -> str:
+        """`KeyError('MASS')`, as Python writes it."""
+        return f"KeyError({self.message!r})"
 
 
 class AttributeError(Exception):
@@ -59,7 +92,11 @@ class AttributeError(Exception):
     or one that does not hold the type the program reads. `message` says which, and why.
     """
 
-    message: str
+    message: str = ""
+
+    def __repr__(self) -> str:
+        """`AttributeError('no attribute')`, as Python writes it."""
+        return f"AttributeError({self.message!r})"
 
 
 class RuntimeError(Exception):
@@ -69,7 +106,11 @@ class RuntimeError(Exception):
     did not finish.
     """
 
-    message: str
+    message: str = ""
+
+    def __repr__(self) -> str:
+        """`RuntimeError('no convergence')`, as Python writes it."""
+        return f"RuntimeError({self.message!r})"
 
 
 class StopIteration(Exception):
@@ -77,6 +118,10 @@ class StopIteration(Exception):
     ends the `for` loop over it (decision 0053). It has no fields: there is nothing more to say
     about it.
     """
+
+    def __str__(self) -> str:
+        """No text, as in Python."""
+        return ""
 
 
 class slice(Struct, Copy):

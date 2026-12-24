@@ -69,7 +69,7 @@ error: `Path` has no method `unlink`
    |
 19 |     path.unlink()
    |     ^^^^^^^^^^^^^ not defined
-   = note: a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `read_text`, `write_text` and `copy` (decision 0036)
+   = note: a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text`, `with_name`, `with_stem`, `with_suffix` and `copy` (decision 0036)
 
 error: `exists` takes no arguments
   --> main.byn:20:5
@@ -160,13 +160,84 @@ error: `Path` has no attribute `_text`
    |
 14 |     return path._text
    |            ^^^^^^^^^^ not defined
-   = note: a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `read_text`, `write_text` and `copy` (decision 0036)
+   = note: a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text`, `with_name`, `with_stem`, `with_suffix` and `copy` (decision 0036)
 
 error: `path.read_text` can fail with `OSError`, which is not handled here
   --> main.byn:18:5
    |
 18 |     path.read_text()
    |     ^^^^^^^^^^^^^^^^ can fail with `OSError`
+   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`"#
+    );
+}
+
+/// `glob` takes one text and `mkdir` its two flags by name, and both can fail.
+#[test]
+fn glob_and_mkdir_are_checked() {
+    let program = r#"
+from pathlib import Path
+
+
+def bad(path: Path) -> Raises[None, OSError]:
+    path.glob()
+    path.glob(3)
+    path.mkdir(0o755)
+    path.mkdir(mode=0o755, exist_ok=True)
+    path.mkdir(exist_ok=1)
+
+
+def unhandled(path: Path):
+    path.mkdir()
+    for found in path.glob("*.fits"):
+        print(found)
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: `glob` takes one `str`
+ --> main.byn:5:5
+  |
+5 |     path.glob()
+  |     ^^^^^^^^^^^ wrong arguments
+  = note: for example `path.glob("*.fits")`, or `path.glob("**/*.fits")` to look in every directory below too
+
+error: expected `str`, found `i64`
+ --> main.byn:6:15
+  |
+6 |     path.glob(3)
+  |               ^ `glob` takes a `str`
+
+error: `mkdir` takes only `parents` and `exist_ok`
+ --> main.byn:7:5
+  |
+7 |     path.mkdir(0o755)
+  |     ^^^^^^^^^^^^^^^^^ wrong arguments
+  = note: for example `path.mkdir(parents=True, exist_ok=True)`
+
+error: `mkdir` takes only `parents` and `exist_ok`
+ --> main.byn:8:5
+  |
+8 |     path.mkdir(mode=0o755, exist_ok=True)
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+  = note: for example `path.mkdir(parents=True, exist_ok=True)`
+
+error: expected `bool`, found `i64`
+ --> main.byn:9:25
+  |
+9 |     path.mkdir(exist_ok=1)
+  |                         ^ `exist_ok` is `bool`
+
+error: `path.mkdir` can fail with `OSError`, which is not handled here
+  --> main.byn:13:5
+   |
+13 |     path.mkdir()
+   |     ^^^^^^^^^^^^ can fail with `OSError`
+   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
+
+error: `path.glob` can fail with `OSError`, which is not handled here
+  --> main.byn:14:18
+   |
+14 |     for found in path.glob("*.fits"):
+   |                  ^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
    = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`"#
     );
 }

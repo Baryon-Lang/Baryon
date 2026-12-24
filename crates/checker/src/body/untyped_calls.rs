@@ -11,8 +11,8 @@
 //! - a built-in constructor with its type arguments written, `Array[f64, 1]([1.0])` or
 //!   `DataFrame[Trade]({...})`, which only a user struct takes (decision 0066; the
 //!   `written_constructors` module);
-//! - a member a standard module does not have, `math.nothing(1.0)`, or `norm(r)` after
-//!   `from linalg import norm` (roadmap 1.9.52), and such a member read as a value with no
+//! - a member a standard module does not have, `math.nothing(1.0)`, or `cond(a)` after
+//!   `from linalg import cond` (roadmap 1.9.52), and such a member read as a value with no
 //!   call, `zlib.nothing` or `math.sqrt` (roadmap 1.9.56).
 //!
 //! ```text
@@ -155,7 +155,7 @@ impl<'db> Body<'db> {
 
     /// The error for the call `node` of `module.member`, a member the standard module `module`
     /// does not have: neither its library source (decision 0038) nor the compiler defines it,
-    /// as for `norm` after `from linalg import norm`.
+    /// as for `cond` after `from linalg import cond`.
     pub(super) fn missing_member(
         &mut self,
         node: NodeId,
@@ -197,10 +197,10 @@ impl<'db> Body<'db> {
             return ty;
         }
         let message = format!("`{module}.{member}` is not a value in Baryon");
-        let hint = format!(
+        let hint = python_member_note(module, member).unwrap_or_else(|| format!(
             "only a module's constants, such as `math.pi`, and most functions of `math` are read \
              without a call; the language reference lists what `{module}` has"
-        );
+        ));
         self.lowerer
             .error(node, &message, "not a constant", Some(&hint))
     }
@@ -229,17 +229,17 @@ impl<'db> Body<'db> {
 
 /// What to write instead of `module.member`, a function Python programmers reach for first and
 /// Baryon does another way: `random`'s functions on a generator nobody named, pyplot's functions
-/// on the current axes, and `csv`'s writers. `None` for any other member.
+/// on the current axes, `csv`'s writers, and Pillow's other modules. `None` for any other member.
 fn python_member_note(module: &str, member: &str) -> Option<String> {
     match (module, member) {
         (
             "random",
             "random" | "seed" | "uniform" | "randint" | "gauss" | "normalvariate" | "choice"
-            | "shuffle" | "sample" | "default_rng" | "rand" | "randn" | "normal" | "integers",
+            | "shuffle" | "sample" | "rand" | "randn" | "normal" | "integers",
         ) => Some(
             "every random number comes from a generator you make with its seed: \
-             `from random import Philox`, `rng = Philox(42)`, then `rng.uniform()` is the next \
-             number from 0 up to 1"
+             `from random import default_rng`, `rng = default_rng(42)`, then `rng.random()` is \
+             the next number from 0 up to 1"
                 .to_owned(),
         ),
         ("byplot", "xlabel" | "ylabel" | "title" | "xlim" | "ylim" | "xscale" | "yscale") => Some(
@@ -260,6 +260,7 @@ fn python_member_note(module: &str, member: &str) -> Option<String> {
              `df.to_csv(path)`"
                 .to_owned(),
         ),
+        ("images", _) => crate::pillow_names::module_note(member).map(str::to_owned),
         _ => None,
     }
 }

@@ -34,38 +34,66 @@ class _Weights(Struct):
     counts: Array[int, 1]  # how many each covers
 
 
-def resized(samples: Array[u8, 3], height: int, width: int, filter: Resampling) -> Array[u8, 3]:
-    """8-bit `samples` at `height` by `width`, each at least 1, by `filter`."""
-    return _resized(samples, height, width, filter, 255.0, from_byte, nearest_byte)
+class Part(Struct, Copy):
+    """The part of a picture to resize: its edges in pixels from the upper left corner, which may
+    lie inside a pixel. Pillow holds them as `f32`, which shows in the last step of a sample."""
+
+    left: f32
+    upper: f32
+    right: f32
+    lower: f32
 
 
-def resized(samples: Array[u16, 3], height: int, width: int, filter: Resampling) -> Array[u16, 3]:
+def whole_of(width: int, height: int) -> Part:
+    """All of a picture of `width` by `height`."""
+    return Part(f32(0), f32(0), f32(width), f32(height))
+
+
+def resized(
+    samples: Array[u8, 3], height: int, width: int, filter: Resampling, part: Part
+) -> Array[u8, 3]:
+    """The `part` of 8-bit `samples` at `height` by `width`, each at least 1, by `filter`."""
+    return _resized(samples, height, width, filter, part, 255.0, from_byte, nearest_byte)
+
+
+def resized(
+    samples: Array[u16, 3], height: int, width: int, filter: Resampling, part: Part
+) -> Array[u16, 3]:
     """The same for 16-bit `samples`."""
-    return _resized(samples, height, width, filter, 65535.0, from_word, nearest_word)
+    return _resized(samples, height, width, filter, part, 65535.0, from_word, nearest_word)
 
 
-def resized(samples: Array[f32, 3], height: int, width: int, filter: Resampling) -> Array[f32, 3]:
+def resized(
+    samples: Array[f32, 3], height: int, width: int, filter: Resampling, part: Part
+) -> Array[f32, 3]:
     """The same for float `samples`, which are neither rounded nor clipped."""
-    return _resized(samples, height, width, filter, 1.0, from_float, to_float)
+    return _resized(samples, height, width, filter, part, 1.0, from_float, to_float)
 
 
 def _resized[T: Number](
-    samples: Array[T, 3], height: int, width: int, filter: Resampling, white: f64,
+    samples: Array[T, 3], height: int, width: int, filter: Resampling, part: Part, white: f64,
     load: Callable[[T], f64], store: Callable[[f64], T],
 ) -> Array[T, 3]:
     """`resized` for any number type, whose full scale is `white`.
 
     With an alpha channel, 2 or 4 channels, colours are multiplied by it first and divided by it
     after, so that the colour of a transparent pixel does not show in its neighbours."""
-    if height == samples.shape[0] and width == samples.shape[1]:
-        return samples.copy()
+    if _keeps(samples.shape[0], height, part.upper, part.lower):
+        if _keeps(samples.shape[1], width, part.left, part.right):
+            return samples.copy()
     if filter == Resampling.NEAREST:
-        return _picked(samples, height, width)
+        return _picked(samples, height, width, part)
     if samples.shape[2] % 2 == 1:
-        return _weighed(samples, height, width, filter, white == 255.0, load, store)
+        return _weighed(samples, height, width, filter, part, white == 255.0, load, store)
     premultiplied = multiplied(samples, white, load, store)
-    out = _weighed(premultiplied, height, width, filter, white == 255.0, load, store)
+    out = _weighed(premultiplied, height, width, filter, part, white == 255.0, load, store)
     return divided(out, white, load, store)
+
+
+def _keeps(length: int, wanted: int, start: f32, end: f32) -> bool:
+    """Whether a line of `length` pixels stays as it is when its part from `start` to `end` is made
+    `wanted` long."""
+    return length == wanted and start == 0 and end == f32(length)
 
 
 def multiplied[T: Number](
@@ -105,11 +133,13 @@ def divided[T: Number](
     return out
 
 
-def _picked[T: Number](samples: Array[T, 3], height: int, width: int) -> Array[T, 3]:
-    """`samples` at `height` by `width`, each pixel the one under its centre."""
+def _picked[T: Number](
+    samples: Array[T, 3], height: int, width: int, part: Part
+) -> Array[T, 3]:
+    """The `part` of `samples` at `height` by `width`, each pixel the one under its centre."""
     out: Array[T, 3] = Array.zeros((height, width, samples.shape[2]), T)
-    sources = _centres(samples.shape[0], height)
-    places = _centres(samples.shape[1], width)
+    sources = _centres(samples.shape[0], height, part.upper, part.lower)
+    places = _centres(samples.shape[1], width, part.left, part.right)
     for row in prange(height):
         for column in range(width):
             for channel in range(samples.shape[2]):
@@ -117,12 +147,13 @@ def _picked[T: Number](samples: Array[T, 3], height: int, width: int) -> Array[T
     return out
 
 
-def _centres(length: int, wanted: int) -> Array[int, 1]:
-    """The pixel of a line of `length` under the centre of each pixel of a line of `wanted`. The
-    step is added up, as Pillow does, which settles a centre between two pixels as it does."""
+def _centres(length: int, wanted: int, start: f32, end: f32) -> Array[int, 1]:
+    """The pixel of a line of `length` under the centre of each pixel of a line of `wanted` that is
+    laid over its part from `start` to `end`. The step is added up, as Pillow does, which settles a
+    centre between two pixels as it does."""
     places = Array.zeros(wanted, int)
-    step = f64(length) / f64(wanted)
-    at = step * 0.5
+    step = f64(end - start) / f64(wanted)
+    at = f64(start) + step * 0.5
     for i in range(wanted):
         places[i] = min(int(at), length - 1)
         at += step
@@ -130,19 +161,19 @@ def _centres(length: int, wanted: int) -> Array[int, 1]:
 
 
 def _weighed[T: Number](
-    samples: Array[T, 3], height: int, width: int, filter: Resampling, whole: bool,
+    samples: Array[T, 3], height: int, width: int, filter: Resampling, part: Part, whole: bool,
     load: Callable[[T], f64], store: Callable[[f64], T],
 ) -> Array[T, 3]:
     """`samples` at `height` by `width` by `filter`, one that weighs. `whole` rounds the weights
     to steps of 2⁻²², as Pillow does for 8-bit samples. A side that keeps its length is not
     weighed, and one of the two must change."""
     rows, columns, _ = samples.shape
-    if width == columns:
-        return _down(samples, _weights(rows, height, filter, whole), load, store)
-    across = _weights(columns, width, filter, whole)
-    if height == rows:
+    down = _weights(rows, height, filter, part.upper, part.lower, whole)
+    if _keeps(columns, width, part.left, part.right):
+        return _down(samples, down, load, store)
+    across = _weights(columns, width, filter, part.left, part.right, whole)
+    if _keeps(rows, height, part.upper, part.lower):
         return _across(samples, across, load, store)
-    down = _weights(rows, height, filter, whole)
     if rows - height > max(2 * (columns - width), 0):
         # Pillow's rule, which leaves fewer pixels for the second pass.
         return _across(_down(samples, down, load, store), across, load, store)
@@ -197,10 +228,12 @@ def _down[T: Number](
     return out
 
 
-def _weights(length: int, wanted: int, filter: Resampling, whole: bool) -> _Weights:
-    """The weights that turn a line of `length` pixels into one of `wanted`; each pixel's add up
-    to 1, but for the rounding `whole` asks for."""
-    scale = f64(length) / f64(wanted)
+def _weights(
+    length: int, wanted: int, filter: Resampling, start: f32, end: f32, whole: bool
+) -> _Weights:
+    """The weights that turn the part from `start` to `end` of a line of `length` pixels into one of
+    `wanted`; each pixel's add up to 1, but for the rounding `whole` asks for."""
+    scale = f64(end - start) / f64(wanted)
     widened = max(scale, 1.0)
     narrowed = 1.0 / widened
     reach = _reach(filter) * widened
@@ -208,7 +241,7 @@ def _weights(length: int, wanted: int, filter: Resampling, whole: bool) -> _Weig
     firsts = Array.zeros(wanted, int)
     counts = Array.zeros(wanted, int)
     for i in range(wanted):
-        center = (f64(i) + 0.5) * scale
+        center = f64(start) + (f64(i) + 0.5) * scale
         first = max(int(center - reach + 0.5), 0)
         count = min(int(center + reach + 0.5), length) - first
         total = 0.0
@@ -282,3 +315,22 @@ def fitted(held: tuple[int, int], size: tuple[int, int]) -> tuple[int, int]:
         aspect - f64(width) / f64(high)
     )
     return width, max(low if nearer else high, 1)
+
+
+def part_of(
+    box: tuple[f64, f64, f64, f64], width: int, height: int
+) -> Raises[Part, ValueError]:
+    """The part in `box`, a left, upper, right and lower edge, of a picture of `width` by `height`.
+
+    # Errors
+
+    `ValueError` for a box that is empty, reaches outside the picture or is not finite.
+    """
+    part = Part(f32(box[0]), f32(box[1]), f32(box[2]), f32(box[3]))
+    if not (part.left >= 0 and part.upper >= 0):
+        raise ValueError("box offset can't be negative")
+    if not (part.right <= f32(width) and part.lower <= f32(height)):
+        raise ValueError("box can't exceed original image size")
+    if not (part.right > part.left and part.lower > part.upper):
+        raise ValueError("box can't be empty")
+    return part

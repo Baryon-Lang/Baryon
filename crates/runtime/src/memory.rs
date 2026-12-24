@@ -6,9 +6,14 @@
 //! directly keeps the shim free of hand-written foreign declarations, and leaves one place to
 //! swap in a different allocator, with a benchmark to justify it.
 //!
-//! Large arrays need nothing special: the system allocator maps big requests straight from the
-//! operating system, whose pages are only backed by memory once written.
+//! The system allocator maps big requests straight from the operating system, whose pages are only
+//! backed by memory once written. On Linux the `large_blocks` module decides where in such a block
+//! an array starts, how large its pages are and whether the block is kept once the array is freed.
+//! What a program calls for each list, text and small array, [`allocate`] and [`deallocate`],
+//! leaves those blocks to functions of their own, so that the rest is short enough for the compiler
+//! to put into its callers (roadmap 2.37).
 
+use crate::large_blocks;
 use crate::panic::Failure;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::num::NonZeroUsize;
@@ -65,13 +70,31 @@ pub(crate) fn allocate(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> 
     if layout.size() == 0 {
         return Ok(dangling(layout));
     }
-    // SAFETY: `GlobalAlloc::alloc` requires a layout of non-zero size, checked above.
-    #[allow(unsafe_code, reason = "calls the system allocator")]
-    let pointer = unsafe { System.alloc(layout) };
-    advise_large_pages(pointer, layout.size());
+    let pointer = if layout.size() < large_blocks::LARGE {
+        // SAFETY: `GlobalAlloc::alloc` requires a layout of non-zero size, checked above.
+        #[allow(unsafe_code, reason = "calls the system allocator")]
+        unsafe {
+            System.alloc(layout)
+        }
+    } else {
+        allocate_large(layout)
+    };
     NonNull::new(pointer).ok_or(Failure::OutOfMemory {
         bytes: layout.size(),
     })
+}
+
+/// [`allocate`] for a layout of at least `large_blocks::LARGE` bytes. Null when the system
+/// allocator returns null.
+#[cold]
+#[inline(never)]
+fn allocate_large(layout: Layout) -> *mut u8 {
+    match large_blocks::whole(layout) {
+        Some(whole) => large_blocks::allocate(whole, layout, false),
+        // SAFETY: the caller's layout has at least `LARGE` bytes, so its size is not zero.
+        #[allow(unsafe_code, reason = "calls the system allocator")]
+        None => large_blocks::plain(unsafe { System.alloc(layout) }, layout),
+    }
 }
 
 /// The size in bytes below which [`allocate_zeroed`] writes the zeros itself. The system's
@@ -102,10 +125,12 @@ pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'st
         }
         return Ok(pointer);
     }
-    // SAFETY: `GlobalAlloc::alloc_zeroed` requires a layout of non-zero size, checked above.
-    #[allow(unsafe_code, reason = "calls the system allocator")]
-    let pointer = unsafe { System.alloc_zeroed(layout) };
-    advise_large_pages(pointer, layout.size());
+    let pointer = match large_blocks::whole(layout) {
+        Some(whole) => large_blocks::allocate(whole, layout, true),
+        // SAFETY: `GlobalAlloc::alloc_zeroed` requires a layout of non-zero size, checked above.
+        #[allow(unsafe_code, reason = "calls the system allocator")]
+        None => large_blocks::plain(unsafe { System.alloc_zeroed(layout) }, layout),
+    };
     NonNull::new(pointer).ok_or(Failure::OutOfMemory {
         bytes: layout.size(),
     })
@@ -122,47 +147,67 @@ pub(crate) unsafe fn deallocate(pointer: NonNull<u8>, layout: Layout) {
     if layout.size() == 0 {
         return;
     }
-    // SAFETY: the caller guarantees `pointer` came from `allocate`, which got it from `System`
-    // with this layout, and that it is still allocated.
+    if layout.size() < large_blocks::LARGE {
+        // SAFETY: `allocate` got the memory from `System` with this layout, and the caller
+        // guarantees that it has not been freed.
+        unsafe { System.dealloc(pointer.as_ptr(), layout) }
+    } else {
+        // SAFETY: the caller guarantees what `deallocate_large` asks for.
+        unsafe { deallocate_large(pointer, layout) }
+    }
+}
+
+/// [`deallocate`] for a layout of at least `large_blocks::LARGE` bytes.
+///
+/// # Safety
+///
+/// As for [`deallocate`].
+#[allow(unsafe_code, reason = "frees memory through the system allocator")]
+#[cold]
+#[inline(never)]
+unsafe fn deallocate_large(pointer: NonNull<u8>, layout: Layout) {
+    if let Some(whole) = large_blocks::whole(layout) {
+        // SAFETY: the caller guarantees `pointer` came from `allocate` with this layout, for which
+        // `whole` gives the same answer again.
+        unsafe { large_blocks::deallocate(pointer, whole, layout) }
+        return;
+    }
+    // SAFETY: `allocate` got `pointer` from `System` with this layout, and the caller guarantees
+    // that it has not been freed.
     unsafe { System.dealloc(pointer.as_ptr(), layout) }
 }
 
-/// The smallest block that asks for large pages: 4 MiB, as in `NumPy`. A smaller one holds few
-/// or none.
-#[cfg(target_os = "linux")]
-const LARGE_BLOCK: usize = 4 << 20;
-
-/// Asks Linux to back the block of `bytes` at `pointer` with 2 MiB pages, as `NumPy` does. Memory
-/// is given to a program a page at a time as it is first written, so a new 32 MiB array takes 16
-/// large pages instead of 8,192 small ones, and copying into it half the time.
-/// Only a hint: on any failure the block keeps its small pages.
-#[cfg(target_os = "linux")]
-fn advise_large_pages(pointer: *mut u8, bytes: usize) {
-    #[allow(unsafe_code, reason = "declares a function of the C library")]
-    unsafe extern "C" {
-        /// `madvise(2)`.
-        fn madvise(address: *mut u8, length: usize, advice: i32) -> i32;
-    }
-    /// `MADV_HUGEPAGE`, the same on every architecture Baryon builds for.
-    const HUGE_PAGES: i32 = 14;
-    /// The smallest page `madvise` takes an address on.
-    const PAGE: usize = 4096;
-    if pointer.is_null() || bytes < LARGE_BLOCK {
-        return;
-    }
-    let skipped = pointer.addr().next_multiple_of(PAGE) - pointer.addr();
-    // SAFETY: the range starts at the first page boundary in the block, less than a page in, and
-    // ends with the block, so it lies inside memory just allocated here. The advice changes
-    // neither its contents nor its addresses.
-    #[allow(unsafe_code, reason = "calls the C library's madvise")]
-    unsafe {
-        madvise(pointer.wrapping_add(skipped), bytes - skipped, HUGE_PAGES);
-    }
+/// Makes the block of a text at `pointer`, whose first `used` bytes are kept, `size` bytes long,
+/// where it is when the system can and elsewhere otherwise. `size` is not zero.
+///
+/// The block of a text is the system's own at any size, since `large_blocks` moves the start of no
+/// array of bytes.
+///
+/// A text's block may be longer than the text: `text += piece` leaves room at its end. The
+/// system's `realloc` and `free` need no size, which is why neither this function nor
+/// [`deallocate`] has to be told the block's.
+///
+/// # Errors
+///
+/// [`Failure::OutOfMemory`] when the system allocator returns null.
+///
+/// # Safety
+///
+/// `pointer` came from [`allocate`] or this function with an alignment of 1, holds `used` bytes, and has
+/// not been freed. It must not be used again when the call succeeds.
+#[allow(unsafe_code, reason = "calls the system allocator")]
+pub(crate) unsafe fn resize(
+    pointer: *mut u8,
+    used: usize,
+    size: usize,
+) -> Result<NonNull<u8>, Failure<'static>> {
+    let layout = layout(used, 1)?;
+    // A size `Layout` refuses is one the system would refuse too.
+    self::layout(size, 1)?;
+    // SAFETY: the caller guarantees the pointer, and `size` is neither zero nor too large.
+    let grown = unsafe { System.realloc(pointer, layout, size) };
+    NonNull::new(grown).ok_or(Failure::OutOfMemory { bytes: size })
 }
-
-/// Large pages are a Linux request; other systems choose their own.
-#[cfg(not(target_os = "linux"))]
-fn advise_large_pages(_: *mut u8, _: usize) {}
 
 /// The non-null, aligned pointer a zero-sized allocation stands for.
 fn dangling(layout: Layout) -> NonNull<u8> {

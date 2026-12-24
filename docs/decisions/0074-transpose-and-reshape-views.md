@@ -69,3 +69,40 @@ NumPy's `order=`, what a shape whose lengths do not multiply to `a.size` does, a
   the slicing section.
 - An estimate, not a measurement: about one week of compiler work under row 1.14.8, through the
   view machinery slices already use.
+
+## Amendment, 2026-12-24: a length of -1
+
+The chief designer chose "Yes, as NumPy does" on a card that asked whether `reshape` may work out
+one length by itself, which this record had left open:
+
+1. **One length of a `reshape` call may be written `-1`.** It is the number of elements divided by
+   the product of the other lengths, as in NumPy: `a.reshape(3, -1)`, `a.reshape(-1)`. A second
+   `-1` is a compile error.
+2. **Lengths that do not divide the elements evenly panic**, with both counts, as every shape that
+   does not fit does, where NumPy raises `ValueError`.
+3. **Only a `-1` written in the call counts.** A length that the program computes, and that turns
+   out to be -1, panics as any negative length does: it is more likely a mistake than a request.
+   So does a -1 in a shape held in a variable.
+
+The cost is one division for each call that uses it.
+
+## Amendment, 2026-12-24: a new array is kept in its new shape
+
+The chief designer chose "Yes, for new arrays" on a card that asked whether a program may keep a
+newly made array in a new shape without `.copy()`, as nearly every NumPy tutorial does on its first
+page:
+
+1. **The reshape of an array made in the same expression is that array.** In
+   `a = Array.arange(15).reshape(3, 5)` and `b = (a * 2).reshape(5, 3)`, nothing else holds the
+   array that `reshape` reads, so it moves into its new shape. No element is copied, and writing to
+   the result can surprise no one, since no other name shows the same elements.
+2. **An array with a name still needs `.copy()`.** `b = a.reshape(5, 3)` stays the compile error of
+   point 3 above, and the error now says why: `a` still holds the array.
+3. **"Made in the same expression" is read from the code**: the receiver of `reshape` is a call or
+   an operation whose result is an `Array`. A slice, a parameter, a field, a conditional
+   expression, a `Fixed` array and a quantity array are not, so theirs is a view as before.
+   `.T` of a new array is a view too, since its elements do not lie in memory in the order an owned
+   array's do.
+
+No program that built before changes its meaning: each place this allows was a compile error. The
+new array is never copied, so it costs one allocation less than `.copy()`.

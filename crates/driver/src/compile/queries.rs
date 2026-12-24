@@ -18,7 +18,7 @@ use database::{Db, File, Package};
 use diagnostics::Diagnostic;
 use mir::Body;
 use source::{FileId, SourceFile, Sources};
-use types::{Declaration, Item, Mode, Nominal, TypeDb, TypeKind};
+use types::{Declaration, Item, Mode, Nominal, TypeDb, TypeKind, TypedBody};
 
 /// A function and the type arguments it is compiled at, interned so a query can take it.
 #[salsa::interned(debug)]
@@ -60,6 +60,13 @@ pub(super) enum Ready<'db> {
     Errors(Vec<Diagnostic>),
 }
 
+/// The body of `wanted`, an instance of a generic function, checked with its types in place
+/// ([`checker::body_at`]), kept so that lowering can read it.
+#[salsa::tracked(returns(ref))]
+fn checked_at<'db>(db: &'db dyn TypeDb, wanted: Wanted<'db>) -> TypedBody<'db> {
+    checker::body_at(db, *wanted.item(db), wanted.arguments(db))
+}
+
 /// The body of `wanted` ready for a backend ([`instances::ready`]), or the errors of what
 /// lowering cannot handle yet.
 #[salsa::tracked(returns(ref))]
@@ -86,6 +93,7 @@ pub(super) fn ready_body<'db>(
         &destructor,
         &implementation,
         &copy_method,
+        &|| checked_at(db, wanted),
     ) {
         Ok(body) => Ready::Body(body),
         Err(errors) => Ready::Errors(errors),
@@ -137,6 +145,8 @@ pub(super) fn written<'db>(
     let mut module = llvm_backend::Module::new(db, &sources, &declared, &names, &symbol);
     module.destructors(&destructor);
     module.copiers(&copier);
+    let shown_by = shown_by(db, package);
+    module.shown_by(&shown_by);
     let compile = |outlined: &Body<'db>, reductions: &[mir::ReductionOperator]| {
         kernels::compile(db, settings, &declared, outlined, reductions)
     };
@@ -440,8 +450,20 @@ fn copiers<'db>(db: &'db dyn TypeDb, package: Package) -> impl Fn(&Nominal<'db>)
     }
 }
 
+/// The symbol of the `__str__` or `__repr__` that writes each struct of `package` as text, when
+/// its class has one (decision 0108): the one for a value inside another when the flag is set.
+pub(super) fn shown_by<'db>(
+    db: &'db dyn TypeDb,
+    package: Package,
+) -> impl Fn(&Nominal<'db>, bool) -> Option<String> {
+    move |nominal, inside| {
+        checker::shown_by(db, package, nominal, inside)
+            .map(|item| symbol(db, package, item, &nominal.arguments))
+    }
+}
+
 /// The names `print` writes for each struct or enum of `package`: the class's name, then its
-/// fields' or members' names in declaration order.
+/// fields' or members' names in declaration order, and which field is an error's text.
 pub(super) fn names<'db>(
     db: &'db dyn TypeDb,
     package: Package,
@@ -464,6 +486,7 @@ pub(super) fn names<'db>(
                 .display(db)
                 .to_string(),
             members,
+            message: checker::message_of(db, package, nominal),
         }
     }
 }

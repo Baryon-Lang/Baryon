@@ -5,13 +5,16 @@ Baryon's astronomy library. AstroBaryon keeps AstroPy's module, class, function 
 names ([decision 0039](../decisions/0039-astrobaryon-keeps-astropy-names.md)), so most code
 reads the same. This guide says where it does not.
 
-The guide has four parts:
+The guide has five parts:
 
 - **[Ten changes every AstroPy user meets](#ten-changes-every-astropy-user-meets)**, below: the
   differences that hold across the whole library. Read these first.
 - **[One table per subpackage](#the-guide-by-subpackage)**: each reference page has a "For
   AstroPy users" section that sets the AstroPy call beside the AstroBaryon call and says how
   the result or behavior differs.
+- **[Five programs in Baryon](astropy-programs.md)**: an observing plan, proper motions, a catalog
+  match, a light curve and image cutouts as AstroPy's users write them, with every line that
+  changes.
 - **[Side-by-side programs](#side-by-side-programs)**: a task astronomers do with AstroPy, as an
   AstroPy program and as an AstroBaryon program that prints the same numbers.
 - **[The coverage list](astropy-coverage.md)**: every public name of the AstroPy subpackages
@@ -27,8 +30,9 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 1. **Units are checked when the program is compiled.** A unit is part of a number's type,
    `Quantity[u.km]`, so adding metres to seconds is a compile error rather than a
    `UnitConversionError` at run time. Only a conversion with `equivalencies=`, such as
-   `u.spectral()`, is checked when the program runs, and raises that error. Units parsed from
-   text, such as `u.Unit("km / s")`, are not built yet
+   `u.spectral()`, is checked when the program runs, and raises that error. A unit may be
+   written as text, `u.Unit("km / s")`, when the text is in the program itself; one read while the
+   program runs is not built yet
    ([Units](units.md), [AstroPy's units](astrobaryon-units.md#for-astropy-users)).
 2. **The modules keep AstroPy's names under `astrobaryon`.** `from astrobaryon.coordinates import
    SkyCoord`, `from astrobaryon import units as u`; FITS files are the built-in `fits` module,
@@ -38,20 +42,22 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
    constructor names, and the frames are a closed set that a program cannot add to
    ([Cosmology](astrobaryon-cosmology.md#for-astropy-users),
    [the coverage list](astropy-coverage.md) for each base class).
-4. **A frame is named by text, with its attributes as keywords.** `SkyCoord(...,
-   frame="fk5", equinox="J1975")` where AstroPy writes `frame=FK5(equinox="J1975")`
-   ([Positions on the sky](sky-coordinates.md#for-astropy-users)).
-5. **Numbers need their unit or their format.** `SkyCoord(ra=10.68 * u.deg, dec=41.27 *
-   u.deg)`, not `unit="deg"`; `Time(2460690.5, format="jd")`, as a bare number raises
-   ([Positions on the sky](sky-coordinates.md#for-astropy-users),
+4. **A frame is made with its brackets**, `frame=ICRS()`, where AstroPy also takes the class,
+   `frame=ICRS`. Beside angles that are not quantities it is named by text, with its attributes as
+   keywords: `SkyCoord(ra, dec, unit="deg", frame="fk5", equinox="J1975")`
+   ([Positions on the sky](sky-coordinates.md#for-astropy-users)). A frame holds no position of its
+   own: `ICRS(ra=ra, dec=dec)` is a compile error that writes the `SkyCoord` line to use.
+5. **Numbers need their unit or their format.** `SkyCoord(ra=10.68 * u.deg, dec=41.27 * u.deg)` or
+   `SkyCoord(ra=10.68, dec=41.27, unit=u.deg)`; `Time(2460690.5, format="jd")`, as a bare number
+   raises ([Positions on the sky](sky-coordinates.md#for-astropy-users),
    [Time](astrobaryon-time.md#for-astropy-users)).
-6. **Many values are taken out with `at`, not with brackets.** `Time([...])`,
-   `SkyCoord(Array([...]) * u.deg, ...)` and `Angle(Array([...]) * u.deg)` hold many times,
-   positions or angles, and `stars.at(2)` is AstroPy's `stars[2]`. A plain list has no unit, so
-   write `Array([10.0, 20.0]) * u.deg`, not `[10.0, 20.0] * u.deg`
-   ([Many positions on the sky](sky-coordinate-arrays.md),
+6. **A list of numbers is an array only beside a unit.** `[10.0, 20.0] * u.deg` is one, as in
+   AstroPy; `[1, 2] * 2` repeats the list, as in Python. `Time([...])`, `SkyCoord([...] * u.deg,
+   ...)` and `Angle([...], u.deg)` hold many times, positions or angles, chosen as in AstroPy:
+   `stars[2]`, `stars[1:5]`, `stars[mask]` ([Many positions on the sky](sky-coordinate-arrays.md),
    [Many times at once](astrobaryon-time.md#many-times-at-once)).
-7. **Distances are held in parsecs.** A `SkyCoord`'s distance is kept and printed in parsecs,
+7. **Distances are held in parsecs.** A `SkyCoord`'s distance is kept and printed in parsecs
+   ([What they print](printing-sky-values.md)),
    and an `ITRS` position's `x`, `y` and `z` are parsecs that stop the program for a direction
    with no distance ([Positions on the sky](sky-coordinates.md#for-astropy-users)).
 8. **Nothing is downloaded.** The Earth orientation table comes with the release or from the
@@ -65,11 +71,11 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
    AstroPy warns, as when an integral misses its tolerance or a FITS checksum does not match
    ([Checksums](fits-compressed.md#checksums)).
 10. **Some calls take a different shape until the language grows.** A bound method cannot be
-    passed, so `z_at_value(cosmo.age, ...)` is `cosmo.z_at_value("age", ...)`; a built-in
-    cosmology is a function, `Planck18()`; a method cannot take a unit, so a `TimeDelta`
-    converts through `d.quantity.to(u.s)`; and an error Baryon has no class for yet, such as
-    `TypeError`, is a `ValueError` with AstroPy's message, while an error in one of the library's
-    properties stops the program
+    passed, so `z_at_value(cosmo.age, ...)` is `cosmo.z_at_value("age", ...)`; a built-in cosmology
+    is a function, `Planck18()`; a unit given as an argument is text, `unit="deg"`, but for the
+    `to` and `to_value` of a quantity, an angle or an interval; and an error Baryon has no class
+    for yet, such as `TypeError`, is a `ValueError` with AstroPy's message, while an error in one
+    of the library's properties stops the program
     ([Cosmology](astrobaryon-cosmology.md#for-astropy-users),
     [Time](astrobaryon-time.md#for-astropy-users)).
 
@@ -84,7 +90,12 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.coordinates`: positions and frames | `astrobaryon.coordinates` | [Positions on the sky](sky-coordinates.md#for-astropy-users) |
 | `astropy.coordinates`: `match_coordinates_sky`, `search_around_sky` | The same, and the methods of `SkyCoord` | [Matching catalogs](sky-matching.md#for-astropy-users) |
 | `astropy.coordinates`: functions of angles and points, `get_constellation`, `match_coordinates_3d` | The same | [Angles and points on the sky](sky-functions.md#for-astropy-users) |
+| `astropy.coordinates`: `LSRK`, `LSRD`, `LSR` | The same | [Standards of rest](sky-frames.md#at-rest-among-the-stars) |
+| `astropy.coordinates`: velocities in another frame, `radial_velocity_correction` | The same | [Velocities of stars](sky-velocities.md#for-astropy-users) |
 | `astropy.coordinates`: `SkyOffsetFrame`, `spherical_offsets_to`, `directional_offset_by` | The same | [Offsets from a target](sky-offsets.md#for-astropy-users) |
+| `astropy.coordinates`: `HADec`, `SkyCoord(az=..., alt=..., frame=AltAz(...))` | The same | [Hour angles and pointing directions](sky-pointing.md#for-astropy-users) |
+| `astropy.coordinates`: `TETE`, `TEME`, `earth_location`, `SkyCoord(x=..., y=..., z=..., frame=TEME(...))` | The same | [Apparent places and satellites](sky-of-date.md#for-astropy-users) |
+| `astropy.coordinates`: `Distance`, `concatenate` | The same | [Distances](angles-and-locations.md#distances), [Joining positions](sky-coordinate-arrays.md#joining-positions) |
 | `astropy.coordinates.erfa_astrom` | `astrobaryon.coordinates.erfa_astrom`, given to `transform_to` and not set for a block | [Faster transforms at many times](sky-interpolation.md#for-astropy-users) |
 | `astropy.coordinates`: `solar_system_ephemeris` | The settings file, and `get_body`'s `ephemeris=` | [JPL ephemeris files](jpl-ephemeris.md#for-astropy-users) |
 | `astropy.coordinates`: names | `astrobaryon.coordinates` | [Star catalogs](catalogs.md#for-astropy-users) |
@@ -92,6 +103,9 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 | `astropy.io.fits`: tables | `fits` | [FITS tables](fits-tables.md#for-astropy-users) |
 | `astropy.io.fits`: `open`, `HDUList` | `fits`; one type `fits.HDU` for every kind of HDU | [Opening a file](data-files.md#opening-a-file) |
 | `astropy.io.fits`: `PrimaryHDU`, `ImageHDU`, `BinTableHDU`, `hdul.append`, `hdul.writeto` | `fits`, a table made of a `DataFrame` | [Writing a file of several HDUs](data-files.md#writing-a-file-of-several-hdus) |
+| `astropy.io.fits`: `fits.open(name, mode="update")` | `fits` | [Changing a FITS file in place](fits-updates.md) |
+| `astropy.io.fits`: `FITSDiff`, `HDUDiff`, `HeaderDiff`, `printdiff` | `fits` | [Comparing FITS files](fits-compare.md) |
+| `astropy.io.fits`: `Column`, `ColDefs`, `BinTableHDU.from_columns`, `hdu.columns` | `fits` | [Tables made of columns](fits-tables.md#tables-made-of-columns) |
 | `astropy.io.fits`: `getval`, `setval`, `delval`, `info` | `fits` | [Changing and listing a file](data-files.md#changing-and-listing-a-file) |
 | `astropy.io.fits`: headers | `fits` | [FITS headers](fits-headers.md#differences-from-astropy) |
 | `astropy.table` | `astrobaryon.table` and `DataFrame` | [Tables with units](astrobaryon-table.md#for-astropy-users) |
@@ -108,8 +122,8 @@ behavior differs from AstroPy's ([the AstroBaryon roadmap](../design/astrobaryon
 
 ## Side-by-side programs
 
-Each of these sections sets an AstroPy program beside the AstroBaryon program that prints the
-same numbers:
+[Five AstroPy programs in Baryon](astropy-programs.md) are the place to begin. Each of these
+sections also sets an AstroPy program beside the AstroBaryon program that prints the same numbers:
 
 - [Angles and places on Earth](angles-and-locations.md#side-by-side-with-astropy)
 - [Positions on the sky](sky-coordinates.md#side-by-side-with-astropy)

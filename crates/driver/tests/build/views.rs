@@ -60,8 +60,55 @@ def main():
     );
 }
 
+/// One length written `-1` is worked out from the others, in any place, of a new array, a
+/// `Fixed` array, a quantity and an empty array, and the view is written through: the shapes are
+/// `NumPy`'s (decision 0074, amended 2026-12-24).
+#[test]
+fn a_length_of_minus_one_is_worked_out() {
+    let program = "\
+from astrobaryon import units as u
+
+Four = Fixed[f64, (4,)]
+
+
+def main():
+    a = Array.arange(24)
+    print(a.reshape(2, -1).shape, a.reshape(-1).shape, a.reshape(2, -1, 4).shape)
+    print(a.reshape((-1, 6)).shape, a.reshape(-1, 1, 24, 1).shape)
+    print(a.reshape(4, -1)[3, 5], a.reshape(-1, 3)[7, 2])
+    print(Array.zeros(0).reshape(3, -1).shape, Array.zeros(0).reshape(-1).shape)
+    a.reshape(-1, 12)[1, 0] = 99
+    print(a[12])
+    rows = 3
+    b = a.reshape(rows, -1).copy()
+    print(b.shape, b.reshape(-1).sum())
+    print(Four(1.0, 2.0, 3.0, 4.0).reshape(-1, 2))
+    lengths = Array.linspace(0.0, 5.0, 6) * u.m
+    print(lengths.reshape(2, -1))
+";
+    let (code, stdout, report) = run("reshape-inferred", program).unwrap();
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(
+        stdout,
+        "\
+(2, 12) (24,) (2, 3, 4)
+(4, 6) (1, 1, 24, 1)
+23 23
+(3, 0) (0,)
+99
+(3, 8) 363
+[[1. 2.]
+ [3. 4.]]
+[[0. 1. 2.]
+ [3. 4. 5.]] m
+"
+    );
+}
+
 /// Lengths whose product is not the array's size panic with both counts, as `NumPy` raises
-/// `ValueError`; a negative length panics saying so, even where the product is the size.
+/// `ValueError`; a negative length panics saying so, even where the product is the size, and even
+/// where it is a -1 that the program computes. A length written `-1` that the others do not
+/// divide the array into panics with the elements the nearest shape below holds.
 #[test]
 fn lengths_of_another_size_panic() {
     let negative = "panic: cannot reshape an array of size 6: a length of the new shape is \
@@ -75,6 +122,20 @@ fn lengths_of_another_size_panic() {
              --> main.byn:3:11\n",
         ),
         ("reshape-negative", "-2, -3", negative),
+        ("reshape-computed", "3, a.size - 7", negative),
+        ("reshape-negative-beside", "-2, -1", negative),
+        (
+            "reshape-uneven",
+            "4, -1",
+            "panic: cannot reshape an array of size 6 into a shape of 4 elements\n  \
+             --> main.byn:3:11\n",
+        ),
+        (
+            "reshape-none-beside",
+            "0, -1",
+            "panic: cannot reshape an array of size 6 into a shape of 0 elements\n  \
+             --> main.byn:3:11\n",
+        ),
     ] {
         let program = format!(
             "def main():\n    a = Array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])\n    \
@@ -213,5 +274,73 @@ def main() -> None:
     let (code, output, report) = run("copied_views", program)?;
     assert_eq!((code, report.as_str()), (Some(0), ""));
     assert_eq!(output, expected);
+    Ok(())
+}
+
+/// An array made in the expression that reshapes it is kept in its new shape, in every place a
+/// value is kept, and in a `prange` (decision 0074, amended 2026-12-24): made by a call, by
+/// arithmetic, by a comparison, by a function that copies a borrowed view, with a length of `-1`
+/// and with none; every array line is what `NumPy` 2.5 prints for the same program.
+#[test]
+fn a_new_array_is_kept_in_its_new_shape() -> io::Result<()> {
+    let program = "\
+def table[T: Number](values: Array[T, 1], rows: int) -> Array[T, 2]:
+    return values.copy().reshape(rows, -1)
+
+
+def corners(n: int) -> Array[int, 1]:
+    out = Array.zeros(n, int)
+    for i in prange(n):
+        cells = Array.arange(6 * (i + 1)).reshape(2, -1)
+        out[i] = cells[1, 0]
+    return out
+
+
+def main() -> None:
+    a = Array.arange(15).reshape(3, 5)
+    print(a)
+    b = (a * 2).reshape(5, 3)
+    print(b[4, :], a[2, 4])
+    b[0, 0] = 7
+    c = b[1:3, :].copy().reshape((3, 2))
+    print(c.T.copy(), (c > 9).reshape(-1), (-c).reshape(6))
+    print(table(b[:, 0], 5).shape, table(Array([1.5, 2.5]), 1))
+    print(Array.arange(24).reshape(2, 3, 4)[1, 2, :], Array.zeros(0).reshape(3, 0).shape)
+    print(corners(5))
+";
+    let expected = "\
+[[ 0  1  2  3  4]
+ [ 5  6  7  8  9]
+ [10 11 12 13 14]]
+[24 26 28] 14
+[[ 6 10 14]
+ [ 8 12 16]] [False False  True  True  True  True] [ -6  -8 -10 -12 -14 -16]
+(5, 1) [[1.5 2.5]]
+[20 21 22 23] (3, 0)
+[ 3  6  9 12 15]
+";
+    let (code, output, report) = run("reshaped_new_arrays", program)?;
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(output, expected);
+    Ok(())
+}
+
+/// A new array that does not fit its new shape panics with both counts, as a view does.
+#[test]
+fn a_new_array_that_does_not_fit_panics() -> io::Result<()> {
+    let program = "\
+def main() -> None:
+    a = Array.arange(15).reshape(4, 4)
+    print(a)
+";
+    let (code, output, report) = run("reshaped_misfit", program)?;
+    assert_eq!((code, output.as_str()), (Some(101), ""));
+    assert_eq!(
+        report,
+        "\
+panic: cannot reshape an array of size 15 into a shape of 16 elements
+  --> main.byn:2:9
+"
+    );
     Ok(())
 }

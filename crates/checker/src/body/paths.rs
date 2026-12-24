@@ -4,8 +4,8 @@
 //! `Path` is a class of the standard library's own source (decision 0038): a struct that holds
 //! the path's text. What it does is built into the compiler, so it is checked here rather than
 //! against declared signatures: `Path(text)`, `path / other`, the parts `name`, `stem`, `suffix`
-//! and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `read_text` and
-//! `write_text`. Everything that takes a path takes a `str` or a `Path`, as in Python
+//! and `parent`, and the methods `exists`, `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`,
+//! `read_text` and `write_text`. Everything that takes a path takes a `str` or a `Path`, as in Python
 //! ([`Body::path_like`]), and everything that can fail has the type `Raises[T, OSError]`.
 
 use super::Body;
@@ -16,18 +16,25 @@ use types::{Call, Callee, Integer, Key, Primitive, Type, TypeKind};
 
 /// What a `Path` has, for the hint of an error about something it does not have.
 const HAS: &str = "a `Path` has `name`, `stem`, `suffix` and `parent`, and the methods `exists`, \
-                   `is_file`, `is_dir`, `iterdir`, `read_text`, `write_text` and `copy` (decision 0036)";
+                   `is_file`, `is_dir`, `iterdir`, `glob`, `mkdir`, `read_text`, `write_text`, \
+                   `with_name`, `with_stem`, `with_suffix` and `copy` (decision 0036)";
 
 /// The methods of a `Path`, which are called: `path.exists()`.
-const METHODS: [&str; 7] = [
+const METHODS: [&str; 9] = [
     "copy",
     "exists",
+    "glob",
     "is_file",
     "is_dir",
     "iterdir",
+    "mkdir",
     "read_text",
     "write_text",
 ];
+
+/// The methods of a `Path` that the library's `pathlib` file writes in Baryon, since they only
+/// make text from text. They are checked and called as any struct's methods are.
+const WRITTEN: [&str; 3] = ["with_name", "with_stem", "with_suffix"];
 
 impl<'db> Body<'db> {
     /// The type `pathlib.Path`, when the package has the library's `pathlib` file, as every
@@ -185,7 +192,7 @@ impl<'db> Body<'db> {
         match name {
             "name" | "stem" | "suffix" => Type::new(self.db, TypeKind::Str),
             "parent" => self.path_type().unwrap_or_else(|| self.lowerer.unknown()),
-            _ if METHODS.contains(&name) => {
+            _ if METHODS.contains(&name) || WRITTEN.contains(&name) => {
                 let message = format!("`Path.{name}` is a method");
                 let hint = format!("call it: `path.{name}()`");
                 self.lowerer
@@ -199,9 +206,10 @@ impl<'db> Body<'db> {
     }
 
     /// `path.method(arguments)` on the `Path` `value`: `exists()`, `is_file()` and `is_dir()`
-    /// give a `bool`; `iterdir()` a `list[Path]`, `read_text()` a `str` and `write_text(text)`
+    /// give a `bool`; `iterdir()` and `glob(pattern)` a `list[Path]`, `read_text()` a `str` and `write_text(text)`
     /// the number of characters written, each of which can fail with `OSError`; `copy()` gives
-    /// a new `Path` with the same text. Returns `None` only when the library has no `Path`.
+    /// a new `Path` with the same text. Returns `None` for a method the library
+    /// writes in Baryon ([`WRITTEN`]) and when the library has no `Path`.
     pub(super) fn path_method(
         &mut self,
         node: NodeId,
@@ -209,6 +217,12 @@ impl<'db> Body<'db> {
         method: &str,
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
+        if WRITTEN.contains(&method) {
+            return None;
+        }
+        if method == "mkdir" {
+            return Some(self.path_mkdir(node, value, arguments));
+        }
         let str = Type::new(self.db, TypeKind::Str);
         // `read_text` and `write_text` take `encoding="utf-8"`, as `open` does.
         let reads_text = matches!(method, "read_text" | "write_text");
@@ -225,9 +239,10 @@ impl<'db> Body<'db> {
             "exists" | "is_file" | "is_dir" => {
                 (0, Type::new(self.db, TypeKind::Primitive(Primitive::Bool)))
             }
-            "iterdir" => {
+            "iterdir" | "glob" => {
                 let path = self.path_type()?;
-                (0, Type::new(self.db, TypeKind::List(path)))
+                let takes = usize::from(method == "glob");
+                (takes, Type::new(self.db, TypeKind::List(path)))
             }
             "copy" => (0, self.path_type()?),
             "read_text" => (0, str),
@@ -246,14 +261,19 @@ impl<'db> Body<'db> {
             let (message, hint) = if takes == 0 {
                 (format!("`{method}` takes no arguments"), None)
             } else {
-                let hint = "for example `path.write_text(f\"{energy}\\n\")`";
-                ("`write_text` takes one `str`".to_owned(), Some(hint))
+                let hint = if method == "glob" {
+                    "for example `path.glob(\"*.fits\")`, or `path.glob(\"**/*.fits\")` to look in \
+                     every directory below too"
+                } else {
+                    "for example `path.write_text(f\"{energy}\\n\")`"
+                };
+                (format!("`{method}` takes one `str`"), Some(hint))
             };
             return Some(self.lowerer.error(node, &message, "wrong arguments", hint));
         }
         for &text in positional {
             let found = self.expression(text, Some(str));
-            self.expect(text, str, found, "`write_text` takes a");
+            self.expect(text, str, found, &format!("`{method}` takes a"));
         }
         let mut passed = vec![value];
         passed.extend_from_slice(positional);
@@ -265,6 +285,34 @@ impl<'db> Body<'db> {
                 self.raises_os_error(node, result)
             },
         )
+    }
+
+    /// `path.mkdir(parents=False, exist_ok=False)` on the `Path` `value`, which gives nothing and
+    /// can fail with `OSError`. Python's `mode`, the only argument given by position, is not
+    /// built.
+    fn path_mkdir(&mut self, node: NodeId, value: NodeId, arguments: &Arguments) -> Type<'db> {
+        let named =
+            |name: NodeId| matches!(self.tree.text(name, self.text), "parents" | "exist_ok");
+        if !arguments.positional.is_empty()
+            || !arguments.keywords.iter().all(|&(name, _)| named(name))
+        {
+            self.untyped(arguments);
+            return self.lowerer.error(
+                node,
+                "`mkdir` takes only `parents` and `exist_ok`",
+                "wrong arguments",
+                Some("for example `path.mkdir(parents=True, exist_ok=True)`"),
+            );
+        }
+        for &(name, flag) in &arguments.keywords {
+            let bool = Type::new(self.db, TypeKind::Primitive(Primitive::Bool));
+            let found = self.expression(flag, Some(bool));
+            let what = format!("`{}` is", self.tree.text(name, self.text));
+            self.expect(flag, bool, found, &what);
+        }
+        self.record_path(node, "Path.mkdir", &[value]);
+        let nothing = Type::new(self.db, TypeKind::None);
+        self.raises_os_error(node, nothing)
     }
 
     /// `os.member(arguments)` for a directory function of `os`: `listdir(path)`, with `.` when

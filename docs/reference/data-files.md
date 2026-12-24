@@ -216,10 +216,11 @@ with the header and a new card, as the same lines with `from astropy.io import f
 - **Compressed images read like any other**: see [Compressed
   images](fits-compressed.md#compressed-images).
 - **Cost.** Reading skips the data of the HDUs before the one asked for, then makes one pass
-  over the pixels, converting them from big-endian a chunk of 256 KiB at a time as they are
-  copied into the array. Writing makes one pass over the array. A 2048 by 2048 image of `f64`s, in
-  the system's file cache, is written in 14 ms and read in 21 ms, most of it the system handing
-  out the array's memory; AstroPy takes 13 to 18 ms and 8 ms.
+  over the pixels, on every core, converting them from big-endian a chunk of 256 KiB at a time as
+  they are copied into the array. Writing makes one pass over the array. An 8,000 by 8,000 image of
+  `f32`s, in the system's file cache, is read in 40 ms on 4 cores and 83 ms on one, much of it the
+  system handing out the array's memory. AstroPy opens it in 0.1 ms and reads each pixel when the
+  program first uses it.
 
 ### Compressed images and checksums
 
@@ -313,29 +314,84 @@ It prints:
 
 | Code | Gives | Does |
 | --- | --- | --- |
-| `fits.open(name)` | `fits.HDUList` | reads every header of the file and no data. `fits.fitsopen` is the same function |
+| `fits.open(name)` | `fits.HDUList` | reads every header of the file and no data. `fits.fitsopen` is the same function. `disable_image_compression=True` gives the [table that stores a compressed image](fits-compressed.md#the-header-of-a-compressed-image) |
 | `hdul[i]`, `hdul["SCI"]`, `hdul["SCI", 2]` | the `fits.HDU` in the list | finds it by number, -1 being the last; by name, in any case, the first when several have it; or by name and version, `EXTVER`. `"PRIMARY"` is also the first HDU. No such name raises `KeyError` with AstroPy's message; no such number stops the program |
 | `len(hdul)`, `for hdu in hdul`, `"SCI" in hdul`, `("SCI", 2) in hdul` | | as in AstroPy |
 | `hdul.index_of(key)` | `int` | the number of the HDU of a name, or of a name and a version |
 | `hdul.info()` | `None` | prints what [`fits.info`](#changing-and-listing-a-file) prints, from the headers as they now are |
 | `hdul.filename()` | `str` | the name `fits.open` was given; `""` for a list made in the program, where AstroPy gives None |
-| `hdul.close()` | `None` | nothing: no file stays open, and the list can still be read after it or after its `with` block |
-| `hdu.header` | `fits.Header` | the HDU's cards. Setting one, `hdul[0].header["OBSERVER"] = "me"`, changes the list and not the file; [`fits.setval`](#changing-and-listing-a-file) changes the file |
+| `hdul.close()` | `None` | saves the changes of a file opened [to change it](fits-updates.md); else nothing: no file stays open, and the list can still be read after it or after its `with` block |
+| `fits.open(name, mode="update")` | `fits.HDUList` | opens the file [to change it](fits-updates.md) |
+| `hdu.header` | `fits.Header` | the HDU's cards. Setting one, `hdul[0].header["OBSERVER"] = "me"`, changes the list and not the file, unless it is open [for update](fits-updates.md); [`fits.setval`](#changing-and-listing-a-file) changes the file |
 | `hdu.name` | `str` | the card `EXTNAME`; without one, `PRIMARY` for the first HDU, `COMPRESSED_IMAGE` for a compressed image, and `""` |
 | `hdu.ver` | `int` | the card `EXTVER`, or 1 |
+| `hdu.columns` | `fits.ColDefs` | the names, formats and units of [a table's columns](fits-tables.md#tables-made-of-columns); raises `ValueError` for an image |
+| `hdu.section` | `fits.Section` | [a part of the image](#reading-a-part-of-an-image), `hdu.section[0:10, ::4]`, read without the rest |
 | `hdu.is_image` | `bool` | whether it is an image, compressed or not. A primary HDU counts, though it may be empty |
 
 - **One type, `fits.HDU`**, serves every kind of HDU, where AstroPy has `PrimaryHDU`, `ImageHDU`,
   `BinTableHDU` and others. Ask `hdu.is_image`, not `isinstance`.
-- **A compressed image's `header`** holds the cards of the table that stores it, as
-  `fits.getheader`'s does. AstroPy shows an image's.
+- **A compressed image's `header`** is the image's, not that of the table that stores it, as in
+  AstroPy ([The header of a compressed image](fits-compressed.md#the-header-of-a-compressed-image)).
 - **`hdu = hdul[1]` needs a copy**, `hdu = hdul[1].copy()`, since the list keeps its HDUs, and the
   error says so. The copy holds the header and the HDU's place in the file, and reads no data.
   `hdul[1].header` and `hdul[1].data` need no copy.
 - **The `hdu` of a `for` loop is borrowed**, as any element is, so it can be read and not changed:
   change a header as `hdul[k].header["OBSERVER"] = "me"`.
 - **A file changed after `fits.open`** gives its new data and keeps its old headers in the list.
-- **Not built yet:** `mode="update"`, `memmap=`, `hdul.insert`, `hdu.columns` and `hdu.section`.
+- **`memmap=` is accepted and changes nothing.** `fits.open` reads headers alone, and each use of
+  `data` reads one HDU; `hdu.section` reads a part of a large image.
+
+#### Reading a part of an image
+
+`hdu.section[...]` reads the pixels a subscript picks and leaves the rest in the file, as in AstroPy
+(roadmap 4.2.19.13): a cutout of a mosaic too large for memory, one plane of a cube, every tenth
+pixel for a preview.
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | IndexError]:
+    cube = Array.arange(120).astype(f32).reshape((4, 5, 6)).copy()
+    fits.writeto("cube.fits", cube, overwrite=True)
+    with fits.open("cube.fits") as hdul:
+        print(hdul[0].section.shape)
+        cutout: Array[f32, 3] = hdul[0].section[1:3, 0:2, 4:]
+        print(cutout)
+        plane: Array[f32, 2] = hdul[0].section[-1, ::2, ::3]
+        print(plane)
+```
+
+It prints:
+
+```text
+[4, 5, 6]
+[[[34. 35.]
+  [40. 41.]]
+
+ [[64. 65.]
+  [70. 71.]]]
+[[ 90.  93.]
+ [102. 105.]
+ [114. 117.]]
+```
+
+- **A subscript is integers, slices and at most one `...`**, read as NumPy reads them: below 0 from
+  the end, slices with any step, axes left out whole. An integer past the end raises `IndexError`,
+  as do more positions than axes. AstroPy also takes a list of positions or a mask.
+- **The type comes from the line it is on**, as `hdu.data`'s does, and its rank is the number of
+  slices. Another rank raises `OSError`. One pixel is a section of one: `section[5, 7:8]`.
+- **Cost:** the headers, then the pixels picked. Rows that follow each other in the file, or lie
+  evenly spaced as a cutout's do, are read straight into the array on every core; other parts, such
+  as every tenth pixel of a row, go through a buffer of up to 4 MB on one core. Of an 8,000 by 8,000
+  image of `f32`s in the system's file cache, a 100 by 100 cutout takes 0.2 ms and 2,000 whole rows
+  12 ms on 4 cores, where `hdu.data` reads 256 MB. A tile-compressed image is
+  decoded whole first; AstroPy decodes only the tiles it needs.
+- **`section.shape`** is a `list[int]`, where AstroPy gives a tuple. `fits.Section` names the type.
+- **Every kind of HDU has a section.** One without an image raises `OSError` when read, where
+  AstroPy's has no `section`; one the program made can be read too, where AstroPy 8.0.3 raises
+  `TypeError`.
 
 ### Writing a file of several HDUs
 
@@ -382,7 +438,8 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 | --- | --- | --- |
 | `fits.PrimaryHDU(data=None, header=None)` | `fits.HDU` | the first HDU of a file: an `Array` of integers or floats of any rank, or a header alone |
 | `fits.ImageHDU(data=None, header=None, name=None, *, ver=None)` | `fits.HDU` | an image after the first. `name` and `ver` set the cards `EXTNAME`, in capitals, and `EXTVER` |
-| `fits.BinTableHDU(data, header=None, name=None, *, ver=None)` | `fits.HDU` | a table of a `DataFrame`, with the columns [`fits.writeto`](fits-tables.md) of a frame writes. Raises `ValueError` for text that is not ASCII; its type names `OSError` too, as that call's does |
+| `fits.BinTableHDU(data, header=None, name=None, *, ver=None)` | `fits.HDU` | a table of a `DataFrame`, with the columns [`fits.writeto`](fits-tables.md) of a frame writes. Raises `ValueError` for text that is not ASCII. [`fits.BinTableHDU.from_columns`](fits-tables.md#tables-made-of-columns) takes `fits.Column`s |
+| `fits.table_to_hdu(table, *, name=None)` | `fits.HDU` | the same table, by AstroPy's other name for it, without its `character_as_bytes` |
 | `fits.HDUList(hdus=[])` | `fits.HDUList` | the list of a `list` of HDUs, or of one HDU |
 | `hdul.append(hdu)` | `None` | adds an HDU at the end. A primary HDU after others becomes an image extension; first in the list, an image becomes the primary HDU, and a table gets an empty primary HDU before it |
 | `hdul.writeto(name, overwrite=False, checksum=False)` | `None` | writes the file. `checksum` adds the `CHECKSUM` and `DATASUM` cards. An empty list writes nothing |
@@ -405,8 +462,67 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 - **A checksum that no longer fits is renewed**, also without `checksum=True`, where AstroPy keeps
   the old card and the file fails its check.
 - **Cost:** the file is built in memory and written in one call.
-- **Not built yet:** a `fits.CompImageHDU` in a list, `fits.append` and `fits.update`,
-  `fits.Column`, `BinTableHDU.from_columns`, and `output_verify=`.
+- **Not built yet:** a `fits.CompImageHDU` in a list, and `output_verify=`.
+
+### Changing the HDUs of a file
+
+`fits.append` adds an HDU to a file and `fits.update` replaces one, each in one call. For more
+changes, `fits.open` the file, change the list, and write it (roadmap 4.2.19.5), or open it with
+[`mode="update"`](fits-updates.md), which also keeps the file safe from a crash:
+
+```python
+import fits
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError | fits.VerifyError]:
+    image = Array.zeros((4, 5), f32)
+    header = fits.Header()
+    header["EXTNAME"] = "SCI"
+    fits.writeto("m31.fits", image, overwrite=True)
+    fits.append("m31.fits", image, header)
+    header["FLATTED"] = True
+    fits.update("m31.fits", image + 1.0, header, "SCI")
+
+    with fits.open("m31.fits") as hdul:
+        flat: Array[f32, 2] = hdul["SCI"].data
+        hdul["SCI"].data = flat[1:3, 1:3] * 2.0
+        hdul.insert(1, fits.ImageHDU(image, name="RAW"))
+        hdul.writeto("m31.fits", overwrite=True)
+    fits.info("m31.fits")
+```
+
+It prints:
+
+```text
+Filename: m31.fits
+No.    Name      Ver    Type      Cards   Dimensions   Format
+  0  PRIMARY       1 PrimaryHDU       6   (5, 4)   float32
+  1  RAW           1 ImageHDU         8   (5, 4)   float32
+  2  SCI           1 ImageHDU         9   (2, 2)   float32
+```
+
+| Code | Does |
+| --- | --- |
+| `fits.append(filename, data, header=None, *, checksum=False)` | adds an image, or the table of a `DataFrame`, at the end of a file. A file that is not there, or is empty, is made, as `fits.writeto` makes it |
+| `fits.update(filename, data, header=None, ext, ver=1)` | puts a new image or table in the place of the HDU `ext`: a number, a name, a name with its version after it, or both in a tuple, `("SCI", 2)`. The header is the new one alone. `header` may be left out: `fits.update("m31.fits", image, 1)` |
+| `hdu.data = image` | sets the image of an HDU. The header keeps its other cards, and says how the new numbers are stored |
+| `hdul.insert(index, hdu)` | puts an HDU before the one at `index`. At 0 the primary HDU there becomes an image extension and the new one the primary |
+| `hdul[index] = hdu`, `hdul[name] = hdu` | puts an HDU in the place of another |
+| `del hdul[index]`, `del hdul[name]` | takes an HDU out |
+
+- **The file is AstroPy's**, byte for byte, but for the time in checksum cards. Every other HDU is
+  copied as it is.
+- **Errors.** `fits.update` raises AstroPy's `KeyError` for a name that is not there, `IndexError`
+  for a number, and `fits.VerifyError` for HDU 0, since the new HDU is an extension. The file then
+  stays as it was; AstroPy may add an `EXTEND` card to it. `hdu.data = image` raises `ValueError`
+  when the HDU is a table or a compressed image. `ext` must be given: AstroPy without one tries
+  HDU 0 and fails.
+- **A new type of number is stored right.** AstroPy keeps the `BZERO` card of an image of unsigned
+  integers when its `data` is set to floats, so the file reads back wrong, and may keep the old
+  `DATASUM`; here both follow the data.
+- **Cost:** `fits.append` and `fits.update` copy the file, and [keep the old one until the copy is
+  whole](fits-updates.md#the-calls-that-write-in-one-step). To add many HDUs, collect them in a
+  `fits.HDUList` and write once.
 
 ### Changing and listing a file
 
@@ -444,8 +560,9 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 | `fits.delval(filename, keyword, ext=0)` | deletes every card `keyword` |
 | `fits.info(filename)` | prints a line for each HDU: its number, name, version, type, number of cards, size and what it holds |
 
-- **Every other byte stays as it is.** The file is read and written whole, so changing several
-  cards of a large file is faster with `fits.getheader` and one `fits.writeto`.
+- **Every other byte stays as it is.** A header that keeps its length is changed in place, and a
+  longer or shorter one makes a new file; [a crash loses neither](fits-updates.md#the-calls-that-write-in-one-step).
+  To change several cards, open the file once with [`mode="update"`](fits-updates.md).
 - **An error changes nothing.** A missing `before`, `after` or, for `delval`, `keyword` raises
   `KeyError` with AstroPy's message. AstroPy has by then changed the value, and saves it.
 - **The cards that say how the data is laid out**, from `SIMPLE` or `XTENSION` to the last
@@ -462,7 +579,7 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 
 ### Not built yet
 
-Changing a file through the list of HDUs `fits.open` gives, ASCII tables, `HCOMPRESS_1` tiles
+ASCII tables, `HCOMPRESS_1` tiles
 (roadmap 4.2.5.4), compressed images of more than three dimensions, memory maps, a
 `(data, header)` pair from `getdata(header=True)` and the header methods [FITS
 headers](fits-headers.md#not-built-yet) lists are roadmap 4.2.5's or come later. Each is an error that names it, never silently

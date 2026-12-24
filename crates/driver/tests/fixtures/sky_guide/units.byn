@@ -1,0 +1,32 @@
+"""A unit given by itself, as AstroPy's programs give one: to an angle, a distance, a position and
+an image, and two units for a longitude and a latitude."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, Distance, Latitude, Longitude, SkyCoord
+from astrobaryon.nddata import CCDData
+
+
+def main() -> Raises[None, ValueError]:
+    print(Angle(1.0, u.deg), Angle(1.5, u.hourangle), Angle(0.5, unit=u.rad), Angle(2.0, u.hour))
+    print(Angle(1.0, u.radian), Angle(3.0, u.degree), Angle("10 41 05", u.deg), Angle(5.0, "hour"))
+    print(Angle("1:2:3", unit=u.hour), Longitude("1:2:3", u.hour), Latitude("1:2:3", unit=u.hour))
+    print(Angle(["1:2:3", "4"], unit=u.hour), Angle(["1", "2"], unit="degree"))
+    print(Longitude(-10.0, u.deg), Latitude("10:20", unit=u.degree))
+    print(Angle(Array([1.0, 2.0]), u.hourangle), Longitude(Array([-1.0, 361.0]), unit=u.deg))
+    print(SkyCoord("00 42 44.3 +41 16 09", unit=(u.hourangle, u.deg)))
+    print(SkyCoord("00:42.5 +41:12", unit=(u.hourangle, u.deg)))
+    print(SkyCoord("8 00 -5 00.6", unit=(u.hour, u.deg)))
+    print(SkyCoord("J080000.00-050036.00", unit=(u.hour, u.deg)))
+    print(SkyCoord("10.5", "-20.25", unit=u.deg))
+    print(SkyCoord("1:12:43.2", "+1:12:43", unit=(u.hour, u.deg)))
+    print(SkyCoord(10.5, 41.2, unit=u.deg), SkyCoord(1.5, 41.2, unit=(u.hourangle, u.deg)))
+    print(Distance(8.2, u.kpc), Distance(1.0, unit=u.lyr), Distance(distmod=24.6, unit=u.Mpc))
+    print(CCDData(Array([[1.0, 2.0]]), unit=u.adu).unit)
+    print(CCDData(Array([[1.0, 2.0]]), unit=u.electron / u.s).unit)
+    chosen = u.deg
+    both = (u.hourangle, chosen)
+    print(Angle(7.0, chosen), SkyCoord(2.5, -7.0, unit=both))
+    try:
+        print(Angle(7.0, u.km))
+    except ValueError as error:
+        print("refused")

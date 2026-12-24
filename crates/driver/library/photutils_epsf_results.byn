@@ -45,7 +45,7 @@ class EPSFBuildResults(Struct):
     fit_shape: tuple[int, int] | None  # the box last fitted, None for whole cutouts
     iteration_epsfs: list[Array[f64, 2]]  # the model's image after each pass
     initial_epsf: Array[f64, 2] | None  # the image it started from, None for nothing
-    iterations_made: list[EPSFIteration]  # how each pass went
+    _iterations_made: list[EPSFIteration]  # how each pass went
     center_asymmetry: tuple[f64, f64] | None  # centre of mass less centre of symmetry, pixels
     converged: bool  # whether they had settled by the last pass
     nonuniform_phases: bool  # whether the stars fall unevenly on the pixels, so are misplaced
@@ -58,7 +58,7 @@ class EPSFBuildResults(Struct):
     @property
     def iteration_info(self) -> DataFrame[EPSFIteration]:
         """How each pass went, a row each. Each read makes the table anew."""
-        return DataFrame([copied_iteration(row) for row in self.iterations_made])
+        return DataFrame([copied_iteration(row) for row in self._iterations_made])
 
     def plot_iterations(
         self, *, iterations: list[int] | None = None, show_smoothed: bool | None = None,
@@ -87,7 +87,7 @@ class EPSFBuildResults(Struct):
             before = self._before(k)
             draw_pass(
                 fig, row, self.iteration_epsfs[k], before, final,
-                f"Iteration {k + 1} ({self.iterations_made[k].stage})", cmap, diff_cmap,
+                f"Iteration {k + 1} ({self._iterations_made[k].stage})", cmap, diff_cmap,
             )
         if last_row:
             draw_pass(

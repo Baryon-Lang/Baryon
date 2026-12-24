@@ -26,6 +26,14 @@ The runtime splits the iterations into chunks and hands them to a thread pool si
 machine's cores, started on the first parallel loop. A program starts no threads without a
 `prange`, unless it calls a library function that runs one or reads an
 [array file](files-and-processes.md#array-files) of more than 4 MiB.
+Inside a chunk the iterations run in order, as a `range` loop does and as fast: the compiler checks
+the indices once for the whole chunk where it can, and runs several iterations at once where the
+processor allows, [mathematical functions](array-functions.md#in-loops) included.
+
+**Use `prange` for work that lasts a millisecond or more.** Handing the chunks to the cores costs up
+to 0.2 milliseconds for each loop, however little the loop does: on four cores 1,000 square roots
+take 0.17 milliseconds with `prange` and 0.001 with `range`. A loop over a small array is best
+written with `range`, and a function that gets arrays of any length can choose by `len`.
 
 `prange` drives only a `for` statement, never a comprehension. To build a list or array in
 parallel, make it first and fill it by index:
@@ -290,7 +298,9 @@ blocks it makes and combines cost as much as the pair arithmetic it saves.
 A shared random number generator would be a shared variable written by every iteration, which rule
 3 rejects. Use a counter-based generator with one stream per iteration or chunk instead, as in the
 [Monte Carlo example](../examples/monte_carlo_pi.byn): `Philox(SEED, stream=chunk)`. The results are
-then reproducible from one seed, whatever the thread count.
+then reproducible from one seed, whatever the thread count. A generator from
+[`default_rng`](random-numbers.md#default_rng) draws one number after another, so draw
+from it before the loop.
 
 ## `simd`
 

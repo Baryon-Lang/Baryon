@@ -17,12 +17,12 @@ from coordinates_dated import DatedFrame
 from coordinates_dated_many import HeldMany, held_at
 from coordinates_dated_rows import RowFrames, Rows, one_frame, row_frames
 from coordinates_dated_paths import OBSTIME, Held, negative_distance
-from coordinates_frame_paths import FrameStep, PathEnds
+from coordinates_frame_paths import FrameStep
 from coordinates_frames import ICRS_FRAME
 from coordinates_lengths import LENGTH_PC
 from coordinates_sky_parts import equinox_time, has_rates, held_length, held_parsecs, moved_place
 from coordinates_sky_parts import turned, unit_name
-from coordinates_sky_paths import ManyPaths
+from coordinates_sky_paths import ManyPaths, path_for_all
 from astrobaryon_frames import space_motion_full
 from erfa import ErfaError
 from math import isnan, nan, sin
@@ -69,9 +69,7 @@ def turned_many(
 
 def turned_alike(h: HeldMany, step: FrameStep, part_velocity: bool) -> HeldMany:
     """Every position of `h` turned by the one `step`, as `turned_many` turns them."""
-    ends = PathEnds(ICRS_FRAME, 0.0, 0.0, ICRS_FRAME, 0.0, 0.0)
-    return turned_many(h, ManyPaths(ends, 0, None, None, None, None, False, [step]),
-                       part_velocity)
+    return turned_many(h, path_for_all([step]), part_velocity)
 
 
 def fk4_times(
@@ -101,7 +99,7 @@ def times_filled(time: Time[f64], n: int) -> Time[Array[f64, 1]]:
     assert times is not None
     times.jd1 = Array.fill(n, time.jd1)
     times.jd2 = Array.fill(n, time.jd2)
-    times.format_code = time.format_code
+    times._format_code = time._format_code
     times.precision = time.precision
     return times
 
@@ -191,11 +189,11 @@ def any_given(values: Array[f64, 1]) -> bool:
 
 
 def many_longitudes(h: HeldMany) -> Longitude[Array[f64, 1]]:
-    """The held longitudes as a `Longitude`, in the unit they are held in. They lie in 0 to
-    360° already, so nothing is wrapped and `Longitude`'s `ValueError` cannot happen."""
+    """The held longitudes as a `Longitude` in degrees, as `held_longitude` gives one. They are
+    numbers `Longitude` takes, so its `ValueError` cannot happen."""
     longitude: Longitude[Array[f64, 1]] | None = None
     try:
-        longitude = Longitude(h.lon, unit_name(h.unit_code))
+        longitude = Longitude(angles_to(h.lon, unit_name(h.unit_code), "deg"), "deg")
     except ValueError as error:
         assert False, error.message
     assert longitude is not None
@@ -203,11 +201,11 @@ def many_longitudes(h: HeldMany) -> Longitude[Array[f64, 1]]:
 
 
 def many_latitudes(h: HeldMany) -> Latitude[Array[f64, 1]]:
-    """The held latitudes as a `Latitude`, in the unit they are held in. They lie within ±90°,
-    so `Latitude`'s `ValueError` cannot happen."""
+    """The held latitudes as a `Latitude` in degrees, as `held_latitude` gives one. All are
+    within ±90°, so `Latitude`'s `ValueError` cannot happen."""
     latitude: Latitude[Array[f64, 1]] | None = None
     try:
-        latitude = Latitude(h.lat, unit_name(h.unit_code))
+        latitude = Latitude(angles_to(h.lat, unit_name(h.unit_code), "deg"), "deg")
     except ValueError as error:
         assert False, error.message
     assert latitude is not None
@@ -345,15 +343,21 @@ def rows_copy(rows: Rows[Array[f64, 1]] | None) -> Rows[Array[f64, 1]] | None:
                 rows.yp.copy())
 
 
+def times_paired(rows: Rows[Array[f64, 1]], n: int) -> Raises[None, ValueError]:
+    """Raise `ValueError` when a frame of `rows`' times does not have one for each of `n`
+    positions, where AstroPy cannot broadcast the two."""
+    count = rows.utc1.shape[0]
+    if count != n:
+        raise ValueError(f"{n} positions cannot be paired with a frame of {count} times")
+
+
 def row_frames_for(
     frame: DatedFrame, obstime: Time[Array[f64, 1]], rows: Rows[Array[f64, 1]], n: int,
 ) -> Raises[RowFrames, ValueError]:
     """`frame` remade at each of `obstime`'s times for `n` positions, one time each. Raises
-    `ValueError` when there are not `n` times, where AstroPy cannot broadcast the two, and the
-    error of a time ERFA refuses."""
-    count = rows.utc1.shape[0]
-    if count != n:
-        raise ValueError(f"{n} positions cannot be paired with a frame of {count} times")
+    `ValueError` when there are not `n` times (`times_paired`), and the error of a time ERFA
+    refuses."""
+    times_paired(rows, n)
     return row_frames(frame, obstime, rows)
 
 
@@ -395,24 +399,25 @@ def many_made(
 
 def moved_many(
     h: HeldMany, pm_lon_coslat: Array[f64, 1], pm_lat: Array[f64, 1],
-    radial_velocity_km_s: Array[f64, 1], start: Time[Array[f64, 1]] | None, end: Time[f64],
-    moved: bool, code: int,
+    radial_velocity_km_s: Array[f64, 1], start: Time[Array[f64, 1]] | None,
+    end: Time[Array[f64, 1]], moved: bool, code: int,
 ) -> Raises[tuple[HeldMany, Array[f64, 1], Array[f64, 1], Array[f64, 1]], ValueError]:
-    """Every position of `h` moved by its own proper motion, radial velocity and distance from
-    its own time in `start` to `end`, with each motion at `end`, as AstroPy's
-    `apply_space_motion` moves an array of them: each element has the bits `moved_place` gives
-    one position. The times go to TDB once, as arrays, so each position costs one `pmsafe`.
+    """Every position of `h` moved by its own proper motion, radial velocity and distance from its
+    own time in `start` to its own in `end`, or the one time there, with each motion then, as
+    AstroPy's `apply_space_motion` moves an array of them: each element has the bits `moved_place`
+    gives one position. The times go to TDB once, as arrays, so each position costs one `pmsafe`.
 
     Raises the `ValueError` one position raises: for no `start`, a transform that `moved` the
     positions, a frame other than ICRS, and the first position with no proper motion or whose
     `pmsafe` fails."""
     if start is None or moved or code != ICRS_FRAME:
-        moved_place(0.0, 0.0, 0.0, 0.0, nan, nan, None if start is None else start.at(0), end,
-                    moved, code)
+        moved_place(0.0, 0.0, 0.0, 0.0, nan, nan, None if start is None else start.at(0),
+                    end.at(0), moved, code)
     assert start is not None
     n = h.lon.shape[0]
     first = _tdb_once(start)
-    last = end.tdb
+    last = _tdb_once(end)
+    step = 0 if len(end) == 1 else 1
     lon = degrees_many(h.lon, h.unit_code)
     lat = degrees_many(h.lat, h.unit_code)
     distance = many_parsecs(h)
@@ -433,7 +438,8 @@ def moved_many(
                 place = space_motion_full(
                     lon[i], lat[i], (pm_lon_coslat[i], pm_lat[i]), 0.0 if isnan(far) else far,
                     not isnan(far), 0.0 if isnan(velocity) else velocity, not isnan(velocity),
-                    (first.jd1[i], first.jd2[i], last.jd1, last.jd2),
+                    (first.jd1[i], first.jd2[i], last.jd1[i * step],
+                     last.jd2[i * step]),
                 )
                 out_lon[i] = place[0]
                 out_lat[i] = place[1]
@@ -446,8 +452,8 @@ def moved_many(
                 failed = min(failed, i)
     if failed != NO_FAILURE:
         moved_place(lon[failed], lat[failed], pm_lon_coslat[failed], pm_lat[failed],
-                    distance[failed], radial_velocity_km_s[failed], start.at(failed), end, moved,
-                    code)
+                    distance[failed], radial_velocity_km_s[failed], start.at(failed),
+                    end.at(failed * step), moved, code)
     held = Held(out_lon, out_lat, 2, out_distance, LENGTH_PC, False, Array.zeros(n),
                 Array.zeros(n), Array.zeros(n))
     return (held, out_across, out_up, out_velocity)

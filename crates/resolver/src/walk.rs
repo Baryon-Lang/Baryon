@@ -3,7 +3,7 @@
 use crate::imports::Importer;
 use crate::items::{Binding, ModuleItems, imports};
 use crate::python_names::built_in_note;
-use crate::scopes::{Scope, ScopeKind, Scopes};
+use crate::scopes::{Scope, ScopeKind, Scopes, UNUSED};
 use database::{BUILTINS, Definition, File};
 use diagnostics::Diagnostic;
 use std::collections::BTreeMap;
@@ -12,11 +12,11 @@ use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 /// Resolves the names of one file, collecting each name's definition and the errors found.
 pub(crate) struct Walker<'a> {
     /// The file's tree.
-    tree: &'a SyntaxTree,
+    pub(crate) tree: &'a SyntaxTree,
     /// The file's text, for reading names.
-    text: &'a str,
+    pub(crate) text: &'a str,
     /// Resolves imports against the package.
-    importer: Importer<'a>,
+    pub(crate) importer: Importer<'a>,
     /// The scopes in effect at the current node.
     scopes: Scopes,
     /// Each resolved `Name` node and its definition.
@@ -77,7 +77,7 @@ impl<'a> Walker<'a> {
 
     /// Keeps a resolved definition, or records the error and keeps nothing. Each name of
     /// `from numpy import array, sin` fails for the same missing module, which is reported once.
-    fn settle(&mut self, result: Result<Definition, Diagnostic>) -> Option<Definition> {
+    pub(crate) fn settle(&mut self, result: Result<Definition, Diagnostic>) -> Option<Definition> {
         result
             .map_err(|diagnostic| {
                 if !self.diagnostics.contains(&diagnostic) {
@@ -88,8 +88,15 @@ impl<'a> Walker<'a> {
     }
 
     /// The text of a `Name` node.
-    fn name(&self, node: NodeId) -> &'a str {
+    pub(crate) fn name(&self, node: NodeId) -> &'a str {
         self.tree.text(node, self.text)
+    }
+
+    /// Whether `node` is the name `_`, which holds nothing: each one written as a target is a
+    /// binding of its own, so each may take a value of another type, and none can be read
+    /// (decision 0113).
+    pub(crate) fn is_unused(&self, node: NodeId) -> bool {
+        self.tree.kind(node) == SyntaxKind::Name && self.name(node) == UNUSED
     }
 
     /// Walks the statements that are children of `node` with role `Body`.
@@ -131,6 +138,7 @@ impl<'a> Walker<'a> {
     /// error type, and the name is not visible after the clause (roadmap 1.9.32).
     fn parts(&mut self, node: NodeId) {
         let handler = self.tree.kind(node) == SyntaxKind::ExceptHandler;
+        let augmented = self.tree.kind(node) == SyntaxKind::AugmentedAssign;
         let mut scoped = false;
         for child in self.tree.children(node).collect::<Vec<_>>() {
             let role = self.tree.node(child).role();
@@ -141,6 +149,9 @@ impl<'a> Walker<'a> {
                 self.scopes.push(scope);
                 scoped = true;
                 self.bind(child, self.name(child));
+            } else if role == Role::Target && augmented && self.is_unused(child) {
+                // `_ += 1` reads what it changes, and `_` holds nothing to read.
+                self.read(child);
             } else if role == Role::Target {
                 self.target(child);
             } else if role == Role::Pattern {
@@ -264,6 +275,9 @@ impl<'a> Walker<'a> {
     /// array in `grid[i] = 0.0`, is read.
     fn target(&mut self, node: NodeId) {
         match self.tree.kind(node) {
+            SyntaxKind::Name if self.is_unused(node) => {
+                self.references.insert(node, Definition::Local(node));
+            }
             SyntaxKind::Name => self.bind(node, self.name(node)),
             SyntaxKind::Tuple | SyntaxKind::List => {
                 for item in self.tree.children(node).collect::<Vec<_>>() {
@@ -345,6 +359,17 @@ impl<'a> Walker<'a> {
     /// Resolves a name that is read, reporting it if it refers to nothing.
     fn read(&mut self, node: NodeId) -> Option<Definition> {
         let name = self.name(node);
+        if name == UNUSED {
+            self.diagnostics.push(
+                Diagnostic::error("`_` holds nothing, so it cannot be read")
+                    .with_primary(self.tree.span(node), "read here")
+                    .with_note(
+                        "`_` stands for a value the program does not need; to use the value, write a \
+                         name such as `value` in place of `_`, where it is set and here",
+                    ),
+            );
+            return None;
+        }
         let definition = if let Some(found) = self.scopes.lookup(name) {
             found.clone()?
         } else if let Some(library) = self.importer.library("builtins", name) {
@@ -426,78 +451,5 @@ impl<'a> Walker<'a> {
         }
         self.children(node, Role::Body);
         self.scopes.pop();
-    }
-
-    /// Adds to `scope` every name that the statements in the body of `node` bind, in source
-    /// order, without entering nested functions or classes.
-    fn collect_block(&mut self, node: NodeId, scope: &mut Scope) {
-        for statement in self
-            .tree
-            .children_with(node, Role::Body)
-            .collect::<Vec<_>>()
-        {
-            self.collect(statement, scope);
-        }
-    }
-
-    /// Adds to `scope` every name that `node`, a statement or clause, binds.
-    fn collect(&mut self, node: NodeId, scope: &mut Scope) {
-        let kind = self.tree.kind(node);
-        match kind {
-            SyntaxKind::FunctionDefinition | SyntaxKind::ClassDefinition => {
-                if let Some(name) = self.tree.child(node, Role::Name) {
-                    scope.bind(self.name(name), Some(Definition::Local(name)));
-                }
-                return;
-            }
-            SyntaxKind::Import | SyntaxKind::ImportFrom => {
-                for import in imports(self.tree, self.text, node) {
-                    let result = self.importer.resolve(self.tree, &import);
-                    let definition = self.settle(result);
-                    scope.bind(&import.name, definition);
-                }
-                return;
-            }
-            _ => {}
-        }
-        for child in self.tree.children(node).collect::<Vec<_>>() {
-            let role = self.tree.node(child).role();
-            let child_kind = self.tree.kind(child);
-            if role == Role::Target || role == Role::Name && kind == SyntaxKind::TypeAlias {
-                self.collect_target(child, scope);
-            } else if role == Role::Pattern {
-                self.collect_pattern(child, scope);
-            } else if !child_kind.is_expression() {
-                self.collect(child, scope);
-            }
-        }
-    }
-
-    /// Adds the names a target binds to `scope`.
-    fn collect_target(&self, node: NodeId, scope: &mut Scope) {
-        match self.tree.kind(node) {
-            SyntaxKind::Name => scope.bind(self.name(node), Some(Definition::Local(node))),
-            SyntaxKind::Tuple | SyntaxKind::List | SyntaxKind::Starred => {
-                for item in self.tree.children(node) {
-                    self.collect_target(item, scope);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    /// Adds the names a pattern captures to `scope`.
-    fn collect_pattern(&self, node: NodeId, scope: &mut Scope) {
-        let kind = self.tree.kind(node);
-        for child in self.tree.children(node) {
-            match self.tree.node(child).role() {
-                Role::Name if kind == SyntaxKind::PatternKeyword => {}
-                Role::Name | Role::Rest => {
-                    scope.bind(self.name(child), Some(Definition::Local(child)));
-                }
-                Role::Class | Role::Key | Role::Value => {}
-                _ => self.collect_pattern(child, scope),
-            }
-        }
     }
 }

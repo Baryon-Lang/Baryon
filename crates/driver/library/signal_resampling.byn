@@ -1,0 +1,189 @@
+"""A signal at another rate, and its analytic signal: `resample`, `resample_poly`, `decimate`,
+`upfirdn` and `hilbert` (roadmap 3.36.3). An internal file: a program imports from `signal`.
+
+The steps are those of SciPy 1.18's `_signaltools.py`, whose license is in THIRD-PARTY-NOTICES.md.
+"""
+
+from fft import fft, ifft, irfft, rfft
+from signal_filtering import sosfilt, sosfiltfilt
+from signal_fir import firwin
+from signal_iir import cheby1
+from signal_windows import get_window
+
+
+def hilbert(x: Array[f64, 1], N: int | None = None) -> Array[complex128, 1]:
+    """The analytic signal of `x`, as `scipy.signal.hilbert`: its real part is `x`, its size is the
+    envelope and its angle the phase of the wave. `N` is the length of the transform."""
+    size = len(x)
+    if N is not None:
+        size = N
+    assert size > 0, "N must be positive."
+    values = Array.fill(size, complex(0.0, 0.0))
+    for k in range(min(size, len(x))):
+        values[k] = complex(x[k], 0.0)
+    spectrum = fft(values)
+    # Twice the positive frequencies and none of the negative ones.
+    for k in range(1, size):
+        if 2 * k < size:
+            spectrum[k] = spectrum[k] * 2.0
+        elif 2 * k > size:
+            spectrum[k] = complex(0.0, 0.0)
+    return ifft(spectrum)
+
+
+def _resampled(x: Array[f64, 1], num: int, window: Array[f64, 1] | None) -> Array[f64, 1]:
+    """`resample`, with a weight for each frequency, the middle one that of 0."""
+    n = len(x)
+    assert n > 0 and num > 0, "`x` and the new signal must have at least one sample"
+    spectrum = rfft(x)
+    if window is not None:
+        # The weights of a frequency and its negative are averaged.
+        zero = n // 2
+        for k in range(len(spectrum)):
+            weight = window[(zero + k) % n]
+            if k > 0:
+                weight = (weight + window[(zero + n - k) % n]) / 2.0
+            spectrum[k] = spectrum[k] * weight
+    kept = min(num, n)
+    result = Array.fill(num // 2 + 1, complex(0.0, 0.0))
+    for k in range(kept // 2 + 1):
+        result[k] = spectrum[k]
+    if kept % 2 == 0 and num != n:
+        # The highest frequency kept stands for itself and its negative on one side only.
+        result[kept // 2] = result[kept // 2] * (2.0 if num < n else 0.5)
+    return irfft(result, num) * (f64(num) / f64(n))
+
+
+def resample(x: Array[f64, 1], num: int) -> Array[f64, 1]:
+    """`x` at `num` samples over the same time, as `scipy.signal.resample`: the wave with the same
+    Fourier series, so `x` is taken to repeat. `window` weighs the frequencies, to calm the ringing
+    of a jump. For a signal that does not repeat, take `resample_poly`."""
+    return _resampled(x, num, None)
+
+
+def resample(x: Array[f64, 1], num: int, *, window: str) -> Array[f64, 1]:
+    """`resample` with the frequencies weighed by the window called `window`."""
+    return _resampled(x, num, get_window(window, len(x)))
+
+
+def resample(x: Array[f64, 1], num: int, *, window: tuple[str, f64]) -> Array[f64, 1]:
+    """`resample` with the frequencies weighed by a window that has a parameter."""
+    return _resampled(x, num, get_window(window, len(x)))
+
+
+def resample(
+    x: Array[f64, 1], num: int, t: Array[f64, 1]
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """`resample` and the times of the new samples, for `x` taken at the evenly spaced `t`."""
+    step = (t[1] - t[0]) * f64(len(x)) / f64(num)
+    return _resampled(x, num, None), Array([t[0] + step * f64(k) for k in range(num)])
+
+
+def upfirdn(h: Array[f64, 1], x: Array[f64, 1], up: int = 1, down: int = 1) -> Array[f64, 1]:
+    """`x` with `up - 1` zeros after each sample, then the filter `h`, then one sample in `down`, as
+    `scipy.signal.upfirdn`, computing only what is kept."""
+    assert up >= 1 and down >= 1, "Both up and down must be >= 1"
+    assert len(h) > 0 and len(x) > 0, "`h` and `x` must have at least one value"
+    result = Array.zeros(((len(x) - 1) * up + len(h) - 1) // down + 1)
+    for i in range(len(result)):
+        place = i * down
+        # The samples whose zeros and all lie under the filter.
+        first = max((place - len(h) + up) // up, 0)
+        last = min(place // up, len(x) - 1)
+        total = 0.0
+        for k in range(first, last + 1):
+            total += h[place - k * up] * x[k]
+        result[i] = total
+    return result
+
+
+def _common(a: int, b: int) -> int:
+    """The greatest common divisor of two positive numbers."""
+    while b > 0:
+        a, b = b, a % b
+    return a
+
+
+def _by_filter(x: Array[f64, 1], up: int, down: int, taps: Array[f64, 1]) -> Array[f64, 1]:
+    """`resample_poly` for `up` and `down` without a common factor."""
+    count = (len(x) * up + down - 1) // down
+    half = (len(taps) - 1) // 2
+    before = down - half % down
+    skipped = (half + before) // down
+    # Enough zeros after the filter for its output to reach the last sample.
+    needed = (count + skipped - 1) * down + 1 - (len(x) - 1) * up
+    padded = Array.zeros(max(before + len(taps), needed))
+    padded[before : before + len(taps)] = taps * f64(up)
+    return upfirdn(padded, x, up, down)[skipped : skipped + count].copy()
+
+
+def resample_poly(
+    x: Array[f64, 1],
+    up: int,
+    down: int,
+    *,
+    window: tuple[str, f64] = ("kaiser", 5.0),
+    padtype: str = "constant",
+) -> Array[f64, 1]:
+    """`x` at `up / down` times its rate, as `scipy.signal.resample_poly`: a filter without feedback
+    that takes away what the new rate cannot hold. The signal is taken as 0 past its ends, or
+    with `padtype` as its "mean", "minimum" or "maximum", which leaves no step there."""
+    assert up >= 1 and down >= 1, "up and down must be >= 1"
+    common = _common(up, down)
+    more = up // common
+    fewer = down // common
+    if more == 1 and fewer == 1:
+        return x.copy()
+    half = 10 * max(more, fewer)
+    taps = firwin(2 * half + 1, 1.0 / f64(max(more, fewer)), window=window)
+    level = 0.0
+    if padtype == "mean":
+        level = x.mean()
+    elif padtype == "minimum":
+        level = x.min()
+    elif padtype == "maximum":
+        level = x.max()
+    else:
+        assert padtype == "constant", "padtype must be 'constant', 'mean', 'minimum' or 'maximum'"
+    return _by_filter(x - level, more, fewer, taps) + level
+
+
+def resample_poly(
+    x: Array[f64, 1], up: int, down: int, *, window: Array[f64, 1]
+) -> Array[f64, 1]:
+    """`resample_poly` with the filter's coefficients as an array."""
+    assert up >= 1 and down >= 1, "up and down must be >= 1"
+    common = _common(up, down)
+    if up == down:
+        return x.copy()
+    return _by_filter(x, up // common, down // common, window)
+
+
+def decimate(
+    x: Array[f64, 1],
+    q: int,
+    n: int | None = None,
+    ftype: str = "iir",
+    *,
+    zero_phase: bool = True,
+) -> Array[f64, 1]:
+    """One sample in `q` of `x`, after a filter that takes away what they cannot hold, as
+    `scipy.signal.decimate`. `ftype` "iir" is a Chebyshev filter of order `n`, 8 unless given, and
+    "fir" one without feedback of `n + 1` coefficients, 20 `q` unless given. `zero_phase` moves
+    nothing in time. For `q` above 13 decimate twice."""
+    assert q >= 1, "q must be a positive integer"
+    if ftype == "fir":
+        order = 20 * q
+        if n is not None:
+            order = n
+        taps = firwin(order + 1, 1.0 / f64(q), window="hamming")
+        if zero_phase:
+            return resample_poly(x, 1, q, window=taps)
+        return upfirdn(taps, x, 1, q)[0 : (len(x) + q - 1) // q].copy()
+    assert ftype == "iir", "invalid ftype"
+    order = 8
+    if n is not None:
+        order = n
+    sos = cheby1(order, 0.05, 0.8 / f64(q), output="sos")
+    y = sosfiltfilt(sos, x) if zero_phase else sosfilt(sos, x)
+    return y[::q].copy()

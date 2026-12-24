@@ -1,0 +1,300 @@
+"""Peaks: `find_peaks`, how far each stands out and how wide it is (roadmap 3.36.3). An internal
+file: a program imports from `signal`.
+
+The steps follow SciPy 1.18's `_peak_finding.py` and `_peak_finding_utils.pyx`, whose license is in
+THIRD-PARTY-NOTICES.md.
+"""
+
+from math import ceil
+
+
+class PeakProperties(Struct):
+    """What `find_peaks` measured of each peak it kept, in the peaks' order. SciPy has a dict with
+    these keys, `properties["prominences"]`; here it is `properties.prominences`. A measure that no
+    condition asked for is empty."""
+
+    plateau_sizes: Array[int, 1]
+    """How many values the flat top has, for `plateau_size`."""
+    left_edges: Array[int, 1]
+    """Where the flat top starts, for `plateau_size`."""
+    right_edges: Array[int, 1]
+    """Where it ends, for `plateau_size`."""
+    peak_heights: Array[f64, 1]
+    """The signal at the peak, for `height`."""
+    left_thresholds: Array[f64, 1]
+    """How far the peak is above the value before it, for `threshold`."""
+    right_thresholds: Array[f64, 1]
+    """How far it is above the value after it, for `threshold`."""
+    prominences: Array[f64, 1]
+    """How far the peak stands above the higher of the two dips beside it, for `prominence` and
+    `width`."""
+    left_bases: Array[int, 1]
+    """Where the lowest value on its left is, for `prominence` and `width`."""
+    right_bases: Array[int, 1]
+    """Where the lowest value on its right is, for `prominence` and `width`."""
+    widths: Array[f64, 1]
+    """The width in samples, for `width`."""
+    width_heights: Array[f64, 1]
+    """The height it was measured at, for `width`."""
+    left_ips: Array[f64, 1]
+    """Where the signal crosses that height on the left, for `width`."""
+    right_ips: Array[f64, 1]
+    """Where it crosses it on the right, for `width`."""
+
+    def _kept(self, keep: Array[bool, 1]) -> PeakProperties:
+        """The properties of the peaks that `keep` marks."""
+        return PeakProperties(
+            _chosen(self.plateau_sizes, keep),
+            _chosen(self.left_edges, keep),
+            _chosen(self.right_edges, keep),
+            _chosen(self.peak_heights, keep),
+            _chosen(self.left_thresholds, keep),
+            _chosen(self.right_thresholds, keep),
+            _chosen(self.prominences, keep),
+            _chosen(self.left_bases, keep),
+            _chosen(self.right_bases, keep),
+            _chosen(self.widths, keep),
+            _chosen(self.width_heights, keep),
+            _chosen(self.left_ips, keep),
+            _chosen(self.right_ips, keep),
+        )
+
+
+def _chosen[T: Number](values: Array[T, 1], keep: Array[bool, 1]) -> Array[T, 1]:
+    """The `values` that `keep` marks, or none where they were not measured."""
+    return values.copy() if len(values) == 0 else values[keep]
+
+
+def _maxima(x: Array[f64, 1]) -> tuple[Array[int, 1], Array[int, 1], Array[int, 1]]:
+    """The middle, the first and the last position of each value or run of equal values with lower
+    ones on both sides."""
+    middles: list[int] = []
+    lefts: list[int] = []
+    rights: list[int] = []
+    i = 1
+    while i < len(x) - 1:
+        if x[i - 1] < x[i]:
+            ahead = i + 1
+            while ahead < len(x) - 1 and x[ahead] == x[i]:
+                ahead += 1
+            if x[ahead] < x[i]:
+                middles.append((i + ahead - 1) // 2)
+                lefts.append(i)
+                rights.append(ahead - 1)
+                i = ahead
+        i += 1
+    return Array(middles), Array(lefts), Array(rights)
+
+
+def _apart(peaks: Array[int, 1], heights: Array[f64, 1], distance: f64) -> Array[bool, 1]:
+    """Which peaks stay when each, the highest first, removes the lower ones nearer than
+    `distance`."""
+    gap = ceil(distance)
+    keep = Array.fill(len(peaks), True)
+    order = heights.argsort()
+    for i in range(len(peaks) - 1, -1, -1):
+        j = order[i]
+        if keep[j]:
+            k = j - 1
+            while k >= 0 and peaks[j] - peaks[k] < gap:
+                keep[k] = False
+                k -= 1
+            k = j + 1
+            while k < len(peaks) and peaks[k] - peaks[j] < gap:
+                keep[k] = False
+                k += 1
+    return keep
+
+
+def peak_prominences(
+    x: Array[f64, 1], peaks: Array[int, 1], wlen: int | None = None
+) -> tuple[Array[f64, 1], Array[int, 1], Array[int, 1]]:
+    """How far each of `peaks` stands above the higher of the two dips beside it, and where the dips
+    are, as `scipy.signal.peak_prominences`. A dip is the lowest value between the peak and the next
+    higher one, looked for within `wlen` samples about the peak where that is given."""
+    prominences = Array.zeros(len(peaks))
+    lefts = peaks.copy()
+    rights = peaks.copy()
+    for p in range(len(peaks)):
+        peak = peaks[p]
+        assert peak >= 0 and peak < len(x), "a peak is not a valid index for `x`"
+        first = 0
+        last = len(x) - 1
+        if wlen is not None:
+            assert wlen > 1, "`wlen` must be larger than 1"
+            reach = (wlen + 1 - wlen % 2) // 2
+            first = max(peak - reach, 0)
+            last = min(peak + reach, last)
+        top = x[peak]
+        left_least = top
+        i = peak
+        while i >= first and x[i] <= top:
+            if x[i] < left_least:
+                left_least = x[i]
+                lefts[p] = i
+            i -= 1
+        right_least = top
+        i = peak
+        while i <= last and x[i] <= top:
+            if x[i] < right_least:
+                right_least = x[i]
+                rights[p] = i
+            i += 1
+        prominences[p] = top - max(left_least, right_least)
+    return prominences, lefts, rights
+
+
+def peak_widths(
+    x: Array[f64, 1], peaks: Array[int, 1], rel_height: f64 = 0.5, wlen: int | None = None
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+    """The width of each of `peaks` in samples, the height it is measured at, and where the signal
+    crosses that height on the left and the right, as `scipy.signal.peak_widths`. The height is
+    `rel_height` of the prominence below the top: 0.5 is half way down, 1 at the foot."""
+    prominences, lefts, rights = peak_prominences(x, peaks, wlen)
+    return _widths(x, peaks, rel_height, prominences, lefts, rights)
+
+
+def _widths(
+    x: Array[f64, 1],
+    peaks: Array[int, 1],
+    rel_height: f64,
+    prominences: Array[f64, 1],
+    lefts: Array[int, 1],
+    rights: Array[int, 1],
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+    """`peak_widths` of peaks whose prominences are known."""
+    assert rel_height >= 0.0, "`rel_height` must be greater or equal to 0.0"
+    widths = Array.zeros(len(peaks))
+    heights = Array.zeros(len(peaks))
+    starts = Array.zeros(len(peaks))
+    ends = Array.zeros(len(peaks))
+    for p in range(len(peaks)):
+        height = x[peaks[p]] - prominences[p] * rel_height
+        i = peaks[p]
+        while i > lefts[p] and height < x[i]:
+            i -= 1
+        start = f64(i)
+        if x[i] < height:
+            start += (height - x[i]) / (x[i + 1] - x[i])
+        i = peaks[p]
+        while i < rights[p] and height < x[i]:
+            i += 1
+        end = f64(i)
+        if x[i] < height:
+            end -= (height - x[i]) / (x[i - 1] - x[i])
+        widths[p] = end - start
+        heights[p] = height
+        starts[p] = start
+        ends[p] = end
+    return widths, heights, starts, ends
+
+
+def _at_least(values: Array[f64, 1], least: f64) -> Array[bool, 1]:
+    """Which of `values` are `least` or more."""
+    return values >= least
+
+
+def find_peaks(
+    x: Array[f64, 1],
+    height: f64 | None = None,
+    threshold: f64 | None = None,
+    distance: f64 | None = None,
+    prominence: f64 | None = None,
+    width: f64 | None = None,
+    wlen: int | None = None,
+    rel_height: f64 = 0.5,
+    plateau_size: int | None = None,
+) -> tuple[Array[int, 1], PeakProperties]:
+    """The positions of the peaks of `x`, and what was measured of them, as
+    `scipy.signal.find_peaks`. A peak is a value higher than both its neighbours, or the middle of a
+    flat top. Each condition is the least a peak must have:
+
+    - `height`: the value itself.
+    - `threshold`: how far it is above each neighbour.
+    - `distance`: samples to the next peak kept, the lower of two too near going first.
+    - `prominence`: how far it stands above the dips beside it. For noisy data the one to use.
+    - `width`: samples across, `rel_height` of its prominence below the top.
+    - `plateau_size`: samples in a flat top.
+
+    `prominence` and `width` look `wlen` samples about a peak where that is given. For a greatest
+    value choose from the result: `peaks[found.prominences <= 0.6]`."""
+    assert distance is None or distance >= 1.0, "`distance` must be greater or equal to 1"
+    peaks, lefts, rights = _maxima(x)
+    empty: Array[f64, 1] = Array.zeros(0)
+    none = peaks[0:0].copy()
+    found = PeakProperties(
+        none.copy(), none.copy(), none.copy(), empty.copy(), empty.copy(), empty.copy(),
+        empty.copy(), none.copy(), none.copy(), empty.copy(), empty.copy(), empty.copy(),
+        empty.copy(),
+    )
+    if plateau_size is not None:
+        found.plateau_sizes = rights - lefts + 1
+        found.left_edges = lefts.copy()
+        found.right_edges = rights.copy()
+        keep = found.plateau_sizes >= plateau_size
+        peaks = peaks[keep]
+        found = found._kept(keep)
+    if height is not None:
+        found.peak_heights = x[peaks]
+        keep = _at_least(found.peak_heights, height)
+        peaks = peaks[keep]
+        found = found._kept(keep)
+    if threshold is not None:
+        found.left_thresholds = x[peaks] - x[peaks - 1]
+        found.right_thresholds = x[peaks] - x[peaks + 1]
+        keep = _at_least(found.left_thresholds, threshold)
+        keep = keep & _at_least(found.right_thresholds, threshold)
+        peaks = peaks[keep]
+        found = found._kept(keep)
+    if distance is not None:
+        keep = _apart(peaks, x[peaks], distance)
+        peaks = peaks[keep]
+        found = found._kept(keep)
+    if prominence is not None or width is not None:
+        prominences, bases, ends = peak_prominences(x, peaks, wlen)
+        found.prominences = prominences
+        found.left_bases = bases
+        found.right_bases = ends
+    if prominence is not None:
+        keep = _at_least(found.prominences, prominence)
+        peaks = peaks[keep]
+        found = found._kept(keep)
+    if width is not None:
+        widths, heights, starts, stops = _widths(
+            x, peaks, rel_height, found.prominences, found.left_bases, found.right_bases
+        )
+        found.widths = widths
+        found.width_heights = heights
+        found.left_ips = starts
+        found.right_ips = stops
+        keep = _at_least(found.widths, width)
+        peaks = peaks[keep]
+        found = found._kept(keep)
+    return peaks, found
+
+
+def _extrema(data: Array[f64, 1], order: int, sign: f64) -> Array[int, 1]:
+    """Where `sign` times `data` is above the `order` values on each side."""
+    assert order >= 1, "Order must be an int >= 1"
+    last = len(data) - 1
+    found: list[int] = []
+    for i in range(len(data)):
+        above = True
+        for shift in range(1, order + 1):
+            value = sign * data[i]
+            above = above and value > sign * data[min(i + shift, last)]
+            above = above and value > sign * data[max(i - shift, 0)]
+        if above:
+            found.append(i)
+    return Array(found)
+
+
+def argrelmax(data: Array[f64, 1], *, order: int = 1) -> tuple[Array[int, 1]]:
+    """Where `data` is above the `order` values on each side, as the only item of a tuple, as
+    `scipy.signal.argrelmax`: `argrelmax(x)[0]`. The first and last value never are."""
+    return (_extrema(data, order, 1.0),)
+
+
+def argrelmin(data: Array[f64, 1], *, order: int = 1) -> tuple[Array[int, 1]]:
+    """Where `data` is below the `order` values on each side, as `scipy.signal.argrelmin`."""
+    return (_extrema(data, order, -1.0),)

@@ -11,6 +11,7 @@ A sky aperture's size is carried to pixels through the system's Jacobian at its 
 from astrobaryon.units import arcsec as _arcsec, deg as _deg
 from coordinates_sky import SkyCoord
 
+from astrobaryon_table_positions import gathered
 from astrobaryon_wcs_wcs import WCS
 from photutils_ellipticals import EllipticalAnnulus, EllipticalAperture
 from photutils_places import chosen_places
@@ -18,6 +19,7 @@ from photutils_placing import Placed, SkyAperture
 from photutils_polygon import simple_polygon
 from photutils_regular import circle_corners, sky_ellipse_corners
 from photutils_shapes import CircularAnnulus, CircularAperture
+from photutils_shown import sky_aperture_brief, sky_aperture_text
 from photutils_skypolygon import SkyPolygonAperture
 from photutils_skysizes import carried_shape, centres_of, inner_angle, inverse_scale
 from photutils_skysizes import outer_angle, pixel_axes, positive_angle, some_positions
@@ -42,7 +44,7 @@ class SkyCircularAperture(Struct, SkyAperture):
     ```
     """
 
-    positions: list[SkyCoord]  # the centres
+    _places: list[SkyCoord]  # the centres
     r: Quantity[_arcsec]  # the radius
 
     def __init__(
@@ -50,29 +52,34 @@ class SkyCircularAperture(Struct, SkyAperture):
     ) -> Raises[None, ValueError]:
         """Circles of radius `r` about each of `positions`. Raises Photutils' `ValueError`
         for a radius that is not above zero or no positions."""
-        self.positions = some_positions(positions.copy())
+        self._places = some_positions(positions.copy())
         self.r = positive_angle(r, "r")
 
     def __init__(
         self, positions: SkyCoord[Array[f64, 1]], r: Quantity[_arcsec],
     ) -> Raises[None, ValueError]:
         """The same about every position `positions` holds."""
-        self.positions = some_positions(positions.each())
+        self._places = some_positions(positions.each())
         self.r = positive_angle(r, "r")
 
     def __init__(self, positions: SkyCoord, r: Quantity[_arcsec]) -> Raises[None, ValueError]:
         """A circle of radius `r` about the one position `positions`."""
-        self.positions = [positions]
+        self._places = [positions]
         self.r = positive_angle(r, "r")
 
     def __init__(self, other: SkyCircularAperture, at: Array[int, 1]):
         """The circles of `other` at the places `at`. Internal: indexing makes one."""
-        self.positions = [other.positions[k] for k in at]
+        self._places = [other._places[k] for k in at]
         self.r = other.r
+
+    @property
+    def positions(self) -> SkyCoord[Array[f64, 1]]:
+        """The centres, as one `SkyCoord` of them all."""
+        return gathered(self._places)
 
     def __len__(self) -> int:
         """How many circles there are."""
-        return len(self.positions)
+        return len(self._places)
 
     def __getitem__(self, index: int) -> SkyCircularAperture:
         """The one of the circles at `index`, counted from the end when negative. Panics past the
@@ -98,8 +105,8 @@ class SkyCircularAperture(Struct, SkyAperture):
     def to_pixel(self, wcs: WCS) -> Raises[CircularAperture, ValueError]:
         """The circles in `wcs`'s pixels, the radius scaled by the geometric mean of the
         system's pixel scales at the first position, as Photutils' `to_pixel`."""
-        centres = centres_of(self.positions, wcs)
-        scale = inverse_scale(wcs, centres, self.positions[0])
+        centres = centres_of(self._places, wcs)
+        scale = inverse_scale(wcs, centres, self._places[0])
         return CircularAperture(centres, self.r.value * scale)
 
     def to_pixel(
@@ -109,8 +116,8 @@ class SkyCircularAperture(Struct, SkyAperture):
         Jacobian at the first position, an ellipse wherever the pixels are not square."""
         if not as_ellipse:
             return self.to_pixel(wcs)
-        centres = centres_of(self.positions, wcs)
-        axes = pixel_axes(wcs, centres, self.positions[0])
+        centres = centres_of(self._places, wcs)
+        axes = pixel_axes(wcs, centres, self._places[0])
         return EllipticalAperture(
             centres, self.r.value * axes.width, self.r.value * axes.height,
             axes.angle * DEGREES_TO_RADIANS,
@@ -121,19 +128,35 @@ class SkyCircularAperture(Struct, SkyAperture):
         `ValueError` for fewer than 3."""
         corners = circle_corners(self.r.value, n_vertices)
         polygon = simple_polygon(corners, "vertex_offsets", crossings=False)
-        return SkyPolygonAperture(self.positions, polygon)
+        return SkyPolygonAperture(self._places, polygon)
 
     def _placed(self, wcs: WCS) -> Raises[Placed, ValueError]:
         """The aperture in `wcs`'s pixels, for the drivers."""
         pixels = self.to_pixel(wcs)
-        return Placed(pixels.positions.copy(), pixels._shape(), self.positions.copy())
+        return Placed(pixels.positions.copy(), pixels._shape(), self._places.copy())
+
+    def _words(self) -> list[tuple[str, str]]:
+        """The sizes that are printed, and their texts."""
+        return [("r", f"{self.r.value} arcsec")]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return sky_aperture_text(
+            "SkyCircularAperture", self._places, self.positions, self._words(),
+        )
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return sky_aperture_brief(
+            "SkyCircularAperture", self._places, self.positions, self._words(),
+        )
 
 
 class SkyCircularAnnulus(Struct, SkyAperture):
     """Rings between two angular radii about positions on the sky, Photutils'
     `SkyCircularAnnulus`."""
 
-    positions: list[SkyCoord]  # the centres
+    _places: list[SkyCoord]  # the centres
     r_in: Quantity[_arcsec]  # the inner radius
     r_out: Quantity[_arcsec]  # the outer radius
 
@@ -142,7 +165,7 @@ class SkyCircularAnnulus(Struct, SkyAperture):
     ) -> Raises[None, ValueError]:
         """Rings from `r_in` to `r_out` about each of `positions`. Raises Photutils'
         `ValueError` for a radius not above zero or `r_out` not above `r_in`."""
-        self.positions = some_positions(positions.copy())
+        self._places = some_positions(positions.copy())
         self.r_in = positive_angle(r_in, "r_in")
         self.r_out = outer_angle(r_in, positive_angle(r_out, "r_out"), "r_in", "r_out")
 
@@ -150,7 +173,7 @@ class SkyCircularAnnulus(Struct, SkyAperture):
         self, positions: SkyCoord[Array[f64, 1]], r_in: Quantity[_arcsec], r_out: Quantity[_arcsec],
     ) -> Raises[None, ValueError]:
         """The same about every position `positions` holds."""
-        self.positions = some_positions(positions.each())
+        self._places = some_positions(positions.each())
         self.r_in = positive_angle(r_in, "r_in")
         self.r_out = outer_angle(r_in, positive_angle(r_out, "r_out"), "r_in", "r_out")
 
@@ -158,19 +181,24 @@ class SkyCircularAnnulus(Struct, SkyAperture):
         self, positions: SkyCoord, r_in: Quantity[_arcsec], r_out: Quantity[_arcsec],
     ) -> Raises[None, ValueError]:
         """A ring about the one position `positions`."""
-        self.positions = [positions]
+        self._places = [positions]
         self.r_in = positive_angle(r_in, "r_in")
         self.r_out = outer_angle(r_in, positive_angle(r_out, "r_out"), "r_in", "r_out")
 
     def __init__(self, other: SkyCircularAnnulus, at: Array[int, 1]):
         """The rings of `other` at the places `at`. Internal: indexing makes one."""
-        self.positions = [other.positions[k] for k in at]
+        self._places = [other._places[k] for k in at]
         self.r_in = other.r_in
         self.r_out = other.r_out
 
+    @property
+    def positions(self) -> SkyCoord[Array[f64, 1]]:
+        """The centres, as one `SkyCoord` of them all."""
+        return gathered(self._places)
+
     def __len__(self) -> int:
         """How many rings there are."""
-        return len(self.positions)
+        return len(self._places)
 
     def __getitem__(self, index: int) -> SkyCircularAnnulus:
         """The one of the rings at `index`, counted from the end when negative. Panics past the
@@ -196,8 +224,8 @@ class SkyCircularAnnulus(Struct, SkyAperture):
     def to_pixel(self, wcs: WCS) -> Raises[CircularAnnulus, ValueError]:
         """The rings in `wcs`'s pixels, both radii scaled as `SkyCircularAperture.to_pixel`
         scales one."""
-        centres = centres_of(self.positions, wcs)
-        scale = inverse_scale(wcs, centres, self.positions[0])
+        centres = centres_of(self._places, wcs)
+        scale = inverse_scale(wcs, centres, self._places[0])
         return CircularAnnulus(centres, self.r_in.value * scale, self.r_out.value * scale)
 
     def to_pixel(
@@ -207,8 +235,8 @@ class SkyCircularAnnulus(Struct, SkyAperture):
         Jacobian at the first position."""
         if not as_ellipse:
             return self.to_pixel(wcs)
-        centres = centres_of(self.positions, wcs)
-        axes = pixel_axes(wcs, centres, self.positions[0])
+        centres = centres_of(self._places, wcs)
+        axes = pixel_axes(wcs, centres, self._places[0])
         return EllipticalAnnulus(
             centres, self.r_in.value * axes.width, self.r_out.value * axes.width,
             self.r_out.value * axes.height, self.r_in.value * axes.height,
@@ -218,14 +246,30 @@ class SkyCircularAnnulus(Struct, SkyAperture):
     def _placed(self, wcs: WCS) -> Raises[Placed, ValueError]:
         """The aperture in `wcs`'s pixels, for the drivers."""
         pixels = self.to_pixel(wcs)
-        return Placed(pixels.positions.copy(), pixels._shape(), self.positions.copy())
+        return Placed(pixels.positions.copy(), pixels._shape(), self._places.copy())
+
+    def _words(self) -> list[tuple[str, str]]:
+        """The sizes that are printed, and their texts."""
+        return [("r_in", f"{self.r_in.value} arcsec"), ("r_out", f"{self.r_out.value} arcsec")]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return sky_aperture_text(
+            "SkyCircularAnnulus", self._places, self.positions, self._words(),
+        )
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return sky_aperture_brief(
+            "SkyCircularAnnulus", self._places, self.positions, self._words(),
+        )
 
 
 class SkyEllipticalAperture(Struct, SkyAperture):
     """Ellipses of one angular size and position angle about positions on the sky, Photutils'
     `SkyEllipticalAperture`: `theta` turns the semi-major axis `a` from north toward east."""
 
-    positions: list[SkyCoord]  # the centres
+    _places: list[SkyCoord]  # the centres
     a: Quantity[_arcsec]  # the semi-major axis
     b: Quantity[_arcsec]  # the semi-minor axis
     theta: Quantity[_deg]  # the position angle of `a`, east of north
@@ -236,7 +280,7 @@ class SkyEllipticalAperture(Struct, SkyAperture):
     ) -> Raises[None, ValueError]:
         """Ellipses of semi-axes `a` and `b` at position angle `theta` about each of
         `positions`. Raises Photutils' `ValueError` for an axis not above zero."""
-        self.positions = some_positions(positions.copy())
+        self._places = some_positions(positions.copy())
         self.a = positive_angle(a, "a")
         self.b = positive_angle(b, "b")
         self.theta = theta
@@ -246,7 +290,7 @@ class SkyEllipticalAperture(Struct, SkyAperture):
         theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """The same about every position `positions` holds."""
-        self.positions = some_positions(positions.each())
+        self._places = some_positions(positions.each())
         self.a = positive_angle(a, "a")
         self.b = positive_angle(b, "b")
         self.theta = theta
@@ -256,21 +300,26 @@ class SkyEllipticalAperture(Struct, SkyAperture):
         theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """An ellipse about the one position `positions`."""
-        self.positions = [positions]
+        self._places = [positions]
         self.a = positive_angle(a, "a")
         self.b = positive_angle(b, "b")
         self.theta = theta
 
     def __init__(self, other: SkyEllipticalAperture, at: Array[int, 1]):
         """The ellipses of `other` at the places `at`. Internal: indexing makes one."""
-        self.positions = [other.positions[k] for k in at]
+        self._places = [other._places[k] for k in at]
         self.a = other.a
         self.b = other.b
         self.theta = other.theta
 
+    @property
+    def positions(self) -> SkyCoord[Array[f64, 1]]:
+        """The centres, as one `SkyCoord` of them all."""
+        return gathered(self._places)
+
     def __len__(self) -> int:
         """How many ellipses there are."""
-        return len(self.positions)
+        return len(self._places)
 
     def __getitem__(self, index: int) -> SkyEllipticalAperture:
         """The one of the ellipses at `index`, counted from the end when negative. Panics past the
@@ -296,8 +345,8 @@ class SkyEllipticalAperture(Struct, SkyAperture):
     def to_pixel(self, wcs: WCS) -> Raises[EllipticalAperture, ValueError]:
         """The ellipses in `wcs`'s pixels: the image of the ellipse's half-axes through the
         system's inverse Jacobian at the first position, as Photutils' `to_pixel`."""
-        centres = centres_of(self.positions, wcs)
-        shape = carried_shape(wcs, centres, self.positions[0], 2.0 * self.a.value,
+        centres = centres_of(self._places, wcs)
+        shape = carried_shape(wcs, centres, self._places[0], 2.0 * self.a.value,
                          2.0 * self.b.value, self.theta.value)
         return EllipticalAperture(
             centres, shape.width / 2.0, shape.height / 2.0, shape.angle * DEGREES_TO_RADIANS,
@@ -309,19 +358,39 @@ class SkyEllipticalAperture(Struct, SkyAperture):
         turned = self.theta.value * DEGREES_TO_RADIANS
         corners = sky_ellipse_corners(self.a.value, self.b.value, turned, n_vertices)
         polygon = simple_polygon(corners, "vertex_offsets", crossings=False)
-        return SkyPolygonAperture(self.positions, polygon)
+        return SkyPolygonAperture(self._places, polygon)
 
     def _placed(self, wcs: WCS) -> Raises[Placed, ValueError]:
         """The aperture in `wcs`'s pixels, for the drivers."""
         pixels = self.to_pixel(wcs)
-        return Placed(pixels.positions.copy(), pixels._shape(), self.positions.copy())
+        return Placed(pixels.positions.copy(), pixels._shape(), self._places.copy())
+
+    def _words(self) -> list[tuple[str, str]]:
+        """The sizes that are printed, and their texts."""
+        return [
+            ("a", f"{self.a.value} arcsec"),
+            ("b", f"{self.b.value} arcsec"),
+            ("theta", f"{self.theta.value} deg"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return sky_aperture_text(
+            "SkyEllipticalAperture", self._places, self.positions, self._words(),
+        )
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return sky_aperture_brief(
+            "SkyEllipticalAperture", self._places, self.positions, self._words(),
+        )
 
 
 class SkyEllipticalAnnulus(Struct, SkyAperture):
     """Rings between two ellipses of one position angle about positions on the sky,
     Photutils' `SkyEllipticalAnnulus`."""
 
-    positions: list[SkyCoord]  # the centres
+    _places: list[SkyCoord]  # the centres
     a_in: Quantity[_arcsec]  # the inner semi-major axis
     a_out: Quantity[_arcsec]  # the outer semi-major axis
     b_in: Quantity[_arcsec]  # the inner semi-minor axis
@@ -337,11 +406,11 @@ class SkyEllipticalAnnulus(Struct, SkyAperture):
         `positions`; without `b_in`, the inner ellipse has the outer's shape. Raises
         Photutils' `ValueError` for an axis not above zero or an outer axis not above its
         inner one."""
-        self.positions = some_positions(positions.copy())
+        self._places = some_positions(positions.copy())
         self.a_in = positive_angle(a_in, "a_in")
         self.a_out = outer_angle(a_in, positive_angle(a_out, "a_out"), "a_in", "a_out")
         self.b_out = positive_angle(b_out, "b_out")
-        self.b_in = inner_angle(b_in, b_out * (a_in.value / a_out.value), b_out, "b_in", "b_out")
+        self.b_in = inner_angle(b_in, b_out * a_in.value / a_out.value, b_out, "b_in", "b_out")
         self.theta = theta
 
     def __init__(
@@ -350,11 +419,11 @@ class SkyEllipticalAnnulus(Struct, SkyAperture):
         theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """The same about every position `positions` holds."""
-        self.positions = some_positions(positions.each())
+        self._places = some_positions(positions.each())
         self.a_in = positive_angle(a_in, "a_in")
         self.a_out = outer_angle(a_in, positive_angle(a_out, "a_out"), "a_in", "a_out")
         self.b_out = positive_angle(b_out, "b_out")
-        self.b_in = inner_angle(b_in, b_out * (a_in.value / a_out.value), b_out, "b_in", "b_out")
+        self.b_in = inner_angle(b_in, b_out * a_in.value / a_out.value, b_out, "b_in", "b_out")
         self.theta = theta
 
     def __init__(
@@ -363,25 +432,30 @@ class SkyEllipticalAnnulus(Struct, SkyAperture):
         theta: Quantity[_deg] = 0.0 * _deg,
     ) -> Raises[None, ValueError]:
         """A ring about the one position `positions`."""
-        self.positions = [positions]
+        self._places = [positions]
         self.a_in = positive_angle(a_in, "a_in")
         self.a_out = outer_angle(a_in, positive_angle(a_out, "a_out"), "a_in", "a_out")
         self.b_out = positive_angle(b_out, "b_out")
-        self.b_in = inner_angle(b_in, b_out * (a_in.value / a_out.value), b_out, "b_in", "b_out")
+        self.b_in = inner_angle(b_in, b_out * a_in.value / a_out.value, b_out, "b_in", "b_out")
         self.theta = theta
 
     def __init__(self, other: SkyEllipticalAnnulus, at: Array[int, 1]):
         """The rings of `other` at the places `at`. Internal: indexing makes one."""
-        self.positions = [other.positions[k] for k in at]
+        self._places = [other._places[k] for k in at]
         self.a_in = other.a_in
         self.a_out = other.a_out
         self.b_in = other.b_in
         self.b_out = other.b_out
         self.theta = other.theta
 
+    @property
+    def positions(self) -> SkyCoord[Array[f64, 1]]:
+        """The centres, as one `SkyCoord` of them all."""
+        return gathered(self._places)
+
     def __len__(self) -> int:
         """How many rings there are."""
-        return len(self.positions)
+        return len(self._places)
 
     def __getitem__(self, index: int) -> SkyEllipticalAnnulus:
         """The one of the rings at `index`, counted from the end when negative. Panics past the
@@ -408,8 +482,8 @@ class SkyEllipticalAnnulus(Struct, SkyAperture):
         """The rings in `wcs`'s pixels: the outer ellipse carried as
         `SkyEllipticalAperture.to_pixel` carries one, the inner axes scaled by their ratios to
         the outer, as Photutils' `to_pixel`."""
-        centres = centres_of(self.positions, wcs)
-        shape = carried_shape(wcs, centres, self.positions[0], 2.0 * self.a_out.value,
+        centres = centres_of(self._places, wcs)
+        shape = carried_shape(wcs, centres, self._places[0], 2.0 * self.a_out.value,
                          2.0 * self.b_out.value, self.theta.value)
         a_out = shape.width / 2.0
         b_out = shape.height / 2.0
@@ -421,4 +495,26 @@ class SkyEllipticalAnnulus(Struct, SkyAperture):
     def _placed(self, wcs: WCS) -> Raises[Placed, ValueError]:
         """The aperture in `wcs`'s pixels, for the drivers."""
         pixels = self.to_pixel(wcs)
-        return Placed(pixels.positions.copy(), pixels._shape(), self.positions.copy())
+        return Placed(pixels.positions.copy(), pixels._shape(), self._places.copy())
+
+    def _words(self) -> list[tuple[str, str]]:
+        """The sizes that are printed, and their texts."""
+        return [
+            ("a_in", f"{self.a_in.value} arcsec"),
+            ("a_out", f"{self.a_out.value} arcsec"),
+            ("b_in", f"{self.b_in.value} arcsec"),
+            ("b_out", f"{self.b_out.value} arcsec"),
+            ("theta", f"{self.theta.value} deg"),
+        ]
+
+    def __str__(self) -> str:
+        """What `print` writes, Photutils' text."""
+        return sky_aperture_text(
+            "SkyEllipticalAnnulus", self._places, self.positions, self._words(),
+        )
+
+    def __repr__(self) -> str:
+        """What a list of them or `f"{x!r}"` writes, Photutils' text."""
+        return sky_aperture_brief(
+            "SkyEllipticalAnnulus", self._places, self.positions, self._words(),
+        )

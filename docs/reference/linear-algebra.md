@@ -338,6 +338,72 @@ NumPy's; sort them when the order matters. An `f32` matrix is computed in `f32` 
 iteration stopping at `f32`'s machine epsilon, so its eigenvalues match NumPy's to about 4
 significant digits. A complex matrix is not taken yet.
 
+## `linalg.norm`
+
+```python
+def norm(x: Array[f64, 1], ord: f64 = 2.0) -> f64: ...
+def norm(x: Array[f64, 2]) -> f64: ...
+def norm(x: Array[f64, 2], ord: f64) -> Raises[f64, LinAlgError]: ...
+def norm(x: Array[f64, 2], ord: str) -> Raises[f64, LinAlgError]: ...
+def norm(x: Array[f64, 2], ord: f64 = 2.0, *, axis: int) -> Array[f64, 1]: ...
+```
+
+`norm(x)` is the length of a vector, the square root of the sum of the squares of its entries, such
+as the distance of a point from the origin or the size of a residual. `norm(points, axis=1)` gives
+the length of each row of a matrix, and `axis=0` that of each column.
+
+```python
+from math import inf
+from linalg import norm
+
+
+def main():
+    points = Array([[3.0, 4.0], [6.0, -8.0], [0.0, 2.0]])
+    print(norm(points, axis=1))
+    step = Array([0.5, -2.0, 1.0])
+    print(norm(step, 1), norm(step, inf))
+```
+
+prints
+
+```text
+[ 5. 10.  2.]
+3.5 2.0
+```
+
+`ord` chooses another norm:
+
+| `ord` | Of a vector, or of each line with `axis=` | Of a matrix |
+| --- | --- | --- |
+| not given | The length | The Frobenius norm: the square root of the sum of the squares of every entry |
+| `2`, `-2` | For 2 the length, for -2 the last row of this table | The largest and the smallest singular value |
+| `1`, `-1` | For 1 the sum of the sizes, for -1 the last row | The largest and the smallest sum of sizes down a column |
+| `inf`, `-inf` | The largest and the smallest size | The largest and the smallest sum of sizes along a row |
+| `0` | How many entries are not 0 | Panics |
+| `"fro"` | Does not compile | The Frobenius norm |
+| `"nuc"` | Does not compile | The nuclear norm, the sum of the singular values |
+| Another number p | The sum of `\|x[i]\|**p` to the power `1 / p` | Panics |
+
+- An `f32` array gives an `f32` result, through overloads like those above. A `complex128` array
+  gives an `f64` one, from the sizes of its entries: a vector with any `ord`, a matrix by its
+  Frobenius norm or with `axis=`.
+- A matrix norm with `ord` returns `Raises[..., LinAlgError]`: 2, -2 and `"nuc"` need the singular
+  values, which [`svdvals`](#linalgsvd-and-linalgsvdvals) cannot find for an infinite or NaN entry.
+- An `ord` a matrix does not take panics with `Invalid norm order for matrices.`, and an `axis`
+  past the second with `axis 2 is out of bounds for array of dimension 2`, where NumPy raises
+  `ValueError`.
+- An infinite entry gives `inf` and a NaN gives NaN. A vector without entries has length 0.
+- An empty array has no smallest value, so `-inf` of an empty vector, and -1, -2 or `-inf` of a
+  matrix with nothing to choose from, panics, as `min()` of an empty array does. NumPy raises
+  `ValueError`.
+- Cost: one pass, about 1.3 ms for a million `f64`s on one core.
+
+Differences from NumPy: the length of `[3e200, 4e200]` is `5e200` and that of `[3e-200, 4e-200]`
+is `5e-200`, where NumPy gives `inf` and 0, since the squares leave the range of `f64`. Where such a
+sum overflows or loses digits, `norm` takes it again with the entries scaled by a power of two,
+which costs a second pass. `axis` is written by its name, and takes one axis; there is no
+`keepdims`, and `x` has one dimension or two.
+
 ## Files under `linalg`
 
 `linalg` is one public file, `<std>/linalg.byn`, that re-exports each function and
@@ -355,21 +421,24 @@ for those working on the library. A panic inside a function names the file it is
 | `linalg_symmetric` | `eigh` and `eigvalsh`: Householder tridiagonalization and the implicit QL iteration, and their Hermitian `complex128` overloads |
 | `linalg_svd` | `svd` and `svdvals`: one-sided Jacobi rotations |
 | `linalg_eig` | `eig` and `eigvals`: balancing and Hessenberg reduction |
+| `linalg_norm` | `norm`: one overload for each type, and the generic functions behind them |
 | `linalg_schur` | The shifted double QR iteration and back-substitution that `eig` ends with |
 
 ## `fft`
 
 ```python
-def fft(x: Array[complex128, 1]) -> Array[complex128, 1]: ...
-def ifft(x: Array[complex128, 1]) -> Array[complex128, 1]: ...
-def rfft(x: Array[f64, 1]) -> Array[complex128, 1]: ...
-def irfft(x: Array[complex128, 1], n: int | None = None) -> Array[f64, 1]: ...
+def fft(x: Array[complex128, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
+def fft(x: Array[f64, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
+def ifft(x: Array[complex128, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
+def rfft(x: Array[f64, 1], n: int | None = None, *, norm=None) -> Array[complex128, 1]: ...
+def irfft(x: Array[complex128, 1], n: int | None = None, *, norm=None) -> Array[f64, 1]: ...
 def fftfreq(n: int, d: f64 = 1.0) -> Array[f64, 1]: ...
 def rfftfreq(n: int, d: f64 = 1.0) -> Array[f64, 1]: ...
 ```
 
 The module `fft` holds the discrete Fourier transform and its inverse, with NumPy's names and
-its default scaling, `norm="backward"`:
+its default scaling, `norm="backward"`. The other scales, `n`, `fftshift` and the cosine and sine
+transforms are on [Cosine transforms, lengths and shifts](fourier-transforms.md):
 
 - `fft(x)[k]` is the sum over `j` of `x[j] * exp(-2πi jk / n)`, not scaled.
 - `ifft(x)` is the same sum with `+2πi`, divided by n, so `ifft(fft(x))` gives back `x` up to
@@ -397,11 +466,9 @@ def main():
         samples[j] = cos(2.0 * pi * 5.0 * j / n)  # 5 cycles over the window
     spectrum = rfft(samples)
     frequencies = rfftfreq(n, 1.0 / n)
-    peak = 0
-    for k in range(len(spectrum)):
-        if abs(spectrum[k]) > abs(spectrum[peak]):
-            peak = k
-    print(frequencies[peak], round(abs(spectrum[peak]), 6))
+    strengths = abs(spectrum)
+    peak = strengths.argmax()
+    print(frequencies[peak], round(strengths[peak], 6))
 ```
 
 prints
@@ -412,36 +479,37 @@ prints
 
 Any length works. A power of two uses the radix-2 algorithm. A length whose prime factors are all 23
 or less, such as 1000, 3072 or 10⁶, uses a mixed-radix algorithm, one pass for each factor, at most
-about twice the time of a power of two near it. Any other length uses Bluestein's algorithm, three
-power-of-two transforms of at least twice the length, so it costs about six times as much.
+about three times the time of a power of two near it. Any other length uses Bluestein's algorithm,
+three power-of-two transforms of at least twice the length, so it costs about eight times as much.
 
-From 65 536 points on (32 769 for Bluestein's algorithm) a transform runs on every core, with the
-same bits on any number of them, and holds two to three arrays the size of its result while it
-works. These are times in milliseconds of `fft`, beside NumPy's, which uses one core, on a 2.3 GHz
-Xeon:
+From 65 536 points on a transform runs on every core, with the same bits on any number of them, and
+holds two to three arrays the size of its result while it works. A power of two does so from 2¹⁸
+points on, since up to there one core is as fast, and Bluestein's algorithm from 65 537. These are
+times in milliseconds of `fft`, beside NumPy's, which uses one core, on a 2.3 GHz Xeon:
 
 | Points | One core | Four cores | NumPy |
 | ---: | ---: | ---: | ---: |
-| 1024 | 0.014 | 0.014 | 0.009 |
-| 65 536 | 1.9 | 1.3 | 1.4 |
-| 2²⁰ | 47 | 20 | 36 |
-| 10⁶ | 74 | 24 | 35 |
-| 1 000 003, a prime | 430 | 230 | 260 |
-| 2²² | 275 | 139 | 199 |
+| 1024 | 0.008 | 0.008 | 0.009 |
+| 65 536 | 1.1 | 1.1 | 1.1 |
+| 2²⁰ | 35 to 42 | 20 | 22 |
+| 10⁶ | 51 | 21 | 15 |
+| 1 000 003, a prime | 310 | 170 | 140 |
+| 2²² | 200 | 100 | 130 |
 
 `rfft` and `irfft` cost what `fft` costs, where NumPy's cost about half of its `fft`. The twiddle
-factors come from `cos` and `sin` for each angle, never from repeated multiplication, so the error
-stays within a few units in the last place of the largest entry, as NumPy's does. Bluestein's
+factors come from `cos` and `sin` for each angle in one eighth of the circle, never from repeated
+multiplication, and the rest are those mirrored, so the error stays within a few units in the last
+place of the largest entry, as NumPy's does. Bluestein's
 algorithm scales an input above 2⁵⁰⁰ by a power of two, so values up to the largest `f64` work.
 
-Differences from NumPy: `fft` and `ifft` take a `complex128` array, so real samples go through
-`rfft`, or into a complex array first; there is no `n` to pad or cut the input, no `axis` and no
-`norm`; an empty input panics, where NumPy raises `ValueError`.
+Differences from NumPy: `ifft` takes a `complex128` array; there is no `axis`; an empty input
+panics, where NumPy raises `ValueError`.
 
 ## `fft.fft2` and the other two-dimensional transforms
 
 ```python
 def fft2(x: Array[complex128, 2]) -> Array[complex128, 2]: ...
+def fft2(x: Array[f64, 2]) -> Array[complex128, 2]: ...
 def ifft2(x: Array[complex128, 2]) -> Array[complex128, 2]: ...
 def rfft2(x: Array[f64, 2]) -> Array[complex128, 2]: ...
 def irfft2(x: Array[complex128, 2], s: tuple[int, int] | None = None) -> Array[f64, 2]: ...
@@ -521,7 +589,7 @@ first. No `s`, `axes` or `norm` argument. An empty array panics, where NumPy rai
 ## Files under `fft`
 
 `fft` is the public file `<std>/fft.byn`, which defines the one- and two-dimensional transforms
-and re-exports `fftn` and `ifftn` from an internal file, as `linalg` does
+and re-exports the other names from internal files, as `linalg` does
 ([decision 0062](../decisions/0062-standard-library-reexports.md)). A program cannot import the
 internal files. A panic inside a transform names the file it is in.
 
@@ -529,9 +597,12 @@ internal files. A panic inside a transform names the file it is in.
 | --- | --- |
 | `fft` | `fft`, `ifft`, `rfft`, `irfft`, `fftfreq`, `rfftfreq`, `fft2`, `ifft2`, `rfft2` and `irfft2` |
 | `fft_axes` | `fftn` and `ifftn`, one overload for each rank from 1 to 4 |
+| `fft_cosine` | `dct`, `idct`, `dst` and `idst`, and their forms for both axes of a matrix |
+| `fft_shift` | `fftshift`, `ifftshift`, `next_fast_len` and `prev_fast_len` |
 | `fft_engine` | The transform of one vector, radix-2, mixed-radix or Bluestein's by its length |
 | `fft_lines` | The transforms of a matrix's rows and columns, 32 lines at a time on every core, with the bits `fft_engine` gives each line; a line alone goes to `fft_long` |
 | `fft_passes` | The passes that transform many lines at once, which `fft_lines` and `fft_long` share |
 | `fft_long` | The transform of one long vector in two steps on every core, with the bits of `fft_engine`, which it calls for a short one |
+| `fft_powers` | The transform of a power of two, in blocks that fit the processor's cache, and the twiddle factors |
 | `fft_real` | What `rfft` and `irfft` do around the complex transform |
 

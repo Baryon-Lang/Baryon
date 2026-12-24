@@ -1,0 +1,66 @@
+D None None
+D None None
+02D None None
+D None None
+I None None
+5A None None
+The following keyword arguments to Column were invalid:
+    Column format option (TFORMn) failed verification: Illegal format `Z`. The invalid value will be ignored for the purpose of formatting the data in this column.
+The following keyword arguments to Column were invalid:
+    Column format option (TFORMn) failed verification: Illegal format `10`. The invalid value will be ignored for the purpose of formatting the data in this column.
+The following keyword arguments to Column were invalid:
+    Column format option (TFORMn) failed verification: Illegal format ``. The invalid value will be ignored for the purpose of formatting the data in this column.
+The following keyword arguments to Column were invalid:
+    Column format option (TFORMn) failed verification: Illegal format `-1D`. The invalid value will be ignored for the purpose of formatting the data in this column.
+The following keyword arguments to Column were invalid:
+    Column format option (TFORMn) `PJ(3)` is not built yet: bits, and rows of different lengths
+The following keyword arguments to Column were invalid:
+    Column format option (TFORMn) `8X` is not built yet: bits, and rows of different lengths
+The following keyword arguments to Column were invalid:
+    Column null option (TNULLn) is invalid for binary table columns of type '4A' (got 3).  The invalid value will be ignored for the purpose of formatting the data in this column.
+J None None
+J None None
+J None None
+The following keyword arguments to Column were invalid:
+    Column disp option (TDISPn) failed verification: Format F8 is not recognized. The invalid value will be ignored for the purpose of formatting the data in this column.
+The following keyword arguments to Column were invalid:
+    Column disp option (TDISPn) failed verification: Format Q8.3 is not recognized. The invalid value will be ignored for the purpose of formatting the data in this column.
+6E None None
+The following keyword arguments to Column were invalid:
+    The repeat count of the column format 'x' for column '6E' is fewer than the number of elements per the TDIM argument '(3,3)'.  The invalid TDIMn value will be ignored for the purpose of formatting this column.
+The following keyword arguments to Column were invalid:
+    `dim` '3,2' is not the shape of the 6 values of the format '6E', such as '(3,2)' of '6E'
+The following keyword arguments to Column were invalid:
+    `dim` of a column of text is not built yet
+I 32768.0 None
+K 9.223372036854776e+18 None
+`bzero` stores unsigned numbers: 32768 in a column of the format 'I', 2147483648 in 'J', 2.0**63 in 'K', or -128 in 'B' for signed ones
+I
+the column 'x' of the format 'I' cannot hold 40000; `bzero=32768` stores unsigned numbers
+the column 'x' of the format 'B' cannot hold -1
+the column 'x' of the format 'J' cannot hold 1e+300
+the column 'x' of the format 'K' cannot hold nan
+K
+the column 'x' of the format 'K' cannot hold -1
+the column 'x' of the format 'K' cannot hold -1
+the column 'x' of the format '4A' holds text, not numbers
+the column 'x' of the format '2D' takes 2 numbers for each row, not 1
+the column 'x' of the format 'D' holds real numbers, not text
+'ascii' codec can't encode character '\xe9' in position 0: ordinal not in range(128)
+name already used as a name or title
+field names must be strings
+FITS header values must contain standard printable ASCII characters; 'é' contains characters not representable in ASCII or non-printable characters.
+FITS header values must contain standard printable ASCII characters; 'é' contains characters not representable in ASCII or non-printable characters.
+y
+X
+Ambiguous key name 'x '.
+Key 'zz' does not exist.
+New name y already exists.
+['w', 'y', 'z', 'last'] ['m', '', '', ''] 4 last D
+the HDU is an image and has no columns
+['w', 'y', 'z', 'last']
+   pixel  more
+0  65535   0.5
+1      0   1.5
+2 1 2 2
+['NAXIS2']

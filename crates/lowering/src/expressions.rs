@@ -37,9 +37,10 @@ impl<'db> Builder<'db> {
         }
         match kind {
             _ if self.is_struct_operator(node) => self.struct_operator(place, node),
+            SyntaxKind::Attribute if self.is_element_call(node) => self.elementwise(place, node),
             _ if self.is_library_access(node) => self.call(place, node),
             SyntaxKind::Call if self.is_class_length(node) => self.class_length(place, node),
-            _ if self.is_literal(node) => {
+            _ if self.is_literal(node) || self.is_array_view(node) => {
                 let operand = self.operand(node);
                 self.assign(place, Rvalue::Use(operand), node);
             }
@@ -104,11 +105,22 @@ impl<'db> Builder<'db> {
             SyntaxKind::Call => self.call(place, node),
             SyntaxKind::Lambda => self.lambda(place, node),
             SyntaxKind::Tuple => self.tuple_display(place, ty, node),
+            SyntaxKind::FormattedString
+            | SyntaxKind::FormatSpecification
+            | SyntaxKind::Interpolation => self.formatted(place, node),
+            _ => self.container(place, node),
+        }
+    }
+
+    /// Writes the list, `dict` or set that the display or comprehension `node` builds into
+    /// `place`. Any other expression is one lowering does not handle.
+    fn container(&mut self, place: Place, node: NodeId) {
+        match self.tree.kind(node) {
             SyntaxKind::List => self.list_display(place, node),
+            SyntaxKind::ListComprehension => self.list_comprehension(&place, node),
             SyntaxKind::Dictionary => self.dict_display(&place, node),
             SyntaxKind::DictionaryComprehension => self.dict_comprehension(&place, node),
-            SyntaxKind::FormattedString => self.formatted(place, node),
-            SyntaxKind::ListComprehension => self.list_comprehension(&place, node),
+            SyntaxKind::Set | SyntaxKind::SetComprehension => self.new_set(&place, node),
             _ => self.unsupported(node, "this expression"),
         }
     }
@@ -116,11 +128,12 @@ impl<'db> Builder<'db> {
     /// The value of `node` as an operand: a constant, a copy or move of the place it names, or
     /// a temporary it is computed into. A value that does not copy moves.
     pub(crate) fn operand(&mut self, node: NodeId) -> Operand<'db> {
-        if self.is_literal(node) {
-            return self.literal_operand(node);
-        }
+        // Before the literals, since a unit may be written as text, `q.to("km / s")`.
         if let Some(one) = self.unit_constant(node) {
             return one;
+        }
+        if self.is_literal(node) {
+            return self.literal_operand(node);
         }
         if let Some(constant) = self.named_constant(node) {
             return Operand::Constant(constant);
@@ -134,12 +147,18 @@ impl<'db> Builder<'db> {
             && let Some(place) = self.place(node)
         {
             if place.is_view() {
+                if let Some(array) = self.reshaped_array(node, &place) {
+                    return array;
+                }
                 // A view is a borrow: where a value is needed, its elements are copied.
                 let copy = self.copy_view(place, ty, node);
                 return Operand::Move(Place::from(copy));
             }
             if !self.is_copy(ty) && self.body.lent.contains(&place.local) {
                 self.unsupported(node, "lending a conditional expression here");
+            }
+            if self.characters.contains(&place.local) && matches!(ty.kind(self.db), TypeKind::Str) {
+                return self.element_copy(place, ty, node);
             }
             if !self.is_copy(ty)
                 && let Some(place) = self.unwrapped_field(node, &place)
@@ -376,7 +395,8 @@ impl<'db> Builder<'db> {
         while self.tree.kind(root) == SyntaxKind::Attribute {
             root = self.tree.child(root, Role::Value)?;
         }
-        if root == node || self.tree.kind(root) != SyntaxKind::Name {
+        // A value the read computes, `u.m.physical_type`, is a field of nothing.
+        if root == node || self.tree.kind(root) != SyntaxKind::Name || self.is_computed(node) {
             return None;
         }
         let unwrapped = self.place(root)?;

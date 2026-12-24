@@ -55,6 +55,12 @@ pub enum PathMethod {
     /// the entries' names, in the order the operating system gives, without `.` and `..`. A
     /// name that is not UTF-8 fails with the kind `INVALID_DATA`.
     ListDirectory,
+    /// `path.glob(pattern)`: two arguments, the directory and a pattern, any text; the
+    /// destination is a new `list` of the paths below the directory that match, sorted part by
+    /// part and each given once. A path that matches and is not UTF-8 fails with the kind
+    /// `INVALID_DATA`; a directory that cannot be read holds nothing. An empty pattern and one
+    /// that starts with `/` panic.
+    Glob,
     /// `os.remove(path)`: one argument, a file; the destination has type `None`. A directory
     /// fails, as in Python.
     Remove,
@@ -68,6 +74,10 @@ pub enum PathMethod {
     /// destination has type `None`. It makes every missing directory on the way. A path that
     /// is already a directory fails with the kind `FILE_EXISTS` unless the `bool` is true.
     MakeDirectories,
+    /// `path.mkdir(parents=..., exist_ok=...)`: three arguments, the path and two `bool`s passed
+    /// `Owned`; the destination has type `None`. It makes the directory, with `parents` every
+    /// missing one on the way too, and with `exist_ok` leaves a directory that is there.
+    MakePath,
     /// `os.rmdir(path)`: one argument, an empty directory; the destination has type `None`. One
     /// that holds something fails.
     RemoveDirectory,
@@ -88,6 +98,10 @@ pub enum PathMethod {
     /// the path names in bytes, following symbolic links. It costs one system call and reads
     /// nothing of the file. A path that names nothing fails with the kind `FILE_NOT_FOUND`.
     FileSize,
+    /// `paths.sort()`: two arguments, a `list` of paths passed `InOut` and a `bool` passed
+    /// `Owned`, true to sort from the largest; the destination has type `None`. Paths are
+    /// ordered part by part, as Python orders them. It cannot fail.
+    Sort,
 }
 
 impl PathMethod {
@@ -113,15 +127,18 @@ impl PathMethod {
             Self::IsDirectory => "Path.is_dir",
             Self::IterateDirectory => "Path.iterdir",
             Self::ListDirectory => "os.listdir",
+            Self::Glob => "Path.glob",
             Self::Remove => "os.remove",
             Self::Rename => "os.rename",
             Self::MakeDirectory => "os.mkdir",
             Self::MakeDirectories => "os.makedirs",
+            Self::MakePath => "Path.mkdir",
             Self::RemoveDirectory => "os.rmdir",
             Self::RemoveTree => "shutil.rmtree",
             Self::Copy => "shutil.copy",
             Self::CurrentDirectory => "os.getcwd",
             Self::FileSize => "os.path.getsize",
+            Self::Sort => "sorted",
         }
     }
 
@@ -130,7 +147,9 @@ impl PathMethod {
     /// ```
     /// assert!(mir::PathMethod::ListDirectory.can_fail());
     /// assert!(mir::PathMethod::FileSize.can_fail());
+    /// assert!(mir::PathMethod::Glob.can_fail());
     /// assert!(!mir::PathMethod::Exists.can_fail());
+    /// assert!(!mir::PathMethod::Sort.can_fail());
     /// ```
     #[must_use]
     pub fn can_fail(self) -> bool {
@@ -138,10 +157,12 @@ impl PathMethod {
             self,
             Self::IterateDirectory
                 | Self::ListDirectory
+                | Self::Glob
                 | Self::Remove
                 | Self::Rename
                 | Self::MakeDirectory
                 | Self::MakeDirectories
+                | Self::MakePath
                 | Self::RemoveDirectory
                 | Self::RemoveTree
                 | Self::Copy

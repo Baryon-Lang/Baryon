@@ -1,0 +1,236 @@
+"""Internal file of `linalg` (decision 0040): `norm`, the length of a vector or of each line of a
+matrix, and the norms of a matrix. `linalg` re-exports it (decision 0062); a program cannot import
+this file.
+
+A sum of squares overflows from entries near 1e154 and loses its digits below 1e-154, where NumPy
+gives `inf` or 0. Here such a sum is taken again with the entries scaled by a power of two, which
+is exact, so a norm is right wherever it fits its type. A sum in range, the common case, costs
+one pass and no scaling.
+
+Each overload of `norm` names its types (decision 0067) and calls the generic function that does the
+work.
+"""
+
+from math import inf, sqrt
+from linalg_common import LinAlgError, split_exponent, times_power_of_two
+from linalg_svd import svdvals
+
+
+def norm(x: Array[f64, 1], ord: f64 = 2.0) -> f64:
+    """The norm of an `f64` vector: see `_vector_norm`."""
+    return _vector_norm(x, ord)
+
+
+def norm(x: Array[f64, 2]) -> f64:
+    """The Frobenius norm of an `f64` matrix: see `_frobenius`."""
+    return _frobenius(x)
+
+
+def norm(x: Array[f64, 2], ord: f64 = 2.0, *, axis: int) -> Array[f64, 1]:
+    """The norm of each line of an `f64` matrix: see `_line_norms`."""
+    return _line_norms(x, ord, axis)
+
+
+def norm(x: Array[f64, 2], ord: f64) -> Raises[f64, LinAlgError]:
+    """A norm of an `f64` matrix by number: see `_numbered_norm`."""
+    return _numbered_norm(x, ord)
+
+
+def norm(x: Array[f64, 2], ord: str) -> Raises[f64, LinAlgError]:
+    """A norm of an `f64` matrix by name: see `_named_norm`."""
+    return _named_norm(x, ord)
+
+
+def norm(x: Array[f32, 1], ord: f64 = 2.0) -> f32:
+    """The norm of an `f32` vector: see `_vector_norm`."""
+    return _vector_norm(x, ord)
+
+
+def norm(x: Array[f32, 2]) -> f32:
+    """The Frobenius norm of an `f32` matrix: see `_frobenius`."""
+    return _frobenius(x)
+
+
+def norm(x: Array[f32, 2], ord: f64 = 2.0, *, axis: int) -> Array[f32, 1]:
+    """The norm of each line of an `f32` matrix: see `_line_norms`."""
+    return _line_norms(x, ord, axis)
+
+
+def norm(x: Array[f32, 2], ord: f64) -> Raises[f32, LinAlgError]:
+    """A norm of an `f32` matrix by number: see `_numbered_norm`."""
+    return _numbered_norm(x, ord)
+
+
+def norm(x: Array[f32, 2], ord: str) -> Raises[f32, LinAlgError]:
+    """A norm of an `f32` matrix by name: see `_named_norm`."""
+    return _named_norm(x, ord)
+
+
+def norm(x: Array[complex128, 1], ord: f64 = 2.0) -> f64:
+    """The norm of a complex vector, that of the sizes `abs(x[i])`: see `_vector_norm`."""
+    return _vector_norm(_sizes(x), ord)
+
+
+def norm(x: Array[complex128, 2]) -> f64:
+    """The Frobenius norm of a complex matrix: see `_frobenius`."""
+    return _frobenius(_sizes(x))
+
+
+def norm(x: Array[complex128, 2], ord: f64 = 2.0, *, axis: int) -> Array[f64, 1]:
+    """The norm of each line of a complex matrix: see `_line_norms`."""
+    return _line_norms(_sizes(x), ord, axis)
+
+
+def _sizes(x: Array[complex128, 1]) -> Array[f64, 1]:
+    """The size `abs(x[i])` of each entry of a complex vector."""
+    sizes = Array.zeros(len(x))
+    for i in range(len(x)):
+        sizes[i] = abs(x[i])
+    return sizes
+
+
+def _sizes(x: Array[complex128, 2]) -> Array[f64, 2]:
+    """The size `abs(x[i, j])` of each entry of a complex matrix."""
+    sizes = Array.zeros(x.shape)
+    for i in range(x.shape[0]):
+        for j in range(x.shape[1]):
+            sizes[i, j] = abs(x[i, j])
+    return sizes
+
+
+def _vector_norm[T: Float](x: Array[T, 1], ord: f64) -> T:
+    """The norm of a vector, `numpy.linalg.norm(x, ord)`: its length, the square root of the sum
+    of squares, or for another `ord` the sum of `|x[i]|**ord` to the power `1 / ord`. `inf` gives
+    the largest `|x[i]|`, `-inf` the smallest and 0 the count of entries that are not 0. Panics
+    for `-inf` when `x` is empty, as `x.min()` does, where NumPy raises `ValueError`.
+    """
+    if ord == 2.0:
+        squares = x.dot(x)
+        return sqrt(squares) if _in_range(squares) else _scaled_length(x)
+    if len(x) == 0:
+        assert ord != -inf, "norm: an empty array has no smallest entry"
+        return T(inf) if ord < 0.0 else T(0.0)
+    if ord == 1.0:
+        return abs(x).sum()
+    if ord == inf:
+        return abs(x).max()
+    if ord == -inf:
+        return abs(x).min()
+    if ord == 0.0:
+        count: T = 0.0
+        for value in x:
+            if value != 0.0:
+                count += 1.0
+        return count
+    return _power_norm(x, T(ord))
+
+
+def _frobenius[T: Float](x: Array[T, 2]) -> T:
+    """The Frobenius norm of a matrix, `numpy.linalg.norm(x)`: the square root of the sum of the
+    squares of its entries.
+    """
+    squares: T = 0.0
+    for i in range(x.shape[0]):
+        squares += x[i, :].dot(x[i, :])
+    if _in_range(squares):
+        return sqrt(squares)
+    lengths = Array.zeros(x.shape[0], T)
+    for i in range(x.shape[0]):
+        lengths[i] = _vector_norm(x[i, :], 2.0)
+    return _vector_norm(lengths, 2.0)
+
+
+def _numbered_norm[T: Float](x: Array[T, 2], ord: f64) -> Raises[T, LinAlgError]:
+    """A matrix norm by number, as `numpy.linalg.norm(x, ord)`: 1 the largest sum of sizes down a
+    column, `inf` the largest along a row, 2 the largest singular value, and -1, `-inf` and -2 the
+    smallest of each. Any other `ord` panics with the message of NumPy's `ValueError`. Raises
+    `LinAlgError` when `ord` is 2 or -2 and an entry is infinite or NaN, as `svdvals` does.
+    """
+    assert abs(ord) in (1.0, 2.0, inf), "Invalid norm order for matrices."
+    if abs(ord) == 2.0:
+        return _largest_or_smallest(svdvals(x), ord)
+    if abs(ord) == 1.0:
+        return _largest_or_smallest(_line_norms(x, 1.0, 0), ord)
+    return _largest_or_smallest(_line_norms(x, 1.0, 1), ord)
+
+
+def _named_norm[T: Float](x: Array[T, 2], ord: str) -> Raises[T, LinAlgError]:
+    """A matrix norm by name, as `numpy.linalg.norm(x, ord)`: `"fro"` the Frobenius norm, that of
+    `norm(x)`, and `"nuc"` the nuclear norm, the sum of the singular values. Any other name panics
+    with the message of NumPy's `ValueError`. Raises `LinAlgError` when `ord` is `"nuc"` and an
+    entry is infinite or NaN, as `svdvals` does.
+    """
+    assert ord in ("fro", "nuc"), "Invalid norm order for matrices."
+    if ord == "fro":
+        return _frobenius(x)
+    return svdvals(x).sum()
+
+
+def _line_norms[T: Float](x: Array[T, 2], ord: f64, axis: int) -> Array[T, 1]:
+    """The norm of each line of a matrix along `axis`, as `numpy.linalg.norm(x, axis=axis)`:
+    `axis=1` gives one for each row, such as the distance of each of many points from the origin,
+    and `axis=0` one for each column. `ord` is that of a vector.
+    """
+    assert -2 <= axis < 2, f"axis {axis} is out of bounds for array of dimension 2"
+    if axis == 1 or axis == -1:
+        lengths = Array.zeros(x.shape[0], T)
+        for i in range(x.shape[0]):
+            lengths[i] = _vector_norm(x[i, :], ord)
+        return lengths
+    lengths = Array.zeros(x.shape[1], T)
+    for j in range(x.shape[1]):
+        lengths[j] = _vector_norm(x[:, j], ord)
+    return lengths
+
+
+def _in_range[T: Float](squares: T) -> bool:
+    """Whether a sum of squares can be trusted: finite, and so large that the squares that fell
+    below the normal numbers do not count. The bound is 1e-252 in `f64`, and 1e-28 in `f32`, where
+    its cube is 0.
+    """
+    bound: T = 1e-28
+    cube = bound * bound * bound
+    if cube > 0.0:
+        bound = cube * cube * cube
+    return bound <= squares < T(inf)
+
+
+def _scaled_length[T: Float](x: Array[T, 1]) -> T:
+    """The length of `x` where its sum of squares overflows or loses digits: the entries are
+    divided by the power of two of the largest, and the length multiplied back.
+    """
+    largest: T = 0.0
+    if len(x) > 0:
+        largest = abs(x).max()
+    if largest == 0.0 or largest != largest or largest == T(inf):
+        return largest
+    _, power = split_exponent(largest)
+    scaled = x.copy()
+    for i in range(len(scaled)):
+        scaled[i] = times_power_of_two(scaled[i], -power)
+    return times_power_of_two(sqrt(scaled.dot(scaled)), power)
+
+
+def _power_norm[T: Float](x: Array[T, 1], ord: T) -> T:
+    """The sum of `|x[i]|**ord` to the power `1 / ord`, for a finite `ord` that is not 0 and an `x`
+    that is not empty. Each entry is divided by the one that counts most, the largest, or for a
+    negative `ord` the smallest, so every power lies between 0 and 1 and none overflows.
+    """
+    sizes = abs(x)
+    leading = sizes.max() if ord > 0.0 else sizes.min()
+    if leading == 0.0 or leading != leading or leading == T(inf) or ord != ord:
+        return leading + (ord - ord)
+    total: T = 0.0
+    for size in sizes:
+        total += (size / leading) ** ord
+    return leading * total ** (1.0 / ord)
+
+
+def _largest_or_smallest[T: Float](values: Array[T, 1], ord: f64) -> T:
+    """The largest of `values`, or for a negative `ord` the smallest. With no values the largest is
+    0, and the smallest panics, where NumPy raises `ValueError`.
+    """
+    if len(values) == 0:
+        assert ord > 0.0, "norm: an empty matrix has no smallest row, column or singular value"
+        return 0.0
+    return values.max() if ord > 0.0 else values.min()

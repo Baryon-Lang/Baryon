@@ -150,7 +150,7 @@ pub(crate) fn satisfies<'db>(
         }
         (Trait::VectorSpace, _) => f64(ty),
         (Trait::Copy, _) => crate::copy_types::field_copies(db, ty),
-        (Trait::Hashable, _) => crate::body::dict_key_error(db, ty).is_none(),
+        (Trait::Hashable, _) => crate::body::key_error(db, ty, crate::body::Holder::Dict).is_none(),
         _ => false,
     }
 }
@@ -333,7 +333,9 @@ pub(crate) fn unmet_bound<'db>(
             let union = matches!(ty.kind(db), TypeKind::Union(_));
             Some(unsatisfied_note(&user.name(db), union))
         }
-        Trait::Hashable => crate::body::dict_key_error(db, ty).map(|(_, _, hint)| hint),
+        Trait::Hashable => {
+            crate::body::key_error(db, ty, crate::body::Holder::Dict).map(|(_, _, hint)| hint)
+        }
         _ => None,
     }
 }

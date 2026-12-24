@@ -1,0 +1,180 @@
+"""AstroPy's frames of the Earth's true equator of date, `TETE` and `TEME`, for one time or many
+(roadmap 4.2.18.8), and the choice between them in `transform_to`.
+
+    from astrobaryon import units as u
+    from astrobaryon.coordinates import SkyCoord, TETE
+    from astrobaryon.time import Time
+
+    sirius = SkyCoord(ra=101.287155 * u.deg, dec=-16.716116 * u.deg)
+    apparent = sirius.transform_to(TETE(obstime=Time("2025-03-01 03:00:00")))
+    print(apparent.ra.hour, apparent.dec.degree)   # as an almanac for that night prints them
+
+They are made and hold what the frames of `coordinates_dated_frames` do, and
+`coordinates_apparent` has their steps. `astrobaryon.coordinates` re-exports them.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
+from astrobaryon_frames_dated import Site, site_at
+from coordinates_dated import DatedFrame, cirs_frame, earth_location, placed_at
+from coordinates_dated_rows import Rows, first_time, table_rows
+from coordinates_earth import EarthLocation
+from coordinates_frames import TEME_FRAME, TETE_FRAME
+from coordinates_frames_shown import frame_alone, place_text
+from erfa import ErfaError
+
+
+def _tete_frame(
+    obstime: Time[f64], location: EarthLocation | None, table: IERS_A,
+) -> Raises[DatedFrame, ValueError | IERSRangeError]:
+    """The `TETE` frame at `obstime`, at `location` when given one, with UT1 − UTC and polar motion
+    from `table`. Raises `ValueError` for a place ERFA cannot read back."""
+    centred = cirs_frame(obstime, table, TETE_FRAME)
+    if location is None:
+        return centred
+    try:
+        return placed_at(centred, site_at(location.x.value, location.y.value, location.z.value))
+    except ErfaError as error:
+        raise ValueError(error.message)
+
+
+@default_types(f64)
+class TETE[V](Struct, Copy):
+    """AstroPy's `TETE` frame: right ascension from the true equinox and declination from the true
+    equator of `obstime`, precession and nutation included, seen from `location`, or from the
+    Earth's centre. These are the apparent places of almanacs and of JPL Horizons. With no
+    `location` a coordinate that came through an `AltAz` or `HADec` is seen from their place, as
+    AstroPy's `transform_to` merges a frame's attributes with the coordinate's."""
+
+    obstime: Time[V]  # the time of observation, or one per position
+    _rows: Rows[V]  # for many times, each time's Earth orientation values; zeros for one
+    _frame: DatedFrame  # what a transform needs, made once; for many times, the first time's
+
+    def __init__(
+        self: TETE[f64], obstime: Time[f64], location: EarthLocation | None = None,
+    ) -> Raises[None, OSError | ValueError | IERSRangeError]:
+        """The frame at `obstime`, seen from `location`, reading the default Earth orientation
+        table: `TETE(obstime=Time("2025-03-01 03:00:00"), location=site)`. Raises as `AltAz`
+        does."""
+        self.obstime = obstime
+        self._rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
+        self._frame = _tete_frame(obstime, location, earth_orientation_table())
+
+    def __init__(
+        self: TETE[f64], obstime: Time[f64], location: EarthLocation | None = None, *,
+        table: IERS_A,
+    ) -> Raises[None, ValueError | IERSRangeError]:
+        """The frame at `obstime`, with UT1 − UTC and polar motion from `table`."""
+        self.obstime = obstime
+        self._rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
+        self._frame = _tete_frame(obstime, location, table)
+
+    def __init__(
+        self: TETE[Array[f64, 1]], obstime: Time[Array[f64, 1]],
+        location: EarthLocation | None = None,
+    ) -> Raises[None, OSError | ValueError | IERSRangeError]:
+        """The frame at each of `obstime`'s times, one per position of a `SkyCoord` holding as
+        many, reading the default Earth orientation table once. Raises as one time's does,
+        and `ValueError` for no times."""
+        table = earth_orientation_table()
+        self._frame = _tete_frame(first_time(obstime), location, table)
+        self._rows = table_rows(obstime, table)
+        self.obstime = obstime.copy()
+
+    def __init__(
+        self: TETE[Array[f64, 1]], obstime: Time[Array[f64, 1]],
+        location: EarthLocation | None = None, *, table: IERS_A,
+    ) -> Raises[None, ValueError | IERSRangeError]:
+        """The frame at each of `obstime`'s times, with UT1 − UTC and polar motion from
+        `table`, read once here for every time."""
+        self._frame = _tete_frame(first_time(obstime), location, table)
+        self._rows = table_rows(obstime, table)
+        self.obstime = obstime.copy()
+
+    @property
+    def location(self) -> EarthLocation:
+        """The observer's place, the Earth's centre for a frame given none."""
+        return earth_location(self._frame.place)
+
+    @property
+    def name(self) -> str:
+        """AstroPy's name of the frame, `"tete"`."""
+        return "tete"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("TETE", [f"obstime={self.obstime}", place_text(self._frame.place)])
+
+
+@default_types(f64)
+class TEME[V](Struct, Copy):
+    """AstroPy's `TEME` frame: the Earth's true equator of `obstime` with x toward its mean equinox,
+    from the Earth's centre, a position held as its x, y and z. Satellite orbits in two-line
+    elements come in it: `SkyCoord(x=x, y=y, z=z, frame=TEME(obstime=t))`."""
+
+    obstime: Time[V]  # the time of observation, or one per position
+    _rows: Rows[V]  # for many times, each time's Earth orientation values; zeros for one
+    _frame: DatedFrame  # what a transform needs, made once; for many times, the first time's
+
+    def __init__(
+        self: TEME[f64], obstime: Time[f64],
+    ) -> Raises[None, OSError | ValueError | IERSRangeError]:
+        """The frame at `obstime`, reading the default Earth orientation table: `TEME(obstime=
+        Time("2025-03-01 03:00:00"))`. Raises as `AltAz` does."""
+        self.obstime = obstime
+        self._rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
+        self._frame = cirs_frame(obstime, earth_orientation_table(), TEME_FRAME)
+
+    def __init__(
+        self: TEME[f64], obstime: Time[f64], table: IERS_A,
+    ) -> Raises[None, ValueError | IERSRangeError]:
+        """The frame at `obstime`, with UT1 − UTC and polar motion from `table`."""
+        self.obstime = obstime
+        self._rows = Rows(0.0, 0.0, 0.0, 0.0, 0.0)
+        self._frame = cirs_frame(obstime, table, TEME_FRAME)
+
+    def __init__(
+        self: TEME[Array[f64, 1]], obstime: Time[Array[f64, 1]],
+    ) -> Raises[None, OSError | ValueError | IERSRangeError]:
+        """The frame at each of `obstime`'s times, one per position of a `SkyCoord` holding as
+        many, reading the default Earth orientation table once. Raises as one time's does,
+        and `ValueError` for no times."""
+        table = earth_orientation_table()
+        self._frame = cirs_frame(first_time(obstime), table, TEME_FRAME)
+        self._rows = table_rows(obstime, table)
+        self.obstime = obstime.copy()
+
+    def __init__(
+        self: TEME[Array[f64, 1]], obstime: Time[Array[f64, 1]], table: IERS_A,
+    ) -> Raises[None, ValueError | IERSRangeError]:
+        """The frame at each of `obstime`'s times, with UT1 − UTC and polar motion from
+        `table`, read once here for every time."""
+        self._frame = cirs_frame(first_time(obstime), table, TEME_FRAME)
+        self._rows = table_rows(obstime, table)
+        self.obstime = obstime.copy()
+
+    @property
+    def name(self) -> str:
+        """AstroPy's name of the frame, `"teme"`."""
+        return "teme"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("TEME", [f"obstime={self.obstime}"])
+
+
+# The two frames at one time and at many, for `transform_to`.
+ApparentFrame = TETE | TEME
+ApparentFrames = TETE[Array[f64, 1]] | TEME[Array[f64, 1]]
+
+
+def apparent_frame(frame: ApparentFrame) -> DatedFrame:
+    """What a transform needs of `frame`."""
+    match frame:
+        case TETE() as true:
+            return true._frame
+        case TEME() as mean:
+            return mean._frame

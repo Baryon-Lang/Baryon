@@ -6,15 +6,16 @@ use super::examples::prints;
 use super::photutils_psf::{example_of, prints_beside};
 use std::io;
 
-/// Corners, positions, measures, overlaps and boxes of 144 cases agree with Photutils' to 1e-14,
-/// and each of the seven shapes overlaps an image that holds it by its whole area.
+/// Corners, positions, measures, overlaps and boxes of 144 cases, and the weights of six combs
+/// with up to 100 teeth in one pixel, agree with Photutils' to 1e-14, and each of the seven shapes
+/// overlaps an image that holds it by its whole area.
 #[test]
 fn polygons_match_photutils() -> io::Result<()> {
     prints_beside(
         "photutils-polygons",
         include_str!("../fixtures/polygons/polygons.byn"),
         "polygons",
-        "144 of 144\n\
+        "150 of 150\n\
          True True True True True True True\n",
     )
 }

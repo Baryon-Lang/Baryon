@@ -234,6 +234,27 @@ pub unsafe extern "C" fn baryon_rt_dict_next(
     table.next(layout, position)
 }
 
+/// The position of the newest key, the last in insertion order, or -1 when there is none,
+/// including when `table` is null: what `s.pop()` of a set takes out. The cost is the same at any
+/// size.
+///
+/// # Safety
+///
+/// `table` is null or a table from [`baryon_rt_dict_insert`] that has not been freed.
+///
+/// # Example
+///
+/// ```
+/// // SAFETY: a null table is an empty `dict`.
+/// assert_eq!(unsafe { runtime::baryon_rt_dict_last(std::ptr::null()) }, -1);
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_dict_last(table: *const Table) -> i64 {
+    // SAFETY: the caller guarantees `table` is null or a live table, used only for this call.
+    unsafe { table.as_ref() }.map_or(-1, Table::last)
+}
+
 /// The number of keys in the table, 0 when `table` is null: `len(d)`. Compiled code reads the
 /// count from the table itself; this is the same answer for code that does not know the layout.
 ///
@@ -308,6 +329,43 @@ pub unsafe extern "C" fn baryon_rt_panic_key(
     let key = String::from_utf8_lossy(bytes);
     // SAFETY: the caller's promise about `location`, passed on.
     panic(Failure::MissingKey { key: &key }, unsafe {
+        super::location(location)
+    })
+}
+
+/// Ends the program with a panic for `s.remove(x)` of an element that is not in the `set`
+/// (roadmap 1.7.97). `element` is the element as Python's `repr` writes it, which compiled code
+/// builds on the failing path only.
+///
+/// Prints `panic: <element> is not in the set` and the location, as `baryon_rt_panic` does.
+///
+/// # Safety
+///
+/// `element` points to `length` readable bytes, and `location` is null or points to a valid
+/// [`Location`] that lives as long as the program.
+///
+/// # Example
+///
+/// ```no_run
+/// use runtime::{Location, baryon_rt_panic_element};
+///
+/// static HERE: Location = Location::new("md.byn", 14, 12);
+/// let element = "'Xe'";
+/// // SAFETY: the element is a constant, the location a static.
+/// unsafe { baryon_rt_panic_element(element.as_ptr(), element.len(), &HERE) }
+/// ```
+#[allow(unsafe_code, reason = "exported to compiled code")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn baryon_rt_panic_element(
+    element: *const u8,
+    length: usize,
+    location: *const Location,
+) -> ! {
+    // SAFETY: the caller guarantees `length` readable bytes at `element`.
+    let bytes = unsafe { super::strings::bytes(element, length) };
+    let element = String::from_utf8_lossy(bytes);
+    // SAFETY: the caller's promise about `location`, passed on.
+    panic(Failure::MissingElement { element: &element }, unsafe {
         super::location(location)
     })
 }

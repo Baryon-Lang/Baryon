@@ -5,11 +5,12 @@ must stop with the same message. Otherwise its fitted parameters and `param_cov`
 AstroPy's to within a bound relative to the larger of the value and 1, or for a covariance the
 geometric mean of its two variances, and its counts of calls and its status must be AstroPy's.
 
-`tolerances.txt` holds five lines: the bound for `LevMarLSQFitter` with the model's
+`tolerances.txt` holds six lines: the bound for `LevMarLSQFitter` with the model's
 derivatives; for `TRFLSQFitter` with the model's derivatives; for `TRFLSQFitter` with
 derivatives by differences, where its own counts are not compared, only whether it succeeded;
-1 where `LevMarLSQFitter`'s counts are compared, else 0; and the bound for `LevMarLSQFitter`
-with derivatives by differences. Prints `done`, or each difference."""
+1 where `LevMarLSQFitter`'s counts are compared, else 0; the bound for `LevMarLSQFitter`
+with derivatives by differences; and the least bound for a covariance. Prints `done`, or each
+difference."""
 
 from astrobaryon.modeling.fitting import LevMarLSQFitter, NonFiniteValueError, TRFLSQFitter
 from astrobaryon.modeling.models import (
@@ -240,12 +241,12 @@ def _close(got: f64, want: f64, bound: f64, scale: f64) -> bool:
 
 
 def _checked(
-    case: int, got: Outcome, lines: list[str], start: int, check: tuple[f64, bool]
+    case: int, got: Outcome, lines: list[str], start: int, check: tuple[f64, bool, f64]
 ) -> Raises[int, ValueError]:
     """How many differences the outcome `got` of the fit at line `start` has, printing each:
-    its values within the bound of `check`, and its counts exactly where `check` says so, else
-    only whether it succeeded."""
-    bound, counted = check
+    its values within the bound of `check`, its counts exactly where `check` says so, else only
+    whether it succeeded, and its covariance within the larger of the two bounds."""
+    bound, counted, least = check
     result = lines[start + 9].copy()
     if result.startswith("error "):
         if got.error != result[6:]:
@@ -270,7 +271,7 @@ def _checked(
     elif (int(got.counts[2]) > 0) != (int(fields[2]) > 0):
         print(f"fit {case} status: {got.counts[2]}, want {fields[2]}")
         wrong += 1
-    return wrong + _covariance(case, got.cov, fields, bound)
+    return wrong + _covariance(case, got.cov, fields, max(bound, least))
 
 
 def _covariance(
@@ -303,7 +304,7 @@ def _covariance(
 
 
 def _case(
-    case: int, lines: list[str], bounds: tuple[f64, f64, f64, f64, f64]
+    case: int, lines: list[str], bounds: tuple[f64, f64, f64, f64, f64, f64]
 ) -> Raises[int, ValueError]:
     """How many differences one recorded fit has, its eleven lines starting at `11 * case`."""
     start = 11 * case
@@ -318,13 +319,13 @@ def _case(
         head[6] == "1", head[7] == "1", _floats(lines[start + 5]), _floats(lines[start + 6]),
         Array.zeros(0) if gaussian1d else _floats(lines[start + 7]), weights,
     )
-    check = (bounds[0], bounds[3] == 1.0)
+    check = (bounds[0], bounds[3] == 1.0, bounds[5])
     if data.estimate:
-        check = (bounds[4], bounds[3] == 1.0)
+        check = (bounds[4], bounds[3] == 1.0, bounds[5])
     if data.fitter == "TRFLSQFitter":
-        check = (bounds[1], True)
+        check = (bounds[1], True, bounds[5])
         if data.estimate or kind == "Const2D":
-            check = (bounds[2], False)
+            check = (bounds[2], False, bounds[5])
     got = _fit(kind, lines, start, data)
     return _checked(case, got, lines, start, check)
 
@@ -340,7 +341,7 @@ def _tolerances(path: str) -> Raises[list[f64], OSError | ValueError]:
 
 def main() -> Raises[None, OSError | ValueError]:
     given = _tolerances("tolerances.txt")
-    bounds = (given[0], given[1], given[2], given[3], given[4])
+    bounds = (given[0], given[1], given[2], given[3], given[4], given[5])
     lines: list[str] = []
     with open("fits.txt") as file:
         for line in file:
