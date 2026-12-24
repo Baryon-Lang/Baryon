@@ -1125,6 +1125,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **Builds of small programs are faster**, a fifth to a quarter for one that uses the library: 0.83 s
+  where a seven-line program with `SkyCoord` took 1.06, 0.32 s where the `find_stars` example took
+  0.44. The library's functions are compiled on every core at once, and `baryon check` no longer
+  looks for the lines of library files that a program does not use, 6 ms where a small program took
+  19 (roadmap 2.42).
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is

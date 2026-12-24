@@ -11,6 +11,7 @@
 //! An instance's symbol is its function's with the type arguments after it: `main.square[f64]`.
 //! A function lowering or the backend cannot handle yet is reported once, at its name.
 
+mod cores;
 pub(crate) mod functions;
 mod growing;
 mod helpers;
@@ -20,6 +21,7 @@ mod members;
 mod queries;
 
 use crate::{Database, Profile, Session};
+use cores::on_every_core;
 use diagnostics::{Diagnostic, Severity};
 use functions::{Function, Test, is_generic};
 use instances::{Instance, Instances};
@@ -331,12 +333,16 @@ impl Session {
             root.map(str::to_owned),
             profile == Profile::Release,
         );
-        prepare(&self.database, settings, &roots);
         let reported: Vec<types::Type<'_>> = entries
             .iter()
             .flat_map(|(_, returns)| self.reported(*returns))
             .collect();
-        errors.extend(define(database, &mut module, settings, (roots, &reported)));
+        errors.extend(define(
+            &self.database,
+            &mut module,
+            settings,
+            (roots, &reported),
+        ));
         let tests = self.start(&mut module, program, &entries, &mut errors);
         if errors.is_empty() {
             Ok((split.finish(module), tests))
@@ -416,13 +422,16 @@ impl Session {
 /// arm of a union's `match` for a struct that no defined body makes does not count ([`members`]),
 /// so bodies are written once every one is found. Each instance's body and text are the
 /// database's queries ([`queries::written`]), so a database kept between builds writes again only
-/// what an edit reached. Returns one error per function lowering or the backend cannot handle yet.
+/// what an edit reached. Every core takes part in both: the functions found by one round of calls
+/// are made ready at once, and in the end all are written at once. Their order in the module is the
+/// order they are found in, so it does not depend on the cores. Returns one error per function lowering or the backend cannot handle yet.
 fn define<'db>(
-    db: &'db dyn TypeDb,
+    database: &'db Database,
     module: &mut llvm_backend::Module<'_, 'db>,
     settings: queries::Settings<'db>,
     (roots, reported): (Vec<Instance<'db>>, &[types::Type<'db>]),
 ) -> Vec<Diagnostic> {
+    let db: &dyn TypeDb = database;
     let mut errors = Vec::new();
     let package = *settings.package(db);
     let declared = queries::declared(db, package);
@@ -440,27 +449,36 @@ fn define<'db>(
     let mut reported = std::collections::HashSet::new();
     let mut bodies: Vec<(queries::Wanted<'db>, &'db mir::Body<'db>, Reach<'db>)> = Vec::new();
     loop {
-        while let Some(instance) = instances.next() {
-            if checker::is_builtin(db, instance.item.file(db), instance.item.name(db)) {
-                // The runtime holds its code, and the modules that call it declare it.
-                continue;
-            }
-            let wanted = queries::Wanted::new(db, instance.item, instance.arguments);
-            match queries::ready_body(db, settings, wanted) {
-                queries::Ready::Body(body) => {
-                    let reach = made.reach(body);
-                    made.add(body, &reach);
-                    instances.follow(db, body, &reach.blocks, &mut errors);
-                    instances.follow_drops(db, body, &declared, &destructor);
-                    instances.follow_copies(db, body, &declared, &copier);
-                    let shown = instances::shown_types(body);
-                    instances.follow_shown(db, shown, &declared, &shown_by);
-                    bodies.push((wanted, body, reach));
+        while !instances.is_done() {
+            let wave: Vec<_> = instances
+                .wave()
+                .into_iter()
+                // The runtime holds a built-in's code, and the modules that call it declare it.
+                .filter(|Instance { item, .. }| {
+                    !checker::is_builtin(db, item.file(db), item.name(db))
+                })
+                .map(|instance| queries::Wanted::new(db, instance.item, instance.arguments))
+                .collect();
+            on_every_core(database, &wave, |db, &wanted| {
+                queries::ready_body(db, settings, wanted);
+            });
+            for wanted in wave {
+                match queries::ready_body(db, settings, wanted) {
+                    queries::Ready::Body(body) => {
+                        let reach = made.reach(body);
+                        made.add(body, &reach);
+                        instances.follow(db, body, &reach.blocks, &mut errors);
+                        instances.follow_drops(db, body, &declared, &destructor);
+                        instances.follow_copies(db, body, &declared, &copier);
+                        let shown = instances::shown_types(body);
+                        instances.follow_shown(db, shown, &declared, &shown_by);
+                        bodies.push((wanted, body, reach));
+                    }
+                    queries::Ready::Errors(problems) if reported.insert(*wanted.item(db)) => {
+                        errors.extend(problems.iter().cloned());
+                    }
+                    queries::Ready::Errors(_) => {}
                 }
-                queries::Ready::Errors(problems) if reported.insert(*wanted.item(db)) => {
-                    errors.extend(problems.iter().cloned());
-                }
-                queries::Ready::Errors(_) => {}
             }
         }
         // A struct made since a body was read may open an arm that was closed.
@@ -477,8 +495,14 @@ fn define<'db>(
             break;
         }
     }
-    for (wanted, _, reach) in bodies {
-        let unmade = queries::Unmade::new(db, reach.unmade);
+    let bodies: Vec<_> = bodies
+        .into_iter()
+        .map(|(wanted, _, reach)| (wanted, queries::Unmade::new(db, reach.unmade)))
+        .collect();
+    on_every_core(database, &bodies, |db, &(wanted, unmade)| {
+        queries::written(db, settings, wanted, unmade);
+    });
+    for (wanted, unmade) in bodies {
         match queries::written(db, settings, wanted, unmade) {
             Some(Ok(written)) => module.absorb(written),
             Some(Err(error)) => errors.push(error.clone()),
@@ -486,35 +510,4 @@ fn define<'db>(
         }
     }
     errors
-}
-
-/// Runs the queries of each of `roots` on every core at once, so [`define`] finds their bodies
-/// and text ready. Each thread works on its own handle to the database; `salsa` shares the
-/// results between them (roadmap 2.2.2).
-fn prepare<'db>(
-    database: &'db Database,
-    settings: queries::Settings<'db>,
-    roots: &[Instance<'db>],
-) {
-    let threads = std::thread::available_parallelism().map_or(1, usize::from);
-    if threads < 2 || roots.len() < 2 {
-        return;
-    }
-    let size = roots.len().div_ceil(threads);
-    std::thread::scope(|scope| {
-        for chunk in roots.chunks(size) {
-            let handle = database.clone();
-            let items: Vec<(Item<'db>, Vec<types::Type<'db>>)> = chunk
-                .iter()
-                .map(|instance| (instance.item, instance.arguments.clone()))
-                .collect();
-            scope.spawn(move || {
-                let db: &dyn TypeDb = &handle;
-                for (item, arguments) in items {
-                    let wanted = queries::Wanted::new(db, item, arguments);
-                    queries::written(db, settings, wanted, queries::Unmade::new(db, Vec::new()));
-                }
-            });
-        }
-    });
 }

@@ -164,6 +164,8 @@ const BLAS_MISSING: &str = "`--blas` links with OpenBLAS, which was not found: i
 /// With `blas`, the program is linked with the system BLAS ([`BLAS_LIBRARIES`]); a Linux
 /// machine without `OpenBLAS` gets an error saying how to install it.
 ///
+/// `clang` is the one `search` found, or the one `kept` remembers.
+///
 /// With `kept`, a module whose text is there skips `clang`: its kept machine code is written
 /// to the scratch directory instead. Afterwards `kept` holds the machine code of exactly this
 /// build's modules.
@@ -178,12 +180,13 @@ pub(crate) fn link(
     optimize: bool,
     blas: bool,
     kept: Option<&mut Objects>,
+    search: Option<Search>,
 ) -> Result<Linked, String> {
     let runtime = runtime()?;
     let found = kept.as_ref().and_then(|kept| kept.tools.clone());
     let clang = match &found {
         Some((clang, _)) => clang.clone(),
-        None => find_clang()?,
+        None => search.unwrap_or_else(Search::start).found()?,
     };
     let scratch = env::temp_dir().join(format!("baryon-build-{}", std::process::id()));
     fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
@@ -263,6 +266,28 @@ pub(crate) fn link(
         machine_code: compiled - started,
         link: linked - compiled,
     })
+}
+
+/// The search for `clang` ([`find_clang`]), on a thread of its own: starting one to ask for its
+/// version takes about 13 ms, which pass while the package compiles (roadmap 2.42).
+pub(crate) struct Search(std::thread::JoinHandle<Result<Clang, String>>);
+
+impl Search {
+    /// Starts looking.
+    pub(crate) fn start() -> Self {
+        Self(std::thread::spawn(find_clang))
+    }
+
+    /// Waits for the answer.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`find_clang`] does.
+    fn found(self) -> Result<Clang, String> {
+        self.0
+            .join()
+            .unwrap_or_else(|_| Err("the search for `clang` failed".to_owned()))
+    }
 }
 
 /// The search for LLVM's linker, `lld`, which links on Linux in about half the time of the
