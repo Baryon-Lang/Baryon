@@ -1,0 +1,83 @@
+"""What cannot be written or read of the HDUs a program makes, for the test of roadmap 4.2.19.4."""
+
+import os
+from pathlib import Path
+
+import fits
+
+
+class Star(Struct):
+    name: str
+    mag: f64
+
+
+class Other(Struct):
+    name: str
+    flux: f64
+
+
+def refused(hdul: fits.HDUList, name: str):
+    try:
+        hdul.writeto(name)
+        print("written", name)
+    except OSError as error:
+        print(error.strerror)
+    except fits.VerifyError as error:
+        print(error.message.strip())
+
+
+def main() -> Raises[None, OSError | ValueError | KeyError | fits.VerifyError]:
+    image = Array.fill((2, 2), 1.5)
+    refused(fits.HDUList(), "none.fits")
+    print(Path("none.fits").exists())
+    refused(fits.HDUList(fits.PrimaryHDU(image)), "one.fits")
+    refused(fits.HDUList(fits.PrimaryHDU(image)), "one.fits")
+    refused(fits.HDUList([fits.ImageHDU(image), fits.PrimaryHDU()]), "order.fits")
+    fits.ImageHDU(image, name="alone").writeto("alone.fits")
+    fits.open("alone.fits").info()
+    fits.PrimaryHDU(image).writeto("one.fits", overwrite=True, checksum=True)
+    print(fits.getdata("one.fits", checksum=True).sum())
+    rows: list[Star] = [Star("Vega", 0.03)]
+    stars: DataFrame[Star] = DataFrame(rows)
+    hdul = fits.HDUList([fits.PrimaryHDU(), fits.BinTableHDU(stars), fits.ImageHDU(image)])
+    hdul.append(fits.HDUList(fits.PrimaryHDU(image))[0].copy())
+    print(len(hdul), hdul[3].is_image, hdul[3].data.sum(), hdul.filename() == "")
+    try:
+        cube: Array[f32, 3] = hdul[2].data
+    except OSError as error:
+        print(error.filename, error.strerror)
+    try:
+        print(hdul[0].data.sum())
+    except OSError as error:
+        print(error.strerror)
+    try:
+        whole: Array[i32, 2] = hdul[2].data
+    except OSError as error:
+        print(error.strerror)
+    try:
+        print(hdul[1].data.sum())
+    except OSError as error:
+        print(error.strerror)
+    try:
+        table: DataFrame[Star] = hdul[2].data
+    except ValueError as error:
+        print(error.message)
+    try:
+        other: DataFrame[Other] = hdul[1].data
+    except ValueError as error:
+        print(error.message)
+    accents: list[Star] = [Star("é", 0.5)]
+    frame: DataFrame[Star] = DataFrame(accents)
+    try:
+        fits.BinTableHDU(frame)
+    except ValueError as error:
+        print(error.message)
+    hdul[2].header["BSCALE"] = 2.0
+    hdul[2].header.remove("BITPIX")
+    print(hdul[2].data.sum())
+    hdul.writeto("changed.fits")
+    print(fits.getdata("changed.fits", 2).sum())
+    os.rename("start.fits", "gone.fits")
+    held = fits.open("gone.fits")
+    os.remove("gone.fits")
+    refused(held, "copy.fits")

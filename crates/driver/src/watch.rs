@@ -66,7 +66,7 @@ impl Package {
     ///
     /// Fails with a message when the directory cannot be listed, or a file read or too large.
     fn load(root: &Path, blas: bool) -> Result<Self, String> {
-        let paths = package::files(root).map_err(|error| format!("{}: {error}", root.display()))?;
+        let paths = package::list(root)?;
         let mut session = Session::new();
         session.set_blas(blas);
         let mut files = BTreeMap::new();
@@ -249,7 +249,7 @@ fn rebuild(
 ///
 /// Fails with a message when a directory cannot be listed or a file's metadata read.
 fn look(root: &Path) -> Result<BTreeMap<PathBuf, Stamp>, String> {
-    let paths = package::files(root).map_err(|error| format!("{}: {error}", root.display()))?;
+    let paths = package::list(root)?;
     paths
         .into_iter()
         .map(|path| {

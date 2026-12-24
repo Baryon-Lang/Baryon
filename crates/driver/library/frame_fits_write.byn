@@ -129,6 +129,22 @@ def _place(
             out[to + part] = raw[start + part]
 
 
+def _titles(
+    names: list[str], columns: list[tuple[Array[u8, 1], list[str]]]
+) -> Raises[list[str], ValueError]:
+    """The names the table's header gives the columns `names`: a column of positions has one for
+    each of its parts, after its own and a dot. Raises as `_checked_names` does."""
+    titles: list[str] = []
+    for column in range(len(names)):
+        cards = columns[column][1].copy()
+        for part in range(6, len(cards), 2):
+            titles.append(f"{names[column]}.{cards[part]}")
+        if len(cards) <= 6:
+            titles.append(names[column].copy())
+    _checked_names(titles)
+    return titles
+
+
 def fits_table_write(
     path: str,
     names: list[str],
@@ -138,29 +154,37 @@ def fits_table_write(
     rows: int,
     overwrite: bool,
 ) -> Raises[None, OSError | ValueError]:
-    """Writes the FITS file `path` of one binary table of `rows` rows, the columns `names`,
-    each as `<std>/frame_fits_put.byn` gave it: its bytes in memory's order, then its
-    `TFORM`, `TNULL`, `TZERO` and width, and for a column of times, two `f64`s in each row, their
-    scale. A column of positions is written as one column for each of its parts, whose names and
-    units it gives past those. `units` holds what each column's `TUNIT` card holds, empty for a
-    column without one, or is empty when none has. `comments` are the lines of comment at the end of
-    the table's header. A file that is there already is replaced when `overwrite`.
+    """Writes the FITS file `path` of one binary table, which `fits_table_file` makes of the rest.
+    A file that is there already is replaced when `overwrite`.
 
     Raises `OSError` with AstroPy's message when the file is there and `overwrite` is false,
     and as the operating system does when the file cannot be written, and `ValueError` for
     column names a header cannot hold (`_checked_names`)."""
-    titles: list[str] = []
-    for column in range(len(names)):
-        cards = columns[column][1].copy()
-        for part in range(6, len(cards), 2):
-            titles.append(f"{names[column]}.{cards[part]}")
-        if len(cards) <= 6:
-            titles.append(names[column].copy())
-    _checked_names(titles)
+    _titles(names, columns)
     if not overwrite and Path(path).exists():
         message = f"File {path} already exists. If you mean to replace it then use the "
         message = message + 'argument "overwrite=True".'
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
+    fits_table_file(names, units, columns, comments, rows).tofile(path)
+
+
+def fits_table_file(
+    names: list[str],
+    units: list[str],
+    columns: list[tuple[Array[u8, 1], list[str]]],
+    comments: list[str],
+    rows: int,
+) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """The bytes of a FITS file of one binary table of `rows` rows, the columns `names`, each as
+    `<std>/frame_fits_put.byn` gave it: its bytes in memory's order, then its `TFORM`, `TNULL`,
+    `TZERO` and width, and for a column of times, two `f64`s in each row, their scale. A column of
+    positions is written as one column for each of its parts, whose names and units it gives past
+    those. `units` holds what each column's `TUNIT` card holds, empty for a column without one, or
+    is empty when none has. `comments` are the lines of comment at the end of the table's header.
+
+    Raises `ValueError` for column names a header cannot hold (`_checked_names`); it declares
+    `OSError` as the compiler's calls for a table all do."""
+    titles = _titles(names, columns)
     count = len(names)
     widths = [int(columns[column][1][3]) for column in range(count)]
     row_width = 0
@@ -234,4 +258,4 @@ def fits_table_write(
         last = min(first + 4096, rows)
         for column in range(count):
             _place(out, columns[column][0], places[column], first, last)
-    out.tofile(path)
+    return out

@@ -3,13 +3,20 @@
 //! as Python's `str` method of the same name does it.
 //!
 //! These functions are safe Rust over `&str`. The exported functions in `abi::string_methods`,
-//! `abi::string_words` and `abi::string_lists` turn compiled code's pointers into `&str`s, call
-//! these, and hand the results back as owned text. Positions are counted in characters, code points, as Python counts them, never in
-//! bytes, so each function that takes or gives a position reads the text from its start: the
-//! cost is linear in the length.
+//! `abi::string_words`, `abi::string_searches` and `abi::string_lists` turn compiled code's
+//! pointers into `&str`s, call these, and hand the results back as owned text. Positions are
+//! counted in characters, code points, as Python counts them, never in bytes, so each function
+//! that takes or gives a position reads the text from its start: the cost is linear in the
+//! length.
 
+mod characters;
 mod digits;
+mod pieces;
 mod title;
+
+pub(crate) use characters::{Kind, is_kind};
+pub(crate) use pieces::{Origin, partition, split_at_most, split_whitespace_at_most};
+pub(crate) use title::{capitalize, swap_case};
 
 /// `text.title()`: see [`title::title`].
 pub(crate) fn title(text: &str) -> String {
@@ -115,6 +122,27 @@ pub(crate) fn find(text: &str, needle: &str) -> i64 {
     })
 }
 
+/// The position in `text` of the occurrence of `needle` nearest to `from` that lies in the
+/// characters from `start` up to `end`, as Python's `text.find(needle, start, end)` and
+/// `text.rfind(needle, start, end)`, or `None` when there is none. The positions are read as
+/// [`count`] reads them.
+///
+/// Cost: one pass over the text, and one more to find the positions when either is given.
+pub(crate) fn find_within(
+    text: &str,
+    needle: &str,
+    (start, end): (i64, i64),
+    from: Origin,
+) -> Option<i64> {
+    let part = part(text, start, end)?;
+    let byte = match from {
+        Origin::Start => part.find(needle),
+        Origin::End => part.rfind(needle),
+    }?;
+    let skipped = part.as_ptr().addr() - text.as_ptr().addr();
+    i64::try_from(text[..skipped + byte].chars().count()).ok()
+}
+
 /// How many times `needle` occurs in the characters of `text` from `start` up to `end`, with no
 /// two occurrences overlapping, as Python's `text.count(needle, start, end)`. A negative position
 /// counts from the end, and one outside the text stops at its end, so 0 and `i64::MAX` mean the
@@ -215,6 +243,24 @@ pub(crate) fn pad(text: &str, width: i64, fill: char, side: Side) -> Result<Stri
     padded.push_str(text);
     padded.extend(std::iter::repeat_n(fill, missing - before));
     Ok(padded)
+}
+
+/// `text` with zeros before it to make it `width` characters long, as Python's
+/// `text.zfill(width)`: a `+` or `-` that starts it stays in front of them.
+///
+/// # Errors
+///
+/// The number of bytes the result needs, when there is no memory for them.
+pub(crate) fn zero_fill(text: &str, width: i64) -> Result<String, usize> {
+    let mut filled = pad(text, width, '0', Side::Start)?;
+    let zeros = filled.len() - text.len();
+    if zeros > 0 && text.starts_with(['+', '-']) {
+        // Every byte up to the sign is a zero, so the two trade places.
+        let sign = &text[..1];
+        filled.replace_range(zeros..=zeros, "0");
+        filled.replace_range(..1, sign);
+    }
+    Ok(filled)
 }
 
 #[cfg(test)]
