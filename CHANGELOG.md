@@ -1632,6 +1632,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `optimize.differential_evolution`, `dual_annealing`, `basinhopping` and `brute`, for the lowest of
   many valleys, with the points SciPy finds from the same seed
   ([reference](docs/reference/optimize-global.md), roadmap 3.20.14).
+- `stats.bootstrap`, `permutation_test` and `monte_carlo_test` for any function of a sample,
+  `gaussian_kde` for a smooth density, and `odds_ratio`
+  ([reference](docs/reference/statistical-resampling.md), roadmap 3.23.3).
 
 ### Fixed
 

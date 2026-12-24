@@ -9,6 +9,7 @@ from math import isfinite, nan, sqrt, trunc
 
 from stats_beta import beta as beta
 from stats_binom import binom as binom
+from stats_bootstrap import BootstrapResult as BootstrapResult, bootstrap as bootstrap
 from stats_chi2 import chi2 as chi2
 from stats_correlation import kendalltau as kendalltau, linregress as linregress
 from stats_correlation import pearsonr as pearsonr, rankdata as rankdata, spearmanr as spearmanr
@@ -18,13 +19,18 @@ from stats_gamma import gamma as gamma
 from stats_groups import bartlett as bartlett, f_oneway as f_oneway, fligner as fligner
 from stats_groups import friedmanchisquare as friedmanchisquare, kruskal as kruskal
 from stats_groups import levene as levene
+from stats_kde import gaussian_kde as gaussian_kde
 from stats_ks import ks_1samp as ks_1samp, ks_2samp as ks_2samp, kstest as kstest
 from stats_lognorm import lognorm as lognorm
 from stats_norm import norm as norm
 from stats_normality import jarque_bera as jarque_bera, kurtosistest as kurtosistest
 from stats_normality import normaltest as normaltest, shapiro as shapiro, skewtest as skewtest
+from stats_odds import OddsRatioResult as OddsRatioResult, odds_ratio as odds_ratio
 from stats_poisson import poisson as poisson
 from stats_ranks import mannwhitneyu as mannwhitneyu, wilcoxon as wilcoxon
+from stats_resampling import ResamplingResult as ResamplingResult
+from stats_resampling import monte_carlo_test as monte_carlo_test
+from stats_resampling import permutation_test as permutation_test
 from stats_select import unmoved_median, unmoved_quantile
 from stats_shape import describe as describe, gmean as gmean, hmean as hmean, iqr as iqr
 from stats_shape import kurtosis as kurtosis, mode as mode, moment as moment, sem as sem
