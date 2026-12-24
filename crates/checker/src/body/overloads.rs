@@ -164,27 +164,18 @@ impl<'db> Body<'db> {
                 return Ok(chosen);
             }
         }
-        let shown: Vec<String> = if fitting.is_empty() {
-            overloads.to_vec()
-        } else {
-            fitting.iter().map(|&(overload, _)| overload).collect()
+        if fitting.is_empty() {
+            return Err(self.no_overload(node, callee, file, &signatures, &given, arguments));
         }
-        .into_iter()
-        .map(|overload| format!("`{}`", self.header(file, overload)))
-        .collect();
-        let (message, label) = if fitting.is_empty() {
-            (
-                format!("no overload of `{callee}` takes these arguments"),
-                "no overload fits",
-            )
-        } else {
-            (
-                format!("this call of `{callee}` fits more than one overload"),
-                "ambiguous call",
-            )
-        };
+        let shown: Vec<String> = fitting
+            .iter()
+            .map(|&(overload, _)| format!("`{}`", self.header(file, overload)))
+            .collect();
+        let message = format!("this call of `{callee}` fits more than one overload");
         let hint = format!("the overloads are {}", shown.join(", "));
-        Err(self.lowerer.error(node, &message, label, Some(&hint)))
+        Err(self
+            .lowerer
+            .error(node, &message, "ambiguous call", Some(&hint)))
     }
 
     /// The definition the function name `node`, read as a value, stands for: `name` itself when
@@ -364,7 +355,7 @@ impl<'db> Body<'db> {
             given.push((Some(name), self.given_as(value, ty)));
         }
         let failed = self.lowerer.diagnostics.len() > before;
-        self.lowerer.diagnostics.truncate(before);
+        self.forget_errors(before);
         self.state = state;
         self.typed.units = units;
         (given, failed)

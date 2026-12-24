@@ -46,6 +46,8 @@ impl<'db> Body<'db> {
             "getheader" => self.fits_getheader(node, arguments),
             "getval" => self.fits_getval(node, arguments, expected),
             "writeto" => self.fits_writeto(node, arguments),
+            "PrimaryHDU" | "ImageHDU" => self.fits_image_hdu(node, member, arguments),
+            "BinTableHDU" => self.fits_table_hdu(node, arguments),
             _ => {
                 self.untyped(arguments);
                 let message = format!("the `fits` module has no function `{member}` yet");
@@ -284,7 +286,7 @@ impl<'db> Body<'db> {
     /// keyword, the first `required` of them needed: each given argument in `names`'s order,
     /// `None` for one left out. `None`, with the error reported, when one is missing, given
     /// twice or unknown.
-    fn fits_arguments(
+    pub(super) fn fits_arguments(
         &mut self,
         node: NodeId,
         arguments: &Arguments,
@@ -293,8 +295,9 @@ impl<'db> Body<'db> {
         callee: &str,
     ) -> Option<Vec<Option<NodeId>>> {
         let mut slots: Vec<Option<NodeId>> = vec![None; names.len()];
-        // `checksum`, last where it is taken, is given by keyword only, as `AstroPy` takes it.
-        let keyword_only = usize::from(names.last() == Some(&"checksum"));
+        // `checksum` or `ver`, last where it is taken, is given by keyword only, as `AstroPy`
+        // takes it, or, for `ver`, as the arguments before it that are not built yet require.
+        let keyword_only = usize::from(matches!(names.last(), Some(&("checksum" | "ver"))));
         let mut wrong = arguments.positional.len() > names.len() - keyword_only;
         for (slot, &argument) in slots.iter_mut().zip(&arguments.positional) {
             *slot = Some(argument);
@@ -333,6 +336,8 @@ impl<'db> Body<'db> {
             let hint = if callee == "fits.writeto" {
                 "for example `fits.writeto(\"image.fits\", image, header, overwrite=True)`"
                     .to_owned()
+            } else if callee.ends_with("HDU") {
+                format!("for example `{callee}(data)`")
             } else {
                 format!("for example `{callee}(\"image.fits\")`")
             };
@@ -343,7 +348,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether a FITS image can hold elements of type `ty`: an integer or a float.
-    fn is_fits_element(&self, ty: Type<'db>) -> bool {
+    pub(super) fn is_fits_element(&self, ty: Type<'db>) -> bool {
         matches!(
             ty.kind(self.db),
             TypeKind::Primitive(Primitive::Integer(_) | Primitive::Float(_))
@@ -352,7 +357,7 @@ impl<'db> Body<'db> {
 
     /// Records the call `node` of the built-in `name` with `arguments`, `None` for one left
     /// out.
-    fn record_fits(&mut self, node: NodeId, name: &str, arguments: Vec<Option<NodeId>>) {
+    pub(super) fn record_fits(&mut self, node: NodeId, name: &str, arguments: Vec<Option<NodeId>>) {
         let call = Call {
             callee: Callee::Builtin(name.to_owned()),
             type_arguments: Vec::new(),

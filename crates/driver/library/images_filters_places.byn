@@ -11,6 +11,7 @@ from images_focus import Focus, Shape, focus_shares, seamlessly_blurred, variabl
 from images_lens import circle_blurred, lens_blurred, zoom_blurred
 from images_light import image_of, light_of
 from images_motion import turned, zoomed
+from images_solid import solid_mode
 from images_whole import closed, opened
 
 
@@ -59,7 +60,7 @@ def zoom_blur(
     check_finite(center[1])
     fast = zoomed(light_of(image), center, factor)
     if fast is not None:
-        return image_of(fast, image.mode)
+        return image_of(fast, solid_mode(image))
     return closed(image, zoom_blurred(opened(image, True, 4), center, factor), True)
 
 
@@ -85,7 +86,7 @@ def circular_blur(
     check_finite(center[1])
     fast = turned(light_of(image), center, angle)
     if fast is not None:
-        return image_of(fast, image.mode)
+        return image_of(fast, solid_mode(image))
     return closed(image, circle_blurred(opened(image, True, 4), center, angle), True)
 
 
@@ -140,7 +141,7 @@ def variable_blur(
     check_radius(radius)
     check_same_size(image.size, mask.size)
     shares = mask.convert("L;F").to_array(f32)[:, :, 0].copy()
-    return image_of(variably_blurred(light_of(image), shares, radius, 0.0), image.mode)
+    return image_of(variably_blurred(light_of(image), shares, radius, 0.0), solid_mode(image))
 
 
 def focus_blur(
@@ -186,7 +187,7 @@ def focus_blur(
     row, column = center[1] * float(image.height) - 0.5, center[0] * float(image.width) - 0.5
     focus = Focus(shape, row, column, size, sharpness, midpoint, aspect, rotation)
     shares = focus_shares(image.height, image.width, focus)
-    return image_of(variably_blurred(light_of(image), shares, radius, 0.0), image.mode)
+    return image_of(variably_blurred(light_of(image), shares, radius, 0.0), solid_mode(image))
 
 
 def tileable_blur(image: Image, radius: f64 = 2.0) -> Raises[Image, ValueError]:
@@ -203,4 +204,4 @@ def tileable_blur(image: Image, radius: f64 = 2.0) -> Raises[Image, ValueError]:
     `ValueError` when `radius` is not from 0 to 1000000.
     """
     check_radius(radius)
-    return image_of(seamlessly_blurred(light_of(image), radius, radius, 0.0), image.mode)
+    return image_of(seamlessly_blurred(light_of(image), radius, radius, 0.0), solid_mode(image))

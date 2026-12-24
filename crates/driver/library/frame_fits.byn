@@ -382,10 +382,10 @@ def fits_table_plan_pairs(
     has such a column as one whole number of 16 bytes, so its bytes are turned around as one: the
     second `f64` then comes first."""
     cards, start = fits_table_cards(path, ext)
-    return _columns(cards, path, start, os.path.getsize(path), names, pairs)
+    return fits_table_columns(cards, path, start, os.path.getsize(path), names, pairs)
 
 
-def _columns(
+def fits_table_columns(
     cards: list[str], path: str, start: int, size: int, names: list[str], pairs: list[bool]
 ) -> Raises[list[int], OSError | ValueError]:
     """The plan for the columns `names`, with `pairs` as `fits_table_plan_pairs` takes them, of the
