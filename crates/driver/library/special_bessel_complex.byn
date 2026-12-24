@@ -22,7 +22,8 @@ The compiler reads this file for `<std>/special.byn`; a program cannot import it
 """
 
 from math import atan2, cos, cosh, exp, hypot, log, nan, pi, pow, sin, sinh, sqrt
-from special_bessel_steed import bessel_ik, temme_gammas
+from special_bessel_k import temme_gammas
+from special_bessel_steed import bessel_ik
 from special_common import cospi, sinpi
 from special_gamma import rgamma
 
