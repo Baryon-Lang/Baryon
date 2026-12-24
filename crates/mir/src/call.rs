@@ -211,6 +211,13 @@ pub enum Builtin {
     /// position at or after the argument that holds an entry, or -1 when none does. A loop over a
     /// `dict` starts at 0 and passes one past each position it visits. The call cannot fail.
     DictNext,
+    /// `s.pop()` on a set, a `dict` whose values take no memory: one argument, the `dict` passed
+    /// `InOut`; the destination has the key type and receives the key of the newest entry, the
+    /// last in insertion order, moved out. The entry is gone, at the same cost at any size, and
+    /// the other entries keep their positions. The values must own no memory, since the call
+    /// leaves the entry's value undropped. An empty one panics with `pop from an empty set`, the
+    /// message of Python's `KeyError`; the call cannot fail otherwise.
+    SetPop,
     /// `len(sys.argv)`, how many command-line arguments the program was started with, the
     /// program itself included (decision 0036): no arguments; the destination has type `i64`.
     /// Lowering builds `sys.argv` from it and [`Argument`](Self::Argument). The call cannot fail.
@@ -440,6 +447,7 @@ impl Builtin {
             Self::DictInsert => "dict insert",
             Self::DictRemove => "dict remove",
             Self::DictNext => "dict iteration",
+            Self::SetPop => "set pop",
             Self::ArgumentCount => "len of sys.argv",
             Self::Argument => "sys.argv item",
             Self::EnvironmentGet => "os.environ.get",
