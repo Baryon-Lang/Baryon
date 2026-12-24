@@ -497,14 +497,7 @@ impl<'db> Lowerer<'db> {
         let example = GENERIC_BUILTINS
             .iter()
             .find(|(generic, _)| *generic == name)
-            .map(|(_, example)| {
-                if name == "Raises" && found > expected {
-                    "join the error types with `|`: `Raises[f64, SolverError | ValueError]`"
-                        .to_owned()
-                } else {
-                    format!("for example `{example}`")
-                }
-            });
+            .map(|(_, example)| format!("for example `{example}`"));
         self.error(
             node,
             &message,

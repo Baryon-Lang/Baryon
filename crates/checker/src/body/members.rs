@@ -10,7 +10,7 @@ use crate::outline::{Base, Kind, outline};
 use crate::properties::is_property;
 use database::Definition;
 use syntax::{NodeId, Role};
-use types::{Callee, Declaration, Item, Key, Nominal, Type, TypeKind};
+use types::{Callee, Declaration, Item, Key, Nominal, StandardType, Type, TypeKind};
 
 /// What a name after a dot refers to on a struct.
 pub(super) enum Member<'db> {
@@ -246,7 +246,7 @@ impl<'db> Body<'db> {
     }
 
     /// Whether a value of type `ty` has no attributes, so that `value.name` without a call is an
-    /// error: one without [members](Self::has_no_members), a list, a dict or a function.
+    /// error: one without [members](Self::has_no_members), a list, a dict, a function or a `File`.
     fn has_no_attributes(&self, ty: Type<'db>) -> bool {
         self.has_no_members(ty)
             || matches!(
@@ -255,6 +255,7 @@ impl<'db> Body<'db> {
                     | TypeKind::Dict { .. }
                     | TypeKind::Function { .. }
                     | TypeKind::Callable { .. }
+                    | TypeKind::Standard(StandardType::File)
             )
     }
 
@@ -264,6 +265,7 @@ impl<'db> Body<'db> {
         match (name, base.kind(self.db)) {
             ("name", TypeKind::Enum(_)) => return Type::new(self.db, TypeKind::Str),
             ("value", TypeKind::Enum(nominal)) => return self.member_value(node, nominal),
+            (_, TypeKind::Standard(StandardType::File)) => return self.file_attribute(node, name),
             _ => {}
         }
         self.no_member(node, base, name, false)

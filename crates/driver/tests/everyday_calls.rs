@@ -154,14 +154,14 @@ def main():
   |
 9 |     print(next((s.name for s in stars if s.flux > 0), "none"))
   |                 ^^^^^^ moved here
-  = note: to keep the value, keep a copy: `s.name.copy()`
+  = note: to keep the value, keep a copy: `print(next((s.name.copy() for s in stars if s.flux > 0), "none"))`
 
 error: `r` borrows an element of `rows`, so it cannot be moved
   --> main.byn:10:17
    |
 10 |     row = next((r for r in rows if r[0] > 0.0), None)
    |                 ^ moved here
-   = note: to keep the element, keep a copy: `r.copy()`"#
+   = note: to keep the element, keep a copy: `row = next((r.copy() for r in rows if r[0] > 0.0), None)`"#
     );
 }
 
