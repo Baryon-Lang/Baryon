@@ -8,9 +8,10 @@ use syntax::{NodeId, Operator, Role, SyntaxKind};
 use types::{Integer, Primitive, Type, TypeKind};
 
 /// What an array of `str` can do, for messages.
-const BUILT: &str = "an array of `str` has `len`, indexing, slices, masks, comparisons, \
-                     `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, \
-                     `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60";
+const BUILT: &str = "an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, \
+                     masks, comparisons, `in`, `for` loops, `print`, `str` and the methods \
+                     `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is \
+                     roadmap idea I.60";
 
 impl<'db> Body<'db> {
     /// `names[i]` on a text array: the element, a `str` borrowed from the array. A slice,
@@ -47,11 +48,16 @@ impl<'db> Body<'db> {
     /// which does not have it yet, and gives the unknown type.
     pub(super) fn text_array_unbuilt(&mut self, node: NodeId, what: &str) -> Type<'db> {
         let message = format!("{what} is not built for an array of `str` yet");
-        // pandas's `names.str.lower()` (roadmap 1.7.99).
         let hint = match what {
+            // pandas's `names.str.lower()` (roadmap 1.7.99).
             "`str`" => {
                 "`str` stands before a method, as in `names.str.lower()`; for any other work, go \
                  through the elements: `Array([name[:3] for name in names])`"
+            }
+            // pandas's `dates.dt.month`.
+            "`dt`" => {
+                "dates are not built yet: take a part of each text, such as the month of an ISO \
+                 date, `Array([day[5:7] for day in days])`"
             }
             _ => BUILT,
         };

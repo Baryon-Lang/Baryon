@@ -60,6 +60,9 @@ print(names[0] == "alpha", names[0] < names[2])
 
 This prints `alpha gamma delta`, then `11 ['gamma', 'delta']`, then `True True`.
 
+`len(names)` is the number of elements, and `names.shape`, `names.size` and `names.ndim` give what
+they give for [any array](arrays.md#shape): `(3,)`, 3 and 1 here.
+
 The element is **borrowed** from the array, as an element of a `list[str]` is borrowed from its
 list. Reading it copies nothing and allocates nothing: the `str` points at the array's own
 bytes. It can be printed, compared, measured, sliced and passed to a function. To keep it after
