@@ -20,6 +20,13 @@ class Pole(Struct):
     alpha: f64  # the celestial longitude of the native pole
     delta: f64  # the celestial latitude of the native pole
     phi: f64  # the native longitude of the celestial pole, `LONPOLE`
+    sin_delta: f64  # the sine of `delta`, worked out once for all points
+    cos_delta: f64  # its cosine
+
+
+def pole_at(alpha: f64, delta: f64, phi: f64) -> Pole:
+    """The rotation whose native pole is at `(alpha, delta)`, with `LONPOLE` `phi`."""
+    return Pole(alpha=alpha, delta=delta, phi=phi, sin_delta=sind(delta), cos_delta=cosd(delta))
 
 
 def default_lonpole(crval_lat: f64, theta0: f64) -> f64:
@@ -47,7 +54,7 @@ def pole(
         # is no place on the sky, and neither is NaN, which compares false (issue #2016).
         if not (abs(delta0) <= 90.0 + 1e-10):
             raise ValueError("Ill-conditioned coordinate transformation parameters")
-        return Pole(alpha=alpha0, delta=delta0, phi=phi_p)
+        return pole_at(alpha0, delta0, phi_p)
     across = sind(phi_p) * cosd(theta0)
     reach = sqrt(1.0 - across * across)
     base = 0.0
@@ -93,7 +100,7 @@ def pole(
         alpha_p -= 360.0
     elif alpha_p < -360.0:
         alpha_p += 360.0
-    return Pole(alpha=alpha_p, delta=delta_p, phi=phi_p)
+    return pole_at(alpha_p, delta_p, phi_p)
 
 
 def celestial(rotation: Pole, phi: f64, theta: f64) -> tuple[f64, f64]:
@@ -115,8 +122,8 @@ def celestial(rotation: Pole, phi: f64, theta: f64) -> tuple[f64, f64]:
         turn = phi - rotation.phi
         sin_theta = sind(theta)
         cos_theta = cosd(theta)
-        sin_delta = sind(rotation.delta)
-        cos_delta = cosd(rotation.delta)
+        sin_delta = rotation.sin_delta
+        cos_delta = rotation.cos_delta
         cos_turn = cosd(turn)
         rise = -cos_theta * sind(turn)
         run = sin_theta * cos_delta - cos_theta * sin_delta * cos_turn
@@ -150,8 +157,8 @@ def native_of(rotation: Pole, lng: f64, lat: f64) -> tuple[f64, f64]:
     turn = lng - rotation.alpha
     sin_lat = sind(lat)
     cos_lat = cosd(lat)
-    sin_delta = sind(rotation.delta)
-    cos_delta = cosd(rotation.delta)
+    sin_delta = rotation.sin_delta
+    cos_delta = rotation.cos_delta
     cos_turn = cosd(turn)
     rise = -cos_lat * sind(turn)
     run = sin_lat * cos_delta - cos_lat * sin_delta * cos_turn
