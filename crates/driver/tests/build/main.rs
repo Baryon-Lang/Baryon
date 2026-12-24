@@ -315,6 +315,7 @@ mod plotting_log;
 mod plotting_patches;
 mod plotting_pdf;
 mod plotting_png;
+mod plotting_tutorial;
 mod png;
 mod position_columns;
 mod powers;

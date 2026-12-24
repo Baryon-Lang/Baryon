@@ -146,7 +146,7 @@ class WCSAxes(Struct):
         """Joins `coordinates`, in whatever frame they are, with straight lines on the page, as
         `Axes.plot` joins pixels. Raises `ValueError` as `WCS.world_to_pixel`."""
         x, y = self.wcs.world_to_pixel(coordinates)
-        self.axes.plot(x, y, color, linewidth, linestyle, marker, markersize, label)
+        self.axes.plot(x, y, "", color, linewidth, linestyle, marker, markersize, label)
 
     def savefig(
         self: InOut[Self], fname: str, dpi: f64 = 100.0
