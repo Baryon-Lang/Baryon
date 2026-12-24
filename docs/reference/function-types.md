@@ -237,6 +237,8 @@ with such a `Callable`, the call `f(a)` is `com(a)`.
 
 A function that can raise fits a `Callable` that raises the same, `Callable[[f64], Raises[f64,
 ValueError]]`, and an error in one of the defaults reaches the caller as the function's own do.
+It does not fit a `Callable` that says nothing of errors, `Callable[[f64], T]` with a type
+parameter `T` included: `T` stands for the value alone.
 
 The parameters left out must not be `InOut`, since the caller could never see the change, and a
 generic function passed with its type arguments written (decision 0092) must take exactly the
