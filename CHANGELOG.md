@@ -1073,6 +1073,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   numbers names their type instead of `T`, `def ratio(a: complex, b: complex) -> complex:`, or
   multiplies by the inverse, `a * b ** -1`, whose last digits can differ
   ([What a bound allows](docs/reference/generics.md#what-a-bound-allows), roadmap 1.7.32).
+- Faster: such a loop computes eight at a time too where the test reads one array and the function
+  takes an element of another, `if u[i] < c: total += exp(-x[i])`. Where half the elements of 6
+  million pass it takes 2.0 nanoseconds an element, where it took 6.3, with the same bits; where one
+  in ten or fewer of a short array does, it can take up to half a nanosecond longer
+  ([In loops](docs/reference/array-functions.md#in-loops), roadmap 2.30).
 
 ### Fixed
 
