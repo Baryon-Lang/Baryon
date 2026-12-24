@@ -3,9 +3,10 @@
 `Lorentz1D`, `Moffat1D`, `Const1D`, `Linear1D`, `Box1D`, `Trapezoid1D`, `PowerLaw1D`,
 `BrokenPowerLaw1D`, `ExponentialCutoffPowerLaw1D`, `LogParabola1D`, `Box2D`, `Planar2D`,
 `AiryDisk2D`, `Sersic1D`, `Sersic2D`, the polynomial series, the waves and their inverses,
-exponentials, cluster profiles, wavelets, disks, rings and ellipses, `Shift`, `Scale`, `Multiply`
-and `BlackBody`, a function that builds a `BlackBodyNu` or a `BlackBodyLambda`; and the compounds
-`+`, `-`, `*`, `/`, `**` and `|` make of them, `CompoundModel1D` and `CompoundModel2D`.
+exponentials, cluster profiles, wavelets, disks, rings and ellipses, `Shift`, `Scale`, `Multiply`,
+the tables `Tabular1D` and `Tabular2D`, and `BlackBody`, a function that builds a `BlackBodyNu` or
+a `BlackBodyLambda`; and the compounds `+`, `-`, `*`, `/`, `**` and `|` make of them,
+`CompoundModel1D` and `CompoundModel2D`.
 
 A model holds its parameters as `Parameter` fields, `model.amplitude.value`, and is called on
 points, a line of points or a grid to give its values there, as in `AstroPy`. `evaluate` and
@@ -85,6 +86,8 @@ from astrobaryon_models_series_2d import Legendre2D as Legendre2D
 from astrobaryon_models_shifts import Multiply as Multiply
 from astrobaryon_models_shifts import Scale as Scale
 from astrobaryon_models_shifts import Shift as Shift
+from astrobaryon_models_tabular import Tabular1D as Tabular1D
+from astrobaryon_models_tabular import Tabular2D as Tabular2D
 from astrobaryon_models_voigt import Voigt1D as Voigt1D
 from astrobaryon_models_waves import Cosine1D as Cosine1D
 from astrobaryon_models_waves import Sine1D as Sine1D

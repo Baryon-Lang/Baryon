@@ -889,6 +889,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   table's `columns` and of one column, a header and a card, and `f"{header!r}"` lists a header's
   cards a line each ([reference](docs/reference/astrobaryon-modeling.md#printing-a-model), roadmap
   4.2.19.11).
+- **`Tabular1D` and `Tabular2D`** make a table of values a model, such as a filter's transmission,
+  with AstroPy's bits, `inverse` and choices outside the table
+  ([reference](docs/reference/astrobaryon-modeling.md#tables-as-models), roadmap 4.2.19.12).
 
 ### Changed
 

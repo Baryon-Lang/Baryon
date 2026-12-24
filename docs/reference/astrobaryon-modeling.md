@@ -2,11 +2,11 @@
 
 `astrobaryon.modeling.models` is AstroPy's models with AstroPy's names: a line profile, a star's
 image or a flat sky written as a value that holds its parameters, called on points to give the model
-there (roadmap 4.2.7.1, 4.2.7.3 to 4.2.7.6 and 4.2.7.8). It holds the models Photutils fits to stars,
+there (roadmap 4.2.7.1, 4.2.7.3 to 4.2.7.6, 4.2.7.8 and 4.2.19.12). It holds the models Photutils fits to stars,
 `Gaussian1D`, `Gaussian2D`, `Moffat2D` and `Const2D`, and AstroPy's other functional models: line
 profiles, power laws, waves, exponentials, star cluster profiles, boxes, disks, rings, planes, the
-Airy disk, the Sersic profiles of galaxies, the polynomial series in one and two dimensions, the black body, and compounds: models joined by arithmetic, fed
-into one another or with an input held ([what it holds](#what-it-holds)). Values and derivatives
+Airy disk, the Sersic profiles of galaxies, the polynomial series in one and two dimensions, the
+black body, tables of values, and compounds: models joined by arithmetic, fed into one another or with an input held ([what it holds](#what-it-holds)). Values and derivatives
 have AstroPy 8.0.3's bits, but for the five models [accuracy](#accuracy) lists. The fitters that
 move the parameters to fit data, such as `LevMarLSQFitter` and `TRFLSQFitter`, are in
 [`astrobaryon.modeling.fitting`](astrobaryon-fitting.md).
@@ -122,6 +122,7 @@ Sersic profile: both sit within the bounds of [accuracy](#accuracy).
 | `Chebyshev2D`, `Legendre2D` | `x_degree`, `y_degree`, then `x_domain`, `x_window`, `y_domain`, `y_window`, `coefficients` | Every product `P_i(x) P_j(y)` with `i <= x_degree` and `j <= y_degree` |
 | `Shift` | `offset=0.0` | `x + offset`, a coordinate moved; `inverse` moves it back |
 | `Scale`, `Multiply` | `factor=1.0` | `factor * x`; `inverse` divides. AstroPy's two differ for units alone |
+| `Tabular1D`, `Tabular2D` | `points=None`, `lookup_table`, `method="linear"`, `bounds_error=True`, `fill_value=nan` | A table of values read between its points ([tables as models](#tables-as-models)); no parameters |
 | `CompoundModel1D`, `CompoundModel2D` | Built by `+`, `-`, `*`, `/`, `**` and `\|`, by `fix_inputs`, or from a model of your own | Models of one input, or of two, joined as AstroPy's `CompoundModel` joins them ([compound models](#compound-models)) |
 | `Model1D`, `Model2D`, `Operand1D`, `Operand2D`, `Submodel` | — | The unions of the models a compound joins ([compound models](#compound-models)) |
 | `Bounded2DModel`, `Scaled2DModel` | — | The traits of a model with a bounding box, and of one whose box takes a factor, which Photutils' [`make_model_image`](photutils-datasets.md#the-box-of-each-source) draws each source in |
@@ -182,6 +183,58 @@ wrong length, stops the program with AstroPy's message, since AstroPy raises the
 polynomial whose degree does not match its coefficients is a mistake in the program, not in its
 data. The sums run in AstroPy's order, Horner's rule for powers and Clenshaw's for the series,
 so they keep its bits.
+
+## Tables as models
+
+`Tabular1D` is a curve known only as a table: a filter's transmission, an extinction curve, a
+detector's response. Called, it draws straight lines between the points.
+
+```python
+from astrobaryon.modeling.models import Tabular1D, Tabular2D
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    wavelength = Array([400.0, 500.0, 600.0, 700.0])
+    transmission = Tabular1D(points=wavelength, lookup_table=Array([0.0, 0.8, 0.6, 0.1]))
+    print(transmission(550.0), transmission(Array([400.0, 425.0, 690.0])))
+    try:
+        print(transmission(350.0))
+    except ValueError as error:
+        print(error.message)
+    transmission.bounds_error = False
+    transmission.fill_value = 0.0
+    print(transmission(350.0))
+    pixel_to_wavelength = Tabular1D(lookup_table=wavelength)
+    wavelength_to_pixel = pixel_to_wavelength.inverse
+    print(wavelength_to_pixel(650.0), wavelength_to_pixel.bounding_box)
+    flat = Tabular2D(lookup_table=Array([[1.0, 1.25], [0.75, 1.5]]), method="nearest")
+    print(flat(0.25, 0.75))
+```
+
+It prints the values AstroPy 8.0.3 gives, which has no bounding box for an inverse:
+
+```text
+0.7 [0.   0.2  0.15]
+One of the requested xi is out of bounds in dimension 0
+0.0
+2.5 (400.0, 700.0)
+1.25
+```
+
+- **`points`** rise or fall, not necessarily evenly; 0, 1, 2, ... when left out. `Tabular2D` takes a
+  pair, `points=(x, y)`, and `lookup_table[i, j]` is the value at `x[i]`, `y[j]`: for an image
+  indexed `[row, column]`, call it as `table(row, column)`.
+- **Outside the points**, and at NaN, a call raises `ValueError`. With `bounds_error=False` it gives
+  `fill_value` outside, or carries the end's line on when `fill_value` is `None`; and NaN at NaN.
+  Both can be set later, as above.
+- **`method="nearest"`** gives the value of the nearest point, the lesser of two as near.
+- **`inverse`** of a `Tabular1D` reads the table backwards. It raises `RuntimeError` unless the values
+  all rise or all fall.
+- **A bad table** raises `ValueError` when the model is made: no table, points out of order or of
+  another count than the values, or a method SciPy does not know. The points are checked only then;
+  a program that writes into `points` afterwards keeps them in order itself.
+- **A table joins no compound and no fit.** It has no parameters to fit, and a compound's call does not
+  raise. Multiply the values instead: `transmission(x) * line(x)`.
 
 ## Black bodies
 
@@ -489,7 +542,7 @@ One `exp` per point for a Gaussian, and a `sin`, a `cos` and a `sin` of twice th
 `AiryDisk2D`; one function of `math` or two per point for a wave, an exponential, a wavelet or a
 cluster profile, and none for a disk or a ring; one `gammaincinv` per call for a Sersic profile; one `wofz` per point for `Voigt1D`,
 about 32 complex terms; and one term per coefficient per point for a polynomial; one `pow` and one
-`expm1` per point for a black body. A compound makes an array per leaf and per operator, and its
+`expm1` per point for a black body. A table bisects each axis once per point. A compound makes an array per leaf and per operator, and its
 derivatives a row per parameter per operator. `fit_deriv` makes one array of one row per parameter
 and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 by 625 numbers.
 
@@ -503,6 +556,10 @@ and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 b
 | `g.amplitude * 2`, `g.amplitude = 3.0` | `g.amplitude.value * 2`, `g.amplitude.value = 3.0` | A parameter is not a number: read and set its `value` |
 | `g.param_names` | The same | A list rather than a tuple |
 | `print(g)`, `print(g1 + g2)` | The same | The same text ([printing](#printing-a-model)); `f"{g!r}"` and a list of models show the fields of the struct |
+| `Tabular1D(...) * Const1D(2.0)`, `Tabular1D(...) + Gaussian1D()` | `table(x) * 2.0`, `table(x) + line(x)` | A table joins no compound ([tables as models](#tables-as-models)) |
+| `Tabular1D(points, table)` with a fault in it | The same | Raises `ValueError` when made, where AstroPy raises it on the first call; `t.inverse` raises `RuntimeError` for `NotImplementedError`; the spline methods, such as `method="cubic"`, are not built yet and stop the program |
+| `print(Tabular1D(...))` | The same | The points as `([0. 1. 2.],)`, where AstroPy writes `(array([0., 1., 2.]),)` |
+| `tabular_model(2)`, `points` with units | `Tabular2D`; plain numbers | The two classes are there from the start, for one and two axes; no table of three |
 | `print(g.amplitude)` | The same | `Parameter('amplitude', value=1.0)`, with the constraints that are set; `tied=True` for a tied one, which AstroPy shows as its function, and no unit for a black body's temperature |
 | `Polynomial1D(2, c0=1.0, c1=-2.0)`, `p.c1` | `Polynomial1D(2, coefficients=[1.0, -2.0, 0.0])`, `p.coefficients[1]` | A list of coefficients, not one attribute per coefficient ([polynomials](#polynomials)) |
 | `Polynomial1D(-1)` | The same | Stops the program with AstroPy's message, rather than raising |
@@ -520,4 +577,4 @@ and one column per point: a fit of a 25 by 25 cutout with `Gaussian2D` holds 6 b
 | `LinearLSQFitter()(Shift(), x, y)` | Does not compile | `Shift` has a term its parameter does not multiply, which `LinearLSQFitter` does not take yet; `Scale` and `Multiply` are fitted |
 | `MyModel() + Gaussian1D()` | `CompoundModel1D(MyModel(...)) + Gaussian1D()` | A model of your own, or a `BlackBody`, is put into a compound first. A compound holds one type of them; `fix_inputs` takes none, and `\|` feeds an image model into one-input models of the library alone. A `BlackBody` gives its plain number, without its unit, inside a compound ([models of your own](#models-of-your-own-in-a-compound)) |
 | `a & b`, `Mapping`, `Identity` | Not provided yet | Models of several outputs wait for JWST and Roman image coordinates, which need them (roadmap 4.2.7.7; the chief designer, 2026-12-23). Call the two models one after the other: `x2 = a(x)`, `y2 = b(y)` |
-| The other models of `astropy.modeling` | Not yet | Such as the rotations, projections, tables and spline models, roadmap 4.2.7; [every name](astropy-coverage.md#astropymodeling) |
+| The other models of `astropy.modeling` | Not yet | Such as the rotations, projections and spline models, roadmap 4.2.7; [every name](astropy-coverage.md#astropymodeling) |
