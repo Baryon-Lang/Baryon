@@ -181,7 +181,7 @@ of its page. The promise and its limits are
 | [Photutils' peak and star finding](photutils-detection.md) | `photutils.detection` of Photutils-Baryon: `find_peaks` and the `DAOStarFinder`, `IRAFStarFinder` and `StarFinder` star finders, how they find and measure, their cost, and what differs from Photutils |
 | [Photutils-Baryon coverage](photutils-coverage.md) | Every public name of Photutils 3.1.1 and what Baryon has for it: mapped, not yet built with its roadmap row, or not provided and why |
 | [Root finding and curve fitting](optimize.md) | The `optimize` module: SciPy's root finders, `root_scalar`, `minimize_scalar`, `minimize` by Nelder-Mead and L-BFGS-B, `curve_fit` and `least_squares` by TRF and Levenberg-Marquardt |
-| [Gradients, equations and assignment](optimize-methods.md) | `minimize` by BFGS, conjugate gradients and Newton-CG, `root` and `fsolve` for systems of equations, and `linear_sum_assignment` |
+| [Gradients, equations and assignment](optimize-methods.md) | `minimize` by BFGS, conjugate gradients, Newton-CG and, with constraints, SLSQP, `nnls`, `root` and `fsolve` for systems of equations, and `linear_sum_assignment` |
 | [Differences from `scipy.optimize`](optimize-differences.md) | Every signature, error-handling, and measured numerical accuracy difference between `optimize` and SciPy 1.18.1 |
 
 ### Files, data and plots

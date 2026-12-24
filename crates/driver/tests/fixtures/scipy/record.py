@@ -10,6 +10,7 @@ and Baryon's modules, such as `stats`, as SciPy's, and writes the output to `<na
 What a program needs besides is under its name in `PREPARE`.
 """
 
+from collections import defaultdict
 import importlib
 import random
 import sys
@@ -60,12 +61,22 @@ def take_options_as_keywords():
     from scipy import optimize
 
     root = optimize.root
-    own = {"args", "method", "jac", "hess", "hessp", "bounds", "tol"}
+    own = {"method", "jac", "hess", "hessp", "bounds", "tol", "constraints"}
 
     def with_keywords(function):
-        def called(fun, x0, **given):
+        def called(fun, x0, args=(), **given):
+            # Baryon takes one function for each kind of constraint, SciPy a list.
+            constraints = [
+                {"type": kind, "fun": given.pop(kind), "jac": given.pop(kind + "_jac", None),
+                 "args": args}
+                for kind in ("eq", "ineq") if kind in given
+            ]
+            if constraints:
+                given["constraints"] = constraints
+            if "bounds" in given:
+                given["bounds"] = optimize.Bounds(*given["bounds"])
             options = {name: given.pop(name) for name in set(given) - own}
-            result = function(fun, x0, options=options, **given)
+            result = function(fun, x0, args, options=options, **given)
             if function is root:
                 result.nfev -= 2
             return result
@@ -78,6 +89,7 @@ def take_options_as_keywords():
 
 PREPARE = {
     "distributions": draw_by_inverse,
+    "constraints": take_options_as_keywords,
     "gradients": take_options_as_keywords,
     "roots": take_options_as_keywords,
 }
@@ -96,7 +108,7 @@ def record(name):
         "f64": float,
         "complex128": complex,
         "print": lambda *values: lines.append(" ".join(str(plain(v)) for v in values)),
-        "Raises": {(None, ValueError): None},
+        "Raises": defaultdict(lambda: None),
         "str": lambda value: str(plain(value)),
     }
     with np.errstate(all="ignore"):

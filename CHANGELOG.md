@@ -34,6 +34,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A guide page on [sharing a program you built](docs/guide/sharing-programs.md): which notices to put
   beside it. Releases up to 0.5.0 left out MINPACK's notice, which `curve_fit` and `least_squares`
   need; `THIRD-PARTY-NOTICES.md` now has it (roadmap 0.8.28).
+- `optimize.minimize` with constraints, by SLSQP: `ineq=` and `eq=` are functions that return an
+  array of values to keep at 0 or above, or at 0. `optimize.nnls` finds least squares with no value
+  below zero ([reference](docs/reference/optimize-methods.md#constraints), roadmap 3.20.4).
 - `fft` gains `scipy.fft`'s `dct`, `idct`, `dst`, `idst` and their forms for a matrix, `fftshift`,
   `ifftshift`, `next_fast_len` and `prev_fast_len`; `fft` and `fft2` take real numbers, and the
   transforms of a vector take `n` and `norm`
