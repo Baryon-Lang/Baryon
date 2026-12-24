@@ -37,3 +37,13 @@ fn the_reference_s_functions_example_runs() -> io::Result<()> {
     let shown = &shown[..shown.find("```").unwrap_or_default()];
     prints("unit-functions-page", program, shown)
 }
+
+/// A call in the unit given to `to`, `to_value` or `Quantity` runs once, after the value before it
+/// and before what follows, for one number, an array and a library's class, and may raise
+/// (issue #3194).
+#[test]
+fn a_conversion_runs_the_calls_in_its_unit() -> io::Result<()> {
+    let program = include_str!("../fixtures/unit_functions/target_calls.byn");
+    let expected = include_str!("../fixtures/unit_functions/target_calls.txt");
+    prints("unit-target-calls", program, expected)
+}

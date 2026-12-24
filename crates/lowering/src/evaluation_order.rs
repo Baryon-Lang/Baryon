@@ -282,7 +282,7 @@ impl<'db> Builder<'db> {
 
     /// Whether computing `node` runs code: it holds a call, outside a lambda or a generator,
     /// whose code runs later, or a [hidden call](Self::is_hidden_call).
-    fn runs_code(&self, node: NodeId) -> bool {
+    pub(crate) fn runs_code(&self, node: NodeId) -> bool {
         match self.tree.kind(node) {
             SyntaxKind::Lambda | SyntaxKind::Generator => false,
             SyntaxKind::Call => true,

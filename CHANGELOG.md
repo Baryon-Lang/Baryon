@@ -2302,6 +2302,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
+- A call in the unit given to `.to(...)`, `.to_value(...)` or `Quantity(value, unit)` runs:
+  `q.to(items.pop().unit)` takes the last item and `q.to(measure(x).unit)` may raise. The call was
+  skipped without a word ([#3194](https://github.com/Baryon-Lang/Baryon/issues/3194), found by
+  Claude, roadmap 1.9.2239).
 - A list that holds only `None`, `[None, None]`, builds and prints, as does a struct, a tuple or a
   dict whose type argument is `None`; the build stopped inside the compiler
   ([#2286](https://github.com/Baryon-Lang/Baryon/issues/2286), found by Neon, roadmap 1.9.1434).
