@@ -15,12 +15,12 @@ cores and every run.
 NumPy calls LAPACK, which adds in its own order, so the last bits of a result can differ from
 NumPy's; the tests compare to 12 significant digits.
 
-Every `linalg` function takes `f64` or `f32` matrices and computes in that type: an `f32` matrix
-gives an `f32` result, at half the memory and with about seven significant digits, as NumPy's
-`float32` does, and `eig` of an `f32` matrix gives `complex64`. Most functions are
-[generic](generics.md#generics) over `T: Float`; the rest have one overload for each type
-([decision 0067](../decisions/0067-library-overloading.md)). The tests compare `f32` results to
-NumPy's to 4 significant digits.
+Every `linalg` function takes `f64` matrices, and all but `lstsq`, `pinv`, `matrix_rank` and `expm`
+take `f32` ones too and compute in that type: an `f32` matrix gives an `f32` result, at half the
+memory and with about seven significant digits, as NumPy's `float32` does, and `eig` of an `f32`
+matrix gives `complex64`. Most functions are [generic](generics.md#generics) over `T: Float`; the
+rest have one overload for each type ([decision 0067](../decisions/0067-library-overloading.md)).
+The tests compare `f32` results to NumPy's to 4 significant digits.
 
 `solve`, `lu_factor`, `lu_solve`, `det`, `inv`, `cholesky`, `qr`, `eigh` and `eigvalsh` also
 take `complex128` matrices, NumPy's default complex type, through overloads beside the real ones,
@@ -196,8 +196,9 @@ def det(a: Array[complex128, 2]) -> complex128: ...
 def inv(a: Array[complex128, 2]) -> Raises[Array[complex128, 2], LinAlgError]: ...
 ```
 
-`det(a)` is the determinant: the product of `U`'s diagonal, negated for each row swap. A singular
-matrix gives `0.0`, or `0j` when it is complex, and an empty one `1.0`, as in NumPy. Only a
+`det(a)` is the determinant, in the matrix's own type, as `numpy.linalg.det` gives it
+(`scipy.linalg.det` gives an `f64` for an `f32` matrix): the product of `U`'s diagonal, negated for
+each row swap. A singular matrix gives `0.0`, or `0j` when it is complex, and an empty one `1.0`, as in NumPy. Only a
 determinant itself out of range overflows: `det(diag([1e200, 1e200, 1e-200, 1e-200]))` is `1.0`.
 `inv(a)` is the
 inverse, the `lu_solve` of the identity, and raises `LinAlgError("Singular matrix")` as
@@ -448,6 +449,84 @@ sum overflows or loses digits, `norm` takes it again with the entries scaled by 
 which costs a second pass. `axis` is written by its name, and takes one axis; there is no
 `keepdims`, and `x` has one dimension or two.
 
+## `linalg.lstsq`, `linalg.pinv` and `linalg.matrix_rank`
+
+```python
+def lstsq(a: Array[f64, 2], b: Array[f64, 1], rcond: f64 | None = None) -> Raises[tuple[Array[f64, 1], Array[f64, 1], int, Array[f64, 1]], LinAlgError]: ...
+def lstsq(a: Array[f64, 2], b: Array[f64, 2], rcond: f64 | None = None) -> Raises[tuple[Array[f64, 2], Array[f64, 1], int, Array[f64, 1]], LinAlgError]: ...
+def pinv(a: Array[f64, 2], rtol: f64 | None = None) -> Raises[Array[f64, 2], LinAlgError]: ...
+def matrix_rank(a: Array[f64, 2], rtol: f64 | None = None) -> Raises[int, LinAlgError]: ...
+```
+
+`x, residuals, rank, s = lstsq(a, b)` finds the `x` for which the squares of `a @ x - b` add up to
+the least: a fit of any sum of known curves, one column of `a` for each. This fits a straight line
+and a wave to five measurements:
+
+```python
+from linalg import LinAlgError, lstsq
+from math import sin
+
+
+def main() -> Raises[None, LinAlgError]:
+    times = Array([0.0, 1.0, 2.0, 3.0, 4.0])
+    heights = Array([1.0, 3.7, 4.8, 4.3, 3.5])
+    curves = Array([[1.0, t, sin(t)] for t in times])
+    x, residuals, rank, s = lstsq(curves, heights)
+    print(x.round(3), residuals.round(4), rank)
+```
+
+```text
+[1.006 1.001 1.992] [0.0008] 3
+```
+
+`residuals` holds the least sum of squares, one for each column of `b`. As in NumPy, it is empty
+when `a` has no more rows than columns or when some columns follow from the others. Then many `x`
+do equally well, and `lstsq` gives the shortest. `s` holds the singular values of `a`, and `rank`
+counts those above `rcond` times the largest; the rest are taken as 0. Left out, `rcond` is the
+machine epsilon times the longer side of `a`; `rcond=-1`, which older NumPy programs write, is the
+machine epsilon alone. SciPy names it `cond`.
+
+`pinv(a)` is the matrix that gives that `x` for any `b`, `pinv(a) @ b`, and is `inv(a)` where that
+exists. To solve for one `b`, `lstsq` does less work. `matrix_rank(a)` is the `rank` alone.
+
+All three stand on `svd`, `lstsq` after `qr` when `a` has more rows than columns: 100 points and 3
+curves take about 6 µs, 100,000 points and 4 curves 9 ms. Many curves are slow, as `svd` is: 300
+points and 300 curves take 243 ms, where NumPy takes 14. They raise `LinAlgError` as `svd` does,
+and `lstsq` panics when `b` has not one row for each of `a`. They take `f64` only.
+
+## `linalg.expm`
+
+```python
+def expm(a: Array[f64, 2]) -> Array[f64, 2]: ...
+def expm(a: Array[complex128, 2]) -> Array[complex128, 2]: ...
+```
+
+The exponential of a square matrix, as `scipy.linalg.expm`: the sum of `aⁿ / n!`. It is not
+`exp(a)`, which takes the exponential of each entry. It solves an equation with constant
+coefficients in one step: when `dy/dt == a @ y`, `y` at time `t` is `expm(a * t) @ y0`, and a
+quantum state moves on by `expm(-1j * t * h) @ state` in units where ħ = 1. A decay of two steps,
+one gram of the first kind at the start:
+
+```python
+from linalg import expm
+
+
+def main():
+    rates = Array([[-0.5, 0.0, 0.0], [0.5, -0.2, 0.0], [0.0, 0.2, 0.0]])
+    print(expm(rates * 3.0) @ Array([1.0, 0.0, 0.0]))
+```
+
+```text
+[0.22313016 0.54280246 0.23406738]
+```
+
+Panics when `a` is not square. A matrix with a value that is not finite gives NaN throughout, as in
+SciPy. The method is SciPy's: scaling and squaring with the Padé approximant of degree 13, scaled by
+the size of the powers of `a` (Al-Mohy and Higham, 2009). It costs six to eight matrix products, a
+`solve` and one product for each squaring; a 4 by 4 matrix takes about 2 µs. Against 80
+digits, 122 matrices with norms from 0.1 to 10¹⁰, half of them triangular, were off by at most 2e-13
+of the largest entry.
+
 ## Files under `linalg`
 
 `linalg` is one public file, `<std>/linalg.byn`, that re-exports each function and
@@ -470,6 +549,8 @@ for those working on the library. A panic inside a function names the file it is
 | `linalg_tridiagonal` | The two steps of `eigh`: `tridiagonalize`, by Householder reflections, and `diagonalize`, the implicit QL iteration |
 | `linalg_svd` | `svd` and `svdvals`: one-sided Jacobi rotations |
 | `linalg_eig` | `eig` and `eigvals`: balancing and Hessenberg reduction |
+| `linalg_lstsq` | `lstsq`, `pinv` and `matrix_rank`, by singular values |
+| `linalg_expm` | `expm` |
 | `linalg_norm` | `norm`: one overload for each type, and the generic functions behind them |
 | `linalg_schur` | The shifted double QR iteration and back-substitution that `eig` ends with |
 

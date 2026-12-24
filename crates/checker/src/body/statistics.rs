@@ -81,7 +81,10 @@ impl<'db> Body<'db> {
                     node,
                     &message,
                     "not floats",
-                    Some("along an axis, `mean` takes an array of floats"),
+                    Some(
+                        "along an axis it takes an array of floats: \
+                         `a.astype(f64).mean(axis=1)`",
+                    ),
                 );
             }
             Some(_) => self.axis_reduction(node, (base, element), name, axis, arguments),

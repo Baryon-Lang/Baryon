@@ -68,7 +68,14 @@ def careless(ds: Dataset) -> None:
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: a NetCDF variable cannot be read into an `Array[u8, 1]`
+        r#"error: module `netCDF4` has no `MFDataset`
+ --> main.byn:1:30
+  |
+1 | from netCDF4 import Dataset, MFDataset
+  |                              ^^^^^^^^^ not defined there
+  = note: did you mean `Dataset`?
+
+error: a NetCDF variable cannot be read into an `Array[u8, 1]`
  --> main.byn:5:27
   |
 5 |     flags: Array[u8, 1] = ds.variables["flags"][:]
@@ -102,13 +109,6 @@ error: `ds.variables` is read by name, as `ds.variables["time"]`, so far
 9 |     names = ds.variables
   |             ^^^^^^^^^^^^ not built yet
   = note: listing a file's variables and dimensions comes later under decision 0047
-
-error: the `netCDF4` module has no `MFDataset` yet
-  --> main.byn:10:12
-   |
-10 |     many = MFDataset("*.nc")
-   |            ^^^^^^^^^^^^^^^^^ not built yet
-   = note: decision 0047 builds `Dataset` for NetCDF classic files
 
 error: reading a NetCDF file can fail with `KeyError`, which is not handled here
   --> main.byn:13:13

@@ -88,3 +88,10 @@ def main() -> Raises[None, ValueError]:
         show("i", broken[: len(broken) - i % 5].copy(), "")
         show("d", broken[:10].copy(), "")
         show("d", broken[:8].replace("-", ""), "")
+    # The usual form with one letter changed or left out, which is read in another way.
+    usual = "2026-12-24T05:06:07.25-02:30"
+    for at in range(len(usual)):
+        for letter in ["", "x", "0", ":", "é"]:
+            show("i", f"{usual[:at]}{letter}{usual[at + 1:]}", "")
+        show("i", usual[:at], "")
+    show("i", "2026-12-24 05:06:07.1234567890123Z", "")

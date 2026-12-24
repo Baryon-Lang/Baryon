@@ -39,11 +39,34 @@ impl<'db> Builder<'db> {
         right: &Compared<'db>,
         node: NodeId,
     ) {
+        let order = self.text_order(left, right, node);
+        self.order_is(found, operator, order, node);
+    }
+
+    /// The order of two texts, or two paths, whose texts are compared: an `i64` below zero, zero
+    /// or above it when `left` is before, equal to or after `right`.
+    pub(crate) fn text_order(
+        &mut self,
+        left: &Compared<'db>,
+        right: &Compared<'db>,
+        node: NodeId,
+    ) -> Place {
         let order = Place::from(self.temporary(self.int_type(), node));
         let arguments = [left, right]
             .map(|side| Argument::Borrow(self.text_place(side.place.clone(), side.ty)))
             .to_vec();
         self.text_call(order.clone(), Builtin::CompareStr, arguments, node);
+        order
+    }
+
+    /// Whether `operator` holds for two texts of the order `order`, into `found`.
+    pub(crate) fn order_is(
+        &mut self,
+        found: &Place,
+        operator: BinaryOperator,
+        order: Place,
+        node: NodeId,
+    ) {
         let test = Rvalue::Binary(
             operator,
             Operand::Copy(order),

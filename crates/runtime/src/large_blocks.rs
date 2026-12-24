@@ -369,7 +369,8 @@ mod tests {
                 let bytes = allocate(text).unwrap();
                 // SAFETY: the ten bytes came from `allocate` with an alignment of 1.
                 #[allow(unsafe_code, reason = "grows the text under test")]
-                let refused = unsafe { resize(bytes.as_ptr(), 10, layout.size()) }.is_err();
+                let refused =
+                    unsafe { resize(bytes.as_ptr(), 10, layout.size(), layout.size()) }.is_err();
                 // SAFETY: a refused request leaves the text as it was.
                 #[allow(unsafe_code, reason = "frees the text under test")]
                 unsafe {

@@ -117,6 +117,7 @@
 
 mod expander;
 mod leaves;
+mod meeting;
 mod place_types;
 
 use expander::Expander;

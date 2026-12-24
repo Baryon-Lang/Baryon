@@ -21,8 +21,10 @@
 
 use super::Body;
 use super::calls::Arguments;
+use super::process::READ_ONLY_ENVIRONMENT;
 use super::relations;
 use crate::outline::{Kind, outline};
+use crate::standard_members::reference_note;
 use database::Definition;
 use syntax::{NodeId, Role, SyntaxKind};
 use types::{Key, Signature, Type, TypeKind};
@@ -31,7 +33,8 @@ impl<'db> Body<'db> {
     /// The type of `function(arguments)` at `node` when `function` is a type parameter in
     /// scope, `T(0)`, which converts under `Number` or `Float` and is an error otherwise, or a
     /// class with its type arguments written, `Box[f64]([])`, or a built-in one, which is an
-    /// error (the `written_constructors` module); `None` for any other call.
+    /// error (the `written_constructors` module). A name whose import has its own error is unknown
+    /// here. `None` for any other call.
     pub(super) fn untyped_call(
         &mut self,
         node: NodeId,
@@ -39,6 +42,9 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
         match self.tree.kind(function) {
+            SyntaxKind::Name if self.lowerer.refused_import(function) => {
+                Some(self.untyped(arguments))
+            }
             SyntaxKind::Name => {
                 let &Definition::Local(binding) = self.lowerer.definition(function)? else {
                     return None;
@@ -184,12 +190,7 @@ impl<'db> Body<'db> {
             );
         }
         let message = format!("`{module}.{member}` is not in Baryon yet");
-        let hint = python_member_note(module, member).unwrap_or_else(|| {
-            format!(
-                "the language reference lists what `{module}` has; the roadmap's Ideas table is \
-                 the place to ask for more"
-            )
-        });
+        let hint = python_member_note(module, member).unwrap_or_else(|| reference_note(module));
         self.lowerer.error(node, &message, "not built", Some(&hint))
     }
 
@@ -271,6 +272,7 @@ pub(crate) fn python_member_note(module: &str, member: &str) -> Option<String> {
         ("re", "error") => {
             Some("it is `re.PatternError` here, and only `re.try_compile` raises it".to_owned())
         }
+        ("os", "putenv" | "unsetenv") => Some(READ_ONLY_ENVIRONMENT.to_owned()),
         ("byplot", _) => crate::matplotlib_names::module_note(member),
         ("csv", "writer" | "DictWriter") => Some(
             "write each row's text: `f.write(\",\".join(cells) + \"\\n\")`, or a whole table with \

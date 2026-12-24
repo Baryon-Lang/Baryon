@@ -124,7 +124,13 @@ impl<'db> Body<'db> {
     pub(super) fn agg_reduction(&mut self, node: NodeId) -> Option<String> {
         let Some(how) = self.literal_text(node).map(str::to_owned) else {
             self.expression(node, None);
-            let hint = format!("one of `{}`", REDUCTIONS.join("`, `"));
+            let hint = if self.tree.kind(node) == SyntaxKind::List {
+                "for several, name each column of the result: \
+                 `df.groupby(\"b\").agg(low=(\"a\", \"min\"), high=(\"a\", \"max\"))`"
+                    .to_owned()
+            } else {
+                format!("one of `{}`", REDUCTIONS.join("`, `"))
+            };
             self.lowerer.error(
                 node,
                 "a reduction of `agg` is written as a string literal",
