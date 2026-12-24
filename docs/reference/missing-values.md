@@ -201,7 +201,8 @@ This prints `[1.5 2.5] 4.0`, then `[1.5 0.  2.5]`, then `[1.5 2.  2.5]`.
 
 A function that takes a plain array, such as `sqrt`, `stats.median` or a plot's `ax.plot`, does not
 take one with gaps. Say what a gap means there: `ax.plot(days, levels.fillna(nan))` breaks the line
-at each gap, and `median(levels.dropna())` leaves the gaps out. The compiler's error writes out both.
+at each gap, and `median(levels.dropna())` leaves the gaps out. The compiler's error writes out
+both.
 
 ## Reductions skip `None`
 

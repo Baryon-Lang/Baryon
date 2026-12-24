@@ -126,8 +126,9 @@ This prints:
 - **One value fills every column that may hold `None` and every column of floats**, so it must have
   the type of each: `quotes[["bid"]].fillna(0.0)`. A column of plain floats takes a whole number
   too, and a text or a `bool` leaves such columns as they are. A column with a unit takes a
-  quantity, so a frame that has one beside a column of numbers is filled with a dict. Where the columns have different types, as `bid` and `size`
-  do here, the compiler reports the column the value does not fit.
+  quantity, so a frame that has one beside a column of numbers is filled with a dict. Where the
+  columns have different types, as `bid` and `size` do here, the compiler reports the column the
+  value does not fit.
 - **A dict gives each column its own value**, `quotes.fillna({"bid": 0.0, "size": 0})`. Its
   keys are column names written as string literals. A column the dict leaves out keeps its
   type and its gaps; naming a column of whole numbers, `bool`s or text that cannot hold `None`,

@@ -429,9 +429,9 @@ rectangle. One whose rectangle can be wider or narrower names `Scaled2DModel` an
 Each step of either fitter calls the model once on every point. `LevMarLSQFitter` calls the
 derivatives once per accepted step, or the model once more per free parameter where differences
 estimate them, and factors the points-by-parameters Jacobian, about 2mn² operations for m points
-and n parameters: a fit of `Gaussian2D` to a 25 by 25 cutout factors 625 by 6 numbers per step and takes
-5 to 10 steps. `TRFLSQFitter` also decomposes that matrix by its singular values each step, a few
-times the cost. From 1,000 points on it first factors the matrix to a square one of n by n, as
+and n parameters: a fit of `Gaussian2D` to a 25 by 25 cutout factors 625 by 6 numbers per step and
+takes 5 to 10 steps. `TRFLSQFitter` also decomposes that matrix by its singular values each step, a
+few times the cost. From 1,000 points on it first factors the matrix to a square one of n by n, as
 LAPACK does, which costs as much as a step of `LevMarLSQFitter`. `DogBoxLSQFitter` costs what
 `TRFLSQFitter` does, and `LMLSQFitter` what `LevMarLSQFitter` does. `LinearLSQFitter` calls the
 model once and makes one singular value decomposition. Below 1,000 points it decomposes the
