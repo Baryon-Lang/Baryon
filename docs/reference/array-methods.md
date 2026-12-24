@@ -644,7 +644,17 @@ NumPy's lead on large matrices is the fused multiply-add, which rounds a product
 and which not every processor has. Baryon rounds each on its own to give the same bits
 everywhere.
 
-A matrix times a vector, both `f32` or both `f64`, shares its rows among the cores from 200,000
-elements up: 1000 × 1000 takes 0.50 ms on one core and 0.19 on four, and 3000 × 3000 takes 5.1 and
-1.3. A vector times a matrix, `Fixed` matrices, integers and arrays of two element types are
-multiplied by compiled loops on one core.
+A matrix and a vector on either side of it, both `f32` or both `f64`, are multiplied with four rows
+of the matrix read together, and a large matrix is shared among the cores: from 200,000 elements up
+for `m @ v`, from 500,000 for `v @ m`. Each entry still adds its products one at a time from the
+first, so the bits are those of the plain loop. For `f64`:
+
+| Rows × columns | `m @ v`, one core | four cores | `v @ m`, one core | four cores |
+| --- | --- | --- | --- | --- |
+| 100 × 100 | 2.7 µs | the same | 1.5 µs | the same |
+| 300 × 300 | 23 µs | the same | 13 µs | the same |
+| 1000 × 1000 | 0.34 ms | 0.16 ms | 0.42 ms | 0.19 ms |
+| 4000 × 4000 | 6.7 ms | 1.6 ms | 7.0 ms | 1.9 ms |
+
+`Fixed` matrices, integers and arrays of two element types are multiplied by compiled loops on one
+core.
