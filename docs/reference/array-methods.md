@@ -639,5 +639,9 @@ NumPy 2.5 with OpenBLAS, on a 2.3 GHz Xeon with AVX-512:
 
 NumPy's lead on large matrices is the fused multiply-add, which rounds a product and its sum once
 and which not every processor has. Baryon rounds each on its own to give the same bits
-everywhere. A vector on either side, `Fixed` matrices, integers and matrices of two element types
-are multiplied by compiled loops on one core.
+everywhere.
+
+A matrix times a vector, both `f32` or both `f64`, shares its rows among the cores from 200,000
+elements up: 1000 × 1000 takes 0.50 ms on one core and 0.19 on four, and 3000 × 3000 takes 5.1 and
+1.3. A vector times a matrix, `Fixed` matrices, integers and arrays of two element types are
+multiplied by compiled loops on one core.
