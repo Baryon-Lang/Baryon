@@ -214,6 +214,7 @@ too, and each has its page in the reference:
 | `sort_values(["a", "b"], ascending=[True, False], na_position="first")` | [Sorting, grouping and joining](../reference/dataframe-operations.md) |
 | `agg` with `sum`, `mean`, `min`, `max`, `count`, `size`, `nunique`, `first`, `last`, `std`, `var`, `median` | [Grouping](../reference/dataframe-operations.md#grouping) |
 | `df.price.std()` is `df.price.std(ddof=1)`: a column's `std` and `var` say how they divide | [Columns](../reference/dataframes.md#columns) |
+| `rolling(7).mean()`, `shift`, `diff`, `rank`, `quantile`, `ffill`, `groupby(...)["a"].transform("sum")` | [Windows, ranks and steps of a column](../reference/column-methods.md) |
 | `merge` with `how=`, `left_on=`, `right_on=` and `suffixes=` | [Sorting, grouping and joining](../reference/dataframe-operations.md) |
 | `drop_duplicates(keep="last")`, `value_counts(normalize=True)`, `describe(percentiles=[0.1, 0.9])` | [Sorting, grouping and joining](../reference/dataframe-operations.md) |
 | `isna`, `notna`, `fillna`, `dropna`, arithmetic and masks with missing values | [Missing values in frames](../reference/missing-values-in-frames.md) |

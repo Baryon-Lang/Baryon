@@ -295,7 +295,7 @@ impl<'db> Body<'db> {
         };
         let grouping = self.tree.child(function, Role::Value)?;
         let frame = self.groupby_receiver(grouping)?;
-        let base = self.expression(frame, None);
+        let base = self.check_early(frame, None);
         if !matches!(base.kind(self.db), TypeKind::DataFrame { .. }) {
             return None;
         }
