@@ -143,3 +143,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0109. scikit-image's functions are in one module, `images.analysis`](0109-scikit-image-functions-in-one-module.md) | Accepted while the image library is a preview |
 | [0112. A list of numbers times a unit is an array with that unit](0112-a-list-beside-a-unit.md) | Accepted |
 | [0113. `_` holds nothing: it takes any value and cannot be read](0113-underscore-holds-nothing.md) | Accepted |
+| [0117. A call follows `/` and `*` in a function's parameters](0117-parameters-passed-in-one-way.md) | Accepted |
