@@ -53,6 +53,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `NearestNDInterpolator`, for values at points that lie anywhere. A picture of 1,000 by 1,000 from
   100,000 points takes 0.16 s, where SciPy takes 1.5 s
   ([reference](docs/reference/scattered-interpolation.md), roadmap 3.21.13).
+- `interpolate.splprep`, a smooth curve through points of a plane or of space; `roots` and `solve`
+  on a `CubicSpline` or `PPoly`, which find where it takes a value; `splint`, `sproot`, `spalde`,
+  `make_splrep` and `generate_knots` ([reference](docs/reference/spline-curves.md), roadmap
+  3.21.10).
 - `fft` gains `scipy.fft`'s `dct`, `idct`, `dst`, `idst` and their forms for a matrix, `fftshift`,
   `ifftshift`, `next_fast_len` and `prev_fast_len`; `fft` and `fft2` take real numbers, and the
   transforms of a vector take `n` and `norm`

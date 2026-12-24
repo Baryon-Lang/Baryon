@@ -10,6 +10,8 @@ The `interpolate` module is SciPy's `scipy.interpolate` written in Baryon, with 
 - `BSpline`, a spline held as a sum of B-splines, with `make_interp_spline`, which builds one of
   any degree through given points, and `make_lsq_spline` and `make_smoothing_spline`, which fit
   one to noisy data (roadmap 3.21.3).
+- [`splprep` and `make_splrep`](spline-curves.md), a smooth curve through points, and where a
+  spline takes a value (roadmap 3.21.10).
 - [FITPACK's `splrep` and `splev`](fitpack-splines.md), which fit a smoothing spline with as few
   knots as the data allow and evaluate it, with the same fit as an object in
   `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline` (roadmap 3.21.4).
@@ -37,6 +39,9 @@ NumPy's linear interpolation is [`Array.interp`](array-functions.md#interpolatio
 | `make_smoothing_spline(x, y, w=None, lam=None, axis=0)` | The cubic smoothing spline, its smoothness chosen by cross-validation | `scipy.interpolate.make_smoothing_spline` |
 | [`splrep(x, y, w=None, xb=None, xe=None, k=3, task=0, s=None, t=None)`](fitpack-splines.md#splrep-and-splev) | FITPACK's smoothing spline as a tuple `(t, c, k)`, a function | `scipy.interpolate.splrep` |
 | [`splev(x, tck, der=0, ext=0)`](fitpack-splines.md#splrep-and-splev) | The value of a `(t, c, k)` spline or of a derivative, a function | `scipy.interpolate.splev` |
+| [`splprep(x, w=None, u=None, ub=None, ue=None, k=3, task=0, s=None, t=None, nest=None)`](spline-curves.md) | A smooth curve through points of a plane or of space, a function | `scipy.interpolate.splprep` |
+| [`splint(a, b, tck)`, `sproot(tck, mest=10)`, `spalde(x, tck)`](spline-curves.md#reading-a-tck) | The integral, the zeros and the derivatives of a `(t, c, k)` spline | The same names |
+| [`make_splrep(x, y, w=None, xb=None, xe=None, k=3, s=0, t=None, nest=None)`, `generate_knots`](spline-curves.md#make_splrep-and-generate_knots) | The smoothing spline as a `BSpline`, and the knots it tries | The same names |
 | [`UnivariateSpline(x, y, w=None, bbox=[], k=3, s=None, ext=0, check_finite=False)`](fitpack-splines.md#univariatespline) | FITPACK's smoothing spline as an object | `scipy.interpolate.UnivariateSpline` |
 | [`InterpolatedUnivariateSpline(x, y, w=None, bbox=[], k=3, ext=0, check_finite=False)`](fitpack-splines.md#univariatespline) | FITPACK's interpolating spline, `s = 0` | `scipy.interpolate.InterpolatedUnivariateSpline` |
 | [`LSQUnivariateSpline(x, y, t, w=None, bbox=[], k=3, ext=0, check_finite=False)`](fitpack-splines.md#univariatespline) | FITPACK's least-squares spline on given interior knots | `scipy.interpolate.LSQUnivariateSpline` |
@@ -149,6 +154,8 @@ p(t) = c[0, i] * s**(k - 1) + c[1, i] * s**(k - 2) + ... + c[k - 1, i]
 | `p.derivative(nu=1)` | The `nu`-th derivative, a `PPoly` of order `k - nu` |
 | `p.antiderivative(nu=1)` | The `nu`-th antiderivative, a `PPoly` of order `k + nu`, zero at `x[0]` and continuous |
 | `p.integrate(a, b, extrapolate=None)` | The integral from `a` to `b`, negative when `b < a` |
+| `p.solve(y=0.0, discontinuity=True, extrapolate=None)` | [Where the polynomial is `y`](spline-curves.md#where-a-spline-takes-a-value), in increasing order |
+| `p.roots(discontinuity=True, extrapolate=None)` | Where it is 0 |
 
 A point at a breakpoint belongs to the interval on its right, and the last breakpoint to the
 last interval. A call costs a bisection of the breakpoints and `k` multiply-adds.
@@ -420,8 +427,7 @@ FITPACK's splines have [their own list](fitpack-splines.md#input-that-does-not-f
   same way.
 - `Akima1DInterpolator`'s `method` and `extrapolate` may also be passed by position. In SciPy
   they are keyword-only.
-- SciPy's `PPoly.solve`, `roots`, `extend`, `from_spline` and `from_bernstein_basis` are not
-  built yet.
+- SciPy's `PPoly.extend`, `from_spline` and `from_bernstein_basis` are not built yet.
 - `BSpline` takes `c` of one dimension, so `axis` has no effect, and complex coefficients are
   not built. Its `extrapolate` is a `bool`; `"periodic"` comes only through
   `make_interp_spline(..., bc_type="periodic")`. A `c` longer than `len(t)` is cut to `len(t)`

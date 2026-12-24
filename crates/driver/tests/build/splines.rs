@@ -226,12 +226,12 @@ const BAD_INPUT: [(&str, &str); 13] = [
     (
         "print(PPoly(Array.zeros((4, 3)), Array([0.0, 1.0, 2.0]))(0.5))",
         "panic: assertion failed: number of coefficients != len(x)-1\n  \
-         --> <std>/interpolate_ppoly.byn:46:9\n",
+         --> <std>/interpolate_ppoly.byn:47:9\n",
     ),
     (
         "print(CubicSpline(Array([0.0, 1.0]), Array([1.0, 2.0]))(0.5, -1))",
         "panic: assertion failed: Order of derivative cannot be negative\n  \
-         --> <std>/interpolate_ppoly.byn:62:9\n",
+         --> <std>/interpolate_ppoly.byn:63:9\n",
     ),
     (
         "print(Akima1DInterpolator(Array([0.0, 1.0]), Array([1.0, 2.0]), method=\"cubic\")(0.5))",

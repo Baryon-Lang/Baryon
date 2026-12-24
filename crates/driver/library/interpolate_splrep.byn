@@ -184,3 +184,20 @@ def _differentiate(t: Array[f64, 1], nk1: int, k: int, nu: int, work: InOut[Arra
             work[i - 1] = ak * (work[i] - work[i - 1]) / fac
         l += 1
         kk -= 1
+
+
+def splev(
+    x: Array[f64, 1],
+    tck: tuple[Array[f64, 1], list[Array[f64, 1]], int],
+    der: int = 0,
+    ext: int = 0,
+) -> list[Array[f64, 1]]:
+    """The points at `x` of the curve `tck` that `splprep` gives, one array for each coordinate,
+    or with `der` the curve's derivatives, SciPy's `splev` on a curve."""
+    parts: list[Array[f64, 1]] = []
+    for d in range(len(tck[1])):
+        values: Array[f64, 1] = Array.zeros(len(x))
+        for i in range(len(x)):
+            values[i] = evaluate_tck(tck[0], tck[1][d], tck[2], x[i], der, ext)
+        parts.append(values)
+    return parts
