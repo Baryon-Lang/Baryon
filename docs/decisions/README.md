@@ -146,3 +146,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0117. A call follows `/` and `*` in a function's parameters](0117-parameters-passed-in-one-way.md) | Accepted |
 | [0116. Baryon ships `ccdproc`, with ccdproc's names](0116-ccdproc.md) | Accepted |
 | [0115. `signal` follows `scipy.signal`](0115-signal-follows-scipy.md) | Accepted |
+| [0120. `baryon run` keeps the programs it builds](0120-run-keeps-programs.md) | Proposed |

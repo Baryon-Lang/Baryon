@@ -1,0 +1,205 @@
+//! What a folder of kept programs holds, gives back and removes. The behaviour a user sees is
+//! tested in `tests/build/kept_programs.rs`.
+
+use super::*;
+use crate::BuildOptions;
+use driver::Profile;
+
+/// An empty cache folder for the test `name`.
+fn cache(name: &str) -> PathBuf {
+    let folder = env::temp_dir().join(format!("baryon-kept-{name}-{}", process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    DirBuilder::new().mode(0o700).create(&folder).unwrap();
+    folder
+}
+
+/// The options of a plain build for `profile`.
+fn options(profile: Profile) -> BuildOptions {
+    BuildOptions {
+        profile,
+        blas: false,
+        timings: false,
+        warnings_are_errors: false,
+    }
+}
+
+/// What a debug build of a package whose `main.byn` holds `text` depends on.
+fn inputs(text: &str) -> Inputs {
+    let files = [("main.byn".to_owned(), text.to_owned())];
+    // A test has no runtime beside it, so its stamp is that of a file made here.
+    let compiler = env::current_exe().unwrap();
+    let runtime = compiler.with_file_name("libruntime.a");
+    if !runtime.exists() {
+        fs::write(&runtime, "").unwrap();
+    }
+    Inputs::gather(Path::new("/work/sim"), &files, options(Profile::Debug)).unwrap()
+}
+
+/// Keeps a program of `size` bytes built from `text`, last used `hours` ago.
+fn keep(programs: &Programs, text: &str, size: usize, hours: u64) {
+    let built = programs.folder.with_extension("built");
+    fs::write(&built, vec![0; size]).unwrap();
+    programs.keep(&inputs(text), &built);
+    let listed = programs.place(&inputs(text)).join(INPUTS);
+    if let Ok(file) = File::open(listed) {
+        let ago = Duration::from_hours(hours);
+        file.set_modified(SystemTime::now() - ago).unwrap();
+    }
+}
+
+#[test]
+fn a_program_is_found_by_exactly_its_inputs() {
+    let programs = Programs::within(&cache("found"), 1 << 20).unwrap();
+    assert!(programs.find(&inputs("a")).is_none());
+    keep(&programs, "a", 100, 0);
+    let kept = programs.find(&inputs("a")).unwrap();
+    assert_eq!(fs::read(&kept.program).unwrap().len(), 100);
+    assert!(programs.find(&inputs("b")).is_none());
+    assert_eq!(fs::read_dir(&programs.folder).unwrap().count(), 1);
+}
+
+#[test]
+fn the_ones_used_longest_ago_make_room() {
+    let one = inputs("a").bytes().len() as u64 + 1000;
+    let programs = Programs::within(&cache("room"), 5 * one).unwrap();
+    for (text, hours) in [("a", 5), ("b", 9), ("c", 7), ("d", 1), ("e", 3)] {
+        keep(&programs, text, 1000, hours);
+    }
+    // Finding a program is a use.
+    drop(programs.find(&inputs("b")).unwrap());
+    keep(&programs, "f", 1000, 0);
+    let kept = |text: &str| programs.find(&inputs(text)).is_some();
+    assert!(!kept("c"));
+    assert!(["a", "b", "d", "e", "f"].into_iter().all(kept));
+}
+
+#[test]
+fn a_running_program_stays() {
+    let one = inputs("a").bytes().len() as u64 + 1000;
+    let programs = Programs::within(&cache("running"), 4 * one).unwrap();
+    for (text, hours) in [("a", 9), ("b", 5), ("c", 4), ("d", 3)] {
+        keep(&programs, text, 1000, hours);
+    }
+    let running = programs.find(&inputs("a")).unwrap();
+    let listed = programs.place(&inputs("a")).join(INPUTS);
+    let long_ago = SystemTime::now() - Duration::from_hours(99);
+    File::open(listed).unwrap().set_modified(long_ago).unwrap();
+    keep(&programs, "e", 1000, 0);
+    assert!(running.program.is_file());
+    assert!(programs.find(&inputs("b")).is_none());
+}
+
+#[test]
+fn a_program_too_large_is_not_kept() {
+    let programs = Programs::within(&cache("large"), 10_000).unwrap();
+    keep(&programs, "a", 2501, 0);
+    assert!(programs.find(&inputs("a")).is_none());
+    assert_eq!(fs::read_dir(&programs.folder).unwrap().count(), 0);
+}
+
+#[test]
+fn what_interrupted_runs_left_goes_after_a_day() {
+    let programs = Programs::within(&cache("left"), 1 << 20).unwrap();
+    let (old, new) = ("writing-1-1", "writing-2-2");
+    for name in [old, new] {
+        fs::create_dir(programs.folder.join(name)).unwrap();
+        fs::write(programs.folder.join(name).join(PROGRAM), "half").unwrap();
+    }
+    let long_ago = SystemTime::now() - 2 * ABANDONED;
+    File::open(programs.folder.join(old))
+        .unwrap()
+        .set_modified(long_ago)
+        .unwrap();
+    keep(&programs, "a", 100, 0);
+    assert!(!programs.folder.join(old).exists());
+    assert!(programs.folder.join(new).exists());
+}
+
+#[test]
+fn a_damaged_program_makes_way_for_a_new_one() {
+    let programs = Programs::within(&cache("damaged"), 1 << 20).unwrap();
+    keep(&programs, "a", 100, 0);
+    let place = programs.place(&inputs("a"));
+    for file in [PROGRAM, INPUTS] {
+        fs::remove_file(place.join(file)).unwrap();
+        assert!(programs.find(&inputs("a")).is_none());
+        keep(&programs, "a", 100, 0);
+        assert!(programs.find(&inputs("a")).is_some());
+    }
+}
+
+#[test]
+fn files_others_can_write_are_not_used() {
+    let cache = cache("others");
+    let programs = Programs::within(&cache, 1 << 20).unwrap();
+    keep(&programs, "a", 100, 0);
+    let place = programs.place(&inputs("a"));
+    let open_to_others = |path: &Path| {
+        let mode = fs::metadata(path).unwrap().mode();
+        fs::set_permissions(path, Permissions::from_mode(mode | 0o020)).unwrap();
+        mode
+    };
+    for path in [&place, &place.join(PROGRAM), &place.join(INPUTS)] {
+        let mode = open_to_others(path);
+        assert!(programs.find(&inputs("a")).is_none(), "{}", path.display());
+        fs::set_permissions(path, Permissions::from_mode(mode)).unwrap();
+        assert!(programs.find(&inputs("a")).is_some());
+    }
+    open_to_others(&cache);
+    assert!(Programs::within(&cache, 1 << 20).is_none());
+}
+
+#[test]
+fn a_link_in_place_of_a_folder_is_not_used() {
+    let cache = cache("link");
+    let programs = Programs::within(&cache, 1 << 20).unwrap();
+    keep(&programs, "a", 100, 0);
+    let place = programs.place(&inputs("a"));
+    let elsewhere = cache.join("elsewhere");
+    fs::rename(&place, &elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &place).unwrap();
+    assert!(programs.find(&inputs("a")).is_none());
+}
+
+#[test]
+fn a_cache_folder_that_is_a_file_keeps_nothing() {
+    let file = cache("file").join("taken");
+    fs::write(&file, "").unwrap();
+    assert!(Programs::within(&file, 1 << 20).is_none());
+}
+
+#[test]
+fn every_piece_of_the_inputs_counts() {
+    let _ = inputs("");
+    let of = |root: &str, files: &[(&str, &str)], profile| {
+        let files: Vec<_> = files
+            .iter()
+            .map(|&(name, text)| (name.to_owned(), text.to_owned()))
+            .collect();
+        let inputs = Inputs::gather(Path::new(root), &files, options(profile)).unwrap();
+        assert!(inputs.still_hold(Path::new(root), options(profile)));
+        inputs.bytes().to_vec()
+    };
+    let all = [
+        of("/sim", &[("main.byn", "ab")], Profile::Debug),
+        of("/work", &[("main.byn", "ab")], Profile::Debug),
+        of("/sim", &[("main.byn", "ac")], Profile::Debug),
+        of("/sim", &[("main.byna", "b")], Profile::Debug),
+        of("/sim", &[("main.byn", "ab"), ("a.byn", "")], Profile::Debug),
+        of("/sim", &[("main.byn", "ab")], Profile::Release),
+    ];
+    for (position, one) in all.iter().enumerate() {
+        assert!(!all[..position].contains(one), "{position}");
+    }
+    assert_eq!(all[0], of("/sim", &[("main.byn", "ab")], Profile::Debug));
+}
+
+/// The linker looks for the BLAS in more places than are compared.
+#[test]
+fn a_program_with_blas_is_always_built() {
+    let blas = BuildOptions {
+        blas: true,
+        ..options(Profile::Debug)
+    };
+    assert!(Inputs::gather(Path::new("/sim"), &[], blas).is_none());
+}

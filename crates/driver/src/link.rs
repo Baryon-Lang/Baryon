@@ -398,7 +398,7 @@ fn keep(
 
 /// The oldest `clang` major version that accepts the LLVM text the backend emits: opaque
 /// pointers became the default in LLVM 15 (decision 0020).
-const MINIMUM_CLANG: u32 = 15;
+pub(crate) const MINIMUM_CLANG: u32 = 15;
 
 /// The oldest `clang` that runs a call shared by eight iterations of a loop only for those that
 /// need it; an older one is given modules [`without_masks`] (roadmap 1.13.30).
@@ -406,7 +406,7 @@ const CLANG_WITH_MASKS: u32 = 17;
 
 /// The newest versioned name, `clang-<n>`, that [`find_clang`] tries. Names past it are not
 /// looked for; plain `clang` still finds any newer release.
-const NEWEST_CLANG: u32 = 30;
+pub(crate) const NEWEST_CLANG: u32 = 30;
 
 /// How to install a new enough `clang`, the end of every message about a missing or old one.
 const INSTALL_CLANG: &str = "Install it with `xcode-select --install` on macOS, or the `clang` \

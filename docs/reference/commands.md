@@ -267,8 +267,9 @@ Running the executable runs `main`. It exits with:
 baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]
 ```
 
-Builds the package as `build` does, into a scratch directory, runs it with the terminal's standard
-input and output, and removes it. Once the program has run, `baryon run` exits with the program's
+Builds the package as `build` does and runs it with the terminal's standard input and output. The
+finished program is kept in your cache folder, so the next run of an unchanged package starts at
+once ([The kept program](#the-kept-program)). Once the program has run, `baryon run` exits with the program's
 own status from the table above, so a script can tell a panic (101) from an error (1). A package
 that does not build exits with 1, as `build` does, and nothing runs. Unlike `build`, it prints
 nothing of its own on success, so the program's output is all you see:
@@ -277,6 +278,33 @@ nothing of its own on success, so the program's output is all you see:
 $ baryon run hello
 hello, world
 ```
+
+### The kept program
+
+A second `baryon run` of a package that has not changed does not build it again. It starts the
+program that the last run built, about 4 ms after you press Enter where a build takes from 0.15 to
+1.2 s. The output, the warnings, the exit status and the line numbers of a panic are the same.
+
+`baryon run` builds again when anything that could change the program differs:
+
+- the text of any `.byn` file in the package, a file that was added or removed, or the place of the
+  package on the disk; a file saved without a change, or changed and changed back, is no difference;
+- `--release`;
+- `baryon` itself, its library, `clang`, the linker or the system's C library;
+- the number of cores, `PATH`, or another environment variable that `clang` or the linker reads.
+
+With `--timings`, whose times are those of a build, and with `--blas`, whose library may be
+anywhere, it always builds. `baryon build`, `baryon test` and `baryon watch` never use a kept
+program.
+
+The programs are in `~/.cache/baryon/run` on Linux, or `$XDG_CACHE_HOME/baryon/run` when that is
+set, and in `~/Library/Caches/baryon/run` on macOS, each with a copy of the source it was built
+from. Together they take at most 512 MB: beyond that, the ones used longest ago are removed, though
+never one that is running. You may delete the folder at any time. A program over 128 MB is not kept.
+
+Nothing about these files can make a run fail. `baryon run` builds as if there were none when the
+disk is full or read-only, when a file is damaged, and when the folder, or the cache folder it is
+in, belongs to another user or lets another user write to it. Any number of runs may go on at once.
 
 ### Arguments for the program
 

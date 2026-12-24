@@ -1125,6 +1125,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **`baryon run` starts an unchanged program at once**: it keeps the program it built in your cache
+  folder and builds again only when the source, the options, the compiler or the tools it uses have
+  changed. The second run of a small script takes 4 ms where it took 0.15 to 1.2 s. The folder holds
+  at most 512 MB and may be deleted at any time
+  ([The kept program](docs/reference/commands.md#the-kept-program), roadmap 2.40).
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is

@@ -40,6 +40,23 @@ pub(crate) fn list(root: &Path) -> Result<Vec<PathBuf>, String> {
     })
 }
 
+/// Every source file of the package rooted at `root`, as its name in the package
+/// ([`module_path`]) and its text.
+///
+/// # Errors
+///
+/// Fails with a message when a directory cannot be listed or a file cannot be read as text.
+pub(crate) fn read(root: &Path) -> Result<Vec<(String, String)>, String> {
+    list(root)?
+        .iter()
+        .map(|path| {
+            let text =
+                fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+            Ok((module_path(root, path), text))
+        })
+        .collect()
+}
+
 /// Appends every `.byn` file under `directory`, at any depth, to `paths`.
 ///
 /// # Errors

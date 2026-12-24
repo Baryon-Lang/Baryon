@@ -54,8 +54,9 @@
 //! (decision 0082). The filters go to the program in its `BARYON_WARNINGS` environment
 //! variable, after any it already holds, so the last one given wins, as in Python.
 //!
-//! `baryon run` builds the package the same way into a scratch directory, runs the program with
-//! the terminal's standard input and output, removes it, and exits with the program's own exit
+//! `baryon run` ([`run`]) builds the package the same way into a scratch directory, runs the program with
+//! the terminal's standard input and output, and keeps a copy that the next run starts at once if
+//! nothing has changed ([`kept`]). It exits with the program's own exit
 //! status: 0 when it ran to its end, 101 when a check failed. A package that does not build
 //! exits as `baryon build` does, with nothing run. Everything after the first `--` goes to the
 //! program as its `sys.argv[1:]`, untouched, so `baryon run tool -- --release` gives the program
@@ -82,22 +83,22 @@
 //! user types.
 
 mod arguments;
+mod kept;
 mod link;
 mod lsp;
 mod package;
+mod run;
 mod runner;
 mod timings;
 mod usage;
 mod watch;
 
-use arguments::{
-    take_build_errors, take_filter, take_flag, take_program_arguments, take_warnings, with_warnings,
-};
+use arguments::{take_build_errors, take_filter, take_flag, take_program_arguments, take_warnings};
 use diagnostics::{Diagnostic, Severity};
 use driver::{Profile, Session};
 use std::io::{self, Write as _};
 use std::path::Path;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::time::{Duration, Instant};
 use std::{env, fs};
 use timings::Timings;
@@ -147,7 +148,7 @@ fn main() -> ExitCode {
         }
         [command, directory] if command == "run" => {
             let given = (program_arguments.as_slice(), warnings.as_deref());
-            run(Path::new(directory), options, given)
+            run::run(Path::new(directory), options, given)
         }
         [command, directory, output] if command == "watch" && !timings => {
             watch::watch(Path::new(directory), Path::new(output), options, run_each)
@@ -214,18 +215,25 @@ pub(crate) struct BuildOptions {
 ///
 /// Fails with a message when a file cannot be read or is too large.
 fn load(root: &Path) -> Result<(Session, usize, usize), String> {
-    let paths = package::list(root)?;
+    session(package::read(root)?)
+}
+
+/// A new session of `files`, each a name in the package and its text, with the number of files and
+/// the number of lines in them.
+///
+/// # Errors
+///
+/// Fails with a message when a file is too large.
+fn session(files: Vec<(String, String)>) -> Result<(Session, usize, usize), String> {
     let mut session = Session::new();
-    let mut lines = 0;
-    for path in &paths {
-        let text =
-            fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let (count, mut lines) = (files.len(), 0);
+    for (name, text) in files {
         lines += text.lines().count();
         session
-            .add_file(package::module_path(root, path), text)
+            .add_file(name, text)
             .map_err(|error| error.to_string())?;
     }
-    Ok((session, paths.len(), lines))
+    Ok((session, count, lines))
 }
 
 /// Runs `baryon check` on the package rooted at `root`.
@@ -279,43 +287,6 @@ fn build(root: &Path, output: &Path, options: BuildOptions) -> Result<ExitCode, 
     Ok(ExitCode::SUCCESS)
 }
 
-/// Runs `baryon run` on the package rooted at `root`: builds it for `profile` into a scratch
-/// directory, printing each stage's time when `timings` is set, runs it with `arguments` and the
-/// warnings filters `warnings`, and returns its exit status. A program ended by a signal, which
-/// has no status, gives 1.
-///
-/// # Errors
-///
-/// Fails with a message when the package cannot be built for the reasons [`build`] gives, or
-/// the program cannot be started.
-fn run(
-    root: &Path,
-    options: BuildOptions,
-    (arguments, warnings): (&[String], Option<&str>),
-) -> Result<ExitCode, String> {
-    let profile = options.profile;
-    let scratch = env::temp_dir().join(format!("baryon-run-{}", std::process::id()));
-    fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
-    let program = scratch.join("program");
-    let built = compile(root, &program, options, |session, directory| {
-        session
-            .compile_parts(directory, profile, parts(profile))
-            .map(|modules| (modules, Vec::new()))
-    });
-    let ran = built.and_then(|built| match built {
-        Ok(_) => with_warnings(Command::new(&program).args(arguments), warnings)
-            .status()
-            .map(|status| {
-                let code = status.code().unwrap_or(1);
-                ExitCode::from(u8::try_from(code).unwrap_or(1))
-            })
-            .map_err(|error| format!("{}: {error}", program.display())),
-        Err(code) => Ok(code),
-    });
-    let _ = fs::remove_dir_all(&scratch);
-    ran
-}
-
 /// Runs `baryon test` on the package rooted at `root`: builds its test program for `profile` into
 /// a scratch directory, printing each stage's time when `timings` is set, and runs each test
 /// ([`runner::run`]).
@@ -366,7 +337,31 @@ fn compile(
     program: impl FnOnce(&Session, Option<&str>) -> Result<(Vec<String>, Vec<String>), Vec<Diagnostic>>,
 ) -> Result<Result<(usize, Vec<String>), ExitCode>, String> {
     let started = Instant::now();
-    let (mut session, files, lines) = load(root)?;
+    compile_files(
+        package::read(root)?,
+        started,
+        root,
+        output,
+        options,
+        program,
+    )
+}
+
+/// [`compile`] for a package whose `files` were read, each a name in the package and its text, in
+/// the time since `started`.
+///
+/// # Errors
+///
+/// Fails as [`compile`] does, except that every file is already read.
+fn compile_files(
+    files: Vec<(String, String)>,
+    started: Instant,
+    root: &Path,
+    output: &Path,
+    options: BuildOptions,
+    program: impl FnOnce(&Session, Option<&str>) -> Result<(Vec<String>, Vec<String>), Vec<Diagnostic>>,
+) -> Result<Result<(usize, Vec<String>), ExitCode>, String> {
+    let (mut session, files, lines) = session(files)?;
     session.set_blas(options.blas);
     let loaded = Loaded {
         session: &session,

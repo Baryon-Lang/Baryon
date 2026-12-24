@@ -79,8 +79,8 @@ Every command in this guide is written that way, so keep the guide's program fol
 `ball` and `spring`, side by side in one folder and run the commands from there. Inside a
 program's folder, the same command is `baryon run .`.
 
-`baryon run` compiled the program to machine code, ran it and removed it. To keep the executable,
-use `baryon build hello hello/program` instead, then run `hello/program`.
+`baryon run` compiled the program to machine code and ran it. Run it again without a change and it
+starts at once ([why](../reference/commands.md#the-kept-program)). For an executable of your own, use `baryon build hello hello/program` instead, then run `hello/program`.
 
 Both make a *debug build*, which compiles quickly but is not optimized. When a program runs long
 enough to wait for, such as a big simulation, add `--release`: `baryon run --release hello`

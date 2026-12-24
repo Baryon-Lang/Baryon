@@ -256,6 +256,7 @@ mod itertools;
 mod joining;
 mod jpeg;
 mod jpl_ephemeris;
+mod kept_programs;
 mod kernels;
 mod lambdas;
 mod large_fixed;
