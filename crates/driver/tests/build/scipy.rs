@@ -249,3 +249,36 @@ fn savgol_coefficients_of_a_high_degree_are_exact() -> io::Result<()> {
         1e-12,
     )
 }
+
+/// `minimize` by BFGS, conjugate gradients and Newton-CG, with and without derivatives, and every
+/// way a search can end. The counts are exact; the points are printed to 5 decimals.
+#[test]
+fn gradient_methods_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "gradients",
+        include_str!("../fixtures/scipy/gradients.byn"),
+        include_str!("../fixtures/scipy/gradients.txt"),
+        1e-11,
+    )
+}
+
+/// Systems of equations with and without a Jacobian, every way a search can end, and assignments of
+/// real and equal costs.
+#[test]
+fn roots_and_assignments_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "roots",
+        include_str!("../fixtures/scipy/roots.byn"),
+        include_str!("../fixtures/scipy/roots.txt"),
+        1e-11,
+    )
+}
+
+/// The program of the page on gradients prints what the page shows.
+#[test]
+fn the_gradients_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "gradients-page",
+        include_str!("../../../../docs/reference/optimize-methods.md"),
+    )
+}
