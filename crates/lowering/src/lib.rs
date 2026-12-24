@@ -307,6 +307,7 @@ mod array_sums;
 mod arrays;
 mod assertions;
 mod axes;
+mod axis_extremes;
 mod axis_lines;
 mod boolean_chains;
 mod borrowed_items;
