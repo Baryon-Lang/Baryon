@@ -6,7 +6,7 @@ by a literal `density=True`, which gives an `f64` for each bin where a plain cal
 and by `weights=`. An internal file: a program imports both names from `stats`.
 """
 
-from math import isfinite, trunc
+from math import isfinite, isnan, trunc
 
 
 def histogram(
@@ -119,6 +119,24 @@ def histogram(
         if index >= 0:
             totals[index] += weight
     return (_density(totals, bins) if density else totals), bins.copy()
+
+
+def counted(x: Array[f64, 1], bins: int) -> tuple[Array[int, 1], Array[f64, 1]]:
+    """`histogram(x, bins)` of the elements that are not NaN, which matplotlib's `hist` leaves
+    out. Costs one more pass over `x`, and a copy when one is NaN."""
+    missing = 0
+    for value in x:
+        if isnan(value):
+            missing += 1
+    if missing == 0:
+        return histogram(x, bins)
+    kept = Array.zeros(len(x) - missing)
+    k = 0
+    for value in x:
+        if not isnan(value):
+            kept[k] = value
+            k += 1
+    return histogram(kept, bins)
 
 
 def _span_of(a: Array[f64, 1], given: tuple[f64, f64] | None) -> tuple[f64, f64]:

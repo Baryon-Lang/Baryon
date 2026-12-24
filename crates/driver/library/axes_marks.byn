@@ -16,7 +16,7 @@ from axes_base import AxesBase, axes_base
 from axes_extras import Steps, StyledTicks
 from colors import to_hex
 from math import inf, isfinite, nan
-from stats import histogram
+from stats_histogram import counted, histogram
 from tick_marks import TickStyle, restyled, tick_style
 
 
@@ -305,9 +305,9 @@ class AxesMarks(Struct):
         `alpha` is the bars' opacity. `histtype="step"` draws the outline of them all, unfilled, in
         `color`, `"stepfilled"` fills it, and `edgecolor` is `bar`'s, or that outline's color.
         matplotlib returns its bars too, as a third value; here they stay in the axes. Panics as
-        `stats.histogram` does, on fewer than one bin or a NaN or infinite element, on an `alpha`
-        outside 0 to 1, and on any other `histtype`."""
-        counts, edges = histogram(x, bins)
+        `stats.histogram` does, on fewer than one bin or an infinite element, on an `alpha`
+        outside 0 to 1, and on any other `histtype`. NaN elements are left out."""
+        counts, edges = counted(x, bins)
         return self._bins(
             counts, edges, color, label, density, alpha, histtype, edgecolor, linewidth
         )

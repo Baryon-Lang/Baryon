@@ -392,6 +392,7 @@ mod plotting_contour;
 mod plotting_edges;
 mod plotting_fields;
 mod plotting_figures;
+mod plotting_hard;
 mod plotting_images;
 mod plotting_layout;
 mod plotting_lists;
