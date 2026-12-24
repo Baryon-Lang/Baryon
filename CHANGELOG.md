@@ -15,8 +15,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `xs.count(x)` work on a value of any type parameter, and `<`, `//`, `%`, `**`, `abs`, `sum`,
   `min`, `max` and `sorted` under `Number`, where each stopped the build before. The bound says
   what the body may do, so `min(a, b)` on an unbounded `T` is an error in the function that names
-  the bound to write, and so is `/` under `Number`, which built for floats alone: write
-  `[T: Float]`. A type that lacks a form, such as complex numbers for `max` or a struct with no
+  the bound to write. A type that lacks a form, such as complex numbers for `max` or a struct with no
   `__eq__` for `==`, is an error at the call, with the form beside it
   ([What a bound allows](docs/reference/generics.md#what-a-bound-allows), roadmap 1.7.32).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
@@ -586,6 +585,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **Needs a change in your program:** `/` on a value of a type parameter bound by `Number` is an
+  error, since the quotient of two whole numbers is no `T`. In 0.5.0 it built for calls with floats
+  or complex numbers. Write the bound the error names, `[T: Float]`. A function that divides complex
+  numbers names their type instead of `T`, `def ratio(a: complex, b: complex) -> complex:`, or
+  multiplies by the inverse, `a * b ** -1`, whose last digits can differ
+  ([What a bound allows](docs/reference/generics.md#what-a-bound-allows), roadmap 1.7.32).
 - **A failed `assert` prints the value of its message**, as Python does, where it printed the
   source of the condition and the message: `assert v < 0.0, f"variance {v}"` ends the program
   with `assertion failed: variance 1.25`. The message is computed only when the condition is

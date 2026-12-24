@@ -227,7 +227,9 @@ called or not:
 | `/`, `round`, the `math` functions | no | no | yes |
 
 A "no" is an error in the function, which names the bound to write. `/` needs `Float` because the
-quotient of two whole numbers is an `f64`, not a `T`.
+quotient of two whole numbers is an `f64`, not a `T`. For complex numbers, which `Float` leaves out,
+name the type, `def ratio(a: complex, b: complex) -> complex:`, or multiply by the inverse under
+`Number`, `a * b ** -1`, whose last digits can differ from those of `a / b`.
 
 ```text
 error: `min` needs an order, which `T` does not promise
