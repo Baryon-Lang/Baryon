@@ -368,13 +368,12 @@ def main() -> None:
     }
 }
 
-/// A type parameter's instance that Python refuses with `TypeError` stops the build with an
-/// error that names roadmap item 1.7.32, which checks each instance (roadmap 1.9.450, Neon's
-/// issue #1211): `T(y)` of a complex `y` into a real `T`, and a width on a list. Before, each
-/// said only that the backend did not compile the type, as if the program were right.
+/// A type parameter's instance that Python refuses with `TypeError` is an error at the call that
+/// makes it (roadmap 1.9.450 and 1.7.32, Neon's issue #1211): `T(y)` of a complex `y` into a real
+/// `T`, and a width on a list. Before, each named the function, and no call.
 #[test]
-fn instances_that_python_refuses_name_the_per_instance_item() {
-    for (name, program, message) in [
+fn instances_that_python_refuses_are_errors_at_the_call() {
+    for (name, program, error) in [
         (
             "complex-to-real",
             "\
@@ -386,8 +385,10 @@ def main() -> None:
     print(conv(complex(1.0, 2.0), complex(0.0, 0.0)))
     print(conv(complex(1.0, 2.0), 1.0))
 ",
-            "converting the complex type `complex128` to the real type `f64` in an instance of \
-             a type parameter, where Python raises `TypeError` (roadmap item 1.7.32)",
+            "`conv` cannot take `f64` as its `T` and `complex128` as its `U`: `T(...)` converts \
+             a real number, found `complex128`
+ --> main.byn:7:11
+",
         ),
         (
             "width-on-a-list",
@@ -400,20 +401,17 @@ def main() -> None:
     print(show(3))
     print(show([1, 2]))
 ",
-            "values of type `list[i64]` with a format specification in an f-string, where \
-             Python raises `TypeError` (roadmap item 1.7.32)",
+            "`show` cannot take `list[i64]` as its `T`: a value of type `list[i64]` takes no \
+             format specification
+ --> main.byn:7:11
+",
         ),
     ] {
         let directory = package(name, &[("main.byn", program)]).unwrap();
         let (built, _) = baryon_build(&directory).unwrap();
         assert!(!built.status.success());
-        let header = program.lines().next().unwrap();
-        let error = format!("the LLVM backend does not compile {message} yet");
-        assert_eq!(
-            stderr(&built),
-            format!(
-                "error: {error}\n --> main.byn:1:5\n  |\n1 | {header}\n  |     ^^^^ {error}\n\n"
-            )
-        );
+        let report = stderr(&built);
+        assert!(report.starts_with(&format!("error: {error}")), "{report}");
+        assert_eq!(report.matches("error:").count(), 1, "{report}");
     }
 }

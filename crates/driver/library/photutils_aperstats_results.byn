@@ -203,12 +203,12 @@ class ApertureResults(Struct):
         return column(self.centroid, 1)
 
     @property
-    def sky_centroid(self) -> list[SkyCoord] | None:
+    def sky_centroid(self) -> SkyCoord[Array[f64, 1]] | None:
         """The centroid's position on the sky, in the frame of `wcs`; `None` without it."""
         return sky_centroid(self.sky)
 
     @property
-    def sky_centroid_icrs(self) -> list[SkyCoord] | None:
+    def sky_centroid_icrs(self) -> SkyCoord[Array[f64, 1]] | None:
         """The centroid's position on the sky in ICRS; `None` without `wcs`."""
         return sky_centroid_icrs(self.sky)
 

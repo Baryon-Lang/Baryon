@@ -139,9 +139,18 @@ def text_present(values: Array[str, 1], bits: Array[u8, 1]) -> Array[str, 1]:
 
 def missing(bits: Array[u8, 1], count: int, wanted: bool) -> Array[bool, 1]:
     """For each of the `count` elements whose validity bitmap is `bits`, whether it is
-    missing, when `wanted`, or there, when not: the masks of `isna()` and `notna()`. Cost:
-    one pass and one array of `count` `bool`s."""
-    return Array([_valid(bits, at) != wanted for at in range(count)])
+    missing, when `wanted`, or there, when not: the masks of `isna()` and `notna()`. From
+    262,144 elements on, every core takes a part. Cost: one pass and one array of `count`
+    `bool`s."""
+    if count < 262144:
+        return Array([_valid(bits, at) != wanted for at in range(count)])
+    result = Array.zeros(count, dtype=bool)
+    # SAFETY: `bits` has a byte for every eight of the `count` elements.
+    with unsafe:
+        for at in prange(count):
+            byte = int(bits.unchecked[at >> 3])
+            result.unchecked[at] = (((byte >> (at & 7)) & 1) == 1) != wanted
+    return result
 
 
 def both(mask: Array[bool, 1], bits: Array[u8, 1]) -> Array[bool, 1]:

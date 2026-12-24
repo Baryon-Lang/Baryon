@@ -89,7 +89,7 @@ error: `Array.concatenate` needs at least one array
 9 |     print(Array.concatenate([]))
   |                             ^^ no arrays
 
-error: `Array.concatenate` takes the arrays to join, written out in a list
+error: `Array.concatenate` takes the arrays to join, written out in a list or a tuple
   --> main.byn:10:11
    |
 10 |     print(Array.concatenate(a, a))
@@ -122,7 +122,7 @@ error: `Array.concatenate` joins arrays of numbers or `bool`s, found `Array[str,
 15 |     print(Array.concatenate([names]))
    |                              ^^^^^ not joined
 
-error: `Array.concatenate` takes the arrays to join, written out in a list
+error: `Array.concatenate` takes the arrays to join, written out in a list or a tuple
   --> main.byn:16:11
    |
 16 |     print(Array.concatenate(parts))

@@ -38,6 +38,14 @@ class FK4(Struct, Copy):
         self.has_equinox = equinox is not None
         self.obstime = obstime
 
+    def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
+        """The frame at the time `equinox`, and at `obstime`:
+        `FK4(equinox=Time("J1975"))`."""
+        self.equinox1 = equinox.tt.jd1
+        self.equinox2 = equinox.tt.jd2
+        self.has_equinox = True
+        self.obstime = obstime
+
     @property
     def name(self) -> str:
         """The frame's name, `"fk4"`."""
@@ -65,6 +73,14 @@ class FK4NoETerms(Struct, Copy):
         self.equinox1 = parts[0]
         self.equinox2 = parts[1]
         self.has_equinox = equinox is not None
+        self.obstime = obstime
+
+    def __init__(self, equinox: Time[f64], obstime: Time[f64] | None = None):
+        """The frame at the time `equinox`, and at `obstime`:
+        `FK4NoETerms(equinox=Time("J1975"))`."""
+        self.equinox1 = equinox.tt.jd1
+        self.equinox2 = equinox.tt.jd2
+        self.has_equinox = True
         self.obstime = obstime
 
     @property

@@ -64,7 +64,7 @@ impl Held {
 ///
 /// - falling through, in `with_statement`;
 /// - `break` and `continue`, in `jump`, for the blocks inside the loop;
-/// - `return`, for every block;
+/// - `return`, in `leave_function`, for every block;
 /// - an error raised inside the block that no `try` inside it handles, from a `raise`, a call,
 ///   an inner block's failing end or an inner loop's next value, in `leave_blocks`, called by
 ///   `propagate`, `fetch_raises` and `block_end_raises` (1.9.401);
@@ -72,8 +72,9 @@ impl Held {
 ///   item's end joins the block as it enters (1.9.401).
 ///
 /// A loop's next value is the other end that runs after its body, recorded by
-/// `fetch_raises`; `try` has no `finally` and `match` no end, so no other block runs code on
-/// the way out.
+/// `fetch_raises`. A `finally` block inside the `with` runs before its end, and one around it
+/// after: the `finally` module takes each way out from there. No other block runs code on the
+/// way out.
 pub(super) struct BlockEnd<'db> {
     /// How many `try` statements enclose the `with` statement.
     tries: usize,
@@ -433,6 +434,10 @@ impl<'db> Body<'db> {
     /// could read a value moved before the first error.
     pub(super) fn leave_blocks(&mut self, from: usize, blocks: usize, errors: &[Type<'db>]) {
         let start = self.parallel.last().map_or(0, |parallel| parallel.handled);
+        // Past a `finally`, that module goes on.
+        let inside = self
+            .finally_among(&(start..from))
+            .map_or(start, |(_, position)| position + 1);
         let mut flying: Vec<(Type<'db>, usize)> =
             errors.iter().map(|&error| (error, from)).collect();
         for index in (0..blocks.min(self.block_ends.len())).rev() {
@@ -442,7 +447,7 @@ impl<'db> Body<'db> {
             };
             // An error cannot leave a parallel loop's body, so a block around it is never
             // left by one (reported in `propagate`).
-            if tries < start {
+            if tries < inside {
                 break;
             }
             if ends.is_empty() {

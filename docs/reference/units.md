@@ -79,7 +79,10 @@ Where the program names a unit in a type, a quantity of the same kind is convert
   generic function's parameter whose type names a unit;
 - a return type: `return distance / speed` converts to `Myr`;
 - a struct's field: `Star(8.2 * u.kpc)` with `distance: Quantity[u.pc]` stores `8200.0`;
-- an annotation: `span: Quantity[u.m] = 3.0 * u.km` stores `3000.0`.
+- an annotation: `span: Quantity[u.m] = 3.0 * u.km` stores `3000.0`;
+- a place in a tuple written out where one of these names a tuple type: `size=(1.0 * u.arcmin,
+  30.0 * u.arcsec)` for `size: tuple[Quantity[u.deg], Quantity[u.deg]]`. A tuple held in a
+  variable is not converted;
 - a parameter of a method, `__init__`, operator method or library function defined more than once:
   a quantity in another unit of the kind fits a definition, after one in exactly its unit, and
   is converted once that definition is chosen, so `trip += 500.0 * u.m` runs `__iadd__(self, d:
@@ -118,7 +121,8 @@ the same unit spelled another way, such as `u.N * u.m` for `u.J`, needs no conve
 
 A quantity that stores an array also has the array's indexing and slices, `len`, a `for` loop
 over its elements, `shape`, `size`, and the methods whose result is in the array's unit: `sum`,
-`mean`, `min`, `max`, `std`, `cumsum`, `copy` and `reshape`. `argmin` and `argmax` give plain
+`mean`, `min`, `max`, `std`, `cumsum`, `copy`, `reshape`,
+`transpose` and `flatten`. `argmin` and `argmax` give plain
 integers. `value` and `unit` cannot be assigned.
 
 `print` and an f-string write a quantity as its number, a space and its unit, and a format

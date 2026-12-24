@@ -1,0 +1,40 @@
+"""The `cosmology_compare` library file: whether two models of the cosmology core are one, for
+`cosmology_equal` of `astrobaryon.cosmology` (roadmap 4.2.18.4).
+
+    models_equal(model, other, True)   # as `cosmology_equal(..., allow_equivalent=True)`
+
+The compiler reads this file for `<std>/astrobaryon.cosmology.byn`; a program cannot import it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from cosmology_densities import is_flat
+from cosmology_flrw import FLRW as Model
+
+
+def _alike(a: Model, b: Model) -> bool:
+    """Whether two models have equal parameters, but for the density of dark energy, which a flat
+    model finds rather than takes."""
+    if len(a.m_nu) != len(b.m_nu):
+        return False
+    for i in range(len(a.m_nu)):
+        if a.m_nu[i] != b.m_nu[i]:
+            return False
+    p = a.shape
+    q = b.shape
+    return (
+        a.H0 == b.H0 and p.Om0 == q.Om0 and a.Tcmb0 == b.Tcmb0 and a.Neff == b.Neff
+        and a.Ob0 == b.Ob0 and p.w0 == q.w0 and p.wa == q.wa and p.wp == q.wp and p.wz == q.wz
+        and a.zp == b.zp
+    )
+
+
+def models_equal(a: Model, b: Model, allow_equivalent: bool) -> bool:
+    """Whether two models are of one kind with equal parameters. With `allow_equivalent` a flat
+    model equals one of its kind that takes a curvature and is flat."""
+    if a.shape.dark_energy != b.shape.dark_energy or not _alike(a, b):
+        return False
+    if a.shape.flat != b.shape.flat:
+        return allow_equivalent and is_flat(a) and is_flat(b)
+    return a.shape.Ode0 == b.shape.Ode0

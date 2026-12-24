@@ -177,8 +177,8 @@ impl Function<'_, '_, '_> {
 
     /// The error for a format specification on a value of type `ty`, one `print` writes. Python
     /// raises a `TypeError` for most such types when the program runs. The checker refuses the
-    /// specification, but a type parameter's instance reaches here until each instance is
-    /// checked (roadmap 1.7.32, issue #1211).
+    /// specification, and on a type parameter's value at the call that makes it such a type
+    /// (roadmap 1.7.32, issue #1211), so this stands behind it.
     fn specified(&self, ty: Type<'_>) -> Unsupported {
         let shown = ty.display(self.types.db);
         Unsupported::new(format!(

@@ -24,7 +24,7 @@ def main() -> Raises[None, ValueError]:
   and gives their range otherwise; arrays of different lengths raise AstroPy's `Input
   parameters lon and lat cannot be broadcast` and its other broadcast messages. A keyword of
   another frame, such as `ra` in `"galactic"`, and a negative distance are refused as for one
-  position. `obstime` holds a time for each position, or one for all; another count raises
+  position. `obstime` holds a time for each position, or is one `Time` for all; another count raises
   NumPy's `shape mismatch` message where the positions are made, where AstroPy raises it only
   in the first transform that reads the times. Two `Angle`s of arrays, `SkyCoord(Angle(ras,
   "hourangle"), Angle(decs, "deg"))`, and the angles of other positions, `SkyCoord(c.ra, c.dec)`
@@ -66,6 +66,9 @@ night = stars.transform_to(AltAz(obstime=times, location=site, table=table))
 print(night.alt.degree)   # each star at its own time
 ```
 
+**One position at many times** is one star through a night: `star.transform_to(night)`, with the
+frame of `times` above, gives a position for each time, as AstroPy does.
+
 A transform into a frame with a time gives the positions its time, a frame of one time the same
 one for each, so a later frame that is given none takes it, as AstroPy's does. A `CIRS`, `ITRS`
 or `AltAz` frame of many times keeps the place of an `AltAz` frame the positions came through.
@@ -78,6 +81,26 @@ yet`.
 For 1,000,000 positions at 2,000 distinct times on 4 cores, making
 `AltAz(obstime=times, location=site, table=table, pressure=1013.0 * u.hPa)` takes 0.04 s and
 the transform 0.24 s, against about 59 s for AstroPy given the same arrays.
+
+## Joining positions
+
+```python
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord, concatenate
+
+
+def main() -> Raises[None, ValueError]:
+    first = SkyCoord(ra=Array([10.0, 11.0]) * u.deg, dec=Array([41.0, 41.5]) * u.deg)
+    second = SkyCoord(ra=Array([83.0]) * u.deg, dec=Array([-5.0]) * u.deg)
+    print(len(concatenate([first, second])))   # 3
+```
+
+**`concatenate(coords)`** puts the positions of a list of `SkyCoord`s in one, in order, with their
+distances and motions. The list holds coordinates of many positions, as here, or of one each, but
+not both. As in AstroPy, all are in one frame with the same equinox, time and place, all have a
+distance or none has, and all move or none does; anything else is a `ValueError`. An `obstime` the
+frame does not use is dropped. Positions in a frame at many times are not joined yet. AstroPy
+plans to retire this function in favor of `numpy.concatenate`, which does not take a `SkyCoord` here.
 
 ## Comparing many positions
 
@@ -101,7 +124,7 @@ pairs = stars.separation(seen_again)           # star i of one set and star i of
 - **Every angle has the bits that the two positions alone give**, AstroPy's: 240 pairs in ICRS, FK5,
   FK4, the galactic, supergalactic, heliocentric, geocentric and Galactocentric frames, `GCRS` and
   `AltAz` match AstroPy 8.0.3's to the last bit, the same point and opposite points among them.
-- An `Angle` is not compared with a quantity yet: compare its `degree`, `hour` or `radian`.
+- **The angles compare with a quantity**: `stars[apart < 1.0 * u.deg]` is the same cone search.
 
 One center against 1,000,000 positions takes 0.03 s on 4 cores with `baryon build --release`, where
 AstroPy takes 0.10 s on the same machine. To find the neighbors of many positions,

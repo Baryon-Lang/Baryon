@@ -1,6 +1,7 @@
 """AstroBaryon's world coordinate systems (roadmap 3.32.1): `pixel_to_skycoord` and
 `skycoord_to_pixel` of AstroPy's `astropy.wcs.utils`, which take the origin and whether to go
-through the distortion. Internal to `astrobaryon.wcs.utils`, which re-exports them.
+through the distortion, and `pixel_to_pixel`, from one image to another. Internal to
+`astrobaryon.wcs.utils`, which re-exports them.
 
 AstroPy first reorders the system with the longitude axis first (`wcs.sub`), pixel axes
 included, so for a system whose latitude axis comes first these take and give pixels in that
@@ -111,3 +112,22 @@ def skycoord_to_pixel(
     if ready.lng == 1:
         return (y, x)
     return (x, y)
+
+
+def pixel_to_pixel(
+    wcs_in: WCS, wcs_out: WCS, x: Array[f64, 1], y: Array[f64, 1],
+) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The 0-based pixels of the image `wcs_out` describes that show what the pixels `(x, y)` of
+    the image `wcs_in` describes show, by way of the sky, from one frame to the other and through
+    both distortions.
+
+    Raises `ValueError` for a system without celestial axes and for a pixel off the sky, whose
+    latitude is NaN."""
+    return wcs_out.world_to_pixel(wcs_in.pixel_to_world(x, y))
+
+
+def pixel_to_pixel(
+    wcs_in: WCS, wcs_out: WCS, x: f64, y: f64,
+) -> Raises[tuple[f64, f64], ValueError]:
+    """The pixel of the one pixel `(x, y)`, as `pixel_to_pixel` gives an array's."""
+    return wcs_out.world_to_pixel(wcs_in.pixel_to_world(x, y))

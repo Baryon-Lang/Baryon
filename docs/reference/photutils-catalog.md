@@ -299,8 +299,10 @@ change: the catalog measures it in the circle, as Photutils does.
 
 `SourceCatalog(data, segm, wcs=w)` takes a [world coordinate system](astrobaryon-wcs.md) and
 gives each source's place on the sky. The centroids, windowed and quadratic centroids and the
-outer corners of the bounding box go through `w` as lists of
-[`SkyCoord`](sky-coordinates.md)s in the system's frame; `sky_centroid_icrs` is the centroid in
+outer corners of the bounding box go through `w` as one
+[`SkyCoord`](sky-coordinates.md) of every source, in the system's frame, so
+`catalog.sky_centroid.ra` is an array, and the positions go as they are into a
+[sky aperture](photutils-sky-apertures.md) or a [match with a catalog](sky-matching.md); `sky_centroid_icrs` is the centroid in
 ICRS. The errors and the orientation go through the system's Jacobian, its local stretch and
 turn, at each centroid: `sky_centroid_err` is each centroid's 1-sigma error along east and
 north, in arcseconds, from its pixel error covariance (NaN without `error`), and
@@ -441,8 +443,8 @@ def main() -> Raises[None, OSError | ValueError]:
         return
     table = DataFrame({
         "label": catalog.label,
-        "ra": Array([place.ra.degree for place in places]) * u.deg,
-        "dec": Array([place.dec.degree for place in places]) * u.deg,
+        "ra": places.ra.degree * u.deg,
+        "dec": places.dec.degree * u.deg,
         "fwhm": catalog.fwhm * 0.72 * u.arcsec,  # a pixel is 0.72 arcseconds wide
         "flux": catalog.kron_flux * u.electron,
         "magnitude": (25.0 - 2.5 * log10(catalog.kron_flux)) * u.mag,
@@ -498,7 +500,7 @@ up to 16 passes over a Gaussian window per source.
 | `catalog.min_value_index` | An array of floats | NaN, not a masked value, for a source with every pixel masked |
 | `catalog.segment_flux_err` without `error` | NaN | Photutils gives None |
 | `SourceCatalog(..., wcs=w)` | The same, with an `astrobaryon.wcs.WCS` | None |
-| `catalog.sky_centroid`, `sky_bbox_*` and the other sky positions | A list of `SkyCoord`s, or None without `wcs` | Within 1e-11 degrees |
+| `catalog.sky_centroid`, `sky_bbox_*` and the other sky positions | One `SkyCoord` of every source, or None without `wcs` | Within 1e-11 degrees |
 | `catalog.sky_centroid_err` and the other sky errors | Arrays of arcseconds, or None without `wcs` | Plain numbers, no `Quantity` units; within 1e-8 of themselves |
 | `catalog.sky_orientation` | Degrees, or None without `wcs` | Within 1e-6 degrees |
 | `catalog.to_table()` | A `DataFrame[CatalogRow]`, read as `table.kron_flux` | The default columns but `sky_centroid`, which is None without `wcs`; `w.pixel_to_world` of the centroid columns gives one `SkyCoord` of many, which [a frame can hold](astrobaryon-table.md#columns-of-positions); None is NaN |

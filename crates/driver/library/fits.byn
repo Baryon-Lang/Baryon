@@ -39,6 +39,7 @@ from fits_header_ops import (
     op_rename,
     op_text,
     op_textfile,
+    op_update,
     op_where,
 )
 from fits_open import HDU as HDU
@@ -413,6 +414,25 @@ class Header(Struct):
         `ValueError` unless `force`, as does renaming to `CONTINUE` or between commentary and
         other keywords."""
         op_rename(self._cards, oldkeyword, newkeyword, force)
+
+    def update(self: InOut[Self], other: Header) -> Raises[None, ValueError]:
+        """Takes in each card of `other`, as AstroPy's `header.update(other)`: a keyword that is
+        here gets the value and the comment there, a new one is appended, and `COMMENT`,
+        `HISTORY` and blank cards are always added. Raises `ValueError` for a card that cannot be
+        read.
+
+        ```
+        import fits
+
+        header = fits.Header()
+        header["OBJECT"] = "M31"
+        solved = fits.Header()
+        solved["CRVAL1"] = (10.7, "degrees")
+        header.update(solved)
+        print(header.keys())
+        ```
+        """
+        op_update(self._cards, other._cards)
 
     def count(self, keyword: str) -> Raises[int, KeyError]:
         """How many cards have the keyword `keyword`; none raises `KeyError`."""
