@@ -16,7 +16,10 @@ from astrobaryon.coordinates import Angle, Latitude, Longitude, SkyCoord
 from astrobaryon.cosmology import (
     Flatw0waCDM, FlatLambdaCDM, FlatwCDM, FLRW, LambdaCDM, Planck18, w0wzCDM, wpwaCDM, WMAP9, wCDM,
 )
-from astrobaryon.modeling.fitting import LinearLSQFitter
+from astrobaryon.modeling.fitting import (
+    DogBoxLSQFitter, LevMarLSQFitter, LinearLSQFitter, LMLSQFitter, NonFiniteValueError,
+    TRFLSQFitter,
+)
 from astrobaryon.modeling.models import Linear1D, Planar2D, Polynomial1D
 from astrobaryon.wcs import WCS
 from linalg import LinAlgError
@@ -38,7 +41,7 @@ def found(fitter: LinearLSQFitter):
             matrix(info.param_cov)
 
 
-def main() -> Raises[None, KeyError | ValueError | LinAlgError]:
+def main() -> Raises[None, KeyError | LinAlgError | NonFiniteValueError | ValueError]:
     models: list[FLRW] = [
         Planck18(), WMAP9(), FlatLambdaCDM(H0=70.0, Om0=0.3),
         FlatLambdaCDM(70.0, 0.3, Tcmb0=2.7 * u.K, m_nu=0.1 * u.eV, Neff=3.9),
@@ -88,6 +91,34 @@ def main() -> Raises[None, KeyError | ValueError | LinAlgError]:
     found(fitter)
     fitter(Linear1D(), x[:2], y[:2])
     found(fitter)
+    levmar = LevMarLSQFitter(calc_uncertainties=True)
+    levmar(Linear1D(), x, y)
+    match levmar.fit_info:
+        case None:
+            print("no fit")
+        case info:
+            matrix(info.param_cov)
+    trf = TRFLSQFitter(calc_uncertainties=True)
+    trf(Linear1D(), x, y)
+    match trf.fit_info:
+        case None:
+            print("no fit")
+        case trust:
+            matrix(trust.param_cov)
+    dogbox = DogBoxLSQFitter(calc_uncertainties=True)
+    dogbox(Linear1D(), x, y)
+    match dogbox.fit_info:
+        case None:
+            print("no fit")
+        case dogleg:
+            matrix(dogleg.param_cov)
+    lm = LMLSQFitter(calc_uncertainties=True)
+    lm(Linear1D(), x, y)
+    match lm.fit_info:
+        case None:
+            print("no fit")
+        case damped:
+            matrix(damped.param_cov)
 "#;
 
 /// What `AstroPy` prints for the same calls.
@@ -157,6 +188,22 @@ True
 -3.770451e+00
 3.988577e+00
 None
+2.426783e-03
+-6.269189e-03
+-6.269189e-03
+2.436894e-02
+2.426783e-03
+-6.269189e-03
+-6.269189e-03
+2.436894e-02
+2.426783e-03
+-6.269189e-03
+-6.269189e-03
+2.436894e-02
+2.426783e-03
+-6.269189e-03
+-6.269189e-03
+2.436894e-02
 "#;
 
 /// Every name gives what `AstroPy`'s gives.
