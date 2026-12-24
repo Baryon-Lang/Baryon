@@ -242,10 +242,13 @@ impl<'db> Builder<'db> {
             return;
         }
         let source = step.inner.map_or(node, |key| key.0);
+        let evaluated = self.unit_argument_calls(node, source);
         let Some(factor) = step.factor else {
-            return self.unit_source(source, node, |builder| builder.write(place, to, source));
+            self.unit_source(source, node, |builder| builder.write(place, to, source));
+            return self.forget_evaluated(&evaluated);
         };
         let value = self.unit_source(source, node, |builder| builder.operand_as(source, to));
+        self.forget_evaluated(&evaluated);
         let factor = Operand::Constant(float_constant(to, f64::from_bits(factor)));
         let product = Rvalue::Binary(BinaryOperator::Multiply, value, factor);
         self.assign(place, product, node);
@@ -260,7 +263,10 @@ impl<'db> Builder<'db> {
         step: UnitStep,
     ) -> Option<Elementwise<'db>> {
         let source = step.inner.map_or(node, |key| key.0);
-        let tree = self.unit_source(source, node, |builder| builder.tree_of(source, element))?;
+        let evaluated = self.unit_argument_calls(node, source);
+        let tree = self.unit_source(source, node, |builder| builder.tree_of(source, element));
+        self.forget_evaluated(&evaluated);
+        let tree = tree?;
         let Some(factor) = step.factor else {
             return Some(tree);
         };
@@ -270,6 +276,41 @@ impl<'db> Builder<'db> {
             Box::new(tree),
             Box::new(Elementwise::Leaf(factor)),
         ))
+    }
+
+    /// Computes the parts of the conversion `node`, `q.to(unit)`, `Quantity(value, unit)` or
+    /// `unit.to(other, value)`, in source order when a part besides `source`, the number the
+    /// step reads, calls something: `q.to(items.pop().unit)` still takes the last item, though
+    /// the type alone tells the unit (issue #3194). Gives the nodes computed, for
+    /// [`forget_evaluated`](Self::forget_evaluated). A conversion to a unit with no call in it
+    /// computes nothing here, so arrays still fuse.
+    fn unit_argument_calls(&mut self, node: NodeId, source: NodeId) -> Vec<NodeId> {
+        let Some(arguments) = self.tree.child(node, Role::Arguments) else {
+            return Vec::new();
+        };
+        let receiver = self.tree.child(node, Role::Function).map(|function| {
+            // The property `x.quantity` that `x.to(unit)` reads on a library's class is recorded
+            // at `x.to`, which is then the source itself.
+            let value = self.tree.child(function, Role::Value);
+            value.filter(|_| function != source).unwrap_or(function)
+        });
+        let parts: Vec<NodeId> = receiver
+            .into_iter()
+            .chain(self.tree.children(arguments))
+            .collect();
+        let read = self.tree.span(source);
+        let unread = |&part: &NodeId| {
+            let span = self.tree.span(part);
+            span.start() > read.start() || read.end() > span.end()
+        };
+        if parts
+            .iter()
+            .filter(|part| unread(part))
+            .any(|&part| self.runs_code(part))
+        {
+            return self.evaluate_in_order(&parts);
+        }
+        Vec::new()
     }
 
     /// Runs `build` on `source`, the expression the step at `node` reads. When the step reads
