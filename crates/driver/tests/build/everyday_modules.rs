@@ -28,6 +28,48 @@ fn reduce_combines_as_pythons() {
     .unwrap();
 }
 
+/// `textwrap` over a paragraph with every option at seven widths, and over 150 lines of words,
+/// hyphens, tabs and marks from a fixed sequence (roadmap 1.7.115).
+#[test]
+fn textwrap_breaks_lines_where_python_does() {
+    prints(
+        "module-textwrap",
+        include_str!("../fixtures/everyday_modules/textwrap.byn"),
+        include_str!("../fixtures/everyday_modules/textwrap.txt"),
+    )
+    .unwrap();
+}
+
+/// A placeholder that does not fit after the indent of the last line panics, where Python raises
+/// `ValueError`, in place of a line longer than the width.
+#[test]
+fn a_placeholder_too_large_for_the_width_panics() -> io::Result<()> {
+    let program = "\
+from textwrap import wrap
+
+
+def main():
+    print(wrap('one two three four', 9, max_lines=1, initial_indent='    '))
+    print(wrap('one two three four', 6, max_lines=2, initial_indent='    '))
+    print(wrap('one two three', 6, max_lines=1, initial_indent='    '))
+";
+    let directory = package("large-placeholder", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = Command::new(&executable).output()?;
+    assert!(!ran.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "['    [...]']\n['    on', '[...]']\n"
+    );
+    let report = panic_report(&ran);
+    assert!(
+        report.starts_with("panic: assertion failed: placeholder too large for max width"),
+        "{report}"
+    );
+    Ok(())
+}
+
 /// The functions of whole numbers of `math`, at 0, with negative numbers and at the largest
 /// results an `int` holds, and `prod` (roadmap 1.7.122).
 #[test]
