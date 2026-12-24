@@ -226,8 +226,8 @@ fractional power of a magnitude, which has no real value, is a compile error, wh
 gives a complex scale. A fractional power of a unit whose negative scales cancel, such as
 `(u.mag / u.mmag) ** 0.5`, has a real scale and is a unit, as in AstroPy. AstroPy's magnitudes
 of a physical unit, `u.Magnitude(flux)`, `ABmag`, `STmag` and `mag(ct / s)`, in which
-subtracting magnitudes divides fluxes, are not built: they wait for a decision record of their
-own.
+subtracting magnitudes divides fluxes, are not built: a
+[proposed record](../decisions/0119-magnitudes-of-a-physical-unit.md) says how they would work.
 
 ## Not in the table
 

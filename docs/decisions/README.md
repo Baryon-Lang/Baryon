@@ -144,3 +144,4 @@ What becomes easier, what becomes harder, and what we give up.
 | [0112. A list of numbers times a unit is an array with that unit](0112-a-list-beside-a-unit.md) | Accepted |
 | [0113. `_` holds nothing: it takes any value and cannot be read](0113-underscore-holds-nothing.md) | Accepted |
 | [0117. A call follows `/` and `*` in a function's parameters](0117-parameters-passed-in-one-way.md) | Accepted |
+| [0119. A magnitude carries the unit its flux is in, `mag(AB)` or `mag(ct / s)`](0119-magnitudes-of-a-physical-unit.md) | Proposed |
