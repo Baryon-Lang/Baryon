@@ -1076,6 +1076,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `SegmentationImage`, `SourceCatalog`, `ApertureStats`, `Background2D`, the star finders, profiles,
   PSF models and photometry, where it wrote every private field, whole images included
   ([reference](docs/reference/photutils-printing.md), roadmap 4.7.62).
+- **`Path.with_name`, `Path.with_stem` and `Path.with_suffix`**, as in
+  `Path("m31.fits").with_suffix(".png")`, with Python's `ValueError`s
+  ([Paths](docs/reference/files-and-processes.md#paths-and-directories), roadmap 1.7.128).
 
 ### Changed
 
