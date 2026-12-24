@@ -1,0 +1,53 @@
+"""The chapter on statistics of SciPy's user guide, line by line."""
+
+from random import default_rng
+import stats
+from linalg import LinAlgError
+
+
+def standard(value: f64) -> f64:
+    return stats.norm.cdf(value)
+
+
+def main() -> Raises[None, ValueError | LinAlgError]:
+    print(stats.norm.cdf(0.0))
+    print(stats.norm.cdf(Array([-1.0, 0.0, 1.0])))
+    print(stats.norm.mean(), stats.norm.std(), stats.norm.var())
+    print(stats.norm.ppf(0.5))
+    rng = default_rng(3)
+    print(stats.norm.rvs(size=5, random_state=rng))
+    print(stats.norm.stats(loc=3, scale=4))
+    print(stats.expon.mean(scale=3.0))
+    print(stats.uniform.cdf(Array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0]), loc=1, scale=4))
+    rv = stats.gamma(1, scale=2.0)
+    print(rv.mean(), rv.std())
+    print(stats.t.isf(Array([0.1, 0.05, 0.01]), 10))
+    x = Array([148.0, 154.0, 158.0, 160.0, 161.0, 162.0, 166.0, 170.0, 182.0, 195.0, 236.0])
+    shape_tests = [stats.kurtosistest(x), stats.skewtest(x)]
+    for res in [stats.jarque_bera(x), stats.normaltest(x), stats.shapiro(x)] + shape_tests:
+        print(res.statistic, res.pvalue)
+    small = Array([4.2, 11.5, 7.3, 5.8, 6.4, 10.0, 11.2, 11.2, 5.2, 7.0])
+    medium = Array([16.5, 16.5, 15.2, 17.3, 22.5, 17.3, 13.6, 14.5, 18.8, 15.5])
+    large = Array([23.6, 18.5, 33.9, 25.5, 26.4, 32.5, 26.7, 21.5, 23.3, 29.5])
+    print(stats.bartlett(small, medium, large).pvalue)
+    print(stats.levene(small, medium, large).pvalue)
+    print(stats.fligner(small, medium, large).pvalue)
+    print(stats.friedmanchisquare(small, medium, large).pvalue)
+    collagen = Array([7.1, 7.1, 7.2, 8.3, 9.4, 10.5, 11.4])
+    proline = Array([2.8, 2.9, 2.8, 2.6, 3.5, 4.6, 5.0])
+    print(stats.kendalltau(collagen, proline).pvalue)
+    print(stats.pearsonr(collagen, proline).pvalue)
+    print(stats.spearmanr(collagen, proline).pvalue)
+    table = Array([[176, 230], [21035, 21018]])
+    counts = table.astype(f64)
+    print(stats.chi2_contingency(counts).pvalue)
+    seen, expected = Array([43.0, 52.0, 54.0, 40.0]), Array([83.16, 45.36, 54.81, 5.67])
+    print(stats.chisquare(seen, expected).pvalue)
+    print(stats.fisher_exact(Array([[7, 17], [15, 5]]), alternative="less").pvalue)
+    print(stats.odds_ratio(table).statistic)
+    print(stats.ttest_1samp(x, 160.0).pvalue)
+    print(stats.ttest_ind(small, large, equal_var=False).pvalue)
+    print(stats.ks_1samp(small, standard).pvalue)
+    print(stats.binom.cdf(45, 100, 0.5), stats.hypergeom.cdf(3, 20, 7, 12))
+    kde = stats.gaussian_kde(Array([-7.0, -5.0, 1.0, 4.0, 5.0]), bw_method="silverman")
+    print(kde(Array([-2.0, 0.0, 3.0])))

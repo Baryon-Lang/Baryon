@@ -160,6 +160,27 @@ def seed_the_samplers():
     stats.monte_carlo_test = seeded
 
 
+def take_all_of_optimize():
+    """All that the programs of `optimize` need."""
+    take_options_as_keywords()
+    take_bounds_as_a_pair()
+    take_searches_as_keywords()
+
+
+def name_the_error_of_quad():
+    """`quad` raises `IntegrationError` in Baryon where SciPy warns."""
+    from scipy import integrate
+
+    integrate.IntegrationError = integrate.IntegrationWarning
+
+
+def take_the_lower_triangle():
+    """Baryon's `cholesky` gives the lower triangle, as NumPy's does."""
+    from scipy import linalg
+
+    linalg.cholesky = np.linalg.cholesky
+
+
 def take_arrays_in_math():
     """Lets `math`'s functions take an array, as Baryon's do."""
 
@@ -179,6 +200,10 @@ PREPARE = {
     "searches": take_searches_as_keywords,
     "resampling": seed_the_samplers,
     "roots": take_options_as_keywords,
+    "guide_integrate": name_the_error_of_quad,
+    "guide_linalg": take_the_lower_triangle,
+    "guide_optimize": take_all_of_optimize,
+    "guide_stats": seed_the_samplers,
 }
 """What to change in SciPy before a program runs, by the program's name."""
 

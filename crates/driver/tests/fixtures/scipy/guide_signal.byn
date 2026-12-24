@@ -1,0 +1,43 @@
+"""The chapter on signal processing of SciPy's user guide, line by line."""
+
+from math import log10, pi, sin
+import signal
+
+
+def main() -> Raises[None, ValueError]:
+    x = Array([1.0, 2.0, 3.0])
+    h = Array([0.0, 1.0, 0.0, 0.0, 0.0])
+    print(signal.convolve(x, h))
+    print(signal.convolve(x, h, "same"))
+    square = Array.zeros((4, 4))
+    square[:2, :2] = 1.0
+    kernel = Array.zeros((4, 4))
+    kernel[0, 0] = 1.0
+    kernel[2, 2] = 1.0
+    print(signal.convolve(square, kernel))
+    impulse = Array([1.0, 0.0, 0.0, 0.0])
+    b = Array([1.0 / 2, 1.0 / 4])
+    a = Array([1.0, -1.0 / 3])
+    print(signal.lfilter(b, a, impulse))
+    zi = signal.lfiltic(b, a, y=Array([2.0]))
+    out, zf = signal.lfilter(b, a, impulse, zi=zi)
+    print(out, zf)
+    z, p, k = signal.tf2zpk(b, a)
+    print(z.real, p.real, k)
+    b, a = signal.iirfilter(4, Wn=0.2, rp=5.0, rs=60.0, btype="lowpass", ftype="ellip")
+    w, response = signal.freqz(b, a)
+    print(b, a)
+    print(abs(response)[::64])
+    taps = signal.firwin(101, 2500, fs=16000.0)
+    f, h_fft = signal.freqz(taps, fs=16000.0)
+    print((20 * log10(abs(h_fft)))[40:200:40])
+    b, a = signal.iirdesign(wp=100, ws=200, gpass=2.0, gstop=40.0, analog=True)
+    print(a.size)
+    fs = 1000.0
+    n = Array.arange(1024.0) / fs
+    tone = 2.0 * sin(2 * pi * 123.4 * n) + 0.001 * sin(2 * pi * 350.0 * n)
+    f, power = signal.periodogram(tone, fs)
+    print(f[power.argmax()])
+    f, power = signal.welch(tone, fs, nperseg=256)
+    print(f[power.argmax()], power.max())
+    print(signal.detrend(tone)[1:4])

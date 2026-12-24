@@ -1,0 +1,49 @@
+"""The chapter on Fourier transforms of SciPy's user guide, line by line."""
+
+from fft import dct, dst, fft, fft2, fftfreq, fftshift, idct, idst, ifft, ifftn, irfft, rfft
+from math import cos, exp, pi, sin
+
+
+def main():
+    x = Array([1.0, 2.0, 1.0, -1.0, 1.5])
+    y = fft(x)
+    print(y.real, y.imag)
+    yinv = ifft(y)
+    print(yinv.real)
+    print(x.sum())
+    N = 600
+    T = 1.0 / 800.0
+    t = Array.linspace(0.0, N * T, N, endpoint=False)
+    wave = sin(50.0 * 2.0 * pi * t) + 0.5 * sin(80.0 * 2.0 * pi * t)
+    yf = fft(wave)
+    xf = fftfreq(N, T)[:N // 2].copy()
+    print((2.0 / N * abs(yf[0:N // 2]))[30:70:4])
+    print(xf[30:70:4])
+    freq = fftfreq(8, 0.125)
+    print(freq)
+    print(fftshift(freq))
+    yr = rfft(x)
+    print(yr.real, yr.imag)
+    print(irfft(yr))
+    print(irfft(yr, n=len(x)))
+    M = 30
+    grid = Array.zeros((M, M))
+    grid[0, 5] = 1.0
+    grid[0, M - 5] = 1.0
+    Z = ifftn(grid)
+    print(Z.real[0, ::6])
+    print(fft2(grid)[1, 1].real)
+    print(dct(dct(x, type=2, norm="ortho"), type=3, norm="ortho"))
+    print(dct(dct(x, type=2), type=3))
+    print(idct(dct(x, type=2), type=2))
+    print(dct(dct(x, type=1), type=1))
+    print(dct(dct(x, type=4), type=4))
+    s = Array.linspace(0, 20, 100, endpoint=False)
+    signal = exp(-s / 3) * cos(2 * s)
+    coefficients = dct(signal, norm="ortho")
+    window = Array.zeros(100)
+    window[:20] = 1.0
+    kept = idct(coefficients * window, norm="ortho")
+    print((abs(signal - kept) ** 2).sum() / (abs(signal) ** 2).sum())
+    print(dst(dst(x, type=2), type=3))
+    print(idst(dst(x, type=1), type=1))

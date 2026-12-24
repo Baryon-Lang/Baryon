@@ -24,6 +24,7 @@ Read them in order:
 | [Coming from NumPy](numpy.md) | NumPy code beside the Baryon that does the same: making arrays, slicing, broadcasting, reductions, and what is not built yet |
 | [Data, files and plots](data-files-and-plots.md) | `DataFrame`, files and paths, text tables and `.npy`, NetCDF, HDF5 and FITS, compression, and plots with `byplot` |
 | [A worked analysis with DataFrame](dataframes.md) | One pandas analysis written again in Baryon, from a CSV file with missing values to a CSV file, and how fast `DataFrame` runs beside pandas and Polars |
+| [SciPy's user guide, line by line](scipy-guide.md) | Each line of SciPy's user guide, from integration to image processing, with what you type here and what differs |
 | [Special functions](special-functions.md) | `scipy.special`'s functions: probability, elliptic integrals, Bessel functions and Gauss quadrature; moving from SciPy; speed against SciPy |
 | [Integration](integration.md) | `scipy.integrate`'s functions: `quad`, integrating samples, differential equations with `solve_ivp` and DOP853; moving from SciPy; speed against SciPy |
 | [Astronomy with AstroBaryon](astronomy.md) | AstroPy's jobs in Baryon: plan a night's observation, write times in every scale, turn a redshift into distances, each beside its AstroPy version |

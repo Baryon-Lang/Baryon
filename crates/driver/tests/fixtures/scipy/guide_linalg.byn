@@ -1,0 +1,28 @@
+"""The chapter on linear algebra of SciPy's user guide, line by line."""
+
+from linalg import LinAlgError, cholesky, det, eig, eigvals, inv, norm, qr
+from linalg import solve, svd
+from math import inf
+
+
+def main() -> Raises[None, ValueError | LinAlgError]:
+    A = Array([[1.0, 3.0, 5.0], [2.0, 5.0, 1.0], [2.0, 3.0, 8.0]])
+    print(inv(A))
+    print((A @ inv(A)).round(9))
+    A2 = Array([[1.0, 2.0], [3.0, 4.0]])
+    b = Array([5.0, 6.0])
+    print(A2 @ b)
+    print(A2 * b)
+    print(solve(A2, b))
+    print(det(A2))
+    print(norm(A2), norm(A2, "fro"), norm(A2, 1), norm(A2, -1), norm(A2, inf))
+    la, v = eig(A2)
+    print(la)
+    print(eigvals(A2))
+    print(abs(v))
+    B = Array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    U, s, Vh = svd(B)
+    print(s)
+    print(cholesky(Array([[4.0, 2.0], [2.0, 3.0]])))
+    Q, R1 = qr(A)
+    print(abs(R1))

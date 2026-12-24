@@ -1,0 +1,148 @@
+"""The chapter on optimization of SciPy's user guide, line by line."""
+
+from math import cos, inf, sin, sqrt
+from optimize import differential_evolution, dual_annealing, least_squares, linear_sum_assignment
+from optimize import linprog, milp, minimize, minimize_scalar, root
+from special import j1
+
+
+def rosen(x: Array[f64, 1]) -> f64:
+    return (100.0 * (x[1:] - x[:-1] ** 2.0) ** 2.0 + (1 - x[:-1]) ** 2.0).sum()
+
+
+def rosen_with_args(x: Array[f64, 1], a: f64, b: f64) -> f64:
+    return (a * (x[1:] - x[:-1] ** 2.0) ** 2.0 + (1 - x[:-1]) ** 2.0).sum() + b
+
+
+def rosen_der(x: Array[f64, 1]) -> Array[f64, 1]:
+    xm = x[1:-1].copy()
+    xm_m1 = x[:-2].copy()
+    xm_p1 = x[2:].copy()
+    der = Array.zeros(len(x))
+    der[1:-1] = 200 * (xm - xm_m1**2) - 400 * (xm_p1 - xm**2) * xm - 2 * (1 - xm)
+    der[0] = -400 * x[0] * (x[1] - x[0] ** 2) - 2 * (1 - x[0])
+    der[-1] = 200 * (x[-1] - x[-2] ** 2)
+    return der
+
+
+def rosen_hess(x: Array[f64, 1]) -> Array[f64, 2]:
+    n = len(x)
+    H = Array.zeros((n, n))
+    for i in range(n - 1):
+        H[i, i + 1] = -400 * x[i]
+        H[i + 1, i] = -400 * x[i]
+        H[i, i] = 202 + 1200 * x[i] ** 2 - 400 * x[i + 1]
+    H[0, 0] -= 200
+    H[n - 1, n - 1] = 200
+    return H
+
+
+def rosen_hess_p(x: Array[f64, 1], p: Array[f64, 1]) -> Array[f64, 1]:
+    Hp = Array.zeros(len(x))
+    Hp[0] = (1200 * x[0] ** 2 - 400 * x[1] + 2) * p[0] - 400 * x[0] * p[1]
+    Hp[1:-1] = (
+        -400 * x[:-2] * p[:-2] + (202 + 1200 * x[1:-1] ** 2 - 400 * x[2:]) * p[1:-1]
+        - 400 * x[1:-1] * p[2:]
+    )
+    Hp[-1] = -400 * x[-2] * p[-2] + 200 * p[-1]
+    return Hp
+
+
+def eq(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([2 * x[0] + x[1] - 1])
+
+
+def ineq(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([1 - x[0] - 2 * x[1], 1 - x[0] ** 2 - x[1], 1 - x[0] ** 2 + x[1]])
+
+
+def eggholder(x: Array[f64, 1]) -> f64:
+    return -(x[1] + 47) * sin(sqrt(abs(x[0] / 2 + (x[1] + 47)))) - x[0] * sin(
+        sqrt(abs(x[0] - (x[1] + 47)))
+    )
+
+
+def model(x: Array[f64, 1], u: Array[f64, 1]) -> Array[f64, 1]:
+    return x[0] * (u**2 + x[1] * u) / (u**2 + x[2] * u + x[3])
+
+
+def fun(x: Array[f64, 1], u: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 1]:
+    return model(x, u) - y
+
+
+def jac(x: Array[f64, 1], u: Array[f64, 1], y: Array[f64, 1]) -> Array[f64, 2]:
+    J = Array.zeros((u.size, x.size))
+    den = u**2 + x[2] * u + x[3]
+    num = u**2 + x[1] * u
+    J[:, 0] = num / den
+    J[:, 1] = x[0] * u / den
+    J[:, 2] = -x[0] * num * u / den**2
+    J[:, 3] = -x[0] * num / den**2
+    return J
+
+
+def f(x: f64) -> f64:
+    return (x - 2) * (x + 1) ** 2
+
+
+def func(x: Array[f64, 1]) -> Array[f64, 1]:
+    return x + 2 * cos(x)
+
+
+def func2(x: Array[f64, 1]) -> Array[f64, 1]:
+    return Array([x[0] * cos(x[1]) - 4, x[1] * x[0] - x[1] - 5])
+
+
+def jac2(x: Array[f64, 1]) -> Array[f64, 2]:
+    return Array([[cos(x[1]), -x[0] * sin(x[1])], [x[1], x[0] - 1]])
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    x0 = Array([1.3, 0.7, 0.8, 1.9, 1.2])
+    simplex = minimize(rosen, x0, method="nelder-mead", xatol=1e-8)
+    print(simplex.x.round(5))
+    shifted = minimize(rosen_with_args, x0, method="nelder-mead", args=(0.5, 1.0), xatol=1e-8)
+    print(shifted.x.round(5))
+    quasi = minimize(rosen, x0, method="BFGS", jac=rosen_der)
+    print(quasi.x.round(4), quasi.nit, quasi.nfev)
+    newton = minimize(rosen, x0, method="Newton-CG", jac=rosen_der, hess=rosen_hess, xtol=1e-8)
+    print(newton.x.round(5))
+    products = minimize(rosen, x0, method="Newton-CG", jac=rosen_der, hessp=rosen_hess_p, xtol=1e-8)
+    print(products.x.round(5))
+    start = Array([0.5, 0.0])
+    bounds = (Array([0.0, -0.5]), Array([1.0, 2.0]))
+    limited = minimize(rosen, start, method="SLSQP", eq=eq, ineq=ineq, bounds=bounds, ftol=1e-9)
+    print(limited.x.round(5))
+    wide = (Array([-512.0, -512.0]), Array([512.0, 512.0]))
+    print(round(differential_evolution(eggholder, wide, rng=8).fun, 3))
+    print(dual_annealing(eggholder, wide, rng=8).fun < -900.0)
+    u = Array([4.0, 2.0, 1.0, 5.0e-1, 2.5e-1, 1.67e-1, 1.25e-1, 1.0e-1, 8.33e-2, 7.14e-2, 6.25e-2])
+    y = Array([
+        1.957e-1, 1.947e-1, 1.735e-1, 1.6e-1, 8.44e-2, 6.27e-2, 4.56e-2, 3.42e-2, 3.23e-2,
+        2.35e-2, 2.46e-2
+    ])
+    x1 = Array([2.5, 3.9, 4.15, 3.9])
+    box = (Array.zeros(4), Array.fill(4, 100.0))
+    fit = least_squares(fun, x1, jac=jac, bounds=box, args=(u, y))
+    print(fit.x.round(5))
+    print(minimize_scalar(f, method="brent").x)
+    print(minimize_scalar(j1, bounds=(4.0, 7.0), method="bounded").x)
+    sol = root(func, Array([0.3]))
+    print(sol.x)
+    sol = root(func2, Array([1.0, 1.0]), jac=jac2)
+    print(sol.x)
+    c = Array([-29.0, -45.0, 0.0, 0.0])
+    A_ub = Array([[1.0, -1.0, -3.0, 0.0], [-2.0, 3.0, 7.0, -3.0]])
+    b_ub = Array([5.0, -10.0])
+    A_eq = Array([[2.0, 8.0, 1.0, 0.0], [4.0, 4.0, 0.0, 1.0]])
+    b_eq = Array([60.0, 60.0])
+    limits = (Array([0.0, 0.0, -inf, -3.0]), Array([inf, 6.0, 0.5, inf]))
+    result = linprog(c, A_ub=A_ub, b_ub=b_ub, A_eq=A_eq, b_eq=b_eq, bounds=limits)
+    print(result.x.round(9), round(result.fun, 9))
+    cost = Array([
+        [43.5, 45.5, 43.4, 46.5, 46.3], [47.1, 42.1, 39.1, 44.1, 47.8],
+        [48.4, 49.6, 42.1, 44.5, 50.4], [38.2, 36.8, 43.2, 41.2, 37.2]
+    ])
+    row_ind, col_ind = linear_sum_assignment(cost)
+    print(row_ind, col_ind)
+    print(sum(cost[i, j] for i, j in zip(row_ind, col_ind)))

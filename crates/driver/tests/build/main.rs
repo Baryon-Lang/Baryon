@@ -333,6 +333,7 @@ mod reference_edges;
 mod regular_expressions;
 mod root_scalar;
 mod scipy;
+mod scipy_guide;
 mod scipy_refused_values;
 mod scipy_splines;
 mod segment_images;

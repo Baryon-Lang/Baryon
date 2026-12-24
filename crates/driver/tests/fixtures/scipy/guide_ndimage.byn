@@ -1,0 +1,35 @@
+"""The chapter on image processing of SciPy's user guide, line by line."""
+
+from ndimage import binary_dilation, center_of_mass, correlate, correlate1d, find_objects
+from ndimage import gaussian_filter, generate_binary_structure, generic_filter, label
+from ndimage import map_coordinates, median_filter, sobel, sum_labels
+
+
+def fnc(buffer: Array[f64, 1]) -> f64:
+    return (buffer * Array([1.0, 3.0])).sum()
+
+
+def main() -> Raises[None, ValueError | RuntimeError]:
+    a = Array([0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0])
+    print(correlate1d(a, Array([1.0, 1.0, 1.0])))
+    print(correlate1d(a, Array([1.0, 1.0, 1.0]), origin=-1))
+    step = Array([0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0])
+    print(correlate1d(step, Array([-1.0, 1.0])))
+    print(correlate1d(step, Array([-1.0, 1.0]), origin=-1))
+    table = Array.arange(12.0).reshape(3, 4).copy()
+    print(correlate(table, Array([[1.0, 0.0], [0.0, 3.0]])))
+    print(generic_filter(table, fnc, footprint=Array([[True, False], [False, True]])))
+    b = Array.arange(12.0).reshape(4, 3).copy()
+    print(map_coordinates(b, Array([[0.5, 2.0], [0.5, 1.0]])))
+    print(generate_binary_structure(2, 1))
+    grid = Array([
+        [0.0, 1.0, 1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 1.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0, 1.0, 1.0], [0.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+    ])
+    labels, n = label(grid > 0.0)
+    print(labels, n)
+    image = Array.arange(24.0).reshape(4, 6).copy()
+    print(sum_labels(image, labels, 2))
+    print(gaussian_filter(table, sigma=1.0))
+    print(median_filter(table, size=3))
+    print(sobel(table))
