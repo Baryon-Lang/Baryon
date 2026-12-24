@@ -15,8 +15,9 @@
 //!
 //! Not every `clang` writes that touching for Apple silicon: from LLVM 18 on, while Baryon takes 15.
 //! So on macOS a worker of a parallel loop forbids the last [`GUARD`] bytes of its stack as well,
-//! which the frame of such an older compiler would have to step over whole. The main thread's stack
-//! has as much and more free below it.
+//! which the frame of such an older compiler would have to step over whole. No frame is that large:
+//! one of 1.6 MB, a `Fixed[f64, (200_000,)]`, already takes `clang` more than 13 GB of memory. The
+//! system itself leaves such a gap, of 56 MB, below the main thread's stack.
 //!
 //! The handler runs in the middle of anything, `malloc` included, so it may not allocate, lock or
 //! print as the rest of the runtime does:
@@ -72,11 +73,16 @@ unsafe extern "C" {
 /// thing it does. Only the pages it touches take memory.
 const SPARE_STACK: usize = 1 << 20;
 
-/// The stack of each worker of a parallel loop, in bytes. Only the pages it touches take memory.
-pub(crate) const WORKER_STACK: usize = 4 << 20;
+/// The stack of each worker of a parallel loop, in bytes: 4 MiB for its calls, and [`GUARD`]. Only
+/// the pages it touches take memory.
+pub(crate) const WORKER_STACK: usize = (4 << 20) + GUARD;
 
 /// The part at the end of a worker's stack that is forbidden on macOS, in bytes.
-const GUARD: usize = 1 << 20;
+const GUARD: usize = if cfg!(target_os = "macos") {
+    64 << 20
+} else {
+    0
+};
 
 /// How far below the stack pointer a fault may be and still be the stack's end: a call writes 8
 /// bytes below it, and a function without calls uses the 128 bytes of the red zone. A page more
@@ -84,8 +90,9 @@ const GUARD: usize = 1 << 20;
 const BELOW: usize = 8 << 10;
 
 /// How far above the stack pointer it may be: a function moves the pointer first and then fills
-/// its frame. As far as [`GUARD`], for a `clang` that leaves out the touching.
-const ABOVE: usize = GUARD;
+/// its frame. A fault further into the frame of a `clang` that leaves out the touching ends the
+/// program without a report.
+const ABOVE: usize = 1 << 20;
 
 thread_local! {
     /// Whether this thread is the one that reports a panic or calls that went too deep.
