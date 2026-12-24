@@ -45,7 +45,7 @@ def splprep(
     returned without a warning.
 
     Panics with SciPy's message where SciPy raises: more than 10 coordinates, `k` outside 1 to 5,
-    lengths that differ, no more points than `k`, too few knots, and "Invalid inputs." where two
+    lengths that differ, no more points than `k`, too few knots, and "Error on input data" where two
     points in a row are the same, `u` does not increase, or a weight is not positive. Costs about
     `k * k * m` operations for each knot set tried.
     """
@@ -85,7 +85,7 @@ def splprep(
     knots, n, coefficients, fp, ier = parcur(
         task, along, points, weights, start, end, k, smoothing, room, knots
     )
-    assert ier <= 3, "Invalid inputs."
+    assert ier <= 3, "Error on input data"
     parts: list[Array[f64, 1]] = []
     for d in range(dimensions):
         parts.append(coefficients[: n - k - 1, d].copy())
