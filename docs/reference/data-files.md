@@ -323,6 +323,7 @@ It prints:
 | `hdu.header` | `fits.Header` | the HDU's cards. Setting one, `hdul[0].header["OBSERVER"] = "me"`, changes the list and not the file; [`fits.setval`](#changing-and-listing-a-file) changes the file |
 | `hdu.name` | `str` | the card `EXTNAME`; without one, `PRIMARY` for the first HDU, `COMPRESSED_IMAGE` for a compressed image, and `""` |
 | `hdu.ver` | `int` | the card `EXTVER`, or 1 |
+| `hdu.columns` | `fits.ColDefs` | the names, formats and units of [a table's columns](fits-tables.md#tables-made-of-columns); raises `ValueError` for an image |
 | `hdu.is_image` | `bool` | whether it is an image, compressed or not. A primary HDU counts, though it may be empty |
 
 - **One type, `fits.HDU`**, serves every kind of HDU, where AstroPy has `PrimaryHDU`, `ImageHDU`,
@@ -335,7 +336,7 @@ It prints:
 - **The `hdu` of a `for` loop is borrowed**, as any element is, so it can be read and not changed:
   change a header as `hdul[k].header["OBSERVER"] = "me"`.
 - **A file changed after `fits.open`** gives its new data and keeps its old headers in the list.
-- **Not built yet:** `mode="update"`, `memmap=`, `hdul.insert`, `hdu.columns` and `hdu.section`.
+- **Not built yet:** `mode="update"`, `memmap=`, `hdul.insert` and `hdu.section`.
 
 ### Writing a file of several HDUs
 
@@ -382,7 +383,7 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 | --- | --- | --- |
 | `fits.PrimaryHDU(data=None, header=None)` | `fits.HDU` | the first HDU of a file: an `Array` of integers or floats of any rank, or a header alone |
 | `fits.ImageHDU(data=None, header=None, name=None, *, ver=None)` | `fits.HDU` | an image after the first. `name` and `ver` set the cards `EXTNAME`, in capitals, and `EXTVER` |
-| `fits.BinTableHDU(data, header=None, name=None, *, ver=None)` | `fits.HDU` | a table of a `DataFrame`, with the columns [`fits.writeto`](fits-tables.md) of a frame writes. Raises `ValueError` for text that is not ASCII |
+| `fits.BinTableHDU(data, header=None, name=None, *, ver=None)` | `fits.HDU` | a table of a `DataFrame`, with the columns [`fits.writeto`](fits-tables.md) of a frame writes. Raises `ValueError` for text that is not ASCII. [`fits.BinTableHDU.from_columns`](fits-tables.md#tables-made-of-columns) takes `fits.Column`s |
 | `fits.HDUList(hdus=[])` | `fits.HDUList` | the list of a `list` of HDUs, or of one HDU |
 | `hdul.append(hdu)` | `None` | adds an HDU at the end. A primary HDU after others becomes an image extension; first in the list, an image becomes the primary HDU, and a table gets an empty primary HDU before it |
 | `hdul.writeto(name, overwrite=False, checksum=False)` | `None` | writes the file. `checksum` adds the `CHECKSUM` and `DATASUM` cards. An empty list writes nothing |
@@ -405,7 +406,7 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 - **A checksum that no longer fits is renewed**, also without `checksum=True`, where AstroPy keeps
   the old card and the file fails its check.
 - **Cost:** the file is built in memory and written in one call.
-- **Not built yet:** a `fits.CompImageHDU` in a list, `fits.Column`, `BinTableHDU.from_columns`, and `output_verify=`.
+- **Not built yet:** a `fits.CompImageHDU` in a list, and `output_verify=`.
 
 ### Changing the HDUs of a file
 
