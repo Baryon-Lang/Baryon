@@ -485,3 +485,26 @@ def main(c: bool):
   = note: a value this call changes cannot also be read through another argument; pass a copy: `a.copy()`"
     );
 }
+
+/// A loop gives away the characters of a text, each a new `str`, and lends the elements of a list
+/// beside them (roadmap 1.7.120).
+#[test]
+fn a_loop_over_a_text_and_a_list_lends_only_the_elements() {
+    let program = "\
+def run(names: list[str]) -> list[str]:
+    kept = [c for c in names[0]]
+    for c, name in zip(\"xy\", names):
+        kept.append(c)
+        kept.append(name)
+    return kept
+";
+    assert_eq!(
+        check_one(program),
+        "error: `name` borrows an element of `zip(\"xy\", names)`, so it cannot be moved
+ --> main.byn:5:21
+  |
+5 |         kept.append(name)
+  |                     ^^^^ moved here
+  = note: to keep the element, keep a copy: `name.copy()`"
+    );
+}

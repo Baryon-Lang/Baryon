@@ -89,8 +89,13 @@ impl<'db> Builder<'db> {
         let (length, items) = self.loop_elements(&collection, ty, iterator);
         let limit = self.temporary(self.int_type(), iterator);
         self.assign(Place::from(limit), Rvalue::Use(length), iterator);
+        // A character of a literal lives as long as the program, so it moves as it is.
+        let text = matches!(items, Elements::Text(_)) && !self.is_literal(iterator);
         let bind = &mut |builder: &mut Self, counter| {
             builder.bind_pass(target, (&collection, &items), counter, element);
+            if text && let Some(variable) = builder.target_variable(target) {
+                builder.characters.insert(variable);
+            }
         };
         self.counted_loop(statement, (iterator, limit), bind, pass);
     }
@@ -161,10 +166,10 @@ impl<'db> Builder<'db> {
         let (body, next, end) = (self.new_block(), self.new_block(), self.new_block());
         self.loop_test((BinaryOperator::Less, counter, limit, body, end), iterator);
         self.start(body);
-        let aliases = self.aliases.clone();
+        let (aliases, characters) = (self.aliases.clone(), self.characters.clone());
         bind(self, counter);
         pass(self, next, end);
-        self.aliases = aliases;
+        (self.aliases, self.characters) = (aliases, characters);
         self.start(next);
         self.assign(
             Place::from(counter),

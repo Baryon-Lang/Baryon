@@ -11,6 +11,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- Characters kept from a loop over a text with no `.copy()`: `found.append(c)` in `for c in text:`,
+  and `[c for c in text if c.isdigit()]`. An element kept from a list still needs one
+  ([Loops](docs/reference/values-and-references.md#loops-over-collections), roadmap 1.7.120).
 - `c = text[i]` and `c = text[i:j]` with no `.copy()`: each is a new text already, and keeping one
   was an error. Programs that write `text[i].copy()` build as before and no longer make the text
   twice ([Strings](docs/reference/types.md#indexing-slicing-and-methods), roadmap 1.13.41).

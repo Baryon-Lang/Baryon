@@ -76,6 +76,9 @@ pub(crate) struct Builder<'db> {
     /// its loop variables borrows, by binding, with the element's type: the element itself,
     /// which a read of the variable reads in place (the `loops` module). Empty elsewhere.
     pub(crate) aliases: BTreeMap<NodeId, (Place, Type<'db>)>,
+    /// While a loop over a `str` runs, the locals that hold its characters, each a piece of the
+    /// text: a value kept from one is a copy (roadmap 1.7.120). Empty elsewhere.
+    pub(crate) characters: BTreeSet<Local>,
     /// Inside `__init__`, its `self` and the local of each field (the `initializers` module).
     pub(crate) initializer: Option<crate::initializers::Initializer>,
     /// A call being built as if it had another type, and that type: a reduction with
@@ -223,6 +226,7 @@ impl<'db> Builder<'db> {
             accumulated: Vec::new(),
             lanes: Vec::new(),
             aliases: BTreeMap::new(),
+            characters: BTreeSet::new(),
             initializer: None,
             retyped: None,
             converting: None,
@@ -328,6 +332,7 @@ impl<'db> Builder<'db> {
             accumulated: Vec::new(),
             lanes: Vec::new(),
             aliases: BTreeMap::new(),
+            characters: BTreeSet::new(),
             initializer: None,
             retyped: None,
             converting: None,
