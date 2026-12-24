@@ -18,6 +18,15 @@ from patches import Patch, add_patch_artists
 from transforms import fixed_limits
 
 
+class GridLines(Struct):
+    """How the grid lines of one axis are drawn."""
+
+    color: str  # as `#rrggbb`
+    linewidth: f64  # in points, 0 to draw none
+    dashes: list[f64]  # the lengths drawn and left out in turn, in points; empty for solid
+    alpha: f64  # the opacity, from 0 to 1
+
+
 class AxesBase(Struct):
     """What an axes holds beside its images and legend: the things drawn, the text, and the
     titles, ranges, scales and ticks. Make an empty one with `axes_base()`."""
@@ -33,11 +42,14 @@ class AxesBase(Struct):
     line_colors: int  # how many colors of the cycle `plot` has taken
     patch_colors: int  # how many `scatter`, `bar` and `hist` have taken, from their own cycle
     categories: list[str]  # the names given as x, each at its place in the list
-    grid_on: bool  # whether grid lines are drawn at the ticks
-    xlog: bool  # whether the x axis is logarithmic, as `set_xscale("log")` makes it
-    ylog: bool  # whether the y axis is logarithmic
+    grid_x: GridLines | None  # the lines drawn up from the x axis's ticks, `None` for none
+    grid_y: GridLines | None  # the lines drawn across from the y axis's ticks, `None` for none
     xticks: Ticks | None  # the x axis's ticks when `set_xticks` fixes them
     yticks: Ticks | None  # the y axis's ticks when `set_yticks` fixes them
+    _turned_x: bool  # whether an x range that follows the data runs the other way round
+    _turned_y: bool  # whether a y range that follows the data runs the other way round
+    xlog: bool  # whether the x axis is logarithmic, as `set_xscale("log")` makes it
+    ylog: bool  # whether the y axis is logarithmic
 
     def plot(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], fmt: str = "", color: str = "",
@@ -211,6 +223,25 @@ class AxesBase(Struct):
         assert isfinite(bottom) and isfinite(top), "Axis limits cannot be NaN or Inf"
         self.ylim = fixed_limits(bottom, top)
 
+    def invert_xaxis(self: InOut[Self]) -> None:
+        """Turns the x axis around, so x grows to the left, as matplotlib's `invert_xaxis` and as
+        right ascension is drawn; a second call turns it back. A range that follows the data goes on
+        following it."""
+        shown = self.xlim
+        if shown is None:
+            self._turned_x = not self._turned_x
+        else:
+            self.xlim = (shown[1], shown[0])
+
+    def invert_yaxis(self: InOut[Self]) -> None:
+        """Turns the y axis around, so y grows downwards, as `invert_xaxis` does x: magnitudes are
+        drawn so, with the brightest on top."""
+        shown = self.ylim
+        if shown is None:
+            self._turned_y = not self._turned_y
+        else:
+            self.ylim = (shown[1], shown[0])
+
     def set_xscale(self: InOut[Self], value: str) -> None:
         """Lays the x axis out evenly, `"linear"`, or by the logarithm of x, `"log"`, as
         matplotlib's `set_xscale`. A log axis is ticked at powers of ten labelled `10³`, with
@@ -238,11 +269,28 @@ class AxesBase(Struct):
         self.set_xlim(limits[0], limits[1])
         self.set_ylim(limits[2], limits[3])
 
-    def grid(self: InOut[Self], visible: bool = True) -> None:
-        """Draws light gray grid lines across the axes at every tick, or stops drawing them, as
-        matplotlib's `grid`. They lie above bars and markers and below lines, as matplotlib's
-        default puts them."""
-        self.grid_on = visible
+    def grid(
+        self: InOut[Self], visible: bool = True, axis: str = "both", color: str = "#b0b0b0",
+        linestyle: str = "-", linewidth: f64 = 0.8, alpha: f64 = 1.0,
+    ) -> None:
+        """Draws grid lines across the axes at every tick, or stops drawing them, as matplotlib's
+        `grid`. They lie above bars and markers and below lines, as matplotlib's default puts them.
+
+        `axis` is `"both"`, `"x"` for the lines at the x axis's ticks alone or `"y"` for those at
+        the y axis's. `color`, `linestyle`, `linewidth` and `alpha` are `plot`'s. Panics on any
+        other `axis`, as `plot` does on a color or a style it does not know, and on an `alpha` outside
+        0 to 1."""
+        assert axis in ["both", "x", "y"], "grid's axis must be 'x', 'y' or 'both'"
+        check_alpha(alpha)
+        width = 0.0 if linestyle == "" or linestyle == "None" else drawn_size(linewidth)
+        pattern: list[f64] = []
+        if width > 0.0:
+            pattern = dashes(linestyle, width)
+        lines = GridLines(to_hex(color), width, pattern, alpha)
+        if axis != "y":
+            self.grid_x = lines.copy() if visible else None
+        if axis != "x":
+            self.grid_y = lines if visible else None
 
     def _places(self: InOut[Self], names: list[str]) -> Array[f64, 1]:
         """Where each of `names` falls on the x axis, as matplotlib places text given as x: the
@@ -279,7 +327,8 @@ class AxesBase(Struct):
 def axes_base() -> AxesBase:
     """An axes with nothing drawn, no titles, and ranges that follow the data."""
     return AxesBase(
-        [], [], "", 12.0, "", "", None, None, 0, 0, [], False, False, False, None, None,
+        [], [], "", 12.0, "", "", None, None, 0, 0, [], None, None, None, None, False, False, False,
+        False,
     )
 
 
