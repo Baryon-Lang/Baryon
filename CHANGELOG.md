@@ -133,6 +133,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `ndimage.binary_dilation`, and the erosion, opening and closing built on it, look at a row of the
   image at a time: growing a 1024 by 1024 mask twice takes 15 ms on four cores and 17 on one, where
   it took 17 and 26. Results are the same (roadmap 3.22.10).
+- **`math.exp` and `math.sin` of an `f64` in a loop on a GPU**, with the bits the processor gives
+  ([Exactness](docs/reference/gpu.md#exactness), roadmap 4.5.8), and tables of constants in
+  `Fixed` arrays stored once on the card instead of in every iteration.
 
 ### What may need a change in your program
 
