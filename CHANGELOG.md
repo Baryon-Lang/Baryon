@@ -1025,6 +1025,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- A tab or a line end inside a text no longer breaks a printed frame: it prints as `\t`, `\n` or
+  `\r`, as in pandas, and so does one in a column's name
+  ([#2840](https://github.com/Baryon-Lang/Baryon/issues/2840), found by Claude, roadmap 1.9.2194).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

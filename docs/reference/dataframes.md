@@ -464,6 +464,9 @@ options:
   1,000,000 and the column would be over 12 characters wide. A `NaN` prints as `NaN`.
 - **Missing values.** A `None` in a column that may hold one prints as `<NA>`, and that
   column's floats each have their own decimals: [missing values](missing-values.md#printing).
+- **Text.** A tab or a line end inside a text or a column's name prints as `\t`, `\n` or `\r`, so
+  every row stays on one line. A text of more than 49 characters, counted after that, prints
+  its first 46 and `...`.
 - **Long frames.** A frame of more than 60 rows prints its first 5 and last 5 rows, with a row
   of dots between them.
 - **Wide frames.** Columns that do not fit in 80 characters are left out of the middle, with
