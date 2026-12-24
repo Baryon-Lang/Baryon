@@ -371,13 +371,23 @@ def _summed(
     neighbours = 0
     uncorrected = 0
     bits = 0
+    circle = shape.code == CIRCLE
+    radius = shape.params[0]
     bounds = (
         max(grid.ixmin, 0), min(grid.ixmax, columns), max(grid.iymin, 0),
         min(grid.iymax, rows),
     )
     for iy in range(bounds[2], bounds[3]):
         for ix in range(bounds[0], bounds[1]):
-            frac = pixel_frac(shape.code, shape.params, grid, ix, iy, use_exact, subpixels)
+            # A circle, the most used shape, is asked for itself, which spares each pixel the
+            # call that tells the shapes apart (roadmap 2.38).
+            frac = circle_pixel_frac(
+                grid.gxmin + float(ix - grid.ixmin) * grid.dx,
+                grid.gymin + float(iy - grid.iymin) * grid.dy, grid.dx, grid.dy,
+                grid.pixel_radius, radius, use_exact, subpixels,
+            ) if circle else pixel_frac(
+                shape.code, shape.params, grid, ix, iy, use_exact, subpixels,
+            )
             if frac <= 0.0:
                 continue
             weighted += 1
