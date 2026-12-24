@@ -363,9 +363,15 @@ impl<'db> Body<'db> {
             read.element.kind(self.db),
             TypeKind::Primitive(Primitive::Float(_))
         );
+        let unsigned = matches!(
+            read.element.kind(self.db),
+            TypeKind::Primitive(Primitive::Integer(integer)) if !integer.is_signed()
+        );
         Some(match how {
             "count" => primitive(Primitive::Integer(Integer::I64)),
-            "sum" if !float => self.summed(read.element),
+            // As in pandas, so that a later release need not change the type (roadmap 3.13.52).
+            "sum" if unsigned => primitive(Primitive::Integer(Integer::U64)),
+            "sum" if !float => primitive(Primitive::Integer(Integer::I64)),
             "sum" | "min" | "max" | "first" | "last" => read.element,
             _ if single => read.element,
             _ => primitive(Primitive::Float(Float::F64)),

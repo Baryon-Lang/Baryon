@@ -13,13 +13,14 @@ HERE = Path(__file__).parent
 
 def python_of(program):
     """The text of `program` as Python with NumPy."""
-    program = re.sub(r"\) -> Array\[.*?\]:", "):", program)
+    program = re.sub(r"\) -> (Array\[.*?\]|None):", "):", program)
     return re.sub(r"^( +\w+): Array\[.*?\] = ", r"\1 = ", program, flags=re.MULTILINE)
 
 
 def main():
     """Runs the program and writes what it prints."""
-    names = {"Array": np, "u8": np.uint8, "u16": np.uint16, "i16": np.int16, "i32": np.int32}
+    names = {"Array": np, "u8": np.uint8, "u16": np.uint16, "i8": np.int8}
+    names |= {"i16": np.int16, "i32": np.int32}
     lines = []
     names["print"] = lambda *values: lines.append(" ".join(str(value) for value in values))
     exec(python_of((HERE / "sums.byn").read_text()), names)

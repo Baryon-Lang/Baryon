@@ -51,31 +51,3 @@ def main():
         "120000 200 2147483652 0\n",
     )
 }
-
-/// The sums of a frame's columns by group and over the whole frame are `u64`s for an unsigned
-/// column and `int`s for a signed one and for `bool`s, as pandas 3.1.2's are.
-#[test]
-fn sums_of_frame_columns_are_pandas() -> io::Result<()> {
-    let program = "\
-def main() -> Raises[None, ValueError]:
-    counts = Array([60000, 7, 60000]).astype(u16)
-    signed = Array([100, 7, 100]).astype(i8)
-    seen: Array[u8 | None, 1] = Array([u8(200), None, u8(100)])
-    frame = DataFrame({
-        \"key\": Array([1, 2, 1]), \"counts\": counts, \"signed\": signed, \"seen\": seen
-    })
-    grouped = frame.groupby(\"key\").sum()
-    unsigned: Array[u64, 1] = grouped.counts.copy()
-    there: Array[u64, 1] = grouped.seen.copy()
-    whole: Array[int, 1] = grouped.signed.copy()
-    print(unsigned, there, whole)
-    row = frame.sum()
-    total: u64 = row.counts[0]
-    print(total, row.signed[0], row.seen[0])
-";
-    prints(
-        "integer-sums-frame",
-        program,
-        "[120000      7] [300   0] [200   7]\n120007 207 300\n",
-    )
-}

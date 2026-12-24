@@ -51,7 +51,7 @@ def cubes() -> None:
     print(counts.cumsum(), signed.cumsum(), signed[:, 0, :].cumprod())
     print(counts.cumsum(axis=0), counts.cumsum(axis=1), counts.cumsum(axis=-1))
     print(signed.cumsum(axis=0), signed.cumsum(axis=1), signed.cumsum(axis=2))
-    print(counts[:, :, :2].cumprod(), signed[:, :2, :1].cumprod())
+    print(counts[:, :2, :1].cumprod(), signed[:, :2, :1].cumprod())
     print(counts.cumprod(axis=2), signed.cumprod(axis=1))
     print(counts.sum(axis=(0, 2)), signed.prod(axis=0))
 

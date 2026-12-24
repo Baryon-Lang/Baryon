@@ -119,6 +119,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   l = star.galactic.l.value           # now: it is in degrees
   l = star.galactic.l.degree          # the same number in both
   ```
+- **The sum of a table's unsigned column is a `u64`**, by group or over the whole table, as in
+  pandas; it was an `int` ([reductions](docs/reference/dataframe-operations.md#grouping), roadmap
+  3.13.52). Convert where the program needs an `int`:
+
+  ```python
+  counts: Array[int, 1] = table.groupby("star").sum().counts.copy()              # 0.5.0
+  counts: Array[int, 1] = table.groupby("star").sum().counts.astype(int)         # now
+  ```
 - `HCRS().obstime` and the `obstime` of the FK4 and ecliptic frames are a `Time` when none is given,
   where they were `None`; `AltAz(...).location` is an `EarthLocation`; and `c.pm_lat` and
   `c.pm_lon_coslat` are quantities, in the ecliptic and offset frames only (roadmap 4.2.18.39).
@@ -215,8 +223,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `sum`. The sum of a 16-bit image wrapped round in a `--release` build with no error, so a number
   that 0.5.0 gave may have been wrong. A program that keeps the sum in the elements' type converts
   it, and a generic function that returned `values.sum()` as its own number type adds in a loop when
-  it is called with such integers. The sums of a table's unsigned columns, by group or over the
-  whole table, are `u64`s too, where they were `int`s, as in pandas
+  it is called with such integers
   ([Sums of integers](docs/reference/array-methods.md#sums-of-integers), roadmap 1.14.53).
 
   ```python

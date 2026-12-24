@@ -12,7 +12,7 @@ result does not fit: a debug build panics, a release build wraps. So the sum of 
 telescopes write 16-bit counts, pictures hold 8-bit samples, and the sum of an image is among the first
 things a program computes from it. NumPy, pandas and Python all give the right number, so a program
 moved from them was wrong only here. Sums of `bool`s already gave an `int`, and a group-by's sum an
-`int`.
+`int`, or a `u64` for an unsigned column (roadmap 3.13.52).
 
 [Decision 0105](0105-what-1-0-0-promises.md) fixes the type of `a.sum()` for every 1.x release.
 
@@ -24,11 +24,9 @@ moved from them was wrong only here. Sums of `bool`s already gave an `int`, and 
    pandas.
 2. **The built-in `sum`** of a list, an array or a generator of integers follows the same rule.
    Python's integers have no width, so a narrow result could only be a surprise.
-3. **The sum of a frame's column**, by group or over the whole frame, gives `u64` for an unsigned
-   column, as in pandas; it gave `int`. A sum past `int` stops the program as before.
-4. **`dot`, `@`, `a + b` and `+=` keep the element type**, as in NumPy. `min` and `max` always
+3. **`dot`, `@`, `a + b` and `+=` keep the element type**, as in NumPy. `min` and `max` always
    fit it.
-5. **A sum past 64 bits** follows decision 0030, as before.
+4. **A sum past 64 bits** follows decision 0030, as before.
 
 ## Consequences
 
