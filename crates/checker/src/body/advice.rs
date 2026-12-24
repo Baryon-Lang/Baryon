@@ -86,7 +86,8 @@ impl<'db> Body<'db> {
                 ) =>
             {
                 Some(format!(
-                    "convert it: `{value}.astype({})`",
+                    "convert it: `{}.astype({})`",
+                    self.quoted_value(node),
                     self.show(*element)
                 ))
             }

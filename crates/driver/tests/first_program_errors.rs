@@ -140,6 +140,7 @@ def main() -> Raises[None, ValueError | RuntimeError]:
     whole = Array([1, 2])
     print(chi2.sf(whole, 3.0))
     print(total(whole))
+    print(total(whole * 2 + 1))
 "#;
     assert_eq!(
         notes(program),
@@ -155,6 +156,7 @@ def main() -> Raises[None, ValueError | RuntimeError]:
              name for `f`",
             "convert it: `whole.astype(f64)`",
             "convert it: `whole.astype(f64)`",
+            "convert it: `(whole * 2 + 1).astype(f64)`",
         ]
     );
 }
