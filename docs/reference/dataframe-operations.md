@@ -6,7 +6,7 @@ its rows. The operations here read every row of a frame and build a new frame:
 `sum()` reduces the rows that share a key to one row, `merge` pairs the rows of two frames,
 `drop_duplicates` leaves out the rows that repeat, `value_counts` counts them, `describe`
 sums up each column of numbers, `df.mean()` and the like reduce every column to one value,
-and `concat` stacks frames. Each keeps
+`concat` stacks frames, and `melt` turns columns into rows. Each keeps
 pandas's name and arguments ([decision 0045](../decisions/0045-dataframe.md)), and the
 compiler works out the columns of each result.
 
@@ -241,6 +241,19 @@ does.
   error for now, where pandas reduces the key as any column: the result already holds the
   key, and a frame has one column of each name. For the same reason `size()` of a frame
   with a key named `size` is a compile error.
+
+### The first rows of each group
+
+`head(n)` of a grouping keeps the first `n` rows of each group, and `tail(n)` the last ones: whole
+rows, in the order the frame has them, not one row for each group. Sort first to choose which:
+
+```python
+largest = trades.sort_values("price", ascending=False).groupby("symbol").head(2)
+```
+
+`largest` has the two highest-priced rows of each symbol. `n` is 5 when left out, and a negative
+`n` leaves out that many rows of each group: `head(-1)` is every row but the group's last. A row
+whose key is missing is in no group. Cost: the grouping's sort, then one pass over the rows.
 
 ## Reducing every column
 
@@ -547,3 +560,57 @@ This prints `True`.
 - **pandas's other arguments are not built**: `axis=`, `join=`, `keys=` and the rest.
 - **Cost:** each frame after the first copies the rows stacked so far, so stack many
   frames with care. One frame alone is copied once.
+
+## Turning columns into rows
+
+A wide table has a column for each thing measured. `df.melt(...)` makes it long: a row for each
+value, with a column that says which column the value came from.
+
+```python
+def main():
+    air = DataFrame({"city": ["Paris", "London"], "no2": [20, 11], "o3": [0.5, 1.5]})
+    long = air.melt(id_vars="city", value_vars=["no2", "o3"], var_name="gas", value_name="level")
+    print(long)
+```
+
+```text
+     city  gas  level
+0   Paris  no2   20.0
+1  London  no2   11.0
+2   Paris   o3    0.5
+3  London   o3    1.5
+```
+
+- **`id_vars`** names the columns to keep beside the values, one name or a list. With none, the
+  result has only the two new columns.
+- **`value_vars`** names the columns to turn into rows. Left out, it is every column that
+  `id_vars` does not name.
+- **`var_name` and `value_name`** name the two new columns, `variable` and `value` when left out.
+- **The four are pandas's**, in its order, and each name is a string literal, since the result's
+  columns are part of its type. `ignore_index=` and `col_level=` are compile errors: a frame has no
+  index and one level of names.
+- **The values share one type.** Columns of one type keep it. Numbers of different types become
+  `f64` when one is a float and `i64` when all are whole, and the result may hold `None` when one of
+  the columns may. Text beside numbers, or a `u64` beside another type, is a compile error that
+  lists the columns, where pandas gives a column of objects.
+- **Cost:** the new frame, whose value column is copied as `concat` copies it.
+
+### Pivots
+
+`pivot` and `pivot_table` go the other way: they make a column for each value found in a column. A
+frame's columns are part of its type and known when compiling, and those values are not, so both are
+compile errors. Group by both columns instead. The numbers are the same, with a row for each pair
+rather than a cell:
+
+```python
+# air.pivot_table(values="value", index="location", columns="parameter", aggfunc="mean")
+table = air.groupby(["location", "parameter"])["value"].mean()
+```
+
+The error writes this line from the arguments of the call. For `pivot(columns="location",
+values="value")`, whose use is to draw a line for each location, loop over the groups:
+
+```python
+for location, group in air.groupby("location"):
+    ax.plot(group["value"], label=location)
+```

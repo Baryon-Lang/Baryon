@@ -14,7 +14,7 @@ use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role};
-use types::{Integer, Primitive, Type, TypeKind};
+use types::{Column, Integer, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// The call `node`, `concat(list)` with `list` the frames written out, into `place`.
@@ -26,71 +26,102 @@ impl<'db> Builder<'db> {
             return self.unsupported(node, "this `concat`");
         };
         let sources: Vec<Place> = frames.iter().map(|&frame| self.borrow(frame)).collect();
-        let int = self.int_type();
         let mut made = Vec::with_capacity(columns.len());
         for (position, column) in (0_u32..).zip(columns) {
-            let element = column.element;
-            let array = erase(self.db, column.array(self.db));
-            let mut parts = sources
-                .iter()
-                .map(|source| source.clone().project(Projection::Field(position)));
-            let Some(first) = parts.next() else {
-                return self.unsupported(node, "this `concat`");
+            let part = |source: &Place| {
+                let stored = source.clone().project(Projection::Field(position));
+                (stored, column.element)
             };
-            if sources.len() == 1 {
-                made.push(self.column_copy(first, array, node));
-                continue;
-            }
-            if self.is_object(element) {
-                let Some(whole) = self.object_stacked(array, first, parts.collect(), node) else {
-                    return;
-                };
-                made.push(whole);
-                continue;
-            }
-            if matches!(element.kind(self.db), TypeKind::Str) {
-                let Some(text) = self.text_stacked(first, parts.collect(), node) else {
-                    return;
-                };
-                made.push(text);
-                continue;
-            }
-            if let &TypeKind::Optional(inner) = element.kind(self.db) {
-                let Some(whole) = self.optional_stacked(inner, first, parts.collect(), node) else {
-                    return;
-                };
-                made.push(whole);
-                continue;
-            }
-            // `joined` takes numbers, so a `bool` column is stacked as the integers 0 and 1.
-            let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
-            let through = if flag { int } else { element };
-            let stacked = self.array_of(through);
-            let mut whole = self.converted(first, element, through, node);
-            let mut newest = None;
-            for part in parts {
-                let part = self.converted(part, element, through, node);
-                let Some(next) =
-                    self.frame_call("joined", vec![through], vec![whole, part], stacked, node)
-                else {
-                    return;
-                };
-                // Every array but the last is only a step on the way.
-                if let Some(step) = newest.replace(next) {
-                    self.drop_later(step);
-                }
-                whole = Place::from(next);
-            }
-            let Some(mut result) = newest else {
-                return self.unsupported(node, "this `concat`");
+            let parts = sources.iter().map(part).collect();
+            let Some(whole) = self.columns_stacked(parts, column, node) else {
+                return;
             };
-            if flag {
-                self.drop_later(result);
-                result = self.converted_new(&Place::from(result), element, node);
-            }
-            made.push(Operand::Move(Place::from(result)));
+            made.push(whole);
         }
         self.assign(place, Rvalue::Aggregate(ty, made), node);
+    }
+
+    /// The columns `parts`, each its place and the type of its elements, end to end as the new
+    /// column `column`: numbers are converted to its type first, and a part with no `None` may
+    /// stand in a column that may hold it. The caller owns the result. `None` after a report.
+    pub(crate) fn columns_stacked(
+        &mut self,
+        parts: Vec<(Place, Type<'db>)>,
+        column: &Column<'db>,
+        node: NodeId,
+    ) -> Option<Operand<'db>> {
+        let element = column.element;
+        let array = erase(self.db, column.array(self.db));
+        if let [(only, from)] = parts.as_slice()
+            && *from == element
+        {
+            return Some(self.column_copy(only.clone(), array, node));
+        }
+        if let &TypeKind::Optional(inner) = element.kind(self.db) {
+            let mut pairs = Vec::with_capacity(parts.len());
+            for (part, from) in parts {
+                pairs.push(self.optional_pair(part, from, inner, node)?);
+            }
+            return self.optional_stacked(inner, pairs, node);
+        }
+        let mut places = parts.iter().map(|(part, _)| part.clone());
+        if self.is_object(element) {
+            let first = places.next()?;
+            return self.object_stacked(array, first, places.collect(), node);
+        }
+        if matches!(element.kind(self.db), TypeKind::Str) {
+            let first = places.next()?;
+            return self.text_stacked(first, places.collect(), node);
+        }
+        // `joined` takes numbers, so a `bool` column is stacked as the integers 0 and 1.
+        let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
+        let through = if flag { self.int_type() } else { element };
+        let stacked = self.array_of(through);
+        let mut parts = parts.into_iter();
+        let (first, from) = parts.next()?;
+        let mut whole = self.converted(first, from, through, node);
+        let mut newest = None;
+        for (part, from) in parts {
+            let part = self.converted(part, from, through, node);
+            let arguments = vec![whole, part];
+            let next = self.frame_call("joined", vec![through], arguments, stacked, node)?;
+            // Every array but the last is only a step on the way.
+            if let Some(step) = newest.replace(next) {
+                self.drop_later(step);
+            }
+            whole = Place::from(next);
+        }
+        let mut result = newest?;
+        if flag {
+            self.drop_later(result);
+            result = self.converted_new(&Place::from(result), element, node);
+        }
+        Some(Operand::Move(Place::from(result)))
+    }
+
+    /// The values and the validity bitmap of the column `part`, whose elements are of type
+    /// `from`, for a column that may hold `None` and whose values are `element`s: a column with
+    /// no `None` gets a bitmap of ones, and numbers are converted. `None` after a report.
+    fn optional_pair(
+        &mut self,
+        part: Place,
+        from: Type<'db>,
+        element: Type<'db>,
+        node: NodeId,
+    ) -> Option<(Place, Place)> {
+        if let &TypeKind::Optional(inner) = from.kind(self.db) {
+            let values = part.clone().project(Projection::Field(VALUES));
+            let values = self.converted(values, inner, element, node);
+            return Some((values, part.project(Projection::Field(VALIDITY))));
+        }
+        let length = self.column_length(part.clone(), Some(self.values_type(from)), node);
+        let count = self.held(self.int_type(), length, node);
+        let arguments = vec![Place::from(count)];
+        let bitmap = self.bitmap_type();
+        let bits = self.frame_call("every_there", Vec::new(), arguments, bitmap, node)?;
+        self.drop_later(bits);
+        let values = self.converted(part, from, element, node);
+        Some((values, Place::from(bits)))
     }
 
     /// The column of times `first`, stored as `stored`, with each column of `rest`, which is not
@@ -115,17 +146,16 @@ impl<'db> Builder<'db> {
         Some(Operand::Move(Place::from(newest?)))
     }
 
-    /// The column `first`, which may hold `None` and whose values are `element`s, with each
-    /// column of `rest` after it, in order, as a new column: for each column of `rest`, which
-    /// is not empty, one call of the library's `stacked`, or `text_joined` for text, for the
+    /// The columns `parts`, each its values, which are `element`s, and its validity bitmap, end
+    /// to end as a new column that may hold `None`: for each part after the first, of which
+    /// there is at least one, one call of the library's `stacked`, or `text_joined` for text, for the
     /// values and one of
     /// `stacked_bits` for the validity bitmaps. The steps on the way are dropped when the
     /// statement ends. `None` after a report.
     fn optional_stacked(
         &mut self,
         element: Type<'db>,
-        first: Place,
-        rest: Vec<Place>,
+        parts: Vec<(Place, Place)>,
         node: NodeId,
     ) -> Option<Operand<'db>> {
         let int = self.int_type();
@@ -143,12 +173,10 @@ impl<'db> Builder<'db> {
             let filler = Operand::Constant(self.filler(element)?);
             Some(Place::from(self.held(element, filler, node)))
         };
-        let mut values = first.clone().project(Projection::Field(VALUES));
-        let mut bits = first.project(Projection::Field(VALIDITY));
+        let mut parts = parts.into_iter();
+        let (mut values, mut bits) = parts.next()?;
         let mut newest: Option<(Local, Local)> = None;
-        for part in rest {
-            let more = part.clone().project(Projection::Field(VALUES));
-            let more_bits = part.project(Projection::Field(VALIDITY));
+        for (more, more_bits) in parts {
             let mut counts = Vec::with_capacity(2);
             for side in [&values, &more] {
                 let length = self.column_length(side.clone(), Some(plain), node);
