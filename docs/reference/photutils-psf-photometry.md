@@ -136,7 +136,9 @@ are plain numbers in the frame's unit, whose name is then `photometry.unit`.
 
 `init_params=PSFInitParams(x, y, ...)` gives the stars' first places, and if you have them their
 `flux`, `id`, `group_id`, `local_bkg` and, in `extra`, other free parameters by name, as
-`extra={"fwhm": widths}`. A place within a pixel or so of the star is close enough.
+`extra={"fwhm": widths}`. A place within a pixel or so of the star is close enough. A
+`PSFInitParams` keeps what `extra` gave as `extra_names`, a `list[str]`, and `extra_values`, an
+array with a row for each star and a column for each name.
 
 ## A fitter or a finder of your own choice
 
