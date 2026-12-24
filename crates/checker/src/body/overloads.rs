@@ -10,7 +10,8 @@
 //! float at 0 and a complex number at 1. A quantity also fits a parameter in another unit of its
 //! kind, at a rank after one in exactly its unit. Of the overloads that fit, the one whose every
 //! argument's rank is no higher than another's wins; when none is, the call is ambiguous. A
-//! lambda fits a `Callable` of as many values as it takes, since its types come from there. A
+//! lambda fits a `Callable` of as many values as it takes, since its types come from there, and
+//! what it gives chooses between overloads that nothing else does (`lambda_overloads`). A
 //! generic overload, whose bound excludes the concrete overloads' types (point 6), is chosen
 //! when no concrete one fits. The chosen overload is then checked as an ordinary call, so
 //! every error the call has is reported against it.
@@ -147,6 +148,14 @@ impl<'db> Body<'db> {
             .collect();
         if let [chosen] = best[..] {
             return Ok(chosen);
+        }
+        let tied: Vec<&(NodeId, Signature<'db>)> = signatures
+            .iter()
+            .filter(|(overload, _)| best.contains(overload))
+            .collect();
+        let parameters: Vec<_> = tied.iter().map(|(_, tied)| &tied.parameters[..]).collect();
+        if let Some(exact) = self.exact_for_lambdas(&parameters, arguments) {
+            return Ok(tied[exact].0);
         }
         if fitting.is_empty() {
             // A literal that one overload lists picks it, so the call is checked against it and

@@ -70,6 +70,19 @@ impl<'db> Body<'db> {
         if let [chosen] = best[..] {
             return Ok(candidates[chosen].clone());
         }
+        let tied: Vec<_> = best
+            .iter()
+            .map(|&index| {
+                candidates[index]
+                    .1
+                    .parameters
+                    .get(skip..)
+                    .unwrap_or_default()
+            })
+            .collect();
+        if let Some(exact) = self.exact_for_lambdas(&tied, arguments) {
+            return Ok(candidates[best[exact]].clone());
+        }
         if fitting.is_empty() {
             let shown: Vec<Candidate<'db>> = candidates
                 .iter()
