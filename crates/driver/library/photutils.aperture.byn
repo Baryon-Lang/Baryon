@@ -142,11 +142,12 @@ def _photometry(
         data, error, mask, placed_at.positions, placed_at.shape, how.use_exact,
         how.subpixels, False,
     )
-    rows: list[ApertureRow] = []
-    for k in range(placed_at.positions.shape[0]):
-        rows.append(ApertureRow(
-            id=k + 1, x_center=placed_at.positions[k, 0], y_center=placed_at.positions[k, 1],
-            aperture_sum=found.sums[k],
-            aperture_sum_err=nan if error is None else sqrt(found.variances[k]),
-        ))
-    return DataFrame(rows)
+    count = placed_at.positions.shape[0]
+    errors = nan * Array.ones(count) if error is None else sqrt(found.variances)
+    return DataFrame({
+        "id": Array.arange(1, count + 1),
+        "x_center": placed_at.positions[:, 0].copy(),
+        "y_center": placed_at.positions[:, 1].copy(),
+        "aperture_sum": found.sums.copy(),
+        "aperture_sum_err": errors,
+    })

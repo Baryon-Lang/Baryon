@@ -1556,6 +1556,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   fifth to a quarter less time and a `SourceCatalog` with its half-light radii a sixth less. A loop
   of `math.asin` runs eight iterations at once in a release build too, 4.7 nanoseconds an arcsine
   instead of 8 to 10 (roadmap 4.7.48).
+- Faster: photometry in apertures of every shape, with the same digits. Against 0.5.0 on one core,
+  exact sums in ellipses of 4 pixels and more take a fifth to a half less time, sums by the pixels'
+  centres up to half less, and no combination of shape, size and method takes longer
+  ([times](bench/photutils/README.md#every-shape-size-and-method), roadmap 4.7.68).
 
 ### Fixed
 
