@@ -36,6 +36,7 @@ Read them in order:
 | [From a raw frame to a catalog](astronomy-survey.md) | One image measured from start to finish by an astronomer who knows Photutils: take the sky away, find and split the sources, measure and fit them, and check the answer against the stars that were drawn, beside the Photutils program |
 
 [Coding Baryon in VS Code](vscode.md) sets up an editor alongside them.
+[Sharing a program you built](sharing-programs.md) says which notices go with one you give away.
 
 ## 1. Install `baryon`
 

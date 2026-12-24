@@ -31,6 +31,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `jac`, `hess` and `hessp`; `root` and `fsolve` for systems of equations; `linear_sum_assignment`;
   and `rosen` with its derivatives
   ([reference](docs/reference/optimize-methods.md), roadmap 3.20.9 and 3.20.10).
+- A guide page on [sharing a program you built](docs/guide/sharing-programs.md): which notices to put
+  beside it. Releases up to 0.5.0 left out MINPACK's notice, which `curve_fit` and `least_squares`
+  need; `THIRD-PARTY-NOTICES.md` now has it (roadmap 0.8.28).
 - **NumPy's random numbers.** `from random import default_rng` makes a generator that draws, for a
   seed, what NumPy's `np.random.default_rng(seed)` draws, bit for bit: `random`, `uniform`,
   `normal`, `exponential`, `poisson`, `integers`, `permutation`, `shuffle` and `choice`, one at a

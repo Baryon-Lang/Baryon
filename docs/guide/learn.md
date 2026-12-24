@@ -60,6 +60,7 @@ registers. Local variables need no types; they keep the type of their first valu
 | An AstroPy user | [Astronomy with AstroBaryon](astronomy.md): a night's observation, times and distances, then [Measuring with AstroBaryon](astronomy-measurements.md): stars in an image, many times and unit equivalencies, and [Photometry with Photutils-Baryon](astronomy-photometry.md): Photutils' own tasks, [Choosing how to measure](astronomy-choices.md): the sky, centres, widths and matching, and [Calibrated frames, crowded stars and spectra](astronomy-calibration.md), each beside its Python version; [From a raw frame to a catalog](astronomy-survey.md) puts the steps together on one image |
 | A GIMP or Photoshop user | [Coming from GIMP](coming-from-gimp.md): the call for each menu entry, then [Images](../reference/images.md) |
 | Setting up an editor | [Coding Baryon in VS Code](vscode.md) |
+| Giving your program to others | [Sharing a program you built](sharing-programs.md): the notices to put beside it |
 
 The guide pages build on each other, so read them in the order the sidebar lists them. The
 [language reference](../reference/README.md) defines everything the guide leaves out, and the
