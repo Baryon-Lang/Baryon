@@ -1714,6 +1714,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `zip(*rows)`, `dict(a=1)` and `@dataclass`, show what to write instead (roadmap 1.7.121.9).
 - `try` takes an `else`, whose block runs when nothing failed
   ([Errors](docs/reference/errors.md#code-for-when-nothing-failed), roadmap 1.7.121.7).
+- `match` takes lists apart: `case []:`, `case [x, y]:` and `case ["go", *rest]:`
+  ([Patterns on lists](docs/reference/syntax.md#patterns-on-lists), roadmap 1.7.121.8).
 
 ### Fixed
 
