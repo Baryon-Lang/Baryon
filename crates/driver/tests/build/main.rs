@@ -181,6 +181,7 @@ mod frame_csv_marks;
 mod frame_csv_parts;
 mod frame_distinct;
 mod frame_everyday;
+mod frame_forms;
 mod frame_group_counts;
 mod frame_group_loops;
 mod frame_group_methods;

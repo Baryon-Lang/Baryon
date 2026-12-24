@@ -74,6 +74,9 @@ have, are pandas's.
 The words and flags, such as `"dense"` and `ascending=False`, are written out in the call. The
 numbers may be computed when the program runs.
 
+`a.idxmax()`, `a.idxmin()` and `a.corr(b)` are with the other
+[short forms](dataframe-operations.md#pandass-short-forms).
+
 ## Windows
 
 `a.rolling(window)` stands before `mean`, `sum`, `min`, `max`, `median`, `std`, `var` or `count`,
