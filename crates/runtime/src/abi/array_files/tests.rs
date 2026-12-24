@@ -170,7 +170,7 @@ fn failures_are_raised_as_os_errors() {
     std::fs::write(&path, [0_u8; 12]).unwrap();
     let error = from_file(&path, &F64, -1, 0).unwrap_err();
     assert_eq!(error.tag, 0);
-    assert_eq!(error.error.kind, crate::files::ErrorKind::InvalidData as u8);
+    assert_eq!(error.error.kind, ErrorKind::InvalidData as u8);
     assert_eq!(error.error.errno, 0);
     for text in [&error.error.strerror, &error.error.filename] {
         // SAFETY: each is an owned `str` the runtime allocated, freed once.
@@ -178,10 +178,7 @@ fn failures_are_raised_as_os_errors() {
     }
     let missing = directory.join("none.bin").to_str().unwrap().to_owned();
     let error = from_file(&missing, &F64, -1, 0).unwrap_err();
-    assert_eq!(
-        error.error.kind,
-        crate::files::ErrorKind::FileNotFound as u8
-    );
+    assert_eq!(error.error.kind, ErrorKind::FileNotFound as u8);
     assert_eq!(error.error.errno, 2);
 }
 
