@@ -18,16 +18,19 @@ FONT_SIZE: Final = 10.0  # the label, in points
 LABEL_PAD: Final = 4.0  # the gap between the tick labels and the label, in points
 
 
-def make_colorbar(label: str, ticks: Array[f64, 1], ticklabels: list[str]) -> Colorbar:
-    """The `Colorbar` `byplot`'s `Axes.colorbar` records. Panics when `ticklabels` is neither
-    empty nor one per tick, where matplotlib's `set_yticklabels` raises `ValueError`."""
+def make_colorbar(
+    label: str, ticks: Array[f64, 1], ticklabels: list[str], place: int
+) -> Colorbar:
+    """The `Colorbar` `byplot`'s `Axes.colorbar` records, for the image at `place` in the axes'
+    images. Panics when `ticklabels` is neither empty nor one per tick, where matplotlib's
+    `set_yticklabels` raises `ValueError`."""
     matched = len(ticklabels) == 0 or len(ticklabels) == len(ticks)
     assert matched, f"colorbar has {len(ticks)} ticks but {len(ticklabels)} ticklabels"
-    return Colorbar(label.copy(), ticks.copy(), ticklabels.copy())
+    return Colorbar(label.copy(), ticks.copy(), ticklabels.copy(), place)
 
 
 def band_colorbar(
-    image: Image, label: str, ticks: Array[f64, 1], ticklabels: list[str]
+    image: Image, label: str, ticks: Array[f64, 1], ticklabels: list[str], place: int
 ) -> Colorbar:
     """`make_colorbar` of the bands of `contourf` that `image` holds: with ticks at the levels, or
     at every second, third and so on when there are more than ten, as matplotlib's colorbar has
@@ -43,7 +46,7 @@ def band_colorbar(
         chosen = levels[first::step].copy()
     names = ticklabels.copy()
     if image.vmin == levels[0] and image.vmax == levels[len(levels) - 1]:
-        return make_colorbar(label, chosen, names)
+        return make_colorbar(label, chosen, names, place)
     places = Array.zeros(len(chosen))
     for k in range(len(chosen)):
         band = 0
@@ -54,7 +57,7 @@ def band_colorbar(
     if len(names) == 0:
         shown = ScalarFormatter(levels[0], levels[len(levels) - 1])
         names = shown.format_ticks([tick for tick in chosen])
-    return make_colorbar(label, places, names)
+    return make_colorbar(label, places, names, place)
 
 
 def _nearest_zero(levels: Array[f64, 1], start: int, step: int) -> f64:

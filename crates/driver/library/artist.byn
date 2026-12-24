@@ -88,15 +88,18 @@ class Image(Struct):
     upper: bool  # row 0 at the top edge, matplotlib's default `origin="upper"`; else the bottom
     alpha: f64  # the opacity each color's own is multiplied by, from 0 to 1
     levels: Array[f64, 1] = Array.zeros(0)  # `contourf`'s levels, whose bands it colors; else none
+    across: Array[f64, 1] = Array.zeros(0)  # `pcolormesh`'s column edges in x; else none
+    up: Array[f64, 1] = Array.zeros(0)  # its row edges in y, one more than `data` has rows
 
 
 class Colorbar(Struct):
-    """The bar beside an axes that shows the colors of its last image, as `byplot`'s
+    """The bar beside an axes that shows the colors of one of its images, as `byplot`'s
     `Axes.colorbar` asks for it."""
 
     label: str  # written beside the ticks; "" for none
     ticks: Array[f64, 1]  # where the ticks are; empty for `ticker`'s choice
     ticklabels: list[str]  # each tick's text; empty for the numbers `ticker` writes
+    image: int  # the place in the axes' images of the one it shows
 
 
 class Ticks(Struct):

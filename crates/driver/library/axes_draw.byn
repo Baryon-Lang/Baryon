@@ -23,6 +23,7 @@ from colorbar import draw_colorbar
 from image import draw_image, point_colors
 from legend import draw_legend
 from math import isfinite, log10
+from mesh import draw_mesh
 from quiver import Arrows, draw_arrows
 from transforms import autoscale
 
@@ -235,7 +236,10 @@ def _draw_one[R: RendererBase](
     x0, x1, y0, y1 = (view.x0, view.x1, view.y0, view.y1)
     renderer.set_clip(left, top, right - left, bottom - top)
     for image in ax.images:
-        draw_image(image, view, renderer)
+        if len(image.across) > 0:
+            draw_mesh(image, view, renderer)
+        else:
+            draw_image(image, view, renderer)
     for artist in ax.artists:
         px, py = view.points(artist)
         if artist.kind == Kind.BARS:
@@ -319,13 +323,14 @@ def _draw_one[R: RendererBase](
         cell_left, cell_top, cell_right, cell_bottom = cell
         slot = cell_right - 0.15 * (cell_right - cell_left)
         height = cell_bottom - cell_top
+        last = len(ax._colorbars) - 1
         draw_colorbar(
-            ax.images[len(ax.images) - 1],
+            ax.images[ax._colorbars[last].image],
             slot,
             cell_top,
             height / 20.0,
             height,
-            ax._colorbars[len(ax._colorbars) - 1],
+            ax._colorbars[last],
             renderer,
         )
     return above
