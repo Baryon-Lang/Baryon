@@ -24,7 +24,7 @@ use mir::{
     Argument, BinaryOperator, Builtin, Callee, Constant, Elementwise, Local, Operand, Place,
     Projection, Rvalue, StatementKind, TerminatorKind,
 };
-use types::{Primitive, Type, TypeKind};
+use types::{Integer, Primitive, Type, TypeKind};
 
 impl<'db> Expander<'_, '_, 'db> {
     /// Writes the integer or `bool` sum of `tree`, whose array leaves are `leaves`, into the
@@ -151,13 +151,18 @@ impl<'db> Expander<'_, '_, 'db> {
         (broadcast, lengths)
     }
 
-    /// The type a sum of `element`s adds in: `i64` for `bool`, which counts the `True` ones as
-    /// `NumPy` does, and `element` itself otherwise.
+    /// The type a sum of `element`s adds in, as lowering's `summand` says: `i64` for `bool`,
+    /// which counts the `True` ones, and for signed integers, `u64` for unsigned ones (decision
+    /// 0122), and `element` itself otherwise.
     fn counted(&self, element: Type<'db>) -> Type<'db> {
-        if matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool)) {
-            self.i64
-        } else {
-            element
+        match element.kind(self.db) {
+            TypeKind::Primitive(Primitive::Bool) => self.i64,
+            TypeKind::Primitive(Primitive::Integer(integer)) if integer.is_signed() => self.i64,
+            TypeKind::Primitive(Primitive::Integer(_)) => Type::new(
+                self.db,
+                TypeKind::Primitive(Primitive::Integer(Integer::U64)),
+            ),
+            _ => element,
         }
     }
 

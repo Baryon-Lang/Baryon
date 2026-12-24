@@ -20,8 +20,8 @@ fn check_one(text: &str) -> String {
         .join("\n\n")
 }
 
-/// Each result has the type `NumPy` gives, but that a running sum keeps its element type and
-/// one of `bool`s is of `i64`.
+/// Each result has the type `NumPy` gives: a running sum or product of integers narrower than 64
+/// bits, or of `bool`s, is of `i64` (decision 0122).
 #[test]
 fn positions_and_running_totals_check() {
     let program = r"
@@ -30,11 +30,11 @@ def main() -> None:
     small: Array[i16, 1] = Array.zeros(3)
     where: int = a.argmax() + a.argmin()
     sums: Array[f64, 1] = a.cumsum()
-    kept: Array[i16, 1] = small.cumprod()
+    wide: Array[i64, 1] = small.cumprod()
     counted: Array[i64, 1] = (a > 2.0).cumsum()
     steps: Array[i16, 1] = Array.diff(small)
     turned: Array[complex128, 1] = a.astype(complex128).cumsum()
-    print(where + len(sums) + len(kept) + len(counted) + len(steps) + len(turned))
+    print(where + len(sums) + len(wide) + len(counted) + len(steps) + len(turned))
 ";
     assert_eq!(check_one(program), "");
 }
