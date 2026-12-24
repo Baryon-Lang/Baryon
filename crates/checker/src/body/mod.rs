@@ -135,6 +135,7 @@ mod methods;
 mod module_calls;
 mod moved_fields;
 mod moves;
+mod named_set_methods;
 mod nearness;
 mod netcdf;
 mod netcdf_writing;
