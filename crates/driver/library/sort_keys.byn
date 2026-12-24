@@ -118,7 +118,6 @@ def order_texts(keys: list[str], start: Array[i64, 1], reverse: bool) -> Array[i
     if len(start) <= 4096:
         return _merged_texts(keys, start, reverse)
     order = start.copy()
-    pieces = Array.zeros(len(keys), i64)
     # The parts of `order` still to be sorted.
     parts = [(0, len(order))]
     while len(parts) > 0:
@@ -131,15 +130,19 @@ def order_texts(keys: list[str], start: Array[i64, 1], reverse: bool) -> Array[i
         common = _alike(keys[first], keys[first], 4 * len(keys[first]))
         for at in range(low + 1, high):
             common = _alike(keys[first], keys[order[at]], common)
-        for at in range(low, high):
-            pieces[order[at]] = _piece(keys[order[at]], common)
-        order[low:high] = ordered_integers(pieces, order[low:high], not reverse)
-        begin = low
-        for at in range(low + 1, high + 1):
-            if at == high or pieces[order[at]] != pieces[order[begin]]:
-                if at - begin > 1 and pieces[order[begin]] & 7 == 7:
-                    parts.append((begin, at))
-                begin = at
+        # Only this part's, so a part costs what it holds however many texts there are.
+        part = order[low:high].copy()
+        pieces = Array.zeros(len(part), i64)
+        for at in range(len(part)):
+            pieces[at] = _piece(keys[part[at]], common)
+        turn = ordered_integers(pieces, sort_start(len(part)), not reverse)
+        begin = 0
+        for at in range(len(part)):
+            order[low + at] = part[turn[at]]
+            if at + 1 == len(part) or pieces[turn[at + 1]] != pieces[turn[at]]:
+                if at > begin and pieces[turn[at]] & 7 == 7:
+                    parts.append((low + begin, low + at + 1))
+                begin = at + 1
     return order
 
 
