@@ -19,7 +19,8 @@ spline and evaluate it as a tuple of knots, coefficients and degree, and the cla
 (roadmap 3.21.6), `RectBivariateSpline` for interpolating bivariate splines on a rectangular
 grid (roadmap 3.21.7), `RBFInterpolator` through scattered points (roadmap 3.21.8), and
 `griddata` and its relatives over the triangles between them (roadmap 3.21.13), and a smooth
-curve through points with `splprep`, the zeros of a spline, and `make_splrep` (roadmap 3.21.10).
+curve through points with `splprep`, the zeros of a spline, and `make_splrep` (roadmap 3.21.10),
+and a smooth surface through scattered points with `bisplrep` (roadmap 3.21.11).
 NumPy's linear interpolation is `Array.interp` (roadmap 3.21.1).
 """
 
@@ -42,6 +43,10 @@ from interpolate_curves import sproot as sproot
 from interpolate_curves import spalde as spalde
 from interpolate_make_splrep import generate_knots as generate_knots
 from interpolate_make_splrep import make_splrep as make_splrep
+from interpolate_surfaces import LSQBivariateSpline as LSQBivariateSpline
+from interpolate_surfaces import SmoothBivariateSpline as SmoothBivariateSpline
+from interpolate_surfaces import bisplev as bisplev
+from interpolate_surfaces import bisplrep as bisplrep
 from interpolate_univariate import InterpolatedUnivariateSpline as InterpolatedUnivariateSpline
 from interpolate_univariate import LSQUnivariateSpline as LSQUnivariateSpline
 from interpolate_univariate import UnivariateSpline as UnivariateSpline
