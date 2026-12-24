@@ -329,6 +329,23 @@ fn an_element_only_some_passes_reach_keeps_them_apart() {
     }
 }
 
+/// An element read right before the test for the call behind it, as the `bounds_hoisting` crate
+/// writes it, lets eight passes share the call. A call of `llvm.sideeffect` before the jump keeps
+/// LLVM from moving the read back behind the test.
+#[test]
+fn an_element_read_before_the_test_is_kept_there() {
+    let database = Database::default();
+    let mut body = sometimes_of_an_element(&database, false, 0);
+    let [index, read] = std::mem::take(&mut body.blocks[4].statements)
+        .try_into()
+        .expect("the copy of the counter and the read");
+    body.blocks[6].statements.extend([index, read]);
+    let text = module(&database, &[("total", body)]);
+    assert!(text.contains("_ZGV_LLVM_M8v"), "{text}");
+    let kept = "call void @llvm.sideeffect()\n  br i1 ";
+    assert_eq!(text.matches(kept).count(), 1, "{text}");
+}
+
 /// A call behind a test whose argument no pass changes has no mark that would keep LLVM from
 /// making it once before the loop, and the loop asks for nothing; one that changes does not
 /// become such a call for being set in one place only.

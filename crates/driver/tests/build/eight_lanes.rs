@@ -1,9 +1,9 @@
 //! Loops of `math.exp`, `math.sin`, `math.cos` and powers, which a release build computes eight
 //! iterations of at once (roadmap 1.13.26 and 1.13.28): no result may show it.
 
-use super::{BARYON, build_runtime, package, stderr};
+use super::{BARYON, build_runtime, package, panic_report, stderr};
 use std::io;
-use std::process::Command;
+use std::process::{Command, Output};
 
 /// Loops of every length to 20 and of a few thousand, over ordinary arguments and the ones the
 /// fast steps leave to the function of one number, in every lane; sums, whose order must not
@@ -213,6 +213,58 @@ fn a_loop_behind_a_test_adds_every_term() -> io::Result<()> {
     Ok(())
 }
 
+/// Functions behind a test of one array that take elements of others: a vector, a row of a table, a
+/// column the loop does not change, behind two tests, behind `and`, and after a write to the array
+/// read. The last call reads past the end of the shorter array, on a pass whose test holds, and
+/// before it the same length does no harm where no test holds.
+const TWO_ARRAYS: &str = "\
+import math
+
+
+def taken(u: Array[f64, 1], x: InOut[Array[f64, 1]], table: Array[f64, 2], cutoff: f64) -> f64:
+    total = -0.0
+    for i in range(len(u)):
+        if u[i] < cutoff:
+            total += math.exp(-x[i])
+    print(total)
+    for i in range(len(u)):
+        if u[i] < cutoff and x[i] > 0.25:
+            total += math.sin(x[i]) * table[i, 1]
+        if u[i] > 0.75:
+            if x[i] < 0.5:
+                total -= math.cos(table[i, 0])
+    print(total)
+    for i in range(len(u)):
+        if u[i] >= cutoff:
+            continue
+        x[i] = 1.0 - x[i]
+        total += math.exp(x[i])
+    print(total)
+    for i in range(table.shape[0]):
+        for j in range(table.shape[1]):
+            if table[i, j] < cutoff:
+                total += math.exp(-x[j])
+    return total
+
+
+def main() -> None:
+    u = Array.zeros(3001, f64)
+    x = Array.zeros(3001, f64)
+    table = Array.zeros((3001, 2), f64)
+    for i in range(len(x)):
+        u[i] = (f64(i) * 0.7548776662466927) % 1.0
+        x[i] = (f64(i) * 0.6180339887498949) % 1.0
+        table[i, 0] = 1.0 - x[i]
+        table[i, 1] = 0.5 * u[i]
+    x[17] = math.nan
+    u[17] = 2.0
+    for cutoff in [-1.0, 0.02, 0.5, 1.0]:
+        print(cutoff, taken(u, x, table, cutoff))
+    short = x[:3000].copy()
+    print(taken(u, short, table, -1.0))
+    print(taken(u, short, table, 1.0))
+";
+
 /// The debug build, which vectorizes nothing, and the release build print the same digits.
 #[test]
 fn loops_of_eight_give_the_bits_of_one_at_a_time() -> io::Result<()> {
@@ -228,6 +280,24 @@ fn calls_behind_a_test_give_the_same_results_in_both_builds() -> io::Result<()> 
     assert!(printed.starts_with("0.0 0.0 0.0\n"), "{printed}");
     assert!(printed.contains("\n-0.0 0.0 10.0\n"), "{printed}");
     assert!(printed.contains("'too far'"), "{printed}");
+    Ok(())
+}
+
+/// Elements of one array behind a test of another give the same results in both builds, and one
+/// past the end of its array still stops the program, only where the test holds.
+#[test]
+fn elements_behind_a_test_of_another_array_give_the_same_results() -> io::Result<()> {
+    let [debug, release] = outputs("eight-lanes-two-arrays", TWO_ARRAYS)?;
+    assert_eq!(debug.stdout, release.stdout);
+    let printed = String::from_utf8_lossy(&release.stdout);
+    assert!(printed.starts_with("-0.0\n"), "{printed}");
+    for output in [debug, release] {
+        let report = panic_report(&output);
+        assert!(
+            report.starts_with("panic: index 3000 is out of range for dimension 0 of length 3000"),
+            "{report}"
+        );
+    }
     Ok(())
 }
 
@@ -384,10 +454,23 @@ fn only_loops_of_plain_helpers_ask_for_eight_iterations() {
 ///
 /// When a file cannot be written or a program started.
 fn printed(name: &str, program: &str) -> io::Result<String> {
+    let [debug, release] = outputs(name, program)?.map(|ran| {
+        assert!(ran.status.success(), "{}", stderr(&ran));
+        String::from_utf8_lossy(&ran.stdout).into_owned()
+    });
+    assert_eq!(debug, release);
+    Ok(debug)
+}
+
+/// What running `program`, built as the package `name`, gives in a debug and in a release build.
+///
+/// # Errors
+///
+/// When a file cannot be written or a program started.
+fn outputs(name: &str, program: &str) -> io::Result<[Output; 2]> {
     build_runtime();
     let directory = package(name, &[("main.byn", program)])?;
-    let mut printed = Vec::new();
-    for (mode, name) in [(&[][..], "debug"), (&["--release"][..], "release")] {
+    let run = |mode: &[&str], name: &str| {
         let executable = directory.join(name);
         let output = Command::new(BARYON)
             .arg("build")
@@ -396,10 +479,7 @@ fn printed(name: &str, program: &str) -> io::Result<String> {
             .arg(&executable)
             .output()?;
         assert!(output.status.success(), "{}", stderr(&output));
-        let ran = Command::new(&executable).output()?;
-        assert!(ran.status.success(), "{}", stderr(&ran));
-        printed.push(String::from_utf8_lossy(&ran.stdout).into_owned());
-    }
-    assert_eq!(printed[0], printed[1]);
-    Ok(printed.swap_remove(0))
+        Command::new(&executable).output()
+    };
+    Ok([run(&[], "debug")?, run(&["--release"], "release")?])
 }
