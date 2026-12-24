@@ -701,6 +701,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `x.copy()` of an array of two or more dimensions held in a field or a parameter is faster: a
   24-megapixel photograph takes 0.023 s, where it took 0.080 s, and a part cut out of it 0.014 s,
   where it took 0.051 s (roadmap 2.29).
+- `BoxLeastSquares` tries its periods on every core, with the same results: a light curve of 16,556
+  points at 8,000 periods takes 0.12 s on four cores, where it took 0.44 s
+  ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap 4.2.9.9).
 
 ### Fixed
 

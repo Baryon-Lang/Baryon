@@ -29,9 +29,9 @@ arithmetic in an order the processor runs faster, without changing a bit of any 
 - It works out C's objective only for the boxes that may hold a new best, and rules out the
   rest without a division (`astrobaryon_bls_boxes.byn`).
 
-Cost: `fast` takes n additions to bin each period, then `period / bin` steps per duration, and
-holds 128 bytes for each bin of the longest period; `slow` takes n operations for each phase
-of each duration of each period.
+Cost: `fast` takes n additions to bin each period, then `period / bin` steps per duration, on
+every core, and holds 128 bytes on each core for each bin of the longest period; `slow` takes n
+operations for each phase of each duration of each period.
 """
 
 from math import inf, nan, sqrt
@@ -176,9 +176,20 @@ def _fold(
                     folded[at] = Sums(folded[at].y + point.y, folded[at].ivar + point.ivar)
 
 
+class _Box(Struct, Copy):
+    """The best box of one period: what `Search` holds of it, field for field."""
+
+    power: f64
+    depth: f64
+    depth_err: f64
+    duration: f64
+    transit_time: f64
+    depth_snr: f64
+    log_likelihood: f64
+
+
 def _keep(
-    found: InOut[Search],
-    p: int,
+    found: InOut[_Box],
     highest: f64,
     mean_y: Array[f64, 1],
     mean_ivar: Array[f64, 1],
@@ -186,7 +197,7 @@ def _keep(
     total: Sums,
     use_likelihood: bool,
 ) -> int:
-    """Records in `found`, for period `p`, the power, depth and scores of the first box of
+    """Records in `found` the power, depth and scores of the first box of
     `dur` bins whose objective is `highest`, and returns the bin that box starts at."""
     n = 0
     y_in = mean_y[dur] - mean_y[0]
@@ -198,11 +209,11 @@ def _keep(
     ivar_out = total.ivar - ivar_in
     depth = (total.y - y_in) / ivar_out - y_in / ivar_in
     error = sqrt(1.0 / ivar_in + 1.0 / ivar_out)
-    found.power[p] = highest
-    found.depth[p] = depth
-    found.depth_err[p] = error
-    found.depth_snr[p] = depth / error
-    found.log_likelihood[p] = 0.5 * ivar_in * depth * depth
+    found.power = highest
+    found.depth = depth
+    found.depth_err = error
+    found.depth_snr = depth / error
+    found.log_likelihood = 0.5 * ivar_in * depth * depth
     return n
 
 
@@ -253,12 +264,15 @@ def bls_fast(
     for k in range(len(duration)):
         bins[k] = _rounded(duration[k] / bin_duration)
     max_bins = _ceiling(period.max() / bin_duration) + oversample
-    folded = Array.fill((max_bins + 1) * _TOGETHER, Sums(0.0, 0.0))
-    mean_y = Array.zeros(max_bins + 1)
-    mean_ivar = Array.zeros(max_bins + 1)
-    found = _search(len(period))
-    for group in range(0, len(period), _TOGETHER):
+    none = _Box(-inf, nan, nan, nan, nan, nan, nan)
+    # Each group of periods has bins and sums of its own, so the groups run on every core.
+    boxes = Array.fill(((len(period) + _TOGETHER - 1) // _TOGETHER, _TOGETHER), none)
+    for row in prange(boxes.shape[0]):
+        group = row * _TOGETHER
         lanes = min(_TOGETHER, len(period) - group)
+        folded = Array.fill((max_bins + 1) * _TOGETHER, Sums(0.0, 0.0))
+        mean_y = Array.zeros(max_bins + 1)
+        mean_ivar = Array.zeros(max_bins + 1)
         _fold(since, points, first, last, period[group:group + lanes], bin_duration, folded)
         for lane in range(lanes):
             this = period[group + lane]
@@ -268,7 +282,6 @@ def bls_fast(
             for n in range(n_bins):
                 mean_y[n + 1] = folded[n * _TOGETHER + lane].y
                 mean_ivar[n + 1] = folded[n * _TOGETHER + lane].ivar
-                folded[n * _TOGETHER + lane] = Sums(0.0, 0.0)
             for n in range(1, oversample + 1):
                 mean_y[n_bins - oversample + n - 1] = mean_y[n]
                 mean_ivar[n_bins - oversample + n - 1] = mean_ivar[n]
@@ -276,18 +289,28 @@ def bls_fast(
                 mean_y[n] += mean_y[n - 1]
                 mean_ivar[n] += mean_ivar[n - 1]
             total = Sums(sum_y, sum_ivar)
+            best = none
             for dur in bins:
                 starts = n_bins - dur + 1
-                best = found.power[group + lane]
-                highest = best_box(mean_y, mean_ivar, dur, starts, total, use_likelihood, best)
-                if highest > best:
-                    start = _keep(
-                        found, group + lane, highest, mean_y, mean_ivar, dur, total, use_likelihood
-                    )
+                highest = best_box(
+                    mean_y, mean_ivar, dur, starts, total, use_likelihood, best.power
+                )
+                if highest > best.power:
+                    start = _keep(best, highest, mean_y, mean_ivar, dur, total, use_likelihood)
                     width = f64(dur) * bin_duration
-                    found.duration[group + lane] = width
-                    begin = f64(start) * bin_duration + 0.5 * width + min_t
-                    found.transit_time[group + lane] = begin % this
+                    best.duration = width
+                    best.transit_time = (f64(start) * bin_duration + 0.5 * width + min_t) % this
+            boxes[row, lane] = best
+    found = _search(len(period))
+    for p in range(len(period)):
+        best = boxes[p // _TOGETHER, p % _TOGETHER]
+        found.power[p] = best.power
+        found.depth[p] = best.depth
+        found.depth_err[p] = best.depth_err
+        found.duration[p] = best.duration
+        found.transit_time[p] = best.transit_time
+        found.depth_snr[p] = best.depth_snr
+        found.log_likelihood[p] = best.log_likelihood
     return found
 
 
