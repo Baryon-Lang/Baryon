@@ -52,6 +52,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `remove`, `discard`, `update`, `|`, `&`, `-`, `^` and the comparisons. A set keeps the order its
   elements were added in, as a `dict` does
   ([Sets](docs/reference/collection-types.md#sets), roadmap 1.7.97).
+- The methods of a set that name an operator: `a.union(b)`, `intersection`, `difference`,
+  `symmetric_difference`, each with its `_update` form, `issubset` and `issuperset`; and
+  `a.isdisjoint(b)`. Each takes one set, so a list is written `a.union(set(xs))`
+  ([Sets](docs/reference/collection-types.md#sets), roadmap 1.7.102).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
@@ -83,10 +87,6 @@ release beside them. The Earth orientation table the release carries is made fro
 
 Each of these compiled or ran in 0.4.2. The entries below say more.
 
-- The methods of a set that name an operator: `a.union(b)`, `intersection`, `difference`,
-  `symmetric_difference`, each with its `_update` form, `issubset` and `issuperset`; and
-  `a.isdisjoint(b)`. Each takes one set, so a list is written `a.union(set(xs))`
-  ([Sets](docs/reference/collection-types.md#sets), roadmap 1.7.102).
 - A file of your own named `argparse.byn`, `bytest.byn`, `gpu.byn`, `hashlib.byn` or `warnings.byn`
   has the name of a new standard module, and importing it is a compile error. Rename the file.
 - `GCRS(obstime=t)` and `get_sun(t)` can raise `ValueError`, so a function that calls one catches
