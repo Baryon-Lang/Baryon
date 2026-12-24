@@ -156,3 +156,86 @@ fn a_cutout_keeps_the_places_of_its_pixels() -> io::Result<()> {
     );
     Ok(())
 }
+
+/// Headers from damaged bytes: polynomials of an enormous order, a table's record with a number no
+/// `int` holds, and a table without shifts.
+const DAMAGED: &str = "\
+import fits
+from astrobaryon.wcs import WCS, Sip
+from math import inf, nan
+
+
+def plain() -> fits.Header:
+    header = fits.Header()
+    for axis, kind in [(1, \"RA---TAN\"), (2, \"DEC--TAN\")]:
+        header[f\"CTYPE{axis}\"] = kind
+        header[f\"CRPIX{axis}\"] = 2.0
+        header[f\"CRVAL{axis}\"] = 10.0
+    return header
+
+
+def written(w: WCS, relax: bool = False) -> None:
+    try:
+        print(len(w.to_header(relax=relax)))
+    except ValueError as error:
+        print(error)
+
+
+def main() -> Raises[None, KeyError | OSError | ValueError]:
+    for order in [99, 100, 3000000000, 9223372036854775807]:
+        header = plain()
+        header[\"A_ORDER\"] = 2
+        header[\"B_ORDER\"] = order
+        try:
+            print(WCS(header).has_distortion)
+        except ValueError as error:
+            print(error)
+    empty: Array[f32, 2] = Array.zeros((0, 3), f32)
+    hdul = fits.HDUList([fits.PrimaryHDU(), fits.ImageHDU(empty, name=\"WCSDVARR\")])
+    for version in [\"1E400\", \"1\"]:
+        header = plain()
+        header[\"CPDIS1\"] = \"Lookup\"
+        header.append((\"DP1\", f\"EXTVER: {version}\"))
+        header.append((\"DP1\", \"AXIS.1: 1\"))
+        try:
+            print(WCS(header, hdul).has_distortion)
+        except ValueError as error:
+            print(error)
+    for number in [inf, -inf, nan]:
+        w = WCS(plain())
+        w.wcs.crpix[1] = number
+        written(w)
+    w = WCS(plain())
+    w.wcs.dateobs = \"2026-12-2\\u00e9\"
+    written(w)
+    w = WCS(plain())
+    bent: Array[f64, 2] = Array.zeros((3, 3))
+    bent[1, 1] = inf
+    w.sip = Sip(bent, bent, None, None, w.wcs.crpix)
+    written(w)
+    written(w, relax=True)
+";
+
+/// A header no program would write raises an error a program can catch (issue #2991): it stopped the
+/// program, out of memory for the polynomials or at a card that cannot hold the number.
+#[test]
+fn a_damaged_header_raises() -> io::Result<()> {
+    prints(
+        "astrobaryon-wcs-damaged",
+        DAMAGED,
+        "\
+True
+B_ORDER is 100, and the highest order read is 99
+B_ORDER is 3000000000, and the highest order read is 99
+B_ORDER is 9223372036854775807, and the highest order read is 99
+the record DP1.EXTVER is inf, not a small number
+the lookup table WCSDVARR,1 has no shifts
+a system with a number that is not finite cannot be written
+a system with a number that is not finite cannot be written
+a system with a number that is not finite cannot be written
+a header cannot hold '2026-12-2é': a card is printable ASCII
+15
+a system with a number that is not finite cannot be written
+",
+    )
+}
