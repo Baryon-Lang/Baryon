@@ -333,3 +333,64 @@ fn a_failed_item_check_names_the_value() {
     );
     assert!(text.contains("c\"'Xe'\""), "{text}");
 }
+
+/// The C program that calls `kept`: it reshapes 4 rows of 3 into 2 rows of 6, and says whether the
+/// new header holds the same memory.
+const KEPT_MAIN: &str = r#"
+    #include <stdio.h>
+    typedef struct { double *data; long long lengths[2]; long long strides[2]; } Grid;
+    void kept(Grid *, Grid *, long long, long long);
+
+    int main(void) {
+        double data[12];
+        Grid grid = { data, { 4, 3 }, { 3, 1 } };
+        Grid wide = { 0, { 0, 0 }, { 0, 0 } };
+        kept(&grid, &wide, 2, 6);
+        printf("%lld x %lld, strides %lld %lld, %s\n", wide.lengths[0], wide.lengths[1],
+               wide.strides[0], wide.strides[1], wide.data == data ? "same memory" : "a copy");
+        return 0;
+    }
+"#;
+
+/// A `Reshaped` value holds the memory of the array it moves, with the new lengths and their
+/// row-major strides, and allocates nothing.
+#[test]
+fn a_reshaped_array_keeps_its_memory() {
+    let database = Database::default();
+    let none = Type::new(&database, TypeKind::None);
+    let i64 = primitive(&database, Primitive::Integer(Integer::I64));
+    let grid = parameters(&database)[0].0;
+    // def kept(grid: InOut[...], wide: InOut[...], n: i64, m: i64): wide = grid.reshape(n, m)
+    let mut kept = Body::new(none, span());
+    for (index, (ty, mode)) in [
+        (grid, Mode::InOut),
+        (grid, Mode::InOut),
+        (i64, Mode::Borrow),
+        (i64, Mode::Borrow),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        kept.push_local(ty, parameter(&format!("p{index}"), mode), span());
+    }
+    let entry = kept.push_block(end(TerminatorKind::Return));
+    kept.blocks[entry.index()].statements = vec![assign(
+        Local::new(2),
+        Rvalue::Reshaped(
+            grid,
+            vec![
+                Operand::Move(Local::new(1).into()),
+                Operand::Copy(Local::new(3).into()),
+                Operand::Copy(Local::new(4).into()),
+            ],
+        ),
+    )];
+    assert_eq!(kept.validate(&database), Vec::new());
+    let text = super::module(&database, &[("kept", kept)]);
+    assert!(!text.contains("baryon_rt_allocate"), "{text}");
+    let executable = build("reshaped", &text, KEPT_MAIN);
+    assert_eq!(
+        run(&executable, &[]).as_deref(),
+        Ok("2 x 6, strides 6 1, same memory\n")
+    );
+}
