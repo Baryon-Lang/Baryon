@@ -40,6 +40,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `optimize.linprog` and `optimize.milp`: the least cost under limits that are sums, and the same
   with whole numbers, with what one unit more of each limit is worth
   ([reference](docs/reference/optimize-programs.md), roadmap 3.20.13).
+- `optimize.differential_evolution`, `dual_annealing`, `basinhopping` and `brute`, for the lowest of
+  many valleys, with the points SciPy finds from the same seed
+  ([reference](docs/reference/optimize-global.md), roadmap 3.20.14).
 - `fft` gains `scipy.fft`'s `dct`, `idct`, `dst`, `idst` and their forms for a matrix, `fftshift`,
   `ifftshift`, `next_fast_len` and `prev_fast_len`; `fft` and `fft2` take real numbers, and the
   transforms of a vector take `n` and `norm`

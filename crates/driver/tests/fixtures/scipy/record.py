@@ -110,11 +110,40 @@ def take_bounds_as_a_pair():
     optimize.LinprogResult = optimize.OptimizeResult
 
 
+def take_searches_as_keywords():
+    """Lets the searches of a box take a pair of bounds and `basinhopping` its method by name."""
+    from scipy import optimize
+
+    evolution, annealing = optimize.differential_evolution, optimize.dual_annealing
+    hopping, grid = optimize.basinhopping, optimize.brute
+
+    def pairs(bounds):
+        return list(zip(*bounds))
+
+    def evolve(func, bounds, *given, **options):
+        return evolution(func, pairs(bounds), *given, **options)
+
+    def anneal(func, bounds, *given, **options):
+        return annealing(func, pairs(bounds), *given, **options)
+
+    def hop(func, x0, *given, args=(), method="BFGS", **options):
+        return hopping(
+            func, x0, *given, minimizer_kwargs={"method": method, "args": args}, **options
+        )
+
+    def search(func, ranges, Ns=20, finish=True):
+        return grid(func, pairs(ranges), Ns=Ns, finish=optimize.fmin if finish else None)
+
+    optimize.differential_evolution, optimize.dual_annealing = evolve, anneal
+    optimize.basinhopping, optimize.brute = hop, search
+
+
 PREPARE = {
     "distributions": draw_by_inverse,
     "constraints": take_options_as_keywords,
     "gradients": take_options_as_keywords,
     "programs": take_bounds_as_a_pair,
+    "searches": take_searches_as_keywords,
     "roots": take_options_as_keywords,
 }
 """What to change in SciPy before a program runs, by the program's name."""
