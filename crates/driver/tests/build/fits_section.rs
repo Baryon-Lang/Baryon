@@ -168,3 +168,44 @@ fn sections_are_read_in_windows_and_fail_with_reasons() -> io::Result<()> {
     assert_eq!(shown, PLACES_SHOWN);
     Ok(())
 }
+
+/// Parts of images larger than one thread reads alone: whole rows, rows cut at both ends, every
+/// third row, planes of a cube, a column, and rows run backwards, of numbers kept, widened and
+/// shifted by `BZERO`, from a file whose name has spaces.
+const LARGE: &str = r#"
+import fits
+
+
+def main() -> Raises[None, OSError | IndexError | ValueError]:
+    name = "a large image.fits"
+    image = (Array.arange(3000000) % 65521).astype(u16).reshape((1500, 2000)).copy()
+    fits.writeto(name, image)
+    with fits.open(name) as hdul:
+        rows: Array[u16, 2] = hdul[0].section[100:1400]
+        print((rows == image[100:1400, :]).all())
+        cut: Array[u16, 2] = hdul[0].section[100:1400, 3:1998]
+        print((cut == image[100:1400, 3:1998]).all())
+        wide: Array[f64, 2] = hdul[0].section[::3, 1:]
+        print((wide == image[::3, 1:].astype(f64)).all())
+        column: Array[u16, 1] = hdul[0].section[:, 1234]
+        print((column == image[:, 1234]).all())
+        turned: Array[u16, 2] = hdul[0].section[::-1]
+        print((turned == image[::-1, :]).all())
+        whole: Array[f32, 2] = hdul[0].data
+        print((whole == image.astype(f32)).all())
+    cube = Array.arange(3000000).astype(f32).reshape((30, 250, 400)).copy()
+    fits.writeto(name, cube, overwrite=True)
+    with fits.open(name) as hdul:
+        planes: Array[f32, 3] = hdul[0].section[1::2]
+        print((planes == cube[1::2, :, :]).all())
+        slab: Array[f32, 3] = hdul[0].section[4:28, 10:240, 5:]
+        print((slab == cube[4:28, 10:240, 5:]).all())
+"#;
+
+/// Large parts, which every core reads together, hold the pixels their places in the file give.
+#[test]
+fn large_sections_are_read_on_every_core() -> io::Result<()> {
+    let (shown, _) = run("fits-section-large", LARGE, &[], &[])?;
+    assert_eq!(shown, "True\n".repeat(8));
+    Ok(())
+}

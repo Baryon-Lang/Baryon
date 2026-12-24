@@ -216,10 +216,11 @@ with the header and a new card, as the same lines with `from astropy.io import f
 - **Compressed images read like any other**: see [Compressed
   images](fits-compressed.md#compressed-images).
 - **Cost.** Reading skips the data of the HDUs before the one asked for, then makes one pass
-  over the pixels, converting them from big-endian a chunk of 256 KiB at a time as they are
-  copied into the array. Writing makes one pass over the array. A 2048 by 2048 image of `f64`s, in
-  the system's file cache, is written in 14 ms and read in 21 ms, most of it the system handing
-  out the array's memory; AstroPy takes 13 to 18 ms and 8 ms.
+  over the pixels, on every core, converting them from big-endian a chunk of 256 KiB at a time as
+  they are copied into the array. Writing makes one pass over the array. An 8,000 by 8,000 image of
+  `f32`s, in the system's file cache, is read in 40 ms on 4 cores and 83 ms on one, much of it the
+  system handing out the array's memory. AstroPy opens it in 0.1 ms and reads each pixel when the
+  program first uses it.
 
 ### Compressed images and checksums
 
@@ -379,8 +380,11 @@ It prints:
   as do more positions than axes. AstroPy also takes a list of positions or a mask.
 - **The type comes from the line it is on**, as `hdu.data`'s does, and its rank is the number of
   slices. Another rank raises `OSError`. One pixel is a section of one: `section[5, 7:8]`.
-- **Cost:** the headers, then the rows picked, up to 4 MB at a time. A 100 by 100 cutout of an 8,000
-  by 8,000 image takes about a millisecond, where `hdu.data` reads 256 MB. A tile-compressed image is
+- **Cost:** the headers, then the pixels picked. Rows that follow each other in the file, or lie
+  evenly spaced as a cutout's do, are read straight into the array on every core; other parts, such
+  as every tenth pixel of a row, go through a buffer of up to 4 MB on one core. Of an 8,000 by 8,000
+  image of `f32`s in the system's file cache, a 100 by 100 cutout takes 0.2 ms and 2,000 whole rows
+  12 ms on 4 cores, where `hdu.data` reads 256 MB. A tile-compressed image is
   decoded whole first; AstroPy decodes only the tiles it needs.
 - **`section.shape`** is a `list[int]`, where AstroPy gives a tuple. `fits.Section` names the type.
 - **Every kind of HDU has a section.** One without an image raises `OSError` when read, where
