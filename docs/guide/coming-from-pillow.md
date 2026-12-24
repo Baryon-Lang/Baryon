@@ -208,11 +208,11 @@ The compiler knows Pillow's names. Where one is missing here, its error says wha
 | `ImageDraw.Draw(image).line(...)` | `image.line(...)`, and `rectangle` and `ellipse` |
 | `ImageDraw` polygons and curves | [`images.paths`](../reference/image-paths.md) |
 | `ImageFont.truetype(...)` and `text` | [`images.fonts`](../reference/image-text.md) |
-| `fill=(255, 0, 0)` in a drawing | `fill="#ff0000"`, or `"rgb(255, 0, 0)"` |
+| `fill=255` on a picture in colour | `fill="red"`, or `fill=(255, 0, 0)`: a number alone is for grey |
+| `colors.sort(reverse=True)` after `getcolors()` | Nothing: the most frequent colour comes first |
 | `image.seek(1)`, `ImageSequence.Iterator(image)` | `Image.open(path, page=1)`, `Image.open_all(path)` |
 | `frames[0].save(path, save_all=True, append_images=...)` | `Image.save_all(path, frames)` |
 | `ImageOps.exif_transpose(image)` | Nothing: `Image.open` turns a photo upright |
-| `Image.alpha_composite(a, b)` | [`with_layer(a, b)`](../reference/image-filters.md) of `images.layers` |
 | `image.transform(...)` | [`images.transforms`](../reference/image-transforms.md) |
 | `image.show()` | `image.save("look.png")`, and open the file |
 
@@ -223,6 +223,7 @@ has the rest.
 ## Where to go on
 
 [Images](../reference/images.md) is the reference of `Image`, and [Pillow's filters and
-tools](../reference/image-pillow.md) of `ImageFilter`, `ImageOps`, `ImageEnhance` and `ImageChops`.
+tools](../reference/image-pillow.md) of `ImageFilter`, `ImageOps`, `ImageEnhance`, `ImageChops` and
+`ImageStat`.
 [Image filters and layers](../reference/image-filters.md) has what Pillow lacks: filters that work
 on light, layers and selections.

@@ -33,6 +33,11 @@ The list [`../../build/images.rs`](../../build/images.rs) checks `images` agains
 | `pillow.txt` | What it prints, a CRC-32 for each result, as Pillow makes them |
 | `record_pillow.py` | The script that writes `pillow.txt` |
 | `pillow_deep.byn` | The program that compares the same calls in 8 bits, 16 bits and floats, and tries the errors |
+| `pillow_methods.byn` | The program that calls Pillow's `reduce`, `composite`, `alpha_composite`, `getextrema`, `getcolors`, `rotate` with a colour, `convert` with a matrix and `ImageStat`, and draws in colours of numbers |
+| `pillow_methods.txt` | What it prints, as Pillow gives it |
+| `record_pillow_methods.py` | The script that writes `pillow_methods.txt` |
+| `pillow_methods_deep.byn` | The program that tries the same on 16 bits, floats and palettes, and each error |
+| `pillow_methods_deep.txt` | What it prints, worked out by hand |
 | `record_shapes.py` | The script that writes `shapes.txt` and `colors.txt` |
 | `filters.byn` | The program that checks `images.filters` and `images.layers` as a program calls them; the maths behind them is checked in [`../gimp`](../gimp/README.md) |
 | `adjust.byn` | The program that checks the colour adjustments of `images.filters` one pixel at a time: what each gives, that all depths agree, and each error |

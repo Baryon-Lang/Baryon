@@ -194,9 +194,9 @@ pub const BUILTINS: [&str; 79] = [
 /// frames.
 /// `images.stacking` is roadmap 4.9.10's stacking of frames with rejection of outliers.
 /// `images.paths` and `images.vectors` are roadmap 4.8.14's paths and vector layers.
-/// `images.ImageChops`, `images.ImageEnhance`, `images.ImageFilter` and `images.ImageOps` are
-/// roadmap 4.8.39's modules of Pillow's names, and `images.analysis` roadmap 4.8.42's functions of
-/// scikit-image's names (decision 0109).
+/// `images.ImageChops`, `images.ImageEnhance`, `images.ImageFilter`, `images.ImageOps` and
+/// `images.ImageStat` are the modules of Pillow's names (roadmap 4.8.39 and 4.8.59), and
+/// `images.analysis` roadmap 4.8.42's functions of scikit-image's names (decision 0109).
 /// `window` is roadmap 4.6.6's windows, mouse and keyboard, and `gui` 4.6.10's controls.
 /// `os.path` is roadmap 1.7.92's questions about paths, `csv` roadmap 1.7.93's reader of CSV
 /// files by row and `collections` roadmap 1.7.94's `Counter`, all with Python's names.
@@ -207,7 +207,7 @@ pub const BUILTINS: [&str; 79] = [
 /// Python programs use most (roadmap 1.7.112 to 1.7.118), with Python's names and answers. `glob`
 /// and `fnmatch` are roadmap 1.7.127's files and names that match a pattern. `heapq` and `bisect`, a
 /// list kept as a heap and a sorted list searched by halves, are roadmap 1.7.132's.
-pub const STANDARD_MODULES: [&str; 112] = [
+pub const STANDARD_MODULES: [&str; 113] = [
     "math",
     "random",
     "sys",
@@ -227,6 +227,7 @@ pub const STANDARD_MODULES: [&str; 112] = [
     "images.ImageEnhance",
     "images.ImageFilter",
     "images.ImageOps",
+    "images.ImageStat",
     "images.analysis",
     "images.brushes",
     "images.figures",
