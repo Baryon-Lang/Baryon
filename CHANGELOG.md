@@ -785,6 +785,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   coordinates, times and FITS tables in 8 s where it took 20. Results are the same to the bit, and
   the machine code does not depend on the machine's cores
   ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.32).
+- **Photutils' user guide runs in Baryon.** Every code example was run in both languages, and
+  [one page](docs/reference/photutils-user-guide.md) says how close the numbers are, which lines
+  read differently and which examples are left out. New with it: `circular_footprint` as the
+  `structure` of `binary_dilation`, `binary_erosion`, `binary_opening` and `binary_closing` and
+  as the `footprint` of `make_source_mask`,
+  `SourceGrouper(...)(x, y, return_groups_object=True)`, and a list of `(x, y)` pairs as the
+  `xypos` of `fit_fwhm` and `fit_2dgaussian`
+  (roadmap 4.7.57).
 
 ### Changed
 

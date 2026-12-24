@@ -185,6 +185,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Photutils' centroids](photutils-centroids.md) | `photutils.centroids`: `centroid_com`, `centroid_quadratic`, `centroid_1dg`, `centroid_2dg`, `centroid_symmetry` and `centroid_sources`, which to use, with Photutils' results and errors, and what differs from Photutils |
 | [Photutils' peak and star finding](photutils-detection.md) | `photutils.detection` of Photutils-Baryon: `find_peaks` and the `DAOStarFinder`, `IRAFStarFinder` and `StarFinder` star finders, how they find and measure, their cost, and what differs from Photutils |
 | [Photutils-Baryon coverage](photutils-coverage.md) | Every public name of Photutils 3.1.1 and what Baryon has for it: mapped, not yet built with its roadmap row, or not provided and why |
+| [Photutils' user guide, in Baryon](photutils-user-guide.md) | Every code example of Photutils' user guide run in both languages: how close the numbers are, the lines that read differently, and the examples left out and why |
 | [Root finding and curve fitting](optimize.md) | The `optimize` module: SciPy's root finders, `root_scalar`, `minimize_scalar`, `minimize` by Nelder-Mead and L-BFGS-B, `curve_fit` and `least_squares` by TRF and Levenberg-Marquardt |
 | [Differences from `scipy.optimize`](optimize-differences.md) | Every signature, error-handling, and measured numerical accuracy difference between `optimize` and SciPy 1.18.1 |
 

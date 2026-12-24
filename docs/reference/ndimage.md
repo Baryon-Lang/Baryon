@@ -94,7 +94,7 @@ take a line, `Array[f64, 1]`, and filter an image along one `axis`, the last by 
 | `laplace(input, mode="reflect", cval=0.0)` | The second differences along both axes, added |
 | `gaussian_laplace(input, sigma, mode="reflect", cval=0.0, truncate=4.0, radius=None)`, `gaussian_gradient_magnitude(...)` | The Laplacian, or the steepness, of the image smoothed by a Gaussian first |
 | `generic_filter(input, function, size, ...)` | `function`, a function of a line of the neighbours' values in the box or under `footprint`, called for each pixel |
-| `binary_dilation(input, structure, iterations=1, mask=None, border_value=0, origin=0)` | A mask grown by `structure`, the four edge neighbours by default, `iterations` times or, below 1, until it stops growing; `mask` says which pixels may change |
+| `binary_dilation(input, structure, iterations=1, mask=None, border_value=0, origin=0)` | A mask grown by `structure`, the four edge neighbours by default, `iterations` times or, below 1, until it stops growing; `mask` says which pixels may change. Here and in the three below, `structure` is a mask, or whole numbers whose nonzero ones count |
 | `binary_erosion(input, structure, iterations=1, mask=None, border_value=0, origin=0)` | A mask shrunk by `structure`: a pixel stays True where every neighbour the structure names is True |
 | `binary_opening(input, structure, iterations=1, origin=0, mask=None, border_value=0)`, `binary_closing(...)` | Erosion then dilation, which drops small patches, or dilation then erosion, which closes small gaps |
 | `binary_fill_holes(input, structure, origin=0)` | A mask with the False patches that do not reach the image's edge turned True |
