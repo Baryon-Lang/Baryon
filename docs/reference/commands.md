@@ -315,7 +315,9 @@ never one that is running. You may delete the folder at any time. A program over
 
 Nothing about these files can make a run fail. `baryon run` builds as if there were none when the
 disk is full or read-only, when a file is damaged, and when the folder, or the cache folder it is
-in, belongs to another user or lets another user write to it. Any number of runs may go on at once.
+in, belongs to another user or lets another user write to it. The same holds when a folder above
+them lets another user rename what is in it, as a group's shared folder does and `/tmp` does not.
+Any number of runs may go on at once.
 
 ### Arguments for the program
 
