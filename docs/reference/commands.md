@@ -290,6 +290,12 @@ $ baryon run hello
 hello, world
 ```
 
+`baryon run`, `test` and `build` work in a new folder that only you may open, inside the system's
+folder for temporary files, and remove it at the end. If you set `TMPDIR` on a computer that several
+people use, name a folder of your own, or one like `/tmp` where nobody can rename what others made
+(`ls -ld` shows a `t` at the end of its permissions). In a folder open to all without that `t`,
+another user could put a program of their own in place of yours while it is built.
+
 ### The kept program
 
 A second `baryon run` of a package that has not changed does not build it again. It starts the
