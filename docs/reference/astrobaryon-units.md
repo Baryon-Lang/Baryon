@@ -42,7 +42,7 @@ Every line prints what AstroPy 8.0.3 prints. The module may also be imported as
   alias `pct`. `dimensionless_unscaled` is a unit divided by itself, which cancels to the plain
   number and prints no unit, as in AstroPy; `percent` is `0.01` of it and prints `%`. A plain
   number adds to, subtracts from and compares with either, converted to the plain number
-  first: `2.0 * u.percent + 1.0` is `1.02` ([Units of measure](units.md#dimensionless-units)).
+  first: `2.0 * u.percent + 1.0` is `1.02` ([Units of measure](units.md)).
 
 Each unit is defined by AstroPy's own decomposition into its irreducible units, so a
 conversion's factor is AstroPy's and its result has AstroPy's bits. A unit's name, the text a

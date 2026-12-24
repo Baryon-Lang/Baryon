@@ -272,7 +272,8 @@ The curve-fitting routines `curfit`, `fpcurf`, `fpback`, `fpchec`, `fpdisc`, `fp
 `fpknot`, `fprati` and `fprota`, the 1-D evaluation and integration routines `splev`, `splder` and
 `fpintb`, and the 2-D rectangular-grid fitting, evaluation, derivative and integration routines
 `regrid`, `fpregr`, `fpgrre`, `fpbisp`, `bispev`, `bispeu`, `pardtc`, `parder`, `pardeu` and
-`dblint`, of Paul Dierckx's FITPACK, as SciPy 1.18.1 carries them translated to C in
+`dblint`, and the scattered-point routines `surfit`, `fpsurf`, `fporde` and `fprank`, of Paul
+Dierckx's FITPACK, as SciPy 1.18.1 carries them translated to C in
 `scipy/interpolate/src/dfitpack.c`, ported to Baryon step for step for `interpolate.splrep`,
 `splev`, `UnivariateSpline` and `RectBivariateSpline` (roadmap 3.21.4 and 3.21.7), with the
 argument checks of SciPy's wrappers in `scipy/interpolate/_fitpack_impl.py`, `_fitpack2.py` and
@@ -315,7 +316,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | File | Holds |
 | --- | --- |
 | [`crates/driver/library/interpolate_fitpack.byn`](crates/driver/library/interpolate_fitpack.byn) | `fpgivs`, `fprota`, `fpback`, `fpdisc`, `fpknot`, `fprati`, `fpchec` and the interior knots of `fpcurf` |
-| [`crates/driver/library/interpolate_curfit.byn`](crates/driver/library/interpolate_curfit.byn) | `curfit` and `fpcurf` |
+| [`crates/driver/library/interpolate_curfit.byn`](crates/driver/library/interpolate_curfit.byn) | `curfit`, `fpcurf`, `parcur` and `fppara` |
+| [`crates/driver/library/interpolate_curfit_solve.byn`](crates/driver/library/interpolate_curfit_solve.byn) | The two linear problems of `fpcurf` and `fppara` |
+| [`crates/driver/library/interpolate_surfit.byn`](crates/driver/library/interpolate_surfit.byn) | `surfit`, `fpsurf` and `fporde` |
+| [`crates/driver/library/interpolate_surfit_solve.byn`](crates/driver/library/interpolate_surfit_solve.byn) | The rotations of `fpsurf` and `fprank` |
+| [`crates/driver/library/interpolate_surfaces.byn`](crates/driver/library/interpolate_surfaces.byn) | The checks of SciPy's `bisplrep`, `bisplev`, `SmoothBivariateSpline` and `LSQBivariateSpline` |
 | [`crates/driver/library/interpolate_splrep.byn`](crates/driver/library/interpolate_splrep.byn) | `splev`, `splder` and the checks of SciPy's `splrep` and `splev` |
 | [`crates/driver/library/interpolate_regrid.byn`](crates/driver/library/interpolate_regrid.byn) | `regrid`, `fpregr` and `fpgrre` (for `s = 0`) |
 | [`crates/driver/library/interpolate_bispev.byn`](crates/driver/library/interpolate_bispev.byn) | `fpbisp`, `bispev`, `bispeu`, `pardtc`, `parder`, `pardeu`, `fpintb` and `dblint` |
@@ -357,6 +362,23 @@ license. All are part of SciPy, under the BSD 3-clause license whose text is giv
 | [`crates/driver/library/spatial_kdtree.byn`](crates/driver/library/spatial_kdtree.byn) | `KDTree` and `cKDTree` with the argument checks of `_kdtree.py` and `_ckdtree.pyx` |
 | [`crates/driver/library/photutils_missing.byn`](crates/driver/library/photutils_missing.byn) | `_estimate_gradients_2d_global` and `_clough_tocher_2d_single`, from `interpolate/_interpnd.pyx` |
 | [`crates/driver/tests/fixtures/ndimage/`](crates/driver/tests/fixtures/ndimage/) and [`crates/driver/tests/fixtures/spatial/`](crates/driver/tests/fixtures/spatial/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
+
+## ODEPACK's LSODA, by way of SciPy
+
+The solver of ordinary differential equations LSODA, of Alan C. Hindmarsh and Linda R. Petzold's
+ODEPACK, as SciPy 1.18.1 carries it translated to C in `scipy/integrate/src/lsoda.c`, translated to
+Baryon step for step for `odeint` in the `integrate` module (roadmap 3.19.12). ODEPACK, from
+Lawrence Livermore National Laboratory, is in the public domain. The C translation is part of
+SciPy, under the BSD 3-clause license whose text is given under
+[SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/integrate_lsoda.byn`](crates/driver/library/integrate_lsoda.byn) | `lsoda` and `stoda` |
+| [`crates/driver/library/integrate_lsoda_history.byn`](crates/driver/library/integrate_lsoda_history.byn) | `intdy`, `ewset`, `vmnorm` and the parts of `stoda` that work on the whole history |
+| [`crates/driver/library/integrate_lsoda_matrix.byn`](crates/driver/library/integrate_lsoda_matrix.byn) | `prja`, `solsy`, `fnorm` and `bnorm` |
+| [`crates/driver/library/integrate_lsoda_tables.byn`](crates/driver/library/integrate_lsoda_tables.byn) | `cfode` |
+| [`crates/driver/library/integrate_odeint.byn`](crates/driver/library/integrate_odeint.byn) | The arguments, checks and messages of SciPy's `_odepack_py.py` |
 
 ## SciPy's stats
 
@@ -1666,7 +1688,9 @@ were written by Photutils itself.
 | [`crates/driver/library/photutils_isoharmonics.byn`](crates/driver/library/photutils_isoharmonics.byn) | The harmonic functions and fits, from `isophote/harmonics.py` |
 | [`crates/driver/library/photutils_isointegrate.byn`](crates/driver/library/photutils_isointegrate.byn) | The four integrators, from `isophote/integrator.py` |
 | [`crates/driver/library/photutils_isolist.byn`](crates/driver/library/photutils_isolist.byn) | `IsophoteList`, from `isophote/isophote.py` |
+| [`crates/driver/library/photutils_isomeasure.byn`](crates/driver/library/photutils_isomeasure.byn) | What an isophote measures from its samples, from `isophote/isophote.py` |
 | [`crates/driver/library/photutils_isomodel.byn`](crates/driver/library/photutils_isomodel.byn) | `build_ellipse_model`, from `isophote/model.py` and `isophote/_ellipse_model.pyx` |
+| [`crates/driver/library/photutils_isopixels.byn`](crates/driver/library/photutils_isopixels.byn) | Reading pixels at a point and the errors of samples that share them, from `isophote/integrator.py` and `isophote/sample.py` |
 | [`crates/driver/library/photutils_isoresult.byn`](crates/driver/library/photutils_isoresult.byn) | `Isophote` and the central pixel's, from `isophote/isophote.py` |
 | [`crates/driver/library/photutils_isosample.byn`](crates/driver/library/photutils_isosample.byn) | The sampling, clipping and gradient of `EllipseSample`, from `isophote/sample.py` |
 | [`crates/driver/library/photutils_labels.byn`](crates/driver/library/photutils_labels.byn) | The label measurements and relabelling of `segmentation/core.py` and its `_label_stats` kernel |

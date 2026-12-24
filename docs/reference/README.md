@@ -130,7 +130,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | --- | --- |
 | [Linear algebra and FFT](linear-algebra.md) | `linalg` and `fft`: solving systems, factoring matrices and Fourier transforms, with NumPy's names, and `LinAlgError` |
 | [Cosine transforms, lengths and shifts](fourier-transforms.md) | `dct`, `dst` and their inverses, `norm=` and `n=` of a transform, `fftshift` and `next_fast_len`, with the names of `scipy.fft` |
-| [Probability distributions](probability-distributions.md) | `norm`, `t`, `chi2`, `f`, `gamma`, `beta`, `binom`, `poisson` and four more of the `stats` module, with SciPy's names: densities, probabilities, their inverses and random values |
+| [Probability distributions](probability-distributions.md) | `norm`, `t`, `chi2`, `f`, `gamma`, `beta`, `binom`, `poisson` and six more of the `stats` module, with SciPy's names: densities, probabilities, their inverses and random values |
 | [Statistical tests](statistical-tests.md) | `ttest_ind`, `linregress`, `pearsonr`, `f_oneway`, `mannwhitneyu`, `ks_2samp`, `shapiro`, `chi2_contingency`, `describe` and the rest of the `stats` module's tests, with SciPy's names |
 | [Resampling and densities](statistical-resampling.md) | `bootstrap`, `permutation_test`, `monte_carlo_test`, `gaussian_kde` and `odds_ratio` of `stats`, with SciPy's names and samples |
 | [Filters](signal-filters.md) | `butter`, `iirdesign`, `firwin`, `sosfiltfilt`, `lfilter`, `freqz` and the rest of the filters of the `signal` module, with SciPy's names, and its windows |
@@ -144,9 +144,12 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 | [Helpers, integrals, elliptic functions and polynomials](special-integrals-and-polynomials.md) | Everyday helpers, exponential integrals, zeta, the dilogarithm, Lambert W, elliptic integrals and functions, orthogonal polynomials, Gauss quadrature |
 | [Numerical integration](integration.md) | The `integrate` module: SciPy's `quad` on finite and infinite intervals and the fixed rules `trapezoid`, `cumulative_trapezoid`, `simpson` and `romb`, with SciPy's bits |
 | [Solving differential equations](differential-equations.md) | `solve_ivp`: RK45 and DOP853, tolerances, output times, dense output and events |
+| [`odeint`](odeint.md) | SciPy's older solver, LSODA: its arguments, stiff equations and Jacobians with a band |
 | [Interpolation](interpolation.md) | The `interpolate` module: SciPy's `CubicSpline` with its four `bc_type` names, `PchipInterpolator`, `Akima1DInterpolator` and `PPoly`, with their derivatives, antiderivatives and integrals, with SciPy's bits |
 | [FITPACK splines](fitpack-splines.md) | `splrep`, `splev`, `UnivariateSpline`, `InterpolatedUnivariateSpline` and `LSQUnivariateSpline`: FITPACK's smoothing splines with SciPy's bits, their methods, the errors and the differences from SciPy |
 | [Grid interpolation](grid-interpolation.md) | `RegularGridInterpolator` and `interpn`: data on a 2-D grid interpolated linearly or by the nearest point, with SciPy's bits, the errors and the differences from SciPy |
+| [Smooth curves](spline-curves.md) | `splprep`, a smooth curve through points of a plane or of space; `roots` and `solve`, where a spline takes a value; `splint`, `sproot` and `spalde`; `make_splrep` and `generate_knots` |
+| [Smooth surfaces](smooth-surfaces.md) | `bisplrep` and `bisplev`, `SmoothBivariateSpline` and `LSQBivariateSpline`: a smooth surface near readings at scattered points |
 | [Scattered interpolation](scattered-interpolation.md) | `griddata`, `LinearNDInterpolator`, `CloughTocher2DInterpolator` and `NearestNDInterpolator` over triangles; `RBFInterpolator`, a smooth surface through points that lie anywhere, its kernels, smoothing and cost, and the differences from SciPy |
 | [Image filters and measurements](ndimage.md) | The `ndimage` module: SciPy's Gaussian, box, rank and generic filters, correlation, edges, erosion and dilation, labelling and measuring patches, distances, and spline interpolation, zooms, shifts, rotations and affine transforms of images, with SciPy's bits, the boundary modes and what differs from SciPy |
 | [Triangles, hulls and distances](spatial-triangles.md) | `Delaunay`, `ConvexHull` and `Voronoi` of `spatial`, and `cdist`, `pdist` and 13 measures of `spatial.distance` |

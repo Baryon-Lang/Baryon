@@ -34,6 +34,7 @@ that those were wrong. In these calls it gives what 3.2.0 gives, so 3.1.1 prints
 | An `ImagePSF` whose `origin` is not its middle, in `make_model_image` of a `PSFPhotometry` and of `photutils.datasets` | One side of the star is cut off | The whole star; 3.2.0 has the second as `photutils.simulation.make_image` |
 | The `gini` of a `SourceCatalog` with a `detection_catalog` | The detection image's | That of the catalog's own image |
 | A source wholly masked in this image alone, in `make_kron_apertures(kron_params)`, `make_circular_apertures` and `make_cutouts` with a `detection_catalog` | `None` | The detection catalog's aperture, and the cutout |
+| Isophotes, in every call of `photutils.isophote` | Errors too small, centres half a pixel off with `"nearest_neighbor"`, fits that end early, and more | [What changed, row by row](photutils-isophote.md#what-changed-from-photutils-311) |
 | A box of `Background2D` with exactly `exclude_percentile` percent of its pixels masked | Left out for some percentages, such as 41 | Always used |
 
 What 3.2.0 adds, renames or decides differently comes after 1.0.0 (roadmap 4.7.66): there a source
@@ -189,7 +190,7 @@ filled from its neighbours takes in all that tie for the last place.
 | `BILINEAR` | Mapped | [`BILINEAR`](photutils-isophote.md#ellipsesample), an integrator's name |
 | `Ellipse` | Mapped | [`Ellipse` and `fit_image`](photutils-isophote.md#ellipse-and-fit_image); a mask is its own argument; the geometry is copied |
 | `EllipseFitter` | Mapped | Inside [`fit_image`](photutils-isophote.md#ellipse-and-fit_image) and `fit_isophote`; not public |
-| `EllipseGeometry` | Mapped | [`EllipseGeometry`](photutils-isophote.md#ellipsegeometry); `fix` is a list; `find_center` raises `ValueError` where Photutils raises `MaskError` |
+| `EllipseGeometry` | Mapped | [`EllipseGeometry`](photutils-isophote.md#ellipsegeometry); `fix` is a list |
 | `EllipseSample` | Mapped | [`EllipseSample`](photutils-isophote.md#ellipsesample); a mask is its own argument |
 | `INTEGRATORS` | Not provided | A dictionary from the integrators' names to Photutils' internal classes: [`integrmode`](photutils-isophote.md#ellipsesample) takes the names |
 | `Isophote` | Mapped | [`Isophote`](photutils-isophote.md#isophote-and-isophotelist); made by the fit only; no `sample`; `to_table` gives the main columns as a `DataFrame` |

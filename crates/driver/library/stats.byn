@@ -19,6 +19,7 @@ from stats_gamma import gamma as gamma
 from stats_groups import bartlett as bartlett, f_oneway as f_oneway, fligner as fligner
 from stats_groups import friedmanchisquare as friedmanchisquare, kruskal as kruskal
 from stats_groups import levene as levene
+from stats_hypergeom import hypergeom as hypergeom
 from stats_kde import gaussian_kde as gaussian_kde
 from stats_ks import ks_1samp as ks_1samp, ks_2samp as ks_2samp, kstest as kstest
 from stats_lines import stack_medians
@@ -42,6 +43,7 @@ from stats_shape import skew as skew, trim_mean as trim_mean, zscore as zscore
 from stats_t import t as t
 from stats_tables import chi2_contingency as chi2_contingency, chisquare as chisquare
 from stats_tables import fisher_exact as fisher_exact
+from stats_truncnorm import truncnorm as truncnorm
 from stats_ttest import ttest_1samp as ttest_1samp, ttest_ind as ttest_ind
 from stats_ttest import ttest_ind_from_stats as ttest_ind_from_stats, ttest_rel as ttest_rel
 from stats_uniform import uniform as uniform

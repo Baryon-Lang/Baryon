@@ -1,0 +1,68 @@
+"""A band matrix factored and solved, for a Jacobian that is zero away from its diagonal (roadmap
+3.19.12). An internal file.
+
+LAPACK's unblocked `gbtf2` and `gbtrs`, with partial pivoting. Column `j` of the matrix is row `j`
+of the storage, so every loop runs along memory: entry `(i, j)` stands at
+`[j, lower + upper + i - j]`, and the first `lower` places of a row are room for what the row swaps
+fill in.
+"""
+
+from math import fabs
+
+
+def band_factor(
+    bands: InOut[Array[f64, 2]], pivots: InOut[Array[int, 1]], lower: int, upper: int
+) -> bool:
+    """Factors the matrix of `bands` where it stands and notes the row swaps in `pivots`. `False`
+    if a pivot is zero, so that the matrix has no inverse. About `2 n lower (lower + upper)`
+    operations."""
+    n = bands.shape[0]
+    middle = lower + upper
+    last = 0
+    regular = True
+    for j in range(n):
+        below = min(lower, n - 1 - j)
+        best = 0
+        for i in range(1, below + 1):
+            if fabs(bands[j, middle + i]) > fabs(bands[j, middle + best]):
+                best = i
+        pivots[j] = j + best
+        if bands[j, middle + best] == 0.0:
+            regular = False
+            continue
+        last = max(last, min(j + upper + best, n - 1))
+        if best != 0:
+            for column in range(j, last + 1):
+                here = middle + j - column
+                held = bands[column, here]
+                bands[column, here] = bands[column, here + best]
+                bands[column, here + best] = held
+        scale = 1.0 / bands[j, middle]
+        for i in range(1, below + 1):
+            bands[j, middle + i] *= scale
+        for column in range(j + 1, last + 1):
+            here = middle + j - column
+            times = bands[column, here]
+            if times != 0.0:
+                for i in range(1, below + 1):
+                    bands[column, here + i] -= bands[j, middle + i] * times
+    return regular
+
+
+def band_solve(
+    bands: Array[f64, 2], pivots: Array[int, 1], lower: int, upper: int, x: InOut[Array[f64, 1]]
+):
+    """Replaces the right-hand side `x` by the solution, from what `band_factor` left."""
+    n = bands.shape[0]
+    middle = lower + upper
+    for j in range(n):
+        held = x[pivots[j]]
+        x[pivots[j]] = x[j]
+        x[j] = held
+        for i in range(1, min(lower, n - 1 - j) + 1):
+            x[j + i] -= held * bands[j, middle + i]
+    for j in range(n - 1, -1, -1):
+        x[j] /= bands[j, middle]
+        value = x[j]
+        for i in range(max(0, j - middle), j):
+            x[i] -= value * bands[j, middle + i - j]

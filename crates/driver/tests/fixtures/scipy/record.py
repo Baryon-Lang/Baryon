@@ -12,6 +12,7 @@ What a program needs besides is under its name in `PREPARE`.
 
 from collections import defaultdict
 import importlib
+import math
 import random
 import sys
 from pathlib import Path
@@ -21,7 +22,16 @@ import numpy as np
 FOLDER = Path(__file__).parent
 
 
-class Array:
+class Names(type):
+    """Looks a name of `Array` up in NumPy, but for the one that differs."""
+
+    fill = staticmethod(np.full)
+
+    def __getattr__(cls, name):
+        return getattr(np, name)
+
+
+class Array(metaclass=Names):
     """Baryon's `Array`, as far as the programs use it."""
 
     def __new__(cls, values):
@@ -29,12 +39,6 @@ class Array:
 
     def __class_getitem__(cls, item):
         return np.ndarray
-
-    zeros = staticmethod(np.zeros)
-    fill = staticmethod(np.full)
-    ones = staticmethod(np.ones)
-    linspace = staticmethod(np.linspace)
-    arange = staticmethod(np.arange)
 
 
 def plain(value):
@@ -52,7 +56,7 @@ def draw_by_inverse():
     def rvs(self, *shapes, size=None, random_state=None):
         return self._ppf(random_state.random(size), *shapes)
 
-    for name in ("t", "chi2", "gamma", "beta", "f", "weibull_min", "binom"):
+    for name in ("t", "chi2", "gamma", "beta", "f", "weibull_min", "binom", "hypergeom"):
         type(getattr(stats, name))._rvs = rvs
 
 
@@ -156,8 +160,19 @@ def seed_the_samplers():
     stats.monte_carlo_test = seeded
 
 
+def take_arrays_in_math():
+    """Lets `math`'s functions take an array, as Baryon's do."""
+
+    def either(single, whole):
+        return lambda x: whole(x) if isinstance(x, np.ndarray) else single(x)
+
+    for name in ("sin", "cos", "tan", "exp", "log", "log10", "sqrt"):
+        setattr(math, name, either(getattr(math, name), getattr(np, name)))
+
+
 PREPARE = {
     "distributions": draw_by_inverse,
+    "more_functions": draw_by_inverse,
     "constraints": take_options_as_keywords,
     "gradients": take_options_as_keywords,
     "programs": take_bounds_as_a_pair,
@@ -169,8 +184,9 @@ PREPARE = {
 
 
 MODULES = (
-    "stats", "signal", "signal.windows", "optimize", "integrate", "interpolate", "fft", "linalg",
-    "spatial", "spatial.distance",
+    "special", "stats", "signal", "signal.windows", "optimize", "integrate", "interpolate", "fft",
+    "linalg", "spatial", "spatial.distance",
+    "ndimage",
 )
 """The parts of SciPy that programs import by Baryon's names."""
 
@@ -178,6 +194,7 @@ MODULES = (
 def record(name):
     """Runs `<name>.byn` as Python and writes what it prints to `<name>.txt`."""
     PREPARE.get(name, lambda: None)()
+    take_arrays_in_math()
     random.default_rng = np.random.default_rng
     random.Generator = np.random.Generator
     for module in MODULES:

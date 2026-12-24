@@ -64,7 +64,7 @@ const FUNCTIONS: &Notes = &[
     (&["ptp"], "write `a.max() - a.min()`"),
     (
         &["ravel"],
-        "write `a.reshape(a.size)`, a view of `a` as one row of numbers",
+        "write `a.flatten()`, a copy of `a` as one row of numbers",
     ),
     (
         &["expand_dims"],
@@ -120,6 +120,19 @@ const FUNCTIONS: &Notes = &[
          `Array([[10 * i + j for j in range(4)] for i in range(5)])`",
     ),
     (
+        &["mgrid"],
+        "`rows, columns = Array.indices((3, 4))` gives what `np.mgrid[0:3, 0:4]` does",
+    ),
+    (
+        &["ogrid"],
+        "give two ranges a dimension each with `None`: `y[:, None]` and `x[None, :]`",
+    ),
+    (
+        &["r_", "c_"],
+        "join arrays with `Array.concatenate([a, b])`, and columns with \
+         `Array.column_stack([a, b])`",
+    ),
+    (
         &["ix_"],
         "give each array a dimension of its own with `None`: `a[:, None] + b[None, :]`",
     ),
@@ -169,7 +182,7 @@ const ATTRIBUTES: &Notes = &[
 const ARRAY_CALLS: &Notes = &[
     (
         &["ravel"],
-        "write `a.reshape(a.size)`, a view of `a` as one row of numbers",
+        "write `a.flatten()`, a copy of `a` as one row of numbers",
     ),
     (
         &["expand_dims"],
@@ -272,6 +285,21 @@ pub(super) fn function_note(name: &str) -> Option<String> {
         }
     }
     listed(FUNCTIONS, name)
+}
+
+/// The note for `Array.name` read without a call, as `np.pi` and `np.mgrid[0:3, 0:4]` are.
+pub(super) fn member_note(name: &str) -> Option<String> {
+    if ["e", "inf", "nan", "pi"].contains(&name) {
+        return Some(format!(
+            "it is in `math`: `from math import {name}`, then `{name}`"
+        ));
+    }
+    if name == "newaxis" {
+        return Some(
+            "`None` adds a dimension, as `newaxis` does in NumPy: `a[:, None]`".to_owned(),
+        );
+    }
+    function_note(name)
 }
 
 /// The note for the attribute `a.name`, which arrays do not have.

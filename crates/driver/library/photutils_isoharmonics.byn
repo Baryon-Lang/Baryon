@@ -1,64 +1,90 @@
-"""Photutils-Baryon's harmonic fits (roadmap 4.7.13), as Photutils 3.1.1's
+"""Photutils-Baryon's harmonic fits (roadmap 4.7.13), as Photutils 3.2.0's
 `isophote/harmonics.py`: the intensity round an ellipse fitted by its first and second
-harmonics, or by one upper harmonic, with SciPy's `leastsq`, which is MINPACK's `lmdif` with
-forward-difference Jacobians. Internal to `photutils.isophote`, which re-exports the three
-public functions.
+harmonics, or by one upper harmonic, by linear least squares, and the errors of the amplitudes
+where samples share pixels. Internal to `photutils.isophote`, which re-exports the three public
+functions.
+
+The fits are by orthogonal columns (Gram and Schmidt's method, each column cleared twice), which
+costs a fraction of the singular values Photutils takes and agrees with them to rounding. A design
+too near singular to divide by falls back on the singular values, as Photutils' does.
 
 Photutils is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license; the
 full notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import cos, fma, sin
+from math import cos, isfinite, nan, sin, sqrt
 
-from optimize_lmdif import lmdif, message
-from optimize_trust import Trust
+from linalg import LinAlgError
+from linalg_svd import svd
+from photutils_isopixels import PixelWeights, pixel_variance
 
-_TOLERANCE: Final = 1.49012e-08  # leastsq's `ftol` and `xtol`
-_EPSFCN: Final = 2.220446049250313e-16  # leastsq's forward-difference step, machine epsilon
-_FACTOR: Final = 100.0  # leastsq's initial step bound
+_EPSILON: Final = 2.220446049250313e-16  # the spacing of floats at 1
 
 
 class HarmonicFit(Struct):
-    """A harmonic fit's coefficients and `leastsq`'s `cov_x`, the inverse of the Jacobian's
-    normal matrix, which is None where that matrix is singular."""
+    """A harmonic fit's coefficients and their covariance for samples of variance 1, the inverse
+    of the design's normal matrix, which is None where that matrix is singular."""
 
     coefficients: Array[f64, 1]  # the fitted coefficients
-    covariance: Array[f64, 2] | None  # `cov_x`, to scale by the residuals' variance
+    covariance: Array[f64, 2] | None  # their covariance, to scale by the residuals' variance
+
+
+class LinearFit(Struct):
+    """A linear least-squares fit with what its errors are made from."""
+
+    coefficients: Array[f64, 1]  # the fitted coefficients
+    basis: Array[f64, 2]  # orthonormal columns that span the design's, one a row
+    inverse: Array[f64, 2]  # R⁻¹ of the design's Q R, read only unless `singular`
+    singular: bool  # whether the columns are not independent
+
+
+class FittedColumns(Struct):
+    """The columns that a run of fits has removed from the samples, which the residuals no
+    longer hold, as Photutils' `_FittedColumns`: how many, and how much of the pixels'
+    weights they took."""
+
+    basis: list[Array[f64, 1]]  # orthonormal columns that span every design so far
+    count: int  # how many columns were fitted
+    taken: f64  # the sum of the squares of their projections on the pixels
+
+    def add(self: InOut[Self], columns: Array[f64, 2], weights: PixelWeights | None) -> None:
+        """Adds the fitted `columns`, one a row, less what the earlier ones span."""
+        self.count += columns.shape[0]
+        if weights is None:
+            return
+        for j in range(columns.shape[0]):
+            column = columns[j, :].copy()
+            size = sqrt((column * column).sum())
+            for _ in range(2):
+                for earlier in self.basis:
+                    column = column - earlier * (earlier * column).sum()
+            left = sqrt((column * column).sum())
+            if left > size * _EPSILON * f64(column.shape[0]):
+                column = column / left
+                projection = weights.project(column)
+                self.taken += (projection * projection).sum()
+                self.basis.append(column)
+
+
+def no_columns() -> FittedColumns:
+    """No columns fitted yet."""
+    return FittedColumns(basis=[], count=0, taken=0.0)
 
 
 def first_and_second_harmonic_function(phi: Array[f64, 1], c: Array[f64, 1]) -> Array[f64, 1]:
     """`c[0] + c[1] sin(phi) + c[2] cos(phi) + c[3] sin(2 phi) + c[4] cos(2 phi)` at each
     angle of `phi`, radians, summed in that order."""
-    out: Array[f64, 1] = Array.zeros(phi.shape[0])
-    for k in range(phi.shape[0]):
-        double = 2.0 * phi[k]
-        out[k] = (
-            c[0] + c[1] * sin(phi[k]) + c[2] * cos(phi[k]) + c[3] * sin(double)
-            + c[4] * cos(double)
-        )
-    return out
-
-
-def _upper(angles: Array[f64, 1], c: Array[f64, 1]) -> Array[f64, 1]:
-    """`c[0] + c[1] sin(a) + c[2] cos(a)` at each of `angles`, already multiplied by the
-    harmonic's order."""
-    out: Array[f64, 1] = Array.zeros(angles.shape[0])
-    for k in range(angles.shape[0]):
-        out[k] = c[0] + c[1] * sin(angles[k]) + c[2] * cos(angles[k])
-    return out
+    return model(harmonic_design(phi, [1, 2]), c)
 
 
 def fit_first_and_second_harmonics(
     phi: Array[f64, 1], intensities: Array[f64, 1],
 ) -> Raises[HarmonicFit, RuntimeError]:
-    """The first and second harmonics of `intensities` at the angles `phi`, fitted from the
-    intensities' mean and 1 for every amplitude, as Photutils' function: `RuntimeError` with
-    SciPy's message when the fit fails, with NumPy's when the two arrays differ in length, and with
-    `leastsq`'s improper-input message when there are fewer intensities than the five
-    coefficients."""
-    start: Array[f64, 1] = Array.zeros(5) + 1.0
-    start[0] = intensities.sum() / f64(intensities.shape[0])
-    return _fit(first_and_second_harmonic_function, phi, intensities, start)
+    """The first and second harmonics of `intensities` at the angles `phi` by linear least
+    squares, as Photutils' function: `RuntimeError` when the two arrays differ in length, with
+    NumPy's message, and when there are fewer intensities than the five coefficients, with
+    Photutils' (which raises `ValueError` for both)."""
+    return _public(phi, intensities, [1, 2])
 
 
 def fit_upper_harmonic(
@@ -66,77 +92,148 @@ def fit_upper_harmonic(
 ) -> Raises[HarmonicFit, RuntimeError]:
     """The harmonic of `order` of `intensities` at the angles `phi`: `c[0] + c[1] sin(order
     phi) + c[2] cos(order phi)`, fitted as `fit_first_and_second_harmonics` fits its five."""
-    start: Array[f64, 1] = Array.zeros(3) + 1.0
-    start[0] = intensities.sum() / f64(intensities.shape[0])
-    angles = phi * f64(order)
-    return _fit(_upper, angles, intensities, start)
+    return _public(phi, intensities, [order])
 
 
-def _fit(
-    model: Callable[[Array[f64, 1], Array[f64, 1]], Array[f64, 1]], xdata: Array[f64, 1],
-    intensities: Array[f64, 1], start: Array[f64, 1],
+def _public(
+    phi: Array[f64, 1], intensities: Array[f64, 1], orders: list[int],
 ) -> Raises[HarmonicFit, RuntimeError]:
-    """`leastsq` of `model(xdata, c) - intensities` from `start`, Photutils' `_least_squares_fit`:
-    a fit ending with `info` above 4 raises, as does one with fewer values than coefficients, with
-    SciPy's message (SciPy raises `TypeError`), or whose arrays differ in length, with NumPy's
-    (NumPy raises `ValueError`)."""
-    n = start.shape[0]
+    """The fit of `intensities` by a constant and the harmonics of `orders`."""
+    n = phi.shape[0]
     m = intensities.shape[0]
-    if xdata.shape[0] != m:
+    if n != m:
         raise RuntimeError(
-            f"operands could not be broadcast together with shapes ({xdata.shape[0]},) ({m},) "
+            f"operands could not be broadcast together with shapes ({n},) ({m},) "
         )
-    if n > m:
-        raise RuntimeError(
-            f"Improper input: func input vector length N={n} must not exceed func output "
-            + f"vector length M={m}"
-        )
-    calls = 200 * (n + 1)
-    tolerances = (_TOLERANCE, _TOLERANCE, 0.0, _EPSFCN)
-    fit, info = lmdif(model, xdata, intensities, None, start, tolerances, (calls, _FACTOR))
-    if info > 4:
-        raise RuntimeError("Error in least-squares fit: " + message(info, tolerances, calls))
-    cov: Array[f64, 2] | None = None
-    if info >= 1:
-        cov = _cov_x(fit)
-    return HarmonicFit(coefficients=fit.x.copy(), covariance=cov)
+    fit = least_squares(harmonic_design(phi, orders), intensities)
+    covariance: Array[f64, 2] | None = None
+    if not fit.singular:
+        covariance = fit.inverse @ fit.inverse.T
+    return HarmonicFit(coefficients=fit.coefficients.copy(), covariance=covariance)
 
 
-def _cov_x(fit: Trust) -> Array[f64, 2] | None:
-    """`leastsq`'s `cov_x`, (Rᵀ R)⁻¹ in the original column order, or None where R is
-    singular, in the order of the OpenBLAS SciPy and NumPy ship: R⁻¹ as OpenBLAS's `trti2_U`
-    finds it, each column by its upper triangular matrix-vector product, whose updates are
-    fused multiply-adds, then scaled; its rows put back in order by `ipvt`; then R⁻¹ R⁻ᵀ, each
-    entry a chain of fused multiply-adds from the first term, as OpenBLAS's Haswell kernel
-    gives NumPy's `invR @ invR.T`. `optimize_lmdif.covariance` follows the reference LAPACK
-    without fusing; this order gives Photutils' bits on x86-64 processors with FMA, and agrees
-    to rounding elsewhere."""
-    n = len(fit.ipvt)
-    inverse: Array[f64, 2] = Array.zeros((n, n))
-    for i in range(n):
-        for j in range(i, n):
-            inverse[i, j] = fit.fjac[i, j]
-    for j in range(n):
-        if inverse[j, j] == 0.0:
-            return None
-        inverse[j, j] = 1.0 / inverse[j, j]
-        ajj = -inverse[j, j]
-        for k in range(j):
-            temp = inverse[k, j]
-            for i in range(k):
-                inverse[i, j] = fma(temp, inverse[i, k], inverse[i, j])
-            inverse[k, j] = inverse[k, j] * inverse[k, k]
-        for i in range(j):
-            inverse[i, j] = inverse[i, j] * ajj
-    rows: Array[f64, 2] = Array.zeros((n, n))
-    for i in range(n):
-        for j in range(n):
-            rows[fit.ipvt[i], j] = inverse[i, j]
-    result: Array[f64, 2] = Array.zeros((n, n))
-    for i in range(n):
-        for j in range(n):
+def harmonic_design(phi: Array[f64, 1], orders: list[int]) -> Array[f64, 2]:
+    """The columns of a harmonic fit at the angles `phi`, one a row: 1, then the sine and cosine
+    of each order's multiple of the angle."""
+    count = phi.shape[0]
+    out: Array[f64, 2] = Array.zeros((1 + 2 * len(orders), count))
+    for k in range(count):
+        out[0, k] = 1.0
+    for row in range(len(orders)):
+        order = f64(orders[row])
+        for k in range(count):
+            out[1 + 2 * row, k] = sin(order * phi[k])
+            out[2 + 2 * row, k] = cos(order * phi[k])
+    return out
+
+
+def model(design: Array[f64, 2], coefficients: Array[f64, 1]) -> Array[f64, 1]:
+    """The sum of the design's columns, each times its coefficient."""
+    out: Array[f64, 1] = Array.zeros(design.shape[1])
+    for j in range(design.shape[0]):
+        coefficient = coefficients[j]
+        for k in range(out.shape[0]):
+            out[k] += coefficient * design[j, k]
+    return out
+
+
+def least_squares(
+    design: Array[f64, 2], values: Array[f64, 1],
+) -> Raises[LinearFit, RuntimeError]:
+    """The linear least-squares fit of `values` by the columns of `design`, as Photutils'
+    `_linear_least_squares_fit`: `RuntimeError` with fewer values than columns, or where the
+    singular values of a nearly singular design do not converge."""
+    size = design.shape[0]
+    count = values.shape[0]
+    if count < size:
+        raise RuntimeError(
+            f"At least {size} data points are required for the harmonic fit, got {count}"
+        )
+    basis: Array[f64, 2] = design.copy()
+    upper: Array[f64, 2] = Array.zeros((size, size))
+    for j in range(size):
+        for _ in range(2):
+            for i in range(j):
+                share = _dot(basis, i, j)
+                upper[i, j] += share
+                for k in range(count):
+                    basis[j, k] -= share * basis[i, k]
+        length = sqrt(_dot(basis, j, j))
+        upper[j, j] = length
+        if length > 0.0:
+            for k in range(count):
+                basis[j, k] = basis[j, k] / length
+    projected = basis @ values
+    inverse = _inverse(upper)
+    limit = _EPSILON * f64(count)
+    if isfinite(inverse.sum()) and _size(upper) * _size(inverse) * limit < 1.0:
+        found = inverse @ projected
+        return LinearFit(coefficients=found, basis=basis, inverse=inverse, singular=False)
+    try:
+        u, s, vh = svd(upper)
+    except LinAlgError as error:
+        raise RuntimeError(error.message.copy())
+    coefficients: Array[f64, 1] = Array.zeros(size)
+    for k in range(size):
+        if s[k] > s[0] * limit:
+            share = (u[:, k] * projected).sum() / s[k]
+            for j in range(size):
+                coefficients[j] += vh[k, j] * share
+    return LinearFit(coefficients=coefficients, basis=basis, inverse=inverse, singular=True)
+
+
+def _dot(rows: Array[f64, 2], i: int, j: int) -> f64:
+    """The product of rows `i` and `j`, summed."""
+    total = 0.0
+    for k in range(rows.shape[1]):
+        total += rows[i, k] * rows[j, k]
+    return total
+
+
+def _size(matrix: Array[f64, 2]) -> f64:
+    """The root of the sum of the squares of a matrix, at least its largest singular value."""
+    return sqrt((matrix * matrix).sum())
+
+
+def _inverse(upper: Array[f64, 2]) -> Array[f64, 2]:
+    """The inverse of an upper triangular matrix, not finite where that is singular."""
+    size = upper.shape[0]
+    out: Array[f64, 2] = Array.zeros((size, size))
+    for j in range(size):
+        out[j, j] = 1.0 / upper[j, j]
+        for i in range(j - 1, -1, -1):
             total = 0.0
-            for k in range(n):
-                total = fma(rows[i, k], rows[j, k], total)
-            result[i, j] = total
-    return result
+            for k in range(i + 1, j + 1):
+                total += upper[i, k] * out[k, j]
+            out[i, j] = -total / upper[i, i]
+    return out
+
+
+def coefficient_errors(
+    fit: LinearFit, residual: Array[f64, 1], fitted: FittedColumns, weights: PixelWeights | None,
+) -> Array[f64, 1] | None:
+    """The errors of `fit`'s coefficients, as the roots of the diagonal of Photutils'
+    `_coefficient_covariance`, from the `residual` left by all the columns `fitted`; None for a
+    singular design, and NaN where the residual has nothing left to vary. With `weights` the
+    pixels are the independent values, so each coefficient's error is the root of the sum of the
+    squares of what each pixel adds to it."""
+    if fit.singular:
+        return None
+    size = fit.inverse.shape[0]
+    count = residual.shape[0]
+    out: Array[f64, 1] = Array.zeros(size) + nan
+    if count <= fitted.count:
+        return out
+    if weights is None:
+        mean = residual.sum() / f64(count)
+        left = residual - mean
+        variance = (left * left).sum() / f64(count - fitted.count)
+        for j in range(size):
+            out[j] = sqrt(variance * (fit.inverse[j, :] * fit.inverse[j, :]).sum())
+        return out
+    variance = pixel_variance((residual * residual).sum(), weights, fitted.taken)
+    factors = fit.inverse @ fit.basis
+    for j in range(size):
+        projection = weights.project(factors[j, :])
+        out[j] = sqrt(variance * (projection * projection).sum())
+    return out

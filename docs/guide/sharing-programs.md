@@ -65,12 +65,14 @@ Unicode Character Database, and your code. The rest comes in with what you impor
 
 | Your program imports | Notices in `THIRD-PARTY-NOTICES.md` |
 | --- | --- |
-| Nothing, or only `math`, `linalg` or `fft` | [LLVM's C library](../../THIRD-PARTY-NOTICES.md#llvms-c-library), [Unicode](../../THIRD-PARTY-NOTICES.md#the-unicode-character-database) |
+| Nothing, or only `linalg` or `fft` | [LLVM's C library](../../THIRD-PARTY-NOTICES.md#llvms-c-library), [Unicode](../../THIRD-PARTY-NOTICES.md#the-unicode-character-database) |
+| `math`, complex numbers, `argparse`, `base64`, `datetime`, `statistics` or `textwrap` | [Python's standard library](../../THIRD-PARTY-NOTICES.md#pythons-standard-library) |
+| `re` | [Python's regular expression parser](../../THIRD-PARTY-NOTICES.md#pythons-regular-expression-parser) |
 | `optimize` | [MINPACK](../../THIRD-PARTY-NOTICES.md#minpack) and SciPy |
-| `interpolate`, `integrate`, `ndimage`, `spatial`, `signal`, `stats` | SciPy, whose text is under [FITPACK](../../THIRD-PARTY-NOTICES.md#scipys-fitpack-in-c) |
-| `random` | [NumPy's random numbers](../../THIRD-PARTY-NOTICES.md#numpys-random-numbers) |
-| `byplot` | [DejaVu Sans](../../THIRD-PARTY-NOTICES.md#dejavu-sans), the font in the plots |
-| `images` | [Pillow](../../THIRD-PARTY-NOTICES.md#pillow) |
+| `interpolate`, `integrate`, `ndimage`, `spatial`, `signal`, `stats` | SciPy, whose text is under [FITPACK](../../THIRD-PARTY-NOTICES.md#scipys-fitpack-in-c); for `integrate`, [QUADPACK](../../THIRD-PARTY-NOTICES.md#quadpack) and [ODEPACK](../../THIRD-PARTY-NOTICES.md#odepacks-lsoda-by-way-of-scipy) too |
+| `random` | [NumPy's random numbers](../../THIRD-PARTY-NOTICES.md#numpys-random-numbers), and for `Random` [Python's standard library](../../THIRD-PARTY-NOTICES.md#pythons-standard-library) and [the Mersenne Twister](../../THIRD-PARTY-NOTICES.md#the-mersenne-twister) |
+| `byplot` | [matplotlib](../../THIRD-PARTY-NOTICES.md#matplotlib), and [DejaVu Sans](../../THIRD-PARTY-NOTICES.md#dejavu-sans), the font in the plots |
+| `images` | [Pillow](../../THIRD-PARTY-NOTICES.md#pillow), and for `images.analysis` [scikit-image](../../THIRD-PARTY-NOTICES.md#scikit-image) and [PyWavelets](../../THIRD-PARTY-NOTICES.md#pywavelets) |
 | `astrobaryon`, `erfa` | [ERFA](../../THIRD-PARTY-NOTICES.md#erfa), [AstroPy](../../THIRD-PARTY-NOTICES.md#astropys-time-units-statistics-and-convolution) and the sections after it |
 | `photutils` | [Photutils](../../THIRD-PARTY-NOTICES.md#photutils), and those of AstroPy and SciPy |
 

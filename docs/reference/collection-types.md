@@ -369,7 +369,8 @@ def main():
     lengths = {name: len(name) for name in ["Ar", "Ne"]}
     seen: dict[str, int] = {}
     for word in ["a", "b", "a"]:
-        seen[word] = seen.setdefault(word, 0) + 1
+        count = seen.setdefault(word, 0)   # 0 the first time, and an entry for the word
+        seen[word] = count + 1
     seen.update(lengths)                   # sets "Ar" and "Ne", keeps "a" and "b"
     del seen["a"]                          # removes the entry; a missing key panics
     seen.clear()                           # empty, and still a dict[str, int]
@@ -496,7 +497,9 @@ from collections import deque
 def main():
     waiting = deque([3, 4, 5])
     waiting.append(6)
-    print(waiting.popleft(), waiting.pop(), len(waiting))   # 3 6 2
+    first = waiting.popleft()
+    last = waiting.pop()
+    print(first, last, len(waiting))                        # 3 6 2
     recent: deque[float] = deque(maxlen=3)
     for flux in [1.0, 2.0, 6.0, 4.0]:
         recent.append(flux)

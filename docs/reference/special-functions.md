@@ -52,12 +52,12 @@ outside it.
 | `erf` | 8 ULP | 1 ULP | 1 ULP |
 | `erfc` | 8 ULP | 3 ULP | 3 ULP, and 486 at 24.93; 0 from 26.64 up, where the true value is still above 1e-310 |
 | `erfcx` | 8 ULP | 1 ULP | 443 ULP at −25.8 |
-| `erfinv`, `erfcinv` | 8 ULP | 2 ULP | 3 ULP |
+| `erfinv`, `erfcinv` | 8 ULP | 3 ULP | 3 ULP |
 | `ndtr` | 8 ULP | 2 ULP | 0 from −37.68 down, where the true value is still above 1e-310 |
 | `ndtri` | 8 ULP | 1 ULP | 2 ULP |
 | `log_ndtr` | 8 ULP | 2 ULP | 52 ULP at 9.76 |
-| `dawsn` | 8 ULP | 6 ULP | 10 ULP |
-| `wofz`, each part | 16 ULP of \|w(z)\| | 13 ULP near Im z = 0.8 | 62 ULP |
+| `dawsn` | 8 ULP | 4 ULP | 10 ULP |
+| `wofz`, each part | 16 ULP of \|w(z)\| | 15 ULP near Im z = 1 | 62 ULP |
 | `j0`, `j1` | 16 ULP of the larger of the value and its envelope | 4 ULP | 4 ULP |
 | `y0`, `y1` | 16 ULP of the larger of the value and its envelope | 5 ULP | 17 ULP; 35 million at `y1(6.8e7)` |
 | `jn` | 16 ULP of the larger of the value and its envelope | 6 ULP | 152 ULP at `jn(30, 0.0013)` |
@@ -69,7 +69,7 @@ outside it.
 | `gammainc`, `gammaincc` | 16 ULP for each unit of the result's logarithm, over `a` below 1 | 465 ULP at a result of 4e-146 | 1,441 ULP; 0 at `gammaincc(401.5, 1695.6)`, where the true value is 8.7e-314 |
 | `gammaincinv`, `gammainccinv` | The same | 8 ULP | 109 ULP |
 | `betainc`, `betaincc` | 32 ULP for each unit of the result's logarithm, over `a` below 1 | 372 ULP at a result of 1e-237 | 566 ULP for `betainc`; `betaincc` within 1 ULP |
-| `betaincinv`, `betainccinv` | The same | 37 ULP at `a` = 0.03 | 1,303 ULP at `betaincinv(280.7, 0.67, 4.5e-144)` |
+| `betaincinv`, `betainccinv` | The same | 35 ULP at `a` = 0.012 | 1,303 ULP at `betaincinv(280.7, 0.67, 4.5e-144)` |
 | `bdtr`, `bdtrc`, `nbdtr`, `nbdtrc` | 32 ULP for each unit of the result's logarithm | 1,189 ULP at a result of 3e-202 | 16,462 ULP at a result of 0.0037 |
 | `bdtri`, `nbdtri` | The same | 4 ULP | 3e16 ULP: `bdtri(45, 852, 7.4e-22)` gives 0.9999999999999999 where the answer is 0.159 |
 | `pdtr`, `pdtrc`, `chdtr`, `chdtrc`, `gdtr`, `gdtrc` | The same | 1,099 ULP at a result of 1e-297 | 6,633 ULP; 0 at `pdtr(510, 1902.5)`, where the true value is 1.7e-315 |
@@ -80,7 +80,7 @@ outside it.
 | `smirnov`, `smirnovi` | The same | 179 ULP for `smirnovi` at p = 0.9977, where `d` depends on 1 − p | 1 ULP |
 | `owens_t` | The same | 34 ULP at a result of 5e-24 | 1 ULP |
 | `expit`, `log_expit`, `logit`, `xlogy`, `xlog1py`, `entr`, `rel_entr` | 8 ULP | 2 ULP | 1 ULP |
-| `kl_div` | 8 ULP | 3 ULP | 8.8 billion ULP at `kl_div(0.6515198, 0.6515264)`, where x − y cancels |
+| `kl_div` | 8 ULP | 4 ULP | 8.8 billion ULP at `kl_div(0.6515198, 0.6515264)`, where x − y cancels |
 | `binom`, `comb` | 8 ULP plus 3 for each unit of the result's logarithm | 1,025 ULP at a result of 2e-211 | No correct digit next to a pole of Γ(n − k + 1) past n − k = −170, 33% off at `binom(-151.5685010340399, 112.43149896596013)`; NaN at many arguments |
 | `perm`, `factorial` | 8 ULP | 4 ULP | 7 ULP |
 | `ellipk`, `ellipkm1`, `ellipe` | 8 ULP | 2 ULP | 2 ULP |
@@ -164,9 +164,9 @@ for those working on the library. A panic inside a function names the file it is
 | `special_beta` | `beta`, `betaln` and `poch` |
 | `special_beta_large` | the incomplete beta function near its mean with both shapes from 100 up |
 | `special_beta_tiny` | the inverse of the incomplete beta function with both shapes at most 3e-6 |
-| `special_error` | `erf`, `erfc`, `erfcx`, `erfinv`, `erfcinv`, `ndtr`, `log_ndtr` and `dawsn` |
-| `special_faddeeva` | `wofz`, the Faddeeva function, and `faddeeva`, the same with Weideman's coefficients made once for a loop over many points, as `Voigt1D` calls it |
-| `special_ndtri` | `ndtri` and the three rational functions it is made of |
+| `special_error` | `erf`, `erfc`, `erfcx`, `ndtr`, `log_ndtr` and `dawsn` |
+| `special_faddeeva` | `wofz`, the Faddeeva function, which `Voigt1D` calls |
+| `special_ndtri` | `ndtri`, `erfinv` and `erfcinv`, and the three rational functions they are made of |
 | `special_bessel_jy` | `j0`, `j1`, `jn`, `y0`, `y1` and `yn` |
 | `special_bessel_ik` | `i0`, `i1`, `i0e`, `i1e`, `k0`, `k1`, `k0e`, `k1e` and `kn` |
 | `special_bessel_far` | `hankel_ik`, I and K far beyond the order, and `far_order_jy` and `far_order_ik`, J, Y, I and K at an order past 2²⁴ from Debye's exponents, and `first_term`, `series_factor` and `second_overflows`, the series of J and I where Y and K overflow, with `leading_jy`, `leading_ik`, `small_slopes` and `first_slope`, the leading terms and the derivatives there |
@@ -175,6 +175,7 @@ for those working on the library. A panic inside a function names the file it is
 | `special_bessel_real` | `jv`, `yv`, `iv`, `kv`, `jve`, `yve`, `ive`, `kve`, `jvp`, `yvp`, `ivp` and `kvp`, and the overloads of a complex argument |
 | `special_bessel_complex` | I e^−w and K eʷ of a complex w in the right half plane, the method behind the complex Bessel functions |
 | `special_bessel_hankel` | `hankel1`, `hankel2`, `hankel1e` and `hankel2e`, and the complex J, Y, I and K behind the overloads in `special_bessel_real` |
+| `special_bessel_zeros` | `jn_zeros`, `yn_zeros`, `jnp_zeros` and `ynp_zeros` |
 | `special_bessel_spherical` | `spherical_jn`, `spherical_yn`, `spherical_in` and `spherical_kn` |
 | `special_airy` | `airy` and `airye` |
 | `special_kelvin` | `kelvin`, `ber`, `bei`, `ker`, `kei`, `berp`, `beip`, `kerp` and `keip` |
@@ -197,6 +198,7 @@ for those working on the library. A panic inside a function names the file it is
 | `special_binom` | `binom` |
 | `special_exact` | The exact counts of `factorial`, `comb` and `perm` with `exact=True` |
 | `special_integrals` | `exp1`, `expi`, `expn`, `sici`, `shichi` and `fresnel` |
+| `special_integrals_fitted` | The fitted ratios of polynomials that `sici`, `shichi` and `fresnel` are made of |
 | `special_zeta` | `zeta`, `zetac` and `spence` |
 | `special_lambertw` | `lambertw` |
 | `special_mathieu` | `mathieu_a`, `mathieu_b`, `mathieu_cem` and `mathieu_sem` |

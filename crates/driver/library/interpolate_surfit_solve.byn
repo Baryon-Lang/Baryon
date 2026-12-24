@@ -1,0 +1,176 @@
+"""The banded triangles of Dierckx's `surfit` for `interpolate` (roadmap 3.21.11): turning a row
+into one, and solving it, also where some unknowns have no data. Ported from `fpsurf`, `fpback`
+and `fprank` of SciPy 1.18's `dfitpack.c` operation for operation, with the matrices stored by rows:
+`a[i, j]` is the number in row `i`, `j` places right of the diagonal.
+
+The compiler reads this file for `<std>/interpolate_surfit.byn`; a program cannot import it.
+"""
+
+from interpolate_fitpack import fpgivs, fprota
+
+
+def rotate_row(
+    q: InOut[Array[f64, 2]], f: InOut[Array[f64, 1]], h: InOut[Array[f64, 1]], first: int, band: int
+):
+    """Turns the equation `h` = 0, whose first unknown is `first`, into the triangle `q` and the
+    right-hand side `f` by Givens rotations. `h` is used up."""
+    count = len(f)
+    value = 0.0
+    for row in range(first, count):
+        pivot = h[0]
+        reach = min(band - 1, count - 1 - row)
+        if pivot != 0.0:
+            diagonal, cosine, sine = fpgivs(pivot, q[row, 0])
+            q[row, 0] = diagonal
+            value, f[row] = fprota(cosine, sine, value, f[row])
+            for l in range(1, reach + 1):
+                turned, q[row, l] = fprota(cosine, sine, h[l], q[row, l])
+                h[l - 1] = turned
+        else:
+            for l in range(reach):
+                h[l] = h[l + 1]
+        h[reach] = 0.0
+
+
+def solve_triangle(
+    a: InOut[Array[f64, 2]], f: InOut[Array[f64, 1]], eps: f64
+) -> tuple[Array[f64, 1], int, f64]:
+    """The solution of the triangle `a` with the right-hand side `f`, its rank, and what the
+    unknowns without data add to the sum of squares. A diagonal at most `eps` times the largest
+    counts as no data, and then the solution is the shortest of the many. Changes `a` and `f`."""
+    n = len(f)
+    largest = 0.0
+    for i in range(n):
+        if a[i, 0] > largest:
+            largest = a[i, 0]
+    for i in range(n):
+        if a[i, 0] <= eps * largest:
+            return _shortest(a, f, eps * largest)
+    c = f.copy()
+    for i in range(n - 1, -1, -1):
+        store = c[i]
+        for l in range(1, min(a.shape[1], n - i)):
+            store = store - c[i + l] * a[i, l]
+        c[i] = store / a[i, 0]
+    return (c, n, 0.0)
+
+
+def _shortest(
+    a: InOut[Array[f64, 2]], f: InOut[Array[f64, 1]], tolerance: f64
+) -> tuple[Array[f64, 1], int, f64]:
+    """FITPACK's `fprank`: the shortest least-squares solution where the diagonals of `a` at most
+    `tolerance` count as 0. The rows without data are first turned into the others, and then their
+    columns, which leaves a smaller triangle."""
+    n = len(f)
+    m = a.shape[1]
+    lost = _rows_out(a, f, tolerance)
+    kept: list[int] = []
+    # How many unknowns with data come before each one.
+    before: list[int] = []
+    for i in range(n):
+        before.append(len(kept))
+        if a[i, 0] > tolerance:
+            kept.append(i)
+    rank = len(kept)
+    # The smaller triangle, by columns: `aa[j, l]` is in column `j`, `l` rows above the diagonal.
+    aa: Array[f64, 2] = Array.zeros((rank, m))
+    ff: Array[f64, 1] = Array.zeros(rank)
+    for column in range(rank):
+        i = kept[column]
+        ff[column] = f[i]
+        aa[column, 0] = a[i, 0]
+        place = 0
+        for l in range(1, min(i, m - 1) + 1):
+            if a[i - l, 0] > tolerance:
+                place += 1
+                aa[column, place] = a[i - l, l]
+    h: Array[f64, 1] = Array.zeros(m + 1)
+    for i in range(n):
+        if a[i, 0] > tolerance or before[i] == 0:
+            continue
+        for l in range(m + 1):
+            h[l] = 0.0
+        place = 0
+        for l in range(1, min(i, m - 1) + 1):
+            if a[i - l, 0] > tolerance:
+                h[place] = a[i - l, l]
+                place += 1
+        for column in range(before[i] - 1, -1, -1):
+            reach = min(column, m - 1)
+            pivot = h[0]
+            if pivot != 0.0:
+                diagonal, cosine, sine = fpgivs(pivot, aa[column, 0])
+                aa[column, 0] = diagonal
+                for l in range(1, reach + 1):
+                    turned, aa[column, l] = fprota(cosine, sine, h[l], aa[column, l])
+                    h[l - 1] = turned
+            else:
+                for l in range(reach):
+                    h[l] = h[l + 1]
+            h[reach] = 0.0
+    _solve_twice(aa, ff)
+    c: Array[f64, 1] = Array.zeros(n)
+    for i in range(n):
+        last = before[i] if a[i, 0] > tolerance else before[i] - 1
+        store = 0.0
+        for l in range(min(i, m - 1) + 1):
+            if a[i - l, 0] > tolerance:
+                store = store + a[i - l, l] * ff[last]
+                last -= 1
+        c[i] = store
+    more = 0.0
+    for i in range(n):
+        if a[i, 0] <= tolerance:
+            store = f[i]
+            for l in range(1, min(n - i, m)):
+                store = store - c[i + l] * a[i, l]
+            own = a[i, 0] * c[i]
+            more = more + own * (own - store - store)
+    return (c, rank, lost + more)
+
+
+def _rows_out(a: InOut[Array[f64, 2]], f: InOut[Array[f64, 1]], tolerance: f64) -> f64:
+    """Turns each row of `a` without data into the rows below it. The sum of squares they leave."""
+    n = len(f)
+    m = a.shape[1]
+    h: Array[f64, 1] = Array.zeros(m)
+    lost = 0.0
+    for i in range(n - 1):
+        if a[i, 0] > tolerance:
+            continue
+        value = f[i]
+        for l in range(1, m):
+            h[l - 1] = a[i, l]
+        h[m - 1] = 0.0
+        for row in range(i + 1, n):
+            reach = min(n - 1 - row, m - 1)
+            pivot = h[0]
+            if pivot != 0.0:
+                diagonal, cosine, sine = fpgivs(pivot, a[row, 0])
+                a[row, 0] = diagonal
+                value, f[row] = fprota(cosine, sine, value, f[row])
+                for l in range(1, reach + 1):
+                    turned, a[row, l] = fprota(cosine, sine, h[l], a[row, l])
+                    h[l - 1] = turned
+            else:
+                for l in range(reach):
+                    h[l] = h[l + 1]
+            h[reach] = 0.0
+        lost = lost + value * value
+    return lost
+
+
+def _solve_twice(aa: Array[f64, 2], ff: InOut[Array[f64, 1]]):
+    """Solves the smaller triangle and then its transpose, in place."""
+    rank = len(ff)
+    m = aa.shape[1]
+    for i in range(rank - 1, -1, -1):
+        store = ff[i]
+        for l in range(1, min(m, rank - i)):
+            store = store - ff[i + l] * aa[i + l, l]
+        ff[i] = store / aa[i, 0]
+    for i in range(rank):
+        store = ff[i]
+        for l in range(1, min(m, i + 1)):
+            store = store - ff[i - l] * aa[i, l]
+        ff[i] = store / aa[i, 0]

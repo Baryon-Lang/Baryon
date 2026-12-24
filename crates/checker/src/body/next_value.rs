@@ -4,10 +4,11 @@
 //! Python. With a default it gives that there instead, and cannot raise `StopIteration`: a
 //! default of the values' type `T` makes the call a `T`, and `None` makes it a `T | None`.
 //!
-//! With a default, `it` may also be a generator expression, `next((s for s in stars if s.hot),
-//! None)`, which is how Python programs find the first value that passes a test. Its loops stop
-//! at that value, and no generator is made (roadmap 1.7.70). Without a default a generator is an
-//! error, since the caller could go on with one in Python, and here there is nothing to go on
+//! With a default, `it` may also be a generator expression, `next((s.copy() for s in stars if
+//! s.hot), None)`, which is how Python programs find the first value that passes a test. Its loops
+//! stop at that value, and no generator is made (roadmap 1.7.70). The value leaves the generator,
+//! so an element of a list is copied, as in a list comprehension. Without a default a generator is
+//! an error, since the caller could go on with one in Python, and here there is nothing to go on
 //! with.
 
 use super::Body;
@@ -91,6 +92,7 @@ impl<'db> Body<'db> {
         generator: NodeId,
         default: Option<NodeId>,
     ) -> Type<'db> {
+        self.taken_generators.insert(generator);
         let values = self.expression(generator, None);
         let Some(default) = default else {
             return self.lowerer.error(

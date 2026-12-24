@@ -4,9 +4,9 @@
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, fabs, inf, isinf, isnan, log, nan, pi, cosh, sinh, sqrt
+from math import exp, fabs, inf, isinf, isnan, nan, pi, sqrt
 from special_bessel_far import far_order_ik
-from special_common import EULER, MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus
+from special_common import MOST_STEPS, TWO_TO_600, TWO_TO_MINUS_600, exp_minus
 from special_common import log_half, times_power_of_two
 
 
@@ -26,16 +26,16 @@ def _bessel_i_scaled_series(order: int, x: f64) -> f64:
     return total * exp(-x)
 
 
-def _bessel_asymptotic(order: int, x: f64, sign: f64) -> f64:
-    """The asymptotic series Σ aₖ(n) / xᵏ shared by Iₙ e⁻ˣ (with `sign` −1) and Kₙ eˣ (with
-    `sign` 1) from x = 20 up, aₖ = Π (4n² − (2j − 1)²) / (k! 8ᵏ), stopped when a term falls
-    below 1e-18; the smallest term is about exp(−2x)."""
+def _bessel_i_asymptotic(order: int, x: f64) -> f64:
+    """The asymptotic series Σ (−1)ᵏ aₖ(n) / xᵏ of √(2πx) Iₙ(x) e⁻ˣ from x = 20 up, with
+    aₖ = Π (4n² − (2j − 1)²) / (k! 8ᵏ), stopped when a term falls below 1e-18; the smallest term is
+    about exp(−2x)."""
     mu = 4.0 * order * order
     z = 8.0 * x
     term = 1.0
     total = 1.0
     for k in range(1, 80):
-        term *= sign * (mu - (2.0 * k - 1.0) * (2.0 * k - 1.0)) / (k * z)
+        term *= ((2.0 * k - 1.0) * (2.0 * k - 1.0) - mu) / (k * z)
         total += term
         if abs(term) <= 1.0e-18:
             break
@@ -67,7 +67,7 @@ def i0e(x: f64) -> f64:
         return _bessel_i_scaled_series(0, size)
     if isinf(size):
         return 0.0
-    return _bessel_asymptotic(0, size, -1.0) / _root_two_pi(size)
+    return _bessel_i_asymptotic(0, size) / _root_two_pi(size)
 
 
 def i1e(x: f64) -> f64:
@@ -88,7 +88,7 @@ def i1e(x: f64) -> f64:
     elif isinf(size):
         value = 0.0
     else:
-        value = _bessel_asymptotic(1, size, -1.0) / _root_two_pi(size)
+        value = _bessel_i_asymptotic(1, size) / _root_two_pi(size)
     if x < 0.0:
         return -value
     return value
@@ -143,57 +143,103 @@ def i1(x: f64) -> f64:
     return i1e(x) * half * half
 
 
-def _bessel_k_small(order: int, x: f64) -> f64:
-    """K₀(x) or K₁(x) for `x` above 0 up to 0.5, by their logarithmic series:
-    K₀ = −(log(x/2) + γ) I₀ + Σ Hₖ (x²/4)ᵏ / (k!)², and
-    K₁ = 1/x + log(x/2) I₁ − (x/4) Σ (ψ(k + 1) + ψ(k + 2)) (x²/4)ᵏ / (k! (k + 1)!)."""
-    # log(x/2) without halving x, which rounds the least subnormal to 0 (roadmap 1.9.242).
-    logarithm = log_half(x)
-    w = 0.25 * x * x
-    if order == 0:
-        term = 1.0
-        harmonic = 0.0
-        total = 0.0
-        for k in range(1, 40):
-            term *= w / (k * k)
-            harmonic += 1.0 / k
-            total += term * harmonic
-            if term * harmonic <= 1.0e-17 * total:
-                break
-        return -(logarithm + EULER) * _bessel_i_scaled_series(0, x) * exp(x) + total
-    term = 1.0
-    digammas = 1.0 - 2.0 * EULER
-    total = digammas
-    for k in range(1, 40):
-        term *= w / (k * (k + 1))
-        digammas += 1.0 / k + 1.0 / (k + 1)
-        total += term * digammas
-        if abs(term * digammas) <= 1.0e-17 * abs(total):
-            break
-    return 1.0 / x + logarithm * _bessel_i_scaled_series(1, x) * exp(x) - 0.25 * x * total
+def _k0_small(x: f64) -> f64:
+    """K₀(x) for `x` above 0 up to 1: −log(x/2) I₀(x) plus what is left, each a fitted
+    polynomial in x² (roadmap 3.18.47)."""
+    w = x * x
+    first = 2.4406278948541674e-12
+    first = first * w + 4.708886739799705e-10
+    first = first * w + 6.781689246632508e-08
+    first = first * w + 6.781684003298254e-06
+    first = first * w + 0.00043402777778401143
+    first = first * w + 0.015624999999999221
+    first = first * w + 0.25000000000000006
+    first = first * w + 1.0
+    rest = 4.9241892075301924e-12
+    rest = rest * w + 8.818563640355968e-10
+    rest = rest * w + 1.1570362119527242e-07
+    rest = rest * w + 1.0214014083524546e-05
+    rest = rest * w + 0.0005451899602702101
+    rest = rest * w + 0.01441850523591188
+    rest = rest * w + 0.10569608377461687
+    rest = rest * w - 0.5772156649015329
+    return rest - log_half(x) * first
 
 
-def _bessel_k_scaled_integral(order: int, x: f64) -> f64:
-    """Kₙ(x) eˣ for `n` 0 or 1 and `x` from 0.5 to 20, by the trapezoid rule on
-    Kₙ(x) eˣ = ∫₀^∞ exp(−2x sinh²(t/2)) cosh(nt) dt with steps of 0.1.
+def _k1_small(x: f64) -> f64:
+    """K₁(x) for `x` above 0 up to 1: 1/x + log(x/2) I₁(x) plus what is left, with I₁(x)/x and
+    the rest over x fitted polynomials in x² (roadmap 3.18.47)."""
+    w = x * x
+    first = 1.522750603604819e-13
+    first = first * w + 3.363588648332749e-11
+    first = first * w + 5.6514062526881675e-09
+    first = first * w + 6.781684014193744e-07
+    first = first * w + 5.425347222256812e-05
+    first = first * w + 0.0026041666666666236
+    first = first * w + 0.0625
+    first = first * w + 0.5
+    rest = -3.166984511869068e-13
+    rest = rest * w - 6.539445987428736e-11
+    rest = rest * w - 1.011291576127293e-08
+    rest = rest * w - 1.0892182508887502e-06
+    rest = rest * w - 7.493042906064506e-05
+    rest = rest * w - 0.002837111983763274
+    rest = rest * w - 0.0420490209436542
+    rest = rest * w + 0.03860783245076643
+    return 1.0 / x + x * (log_half(x) * first + rest)
 
-    The integrand is analytic and falls faster than exponentially, so the trapezoid rule's
-    error falls as exp(−π²/h) for a step h: about 1e-43 at 0.1, far below a ULP. Writing
-    cosh t − 1 as 2 sinh²(t/2) keeps the exponent's precision near t = 0. Between 18 and 80
-    points are summed.
-    """
-    step = 0.1
-    total = 0.5
-    for k in range(1, 400):
-        t = k * step
-        half = sinh(0.5 * t)
-        value = exp(-2.0 * x * half * half)
-        if order == 1:
-            value *= cosh(t)
-        total += value
-        if value <= 1.0e-18 * total:
-            break
-    return total * step
+
+def _k0_scaled(x: f64) -> f64:
+    """K₀(x) eˣ for `x` from 1 up: 1/√x times 1.25 and a fitted correction in 1/x, which √(π/2),
+    the limit far out, leaves small (roadmap 3.18.47)."""
+    v = 1.0 / x
+    square = v * v
+    top = -0.14419218807272227
+    top = top * square - 16.336356267488732
+    top = top * square - 27.634595283595964
+    top = top * square - 1.993190658053728
+    top = top * square + 0.003314137315500232
+    top_odd = -3.1384802420174363
+    top_odd = top_odd * square - 31.880101840282926
+    top_odd = top_odd * square - 11.196282606412609
+    top_odd = top_odd * square - 0.10674272299475872
+    bottom = 0.17187609795677858
+    bottom = bottom * square + 58.097555732775334
+    bottom = bottom * square + 294.91078760873154
+    bottom = bottom * square + 84.04972931908222
+    bottom = bottom * square + 1.0
+    bottom_odd = 6.552509663496026
+    bottom_odd = bottom_odd * square + 193.94814580734388
+    bottom_odd = bottom_odd * square + 221.98148385577184
+    bottom_odd = bottom_odd * square + 15.063209341437856
+    rest = (top + v * top_odd) / (bottom + v * bottom_odd)
+    return (1.25 + rest) / sqrt(x)
+
+
+def _k1_scaled(x: f64) -> f64:
+    """K₁(x) eˣ for `x` from 1 up, as `_k0_scaled` gives K₀(x) eˣ."""
+    v = 1.0 / x
+    square = v * v
+    top = 0.3410086781110756
+    top = top * square + 41.03423175958555
+    top = top * square + 77.36254256120668
+    top = top * square + 6.825049446452461
+    top = top * square + 0.003314137315500287
+    top_odd = 7.581536036150173
+    top_odd = top_odd * square + 84.10387877065448
+    top_odd = top_odd * square + 33.85988037953498
+    top_odd = top_odd * square + 0.5174035051193641
+    bottom = 0.027410996700150254
+    bottom = bottom * square + 30.74007074619438
+    bottom = bottom * square + 219.4992926615864
+    bottom = bottom * square + 74.95039239676987
+    bottom = bottom * square + 1.0
+    bottom_odd = 2.461076899463164
+    bottom_odd = bottom_odd * square + 125.69453600716379
+    bottom_odd = bottom_odd * square + 182.9507171596087
+    bottom_odd = bottom_odd * square + 14.305594220360257
+    rest = (top + v * top_odd) / (bottom + v * bottom_odd)
+    return (1.25 + rest) / sqrt(x)
 
 
 def k0e(x: f64) -> f64:
@@ -210,11 +256,9 @@ def k0e(x: f64) -> f64:
         return nan
     if x == 0.0:
         return inf
-    if x <= 0.5:
-        return _bessel_k_small(0, x) * exp(x)
-    if x < 20.0:
-        return _bessel_k_scaled_integral(0, x)
-    return _bessel_asymptotic(0, x, 1.0) * sqrt(0.5 * pi / x)
+    if x <= 1.0:
+        return _k0_small(x) * exp(x)
+    return _k0_scaled(x)
 
 
 def k1e(x: f64) -> f64:
@@ -231,11 +275,9 @@ def k1e(x: f64) -> f64:
         return nan
     if x == 0.0:
         return inf
-    if x <= 0.5:
-        return _bessel_k_small(1, x) * exp(x)
-    if x < 20.0:
-        return _bessel_k_scaled_integral(1, x)
-    return _bessel_asymptotic(1, x, 1.0) * sqrt(0.5 * pi / x)
+    if x <= 1.0:
+        return _k1_small(x) * exp(x)
+    return _k1_scaled(x)
 
 
 def k0(x: f64) -> f64:
@@ -248,8 +290,10 @@ def k0(x: f64) -> f64:
     print(k0(1.0))  # 0.42102443824070834
     ```
     """
-    if x > 0.0 and x <= 0.5:
-        return _bessel_k_small(0, x)
+    if x > 0.0 and x <= 1.0:
+        return _k0_small(x)
+    if x > 1.0 and x < 700.0:
+        return _k0_scaled(x) * exp(-x)
     half = exp(-0.5 * x)
     return k0e(x) * half * half
 
@@ -264,8 +308,10 @@ def k1(x: f64) -> f64:
     print(k1(1.0))  # 0.6019072301972347
     ```
     """
-    if x > 0.0 and x <= 0.5:
-        return _bessel_k_small(1, x)
+    if x > 0.0 and x <= 1.0:
+        return _k1_small(x)
+    if x > 1.0 and x < 700.0:
+        return _k1_scaled(x) * exp(-x)
     half = exp(-0.5 * x)
     return k1e(x) * half * half
 

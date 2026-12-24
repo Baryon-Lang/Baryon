@@ -27,11 +27,9 @@ def distance(x1: f64, y1: f64, x2: f64, y2: f64) -> f64:
     return sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1))
 
 
-def area_arc(x1: f64, y1: f64, x2: f64, y2: f64, r: f64) -> f64:
-    """The area between the chord from (`x1`, `y1`) to (`x2`, `y2`) and the arc of the circle
-    of radius `r` they lie on."""
-    a = distance(x1, y1, x2, y2)
-    theta = 2.0 * asin(min(1.0, 0.5 * a / r))
+def arc_area(chord: f64, r: f64) -> f64:
+    """The area between a chord as long as `chord` and the arc of the circle of radius `r`."""
+    theta = 2.0 * asin(min(1.0, 0.5 * chord / r))
     return 0.5 * r * r * (theta - sin(theta))
 
 
@@ -40,18 +38,29 @@ def area_triangle(x1: f64, y1: f64, x2: f64, y2: f64, x3: f64, y3: f64) -> f64:
     return 0.5 * abs(x1 * (y2 - y3) + x2 * (y3 - y1) + x3 * (y1 - y2))
 
 
-def _circle_core(xmin: f64, ymin: f64, xmax: f64, ymax: f64, r: f64) -> f64:
-    """The area of the rectangle from (`xmin`, `ymin`) to (`xmax`, `ymax`), wholly in the first
-    quadrant, inside the circle of radius `r` about the origin."""
+class CorePieces(Struct, Copy):
+    """The area of a rectangle in the first quadrant inside a circle, taken apart: `area`, then the
+    area between `chord` and its arc, then two triangles, added in this order."""
+
+    area: f64  # the area without the arc and the triangles
+    chord: f64  # the length of the arc's chord, -1 without an arc
+    first: f64  # the area of the first triangle, or 0
+    second: f64  # the area of the second triangle, or 0
+
+
+def core_pieces(xmin: f64, ymin: f64, xmax: f64, ymax: f64, r: f64) -> CorePieces:
+    """The pieces of the area of the rectangle from (`xmin`, `ymin`) to (`xmax`, `ymax`), wholly in
+    the first quadrant, inside the circle of radius `r` about the origin."""
     r2 = r * r
     xmin2 = xmin * xmin
     ymin2 = ymin * ymin
     xmax2 = xmax * xmax
     ymax2 = ymax * ymax
     if xmin2 + ymin2 > r2:
-        return 0.0
+        return CorePieces(area=0.0, chord=-1.0, first=0.0, second=0.0)
+    whole = (xmax - xmin) * (ymax - ymin)
     if xmax2 + ymax2 < r2:
-        return (xmax - xmin) * (ymax - ymin)
+        return CorePieces(area=whole, chord=-1.0, first=0.0, second=0.0)
     d1 = xmax2 + ymin2
     d2 = xmin2 + ymax2
     if d1 < r2 and d2 < r2:
@@ -59,36 +68,47 @@ def _circle_core(xmin: f64, ymin: f64, xmax: f64, ymax: f64, r: f64) -> f64:
         y1 = ymax
         x2 = xmax
         y2 = floor_sqrt(r2 - xmax2)
-        return (
-            (xmax - xmin) * (ymax - ymin)
-            - area_triangle(x1, y1, x2, y2, xmax, ymax)
-            + area_arc(x1, y1, x2, y2, r)
+        return CorePieces(
+            area=whole - area_triangle(x1, y1, x2, y2, xmax, ymax),
+            chord=distance(x1, y1, x2, y2), first=0.0, second=0.0,
         )
     if d1 < r2:
         x1 = xmin
         y1 = floor_sqrt(r2 - xmin2)
         x2 = xmax
         y2 = floor_sqrt(r2 - xmax2)
-        return (
-            area_arc(x1, y1, x2, y2, r)
-            + area_triangle(x1, y1, x1, ymin, xmax, ymin)
-            + area_triangle(x1, y1, x2, ymin, x2, y2)
+        return CorePieces(
+            area=0.0, chord=distance(x1, y1, x2, y2),
+            first=area_triangle(x1, y1, x1, ymin, xmax, ymin),
+            second=area_triangle(x1, y1, x2, ymin, x2, y2),
         )
     if d2 < r2:
         x1 = floor_sqrt(r2 - ymin2)
         y1 = ymin
         x2 = floor_sqrt(r2 - ymax2)
         y2 = ymax
-        return (
-            area_arc(x1, y1, x2, y2, r)
-            + area_triangle(x1, y1, xmin, y1, xmin, ymax)
-            + area_triangle(x1, y1, xmin, y2, x2, y2)
+        return CorePieces(
+            area=0.0, chord=distance(x1, y1, x2, y2),
+            first=area_triangle(x1, y1, xmin, y1, xmin, ymax),
+            second=area_triangle(x1, y1, xmin, y2, x2, y2),
         )
     x1 = floor_sqrt(r2 - ymin2)
     y1 = ymin
     x2 = xmin
     y2 = floor_sqrt(r2 - xmin2)
-    return area_arc(x1, y1, x2, y2, r) + area_triangle(x1, y1, x2, y2, xmin, ymin)
+    return CorePieces(
+        area=0.0, chord=distance(x1, y1, x2, y2),
+        first=area_triangle(x1, y1, x2, y2, xmin, ymin), second=0.0,
+    )
+
+
+def _circle_core(xmin: f64, ymin: f64, xmax: f64, ymax: f64, r: f64) -> f64:
+    """The area of the rectangle from (`xmin`, `ymin`) to (`xmax`, `ymax`), wholly in the first
+    quadrant, inside the circle of radius `r` about the origin."""
+    pieces = core_pieces(xmin, ymin, xmax, ymax, r)
+    if pieces.chord < 0.0:
+        return pieces.area
+    return pieces.area + arc_area(pieces.chord, r) + pieces.first + pieces.second
 
 
 def circle_overlap_exact(xmin: f64, ymin: f64, xmax: f64, ymax: f64, r: f64) -> f64:

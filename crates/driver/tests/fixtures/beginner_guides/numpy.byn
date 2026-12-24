@@ -1,7 +1,7 @@
 """NumPy's "the absolute basics for beginners", section by section, as Baryon writes it."""
 
 import byplot as plt
-from random import Philox
+from random import default_rng
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -52,8 +52,8 @@ def main() -> Raises[None, OSError | ValueError]:
     e = Array.ones((4, 3, 2))
     print(e.shape)
 
-    rng = Philox(1)
-    print(Array([rng.uniform() for _ in range(3)]))
+    rng = default_rng(1)
+    print(rng.random(3))
     d = Array([11, 11, 12, 13, 12, 14])
     print(Array.unique(d))
     values, counts = Array.unique(d, return_counts=True)

@@ -5,7 +5,7 @@ stars whose images overlap in it, fits the emission lines of a galaxy with a mod
 draws a chart of a field with its place on the sky along the edges. It carries on from [Photometry
 with Photutils-Baryon](astronomy-photometry.md). Each Baryon program builds and runs in CI exactly
 as shown, and each sits beside the Python program that prints the same lines, run with AstroPy
-8.0.3 and Photutils 3.1.1.
+8.0.3 and Photutils 3.2.0.
 
 The programs make their own data, so there is nothing to download, and a small fixed ripple stands
 in for noise so that both languages see the same numbers.
@@ -191,8 +191,8 @@ def main() -> Raises[None, KeyError | NonFiniteValueError | OSError | RuntimeErr
 $ baryon run crowded
 (20.30, 24.20)   1000.2 e/s  mag 17.500 +/- 0.006  pass 1
 (61.80, 30.50)    599.9 e/s  mag 18.055 +/- 0.009  pass 1
-(24.60, 25.90)    399.8 e/s  mag 18.495 +/- 0.011  pass 2
-(22.10, 29.40)    149.9 e/s  mag 19.560 +/- 0.025  pass 3
+(24.60, 25.90)    399.8 e/s  mag 18.495 +/- 0.012  pass 2
+(22.10, 29.40)    150.1 e/s  mag 19.559 +/- 0.025  pass 3
 brightest pixel: 79.9 before, 0.5 after
 ```
 

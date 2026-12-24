@@ -73,13 +73,22 @@ impl<'db> Body<'db> {
     }
 
     /// The type of the generator expression `node`: the list of its values, which is never built.
+    /// One `next` takes gives its value away, so a value that another owns cannot leave it, as it
+    /// cannot leave a list comprehension: `next((s.name for s in stars), "none")` would give one
+    /// text two owners, and `s.name.copy()` is the way to write it (roadmap 1.9.2209).
     pub(super) fn generator(&mut self, node: NodeId) -> Type<'db> {
         let clauses: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
         let value = self.comprehension_clauses(&clauses, &mut |body| match body
             .tree
             .child(node, Role::Value)
         {
-            Some(value) => body.expression(value, None),
+            Some(value) => {
+                let ty = body.expression(value, None);
+                if body.taken_generators.contains(&node) {
+                    body.consume(value, ty);
+                }
+                ty
+            }
             None => body.lowerer.unknown(),
         });
         Type::new(self.db, TypeKind::List(value))

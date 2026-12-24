@@ -177,6 +177,8 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   Python's `return self` under the [ownership rules](values-and-references.md): a method can
   return `self` only when it owns it. It may fail, `-> Raises[Self, E]`; then the block does not
   run and `__exit__` is not called.
+- **Several items share one `with`**, `with Gate("a"), open(path) as f:`, managers and files in any
+  order. Each is entered inside the one before it, so the last ends first.
 - **`__exit__(self)`** takes `self` in any mode and returns `None`, or `Raises[None, E]`. Taking
   `self` as `Owned` consumes the value, so reading `name` after the block is an error; a plain or
   `InOut` `self` leaves it there, as Python leaves the name bound.
@@ -283,7 +285,9 @@ The whole program is the example [`energy_audit.byn`](../examples/energy_audit.b
   `next(rows, None)` skips a header that may be missing. It is computed whether it is used or not,
   as every argument is. With a default, `it` may be a
   [generator](built-in-functions.md#generators), which finds the first value
-  that passes a test: `next((s.name for s in stars if s.flux < 0), "none")`.
+  that passes a test: `next((s.name.copy() for s in stars if s.flux < 0), "none")`. The
+  value is the program's to keep, so text or an array that a list still owns is copied, as in a
+  list comprehension; a number needs no copy.
 
 ### `else` on a loop
 

@@ -32,6 +32,31 @@ Changes merged since 0.5.0. They become the notes of the next release.
   as `exp` does, with the same bits: 2.2 nanoseconds a number instead of 4.4 on a 2.3 GHz Xeon. The
   magnitudes of a million fluxes, `-2.5 * log10(flux) + 25.0`, take 2.6 ms, where they took 4.9
   ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.44).
+- **Sixteen more functions of `special` are fitted formulas now**, all but `zetac`, `kl_div` and
+  `shichi` faster than SciPy's: `erfinv`, `erfcinv` and `dawsn` are 40 times faster than in 0.5.0,
+  `k0`, `k1`, `k0e`, `k1e` and `sici` 20 to 50 times, `wofz`, `kn`, `fresnel`, `spherical_yn` and
+  `spherical_jn` 8 to 14 times, and `shichi`, `kl_div` and `zetac` 1.5 to 3 times. Last bits differ
+  from 0.5.0's, within the same stated accuracy, and `wofz`, which strayed to 62 units in the last
+  place near |x| = 7.8, now keeps to its 16
+  ([How each is computed](docs/reference/special-gamma-functions.md#the-error-functions), roadmap
+  3.18.47).
+- **The inverse functions of `special` reach their answer in fewer steps**: `stdtrit` is 10 times
+  faster, `betaincinv` 4, and `gammaincinv`, `gammainccinv`, `chdtri`, `fdtri` and `kolmogi` 3 to 4,
+  and all but `stdtrit` and `kolmogi` are level with SciPy's or faster. Last bits differ from 0.5.0's
+  ([How each is computed](docs/reference/special-gamma-functions.md#incomplete-gamma-and-beta-functions),
+  roadmap 3.18.48).
+- Faster: photometry in circles and rings, with the same digits, since the arcs of an aperture's
+  edge pixels are worked out eight at a time. On one core `aperture_photometry` of 100,000 circles
+  of 4 pixels takes 0.21 s instead of 0.30, where Photutils takes 0.33. `ApertureStats` takes a
+  fifth to a quarter less time and a `SourceCatalog` with its half-light radii a sixth less. A loop
+  of `math.asin` runs eight iterations at once in a release build too, 4.7 nanoseconds an arcsine
+  instead of 8 to 10 (roadmap 4.7.48).
+- The error for a form the compiler cannot build yet says so in plain words, `the compiler cannot
+  handle ... yet`, and that it is a gap in the compiler, not a mistake in the program. It named
+  "lowering", "the LLVM backend" and a roadmap number (roadmap 0.8.31, [#2968](https://github.com/Baryon-Lang/Baryon/pull/2968)).
+- Comparing, sorting and looking up empty strings is up to 20 times as fast on processors with
+  AVX-512: `name == ""` takes 3.5 ns where it took 67, and sorting 200,000 short strings, half of
+  them empty, 4.3 ms where it took 35 (roadmap 2.41).
 
 ### What may need a change in your program
 
@@ -62,6 +87,30 @@ Changes merged since 0.5.0. They become the notes of the next release.
   AstroPy; it was J2000. Test it with `is not None` before using it (roadmap 4.2.18.44).
 - `IERS_A.ut1_utc` and `pm_xy` give quantities, in seconds and arcseconds, as in AstroPy, where they
   gave plain numbers: `table.ut1_utc(jd1, jd2).value` is the number (roadmap 4.2.18.44).
+- **An item of a tuple cannot be changed**, as in Python: `t[0] = 8` and `t[0] += 1` built in 0.5.0
+  and are compile errors. Write a new tuple, `t = (8, t[1])`, which runs as fast, or use a `Struct`,
+  whose fields can change ([Tuples](docs/reference/collection-types.md#tuples), roadmap
+  1.7.121.10).
+- **The errors of blended stars grow.** `PSFPhotometry` counts a pixel in the boxes of several stars
+  of a group once, as Photutils 3.2.0 does, not once for each star. Where boxes overlap the errors
+  were too small, by an eighth in the reference page's example, and places and fluxes move by
+  less than their errors. Stars fitted alone keep every digit
+  ([page](docs/reference/photutils-coverage.md#faults-fixed-in-photutils-320), roadmap 4.7.64).
+- **The errors of isophotes grow, and the isophotes move a little.** `photutils.isophote` gives the
+  numbers of Photutils 3.2.0 instead of 3.1.1's, which were wrong. Neighbouring samples along an
+  ellipse read some of the same pixels, and 0.5.0 counted them as independent, so the errors of
+  the default `integrmode="bilinear"` were about 20% too small, and more for ellipses a few pixels
+  across. With `"nearest_neighbor"` the centres were half a pixel off. Fits also reach farther out,
+  so a list may have more isophotes. What else to look for in a program:
+
+  - `stop_code` is no longer -1; an ellipse that diverged has 5.
+  - A mistake in the arguments of `fit_image` raises `ValueError`, never `IndexError`.
+  - `fix_center`, `fix_pa`, `fix_eps` and `linear` hold for one `fit_image`, not for the next too.
+  - `EllipseSample(x0=0.0)` means 0, not the image's centre.
+  - `find_center` has a default `threshold` of 1.0, not 0.1.
+
+  All changes are [on the page](docs/reference/photutils-isophote.md#what-changed-from-photutils-311)
+  (roadmap 4.7.65).
 - **`WCS` gives wavelengths, frequencies and velocities in metres, hertz and metres per second**
   whatever the header's `CUNITi`, as AstroPy does. Before, an axis in `Angstrom` came in angstroms,
   so a program that maps one now gets other numbers and no error, and `w.wcs.crval`, `cdelt` and
@@ -72,22 +121,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   angstroms = wavelength         # 0.5.0, for a header with CUNIT1 = 'Angstrom'
   angstroms = wavelength * 1e10  # now: it is in metres
   ```
-
 - `WCS(header)` has every axis the header's cards describe, as in AstroPy, where it had `NAXIS` of
   them: an image with a leftover `CTYPE3` has three. `WCS(header, naxis=2)` or
   `WCS(header).celestial` is the image's (roadmap 4.2.18.51).
 - `WCS(header)` raises `ValueError` for a header with a lookup-table distortion, `CPDIS1`, as in
   AstroPy, where it left the distortion out: images of the Hubble Space Telescope's ACS and WFC3
   cameras have one (roadmap 4.2.18.51).
-- **An item of a tuple cannot be changed**, as in Python: `t[0] = 8` and `t[0] += 1` built in 0.5.0
-  and are compile errors. Write a new tuple, `t = (8, t[1])`, which runs as fast, or use a `Struct`,
-  whose fields can change ([Tuples](docs/reference/collection-types.md#tuples), roadmap
-  1.7.121.10).
-- **The errors of blended stars grow.** `PSFPhotometry` counts a pixel in the boxes of several stars
-  of a group once, as Photutils 3.2.0 does, not once for each star. Where boxes overlap the errors
-  were too small, by an eighth in the reference page's example, and places and fluxes move by
-  less than their errors. Stars fitted alone keep every digit
-  ([page](docs/reference/photutils-coverage.md#faults-fixed-in-photutils-320), roadmap 4.7.64).
 
 ### Added
 
@@ -269,7 +308,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   4.7.43).
 - A second end-to-end benchmark of Photutils-Baryon: nine galaxies, among them one cut by the edge
   and one behind a masked star, measured by isophotes, profiles, curves of growth and Sérsic fits.
-  All 485 isophotes have Photutils' bits, and take 0.8 s on one core instead of 77
+  The isophotes take 0.16 s on one core where Photutils 3.2.0 takes 3.1
   ([galaxy field](bench/photutils/galaxies/README.md), roadmap 4.7.41).
 - [From a raw frame to a catalog](docs/guide/astronomy-survey.md), a guide page for astronomers who
   know Photutils: one image from its sky to its fitted stars and the shape of a galaxy, checked
@@ -697,26 +736,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   program before. `star.radial_velocity_correction(obstime=t, location=site)` gives what the Earth's
   motion adds to a measured velocity ([reference](docs/reference/sky-velocities.md), roadmap
   4.2.18.14 and 4.2.18.17).
-- **`WCS` reads spectral cubes and radio images**, headers of 3 or more axes: `w.celestial`,
-  `w.sub([1, 2])` or `WCS(header, naxis=2)` gives the image's system. Solar images, whose axes are
-  in arcseconds, are read too. All raised `ValueError` before
-  ([reference](docs/reference/astrobaryon-wcs.md#cubes-and-radio-images), roadmap 4.2.18.48).
-- **13 more map projections in `WCS`**: Mollweide `MOL`, `SFL`, `PAR` and HEALPix's `HPX` for maps
-  of the whole sky, `ZPN` of the VISTA and UKIRT cameras, the slant `SIN` and `NCP` of
-  interferometers, `CYP`, `PCO`, `BON` and the conics `COP`, `COE`, `COD` and `COO`. They raised
-  `ValueError` before ([reference](docs/reference/astrobaryon-wcs.md#making-a-system), roadmap
-  4.2.18.50).
-- **`WCS` maps the points of spectra and cubes**: `w.pixel_to_world_values(channel)` for one axis,
-  `(x, y, z)` for three, and arrays with a row for each point for any number; `w.spectral` takes the
-  spectrum's axis out of a cube. Wavelengths, frequencies and velocities come in metres, hertz and
-  metres per second whatever the header's unit, as in AstroPy
-  ([reference](docs/reference/astrobaryon-wcs.md#spectra-and-the-points-of-a-cube), roadmap
-  4.2.18.49).
-- **`WCS` reads the TPV distortion** of DECam, PTF and other survey images solved with SCAMP, under
-  its own name and in older headers as `TAN` with `PVi_5` or higher. It raised `ValueError` before,
-  and `CCDData.read` left `wcs` as None
-  ([reference](docs/reference/astrobaryon-wcs.md#the-distortion-of-survey-cameras), roadmap
-  4.2.18.47).
 - **Assignment to several targets**, `rows = columns = 100` and `self.x = self.y = 0.0`, for values
   copied by their bits; for a list, an array or a `str`, which Python would share, the error shows the
   lines to write ([Several targets](docs/reference/values-and-references.md#several-targets), roadmap
@@ -1197,7 +1216,7 @@ Changes merged since 0.5.0. They become the notes of the next release.
   the call mixes types, `rows.writerow([name, 1.5, None])`. `open` takes `newline=""`, which reads
   line ends as they are ([Writing rows](docs/reference/csv-files.md#writing-rows), roadmap 1.7.110).
 - **`next(it, default)`**, which gives the default at the end of an iterator, and
-  `next((s for s in stars if s.hot), None)`, the first value that passes a test
+  `next((s.copy() for s in stars if s.hot), None)`, the first value that passes a test
   ([Iterators](docs/reference/syntax.md#iterators), roadmap 1.7.109).
 - `min`, `max`, `sum`, `any` and `all` take whatever a `for` loop goes over: `max(d.values())`,
   `max(d, key=f)`, `sum(range(n))`, `min(text)`. So do `list` and `sorted` of an iterator class;
@@ -1785,16 +1804,62 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - [Coming from Python](docs/guide/coming-from-python.md), a guide page in the order of Python's
   official tutorial: each program in Python and in Baryon, printing the same, and what had to
   change (roadmap 0.8.27, 1.7.121, [#2859](https://github.com/Baryon-Lang/Baryon/pull/2859)).
+- **`ax.invert_yaxis()` and `ax.invert_xaxis()`** turn a plot's axis around, as magnitudes and right
+  ascension are drawn, and `ax.grid` takes `axis`, `color`, `linestyle`, `linewidth` and `alpha`
+  ([Turning an axis around](docs/reference/plotting.md#turning-an-axis-around), roadmap 4.2.19.35).
+- Small names of AstroPy that everyday scripts use: `LinearLSQFitter(calc_uncertainties=True)` finds
+  the covariance of a linear fit, `fit_info.param_cov`, and the other least-squares fitters, which
+  always find it, take the argument too; `WCS.footprint_contains(coord)`,
+  `w.proj_plane_pixel_scales()` and `w.proj_plane_pixel_area()`; `max`, `min`, `argmax` and `argmin`
+  of an `Angle`, `Latitude` or `Longitude` that holds many, so `altaz.alt.argmax()` is when a star
+  stands highest; `print(cosmo)` writes AstroPy's text; and `errorbar` takes `alpha=` (roadmap
+  4.2.19.33).
+- `integrate.odeint`, SciPy's older solver of differential equations, with LSODA's steps, a Jacobian
+  or its bands, and `tfirst` ([reference](docs/reference/odeint.md), roadmap 3.19.12).
+- `interpolate.splprep`, a smooth curve through points of a plane or of space; `roots` and `solve`
+  on a `CubicSpline` or `PPoly`, which find where it takes a value; `splint`, `sproot`, `spalde`,
+  `make_splrep` and `generate_knots` ([reference](docs/reference/spline-curves.md), roadmap
+  3.21.10).
+- `interpolate.bisplrep` with `bisplev`, `SmoothBivariateSpline` and `LSQBivariateSpline`: a smooth
+  surface near readings at scattered points ([reference](docs/reference/smooth-surfaces.md), roadmap
+  3.21.11).
+- `stats.truncnorm`, a normal distribution cut off at two ends, and `stats.hypergeom`;
+  `special.jn_zeros`, `yn_zeros`, `jnp_zeros` and `ynp_zeros`; and `ifft`, `ifft2`, `fftn` and
+  `ifftn` of real arrays (roadmap 3.23.4).
+- An error for a NumPy name without its import says where that name lives: `np.isnan(a)` shows
+  `from math import isnan`, `np.sum(a)` shows `a.sum(...)`, and `sqrt` or `stats` alone shows its
+  import. `a.ravel()` shows `a.flatten()`, which takes a parameter too, and `Array.mgrid[...]` shows
+  `Array.indices` (roadmap 1.14.46).
+- **One `with` opens several files**, `with open(a) as old, open(b, "w") as new:`, as in Python,
+  and takes files and context managers together
+  ([Text files](docs/reference/files-and-processes.md#text-files), roadmap 1.7.131).
+- [Ten everyday astronomy programs](docs/guide/astronomy-examples.md), a guide page of short jobs,
+  each beside its AstroPy version: a night's frames calibrated and stacked, a varying star, a
+  catalog match, an observing plan, a color-magnitude diagram, a color picture, a fitted line, a
+  folded period, a table with units and a cutout (roadmap 4.2.19.36).
+- **`WCS` reads spectral cubes and radio images**, headers of 3 or more axes: `w.celestial`,
+  `w.sub([1, 2])` or `WCS(header, naxis=2)` gives the image's system. Solar images, whose axes are
+  in arcseconds, are read too. All raised `ValueError` before
+  ([reference](docs/reference/astrobaryon-wcs.md#cubes-and-radio-images), roadmap 4.2.18.48).
+- **13 more map projections in `WCS`**: Mollweide `MOL`, `SFL`, `PAR` and HEALPix's `HPX` for maps
+  of the whole sky, `ZPN` of the VISTA and UKIRT cameras, the slant `SIN` and `NCP` of
+  interferometers, `CYP`, `PCO`, `BON` and the conics `COP`, `COE`, `COD` and `COO`. They raised
+  `ValueError` before ([reference](docs/reference/astrobaryon-wcs.md#making-a-system), roadmap
+  4.2.18.50).
+- **`WCS` maps the points of spectra and cubes**: `w.pixel_to_world_values(channel)` for one axis,
+  `(x, y, z)` for three, and arrays with a row for each point for any number; `w.spectral` takes the
+  spectrum's axis out of a cube. Wavelengths, frequencies and velocities come in metres, hertz and
+  metres per second whatever the header's unit, as in AstroPy
+  ([reference](docs/reference/astrobaryon-wcs.md#spectra-and-the-points-of-a-cube), roadmap
+  4.2.18.49).
+- **`WCS` reads the TPV distortion** of DECam, PTF and other survey images solved with SCAMP, under
+  its own name and in older headers as `TAN` with `PVi_5` or higher. It raised `ValueError` before,
+  and `CCDData.read` left `wcs` as None
+  ([reference](docs/reference/astrobaryon-wcs.md#the-distortion-of-survey-cameras), roadmap
+  4.2.18.47).
 
 ### Fixed
 
-- `WCS` turns `RA` and `DEC` axes that name no projection by `CROTA2`, which it left out, and
-  counts them as celestial, as AstroPy does: `pixel_to_world` gives a `SkyCoord`
-  ([#2938](https://github.com/Baryon-Lang/Baryon/issues/2938), found by Claude, roadmap 4.2.18.51).
-- `WCS` no longer leaves out, without a word, the axes a header describes past `NAXIS`
-  ([#2939](https://github.com/Baryon-Lang/Baryon/issues/2939)) and a lookup-table distortion
-  ([#2940](https://github.com/Baryon-Lang/Baryon/issues/2940)), both found by Claude (roadmap
-  4.2.18.51).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
@@ -2014,6 +2079,42 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `Background2D` uses a box with exactly `exclude_percentile` percent of its pixels masked for every
   percentage ([#2917](https://github.com/Baryon-Lang/Baryon/issues/2917), found by Claude, roadmap
   4.7.64).
+- `special.fresnel` keeps its digits for x from 1e9 to 1e13, where it was off by up to 5e-13
+  ([#2934](https://github.com/Baryon-Lang/Baryon/issues/2934), found by Claude, roadmap 1.9.2205).
+- `special.airy` and `airye` are right far below 0, to x = −1e11: they were off by 1e-9 of their
+  size at −1e8, and by more than their size from about −1e13. Below −1e20, where the phase of the
+  waves is lost, they give NaN
+  ([#2943](https://github.com/Baryon-Lang/Baryon/issues/2943), found by Claude, roadmap 1.9.2206).
+- Isophotes fitted with `integrmode="nearest_neighbor"`, and `EllipseGeometry.find_center`, are no
+  longer half a pixel off
+  ([#2945](https://github.com/Baryon-Lang/Baryon/issues/2945), found by Claude,
+  roadmap 4.7.65).
+- The errors of isophotes no longer count samples that share pixels as independent, which made
+  them too small
+  ([#2946](https://github.com/Baryon-Lang/Baryon/issues/2946), found by Claude,
+  roadmap 4.7.65).
+- `Ellipse.fit_image` ends after two uncertain gradients in a row, not one, fits faint galaxies it
+  gave up on, and leaves a fixed ellipticity of 0 alone
+  ([#2947](https://github.com/Baryon-Lang/Baryon/issues/2947), found by Claude,
+  roadmap 4.7.65).
+- `fix_center`, `fix_pa`, `fix_eps` and `linear` of one `fit_image` no longer hold for the next
+  ([#2948](https://github.com/Baryon-Lang/Baryon/issues/2948), found by Claude,
+  roadmap 4.7.65).
+- `Ellipse` leaves out pixels of NaN and infinity, and a masked central pixel gives an isophote of
+  NaN instead of `IndexError`
+  ([#2949](https://github.com/Baryon-Lang/Baryon/issues/2949), found by Claude,
+  roadmap 4.7.65).
+- `build_ellipse_model` no longer swings round where the position angle passes 0 or 180 degrees,
+  draws the last isophote, and raises `ValueError` for too few isophotes instead of a panic
+  ([#2950](https://github.com/Baryon-Lang/Baryon/issues/2950), found by Claude,
+  roadmap 4.7.65).
+- `WCS` turns `RA` and `DEC` axes that name no projection by `CROTA2`, which it left out, and
+  counts them as celestial, as AstroPy does: `pixel_to_world` gives a `SkyCoord`
+  ([#2938](https://github.com/Baryon-Lang/Baryon/issues/2938), found by Claude, roadmap 4.2.18.51).
+- `WCS` no longer leaves out, without a word, the axes a header describes past `NAXIS`
+  ([#2939](https://github.com/Baryon-Lang/Baryon/issues/2939)) and a lookup-table distortion
+  ([#2940](https://github.com/Baryon-Lang/Baryon/issues/2940)), both found by Claude (roadmap
+  4.2.18.51).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
