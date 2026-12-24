@@ -306,8 +306,8 @@ def main() -> Raises[None, RuntimeError]:
     prints("curve-fit-both-ways", program, "True True\nTrue\nTrue\n").unwrap();
 }
 
-/// The first guess written as a list, as `SciPy`'s scripts have it, gives the bits of the same guess
-/// in an array, for two to six parameters, with and without bounds, by place and by name (roadmap
+/// The first guess written as a list, as in `SciPy`'s scripts, gives the bits of the same guess in
+/// an array, for two to six parameters, with and without bounds, by place and by name (roadmap
 /// 3.20.20).
 #[test]
 fn a_guess_in_a_list_is_one_in_an_array() {
