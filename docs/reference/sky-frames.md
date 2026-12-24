@@ -229,4 +229,4 @@ Galactic centre and that a position cannot be made in Galactocentric.
 - A coordinate made in Galactocentric: the constructors take angles, so one made there by name
   stops the program; transform a position into the frame instead.
 - AstroPy's `galactocentric_frame_defaults`, which switches to the `"pre-v4.0"` parameter set.
-- AstroPy's other frames: Galactic LSR, TEME and the rest.
+- AstroPy's other frames: Galactic LSR and the rest.
