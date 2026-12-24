@@ -168,7 +168,7 @@ a compile error that names it.
 lists them in its `Raises`, as with any [error](errors.md).
 
 - `OSError` when the file cannot be opened or read, or a page's compressed bytes cannot be
-  decompressed.
+  decompressed. A page is unpacked no further than the size its header gives.
 - `ValueError` when the file is not what the schema says. Its `message` names the file and
   the column:
 
