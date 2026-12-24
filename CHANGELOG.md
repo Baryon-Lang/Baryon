@@ -644,6 +644,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   an `exp` takes 2.6 nanoseconds an element where half pass, 5.7 in 0.5.0, and 2.7 where nearly
   all do, 4.7 in 0.5.0; where one in fifty does, 0.9 instead of 0.7. It needs `clang` 17 or newer
   ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.30).
+- Faster: such a loop computes eight at a time too where the test reads one array and the function
+  takes an element of another, `if u[i] < c: total += exp(-x[i])`. Where half the elements of 6
+  million pass it takes 2.0 nanoseconds an element, where it took 6.3, with the same bits; where one
+  in ten or fewer of a short array does, it can take up to half a nanosecond longer
+  ([In loops](docs/reference/array-functions.md#in-loops), roadmap 2.30).
 - Faster: a loop that takes its `exp`, `sin` or `cos` through a small function of the program, such
   as `bell(x[i], center, width)`, computes eight elements at a time as if it held the formula
   itself, with the same bits: 1.7 nanoseconds an element where it took 5.3

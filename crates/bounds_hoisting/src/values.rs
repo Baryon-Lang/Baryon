@@ -73,26 +73,14 @@ pub(crate) fn hoistable(
     inner: &[CountedLoop<'_>],
     predecessors: &[Vec<usize>],
 ) -> (Vec<Hoisted>, Vec<Range>) {
-    let mut analysis = Analysis {
-        body,
-        counted,
-        inner: Vec::new(),
-        guards: Vec::new(),
-    };
-    analysis.guards = analysis.guards(predecessors);
-    let ranges = inner.iter().filter_map(|inner| analysis.range(inner));
-    let ranges: Vec<Range> = ranges.collect();
-    analysis.inner = inner
-        .iter()
-        .filter(|inner| ranges.iter().any(|range| range.counter == inner.counter))
-        .collect();
+    let (analysis, ranges) = Analysis::new(body, counted, inner, predecessors);
     let checks = counted.blocks.iter();
     let checks = checks.filter_map(|&block| analysis.check(block)).collect();
     (checks, ranges)
 }
 
 /// What the analysis of one loop reads.
-struct Analysis<'a, 'db> {
+pub(crate) struct Analysis<'a, 'db> {
     /// The body.
     body: &'a Body<'db>,
     /// The loop.
@@ -104,9 +92,51 @@ struct Analysis<'a, 'db> {
 }
 
 /// A position in a body: a block, and the number of its statements that run before it.
-type Position = (usize, usize);
+pub(crate) type Position = (usize, usize);
 
-impl<'db> Analysis<'_, 'db> {
+impl<'a, 'db> Analysis<'a, 'db> {
+    /// The analysis of `counted`, and the range of each counter of the loops `inner` inside it
+    /// whose range is known before it. `predecessors` holds the blocks that jump to each block.
+    pub(crate) fn new(
+        body: &'a Body<'db>,
+        counted: &'a CountedLoop<'db>,
+        inner: &'a [CountedLoop<'db>],
+        predecessors: &[Vec<usize>],
+    ) -> (Self, Vec<Range>) {
+        let mut analysis = Self {
+            body,
+            counted,
+            inner: Vec::new(),
+            guards: Vec::new(),
+        };
+        analysis.guards = analysis.guards(predecessors);
+        let ranges = inner.iter().filter_map(|inner| analysis.range(inner));
+        let ranges: Vec<Range> = ranges.collect();
+        analysis.inner = inner
+            .iter()
+            .filter(|inner| ranges.iter().any(|range| range.counter == inner.counter))
+            .collect();
+        (analysis, ranges)
+    }
+
+    /// The local whose value `index`, read at `at`, holds unchanged: the counter of the loop or of
+    /// one inside it, or a local the loop does not write.
+    pub(crate) fn same_as(&self, index: Local, at: Position) -> Option<Local> {
+        let value = self.value(&Place::from(index), at, &mut Vec::new(), 0)?;
+        self.plain(&value)
+    }
+
+    /// The local `value` is, when it is one alone.
+    pub(crate) fn plain(&self, value: &Affine) -> Option<Local> {
+        match value.terms.as_slice() {
+            [term] if term.is_plain() && value.offset == 0 => Some(match term.factor {
+                Factor::Counter => self.counted.counter,
+                Factor::Invariant(local) | Factor::Inner(local) => local,
+            }),
+            _ => None,
+        }
+    }
+
     /// The index check that ends block `block`, as lowering writes it, when it can be hoisted:
     ///
     /// ```text
@@ -433,7 +463,7 @@ impl<'db> Analysis<'_, 'db> {
 ///
 /// Cost: one walk over the blocks the entry reaches without `first`. Few checks need the answer,
 /// so each walk is worth far less than finding every block's dominators for every loop.
-fn dominates(body: &Body<'_>, first: usize, then: usize) -> bool {
+pub(crate) fn dominates(body: &Body<'_>, first: usize, then: usize) -> bool {
     let mut seen = vec![false; body.blocks.len()];
     seen[first] = true;
     let mut pending = vec![0];

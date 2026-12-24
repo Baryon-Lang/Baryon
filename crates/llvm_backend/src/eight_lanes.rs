@@ -18,7 +18,8 @@
 //! does. `clang` before version 17 calls it without that answer, for every element, so
 //! [`without_masks`](crate::without_masks) takes its name out of a module for them, and the calls
 //! stay one at a time. So do they where the test also guards an element that LLVM could
-//! [reach](crate::tested_memory) only one iteration at a time, and in a loop that holds another.
+//! [reach](crate::tested_memory) only one iteration at a time, and in a loop that holds another. The
+//! `bounds_hoisting` crate reads what it can before the test (roadmap 2.30).
 //!
 //! A sine and a cosine of one angle share a function of eight that gives both (roadmap 1.13.31).
 //!
@@ -35,7 +36,7 @@
 use crate::flow::{leaves_early, loop_blocks, passed_by, predecessors};
 use crate::helpers::Helper;
 use crate::math::is_intrinsic;
-use crate::tested_memory::reached_by_some;
+use crate::tested_memory::{reached_by_some, reads_early};
 use crate::ty::Types;
 use crate::unchanging::Unchanging;
 use mir::{BlockId, Body, Builtin, Callee, MathFunction, TerminatorKind};
@@ -78,6 +79,8 @@ pub(crate) struct Loop {
     mixed: bool,
     /// The blocks that may be passed by and call a function of arguments no iteration changes.
     unchanging: BTreeSet<usize>,
+    /// The blocks every iteration runs that [read an element early](reads_early).
+    early: BTreeSet<usize>,
 }
 
 impl Loop {
@@ -173,6 +176,9 @@ impl Lanes {
                         || reached_by_some(body, &blocks, &skipped)
                         || skipped.iter().any(|&held| helpers[held] == Some(true))
                         || skipped.difference(&unchanging).any(alone),
+                    early: (blocks.difference(&skipped).copied())
+                        .filter(|&held| reads_early(&body.blocks[held]))
+                        .collect(),
                     skipped,
                     unchanging,
                     blocks,
@@ -246,6 +252,13 @@ impl Lanes {
     pub(crate) fn once(&self, block: BlockId) -> bool {
         self.innermost(block)
             .is_some_and(|held| held.unchanging.contains(&block.index()))
+    }
+
+    /// Whether `block` reads an element for a call behind the test it ends in, which eight
+    /// iterations share.
+    pub(crate) fn reads_early(&self, block: BlockId) -> bool {
+        self.innermost(block)
+            .is_some_and(|held| held.shares_tested() && held.early.contains(&block.index()))
     }
 
     /// How eight iterations can share the call in `block`, and notes the loop when they can.
