@@ -84,12 +84,24 @@ half of each.
   list whose first HDU is not a primary one. `close` and the end of a `with` block raise `OSError`
   for both, so a program that only reads files has no other error to name.
 - **`flush` on a list that is not open for update** warns, as in AstroPy, and `close` does nothing.
-- **The whole-file calls are not as careful.** `fits.setval`, `delval`, `append`, `update` and
-  `writeto(..., overwrite=True)` write over the old file, as AstroPy's do. Use `mode="update"` where a
-  file has no copy.
 - **Cost:** of a file of 256 MB on a local disk, a card changed in place takes less than a millisecond
   once the file itself is on the disk, and a new file 330 ms. AstroPy, which does not wait for the
   disk, takes 2 and 100 ms. An HDU with a checksum is read to sum it, a few megabytes at a time.
+
+## The calls that write in one step
+
+They keep the old file as safe (roadmap 4.2.19.17):
+
+- **`fits.setval`, `fits.delval`, `fits.append` and `fits.update`** save as `hdul.flush` does. A
+  `fits.setval` whose header keeps its length is made in place: less than a millisecond in a file of
+  256 MB. The others, and a longer header, write a new file, 210 ms for the same one.
+- **`writeto` with `overwrite=True`**, of an image, a table, an HDU, a list or a compressed image,
+  also writes a new file and then gives it the old one's name, so a failed write or a killed program
+  leaves the old file. It does not wait until the disk holds the new file, which would take most of
+  the time of a program that writes many small ones. After a loss of power the disk may then hold
+  neither, which depends on its file system.
+- **`writeto` writes over the old file itself** when that is a device, has a second hard link, or is in
+  a folder where the program may make no file. A failure can then leave half a file.
 
 ## Not built yet
 

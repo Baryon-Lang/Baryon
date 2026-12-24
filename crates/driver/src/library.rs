@@ -234,6 +234,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "fits_make",
     "fits_open",
     "fits_opening",
+    "fits_plan",
     "fits_plio",
     "fits_quantize",
     "fits_rice",

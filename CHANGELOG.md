@@ -56,6 +56,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `hdul.close()`, as in AstroPy. A crash or a full disk halfway loses nothing: small header changes
   are written card by card, and anything else is a new file that takes the old one's place once it
   is whole ([reference](docs/reference/fits-updates.md), roadmap 4.2.19.16).
+- **Writing over a FITS file keeps the old one until the new one is whole.** `fits.setval`, `delval`,
+  `append`, `update` and every `writeto(..., overwrite=True)` left half a file when the disk filled
+  up or the program was killed. `fits.setval` in a file of 256 MB now takes 0.5 ms, from 250
+  ([reference](docs/reference/fits-updates.md#the-calls-that-write-in-one-step), roadmap 4.2.19.17).
 - **`hdu.section`** reads a part of a FITS image and leaves the rest in the file, as in AstroPy:
   `cutout: Array[f32, 2] = hdul[1].section[4000:4100, 4000:4100]`; and `fits.table_to_hdu` makes an
   HDU of a table ([reference](docs/reference/data-files.md#reading-a-part-of-an-image), roadmap

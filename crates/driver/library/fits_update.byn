@@ -13,8 +13,9 @@ from pathlib import Path
 from fits import Header
 from fits_card_class import VerifyError
 from fits_make import image_reset, laid_out, layout_of
-from fits_open import HDU, HDUList, written
+from fits_open import HDU, HDUList
 from fits_opening import fitsopen
+from fits_plan import Plan
 from fits_tiles_header import plain, text, value
 
 
@@ -24,13 +25,16 @@ def hdu_appended(
     """`fits.append(name, data, header, checksum=checksum)`, `hdu` being the primary HDU, or the
     table, of `data` and `header`: a file that is not there or is empty is written as
     `fits.writeto` writes it, and any other gets the HDU at its end, as an extension, its own
-    bytes unchanged. Cost: the file is read whole and written again."""
+    bytes unchanged. Cost: a copy of the file, which the system makes."""
     if not Path(name).exists() or os.path.getsize(name) == 0:
         hdu.writeto(name, overwrite=True, checksum=checksum)
         return
     fitsopen(name)
     added = (hdu._turned(False) if hdu._place.primary else hdu)._bytes(name, checksum, False)
-    written([Array.fromfile(name, u8), added], name, True)
+    plan = Plan()
+    plan.copied(name, 0, os.path.getsize(name))
+    plan.data(added)
+    plan.save(name)
 
 
 def hdu_updated(
@@ -66,13 +70,19 @@ def _replaced(
     made = hdu._bytes(name, False, False)
     hdul._hdus[place] = hdu
     hdul._checked()
-    whole = Array.fromfile(name, u8)
+    length = os.path.getsize(name)
     # The primary HDU's header is written again only to say that extensions follow.
     first = _end(hdul, 0)
     says = plain(value(hdul._hdus[0].header._cards, "EXTEND")) == "T"
-    primary = whole[:first].copy() if says else hdul._hdus[0]._bytes(name, False, True)
-    after = whole[min(end, len(whole)) :].copy()
-    written([primary, whole[first:start].copy(), made, after], name, True)
+    plan = Plan()
+    if says:
+        plan.copied(name, 0, start)
+    else:
+        plan.data(hdul._hdus[0]._bytes(name, False, True))
+        plan.copied(name, first, start - first)
+    plan.data(made)
+    plan.copied(name, min(end, length), length - min(end, length))
+    plan.save(name)
 
 
 def _end(hdul: HDUList, place: int) -> int:

@@ -1,5 +1,6 @@
-//! `hdul.flush()`: saving the HDUs of a FITS file opened with `mode="update"` (roadmap 4.2.19.16)
-//! so that no failure loses the file. `<std>/fits_save.byn` gives the whole file as a list of
+//! Saving a FITS file that is there already so that no failure loses it: `hdul.flush()` of one
+//! opened with `mode="update"` (roadmap 4.2.19.16), and the calls that change a file at once, such as
+//! `fits.setval` (4.2.19.17). `<std>/fits_plan.byn` gives the whole file as a list of
 //! parts, and this module finds the cheapest safe way to it:
 //!
 //! - **Nothing**, when the file holds these bytes already.
@@ -13,11 +14,12 @@
 //! - **A new file** beside the old one, renamed over it when all of it is on the disk
 //!   ([`replace`]): the old file or the new one is there, whole.
 
-use super::{BLOCK, CARD, OsFailure};
-use crate::files::replacing::replace;
+use super::{BLOCK, BUFFER, CARD, OsFailure};
+use crate::files::replacing::{Replacement, replace};
 use std::fs::{self, File};
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{FileExt, MetadataExt};
+use std::path::Path;
 
 /// The bytes a system writes in one go: a page of memory, or a part of one, and a sector of a disk.
 const PAGE: u64 = 4096;
@@ -75,6 +77,27 @@ impl Part<'_> {
 /// and with `INVALID_INPUT` for a plan that is not one.
 pub(crate) fn save(path: &str, plan: &[u8]) -> Result<(), OsFailure> {
     saved(path, plan).map_err(|error| OsFailure::from_io(&error, path))
+}
+
+/// Makes what `emit` writes the FITS file at `path`, whatever was there: a program stopped halfway
+/// leaves the old file, where it can be replaced ([`Replacement::over`]).
+///
+/// # Errors
+///
+/// Fails as the operating system does.
+pub(crate) fn write_whole(
+    path: &str,
+    emit: impl FnOnce(&mut dyn Write) -> io::Result<()>,
+) -> Result<(), OsFailure> {
+    let written = || {
+        let mut new = Replacement::over(Path::new(path))?;
+        let mut writer = BufWriter::with_capacity(BUFFER, new.file());
+        emit(&mut writer)?;
+        writer.flush()?;
+        drop(writer);
+        new.finish()
+    };
+    written().map_err(|error| OsFailure::from_io(&error, path))
 }
 
 /// [`save`], with the system's error.

@@ -4,16 +4,127 @@
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, BufWriter, Write};
-use std::path::Path;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
 
-/// Makes what `contents` writes the file at `path` in one step: it is written to a new file beside
-/// it, flushed to the disk, then renamed over it, so a program that stops partway, a crash or a
-/// full disk leave the old file or the new one, never one cut short.
-///
-/// The new file is `.<name>.baryon-<process>` in the same directory, since a rename is atomic
-/// only within one file system, and it takes the old file's permissions before anything is written
-/// to it. It is removed when anything fails; a process that is killed leaves it. A symbolic link at
-/// `path` is replaced by the file, not followed.
+/// A file being written that takes the place of another when [`Replacement::finish`] says it is
+/// whole, so a program that stops partway, a crash or a full disk leave the old file or the new
+/// one, never one cut short. Dropped before that, the new file is removed; a process that is killed
+/// leaves it.
+#[derive(Debug)]
+pub(super) struct Replacement {
+    /// The file to write to.
+    file: fs::File,
+    /// Its path and the one it takes, or `None` when it is written where it stays, and once it has
+    /// taken its place.
+    places: Option<(PathBuf, PathBuf)>,
+}
+
+impl Replacement {
+    /// A new file beside the one at `path`, `.<name>.baryon-<process>` in the same directory, since
+    /// a rename is atomic only within one file system. It has the old file's permissions before
+    /// anything is written to it. A symbolic link at `path` is replaced by the file, not followed.
+    ///
+    /// # Errors
+    ///
+    /// Fails as the operating system does.
+    fn beside(path: &Path) -> io::Result<Self> {
+        let name = path
+            .file_name()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the path names no file"))?;
+        let mut temporary = OsString::from(".");
+        temporary.push(name);
+        temporary.push(format!(".baryon-{}", std::process::id()));
+        let temporary = path.with_file_name(temporary);
+        let old = fs::metadata(path).ok();
+        let mut options = fs::File::options();
+        options.write(true).create(true).truncate(true);
+        if let Some(old) = &old {
+            // Made with the old permissions, so nobody else can open it even for a moment; the
+            // second step gives back what the process's own mask took away.
+            options.mode(old.mode());
+        }
+        let new = Self {
+            file: options.open(&temporary)?,
+            places: Some((temporary, path.to_owned())),
+        };
+        if let Some(old) = old {
+            new.file.set_permissions(old.permissions())?;
+        }
+        Ok(new)
+    }
+
+    /// The file to write what `path` is to hold from now on, whatever it held. A plain file is
+    /// replaced, through a symbolic link too. What cannot be replaced is emptied and written to: a
+    /// device, a file with a second hard link, which would be parted from it, one that is read-only,
+    /// which then fails, or one in a folder that lets no file be made. A path that names nothing is
+    /// a new file there.
+    ///
+    /// # Errors
+    ///
+    /// Fails as the operating system does.
+    pub(super) fn over(path: &Path) -> io::Result<Self> {
+        let plain = fs::metadata(path)
+            .is_ok_and(|old| old.is_file() && old.nlink() == 1 && !old.permissions().readonly());
+        if plain {
+            match Self::beside(&fs::canonicalize(path)?) {
+                Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {}
+                made => return made,
+            }
+        }
+        Ok(Self {
+            file: fs::File::create(path)?,
+            places: None,
+        })
+    }
+
+    /// A new file at `path`, where nothing may be yet.
+    ///
+    /// # Errors
+    ///
+    /// Fails as the operating system does, with `AlreadyExists` when something is there.
+    pub(super) fn fresh(path: &Path) -> io::Result<Self> {
+        Ok(Self {
+            file: fs::File::create_new(path)?,
+            places: None,
+        })
+    }
+
+    /// The file to write to.
+    pub(super) fn file(&mut self) -> &mut fs::File {
+        &mut self.file
+    }
+
+    /// Puts the file in the place of the old one; one written where it stays is done already.
+    ///
+    /// The bytes may not be on the disk yet: whoever changes a part of a file, whose rest a loss of
+    /// power must not take, sends them there first, as [`replace`] does. Waiting for the disk costs
+    /// a program that writes many small files most of its time.
+    ///
+    /// # Errors
+    ///
+    /// Fails as the operating system does; the old file is then still there.
+    pub(super) fn finish(mut self) -> io::Result<()> {
+        if let Some((temporary, path)) = &self.places {
+            fs::rename(temporary, path)?;
+            self.places = None;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Replacement {
+    /// Removes a file that never took its place. The error that kept it from that is the one to
+    /// report, not one from here.
+    fn drop(&mut self) {
+        if let Some((temporary, _)) = &self.places {
+            let _ = fs::remove_file(temporary);
+        }
+    }
+}
+
+/// Makes what `contents` writes the file at `path` in one step, through [`Replacement::beside`],
+/// once all of it is on the disk.
 ///
 /// # Errors
 ///
@@ -23,27 +134,10 @@ pub(super) fn replace(
     path: &Path,
     contents: impl FnOnce(&mut fs::File) -> io::Result<()>,
 ) -> io::Result<()> {
-    let name = path
-        .file_name()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the path names no file"))?;
-    let mut temporary = OsString::from(".");
-    temporary.push(name);
-    temporary.push(format!(".baryon-{}", std::process::id()));
-    let temporary = path.with_file_name(temporary);
-    let written = (|| {
-        let mut file = fs::File::create(&temporary)?;
-        if let Ok(old) = fs::metadata(path) {
-            file.set_permissions(old.permissions())?;
-        }
-        contents(&mut file)?;
-        file.sync_all()?;
-        fs::rename(&temporary, path)
-    })();
-    if written.is_err() {
-        // The first error is the one to report; the new file may not exist at all.
-        let _ = fs::remove_file(&temporary);
-    }
-    written
+    let mut new = Replacement::beside(path)?;
+    contents(new.file())?;
+    new.file().sync_all()?;
+    new.finish()
 }
 
 /// [`replace`] for `contents` that writes a little at a time, through a buffer of `size` bytes.

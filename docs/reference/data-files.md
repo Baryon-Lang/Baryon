@@ -519,8 +519,9 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 - **A new type of number is stored right.** AstroPy keeps the `BZERO` card of an image of unsigned
   integers when its `data` is set to floats, so the file reads back wrong, and may keep the old
   `DATASUM`; here both follow the data.
-- **Cost:** `fits.append` and `fits.update` read the file and write it whole. To add many HDUs,
-  collect them in a `fits.HDUList` and write once.
+- **Cost:** `fits.append` and `fits.update` copy the file, and [keep the old one until the copy is
+  whole](fits-updates.md#the-calls-that-write-in-one-step). To add many HDUs, collect them in a
+  `fits.HDUList` and write once.
 
 ### Changing and listing a file
 
@@ -558,8 +559,9 @@ No.    Name      Ver    Type      Cards   Dimensions   Format
 | `fits.delval(filename, keyword, ext=0)` | deletes every card `keyword` |
 | `fits.info(filename)` | prints a line for each HDU: its number, name, version, type, number of cards, size and what it holds |
 
-- **Every other byte stays as it is.** The file is read and written whole, so changing several
-  cards of a large file is faster with `fits.getheader` and one `fits.writeto`.
+- **Every other byte stays as it is.** A header that keeps its length is changed in place, and a
+  longer or shorter one makes a new file; [a crash loses neither](fits-updates.md#the-calls-that-write-in-one-step).
+  To change several cards, open the file once with [`mode="update"`](fits-updates.md).
 - **An error changes nothing.** A missing `before`, `after` or, for `delval`, `keyword` raises
   `KeyError` with AstroPy's message. AstroPy has by then changed the value, and saves it.
 - **The cards that say how the data is laid out**, from `SIMPLE` or `XTENSION` to the last
