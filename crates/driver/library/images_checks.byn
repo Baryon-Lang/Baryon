@@ -45,6 +45,21 @@ def check_count(name: str, setting: int, low: int, high: int) -> Raises[None, Va
         raise ValueError(f"{name} is {low} to {high}, not {setting}")
 
 
+def check_seed(seed: int) -> Raises[None, ValueError]:
+    """Refuses a number below 0 as the start of the random numbers, as NumPy does."""
+    if seed < 0:
+        raise ValueError(f"a seed is at least 0, not {seed}")
+
+
+def check_center(center: tuple[f64, f64]) -> Raises[None, ValueError]:
+    """Refuses a centre, in shares of a picture's sides, that is not finite or so far away that a
+    line to it has more pixels than can be counted."""
+    check_finite(center[0])
+    check_finite(center[1])
+    if max(abs(center[0]), abs(center[1])) > 1e9:
+        raise ValueError("a center is at most 1e9 pictures away")
+
+
 def check_same_size(first: tuple[int, int], second: tuple[int, int]) -> Raises[None, ValueError]:
     """Refuses two pictures that do not lie on each other."""
     if first[0] != second[0] or first[1] != second[1]:

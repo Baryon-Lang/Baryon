@@ -477,9 +477,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   included, reads GIF animations and DDS textures, keeps palettes, turns photographs upright, and
   gives their pixels as arrays: `Image.open("moon.png").to_array(f32)`. `resize`, `rotate`, `crop`,
   `paste`, `line`, `rectangle` and `ellipse` give Pillow's pixels, `getchannel` and `putalpha` take
-  and give an alpha, and `Image.save_all` writes animated GIFs. A program's own `images.byn` must be
-  renamed. The module is a preview, whose names and forms may still change (roadmap 4.6.3, 4.6.4,
-  4.6.5, 4.6.13, 4.8.2.3, 4.8.12.3, 4.8.19).
+  and give an alpha, and `Image.save_all` writes animated GIFs. A damaged file is an `OSError` that
+  says what is wrong with it. A program's own `images.byn` must be renamed. The module is a preview,
+  whose names and forms may still change (roadmap 4.6.3, 4.6.4, 4.6.5, 4.6.13, 4.8.2.3, 4.8.12.3,
+  4.8.19, 4.8.58).
 - Faster: `DataFrame.read_csv` reads a file of 128 KiB or more on every core, with the same values
   and the same errors. Ten million rows, 424 MB, take 0.65 s on 4 cores where they took 2.37 s, and
   pandas 3.1 takes 0.20 s. Floats of seventeen digits are read several times as fast. A file under
