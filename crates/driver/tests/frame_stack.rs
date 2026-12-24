@@ -47,26 +47,26 @@ def stacking(first: DataFrame[Trade], second: DataFrame[Trade], several: list[Da
 "#;
     assert_eq!(
         check_one(program),
-        r"error: `concat` takes the frames to stack, written out in a list
+        r#"error: `concat` takes the frames to stack, written out in a list
  --> main.byn:9:9
   |
 9 |     a = concat(first, second)
   |         ^^^^^^^^^^^^^^^^^^^^^ wrong arguments
-  = note: for example `concat([january, february])`; pandas's `axis=`, `join=` and `ignore_index=` are not built
+  = note: for example `concat([january, february])`, with `join="outer"` or `join="inner"` for frames of other columns, or `axis=1` to put them side by side
 
-error: `concat` takes the frames to stack, written out in a list
-  --> main.byn:10:9
+error: two of the frames have a column named `price`
+  --> main.byn:10:24
    |
 10 |     b = concat([first, second], axis=1)
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
-   = note: for example `concat([january, february])`; pandas's `axis=`, `join=` and `ignore_index=` are not built
+   |                        ^^^^^^ one name for two columns
+   = note: rename one first, with `rename(columns={...})`, or leave it out with `drop(columns=...)`
 
 error: `concat` takes the frames to stack, written out in a list
   --> main.byn:11:9
    |
 11 |     c = concat(several)
    |         ^^^^^^^^^^^^^^^ wrong arguments
-   = note: for example `concat([january, february])`; pandas's `axis=`, `join=` and `ignore_index=` are not built
+   = note: for example `concat([january, february])`, with `join="outer"` or `join="inner"` for frames of other columns, or `axis=1` to put them side by side
 
 error: `concat` needs at least one frame to stack
   --> main.byn:12:16
@@ -85,7 +85,7 @@ error: `concat` stacks frames of one schema: this frame is `DataFrame[volume: i6
    |
 14 |     f = concat([first, swapped])
    |                        ^^^^^^^ other columns
-   = note: give the frames the same columns, in one order and of one type, with `df[[...]]`, `rename` or `assign` first
+   = note: give the frames the same columns, in one order and of one type, with `df[[...]]`, `rename` or `assign` first; or say `join="outer"` to keep every column, with gaps, or `join="inner"` to keep those all frames have
 
 error: `concat` stacks frames of one schema: this frame is `DataFrame[price: i64, volume: i64]`, the first is `DataFrame[Trade]`
   --> main.byn:15:24
@@ -98,6 +98,87 @@ error: expected `i64`, found `DataFrame[Trade]`
   --> main.byn:16:18
    |
 16 |     wrong: int = concat([first, first])
-   |                  ^^^^^^^^^^^^^^^^^^^^^^ the annotation says `i64`"
+   |                  ^^^^^^^^^^^^^^^^^^^^^^ the annotation says `i64`"#
+    );
+}
+
+/// The forms for frames of other columns report a column of two types, a column of times that
+/// would have gaps, frames with nothing in common, and an argument that is no literal or that a
+/// frame does not have.
+#[test]
+fn stacks_of_other_columns_are_checked() {
+    let program = r#"
+from astrobaryon.time import Time
+
+
+class Trade(Struct):
+    price: f64
+    volume: i64
+
+
+class Shot(Struct):
+    seen: Time
+    price: f64
+
+
+def stacking(trades: DataFrame[Trade], shots: DataFrame[Shot], how: str):
+    whole = DataFrame({"price": Array([1])})
+    other = DataFrame({"name": Array(["a"])})
+    a = concat([trades, whole], join="outer")
+    b = concat([trades, shots], join="outer")
+    c = concat([trades, other], join="inner")
+    d = concat([trades, trades], join=how)
+    e = concat([trades, trades], keys=["a", "b"])
+    f = concat([trades, 3], axis=1)
+    g: int = concat([trades, other], join="outer")
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: the column `price` is `i64` in this frame and `f64` in one before it
+  --> main.byn:17:25
+   |
+17 |     a = concat([trades, whole], join="outer")
+   |                         ^^^^^ another type
+   = note: make the two one type first, with `assign`
+
+error: the column `seen`, which holds `Time[f64]`, is not in every frame
+  --> main.byn:18:9
+   |
+18 |     b = concat([trades, shots], join="outer")
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ would have gaps
+   = note: a missing time or position has no value to stand for it: use `join="inner"`, or leave the column out with `drop(columns=...)`
+
+error: the frames have no column in common
+  --> main.byn:19:9
+   |
+19 |     c = concat([trades, other], join="inner")
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no columns
+   = note: `join="outer"` keeps every column
+
+error: `concat` takes the frames to stack, written out in a list
+  --> main.byn:20:9
+   |
+20 |     d = concat([trades, trades], join=how)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: for example `concat([january, february])`, with `join="outer"` or `join="inner"` for frames of other columns, or `axis=1` to put them side by side
+
+error: `concat` takes the frames to stack, written out in a list
+  --> main.byn:21:9
+   |
+21 |     e = concat([trades, trades], keys=["a", "b"])
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ wrong arguments
+   = note: to say which frame a row came from, give each frame a column that says so first, with `assign`
+
+error: `concat` stacks frames, found `i64`
+  --> main.byn:22:25
+   |
+22 |     f = concat([trades, 3], axis=1)
+   |                         ^ not a `DataFrame`
+
+error: expected `i64`, found `DataFrame[price: f64 | None, volume: i64 | None, name: str | None]`
+  --> main.byn:23:14
+   |
+23 |     g: int = concat([trades, other], join="outer")
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the annotation says `i64`"#
     );
 }
