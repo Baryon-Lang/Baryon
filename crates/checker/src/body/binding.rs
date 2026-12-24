@@ -67,6 +67,10 @@ impl<'db> Body<'db> {
             if self.netcdf_store(target, value) || self.h5by_store(target, value) {
                 return;
             }
+            // The value is left unchecked: a lookup among them takes its type from the target.
+            if self.file_item_assigned(target) {
+                return;
+            }
             if self.class_store(target, value) {
                 return;
             }
@@ -300,7 +304,10 @@ impl<'db> Body<'db> {
         ) else {
             return;
         };
-        if self.path_part_changed(target) || self.property_changed(target) {
+        if self.path_part_changed(target)
+            || self.file_item_assigned(target)
+            || self.property_changed(target)
+        {
             self.expression(value, None);
             return;
         }
@@ -547,6 +554,9 @@ impl<'db> Body<'db> {
     /// tuple of targets or a loop. Typed first, so `change` can tell a frame's column from an
     /// index (roadmap 1.9.109). Refuses the targets an assignment does (roadmap 1.9.882).
     fn bind_part(&mut self, target: NodeId, ty: Type<'db>, value: Option<NodeId>) {
+        if self.file_item_assigned(target) {
+            return;
+        }
         let held = self.expression(target, None);
         if self.is_class_item(target) || self.is_class_element(target) {
             let message = "storing an item of a class this way is not built yet";

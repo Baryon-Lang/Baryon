@@ -113,6 +113,9 @@ def main() -> Raises[None, KeyError | IndexError | ValueError]:
   such card.
 - **`header.comments[key]`** reads or sets a card's comment, `key` a keyword or an index. A
   commentary card has no comment: it reads as `""`, and setting one leaves the card as it is.
+- **A value or a comment is set by a plain `=` of its own.** `header["N"] += 1` and
+  `header["N"], n = 2, 1` are compile errors: read the value with a type, `n: int = header["N"]`,
+  then write `header["N"] = n + 1`.
 - **A header held elsewhere** works as one in a variable does: `ccd.meta["EXPTIME"] = 30.0`,
   `"FILTER" in ccd.meta`, `frames[i].meta.comments["EXPTIME"] = "seconds"` and, for a header in
   a dict or a tuple, `named["dark"]["EXPTIME"] = 30.0` and `"FILTER" in pair[0]`. `in` tests the
