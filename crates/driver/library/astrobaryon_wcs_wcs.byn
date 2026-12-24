@@ -100,6 +100,46 @@ class WCS(Struct):
         that cannot be set up."""
         return wcs_header(self.wcs, self.sip, relax)
 
+    def calc_footprint(
+        self,
+        header: fits.Header,
+        *,
+        undistort: bool = True,
+        center: bool = True,
+    ) -> Raises[Array[f64, 2], KeyError | ValueError]:
+        """The world coordinates of the image's four corners, from the size `NAXIS1` by `NAXIS2` in
+        `header`. Raises `KeyError` for a header without them, else as the other form."""
+        columns: int = header["NAXIS1"]
+        rows: int = header["NAXIS2"]
+        return self.calc_footprint(undistort=undistort, axes=(columns, rows), center=center)
+
+    def calc_footprint(
+        self,
+        *,
+        undistort: bool = True,
+        axes: tuple[int, int] | None = None,
+        center: bool = True,
+    ) -> Raises[Array[f64, 2], ValueError]:
+        """The world coordinates of the image's four corners, a row `(first, second)` each,
+        clockwise from the bottom left, as AstroPy's `calc_footprint`: the centres of the corner
+        pixels, or with `center=False` their outer corners. The size is `axes`, columns and then
+        rows, or `pixel_shape`. `undistort=False` leaves out the SIP distortion. Raises
+        `ValueError` for a system that cannot transform, and without a size."""
+        shape = self.pixel_shape if axes is None else axes
+        if shape is None:
+            raise ValueError("Image size could not be determined.")
+        low = 1.0 if center else 0.5
+        right, top = float(shape[0]) + 1.0 - low, float(shape[1]) + 1.0 - low
+        x, y = Array([low, low, right, right]), Array([low, top, top, low])
+        if undistort:
+            first, second = self.all_pix2world(x, y, 1)
+        else:
+            first, second = self.wcs_pix2world(x, y, 1)
+        corners = Array.zeros((4, 2))
+        corners[:, 0] = first
+        corners[:, 1] = second
+        return corners
+
     def wcs_pix2world(
         self, x: Array[f64, 1], y: Array[f64, 1], origin: int,
     ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
