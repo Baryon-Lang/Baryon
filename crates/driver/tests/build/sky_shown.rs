@@ -11,7 +11,7 @@ use std::io;
 const PAGE: &str = include_str!("../../../../docs/reference/printing-sky-values.md");
 
 /// What the program `text`, built in the package `name`, prints.
-fn printed(name: &str, text: &str) -> io::Result<String> {
+pub(super) fn printed(name: &str, text: &str) -> io::Result<String> {
     let directory = package(name, &[("main.byn", text)])?;
     let (output, executable) = baryon_build(&directory)?;
     assert!(output.status.success(), "{}", stderr(&output));
@@ -38,7 +38,7 @@ fn apart(line: &str) -> (String, Vec<f64>) {
 /// Compares `actual` with what `AstroPy` printed: character for character on Linux. Elsewhere the
 /// maths library may round a last bit differently, which can move the eighth digit shown, so the
 /// words are compared and each number to 1e-7 of its size.
-fn assert_as_astropy(actual: &str, expected: &str) {
+pub(super) fn assert_as_astropy(actual: &str, expected: &str) {
     for (at, (ours, theirs)) in actual.lines().zip(expected.lines()).enumerate() {
         if cfg!(target_os = "linux") {
             assert_eq!(ours, theirs, "line {}", at + 1);

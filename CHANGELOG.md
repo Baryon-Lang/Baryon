@@ -830,6 +830,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`w.calc_footprint()`** gives the four corners of an image on the sky, and a `WCS` keeps the date of
   the observation, `w.wcs.dateobs` and `w.wcs.mjdobs`, which `to_header` writes, as in AstroPy
   ([reference](docs/reference/astrobaryon-wcs.md#writing-a-header), roadmap 4.2.18.25).
+- **`Time` gives sidereal time and reads and writes patterns:** `sidereal_time`,
+  `earth_rotation_angle`, `strftime`, `strptime`, `isclose` and `abs(t1 - t2)`, each as AstroPy's, and
+  `Time([60310.5, 60311.5], format="mjd")` takes a list
+  ([reference](docs/reference/astrobaryon-time.md#sidereal-time-and-patterns), roadmap 4.2.18.26).
 
 ### Changed
 
@@ -1189,9 +1193,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   is reported as `error: ValueError: no such mass`
   ([reference](docs/reference/errors.md#what-an-error-prints), roadmap 4.2.18.27).
 - `BoxLeastSquares`' `"fast"` method is faster than AstroPy's compiled C, with the same answers to
-  the bit: one star's light curve from a TESS sector takes 1.91 s on one core against 3.16 s, where
-  Baryon was 1.25 times slower ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap
-  4.2.14.9 and 4.2.14.10).
+  the bit: one star's light curve from a TESS sector takes 1.82 s on one core against 3.16 s, where
+  Baryon was 1.25 times slower, and 1.93 s against 3.63 with `objective="snr"`
+  ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap 4.2.14.9, 4.2.14.11 and
+  4.2.14.12).
 
 ### Fixed
 
