@@ -96,8 +96,8 @@ for each phase of each duration of each period.
 `"fast"` is faster than AstroPy's C with the same answers to the bit. AstroPy bins one period at a
 time, and each point waits for the sum of the point before it in its bin. AstroBaryon bins eight
 periods at a time, which fills that wait, and works out the bins of 128 points at once with the
-processor's vector instructions. It takes 128 bytes for each bin of the longest period, where
-AstroPy takes 16. On one star's light curve from TESS (16,556 points every 2 minutes, 33,301
+processor's vector instructions. It takes 128 bytes on each core for each bin of the longest of
+those eight periods, where AstroPy takes 16 for each bin of the longest period of the search. On one star's light curve from TESS (16,556 points every 2 minutes, 33,301
 periods from 0.5 to 13 days, 7 durations), one core of a 2.1 GHz Xeon, release build, best of four:
 
 | Objective | AstroBaryon | AstroPy 8.0.3 |
@@ -108,6 +108,11 @@ periods from 0.5 to 13 days, 7 durations), one core of a 2.1 GHz Xeon, release b
 The signal to noise takes five divisions and a square root for each box, the likelihood two.
 AstroBaryon first holds the boxes, 64 at a time, against the best one so far with products alone,
 and works the objective out only where a box may beat it, so the two cost nearly the same.
+
+Groups of eight periods run on every core, each core with bins of its own, and give the same bits on
+any number of cores: 16,556 points at 8,000 periods and 3 durations take 0.44 s on one core of that
+machine and 0.12 s on four. A search inside a `prange` loop over many stars stays on the core that
+its star has.
 
 What is left is mostly the additions, one for each point at each period, in the order that keeps
 AstroPy's bits, and the division that finds each point's bin. Wider vector instructions than every
