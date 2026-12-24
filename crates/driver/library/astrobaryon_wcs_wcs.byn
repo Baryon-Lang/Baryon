@@ -12,10 +12,10 @@ from coordinates_sky import SkyCoord
 from math import isfinite
 
 from astrobaryon_wcs_header import header_wcsprm
+from astrobaryon_wcs_many import pixels_of, worlds_of
 from astrobaryon_wcs_prm import Setup, Wcsprm, has_scamp, is_celestial, linear_matrix, setup
-from astrobaryon_wcs_prm import to_offsets, to_world
 from astrobaryon_wcs_shown import keywords_text
-from astrobaryon_wcs_sip import Sip, distorted, header_sip, inverse_pixels, relative_focal
+from astrobaryon_wcs_sip import Sip, header_sip, inverse_pixels, relative_focal
 from astrobaryon_wcs_sky import axis_order, celestial_frame, framed_degrees, framed_many
 from astrobaryon_wcs_sky import sky_position, sky_positions
 from astrobaryon_wcs_solve import MANY, NoConvergence, Solution, failure, focal, solve
@@ -153,7 +153,7 @@ class WCS(Struct):
         """The world coordinates of the pixels `(x, y)`, counted from `origin`: 0 as in arrays,
         1 as in FITS. NaN for a pixel outside the projection's domain. Raises `ValueError` for
         a system that cannot transform (see `Wcsprm`). Cost: one pass over the points."""
-        return _pixel_to_world(setup(self.wcs), x, y, origin)
+        return _distorted_to_world(setup(self.wcs), None, x, y, origin)
 
     def wcs_world2pix(
         self, first: Array[f64, 1], second: Array[f64, 1], origin: int,
@@ -327,51 +327,13 @@ class WCS(Struct):
         return (found.x.copy(), found.y.copy())
 
 
-def _world_of(ready: Setup, x: f64, y: f64) -> tuple[f64, f64]:
-    """The world coordinates of the 1-based pixel `(x, y)`."""
-    return to_world(ready, x - ready.crpix[0], y - ready.crpix[1])
-
-
-def _pixel_of(ready: Setup, first: f64, second: f64, shift: f64) -> tuple[f64, f64]:
-    """The pixel of a point of the world, counted so that `shift` turns it 1-based."""
-    u, v = to_offsets(ready, first, second)
-    return (u + ready.crpix[0] - shift, v + ready.crpix[1] - shift)
-
-
-def _pixel_to_world(
-    ready: Setup, x: Array[f64, 1], y: Array[f64, 1], origin: int,
-) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
-    """The world coordinates of each pixel `(x[k], y[k])` counted from `origin`."""
-    if x.shape[0] != y.shape[0]:
-        raise ValueError("Coordinate arrays are not broadcastable to each other")
-    first: Array[f64, 1] = Array.zeros(x.shape[0])
-    second: Array[f64, 1] = Array.zeros(x.shape[0])
-    shift = 1.0 - float(origin)
-    if x.shape[0] < MANY:
-        for k in range(x.shape[0]):
-            first[k], second[k] = _world_of(ready, x[k] + shift, y[k] + shift)
-    else:
-        for k in prange(x.shape[0]):
-            first[k], second[k] = _world_of(ready, x[k] + shift, y[k] + shift)
-    return (first, second)
-
-
 def _world_to_pixel(
     ready: Setup, first: Array[f64, 1], second: Array[f64, 1], origin: int,
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
     """The pixels, counted from `origin`, of each world coordinate `(first[k], second[k])`."""
     if first.shape[0] != second.shape[0]:
         raise ValueError("Coordinate arrays are not broadcastable to each other")
-    x: Array[f64, 1] = Array.zeros(first.shape[0])
-    y: Array[f64, 1] = Array.zeros(first.shape[0])
-    shift = 1.0 - float(origin)
-    if first.shape[0] < MANY:
-        for k in range(first.shape[0]):
-            x[k], y[k] = _pixel_of(ready, first[k], second[k], shift)
-    else:
-        for k in prange(first.shape[0]):
-            x[k], y[k] = _pixel_of(ready, first[k], second[k], shift)
-    return (x, y)
+    return pixels_of(ready, first, second, 1.0 - float(origin))
 
 
 def _solved(
@@ -401,19 +363,6 @@ def _distorted_to_world(
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
     """The world coordinates of each pixel `(x[k], y[k])` counted from `origin`, moved first
     by the SIP distortion `sip` when there is one."""
-    if sip is None:
-        return _pixel_to_world(ready, x, y, origin)
     if x.shape[0] != y.shape[0]:
         raise ValueError("Coordinate arrays are not broadcastable to each other")
-    first: Array[f64, 1] = Array.zeros(x.shape[0])
-    second: Array[f64, 1] = Array.zeros(x.shape[0])
-    shift = 1.0 - float(origin)
-    if x.shape[0] < MANY:
-        for k in range(x.shape[0]):
-            u, v = distorted(sip, x[k] + shift, y[k] + shift)
-            first[k], second[k] = _world_of(ready, u, v)
-    else:
-        for k in prange(x.shape[0]):
-            u, v = distorted(sip, x[k] + shift, y[k] + shift)
-            first[k], second[k] = _world_of(ready, u, v)
-    return (first, second)
+    return worlds_of(ready, sip, x, y, 1.0 - float(origin))

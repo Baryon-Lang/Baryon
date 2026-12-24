@@ -62,7 +62,7 @@ from coordinates_sky_chosen import times_chosen
 from coordinates_sky_chosen import times_repeated
 from coordinates_sky_equal import equal_many, equal_one
 from coordinates_sky_match import catalog_checked, direction, directions, limits_checked
-from coordinates_sky_match import matched, one_held, pairs_within, parsecs_between
+from coordinates_sky_match import matched, one_held, parsecs_between
 from coordinates_sky_motion import SkyMotion, velocity_along, velocity_vector
 from coordinates_sky_offset import SkyOffsetFrame, coord_frame_name, directed, each_directed
 from coordinates_sky_offset import like_many, many_directed, many_offsets_by, not_matching
@@ -72,6 +72,7 @@ from coordinates_sky_fixed import FixedFrame, fixed_place
 from coordinates_sky_numbers import arrays_made, given_arrays, given_lists, given_numbers
 from coordinates_sky_numbers import numbers_made, observed_once, text_lists_made
 from coordinates_sky_numbers import text_made, texts_made, units_named, whole_texts_made
+from coordinates_sky_pairs import pairs_within
 from coordinates_apparent_frames import ApparentFrame, ApparentFrames, apparent_frame
 from coordinates_distance import Distance
 from coordinates_sky_dated import CartesianFrame, CartesianFrames, EquatorialFrame

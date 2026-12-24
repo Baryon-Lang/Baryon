@@ -1458,6 +1458,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   0.05 s on four cores, where they took 0.19 s, and back 0.04 s, where they took 0.17; with a SIP
   distortion 0.06 s and 0.10 s, where they took 0.25 and 0.54. On one core they take 12 to 50% less
   time ([WCS cost](docs/reference/astrobaryon-wcs.md#cost), roadmap 4.2.14.13).
+- Pixels to sky positions and back, separations of many positions and `search_around_sky` are faster
+  again, with the same results. On one core a million pixels take 0.06 s, where they took 0.17, and
+  back the same; a million separations 0.05 s from 0.12; and the pairs within 0.2 degrees in two
+  sets of 100,000 positions 0.12 s from 0.30 ([Cost](docs/reference/sky-matching.md#cost), roadmap
+  4.2.14.14).
 - `median`, `quantile` and `percentile` of 2,500 elements or more read the array twice where it
   lies, on every core, and copy only the few elements near the one wanted: a million elements take
   1.5 ms on one core and 0.9 on four, where they took 9. The results are the same. For a 2048 by
