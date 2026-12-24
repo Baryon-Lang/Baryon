@@ -1,5 +1,5 @@
-"""Indexes each of the fourteen aperture classes as `record_apertures.py` does Photutils', and prints
-the same."""
+"""Indexes each of the fourteen aperture classes as `record_apertures.py` does Photutils', and
+prints the same."""
 
 from astrobaryon import units as u
 from astrobaryon.coordinates import SkyCoord

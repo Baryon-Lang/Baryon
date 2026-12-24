@@ -206,7 +206,7 @@ bb0:
 declare noalias nonnull ptr @baryon_rt_allocate_array(i64, i64, i64, ptr) nounwind
 declare i64 @baryon_rt_chunk_count(i64) nounwind
 declare void @baryon_rt_deallocate(ptr, i64, i64) nounwind
-declare void @baryon_rt_panic(ptr, i64, ptr) cold noreturn nounwind
+declare void @baryon_rt_panic(ptr, i64, ptr) cold nomerge noreturn nounwind
 declare void @baryon_rt_parallel_for(i64, ptr, ptr)
 declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)
 declare void @llvm.stackrestore(ptr)

@@ -240,6 +240,12 @@ const RUNTIME: &str = r#"
         (void)at;
         return malloc(count * size);
     }
+    void *baryon_rt_allocate_zeroed_array(int64_t count, size_t size, size_t align,
+                                          const Location *at) {
+        (void)align;
+        (void)at;
+        return calloc(count, size);
+    }
     void baryon_rt_deallocate(void *pointer, size_t bytes, size_t align) {
         printf("freed %zu bytes aligned to %zu\n", bytes, align);
         free(pointer);
@@ -468,7 +474,7 @@ p0:
 @baryon.loc.1 = private unnamed_addr constant { ptr, i64, i32, i32 } { ptr @baryon.str.0, i64 8, i32 1, i32 1 }
 @baryon.str.2 = private unnamed_addr constant [23 x i8] c\"integer overflow in `+`\"
 
-declare void @baryon_rt_panic(ptr, i64, ptr) cold noreturn nounwind
+declare void @baryon_rt_panic(ptr, i64, ptr) cold nomerge noreturn nounwind
 declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)
 declare void @report(i64)
 "

@@ -1,0 +1,166 @@
+"""Pairs the stars of drawn frames with `match_stars`, and prints for each kind of change how many
+of the matches are right, how many wrong and how many are refused.
+"""
+
+from math import inf, nan
+
+from images.transforms import Motion, Transform, match_stars
+from random import Philox
+
+WIDTH: Final = 2000.0  # pixels across each frame
+HEIGHT: Final = 1500.0  # pixels down each frame
+
+
+class Faults(Struct):
+    """What goes wrong when a frame's stars are listed."""
+
+    missed: f64  # the share of the stars that each frame does not list
+    false_ones: f64  # detections that are no stars, as a share of the stars
+    error: f64  # how far off, at most, each place is measured along x and y, in pixels
+
+
+def place(draw: InOut[Philox]) -> tuple[f64, f64]:
+    """A place anywhere in a frame."""
+    return (WIDTH * draw.uniform(), HEIGHT * draw.uniform())
+
+
+def inside(x: f64, y: f64) -> bool:
+    """Whether a frame shows the place (`x`, `y`)."""
+    return x >= 0.0 and x <= WIDTH and y >= 0.0 and y <= HEIGHT
+
+
+def rows(places: list[tuple[f64, f64]]) -> Array[f64, 2]:
+    """The places as an array, one in each row."""
+    out: Array[f64, 2] = Array.zeros((len(places), 2))
+    for i, (x, y) in enumerate(places):
+        out[i, 0] = x
+        out[i, 1] = y
+    return out
+
+
+def seen(
+    draw: InOut[Philox], faults: Faults, x: f64, y: f64, places: InOut[list[tuple[f64, f64]]]
+) -> None:
+    """Adds the star at (`x`, `y`) to what a frame lists, unless it is missed, and perhaps a false
+    detection."""
+    if inside(x, y) and draw.uniform() >= faults.missed:
+        right = faults.error * (2.0 * draw.uniform() - 1.0)
+        down = faults.error * (2.0 * draw.uniform() - 1.0)
+        places.append((x + right, y + down))
+    if inside(x, y) and draw.uniform() < faults.false_ones:
+        places.append(place(draw))
+
+
+def tried(
+    name: str, count: int, move: Transform, faults: Faults, times: int = 20
+) -> Raises[None, ValueError]:
+    """Matches `times` pairs of frames that show `count` stars each, or nearly. `move` goes from
+    the first frame to the second."""
+    draw = Philox(7)
+    back = move.inverse()
+    right = 0
+    wrong = 0
+    for _ in range(times):
+        old: list[tuple[f64, f64]] = []
+        new: list[tuple[f64, f64]] = []
+        for _ in range(count):
+            x, y = place(draw)
+            seen(draw, faults, x, y, old)
+            u, v = move.apply(x, y)
+            seen(draw, faults, u, v, new)
+            # A star that only the second frame shows takes the place of one that left it.
+            if not inside(u, v):
+                u, v = place(draw)
+                x, y = back.apply(u, v)
+                if not inside(x, y):
+                    seen(draw, faults, u, v, new)
+        try:
+            found = match_stars(rows(old), rows(new))
+            most = 0.0
+            for x, y in [(0.0, 0.0), (WIDTH, 0.0), (0.0, HEIGHT), (WIDTH, HEIGHT)]:
+                u, v = found.transform.apply(x, y)
+                x, y = move.apply(x, y)
+                most = max(most, abs(u - x), abs(v - y))
+            right += int(most < 5.0)
+            wrong += int(most >= 5.0)
+        except ValueError as error:
+            wrong += 0
+    print(f"{name}: {right} right, {wrong} wrong, {times - right - wrong} refused")
+
+
+def about(degrees: f64, x: f64, y: f64, right: f64) -> Raises[Transform, ValueError]:
+    """A turn and a scale about the middle of the frame, then a shift along x."""
+    middle = (0.5 * WIDTH, 0.5 * HEIGHT)
+    sized = Transform.scaling(x, y, center=middle)
+    return sized.then(Transform.rotation(degrees, center=middle)).then(Transform.shift(right, 0.0))
+
+
+def refused(name: str, old: Array[f64, 2], new: Array[f64, 2], tolerance: f64, most: int) -> None:
+    """Prints the error that matching `old` with `new` raises."""
+    try:
+        match_stars(old, new, tolerance=tolerance, brightest=most)
+        print(f"{name}: no error")
+    except ValueError as error:
+        print(f"{name}: {error}")
+
+
+def details() -> Raises[None, ValueError]:
+    """Prints what a match says: rows, the mirror, and the stars past the brightest."""
+    draw = Philox(3)
+    first: list[tuple[f64, f64]] = []
+    for _ in range(80):
+        first.append(place(draw))
+    old = rows(first)
+    move = about(200.0, -1.5, 1.5, 12.0)
+    # The new list holds the old one's stars from the last to the first, and not the first three.
+    new = move.apply(old)[3:, :].copy()
+    found = match_stars(old, new, brightest=40)
+    same = 0
+    for i in range(len(found.old)):
+        same += int(found.old[i] == found.new[i] + 3)
+    print(f"{len(found.old)} pairs, {same} right, mirrored {found.mirrored}")
+    print(f"by chance: {found.chance < 1e-20}")
+    turned = Transform.rotation(30.0).apply(old)
+    for motion in [Motion.SHIFT, Motion.RIGID, Motion.AFFINE, Motion.PERSPECTIVE]:
+        try:
+            pairs = len(match_stars(old, turned, motion).old)
+            print(f"a turn: {pairs} pairs")
+        except ValueError as error:
+            print(f"a turn: {error}")
+    try:
+        match_stars(old, Transform.scaling(1.3).apply(old), Motion.RIGID)
+        print("a scale: no error")
+    except ValueError as error:
+        print("a scale is no rigid motion")
+
+
+def main() -> Raises[None, ValueError]:
+    turned = about(33.0, 1.0, 1.0, 0.0)
+    tried("a turn", 60, turned, Faults(0.05, 0.05, 0.2))
+    tried("turned over and larger", 60, about(163.0, 1.7, 1.7, 0.0), Faults(0.05, 0.05, 0.2))
+    tried("mirrored and smaller", 60, about(75.0, -0.6, 0.6, 0.0), Faults(0.05, 0.05, 0.2))
+    tried("3 in 10 missing, 3 false", 60, turned, Faults(0.3, 0.3, 0.2))
+    tried("half overlap", 60, about(2.0, 1.0, 1.0, 1000.0), Faults(0.05, 0.05, 0.2))
+    tried("a quarter overlap", 60, about(2.0, 1.0, 1.0, 1500.0), Faults(0.05, 0.05, 0.2))
+    tried("errors of a pixel", 60, turned, Faults(0.05, 0.05, 1.0))
+    still = about(0.5, 1.0, 1.0, 0.0)
+    for count in [3, 4, 5, 8, 12]:
+        tried(f"{count} stars", count, still, Faults(0.0, 0.0, 0.2))
+    apart = about(2.0, 1.0, 1.0, 2500.0)
+    for count in [3, 5, 12, 20]:
+        tried(f"no overlap, {count} stars", count, apart, Faults(0.0, 0.0, 0.2), 100)
+    tried("no overlap, 60 stars", 60, apart, Faults(0.05, 0.05, 0.2))
+    details()
+
+    few = Array([[0.0, 0.0], [90.0, 10.0], [30.0, 70.0], [60.0, 20.0]])
+    refused("two stars", few[:2, :].copy(), few, 3.0, 50)
+    refused("no stars", few, Array.zeros((0, 2)), 3.0, 50)
+    refused("three columns", Array.zeros((4, 3)), few, 3.0, 50)
+    refused("no tolerance", few, few, 0.0, 50)
+    refused("no end to the tolerance", few, few, inf, 50)
+    refused("the two brightest", few, few, 3.0, 2)
+    holed = few.copy()
+    holed[1, 1] = nan
+    refused("a hole", few, holed, 3.0, 50)
+    refused("on one line", few, Array([[0.0, 0.0], [1.0, 1.0], [2.0, 2.0], [9.0, 9.0]]), 3.0, 50)
+    refused("one place", few, Array.fill((4, 2), 5.0), 3.0, 50)

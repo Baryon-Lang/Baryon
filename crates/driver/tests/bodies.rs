@@ -350,7 +350,7 @@ def f(x: f64, s: str) -> str:
     print(x.real)
     s.copy()
     s.upper()
-    return s.swapcase()
+    return s.expandtabs()
 ";
     assert_eq!(
         check_one(program),
@@ -361,12 +361,12 @@ def f(x: f64, s: str) -> str:
   |           ^^^^^^ not defined on this type
   = note: version 0 defines no methods or attributes on numbers, `bool` or tuples
 
-error: `str` has no method `swapcase`
+error: `str` has no method `expandtabs`
  --> main.byn:5:12
   |
-5 |     return s.swapcase()
-  |            ^^^^^^^^^^ not defined on `str`
-  = note: a `str` has the methods `split`, `strip`, `lstrip`, `rstrip`, `join`, `startswith`, `endswith`, `find`, `count`, `replace`, `lower`, `upper`, `title`, `isdigit`, `splitlines`, `ljust`, `rjust`, `center`, `encode` and `copy`"
+5 |     return s.expandtabs()
+  |            ^^^^^^^^^^^^ not defined on `str`
+  = note: a `str` has the methods `split`, `rsplit`, `splitlines`, `partition`, `rpartition`, `strip`, `lstrip`, `rstrip`, `removeprefix`, `removesuffix`, `join`, `startswith`, `endswith`, `find`, `rfind`, `index`, `rindex`, `count`, `replace`, `lower`, `upper`, `title`, `capitalize`, `swapcase`, `ljust`, `rjust`, `center`, `zfill`, `isalpha`, `isalnum`, `isdigit`, `isdecimal`, `isnumeric`, `isspace`, `islower`, `isupper`, `encode` and `copy`"
     );
 }
 

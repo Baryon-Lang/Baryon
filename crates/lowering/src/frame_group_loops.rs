@@ -78,7 +78,7 @@ impl<'db> Builder<'db> {
             keys.push((position, column));
         }
         let count = self.counted_rows(value, &frame, node);
-        let groups = self.groups(count, &places, node)?;
+        let groups = self.groups(count, &places, false, node)?;
         let positions = self.positions_type();
         let arguments = vec![Place::from(groups.order), Place::from(groups.starts)];
         let firsts = self.frame_call("group_keys", Vec::new(), arguments, positions, node)?;

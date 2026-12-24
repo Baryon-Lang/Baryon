@@ -16,7 +16,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from erfa import ErfaError, fairhead
 from astrobaryon.utils.iers import IERS_A, IERSRangeError, earth_orientation_table
 from astrobaryon_time_choices import (
-    guess_end, guess_line, guess_start, guessed_formats, read_number, text_in,
+    guess_end, guess_line, guess_start, guessed_formats, number_form, read_number, text_in,
 )
 from astrobaryon_time_counts import to_count, to_decimal_year, to_epoch_text, to_epoch_year
 from astrobaryon_time_formats import to_iso, to_jd, to_mjd
@@ -111,8 +111,8 @@ def numbers_in(
     val: Array[f64, 1], val2: Array[f64, 1] | None, format: str | None, scale: str | None,
 ) -> Raises[tuple[Array[f64, 1], Array[f64, 1], int, int], ValueError]:
     """The two-part dates of the numbers `val[i] + val2[i]` and their scale and format: each read
-    in the format named, each as `read_number` reads one. Raises its `ValueError` for the first
-    number it refuses, and AstroPy's when `val2` has another length; AstroPy would also
+    in the format named, each as `read_number` reads one. Raises `number_form`'s `ValueError`, that
+    of the first number refused, and AstroPy's when `val2` has another length; AstroPy would also
     broadcast an array of length 1, which is not built."""
     n = val.shape[0]
     second: Array[f64, 1] = Array.zeros(n)
@@ -125,24 +125,17 @@ def numbers_in(
     jd1: Array[f64, 1] = Array.zeros(n)
     jd2: Array[f64, 1] = Array.zeros(n)
     refused = n
-    # Every number is read in one scale and format, which each reading gives.
-    scale_read = -1
-    format_read = -1
+    form = number_form(format, scale)
     for i in prange(n):
         try:
-            read = read_number(val[i], second[i], format, scale)
+            read = read_number(val[i], second[i], format, form)
             jd1[i] = read.jd1
             jd2[i] = read.jd2
-            scale_read = max(scale_read, read.scale)
-            format_read = max(format_read, read.format)
         except ValueError:
             refused = min(refused, i)
     if refused < n:
-        read_number(val[refused], second[refused], format, scale)
-    if n == 0:
-        read = read_number(2000.0, 0.0, format, scale)
-        return (jd1, jd2, read.scale, read.format)
-    return (jd1, jd2, scale_read, format_read)
+        read_number(val[refused], second[refused], format, form)
+    return (jd1, jd2, form[1], form[0])
 
 
 def _number_of(jd1: f64, jd2: f64, scale: int, format: int) -> f64:

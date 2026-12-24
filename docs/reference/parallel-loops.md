@@ -23,7 +23,9 @@ any number of threads, and the result must not depend on that. The compiler chec
 with the rules below.
 
 The runtime splits the iterations into chunks and hands them to a thread pool sized to the
-machine's cores, started on the first parallel loop. A program with no `prange` starts no threads.
+machine's cores, started on the first parallel loop. A program starts no threads without a
+`prange`, unless it calls a library function that runs one or reads an
+[array file](files-and-processes.md#array-files) of more than 4 MiB.
 Inside a chunk the iterations run in order, as a `range` loop does and as fast: the compiler checks
 the indices once for the whole chunk where it can, and runs several iterations at once where the
 processor allows, [mathematical functions](array-functions.md#in-loops) included.

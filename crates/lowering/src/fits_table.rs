@@ -17,6 +17,10 @@
 //!    makes it what the frame stores.
 //! 4. The columns move into the frame's tuple.
 //!
+//! For `hdu.data`, the calls of steps 1 and 2 are `hdu_table_plan(hdu, names)` and
+//! `hdu_table_read(plan, hdu)` of `<std>/fits_open.byn`, which read the HDU's file, or the data an
+//! HDU the program made holds (roadmap 4.2.19.4).
+//!
 //! Every call can fail, so each has the error edge of the `getdata` call; the error each
 //! raises goes to that edge as it is, so every one of these functions declares the call's own
 //! error type, `OSError | ValueError`. A column that is built stays an owning temporary until
@@ -30,7 +34,8 @@
 //!    values and validity bitmap for one that may be `None`, and gives its bytes as the table
 //!    stores them and its cards' values.
 //! 2. `fits_table_write(path, names, units, columns, comments, rows, overwrite)` of
-//!    `<std>/frame_fits_write.byn` writes the file.
+//!    `<std>/frame_fits_write.byn` writes the file. `fits.BinTableHDU` calls its `fits_table_file`
+//!    for the same bytes in memory (the `fits_make` module).
 
 use crate::builder::Builder;
 use crate::frame_parquet::suffix;
@@ -80,9 +85,25 @@ impl<'db> Builder<'db> {
         let Some(first) = self.frame_function("fits_table_hdu") else {
             return self.unsupported(node, "`fits.getdata` of a table without the library");
         };
-        let given = self.fits_given_hdu(ext, node);
         let plan = self.temporary(list(int), node);
-        let path = self.borrow(path);
+        let (hdu, path, given) = self.fits_place(path, ext, node);
+        if let Some(hdu) = hdu {
+            let given = [hdu.clone(), Place::from(names)].map(Argument::Borrow);
+            if !self.csv_call("hdu_table_plan", given.into(), Place::from(plan), node) {
+                return;
+            }
+            self.drop_later(plan);
+            let given = vec![hdu.clone()];
+            let Some(label) = self.frame_call("hdu_label", Vec::new(), given, text, node) else {
+                return;
+            };
+            self.drop_later(label);
+            let sources = (Place::from(plan), Place::from(label), Place::from(names));
+            if let Some(built) = self.fits_columns_read(columns, sources, Some(hdu), None, node) {
+                self.assign(place, Rvalue::Aggregate(ty, built), node);
+            }
+            return;
+        }
         let ext = given.unwrap_or_else(|| self.fits_first_hdu(first, path.clone(), node));
         let given = [path.clone(), ext, Place::from(names)];
         let given = given.into_iter().map(Argument::Borrow).collect();
@@ -92,30 +113,36 @@ impl<'db> Builder<'db> {
         self.drop_later(plan);
         let plan = Place::from(plan);
         let names = Place::from(names);
-        let Some(built) = self.fits_columns_read(columns, (plan, path, names), None, node) else {
+        let Some(built) = self.fits_columns_read(columns, (plan, path, names), None, None, node)
+        else {
             return;
         };
         self.assign(place, Rvalue::Aggregate(ty, built), node);
     }
 
     /// The columns of a frame, `columns`, read from the table that the plan at `plan` describes, in
-    /// the file named at `path`; the list at `names` names each, for an error. `converted` holds,
-    /// for a table whose columns have units, the columns as the checker found them, the list of the
-    /// numbers that convert each to its field's unit, and the list of what the file says of each
-    /// column of times or of positions, which a light curve, whose one such column has rules of its
-    /// own, does not have. `None` after a report.
+    /// the file named at `path`, or in the `HDU` at `hdu`; the list at `names` names each, for an
+    /// error. `converted` holds, for a table whose columns have units, the columns as the checker
+    /// found them, the list of the numbers that convert each to its field's unit, and the list of
+    /// what the file says of each column of times or of positions, which a light curve, whose one
+    /// such column has rules of its own, does not have. `None` after a report.
     pub(crate) fn fits_columns_read(
         &mut self,
         columns: &[Column<'db>],
         (plan, path, names): (Place, Place, Place),
+        hdu: Option<Place>,
         converted: Option<&(&[Column<'db>], Place, Option<Place>)>,
         node: NodeId,
     ) -> Option<Vec<Operand<'db>>> {
         let int = self.int_type();
         let read = self.temporary(self.fits_read_type(), node);
-        let given = [plan.clone(), path.clone()];
+        let (reader, source) = match hdu {
+            Some(hdu) => ("hdu_table_read", hdu),
+            None => ("fits_table_read", path.clone()),
+        };
+        let given = [plan.clone(), source];
         let given = given.into_iter().map(Argument::Borrow).collect();
-        if !self.csv_call("fits_table_read", given, Place::from(read), node) {
+        if !self.csv_call(reader, given, Place::from(read), node) {
             return None;
         }
         self.drop_later(read);
@@ -216,11 +243,7 @@ impl<'db> Builder<'db> {
         };
         let text = Type::new(self.db, TypeKind::Str);
         let boolean = self.boolean_type();
-        let names = columns
-            .iter()
-            .map(|column| self.table_text_constant(&column.name))
-            .collect();
-        let names = Place::from(self.table_list(text, names, node));
+        let names = self.fits_column_names(columns, node);
         let units = Place::from(self.table_list(text, Vec::new(), node));
         let overwrite = overwrite.map_or_else(
             || {
@@ -243,6 +266,16 @@ impl<'db> Builder<'db> {
         );
     }
 
+    /// The names of `columns` in a list that the statement drops.
+    pub(crate) fn fits_column_names(&mut self, columns: &[Column<'db>], node: NodeId) -> Place {
+        let names = columns
+            .iter()
+            .map(|column| self.table_text_constant(&column.name))
+            .collect();
+        let text = Type::new(self.db, TypeKind::Str);
+        Place::from(self.table_list(text, names, node))
+    }
+
     /// Writes the frame `frame`, stored at `stored`, to a FITS file, and nothing into `place`.
     /// `given` holds the places of the path, of the lists of the columns' names and of what
     /// their `TUNIT` cards hold, and of whether a file there already is replaced. `fields` is what
@@ -250,15 +283,54 @@ impl<'db> Builder<'db> {
     pub(crate) fn fits_columns_write(
         &mut self,
         place: Place,
-        (frame, stored): (NodeId, Place),
+        frame: (NodeId, Place),
         [path, names, units, overwrite]: [Place; 4],
         fields: Option<&TableFields>,
         node: NodeId,
     ) {
-        let Some(columns) = self.frame_columns(frame) else {
-            return self.unsupported(node, "a FITS file of a value that is not a frame");
-        };
         let text = Type::new(self.db, TypeKind::Str);
+        let placed = self.frame_columns(frame.0).is_some_and(|columns| {
+            columns
+                .iter()
+                .any(|column| self.is_position(column.element))
+        });
+        let Some((columns, rows)) = self.fits_columns_put(frame, node) else {
+            return;
+        };
+        let comments = match fields {
+            Some(fields) if placed => {
+                let comments = self.temporary(self.texts_type(), node);
+                let given = [path.clone()]
+                    .into_iter()
+                    .chain(fields.iter().copied().map(Place::from))
+                    .chain([columns.clone()])
+                    .map(Argument::Borrow)
+                    .collect();
+                if !self.csv_call("fits_described", given, Place::from(comments), node) {
+                    return;
+                }
+                self.drop_later(comments);
+                comments
+            }
+            _ => self.table_list(text, Vec::new(), node),
+        };
+        let comments = Place::from(comments);
+        let given = [path, names, units, columns, comments, rows, overwrite];
+        let given = given.into_iter().map(Argument::Borrow).collect();
+        self.csv_call("fits_table_write", given, place, node);
+    }
+
+    /// The columns of the frame `frame`, stored at `stored`, each as a FITS table holds it, in a
+    /// list, and the number of rows. `None` after a report.
+    pub(crate) fn fits_columns_put(
+        &mut self,
+        (frame, stored): (NodeId, Place),
+        node: NodeId,
+    ) -> Option<(Place, Place)> {
+        let Some(columns) = self.frame_columns(frame) else {
+            self.unsupported(node, "a FITS file of a value that is not a frame");
+            return None;
+        };
         let column_type = Type::new(
             self.db,
             TypeKind::Tuple(vec![self.bitmap_type(), self.texts_type()]),
@@ -283,7 +355,7 @@ impl<'db> Builder<'db> {
             let Some(suffix) = suffix else {
                 self.unsupported(node, "a FITS table's column of this type");
                 self.forget();
-                return;
+                return None;
             };
             let (function, given) = if optional {
                 let parts =
@@ -296,33 +368,13 @@ impl<'db> Builder<'db> {
             let put = self.temporary(column_type, node);
             if !self.csv_call(&function, given, Place::from(put), node) {
                 self.forget();
-                return;
+                return None;
             }
             self.drop_later(put);
             built.push(Operand::Move(Place::from(put)));
         }
         self.forget();
         let built = Place::from(self.table_list(column_type, built, node));
-        let placed = columns
-            .iter()
-            .any(|column| self.is_position(column.element));
-        let comments = match fields {
-            Some(fields) if placed => {
-                let comments = self.temporary(self.texts_type(), node);
-                let given = [path.clone()]
-                    .into_iter()
-                    .chain(fields.iter().copied().map(Place::from))
-                    .chain([built.clone()])
-                    .map(Argument::Borrow)
-                    .collect();
-                if !self.csv_call("fits_described", given, Place::from(comments), node) {
-                    return;
-                }
-                self.drop_later(comments);
-                comments
-            }
-            _ => self.table_list(text, Vec::new(), node),
-        };
         let first = match self.ty(frame).kind(self.db) {
             TypeKind::Tuple(stored) => stored.first().copied(),
             _ => None,
@@ -330,17 +382,7 @@ impl<'db> Builder<'db> {
         let rows = stored.project(Projection::Field(0));
         let rows = self.column_length(rows, first, node);
         let rows = Place::from(self.held(self.int_type(), rows, node));
-        let given = [
-            path,
-            names,
-            units,
-            built,
-            Place::from(comments),
-            rows,
-            overwrite,
-        ];
-        let given = given.into_iter().map(Argument::Borrow).collect();
-        self.csv_call("fits_table_write", given, place, node);
+        Some((built, rows))
     }
 
     /// The type of what `fits_table_read` gives, `FitsRead` in `<std>/frame_fits_columns.byn`:

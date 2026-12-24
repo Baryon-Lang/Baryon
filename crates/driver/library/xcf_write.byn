@@ -11,6 +11,7 @@ from images.selections import Selection
 from images_blend import Blend, Composite, usual_composite
 from images_layered import Layer, check, composite_of, shares_of
 from images_modes import mode_name
+from images_solid import solid_mode
 from images_xcf import FIRST_MODE, PASSES, modes, older_modes
 from xcf_read import (
     APPLY_MASK,
@@ -146,7 +147,7 @@ def _find_kind(layers: list[Layer], out: InOut[Out]) -> None:
         if layer.is_group:
             _find_kind(layer.layers, out)
             continue
-        mode = layer.image.mode
+        mode = solid_mode(layer.image)
         out.depth = max(out.depth, 32 if mode.endswith(";F") else 16 if ";" in mode else 8)
         if mode.startswith("RGB"):
             out.colors = 3
@@ -178,8 +179,8 @@ def _write(
     if layer.is_group and wide == 0:
         wide, high = 1, 1
     _side(max(wide, high))
-    has_alpha = layer.is_group or layer.image.mode.startswith("RGBA")
-    has_alpha = has_alpha or layer.image.mode.startswith("LA")
+    has_alpha = layer.is_group or solid_mode(layer.image).startswith("RGBA")
+    has_alpha = has_alpha or solid_mode(layer.image).startswith("LA")
     _put(out, wide, 4)
     _put(out, high, 4)
     _put(out, (0 if out.colors == 3 else 2) + (1 if has_alpha else 0), 4)
