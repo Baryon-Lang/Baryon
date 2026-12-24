@@ -171,8 +171,8 @@ impl<'db> Body<'db> {
                 .filter(|&&(index, _)| wrong(index).map(|wrong| wrong.len()) == fewest)
                 .map(|&(index, place)| &candidates[index].parameters[place])
                 .collect();
-            let (note, advised) = self.misfit(node, &parameters, &near, argument.ty);
-            return if advised || !short { note } else { whole };
+            let (reason, advised) = self.misfit(node, &parameters, &near, argument.ty);
+            return if advised || !short { reason } else { whole };
         }
         if let Some(missing) = missing(candidates, given, &fits) {
             return if short {
@@ -182,12 +182,12 @@ impl<'db> Body<'db> {
             };
         }
         let apart = nearest(candidates, given, &fits).map(|(place, parameter)| {
-            let (note, advised) =
+            let (reason, advised) =
                 self.misfit(nodes[place], &[parameter], &[parameter], given[place].1.ty);
-            (format!("with the other arguments, {note}"), advised)
+            (format!("with the other arguments, {reason}"), advised)
         });
         match apart {
-            Some((note, advised)) if advised || !short => note,
+            Some((reason, advised)) if advised || !short => reason,
             _ if short => whole,
             _ => format!("no one overload takes these together; the parameters are {names}"),
         }
