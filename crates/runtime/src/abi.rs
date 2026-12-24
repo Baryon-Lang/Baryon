@@ -42,8 +42,10 @@ mod strings;
 mod subprocess;
 mod sum;
 mod text;
+mod text_growth;
 mod utf8;
 mod warnings;
+mod window;
 
 pub use accumulate::{
     baryon_rt_accumulator_chunk_done, baryon_rt_accumulator_finish, baryon_rt_accumulator_new,
@@ -60,7 +62,8 @@ pub use complex::{
 };
 pub use dict::{
     baryon_rt_dict_copy, baryon_rt_dict_find, baryon_rt_dict_free, baryon_rt_dict_insert,
-    baryon_rt_dict_length, baryon_rt_dict_next, baryon_rt_dict_remove, baryon_rt_panic_key,
+    baryon_rt_dict_length, baryon_rt_dict_next, baryon_rt_dict_remove, baryon_rt_panic_element,
+    baryon_rt_panic_key,
 };
 pub use files::{
     OsError, RaisedError, baryon_rt_file_close, baryon_rt_file_drop, baryon_rt_file_flush,
@@ -166,16 +169,23 @@ pub use sum::{
     baryon_rt_sum_f32, baryon_rt_sum_f64, baryon_rt_sum_strided_f32, baryon_rt_sum_strided_f64,
 };
 pub use text::{
-    OwnedText, TextBuilder, baryon_rt_text_bool, baryon_rt_text_captured, baryon_rt_text_complex64,
-    baryon_rt_text_complex128, baryon_rt_text_f32, baryon_rt_text_f64, baryon_rt_text_finish,
+    OwnedText, TextBuilder, baryon_rt_show_begin, baryon_rt_show_end, baryon_rt_text_bool,
+    baryon_rt_text_captured, baryon_rt_text_complex64, baryon_rt_text_complex128,
+    baryon_rt_text_copy, baryon_rt_text_f32, baryon_rt_text_f64, baryon_rt_text_finish,
     baryon_rt_text_i64, baryon_rt_text_new, baryon_rt_text_str, baryon_rt_text_u64,
 };
+pub use text_growth::baryon_rt_text_append;
 pub use utf8::{baryon_rt_array_decode, baryon_rt_str_encode};
 pub use warnings::{
     baryon_rt_warn, baryon_rt_warn_counted, baryon_rt_warnings_close, baryon_rt_warnings_fail,
     baryon_rt_warnings_filter, baryon_rt_warnings_record, baryon_rt_warnings_record_line,
     baryon_rt_warnings_record_text, baryon_rt_warnings_recorded, baryon_rt_warnings_reset,
     baryon_rt_warnings_restore, baryon_rt_warnings_save,
+};
+pub use window::{
+    WindowNumbers, WindowPicture, WindowTitle, baryon_rt_window_close, baryon_rt_window_next,
+    baryon_rt_window_open, baryon_rt_window_scale, baryon_rt_window_set_title,
+    baryon_rt_window_show,
 };
 
 use crate::Location;

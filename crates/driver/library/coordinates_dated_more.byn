@@ -42,6 +42,7 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
 from astrobaryon.time import Time
+from astrobaryon_time_rules import JYEAR_STR
 from astrobaryon_frames import J2000_TT1, J2000_TT2, icrs_to_mean_ecliptic, matmul
 from astrobaryon_frames import wrap_longitude
 from astrobaryon_ephemeris_earth import Ephemeris, configured_ephemeris
@@ -81,6 +82,7 @@ def default_obstime() -> Time[f64]:
     except ValueError as error:
         assert False, error.message
     assert time is not None
+    time.format_code = JYEAR_STR
     return time
 
 

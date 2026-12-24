@@ -221,3 +221,32 @@ fn item_check_reports_the_value() {
             .contains("assert(copy _2, item present: move _1) -> bb1;")
     );
 }
+
+/// `s.remove(x)` checks that the element is in the set, and the check carries its text.
+#[test]
+fn element_present_check_carries_the_text() {
+    let database = Database::default();
+    let bool = primitive(&database, Primitive::Bool);
+    let str = Type::new(&database, TypeKind::Str);
+    let mut body = Body::new(bool, span());
+    let text = body.push_local(str, LocalKind::Temporary, span());
+    let found = body.push_local(bool, LocalKind::Temporary, span());
+    let mut check = Check::ElementPresent {
+        element: Operand::Move(text.into()),
+    };
+    assert_eq!(check.operands().len(), 1);
+    assert_eq!(check.operands_mut().len(), 1);
+    body.push_block(end(TerminatorKind::Assert {
+        condition: Operand::Copy(found.into()),
+        check,
+        target: BlockId::new(1),
+    }));
+    body.push_block(end(TerminatorKind::Return));
+
+    assert_eq!(body.validate(&database), Vec::new());
+    assert!(
+        body.display(&database)
+            .to_string()
+            .contains("assert(copy _2, element present: move _1) -> bb1;")
+    );
+}

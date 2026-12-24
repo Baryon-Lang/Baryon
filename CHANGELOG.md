@@ -651,10 +651,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `Array.concatenate((a, b))` with a tuple, as in NumPy
   ([Transpose and reshape](docs/reference/arrays.md#transpose-and-reshape),
   [Joining arrays](docs/reference/array-ranges.md#joining-arrays), roadmap 1.14.30).
-- **More of NumPy's quickstart**: `argmax`, `argmin`, `cumsum` and `cumprod` of a matrix, whole or
+- **More of NumPy's quickstart**: `cumsum` and `cumprod` of a matrix, whole or
   with `axis=`; `median` of a matrix, whole or with `axis=`; `Array.column_stack`; and `Array((a, b))`
   of arrays, `Array((2, 3, 4))` and `Array([(1.5, 2), (3, 4)])` of tuples
-  ([Along an axis](docs/reference/array-methods.md#positions-and-running-totals-along-an-axis),
+  ([Along an axis](docs/reference/array-methods.md#running-totals-along-an-axis),
   [From nested lists](docs/reference/arrays.md#from-nested-lists), roadmap 1.14.32).
 - **Times and positions in VOTable files**: `Table.write` keeps the scale of a `Time` column and the
   frame of a `SkyCoord` column, which AstroPy refuses to write, and `Table.read` makes a `Time` of an
@@ -664,6 +664,63 @@ Changes merged since 0.5.0. They become the notes of the next release.
   each to its calls. `zlib.compress` takes 20% less time at level 6 and 16% less at 9, and a
   program that uses much of the library is 4 to 5% smaller. Build time is the same
   ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.25).
+- **Windows on Linux**: `window.open` shows an `Array[u8, 3]` and gives what a person does with the
+  mouse and the keyboard as a list of events
+  ([reference](docs/reference/window.md), roadmap 4.6.6.1). A program's own `window.byn` must be
+  renamed. The module is a preview, which a later release may change.
+- **Buttons, sliders, check boxes and text fields**: the `gui` module puts them in a window, and
+  each call says what the person did, `if ui.button("Reset"):`, by mouse or keyboard
+  ([reference](docs/reference/gui.md), roadmap 4.6.10). A program's own `gui.byn` must be renamed.
+  This module is a preview too.
+- `try` with `finally`: the block runs on every way out of its `try`, whether it falls through,
+  returns, breaks, continues or fails, as in Python. `return`, `break` and `continue` that would
+  leave the block are errors, since they hide the error on its way out
+  ([Cleaning up with `finally`](docs/reference/errors.md#cleaning-up-with-finally), roadmap 1.7.96).
+- [A Photutils script in Baryon](docs/guide/photutils-stars.md), two guide pages: six whole
+  Photutils programs, for [stars](docs/guide/photutils-stars.md) and
+  [galaxies](docs/guide/photutils-galaxies.md), each beside its Baryon version that prints the same
+  lines, with a table of what has to change (roadmap 4.7.55).
+- Some 150 names of NumPy and pandas that Baryon writes another way are answered with what to
+  write: `Array.square(a)` with `a ** 2`, `a.tolist()` with `[x for x in a]`, `df.iloc` with
+  `df[1:3]`, and `np.zeros(3)` with `Array.zeros(3)`. `df * 2.0`, `df > 1.0` and `df["a"] = 5.0`
+  are errors that show the form for one column
+  ([Coming from NumPy](docs/guide/numpy.md#5-not-built-yet), roadmap 1.7.99).
+- **Sets**: `{1, 2}`, `set()`, `set(words)` and `{len(w) for w in words}`, with `in`, `add`,
+  `remove`, `discard`, `update`, `|`, `&`, `-`, `^` and the comparisons. A set keeps the order its
+  elements were added in, as a `dict` does
+  ([Sets](docs/reference/collection-types.md#sets), roadmap 1.7.97).
+- **Times from a column and in order**: `Time(log.date_obs)` takes a column of texts, a `Time` of many
+  has `min`, `max`, `mean`, `sort`, `argsort`, `argmin` and `argmax`, and
+  `agg(first=("start", "min"))` finds the earliest time of each group
+  ([three whole programs](docs/reference/astropy-table-programs.md), roadmap 4.2.6.19).
+- **`df.mean()`, `sum`, `min`, `max`, `count`, `var`, `std`, `median` and `nunique`** reduce every
+  column of a frame, with pandas's numbers, to a frame of one row
+  ([Reducing every column](docs/reference/dataframe-operations.md#reducing-every-column)), and
+  `df[df["name"].isin(["a", "b"])]` keeps the rows whose value is in a list
+  ([Choosing rows](docs/reference/dataframes.md#choosing-rows), roadmap 3.13.35).
+- A `dict` finds and adds keys faster: 1.2 to 2 times on a large one, and counting words,
+  `counts[w] = counts.get(w, 0) + 1`, 5 times, since a key a variable holds is copied only when it
+  is new to the `dict` (roadmap 1.13.35).
+- Text is made faster: `f"{x:.3f}"` takes a sixth of the time, `text.copy()` two thirds and
+  `line.split(",")` three quarters, and a file is read line by line in two thirds of the time.
+  `f.read()` holds the text once in memory, where it held it twice (roadmap 1.13.36).
+- `text += piece` and `text = text + piece` add to the text where it is, so building a long text in
+  a loop takes time in proportion to its length; each addition copied the whole text before. Fifty
+  thousand additions take under 1 ms, where they took 1,026
+  ([Strings](docs/reference/types.md#strings), roadmap 1.13.37).
+- **`argmax` and `argmin` of images**, whole or with `axis=`, `Array.unravel_index` for the row and
+  the column, and `Array.where(condition, x, y)`, with NumPy's results
+  ([positions](docs/reference/array-methods.md#positions-in-an-image),
+  [choosing](docs/reference/array-methods.md#choosing-between-two-arrays), roadmap 4.2.18.21).
+- **`__str__` and `__repr__`** of a class say how `print`, `str`, an f-string and `{x!r}` write it, as in
+  Python, inside a list, a tuple, a dict or another class too, and its `__format__` what
+  `f"{x:.2f}"` writes
+  ([reference](docs/reference/structs.md#how-a-class-prints-__str__-and-__repr__),
+  [decision 0108](docs/decisions/0108-a-class-writes-itself.md), roadmap 4.2.18.22).
+- **Positions, angles, times, distances and places print AstroPy's text**: `print(c)` is
+  `<SkyCoord (ICRS): (ra, dec) in deg` and the numbers, `print(c.ra)` `10d41m04.488s`, `print(t)`
+  `2026-01-10 21:00:00.000`, and `f"{c.ra:.3f}"` `10.685 deg`, one or many
+  ([reference](docs/reference/printing-sky-values.md), roadmap 4.2.18.23).
 
 ### Changed
 
@@ -936,6 +993,40 @@ Changes merged since 0.5.0. They become the notes of the next release.
   | --- | --- |
   | `Array([place.ra.degree for place in places])` | `places.ra.degree`; the old line works too |
   | `def show(places: list[SkyCoord])` | `def show(places: SkyCoord[Array[f64, 1]])`, or pass `places.each()` |
+- Faster: `ndimage`'s `median_filter`, `rank_filter` and `percentile_filter` of a line under a wide
+  window, with the same results: a median over 721 of 16,500 values takes 1.6 ms instead of 3.4,
+  where SciPy takes 1.2, and one over 4,001 2.9 ms instead of 13
+  ([ndimage's cost](docs/reference/ndimage.md#cost), roadmap 3.22.6).
+- **`special.zeta(x)` is 18 times faster**, and now 3 times faster than SciPy's: four fitted
+  polynomials take the place of a sum of powers. Its last bits differ from 0.5.0's, and are
+  closer to the true value ([How each is computed](docs/reference/special-integrals-and-polynomials.md#exponential-integrals-zeta-and-the-dilogarithm),
+  roadmap 3.18.37).
+- **`special.ndtri` is 5 times faster**, and now faster than SciPy's: its fitted formulas need no
+  refining step. Its last bits differ from 0.5.0's; `ndtri(0.975)` is 1.9599639845400538, the
+  nearest `f64` to the true value, where it was 1.959963984540054, as SciPy gives
+  ([How each is computed](docs/reference/special-gamma-functions.md#the-error-functions), roadmap
+  3.18.38).
+- **`special.gammaln` and `special.digamma` are twice as fast**, and now faster than SciPy's, and
+  `gamma` is a third faster. Fitted formulas take the place of series and logarithms, so last bits
+  differ from 0.5.0's, in every function built on them too
+  ([How each is computed](docs/reference/special-gamma-functions.md), roadmap 3.18.39).
+- **`special.kv` and `kve` are nearly 3 times faster**, and now more than twice as fast as SciPy's:
+  K no longer waits for the continued fraction of I. `j0` and `j1` are a third faster below 100, as
+  fitted polynomials below 5. Last bits differ from 0.5.0's
+  ([Bessel functions](docs/reference/special-bessel-functions.md), roadmap 3.18.40).
+- **`special.erf` is twice as fast**, and now faster than SciPy's, and `erfc` a fifth faster,
+  by fitted formulas. Last bits differ from 0.5.0's, in `ndtr`, `erfcx` and the other functions
+  built on them too ([How each is computed](docs/reference/special-gamma-functions.md#the-error-functions),
+  roadmap 3.18.41).
+- **`special.betainc` and `stdtr` are twice as fast, and `gammainc` 1.7 times**, all three now
+  faster than SciPy's, and with them the binomial, Poisson, chi-squared and F distributions. Their
+  continued fractions no longer divide at every step. Last bits differ from 0.5.0's; the worst
+  error of `fdtr` at large degrees of freedom is a quarter of what it was
+  ([How each is computed](docs/reference/special-gamma-functions.md#incomplete-gamma-and-beta-functions),
+  roadmap 3.18.42).
+- **A class that defines `__str__` or `__repr__` prints as they say**, where `print` wrote its fields
+  whatever the class defined. One that takes more than `self`, may raise or returns anything but a
+  `str` is a compile error (roadmap 4.2.18.22).
 
 ### Fixed
 
@@ -1032,6 +1123,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   checks or two calls into one. The check that failed now always has its line, and a caller whose
   line is lost is listed at an unknown line
   ([The backtrace](docs/reference/errors.md#the-backtrace), issue #2531, roadmap 1.9.2161).
+- A bare `return` in a function that gives a union with `None`, such as `Cat | Dog | None`, gives
+  `None`. It left the value unwritten, so the caller could take it for a `Cat` (roadmap 1.7.96;
+  0.5.0 has it).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

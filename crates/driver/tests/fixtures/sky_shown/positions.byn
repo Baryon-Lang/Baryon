@@ -1,0 +1,100 @@
+# What `print` and f-strings write for positions in every frame (decision 0108). `generate.py` runs
+# this same text as Python with AstroPy 8.0.3 for the expected output.
+from astrobaryon import units as u
+from astrobaryon.coordinates import (
+    AltAz, BarycentricMeanEcliptic, BarycentricTrueEcliptic, CIRS, EarthLocation, FK4,
+    FK4NoETerms, FK5, GCRS, GeocentricMeanEcliptic, GeocentricTrueEcliptic, HADec, HCRS,
+    HeliocentricMeanEcliptic, HeliocentricTrueEcliptic, ITRS, LSR, LSRD, LSRK,
+    PrecessedGeocentric, SkyCoord, TEME, TETE, get_body, get_sun,
+)
+from astrobaryon.time import Time
+from astrobaryon.utils.iers import IERSRangeError
+
+
+def frames(
+    c: SkyCoord, t: Time, site: EarthLocation,
+) -> Raises[None, OSError | ValueError | IERSRangeError]:
+    print(c)
+    print(c.fk5)
+    print(c.transform_to(FK5(equinox="J2025")))
+    print(c.transform_to(FK5(equinox="J2025.5")))
+    print(c.fk4)
+    print(c.transform_to(FK4(equinox="B1975", obstime=t)))
+    print(c.transform_to(FK4NoETerms()))
+    print(c.galactic)
+    print(c.supergalactic)
+    print(c.transform_to(BarycentricMeanEcliptic()))
+    print(c.transform_to(BarycentricTrueEcliptic(equinox="J2025")))
+    print(c.transform_to(GCRS(obstime=t)))
+    print(c.transform_to(CIRS(obstime=t)))
+    print(c.transform_to(TEME(obstime=t)))
+    print(c.transform_to(ITRS(obstime=t)))
+    a = c.transform_to(AltAz(obstime=t, location=site))
+    print(a)
+    print(a.icrs, a.transform_to(CIRS(obstime=t)), a.transform_to(GCRS(obstime=t)))
+    air = AltAz(
+        obstime=t, location=site, pressure=780.0 * u.hPa, temperature=10.0 * u.deg_C,
+        relative_humidity=0.2, obswl=0.6 * u.micron,
+    )
+    print(c.transform_to(air))
+    print(c.transform_to(HADec(obstime=t, location=site)))
+
+
+def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
+    t = Time("2025-01-15 08:00:00")
+    site = EarthLocation(-111.6 * u.deg, 31.96 * u.deg, 2120.0 * u.m)
+    c = SkyCoord(ra=10.68458 * u.deg, dec=41.26917 * u.deg)
+    d = SkyCoord(ra=10.68458 * u.deg, dec=41.26917 * u.deg, distance=770.0 * u.pc)
+    frames(c, t, site)
+    frames(d, t, site)
+    print(d.transform_to(LSR()), d.transform_to(LSRK()), d.transform_to(LSRD()))
+    print(d.transform_to(HCRS()))
+    print(d.transform_to(HCRS(obstime=t)))
+    print(d.transform_to(TETE(obstime=t)), d.transform_to(TETE(obstime=t, location=site)))
+    print(d.transform_to(HeliocentricMeanEcliptic(obstime=t)))
+    print(d.transform_to(HeliocentricTrueEcliptic()))
+    print(d.transform_to(GeocentricMeanEcliptic()))
+    print(d.transform_to(GeocentricTrueEcliptic(obstime=t, equinox="J2025")))
+    print(d.transform_to(PrecessedGeocentric(equinox="J2025", obstime=t)))
+    print(SkyCoord(ra=1.0 * u.deg, dec=2.0 * u.deg, obstime=t), [c], f"{c}", f"{c!r}")
+    print(get_body("mars", t, site), get_sun(t))
+    pm = 3.0 * u.mas / u.yr
+    down = -1.5 * u.mas / u.yr
+    away = 20.0 * u.km / u.s
+    print(SkyCoord(ra=10.5 * u.deg, dec=41.0 * u.deg, pm_ra_cosdec=pm, pm_dec=down))
+    g = SkyCoord(
+        ra=10.5 * u.deg, dec=41.0 * u.deg, distance=3.0 * u.pc, pm_ra_cosdec=pm, pm_dec=down,
+        radial_velocity=away,
+    )
+    print(g, g.galactic, g.fk5, g.supergalactic)
+    print(g.transform_to(BarycentricMeanEcliptic()))
+    print(SkyCoord(ra=10.5 * u.deg, dec=41.0 * u.deg, radial_velocity=away))
+    print(SkyCoord(ra=10.5 * u.deg, dec=41.0 * u.deg, distance=3.0 * u.pc, radial_velocity=away))
+    print(SkyCoord(
+        ra=10.5 * u.deg, dec=41.0 * u.deg, pm_ra_cosdec=pm, pm_dec=down, radial_velocity=away,
+    ))
+    m = SkyCoord(ra=Array([1.0, 2.5, 300.0]) * u.deg, dec=Array([3.0, -4.0, 5.25]) * u.deg)
+    print(m, m.galactic, m[1:], m[0])
+    print(SkyCoord(
+        ra=Array.linspace(0.0, 350.0, 7) * u.deg, dec=Array.linspace(-80.0, 80.0, 7) * u.deg,
+        distance=Array.linspace(1.0, 700.0, 7) * u.pc,
+    ))
+    print(SkyCoord(
+        ra=Array([1.0, 2.0]) * u.deg, dec=Array([3.0, 4.0]) * u.deg,
+        pm_ra_cosdec=Array([3.0, 1.0]) * u.mas / u.yr, pm_dec=Array([-1.5, 2.0]) * u.mas / u.yr,
+    ))
+    print(SkyCoord(
+        ra=Array([1.0, 2.0]) * u.deg, dec=Array([3.0, 4.0]) * u.deg,
+        radial_velocity=Array([3.0, 1.5]) * u.km / u.s,
+    ))
+    print(m.transform_to(AltAz(obstime=t, location=site)))
+    print(m.transform_to(AltAz(obstime=t + Array([0.0, 1.0, 2.0]) * u.hour, location=site)))
+    print(m.transform_to(ITRS(obstime=t)))
+    print(SkyCoord(
+        ra=Array.linspace(0.0, 350.0, 1001) * u.deg,
+        dec=Array.linspace(-80.0, 80.0, 1001) * u.deg,
+    ))
+    print(SkyCoord(
+        ra=Array.linspace(0.0, 350.0, 1000) * u.deg,
+        dec=Array.linspace(-80.0, 80.0, 1000) * u.deg,
+    ))

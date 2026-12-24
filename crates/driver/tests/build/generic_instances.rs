@@ -110,7 +110,12 @@ def gcd[T: Number](a: T, b: T) -> T:
     return gcd(b, a % b)
 
 
+def ratio[T: Number](a: T, b: T) -> T:
+    return a * b ** -1
+
+
 def main():
+    print(ratio(1j, 2j), ratio(3 + 1j, 1 - 2j), ratio(1.0, 4.0))
     print(clamp(5, 0, 3), clamp(-1.5, 0.0, 1.0), positive(-3), positive(2.5))
     print(spread([4, -1, 7]), spread([0.5, 2.25]), middle([3, 1, 2]), middle([2.5, 0.5, 1.5]))
     print(total([1, 2, 3]), total([0.1, 0.2, 0.3]))
@@ -118,6 +123,7 @@ def main():
     print(reduced(47, 6), reduced(47.5, 6.0), gcd(48, 36), gcd(7.5, 2.5))
 ",
         "\
+(0.5+0j) (0.20000000000000007+1.4000000000000001j) 0.25
 3 0.0 0 2.5
 8 1.75 2 1.5
 6 0.6

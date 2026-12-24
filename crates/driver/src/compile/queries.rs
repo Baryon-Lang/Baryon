@@ -153,6 +153,8 @@ pub(super) fn written<'db>(
     let mut module = llvm_backend::Module::new(db, &sources, &declared, &names, &symbol);
     module.destructors(&destructor);
     module.copiers(&copier);
+    let shown_by = shown_by(db, package);
+    module.shown_by(&shown_by);
     let compile = |outlined: &Body<'db>, reductions: &[mir::ReductionOperator]| {
         kernels::compile(db, settings, &declared, outlined, reductions)
     };
@@ -424,6 +426,18 @@ fn copiers<'db>(db: &'db dyn TypeDb, package: Package) -> impl Fn(&Nominal<'db>)
     move |nominal| {
         let (item, arguments) = checker::copier(db, package, nominal)?;
         Some(symbol(db, package, item, &arguments))
+    }
+}
+
+/// The symbol of the `__str__` or `__repr__` that writes each struct of `package` as text, when
+/// its class has one (decision 0108): the one for a value inside another when the flag is set.
+pub(super) fn shown_by<'db>(
+    db: &'db dyn TypeDb,
+    package: Package,
+) -> impl Fn(&Nominal<'db>, bool) -> Option<String> {
+    move |nominal, inside| {
+        checker::shown_by(db, package, nominal, inside)
+            .map(|item| symbol(db, package, item, &nominal.arguments))
     }
 }
 

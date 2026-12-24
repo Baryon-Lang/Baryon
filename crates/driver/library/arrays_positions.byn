@@ -1,0 +1,48 @@
+"""What the compiler calls for NumPy's `where` with three arguments, `Array.where(…)`, and the
+functions behind `Array.unravel_index(…)` (roadmap 4.2.18.21). A program cannot import this file.
+"""
+
+
+def chosen[T: Copy](condition: bool, x: T, y: T) -> T:
+    """One element of `Array.where(condition, x, y)`: `x` where `condition` is true and `y` where
+    it is not. The compiler calls it inside the loop of the expression that holds the call."""
+    return x if condition else y
+
+
+def _checked(index: int, size: int) -> int:
+    """`index` counted from the start of `size` elements. Panics, as an index does, outside
+    them."""
+    assert 0 <= index < size, f"index {index} is out of bounds for array with size {size}"
+    return index
+
+
+def unravel_index(index: int, shape: tuple[int, int]) -> tuple[int, int]:
+    """`Array.unravel_index(index, shape)`, `numpy.unravel_index`: the row and the column of the
+    element at `index` of a matrix of `shape` read row by row, such as `m.argmax()` gives. An index
+    outside the matrix panics, where NumPy raises `ValueError`."""
+    at = _checked(index, shape[0] * shape[1])
+    return (at // shape[1], at % shape[1])
+
+
+def unravel_index(index: int, shape: tuple[int, int, int]) -> tuple[int, int, int]:
+    """The three positions of the element at `index` of an array of three dimensions."""
+    at = _checked(index, shape[0] * shape[1] * shape[2])
+    rest = at // shape[2]
+    return (rest // shape[1], rest % shape[1], at % shape[2])
+
+
+def unravel_index(index: int, shape: tuple[int]) -> tuple[int]:
+    """The position itself, for an array of one dimension."""
+    return (_checked(index, shape[0]),)
+
+
+def unravel_index(
+    index: Array[int, 1], shape: tuple[int, int],
+) -> tuple[Array[int, 1], Array[int, 1]]:
+    """The rows and the columns of many elements, as indexing takes them."""
+    rows, columns = Array.zeros(len(index), dtype=int), Array.zeros(len(index), dtype=int)
+    for i in range(len(index)):
+        row, column = unravel_index(index[i], shape)
+        rows[i] = row
+        columns[i] = column
+    return (rows, columns)

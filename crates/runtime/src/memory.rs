@@ -73,7 +73,7 @@ pub(crate) fn allocate(layout: Layout) -> Result<NonNull<u8>, Failure<'static>> 
         Some(whole) => large_blocks::place(unsafe { System.alloc(whole) }, whole, layout),
         // SAFETY: `GlobalAlloc::alloc` requires a layout of non-zero size, checked above.
         #[allow(unsafe_code, reason = "calls the system allocator")]
-        None => unsafe { System.alloc(layout) },
+        None => large_blocks::plain(unsafe { System.alloc(layout) }, layout),
     };
     NonNull::new(pointer).ok_or(Failure::OutOfMemory {
         bytes: layout.size(),
@@ -114,7 +114,7 @@ pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'st
         Some(whole) => large_blocks::place(unsafe { System.alloc_zeroed(whole) }, whole, layout),
         // SAFETY: `GlobalAlloc::alloc_zeroed` requires a layout of non-zero size, checked above.
         #[allow(unsafe_code, reason = "calls the system allocator")]
-        None => unsafe { System.alloc_zeroed(layout) },
+        None => large_blocks::plain(unsafe { System.alloc_zeroed(layout) }, layout),
     };
     NonNull::new(pointer).ok_or(Failure::OutOfMemory {
         bytes: layout.size(),
@@ -142,6 +142,38 @@ pub(crate) unsafe fn deallocate(pointer: NonNull<u8>, layout: Layout) {
     // SAFETY: `allocate` got the block at `start` from `System` with the layout `whole`, and the
     // caller guarantees that it has not been freed.
     unsafe { System.dealloc(start, whole) }
+}
+
+/// Makes the block of a text at `pointer`, whose first `used` bytes are kept, `size` bytes long,
+/// where it is when the system can and elsewhere otherwise. `size` is not zero.
+///
+/// The block of a text is the system's own at any size, since `large_blocks` moves the start of no
+/// array of bytes.
+///
+/// A text's block may be longer than the text: `text += piece` leaves room at its end. The
+/// system's `realloc` and `free` need no size, which is why neither this function nor
+/// [`deallocate`] has to be told the block's.
+///
+/// # Errors
+///
+/// [`Failure::OutOfMemory`] when the system allocator returns null.
+///
+/// # Safety
+///
+/// `pointer` came from [`allocate`] or this function with an alignment of 1, holds `used` bytes, and has
+/// not been freed. It must not be used again when the call succeeds.
+#[allow(unsafe_code, reason = "calls the system allocator")]
+pub(crate) unsafe fn resize(
+    pointer: *mut u8,
+    used: usize,
+    size: usize,
+) -> Result<NonNull<u8>, Failure<'static>> {
+    let layout = layout(used, 1)?;
+    // A size `Layout` refuses is one the system would refuse too.
+    self::layout(size, 1)?;
+    // SAFETY: the caller guarantees the pointer, and `size` is neither zero nor too large.
+    let grown = unsafe { System.realloc(pointer, layout, size) };
+    NonNull::new(grown).ok_or(Failure::OutOfMemory { bytes: size })
 }
 
 /// The non-null, aligned pointer a zero-sized allocation stands for.

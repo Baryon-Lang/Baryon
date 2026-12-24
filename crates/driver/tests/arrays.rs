@@ -149,7 +149,7 @@ error: `Array[f64, 2]` has no method `median` taking these arguments
   |
 3 |     h = grid.median()
   |         ^^^^^^^^^^^^^ not defined
-  = note: version 0 defines `copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, `clip`, `reshape`, `transpose`, `flatten`, `fill`, `tofile`, `tobytes`, `argmax`, `argmin`, `cumsum`, `cumprod` and, for one dimension, `argsort`, `unique`, `nunique`, `sort` and `nonzero`
+  = note: it is in `stats`: `from stats import median, quantile`, then `median(a)`
 
 error: a shape's lengths are integers, found `f64`
  --> main.byn:4:22
@@ -183,7 +183,7 @@ error: `Array[f64, 2]` has no attribute `length`
   |
 8 |     n = grid.length
   |         ^^^^^^^^^^^ not defined
-  = note: an array has `shape`, `size`, `ndim` and, at rank 2, `T`
+  = note: write `len(a)`, or `a.size` to count every dimension
 
 error: expected `f64`, found `f32`
   --> main.byn:10:14

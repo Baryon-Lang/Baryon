@@ -1,0 +1,279 @@
+"""Windows on the screen: showing pixels, and what a person does with the mouse and the keyboard
+(decision 0089).
+
+A `Window` shows `Array[u8, 3]` pictures and gives `Event`s, which are plain values: a program
+asks what happened and decides what to do, so nothing is called behind its back and its data stays
+in its own variables. The `gui` module builds buttons and sliders on top.
+
+```python
+import window
+
+
+def main() -> Raises[None, window.WindowError | ValueError]:
+    view = window.open("Fade", 256, 128)
+    picture: Array[u8, 3] = Array.zeros((128, 256, 3), dtype=u8)
+    while True:
+        view.show(picture)
+        for event in view.events():
+            if event.kind == window.EventKind.CLOSE:
+                return
+```
+
+The runtime makes the calls to the system, declared at the end of this file: Xlib on Linux, which
+a Wayland desktop accepts too.
+"""
+
+import math
+
+
+class WindowError(Exception):
+    """No window could be opened: the machine has no screen, or none Baryon can draw on."""
+
+    message: str  # what is missing, in a sentence
+
+
+class EventKind(Enum):
+    """What happened in a window: the `kind` of an `Event`.
+
+    The runtime reports each by its position in this list, so their order is fixed.
+    """
+
+    NOTHING = 0  # nothing did, for as long as the program agreed to wait; never in a list
+    CLOSE = 1  # the person asked to close the window, which stays open until it is dropped
+    RESIZE = 2  # the window is now `across` by `down` pixels
+    MOVE = 3  # the mouse moved
+    LEAVE = 4  # the mouse left the window
+    PRESS = 5  # the mouse button `button` went down
+    RELEASE = 6  # the mouse button `button` came up
+    SCROLL = 7  # the wheel turned by `across` and `down` steps
+    KEY_PRESS = 8  # `key` went down, or repeats because it is held
+    KEY_RELEASE = 9  # `key` came up
+    TEXT = 10  # `text`, one character, was typed
+    FOCUS = 11  # the window started to receive the keyboard
+    BLUR = 12  # it stopped; keys that are down will not be seen to come up
+
+
+class Event(Struct):
+    """One thing that happened in a window. Fields that say nothing about its `kind` are 0 or
+    empty."""
+
+    x: f64  # where the mouse was, in pixels from the window's left edge
+    y: f64  # where the mouse was, in pixels from the window's top edge
+    across: f64  # a new width, or steps scrolled to the right
+    down: f64  # a new height, or steps scrolled towards the end of a page
+    button: int  # 1 for the left button, 2 the middle, 3 the right, 8 back, 9 forward
+    key: str  # a key's name, the same with or without Shift: "a", "7", "left", "enter", "f1"
+    text: str  # the character typed, with Shift, dead keys and input methods applied
+    kind: EventKind  # what happened
+    shift: bool  # whether a Shift key was down
+    control: bool  # whether a Control key was down
+    alt: bool  # whether an Alt key was down, or Option on a Mac
+    command: bool  # whether the Command key of a Mac was down, or the Windows key
+
+
+class Window(Struct):
+    """An open window. It closes when it is dropped, at the latest at the end of the function
+    that opened it."""
+
+    width: int  # the width inside the window, in pixels
+    height: int  # the height inside the window, in pixels
+    scale: f64  # how many pixels the desktop wants for a unit of a design: 2.0 on many laptops
+    _handle: int  # the runtime's number for the window; any other finds none and does nothing
+    _numbers: Array[f64, 1]  # where the runtime writes what happened
+
+    def __del__(self: InOut[Self]) -> None:
+        """Closes the window."""
+        _close(self._handle)
+
+    def set_title(self: InOut[Self], title: str) -> None:
+        """Names the window `title`, at its top and in the desktop's list of windows."""
+        _set_title(self._handle, title)
+
+    def show(
+        self: InOut[Self], picture: Array[u8, 3], left: int = 0, top: int = 0
+    ) -> Raises[None, ValueError]:
+        """Draws `picture`, rows of columns of red, green and blue, with its top-left pixel at
+        (`left`, `top`). What lies outside the window is left out, and a fourth channel is
+        ignored. The window keeps what it shows, so a program draws again only what changed; pass
+        a slice such as `picture[100:200, 50:80, :]` to draw a part.
+
+        Cost: about 2 ms for 1920 by 1080 pixels, and in proportion for a part.
+
+        Raises `ValueError` for a picture with fewer than 3 channels.
+        """
+        if picture.shape[2] < 3:
+            raise ValueError("a picture has red, green and blue channels: its last length is 3")
+        if _show(self._handle, picture, left, top) == 0:
+            # A view that runs backwards, which the runtime does not read.
+            _show(self._handle, picture.copy(), left, top)
+
+    def events(self: InOut[Self], wait: f64 = math.inf) -> list[Event]:
+        """What happened since the last call, in order. When nothing has, waits at most `wait`
+        seconds for something to, and gives an empty list if nothing did. The program sleeps
+        while it waits, so a window nobody touches costs no processor time.
+
+        Pass `wait=0.0` in a program that draws all the time, such as an animation.
+        """
+        found: list[Event] = []
+        kind = _next(self._handle, wait, self._numbers)
+        while kind != 0:
+            event = self._event(kind)
+            if event.kind == EventKind.RESIZE:
+                self.width = int(event.across)
+                self.height = int(event.down)
+            found.append(event)
+            kind = _next(self._handle, 0.0, self._numbers)
+        return found
+
+    def _event(self, kind: int) -> Event:
+        """The event of `kind`, a position in `EventKind`, that `_numbers` describes."""
+        detail = int(self._numbers[4])
+        modifiers = int(self._numbers[5])
+        mouse = kind == 5 or kind == 6
+        key = kind == 8 or kind == 9
+        return Event(
+            kind=_kind(kind),
+            x=self._numbers[0],
+            y=self._numbers[1],
+            across=self._numbers[2],
+            down=self._numbers[3],
+            button=detail if mouse else 0,
+            key=_key_name(detail) if key else "",
+            text=_character(detail) if kind == 10 else "",
+            shift=modifiers & 1 != 0,
+            control=modifiers & 2 != 0,
+            alt=modifiers & 4 != 0,
+            command=modifiers & 8 != 0,
+        )
+
+
+def open(title: str, width: int, height: int) -> Raises[Window, WindowError]:
+    """Opens a window named `title` with `width` by `height` pixels inside it, black until the
+    program draws. A desktop that arranges windows itself may give it another size, which the
+    first events say.
+
+    Raises `WindowError` on a machine with no screen or no library for windows.
+    """
+    handle = _open(title, width, height)
+    if handle == -1:
+        raise WindowError("no window: this system has no library for windows")
+    if handle == -2:
+        raise WindowError("no window: there is no screen to open one on")
+    if handle == -4:
+        raise WindowError("no window: this system is not supported yet, only Linux is")
+    if handle < 0:
+        raise WindowError("no window: the screen has no 8-bit red, green and blue")
+    return Window(
+        width=min(max(width, 1), 32767),
+        height=min(max(height, 1), 32767),
+        scale=_scale(handle),
+        _handle=handle,
+        _numbers=Array.zeros(6),
+    )
+
+
+def _kind(number: int) -> EventKind:
+    """The kind at the position `number`."""
+    kinds = [
+        EventKind.NOTHING,
+        EventKind.CLOSE,
+        EventKind.RESIZE,
+        EventKind.MOVE,
+        EventKind.LEAVE,
+        EventKind.PRESS,
+        EventKind.RELEASE,
+        EventKind.SCROLL,
+        EventKind.KEY_PRESS,
+        EventKind.KEY_RELEASE,
+        EventKind.TEXT,
+        EventKind.FOCUS,
+        EventKind.BLUR,
+    ]
+    return kinds[number]
+
+
+def _character(code: int) -> str:
+    """The character with the Unicode code point `code`, in UTF-8."""
+    if code < 0x80:
+        parts = [code]
+    elif code < 0x800:
+        parts = [0xC0 | code >> 6, 0x80 | code & 0x3F]
+    elif code < 0x10000:
+        parts = [0xE0 | code >> 12, 0x80 | code >> 6 & 0x3F, 0x80 | code & 0x3F]
+    else:
+        parts = [0xF0 | code >> 18, 0x80 | code >> 12 & 0x3F, 0x80 | code >> 6 & 0x3F]
+        parts.append(0x80 | code & 0x3F)
+    try:
+        return Array([u8(part) for part in parts]).decode()
+    except ValueError:
+        return ""  # half of a surrogate pair, which is no character
+
+
+def _key_name(code: int) -> str:
+    """The name of the key with the runtime's `code`: the character it types, or its name in the
+    order of `Key` in `crates/runtime/src/window/keys.rs`."""
+    if code < 0x110000:
+        return "space" if code == 32 else _character(code)
+    names = [
+        "unknown",
+        "enter",
+        "escape",
+        "backspace",
+        "tab",
+        "delete",
+        "insert",
+        "left",
+        "right",
+        "up",
+        "down",
+        "home",
+        "end",
+        "pageup",
+        "pagedown",
+        "shift",
+        "control",
+        "alt",
+        "command",
+        "capslock",
+    ]
+    position = code - 0x110000
+    return names[position].copy() if position < len(names) else f"f{position - len(names) + 1}"
+
+
+@builtin
+def _open(title: str, width: int, height: int) -> int:
+    """Opens a window and gives the runtime's number for it, or a number below 0: -1 without a
+    library for windows, -2 without a screen, -3 without 8-bit colours, -4 on a system that Baryon
+    has no windows for yet."""
+    ...
+
+
+@builtin
+def _close(handle: int) -> None:
+    """Closes a window. Here and below, a number that no open window has does nothing."""
+    ...
+
+
+@builtin
+def _set_title(handle: int, title: str) -> None:
+    """Names a window."""
+    ...
+
+
+@builtin
+def _scale(handle: int) -> f64:
+    """How many pixels the desktop wants for a unit of a design, or 1.0 without a window."""
+    ...
+
+
+@builtin
+def _show(handle: int, picture: Array[u8, 3], left: int, top: int) -> int:
+    """Draws a picture and gives 1, or 0 for a view that runs backwards, which it does not."""
+    ...
+
+
+@builtin
+def _next(handle: int, wait: f64, numbers: InOut[Array[f64, 1]]) -> int:
+    """Waits at most `wait` seconds for an event, writes its x, y, across, down, detail and
+    modifiers, and gives its kind, 0 for none."""
+    ...

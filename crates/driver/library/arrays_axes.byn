@@ -1,12 +1,10 @@
-"""The positions of the largest and smallest elements, and the running sums and products, of a
-matrix, or along an axis of an array of rank 1 or 2: `m.argmax(axis=0)`, `m.cumsum(axis=1)` and
-the others (roadmap 1.14.32).
+"""The running sums and products of a matrix, or along an axis of an array of rank 1 or 2:
+`m.cumsum()`, `m.cumsum(axis=1)` and `m.cumprod(axis=0)` (roadmap 1.14.32).
 
 Programs call them as methods, and none can import this file. The checker picks the function by
 the array and the arguments: a function ending in `_axis` takes a matrix and an axis, one in
 `_whole` a matrix alone, which it reads row by row as one long array, and one in `_line` a rank-1
-array and its one axis. `arrays.byn` holds the methods of a rank-1 array with no axis, whose rules
-for NaN and for equal elements hold here too.
+array and its one axis. `arrays.byn` holds the methods of a rank-1 array with no axis.
 """
 
 from arrays import cumprod, cumsum
@@ -17,18 +15,6 @@ def _check_axis(axis: int, rank: int) -> None:
     assert (
         -rank <= axis and axis < rank
     ), f"axis {axis} is out of bounds for array of dimension {rank}"
-
-
-def argmax_line[T: Number](a: Array[T, 1], axis: int) -> int:
-    """`a.argmax(axis=0)` of a rank-1 array: `a.argmax()`."""
-    _check_axis(axis, 1)
-    return a.argmax()
-
-
-def argmin_line[T: Number](a: Array[T, 1], axis: int) -> int:
-    """`a.argmin(axis=0)` of a rank-1 array: `a.argmin()`."""
-    _check_axis(axis, 1)
-    return a.argmin()
 
 
 def cumsum_line[T: Number](a: Array[T, 1], axis: int) -> Array[T, 1]:
@@ -43,20 +29,6 @@ def cumprod_line[T: Number](a: Array[T, 1], axis: int) -> Array[T, 1]:
     return cumprod(a)
 
 
-def argmax_whole[T: Number](a: Array[T, 2]) -> int:
-    """`m.argmax()`: the position of the largest element of a matrix, counted row by row, so the
-    element is `m[at // columns, at % columns]`. Copies the matrix once."""
-    values = a.flatten()
-    return values.argmax()
-
-
-def argmin_whole[T: Number](a: Array[T, 2]) -> int:
-    """`m.argmin()`: the position of the smallest element of a matrix, counted row by row.
-    Copies the matrix once."""
-    values = a.flatten()
-    return values.argmin()
-
-
 def cumsum_whole[T: Number](a: Array[T, 2]) -> Array[T, 1]:
     """`m.cumsum()`: the running sums of a matrix read row by row, a rank-1 array."""
     values = a.flatten()
@@ -67,59 +39,6 @@ def cumprod_whole[T: Number](a: Array[T, 2]) -> Array[T, 1]:
     """`m.cumprod()`: the running products of a matrix read row by row, a rank-1 array."""
     values = a.flatten()
     return cumprod(values)
-
-
-def argmax_axis[T: Number](a: Array[T, 2], axis: int) -> Array[int, 1]:
-    """`m.argmax(axis=k)`: for axis 0 the row that holds the largest element of each column, and
-    for axis 1 the column that holds the largest of each row. A NaN counts as the largest, and
-    the first of equal elements is given. An axis of length 0 panics, where NumPy raises
-    `ValueError`. Reads the matrix once, row by row."""
-    _check_axis(axis, 2)
-    rows, columns = a.shape
-    if axis == 1 or axis == -1:
-        assert columns > 0 or rows == 0, "attempt to get argmax of an empty sequence"
-        result = Array.zeros(rows, int)
-        for i in range(rows):
-            result[i] = a[i, :].argmax()
-        return result
-    assert rows > 0 or columns == 0, "attempt to get argmax of an empty sequence"
-    result = Array.zeros(columns, int)
-    if rows == 0:
-        return result
-    best = a[0, :].copy()
-    for i in range(1, rows):
-        for j in range(columns):
-            value = a[i, j]
-            if best[j] == best[j] and (value > best[j] or value != value):
-                best[j] = value
-                result[j] = i
-    return result
-
-
-def argmin_axis[T: Number](a: Array[T, 2], axis: int) -> Array[int, 1]:
-    """`m.argmin(axis=k)`: the position of the smallest element of each column for axis 0, and
-    of each row for axis 1. A NaN counts as the smallest, as in NumPy; the rest is as for
-    `argmax_axis`."""
-    _check_axis(axis, 2)
-    rows, columns = a.shape
-    if axis == 1 or axis == -1:
-        assert columns > 0 or rows == 0, "attempt to get argmin of an empty sequence"
-        result = Array.zeros(rows, int)
-        for i in range(rows):
-            result[i] = a[i, :].argmin()
-        return result
-    assert rows > 0 or columns == 0, "attempt to get argmin of an empty sequence"
-    result = Array.zeros(columns, int)
-    if rows == 0:
-        return result
-    best = a[0, :].copy()
-    for i in range(1, rows):
-        for j in range(columns):
-            value = a[i, j]
-            if best[j] == best[j] and (value < best[j] or value != value):
-                best[j] = value
-                result[j] = i
-    return result
 
 
 def cumsum_axis[T: Number](a: Array[T, 2], axis: int) -> Array[T, 2]:

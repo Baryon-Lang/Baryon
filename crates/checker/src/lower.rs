@@ -5,6 +5,7 @@
 //! alias it names wherever that alias is defined, and a name that refers to nothing has already
 //! been reported by the resolver: it lowers to [`TypeKind::Unknown`] without a second error.
 
+use crate::body::{Holder, key_error};
 use crate::outline::{Base, Kind, outline};
 use crate::standard_types::named_standard;
 use crate::written_bounds::Bounds;
@@ -45,9 +46,10 @@ pub(crate) struct Lowerer<'db> {
 }
 
 /// The builtin types that take arguments, each with an example of how to write it.
-const GENERIC_BUILTINS: [(&str, &str); 12] = [
+const GENERIC_BUILTINS: [(&str, &str); 13] = [
     ("list", "list[f64]"),
     ("dict", "dict[str, f64]"),
+    ("set", "set[str]"),
     ("tuple", "tuple[f64, i64]"),
     ("Array", "Array[f64, 1]"),
     ("Fixed", "Fixed[f64, (3,)]"),
@@ -310,13 +312,8 @@ impl<'db> Lowerer<'db> {
         let arguments = self.arguments(subscript);
         match (name, arguments.as_slice()) {
             ("list", &[item]) => Type::new(self.db, TypeKind::List(self.lower(item))),
-            ("dict", &[key, value]) => {
-                let (key_node, key, value) = (key, self.lower(key), self.lower(value));
-                if let Some((message, label, hint)) = crate::body::dict_key_error(self.db, key) {
-                    return self.error(key_node, &message, label, Some(&hint));
-                }
-                Type::new(self.db, TypeKind::Dict { key, value })
-            }
+            ("dict", &[key, value]) => self.dict(key, value),
+            ("set", &[item]) => self.set(item),
             ("tuple", items) => {
                 let items = self.items(items);
                 Type::new(self.db, TypeKind::Tuple(items))
@@ -330,7 +327,7 @@ impl<'db> Lowerer<'db> {
                 self.misplaced(node, name);
                 self.lower(inner)
             }
-            ("list" | "InOut" | "Owned" | "Borrow", found) => {
+            ("list" | "set" | "InOut" | "Owned" | "Borrow", found) => {
                 self.arity(node, name, 1, found.len())
             }
             (_, found) => self.arity(node, name, 2, found.len()),
@@ -360,6 +357,30 @@ impl<'db> Lowerer<'db> {
             "not a parameter's type",
             Some("it says how an argument is passed: `def f(out: InOut[Array[f64, 1]])`"),
         );
+    }
+
+    /// The type `dict[key, value]`. One whose values are all `None` says no more than a set does,
+    /// so it is refused with the name of the set.
+    fn dict(&mut self, key_node: NodeId, value_node: NodeId) -> Type<'db> {
+        let (key, value) = (self.lower(key_node), self.lower(value_node));
+        if let Some((message, label, hint)) = key_error(self.db, key, Holder::Dict) {
+            return self.error(key_node, &message, label, Some(&hint));
+        }
+        if matches!(value.kind(self.db), TypeKind::None) {
+            let hint = format!("a `set[{}]` holds the keys alone", key.display(self.db));
+            let message = "a dict cannot hold only `None`";
+            return self.error(value_node, message, "no values to hold", Some(&hint));
+        }
+        Type::new(self.db, TypeKind::Dict { key, value })
+    }
+
+    /// The type `set[item]`.
+    fn set(&mut self, node: NodeId) -> Type<'db> {
+        let item = self.lower(node);
+        match key_error(self.db, item, Holder::Set) {
+            Some((message, label, hint)) => self.error(node, &message, label, Some(&hint)),
+            None => Type::set(self.db, item),
+        }
     }
 
     /// The type a module-level definition means when used as a type.

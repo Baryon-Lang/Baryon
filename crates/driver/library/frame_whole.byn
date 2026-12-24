@@ -1,0 +1,78 @@
+"""The reductions of a whole frame, `df.mean()` and the like, written in Baryon (roadmap 3.13.35).
+
+The compiler calls these functions; a program cannot import this file. A whole frame is one group of
+every row, so a column of text or one that may hold `None` is reduced by the functions of
+`<std>/frame_groups.byn`, which read the group `every_row` gives. A column of numbers takes the
+shorter ways here, which add as NumPy adds, so that `df.sum()` has the bits of pandas's.
+"""
+
+from math import inf, isnan, nan, sqrt
+from stats_select import median_of
+
+
+def every_row(count: int, how: int) -> Array[i64, 1]:
+    """Where the one group of all `count` rows starts and ends, for the reduction `how` numbers, as
+    `group_floats` numbers them. No value can be picked from a frame of no rows, so `min` (1) and
+    `max` (2) of one stop the program."""
+    assert count > 0 or (how != 1 and how != 2), "`min` and `max` of a frame with no rows"
+    return Array([0, count])
+
+
+def whole_floats(column: Array[f64, 1], how: int) -> Array[f64, 1]:
+    """One value from the values of `column`, NaN left out as pandas leaves it out: 0 sum, 1 min,
+    2 max, 5 count, 6 mean, 7 var, 8 std, 9 median. `var` and `std` divide by one less than the
+    count. With no values the sum and the count are 0 and the rest NaN; `var` and `std` of one
+    value are NaN too. Cost: a pass or two over the column, and one copy of it for `var`, `std`,
+    `median` and a column that holds a NaN."""
+    missing = isnan(column).sum()
+    if missing == 0:
+        return Array([_present(column, column, len(column), how)])
+    filler = 0.0
+    if how == 1:
+        filler = inf
+    if how == 2:
+        filler = -inf
+    kept = column.copy()
+    for at in range(len(kept)):
+        if isnan(kept[at]):
+            kept[at] = filler
+    return Array([_present(column, kept, len(column) - missing, how)])
+
+
+def _present(column: Array[f64, 1], kept: Array[f64, 1], count: int, how: int) -> f64:
+    """`whole_floats` of the `count` values of `column` that are not NaN. `kept` is the column with
+    a value that changes nothing in place of each NaN."""
+    if how == 5:
+        return f64(count)
+    if how == 0:
+        return kept.sum()
+    if count == 0:
+        return nan
+    if how == 1:
+        return kept.min()
+    if how == 2:
+        return kept.max()
+    if how == 9:
+        values = Array([value for value in column if not isnan(value)])
+        return median_of(values, count)
+    mean = kept.sum() / f64(count)
+    if how == 6:
+        return mean
+    if count == 1:
+        return nan
+    squares = Array.zeros(len(column))
+    for at in range(len(column)):
+        if not isnan(column[at]):
+            squares[at] = (mean - column[at]) * (mean - column[at])
+    spread = squares.sum() / f64(count - 1)
+    return spread if how == 7 else sqrt(spread)
+
+
+def whole_integers(column: Array[i64, 1], how: int) -> Array[i64, 1]:
+    """`whole_floats` for a column of whole numbers, for the reductions that give one: 0 sum, 1 min,
+    2 max, 5 count."""
+    if how == 5:
+        return Array([len(column)])
+    if how == 0:
+        return Array([column.sum()])
+    return Array([column.min() if how == 1 else column.max()])

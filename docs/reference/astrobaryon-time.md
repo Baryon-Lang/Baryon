@@ -190,9 +190,10 @@ def main() -> Raises[None, ValueError]:
     print(dates.unix[0])       # 1677283200.0
 ```
 
-- **Making them**: a `list[str]` of texts in any text format one `Time` reads, or an array of
-  numbers in any number format, with an optional `val2` array of the same length. The arrays
-  are copied, and each format's own scale is the default, as for one time. Texts with no
+- **Making them**: a `list[str]` or an `Array[str, 1]` of texts in any text format one `Time`
+  reads, so `Time(log.date_obs)` makes them of a frame's column, or an array of numbers in any
+  number format, with an optional `val2` array of the same length. The arrays are copied, and
+  each format's own scale is the default, as for one time. Texts with no
   format named take the first of AstroPy's guesses that reads every text, as AstroPy guesses
   for an array, and FITS texts with no scale named take the scale of the first that names one,
   so texts naming two scales are refused. A text or number that cannot be read raises one
@@ -212,6 +213,10 @@ def main() -> Raises[None, ValueError]:
 - **Comparing**: `t > start`, `t <= other` and the other four give one `bool` for each time, with
   one time on the other side or as many. The other side is moved to this one's scale first, as for
   one time. So `t[t > start]` is the times after `start`.
+- **Putting them in order**: `t.min()` and `t.max()` are the earliest and the latest, `t.argmin()` and
+  `t.argmax()` their positions, `t.sort()` the times in order, a new `Time`, `t.argsort()` the
+  positions that put them so, and `t.mean()` their mean. Each uses all the digits a time holds, and
+  gives AstroPy's bits; the mean of UTC times is taken in TAI, so a leap second between them counts. No times have no earliest, latest or mean, so those stop the program.
 - **Changing scale**: `t.tt`, `t.tdb`, `t.ut1` and the rest, and `t.to_scale(scale, table)`,
   run the one-time change on every element in parallel, with the path and ERFA's `dtdb` table
   found once for them all, so each element holds the bits a single time gets, at any thread
@@ -327,6 +332,8 @@ and 76 s for its code with one time per row.
 | `Time(["2025-01-01 00:00:00", "2025-01-02 00:00:00"])`, `Time(array, format="jd")` | The same ([Many times at once](#many-times-at-once)) |
 | `t[i]`, `t[1:3]`, `t[mask]`, `t[order]`, `len(t)` | The same |
 | `t > start`, `t1 == t2` for many | The same |
+| `t.min()`, `t.max()`, `t.mean()`, `t.sort()`, `t.argsort()`, `t.argmin()`, `t.argmax()` | The same |
+| `np.ptp(t)` | `t.max() - t.min()` |
 | `t1 - t2`, `t + dt * np.arange(n)`, `TimeDelta(array * u.s)` for many | The same, with `Array.arange(0.0, n)` times a unit for the steps |
 | `(t - t0) / period`, `(t - t0).to(u.day)`, `t - t0 < 1 * u.day` | The same |
 | `t.ut1`, `Time(..., scale="ut1")` | The same, from the default table at each use ([UT1](#ut1)) |
@@ -334,7 +341,7 @@ and 76 s for its code with one time per row.
 | `Time(..., location=site)` | Not taken: give `location=site` to the call that needs it. TDB is taken at the geocentre, at most 2.1 µs from the place's |
 | `TimeDelta(5 * u.min)`, `t + 90 * u.s` | The same, with `5.0` and `90.0` |
 | `d.to(u.s)`, `d.to_value(u.s)` | The same |
-| `print(t)` | Prints the struct's fields; print `t.iso` instead |
+| `print(t)`, `print(d)`, `[t]` | The same text ([What they print](printing-sky-values.md)); no format, `f"{t:…}"`, in either |
 
 These also differ from AstroPy, each on purpose:
 

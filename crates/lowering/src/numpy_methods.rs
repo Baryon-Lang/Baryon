@@ -283,7 +283,7 @@ impl<'db> Builder<'db> {
     }
 
     /// Runs `then` when the `bool` in `test` holds, and carries on after it either way.
-    fn when(&mut self, test: Local, node: NodeId, then: &mut dyn FnMut(&mut Self)) {
+    pub(crate) fn when(&mut self, test: Local, node: NodeId, then: &mut dyn FnMut(&mut Self)) {
         let (set, after) = (self.new_block(), self.new_block());
         self.branch(Operand::Copy(Place::from(test)), (set, after), node);
         self.start(set);

@@ -7,10 +7,10 @@
 use crate::builder::Builder;
 use mir::{
     Argument, BinaryOperator, Builtin, Callee, Operand, Piece, Place, Rvalue, TerminatorKind,
-    UnaryOperator,
+    TextMethod, UnaryOperator,
 };
-use syntax::{NodeId, Operator};
-use types::FormatSpec;
+use syntax::{NodeId, Operator, Role, SyntaxKind};
+use types::{FormatSpec, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// Writes a new `str` holding the text of each of `values` in order into `place`: one value
@@ -23,24 +23,76 @@ impl<'db> Builder<'db> {
         self.assign(place, Rvalue::Format(pieces), node);
     }
 
-    /// `target += value` on a `str`: the joined text is built into a temporary, reading the old
-    /// text, then replaces it, as Python's `s = s + value` does. `target` is a variable, a
-    /// field or an element, `w[0] += "q"`.
-    ///
-    /// Cost: one new string the length of both; the old one is freed.
+    /// `target += value` on a `str`, where `target` is a variable, a field or an element,
+    /// `w[0] += "q"`. See [`append_values`](Self::append_values).
     pub(crate) fn append_text(&mut self, target: NodeId, value: NodeId, statement: NodeId) {
-        let Some(place) = self.place(target) else {
-            return;
+        if let Some(place) = self.place(target) {
+            self.append_values(&place, &[value], statement);
+        }
+    }
+
+    /// The values that `target = value` adds to the end of a `str` variable: `a` and `b` of
+    /// `s = s + a + b`, which is `s += a + b` with no text made in between. `None` for any other
+    /// assignment, and when a value reads `target` itself, which adding the one before it would
+    /// change.
+    pub(crate) fn values_appended(&self, target: NodeId, value: NodeId) -> Option<Vec<NodeId>> {
+        let named = |node: NodeId| {
+            self.tree.kind(node) == SyntaxKind::Name && self.text_of(node) == self.text_of(target)
         };
-        let ty = self.ty(target);
-        let added = self.borrow(value);
-        let pieces = vec![
-            Piece::Value(place.clone(), FormatSpec::default()),
-            Piece::Value(added, FormatSpec::default()),
-        ];
-        let joined = self.temporary(ty, statement);
-        self.assign(Place::from(joined), Rvalue::Format(pieces), statement);
-        self.replace(place, Operand::Move(Place::from(joined)), statement);
+        let is_text = |node: NodeId| matches!(self.ty(node).kind(self.db), TypeKind::Str);
+        let mut values = Vec::new();
+        let mut left = value;
+        while self.tree.kind(left) == SyntaxKind::BinaryOperation
+            && self.tree.node(left).operator() == Operator::Add
+        {
+            let right = self.tree.child(left, Role::Right)?;
+            if !is_text(right) || self.holds(right, &named) {
+                return None;
+            }
+            values.push(right);
+            left = self.tree.child(left, Role::Left)?;
+        }
+        values.reverse();
+        (named(target) && named(left) && is_text(left) && !values.is_empty()).then_some(values)
+    }
+
+    /// Whether `found` is true of `node` or of anything inside it.
+    fn holds(&self, node: NodeId, found: &impl Fn(NodeId) -> bool) -> bool {
+        found(node)
+            || self
+                .tree
+                .children(node)
+                .any(|child| self.holds(child, found))
+    }
+
+    /// Adds the text of each of `values` to the end of the `str` at `place`, where it is, by
+    /// [`TextMethod::Append`]. Every value is computed before the text changes, so one that
+    /// raises leaves it as it was.
+    ///
+    /// Cost: in proportion to the text added, on average, as in `CPython`. A value read from the
+    /// variable `place` is in, such as `s += s`, is copied first.
+    pub(crate) fn append_values(&mut self, place: &Place, values: &[NodeId], statement: NodeId) {
+        let mut added = Vec::new();
+        for &value in values {
+            let mut source = self.borrow(value);
+            if source.local == place.local {
+                let copy = self.temporary(self.ty(value), value);
+                let pieces = vec![Piece::Value(source, FormatSpec::default())];
+                self.assign(Place::from(copy), Rvalue::Format(pieces), value);
+                self.drop_later(copy);
+                source = Place::from(copy);
+            }
+            added.push(source);
+        }
+        for source in added {
+            let nothing = self.temporary(Type::new(self.db, TypeKind::None), statement);
+            self.builtin_call(
+                Builtin::Text(TextMethod::Append),
+                vec![Argument::InOut(place.clone()), Argument::Borrow(source)],
+                Place::from(nothing),
+                statement,
+            );
+        }
     }
 
     /// One link of a comparison chain between two `str`s, or two `Path`s compared with `==` or

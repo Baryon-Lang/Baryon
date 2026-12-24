@@ -69,6 +69,7 @@ mod expressions;
 mod extremes;
 pub(crate) mod field_defaults;
 mod files;
+mod finally;
 mod fits;
 mod fits_header;
 mod fits_make;
@@ -88,12 +89,14 @@ mod frame_group_methods;
 mod frame_groups;
 mod frame_join_keys;
 mod frame_joins;
+mod frame_members;
 mod frame_missing;
 mod frame_parquet;
 mod frame_rows;
 mod frame_schema;
 mod frame_sort;
 mod frame_stack;
+mod frame_whole;
 mod frames;
 mod function_instances;
 mod function_notes;
@@ -112,6 +115,7 @@ mod integrate;
 mod item_equality;
 mod iterable_lists;
 mod joining;
+mod keys;
 mod keyword_overloads;
 mod lent;
 mod library;
@@ -136,6 +140,7 @@ mod npy;
 mod number_builtins;
 mod number_conversions;
 mod numbers;
+mod numpy_names;
 mod open_values;
 mod operator_methods;
 mod operators;
@@ -145,6 +150,7 @@ mod overload_headers;
 mod overload_notes;
 mod overloaded_methods;
 mod overloads;
+mod pandas_names;
 mod parallel;
 mod parallel_places;
 mod parameter_conversions;
@@ -161,6 +167,7 @@ mod reductions;
 pub(crate) mod relations;
 mod selection;
 mod sequences;
+mod sets;
 mod several_targets;
 mod shared;
 mod shown_parameters;
@@ -198,8 +205,8 @@ mod written_constructors;
 use crate::lower::Lowerer;
 use crate::outline::Entry;
 use database::{Definition, File, Package};
-pub(crate) use dicts::key_error as dict_key_error;
 pub(crate) use files::literal as string_literal;
+pub(crate) use keys::{Holder, key_error};
 use std::collections::{BTreeMap, BTreeSet};
 use syntax::{NodeId, Role, SyntaxKind, SyntaxTree};
 use types::{Declaration, Item, Signature, Type, TypeDb, TypeKind, TypedBody};
@@ -240,7 +247,7 @@ pub(crate) fn check<'db>(
     if body.block(entry.statement, Role::Body) {
         if initializer {
             body.initializer_end(entry.name);
-        } else {
+        } else if !crate::is_builtin(db, file, entry.name) {
             body.missing_return(entry.name);
         }
     }
@@ -298,6 +305,9 @@ struct Body<'db> {
     /// were open when it began: those past that many run inside its body (the `errors`
     /// module).
     try_loops: Vec<(usize, usize)>,
+    /// The enclosing `try` statements with `finally` whose body or clauses are being checked,
+    /// innermost last (the `finally` module).
+    finallies: Vec<finally::Finally<'db>>,
     /// What is moved at the `continue`s and `break`s of each enclosing loop, innermost last
     /// (the `loop_moves` module).
     jumps: Vec<loop_moves::Jumps<'db>>,

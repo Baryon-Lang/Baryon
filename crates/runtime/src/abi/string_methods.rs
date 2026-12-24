@@ -8,7 +8,7 @@
 //! owns and frees: a copy, never a view into an argument, so it outlives the text it came from.
 
 use super::strings::bytes;
-use super::text::{OwnedText, owned};
+use super::text::{OwnedText, handed_over, owned};
 use crate::strings::{self, Side, is_python_whitespace};
 
 /// The `length` bytes of UTF-8 at `pointer` as a `str`; empty when `length` is 0.
@@ -61,7 +61,7 @@ pub unsafe extern "C" fn baryon_rt_str_take(
 ) -> OwnedText {
     // SAFETY: the caller guarantees `length` readable bytes of UTF-8.
     let text = unsafe { self::text(text, length) };
-    owned(&strings::take(text, start, count, step))
+    handed_over(strings::take(text, start, count, step))
 }
 
 /// The text at `text` without the whitespace at the ends `side` names, as a new `str`: 0 for
@@ -230,7 +230,7 @@ pub unsafe extern "C" fn baryon_rt_str_replace(
     let old = unsafe { self::text(old, old_length) };
     // SAFETY: as for the text.
     let new = unsafe { self::text(new, new_length) };
-    owned(&text.replace(old, new))
+    handed_over(text.replace(old, new))
 }
 
 /// The text at `text` in lower case, as a new `str`, by Unicode's full case mapping, as
@@ -247,7 +247,7 @@ pub unsafe extern "C" fn baryon_rt_str_replace(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn baryon_rt_str_lower(text: *const u8, length: usize) -> OwnedText {
     // SAFETY: the caller guarantees the text is readable UTF-8.
-    owned(&unsafe { self::text(text, length) }.to_lowercase())
+    handed_over(unsafe { self::text(text, length) }.to_lowercase())
 }
 
 /// The text at `text` in upper case, as a new `str`, by Unicode's full case mapping, so `"ß"`
@@ -264,7 +264,7 @@ pub unsafe extern "C" fn baryon_rt_str_lower(text: *const u8, length: usize) -> 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn baryon_rt_str_upper(text: *const u8, length: usize) -> OwnedText {
     // SAFETY: the caller guarantees the text is readable UTF-8.
-    owned(&unsafe { self::text(text, length) }.to_uppercase())
+    handed_over(unsafe { self::text(text, length) }.to_uppercase())
 }
 
 #[cfg(test)]

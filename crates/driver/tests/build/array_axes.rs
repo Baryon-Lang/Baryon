@@ -1,4 +1,4 @@
-//! Building `argmax`, `argmin`, `cumsum` and `cumprod` of a matrix or along an axis, the median of
+//! Building `cumsum` and `cumprod` of a matrix or along an axis, the median of
 //! a matrix, `Array.column_stack`, and `Array(...)` of arrays or tuples written out (roadmap
 //! 1.14.32): the programs run and print what `NumPy` 2.5.5 gives.
 

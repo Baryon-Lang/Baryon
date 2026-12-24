@@ -139,6 +139,7 @@ impl<'db> Body<'db> {
                     };
                     self.expect(value, held, ty, "the target holds");
                 }
+                None if self.one_value_for_all((value, ty), (target, held)) => {}
                 None => self.expect(value, held, ty, "the target holds"),
             }
         }
@@ -365,7 +366,9 @@ impl<'db> Body<'db> {
             );
             return;
         }
-        if self.list_grown(statement, operator, current, (value, operand)) {
+        if self.list_grown(statement, operator, current, (value, operand))
+            || self.set_changed_in_place(operator, (target, current), (value, operand))
+        {
             return;
         }
         // `bids += 1.0` is `bids = bids + 1.0` for an array with missing values.

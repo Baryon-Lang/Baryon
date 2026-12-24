@@ -36,6 +36,7 @@ impl<'db> Body<'db> {
             handled: Vec::new(),
             raised: Vec::new(),
             try_loops: Vec::new(),
+            finallies: Vec::new(),
             jumps: Vec::new(),
             caught: Vec::new(),
             mixed_errors: BTreeSet::new(),

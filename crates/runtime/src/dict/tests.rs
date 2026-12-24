@@ -93,6 +93,48 @@ fn reclaims_holes_instead_of_growing_forever() {
     assert!(table.index.len() <= 8);
 }
 
+/// A long walk of insertions, removals and copies leaves the table as a plain list of the same
+/// keys, whatever the width of the key: the index's tags never hide a key or show a wrong one.
+#[test]
+fn agrees_with_a_plain_list_for_every_width() {
+    for (kind, most) in [(1, 200_u64), (2, 3000), (4, 5000), (8, 5000)] {
+        let parts = [KeyPart { offset: 0, kind }];
+        let layout = DictLayout {
+            entry_size: 24,
+            key_size: kind,
+            part_count: 1,
+            parts: parts.as_ptr(),
+        };
+        let mut table = Table::new(&layout).unwrap();
+        let mut held: Vec<u64> = Vec::new();
+        let mut state = 1_u64;
+        for step in 0..8000 {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(3);
+            let value = (state >> 33) % most;
+            let bytes = value.to_le_bytes();
+            // SAFETY: an integer key has no `str` part.
+            #[allow(unsafe_code, reason = "builds a key under test")]
+            let key = unsafe { Key::new(&bytes[..usize::try_from(kind).unwrap()], &parts) };
+            let position = table.find(&layout, key);
+            assert_eq!(position >= 0, held.contains(&value), "{value} at {step}");
+            if position < 0 {
+                table.insert(&layout, key).unwrap();
+                held.push(value);
+            } else if step % 3 == 0 {
+                table.remove(&layout, position);
+                held.retain(|&other| other != value);
+            }
+            if step % 1000 == 0 {
+                table = table.duplicate().unwrap();
+            }
+        }
+        let walked: Vec<u64> = table.entries(3).map(|entry| entry[1]).collect();
+        assert_eq!(walked, held, "keys of {kind} bytes");
+    }
+}
+
 #[test]
 fn tuple_keys_compare_their_parts_and_ignore_padding() {
     // `tuple[bool, i64]`: the flag at byte 0, seven bytes of padding, the integer at byte 8.
