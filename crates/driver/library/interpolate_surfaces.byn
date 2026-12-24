@@ -261,9 +261,10 @@ class SmoothBivariateSpline(Struct):
         eps: f64 = 1e-16,
     ):
         """Fits the surface. `bbox` is the rectangle `[xb, xe, yb, ye]`, or `[]` for that of the
-        points. Panics with SciPy's message where SciPy raises: lengths that differ, too few
-        points, a `bbox` of another length, a weight or `s` below 0, an `eps` outside 0 to 1, and
-        where SciPy only warns that a point is outside the rectangle."""
+        points, which SciPy widens where 0 or a knot lies outside. Panics with SciPy's message where
+        SciPy raises: lengths that differ, too few points, a `bbox` of another length, a weight or
+        `s` below 0, an `eps` outside 0 to 1, and where SciPy only warns that a point is outside the
+        rectangle."""
         smoothing = f64(len(x)) if s is None else s
         self.surface = FittedSurface(x, y, z, w, None, bbox, kx, ky, smoothing, eps)
 

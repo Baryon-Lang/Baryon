@@ -48,13 +48,35 @@ def solve_pieces(
             continue
         low = -inf if extrapolate and i == 0 else 0.0
         high = inf if extrapolate and i == pieces - 1 else width
-        for zero in _zeros_between(piece, low, high):
+        zeros = _zeros_between(piece, low, high)
+        if i == pieces - 1 and not extrapolate and _ends_on_zero(piece, y, zeros, width):
+            zeros.append(width)
+        for zero in zeros:
             place = x[i] + zero
             # A zero on a breakpoint is found from both sides, a rounding apart, and kept once.
             if not abs(place - last) <= 2e-15 * (abs(x[i]) + width):
                 last = place
                 found.append(place)
     return Array(found)
+
+
+def _ends_on_zero(p: Array[f64, 1], y: f64, zeros: list[f64], width: f64) -> bool:
+    """Whether the last piece `p`, from which `y` was taken, is zero at its end, `width`, to within
+    the rounding of its value, and none of its `zeros` stands for that. No piece follows that would
+    start there with exactly 0, as at the other breakpoints, and rounding can put the crossing just
+    past the end."""
+    if not _is_rounding(p, y, width):
+        return False
+    if len(zeros) == 0:
+        return True
+    last = zeros[len(zeros) - 1]
+    return last < width and not _is_rounding(p, y, last + (width - last) / 2.0)
+
+
+def _is_rounding(p: Array[f64, 1], y: f64, s: f64) -> bool:
+    """Whether the value of the polynomial `p`, from which `y` was taken, at `s` is no more than
+    the rounding of Horner's rule and of `y`, a value of the polynomial too."""
+    return abs(_value(p, s)) <= 2.3e-16 * f64(len(p)) * (_value(abs(p), s) + abs(y))
 
 
 def _trimmed(p: Array[f64, 1]) -> Array[f64, 1]:
@@ -86,7 +108,9 @@ def _zeros_between(p: Array[f64, 1], low: f64, high: f64) -> list[f64]:
             if low <= zero and zero <= high:
                 zeros.append(zero)
         return zeros
-    bound = 1.0 + abs(p / p[0]).max()
+    # Past 1e300 to the power of 1 / degree the value of the polynomial can be infinite, so zeros
+    # beyond it, which only a first coefficient of next to nothing gives, are left out.
+    bound = min(1.0 + abs(p / p[0]).max(), 1e300 ** (1.0 / f64(degree)))
     left = max(low, -bound)
     right = min(high, bound)
     slope: Array[f64, 1] = Array.zeros(degree)
@@ -117,7 +141,8 @@ def _crossing(p: Array[f64, 1], slope: Array[f64, 1], left: f64, right: f64, ris
     high = right
     at = low + (high - low) / 2.0
     step = high - low
-    for _ in range(200):
+    # Halving alone would take 1,100 steps from the largest number to the smallest.
+    for _ in range(1100):
         value = _value(p, at)
         if value == 0.0:
             return at
