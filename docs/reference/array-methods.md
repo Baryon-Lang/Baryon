@@ -266,8 +266,8 @@ This prints `[2 0 1] [171.  189.5 410. ]`.
 - `a` is read, not changed. Arrays of higher rank and NumPy's `axis=` and `kind=` are not
   built.
 - **Cost:** about `n` steps, whatever the values: numbers are put in order by their bits, eight at
-  a time, on every core above 100,000 elements. Four million random `f64`s take 0.15 s on one core
-  of a 2.3 GHz Xeon and 0.09 on four. Integers in a range not much wider than `n` are counted, in
+  a time, on every core above 100,000 elements. Four million random `f64`s take 0.16 s on one core
+  of a 2.3 GHz Xeon and 0.06 on four. Integers in a range not much wider than `n` are counted, in
   one pass, on one core. Up to six arrays of `n` numbers while it runs.
 
 ### Distinct elements
