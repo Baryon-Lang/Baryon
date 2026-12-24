@@ -430,6 +430,7 @@ def main():
     a = Array[i64 | None, 1]([10, None])
     f = DataFrame[Trade]({"price": Array([1.5])})
     xs = list[f64]([1.0])
+    v = Fixed[f64, (2,)](1.0, 2.0)
 "#;
     assert_eq!(
         check_one(program),
@@ -453,6 +454,13 @@ error: `list` takes no type arguments at a call
   |
 8 |     xs = list[f64]([1.0])
   |          ^^^^^^^^^ type arguments written
-  = note: name the type on the variable: `x: list[f64] = list(...)`"
+  = note: name the type on the variable: `x: list[f64] = list(...)`
+
+error: `Fixed` takes no type arguments at a call
+ --> main.byn:9:9
+  |
+9 |     v = Fixed[f64, (2,)](1.0, 2.0)
+  |         ^^^^^^^^^^^^^^^^ type arguments written
+  = note: name the type first: `Vector = Fixed[f64, (2,)]`, then `Vector(...)`"
     );
 }
