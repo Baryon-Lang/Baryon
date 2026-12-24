@@ -2592,6 +2592,16 @@ Changes merged since 0.5.0. They become the notes of the next release.
   never the bits that run a file as its owner, and `shutil.copy`, `copy2`, `copytree` and `move`
   keep the copy of a private file private while it is written
   ([#3122](https://github.com/Baryon-Lang/Baryon/issues/3122), found by Claude, roadmap 1.9.2227).
+- Plots on a logarithmic axis reach 0 as matplotlib's do. Bars and histograms show their real range,
+  where 1, 10 and 100 were drawn alike ([#3112](https://github.com/Baryon-Lang/Baryon/issues/3112));
+  an error bar longer than its value shows its upper half, where it was left out
+  ([#3113](https://github.com/Baryon-Lang/Baryon/issues/3113)); an image's cells lie at their values
+  ([#3114](https://github.com/Baryon-Lang/Baryon/issues/3114)); and `set_ylim(0, 10)` no longer stops the
+  program ([#3115](https://github.com/Baryon-Lang/Baryon/issues/3115)). All found by Claude, roadmap 3.15.20.
+- An infinite pixel in `imshow` and `pcolormesh` is left clear, as NaN is
+  ([#3116](https://github.com/Baryon-Lang/Baryon/issues/3116)), `hist` leaves NaN elements out, a line
+  whose values differ in their last digits alone gets ticks that can be read, and an error below 0
+  in `errorbar` panics with matplotlib's words, found by Claude, roadmap 3.15.20.
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

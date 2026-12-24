@@ -178,11 +178,13 @@ def equal_aspect(aspect: str) -> bool:
 
 def normalize(value: f64, vmin: f64, vmax: f64) -> f64:
     """`value` mapped linearly so `vmin` is 0 and `vmax` is 1, as matplotlib's
-    `Normalize(vmin, vmax)(value)`: 0 for every value when `vmin` equals `vmax`, and NaN or
-    infinity kept, so the colormap draws it as bad, under or over.
+    `Normalize(vmin, vmax)(value)`: 0 for every value when `vmin` equals `vmax`. NaN and
+    infinity are NaN, which the colormap leaves clear, as matplotlib masks them in an image.
     """
+    if not isfinite(value):
+        return nan
     if vmin == vmax:
-        return 0.0 if isfinite(value) else value
+        return 0.0
     return (value - vmin) / (vmax - vmin)
 
 

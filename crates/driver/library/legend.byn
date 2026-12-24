@@ -243,9 +243,8 @@ def _best(artists: list[Artist], view: View, width: f64, height: f64) -> int:
             crossed = False
             for i in range(len(px)):
                 if artist.kind == Kind.BARS:
-                    base = view.to_y(Array([0.0]))[0]
-                    xscale = (view.right - view.left) / (view.x1 - view.x0)
-                    across = px[i] + artist.widths[i] * xscale
+                    base = view.end_y(Array([0.0]))[0]
+                    across = view.end_x(Array([artist.x[i] + artist.widths[i]]))[0]
                     if not (isfinite(px[i]) and isfinite(across) and isfinite(py[i])):
                         continue  # not drawn
                     apart_x = min(px[i], across) >= right or max(px[i], across) <= left
