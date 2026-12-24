@@ -88,7 +88,8 @@ pub use hdf5::{
 };
 pub use lanes::{
     baryon_rt_atan_f64x8, baryon_rt_atan2_f64x8, baryon_rt_cos_f64x8, baryon_rt_exp_f64x8,
-    baryon_rt_hypot_f64x8, baryon_rt_pow_f64x8, baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f64x8,
+    baryon_rt_hypot_f64x8, baryon_rt_log_f64x8, baryon_rt_log2_f64x8, baryon_rt_log10_f64x8,
+    baryon_rt_pow_f64x8, baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f64x8,
 };
 pub use matrix::{baryon_rt_multiply_matrices_f32, baryon_rt_multiply_matrices_f64};
 pub use memory::{

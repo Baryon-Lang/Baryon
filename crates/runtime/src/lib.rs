@@ -38,7 +38,7 @@
 //! | [`baryon_rt_dot_f64`], [`baryon_rt_dot_f32`] | Add the products of two float arrays' elements in the same order, for `a.dot(b)` |
 //! | [`baryon_rt_dot_strided_f64`], [`baryon_rt_dot_strided_f32`] | The same for two rank-1 `Array`s that may be views, each with its stride |
 //! | [`baryon_rt_sin_f64`], [`baryon_rt_cos_f64`], [`baryon_rt_tan_f64`], [`baryon_rt_asin_f64`], [`baryon_rt_acos_f64`], [`baryon_rt_atan_f64`], [`baryon_rt_atan2_f64`], [`baryon_rt_exp_f64`], [`baryon_rt_log_f64`], [`baryon_rt_log2_f64`], [`baryon_rt_log10_f64`], [`baryon_rt_pow_f64`], [`baryon_rt_sinh_f64`], [`baryon_rt_cosh_f64`], [`baryon_rt_tanh_f64`], [`baryon_rt_cbrt_f64`], [`baryon_rt_hypot_f64`] | The `math` functions, each correctly rounded: the float nearest the exact value, on every platform |
-//! | [`baryon_rt_exp_f64x8`], [`baryon_rt_sin_f64x8`], [`baryon_rt_cos_f64x8`], [`baryon_rt_sin_and_cos_f64x8`], [`baryon_rt_pow_f64x8`], [`baryon_rt_atan_f64x8`], [`baryon_rt_atan2_f64x8`], [`baryon_rt_hypot_f64x8`] | The same of eight numbers at once, with the same bits, for a loop the compiler vectorizes |
+//! | [`baryon_rt_exp_f64x8`], [`baryon_rt_log_f64x8`], [`baryon_rt_log2_f64x8`], [`baryon_rt_log10_f64x8`], [`baryon_rt_sin_f64x8`], [`baryon_rt_cos_f64x8`], [`baryon_rt_sin_and_cos_f64x8`], [`baryon_rt_pow_f64x8`], [`baryon_rt_atan_f64x8`], [`baryon_rt_atan2_f64x8`], [`baryon_rt_hypot_f64x8`] | The same of eight numbers at once, with the same bits, for a loop the compiler vectorizes |
 //! | [`baryon_rt_sin_f32`], [`baryon_rt_cos_f32`], [`baryon_rt_tan_f32`], [`baryon_rt_asin_f32`], [`baryon_rt_acos_f32`], [`baryon_rt_atan_f32`], [`baryon_rt_atan2_f32`], [`baryon_rt_exp_f32`], [`baryon_rt_log_f32`], [`baryon_rt_log2_f32`], [`baryon_rt_log10_f32`], [`baryon_rt_pow_f32`], [`baryon_rt_sinh_f32`], [`baryon_rt_cosh_f32`], [`baryon_rt_tanh_f32`], [`baryon_rt_cbrt_f32`], [`baryon_rt_hypot_f32`] | The same for an `f32` |
 //! | [`baryon_rt_sin_and_cos_f64`] | The sine and the cosine of one angle, for less than the price of both |
 //! | [`baryon_rt_print_complex128`], [`baryon_rt_print_complex64`] | Print a complex number as Python's `repr` writes it, such as `(1+2j)` |
@@ -171,10 +171,11 @@ pub use abi::{
     baryon_rt_hdf5_chunks, baryon_rt_hdf5_create, baryon_rt_hdf5_drop, baryon_rt_hdf5_open,
     baryon_rt_hdf5_read, baryon_rt_hypot_f32, baryon_rt_hypot_f64, baryon_rt_hypot_f64x8,
     baryon_rt_input, baryon_rt_local_offset, baryon_rt_log_f32, baryon_rt_log_f64,
-    baryon_rt_log2_f32, baryon_rt_log2_f64, baryon_rt_log10_f32, baryon_rt_log10_f64,
-    baryon_rt_matrix_product_f32, baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock,
-    baryon_rt_multiply_matrices_f32, baryon_rt_multiply_matrices_f64, baryon_rt_netcdf_chunks,
-    baryon_rt_netcdf_define, baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
+    baryon_rt_log_f64x8, baryon_rt_log2_f32, baryon_rt_log2_f64, baryon_rt_log2_f64x8,
+    baryon_rt_log10_f32, baryon_rt_log10_f64, baryon_rt_log10_f64x8, baryon_rt_matrix_product_f32,
+    baryon_rt_matrix_product_f64, baryon_rt_monotonic_clock, baryon_rt_multiply_matrices_f32,
+    baryon_rt_multiply_matrices_f64, baryon_rt_netcdf_chunks, baryon_rt_netcdf_define,
+    baryon_rt_netcdf_open, baryon_rt_netcdf_read, baryon_rt_netcdf_write,
     baryon_rt_pairwise_combine_f32, baryon_rt_pairwise_combine_f64, baryon_rt_pairwise_leaf_end,
     baryon_rt_pairwise_leaves, baryon_rt_panic, baryon_rt_panic_element, baryon_rt_panic_exponent,
     baryon_rt_panic_index, baryon_rt_panic_item, baryon_rt_panic_key,
