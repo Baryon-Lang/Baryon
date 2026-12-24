@@ -100,7 +100,14 @@ pub unsafe extern "C" fn baryon_rt_str_contains(
 pub unsafe extern "C" fn baryon_rt_str_length(text: *const u8, length: usize) -> i64 {
     // SAFETY: the caller guarantees the bytes are readable.
     let bytes = unsafe { bytes(text, length) };
-    let characters = bytes.iter().filter(|&&byte| byte & 0xC0 != 0x80).count();
+    let starts = |byte: u8| byte & 0xC0 != 0x80;
+    // Counted 32 at a time in single bytes, which the processor adds in one step.
+    let (chunks, rest) = bytes.as_chunks::<32>();
+    let whole: usize = chunks
+        .iter()
+        .map(|chunk| usize::from(chunk.iter().map(|&byte| u8::from(starts(byte))).sum::<u8>()))
+        .sum();
+    let characters = whole + rest.iter().filter(|&&byte| starts(byte)).count();
     i64::try_from(characters).unwrap_or(i64::MAX)
 }
 
@@ -135,6 +142,20 @@ pub(super) unsafe fn text<'a>(pointer: *const u8, length: usize) -> &'a str {
 #[cfg(test)]
 mod tests {
     use super::{baryon_rt_str_compare, baryon_rt_str_contains, baryon_rt_str_length};
+
+    /// A text of any length, with characters of one to four bytes, has as many characters as
+    /// Rust counts, whichever of the 32 bytes read together they start in.
+    #[test]
+    #[allow(unsafe_code, reason = "calls the function as compiled code does")]
+    fn long_texts_count_characters() {
+        let mut text = String::new();
+        for character in "aéあ𝄞z".chars().cycle().take(200) {
+            text.push(character);
+            // SAFETY: the pointer and length are the string's.
+            let length = unsafe { baryon_rt_str_length(text.as_ptr(), text.len()) };
+            assert_eq!(usize::try_from(length).unwrap(), text.chars().count());
+        }
+    }
 
     /// `baryon_rt_str_compare` of two Rust strings.
     #[allow(unsafe_code, reason = "calls the function as compiled code does")]

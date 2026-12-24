@@ -9,6 +9,7 @@
 //! fours for binary, octal and hexadecimal), and `g` drops trailing zeros. A value with the empty
 //! specification is written as `print` writes it, so `f"{x}"` and `print(x)` agree.
 
+mod fixed;
 pub(crate) mod parsing;
 
 use crate::shortest::{shortest, shortest_with};
@@ -70,6 +71,16 @@ impl FormatSpec {
     /// The precision, if the specification has one.
     fn precision(&self) -> Option<usize> {
         usize::try_from(self.precision).ok()
+    }
+
+    /// The precision when it asks for digits after the point and nothing else, as `.3f` does.
+    fn plain_fixed(&self) -> Option<usize> {
+        let plain = Self {
+            presentation: b'f',
+            precision: self.precision,
+            ..Self::DEFAULT
+        };
+        self.precision().filter(|_| *self == plain)
     }
 
     /// Whether it is the empty specification.
@@ -145,7 +156,7 @@ pub(crate) fn float(value: f64, single: bool, spec: &FormatSpec) -> String {
     if magnitude.is_finite() && spec.is_default() {
         // The empty specification, as `print` writes the value, without the general path's
         // padding and grouping: the cost of every float written to a CSV file or an f-string.
-        let mut text = String::with_capacity(26);
+        let mut text = String::with_capacity(24);
         if value.is_sign_negative() {
             text.push('-');
         }
@@ -165,6 +176,18 @@ pub(crate) fn float(value: f64, single: bool, spec: &FormatSpec) -> String {
             });
         }
         return text;
+    }
+    if let Some(precision) = spec.plain_fixed()
+        && magnitude.is_finite()
+    {
+        // `.3f` and its like, with nothing to pad or group.
+        let mut text = String::with_capacity(24);
+        if value.is_sign_negative() {
+            text.push('-');
+        }
+        if fixed::write(&mut text, magnitude, precision) {
+            return text;
+        }
     }
     let sign = sign(value.is_sign_negative() && !value.is_nan(), spec);
     let upper = spec.presentation.is_ascii_uppercase();
@@ -308,7 +331,10 @@ fn zeros_after(mut text: String, count: usize) -> String {
 /// past 1.8e306, gets no point (roadmap 1.9.1317).
 fn fixed(value: f64, precision: usize, alternate: bool) -> String {
     let shown = precision.min(EXACT_DIGITS);
-    let mut text = format!("{value:.shown$}");
+    let mut text = String::new();
+    if !fixed::write(&mut text, value, shown) {
+        text = format!("{value:.shown$}");
+    }
     if value.is_finite() {
         text = zeros_after(text, precision - shown);
         if alternate && precision == 0 {
