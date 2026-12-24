@@ -68,6 +68,7 @@
 //! | [`baryon_rt_format_spec`], [`baryon_rt_format_filled`] | Read a format specification the program made as it ran, `f"{x:{spec}}"`, and check one whose width or precision alone is a value, `f"{x:{width}.2f}"` |
 //! | [`baryon_rt_local_offset`] | How many seconds the computer's own clock is ahead of UTC at a moment, for the standard `datetime` module (roadmap 1.7.118) |
 //! | [`baryon_rt_sleep`] | Stop the calling thread for a number of seconds, for `time.sleep` (roadmap 1.7.92) |
+//! | [`baryon_rt_start`] | Have calls that go too deep reported, before the C `main` runs the program |
 //! | [`baryon_rt_flush`] | Write out a line `print(..., end="")` left unended, before the C `main` returns |
 //! | [`baryon_rt_warn`], [`baryon_rt_warn_counted`], [`baryon_rt_warnings_filter`], [`baryon_rt_warnings_reset`], [`baryon_rt_warnings_save`], [`baryon_rt_warnings_restore`], [`baryon_rt_warnings_record`], [`baryon_rt_warnings_recorded`], [`baryon_rt_warnings_record_text`], [`baryon_rt_warnings_record_line`], [`baryon_rt_warnings_close`], [`baryon_rt_warnings_fail`] | Issue a warning, shown on standard error, recorded, ignored or turned into a panic as the thread's filters decide, change those filters, and read what a `catch_warnings(record=True)` block recorded, and fail a `bytest.warns` block, for the `warnings` and `bytest` modules (decision 0082) |
 //!
@@ -111,6 +112,7 @@ mod abi;
 mod accumulate;
 mod backtrace;
 mod complex;
+mod deep_calls;
 mod dict;
 mod files;
 mod format;
@@ -191,9 +193,9 @@ pub use abi::{
     baryon_rt_round_f64, baryon_rt_round_i64, baryon_rt_show_begin, baryon_rt_show_end,
     baryon_rt_sin_and_cos_f64, baryon_rt_sin_and_cos_f64x8, baryon_rt_sin_f32, baryon_rt_sin_f64,
     baryon_rt_sin_f64x8, baryon_rt_sinh_f32, baryon_rt_sinh_f64, baryon_rt_sleep, baryon_rt_sort,
-    baryon_rt_sort_paths, baryon_rt_sort_str, baryon_rt_str_capitalize, baryon_rt_str_code_of,
-    baryon_rt_str_compare, baryon_rt_str_contains, baryon_rt_str_count, baryon_rt_str_encode,
-    baryon_rt_str_ends_with, baryon_rt_str_find, baryon_rt_str_find_within,
+    baryon_rt_sort_paths, baryon_rt_sort_str, baryon_rt_start, baryon_rt_str_capitalize,
+    baryon_rt_str_code_of, baryon_rt_str_compare, baryon_rt_str_contains, baryon_rt_str_count,
+    baryon_rt_str_encode, baryon_rt_str_ends_with, baryon_rt_str_find, baryon_rt_str_find_within,
     baryon_rt_str_from_code, baryon_rt_str_index, baryon_rt_str_is_digit, baryon_rt_str_is_kind,
     baryon_rt_str_join, baryon_rt_str_length, baryon_rt_str_lower, baryon_rt_str_pad,
     baryon_rt_str_parse_float, baryon_rt_str_parse_int, baryon_rt_str_partition,

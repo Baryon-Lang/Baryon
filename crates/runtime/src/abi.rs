@@ -131,7 +131,7 @@ pub use print_array::{
 };
 pub use process::{
     baryon_rt_argument, baryon_rt_argument_count, baryon_rt_environment_entries,
-    baryon_rt_environment_get, baryon_rt_exit,
+    baryon_rt_environment_get, baryon_rt_exit, baryon_rt_start,
 };
 pub use round::{baryon_rt_round_f32, baryon_rt_round_f64, baryon_rt_round_i64};
 pub use rounded::{

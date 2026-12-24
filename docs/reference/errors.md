@@ -290,6 +290,7 @@ These panic:
 | Integer overflow, in debug builds ([Types](types.md#integer-overflow)) | The operation and its operands |
 | A negative exponent in integer `**` | The exponent |
 | A `range` whose step is zero, where Python raises `ValueError` | Nothing more: the step is zero |
+| [Too many nested calls](#too-many-nested-calls), as when a function calls itself without an end, where Python raises `RecursionError` | The function that has the most calls open |
 
 A panic prints its message and the source location, with a backtrace in debug builds, and ends the
 program with exit status 101, so a script can tell a panic from an error that reached the end of
@@ -329,6 +330,42 @@ and `mean_age([])`, whose `assert` has no message, with `panic: assertion failed
 - **In a [loop on a GPU](gpu.md#loops-on-the-gpu)** a message that is plain text is printed. Any
   other is not computed there, and the panic shows the source of the condition and the message.
 
+### Too many nested calls
+
+A function that never stops calling itself fills the stack, the memory that holds the open calls.
+The program then ends with status 101 and says which function it was:
+
+```python
+def countdown(n: int) -> int:
+    rest = [n]
+    return countdown(n - 1) + rest[0]
+
+
+def main():
+    print(countdown(3))
+```
+
+```text
+panic: too many nested calls of `main.countdown`: the stack ran out
+backtrace, most recent call last:
+  main.main at /home/ada/heat/main.byn:7:11
+  main.countdown at /home/ada/heat/main.byn:3:12
+  main.countdown at /home/ada/heat/main.byn:3:12
+  main.countdown at /home/ada/heat/main.byn:3:12
+  [previous line repeated 65319 more times]
+  main.countdown at /home/ada/heat/main.byn:2:12
+```
+
+- **There is no fixed number of calls**, where Python stops at 1,000. The more locals a function has,
+  the fewer of its calls fit. The function above has room for about 65,000 in a debug build and more
+  in a release build. The main thread's stack is 8 MB on most systems, `ulimit -s` shows and changes
+  it, and the other threads of a `prange` loop have 4 MB each.
+- **It cannot be caught**, as no panic can. A function that may go deep on real data, such as one that
+  walks a tree of any depth, is better written as a loop with a list of what is left to do.
+- **Calls cost nothing for it.** The processor notices the end of the stack.
+- A release build can turn such recursion into a loop, as in `return down(n + 1)` and
+  `return down(n + 1) + 1`, which then runs without an end in place of stopping.
+
 ### The backtrace
 
 The backtrace lists the calls that led to the panic, most recent last as Python's traceback does,
@@ -343,6 +380,9 @@ backtrace, most recent call last:
   main.total at /home/ada/heat/main.byn:7:12
   main.pick at /home/ada/heat/main.byn:2:19
 ```
+
+A call that repeats, as in recursion, is listed three times with a line that counts the rest, as in
+Python, and a list still longer than 20 entries shows the first ten and the last ten.
 
 Debug and release builds both include the debug information a backtrace needs
 ([`baryon build`](commands.md#debug-and-release-builds)), so every panic prints one. A program without that information

@@ -110,6 +110,7 @@ mod csv;
 mod curve_fit;
 mod damaged_data_files;
 mod datetime_module;
+mod deep_calls;
 mod default_calls;
 mod defaults;
 mod destructors;
