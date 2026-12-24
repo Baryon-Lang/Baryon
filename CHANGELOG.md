@@ -130,6 +130,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   1.7.122).
 - **`shutil`**: `copy`, `copy2`, `copyfile`, `copytree`, `move` and `rmtree`, and `os.rmdir`
   ([`shutil`](docs/reference/python-modules.md#shutil), roadmap 1.7.117).
+- **`glob` and `fnmatch`**: `glob`, `iglob` and `escape`, with `recursive=True` for `**`, and
+  `fnmatch`, `fnmatchcase` and `filter`
+  ([`glob` and `fnmatch`](docs/reference/python-modules.md#glob-and-fnmatch), roadmap 1.7.127).
 - **`csv.writer` and `csv.DictWriter`**, whose files are Python's byte for byte. A row written in
   the call mixes types, `rows.writerow([name, 1.5, None])`. `open` takes `newline=""`, which reads
   line ends as they are ([Writing rows](docs/reference/csv-files.md#writing-rows), roadmap 1.7.110).

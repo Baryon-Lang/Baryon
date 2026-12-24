@@ -145,3 +145,54 @@ refuses, with the `kind` that says why.
 | `copyfile(a, a)` raises `SameFileError` | It raises `OSError`; the file stays as it was | `OSError` is the one error of files |
 | `rmtree(path, ignore_errors=True)`, `copytree(ignore=...)` | Not built | Write the `try`, or a loop over `os.listdir` |
 | `disk_usage`, `which`, `make_archive`, `unpack_archive`, `get_terminal_size` | Not built | Add them to the roadmap's ideas when a program needs one |
+
+## `glob` and `fnmatch`
+
+`glob` finds the files whose paths match a pattern, and `fnmatch` asks the same of any text
+(roadmap 1.7.127):
+
+```python
+from fnmatch import fnmatch
+from glob import glob
+
+
+def main():
+    for path in sorted(glob("data/*.fits")):            # data/m31.fits, data/m33.fits
+        print(path)
+    raw = glob("data/**/*.fits", recursive=True)        # in data and every folder below it
+    print(len(raw), fnmatch("m31.fits", "m[0-9]?.*"))   # True for the name
+```
+
+| In a pattern | Stands for |
+| --- | --- |
+| `*` | Any characters, or none; in `glob`, within one name of the path |
+| `?` | Any one character |
+| `[abc]`, `[a-z]` | One of these characters |
+| `[!abc]` | One character that is none of these |
+| `**` as a whole part, with `recursive=True` | The folder it is in, and everything below it |
+
+| Function | What it gives |
+| --- | --- |
+| `glob(pathname, recursive=False, include_hidden=False)` | The paths that match, as a `list[str]`; an empty list when none does |
+| `iglob(pathname, recursive=False, include_hidden=False)` | The same list |
+| `escape(pathname)` | The pattern that matches that very name, for a name with `*`, `?` or `[` in it |
+| `fnmatch(name, pat)` | Whether all of `name` matches `pat` |
+| `fnmatchcase(name, pat)` | The same |
+| `filter(names, pat)` | Copies of those of `names` that match, in their order |
+
+The paths come in the order the system gives, which differs from disk to disk, so write
+`sorted(glob(...))` where the order matters. A name that starts with `.` is hidden: a pattern finds
+it when it starts with `.` too, or with `include_hidden=True`. A folder that cannot be read counts
+as empty, as in Python.
+
+`glob` reads each folder that a pattern reaches once, and with `**` every folder below: a folder of
+100,000 files takes about 0.07 s in a `--release` build. A pattern whose only mark is `*` is the
+fastest. For the files of a [`Path`](files-and-processes.md#paths), `Path.glob` gives a list of
+`Path`s.
+
+| Python | Baryon | Why |
+| --- | --- | --- |
+| `iglob` gives an iterator | It gives the list | The list of names is made either way |
+| `root_dir=`, `dir_fd=` | Not built | Join the folder to the pattern |
+| `fnmatch` ignores the case of letters on Windows | It tells `A` from `a` | One answer on every system |
+| `fnmatch.translate`, `fnmatch.filterfalse`, `glob.translate` | Not built | Write a [regular expression](regular-expressions.md), or a comprehension with `not fnmatch(...)` |

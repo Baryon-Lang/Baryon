@@ -93,3 +93,24 @@ fn shutil_copies_moves_and_removes() -> io::Result<()> {
     );
     Ok(())
 }
+
+/// `glob`, `iglob`, `escape` and the functions of `fnmatch` in a scratch folder that holds a link to
+/// nothing: hidden files, `**`, a `/` at the end, and patterns that are not whole (roadmap
+/// 1.7.127). Python prints the same lines for the same program.
+#[test]
+fn glob_finds_the_files_python_finds() -> io::Result<()> {
+    let program = include_str!("../fixtures/everyday_modules/glob.byn");
+    let directory = package("module-glob", &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let scratch = directory.join("scratch");
+    fs::create_dir_all(scratch.join("data"))?;
+    symlink("nowhere", scratch.join("data/lost"))?;
+    let ran = Command::new(&executable).current_dir(&scratch).output()?;
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/everyday_modules/glob.txt")
+    );
+    Ok(())
+}
