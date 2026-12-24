@@ -105,6 +105,47 @@ def main() -> Raises[None, OSError | ValueError]:
     }
 }
 
+/// Levels in a list draw what the same levels in an array draw, in each form of `contour` and
+/// `contourf`: with the places of the columns and rows, with a grid of 2-D `x` and `y`, and with
+/// the values alone.
+#[test]
+fn levels_in_a_list_draw_as_those_in_an_array() {
+    let program = "\
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-2.0, 2.0, 9)
+    X, Y = Array.meshgrid(x, x)
+    Z = X * Y + X
+    levels = Array([-1.0, 0.0, 1.5])
+    fig = plt.subplots(2, 3)
+    fig.axes[0].contourf(x, x, Z, levels=[-1.0, 0.0, 1.5])
+    fig.axes[0].contour(x, x, Z, levels=[-1.0, 0.0, 1.5], colors=\"k\")
+    fig.axes[1].contourf(X, Y, Z, levels=[-1.0, 0.0, 1.5], cmap=\"plasma\")
+    fig.axes[1].contour(X, Y, Z, levels=[-1.0, 0.0, 1.5], colors=\"k\", linewidths=0.5)
+    fig.axes[2].contourf(Z, levels=[-1.0, 0.0, 1.5], alpha=0.5)
+    fig.axes[2].contour(Z, levels=[-1.0, 0.0, 1.5])
+    fig.savefig(\"lists.svg\")
+    fig = plt.subplots(2, 3)
+    fig.axes[0].contourf(x, x, Z, levels=levels)
+    fig.axes[0].contour(x, x, Z, levels=levels, colors=\"k\")
+    fig.axes[1].contourf(X, Y, Z, levels=levels, cmap=\"plasma\")
+    fig.axes[1].contour(X, Y, Z, levels=levels, colors=\"k\", linewidths=0.5)
+    fig.axes[2].contourf(Z, levels=levels, alpha=0.5)
+    fig.axes[2].contour(Z, levels=levels)
+    fig.savefig(\"arrays.svg\")
+";
+    let (ran, directory) = run("plotting-contour-lists", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    assert_eq!(ran.status.code(), Some(0));
+    let lists = fs::read_to_string(directory.join("lists.svg")).unwrap();
+    assert_eq!(
+        lists,
+        fs::read_to_string(directory.join("arrays.svg")).unwrap()
+    );
+}
+
 /// A grid that does not match its coordinates, levels that do not rise, and `contourf` with
 /// one level each panic, where matplotlib raises `TypeError` or `ValueError`.
 #[test]
