@@ -407,6 +407,7 @@ mod reference_edges;
 mod regular_expressions;
 mod root_scalar;
 mod scipy;
+mod scipy_refused_values;
 mod segment_images;
 mod segment_regions;
 mod segmentation;
