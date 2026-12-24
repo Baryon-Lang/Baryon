@@ -1130,6 +1130,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `mask.any(axis=0)` and `mask.all(axis=1)`, along one axis or a tuple of them, with `keepdims=`,
   for arrays of any rank, as in NumPy
   ([reference](docs/reference/array-methods.md#reductions-along-an-axis), roadmap 1.14.37).
+- `Array.flip` takes an array of rank 3: `Array.flip(photo, axis=1)` mirrors a colour image
+  ([reference](docs/reference/array-order.md#reversing), roadmap 1.14.38).
 
 ### Changed
 
