@@ -280,6 +280,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "font",
     "frame_choice",
     "frame_csv",
+    "frame_csv_marks",
     "frame_csv_parts",
     "frame_csv_records",
     "frame_csv_types",
