@@ -4,13 +4,13 @@ contours, meshes of cells and arrows, as matplotlib's `axes/_axes.py` has them (
 It is internal to the standard library: `byplot` and the files under it import it, and a program
 cannot, so a program's own `axes_fields.byn` is never hidden by it.
 
-`byplot`'s `Axes` embeds an `AxesFields`, which embeds the `AxesBase` of lines, titles, ranges and
+`byplot`'s `Axes` embeds an `AxesFields`, which embeds the `AxesMarks` of lines, titles, ranges and
 ticks.
 """
 
 from artist import Artist, Colorbar, Image, Kind, check_alpha
-from axes_base import AxesBase, axes_base
 from axes_extras import Extra
+from axes_marks import AxesMarks, axes_marks
 from cm import get_cmap, listed
 from colorbar import band_colorbar, make_colorbar
 from colors import to_hex
@@ -23,13 +23,12 @@ from transforms import nonsingular
 
 
 class AxesFields(Struct):
-    """What an axes holds beside its legend and second axes: an `AxesBase`, the images and their
+    """What an axes holds beside its legend and second axes: an `AxesMarks`, the images and their
     colorbars. Make an empty one with `axes_fields()`."""
 
-    base: Embed[AxesBase]  # the lines, titles, ranges, scales and ticks
+    base: Embed[AxesMarks]  # the lines, steps, bands, titles, ranges, scales and ticks
     images: list[Image]  # every image, in the order drawn
     _colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn
-    _aspect_equal: bool  # whether a unit of x and of y are the same length, as for images
     _extras: list[Extra]  # what only some programs draw, such as arrows, in the order drawn
 
     def contour(
@@ -298,7 +297,8 @@ class AxesFields(Struct):
         self.images.append(image)
         self._turned_x = False
         self._turned_y = False
-        self._aspect_equal = equal_aspect(aspect)
+        self._aspect = 1.0 if equal_aspect(aspect) else 0.0
+        self._fit_box = True
 
     def colorbar(
         self: InOut[Self], label: str = "", ticks: Array[f64, 1] = Array.zeros(0),
@@ -330,4 +330,4 @@ class AxesFields(Struct):
 
 def axes_fields() -> AxesFields:
     """An axes with nothing drawn on it."""
-    return AxesFields(axes_base(), [], [], False, [])
+    return AxesFields(axes_marks(), [], [], [])

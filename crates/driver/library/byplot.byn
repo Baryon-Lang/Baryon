@@ -55,6 +55,8 @@ class Axes(Struct):
 
     base: Embed[AxesFields]  # what is drawn, and the titles, ranges, scales and ticks
     _legend_loc: str  # where the legend goes, as `legend`'s `loc`; "" for no legend
+    _legend_title: str  # over its labels; "" for none
+    _legend_ncols: int  # how many columns its labels stand in
     _twins: list[Axes]  # the axes `twinx` and `twiny` attached, in the order attached
     _role: Role  # whether it stands alone, has others attached, or is attached itself
 
@@ -114,7 +116,7 @@ class Axes(Struct):
         self.artists.append(
             Artist(
                 Kind.BARS, x - 0.5 * width, height.copy(), Array.fill(len(x), width),
-                self._color(color, False), 0.0, [], "", 0.0, label.copy(), alpha,
+                self._color(color, False), 0.0, [], "", 0.0, label.copy(), alpha, turn=1,
             )
         )
 
@@ -153,17 +155,17 @@ class Axes(Struct):
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1],
         yerr: Array[f64, 1] = Array.zeros(0), xerr: Array[f64, 1] = Array.zeros(0), fmt: str = "",
         *, color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
-        alpha: f64 = 1.0,
+        alpha: f64 = 1.0, markersize: f64 = 6.0,
     ) -> None:
-        """Draws the points `(x[i], y[i])` with an error bar from `y[i] - yerr[i]` to
-        `y[i] + yerr[i]` and one from `x[i] - xerr[i]` to `x[i] + xerr[i]`, as matplotlib's
-        `errorbar` does with errors of the same length as the data. `fmt` draws the points as
-        `plot`'s does, `""` joining them with a line and `"o"` marking each one, or `"none"`
-        draws only the bars. `capsize` puts a cap that many points long, on each side, across
-        both ends of each bar. The bars, caps and points take one color, `color` or the next of
-        the lines' cycle, unless `ecolor` gives the bars and caps their own, and the legend shows
-        them together. `alpha` is the opacity of them all, from 0 to 1. An error left out, or empty,
-        draws no bars, where matplotlib takes `None`. Copies its arguments.
+        """Draws the points `(x[i], y[i])` with an error bar from `y[i] - yerr[i]` to `y[i] +
+        yerr[i]` and one from `x[i] - xerr[i]` to `x[i] + xerr[i]`, as matplotlib's `errorbar` does
+        with errors of the same length as the data. `fmt` draws the points as `plot`'s does, `""`
+        joining them with a line and `"o"` marking each one, or `"none"` draws only the bars;
+        `markersize` is a marker's size in points. `capsize` puts a cap that many points long, on
+        each side, across both ends of each bar. The bars, caps and points take one color, `color`
+        or the next of the lines' cycle, unless `ecolor` gives the bars and caps their own, and the
+        legend shows them together. `alpha` is the opacity of them all, from 0 to 1. An error left
+        out, or empty, draws no bars, where matplotlib takes `None`. Copies its arguments.
 
         Panics when the lengths differ or `alpha` is outside 0 to 1, or on a `fmt` or color that
         is not one of those.
@@ -183,15 +185,15 @@ class Axes(Struct):
             pattern = dashes(style, width)
         self.artists.append(
             Artist(
-                Kind.LINE, x.copy(), y.copy(), Array.zeros(0), hue, width, pattern, marker, 6.0,
-                label.copy(), alpha,
+                Kind.LINE, x.copy(), y.copy(), Array.zeros(0), hue, width, pattern, marker,
+                drawn_size(markersize), label.copy(), alpha, turn=1,
             )
         )
 
     def errorbar(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], yerr: f64, xerr: f64 = 0.0,
         fmt: str = "", *, color: str = "", capsize: f64 = 0.0, label: str = "", ecolor: str = "",
-        alpha: f64 = 1.0,
+        alpha: f64 = 1.0, markersize: f64 = 6.0,
     ) -> None:
         """`errorbar` with the same error at every point, as matplotlib's with a number. An error
         of 0 draws no bars."""
@@ -199,7 +201,7 @@ class Axes(Struct):
         beside = Array.fill(len(x) if xerr != 0.0 else 0, xerr)
         self.errorbar(
             x, y, above, beside, fmt, color=color, capsize=capsize, label=label, ecolor=ecolor,
-            alpha=alpha,
+            alpha=alpha, markersize=markersize,
         )
 
     def fill_between(
@@ -227,29 +229,47 @@ class Axes(Struct):
         area.label = label.copy()
         self.artists.append(area)
 
-    def legend(self: InOut[Self], loc: str = "best") -> None:
+    def fill_between(
+        self: InOut[Self], x: Array[f64, 1], y1: Array[f64, 1], y2: f64, color: str = "",
+        alpha: f64 = 1.0, label: str = "",
+    ) -> None:
+        """`fill_between` down, or up, to the height `y2`."""
+        self.fill_between(x, y1, Array.fill(len(x), y2), color, alpha, label)
+
+    def legend(
+        self: InOut[Self], loc: str = "best", *, title: str = "", ncols: int = 1
+    ) -> None:
         """Shows a legend of every artist with a label, as matplotlib's `legend`: a sample of
-        each beside its label, in the order drawn, in a white box inside the axes.
+        each beside its label, in the order drawn, but what `bar` and `errorbar` drew after the
+        rest, in a white box inside the axes. `title` is written over the labels, and `ncols` lays
+        them out in that many columns, each filled before the next.
 
         `loc` is matplotlib's: `"upper right"`, `"upper left"`, `"lower left"`,
         `"lower right"`, `"right"`, `"center left"`, `"center right"`, `"lower center"`,
         `"upper center"` or `"center"`, or `"best"`, which takes the first of those, in that
         order, that covers the fewest data points, as matplotlib's `"best"` does. Panics on any
-        other `loc`.
+        other `loc`, or when `ncols` is below 1.
         """
         assert location_code(loc) >= 0, "legend's loc must be 'best' or one of matplotlib's places"
+        assert ncols >= 1, f"legend needs at least one column, not {ncols}"
         self._legend_loc = loc.copy()
+        self._legend_title = title.copy()
+        self._legend_ncols = ncols
 
-    def legend(self: InOut[Self], labels: list[str], loc: str = "best") -> None:
-        """`legend` naming what is drawn so far by `labels`, in the order drawn, as matplotlib's
+    def legend(
+        self: InOut[Self], labels: list[str], loc: str = "best", *, title: str = "",
+        ncols: int = 1,
+    ) -> None:
+        """`legend` naming what is drawn so far by `labels`, in the legend's order, as matplotlib's
         `legend(labels)`: the first label for the first line, set of markers, set of bars or
         filled area, and so on. What is left without a label is left out of the legend."""
         k = 0
-        for i in range(len(self.artists)):
-            if takes_label(self.artists[i].kind):
-                self.artists[i].label = labels[k].copy() if k < len(labels) else ""
-                k += 1
-        self.legend(loc)
+        for turn in range(2):
+            for i in range(len(self.artists)):
+                if takes_label(self.artists[i].kind) and self.artists[i].turn == turn:
+                    self.artists[i].label = labels[k].copy() if k < len(labels) else ""
+                    k += 1
+        self.legend(loc, title=title, ncols=ncols)
 
     def twiny(self: InOut[Self], top: Owned[Axes]) -> None:
         """Attaches `top`, axes that are already drawn, over these: they keep their own x axis,
@@ -362,7 +382,7 @@ def axes() -> Axes:
         ax.set_title("empty")
     ```
     """
-    return Axes(axes_fields(), "", [], Alone())
+    return Axes(axes_fields(), "", "", 1, [], Alone())
 
 
 def _attached(twin: InOut[Axes], on_top: bool) -> None:
