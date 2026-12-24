@@ -56,6 +56,9 @@ def ecsv_format(path: str, format: str) -> Raises[None, ValueError]:
         raise ValueError(message)
     if not path.lower().endswith(".ecsv"):
         message = f"{path}: the file's name does not say its format"
+        if path.lower().endswith(".csv") and format == "":
+            message = f"{path}: a CSV file says nothing of units"
+            raise ValueError(message + "; read it with `DataFrame.read_csv`, then add them")
         raise ValueError(message + "; end it in .ecsv, .fits or .vot, or give `format=`")
 
 
