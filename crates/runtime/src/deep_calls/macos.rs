@@ -3,9 +3,9 @@
 
 use std::ffi::c_void;
 
+use super::reserve::pthread_self;
+
 unsafe extern "C" {
-    /// `pthread_self(3)`.
-    fn pthread_self() -> *mut c_void;
     /// The highest address of a thread's stack.
     fn pthread_get_stackaddr_np(thread: *mut c_void) -> *mut c_void;
     /// The length of a thread's stack in bytes.
@@ -17,8 +17,7 @@ unsafe extern "C" {
 /// Forbids the last [`GUARD`](super::GUARD) bytes of this worker's stack. On failure the guard
 /// page is left, as before.
 pub(super) fn forbid_stack_end() {
-    // SAFETY: the call has no conditions.
-    let thread = unsafe { pthread_self() };
+    let thread = pthread_self();
     // SAFETY: the thread is this one.
     let size = unsafe { pthread_get_stacksize_np(thread) };
     // SAFETY: as above.

@@ -306,8 +306,8 @@ backtrace, most recent call last:
 - **It cannot be caught**, as no panic can. A function that may go deep on real data, such as one that
   walks a tree of any depth, is better written as a loop with a list of what is left to do.
 - **Calls cost nothing for it.** The processor notices the end of the stack.
-- A release build can turn such recursion into a loop, as in `return down(n + 1)` and `return
-  down(n + 1) + 1`, which then runs without an end in place of stopping.
+- A release build can turn such recursion into a loop, as in `return down(n + 1)` and
+  `return down(n + 1) + 1`, which then runs without an end in place of stopping.
 
 ### The backtrace
 

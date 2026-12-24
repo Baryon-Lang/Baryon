@@ -154,8 +154,8 @@ def main():
     assert_eq!(report.len(), 2 + 10 + 1 + 10);
 }
 
-/// The other threads of a parallel loop go on building text, which they allocate and free, while one
-/// thread reports.
+/// The other threads of a parallel loop go on building text, which they allocate and free, while
+/// one thread reports.
 #[test]
 fn the_report_leaves_the_memory_of_other_threads_alone() {
     let program = "\

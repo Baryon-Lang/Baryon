@@ -7,12 +7,13 @@
 //! program is freed with the system's `free`, so no address of the region may reach one.
 
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::ffi::c_void;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 unsafe extern "C" {
-    /// `pthread_self(3)`: the number of this thread, never 0. It may be called in a signal handler,
+    /// `pthread_self(3)`: which thread this is, never null. It may be called in a signal handler,
     /// and allocates nothing, as reading a thread-local variable may on macOS.
-    safe fn pthread_self() -> usize;
+    pub(super) safe fn pthread_self() -> *mut c_void;
 }
 
 /// The address space held for the report, in bytes: some million calls and their text. Only what
@@ -28,7 +29,7 @@ pub(super) struct Reserve;
 #[global_allocator]
 static ALLOCATOR: Reserve = Reserve;
 
-/// The number of the thread that uses the reserve, 0 while none does.
+/// What `pthread_self` gives in the thread that uses the reserve, 0 while none does.
 static OWNER: AtomicUsize = AtomicUsize::new(0);
 /// The address of the reserve's next free byte.
 static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -40,13 +41,13 @@ impl Reserve {
     pub(super) fn open(start: usize) {
         NEXT.store(start, Ordering::Relaxed);
         LAST.store(start + SIZE, Ordering::Relaxed);
-        OWNER.store(pthread_self(), Ordering::Release);
+        OWNER.store(pthread_self().addr(), Ordering::Release);
     }
 
     /// Whether this thread uses the reserve. Until one does, this costs one load.
     fn is_open() -> bool {
         let owner = OWNER.load(Ordering::Acquire);
-        owner != 0 && owner == pthread_self()
+        owner != 0 && owner == pthread_self().addr()
     }
 
     /// Room for `layout` in the reserve, or null when it is used up.
