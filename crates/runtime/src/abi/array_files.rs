@@ -122,8 +122,9 @@ pub unsafe extern "C" fn baryon_rt_array_from_file(
 /// memory, in row-major order. Returns `true`, with the error at `error`, when the operating
 /// system refuses or a write fails.
 ///
-/// After a NUL, which no path holds, `path` is a FITS file to save as the plan in the array says,
-/// for `<std>/fits_save.byn` (`files/fits/saving.rs`, roadmap 4.2.19.16).
+/// Two forms with NULs, which no path holds, are for `<std>/fits_plan.byn` (`files/fits/saving.rs`,
+/// roadmap 4.2.19.17). After a NUL, `plan` and a NUL comes a FITS file to save as the plan in the
+/// array says; after a NUL, `whole` and a NUL, one whose bytes the array holds.
 ///
 /// Cost: one pass over the bytes. An array that is not a view is one write; a view is written
 /// one run of neighbouring elements at a time, through a 64 KiB buffer.
@@ -180,14 +181,15 @@ pub unsafe extern "C" fn baryon_rt_array_to_file(
         // SAFETY: the caller's promise about the elements, passed on.
         unsafe { runs(writer, data, lengths, strides, element_size) }
     };
-    let result = match path.strip_prefix('\0') {
-        None => arrays::write(path, emit),
-        Some(saved) => {
-            let mut plan = Vec::new();
-            emit(&mut plan)
-                .map_err(|error| OsFailure::from_io(&error, saved))
-                .and_then(|()| fits::save(saved, &plan))
-        }
+    let result = if let Some(whole) = path.strip_prefix("\0whole\0") {
+        fits::write_whole(whole, emit)
+    } else if let Some(planned) = path.strip_prefix("\0plan\0") {
+        let mut plan = Vec::new();
+        emit(&mut plan)
+            .map_err(|error| OsFailure::from_io(&error, planned))
+            .and_then(|()| fits::save(planned, &plan))
+    } else {
+        arrays::write(path, emit)
     };
     // SAFETY: the caller guarantees `error` is writable.
     unsafe { finish(result, |()| {}, error) }

@@ -18,6 +18,8 @@ pixel's bytes are copied once, turned around to big-endian (roadmap 4.2.15.4).
 from os import ErrorKind
 from pathlib import Path
 
+from fits_plan import whole
+
 
 class Image(Struct):
     """What the header of one image says, as `laid_out` takes it."""
@@ -67,7 +69,7 @@ class Layout(Struct):
             message = f"File {path} already exists. If you mean to replace it then use the "
             message = message + 'argument "overwrite=True".'
             raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
-        self.out.tofile(path)
+        whole(self.out, path)
 
 
 def _card(key: str, value: str, comment: str) -> str:
