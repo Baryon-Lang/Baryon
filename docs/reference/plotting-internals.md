@@ -25,9 +25,9 @@ backends to come.
 | `Text(x, y, text, size, ha, va)` | A piece of text as an axes keeps it | `text.Text` |
 | `axes_fields()`, `AxesFields` | An empty `AxesFields`, which embeds an `AxesBase` and holds the images and colorbars, with the methods that draw values over a plane | `axes._axes.Axes` |
 | `Extra` | The union of what only some programs draw, so that others do not carry its code: `Arrows` | — |
-| `mesh_image(x, y, c, cmap, vmin, vmax, alpha)` | The image of `pcolormesh`'s cells | `QuadMesh` |
+| `mesh_image(x, y, c, cmap, vmin, vmax, alpha)`, `draw_mesh(mesh, view, renderer)` | The `Image` of `pcolormesh`'s cells, with their edges; draws them through the axes' scale, their edges sharp | `QuadMesh` |
 | `Arrows`, `draw_arrows(arrows, images, view, renderer)`, `arrow_outlines(arrows, view)` | One `quiver`; draws it; each arrow's outline on the page | `quiver.Quiver`, `Quiver._make_verts` |
-| `plane(x, y, z)`, `counted(z)`, `band_image(levels, cmap, alpha)`, `band_colorbar(image, label, ticks, ticklabels)` | The grid of 1-D axes; the axes of `Z` alone; `contourf`'s bands as a colorbar shows them, and that colorbar | `numpy.meshgrid`, `Colorbar` |
+| `plane(x, y, z)`, `counted(z)`, `band_image(levels, cmap, alpha)`, `band_colorbar(image, label, ticks, ticklabels, place)` | The grid of 1-D axes; the axes of `Z` alone; `contourf`'s bands as a colorbar shows them, and that colorbar | `numpy.meshgrid`, `Colorbar` |
 | `contour_set(x, y, z, levels, filled, colors, cmap, linewidth, alpha, artists)`, `contour_levels(z, intervals)`, `contour_lines(x, y, z, level)`, `contour_bands(x, y, z, lower, upper, lowest)` | Build `contour`'s and `contourf`'s artists; matplotlib's levels; one level's lines; one band's polygons | `ContourSet`, `ContourSet._autolev`, `contourpy`'s `mpl2014` |
 | `cmap.to_hex(x)` | The color of `x` as `#rrggbb`, each channel rounded to the nearest byte | `colors.to_hex(cmap(x))` |
 | `View(left, top, right, bottom, x0, x1, y0, y1, log_x, log_y)` | Where an axes sits, in points, the data range it shows and which axes are logarithmic; `view.to_x(x)` and `view.to_y(y)` map data to points | `Axes.transData` |
@@ -47,7 +47,7 @@ backends to come.
 | `css_color(name)` | The `rrggbb` of a CSS color name, or `""`; `images` reads its names here too | `colors.CSS4_COLORS` |
 | `draw_legend(artists, loc, view, renderer)` | Draws a legend of the labelled artists at `loc`, `"best"` included | `legend.Legend` |
 | `location_code(loc)` | matplotlib's number for a legend place: 0 for `"best"`, 1 to 10, or -1 | `Legend.codes` |
-| `Image(data, cmap, vmin, vmax, extent, upper, alpha)`, `Colorbar(label, ticks, ticklabels)` | An image, and a colorbar, as an axes keeps it | `image.AxesImage`, `colorbar.Colorbar` |
+| `Image(data, cmap, vmin, vmax, extent, upper, alpha)`, `Colorbar(label, ticks, ticklabels, image)` | An image, and a colorbar, as an axes keeps it | `image.AxesImage`, `colorbar.Colorbar` |
 | `make_point_values(x, y, c, cmap, vmin, vmax, alpha)`, `point_colors(image)`, `first_color(image)` | The values that color a `scatter`, kept as an image of one row with no place on the axes, which an artist's `mapped` names; each point's color; the color of the first drawn | `Collection.set_array`, `ScalarMappable.to_rgba` |
 | `draw_image(image, view, renderer)`, `normalize(value, vmin, vmax)` | Draws an image where a view puts it; maps a value to 0 to 1 | `AxesImage.draw`, `colors.Normalize` |
 | `draw_colorbar(image, left, top, width, height, colorbar, renderer)` | Draws an image's colorbar in a rectangle | `colorbar.Colorbar` |

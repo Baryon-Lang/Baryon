@@ -90,6 +90,99 @@ def main() -> Raises[None, OSError | ValueError]:
     assert_eq!(drawn, fs::read_to_string(recorded).unwrap());
 }
 
+/// The lines of the picture `svg` that hold an image.
+fn images(svg: &str) -> Vec<&str> {
+    svg.lines().filter(|line| line.contains("<image")).collect()
+}
+
+/// The cells of `pcolormesh` keep sharp edges when they are many one way and few the other, in even
+/// and in uneven columns, and on a logarithmic axis they lie between their edges on that axis: rows
+/// from 1 to 10, 100 and 1000 come out one height, as rows from 0 to 1, 2 and 3 do on an even one,
+/// and a row that starts at 0 reaches down to the end of the axis.
+#[test]
+fn cells_are_sharp_and_follow_the_axis() {
+    let program = "\
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    wide = plt.axes()
+    x = Array.linspace(0.0, 10.0, 1002)
+    wide.pcolormesh(x, Array([0.0, 1.0, 2.0, 3.0]), x[:1001] * Array.ones((3, 1001)))
+    wide.savefig(\"wide.svg\")
+    uneven = plt.axes()
+    cells = Array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    uneven.pcolormesh(Array([5.0, 3.0, 2.5, 0.0]), Array([2.0, 1.0, 0.0]), cells)
+    uneven.savefig(\"uneven.svg\")
+    even = plt.axes()
+    even.pcolormesh(Array([0.0, 1.0, 2.0]), Array([0.0, 1.0, 2.0, 3.0]), cells.reshape((3, 2)))
+    even.savefig(\"even.svg\")
+    log = plt.axes()
+    decades = Array([1.0, 10.0, 100.0, 1000.0])
+    log.pcolormesh(Array([0.0, 1.0, 2.0]), decades, cells.reshape((3, 2)))
+    log.set_yscale(\"log\")
+    log.savefig(\"log.svg\")
+    zero = plt.axes()
+    four = Array([[1.0, 2.0], [3.0, 4.0]])
+    zero.pcolormesh(Array([0.0, 1.0, 2.0]), Array([0.0, 10.0, 100.0]), four)
+    zero.set_yscale(\"log\")
+    zero.set_ylim(1.0, 100.0)
+    zero.savefig(\"zero.svg\")
+    halves = plt.axes()
+    halves.pcolormesh(Array([0.0, 1.0, 2.0]), decades[:3], four)
+    halves.set_yscale(\"log\")
+    halves.savefig(\"halves.svg\")
+";
+    let (ran, directory) = run("plotting-mesh-cells", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    let read = |name: &str| fs::read_to_string(directory.join(format!("{name}.svg"))).unwrap();
+    for name in ["wide", "uneven", "log"] {
+        let svg = read(name);
+        assert!(images(&svg)[0].contains("image-rendering"), "{name}");
+    }
+    assert_eq!(images(&read("log")), images(&read("even")));
+    let (zero, halves) = (read("zero"), read("halves"));
+    let place = |svg: &str| images(svg)[0].split("href").next().map(str::to_owned);
+    assert_eq!(place(&zero), place(&halves));
+}
+
+/// A colorbar shows the image, mesh or bands drawn last when it is asked for, whatever is drawn
+/// after it.
+#[test]
+fn a_colorbar_keeps_its_image() {
+    let program = "\
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.linspace(-1.0, 1.0, 9)
+    X, Y = Array.meshgrid(x, x)
+    Z = X * Y
+    bands = plt.axes()
+    bands.contourf(X, Y, Z)
+    bands.colorbar()
+    bands.savefig(\"bands.svg\")
+    bands.imshow(100.0 * Z, cmap=\"gray\", aspect=\"auto\")
+    bands.quiver(X, Y, X, Y, 100.0 * Z, cmap=\"plasma\")
+    bands.savefig(\"bands-more.svg\")
+    picture = plt.axes()
+    picture.imshow(Z, cmap=\"gray\")
+    picture.colorbar()
+    picture.savefig(\"picture.svg\")
+    picture.contourf(Z, alpha=0.3)
+    picture.savefig(\"picture-more.svg\")
+";
+    let (ran, directory) = run("plotting-colorbar-image", program).unwrap();
+    assert_eq!(stderr(&ran), "");
+    let after_frame = |name: &str| {
+        let svg = fs::read_to_string(directory.join(format!("{name}.svg"))).unwrap();
+        let bar = svg.rfind("<image").unwrap();
+        svg[bar..].to_owned()
+    };
+    assert_eq!(after_frame("bands"), after_frame("bands-more"));
+    assert_eq!(after_frame("picture"), after_frame("picture-more"));
+}
+
 /// Each way to call `contour`, `contourf` and `pcolormesh` draws the same file as the plain one it
 /// stands for: a grid of `Array.meshgrid` as its 1-D axes, `Z` alone as whole numbers, a number of
 /// levels as the levels matplotlib picks for it, cells by their middles as by their edges, and cells

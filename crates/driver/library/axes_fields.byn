@@ -28,7 +28,7 @@ class AxesFields(Struct):
 
     base: Embed[AxesBase]  # the lines, titles, ranges, scales and ticks
     images: list[Image]  # every image, in the order drawn
-    _colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn, for the last image
+    _colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn
     _aspect_equal: bool  # whether a unit of x and of y are the same length, as for images
     _extras: list[Extra]  # what only some programs draw, such as arrows, in the order drawn
 
@@ -304,13 +304,13 @@ class AxesFields(Struct):
         self: InOut[Self], label: str = "", ticks: Array[f64, 1] = Array.zeros(0),
         ticklabels: list[str] = [],
     ) -> None:
-        """Draws a colorbar of the last image, mesh, `contourf`, or `scatter` or `quiver` with `c`,
-        beside the axes, as matplotlib's `Figure.colorbar(im, ax=ax)`: it takes 15% of the axes'
-        width on the right, after a gap of 5%, and `label` is written beside its ticks. `ticks`
-        places the ticks and `ticklabels` names each, as `set_yticklabels` does. An image whose
-        `vmin` equals its `vmax`, as when its values are all the same, gets a range a tenth wider on
-        each side, so the bar has ticks. Panics when there is neither yet or `ticklabels` is not one
-        per tick, where matplotlib raises."""
+        """Draws a colorbar of the last image so far, mesh, `contourf`, or `scatter` or `quiver`
+        with `c`, beside the axes, as matplotlib's `Figure.colorbar(im, ax=ax)`: it takes 15% of the
+        axes' width on the right, after a gap of 5%, and `label` is written beside its ticks.
+        `ticks` places the ticks and `ticklabels` names each, as `set_yticklabels` does. An image
+        whose `vmin` equals its `vmax`, as when its values are all the same, gets a range a tenth
+        wider on each side, so the bar has ticks. Panics when there is neither yet or `ticklabels`
+        is not one per tick, where matplotlib raises."""
         assert len(self.images) > 0, (
             "colorbar needs an image: call imshow first, or pcolormesh, contourf or scatter with c"
         )
@@ -323,9 +323,9 @@ class AxesFields(Struct):
                 if self.artists[i].mapped == last:
                     self.artists[i].color = first_color(self.images[last])
         if len(self.images[last].levels) > 0:
-            self._colorbars.append(band_colorbar(self.images[last], label, ticks, ticklabels))
+            self._colorbars.append(band_colorbar(self.images[last], label, ticks, ticklabels, last))
         else:
-            self._colorbars.append(make_colorbar(label, ticks, ticklabels))
+            self._colorbars.append(make_colorbar(label, ticks, ticklabels, last))
 
 
 def axes_fields() -> AxesFields:

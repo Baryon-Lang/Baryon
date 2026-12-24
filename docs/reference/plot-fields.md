@@ -73,8 +73,9 @@ def main() -> Raises[None, OSError | ValueError]:
     ax.savefig("depth.svg")
 ```
 
-The cells are drawn as an image, so a mesh takes little of a file. Cells of unequal sizes are first
-laid out on a grid of 1,200 places across or up, finer than the pixels of a default figure.
+The cells are drawn as an image with sharp edges, so a mesh takes little of a file. Cells that come
+out unequal on the page, because they are or because an axis is logarithmic, are laid out on 1,200
+places across or up, finer than the pixels of a default figure.
 
 ## Arrows
 
@@ -110,7 +111,6 @@ def main() -> Raises[None, OSError | ValueError]:
   then `ax.colorbar()`.
 - `levels` is an array, not a list: `Array([0.1, 0.5, 0.9])`.
 - `pcolormesh` draws straight rows and columns. A slanted or polar grid panics; `contourf` draws it.
-- On a logarithmic axis the cells of `pcolormesh` are stretched evenly between its ends, as an
-  image's are.
+- `ax.colorbar()` shows what was drawn last when it is called, and goes on showing it.
 - `clabel`, `extend`, `norm`, `shading="gouraud"`, `streamplot`, `quiverkey`, and `quiver`'s
   `units` and head sizes are not built yet.

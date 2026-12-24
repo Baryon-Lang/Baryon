@@ -5,14 +5,17 @@ It is internal to the standard library: `byplot` and the files under it import i
 cannot, so a program's own `mesh.byn` is never hidden by it.
 
 The cells lie in straight rows and columns, so they are drawn as an image, which takes less of a
-file than a rectangle a cell. Rows or columns of unequal sizes are first laid out on a fine even
-grid. """
+file than a rectangle a cell. `draw_mesh` lays rows or columns that come out unequal on the page,
+through the axes' own scale, over a fine even grid. """
 
-from artist import Image
+from artist import Image, View
+from backend_bases import RendererBase
 from cm import get_cmap
-from image import make_image
+from image import faded, make_image, normalize
+from math import isnan
 
-FINE: Final = 1200  # the cells of the even grid that uneven rows or columns are laid out on
+FINE: Final = 1200  # the pixels that rows or columns of unequal sizes are laid out on
+FAR: Final = 1e6  # points past the axes, for an edge that a logarithmic axis cannot show
 
 
 def mesh_image(
@@ -21,8 +24,7 @@ def mesh_image(
 ) -> Image:
     """The `Image` of the cells of `c`, whose columns lie across at `x` and whose rows lie up at
     `y`: the edges of the cells, one more than there are cells, or their middles, as many, and then
-    an edge is halfway between two of them. Costs a pass over `c`, and a million and a half elements
-    when the cells are of unequal sizes both ways.
+    an edge is halfway between two of them. Costs a pass over `c`.
 
     Panics when `x` and `y` are neither, when either does not run one way, or as `imshow`."""
     rows = c.shape[0]
@@ -41,14 +43,32 @@ def mesh_image(
     right = max(across[0], across[columns])
     bottom = min(up[0], up[rows])
     top = max(up[0], up[rows])
-    column = _cells(across, left, right)
-    row = _cells(up, bottom, top)
-    laid: Array[f64, 2] = Array.zeros((len(row), len(column)))
-    for i in range(len(row)):
-        for j in range(len(column)):
-            laid[i, j] = c[row[i], column[j]]
-    place = (left, right, bottom, top)
-    return make_image(laid, get_cmap(cmap), whole.vmin, whole.vmax, "lower", place, alpha)
+    whole.extent = (left, right, bottom, top)
+    whole.across = across
+    whole.up = up
+    return whole
+
+
+def draw_mesh[R: RendererBase](mesh: Image, view: View, renderer: InOut[R]) -> None:
+    """Draws the cells of `mesh`, from `mesh_image`, where `view` puts their edges, as an image
+    whose edges stay sharp however small the cells: one pixel a cell along a direction where they
+    all come out the same size on the page, and `FINE` pixels over the part shown where they do not,
+    as cells of unequal sizes and those on a logarithmic axis. Costs a few operations a pixel."""
+    columns, left, right = _laid(view.to_x(mesh.across), view.left, view.right, view.x0 > view.x1)
+    # Down the page, so that a rising y runs from the last place to the first.
+    rows, top, bottom = _laid(view.to_y(mesh.up), view.top, view.bottom, view.y0 <= view.y1)
+    if len(columns) == 0 or len(rows) == 0:
+        return
+    pixels: Array[u8, 3] = Array.zeros((len(rows), len(columns), 4))
+    for i in range(len(rows)):
+        for j in range(len(columns)):
+            value = normalize(mesh.data[rows[i], columns[j]], mesh.vmin, mesh.vmax)
+            red, green, blue, alpha = mesh.cmap.to_rgba_bytes(value)
+            pixels[i, j, 0] = red
+            pixels[i, j, 1] = green
+            pixels[i, j, 2] = blue
+            pixels[i, j, 3] = faded(alpha, mesh.alpha)
+    renderer.draw_image(left, top, right - left, bottom - top, pixels, False, True)
 
 
 def line_of(grid: Array[f64, 2], along_rows: bool, name: str) -> Array[f64, 1]:
@@ -89,24 +109,38 @@ def _edges(at: Array[f64, 1], middles: bool) -> Array[f64, 1]:
     return edges
 
 
-def _cells(edges: Array[f64, 1], low: f64, high: f64) -> list[int]:
-    """Which cell between `edges` lies at each place of an even grid from `low` to `high`: the cells
-    themselves when they are all of one size, to a millionth, or else `FINE` places."""
-    n = len(edges) - 1
-    size = (high - low) / f64(n)
-    falling = edges[n] < edges[0]
+def _laid(
+    places: Owned[Array[f64, 1]], low: f64, high: f64, turned: bool
+) -> tuple[list[int], f64, f64]:
+    """Which cell lies at each of a row of even pixels along the page, and where the row starts and
+    ends. The cells' edges are at `places`, and the axes run from `low` to `high`. The pixels are
+    the cells themselves when all are of one size, to a millionth, or else `FINE` over the part of
+    them in the axes, none when there is none. An edge with no place, at or below 0 on a logarithmic
+    axis, is far past the axes' lower end: `high` when the axis is `turned` to run the other way."""
+    n = len(places) - 1
+    for k in range(n + 1):
+        if isnan(places[k]):
+            places[k] = high + FAR if turned else low - FAR
+    start = min(places[0], places[n])
+    end = max(places[0], places[n])
+    size = (end - start) / f64(n)
+    falling = places[n] < places[0]
     even = True
     for k in range(n):
-        even = even and abs(abs(edges[k + 1] - edges[k]) - size) <= 1e-6 * size
+        even = even and abs(abs(places[k + 1] - places[k]) - size) <= 1e-6 * size
     if even:
-        return [n - 1 - k if falling else k for k in range(n)]
+        return ([n - 1 - k if falling else k for k in range(n)], start, end)
+    start = max(start, low)
+    end = min(end, high)
     cells: list[int] = []
+    if start >= end:
+        return (cells, start, end)
     cell = n - 1 if falling else 0
     for k in range(FINE):
-        at = low + (f64(k) + 0.5) * (high - low) / f64(FINE)
-        while falling and cell > 0 and at > edges[cell]:
+        at = start + (f64(k) + 0.5) * (end - start) / f64(FINE)
+        while falling and cell > 0 and at > places[cell]:
             cell -= 1
-        while not falling and cell < n - 1 and at > edges[cell + 1]:
+        while not falling and cell < n - 1 and at > places[cell + 1]:
             cell += 1
         cells.append(cell)
-    return cells
+    return (cells, start, end)
