@@ -449,6 +449,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   3.2.0, because a frame may be galactic: `sky_centroid_lon_err` and `sky_centroid_lat_err` were
   `sky_centroid_ra_err` and `sky_centroid_dec_err`, and the same for `sky_centroid_win_` and
   `sky_centroid_quad_`. An old name is an error that shows the new one (roadmap 1.14.62).
+- **Changing the numbers of a quantity through `q.value` is an error.** `q.value` is a copy, so
+  `q.value[0] = 9.0`, `q.value.fill(0.0)` and lending `q.value` to a function that changes it did
+  nothing, where AstroPy changes `q`. Change `q` itself, `q[0] = 9.0 * u.m`, or name the copy first,
+  `numbers = q.value` ([Changing an element](docs/reference/units.md#changing-an-element), roadmap
+  3.35.10).
 
 ### Added
 
