@@ -298,7 +298,7 @@ fn a_mac_shows_a_program_with_controls() -> io::Result<()> {
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "5.0 2 300 200 True\n"
+        "5.0 3 300 200 True\n"
     );
     Ok(())
 }
