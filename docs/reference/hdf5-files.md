@@ -54,9 +54,7 @@ A `with` block closes the file when it ends, so `with f as g:` on a file opened 
   `temp: Array[f32, 3] = f["run1/temp"][...]`. With no context the result is an
   `Array[f64, 2]`. Every integer and float type HDF5 stores is read, in either byte order; a
   float array reads any of them, an integer array those it can hold. Another rank, or values
-  the type cannot hold, raise `OSError` with the kind `INVALID_DATA`. A compressed chunk is
-  unpacked no further than the size its shape gives, so a small damaged file cannot fill the
-  memory.
+  the type cannot hold, raise `OSError` with the kind `INVALID_DATA`.
 - **An attribute's type comes from where it goes**: `units: str = dset.attrs["units"]`,
   `version: int = f.attrs["version"]`. A `float` reads an integer attribute too, and an
   `Array[f64, 1]` an attribute of several numbers. Where nothing gives a type, the checker asks
@@ -69,6 +67,8 @@ A `with` block closes the file when it ends, so `with f as g:` on a file opened 
   (0-1)`, and a step that is not positive `ValueError`, `Step must be >= 1 (got -1)`, since
   h5py takes no negative steps. So a subscripted read can fail with
   `OSError | IndexError | ValueError`; `dset[...]` only with `OSError`.
+- **A small file cannot fill the memory.** A deflated chunk is inflated no further than the size
+  its shape gives, whatever it holds.
 - **Every layout and filter h5py writes is read.** Contiguous, compact and chunked datasets,
   every chunk index of HDF5 1.8 to 2.0, and the deflate, shuffle and fletcher32 filters, in
   both the default layout and `libver="latest"`. A chunk passed through deflate is inflated by
