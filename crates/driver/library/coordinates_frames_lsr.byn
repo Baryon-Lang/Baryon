@@ -10,6 +10,7 @@ standard of radio astronomy (Gordon 1975); (9, 12, 7) km/s in Galactic axes for 
 
 from erfa import Vec3
 from coordinates_frames import LSRD_FRAME, LSRK_FRAME
+from coordinates_frames_shown import bary_velocity_text, frame_alone
 
 
 def solar_velocity(code: int) -> Vec3:
@@ -31,6 +32,10 @@ class LSRK(Struct, Copy):
         """The frame's name, `"lsrk"`."""
         return "lsrk"
 
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("LSRK", [])
+
 
 class LSRD(Struct, Copy):
     """AstroPy's `LSRD` frame, the dynamical local standard of rest of 1965, for
@@ -41,6 +46,10 @@ class LSRD(Struct, Copy):
         """The frame's name, `"lsrd"`."""
         return "lsrd"
 
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("LSRD", [])
+
 
 class LSR(Struct, Copy):
     """AstroPy's `LSR` frame at its default velocity of the Sun, for
@@ -50,3 +59,7 @@ class LSR(Struct, Copy):
     def name(self) -> str:
         """The frame's name, `"lsr"`."""
         return "lsr"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("LSR", [bary_velocity_text()])

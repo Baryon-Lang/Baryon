@@ -1,0 +1,119 @@
+"""What `print` writes for a frame by itself: AstroPy's text, the class with its attributes,
+`<FK5 Frame (equinox=J1975.000)>` (roadmap 4.2.18.35).
+
+Internal to the standard library: each frame class's `__repr__` calls `frame_alone` with the texts
+of its attributes, which `coordinates_sky_shown` writes for a position's frame in the same words. An
+attribute a program left out is written as AstroPy's default for it.
+
+AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
+notice is in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from astrobaryon.time import Time
+from astrobaryon_frames_dated import Site
+from coordinates_dated import Air
+from coordinates_frames import (
+    ALTAZ_FRAME, CIRS_FRAME, ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME,
+    GCRS_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME, HADEC_FRAME, HCRS_FRAME, HELIO_MEAN_FRAME,
+    HELIO_TRUE_FRAME, ITRS_FRAME, LSR_FRAME, PRECESSED_FRAME, TEME_FRAME,
+    TETE_FRAME, TRUE_ECLIPTIC_FRAME,
+)
+from coordinates_galactocentric import Centre, merged_centre
+from coordinates_sky_parts import equinox_time
+from shown_numbers import shown_number
+
+
+def frame_alone(name: str, attributes: list[str]) -> str:
+    """The frame of the class `name` as AstroPy writes one that holds no position: `<ICRS Frame>`,
+    or `<FK5 Frame (equinox=J2000.000)>` with the texts of its attributes."""
+    if len(attributes) == 0:
+        return f"<{name} Frame>"
+    return f"<{name} Frame (" + ", ".join(attributes) + ")>"
+
+
+def equinox_text(equinox1: f64, equinox2: f64) -> str:
+    """The attribute `equinox`, a two-part TT Julian date."""
+    return f"equinox={equinox_time(equinox1, equinox2)}"
+
+
+def obstime_text(obstime: Time[f64] | None) -> str:
+    """The attribute `obstime` of a frame whose default is J2000."""
+    return "obstime=J2000.000" if obstime is None else f"obstime={obstime}"
+
+
+def fk4_alone(name: str, equinox1: f64, equinox2: f64, obstime: Time[f64] | None) -> str:
+    """`FK4` or `FK4NoETerms`, whose time is its equinox when none was given."""
+    equinox = equinox_time(equinox1, equinox2)
+    seen = f"{equinox}" if obstime is None else f"{obstime}"
+    return frame_alone(name, [f"equinox={equinox}", f"obstime={seen}"])
+
+
+def ecliptic_alone(name: str, equinox1: f64, equinox2: f64, obstime: Time[f64] | None) -> str:
+    """An ecliptic frame centred on the Sun or the Earth, with an equinox and a time."""
+    return frame_alone(name, [equinox_text(equinox1, equinox2), obstime_text(obstime)])
+
+
+def vector_text(x: f64, y: f64, z: f64) -> str:
+    """Three numbers as AstroPy writes a vector: `(0., 0., 0.)`."""
+    return f"({shown_number(x)}, {shown_number(y)}, {shown_number(z)})"
+
+
+def observer_texts() -> list[str]:
+    """The place and velocity GCRS is seen from, the Earth's centre: a frame takes no other here."""
+    return ["obsgeoloc=(0., 0., 0.) m", "obsgeovel=(0., 0., 0.) m / s"]
+
+
+def place_text(place: Site) -> str:
+    """The attribute `location`: the Earth's centre in km, AstroPy's default, or a place in m."""
+    if place.x == 0.0 and place.y == 0.0 and place.z == 0.0:
+        return "location=(0.0, 0.0, 0.0) km"
+    return f"location=({place.x}, {place.y}, {place.z}) m"
+
+
+def air_text(air: Air) -> str:
+    """The attributes of the air an observed frame sees through."""
+    return (
+        f"pressure={air.pressure} hPa, temperature={air.temperature} deg_C, "
+        + f"relative_humidity={air.humidity}, obswl={air.wavelength} micron"
+    )
+
+
+def bary_velocity_text() -> str:
+    """The Sun's velocity `LSR` is made with, the only one it takes here."""
+    return "v_bary=(11.1, 12.24, 7.25) km / s"
+
+
+def centre_alone(made: Centre) -> str:
+    """`Galactocentric` with its attributes, the Sun's velocity AstroPy's default, which is the only
+    one it takes here."""
+    centre = merged_centre(made)
+    place = f"{shown_number(centre.ra)}, {shown_number(centre.dec)}"
+    return frame_alone("Galactocentric", [
+        f"galcen_coord=<ICRS Coordinate: (ra, dec) in deg\n    ({place})>",
+        f"galcen_distance={centre.distance} kpc", "galcen_v_sun=(12.9, 245.6, 7.78) km / s",
+        f"z_sun={centre.z_sun} pc", f"roll={centre.roll} deg",
+    ])
+
+
+def default_texts(code: int) -> list[str]:
+    """The attributes of the frame numbered `code` made with none given: what an offset frame, which
+    takes none from its origin's frame, is written with."""
+    if code in [FK5_FRAME, ECLIPTIC_FRAME, TRUE_ECLIPTIC_FRAME]:
+        return ["equinox=J2000.000"]
+    if code == FK4_FRAME or code == FK4_NO_E_FRAME:
+        return ["equinox=B1950.000", "obstime=B1950.000"]
+    if code in [HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME]:
+        return ["equinox=J2000.000", "obstime=J2000.000"]
+    if code == PRECESSED_FRAME:
+        return ["equinox=J2000.000", "obstime=J2000.000"] + observer_texts()
+    if code == GCRS_FRAME:
+        return ["obstime=J2000.000"] + observer_texts()
+    if code == HCRS_FRAME or code == TEME_FRAME:
+        return ["obstime=J2000.000"]
+    if code in [CIRS_FRAME, ITRS_FRAME, TETE_FRAME]:
+        return ["obstime=J2000.000", "location=(0.0, 0.0, 0.0) km"]
+    if code == ALTAZ_FRAME or code == HADEC_FRAME:
+        return ["obstime=None", "location=None", air_text(Air(0.0, 0.0, 0.0, 1.0, 0))]
+    if code == LSR_FRAME:
+        return [bary_velocity_text()]
+    return []

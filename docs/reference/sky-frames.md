@@ -5,7 +5,9 @@ with `transform_to` by object or by name, a property of the same name, and the s
 many positions: four fixed frames here, six frames centred on the Sun or the Earth
 [below](#frames-centred-on-the-sun-or-the-earth), and
 [Galactocentric](#the-galactocentric-frame). Roadmap 4.2.18.15 adds three
-[at rest among the stars](#at-rest-among-the-stars).
+[at rest among the stars](#at-rest-among-the-stars). `print` writes a frame as AstroPy does,
+`<FK4 Frame (equinox=B1975.000, obstime=B1975.000)>` ([the text](printing-sky-values.md)), and
+`frame.equinox` is its equinox as a `Time`.
 
 - **`FK4(equinox="B1950", obstime=None)`**, the fourth Fundamental Katalog, whose positions
   carry the E-terms of aberration, the part of the annual aberration the Earth's elliptical

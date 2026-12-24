@@ -13,6 +13,8 @@ frame a program defines itself waits for dynamic dispatch (roadmap 3.5).
 """
 
 from astrobaryon.time import Time
+from coordinates_frames_shown import equinox_text, frame_alone
+from coordinates_sky_parts import equinox_time
 from astrobaryon_frames import J2000_TT1, J2000_TT2
 from coordinates_frames_more import B1950_TT1, B1950_TT2
 from astrobaryon_time_arithmetic import day_frac
@@ -199,6 +201,10 @@ class ICRS(Struct, Copy):
         """The frame's name, `"icrs"`."""
         return "icrs"
 
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("ICRS", [])
+
 
 class Galactic(Struct, Copy):
     """AstroPy's `Galactic` frame, for `coordinate.transform_to(Galactic())`."""
@@ -207,6 +213,10 @@ class Galactic(Struct, Copy):
     def name(self) -> str:
         """The frame's name, `"galactic"`."""
         return "galactic"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("Galactic", [])
 
 
 class FK5(Struct, Copy):
@@ -235,9 +245,18 @@ class FK5(Struct, Copy):
         self.has_equinox = True
 
     @property
+    def equinox(self) -> Time[f64]:
+        """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
+        return equinox_time(self.equinox1, self.equinox2)
+
+    @property
     def name(self) -> str:
         """The frame's name, `"fk5"`."""
         return "fk5"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("FK5", [equinox_text(self.equinox1, self.equinox2)])
 
 
 class BarycentricMeanEcliptic(Struct, Copy):
@@ -266,9 +285,18 @@ class BarycentricMeanEcliptic(Struct, Copy):
         self.has_equinox = True
 
     @property
+    def equinox(self) -> Time[f64]:
+        """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
+        return equinox_time(self.equinox1, self.equinox2)
+
+    @property
     def name(self) -> str:
         """The frame's name, `"barycentricmeanecliptic"`."""
         return "barycentricmeanecliptic"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("BarycentricMeanEcliptic", [equinox_text(self.equinox1, self.equinox2)])
 
 
 class Supergalactic(Struct, Copy):
@@ -278,6 +306,10 @@ class Supergalactic(Struct, Copy):
     def name(self) -> str:
         """The frame's name, `"supergalactic"`."""
         return "supergalactic"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("Supergalactic", [])
 
 
 class BarycentricTrueEcliptic(Struct, Copy):
@@ -307,6 +339,15 @@ class BarycentricTrueEcliptic(Struct, Copy):
         self.has_equinox = True
 
     @property
+    def equinox(self) -> Time[f64]:
+        """The equinox given, or AstroPy's default for the frame, a `Time` in TT."""
+        return equinox_time(self.equinox1, self.equinox2)
+
+    @property
     def name(self) -> str:
         """The frame's name, `"barycentrictrueecliptic"`."""
         return "barycentrictrueecliptic"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("BarycentricTrueEcliptic", [equinox_text(self.equinox1, self.equinox2)])

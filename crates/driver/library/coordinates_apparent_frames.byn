@@ -23,6 +23,7 @@ from coordinates_dated import DatedFrame, cirs_frame, placed_at
 from coordinates_dated_rows import Rows, first_time, table_rows
 from coordinates_earth import EarthLocation
 from coordinates_frames import TEME_FRAME, TETE_FRAME
+from coordinates_frames_shown import frame_alone, place_text
 from erfa import ErfaError
 
 
@@ -103,6 +104,10 @@ class TETE[V](Struct, Copy):
         """AstroPy's name of the frame, `"tete"`."""
         return "tete"
 
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("TETE", [f"obstime={self.obstime}", place_text(self.frame.place)])
+
 
 @default_types(f64)
 class TEME[V](Struct, Copy):
@@ -155,6 +160,10 @@ class TEME[V](Struct, Copy):
     def name(self) -> str:
         """AstroPy's name of the frame, `"teme"`."""
         return "teme"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("TEME", [f"obstime={self.obstime}"])
 
 
 # The two frames at one time and at many, for `transform_to`.

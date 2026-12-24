@@ -28,11 +28,13 @@ from coordinates_dated_many import HeldMany
 from coordinates_dated_paths import OBSTIME, Held, frame_attributes, held, held_degrees
 from coordinates_dated_paths import held_radians
 from coordinates_frames import OFFSET_FRAME, default_equinox, frame_has_equinox, frame_name
+from coordinates_frames_shown import default_texts, frame_alone
 from coordinates_lengths import LENGTH_PC
 from coordinates_offset import ORIGIN, Offset, offset_step, offset_turn, same_offset
 from coordinates_sky import SkyCoord
 from coordinates_sky_motion import carry_motions, with_motion
 from coordinates_sky_paths import path_for_all
+from coordinates_sky_shown import class_name, place_shown
 from coordinates_sky_many import any_given, many_held, times_copy, times_filled, turned_alike
 from coordinates_sky_parts import has_part_velocity, has_rates, one_time, sides, turned
 from coordinates_sky_parts import unit_name
@@ -65,6 +67,13 @@ class SkyOffsetFrame(Struct, Copy):
     def name(self) -> str:
         """The frame's name, `"skyoffseticrs"` for an origin in ICRS."""
         return "skyoffset" + frame_name(self.origin.frame_code)
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself: the attributes of the frame
+        its origin is in at their defaults, as AstroPy makes one, the turn and the origin."""
+        code = self.origin.frame_code
+        turned = [f"rotation={self.rotation}", f"origin={place_shown(self.origin)}"]
+        return frame_alone("SkyOffset" + class_name(code), default_texts(code) + turned)
 
     @property
     def offset(self) -> Offset:
