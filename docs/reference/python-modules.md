@@ -65,3 +65,22 @@ def main():
 | `starmap` of longer tuples | Pairs only | As above |
 | `islice(count(), 5)`, a slice of an endless iterator | `[start + i * step for i in range(5)]` | `islice` takes a list |
 | `tee(xs)` | Not provided | A list can be read twice |
+
+## `string`
+
+Named sets of ASCII characters (roadmap 1.7.114): `ascii_letters`, `ascii_lowercase`,
+`ascii_uppercase`, `digits`, `hexdigits`, `octdigits`, `punctuation`, `whitespace` and `printable`,
+each a `str`. `capwords(s, sep=None)` gives each word a capital letter.
+
+```python
+import string
+
+
+def main():
+    text = "Hello, World!"
+    words = "".join([c.copy() for c in text if c not in string.punctuation])
+    print(words, string.capwords("the north star"))   # Hello World The North Star
+```
+
+`text.isalpha()` and `text.isdigit()` know the letters and digits of every script. A `Template` is
+an f-string's work, `f"Dear {name}"`, and a `Formatter` is not provided.
