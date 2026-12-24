@@ -1,6 +1,6 @@
-//! The transforms of long vectors in the `fft` module (roadmap 3.10.12). From 65536 points on they
-//! work in two steps on every core, and must give the bits of the short transform's passes, since
-//! programs compare and store their results.
+//! The transforms of long vectors in the `fft` module (roadmap 3.10.12). From 65536 points on, and
+//! past 131072 for a power of two, they work in two steps on every core, and must give the bits of
+//! the short transform's passes, since programs compare and store their results.
 
 use super::examples::prints;
 
@@ -34,7 +34,8 @@ def beside_zeros(x: Array[complex128, 1]) -> Array[complex128, 2]:
 def main():
     draws = Philox(31012)
     for n, scale in [
-        (65536, 1.0), (131072, 1.0), (65610, 1.0), (100000, 1.0), (32771, 1.0), (32771, 1e200),
+        (131072, 1.0), (262144, 1.0), (524288, 1.0), (65610, 1.0), (100000, 1.0), (32771, 1.0),
+        (131101, 1.0), (131101, 1e200),
     ]:
         x = Array.zeros(n, complex128)
         samples = Array.zeros(n)
@@ -63,12 +64,14 @@ def main():
         )
 ";
     let printed = "\
-65536 True True True
 131072 True True True
+262144 True True True
+524288 True True True
 65610 True True True
 100000 True True True
 32771 True True True
-32771 True True True
+131101 True True True
+131101 True True True
 ";
     prints("fft-long", program, printed).unwrap();
 }

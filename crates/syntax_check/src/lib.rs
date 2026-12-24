@@ -1,11 +1,11 @@
 //! The syntax check: reports every Python construct the language does not support.
 //!
 //! Every source file is valid Python 3.12 (decision 0004), and the parser accepts all of it. Not
-//! all of Python is in the language, though: `lambda`, `global`, `try` with `finally` and the
-//! rest of the "no" rows of the [syntax chapter] of the language reference are rejected. This
-//! crate is the stage that rejects them. It runs right after the parser, reads the parser's
-//! [`SyntaxTree`] and returns one [`Diagnostic`] for each unsupported construct, saying what it
-//! is, why the language leaves it out, and what to write instead where there is a spelling.
+//! all of Python is in the language, though: `lambda`, `global`, `yield` and the rest of the "no"
+//! rows of the [syntax chapter] of the language reference are rejected. This crate is the stage
+//! that rejects them. It runs right after the parser, reads the parser's [`SyntaxTree`] and
+//! returns one [`Diagnostic`] for each unsupported construct, saying what it is, why the language
+//! leaves it out, and what to write instead where there is a spelling.
 //!
 //! Keeping the list here, not in the parser, means it can grow or shrink as the language does
 //! without touching the parser, and a replacement parser gets the same checks for free. The
@@ -15,8 +15,8 @@
 //!
 //! - Statements: star targets `a, *rest = e`, functions nested in functions, `del` of anything
 //!   but one subscript, `global`, `nonlocal`, `async`, the `type` statement, `from m import *`,
-//!   bare `except:`, `except*`, `try` with `else` or `finally`, `raise ... from`, and `with`
-//!   other than `with unsafe:`.
+//!   bare `except:`, `except*`, `try` with `else`, a jump out of `finally`, `raise ... from`, and
+//!   `with` other than `with unsafe:`.
 //! - Expressions: `lambda`, `await`, `yield`, set literals and comprehensions,
 //!   generator expressions but as the first argument of `sum`, `any` or `all`, `:=`, `*` and
 //!   `**` unpacking, `is` with anything but `None`, and a keyword given twice in one call.
@@ -95,7 +95,7 @@ pub fn check(tree: &SyntaxTree, source: &str) -> Vec<Diagnostic> {
     };
     checker.children(tree.root(), context);
     // The walk is in preorder, so diagnostics are almost sorted already; a few, such as an
-    // `finally` reported on its keyword after the `try`'s body, come out of order.
+    // `else` reported on its keyword after the `try`'s body, come out of order.
     checker
         .diagnostics
         .sort_by_key(|diagnostic| diagnostic.primary().map(|label| label.span().start()));

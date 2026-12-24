@@ -90,8 +90,8 @@ open decision and idea, with who is working on what.
   [`docs/agent-lanes.md`](docs/agent-lanes.md) says which paths and roadmap rows each owns, how a
   draft pull request claims work, and which numbers each may use.
 
-`cargo xtask check-roadmap` validates every row, and CI fails any change that does not update
-`ROADMAP.md`.
+`cargo xtask check-roadmap` validates every row, and CI fails any change that loses a row or does
+not update `ROADMAP.md`.
 
 ## Rule 4: exceptionally clean
 

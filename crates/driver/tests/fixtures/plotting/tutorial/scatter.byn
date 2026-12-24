@@ -1,0 +1,17 @@
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    n = 50
+    x = Array.zeros(n)
+    y = Array.zeros(n)
+    for i in range(n):
+        x[i] = 0.02 * f64((37 * i * i) % 50)
+        y[i] = 0.02 * f64((13 * i * i + 7 * i) % 50)
+    ax = plt.axes()
+    ax.scatter(x, y, s=300, color="crimson", alpha=0.3, label="wide")
+    ax.scatter(y, x, s=20, color="steelblue", label="small")
+    ax.plot(x, 0.5 * x, "k", alpha=0.25, linewidth=6, label="faint")
+    ax.set_xlim(-0.2, 1.2)
+    ax.legend()
+    ax.savefig("scatter.svg")

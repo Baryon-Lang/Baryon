@@ -1,5 +1,5 @@
 //! The HDUs a program makes (roadmap 4.2.19.4): `fits.PrimaryHDU`, `fits.ImageHDU` and
-//! `fits.BinTableHDU`, each a call of a function of `<std>/fits_open.byn`.
+//! `fits.BinTableHDU`, each a call of a function of `<std>/fits_made.byn`.
 //!
 //! - An image: `made_image(raw, shape, kind, primary, cards, given, name, version)`, where `raw` is
 //!   the array's bytes ([`Builtin::ToBytes`]), `shape` its lengths, `kind` the name of its element
@@ -7,8 +7,8 @@
 //!   An HDU without data passes no bytes and no lengths. It cannot fail.
 //! - A table: the columns go through `<std>/frame_fits_put.byn` as `fits.writeto` of a frame
 //!   sends them (the `fits_table` module), `fits_table_file` makes a FITS file of them in
-//!   memory, and `made_table(file, cards, given, name, version)` takes the HDU out of it. Each
-//!   can fail, with the constructor's error edge.
+//!   memory, and `made_table(file, cards, given, name, version)` takes the HDU out of it. The
+//!   first two can fail, with the constructor's error edge.
 //!
 //! Cost at run time: the data is copied, as a file stores it.
 
@@ -16,10 +16,10 @@ use crate::builder::Builder;
 use mir::TerminatorKind;
 use mir::{Argument, Builtin, Callee, Constant, ConstantValue, Operand, Place, Projection};
 use syntax::NodeId;
-use types::{Float, Integer, Primitive, Type, TypeKind};
+use types::{Declaration, Float, Integer, Primitive, Type, TypeKind};
 
 /// The arguments of an HDU after its data: its header, name and version.
-type Named = (Option<NodeId>, Option<NodeId>, Option<NodeId>);
+pub(crate) type Named = (Option<NodeId>, Option<NodeId>, Option<NodeId>);
 
 impl<'db> Builder<'db> {
     /// `fits.PrimaryHDU(data, header)` when `primary`, else `fits.ImageHDU(data, header, name,
@@ -71,7 +71,9 @@ impl<'db> Builder<'db> {
         } else {
             "made_empty"
         };
-        let hdu = self.ty(node);
+        let Some(hdu) = self.fits_hdu_type() else {
+            return self.unsupported(node, "a FITS HDU without the standard library");
+        };
         if let Some(made) = self.frame_call(function, Vec::new(), given, hdu, node) {
             self.assign(place, mir::Rvalue::Use(Operand::Move(made.into())), node);
         }
@@ -104,8 +106,22 @@ impl<'db> Builder<'db> {
         }
         self.drop_later(file);
         let given = [Place::from(file)].into_iter().chain(named);
-        let given = given.map(Argument::Borrow).collect();
-        self.csv_call("made_table", given, place, node);
+        let given = given.collect();
+        let Some(hdu) = self.fits_hdu_type() else {
+            return self.unsupported(node, "a FITS HDU without the standard library");
+        };
+        if let Some(made) = self.frame_call("made_table", Vec::new(), given, hdu, node) {
+            self.assign(place, mir::Rvalue::Use(Operand::Move(made.into())), node);
+        }
+    }
+
+    /// The library's `fits.HDU`, the type `made_empty` gives; `None` without the library.
+    pub(crate) fn fits_hdu_type(&self) -> Option<Type<'db>> {
+        let item = self.frame_function("made_empty")?;
+        match &self.db.declaration(item).declaration {
+            Declaration::Function(signature) => Some(signature.returns),
+            _ => None,
+        }
     }
 
     /// The last four arguments of `made_image` and `made_table`: the header's cards, whether
@@ -130,7 +146,7 @@ impl<'db> Builder<'db> {
     }
 
     /// The `bool` `value`, held in a temporary.
-    fn fits_told(&mut self, value: bool, node: NodeId) -> Place {
+    pub(crate) fn fits_told(&mut self, value: bool, node: NodeId) -> Place {
         let ty = self.boolean_type();
         let value = Operand::Constant(Constant {
             ty,

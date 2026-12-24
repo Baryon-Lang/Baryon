@@ -7,7 +7,7 @@ recorded in `aperture.txt`, `annulus.txt`, `ellipse.txt`, `elliptical_annulus.tx
 from math import isnan
 
 from photutils.aperture import (
-    CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture, PhotometryTable,
+    ApertureRow, CircularAnnulus, CircularAperture, EllipticalAnnulus, EllipticalAperture,
     PolygonAperture, RectangularAnnulus, RectangularAperture, aperture_photometry,
 )
 
@@ -42,7 +42,7 @@ def _same(got: f64, want: f64, bound: f64) -> bool:
 
 def _measure(
     images: Images, arguments: list[str], kind: str, radii: int,
-) -> Raises[PhotometryTable, ValueError]:
+) -> Raises[DataFrame[ApertureRow], ValueError]:
     """The photometry one arguments line of the file `<kind>.txt` asks for; the line starts with
     `radii` shape arguments."""
     positions: Array[f64, 2] = Array.zeros((5, 2))
@@ -131,11 +131,11 @@ def _wrong(
                 if not _same(table.aperture_sum[k], float(fields[k]), bound):
                     print(f"{path} {cases} sum {k}: {table.aperture_sum[k]}, want {fields[k]}")
                     wrong += 1
-            errors = table.aperture_sum_err
-            if errors is not None:
+            if arguments[sizes + 2] == "1":
                 for k in range(5):
-                    if not _same(errors[k], float(fields[5 + k]), bound):
-                        print(f"{path} {cases} error {k}: {errors[k]}, want {fields[5 + k]}")
+                    error = table.aperture_sum_err[k]
+                    if not _same(error, float(fields[5 + k]), bound):
+                        print(f"{path} {cases} error {k}: {error}, want {fields[5 + k]}")
                         wrong += 1
             cases += 1
             arguments = []

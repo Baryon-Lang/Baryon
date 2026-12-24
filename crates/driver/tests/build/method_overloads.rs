@@ -299,3 +299,46 @@ def main():
     let expected = "4 40\n30 20\n7 5 30\none 2.5\none 2.5\n";
     prints("overloads-class-functions", program, expected).unwrap();
 }
+
+/// An integer literal fits a parameter that holds an `f64` or `None`, as `-1` for `vmin: f64 |
+/// None`, when no overload takes it as it is (roadmap 1.9.2163), up to
+/// the held type's limit, and never over an overload that fitted before, the `f64` one or the `int | None`
+/// one.
+#[test]
+fn a_number_literal_fits_an_optional_of_a_wider_number() {
+    let program = "\
+class Reader(Struct):
+    width: int
+
+    def show(self, x: int, low: f64 | None = None, level: u8 | None = None) -> None:
+        print(\"int\", x, low, level)
+
+    def show(self, x: str, low: f64 | None = None) -> None:
+        print(\"str\", x, low)
+
+    def nearer(self, x: f64 | None) -> str:
+        return \"float or None\"
+
+    def nearer(self, x: int | None) -> str:
+        return \"int or None\"
+
+    def plain(self, x: u8 | None) -> str:
+        return \"byte or None\"
+
+    def plain(self, x: f64) -> str:
+        return \"float\"
+
+
+def main():
+    reader = Reader(1)
+    reader.show(1, low=-1)
+    reader.show(1, 2, level=255)
+    reader.show(\"a\", 2)
+    reader.show(\"a\", 2.5)
+    reader.show(\"a\", None)
+    print(reader.nearer(1), reader.nearer(1.5), reader.plain(3), reader.plain(None), sep=\", \")
+";
+    let expected = "int 1 -1.0 None\nint 1 2.0 255\nstr a 2.0\nstr a 2.5\nstr a None\nint or None, \
+                    float or None, float, byte or None\n";
+    prints("overloads-optional-literals", program, expected).unwrap();
+}

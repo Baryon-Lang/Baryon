@@ -279,7 +279,7 @@ for line, call in [
             "barycentricmeanecliptic", "barycentrictrueecliptic", "fk4", "fk4noeterms", "fk5",
             "galactic", "galactocentric", "geocentricmeanecliptic", "geocentrictrueecliptic",
             "hcrs", "heliocentricmeanecliptic", "heliocentrictrueecliptic", "icrs",
-            "precessedgeocentric", "supergalactic",
+            "lsr", "lsrd", "lsrk", "precessedgeocentric", "supergalactic",
         ]
         expected.append(f"{names}({built_names})")
 program += [

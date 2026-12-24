@@ -349,3 +349,74 @@ def main():
         )
     );
 }
+
+/// Quantities in a tuple written out convert one by one to the units a parameter, a field, an
+/// annotation or a return type names, `| None` included, once each in a loop, and choose among an
+/// overloaded method's definitions, one in exactly its units first (roadmap 4.2.19.6).
+#[test]
+fn quantities_convert_in_a_tuple_written_out() {
+    let program = "\
+from astrobaryon import units as u
+
+
+class Slab(Struct):
+    side: tuple[Quantity[u.m], Quantity[u.m]]
+
+    def __init__(self, side: tuple[Quantity[u.m], Quantity[u.m]]) -> None:
+        self.side = side
+
+    def __init__(self, side: tuple[Quantity[u.km], Quantity[u.km]], twice: bool = True) -> None:
+        self.side = (2.0 * side[0], 2.0 * side[1])
+
+    def __init__(self, side: tuple[f64, f64]) -> None:
+        self.side = (side[0] * u.m, side[1] * u.m)
+
+
+class Ramp(Struct):
+    side: tuple[Quantity[u.m], Quantity[u.s] | None]
+
+
+def times() -> tuple[Quantity[u.m], Quantity[u.s] | None]:
+    return (1.0 * u.km, 1.0 * u.minute)
+
+
+def nested(at: tuple[int, tuple[Quantity[u.m], Quantity[u.m]]]) -> Quantity[u.m]:
+    return float(at[0]) * at[1][0] + at[1][1]
+
+
+def main():
+    exact = Slab((1.0 * u.km, 2.0 * u.km))
+    print(exact.side[0], exact.side[1])
+    metres = Slab((1.0 * u.m, 2.0 * u.m))
+    print(metres.side[0], metres.side[1])
+    plain = Slab((1, 2))
+    print(plain.side[0], plain.side[1])
+    plain.side = (3.0 * u.km, 4.0 * u.cm)
+    print(plain.side[0], plain.side[1])
+    ramp = Ramp((5.0 * u.km, None))
+    print(ramp.side[0], ramp.side[1] is None)
+    first, second = times()
+    if second is not None:
+        print(first, second)
+    print(nested((2, (1.0 * u.km, 50.0 * u.cm))))
+    step = 7.0 * u.km
+    for _ in range(2):
+        pair: tuple[Quantity[u.m], int] = (step.to(u.cm), 4)
+        print(pair[0], step)
+";
+    let printed = run("quantities-in-tuples", program).unwrap();
+    assert_eq!(
+        printed,
+        concat!(
+            "2000.0 m 4000.0 m\n",
+            "1.0 m 2.0 m\n",
+            "1.0 m 2.0 m\n",
+            "3000.0 m 0.04 m\n",
+            "5000.0 m True\n",
+            "1000.0 m 60.0 s\n",
+            "2000.5 m\n",
+            "7000.0 m 7.0 km\n",
+            "7000.0 m 7.0 km\n",
+        )
+    );
+}

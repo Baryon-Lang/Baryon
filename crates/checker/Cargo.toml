@@ -15,11 +15,9 @@ kind = "implementation"
 database.workspace = true
 diagnostics.workspace = true
 salsa.workspace = true
+source.workspace = true
 syntax.workspace = true
 types.workspace = true
-
-[dev-dependencies]
-source.workspace = true
 
 [lints]
 workspace = true

@@ -418,7 +418,7 @@ checked 2 file(s): 4 error(s)
 ## 6. Not built yet
 
 Some Python features are not in version 0 of the language: `lambda`, nested functions,
-generators, `global` and `nonlocal`, `:=`, `try` with `finally`, and the rest listed in
+generators, `global` and `nonlocal`, `:=`, `try` with `else`, and the rest listed in
 [Differences from Python](../reference/differences-from-python.md#what-python-has-that-version-0-does-not).
 Each is a compile error with a note on what to write instead; none is silently ignored.
 
@@ -433,9 +433,11 @@ def main():
     if (n := 3) > 2:
         print(apply(lambda x: x * x, 3.0))
     try:
+        print(int("three"))
+    except ValueError:
+        print("not a number")
+    else:
         print(n)
-    finally:
-        print("done")
 ```
 
 ```text
@@ -454,12 +456,12 @@ error: `lambda` is not supported
   |                     ^^^^^^^^^^^^^^^
   = note: pass a function defined with `def` at the top level of the module instead
 
-error: `try` with `finally` is not supported
-  --> main.byn:10:5
+error: `try` with `else` is not supported
+  --> main.byn:12:5
    |
-10 |     finally:
-   |     ^^^^^^^
-   = note: cleanup is automatic: every value is destroyed when its owner goes out of scope, on every path out of a function
+12 |     else:
+   |     ^^^^
+   = note: move this code to the end of the `try` body
 
 checked 1 file(s): 3 error(s)
 ```

@@ -6,9 +6,13 @@ positions in the cutout agree within 1e-8 pixels. Prints `done`, or each case th
 from math import isnan
 
 from astrobaryon.coordinates import SkyCoord
-from astrobaryon.nddata import Cutout2D
+from astrobaryon.nddata import Cutout2D, NoOverlapError, PartialOverlapError
 from astrobaryon.units import arcsec, deg
 from astrobaryon.wcs import WCS, NoConvergence, Sip
+
+
+# What a cutout raises.
+OverlapErrors = ValueError | NoOverlapError | PartialOverlapError
 
 
 class Reader(Struct):
@@ -75,7 +79,7 @@ def read_wcs(r: InOut[Reader]) -> Raises[WCS | None, ValueError]:
 
 def cut(
     r: InOut[Reader], image: Array[f64, 2], wcs: WCS | None, x: f64, y: f64,
-) -> Raises[Cutout2D, ValueError]:
+) -> Raises[Cutout2D, OverlapErrors]:
     """The cutout of `image` about the pixel `(x, y)` that the rest of the inputs describe."""
     kind = r.word()
     if kind == "number":
@@ -104,7 +108,7 @@ def cut(
 
 def cut_sky(
     r: InOut[Reader], image: Array[f64, 2], wcs: WCS | None, position: SkyCoord,
-) -> Raises[Cutout2D, ValueError | NoConvergence]:
+) -> Raises[Cutout2D, OverlapErrors | NoConvergence]:
     """The cutout of `image` about the sky `position` that the rest of the inputs describe."""
     kind = r.word()
     if kind == "number":
@@ -211,6 +215,10 @@ def check(words: list[str], answer: str) -> Raises[bool, ValueError]:
             bound = 1e-8
             c = cut_sky(r, image, wcs, SkyCoord(first * deg, second * deg))
     except ValueError as error:
+        return answer == f"error {error.message}" and "overlap" not in error.message
+    except NoOverlapError as error:
+        return answer == f"error {error.message}"
+    except PartialOverlapError as error:
         return answer == f"error {error.message}"
     except NoConvergence:
         return False

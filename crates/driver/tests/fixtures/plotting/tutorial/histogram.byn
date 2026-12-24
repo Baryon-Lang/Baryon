@@ -1,0 +1,17 @@
+import byplot as plt
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    x = Array.zeros(400)
+    for i in range(400):
+        x[i] = 100.0 + 0.25 * f64((i * i) % 97 + (i * i * i) % 89)
+    ax = plt.axes()
+    densities, edges = ax.hist(x, 20, density=True, color="C0", alpha=0.75)
+    print(densities[0], edges[0])
+    ax.set_xlabel("Length [cm]")
+    ax.set_ylabel("Probability")
+    ax.set_title("Aardvark lengths\n (not really)")
+    ax.text(102.0, 0.03, "µ = 115, σ = 15")
+    ax.axis((95, 155, 0, 0.035))
+    ax.grid(True)
+    ax.savefig("histogram.svg")

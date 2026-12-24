@@ -69,11 +69,13 @@ mod expressions;
 mod extremes;
 pub(crate) mod field_defaults;
 mod files;
+mod finally;
 mod fits;
 mod fits_header;
 mod fits_make;
 mod fits_open;
 mod fits_table;
+mod fits_update;
 mod flow;
 mod formatted;
 mod frame_agg_forms;
@@ -135,6 +137,8 @@ mod npy;
 mod number_builtins;
 mod number_conversions;
 mod numbers;
+mod numpy_names;
+mod open_values;
 mod operator_methods;
 mod operators;
 mod optional_arithmetic;
@@ -143,6 +147,7 @@ mod overload_headers;
 mod overload_notes;
 mod overloaded_methods;
 mod overloads;
+mod pandas_names;
 mod parallel;
 mod parallel_places;
 mod parameter_conversions;
@@ -159,6 +164,7 @@ mod reductions;
 pub(crate) mod relations;
 mod selection;
 mod sequences;
+mod several_targets;
 mod shared;
 mod shown_parameters;
 mod slice_values;
@@ -183,6 +189,7 @@ mod unbuilt_builtins;
 mod unhandled;
 mod union_methods;
 mod units;
+mod unpacked_copies;
 mod unrelated;
 mod untyped_calls;
 mod user_iterators;
@@ -207,12 +214,24 @@ pub(crate) fn check<'db>(
     package: Package,
     file: File,
     entry: &Entry,
+    (parameters, arguments): (&[NodeId], &[Type<'db>]),
 ) -> TypedBody<'db> {
     let item = Item::new(db, package, file, entry.name);
     let Declaration::Function(signature) = &db.declaration(item).declaration else {
         return TypedBody::default();
     };
+    let at_types;
+    let signature = if parameters.is_empty() {
+        signature
+    } else {
+        at_types = Signature {
+            type_parameters: Vec::new(),
+            ..relations::substitute_signature(db, signature, file, parameters, arguments)
+        };
+        &at_types
+    };
     let mut body = Body::start(db, (package, file), entry.class, entry.statement, signature);
+    body.lowerer.fix(parameters, arguments);
     let mut bound = BTreeSet::new();
     body.statement_bindings(entry.statement, &mut bound);
     body.bound = bound;
@@ -232,7 +251,7 @@ pub(crate) fn check<'db>(
     body.stored_functions();
     body.captures_outside_cases();
     body.advise_unhandled();
-    if entry.class.is_none() {
+    if entry.class.is_none() && parameters.is_empty() {
         body.overlapping_overloads(entry.name);
     }
     let mut typed = body.typed;
@@ -282,6 +301,9 @@ struct Body<'db> {
     /// were open when it began: those past that many run inside its body (the `errors`
     /// module).
     try_loops: Vec<(usize, usize)>,
+    /// The enclosing `try` statements with `finally` whose body or clauses are being checked,
+    /// innermost last (the `finally` module).
+    finallies: Vec<finally::Finally<'db>>,
     /// What is moved at the `continue`s and `break`s of each enclosing loop, innermost last
     /// (the `loop_moves` module).
     jumps: Vec<loop_moves::Jumps<'db>>,
@@ -398,7 +420,9 @@ struct Body<'db> {
 }
 
 impl<'db> Body<'db> {
-    /// Binds each parameter to its declared type, and checks each default value against it.
+    /// Binds each parameter to its declared type, and checks each default value against it. A
+    /// default is checked with the type parameters open alone: an empty `args: tuple[*Ts] = ()`
+    /// fits only the calls that leave `args` out.
     /// An `initializer`'s signature leaves out `self`, which `start_initializer` binds.
     fn parameters(&mut self, function: NodeId, initializer: bool) {
         let nodes: Vec<NodeId> = self
@@ -422,7 +446,9 @@ impl<'db> Body<'db> {
                 self.modes.insert(name, mode);
                 self.state.assigned.insert(name);
             }
-            if let Some(default) = self.tree.child(node, Role::Default) {
+            if let Some(default) = self.tree.child(node, Role::Default)
+                && !self.lowerer.is_instance()
+            {
                 if self.variadic_default(default, ty) {
                     continue;
                 }
