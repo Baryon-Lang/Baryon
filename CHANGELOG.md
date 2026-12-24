@@ -15,6 +15,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   that `centroid_2dg` gives, the profiles take whole-number radii, `Array.arange(26)`, and
   `extract_stars` takes `size=25` and the whole-pixel places of `find_peaks`
   ([profiles](docs/reference/photutils-profiles.md#what-every-profile-shares), roadmap 4.7.53).
+- **Assignment to several targets**, `rows = columns = 100` and `self.x = self.y = 0.0`, for values
+  copied by their bits; for a list, an array or a `str`, which Python would share, the error shows the
+  lines to write ([Several targets](docs/reference/values-and-references.md#several-targets), roadmap
+  1.7.98).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
