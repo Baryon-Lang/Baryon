@@ -102,8 +102,12 @@ periods from 0.5 to 13 days, 7 durations), one core of a 2.1 GHz Xeon, release b
 
 | Objective | AstroBaryon | AstroPy 8.0.3 |
 | --- | --- | --- |
-| `"likelihood"` | 1.91 s | 3.16 s |
-| `"snr"` | 2.53 s | 3.63 s |
+| `"likelihood"` | 1.82 s | 3.16 s |
+| `"snr"` | 1.93 s | 3.63 s |
+
+The signal to noise takes five divisions and a square root for each box, the likelihood two.
+AstroBaryon first holds the boxes, 64 at a time, against the best one so far with products alone,
+and works the objective out only where a box may beat it, so the two cost nearly the same.
 
 What is left is mostly the additions, one for each point at each period, in the order that keeps
 AstroPy's bits, and the division that finds each point's bin. Wider vector instructions than every

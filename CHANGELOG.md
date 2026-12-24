@@ -665,9 +665,6 @@ Changes merged since 0.5.0. They become the notes of the next release.
   elements still go through a new array
   ([Compound assignment](docs/reference/values-and-references.md#compound-assignment), roadmap
   2.23).
-- `BoxLeastSquares`' `"fast"` method is faster than AstroPy's compiled C, with the same answers to
-  the bit: one TESS sector's light curve takes 3.24 s on one core against 3.65 s, where Baryon was
-  the slower one before ([cost](docs/reference/astrobaryon-bls.md#cost)).
 - Faster: `fft`, `ifft`, `rfft` and `irfft` of 65,536 points or more run on every core and use the
   processor's cache better, with the same digits. On 4 cores `fft` of 2²⁰ points takes 20 ms, where
   it took 72, and of 2²² points 0.14 s, where it took 0.48; NumPy takes 36 ms and 0.20 s
@@ -685,9 +682,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   error included ([Everyday built-in functions](docs/reference/built-in-functions.md), roadmap
   1.7.70).
 - `BoxLeastSquares`' `"fast"` method is faster than AstroPy's compiled C, with the same answers to
-  the bit: one star's light curve from a TESS sector takes 1.91 s on one core against 3.16 s, where
-  Baryon was 1.25 times slower ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap
-  4.2.14.9 and 4.2.14.10).
+  the bit: one star's light curve from a TESS sector takes 1.82 s on one core against 3.16 s, where
+  Baryon was 1.25 times slower, and 1.93 s against 3.63 with `objective="snr"`
+  ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap 4.2.14.9, 4.2.14.11 and
+  4.2.14.12).
 - `LombScargle`'s `"fast"` method is 2.7 times faster than it was: 30 ms for the same star, against
   55 ms in AstroPy. Every method keeps more digits on a long light curve, where its peaks' heights
   are now as close to the exact ones as AstroPy's

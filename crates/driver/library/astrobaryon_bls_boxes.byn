@@ -1,0 +1,145 @@
+"""The boxes of one trial period for `astrobaryon_bls_search.byn` (roadmap 4.2.9.2 and 4.2.14.12):
+the objective of a box, with the arithmetic of AstroPy 8.0.3's `bls.c`, and the search for the
+box with the highest among all those of one duration.
+
+`bls.c` works the objective out for every box, with two divisions for the likelihood and five and
+a square root for the signal to noise. Here a run of 64 boxes is first held against the highest
+objective so far, in a vector loop that compares products and never divides (`_rivals`). Most runs
+have no box that comes near it and need no more. The objective itself decides among the rest, so
+the box found and every bit of its scores are the ones AstroPy gives. Internal to
+`astrobaryon.timeseries`.
+"""
+
+from math import inf, sqrt
+
+DBL_EPSILON: Final = 2.220446049250313e-16  # C's `DBL_EPSILON`, the gap above 1
+_RUN: Final = 64  # the boxes ruled out together
+_SCORE_SLACK: Final = 1.4210854715202004e-14  # 64 `DBL_EPSILON`: what rounding does to a score
+
+
+class Sums(Struct, Copy):
+    """What one point adds to its bin, or the sums of a bin's points."""
+
+    y: f64  # the values times their inverse variances
+    ivar: f64  # the inverse variances
+
+
+def _highest(
+    y_start: Array[f64, 1],
+    y_end: Array[f64, 1],
+    ivar_start: Array[f64, 1],
+    ivar_end: Array[f64, 1],
+    total: Sums,
+    use_likelihood: bool,
+) -> f64:
+    """The highest objective of the boxes of one duration, given the running sums at each box's
+    start and end and the sums `total` of all points: minus infinity when no box has points
+    both in and out of transit and a dip rather than a rise."""
+    highest = -inf
+    for n in simd(range(len(y_start))):
+        value = objective(
+            y_end[n] - y_start[n], ivar_end[n] - ivar_start[n], total, use_likelihood
+        )
+        highest = max(highest, value)
+    return highest
+
+
+def _rivals(
+    y_start: Array[f64, 1],
+    y_end: Array[f64, 1],
+    ivar_start: Array[f64, 1],
+    ivar_end: Array[f64, 1],
+    total: Sums,
+    use_likelihood: bool,
+    bar: f64,
+) -> int:
+    """How many boxes of a run may have an objective whose `_score` is above `bar`: none that
+    has is left out, and few that have not are counted. Takes no division, where `objective`
+    takes up to five and a square root.
+
+    With `y` and `w` the sums in a box, `Y` and `W` those of all points, `o = W - w` and
+    `top = Y w - y W`, the depth is `top / (w o)`, so the score is `top**2 / (w o)` by signal to
+    noise and `top**2 / (w o**2)` by likelihood, and both sides are multiplied by what is below.
+    Rounding moves `top` here, and the depth `objective` works out times `w o`, by less than 3
+    `DBL_EPSILON` of `|Y| w + |y| W` between them; the margin is over five times that."""
+    one = 0.0 if use_likelihood else 1.0
+    out = 1.0 if use_likelihood else 0.0
+    rivals = 0
+    for n in simd(range(len(y_start))):
+        y_in = y_end[n] - y_start[n]
+        ivar_in = ivar_end[n] - ivar_start[n]
+        ivar_out = total.ivar - ivar_in
+        left = total.y * ivar_in
+        right = y_in * total.ivar
+        most = left - right + 16.0 * DBL_EPSILON * (abs(left) + abs(right))
+        below = ivar_in * ivar_out * (one + out * ivar_out)
+        # Written so that a sum that is not a number counts as a rival.
+        rivals += 0 if most <= 0.0 or most * most <= bar * below else 1
+    return rivals
+
+
+def _score(value: f64, total: Sums, use_likelihood: bool) -> f64:
+    """What `_rivals` compares, for the objective `value`: `W` times the square of a signal to
+    noise, or twice a log likelihood, a hair lower to allow for rounding. 0, which rules nothing
+    out, for no box yet and for a score so far from 1 that it may have lost digits."""
+    if not (value > 0.0):
+        return 0.0
+    score = 2.0 * value if use_likelihood else value * value * total.ivar
+    return score * (1.0 - _SCORE_SLACK) if score > 1e-290 and score < 1e290 else 0.0
+
+
+def best_box(
+    mean_y: Array[f64, 1],
+    mean_ivar: Array[f64, 1],
+    dur: int,
+    starts: int,
+    total: Sums,
+    use_likelihood: bool,
+    best: f64,
+) -> f64:
+    """The highest objective of the `starts` boxes of `dur` bins, from the running sums `mean_y`
+    and `mean_ivar`, if it is above `best`, the highest at this period so far; else `best` or
+    less. Takes the boxes in runs and passes over a run with no rival of the highest so far."""
+    highest = best
+    for run in range(0, starts, _RUN):
+        stop = min(run + _RUN, starts)
+        bar = _score(highest, total, use_likelihood)
+        if bar > 0.0:
+            rivals = _rivals(
+                mean_y[run:stop],
+                mean_y[run + dur:stop + dur],
+                mean_ivar[run:stop],
+                mean_ivar[run + dur:stop + dur],
+                total,
+                use_likelihood,
+                bar,
+            )
+            if rivals == 0:
+                continue
+        value = _highest(
+            mean_y[run:stop],
+            mean_y[run + dur:stop + dur],
+            mean_ivar[run:stop],
+            mean_ivar[run + dur:stop + dur],
+            total,
+            use_likelihood,
+        )
+        highest = max(highest, value)
+    return highest
+
+
+def objective(y_in: f64, ivar_in: f64, total: Sums, use_likelihood: bool) -> f64:
+    """The objective of a box holding the sums `y_in` and `ivar_in`, with C's arithmetic; minus
+    infinity for a box C passes over, one that rises or lacks points in or out of transit, and
+    for one whose objective is not a number, which C never finds higher than another."""
+    ivar_out = total.ivar - ivar_in
+    level_in = y_in / ivar_in
+    level_out = (total.y - y_in) / ivar_out
+    depth = level_out - level_in
+    value = 0.0
+    if use_likelihood:
+        value = 0.5 * ivar_in * depth * depth
+    else:
+        value = depth / sqrt(1.0 / ivar_in + 1.0 / ivar_out)
+    enough = ivar_in >= DBL_EPSILON and ivar_out >= DBL_EPSILON
+    return value if enough and level_out >= level_in and value > -inf else -inf
