@@ -772,6 +772,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Random numbers](docs/reference/random-numbers.md), roadmap 1.14.31).
 - A guide page sets [NumPy's and pandas's beginner guides](docs/guide/beginner-guides.md) beside
   Baryon, line by line, with what differs (roadmap 0.8.26).
+- **`Path.glob` and `Path.mkdir`**, as in `Path("raw").glob("*.fits")` and
+  `out.mkdir(parents=True, exist_ok=True)`, and `sorted` and slices of a list of paths. `glob` gives
+  its paths sorted, where Python gives the system's order
+  ([Finding files](docs/reference/files-and-processes.md#finding-files-by-a-pattern), roadmap
+  1.7.107).
 
 ### Changed
 

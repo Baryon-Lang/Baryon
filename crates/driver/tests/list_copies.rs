@@ -29,6 +29,7 @@ fn hint(expression: &str) -> String {
         "\
 class Star(Struct):
     flux: f64
+    name: str = \"\"
 
 
 def main():
@@ -54,16 +55,16 @@ def main():
 fn each_form_shows_the_copies_to_write() {
     let program = "\
 class Star(Struct):
-    flux: f64
+    name: str
 
 
 def main():
-    stars = [Star(1.0), Star(2.0)]
+    stars = [Star(\"a\"), Star(\"b\")]
     print(stars[1:])
     print(stars + stars)
     print(stars * 2)
     for star in stars[:-1]:
-        print(star.flux)
+        print(star.name)
     stars += stars
     stars.extend(stars)
     print([[0] * 3] * 2)
@@ -187,6 +188,7 @@ fn a_new_list_gives_its_elements_up() {
     let fine = "\
 class Star(Struct):
     flux: f64
+    name: str = \"\"
 
 
 def rest[T](values: list[T]) -> list[T]:
@@ -225,6 +227,7 @@ fn a_chosen_list_keeps_its_parentheses() {
             "\
 class Star(Struct):
     flux: f64
+    name: str = \"\"
 
 
 def shown(stars: list[Star], more: list[Star], n: int):
@@ -243,4 +246,62 @@ fn elements_without_a_copy_say_so() {
         report.contains("= note: a `File` cannot be copied, so neither can a value that holds one"),
         "{report}"
     );
+}
+
+/// A struct whose fields all copy, and which has no `copy` or `__del__` of its own, could name
+/// `Copy`, after which its lists are sliced and joined as lists of numbers are. The hint says so,
+/// and the program it leads to passes the check. A library's struct cannot be changed.
+#[test]
+fn a_struct_of_numbers_may_name_copy() {
+    let program = |bases: &str, body: &str| {
+        format!(
+            "\
+class Pixel({bases}):
+    x: int
+    y: int
+{body}
+
+def main():
+    pixels = [Pixel(1, 2), Pixel(3, 4)]
+    print(pixels[1:])
+"
+        )
+    };
+    let copies = "write the copies out: `[pixels[i].copy() for i in range(1, len(pixels))]`; to \
+                  copy nothing, loop over the positions";
+    assert_eq!(
+        check_one(&program("Struct", "")),
+        format!(
+            "\
+error: a slice of a `list[Pixel]` would copy elements that are not `Copy`
+ --> main.byn:8:11
+  |
+8 |     print(pixels[1:])
+  |           ^^^^^^^^^^ not copied unasked
+  = note: {copies}. Or let every copy be made unasked, as a number's is: `class Pixel(Struct, Copy)`"
+        )
+    );
+    assert_eq!(check_one(&program("Struct, Copy", "")), "");
+    let own_copy = "
+    def copy(self) -> Pixel:
+        return Pixel(self.x, 0)
+";
+    let report = check_one(&program("Struct", own_copy));
+    assert!(report.ends_with(&format!("= note: {copies}")), "{report}");
+}
+
+/// A `Path` is its text, so a list of them is sliced and joined as a list of texts is.
+#[test]
+fn a_list_of_paths_is_copied_as_texts_are() {
+    let program = "\
+from pathlib import Path
+
+
+def main():
+    paths = [Path(\"a\"), Path(\"b\")]
+    paths = paths[1:] + paths * 2
+    paths.extend(paths[:1])
+    print(len(paths))
+";
+    assert_eq!(check_one(program), "");
 }
