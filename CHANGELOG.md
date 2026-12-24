@@ -1673,6 +1673,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `linalg.norm` of an empty array with a negative `ord` that asks for the smallest value, such as
   `norm(m, -2)` of a matrix with no rows, panics, where NumPy raises; it gave 0 or `inf`
   ([#2858](https://github.com/Baryon-Lang/Baryon/issues/2858), found by Claude, roadmap 1.9.2197).
+- In a generic function, arithmetic on arrays of its type parameter can be given to another generic
+  function: `largest(a - b)` was "`largest` does not say what `T` is from its arguments"
+  ([#2833](https://github.com/Baryon-Lang/Baryon/issues/2833), found by Claude, roadmap 1.9.2195).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
