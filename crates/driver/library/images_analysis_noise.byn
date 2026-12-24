@@ -6,16 +6,23 @@ copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; t
 in `THIRD-PARTY-NOTICES.md`.
 """
 
-from math import cos, log, pi, sqrt
+from math import log, sqrt
 from random import Philox
 
 from images_analysis_levels import checked_pixels, img_as_float
 
 
-def _bell(draws: InOut[Philox]) -> f64:
-    """A number from the bell curve about 0 of standard deviation 1, by Box and Muller's method."""
-    size = sqrt(-2.0 * log(1.0 - draws.uniform()))
-    return size * cos(2.0 * pi * draws.uniform())
+def _bells(draws: InOut[Philox]) -> tuple[f64, f64]:
+    """Two numbers from the bell curve about 0 of standard deviation 1, by Marsaglia's polar method
+    ("A convenient method for generating normal variables", SIAM Review 6, 1964): a point drawn
+    evenly in the unit circle, pushed outward."""
+    while True:
+        x = 2.0 * draws.uniform() - 1.0
+        y = 2.0 * draws.uniform() - 1.0
+        square = x * x + y * y
+        if square < 1.0 and square > 0.0:
+            size = sqrt(-2.0 * log(square) / square)
+            return x * size, y * size
 
 
 def random_noise(
@@ -46,17 +53,24 @@ def random_noise(
     white = 1.0 if mode == "salt" else 0.0 if mode == "pepper" else salt_vs_pepper
     spread = sqrt(var)
     result = image.copy()
+    bell = mode == "gaussian" or mode == "speckle"
+    share = mode == "speckle"
     for i in prange(image.shape[0]):
         draws = Philox(rng, i)
+        spare = 0.0
         for j in range(image.shape[1]):
-            if mode == "gaussian":
-                result[i, j] += mean + spread * _bell(draws)
-            elif mode == "speckle":
-                result[i, j] += result[i, j] * (mean + spread * _bell(draws))
+            if bell:
+                number = spare
+                if j % 2 == 0:
+                    number, spare = _bells(draws)
+                noise = mean + spread * number
+                result[i, j] = image[i, j] + (image[i, j] * noise if share else noise)
             elif draws.uniform() < amount:
                 result[i, j] = 1.0 if draws.uniform() < white else low
-    if clip:
-        return result.clip(low, 1.0)
+            if clip:
+                value = result[i, j]
+                value = low if value < low else value
+                result[i, j] = 1.0 if value > 1.0 else value
     return result
 
 

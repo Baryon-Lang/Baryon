@@ -268,7 +268,7 @@ def main() -> Raises[None, OSError | RuntimeError | ValueError]:
 
 ```text
 $ baryon run cleaned
-noisy 20.8 dB, cleaned 31.9 dB
+noisy 20.7 dB, cleaned 31.9 dB
 turned (97, 108) small (40, 45)
 skeleton of 64 pixels
 ```

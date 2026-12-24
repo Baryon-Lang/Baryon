@@ -14,12 +14,18 @@ from math import floor
 _FAR: Final = 1.0e15
 
 
+def _edge_names() -> list[str]:
+    """`numpy.pad`'s names for how a picture goes on past its edges. The loops hold the place of
+    one in this list, which is quicker to compare than its letters."""
+    return ["constant", "edge", "symmetric", "reflect", "wrap"]
+
+
 def checked_edges(order: int, mode: str) -> Raises[None, ValueError]:
     """Raises `ValueError` for an `order` other than 0, 1 and 3 and for a `mode` that is not one of
     `numpy.pad`'s five."""
     if order != 0 and order != 1 and order != 3:
         raise ValueError(f"order must be 0, 1 or 3, not {order}")
-    if mode not in ["constant", "edge", "symmetric", "reflect", "wrap"]:
+    if mode not in _edge_names():
         raise ValueError(
             f"Unknown mode: '{mode}', or cannot translate mode. The mode should be one of "
             "'constant', 'edge', 'symmetric', 'reflect', or 'wrap'. See the documentation of "
@@ -27,18 +33,18 @@ def checked_edges(order: int, mode: str) -> Raises[None, ValueError]:
         )
 
 
-def _inside(place: int, size: int, mode: str) -> int:
+def _inside(place: int, size: int, edges: int) -> int:
     """The pixel that stands for `place` on an axis of `size` pixels, or -1 for one outside a
-    picture whose `mode` is `"constant"`."""
+    picture that ends at its edges. `edges` is a place in `_edge_names`."""
     if place >= 0 and place < size:
         return place
-    if mode == "constant":
+    if edges == 0:
         return -1
-    if mode == "edge":
+    if edges == 1:
         return 0 if place < 0 else size - 1
-    if mode == "wrap":
+    if edges == 4:
         return place % size
-    if mode == "symmetric":
+    if edges == 2:
         around = place % (2 * size)
         return around if around < size else 2 * size - 1 - around
     if size == 1:
@@ -47,10 +53,10 @@ def _inside(place: int, size: int, mode: str) -> int:
     return around if around < size else 2 * size - 2 - around
 
 
-def _pixel(image: Array[f64, 2], row: int, column: int, mode: str, cval: f64) -> f64:
+def _pixel(image: Array[f64, 2], row: int, column: int, edges: int, cval: f64) -> f64:
     """The pixel of the picture continued past its edges."""
-    i = _inside(row, image.shape[0], mode)
-    j = _inside(column, image.shape[1], mode)
+    i = _inside(row, image.shape[0], edges)
+    j = _inside(column, image.shape[1], edges)
     return cval if i < 0 or j < 0 else image[i, j]
 
 
@@ -68,10 +74,10 @@ def _limited(place: f64) -> f64:
     return _FAR if place > 0.0 else -_FAR
 
 
-def _value(image: Array[f64, 2], y: f64, x: f64, order: int, mode: str, cval: f64) -> f64:
+def _value(image: Array[f64, 2], y: f64, x: f64, order: int, edges: int, cval: f64) -> f64:
     """The picture at row `y` and column `x`."""
     if order == 0:
-        return _pixel(image, int(floor(y + 0.5)), int(floor(x + 0.5)), mode, cval)
+        return _pixel(image, int(floor(y + 0.5)), int(floor(x + 0.5)), edges, cval)
     top, left = floor(y), floor(x)
     down, along = y - top, x - left
     i, j = int(top), int(left)
@@ -82,25 +88,51 @@ def _value(image: Array[f64, 2], y: f64, x: f64, order: int, mode: str, cval: f6
             above = (1.0 - along) * image[i, j] + along * image[i, beside]
             under = (1.0 - along) * image[below, j] + along * image[below, beside]
             return (1.0 - down) * above + down * under
-        above = (1.0 - along) * _pixel(image, i, j, mode, cval)
-        above += along * _pixel(image, i, beside, mode, cval)
-        under = (1.0 - along) * _pixel(image, below, j, mode, cval)
-        under += along * _pixel(image, below, beside, mode, cval)
+        above = (1.0 - along) * _pixel(image, i, j, edges, cval)
+        above += along * _pixel(image, i, beside, edges, cval)
+        under = (1.0 - along) * _pixel(image, below, j, edges, cval)
+        under += along * _pixel(image, below, beside, edges, cval)
         return (1.0 - down) * above + down * under
-    a = _across(image, i - 1, j, along, mode, cval)
-    b = _across(image, i, j, along, mode, cval)
-    c = _across(image, i + 1, j, along, mode, cval)
-    return _cubic(down, a, b, c, _across(image, i + 2, j, along, mode, cval))
+    a = _across(image, i - 1, j, along, edges, cval)
+    b = _across(image, i, j, along, edges, cval)
+    c = _across(image, i + 1, j, along, edges, cval)
+    return _cubic(down, a, b, c, _across(image, i + 2, j, along, edges, cval))
 
 
-def _across(image: Array[f64, 2], i: int, j: int, along: f64, mode: str, cval: f64) -> f64:
+def _across(image: Array[f64, 2], i: int, j: int, along: f64, edges: int, cval: f64) -> f64:
     """The cubic along row `i`, `along` of the way from column `j` to the next."""
     if i >= 0 and i < image.shape[0] and j >= 1 and j + 2 < image.shape[1]:
         return _cubic(along, image[i, j - 1], image[i, j], image[i, j + 1], image[i, j + 2])
-    a = _pixel(image, i, j - 1, mode, cval)
-    b = _pixel(image, i, j, mode, cval)
-    c = _pixel(image, i, j + 1, mode, cval)
-    return _cubic(along, a, b, c, _pixel(image, i, j + 2, mode, cval))
+    a = _pixel(image, i, j - 1, edges, cval)
+    b = _pixel(image, i, j, edges, cval)
+    c = _pixel(image, i, j + 1, edges, cval)
+    return _cubic(along, a, b, c, _pixel(image, i, j + 2, edges, cval))
+
+
+def _amid(image: Array[f64, 2], y: f64, x: f64, order: int) -> f64:
+    """The picture at a place all of whose neighbours are pixels of it. A neighbour of no weight
+    is not read, for 0 times infinity is NaN."""
+    if order == 0:
+        return image[int(y + 0.5), int(x + 0.5)]
+    i, j = int(y), int(x)  # both are 0 or more, so that this rounds down
+    down, along = y - f64(i), x - f64(j)
+    if order == 1:
+        below = i + 1 if down > 0.0 else i
+        beside = j + 1 if along > 0.0 else j
+        above = (1.0 - along) * image[i, j] + along * image[i, beside]
+        under = (1.0 - along) * image[below, j] + along * image[below, beside]
+        return (1.0 - down) * above + down * under
+    a = _cubic(
+        along, image[i - 1, j - 1], image[i - 1, j], image[i - 1, j + 1], image[i - 1, j + 2],
+    )
+    b = _cubic(along, image[i, j - 1], image[i, j], image[i, j + 1], image[i, j + 2])
+    c = _cubic(
+        along, image[i + 1, j - 1], image[i + 1, j], image[i + 1, j + 1], image[i + 1, j + 2],
+    )
+    d = _cubic(
+        along, image[i + 2, j - 1], image[i + 2, j], image[i + 2, j + 1], image[i + 2, j + 2],
+    )
+    return _cubic(down, a, b, c, d)
 
 
 def sampled(
@@ -113,6 +145,15 @@ def sampled(
     a, b, c = params[0, 0], params[0, 1], params[0, 2]
     d, e, f = params[1, 0], params[1, 1], params[1, 2]
     p, q, r = params[2, 0], params[2, 1], params[2, 2]
+    # Within these no neighbour is outside the picture.
+    least = f64(order // 2)
+    last_row = f64(image.shape[0] - 1 - order // 2)
+    last_column = f64(image.shape[1] - 1 - order // 2)
+    edges = 0
+    for k, name in enumerate(_edge_names()):
+        if name == mode:
+            edges = k
+    height, width = f64(image.shape[0]), f64(image.shape[1])
     flat = p == 0.0 and q == 0.0 and r == 1.0
     for row in prange(shape[0]):
         y = f64(row)
@@ -124,7 +165,14 @@ def sampled(
                 below = p * x + q * y + r
                 across = across / below
                 down = down / below
+            if down >= least and down < last_row and across >= least and across < last_column:
+                result[row, column] = _amid(image, down, across, order)
+                continue
+            far = down < -2.0 or down > height + 1.0 or across < -2.0 or across > width + 1.0
+            if far and edges == 0:
+                result[row, column] = cval
+                continue
             result[row, column] = _value(
-                image, _limited(down), _limited(across), order, mode, cval,
+                image, _limited(down), _limited(across), order, edges, cval,
             )
     return result

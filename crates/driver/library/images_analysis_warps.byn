@@ -119,6 +119,10 @@ def SimilarityTransform(
 
 def _bounds(image: Array[f64, 2]) -> tuple[f64, f64]:
     """The darkest and the brightest pixel, of those that are not NaN."""
+    low = image.min()
+    high = image.max()
+    if low == low and high == high:
+        return low, high
     low = inf
     high = -inf
     for i in range(image.shape[0]):
@@ -130,10 +134,10 @@ def _bounds(image: Array[f64, 2]) -> tuple[f64, f64]:
     return low, high
 
 
-def _clipped(
-    result: Array[f64, 2], bounds: tuple[f64, f64], mode: str, cval: f64,
-) -> Array[f64, 2]:
-    """`result` kept within the darkest and brightest pixel it was made from, `bounds`, or `cval`
+def _clip(
+    result: InOut[Array[f64, 2]], bounds: tuple[f64, f64], mode: str, cval: f64,
+) -> None:
+    """Keeps `result` within the darkest and brightest pixel it was made from, `bounds`, or `cval`
     where that lies outside them and shows in the picture."""
     low, high = bounds
     if mode == "constant" and not (low <= cval and cval <= high):
@@ -142,8 +146,13 @@ def _clipped(
             low = min(low, cval)
             high = max(high, cval)
     if low > high:
-        return result.copy()
-    return result.clip(low, high)
+        return
+    columns = result.shape[1]
+    for i in prange(result.shape[0]):
+        for j in range(columns):
+            value = result[i, j]
+            value = low if value < low else value
+            result[i, j] = high if value > high else value
 
 
 def _color_bounds(image: Array[f64, 3]) -> tuple[f64, f64]:
@@ -183,7 +192,9 @@ def warp(
         shape = (image.shape[0], image.shape[1])
     _size(shape)
     result = sampled(image, inverse_map.params, shape, order, mode, cval)
-    return _clipped(result, _bounds(image), mode, cval) if clip else result
+    if clip:
+        _clip(result, _bounds(image), mode, cval)
+    return result
 
 
 def warp(
@@ -211,7 +222,9 @@ def warp(
     bounds = _color_bounds(image)
     for k in range(channels):
         moved = warp(image[:, :, k].copy(), inverse_map, output_shape, order, mode, cval, False)
-        result[:, :, k] = _clipped(moved, bounds, mode, cval) if clip else moved
+        if clip:
+            _clip(moved, bounds, mode, cval)
+        result[:, :, k] = moved
     return result
 
 
@@ -327,7 +340,9 @@ def resize(
         spread = (max(0.0, (down - 1.0) / 2.0), max(0.0, (along - 1.0) / 2.0))
         source = gaussian_filter(image, spread, mode=edges, cval=cval)
     result = zoom(source, (1.0 / down, 1.0 / along), order, edges, cval, grid_mode=True)
-    return _clipped(result, _bounds(image), mode, cval) if clip else result
+    if clip:
+        _clip(result, _bounds(image), mode, cval)
+    return result
 
 
 def resize(
@@ -352,7 +367,9 @@ def resize(
         sized = resize(
             image[:, :, k].copy(), output_shape, order, mode, cval, False, anti_aliasing,
         )
-        result[:, :, k] = _clipped(sized, bounds, mode, cval) if clip else sized
+        if clip:
+            _clip(sized, bounds, mode, cval)
+        result[:, :, k] = sized
     return result
 
 

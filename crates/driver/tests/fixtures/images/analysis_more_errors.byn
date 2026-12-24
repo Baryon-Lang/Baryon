@@ -121,6 +121,8 @@ def main() -> Raises[None, LinAlgError | OSError | RuntimeError | ValueError]:
     damaged = image.copy()
     damaged[2, 3] = nan
     print(f"{rotate(damaged, 90.0).shape} {resize(damaged, (3, 3)).shape}")
+    turned = rotate(damaged, 0.0)
+    print(turned.max(), (turned != turned).sum(), (rotate(image, 5.0, cval=inf) == inf).sum())
     far = ProjectiveTransform(Array([[1.0e300, nan, inf], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]))
     print(warp(image, far, mode="reflect").shape, warp(image, far)[0, 0])
 
@@ -134,5 +136,5 @@ def main() -> Raises[None, LinAlgError | OSError | RuntimeError | ValueError]:
     print((random_noise(even, "salt") == 0.0).sum(), (random_noise(even, "pepper") == 1.0).sum())
     speckled = random_noise(even, "speckle", var=0.01) - 0.5
     print(f"{(speckled * speckled).mean():.4f}")
-    turned = AffineTransform(rotation=0.5, translation=(3.0, 4.0))
-    print(f"{turned.rotation:.6f} {turned.translation}")
+    placed = AffineTransform(rotation=0.5, translation=(3.0, 4.0))
+    print(f"{placed.rotation:.6f} {placed.translation}")
