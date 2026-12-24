@@ -631,6 +631,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **Grids of coordinates**: `y, x = Array.indices(image.shape, f64)` and `Array.meshgrid(x, y)`, as
   NumPy's, and `Array.interp` at one number
   ([Grids of coordinates](docs/reference/array-ranges.md#grids-of-coordinates), roadmap 4.7.52).
+- `df.sort_values` by a column of floats takes less time for tables of 65,537 to 100,000 rows, which
+  were sorted in two pieces for no gain
+  ([Sorting](docs/reference/dataframe-operations.md#sorting), roadmap 3.13.34).
 
 ### Changed
 
