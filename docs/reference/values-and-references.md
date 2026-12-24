@@ -565,6 +565,10 @@ cannot take one of another shape, so that panics, as whole-array arithmetic on a
 lengths does. Today the compiler passes such a view as a copy that it writes back after the call,
 which costs one pass over the view each way; roadmap idea I.35 removes the copy.
 
+The `reshape` of an array made in the same expression, `a = Array.arange(6).reshape(2, 3)`, is not a
+borrow: nothing else holds that array, so it moves into its new shape and `a` owns it
+([Keeping a new array in another shape](arrays.md#keeping-a-new-array-in-another-shape)).
+
 Binding a view to a name, `edge = grid[:, 0]`, is an error that suggests `.copy()`. Python
 programmers expect the name to share memory with the array (NumPy's rule), and silently copying
 would break that expectation; allowing the name would make the view a stored borrow, which the

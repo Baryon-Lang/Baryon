@@ -988,6 +988,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   from degrees Fahrenheit. `u.Quantity[u.km]` in an annotation works as in AstroPy
   ([Units](docs/reference/units.md#making-one-with-quantity),
   [Imperial units](docs/reference/astrobaryon-units.md#imperial-units), roadmap 3.35.3).
+- **`a = Array.arange(15).reshape(3, 5)`** keeps a newly made array in its new shape, with no
+  `.copy()` and nothing copied; an array that has a name still needs one, and the error says why
+  ([Keeping a new array in another shape](docs/reference/arrays.md#keeping-a-new-array-in-another-shape),
+  decision 0074, roadmap 1.14.35).
 
 ### Changed
 
