@@ -1928,6 +1928,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   has; `separation < 5.0`, `start + 5.0`, `BlackBody(temperature=5000.0)` and a plot of quantities
   with the unit or the `.value` to write; `u.parsecs` with `u.parsec`; `Planck18.age(z)` with
   `Planck18().age(z)`; and `@dataclass` with `Struct` (roadmap 4.2.19.37).
+- `centroid_sources(data, 120.0, 88.0)` takes single numbers for the place of one source, as
+  Photutils' does ([reference](docs/reference/photutils-centroids.md#the-centroids), roadmap 4.7.67).
 
 ### Fixed
 
