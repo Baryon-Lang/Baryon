@@ -628,6 +628,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   copied by their bits; for a list, an array or a `str`, which Python would share, the error shows the
   lines to write ([Several targets](docs/reference/values-and-references.md#several-targets), roadmap
   1.7.98).
+- **Grids of coordinates**: `y, x = Array.indices(image.shape, f64)` and `Array.meshgrid(x, y)`, as
+  NumPy's, and `Array.interp` at one number
+  ([Grids of coordinates](docs/reference/array-ranges.md#grids-of-coordinates), roadmap 4.7.52).
 
 ### Changed
 
