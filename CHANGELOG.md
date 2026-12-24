@@ -75,6 +75,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   took 0.23 and 0.09, and `argsort` takes 0.16 on one, where it took 0.21. Numbers of very different
   sizes no longer take longer: 0.15 seconds where they took 0.58
   ([Sorting](docs/reference/array-order.md#sorting), roadmap 1.14.45).
+- `int(text)` takes less than half the time, with the same results: a million short numbers take 8 ms
+  on one core, where they took 19 in 0.5.0. `float(text)`, 11 to 16% slower since 0.5.0, is level
+  with it again (roadmap 2.43).
 
 ### What may need a change in your program
 

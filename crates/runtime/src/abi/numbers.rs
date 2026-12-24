@@ -32,12 +32,14 @@ pub struct RaisedValueError {
 }
 
 /// Writes `parsed`'s number through `out`, or its message to `error` as a raised `ValueError`,
-/// and returns whether it failed.
+/// and returns whether it failed. It is marked for inlining because a call in between costs a
+/// loop over `int(text)` a tenth of its time (roadmap 2.43).
 ///
 /// # Safety
 ///
 /// `out` points to a writable `T`, and `error` to a writable [`RaisedValueError`].
 #[allow(unsafe_code, reason = "writes results compiled code owns")]
+#[inline]
 pub(super) unsafe fn finish<T>(
     parsed: Result<T, String>,
     out: *mut T,
