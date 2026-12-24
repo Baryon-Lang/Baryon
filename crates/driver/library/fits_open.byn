@@ -24,8 +24,9 @@ from fits_columns import ColDefs
 from fits_columns_table import columns_told
 from fits_info import described
 from fits_made import made_empty
-from fits_make import extend_set, hdu_bytes, image_header, int_of, joined, laid_out
+from fits_make import extend_set, hdu_bytes, image_header, int_of, laid_out
 from fits_make import layout_of, scaling_set
+from fits_plan import joined, whole
 from fits_save import flush_refused, saved
 from fits_section import Section
 from fits_tiles_header import damaged, plain, text, value
@@ -480,4 +481,4 @@ def written(
         message = f"File {name} already exists. If you mean to replace it then use the "
         message = message + 'argument "overwrite=True".'
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
-    joined(parts).tofile(name)
+    whole(joined(parts), name)

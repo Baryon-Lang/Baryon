@@ -17,6 +17,7 @@ the cache.
 from os import ErrorKind
 from pathlib import Path
 
+from fits_plan import whole
 from frame_fits_put import not_ascii
 
 
@@ -165,7 +166,8 @@ def fits_table_write(
         message = f"File {path} already exists. If you mean to replace it then use the "
         message = message + 'argument "overwrite=True".'
         raise OSError(ErrorKind.FILE_EXISTS, i32(0), message, "")
-    fits_table_file(names, units, columns, comments, rows).tofile(path)
+    held = fits_table_file(names, units, columns, comments, rows)
+    whole(held, path)
 
 
 def fits_table_file(

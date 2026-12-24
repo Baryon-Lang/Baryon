@@ -11,7 +11,7 @@ import os
 from fits import Header
 from fits_make import layout_of
 from fits_open import HDU, HDUList, Place, Updating
-from fits_save import writable
+from fits_plan import writable
 from fits_tiles_header import damaged, data_bytes, header_at
 
 

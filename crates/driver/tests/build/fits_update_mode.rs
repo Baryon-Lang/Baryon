@@ -248,3 +248,90 @@ fn a_save_stopped_halfway_loses_nothing() -> io::Result<()> {
     assert_eq!(grown.len(), original.len() + 5760);
     Ok(())
 }
+
+/// Makes a file, and when it is there, writes over it, or changes it, in each of the ways that end
+/// in one call.
+const CALLS: &str = r#"
+import fits
+from pathlib import Path
+
+
+class Star(Struct):
+    flux: f64
+
+
+def tried(name: str, way: int) -> Raises[None, OSError | KeyError | ValueError | fits.VerifyError]:
+    image = Array.ones((400, 1000), f32)
+    if way == 0:
+        fits.setval(name, "LAST", ext=1, value=1)
+    elif way == 1:
+        fits.delval(name, "K0")
+    elif way == 2:
+        fits.append(name, image)
+    elif way == 3:
+        try:
+            fits.update(name, image, 1)
+        except IndexError as error:
+            print(error.message)
+    elif way == 4:
+        fits.writeto(name, image, overwrite=True)
+    elif way == 5:
+        fits.HDUList([fits.PrimaryHDU(image)]).writeto(name, overwrite=True)
+    elif way == 6:
+        fits.writeto(name, DataFrame([Star(1.0) for _ in range(200000)]), overwrite=True)
+
+
+def filled(cards: int) -> fits.Header:
+    header = fits.Header()
+    for card in range(cards):
+        header[f"K{card}"] = card
+    return header
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError | fits.VerifyError]:
+    name = "large.fits"
+    if not Path(name).exists():
+        # One card fewer, and the first header needs a block less; one more, and the second needs
+        # another.
+        fits.writeto(name, Array.zeros((400, 1000), f32), filled(31))
+        fits.append(name, Array.zeros(3), filled(29))
+        print(len(fits.getheader(name)), len(fits.getheader(name, 1)))
+        return
+    for way in range(7):
+        try:
+            tried(name, way)
+            print(way, "written")
+        except OSError as error:
+            print(way, error.strerror)
+"#;
+
+/// What [`CALLS`] prints when each of its calls ends as `told` says.
+fn lines(told: &str) -> String {
+    let lines: Vec<String> = (0..7).map(|way| format!("{way} {told}\n")).collect();
+    lines.concat()
+}
+
+/// Every call that writes over a file leaves the old one when it cannot write the new one whole.
+#[test]
+fn calls_that_fail_halfway_leave_the_file() -> io::Result<()> {
+    let directory = package("fits-calls-limited", &[("main.byn", CALLS.trim_start())])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let whole = || Command::new(&executable).current_dir(&*directory).output();
+    let path = directory.join("large.fits");
+    assert_eq!(String::from_utf8_lossy(&whole()?.stdout), "36 35\n");
+    let original = fs::read(&path)?;
+    let failed = limited(&executable, &directory, false)?;
+    let shown = String::from_utf8_lossy(&failed.stdout).into_owned();
+    let expected = lines("File too large");
+    assert_eq!(shown, expected);
+    assert_eq!(fs::read(&path)?, original);
+    assert_eq!(count(&directory, ".large.fits.baryon-")?, 0);
+    let killed = limited(&executable, &directory, true)?;
+    assert!(killed.status.signal().is_some(), "{killed:?}");
+    assert_eq!(fs::read(&path)?, original);
+    let shown = String::from_utf8_lossy(&whole()?.stdout).into_owned();
+    let expected = lines("written");
+    assert_eq!(shown, expected);
+    Ok(())
+}
