@@ -895,6 +895,11 @@ the same calls, fill values and padding included; the tests compare them.
 - **An attribute is a `str`, an `int` or a `float`**, stored as `netCDF4` stores a Python value
   of that type: text, one 32-bit integer, or one 64-bit float. An integer too big for 32 bits
   raises `OSError` with the kind `INVALID_DATA`.
+- **Values are written by a plain `=`.** `var[:] += 1.0` is a compile error, since `var[:]` reads
+  the values into a new array: read them, `values: Array[f64, 1] = var[:]`, change the array and
+  write it back. A variable is made by `createVariable` and a dimension by `createDimension`;
+  assigning to `ds.variables[name]` or `ds.dimensions[name]` is an error too, since in `netCDF4`
+  it leaves the file as it was.
 - **`var[:] = values` takes an array of signed integers or floats** of the variable's rank,
   converted to the variable's type as NumPy converts, and packed by `scale_factor` and
   `add_offset` as `netCDF4` packs. A record variable takes as many records as the array's first

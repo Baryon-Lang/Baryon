@@ -2079,6 +2079,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- Assigning to what is looked up in a file is a compile error that shows how to write it.
+  `ds.variables["temp"] = v`, `ds.dimensions["time"] = d` and `f["run1/temp"] = d` of a NetCDF or
+  HDF5 file **read memory that was never set**; the same by unpacking,
+  `ds.variables["temp"][:] += 1.0`, `f["temp"][...] += 1.0`, `header.comments["EXPTIME"] += " (s)"` and
+  `Array.load("run.npz")["temp"], n = x, 1` did nothing at all. The forms that write a file have not
+  changed ([#3118](https://github.com/Baryon-Lang/Baryon/issues/3118), found by Claude, roadmap
+  1.9.2226).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

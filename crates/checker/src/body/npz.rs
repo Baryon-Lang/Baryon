@@ -56,7 +56,7 @@ impl<'db> Body<'db> {
     }
 
     /// The arguments of `value` when it is a call of `Array.load`.
-    fn array_load_arguments(&self, value: NodeId) -> Option<Arguments> {
+    pub(super) fn array_load_arguments(&self, value: NodeId) -> Option<Arguments> {
         if self.tree.kind(value) != SyntaxKind::Call {
             return None;
         }
