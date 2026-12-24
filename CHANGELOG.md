@@ -1991,6 +1991,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `Array.eye`, `identity`, `zeros_like` and `ones_like` make arrays of `bool`, `Array.sign` takes
   every integer type, and `Array.tile` with a negative count is an error, as in NumPy
   ([NumPy's functions of arrays](docs/reference/numpy-functions.md), roadmap 1.14.52).
+- **Plots take lists and whole numbers** where scripts give them most:
+  `ax.plot([1, 2, 4], [1, 4, 16])`, `ax.bar(names, counts)`, `ax.hist(counts)`,
+  `ax.imshow(spins)`, `ax.set_xticks([0, 5, 10])`; and `hist` and `stats.histogram` count between
+  edges you give
+  ([Lists and whole numbers](docs/reference/plotting.md#lists-and-whole-numbers), roadmap 3.15.15).
 
 ### Fixed
 
