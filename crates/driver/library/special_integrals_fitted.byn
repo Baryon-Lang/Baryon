@@ -1,0 +1,399 @@
+"""The fitted formulas of the sine, cosine and Fresnel integrals and of the hyperbolic sine and
+cosine integrals of `special` (roadmap 3.18.47), which `special_integrals` puts together.
+
+Each is a ratio of two polynomials, summed as two chains, of the even and of the odd powers, which
+the processor works on at once. The script in `crates/driver/tests/fixtures/special/README.md`
+computed the coefficients with mpmath. What is fitted is a part of the result that is added to an
+exact or nearly exact term, so its rounding is scaled down with it.
+
+The compiler reads this file for `<std>/special.byn`; a program cannot import it.
+"""
+
+
+def sine_rest(w: f64) -> f64:
+    """(Si(x)/x − 1)/x² at `w` = x², for `x` up to 2."""
+    square = w * w
+    top = -1.145832049651534e-10
+    top = top * square - 1.1158571576363463e-05
+    top = top * square - 0.05555555555555555
+    top_odd = 5.5371984618260256e-08
+    top_odd = top_odd * square + 0.0009489591261214406
+    bottom = 4.6340308389776737e-10
+    bottom = bottom * square + 7.821227863631967e-05
+    bottom = bottom * square + 1.0
+    bottom_odd = 2.6994478185914766e-07
+    bottom_odd = bottom_odd * square + 0.012918735729814066
+    return (top + w * top_odd) / (bottom + w * bottom_odd)
+
+
+def cosine_rest(w: f64) -> f64:
+    """(γ + log x − Ci(x))/x² at `w` = x², for `x` up to 2."""
+    square = w * w
+    top = 3.4870180883869285e-09
+    top = top * square + 0.00011957505080675802
+    top = top * square + 0.25
+    top_odd = -5.328015536232007e-12
+    top_odd = top_odd * square - 9.148825300455731e-07
+    top_odd = top_odd * square - 0.007268818308394144
+    bottom = 6.992684799986034e-10
+    bottom = bottom * square + 7.701567034652652e-05
+    bottom = bottom * square + 1.0
+    bottom_odd = 8.75552074220815e-13
+    bottom_odd = bottom_odd * square + 2.915521718183999e-07
+    bottom_odd = bottom_odd * square + 0.01259139343309009
+    return (top + w * top_odd) / (bottom + w * bottom_odd)
+
+
+def first_auxiliary(z: f64) -> f64:
+    """(x f(x) − 1) x² at `z` = 1/x², for `x` from 2 up, with f the first auxiliary function of
+    the sine and cosine integrals: Si = π/2 − f cos x − g sin x and Ci = f sin x − g cos x."""
+    if z < 0.025:
+        square = z * z
+        top = -2281683130092.528
+        top = top * square - 2289715027394.0303
+        top = top * square - 5842725569.789583
+        top = top * square - 596135.5017819491
+        top = top * square - 1.9999999999997615
+        top_odd = -8608735498878.668
+        top_odd = top_odd * square - 181621282923.3423
+        top_odd = top_odd * square - 85948409.14309621
+        top_odd = top_odd * square - 1845.4947127314238
+        bottom = 20014229774345.465
+        bottom = bottom * square + 1915287125282.181
+        bottom = bottom * square + 3383559488.290788
+        bottom = bottom * square + 308924.71917924844
+        bottom = bottom * square + 1.0
+        bottom_odd = 11967913807098.828
+        bottom_odd = bottom_odd * square + 119493293869.8765
+        bottom_odd = bottom_odd * square + 46364952.11692667
+        bottom_odd = bottom_odd * square + 934.747356363696
+        return (top + z * top_odd) / (bottom + z * bottom_odd)
+    u = z - 0.025
+    square = u * u
+    top = -5276174.09022462
+    top = top * square - 14286094.700403107
+    top = top * square - 1050086.5978685555
+    top = top * square - 5689.895040159555
+    top = top * square - 1.6183091749427176
+    top_odd = -66737.81995772093
+    top_odd = top_odd * square - 15794660.879202066
+    top_odd = top_odd * square - 5509129.213769249
+    top_odd = top_odd * square - 105800.26204282072
+    top_odd = top_odd * square - 153.3186123748526
+    bottom = 32349429.98301671
+    bottom = bottom * square + 23485007.627725273
+    bottom = bottom * square + 1001128.0140986762
+    bottom = bottom * square + 4101.902022181897
+    bottom = bottom * square + 1.0
+    bottom_odd = 7314887.232497436
+    bottom_odd = bottom_odd * square + 42141333.15260931
+    bottom_odd = bottom_odd * square + 6571992.19155795
+    bottom_odd = bottom_odd * square + 85844.00333389462
+    bottom_odd = bottom_odd * square + 101.22611053056443
+    return (top + u * top_odd) / (bottom + u * bottom_odd)
+
+
+def second_auxiliary(z: f64) -> f64:
+    """(x² g(x) − 1) x² at `z` = 1/x², for `x` from 2 up, with g the second auxiliary function of
+    the sine and cosine integrals."""
+    if z < 0.025:
+        square = z * z
+        top = -8890025915096.832
+        top = top * square - 12632308993391.787
+        top = top * square - 26525288967.451263
+        top = top * square - 2194869.8145728977
+        top = top * square - 5.99999999999765
+        top_odd = -50967013629022.26
+        top_odd = top_odd * square - 912497629886.339
+        top_odd = top_odd * square - 351472864.72259676
+        top_odd = top_odd * square - 6125.854584090287
+        bottom = 70714175378244.62
+        bottom = bottom * square + 4248895268290.1396
+        bottom = bottom * square + 5462736537.2719965
+        bottom = bottom * square + 385791.1510886387
+        bottom = bottom * square + 1.0
+        bottom_odd = 32512516539917.63
+        bottom_odd = bottom_odd * square + 223778502714.68497
+        bottom_odd = bottom_odd * square + 65480694.01473916
+        bottom_odd = bottom_odd * square + 1040.9757640077655
+        return (top + z * top_odd) / (bottom + z * bottom_odd)
+    u = z - 0.025
+    square = u * u
+    top = -20645782.21484515
+    top = top * square - 49856642.194669984
+    top = top * square - 3319138.8701709574
+    top = top * square - 16477.68105099135
+    top = top * square - 4.330100972801853
+    top_odd = -89764.94363907288
+    top_odd = top_odd * square - 58317087.25662307
+    top_odd = top_odd * square - 18263753.757248748
+    top_odd = top_odd * square - 319729.4335142322
+    top_odd = top_odd * square - 426.36786712433843
+    bottom = 76815075.77080475
+    bottom = bottom * square + 40253900.53898612
+    bottom = bottom * square + 1364558.719416517
+    bottom = bottom * square + 4700.727271536969
+    bottom = bottom * square + 1.0
+    bottom_odd = 21981556.277118884
+    bottom_odd = bottom_odd * square + 83608084.57400471
+    bottom_odd = bottom_odd * square + 9958669.469928812
+    bottom_odd = bottom_odd * square + 106694.07752123389
+    bottom_odd = bottom_odd * square + 107.94743305955893
+    return (top + u * top_odd) / (bottom + u * bottom_odd)
+
+
+def hyperbolic_sine_rest(w: f64) -> f64:
+    """(Shi(x)/x − 1)/x² at `w` = x², for `x` up to 4."""
+    square = w * w
+    top = 2.4902018982825296e-10
+    top = top * square + 1.3062630646624267e-05
+    top = top * square + 0.05555555555555555
+    top_odd = 3.292587925020511e-13
+    top_odd = top_odd * square + 7.852345126767706e-08
+    top_odd = top_odd * square + 0.0010472664556875435
+    bottom = 3.802484078112368e-10
+    bottom = bottom * square + 5.9399383935319773e-05
+    bottom = bottom * square + 1.0
+    bottom_odd = -3.77247637815142e-13
+    bottom_odd = bottom_odd * square - 1.9165395554236017e-07
+    bottom_odd = bottom_odd * square - 0.011149203797624225
+    return (top + w * top_odd) / (bottom + w * bottom_odd)
+
+
+def hyperbolic_cosine_rest(w: f64) -> f64:
+    """(Chi(x) − γ − log x)/x² at `w` = x², for `x` up to 4."""
+    square = w * w
+    top = 3.6693888717092666e-09
+    top = top * square + 0.00012136214360400248
+    top = top * square + 0.25
+    top_odd = 5.80262720143134e-12
+    top_odd = top_odd * square + 9.427045095295977e-07
+    top_odd = top_odd * square + 0.007334198036359221
+    bottom = 6.014004377336693e-10
+    bottom = bottom * square + 7.326742020800538e-05
+    bottom = bottom * square + 1.0
+    bottom_odd = -6.875052227992824e-13
+    bottom_odd = bottom_odd * square - 2.662343054021205e-07
+    bottom_odd = bottom_odd * square - 0.012329874521229786
+    return (top + w * top_odd) / (bottom + w * bottom_odd)
+
+
+def hyperbolic_sine_scaled(v: f64) -> f64:
+    """(2x e⁻ˣ Shi(x) − 1) x at `v` = 1/x, for `x` from 4 to 20."""
+    if v > 0.125:
+        u = v - 0.125
+        square = u * u
+        top = 23303.37490260056
+        top = top * square - 52267.70529481471
+        top = top * square + 28494.48780233843
+        top = top * square + 667.4394220698997
+        top = top * square + 1.4547847045638282
+        top_odd = -209099.64265348285
+        top_odd = top_odd * square + 57724.28423355886
+        top_odd = top_odd * square + 5792.549119168754
+        top_odd = top_odd * square + 44.368018737581124
+        bottom = 139586.8056706209
+        bottom = bottom * square + 125654.49390302136
+        bottom = bottom * square + 15018.381150109552
+        bottom = bottom * square + 352.51472887818795
+        bottom = bottom * square + 1.0
+        bottom_odd = 177386.85763076894
+        bottom_odd = bottom_odd * square + 53062.0030846904
+        bottom_odd = bottom_odd * square + 2821.702243951704
+        bottom_odd = bottom_odd * square + 26.49072070912532
+        return (top + u * top_odd) / (bottom + u * bottom_odd)
+    u = v - 0.05
+    square = u * u
+    top = 464559054.8204847
+    top = top * square + 22050982.89289198
+    top = top * square + 270571.4450456872
+    top = top * square + 1175.2410705559644
+    top = top * square + 1.1191181118592533
+    top_odd = -1200600534.2018683
+    top_odd = top_odd * square + 155936860.81292236
+    top_odd = top_odd * square + 2941780.6755530178
+    top_odd = top_odd * square + 20990.65254274941
+    top_odd = top_odd * square + 43.10071945764208
+    bottom = 125450841.58742228
+    bottom = bottom * square + 10139087.965231353
+    bottom = bottom * square + 184885.6140609657
+    bottom = bottom * square + 945.4719451629778
+    bottom = bottom * square + 1.0
+    bottom_odd = 623942305.0495725
+    bottom_odd = bottom_odd * square + 65843084.156588666
+    bottom_odd = bottom_odd * square + 1817602.503903463
+    bottom_odd = bottom_odd * square + 15785.576630555319
+    bottom_odd = bottom_odd * square + 35.937403534196164
+    return (top + u * top_odd) / (bottom + u * bottom_odd)
+
+
+def hyperbolic_cosine_scaled(v: f64) -> f64:
+    """(2x e⁻ˣ Chi(x) − 1) x at `v` = 1/x, for `x` from 4 to 20."""
+    if v > 0.125:
+        u = v - 0.125
+        square = u * u
+        top = 46294.54453073448
+        top = top * square - 54701.648326301365
+        top = top * square + 34360.698456818696
+        top = top * square + 724.3461520955723
+        top = top * square + 1.4547830872314993
+        top_odd = -397858.62615037995
+        top_odd = top_odd * square + 78949.32583002538
+        top_odd = top_odd * square + 6571.9207779558965
+        top_odd = top_odd * square + 46.38257337155379
+        bottom = 159363.38117143928
+        bottom = bottom * square + 157543.77408512315
+        bottom = bottom * square + 17803.73411162235
+        bottom = bottom * square + 386.0927543727902
+        bottom = bottom * square + 1.0
+        bottom_odd = 223661.80559359657
+        bottom_odd = bottom_odd * square + 65245.737273866245
+        bottom_odd = bottom_odd * square + 3223.1473318182043
+        bottom_odd = bottom_odd * square + 27.875662810752743
+        return (top + u * top_odd) / (bottom + u * bottom_odd)
+    u = v - 0.05
+    square = u * u
+    top = 441487309.41654724
+    top = top * square + 21385247.718205333
+    top = top * square + 263475.8261453101
+    top = top * square + 1152.0257309437081
+    top = top * square + 1.119118111859253
+    top_odd = -1230192720.3973315
+    top_odd = top_odd * square + 145830649.80718017
+    top_odd = top_odd * square + 2781071.3916604836
+    top_odd = top_odd * square + 20036.06012973673
+    top_odd = top_odd * square + 41.54560134630914
+    bottom = 128918486.82526547
+    bottom = bottom * square + 10011306.45660463
+    bottom = bottom * square + 180932.32050026045
+    bottom = bottom * square + 928.3068122594522
+    bottom = bottom * square + 1.0
+    bottom_odd = 533014677.7382106
+    bottom_odd = bottom_odd * square + 59638336.75308411
+    bottom_odd = bottom_odd * square + 1697123.0474208116
+    bottom_odd = bottom_odd * square + 14993.634969309593
+    bottom_odd = bottom_odd * square + 34.547811055213316
+    return (top + u * top_odd) / (bottom + u * bottom_odd)
+
+
+def fresnel_sine_rest(fourth: f64) -> f64:
+    """S(x)/x³ at `fourth` = x⁴, for `x` up to 1.5."""
+    square = fourth * fourth
+    top = 1.312660329987655e-06
+    top = top * square + 0.004330878641851146
+    top = top * square + 0.5235987755982989
+    top_odd = -5.9779683061458375e-09
+    top_odd = top_odd * square - 0.00011082013927104698
+    top_odd = top_odd * square - 0.0739524219323119
+    bottom = 4.666360713061143e-08
+    bottom = bottom * square + 0.0006040956953151912
+    bottom = bottom * square + 1.0
+    bottom_odd = 1.8018193274340285e-10
+    bottom_odd = bottom_odd * square + 6.579719514644861e-06
+    bottom_odd = bottom_odd * square + 0.035004213683999384
+    return (top + fourth * top_odd) / (bottom + fourth * bottom_odd)
+
+
+def fresnel_cosine_rest(fourth: f64) -> f64:
+    """C(x)/x at `fourth` = x⁴, for `x` up to 1.5."""
+    square = fourth * fourth
+    top = 1.0439713266503652e-05
+    top = top * square + 0.019266001165675593
+    top = top * square + 1.0
+    top_odd = -5.886848080340387e-08
+    top_odd = top_odd * square - 0.0006783051730648447
+    top_odd = top_odd * square - 0.2074717337605183
+    bottom = 8.069237888767597e-08
+    bottom = bottom * square + 0.0007695837684188008
+    bottom = bottom * square + 1.0
+    bottom_odd = 3.781148111400621e-10
+    bottom_odd = bottom_odd * square + 9.666292542068724e-06
+    bottom_odd = bottom_odd * square + 0.03926837626671606
+    return (top + fourth * top_odd) / (bottom + fourth * bottom_odd)
+
+
+def fresnel_first_auxiliary(z: f64) -> f64:
+    """(πx f(x) − 1) x⁴ at `z` = 1/x⁴, for `x` from 1.5 up, with f the first auxiliary function
+    of the Fresnel integrals: C = ½ + f sin(πx²/2) − g cos(πx²/2) and
+    S = ½ − f cos(πx²/2) − g sin(πx²/2)."""
+    if z < 0.03901844231062338:
+        square = z * z
+        top = -171047186.76088506
+        top = top * square - 9251599.180133916
+        top = top * square - 10336.935742485479
+        top = top * square - 0.3039635509269816
+        top_odd = -37298214.574366026
+        top_odd = top_odd * square - 72515011.40826097
+        top_odd = top_odd * square - 469011.6101604581
+        top_odd = top_odd * square - 96.48454045886588
+        bottom = 1095507753.7439017
+        bottom = bottom * square + 35265549.06564965
+        bottom = bottom * square + 35109.812672541324
+        bottom = bottom * square + 1.0
+        bottom_odd = 926056261.2285901
+        bottom_odd = bottom_odd * square + 323108665.4363972
+        bottom_odd = bottom_odd * square + 1656779.6899339166
+        bottom_odd = bottom_odd * square + 320.9676564767781
+        return (top + z * top_odd) / (bottom + z * bottom_odd)
+    u = z - 0.03901844231062338
+    square = u * u
+    top = -4666.483455310465
+    top = top * square - 6196.2327482453065
+    top = top * square - 213.9902353819152
+    top = top * square - 0.27208028418512165
+    top_odd = -173.0614103507648
+    top_odd = top_odd * square - 9630.656847078295
+    top_odd = top_odd * square - 1682.5756050707575
+    top_odd = top_odd * square - 12.54344270275329
+    bottom = 61111.451073202385
+    bottom = bottom * square + 34296.771289125114
+    bottom = bottom * square + 889.8915914459953
+    bottom = bottom * square + 1.0
+    bottom_odd = 14525.70137667008
+    bottom_odd = bottom_odd * square + 71559.94541754434
+    bottom_odd = bottom_odd * square + 7818.47343626642
+    bottom_odd = bottom_odd * square + 48.470063481184006
+    return (top + u * top_odd) / (bottom + u * bottom_odd)
+
+
+def fresnel_second_auxiliary(z: f64) -> f64:
+    """(π²x³ g(x) − 1) x⁴ at `z` = 1/x⁴, for `x` from 1.5 up, with g the second auxiliary
+    function of the Fresnel integrals."""
+    if z < 0.03901844231062338:
+        square = z * z
+        top = -1580704700.320498
+        top = top * square - 71148512.68474846
+        top = top * square - 63791.59975670179
+        top = top * square - 1.5198177546343903
+        top_odd = -258045162.09928355
+        top_odd = top_odd * square - 619059234.6594274
+        top_odd = top_odd * square - 3230763.603881745
+        top_odd = top_odd * square - 534.9065258675816
+        bottom = 2675283243.3343177
+        bottom = bottom * square + 58661149.130796365
+        bottom = bottom * square + 44168.05711265986
+        bottom = bottom * square + 1.0
+        bottom_odd = 3012628429.662645
+        bottom_odd = bottom_odd * square + 638488151.8201201
+        bottom_odd = bottom_odd * square + 2376940.5663652457
+        bottom_odd = bottom_odd * square + 358.3376213580483
+        return (top + z * top_odd) / (bottom + z * bottom_odd)
+    u = z - 0.03901844231062338
+    square = u * u
+    top = -27532.55209425291
+    top = top * square - 34548.51471710769
+    top = top * square - 1086.4756706172823
+    top = top * square - 1.2598421637503885
+    top_odd = -541.6398922964873
+    top_odd = top_odd * square - 55920.676923013874
+    top_odd = top_odd * square - 8957.810491933986
+    top_odd = top_odd * square - 60.772531659735954
+    bottom = 121018.83768768131
+    bottom = bottom * square + 49371.72642535402
+    bottom = bottom * square + 1038.1157306205107
+    bottom = bottom * square + 1.0
+    bottom_odd = 36907.45279502437
+    bottom_odd = bottom_odd * square + 118473.39346577262
+    bottom_odd = bottom_odd * square + 10040.041276708609
+    bottom_odd = bottom_odd * square + 52.07343234618956
+    return (top + u * top_odd) / (bottom + u * bottom_odd)
