@@ -124,6 +124,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   Gaia archive and VizieR, `.vot.gz` included, with its units. 300,000 rows of five columns read in
   0.52 s against AstroPy's 2.22, and write in 0.85 s against 5.2
   ([reference](docs/reference/votable-files.md), roadmap 4.2.6.6).
+- **Times and positions in VOTable files**: `Table.write` keeps the scale of a `Time` column and the
+  frame of a `SkyCoord` column, which AstroPy refuses to write, and `Table.read` makes a `Time` of an
+  archive's times, Gaia's `TCB` days from 2455197.5 included
+  ([reference](docs/reference/votable-files.md#times-and-positions), roadmap 4.2.6.18).
 - **FITS tables with units**: `Table.read("stars.fits")` converts each column from its `TUNITn` to the
   field's unit, `Table.write` writes the units as AstroPy does, and `Table.info` lists the columns.
   A unit, a time's scale or a position's frame that would be lost is an error

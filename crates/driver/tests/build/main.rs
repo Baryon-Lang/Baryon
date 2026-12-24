@@ -427,6 +427,7 @@ mod table_fits_times;
 mod table_ipac;
 mod table_mrt;
 mod table_votable;
+mod table_votable_objects;
 mod temporaries;
 mod testing;
 mod text;
