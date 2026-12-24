@@ -234,8 +234,8 @@ error: `linalg.cond` is not in Baryon yet
   |
 3 | from linalg import cond
   |                    ^^^^ not defined there
-  = note: `linalg` has `LinAlgError`, `cholesky`, `det`, `eig`, `eigh`, `eigvals`, `eigvalsh`, \
-`inv`, `lu_factor`, `lu_solve`, `norm`, `qr`, `solve`, `svd` and `svdvals`
+  = note: the language reference lists what `linalg` has; the roadmap's Ideas table is the \
+place to ask for more
 
 error: `math.nothing` is not in Baryon yet
  --> main.byn:7:12

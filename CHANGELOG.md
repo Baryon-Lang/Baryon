@@ -2142,6 +2142,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `to_datetime`, `cut`, `map` with a dict, `maximum`, `groupby(...).apply`, and masks joined with
   `and` in place of `&`. A cell such as `n/a` in a column of numbers names `na_values=`, which
   reads it as missing (roadmap 3.13.47).
+- **`linalg.lstsq`**, the least squares fit of any sum of curves, with **`linalg.pinv`** and
+  **`linalg.matrix_rank`**
+  ([reference](docs/reference/linear-algebra.md#linalglstsq-linalgpinv-and-linalgmatrix_rank),
+  roadmap 3.10.21).
 
 ### Fixed
 
