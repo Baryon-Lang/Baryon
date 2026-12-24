@@ -19,7 +19,8 @@ a fix for a memory-safety bug, which may have to refuse a program that builds to
 notes then say what to change.
 
 A 1.x release may add modules to the standard library. If your program already has a file of that
-name, `import` goes on finding your file.
+name, `import` goes on finding your file. The module [`constants`](constants.md) of 1.0.0 already
+works that way.
 A union that a library defines, such as [`Model1D`](astrobaryon-modeling.md), may gain members in a
 1.x release, so end a `match` on one with `case _:`. A union of your own never changes by itself.
 
@@ -130,6 +131,7 @@ The promise and its limits are [decision 0105](../decisions/0105-what-1-0-0-prom
 
 | Chapter | What it defines |
 | --- | --- |
+| [Physical constants and units](constants.md) | `constants`: the speed of light, the Planck constant, the electron's mass, prefixes and the size of everyday units as plain numbers, with SciPy's names |
 | [Banded matrices and vibrations](banded-matrices.md) | `linalg.solve_banded`, `linalg.eigh_tridiagonal` and `linalg.eigh(a, b)`, for equations on a grid and the frequencies of masses and springs, with SciPy's names |
 | [Linear algebra and FFT](linear-algebra.md) | `linalg` and `fft`: solving systems, factoring matrices and Fourier transforms, with NumPy's names, and `LinAlgError` |
 | [Cosine transforms, lengths and shifts](fourier-transforms.md) | `dct`, `dst` and their inverses, `norm=` and `n=` of a transform, `fftshift` and `next_fast_len`, with the names of `scipy.fft` |
