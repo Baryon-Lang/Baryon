@@ -391,8 +391,15 @@ def each_directed(
     """`directed` from each position of `c`, in its own direction."""
     held = unit_name(c._position.unit_code)
     lons, lats = offsets_degrees(c._position.lon, c._position.lat, toward, far, "deg", held)
-    n = lons.shape[0]
-    out = SkyCoord(c, _many_in_degrees(lons, lats, c._frame_code))
+    return many_moved(c, _many_in_degrees(lons, lats, c._frame_code))
+
+
+def many_moved(
+    c: SkyCoord[Array[f64, 1]], position: Owned[HeldMany],
+) -> SkyCoord[Array[f64, 1]]:
+    """Positions at `position` in the frame of `c`, without the distances and motions of `c`."""
+    n = position.lon.shape[0]
+    out = SkyCoord(c, position)
     out._pm_lon_coslat = Array.fill(n, nan)
     out._pm_lat = Array.fill(n, nan)
     out._radial_velocity_km_s = Array.fill(n, nan)

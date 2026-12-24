@@ -713,6 +713,156 @@ class Angle[V](Struct):
         """How many times a quantity in any unit of angle goes into each angle."""
         return (self.value / angle_to(other.value, "deg", self.unit)) * _one
 
+    def is_within_bounds(
+        self: Angle[f64], lower: Angle[f64] | None = None,
+        upper: Angle[f64] | None = None,
+    ) -> bool:
+        """Whether the angle is at least `lower` and less than `upper`, AstroPy's
+        `is_within_bounds`; a bound that is `None` is not checked."""
+        above = lower is None or self >= lower
+        return above and (upper is None or self < upper)
+
+    def is_within_bounds(
+        self: Angle[f64], lower: Quantity[_deg] | None = None,
+        upper: Quantity[_deg] | None = None,
+    ) -> bool:
+        """The same with quantities: `angle.is_within_bounds(0.0 * u.deg, 180.0 * u.deg)`."""
+        above = lower is None or self >= Angle(lower)
+        return above and (upper is None or self < Angle(upper))
+
+    def is_within_bounds(
+        self: Angle[f64], lower: str | None = None,
+        upper: str | None = None,
+    ) -> Raises[bool, ValueError]:
+        """The same with angles as text, `angle.is_within_bounds("0d", "360d")`. Raises
+        `ValueError` for text that is no angle."""
+        above = lower is None or self >= Angle(lower)
+        return above and (upper is None or self < Angle(upper))
+
+    def is_within_bounds(
+        self: Angle[Array[f64, 1]], lower: Angle[f64] | None = None,
+        upper: Angle[f64] | None = None,
+    ) -> bool:
+        """Whether every angle is at least `lower` and less than `upper`."""
+        above = lower is None or (self >= lower).all()
+        return above and (upper is None or (self < upper).all())
+
+    def is_within_bounds(
+        self: Angle[Array[f64, 1]], lower: Quantity[_deg] | None = None,
+        upper: Quantity[_deg] | None = None,
+    ) -> bool:
+        """The same with quantities."""
+        above = lower is None or (self >= Angle(lower)).all()
+        return above and (upper is None or (self < Angle(upper)).all())
+
+    def is_within_bounds(
+        self: Angle[Array[f64, 1]], lower: str | None = None,
+        upper: str | None = None,
+    ) -> Raises[bool, ValueError]:
+        """The same with angles as text."""
+        above = lower is None or (self >= Angle(lower)).all()
+        return above and (upper is None or (self < Angle(upper)).all())
+
+    # Many compared with many, or one with many (roadmap 4.2.18.45). Arrays of different
+    # lengths stop the program, as comparing two arrays does.
+
+    def __lt__(
+        self: Angle[Array[f64, 1]], other: Angle[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each angle is less than the one at its place in `other`: a mask."""
+        return self.value < angles_to(other.value, other.unit, self.unit)
+
+    def __lt__(self: Angle[f64], other: Angle[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the angle is less than each of `other`: a mask."""
+        return self.value < angles_to(other.value, other.unit, self.unit)
+
+    def __le__(
+        self: Angle[Array[f64, 1]], other: Angle[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each angle is at most the one at its place in `other`: a mask."""
+        return self.value <= angles_to(other.value, other.unit, self.unit)
+
+    def __le__(self: Angle[f64], other: Angle[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the angle is at most each of `other`: a mask."""
+        return self.value <= angles_to(other.value, other.unit, self.unit)
+
+    def __gt__(
+        self: Angle[Array[f64, 1]], other: Angle[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each angle is more than the one at its place in `other`: a mask."""
+        return self.value > angles_to(other.value, other.unit, self.unit)
+
+    def __gt__(self: Angle[f64], other: Angle[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the angle is more than each of `other`: a mask."""
+        return self.value > angles_to(other.value, other.unit, self.unit)
+
+    def __ge__(
+        self: Angle[Array[f64, 1]], other: Angle[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each angle is at least the one at its place in `other`: a mask."""
+        return self.value >= angles_to(other.value, other.unit, self.unit)
+
+    def __ge__(self: Angle[f64], other: Angle[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the angle is at least each of `other`: a mask."""
+        return self.value >= angles_to(other.value, other.unit, self.unit)
+
+    def __eq__(
+        self: Angle[Array[f64, 1]], other: Angle[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each angle is equal to the one at its place in `other`: a mask."""
+        return self.value == angles_to(other.value, other.unit, self.unit)
+
+    def __eq__(self: Angle[f64], other: Angle[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the angle is equal to each of `other`: a mask."""
+        return self.value == angles_to(other.value, other.unit, self.unit)
+
+    def __ne__(
+        self: Angle[Array[f64, 1]], other: Angle[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each angle is other than the one at its place in `other`: a mask."""
+        return self.value != angles_to(other.value, other.unit, self.unit)
+
+    def __ne__(self: Angle[f64], other: Angle[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the angle is other than each of `other`: a mask."""
+        return self.value != angles_to(other.value, other.unit, self.unit)
+
+    # The shape, as an array's (roadmap 4.2.18.45).
+
+    @property
+    def isscalar(self: Angle[f64]) -> bool:
+        """`True`: this is one angle, not many."""
+        return True
+
+    @property
+    def size(self: Angle[f64]) -> int:
+        """How many angles there are: 1."""
+        return 1
+
+    @property
+    def ndim(self: Angle[f64]) -> int:
+        """How many axes there are: none."""
+        return 0
+
+    @property
+    def isscalar(self: Angle[Array[f64, 1]]) -> bool:
+        """`False`: this holds many angles, even when there is one in it."""
+        return False
+
+    @property
+    def ndim(self: Angle[Array[f64, 1]]) -> int:
+        """How many axes there are: one."""
+        return 1
+
+    @property
+    def size(self: Angle[Array[f64, 1]]) -> int:
+        """How many angles there are, as `len`."""
+        return len(self)
+
+    @property
+    def shape(self: Angle[Array[f64, 1]]) -> tuple[int]:
+        """The shape of the angles, `(3,)` for three."""
+        return (len(self),)
+
 
 @default_types(f64)
 class Longitude[V](Struct):
@@ -1412,3 +1562,147 @@ class Longitude[V](Struct):
     def __ne__(self: Longitude[Array[f64, 1]], other: Longitude[f64]) -> Array[bool, 1]:
         """Whether each longitude is other than another: a mask."""
         return self.value != angle_to(other.value, other.unit, self.unit)
+
+    # Many compared with many, or one with many (roadmap 4.2.18.45). Arrays of different
+    # lengths stop the program, as comparing two arrays does.
+
+    def __lt__(
+        self: Longitude[Array[f64, 1]], other: Longitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each longitude is less than the one at its place in `other`: a mask."""
+        return self.value < angles_to(other.value, other.unit, self.unit)
+
+    def __lt__(self: Longitude[f64], other: Longitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the longitude is less than each of `other`: a mask."""
+        return self.value < angles_to(other.value, other.unit, self.unit)
+
+    def __le__(
+        self: Longitude[Array[f64, 1]], other: Longitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each longitude is at most the one at its place in `other`: a mask."""
+        return self.value <= angles_to(other.value, other.unit, self.unit)
+
+    def __le__(self: Longitude[f64], other: Longitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the longitude is at most each of `other`: a mask."""
+        return self.value <= angles_to(other.value, other.unit, self.unit)
+
+    def __gt__(
+        self: Longitude[Array[f64, 1]], other: Longitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each longitude is more than the one at its place in `other`: a mask."""
+        return self.value > angles_to(other.value, other.unit, self.unit)
+
+    def __gt__(self: Longitude[f64], other: Longitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the longitude is more than each of `other`: a mask."""
+        return self.value > angles_to(other.value, other.unit, self.unit)
+
+    def __ge__(
+        self: Longitude[Array[f64, 1]], other: Longitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each longitude is at least the one at its place in `other`: a mask."""
+        return self.value >= angles_to(other.value, other.unit, self.unit)
+
+    def __ge__(self: Longitude[f64], other: Longitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the longitude is at least each of `other`: a mask."""
+        return self.value >= angles_to(other.value, other.unit, self.unit)
+
+    def __eq__(
+        self: Longitude[Array[f64, 1]], other: Longitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each longitude is equal to the one at its place in `other`: a mask."""
+        return self.value == angles_to(other.value, other.unit, self.unit)
+
+    def __eq__(self: Longitude[f64], other: Longitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the longitude is equal to each of `other`: a mask."""
+        return self.value == angles_to(other.value, other.unit, self.unit)
+
+    def __ne__(
+        self: Longitude[Array[f64, 1]], other: Longitude[Array[f64, 1]],
+    ) -> Array[bool, 1]:
+        """Whether each longitude is other than the one at its place in `other`: a mask."""
+        return self.value != angles_to(other.value, other.unit, self.unit)
+
+    def __ne__(self: Longitude[f64], other: Longitude[Array[f64, 1]]) -> Array[bool, 1]:
+        """Whether the longitude is other than each of `other`: a mask."""
+        return self.value != angles_to(other.value, other.unit, self.unit)
+
+    # The shape, as an array's.
+
+    @property
+    def isscalar(self: Longitude[f64]) -> bool:
+        """`True`: this is one longitude, not many."""
+        return True
+
+    @property
+    def size(self: Longitude[f64]) -> int:
+        """How many longitudes there are: 1."""
+        return 1
+
+    @property
+    def ndim(self: Longitude[f64]) -> int:
+        """How many axes there are: none."""
+        return 0
+
+    @property
+    def isscalar(self: Longitude[Array[f64, 1]]) -> bool:
+        """`False`: this holds many longitudes, even when there is one in it."""
+        return False
+
+    @property
+    def ndim(self: Longitude[Array[f64, 1]]) -> int:
+        """How many axes there are: one."""
+        return 1
+
+    @property
+    def size(self: Longitude[Array[f64, 1]]) -> int:
+        """How many longitudes there are, as `len`."""
+        return len(self)
+
+    @property
+    def shape(self: Longitude[Array[f64, 1]]) -> tuple[int]:
+        """The shape of the longitudes, `(3,)` for three."""
+        return (len(self),)
+
+    # `is_within_bounds`, as an `Angle`'s (roadmap 4.2.18.45).
+
+    def is_within_bounds(
+        self: Longitude[f64], lower: Angle[f64] | None = None,
+        upper: Angle[f64] | None = None,
+    ) -> bool:
+        """Whether the longitude is at least `lower` and less than `upper`."""
+        return made_angle(self.value, self.unit).is_within_bounds(lower, upper)
+
+    def is_within_bounds(
+        self: Longitude[f64], lower: Quantity[_deg] | None = None,
+        upper: Quantity[_deg] | None = None,
+    ) -> bool:
+        """The same with quantities."""
+        return made_angle(self.value, self.unit).is_within_bounds(lower, upper)
+
+    def is_within_bounds(
+        self: Longitude[f64], lower: str | None = None,
+        upper: str | None = None,
+    ) -> Raises[bool, ValueError]:
+        """The same with angles as text, which raises `ValueError` for text that is none."""
+        return made_angle(self.value, self.unit).is_within_bounds(lower, upper)
+
+    def is_within_bounds(
+        self: Longitude[Array[f64, 1]], lower: Angle[f64] | None = None,
+        upper: Angle[f64] | None = None,
+    ) -> bool:
+        """Whether every longitude is at least `lower` and less than `upper`."""
+        return made_angles(self.value, self.unit).is_within_bounds(lower, upper)
+
+    def is_within_bounds(
+        self: Longitude[Array[f64, 1]], lower: Quantity[_deg] | None = None,
+        upper: Quantity[_deg] | None = None,
+    ) -> bool:
+        """The same with quantities."""
+        return made_angles(self.value, self.unit).is_within_bounds(lower, upper)
+
+    def is_within_bounds(
+        self: Longitude[Array[f64, 1]], lower: str | None = None,
+        upper: str | None = None,
+    ) -> Raises[bool, ValueError]:
+        """The same with angles as text, which raises `ValueError` for text that is none."""
+        return made_angles(self.value, self.unit).is_within_bounds(lower, upper)
