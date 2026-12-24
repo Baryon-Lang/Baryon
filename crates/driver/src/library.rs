@@ -306,6 +306,7 @@ const GENERAL: &[(&str, &str)] = library! {
     "frame_sums",
     "frame_whole",
     "frames",
+    "functools",
     "gif_read",
     "gif_write",
     "gpu",
