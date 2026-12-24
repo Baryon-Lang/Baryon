@@ -13,7 +13,7 @@
 //! amendment of 2026-12-23).
 
 use super::calls::Arguments;
-use super::{Body, relations};
+use super::{Body, numpy_names, relations};
 use crate::outline::{Base, Kind, outline};
 use crate::traits::{self, UserTrait};
 use database::{Definition, library_module};
@@ -187,6 +187,33 @@ impl<'db> Body<'db> {
             ),
         };
         self.lowerer.error(node, &message, label, Some(&hint))
+    }
+
+    /// The type of the attribute `node` when it is read before its value is typed: a field inside
+    /// `__init__`, or a name of `Array`, which is no value.
+    pub(super) fn read_early(&mut self, node: NodeId) -> Option<Type<'db>> {
+        self.initializer_read(node)
+            .or_else(|| self.array_name(node))
+    }
+
+    /// Reports `Array.name` read and not called, such as `NumPy`'s `mgrid` in
+    /// `Array.mgrid[0:3, 0:4]`, with what to write instead (roadmap 1.14.46). `None` when `node`
+    /// is an attribute of anything else.
+    fn array_name(&mut self, node: NodeId) -> Option<Type<'db>> {
+        let value = self.tree.child(node, Role::Value)?;
+        let Some(Definition::Builtin("Array")) = self.lowerer.definition(value) else {
+            return None;
+        };
+        let name = self
+            .tree
+            .text(self.tree.child(node, Role::Attribute)?, self.text);
+        let message = format!("`Array` has no `{name}` to read");
+        let hint = numpy_names::member_note(name)
+            .unwrap_or_else(|| format!("call it if it is a function: `Array.{name}(...)`"));
+        Some(
+            self.lowerer
+                .error(node, &message, "not a value", Some(&hint)),
+        )
     }
 
     /// `Class.name` on a class that is not an enum: an error when `name` is one of the class's

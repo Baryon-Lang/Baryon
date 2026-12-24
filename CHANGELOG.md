@@ -27,6 +27,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- An error for a NumPy name without its import says where that name lives: `np.isnan(a)` shows
+  `from math import isnan`, `np.sum(a)` shows `a.sum(...)`, and `sqrt` or `stats` alone shows its
+  import. `a.ravel()` shows `a.flatten()`, which takes a parameter too, and `Array.mgrid[...]` shows
+  `Array.indices` (roadmap 1.14.46).
 - Indexing on a class of the program's own: `x[i]`, `x[i] = v`, `del x[i]`, `x[i] += v`, `v in x`,
   `len(x)` and `for v in x` call `__getitem__`, `__setitem__`, `__delitem__`, `__contains__` and
   `__len__`, with one definition for each type of index. `x[1:3]` passes a `slice`, which also
