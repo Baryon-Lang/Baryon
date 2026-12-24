@@ -460,7 +460,9 @@ fn the_example_photo_editor_survives_interrupted_strokes() -> io::Result<()> {
     // Escape leaves the dialog, after the button came up in it.
     screen.act("mousemove 500 450 mousedown 1 key ctrl+s mouseup 1 key Escape")?;
     screen.act("mousemove 600 450 mousemove 600 400 mousemove 620 300 click 1")?;
-    wait_for(&screen, [(620, 300)], [stroke])?;
+    // Escape and the click may come in one turn, which shows the dialog once more, dot and all, so
+    // the stroke that lay behind the dialog must show too.
+    wait_for(&screen, [(620, 300), places[0]], [stroke; 2])?;
     let after = screen.colors(places)?;
     // The same with the picture saved and opened again.
     screen.act("key ctrl+s key Return")?;
