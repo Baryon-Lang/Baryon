@@ -347,6 +347,20 @@ fn datetimes_of_times_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// Hard inputs give `AstroPy`'s numbers, its missing values and its errors: odd texts of angles and
+/// hours past a day, a proper motion at a distance of 0, positions no neighbour can be found for,
+/// none at all, counts of seconds no scale reaches, the density of a flat model at any redshift,
+/// and one pixel at a time (roadmap 4.2.18.64).
+#[test]
+fn hard_inputs_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-hard",
+        include_str!("../fixtures/sky_guide/hard.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/hard.txt"));
+    Ok(())
+}
+
 /// A table of positions with another number of columns than two is an error that says so.
 #[test]
 fn a_table_of_positions_has_two_columns() -> io::Result<()> {
