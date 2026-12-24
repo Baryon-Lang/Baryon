@@ -1906,6 +1906,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `Angle(30.0, "arcmin")`, `Angle(2.5 * u.arcsec)`, `Angle("5m")`, and `SkyCoord` and `Longitude`
   take these units. They raised `ValueError` or were a compile error
   ([reference](docs/reference/angles-and-locations.md), roadmap 4.2.18.58).
+- `Angle(c.ra)` and `Angle(c.dec)` give the plain angle of a `Longitude` and a `Latitude`, one or
+  many, so the two can be added (roadmap 4.2.18.59).
 
 ### Fixed
 
