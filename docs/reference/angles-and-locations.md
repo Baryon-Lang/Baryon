@@ -246,6 +246,7 @@ ellipsoid height at these sites; AstroPy's list takes such heights the same way.
 | `EarthLocation.from_geodetic(lon, lat, height)` | The same, one place | Arrays go through `earth_geocentric_many` |
 | `EarthLocation(lat=30 * u.deg, lon=-100 * u.deg, height=1000 * u.m)` | The same | `ellipsoid` may be given too |
 | `EarthLocation(x, y, z)`, `loc.x`, `loc.lon`, `loc.lat`, `loc.height` | The same | `x`, `y`, `z` are kept in metres, where AstroPy keeps the unit given; `loc.lat` is an `Angle` |
+| `print(a)`, `f"{a:.2f}"`, `print(d)`, `print(loc)`, `[a]` | The same text | `loc` prints in metres; formats are a sign, a width, a precision, `f` and `e` ([What they print](printing-sky-values.md)) |
 | `loc.to_geodetic("GRS80")` | The same | None |
 | `EarthLocation.of_site("subaru")`, `get_site_names()` | The same, ten sites | Each site from its own observatory's page; AstroPy downloads a longer list |
 | `Angle(array, u.deg)`, `Longitude(array * u.deg)`, `a.degree` | `Angle(array, "deg")`, `Longitude(array * u.deg)`, `a.degree` | `to_string` and `wrap_at` of many are not built |

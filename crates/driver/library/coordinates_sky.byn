@@ -79,6 +79,7 @@ from coordinates_sky_observed import ObservedFrame, ObservedFrames, each_observe
 from coordinates_sky_observed import first_observed, hour_angle, hour_angles, observed_count
 from coordinates_sky_observed import many_observed_between, many_observed_made
 from coordinates_sky_observed import many_observed_to, observed_frame, observed_made
+from coordinates_sky_shown import skies_shown, sky_shown
 from coordinates_sky_text import SkyText, sky_text, sky_texts
 from coordinates_sky_steps import many_offset_to, sky_offset_to
 from coordinates_space_match import space_matched, space_pairs
@@ -1425,6 +1426,12 @@ class SkyCoord[V](Struct, Copy):
                       pad)
         return sky_text(self._lon_degrees(), self._lat_degrees(), how)
 
+    def __repr__(self: SkyCoord[f64]) -> str:
+        """What `print` writes, AstroPy's text: the frame, the names of the coordinates, their
+        units and the numbers, `<SkyCoord (ICRS): (ra, dec) in deg` and `(10.68458, 41.26917)>` on
+        the next line."""
+        return sky_shown(self)
+
     def apply_space_motion(
         self: SkyCoord[f64], new_obstime: Time[f64],
     ) -> Raises[SkyCoord[f64], ValueError]:
@@ -2103,6 +2110,10 @@ class SkyCoord[V](Struct, Copy):
         self.rows = None
         self.attributes = one.attributes
         self.moved = one.moved
+
+    def __repr__(self: SkyCoord[Array[f64, 1]]) -> str:
+        """What `print` writes for many, AstroPy's text, the middle left out past 1000."""
+        return skies_shown(self)
 
     def __len__(self: SkyCoord[Array[f64, 1]]) -> int:
         """How many positions there are."""

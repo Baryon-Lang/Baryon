@@ -341,7 +341,7 @@ and 76 s for its code with one time per row.
 | `Time(..., location=site)` | Not taken: give `location=site` to the call that needs it. TDB is taken at the geocentre, at most 2.1 µs from the place's |
 | `TimeDelta(5 * u.min)`, `t + 90 * u.s` | The same, with `5.0` and `90.0` |
 | `d.to(u.s)`, `d.to_value(u.s)` | The same |
-| `print(t)` | Prints the struct's fields; print `t.iso` instead |
+| `print(t)`, `print(d)`, `[t]` | The same text ([What they print](printing-sky-values.md)); no format, `f"{t:…}"`, in either |
 
 These also differ from AstroPy, each on purpose:
 
