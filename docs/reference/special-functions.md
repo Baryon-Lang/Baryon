@@ -40,11 +40,11 @@ outside it.
 
 | Function | Tested to | Worst seen | SciPy 1.18's worst at the same arguments |
 | --- | --- | --- | --- |
-| `gamma` | 8 ULP | 5 ULP | 4 ULP |
+| `gamma` | 8 ULP | 4 ULP | 4 ULP |
 | `rgamma` | 8 ULP | 3 ULP | 0 from 171.62 up, where the true value is still above 1e-311 |
 | `gammaln` | 8 ULP of the larger of the result and 1 | 1 ULP | 2 ULP |
 | `loggamma` of a `complex128`, each part | 32 ULP of the larger of \|log Γ(z)\| and \|z ψ(z)\| | 21 ULP at `loggamma(0.899 + 0.349j)` | 58 ULP; 4 ULP at `loggamma(3+0j)`, which Baryon gives exactly |
-| `psi` | 8 ULP of the larger of the result and 1 | 4 ULP | 13 ULP |
+| `psi` | 8 ULP of the larger of the result and 1 | 3 ULP | 13 ULP |
 | `polygamma` | 8 ULP | 6 ULP | 5 ULP |
 | `beta` | 8 ULP plus 2 for each unit of the result's logarithm | 202 ULP at `beta(176.6, 301.9)`, about 3e-138 | 5,120 ULP |
 | `betaln` | 8 ULP of the larger of the result and 1 | 2 ULP | 1.8 million ULP at `betaln(0.297, 561253.8)` |
@@ -159,6 +159,7 @@ for those working on the library. A panic inside a function names the file it is
 | --- | --- |
 | `special_common` | The whole-number tests `is_integer` and `is_odd`, `floor_count`, which rounds a count down, `sinpi` and `cospi`, an odd Hermite polynomial's first term at a tiny x, `scaled_pair`, which carries a recurrence's two neighbouring values under a power of 2, and the constants more than one family uses |
 | `special_gamma` | `gamma`, `rgamma`, `gammasgn`, `gammaln`, `psi`, `digamma`, `polygamma` and `factorial`, which `polygamma` uses |
+| `special_gamma_fitted` | The fitted polynomials and ratios `special_gamma` is made of: 1/Γ near 1 and 2, and log Γ and ψ up to 160 and 128 |
 | `special_hurwitz` | The Hurwitz zeta function, which `polygamma`, `zetac` and `zeta(x, q)` sum |
 | `special_beta` | `beta`, `betaln` and `poch` |
 | `special_beta_large` | the incomplete beta function near its mean with both shapes from 100 up |
