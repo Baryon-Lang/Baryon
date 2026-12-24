@@ -21,7 +21,7 @@ from coordinates_angle import Angle
 from coordinates_angle_many import angles_to
 from coordinates_angle_text import latitude_text, longitude_text
 from coordinates_angles import angle_unit
-from coordinates_frames import GALACTIC_FRAME, frame_code
+from coordinates_frames import frame_code, is_galactic
 from coordinates_sky import SkyCoord
 from coordinates_sky_many import times_filled
 from coordinates_sky_parts import equatorial_frames
@@ -47,7 +47,7 @@ def _by_galactic_names(given: list[bool], frame: str) -> Raises[bool, ValueError
     which of the four there are. Raises `ValueError` for anything but one whole pair, and for `l`
     and `b` in a frame that is not the galactic one."""
     named = given[2] or given[3]
-    if named and frame_code(frame) != GALACTIC_FRAME:
+    if named and not is_galactic(frame_code(frame)):
         raise ValueError("Unrecognized keyword argument(s) 'l', 'b'")
     if given[0] != given[1] or given[2] != given[3] or given[0] == given[2]:
         raise ValueError("a position takes one longitude and one latitude")
@@ -97,6 +97,16 @@ def given_arrays(
     if ra is not None and dec is not None:
         return (ra.copy(), dec.copy())
     raise ValueError("a position takes one longitude and one latitude")
+
+
+def given_columns(table: Array[f64, 2]) -> Raises[tuple[Array[f64, 1], Array[f64, 1]], ValueError]:
+    """The two columns of `table`, the longitudes and the latitudes. Raises `ValueError` for another
+    number of columns: with three AstroPy reads the last as distances."""
+    if table.shape[1] != 2:
+        raise ValueError(
+            f"a table of positions has 2 columns, the two angles, found {table.shape[1]}"
+        )
+    return (table[:, 0].copy(), table[:, 1].copy())
 
 
 def numbers_made(

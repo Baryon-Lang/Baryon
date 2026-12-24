@@ -112,20 +112,21 @@ fn intervals_are_multiplied_divided_and_compared_as_in_astropy() -> io::Result<(
     Ok(())
 }
 
-/// The program of the page on times that makes them from an interval prints the text beside it
-/// (roadmap 4.2.18.33).
+/// The programs of the page on times that make them from an interval and turn them into
+/// `datetime`s print the text beside them (roadmaps 4.2.18.33 and 4.2.18.61).
 #[test]
 fn the_page_on_times_prints_what_it_says() -> io::Result<()> {
     let page = include_str!("../../../../docs/reference/astrobaryon-time.md");
-    let mut blocks = page
-        .split("The same times from an interval")
-        .nth(1)
-        .unwrap_or_default()
-        .split("```");
-    let program = blocks.nth(1).unwrap_or_default();
-    let text = blocks.nth(1).unwrap_or_default();
-    let ran = printed("sky-guide-page", program.trim_start_matches("python\n"))?;
-    assert_eq!(ran, text.trim_start_matches("text\n"));
+    for (package, section) in [
+        ("sky-guide-page", "The same times from an interval"),
+        ("sky-guide-datetime", "## To and from `datetime`"),
+    ] {
+        let mut blocks = page.split(section).nth(1).unwrap_or_default().split("```");
+        let program = blocks.nth(1).unwrap_or_default();
+        let text = blocks.nth(1).unwrap_or_default();
+        let ran = printed(package, program.trim_start_matches("python\n"))?;
+        assert_eq!(ran, text.trim_start_matches("text\n"), "{section}");
+    }
     Ok(())
 }
 
@@ -173,5 +174,174 @@ fn a_wcs_prints_as_in_astropy() -> io::Result<()> {
         include_str!("../fixtures/sky_guide/wcs_text.byn"),
     )?;
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/wcs_text.txt"));
+    Ok(())
+}
+
+/// What a position carries into another frame: its equinox, or none, the observer of a body seen
+/// from a place on the Earth, and no time of observation its own frame lacks (issues #2836, #2837
+/// and #2838, roadmap 4.2.18.44).
+#[test]
+fn a_position_carries_what_it_does_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-carried",
+        include_str!("../fixtures/sky_guide/carried.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/carried.txt"));
+    Ok(())
+}
+
+/// The small methods of times, angles, places and positions, one and many: UT1 − UTC, the formats
+/// `galexsec` and `stardate`, shapes, bounds, geocentric places and offsets (roadmap 4.2.18.45).
+#[test]
+fn small_methods_of_sky_values_are_astropy_s() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-small",
+        include_str!("../fixtures/sky_guide/small.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/small.txt"));
+    Ok(())
+}
+
+/// `HeliocentricEclipticIAU76` and `GalacticLSR`: positions and motions into them, out of them and
+/// made in them, one and many, and their texts (roadmap 4.2.18.46).
+#[test]
+fn the_frames_of_orbits_and_of_galactic_rest_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-fixed-frames",
+        include_str!("../fixtures/sky_guide/fixed_frames.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/fixed_frames.txt"));
+    Ok(())
+}
+
+/// The TPV distortion of survey cameras, by its name and by SCAMP's older one, with every term
+/// and beside SIP cards: positions, the way back, footprints and the header written (roadmap
+/// 4.2.18.47).
+#[test]
+fn a_survey_camera_s_distortion_matches_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-tpv",
+        include_str!("../fixtures/sky_guide/tpv.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/tpv.txt"));
+    Ok(())
+}
+
+/// Headers of spectral cubes and radio images, whose image `celestial`, `sub` and `naxis=` take
+/// out, and solar images in every unit of angle (roadmap 4.2.18.48).
+#[test]
+fn cubes_and_solar_images_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-cubes",
+        include_str!("../fixtures/sky_guide/cubes.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/cubes.txt"));
+    Ok(())
+}
+
+/// The points of spectra and cubes, one axis, three or four, by every method that takes them
+/// (roadmap 4.2.18.49).
+#[test]
+fn spectra_and_cubes_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-spectra",
+        include_str!("../fixtures/sky_guide/spectra.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/spectra.txt"));
+    Ok(())
+}
+
+/// Every projection of `astrobaryon_wcs_shapes`, across its map and past the edge, and the whole
+/// sky back (roadmap 4.2.18.50).
+#[test]
+fn all_sky_and_parameterized_projections_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-projections",
+        include_str!("../fixtures/sky_guide/projections.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/projections.txt"));
+    Ok(())
+}
+
+/// Headers with `RA` and `DEC` axes of no projection, more axes than `NAXIS` and pixels off a
+/// `HEALPix` map (roadmap 4.2.18.51, issues #2938 and #2939).
+#[test]
+fn unusual_headers_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-wcs-headers",
+        include_str!("../fixtures/sky_guide/wcs_headers.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/wcs_headers.txt"));
+    Ok(())
+}
+
+/// Angles in minutes and seconds of arc, `mas` and `uas`, made from numbers, texts and quantities,
+/// converted, added, wrapped and written (roadmap 4.2.18.58).
+#[test]
+fn angles_in_small_units_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-small-units",
+        include_str!("../fixtures/sky_guide/small_units.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/small_units.txt"));
+    Ok(())
+}
+
+/// The plain angle of a longitude and of a latitude, one and many, added and written (roadmap
+/// 4.2.18.59).
+#[test]
+fn plain_angles_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-plain-angles",
+        include_str!("../fixtures/sky_guide/plain_angles.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/plain_angles.txt"));
+    Ok(())
+}
+
+/// The sine of an angle, positions from a table of two columns and from many pixels, a site
+/// written as text, and whether two positions share a frame (roadmap 4.2.18.60).
+#[test]
+fn everyday_forms_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-everyday",
+        include_str!("../fixtures/sky_guide/everyday.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/everyday.txt"));
+    Ok(())
+}
+
+/// A time read as a `datetime`, moved to a time zone, rounded to the microsecond and made from
+/// one, for one time and for many, and the years and leap seconds none holds (roadmap
+/// 4.2.18.61).
+#[test]
+fn datetimes_of_times_match_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-moments",
+        include_str!("../fixtures/sky_guide/moments.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/moments.txt"));
+    Ok(())
+}
+
+/// A table of positions with another number of columns than two is an error that says so.
+#[test]
+fn a_table_of_positions_has_two_columns() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-three-columns",
+        "\
+from astrobaryon.coordinates import SkyCoord
+
+def main() -> None:
+    try:
+        print(SkyCoord(Array([[1.0, 2.0, 3.0]]), unit=\"deg\"))
+    except ValueError as error:
+        print(error)
+",
+    )?;
+    assert_eq!(
+        ran,
+        "a table of positions has 2 columns, the two angles, found 3\n"
+    );
     Ok(())
 }

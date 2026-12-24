@@ -20,7 +20,7 @@ printed is the same.
 | Star detection | The same, on a made field | [Detection](photutils-detection.md) |
 | Building an ePSF | To 1e-11 on a made field, and to 1e-9 where the guide picks another fitter | [ePSF](photutils-epsf.md) |
 | Source grouping | The same | [PSF photometry](photutils-psf-photometry.md#stars-that-overlap) |
-| Elliptical isophotes | To 1e-5 or better for most; near the galaxy's centre up to 4e-3, where a fit stops at a tolerance and not at one exact answer | [Isophotes](photutils-isophote.md) |
+| Elliptical isophotes | As Photutils 3.2.0, which corrected 3.1.1: 47 of the example's 55 to 1e-6 and 5 to 1e-5. The 3 outermost, fainter than the noise, differ freely, as they do in Photutils when a pixel changes in its last digit | [Isophotes](photutils-isophote.md) |
 | Morphology | The same | [Catalog](photutils-catalog.md) |
 | PSF photometry | The same to about 9 digits, where a fit ends | [PSF photometry](photutils-psf-photometry.md), [models](photutils-psf.md) |
 | PSF matching | To 2e-13 | [PSF matching](photutils-psf-matching.md) |

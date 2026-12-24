@@ -58,11 +58,16 @@ impl<'db> Builder<'db> {
     ) -> Option<Place> {
         let int = self.int_type();
         let (values, element, there) = match column.element.kind(self.db) {
-            &TypeKind::Optional(element) => {
+            // Only floats are counted here without a sort (`needs_no_sort`).
+            TypeKind::Optional(element) if groups.firsts => {
+                let float = self.float_type();
+                (self.nan_for_gaps(&stored, *element, node)?, float, None)
+            }
+            TypeKind::Optional(element) => {
                 let bits = stored.clone().project(Projection::Field(VALIDITY));
                 let there = self.present_groups(groups, bits, node)?;
                 let values = stored.project(Projection::Field(VALUES));
-                (values, element, Some(there))
+                (values, *element, Some(there))
             }
             _ => (stored, column.element, None),
         };

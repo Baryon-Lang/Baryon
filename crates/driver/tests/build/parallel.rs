@@ -304,7 +304,7 @@ def main():
 
 /// A number variable bound inside a `prange` body is private to the iteration, so the body may
 /// assign it again: `r = r * 2.0`, and `j = j + 1` walking a `while` loop. Lowering took any
-/// such assignment for a write to a shared variable and stopped with "not lowered yet", which
+/// such assignment for a write to a shared variable and stopped with "not built yet", which
 /// kept a linked-list walk, as in the half-list Lennard-Jones kernel, out of `prange`.
 #[test]
 fn a_variable_bound_in_the_body_is_assigned_again() {
@@ -436,11 +436,11 @@ def main():
     assert_eq!(
         stderr(&built),
         "\
-error: the LLVM backend does not compile a `prange` reduction on `complex128` yet
+error: the compiler cannot handle a `prange` reduction on `complex128` yet
  --> main.byn:2:5
   |
 2 | def main():
-  |     ^^^^ the LLVM backend does not compile a `prange` reduction on `complex128` yet
+  |     ^^^^ the compiler cannot handle a `prange` reduction on `complex128` yet
 
 "
     );

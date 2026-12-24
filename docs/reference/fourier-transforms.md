@@ -43,9 +43,9 @@ def main():
 | `"ortho"` | Divided by √n | Divided by √n |
 | `"forward"` | Divided by n | Not scaled |
 
-`fft` and `fft2` take real numbers as well as complex ones. `next_fast_len(n)` is the next length
-whose transform is quick, and `prev_fast_len(n)` the last one before; a length with a large prime
-factor takes about six times as long.
+`fft`, `ifft`, `fft2`, `ifft2`, `fftn` and `ifftn` take real numbers as well as complex ones.
+`next_fast_len(n)` is the next length whose transform is quick, and `prev_fast_len(n)` the last one
+before; a length with a large prime factor takes about six times as long.
 
 ## Cosine and sine transforms
 
@@ -70,8 +70,8 @@ Fourier transform of `2 * n` points does.
 ## The order of frequencies
 
 A transform gives the frequencies from 0 up, then the negative ones. `fftshift` puts 0 in the
-middle, for a plot or a picture, and `ifftshift` puts it back; the two differ for an odd length. Both take a
-vector or a matrix.
+middle, for a plot or a picture, and `ifftshift` puts it back; the two differ for an odd length.
+Both take a vector or a matrix.
 
 ## Accuracy
 

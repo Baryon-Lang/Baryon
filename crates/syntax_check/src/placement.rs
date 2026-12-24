@@ -58,6 +58,12 @@ impl Checker<'_> {
                     );
                 }
             }
+            SyntaxKind::ExpressionStatement if self.calls_main(id) => self.error(
+                "only definitions may be at the top level of a module",
+                span,
+                "`main` runs without a call",
+                &["the program starts at its `main` function; remove this line"],
+            ),
             _ => self.error(
                 "only definitions may be at the top level of a module",
                 span,
@@ -69,6 +75,17 @@ impl Checker<'_> {
                 ],
             ),
         }
+    }
+
+    /// Whether the statement `id` is only `main()`, which ends many Python programs.
+    fn calls_main(&self, id: NodeId) -> bool {
+        self.tree.child(id, Role::Value).is_some_and(|call| {
+            self.tree.kind(call) == SyntaxKind::Call
+                && self
+                    .tree
+                    .child(call, Role::Function)
+                    .is_some_and(|function| self.text(function) == "main")
+        })
     }
 
     /// Checks a statement directly in a class body, which may only declare fields, enum

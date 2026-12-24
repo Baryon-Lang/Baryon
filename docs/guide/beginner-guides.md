@@ -101,7 +101,7 @@ columns.
 | `arr1 = a[3:8]` | `arr1 = a[3:].copy()` | A slice you keep is a copy |
 | `np.vstack((a1, a2))`, `np.hstack((a1, a2))` | `Array.vstack((a1, a2))`, `Array.hstack((a1, a2))` | |
 | `np.hsplit(x, 3)` | `x[:, :4]`, `x[:, 4:8]`, `x[:, 8:]` | Write each part as a slice |
-| `b1 = a[0, :]`, then `b1[0] = 99` | `m[0, :][0] = 99` | Both change the array |
+| `b1 = a[0, :]`, then `b1[0] = 99` | `m[0][0] = 99` | Both change the array |
 | `b2 = a.copy()` | `b2 = m.copy()` | |
 
 ### Arithmetic, broadcasting and totals
@@ -112,7 +112,7 @@ columns.
 | `data * 1.6` | `data * 1.6` | |
 | `a.sum()`, `b.sum(axis=0)`, `b.sum(axis=1)` | `a1.sum()`, `a1.sum(axis=0)`, `a1.sum(axis=1)` | |
 | `a.max()`, `a.min()`, `a.min(axis=0)` | `m.max()`, `m.min()`, `m.min(axis=0)` | |
-| `data[1:3]` on a matrix | `m[1:3, :]` | One place for each dimension |
+| `data[1:3]` on a matrix | `m[1:3]` | |
 | `data[0:2, 0]` | `m[0:2, 0]` | |
 | `np.ones((4, 3, 2))` | `Array.ones((4, 3, 2))` | |
 
@@ -120,8 +120,8 @@ columns.
 
 | NumPy | Baryon | What differs |
 | --- | --- | --- |
-| `rng = np.random.default_rng()` | `rng = Philox(1)` | From `random`, and always given a seed, so a run can be repeated |
-| `rng.random(3)` | `Array([rng.uniform() for _ in range(3)])` | Not the same numbers as NumPy's |
+| `rng = np.random.default_rng()` | `rng = default_rng(1)` | From `random`, and always given a seed, so a run can be repeated |
+| `rng.random(3)` | `rng.random(3)` | The same numbers as NumPy's for the same seed |
 | `np.unique(a)` | `Array.unique(d)` | |
 | `np.unique(a, return_index=True)` | `Array.unique(d, return_index=True)` | `True` is written out, not held in a variable |
 | `np.unique(a, return_counts=True)` | `Array.unique(d, return_counts=True)` | |
@@ -130,7 +130,7 @@ columns.
 
 | NumPy | Baryon | What differs |
 | --- | --- | --- |
-| `arr.T`, `arr.transpose()` | `m.T`, `m.transpose()` | |
+| `arr.T`, `arr.transpose()` | `m.T`, `m.transpose()` | An array of three dimensions takes an order too, `c.transpose(1, 2, 0)` |
 | `np.flip(arr)`, `np.flip(arr, axis=0)` | `Array.flip(d)`, `Array.flip(m, axis=0)` | |
 | `arr_2d[1] = np.flip(arr_2d[1])` | `m[1, :] = m[1, ::-1]` | |
 | `x.flatten()` | `m.flatten()` | |

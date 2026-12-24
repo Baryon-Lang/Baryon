@@ -1,0 +1,109 @@
+"""The TPV distortion of survey cameras in `WCS`, by its own name and by SCAMP's older one."""
+
+import fits
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+from astrobaryon.wcs import WCS
+
+
+def x_terms() -> list[tuple[int, float]]:
+    # The distortion of one detector of a mosaic camera, with every power up to the third.
+    return [
+        (0, 0.0021), (1, 1.0129), (2, 0.0042), (4, -0.0065), (5, 0.0031), (6, -0.0027),
+        (7, 0.0082), (8, -0.0011), (9, 0.0063), (10, 0.0008),
+    ]
+
+
+def y_terms() -> list[tuple[int, float]]:
+    return [
+        (0, -0.0014), (1, 1.0087), (2, -0.0051), (4, 0.0024), (5, -0.0046), (6, 0.0039),
+        (7, 0.0071), (8, 0.0005), (9, 0.0093), (10, -0.0007),
+    ]
+
+
+def camera(code: str) -> fits.Header:
+    header = fits.Header()
+    header["NAXIS"] = 2
+    header["NAXIS1"] = 2048
+    header["NAXIS2"] = 4096
+    header["CTYPE1"] = f"RA---{code}"
+    header["CTYPE2"] = f"DEC--{code}"
+    header["CRVAL1"] = 150.116
+    header["CRVAL2"] = 2.2058
+    header["CRPIX1"] = -3125.5
+    header["CRPIX2"] = 6821.25
+    header["CD1_1"] = 1.2e-7
+    header["CD1_2"] = 7.286e-5
+    header["CD2_1"] = -7.285e-5
+    header["CD2_2"] = 1.1e-7
+    for number, value in x_terms():
+        header[f"PV1_{number}"] = value
+    for number, value in y_terms():
+        header[f"PV2_{number}"] = value
+    return header
+
+
+def shown(name: str, header: fits.Header) -> Raises[None, KeyError | ValueError]:
+    w = WCS(header)
+    print(name, w.wcs.ctype[0], w.has_distortion, w.has_celestial, w.sip is None)
+    x = Array([0.0, 1023.5, 2047.0, 0.0, 2047.0])
+    y = Array([0.0, 2047.5, 4095.0, 4095.0, 0.0])
+    ra, dec = w.all_pix2world(x, y, 0)
+    for k in range(5):
+        print(f"{ra[k]:.10f} {dec[k]:.10f}")
+    back_x, back_y = w.wcs_world2pix(ra, dec, 0)
+    for k in range(5):
+        print(f"{abs(back_x[k] - x[k]) < 1e-7} {abs(back_y[k] - y[k]) < 1e-7}")
+
+
+def main() -> Raises[None, KeyError | ValueError]:
+    survey = camera("TPV")
+    shown("TPV", survey)
+    shown("SCAMP", camera("TAN"))
+    # Every term the convention has, of every order and of the distance too.
+    full = camera("TPV")
+    for number in range(3, 40):
+        full[f"PV1_{number}"] = 0.004 / (number + 1.0)
+        full[f"PV2_{number}"] = -0.003 / (number + 2.0)
+    shown("full", full)
+    for code in ["TPV-SIP", "TPV", "TAN"]:
+        both = camera(code)
+        both["A_ORDER"] = 2
+        both["B_ORDER"] = 2
+        both["A_2_0"] = 1.0e-7
+        both["B_1_1"] = 2.0e-7
+        shown(f"{code} beside SIP cards", both)
+
+    w = WCS(survey)
+    print(w)
+    target = SkyCoord(ra=150.4 * u.deg, dec=2.3 * u.deg)
+    x, y = w.world_to_pixel(target)
+    print(f"{x:.6f} {y:.6f}")
+    corner = w.pixel_to_world(0.0, 0.0)
+    print(f"{corner.ra.deg:.10f} {corner.dec.deg:.10f}")
+    for row in range(4):
+        print(f"{w.calc_footprint()[row, 0]:.9f} {w.calc_footprint()[row, 1]:.9f}")
+    for lon in [145.0, 155.0, 190.0, 260.0]:
+        x, y = w.world_to_pixel_values(lon, 2.0)
+        print(f"{x:.4f} {y:.4f}")
+    written = w.to_header()
+    kinds: list[str] = [written["CTYPE1"], written["CTYPE2"]]
+    print(kinds)
+    for number, value in x_terms():
+        kept: float = written[f"PV1_{number}"]
+        print(number, kept == value)
+    print("PV1_3" in written, "PV2_10" in written)
+    again = WCS(written)
+    ra, dec = again.pixel_to_world_values(100.0, 200.0)
+    first, second = w.pixel_to_world_values(100.0, 200.0)
+    print(f"{ra - first:.8f} {dec - second:.8f}")
+    by_hand = WCS(naxis=2)
+    by_hand.wcs.ctype = ["RA---TPV", "DEC--TPV"]
+    by_hand.wcs.cd = Array([[-0.01, 0.0], [0.0, 0.01]])
+    by_hand.wcs.crval = Array([30.0, -40.0])
+    by_hand.wcs.set_pv([(1, 1, 1.02), (1, 7, 0.001), (2, 1, 0.98), (2, 3, 0.01)])
+    ra, dec = by_hand.pixel_to_world_values(55.0, -21.0)
+    print(f"{ra:.10f} {dec:.10f}")
+    text: str = by_hand.to_header()["CTYPE2"]
+    print(text)

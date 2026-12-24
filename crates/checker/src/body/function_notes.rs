@@ -59,14 +59,46 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// The note for a mismatch between `expected` and `found` when both print as the same
-    /// type, naming the first function that makes them differ. `None` when they print
-    /// differently, or when no function is the cause.
+    /// The note for a mismatch between `expected` and `found` that a function causes: one that can
+    /// raise where the `Callable` cannot, or, when both print as the same type, the first function
+    /// that makes them differ. `None` for any other mismatch.
     pub(super) fn function_note(&self, expected: Type<'db>, found: Type<'db>) -> Option<String> {
+        if let Some(note) = self.raising_note(expected, found) {
+            return Some(note);
+        }
         if self.show(expected) != self.show(found) {
             return None;
         }
         self.differing_function(expected, found, true)
+    }
+
+    /// The note for `found`, a function or a `lambda` that can raise, given where `expected` is a
+    /// `Callable` that says nothing of errors: how to write one that fits (issue #3005).
+    fn raising_note(&self, expected: Type<'db>, found: Type<'db>) -> Option<String> {
+        let returns = |ty: Type<'db>| match ty.kind(self.db) {
+            TypeKind::Callable { returns, .. } => Some(*returns),
+            _ => None,
+        };
+        let given = match found.kind(self.db) {
+            TypeKind::Function { callable, .. } => returns(*callable)?,
+            _ => returns(found)?,
+        };
+        let TypeKind::Fallible { errors, .. } = given.kind(self.db) else {
+            return None;
+        };
+        if let TypeKind::Fallible { .. } = returns(expected)?.kind(self.db) {
+            return None;
+        }
+        let errors: Vec<String> = errors.iter().map(|&error| self.show(error)).collect();
+        let clause = match errors.as_slice() {
+            [error] => error.clone(),
+            _ => format!("({})", errors.join(", ")),
+        };
+        Some(format!(
+            "it can raise `{}`, which this `Callable` cannot: pass a function that makes the call \
+             under `try:` and returns a value under `except {clause}:`",
+            errors.join("` or `")
+        ))
     }
 
     /// Walks `expected` and `found` side by side for the first place a function differs from
@@ -154,8 +186,8 @@ impl<'db> Body<'db> {
         self.shows_no_function(node, ty);
     }
 
-    /// `str(value)`, with `value` the node `node` of type `ty`: a `str`, after reporting what
-    /// `print` and an f-string cannot show either (roadmap 1.7.68).
+    /// `str(value)` or `repr(value)`, with `value` the node `node` of type `ty`: a `str`, after
+    /// reporting what `print` and an f-string cannot show either (roadmap 1.7.68 and 1.7.121.4).
     pub(super) fn text_of(&mut self, node: NodeId, ty: Type<'db>) -> Type<'db> {
         self.shown(node, ty);
         Type::new(self.db, TypeKind::Str)

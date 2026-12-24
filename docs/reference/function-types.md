@@ -202,6 +202,8 @@ def main() -> Raises[None, ValueError | IntegrationError]:
   `lambda w: w.copy()`.
 - **An error** the expression raises goes through the call when the `Callable` declares it,
   `Raises[f64, ValueError]`, as a named function's does.
+- **Overloads** that take different functions are told apart by what the lambda gives, as
+  [Overloaded functions and methods](overloads.md) says.
 - **Cost:** what a named function costs there. The call is direct, and the compiler writes a small
   lambda into the loop that calls it. A lambda that reads variables is passed them by reference; one
   that reads none is passed nothing.
@@ -237,6 +239,8 @@ with such a `Callable`, the call `f(a)` is `com(a)`.
 
 A function that can raise fits a `Callable` that raises the same, `Callable[[f64], Raises[f64,
 ValueError]]`, and an error in one of the defaults reaches the caller as the function's own do.
+It does not fit a `Callable` that says nothing of errors, `Callable[[f64], T]` with a type
+parameter `T` included: `T` stands for the value alone.
 
 The parameters left out must not be `InOut`, since the caller could never see the change, and a
 generic function passed with its type arguments written (decision 0092) must take exactly the

@@ -149,6 +149,9 @@ Both functions take the path first. These keywords are built so far:
 | `na_values=` | `read_csv` | More cells to read as missing: a `str` or a `list[str]` | none |
 | `skiprows=` | `read_csv` | How many lines to pass over before the header: an `int` | `0` |
 | `nrows=` | `read_csv` | How many rows to read at most: an `int` | every row |
+| `comment=` | `read_csv` | The character that starts a comment, which runs to the end of its line | none |
+| `thousands=` | `read_csv` | The character between the thousands of a number, as in `1,234` | none |
+| `decimal=` | `read_csv` | The decimal mark of a number | `"."` |
 | `columns=` | `read_csv` | The file's name for a field: a dict, `{"date": "date.utc"}` | each field's own name |
 | `na_rep=` | `to_csv` | The text written for a missing value: a `str` | `""` |
 | `header=` | `to_csv` | Whether the header row is written: a `bool` | `True` |
@@ -231,6 +234,59 @@ Any other keyword is a compile error that names it, never ignored. `usecols=`, `
 and `header=` and `names=` of `read_csv` are among them, by the chief designer's choice:
 the schema chooses the columns read, and a frame has no index to write.
 
+### Comments and the marks of numbers
+
+Instruments write notes into their files, and much of the world writes 18437.5 as `18.437,50`.
+With `sales.csv` holding
+
+```text
+# exported 2026-12-01
+shop;units;income
+Köln;1.250;18.437,50
+Jena;980;12.004,25  # estimated
+Ulm;1.004;
+```
+
+three keywords say what the file's characters mean:
+
+```python
+class Sale(Struct):
+    shop: str
+    units: i64
+    income: f64 | None
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    sales: DataFrame[Sale] = DataFrame.read_csv(
+        "sales.csv", sep=";", comment="#", thousands=".", decimal=","
+    )
+    print(sales)
+    print(sales.income.sum())
+```
+
+```text
+   shop  units    income
+0  Köln   1250   18437.5
+1  Jena    980  12004.25
+2   Ulm   1004      <NA>
+30441.75
+```
+
+- **`comment` ends a line.** Everything from the character to the end of its line is left out. A
+  line that holds nothing else is skipped as a blank one is, before the header too. The character
+  is text inside a cell in quotes, and right after a closing quote, `"a"#b`, as in pandas.
+  `skiprows` counts lines before any comment is taken out.
+- **`thousands` and `decimal` are for columns of numbers.** A column of `str` keeps its cells as
+  the file has them.
+- **A separator stands between two digits, before the decimal mark.** `1,,2`, `1,234,` and
+  `0.123,4` with `thousands=","` raise `ValueError` with the cell as the file has it, and so does
+  `1.5` with `decimal=","` alone. How many digits stand between two separators is not checked, as
+  in pandas: `1,2,3` is 123.
+- **Each is one mark of punctuation, written out**, or a space for `thousands`. A quote, a
+  backslash, a sign, a letter and a digit are compile errors. So are two of the three that are the
+  same character, and a `comment` that is also the `sep`. A file that writes `1.234` for a
+  thousand therefore needs `decimal=","` beside `thousands="."`.
+
 ## Errors
 
 `DataFrame.read_csv` can fail in two ways, and the function that calls it handles both or
@@ -243,7 +299,7 @@ alone, when the file cannot be made or written.
 
   | The file | `message` |
   | --- | --- |
-  | has no column a field names | `trades.csv: the header has no column 'volume'` |
+  | has no column a field names | `trades.csv: the header has no column 'volume'; it has symbol, price` |
   | holds a cell that is not a value of its field's type | `column 'volume', row 2: could not read '1e3' as i64` |
   | holds a number outside the range of its field's type | `column 'lots', row 2: could not read '70000' as i16` |
   | has an empty cell where the field has no `None` | `column 'volume', row 2: the cell is empty, and the column's type has no None` |
@@ -273,6 +329,11 @@ on one core:
   `nrows=`;
 - a file that is not all ASCII is checked to be UTF-8 there.
 
+`comment=` costs one more pass over the file, on one core. `thousands=` and `decimal=` copy the
+cells of each column of numbers, on every core. A file of a million rows with all three takes
+0.12 s on the same 4 cores and 0.24 s on one of them, where pandas takes 0.16 s. A file read
+without them costs what it did before they were there.
+
 `to_csv` builds the text of every cell before it writes the first, and frees it all before
 it returns. Writing the same million rows
 took 2.5 s, where pandas took 2.0 s.
@@ -295,6 +356,10 @@ took 2.5 s, where pandas took 2.0 s.
 - **The schema chooses the columns.** pandas has `usecols=` for reading some of them. Here a
   column the schema does not name is skipped, and one it names that the file lacks is an
   error.
+- **A comment may have spaces before it.** A line such as `  # note` is skipped with
+  `comment="#"`. pandas makes a row of it, whose first cell is the spaces.
+- **A thousands separator has a digit on each side.** pandas reads `1,,2` and `1,234,` into a
+  column of whole numbers as 12 and 1234. Here both are errors.
 - **Some keywords only**, listed under [Keywords](#keywords). `header=` and `names=` of
   `read_csv`, `usecols=` and the rest are compile errors that name the keyword, never
   ignored. The same holds for `to_csv`: `index=`, `float_format=` and the rest.

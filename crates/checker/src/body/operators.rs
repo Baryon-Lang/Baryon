@@ -89,6 +89,9 @@ impl<'db> Body<'db> {
         if self.adds_generic_arrays(operator, left, right) {
             return left;
         }
+        if operator == Operator::MatrixMultiply && self.float_arrays(left, right) {
+            return self.matrix_product(node, left, right);
+        }
         let unknown = self.lowerer.unknown();
         if relations::is_open(self.db, left) || relations::is_open(self.db, right) {
             let judged = self.outer_kind(left) || self.outer_kind(right);
@@ -298,9 +301,13 @@ impl<'db> Body<'db> {
                 operator.symbol(),
                 self.show(operand)
             );
+            let advice = (operator == Operator::Not)
+                .then(|| self.tree.child(node, Role::Value))
+                .flatten()
+                .and_then(|value| self.negation_note(value, operand));
             return self
                 .lowerer
-                .error(node, &message, "no such operation", None);
+                .error(node, &message, "no such operation", advice.as_deref());
         }
         if self.is_scalar(operand) {
             operand
@@ -316,7 +323,7 @@ impl<'db> Body<'db> {
         let and = self.tree.node(node).operator() == Operator::And;
         let items: Vec<NodeId> = self.tree.children_with(node, Role::Item).collect();
         let entry = self.state.narrowed.clone();
-        for item in items {
+        for &item in &items {
             let found = self.expression(item, Some(boolean));
             // `x is not None and x > 0`: each operand runs only when those before it allow.
             let (yes, no) = self.facts(item);
@@ -326,12 +333,11 @@ impl<'db> Body<'db> {
                     "`{symbol}` needs `bool` operands, found `{}`",
                     self.show(found)
                 );
-                self.lowerer.error(
-                    item,
-                    &message,
-                    "not a `bool`",
-                    Some("compare explicitly, such as `n != 0` or `x is not None`"),
-                );
+                let advice = self
+                    .repeated_question(&items, item, and)
+                    .unwrap_or_else(|| self.operand_note(item, found, !and));
+                self.lowerer
+                    .error(item, &message, "not a `bool`", Some(&advice));
             }
         }
         self.state.narrowed = entry;

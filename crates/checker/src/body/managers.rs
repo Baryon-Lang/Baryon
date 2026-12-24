@@ -108,66 +108,10 @@ impl<'db> Body<'db> {
             errors: Vec::new(),
         });
         for item in items {
-            self.block_end_so_far(statement, &ends);
-            let (Some(value), target) = (
-                self.tree.child(item, Role::Value),
-                self.tree.child(item, Role::Target),
-            ) else {
-                continue;
-            };
-            // `with unsafe:` holds no value.
-            if target.is_none()
-                && self.lowerer.definition(value) == Some(&Definition::Builtin("unsafe"))
-            {
-                unsafe_block = true;
-                continue;
-            }
-            let ty = self.expression(value, None);
-            match self.manager(value, ty) {
-                Some(Ok(manager)) => {
-                    if let TypeKind::Fallible { errors, .. } = manager.exit.returns.kind(self.db) {
-                        ends.extend(errors.iter().copied());
-                    }
-                    consumed.extend(self.enter(item, (value, ty), target, &manager));
-                    continue;
-                }
-                Some(Err(())) => continue,
-                None => {}
-            }
-            match target {
-                Some(target) => {
-                    if let Some(ty) = self.with_file(statement, value, ty) {
-                        self.bind(target, ty, Some(value));
-                        // The block's end closes the file, which consumes it, as `__exit__`
-                        // taking `Owned[Self]` does: the block holds it, and after the block
-                        // it is moved. Before, closing, moving or reassigning `f` in the
-                        // block freed it twice, and a use after the block read freed memory
-                        // (roadmap 1.9.190, Neon's 1.9.974).
-                        if self.tree.kind(target) == SyntaxKind::Name
-                            && let Some(&Definition::Local(binding)) =
-                                self.lowerer.definition(target)
-                        {
-                            self.held.push(Held {
-                                binding,
-                                target,
-                                file: true,
-                                ends: true,
-                            });
-                            consumed.push((binding, target));
-                        }
-                    }
-                }
-                None => {
-                    if self.with_file(statement, value, ty).is_some() {
-                        self.lowerer.error(
-                            value,
-                            "a file in `with` needs a name",
-                            "not named",
-                            Some("name it to use it in the block: `with open(path) as f:`"),
-                        );
-                    }
-                }
-            }
+            unsafe_block |= self.with_item(statement, item, &mut ends, &mut consumed);
+            // The next item starts once this one has entered, so each is a statement of its own
+            // to the rule of decision 0075, as in nested `with` statements (roadmap 1.7.134).
+            self.separate(item);
         }
         self.block_end_so_far(statement, &ends);
         self.unsafe_blocks += usize::from(unsafe_block);
@@ -182,6 +126,81 @@ impl<'db> Body<'db> {
             self.consumed_by_with(binding, target);
         }
         reachable
+    }
+
+    /// Checks `item`, one item of the `with` statement `statement`, and binds its variable. Adds
+    /// the errors its end can fail with to `ends`, and the variable its end moves, with its
+    /// target, to `consumed`. Returns whether it is `unsafe`, which holds no value.
+    fn with_item(
+        &mut self,
+        statement: NodeId,
+        item: NodeId,
+        ends: &mut Vec<Type<'db>>,
+        consumed: &mut Vec<(NodeId, NodeId)>,
+    ) -> bool {
+        self.block_end_so_far(statement, ends);
+        let (Some(value), target) = (
+            self.tree.child(item, Role::Value),
+            self.tree.child(item, Role::Target),
+        ) else {
+            return false;
+        };
+        if target.is_none()
+            && self.lowerer.definition(value) == Some(&Definition::Builtin("unsafe"))
+        {
+            return true;
+        }
+        let ty = self.expression(value, None);
+        match self.manager(value, ty) {
+            Some(Ok(manager)) => {
+                if let TypeKind::Fallible { errors, .. } = manager.exit.returns.kind(self.db) {
+                    ends.extend(errors.iter().copied());
+                }
+                consumed.extend(self.enter(item, (value, ty), target, &manager));
+            }
+            Some(Err(())) => {}
+            None => consumed.extend(self.enter_file(statement, (value, ty), target)),
+        }
+        false
+    }
+
+    /// The `with` item whose value `value`, of type `ty`, is no context manager: a file, bound
+    /// to `target`, or an error. Returns the variable and its target when the block's end closes
+    /// the file it holds.
+    fn enter_file(
+        &mut self,
+        statement: NodeId,
+        (value, ty): (NodeId, Type<'db>),
+        target: Option<NodeId>,
+    ) -> Option<(NodeId, NodeId)> {
+        let ty = self.with_file(statement, value, ty)?;
+        let Some(target) = target else {
+            self.lowerer.error(
+                value,
+                "a file in `with` needs a name",
+                "not named",
+                Some("name it to use it in the block: `with open(path) as f:`"),
+            );
+            return None;
+        };
+        self.bind(target, ty, Some(value));
+        if self.tree.kind(target) != SyntaxKind::Name {
+            return None;
+        }
+        let Some(&Definition::Local(binding)) = self.lowerer.definition(target) else {
+            return None;
+        };
+        // The block's end closes the file, which consumes it, as `__exit__` taking
+        // `Owned[Self]` does: the block holds it, and after the block it is moved. Before,
+        // closing, moving or reassigning `f` in the block freed it twice, and a use after the
+        // block read freed memory (roadmap 1.9.190, Neon's 1.9.974).
+        self.held.push(Held {
+            binding,
+            target,
+            file: true,
+            ends: true,
+        });
+        Some((binding, target))
     }
 
     /// Records that the end of a `with` block consumed the value its `as` target `target`, the

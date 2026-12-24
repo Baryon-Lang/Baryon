@@ -1,0 +1,6 @@
+350d30m00s <Angle 350.5 deg> -41d15m00s <Angle -41.25 deg>
+309d15m00s 309d15m00s 370d30m00s
+2h30m00s <Angle 0.5 rad>
+-101d15m00s arcmin
+[10d00m00s 350d00m00s] <Angle [-5., 80.] deg> [5d00m00s 430d00m00s]
+23h22m00s -41d15m00s

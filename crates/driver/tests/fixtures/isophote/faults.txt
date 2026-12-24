@@ -1,0 +1,17 @@
+bilinear 30.2993 29.7996 223.0773
+nearest_neighbor 30.3422 29.7716 224.1153
+mean 30.2127 29.7807 222.6980
+median 30.3052 29.7928 217.7281
+centre 30.0 30.0
+near an edge 3.0 58.0
+x0 of 0 stays 0.0 29.8
+fixed 40 18.8636 30.0000 30.0000 0.3471 0.7500
+free again 40 18.8636 30.2990 29.7988 0.3494 0.7000
+eps held at 0 40 18.8636 30.2935 29.8009 0.0000 0.0000
+from a circle 40 18.8636 30.2990 29.7988 0.3494 0.7000
+masked centre 32 nan 0
+a pixel of NaN 40 18.8636 30.2990 29.7988 0.3494 0.7000
+flux 229179.194 725.0
+flat 0
+off the image 0
+model of a level galaxy within 0.0224, centre 999.146

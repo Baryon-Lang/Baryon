@@ -77,7 +77,7 @@ What becomes easier, what becomes harder, and what we give up.
 | [0042. Statistics keep NumPy's names and bits, and its functions live in `stats`](0042-statistics.md) | Accepted |
 | [0043. Text tables and `.npy` files are read and written with NumPy's names, as `Array` functions](0043-array-data-files.md) | Accepted |
 | [0044. FITS images and headers are read and written with AstroPy's names, in a `fits` module](0044-fits-images-and-headers.md) | Accepted |
-| [0045. A `DataFrame` has a schema the compiler checks, columns that are arrays, and pandas's names](0045-dataframe.md) | Accepted, amended 2026-11-19 |
+| [0045. A `DataFrame` has a schema the compiler checks, columns that are arrays, and pandas's names](0045-dataframe.md) | Accepted, amended 2026-11-19 and 2026-12-24 |
 | [0046. Plots are drawn with matplotlib's object-oriented names, in a `byplot` module, to SVG first](0046-plotting.md) | Accepted, amended twice on 2026-11-13, on 2026-12-23 and on 2026-12-24 |
 | [0047. NetCDF classic files are read and written with netCDF4's names](0047-netcdf-classic-files.md) | Accepted |
 | [0048. Debug builds compile fast and run unoptimized; Cranelift must earn its place](0048-debug-builds-compile-fast.md) | Accepted |
@@ -143,6 +143,7 @@ What becomes easier, what becomes harder, and what we give up.
 | [0109. scikit-image's functions are in one module, `images.analysis`](0109-scikit-image-functions-in-one-module.md) | Accepted while the image library is a preview |
 | [0112. A list of numbers times a unit is an array with that unit](0112-a-list-beside-a-unit.md) | Accepted |
 | [0113. `_` holds nothing: it takes any value and cannot be read](0113-underscore-holds-nothing.md) | Accepted |
-| [0117. A call follows `/` and `*` in a function's parameters](0117-parameters-passed-in-one-way.md) | Accepted |
-| [0116. Baryon ships `ccdproc`, with ccdproc's names](0116-ccdproc.md) | Accepted |
 | [0115. `signal` follows `scipy.signal`](0115-signal-follows-scipy.md) | Accepted |
+| [0116. Baryon ships `ccdproc`, with ccdproc's names](0116-ccdproc.md) | Accepted |
+| [0117. A call follows `/` and `*` in a function's parameters](0117-parameters-passed-in-one-way.md) | Accepted |
+| [0118. A tuple never changes](0118-tuples-never-change.md) | Accepted |

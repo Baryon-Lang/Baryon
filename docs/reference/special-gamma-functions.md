@@ -147,25 +147,25 @@ How each is computed:
   Below 0 both `erf` and `erfc` use their symmetry.
 - **`ndtr`** is erfc(−x/√2) / 2 with −x/√2 carried as two `f64`s in the same way, so the lower
   tail keeps its digits down to the underflow near −38.5.
-- **`erfinv`** refines a first guess by Halley's method. Above |y| = 0.5 it is
-  `erfcinv(1 − |y|)`, where the subtraction is exact. **`erfcinv`** below 0.5 solves
-  −x² + log erfcx(x) = log q by Newton's method, which stays finite for the smallest `q`.
 - **`ndtri`** is one of three rational functions fitted with mpmath, each a correction to a term
   that is exact or nearly so, which keeps the result within 3 ULP without a refining step
   (roadmap 3.18.38). For q = p − ½ up to 0.45 in size it is 2q plus q times a function of q².
   Beyond, with p taken as 1 − p above ½, it is r = √(−2 log p) less a function of r, in two
   pieces split at r = 8, and what rounding lost in r is found with `fma` and put back.
+- **`erfinv` and `erfcinv`** are `ndtri` over √2 by the same three functions, with p − ½ taken as
+  y/2 and 1 − p as (1 − |y|)/2, or log p as log q − log 2, so that values near 0, near ±1 and for
+  the smallest `q` keep their digits (roadmap 3.18.47).
 - **`log_ndtr`** is log1p(−Φ(−x)) above 0, log Φ(x) down to −20, and log(erfcx(u) / 2) − u²
   with u = −x/√2 below, so it is finite where Φ underflows.
-- **`dawsn`** below 8 is the continued fraction x / (1 + 2x² / (3 − 4x² / (5 + ⋯))), from a
-  depth of 24 levels plus 12 for each unit of |x|, and from 8 out its asymptotic series
-  (1/(2x)) Σ (2k − 1)!! / (2x²)ᵏ.
+- **`dawsn`** is x times a fitted function of x² up to 3.25, and 1/(2x) and a small fitted
+  correction in 1/x² beyond (roadmap 3.18.47).
 - **`wofz`** in the upper half plane uses one of three methods, each where it is accurate: from
-  |z| = 8 out, Laplace's continued fraction, 80 levels deep; below Im z = 0.8, the Taylor
-  series in iy about the real point x, from w(x) = exp(−x²) + (2i/√π) `dawsn(x)`, 60 terms,
-  which keeps Re w's relative accuracy in the wings; elsewhere Weideman's rational
-  approximation of 32 terms. Below the real axis it is 2 exp(−z²) − w(−z). It is Baryon's own,
-  not a port of SciPy's Faddeeva package, so the two differ in their last bits.
+  |z| = 8 out, and from 6 where Im z is 1 or more, Laplace's continued fraction, 23 levels deep at
+  |z| = 6 and fewer farther out; below Im z = 1, the Taylor series in iy about the real point x,
+  from w(x) = exp(−x²) + (2i/√π) `dawsn(x)`, which stops at the term that changes nothing and
+  keeps Re w's relative accuracy in the wings; elsewhere Weideman's rational approximation of 32 terms.
+  Below the real axis it is 2 exp(−z²) − w(−z). It is Baryon's own, not a port of SciPy's Faddeeva
+  package, so the two differ in their last bits.
 
 At the ends of their ranges they give what SciPy gives: `erf(±inf)` is ±1, `erfc(inf)` 0,
 `erfcx(-inf)` ∞, `erfinv(±1.0)` ±∞, `erfcinv(0.0)` ∞ and `erfcinv(2.0)` −∞, `ndtri(0.0)` −∞
@@ -230,9 +230,10 @@ How each is computed:
   difference, x b − a (1 − x), formed with `fma`, since r rounded near 1 and multiplied by a
   shape of 1e15 would leave the exponent 0.1 off.
 - **The inverses** start from Wilson and Hilferty's normal approximation or from the
-  leading power of the series, and refine by Newton's method on the logarithm of the smaller
-  of the value and its complement, so a target of 1e-300 is reached as surely as 0.5.
-  `betaincinv` keeps a bracket and bisects whenever a Newton step leaves it.
+  leading power of the series, and refine by Halley's method on the logarithm of the smaller
+  of the value and its complement, so a target of 1e-300 is reached as surely as 0.5. They stop at
+  the step whose own error is below an ULP, after two or three values of P or Iₓ for most
+  arguments (roadmap 3.18.48). `betaincinv` keeps a bracket and bisects whenever a step leaves it.
 
 ### Accuracy in the tails
 

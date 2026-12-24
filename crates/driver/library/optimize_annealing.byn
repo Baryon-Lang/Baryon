@@ -1,0 +1,338 @@
+"""`dual_annealing`, a search of a whole box by random jumps that shrink (roadmap 3.20.14). An
+internal file: a program imports from `optimize`.
+
+It follows SciPy 1.18's Python (`scipy/optimize/_dual_annealing.py`, BSD licence) and draws the same
+random numbers in the same order, so a seed gives SciPy's search.
+"""
+
+from math import exp, fmod, inf, isfinite, log, pi, sin, sqrt
+from optimize_minimize import minimize
+from random import Generator, default_rng
+from special import gammaln
+
+_FAR: Final[f64] = 1.0e8
+"""The longest jump."""
+
+
+class AnnealingResult(Struct):
+    """What `dual_annealing` gives, with the fields of SciPy's result."""
+
+    x: Array[f64, 1]
+    """The best point."""
+    fun: f64
+    """The value there."""
+    nit: int
+    """How many rounds there were."""
+    nfev: int
+    """How many times the function was called."""
+    njev: int
+    """How many gradients the searches from good points took."""
+    status: int
+    """0."""
+    success: bool
+    """False if `maxfun` ended the search."""
+    message: str
+    """Why the search ended."""
+
+
+class _Jumps(Struct):
+    """Random jumps after Tsallis and Stariolo: mostly short, sometimes very long."""
+
+    rng: Generator
+    """Where the random numbers come from."""
+    lower: Array[f64, 1]
+    """The least value of each variable."""
+    width: Array[f64, 1]
+    """The range of each."""
+    visit: f64
+    """How heavy the tail of the jumps is."""
+    front: f64
+    """A factor of the length that does not depend on the temperature."""
+    back: f64
+    """Another."""
+
+    def length(self: InOut[Self], temperature: f64, x: f64, y: f64) -> f64:
+        """The jump that two normal numbers make at a temperature."""
+        q = self.visit
+        spread = self.front * exp(log(temperature) / (q - 1.0))
+        shrunk = x * exp(-(q - 1.0) * log(self.back / spread) / (3.0 - q))
+        return shrunk / exp((q - 1.0) * log(abs(y)) / (3.0 - q))
+
+    def inside(self, value: f64, j: int) -> f64:
+        """A value brought into its range, as if the range went on in a circle."""
+        width = self.width[j]
+        found = fmod(fmod(value - self.lower[j], width) + width, width) + self.lower[j]
+        return found + 1.0e-10 if abs(found - self.lower[j]) < 1.0e-10 else found
+
+    def jumped(self: InOut[Self], x: Array[f64, 1], step: int, temperature: f64) -> Array[f64, 1]:
+        """`x` after a jump: of every variable in the first steps of a round, then of each alone."""
+        n = len(x)
+        found = x.copy()
+        if step < n:
+            normal = self.rng.standard_normal((n, 2))
+            up = self.rng.random()
+            down = self.rng.random()
+            for j in range(n):
+                jump = self.length(temperature, normal[j, 0], normal[j, 1])
+                if jump > _FAR:
+                    jump = _FAR * up
+                elif jump < -_FAR:
+                    jump = -_FAR * down
+                found[j] = self.inside(jump + x[j], j)
+            return found
+        first = self.rng.standard_normal()
+        jump = self.length(temperature, first, self.rng.standard_normal())
+        if jump > _FAR:
+            jump = _FAR * self.rng.random()
+        elif jump < -_FAR:
+            jump = -_FAR * self.rng.random()
+        found[step - n] = self.inside(jump + x[step - n], step - n)
+        return found
+
+    def anywhere(self: InOut[Self]) -> Array[f64, 1]:
+        """A point drawn from the whole box."""
+        drawn = self.rng.random(len(self.lower))
+        return self.lower + self.width * drawn
+
+
+class _State(Struct):
+    """Where a search stands."""
+
+    x: Array[f64, 1]
+    """The point it jumps from."""
+    fun: f64
+    """The value there."""
+    best: Array[f64, 1]
+    """The best point so far."""
+    least: f64
+    """The value there."""
+    kept: Array[f64, 1]
+    """The last point taken although it was worse, where the next search near by starts."""
+    kept_fun: f64
+    """The value there."""
+    stale: int
+    """How many rounds brought nothing better."""
+    patience: int
+    """After how many such rounds to search near by."""
+    improved: bool
+    """Whether this round brought a better point."""
+    calls: int
+    """Calls of the function."""
+    gradients: int
+    """Gradients taken."""
+
+
+def _jumping(
+    lower: Array[f64, 1], upper: Array[f64, 1], visit: f64, rng: Owned[Generator]
+) -> _Jumps:
+    """The jumps for a box."""
+    second = exp((4.0 - visit) * log(visit - 1.0))
+    third = exp((2.0 - visit) * log(2.0) / (visit - 1.0))
+    front = sqrt(pi) * second / (third * (3.0 - visit))
+    fifth = 1.0 / (visit - 1.0) - 0.5
+    turn = pi * (1.0 - fifth)
+    back = turn / sin(turn) / exp(gammaln(2.0 - fifth))
+    return _Jumps(rng, lower.copy(), upper - lower, visit, front, back)
+
+
+def _near[*Ts](
+    func: Callable[[Array[f64, 1], *Ts], f64], args: tuple[*Ts], state: InOut[_State],
+    start: Array[f64, 1], value: f64, lower: Array[f64, 1], upper: Array[f64, 1],
+) -> Raises[tuple[f64, Array[f64, 1]], ValueError]:
+    """The best point near `start`, by L-BFGS-B, or `start` if that finds none."""
+    most = min(max(6 * len(start), 100), 1000)
+    found = minimize(
+        func, start, args, method="L-BFGS-B", bounds=(lower.copy(), upper.copy()), maxiter=most
+    )
+    state.calls += found.nfev
+    state.gradients += found.njev
+    fits = isfinite(found.fun) and found.fun < value
+    for j in range(len(start)):
+        fits = fits and found.x[j] >= lower[j] and found.x[j] <= upper[j]
+    if fits:
+        return found.fun, found.x.copy()
+    return value, start.copy()
+
+
+def dual_annealing[*Ts](
+    func: Callable[[Array[f64, 1], *Ts], f64],
+    bounds: tuple[Array[f64, 1], Array[f64, 1]],
+    args: tuple[*Ts] = (),
+    maxiter: int = 1000,
+    *,
+    initial_temp: f64 = 5230.0,
+    restart_temp_ratio: f64 = 2.0e-5,
+    visit: f64 = 2.62,
+    accept: f64 = -5.0,
+    maxfun: int = 10000000,
+    rng: int | None = None,
+    no_local_search: bool = False,
+    x0: Array[f64, 1] | None = None,
+) -> Raises[AnnealingResult, ValueError]:
+    """The least value of `func(x, *args)` anywhere in the box `bounds=(lb, ub)`, by annealing, as
+    `scipy.optimize.dual_annealing`. It jumps at random, far while the temperature is high and less
+    far as it falls, takes a worse point now and then, and searches near the good ones with
+    L-BFGS-B. It always runs `maxiter` rounds, so it suits a cheap function with many valleys.
+
+    Give a seed as `rng` for the same search each time.
+
+    # Errors
+
+    Raises `ValueError` if the bounds are not finite and in order, `restart_temp_ratio` is not
+    between 0 and 1, `x0` has another length, or the function is not finite at a thousand points.
+
+    # Examples
+
+    ```python
+    from math import cos, pi
+    from optimize import dual_annealing
+
+
+    def waves(x: Array[f64, 1]) -> f64:
+        return sum([value * value - 10.0 * cos(2.0 * pi * value) + 10.0 for value in x])
+
+
+    def main() -> Raises[None, ValueError]:
+        box = (Array([-5.0, -4.0]), Array([4.0, 5.0]))
+        found = dual_annealing(waves, box, maxiter=100, rng=1)
+        assert found.fun < 1e-8
+    ```
+    """
+    lower = bounds[0].copy()
+    upper = bounds[1].copy()
+    n = len(lower)
+    if len(upper) != n:
+        raise ValueError("Bounds do not have the same dimensions")
+    if not (restart_temp_ratio > 0.0 and restart_temp_ratio < 1.0):
+        raise ValueError("Restart temperature ratio has to be in range (0, 1)")
+    for j in range(n):
+        if not (isfinite(lower[j]) and isfinite(upper[j])):
+            raise ValueError("Some bounds values are inf values or nan values")
+        if lower[j] >= upper[j]:
+            raise ValueError("Bounds are not consistent min < max")
+    jumps = _jumping(lower, upper, visit, default_rng() if rng is None else default_rng(rng))
+    start = jumps.anywhere() if x0 is None else x0.copy()
+    if len(start) != n:
+        raise ValueError("Bounds size does not match x0")
+    state = _State(
+        start.copy(), inf, start.copy(), inf, start.copy(), inf, 0, 1000, True, 0, 0
+    )
+    _restarted(func, args, state, jumps, start)
+    state.best = state.x.copy()
+    state.least = state.fun
+    state.kept = state.x.copy()
+    state.kept_fun = state.fun
+    first = exp((visit - 1.0) * log(2.0)) - 1.0
+    rounds = 0
+    message = ""
+    success = True
+    while message == "":
+        for i in range(maxiter + 1):
+            temperature = initial_temp * first / (exp((visit - 1.0) * log(i + 2.0)) - 1.0)
+            if rounds >= maxiter:
+                message = "Maximum number of iteration reached"
+                break
+            if temperature < initial_temp * restart_temp_ratio:
+                again = jumps.anywhere()
+                _restarted(func, args, state, jumps, again)
+                break
+            step = temperature / (i + 1.0)
+            _round(func, args, state, jumps, temperature, step, i, accept, maxfun)
+            if state.calls >= maxfun:
+                message = "Maximum number of function call reached during annealing"
+            elif not no_local_search:
+                message = _improve(func, args, state, jumps, step, maxfun, lower, upper)
+            if message != "":
+                success = False
+                break
+            rounds += 1
+    return AnnealingResult(
+        state.best.copy(), state.least, rounds, state.calls, state.gradients, 0, success, message
+    )
+
+
+def _restarted[*Ts](
+    func: Callable[[Array[f64, 1], *Ts], f64], args: tuple[*Ts], state: InOut[_State],
+    jumps: InOut[_Jumps], start: Array[f64, 1],
+) -> Raises[None, ValueError]:
+    """Goes on from `start`, or from the first point drawn where the function is finite."""
+    state.x = start.copy()
+    for tries in range(1001):
+        state.fun = func(state.x, *args)
+        state.calls += 1
+        if isfinite(state.fun):
+            return
+        state.x = jumps.anywhere()
+    raise ValueError(
+        "Stopping algorithm because function create NaN or (+/-) infinity values even with"
+        " trying new random parameters"
+    )
+
+
+def _round[*Ts](
+    func: Callable[[Array[f64, 1], *Ts], f64], args: tuple[*Ts], state: InOut[_State],
+    jumps: InOut[_Jumps], temperature: f64, step: f64, round: int, accept: f64, maxfun: int,
+):
+    """The jumps of one round: two for each variable."""
+    state.stale += 1
+    state.improved = round == 0
+    for j in range(2 * len(state.x)):
+        trial = jumps.jumped(state.x, j, temperature)
+        value = func(trial, *args)
+        state.calls += 1
+        if value < state.fun:
+            state.x = trial.copy()
+            state.fun = value
+            if value < state.least:
+                state.best = trial.copy()
+                state.least = value
+                state.improved = True
+                state.stale = 0
+        else:
+            chance = 1.0 - (1.0 - accept) * (value - state.fun) / step
+            taken = 0.0 if chance <= 0.0 else exp(log(chance) / (1.0 - accept))
+            if jumps.rng.random() <= taken:
+                state.x = trial.copy()
+                state.fun = value
+                state.kept = trial.copy()
+            if state.stale >= state.patience and (j == 0 or state.fun < state.kept_fun):
+                state.kept_fun = state.fun
+                state.kept = state.x.copy()
+        if state.calls >= maxfun:
+            return
+
+
+def _improve[*Ts](
+    func: Callable[[Array[f64, 1], *Ts], f64], args: tuple[*Ts], state: InOut[_State],
+    jumps: InOut[_Jumps], step: f64, maxfun: int, lower: Array[f64, 1], upper: Array[f64, 1],
+) -> Raises[str, ValueError]:
+    """Searches near the best point if it is new, and near the kept one after rounds without gain.
+    Returns why the whole search must end, or no text."""
+    if state.improved:
+        start = state.best.copy()
+        known = state.least
+        value, x = _near(func, args, state, start, known, lower, upper)
+        if value < state.least:
+            state.stale = 0
+            state.least = value
+            state.best = x.copy()
+            state.fun = value
+            state.x = x.copy()
+        if state.calls >= maxfun:
+            return "Maximum number of function call reached during local search"
+    if state.stale >= state.patience:
+        start = state.kept.copy()
+        known = state.kept_fun
+        value, x = _near(func, args, state, start, known, lower, upper)
+        state.kept = x.copy()
+        state.kept_fun = value
+        state.stale = 0
+        state.patience = len(state.x)
+        if value < state.least:
+            state.least = value
+            state.best = x.copy()
+            state.fun = value
+            state.x = x.copy()
+        if state.calls >= maxfun:
+            return "Maximum number of function call reached during dual annealing"
+    return ""

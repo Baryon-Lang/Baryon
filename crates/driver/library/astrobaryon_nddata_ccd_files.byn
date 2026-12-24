@@ -10,8 +10,8 @@ from astrobaryon_nddata_ccd import CCDData
 
 
 def fits_ccddata_reader(
-    filename: str, hdu: int = 0, unit: str | None = None, hdu_uncertainty: str = "UNCERT",
-    hdu_mask: str = "MASK",
+    filename: str, hdu: int = 0, unit: str | None = None, hdu_uncertainty: str | None = "UNCERT",
+    hdu_mask: str | None = "MASK", *, key_uncertainty_type: str = "UTYPE",
 ) -> Raises[CCDData, OSError | ValueError | KeyError]:
     """The image of a FITS file, as `CCDData.read` reads it, with the same options and errors.
 
@@ -23,13 +23,18 @@ def fits_ccddata_reader(
     print(fits_ccddata_reader("small.fits").data)
     ```
     """
-    return CCDData.read(filename, hdu, unit, hdu_uncertainty, hdu_mask)
+    return CCDData.read(
+        filename, hdu, unit, hdu_uncertainty, hdu_mask, key_uncertainty_type=key_uncertainty_type
+    )
 
 
 def fits_ccddata_writer(
-    ccd_data: CCDData, filename: str, hdu_mask: str = "MASK", hdu_uncertainty: str = "UNCERT",
-    overwrite: bool = False,
+    ccd_data: CCDData, filename: str, hdu_mask: str | None = "MASK",
+    hdu_uncertainty: str | None = "UNCERT", overwrite: bool = False, *,
+    key_uncertainty_type: str = "UTYPE",
 ) -> Raises[None, OSError | ValueError]:
     """Writes `ccd_data` as a FITS file, as `CCDData.write` does, with the same options and
     errors."""
-    ccd_data.write(filename, hdu_mask, hdu_uncertainty, overwrite)
+    ccd_data.write(
+        filename, hdu_mask, hdu_uncertainty, overwrite, key_uncertainty_type=key_uncertainty_type
+    )

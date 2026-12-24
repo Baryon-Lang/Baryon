@@ -337,3 +337,32 @@ fn typed_bodies_record_what_lowering_reads() {
         .map(|(_, &ty)| show(ty));
     assert_eq!(z.as_deref(), Some("f64"));
 }
+
+/// Most functions of a small program are the library's, found by following its calls. Every core
+/// takes part in making them, and which one finishes first may not show.
+#[test]
+fn library_functions_have_the_same_text_every_time() {
+    let compiled = || {
+        let mut session = Session::new();
+        let program = "\
+from astrobaryon import units as u
+from astrobaryon.coordinates import SkyCoord
+
+
+def main() -> Raises[None, ValueError]:
+    m31 = SkyCoord(10.684 * u.deg, 41.269 * u.deg)
+    print(m31.galactic.l)
+";
+        session.add_file("main.byn", program).unwrap();
+        let modules = session.compile_parts(Some("/sim"), Profile::Debug, 4);
+        modules.unwrap()
+    };
+    let first = compiled();
+    let functions: usize = (first.iter())
+        .map(|module| module.matches("\ndefine ").count())
+        .sum();
+    assert!(functions > 100, "{functions}");
+    for _ in 0..3 {
+        assert_eq!(compiled(), first);
+    }
+}

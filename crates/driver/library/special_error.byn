@@ -1,11 +1,11 @@
-"""The error function family for `special` (roadmap 3.18.3): `erf`, `erfc`, `erfcx`,
-`erfinv`, `erfcinv`, the normal distribution's `ndtr` and `log_ndtr`, and Dawson's
-integral `dawsn`.
+"""The error function family for `special` (roadmap 3.18.3): `erf`, `erfc`, `erfcx`, the normal
+distribution's `ndtr` and `log_ndtr`, and Dawson's integral `dawsn`. The inverses are in
+`special_ndtri`.
 
 The compiler reads this file for `<std>/special.byn`; a program cannot import it.
 """
 
-from math import exp, floor, fma, inf, isnan, log, log1p, nan, pi, sqrt
+from math import exp, fma, inf, isnan, log, log1p, nan
 
 
 _SQRT_PI: Final = 1.7724538509055159  # √π, rounded to f64
@@ -13,6 +13,7 @@ _TWO_OVER_SQRT_PI: Final = 1.1283791670955126  # 2/√π
 _ONE_OVER_SQRT_TWO: Final = 0.7071067811865476  # 1/√2, rounded to f64
 _SPLITTER: Final = 134217729.0  # 2²⁷ + 1, which splits an `f64` into two halves
 _ONE_OVER_SQRT_TWO_LOW: Final = -4.833646656726457e-17  # 1/√2 minus `_ONE_OVER_SQRT_TWO`
+_DAWSON_FAR: Final = 0.0275  # 1/x² at x = 6.03, from where one polynomial gives `dawsn`
 
 
 def square(x: f64) -> tuple[f64, f64]:
@@ -20,7 +21,7 @@ def square(x: f64) -> tuple[f64, f64]:
     1e150 in size. exp(−x²) of a rounded square is off by 2x² times its rounding, about 1,400 ULP
     at x = 26; exp(−high) (1 − low) is not.
 
-    It is Dekker's method, x split into a part of 26 bits, whose square is exact, and the rest:
+    It is Dekker's method, x split into two parts of 26 bits, whose three products are exact:
     where a program is built for processors without a fused multiply-add, `fma` is a call."""
     if abs(x) > 1.0e150:
         high = x * x
@@ -28,7 +29,8 @@ def square(x: f64) -> tuple[f64, f64]:
     high = x * x
     scaled = _SPLITTER * x
     top = scaled - (scaled - x)
-    return (high, (top * top - high) + (x + top) * (x - top))
+    rest = x - top
+    return (high, ((top * top - high) + 2.0 * top * rest) + rest * rest)
 
 
 def _erf_small(x: f64) -> f64:
@@ -240,98 +242,6 @@ def erfcx(x: f64) -> f64:
     return 2.0 * growth - _erfcx_positive(-x)
 
 
-def _erfinv_guess(y: f64) -> f64:
-    """A first guess at erfinv(y) for |y| below 1, good to about 0.2 percent: Winitzki's
-    formula with a = 0.147."""
-    a = 0.147
-    logarithm = log1p(-y * y)
-    first = 2.0 / (pi * a) + 0.5 * logarithm
-    value = sqrt(sqrt(first * first - logarithm / a) - first)
-    if y < 0.0:
-        return -value
-    return value
-
-
-def erfinv(y: f64) -> f64:
-    """The inverse of the error function, as `scipy.special.erfinv`: the `x` with
-    erf(x) = y, for `y` from −1 to 1.
-
-    ±∞ at ±1 and NaN outside [−1, 1]. Halley's method refines a first guess until a step
-    changes nothing; above |y| = 0.5 the work moves to `erfcinv(1 − |y|)`, where the
-    subtraction is exact, so values near ±1 keep their precision.
-
-    ```python
-    from special import erfinv
-
-    print(erfinv(0.5))  # 0.4769362762044699
-    ```
-    """
-    if isnan(y) or abs(y) > 1.0:
-        return nan
-    if abs(y) == 1.0:
-        return y * inf
-    if abs(y) > 0.5:
-        value = erfcinv(1.0 - abs(y))
-        if y < 0.0:
-            return -value
-        return value
-    if y == 0.0:
-        return y
-    x = _erfinv_guess(y)
-    for _ in range(6):
-        error = erf(x) - y
-        slope = _TWO_OVER_SQRT_PI * exp(-x * x)
-        step = error / (slope * (1.0 + x * error / slope))
-        x -= step
-        if abs(step) <= 1.0e-17 * abs(x):
-            break
-    return x
-
-
-def erfcinv(q: f64) -> f64:
-    """The inverse of the complementary error function, as `scipy.special.erfcinv`: the `x`
-    with erfc(x) = q, for `q` from 0 to 2.
-
-    ∞ at 0, −∞ at 2 and NaN outside [0, 2]. Below 0.5 Newton's method solves
-    log erfc(x) = log q, written as −x² + log erfcx(x), which stays finite for the smallest
-    `q`, so `erfcinv(1e-300)` keeps its digits; from 0.5 to 1.5 it is `erfinv(1 − q)`.
-
-    ```python
-    from special import erfcinv
-
-    print(erfcinv(1e-10))   # 4.572824967389486
-    ```
-    """
-    if isnan(q) or q < 0.0 or q > 2.0:
-        return nan
-    if q == 0.0:
-        return inf
-    if q == 2.0:
-        return -inf
-    if q > 1.5:
-        return -erfcinv(2.0 - q)
-    if q >= 0.5:
-        return erfinv(1.0 - q)
-    target = log(q)
-    t = -target
-    x = sqrt(max(t - 0.5 * log(pi * t), 0.01))
-    for _ in range(12):
-        scaled = _erfcx_any(x)
-        error = -x * x + log(scaled) - target
-        step = error * _SQRT_PI * scaled / 2.0
-        x += step
-        if abs(step) <= 1.0e-17 * x:
-            break
-    return x
-
-
-def _erfcx_any(x: f64) -> f64:
-    """`erfcx(x)` for any `x` from 0 up, which Newton's method in `erfcinv` can reach."""
-    if x >= 0.5:
-        return _erfcx_positive(x)
-    return erfcx(x)
-
-
 def _erfc_of_sum(high: f64, low: f64) -> f64:
     """erfc(high + low) for a `low` below half a ULP of `high`: erfc(high) plus the first
     term of its Taylor series, −low (2/√π) exp(−high²)."""
@@ -400,13 +310,82 @@ def log_ndtr(x: f64) -> f64:
     return log(0.5 * scaled) - square_high - (square_low + 2.0 * high * low) + low * slope
 
 
+def _dawson_below(square: f64) -> f64:
+    """F(x) / x for Dawson's integral F and `square`, x², up to 3.25²: a ratio of polynomials in
+    x², each summed in two halves so that they run side by side."""
+    even_square = square * square
+    top = 8.480343686288156e-10
+    top = top * even_square + 9.527640795348501e-07
+    top = top * even_square + 0.00035252690054574803
+    top = top * even_square + 0.04226604175667135
+    top = top * even_square + 1.0
+    top_odd = 1.1336081447799667e-11
+    top_odd = top_odd * even_square + 1.939777748699836e-08
+    top_odd = top_odd * even_square + 3.060806747548975e-06
+    top_odd = top_odd * even_square - 0.000852343575003297
+    top_odd = top_odd * even_square - 0.09180220792991726
+    bottom = 2.3975287022922555e-11
+    bottom = bottom * even_square + 5.205408460053577e-08
+    bottom = bottom * even_square + 2.3229781834762845e-05
+    bottom = bottom * even_square + 0.003486442141828749
+    bottom = bottom * even_square + 0.15884234758118804
+    bottom = bottom * even_square + 1.0
+    bottom_odd = 1.4859315326756196e-09
+    bottom_odd = bottom_odd * even_square + 1.2712190095181953e-06
+    bottom_odd = bottom_odd * even_square + 0.0003253200214783189
+    bottom_odd = bottom_odd * even_square + 0.027935842006342075
+    bottom_odd = bottom_odd * even_square + 0.5748644587367484
+    return (top + square * top_odd) / (bottom + square * bottom_odd)
+
+
+def _dawson_above(z: f64) -> f64:
+    """2x F(x) − 1 for `z`, 1/x², with x from 3.25 up: z times a ratio of polynomials to x = 6, and
+    z times one polynomial from there, where 1 is nearly all of 2x F(x)."""
+    if z > _DAWSON_FAR:
+        u = z - _DAWSON_FAR
+        square = u * u
+        top = -65677938.48196387
+        top = top * square + 4684257.033349182
+        top = top * square + 123000.04167368029
+        top = top * square + 533.4784933655059
+        top = top * square + 0.5221994731357181
+        top_odd = 1354142950.1696904
+        top_odd = top_odd * square + 37236601.47213818
+        top_odd = top_odd * square - 388179.8047082525
+        top_odd = top_odd * square - 5517.932369810505
+        top_odd = top_odd * square - 9.657827710397575
+        bottom = -271554062.8305802
+        bottom = bottom * square + 9731076.72304061
+        bottom = bottom * square + 251047.38092506112
+        bottom = bottom * square + 1050.2583637581442
+        bottom = bottom * square + 1.0
+        bottom_odd = 2022611877.401551
+        bottom_odd = bottom_odd * square + 55402804.70494722
+        bottom_odd = bottom_odd * square - 1123218.891314238
+        bottom_odd = bottom_odd * square - 12240.822426528643
+        bottom_odd = bottom_odd * square - 20.16259273953841
+        return z * ((top + u * top_odd) / (bottom + u * bottom_odd))
+    square = z * z
+    even = 72966263.24074574
+    even = even * square + 352399.7141805328
+    even = even * square + 1173.3870390587672
+    even = even * square + 29.53847338062913
+    even = even * square + 1.8750000458483844
+    even = even * square + 0.5000000000000037
+    odd = -5716178.948944529
+    odd = odd * square + 548.7255843275924
+    odd = odd * square + 161.24462002288536
+    odd = odd * square + 6.562474461896503
+    odd = odd * square + 0.7499999999681697
+    return z * (even + z * odd)
+
+
 def dawsn(x: f64) -> f64:
     """Dawson's integral, F(x) = exp(−x²) ∫₀ˣ exp(t²) dt, as `scipy.special.dawsn`.
 
-    An odd function, largest at x ≈ 0.924 with F ≈ 0.541, and about 1/(2x) far out. Below 8
-    it is the continued fraction x / (1 + 2x² / (3 − 4x² / (5 + 6x² / (7 − ⋯)))), evaluated
-    from a depth that grows with x; from 8 out, the asymptotic series
-    (1/(2x)) Σ (2k − 1)!! / (2x²)ᵏ.
+    An odd function, largest at x ≈ 0.924 with F ≈ 0.541, and about 1/(2x) far out. It is one of
+    three fitted formulas (roadmap 3.18.47): x times a function of x² up to 3.25, and 1/(2x) and a
+    small correction in 1/x² beyond.
 
     ```python
     from special import dawsn
@@ -416,25 +395,8 @@ def dawsn(x: f64) -> f64:
     """
     if isnan(x):
         return nan
-    size = abs(x)
-    if size >= 8.0:
-        w = 0.5 / (size * size)
-        if w == 0.0:
-            return 0.5 / x
-        total = 1.0
-        term = 1.0
-        for k in range(1, 30):
-            term *= (2.0 * k - 1.0) * w
-            total += term
-            if term <= 1.0e-17 * total:
-                break
-        return total * 0.5 / x
-    depth = 24 + 12 * floor(size)
-    w = 2.0 * x * x
-    t = 2.0 * depth + 1.0
-    for k in range(depth, 0, -1):
-        if k % 2 == 1:
-            t = 2.0 * k - 1.0 + k * w / t
-        else:
-            t = 2.0 * k - 1.0 - k * w / t
-    return x / t
+    if abs(x) < 3.25:
+        return x * _dawson_below(x * x)
+    inverse = 1.0 / x
+    half = 0.5 * inverse
+    return half + half * _dawson_above(inverse * inverse)

@@ -1,0 +1,37 @@
+from math import inf, nan
+from astrobaryon.nddata import CCDData, Uncertainty
+from ccdproc import Combiner, combine
+
+
+def spread(errors: Uncertainty | None) -> None:
+    if errors is not None:
+        print(errors.array)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    frames: list[CCDData] = []
+    for k in range(5):
+        image: Array[f64, 2] = Array.zeros((2, 4))
+        for i in range(2):
+            for j in range(4):
+                image[i, j] = 100.0 + float((i * 7 + j * 13 + k * 29) % 11)
+        image[0, 0] = inf
+        image[0, 1] = -inf
+        if k < 3:
+            image[0, 2] = inf
+        if k == 1:
+            image[1, 0] = -inf
+        if k != 2:
+            image[1, 1] = nan
+        frames.append(CCDData(image, unit="adu"))
+    for method in ["average", "median", "sum"]:
+        whole = combine(frames, method=method)
+        print(method)
+        print(whole.data)
+        spread(whole.uncertainty)
+    clipped = Combiner(frames)
+    clipped.sigma_clipping(low_thresh=1.2, high_thresh=1.2)
+    kept = clipped.median_combine()
+    print("clipped")
+    print(kept.data)
+    print(kept.mask)

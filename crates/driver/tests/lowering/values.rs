@@ -393,11 +393,11 @@ fn none_in_a_list_of_unions_is_an_error() {
     assert_eq!(
         lower(program, "missing"),
         "\
-error: lowering does not handle `in` on a list of `Cat | Dog | None` yet
+error: the compiler cannot handle `in` on a list of `Cat | Dog | None` yet
   --> main.byn:10:15
    |
 10 |     print(None in pets)
-   |               ^^^^^^^^ not lowered yet
-   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
+   |               ^^^^^^^^ not built yet
+   = note: this is a gap in the compiler, not a mistake in the program: write this part another way for now"
     );
 }

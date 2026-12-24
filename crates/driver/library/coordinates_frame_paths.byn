@@ -22,9 +22,9 @@ from astrobaryon_frames import (
     mean_ecliptic_to_icrs, precession_matrix, rotate, wrap_longitude,
 )
 from coordinates_frames import (
-    ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GALACTIC_FRAME, ICRS_FRAME,
-    SUPERGALACTIC_FRAME, TRUE_ECLIPTIC_FRAME, default_equinox, frame_has_equinox, is_fk4,
-    is_rest,
+    ECLIPTIC_FRAME, FK4_FRAME, FK4_NO_E_FRAME, FK5_FRAME, GALACTIC_FRAME, GALACTIC_LSR_FRAME,
+    ICRS_FRAME, SUPERGALACTIC_FRAME, TRUE_ECLIPTIC_FRAME, default_equinox, frame_has_equinox,
+    is_fk4, is_rest,
 )
 from coordinates_frames_lsr import solar_velocity
 from coordinates_frames_more import (
@@ -88,7 +88,7 @@ def _parent(code: int) -> int:
         return FK5_FRAME
     if code == FK4_FRAME:
         return FK4_NO_E_FRAME
-    if code == SUPERGALACTIC_FRAME:
+    if code == SUPERGALACTIC_FRAME or code == GALACTIC_LSR_FRAME:
         return GALACTIC_FRAME
     if code == ICRS_FRAME:
         return -1

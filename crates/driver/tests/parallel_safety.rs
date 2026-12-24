@@ -38,7 +38,7 @@ def run(d: InOut[dict[i64, f64]], n: i64):
   |
 2 |     for i in prange(n):
   |              --------- iterations run in parallel
-  = note: a shared variable is written in a parallel loop only as a reduction: `x += e`, `x -= e`, `x *= e`, `x = min(x, e)` or `x = max(x, e)`
+  = note: several iterations run at once, so none may add to a shared collection; make an array before the loop, `results = Array.zeros(n)`, and let each iteration write its own element, `results[i] = ...`
   = note: to keep a value for one iteration, assign a new variable inside the loop"
     );
 }

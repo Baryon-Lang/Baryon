@@ -48,12 +48,12 @@ def refused_datetime(days: list[str], want: str) -> Raises[None, ValueError]:
     """Checks that reading `datetime` of the times `days`, and of the last alone, raises
     `want`."""
     try:
-        same(Time(days).datetime[0], "an error", "datetime of many")
+        same(str(Time(days).datetime[0]), "an error", "datetime of many")
     except ValueError as error:
         same(error.message, want, "datetime of many")
     last = Time(days[len(days) - 1])
     try:
-        same(last.datetime, "an error", "datetime")
+        same(str(last.datetime), "an error", "datetime")
     except ValueError as error:
         same(error.message, want, "datetime")
 
@@ -80,7 +80,7 @@ def main() -> Raises[None, ValueError | IERSRangeError]:
     )
     refused_datetime(["2016-12-31 12:00:00", "2016-12-31 23:59:60.5"], leap)
     try:
-        same(Time(1e6, format="jd").datetime, "an error", "datetime of an early year")
+        same(str(Time(1e6, format="jd").datetime), "an error", "datetime of an early year")
     except ValueError as error:
         same(error.message, "year -1975 is out of range", "datetime of an early year")
 

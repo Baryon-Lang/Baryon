@@ -74,13 +74,15 @@ pub(crate) struct WithEnd<'db> {
 }
 
 impl<'db> Builder<'db> {
-    /// The `with` statement `statement` from its item `items[0]` on, when the checker recorded
-    /// a call of `__enter__` for that item: enters it, lowers the rest of the items and the
+    /// The `with` statement `statement` from its item `item` on, when the checker recorded a
+    /// call of `__enter__` for that item: enters it, lowers `rest`, the items after it, and the
     /// body inside it, and exits it. Returns `false`, doing nothing, for any other item.
-    pub(crate) fn with_manager(&mut self, statement: NodeId, items: &[NodeId]) -> bool {
-        let Some((&item, rest)) = items.split_first() else {
-            return false;
-        };
+    pub(crate) fn with_manager(
+        &mut self,
+        statement: NodeId,
+        item: NodeId,
+        rest: &[NodeId],
+    ) -> bool {
         if !matches!(
             self.typed.call(item).map(|call| &call.callee),
             Some(types::Callee::Method(_))
@@ -135,12 +137,7 @@ impl<'db> Builder<'db> {
             node: item,
         };
         self.enter_with(end);
-        if !self.with_manager(statement, rest) {
-            match rest {
-                [] => self.block(statement, Role::Body),
-                _ => self.unsupported(rest[0], "a file in the same `with` as a context manager"),
-            }
-        }
+        self.with_items(statement, rest);
         self.leave_with();
         true
     }

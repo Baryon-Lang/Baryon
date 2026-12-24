@@ -127,3 +127,17 @@ module gains the same call (roadmap 1.14.31).
   does, so about one number in a million may differ in its last digit between two systems. A
   correctly rounded logarithm would give one number everywhere and differ from NumPy's on the
   same machine at that rate.
+
+## Amendment, 2026-12-24: Python's `Random`, as a class
+
+Programs from Python's tutorials draw with `random.randint`, `random.choice` and `random.shuffle`.
+The module gains the class behind them, `random.Random(seed)`, with the numbers of CPython 3.13 for
+whole-number seeds (roadmap 1.7.124).
+
+- **The same bits.** The generator is the Mersenne Twister, seeded as Python seeds it, and each
+  method uses them as `random.py` does. A distribution can differ in the last digit where the
+  system's `log`, `sin` or `cos` does not round correctly and Baryon's does.
+- **Only the class.** Functions on a generator that every call shares, `random.randint(1, 6)`, would
+  need a variable the whole program can change, which the language does without. The error for each
+  shows the class.
+- It is written in Baryon, and a program that does not name it does not pay for it.

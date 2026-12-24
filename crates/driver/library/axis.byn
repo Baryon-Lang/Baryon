@@ -34,8 +34,9 @@ class XAxis(Struct):
     left: f64  # where the left end is, in points
     right: f64  # where the right end is, in points
     bottom: f64  # where the axis line is, in points from the top; `draw_top`'s is the top edge
-    log: bool  # whether the scale is logarithmic, as `set_xscale("log")` makes it
     ticks: Ticks | None  # the ticks a program fixed, or `None` for `ticker`'s
+    log: bool  # whether the scale is logarithmic, as `set_xscale("log")` makes it
+    bare: bool = False  # whether the ticks have no labels, as inside a grid that shares them
 
     def get_majorticklocs(self: Self) -> list[f64]:
         """The tick positions, as matplotlib's `get_majorticklocs`: those a
@@ -79,12 +80,16 @@ class XAxis(Struct):
             labels.append(label.copy())
         _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
         reach = self.bottom + down * (TICK_LENGTH + TICK_PAD + height)
+        if self.bare:
+            labels = ["" for _ in labels]
+            named = True
+            reach = self.bottom
         low = _scaled(self.vmin, self.log)
         scale = (self.right - self.left) / (_scaled(self.vmax, self.log) - low)
         for k in range(len(ticks) + len(minor)):
             major = k < len(ticks)
             value = ticks[k] if major else minor[k - len(ticks)]
-            if _inside(value, self.vmin, self.vmax):
+            if is_shown(value, self.vmin, self.vmax, self.log):
                 length = TICK_LENGTH if major else MINOR_LENGTH
                 at = self.left + (_scaled(value, self.log) - low) * scale
                 ends = Array([self.bottom, self.bottom + down * length])
@@ -93,8 +98,9 @@ class XAxis(Struct):
                 edge = self.bottom + down * (length + (TICK_PAD if major else MINOR_PAD))
                 _, tall, deep = renderer.get_text_width_height_descent(labels[k], FONT_SIZE)
                 baseline = edge + tall - deep if down > 0.0 else edge - deep
-                renderer.draw_text(at, baseline, labels[k], FONT_SIZE, "middle", False, "#000000")
                 if labels[k] != "":
+                    label = labels[k].copy()
+                    renderer.draw_text(at, baseline, label, FONT_SIZE, "middle", False, "#000000")
                     reach = max(reach, edge + tall) if down > 0.0 else min(reach, edge - tall)
         furthest = reach
         if not self.log and not named:
@@ -117,8 +123,9 @@ class YAxis(Struct):
     bottom: f64  # where the bottom end is, in points from the top
     top: f64  # where the top end is, in points from the top
     left: f64  # where the axis line is, in points from the left
-    log: bool  # whether the scale is logarithmic, as `set_yscale("log")` makes it
     ticks: Ticks | None  # the ticks a program fixed, or `None` for `ticker`'s
+    log: bool  # whether the scale is logarithmic, as `set_yscale("log")` makes it
+    bare: bool = False  # whether the ticks have no labels, as inside a grid that shares them
 
     def get_majorticklocs(self: Self) -> list[f64]:
         """The tick positions, as `XAxis.get_majorticklocs`, with one interval per two font
@@ -163,10 +170,14 @@ class YAxis(Struct):
         low = _scaled(self.vmin, self.log)
         scale = (self.bottom - self.top) / (_scaled(self.vmax, self.log) - low)
         reach = self.left + outward * (TICK_LENGTH + TICK_PAD)
+        if self.bare:
+            labels = ["" for _ in labels]
+            named = True
+            reach = self.left
         for k in range(len(ticks) + len(minor)):
             major = k < len(ticks)
             value = ticks[k] if major else minor[k - len(ticks)]
-            if _inside(value, self.vmin, self.vmax):
+            if is_shown(value, self.vmin, self.vmax, self.log):
                 length = TICK_LENGTH if major else MINOR_LENGTH
                 at = self.bottom - (_scaled(value, self.log) - low) * scale
                 ends = Array([self.left, self.left + outward * length])
@@ -175,8 +186,9 @@ class YAxis(Struct):
                 edge = self.left + outward * (length + (TICK_PAD if major else MINOR_PAD))
                 wide, tall, deep = renderer.get_text_width_height_descent(labels[k], FONT_SIZE)
                 middle = at + 0.5 * (tall - deep)
-                renderer.draw_text(edge, middle, labels[k], FONT_SIZE, anchor, False, "#000000")
                 if labels[k] != "":
+                    label = labels[k].copy()
+                    renderer.draw_text(edge, middle, label, FONT_SIZE, anchor, False, "#000000")
                     reach = min(reach, edge - wide) if outward < 0.0 else max(reach, edge + wide)
         if not self.log and not named:
             offset = ScalarFormatter(self.vmin, self.vmax).get_offset(ticks)
@@ -251,6 +263,12 @@ def _scaled(value: f64, log: bool) -> f64:
     return log10(value) if log else value
 
 
-def _inside(value: f64, vmin: f64, vmax: f64) -> bool:
-    """Whether `value` lies in the range shown, either way round."""
-    return min(vmin, vmax) <= value and value <= max(vmin, vmax)
+def is_shown(value: f64, vmin: f64, vmax: f64, log: bool) -> bool:
+    """Whether a tick at `value` lies in the range shown, either way round, or within a ten
+    billionth of its length outside it, as matplotlib allows, so that 1.2, which is reached in
+    steps that round, is drawn on an axis that ends there."""
+    first = _scaled(vmin, log)
+    last = _scaled(vmax, log)
+    slack = 1e-10 * abs(last - first)
+    at = _scaled(value, log)
+    return min(first, last) - slack <= at and at <= max(first, last) + slack

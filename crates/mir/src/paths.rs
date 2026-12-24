@@ -55,6 +55,12 @@ pub enum PathMethod {
     /// the entries' names, in the order the operating system gives, without `.` and `..`. A
     /// name that is not UTF-8 fails with the kind `INVALID_DATA`.
     ListDirectory,
+    /// `os._entries(path)`, which the library's `os.walk` is made of: one argument, the directory;
+    /// the destination is a new `list[str]` of the entries' names, as
+    /// [`ListDirectory`](Self::ListDirectory) gives them, with `/` after the name of a directory
+    /// and `//` after that of a symbolic link to one. It asks the system about an entry only where
+    /// that is a link.
+    ListEntries,
     /// `path.glob(pattern)`: two arguments, the directory and a pattern, any text; the
     /// destination is a new `list` of the paths below the directory that match, sorted part by
     /// part and each given once. A path that matches and is not UTF-8 fails with the kind
@@ -87,7 +93,8 @@ pub enum PathMethod {
     RemoveTree,
     /// `shutil.copyfile(source, destination)` and the like: three arguments, two paths and an
     /// `i64` constant passed `Owned`, the sum of what to copy: 1 for the bytes, 2 for who may
-    /// read, write and run it, 4 for when it was read and changed. The destination has type
+    /// read, write and run it, 4 for when it was read and changed; or 8 alone, for a symbolic
+    /// link itself, which fails when there is none to copy. The destination has type
     /// `None`. A file at the new path is replaced; the file itself, and a directory where the
     /// bytes are asked for, fail before anything is written.
     Copy,
@@ -127,6 +134,7 @@ impl PathMethod {
             Self::IsDirectory => "Path.is_dir",
             Self::IterateDirectory => "Path.iterdir",
             Self::ListDirectory => "os.listdir",
+            Self::ListEntries => "os._entries",
             Self::Glob => "Path.glob",
             Self::Remove => "os.remove",
             Self::Rename => "os.rename",
@@ -157,6 +165,7 @@ impl PathMethod {
             self,
             Self::IterateDirectory
                 | Self::ListDirectory
+                | Self::ListEntries
                 | Self::Glob
                 | Self::Remove
                 | Self::Rename

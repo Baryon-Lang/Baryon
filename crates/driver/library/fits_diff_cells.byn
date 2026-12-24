@@ -19,6 +19,10 @@ from fits_diff_values import Values, floats_of, how_many, texts_of, wholes_of
 from fits_open import HDU
 from fits_tiles_header import damaged, plain, text, value, whole
 
+# The bytes of a column of rows with lengths of their own, beyond 64 times those of the table, that a
+# comparison makes. Rows may share values, so a small damaged table could ask for all of memory.
+_MOST_CELLS: Final = 1073741824
+
 
 class Field(Struct):
     """One column, as the header tells of it."""
@@ -72,14 +76,17 @@ def table_of(hdu: HDU) -> Raises[Table, OSError]:
     rows = whole(cards, "NAXIS2", 0, path)
     fields: list[Field] = []
     offset = 0
-    for number in range(1, whole(cards, "TFIELDS", 0, path) + 1):
+    columns = whole(cards, "TFIELDS", 0, path)
+    if columns < 0 or columns > 999:  # the most the standard allows
+        raise damaged(path, f"the FITS header has TFIELDS = {columns}")
+    for number in range(1, columns + 1):
         field = _field(cards, number, ascii, path)
         if ascii:
-            field.offset = whole(cards, f"TBCOL{number}", 1, path) - 1
+            field.offset = max(whole(cards, f"TBCOL{number}", 1, path), 0) - 1
         else:
             field.offset = offset
         offset += field.width
-        if field.offset < 0 or field.offset + field.width > stride:
+        if field.offset < 0 or field.offset > stride - field.width:
             raise damaged(path, f"the column {number} is not inside the table's rows")
         fields.append(field)
     raw = raw_of(hdu)
@@ -140,6 +147,7 @@ def _dimensions(written: str) -> list[int]:
     """The shape a `TDIM` writes, `"(3,2)"`, the last axis the fastest; none for one that is no
     shape."""
     shape: list[int] = []
+    size = 1
     inside = written.strip()
     if not inside.startswith("(") or not inside.endswith(")"):
         return shape
@@ -148,6 +156,9 @@ def _dimensions(written: str) -> list[int]:
         if length == "" or length.strip("0123456789") != "" or len(length) > 9:
             return []
         shape.append(_digits(length, 0))
+        size *= shape[len(shape) - 1]
+        if size > _MOST_CELLS:  # more than a cell can hold, and soon more than an `int`
+            return []
     shape.reverse()
     return shape
 
@@ -273,15 +284,19 @@ def _loose(table: Table, field: Field) -> Raises[Cells, OSError]:
     total = 0
     own: Array[u8, 1] = Array.zeros(0, u8)
     places: list[int] = []
+    room = len(table.raw) - table.heap
+    if table.heap < 0 or room < 0:
+        raise damaged(table.path, f"the heap starts at byte {table.heap} of a table's data")
     for row in range(table.rows if field.count > 0 else 0):
         at = row * table.stride + field.offset
         told = whole_numbers(table.raw[at : at + 2 * half].copy(), ">", 8 * half)
-        room = len(table.raw) - table.heap
         if told[0] < 0 or told[1] < 0 or told[1] > room or told[0] > (room - told[1]) // size:
             raise damaged(table.path, "a row's values are not inside the table's heap")
         places.append(table.heap + told[1])
         total += told[0]
         starts.append(total)
+        if total * size > _MOST_CELLS + 64 * len(table.raw):
+            raise damaged(table.path, "the rows of a column name the same values many times over")
     own = Array.zeros(total * size, u8)
     texts: list[str] = []
     for row in range(len(places)):

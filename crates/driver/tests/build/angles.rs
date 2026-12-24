@@ -137,7 +137,7 @@ def main():
         except ValueError as error:
             print(error.message)
     try:
-        Longitude("1:00:00", "arcmin")
+        Longitude("1:00:00", "mrad")
     except ValueError as error:
         print(error.message)
     try:
@@ -153,10 +153,10 @@ def main():
     assert_eq!(
         String::from_utf8_lossy(&run.stdout),
         "deg\ndeg\nrad\n\
-         'foo' is not an angle unit; the units are deg, hourangle, rad\n\
-         'm' is not an angle unit; the units are deg, hourangle, rad\n\
-         'arcmin' is not an angle unit; the units are deg, hourangle, rad\n\
-         '' is not an angle unit; the units are deg, hourangle, rad\n"
+         'foo' is not an angle unit; the units are deg, hourangle, rad, arcmin, arcsec, mas, uas\n\
+         'm' is not an angle unit; the units are deg, hourangle, rad, arcmin, arcsec, mas, uas\n\
+         'mrad' is not an angle unit; the units are deg, hourangle, rad, arcmin, arcsec, mas, uas\n\
+         '' is not an angle unit; the units are deg, hourangle, rad, arcmin, arcsec, mas, uas\n"
     );
     Ok(())
 }

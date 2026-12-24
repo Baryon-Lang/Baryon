@@ -106,7 +106,7 @@ error: `Array[f64, 1]` has no method `ravel` taking these arguments
   |
 3 |     print(a.dtype, a.ravel(), a.tolist(), a.median())
   |                    ^^^^^^^^^ not defined
-  = note: write `a.reshape(a.size)`, a view of `a` as one row of numbers
+  = note: write `a.flatten()`, a copy of `a` as one row of numbers
 
 error: `Array[f64, 1]` has no method `tolist` taking these arguments
  --> main.byn:3:31
@@ -124,8 +124,8 @@ error: `Array[f64, 1]` has no method `median` taking these arguments
     );
 }
 
-/// The rank by `len(a.shape)`, the elements at the positions `nonzero` gives, and whole numbers
-/// saved as text.
+/// The elements at the positions `nonzero` gives, and whole numbers saved as text. The rank by
+/// `len(a.shape)` is no error (roadmap 1.7.121.4).
 #[test]
 fn numpy_habits_get_their_own_notes() {
     let program = r#"
@@ -137,14 +137,7 @@ def main() -> None:
 "#;
     assert_eq!(
         check_one(program),
-        r#"error: `len` of `tuple[i64, i64]` is not built yet
- --> main.byn:3:15
-  |
-3 |     print(len(m.shape))
-  |               ^^^^^^^ not built yet
-  = note: a tuple's length is part of its type, so write the number; an array's number of dimensions is `a.ndim`
-
-error: an index must be an integer, found `tuple[Array[i64, 1], Array[i64, 1]]`
+        r#"error: an index must be an integer, found `tuple[Array[i64, 1], Array[i64, 1]]`
  --> main.byn:4:13
   |
 4 |     print(m[m.nonzero(), :])
@@ -281,7 +274,7 @@ def main() -> None:
   |
 2 |     print(np.zeros(3), pd.read_csv("x.csv"), plt.axes())
   |           ^^ not defined in this scope
-  = note: arrays are built in, with no prefix: `Array.zeros(3)` for `np.zeros(3)`, and `sin` and the like come from `math` (guide, "Coming from NumPy")
+  = note: arrays are built in, so `Array.` stands for `np.`: write `Array.zeros`, and the compiler says so if Baryon does that another way (guide, "Coming from NumPy")
 
 error: undefined name `pd`
  --> main.byn:2:24

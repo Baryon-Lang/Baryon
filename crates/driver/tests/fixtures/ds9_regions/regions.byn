@@ -60,20 +60,20 @@ def describe(region: Region) -> Raises[None, ValueError]:
             show("CircularAnnulus", ring.positions, [ring.r_in, ring.r_out])
         case EllipticalAperture() as ellipse:
             show("EllipticalAperture", ellipse.positions, [ellipse.a, ellipse.b])
-            turned(ellipse.theta * turn)
+            turned(ellipse.theta.value * turn)
         case EllipticalAnnulus() as oval:
             show("EllipticalAnnulus", oval.positions, [
                 oval.a_in, oval.b_in, oval.a_out, oval.b_out,
             ])
-            turned(oval.theta * turn)
+            turned(oval.theta.value * turn)
         case RectangularAperture() as box:
             show("RectangularAperture", box.positions, [box.w, box.h])
-            turned(box.theta * turn)
+            turned(box.theta.value * turn)
         case RectangularAnnulus() as frame:
             show("RectangularAnnulus", frame.positions, [
                 frame.w_in, frame.h_in, frame.w_out, frame.h_out,
             ])
-            turned(frame.theta * turn)
+            turned(frame.theta.value * turn)
         case PolygonAperture() as polygon:
             corners = polygon.vertices
             print("PolygonAperture", numbers([

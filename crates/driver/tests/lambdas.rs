@@ -142,6 +142,7 @@ error: expected `i64`, found `f64`
    |
 26 |     print(each(xs, lambda x: 1.5))
    |                              ^^^ the `lambda` must give `i64`
+   = note: say how it becomes whole: `int(1.5)` drops the fraction, `round(1.5)` rounds
 
 error: `key=` of `sorted` gives `None`, which cannot be sorted by
   --> main.byn:28:26
@@ -155,7 +156,7 @@ error: `word` is borrowed from the caller, so it cannot be moved
    |
 29 |     print(sorted(["a"], key=lambda word: word))
    |                                          ^^^^ moved here
-   = note: move a copy instead: `word.copy()`
+   = note: move a copy instead: `print(sorted(["a"], key=lambda word: word.copy()))`
 
 error: the types of this `lambda`'s parameters are not known here
   --> main.byn:30:14
@@ -194,7 +195,7 @@ error: a `lambda` only reads the variables around it, so `xs` cannot be moved
    |
 26 |     print(each(xs, lambda x: eat(xs)))
    |                                  ^^ moved here
-   = note: give a copy instead: `xs.copy()`
+   = note: give a copy instead: `print(each(xs, lambda x: eat(xs.copy())))`
 
 error: `xs` is changed by this call and also passed to it
   --> main.byn:27:24
@@ -273,3 +274,31 @@ error: a `lambda` that is inside a `prange` or `simd` loop is not built yet
 36 |         print(each([1], lambda x: x + i))
    |                         ^^^^^^^^^^^^^^^ not built yet
    = note: define a function with `def` at the top level of the module instead";
+
+/// A lambda whose result no overload returns exactly leaves the call ambiguous, with both listed.
+#[test]
+fn a_lambda_that_gives_neither_type_leaves_the_call_ambiguous() {
+    let program = r"
+class Pixels(Struct):
+    values: list[int]
+
+    def point(self, change: Callable[[int], int]) -> int:
+        return change(self.values[0])
+
+    def point(self, change: Callable[[int], f64]) -> f64:
+        return change(self.values[0])
+
+
+def main():
+    print(Pixels([1]).point(lambda v: v > 0))
+";
+    assert_eq!(check_one(program), NEITHER);
+}
+
+/// What [`a_lambda_that_gives_neither_type_leaves_the_call_ambiguous`] reports.
+const NEITHER: &str = r"error: this call of `point` fits more than one overload
+  --> main.byn:12:11
+   |
+12 |     print(Pixels([1]).point(lambda v: v > 0))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ ambiguous call
+   = note: the overloads are `def point(self, change: Callable[[int], int]) -> int`, `def point(self, change: Callable[[int], f64]) -> f64`";

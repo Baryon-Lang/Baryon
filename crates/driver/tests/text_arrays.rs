@@ -101,12 +101,12 @@ error: elements of an array of `str` can only be set by a plain `=`
    |     ^^^^^^^^ changed here
    = note: give each its whole text in a statement of its own, `names[0] = names[0] + "!"` or `names[mask] = "x"`
 
-error: a value cannot be moved out of an element
+error: `names[0]` belongs to `names`, so it cannot be moved out
   --> main.byn:11:12
    |
 11 |     kept = names[0]
    |            ^^^^^^^^ moved out of an element
-   = note: move a copy instead: `names[0].copy()`
+   = note: move a copy instead: `kept = names[0].copy()`
 
 error: `Array[str, 1]` cannot be indexed by `Array[f64, 1]`
   --> main.byn:12:12
@@ -206,7 +206,7 @@ error: `names` was moved
    |
 25 |     moved = names
    |             ----- `names` moved here
-   = note: to keep both, move a copy: `names.copy()`"#;
+   = note: a value has one owner, so once it is moved `names` no longer holds it; to keep both, move a copy: `moved = names.copy()`"#;
 
 /// A text array is built from a list of `str`, counted, indexed, looped over, copied,
 /// sliced and chosen from by a mask or by positions, the new arrays kept, without a

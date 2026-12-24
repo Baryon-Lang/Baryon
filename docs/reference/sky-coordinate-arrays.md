@@ -33,6 +33,10 @@ def main() -> Raises[None, ValueError]:
   and `dec=`, or `l=` and `b=` in `"galactic"`, too. `SkyCoord(["0h42m44.3s +41d16m09s", "1h33m50.9s
   +30d39m37s"])` reads a list of positions, and `SkyCoord(ras, decs, unit="hourangle,deg")` two
   lists of texts, each as one position's text is read. `obstime` is one `Time` for all of them.
+- **From a table of two columns**: `SkyCoord(table, unit="deg")` takes an array with a row for each
+  position and its two angles in the columns, such as an image's corners,
+  `SkyCoord(w.calc_footprint(), unit="deg")`. Another number of columns raises `ValueError`; with
+  three AstroPy reads the last as distances.
 - **Reading them**: `ra`, `dec`, `l`, `b`, `lon`, `lat`, `az` and `alt` are a `Longitude` or
   `Latitude` holding an array ([Angles](angles-and-locations.md#many-angles)), `distance` is a
   `Quantity` of parsecs, NaN where a position has none, and `frame_name` is the frame.
@@ -133,9 +137,10 @@ pairs = stars.separation(seen_again)           # star i of one set and star i of
   `AltAz` match AstroPy 8.0.3's to the last bit, the same point and opposite points among them.
 - **The angles compare with a quantity**: `stars[apart < 1.0 * u.deg]` is the same cone search.
 
-One center against 1,000,000 positions takes 0.03 s on 4 cores with `baryon build --release`, where
-AstroPy takes 0.10 s on the same machine. To find the neighbors of many positions,
-[`search_around_sky`](sky-matching.md) builds a tree instead of comparing every pair.
+One center against 1,000,000 positions takes 0.05 s on one core with `baryon build --release` and
+0.03 on 4, making the `SkyCoord` included, where AstroPy takes 0.10 s on the same machine. To find
+the neighbors of many positions, [`search_around_sky`](sky-matching.md) builds a tree instead of
+comparing every pair.
 
 How much memory and time many positions take is under
 [Cost](sky-coordinates.md#cost) on the page for one position, and what many positions cannot do

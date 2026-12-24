@@ -1,0 +1,117 @@
+"""The `cm_linear` library file: matplotlib's colormaps that run evenly between a few colors, as its
+`LinearSegmentedColormap` does (decision 0046).
+
+It is internal to the standard library: `cm` imports it, and a program cannot, so a program's own
+`cm_linear.byn` is never hidden by it.
+
+`seismic` and `bwr` run from blue through white to red, for a quantity with a sign. `Blues`,
+`Reds`, `Greens`, `YlOrRd` and `Spectral` are ColorBrewer's. `hot`, `jet` and `hsv` are the old
+favorites; `jet` and `hsv` make steps in smooth data that are not there, so a map such as
+`viridis` shows most data better.
+"""
+
+
+def linear_table(name: str, reverse: bool) -> Array[f64, 2]:
+    """The 256 colors of the colormap `name`, from the last to the first when `reverse` is set, a
+    row each of red, green and blue from 0 to 1, or no rows for a name this file does not know."""
+    if name == "seismic":
+        reds = _even([0.0, 0.0, 1.0, 1.0, 0.5], reverse)
+        greens = _even([0.0, 0.0, 1.0, 0.0, 0.0], reverse)
+        return _joined(reds, greens, _even([0.3, 1.0, 1.0, 0.0, 0.0], reverse))
+    if name == "bwr":
+        reds = _even([0.0, 1.0, 1.0], reverse)
+        greens = _even([0.0, 1.0, 0.0], reverse)
+        return _joined(reds, greens, _even([1.0, 1.0, 0.0], reverse))
+    if name == "hot":
+        reds = _between([0.0, 0.365079, 1.0], [0.0416, 1.0, 1.0], reverse)
+        greens = _between([0.0, 0.365079, 0.746032, 1.0], [0.0, 0.0, 1.0, 1.0], reverse)
+        return _joined(reds, greens, _between([0.0, 0.746032, 1.0], [0.0, 0.0, 1.0], reverse))
+    if name == "jet":
+        reds = _between([0.0, 0.35, 0.66, 0.89, 1.0], [0.0, 0.0, 1.0, 1.0, 0.5], reverse)
+        greens = _between(
+            [0.0, 0.125, 0.375, 0.64, 0.91, 1.0], [0.0, 0.0, 1.0, 1.0, 0.0, 0.0], reverse,
+        )
+        blues = _between([0.0, 0.11, 0.34, 0.65, 1.0], [0.5, 1.0, 1.0, 0.0, 0.0], reverse)
+        return _joined(reds, greens, blues)
+    if name == "hsv":
+        reds = _between(
+            [
+                0.0, 0.15873, 0.174603, 0.333333, 0.349206, 0.666667, 0.68254, 0.84127, 0.857143,
+                1.0,
+            ],
+            [1.0, 1.0, 0.96875, 0.03125, 0.0, 0.0, 0.03125, 0.96875, 1.0, 1.0], reverse,
+        )
+        greens = _between(
+            [0.0, 0.15873, 0.174603, 0.507937, 0.666667, 0.68254, 1.0],
+            [0.0, 0.9375, 1.0, 1.0, 0.0625, 0.0, 0.0], reverse,
+        )
+        blues = _between(
+            [0.0, 0.333333, 0.349206, 0.507937, 0.84127, 0.857143, 1.0],
+            [0.0, 0.0, 0.0625, 1.0, 1.0, 0.9375, 0.09375], reverse,
+        )
+        return _joined(reds, greens, blues)
+    return _brewer(name, reverse)
+
+
+def _brewer(name: str, reverse: bool) -> Array[f64, 2]:
+    """`linear_table` of a ColorBrewer map, from its colors as hexadecimal text."""
+    text = ""
+    if name == "Blues":
+        text = "f7fbffdeebf7c6dbef9ecae16baed64292c62171b508519c08306b"
+    elif name == "Reds":
+        text = "fff5f0fee0d2fcbba1fc9272fb6a4aef3b2ccb181da50f1567000d"
+    elif name == "Greens":
+        text = "f7fcf5e5f5e0c7e9c0a1d99b74c47641ab5d238b45006d2c00441b"
+    elif name == "YlOrRd":
+        text = "ffffccffeda0fed976feb24cfd8d3cfc4e2ae31a1cbd0026800026"
+    elif name == "Spectral":
+        text = "9e0142d53e4ff46d43fdae61fee08bffffbfe6f598abdda466c2a53288bd5e4fa2"
+    else:
+        return Array.zeros((0, 3))
+    digits = "0123456789abcdef"
+    channels: list[list[f64]] = [[], [], []]
+    for k in range(len(text) // 2):
+        value = 16 * digits.find(text[2 * k]) + digits.find(text[2 * k + 1])
+        channels[k % 3].append(f64(value) / 255.0)
+    if name == "Reds":
+        channels[2][8] = 0.05098039215686274  # matplotlib's, a hair under 13 / 255
+    greens = _even(channels[1], reverse)
+    return _joined(_even(channels[0], reverse), greens, _even(channels[2], reverse))
+
+
+def _even(values: list[f64], reverse: bool) -> Array[f64, 1]:
+    """`_between` with the `values` evenly spaced from 0 to 1."""
+    places = Array.linspace(0.0, 1.0, len(values))
+    return _between([place for place in places], values, reverse)
+
+
+def _between(places: list[f64], values: list[f64], reverse: bool) -> Array[f64, 1]:
+    """One channel of 256 colors on straight lines from each of the `values` to the next, which
+    stand at the `places`, 0 to 1 and rising, worked out in the order of matplotlib's
+    `_create_lookup_table`, so the bytes are its bytes. `reverse` turns the lines around first, as
+    its `reversed` does, since turning the 256 colors rounds some of them the other way."""
+    if reverse:
+        turned = [1.0 - place for place in places[::-1]]
+        return _between(turned, values[::-1], False)
+    steps = Array.linspace(0.0, 1.0, 256)
+    out = Array.fill(256, values[0])
+    k = 1
+    for i in range(1, 255):
+        at = 255.0 * steps[i]
+        while 255.0 * places[k] < at:
+            k += 1
+        before = 255.0 * places[k - 1]
+        part = (at - before) / (255.0 * places[k] - before)
+        out[i] = min(1.0, max(0.0, part * (values[k] - values[k - 1]) + values[k - 1]))
+    out[255] = values[len(values) - 1]
+    return out
+
+
+def _joined(reds: Array[f64, 1], greens: Array[f64, 1], blues: Array[f64, 1]) -> Array[f64, 2]:
+    """The table whose columns are the three channels."""
+    table = Array.zeros((len(reds), 3))
+    for k in range(len(reds)):
+        table[k, 0] = reds[k]
+        table[k, 1] = greens[k]
+        table[k, 2] = blues[k]
+    return table

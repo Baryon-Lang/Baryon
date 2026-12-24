@@ -1,0 +1,236 @@
+"""The two linear problems of Dierckx's `curfit` and `parcur` for `interpolate` (roadmap 3.21.4
+and 3.21.10), which `interpolate_curfit` runs: the least-squares spline on given knots, and the
+smoothing spline on them. Ported from `fpcurf` and `fppara` of SciPy 1.18's `dfitpack.c`
+operation for operation, so that results have SciPy's bits. A right-hand side has one column
+for each coordinate of a curve, or one for a function.
+
+FITPACK counts from 1 and stores a band by columns `nest` apart, and these ports keep that:
+`a[(i - 1) + (j - 1) * nest]` is its `a(i, j)`.
+
+The compiler reads this file for `<std>/interpolate.byn`; a program cannot import it.
+"""
+
+from interpolate_bspline import de_boor
+from interpolate_fitpack import fpback_columns, fpdisc, fpgivs, fprati, fprota
+
+
+def least_squares(
+    x: Array[f64, 1],
+    y: Array[f64, 2],
+    w: Array[f64, 1],
+    t: Array[f64, 1],
+    n: int,
+    k: int,
+    nest: int,
+    a: InOut[Array[f64, 1]],
+    z: InOut[Array[f64, 2]],
+    q: InOut[Array[f64, 1]],
+) -> f64:
+    """The least-squares problem of the first `n` knots `t`, rotated into a triangle: fills the
+    triangle `a` and the right-hand sides `z`, one column for each column of `y`, which
+    `fpback_columns` solves for the coefficients, and `q` with the `k + 1` B-splines at each
+    point. Returns the weighted sum of squared residuals. Costs about `k * k * len(x)`
+    operations."""
+    m = len(x)
+    k1 = k + 1
+    nk1 = n - k1
+    dimensions = y.shape[1]
+    h: Array[f64, 1] = Array.zeros(2 * k + 2)
+    row_y: Array[f64, 1] = Array.zeros(dimensions)
+    fp = 0.0
+    for i in range(nk1):
+        for d in range(dimensions):
+            z[i, d] = 0.0
+        for j in range(k1):
+            a[i + j * nest] = 0.0
+    l = k1
+    for it in range(1, m + 1):
+        xi = x[it - 1]
+        wi = w[it - 1]
+        for d in range(dimensions):
+            row_y[d] = y[it - 1, d] * wi
+        while not (xi < t[l] or l == nk1):
+            l += 1
+        de_boor(t, xi, k, l - 1, 0, h)
+        for i in range(1, k1 + 1):
+            q[(it - 1) + (i - 1) * m] = h[i - 1]
+            h[i - 1] = h[i - 1] * wi
+        j = l - k1
+        for i in range(1, k1 + 1):
+            j += 1
+            piv = h[i - 1]
+            if piv == 0.0:
+                continue
+            diagonal, cosine, sine = fpgivs(piv, a[j - 1])
+            a[j - 1] = diagonal
+            for d in range(dimensions):
+                turned, kept = fprota(cosine, sine, row_y[d], z[j - 1, d])
+                row_y[d] = turned
+                z[j - 1, d] = kept
+            if i == k1:
+                break
+            i2 = 1
+            for i1 in range(i + 1, k1 + 1):
+                i2 += 1
+                entry = (j - 1) + (i2 - 1) * nest
+                row, rotated = fprota(cosine, sine, h[i1 - 1], a[entry])
+                h[i1 - 1] = row
+                a[entry] = rotated
+        for d in range(dimensions):
+            fp = fp + row_y[d] * row_y[d]
+    return fp
+
+
+def smooth(
+    x: Array[f64, 1],
+    y: Array[f64, 2],
+    w: Array[f64, 1],
+    t: Array[f64, 1],
+    n: int,
+    k: int,
+    s: f64,
+    fp0: f64,
+    fp_least: f64,
+    nest: int,
+    a: Array[f64, 1],
+    z: Array[f64, 2],
+    q: Array[f64, 1],
+    c: InOut[Array[f64, 2]],
+    curve: bool,
+) -> tuple[f64, int]:
+    """Part 2 of FITPACK's `fpcurf` and `fppara`: the smoothing spline on the first `n` knots
+    `t` with `fp = s`, found by iterating on `p`, from what `least_squares` left in `a`, `z` and
+    `q`. `fp0` is the residual without inner knots and `fp_least` the one with them, so that `s`
+    lies between. Fills `c` and returns `fp` and `ier`."""
+    k1 = k + 1
+    k2 = k1 + 1
+    nk1 = n - k1
+    dimensions = y.shape[1]
+    acc = 0.001 * s
+    fp = fp_least
+    b: Array[f64, 1] = Array.zeros(nest * k2)
+    g: Array[f64, 1] = Array.zeros(nest * k2)
+    h: Array[f64, 1] = Array.zeros(2 * k + 2)
+    row_y: Array[f64, 1] = Array.zeros(dimensions)
+    fpdisc(t, n, k2, nest, b)
+    p1 = 0.0
+    f1 = fp0 - s
+    p3 = -1.0
+    f3 = fp - s
+    p = 0.0
+    for i in range(nk1):
+        p = p + a[i]
+    p = f64(nk1) / p
+    ich1 = 0
+    ich3 = 0
+    n8 = n - 2 * k1
+    for iteration in range(1, 21):
+        pinv = 1.0 / p
+        c[:nk1, :] = z[:nk1, :]
+        for i in range(nk1):
+            g[i + (k2 - 1) * nest] = 0.0
+            for j in range(k1):
+                g[i + j * nest] = a[i + j * nest]
+        for it in range(1, n8 + 1):
+            for i in range(1, k2 + 1):
+                h[i - 1] = b[(it - 1) + (i - 1) * nest] * pinv
+            for d in range(dimensions):
+                row_y[d] = 0.0
+            for j in range(it, nk1 + 1):
+                diagonal, cosine, sine = fpgivs(h[0], g[j - 1])
+                g[j - 1] = diagonal
+                for d in range(dimensions):
+                    turned, kept = fprota(cosine, sine, row_y[d], c[j - 1, d])
+                    row_y[d] = turned
+                    c[j - 1, d] = kept
+                if j == nk1:
+                    break
+                i2 = k1
+                if j > n8:
+                    i2 = nk1 - j
+                for i in range(1, i2 + 1):
+                    entry = (j - 1) + i * nest
+                    row, rotated = fprota(cosine, sine, h[i], g[entry])
+                    h[i - 1] = row
+                    g[entry] = rotated
+                h[i2] = 0.0
+        fpback_columns(g, nk1, k2, nest, c)
+        fp = _residual(x, y, w, t, c, q, k, nk1, curve)
+        fpms = fp - s
+        if abs(fpms) < acc:
+            return (fp, 0)
+        if iteration == 20:
+            return (fp, 3)
+        p2 = p
+        f2 = fpms
+        if ich3 == 0:
+            if f2 - f3 > acc:
+                if f2 < 0.0:
+                    ich3 = 1
+            else:
+                p3 = p2
+                f3 = f2
+                p = p * 0.04
+                if p <= p1:
+                    p = p1 * 0.9 + p2 * 0.1
+                continue
+        if ich1 == 0:
+            if f1 - f2 > acc:
+                if f2 > 0.0:
+                    ich1 = 1
+            else:
+                p1 = p2
+                f1 = f2
+                p = p / 0.04
+                if p3 < 0.0:
+                    continue
+                if p >= p3:
+                    p = p2 * 0.1 + p3 * 0.9
+                continue
+        if f2 >= f1 or f2 <= f3:
+            return (fp, 2)
+        p, p1, f1, p3, f3 = fprati(p1, f1, p2, f2, p3, f3)
+    return (fp, 0)
+
+
+def fitted(
+    c: Array[f64, 2], q: Array[f64, 1], it: int, before: int, m: int, k1: int, d: int
+) -> f64:
+    """Coordinate `d` of the spline at point `it`, counted from 1, from the B-splines `q` that
+    `least_squares` stored and the coefficients after the first `before`."""
+    value = 0.0
+    for j in range(k1):
+        value = value + c[before + j, d] * q[(it - 1) + j * m]
+    return value
+
+
+def _residual(
+    x: Array[f64, 1],
+    y: Array[f64, 2],
+    w: Array[f64, 1],
+    t: Array[f64, 1],
+    c: Array[f64, 2],
+    q: Array[f64, 1],
+    k: int,
+    nk1: int,
+    curve: bool,
+) -> f64:
+    """`fp`, the weighted sum of squared residuals of the spline with coefficients `c`, from the
+    B-spline values `q` that `least_squares` stored for each point. `fppara` multiplies by the
+    weight twice at the end, `fpcurf` once before squaring, which can differ in the last bit."""
+    m = len(x)
+    k1 = k + 1
+    fp = 0.0
+    l = k1 + 1
+    for it in range(1, m + 1):
+        if not (x[it - 1] < t[l - 1] or l > nk1):
+            l += 1
+        weight = w[it - 1]
+        term = 0.0
+        for d in range(y.shape[1]):
+            off = fitted(c, q, it, l - k1 - 1, m, k1, d) - y[it - 1, d]
+            if not curve:
+                off = weight * off
+            term = term + off * off
+        fp = fp + (term * weight * weight if curve else term)
+    return fp

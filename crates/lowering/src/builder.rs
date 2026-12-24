@@ -392,12 +392,13 @@ impl<'db> Builder<'db> {
         // either; the note says so, since the same form may build with a concrete type.
         let explanation = if self.holds_type_parameter(node) {
             "a type parameter's value reaches this form, which is not built for every type a \
-             call gives it (roadmap item 1.9.3); give the value a concrete type for now"
+             call gives it; give the value a concrete type for now"
         } else {
-            "the compiler lowers more of the language as roadmap item 1.9.3 continues"
+            "this is a gap in the compiler, not a mistake in the program: write this part another \
+             way for now"
         };
-        let diagnostic = Diagnostic::error(format!("lowering does not handle {what} yet"))
-            .with_primary(self.tree.span(node), "not lowered yet")
+        let diagnostic = Diagnostic::error(format!("the compiler cannot handle {what} yet"))
+            .with_primary(self.tree.span(node), "not built yet")
             .with_note(explanation);
         self.diagnostics.push(diagnostic);
     }

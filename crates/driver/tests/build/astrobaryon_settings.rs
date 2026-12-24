@@ -17,7 +17,7 @@ const PROGRAM: &str = r#"from astrobaryon.utils.iers import IERSRangeError, eart
 def main():
     try:
         table = earth_orientation_table()
-        print(table.data_path, table.iers_degraded_accuracy, table.ut1_utc(2470000.5, 0.0))
+        print(table.data_path, table.iers_degraded_accuracy, table.ut1_utc(2470000.5, 0.0).value)
     except IERSRangeError as error:
         print("range", error.message[:44])
     except ValueError as error:

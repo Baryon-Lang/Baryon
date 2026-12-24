@@ -2,6 +2,7 @@
 
 use crate::imports::Importer;
 use crate::items::{Binding, ModuleItems, imports};
+use crate::numpy_names::{import_note, numpy_note};
 use crate::python_names::built_in_note;
 use crate::scopes::{Scope, ScopeKind, Scopes, UNUSED};
 use database::{BUILTINS, Definition, File};
@@ -151,7 +152,7 @@ impl<'a> Walker<'a> {
                 self.bind(child, self.name(child));
             } else if role == Role::Target && augmented && self.is_unused(child) {
                 // `_ += 1` reads what it changes, and `_` holds nothing to read.
-                self.read(child);
+                self.read(child, None);
             } else if role == Role::Target {
                 self.target(child);
             } else if role == Role::Pattern {
@@ -325,7 +326,7 @@ impl<'a> Walker<'a> {
     /// attribute; `None` for any other expression.
     fn expression(&mut self, node: NodeId) -> Option<Definition> {
         match self.tree.kind(node) {
-            SyntaxKind::Name => self.read(node),
+            SyntaxKind::Name => self.read(node, None),
             SyntaxKind::Attribute => self.attribute(node),
             SyntaxKind::Keyword => {
                 self.children(node, Role::Value);
@@ -356,8 +357,9 @@ impl<'a> Walker<'a> {
         }
     }
 
-    /// Resolves a name that is read, reporting it if it refers to nothing.
-    fn read(&mut self, node: NodeId) -> Option<Definition> {
+    /// Resolves a name that is read, reporting it if it refers to nothing. `member` is what is read
+    /// from it, `isnan` in `np.isnan(a)`, which says what to write for a name of `NumPy`'s.
+    fn read(&mut self, node: NodeId, member: Option<&str>) -> Option<Definition> {
         let name = self.name(node);
         if name == UNUSED {
             self.diagnostics.push(
@@ -381,7 +383,8 @@ impl<'a> Walker<'a> {
         } else {
             let mut undefined = Diagnostic::error(format!("undefined name `{name}`"))
                 .with_primary(self.tree.span(node), "not defined in this scope");
-            if let Some(note) = built_in_note(name) {
+            let known = built_in_note(name).or_else(|| import_note(name));
+            if let Some(note) = numpy_note(name, member).or(known) {
                 undefined = undefined.with_note(note);
             }
             self.diagnostics.push(undefined);
@@ -394,11 +397,13 @@ impl<'a> Walker<'a> {
     /// Resolves `value.name`. The name is resolved here only when `value` is a module; any
     /// other attribute needs types, which the type checker resolves.
     fn attribute(&mut self, node: NodeId) -> Option<Definition> {
-        let base = self
-            .tree
-            .child(node, Role::Value)
-            .and_then(|value| self.expression(value));
-        let attribute = self.tree.child(node, Role::Attribute)?;
+        let value = self.tree.child(node, Role::Value);
+        let attribute = self.tree.child(node, Role::Attribute);
+        let base = value.and_then(|value| match self.tree.kind(value) {
+            SyntaxKind::Name => self.read(value, attribute.map(|name| self.name(name))),
+            _ => self.expression(value),
+        });
+        let attribute = attribute?;
         let member = self.name(attribute);
         let definition = match base? {
             Definition::Module(module) => {

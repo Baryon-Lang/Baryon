@@ -13,7 +13,8 @@ AstroPy.
 
 from math import isfinite, isnan, nan
 
-from astrobaryon_wcs_sip import Sip, distorted
+from astrobaryon_wcs_sip import Sip
+from astrobaryon_wcs_tables import Tables, moved
 
 MANY: Final = 512  # points; below it, starting the threads costs more than they save
 
@@ -57,42 +58,47 @@ def failure(found: Solution) -> NoConvergence:
     )
 
 
-def focal(sip: Sip | None, x: f64, y: f64, shift: f64) -> tuple[f64, f64]:
+def focal(
+    sip: Sip | None, tables: Tables | None, x: f64, y: f64, shift: f64,
+) -> tuple[f64, f64]:
     """The focal-plane point of the pixel `(x, y)` counted so that `shift` turns it 1-based, in the
     same counting, as AstroPy's `WCS.pix2foc` rounds it."""
-    if sip is None:
-        return (x + shift - shift, y + shift - shift)
-    first, second = distorted(sip, x + shift, y + shift)
+    first, second = moved(sip, tables, x + shift, y + shift)
     return (first - shift, second - shift)
 
 
 def _step(
-    sip: Sip | None, x: f64, y: f64, start_x: f64, start_y: f64, shift: f64,
+    sip: Sip | None, tables: Tables | None, x: f64, y: f64, start_x: f64, start_y: f64, shift: f64,
 ) -> tuple[f64, f64, f64]:
     """How far the focal-plane point of the pixel `(x, y)` is from `(start_x, start_y)` along each
     axis, and the square of the distance: what the iteration takes off the pixel next."""
-    first, second = focal(sip, x, y, shift)
+    first, second = focal(sip, tables, x, y, shift)
     step_x = first - start_x
     step_y = second - start_y
     return (step_x, step_y, step_x * step_x + step_y * step_y)
 
 
 def _step_all(
-    sip: Sip | None, x: Array[f64, 1], y: Array[f64, 1], start_x: Array[f64, 1],
-    start_y: Array[f64, 1], shift: f64, step_x: InOut[Array[f64, 1]],
+    sip: Sip | None, tables: Tables | None, x: Array[f64, 1], y: Array[f64, 1],
+    start_x: Array[f64, 1], start_y: Array[f64, 1], shift: f64, step_x: InOut[Array[f64, 1]],
     step_y: InOut[Array[f64, 1]], dn: InOut[Array[f64, 1]],
 ):
     """`_step` of every pixel, into `step_x`, `step_y` and `dn`."""
     if len(x) < MANY:
         for k in range(len(x)):
-            step_x[k], step_y[k], dn[k] = _step(sip, x[k], y[k], start_x[k], start_y[k], shift)
+            step_x[k], step_y[k], dn[k] = _step(
+                sip, tables, x[k], y[k], start_x[k], start_y[k], shift,
+            )
     else:
         for k in prange(len(x)):
-            step_x[k], step_y[k], dn[k] = _step(sip, x[k], y[k], start_x[k], start_y[k], shift)
+            step_x[k], step_y[k], dn[k] = _step(
+                sip, tables, x[k], y[k], start_x[k], start_y[k], shift,
+            )
 
 
 def solve(
     sip: Sip | None,
+    tables: Tables | None,
     start_x: Array[f64, 1],
     start_y: Array[f64, 1],
     world_finite: list[bool],
@@ -111,7 +117,7 @@ def solve(
     step_x: Array[f64, 1] = Array.zeros(count)
     step_y: Array[f64, 1] = Array.zeros(count)
     dn: Array[f64, 1] = Array.zeros(count)
-    _step_all(sip, x, y, start_x, start_y, shift, step_x, step_y, dn)
+    _step_all(sip, tables, x, y, start_x, start_y, shift, step_x, step_y, dn)
     for k in range(count):
         x[k] = x[k] - step_x[k]
         y[k] = y[k] - step_y[k]
@@ -123,7 +129,7 @@ def solve(
     adapting = adaptive
     if not adapting:
         while _largest(dn) >= tolerance2 and iterations < maxiter:
-            _step_all(sip, x, y, start_x, start_y, shift, step_x, step_y, dn)
+            _step_all(sip, tables, x, y, start_x, start_y, shift, step_x, step_y, dn)
             if detect_divergence and _diverging(dn, previous, tolerance2):
                 for k in range(count):
                     if dn[k] < previous[k]:
@@ -151,7 +157,9 @@ def solve(
         while len(active) > 0 and iterations < maxiter:
             kept: list[int] = []
             for k in active:
-                new_x, new_y, new_dn = _step(sip, x[k], y[k], start_x[k], start_y[k], shift)
+                new_x, new_y, new_dn = _step(
+                    sip, tables, x[k], y[k], start_x[k], start_y[k], shift,
+                )
                 previous[k] = dn[k]
                 dn[k] = new_dn
                 converging = True

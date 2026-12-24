@@ -30,7 +30,6 @@ the column is asked for as `<std>/frame_parquet_backing.byn` describes, so a fil
 memory its bytes do not back.
 """
 
-from compression import zstd
 from frame_parquet import parquet_load, thrift_field, thrift_skip, thrift_zigzag
 from frame_parquet_backing import (
     parquet_backed,
@@ -51,9 +50,12 @@ from frame_parquet_delta import (
     parquet_width,
 )
 import os
+from os import ErrorKind
 from parquet_lz4 import lz4_decompress
 from parquet_snappy import snappy_decompress
-import zlib
+from zlib_streams import first_bytes, message as zlib_message
+from zstd_decoder import message as zstd_message, unzstd
+from zstd_tables import Output
 
 
 class Column(Struct):
@@ -78,7 +80,8 @@ def _inflate(
     """The `size` bytes that `part`, the body of a page of the file `path`, holds under the
     codec numbered `codec` as Parquet numbers them: 0 none, 1 Snappy, 2 gzip, 6 Zstandard
     and 7 LZ4 raw. Raises the `OSError` of the codec for bytes it cannot read, and
-    `ValueError` for a codec that is not read yet or bytes that are not `size` long."""
+    `ValueError` for a codec that is not read yet or bytes that are not `size` long. A page is
+    unpacked no further than one byte past `size`, since a page of 1 MB can hold gigabytes."""
     if codec != 0 and codec != 1 and codec != 2 and codec != 6 and codec != 7:
         names = ["", "", "", "LZO", "Brotli", "LZ4 in Hadoop's frames"]
         name = names[codec].copy() if codec >= 3 and codec <= 5 else f"number {codec}"
@@ -89,14 +92,30 @@ def _inflate(
     elif codec == 1:
         page = snappy_decompress(part)
     elif codec == 2:
-        page = zlib.decompress(part, 31)
+        page, error = first_bytes(part, size + 1, True)
+        if error != 0:
+            raise OSError(ErrorKind.INVALID_DATA, i32(0), zlib_message(error), "")
     elif codec == 6:
-        page = zstd.decompress(part)
+        page = _unzstd(part, size, path)
     else:
         page = lz4_decompress(part, size)
     if len(page) != size:
         raise ValueError(f"{path}: a page is not as long as its header says")
     return page
+
+
+def _unzstd(
+    part: Array[u8, 1], size: int, path: str
+) -> Raises[Array[u8, 1], OSError | ValueError]:
+    """The bytes the Zstandard frames in `part` hold, `size` of them as the page's header says.
+    Raises the `OSError` of `compression.zstd.decompress`, and `ValueError` when they hold more."""
+    output = Output(Array.zeros(min(size, 4 * len(part) + 64), u8), 0, size)
+    error = 1 if len(part) == 0 else unzstd(part, output)
+    if error == 33:
+        raise ValueError(f"{path}: a page is not as long as its header says")
+    if error != 0:
+        raise OSError(ErrorKind.INVALID_DATA, i32(0), zstd_message(error), "")
+    return output.data[0 : output.length].copy()
 
 
 def _mark(valid: InOut[Array[u8, 1]], row: int) -> None:
@@ -149,6 +168,8 @@ def _present(
             if byte < 128:
                 break
             shift += 7
+        if head < 2:
+            return -1
         if head & 1 == 1:
             packed = (head >> 1) * 8
             take = min(packed, values - done)

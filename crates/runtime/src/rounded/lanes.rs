@@ -1,7 +1,6 @@
-//! `exp`, `sin`, `cos`, the last two together, `pow`, `atan`, `atan2` and `hypot` of
-//! eight numbers at once,
-//! for loops the compiler vectorizes (roadmap 1.13.26, 1.13.28, 1.13.31 and 1.13.42). Every result
-//! has the bits of the function of one number.
+//! `exp`, `log`, `log2`, `log10`, `sin`, `cos`, the last two together, `pow`, `asin`, `atan`, `atan2`
+//! and `hypot` of eight numbers at once, for loops the compiler vectorizes (roadmap 1.13.26, 1.13.28,
+//! 1.13.31, 1.13.42, 1.13.44 and 4.7.48). Every result has the bits of the function of one number.
 //!
 //! # How the bits are kept
 //!
@@ -34,8 +33,10 @@
 //! processor can call these. Through memory, four small stores read back as two wide loads would
 //! cost more than the arithmetic.
 
+mod arcsine_steps;
 #[cfg(target_arch = "x86_64")]
 mod avx2;
+mod logarithm_steps;
 #[cfg(target_arch = "aarch64")]
 mod neon;
 mod point_steps;
@@ -43,7 +44,7 @@ mod steps;
 #[cfg(test)]
 mod tests;
 
-use super::inverse_tables::ARCTANGENTS as FEWER;
+use super::inverse_tables::{ARCSINES as ROWS, ARCTANGENTS as FEWER};
 use super::pair::Pair;
 
 /// The numbers in one call.
@@ -53,6 +54,10 @@ pub(crate) const LANES: usize = 8;
 /// the last bits of the sum then hold.
 const SHIFT: f64 = 6_755_399_441_055_744.0;
 
+/// The largest float below the normal ones, and infinity: a logarithm's or a power's lane takes the
+/// numbers between them.
+const NORMAL: (f64, f64) = (f64::from_bits(0x000f_ffff_ffff_ffff), f64::INFINITY);
+
 /// The arctangents of `k / 64`, for `k` to 64, in a table whose length is a power of two.
 static ARCTANGENTS: [Pair; 128] = {
     let mut table = [Pair::from_bits(0, 0); 128];
@@ -60,6 +65,22 @@ static ARCTANGENTS: [Pair; 128] = {
     while index < FEWER.len() {
         table[index] = FEWER[index];
         index += 1;
+    }
+    table
+};
+
+/// The polynomials of the arcsine's table, turned: entry `k` holds for each row its coefficients
+/// `2 * k` and `2 * k + 1`, in a table whose length is a power of two.
+static ARCSINES: [[Pair; 16]; 6] = {
+    let mut table = [[Pair::from_bits(0, 0); 16]; 6];
+    let mut place = 0;
+    while place < 6 * ROWS.len() {
+        let (pair, row) = (place / ROWS.len(), place % ROWS.len());
+        table[pair][row] = Pair {
+            high: ROWS[row][2 * pair],
+            low: ROWS[row][2 * pair + 1],
+        };
+        place += 1;
     }
     table
 };
@@ -170,6 +191,21 @@ lanes_function! {
 }
 
 lanes_function! {
+    /// [`log`](super::log) of eight numbers, written to `results`: the same bits.
+    log -> f64, logs, super::log
+}
+
+lanes_function! {
+    /// [`log2`](super::log2) of eight numbers, written to `results`: the same bits.
+    log2 -> f64, binary_logs, super::log2
+}
+
+lanes_function! {
+    /// [`log10`](super::log10) of eight numbers, written to `results`: the same bits.
+    log10 -> f64, decimal_logs, super::log10
+}
+
+lanes_function! {
     /// [`sin`](super::sin) of eight numbers, written to `results`: the same bits.
     sin -> f64, sines, super::sin
 }
@@ -177,6 +213,11 @@ lanes_function! {
 lanes_function! {
     /// [`cos`](super::cos) of eight numbers, written to `results`: the same bits.
     cos -> f64, cosines, super::cos
+}
+
+lanes_function! {
+    /// [`asin`](super::asin) of eight numbers, written to `results`: the same bits.
+    asin -> f64, arcsines, super::asin
 }
 
 lanes_function! {

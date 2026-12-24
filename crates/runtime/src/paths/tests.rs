@@ -139,11 +139,33 @@ fn lists_a_directory_by_name_or_joined() {
 
 #[cfg(unix)]
 #[test]
+fn marks_directories_and_links_to_them() {
+    let directory = scratch("marks");
+    fs::write(join(&directory, "file"), "").unwrap();
+    fs::create_dir(join(&directory, "folder")).unwrap();
+    for (target, link) in [
+        ("folder", "to-folder"),
+        ("file", "to-file"),
+        ("none", "to-none"),
+    ] {
+        std::os::unix::fs::symlink(target, join(&directory, link)).unwrap();
+    }
+    let mut names = marked_entries(&directory).unwrap();
+    names.sort();
+    let expected = ["file", "folder/", "to-file", "to-folder//", "to-none"];
+    assert_eq!(names, expected);
+    let failure = marked_entries(&join(&directory, "none")).unwrap_err();
+    assert_eq!(failure.kind, ErrorKind::FileNotFound);
+    fs::remove_dir_all(&directory).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
 fn a_name_that_is_not_utf8_fails_the_listing() {
     use std::os::unix::ffi::OsStrExt;
 
     let directory = scratch("bytes");
-    let bad = std::path::Path::new(&directory).join(std::ffi::OsStr::from_bytes(b"caf\xe9"));
+    let bad = Path::new(&directory).join(std::ffi::OsStr::from_bytes(b"caf\xe9"));
     // A file system that stores only UTF-8 names, as macOS's does, refuses the name; then
     // there is nothing to list wrongly.
     if fs::write(bad, "").is_ok() {
@@ -284,4 +306,53 @@ fn paths_are_ordered_part_by_part() {
 fn gives_the_current_directory() {
     let expected = std::env::current_dir().unwrap();
     assert_eq!(current_directory().unwrap(), expected.to_str().unwrap());
+}
+
+/// `copy` copies the bytes, permissions and times asked for, or a link itself, refuses a file onto
+/// itself without emptying it, and `remove_tree` leaves what a link inside names.
+#[test]
+fn files_and_trees_are_copied_and_removed() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let scratch = std::env::temp_dir().join(format!("baryon-copies-{}", std::process::id()));
+    fs::create_dir_all(scratch.join("tree/inner")).unwrap();
+    let path = |name: &str| scratch.join(name).to_str().unwrap().to_owned();
+    fs::write(path("run.sh"), "echo\n").unwrap();
+    fs::set_permissions(path("run.sh"), fs::Permissions::from_mode(0o750)).unwrap();
+    let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+    let times = fs::FileTimes::new().set_modified(long_ago);
+    let file = fs::File::open(path("run.sh")).unwrap();
+    file.set_times(times).unwrap();
+
+    copy(&path("run.sh"), &path("bytes"), COPY_BYTES).unwrap();
+    assert_eq!(fs::read_to_string(path("bytes")).unwrap(), "echo\n");
+    assert_ne!(
+        fs::metadata(path("bytes")).unwrap().modified().unwrap(),
+        long_ago
+    );
+    let everything = COPY_BYTES + COPY_PERMISSIONS + COPY_TIMES;
+    copy(&path("run.sh"), &path("tree/inner/all"), everything).unwrap();
+    let copied = fs::metadata(path("tree/inner/all")).unwrap();
+    assert_eq!(copied.permissions().mode() & 0o777, 0o750);
+    assert_eq!(copied.modified().unwrap(), long_ago);
+
+    assert!(copy(&path("run.sh"), &path("run.sh"), COPY_BYTES).is_err());
+    assert_eq!(fs::read_to_string(path("run.sh")).unwrap(), "echo\n");
+    assert!(copy(&path("tree"), &path("other"), COPY_BYTES).is_err());
+    assert!(copy(&path("missing"), &path("other"), COPY_BYTES).is_err());
+
+    symlink(path("run.sh"), path("tree/link")).unwrap();
+    symlink("nowhere", path("lost")).unwrap();
+    copy(&path("lost"), &path("tree/lost"), COPY_LINK).unwrap();
+    let named = fs::read_link(path("tree/lost")).unwrap();
+    assert_eq!(named, Path::new("nowhere"));
+    assert!(copy(&path("lost"), &path("bytes"), COPY_LINK).is_err());
+    let refused = copy(&path("run.sh"), &path("other"), COPY_LINK).unwrap_err();
+    assert_eq!(refused.errno, 22);
+    symlink(path("tree"), path("shortcut")).unwrap();
+    assert!(remove_tree(&path("shortcut")).is_err());
+    assert!(remove_tree(&path("run.sh")).is_err());
+    assert!(remove_directory(&path("tree")).is_err());
+    remove_tree(&path("tree")).unwrap();
+    assert!(!scratch.join("tree").exists() && scratch.join("run.sh").exists());
+    fs::remove_dir_all(&scratch).unwrap();
 }

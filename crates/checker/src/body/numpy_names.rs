@@ -38,33 +38,17 @@ const FUNCTIONS: &Notes = &[
         "an array is made from its values: `Array([1.0, 2.0])`",
     ),
     (
-        &["empty", "empty_like", "zeros_like"],
+        &["empty", "empty_like"],
         "every new array is filled: `Array.zeros(3)`, or `Array.zeros(a.shape)` for one of \
          another's shape",
     ),
-    (
-        &["ones_like"],
-        "give it the other array's shape: `Array.ones(a.shape)`",
-    ),
-    (
-        &["full", "full_like"],
-        "it is `fill` here: `Array.fill((2, 3), 7.5)`",
-    ),
-    (
-        &["eye", "identity"],
-        "start from zeros and set the diagonal: `m = Array.zeros((n, n))`, then `m[i, i] = 1.0` \
-         in a loop over `range(n)`",
-    ),
-    (
-        &["diag", "diagonal"],
-        "read it with a loop: `Array([m[i, i] for i in range(n)])`",
-    ),
+    (&["full"], "it is `fill` here: `Array.fill((2, 3), 7.5)`"),
+    (&["diagonal"], "it is `diag` here: `Array.diag(m)`"),
     (&["amax"], "it is a method here: `a.max()`"),
     (&["amin"], "it is a method here: `a.min()`"),
-    (&["ptp"], "write `a.max() - a.min()`"),
     (
         &["ravel"],
-        "write `a.reshape(a.size)`, a view of `a` as one row of numbers",
+        "write `a.flatten()`, a copy of `a` as one row of numbers",
     ),
     (
         &["expand_dims"],
@@ -104,7 +88,6 @@ const FUNCTIONS: &Notes = &[
     (&["logical_not"], "write `~mask`"),
     (&["count_nonzero"], "write `(a != 0).sum()`"),
     (&["array_equal"], "write `(a == b).all()`"),
-    (&["allclose", "isclose"], "write `abs(a - b).max() < 1e-8`"),
     (
         &["append", "insert"],
         "an array keeps its length; join two into a new one: `Array.concatenate([a, b])`",
@@ -118,6 +101,19 @@ const FUNCTIONS: &Notes = &[
         &["fromfunction"],
         "write the function's value for each row and column: \
          `Array([[10 * i + j for j in range(4)] for i in range(5)])`",
+    ),
+    (
+        &["mgrid"],
+        "`rows, columns = Array.indices((3, 4))` gives what `np.mgrid[0:3, 0:4]` does",
+    ),
+    (
+        &["ogrid"],
+        "give two ranges a dimension each with `None`: `y[:, None]` and `x[None, :]`",
+    ),
+    (
+        &["r_", "c_"],
+        "join arrays with `Array.concatenate([a, b])`, and columns with \
+         `Array.column_stack([a, b])`",
     ),
     (
         &["ix_"],
@@ -169,7 +165,7 @@ const ATTRIBUTES: &Notes = &[
 const ARRAY_CALLS: &Notes = &[
     (
         &["ravel"],
-        "write `a.reshape(a.size)`, a view of `a` as one row of numbers",
+        "write `a.flatten()`, a copy of `a` as one row of numbers",
     ),
     (
         &["expand_dims"],
@@ -195,7 +191,10 @@ const ARRAY_CALLS: &Notes = &[
         "two names cannot share one array's elements: pass `a` or a slice of it to a function, or \
          keep `a.copy()`",
     ),
-    (&["swapaxes"], "write `a.T` for a matrix"),
+    (
+        &["swapaxes", "moveaxis"],
+        "write the axes in their new order, `c.transpose(0, 2, 1)`, or `a.T` for a matrix",
+    ),
     (&["take"], "index with the positions: `a[[0, 2]]`"),
     (&["abs"], "`abs` is built in: `abs(a)`"),
     (
@@ -237,11 +236,13 @@ const ARRAY_CALLS: &Notes = &[
     ),
     (
         &["isna", "isnull"],
-        "write `isnan(a)`, after `from math import isnan`",
+        "write `a.isna()` for a column of floats or one that may hold `None`; nothing is missing \
+         in any other, and `isnan(a)` takes an array of any rank",
     ),
     (
         &["notna", "notnull"],
-        "write `~isnan(a)`, after `from math import isnan`",
+        "write `a.notna()` for a column of floats or one that may hold `None`; nothing is \
+         missing in any other, and `~isnan(a)` takes an array of any rank",
     ),
 ];
 
@@ -267,6 +268,21 @@ pub(super) fn function_note(name: &str) -> Option<String> {
         }
     }
     listed(FUNCTIONS, name)
+}
+
+/// The note for `Array.name` read without a call, as `np.pi` and `np.mgrid[0:3, 0:4]` are.
+pub(super) fn member_note(name: &str) -> Option<String> {
+    if ["e", "inf", "nan", "pi"].contains(&name) {
+        return Some(format!(
+            "it is in `math`: `from math import {name}`, then `{name}`"
+        ));
+    }
+    if name == "newaxis" {
+        return Some(
+            "`None` adds a dimension, as `newaxis` does in NumPy: `a[:, None]`".to_owned(),
+        );
+    }
+    function_note(name)
 }
 
 /// The note for the attribute `a.name`, which arrays do not have.

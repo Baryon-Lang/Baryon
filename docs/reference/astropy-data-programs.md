@@ -149,7 +149,7 @@ HISTORY img03.fits
 | AstroPy | Baryon | Why |
 | --- | --- | --- |
 | `glob.glob("raw/*.fits")` | `os.listdir("raw")` | `glob` is not built; the names come without their directory |
-| `np.stack(frames)` | `cube[index, :, :] = ...` into an array made first | An `Array` has its size from the start, and an index for each dimension |
+| `np.stack(frames)` | `cube[index] = ...` into an array made first | An `Array` has its size from the start |
 | `header['EXPTIME']` in an f-string | `exposure: float = hdul[0].header["EXPTIME"]` | A card's type comes from where its value goes ([decision 0044](../decisions/0044-fits-images-and-headers.md)) |
 | `clipped.mask.sum()` | `isnan(clipped).sum()` | There are no masked arrays: a clipped value is NaN ([sigma clipping](astrobaryon-stats.md)) |
 | `clipped.mean(axis=0).filled(np.nan)` | `sigma_clipped_stats(cube, ..., axis=0)` | It gives the mean, median and spread of the values kept, NaN where none is |

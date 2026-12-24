@@ -90,8 +90,11 @@ def _cut(
         cards, start, size = hdu_at(hdu._place.path, hdu._place.ext)
         if start + size > os.path.getsize(hdu._place.path):
             raise damaged(path, "the file ends inside the FITS image")
-    elif hdu._place.zero != "":
-        cards.append(fits_card("BZERO", hdu._place.zero, ""))
+    else:
+        for card in hdu._place.cards:
+            cards.append(card.copy())
+        if hdu._place.zero != "":
+            cards.append(fits_card("BZERO", hdu._place.zero, ""))
     packed = text(value(cards, "XTENSION")) == "BINTABLE" and plain(value(cards, "ZIMAGE")) == "T"
     if packed:
         cards = _unpacked(cards)

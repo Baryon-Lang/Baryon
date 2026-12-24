@@ -9,7 +9,7 @@ A driver runs, as MINPACK does:
 ```text
 state = trust(x0, f(x0))
 loop:
-    fill state.fjac with the Jacobian at state.x
+    fill state.columns with the Jacobian at state.x
     if factored(state, factor) <= gtol: stop, info 4
     ratio = 0
     while ratio < 1e-4:
@@ -33,7 +33,9 @@ class Trust(Struct):
 
     x: Array[f64, 1]  # the parameters
     fvec: Array[f64, 1]  # the residuals at `x`
-    fjac: Array[f64, 2]  # the m × n Jacobian, then its factors: R above, Householder below
+    # The m × n Jacobian, MINPACK's `fjac`, then its factors: R above, Householder below. The first
+    # index is the column and the second the row, as in all of `optimize_minpack`.
+    columns: Array[f64, 2]
     diag: Array[f64, 1]  # the scaling of the parameters, from the Jacobian's column norms
     qtf: Array[f64, 1]  # the first n elements of Qᵀ fvec
     wa1: Array[f64, 1]  # the step, after `proposed`
@@ -58,7 +60,7 @@ def trust(x0: Array[f64, 1], fvec: Owned[Array[f64, 1]]) -> Trust:
     return Trust(
         x0.copy(),
         fvec,
-        Array.zeros((m, n)),
+        Array.zeros((n, m)),
         Array.zeros(n),
         Array.zeros(n),
         Array.zeros(n),
@@ -77,12 +79,12 @@ def trust(x0: Array[f64, 1], fvec: Owned[Array[f64, 1]]) -> Trust:
 
 
 def factored(state: InOut[Trust], factor: f64) -> f64:
-    """Factors the Jacobian in `state.fjac` by `qrfac`, sets the scaling and the trust region on
+    """Factors the Jacobian in `state.columns` by `qrfac`, sets the scaling and the trust region on
     the first iteration, forms Qᵀ fvec, and gives the gradient's cosine `gnorm`, which the
     driver compares with `gtol`."""
     n = len(state.x)
     m = len(state.fvec)
-    qrfac(state.fjac, state.ipvt, state.wa1, state.wa2)
+    qrfac(state.columns, state.ipvt, state.wa1, state.wa2)
     if state.first:
         for j in range(n):
             state.diag[j] = state.wa2[j]
@@ -97,14 +99,14 @@ def factored(state: InOut[Trust], factor: f64) -> f64:
     for i in range(m):
         state.wa4[i] = state.fvec[i]
     for j in range(n):
-        if state.fjac[j, j] != 0.0:
+        if state.columns[j, j] != 0.0:
             total = 0.0
             for i in range(j, m):
-                total += state.fjac[i, j] * state.wa4[i]
-            temp = -total / state.fjac[j, j]
+                total += state.columns[j, i] * state.wa4[i]
+            temp = -total / state.columns[j, j]
             for i in range(j, m):
-                state.wa4[i] += state.fjac[i, j] * temp
-        state.fjac[j, j] = state.wa1[j]
+                state.wa4[i] += state.columns[j, i] * temp
+        state.columns[j, j] = state.wa1[j]
         state.qtf[j] = state.wa4[j]
     gnorm = 0.0
     if state.fnorm != 0.0:
@@ -113,7 +115,7 @@ def factored(state: InOut[Trust], factor: f64) -> f64:
             if state.wa2[l] != 0.0:
                 total = 0.0
                 for i in range(j + 1):
-                    total += state.fjac[i, j] * (state.qtf[i] / state.fnorm)
+                    total += state.columns[j, i] * (state.qtf[i] / state.fnorm)
                 gnorm = larger(gnorm, abs(total / state.wa2[l]))
     for j in range(n):
         state.diag[j] = larger(state.diag[j], state.wa2[j])
@@ -126,7 +128,7 @@ def proposed(state: InOut[Trust]) -> f64:
     the scaled step's length `pnorm`. The first step also shrinks the trust region to it."""
     n = len(state.x)
     state.par = lmpar(
-        state.fjac, state.ipvt, state.diag, state.qtf, state.delta, state.par, state.wa1
+        state.columns, state.ipvt, state.diag, state.qtf, state.delta, state.par, state.wa1
     )
     for j in range(n):
         state.wa1[j] = -state.wa1[j]
@@ -158,7 +160,7 @@ def judged(
         state.wa3[j] = 0.0
         temp = state.wa1[state.ipvt[j]]
         for i in range(j + 1):
-            state.wa3[i] += state.fjac[i, j] * temp
+            state.wa3[i] += state.columns[j, i] * temp
     temp1 = enorm(state.wa3, 0, n) / state.fnorm
     temp2 = (math.sqrt(state.par) * pnorm) / state.fnorm
     prered = temp1 * temp1 + temp2 * temp2 / 0.5

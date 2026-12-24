@@ -71,7 +71,8 @@ spaces before the `2` on macOS.
   command and `shell=True` are errors that show the list to write. A pipeline or a redirection
   is written by running `["sh", "-c", line]`, which makes the shell visible.
 - **A status other than 0 is not an error.** The call returns, and the program tests
-  `returncode`. `check=True` is not in Baryon yet.
+  `returncode`. Where Python has `check=True`, call
+  [`result.check_returncode()`](#a-program-that-must-succeed).
 - **Failures raise `OSError`.** A program that is not found has the kind `FILE_NOT_FOUND`, one
   that may not be run `PERMISSION`, a `cwd` that is missing or not a directory `FILE_NOT_FOUND` or
   `NOT_A_DIRECTORY`, and a timeout `TIMEOUT`. `filename` is the program, or `cwd` when that is
@@ -96,6 +97,33 @@ spaces before the `2` on macOS.
   itself keep running, and a `timeout` call does not wait for them or read what they write.
 - **`env` replaces the environment.** With `env`, the program is looked up on the `PATH` the
   `dict` gives, and on the system's default when it gives none.
+
+### A program that must succeed
+
+`subprocess.check_output(args)` gives what a program wrote, and raises a
+`subprocess.CalledProcessError` when it ended with a status other than 0:
+
+```python
+import subprocess
+
+
+def main() -> Raises[None, OSError | subprocess.CalledProcessError]:
+    version = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    print(version)
+```
+
+| Call | Gives |
+| --- | --- |
+| `subprocess.check_output(args)` | the program's output, a `str`; what it writes to standard error is passed on when it ends |
+| `subprocess.check_call(args)` | 0; the program writes where this one does |
+| `result.check_returncode()` | nothing, for the result of any `subprocess.run` |
+
+The error has Python's fields `returncode`, `cmd`, `output` and `stderr`, and prints as Python's
+does: `Command '['ls', 'none']' returned non-zero exit status 2.` For a program that a signal ended
+it says `died with signal 9.`, where Python also names the signal. `check_output` takes no keyword but
+`text=True`, which changes nothing; with others, call `run` and then `check_returncode`.
+
+### Differences from Python
 
 Three things differ from Python. `stdout` and `stderr` are `""` when output is not captured,
 where Python gives `None`, so `result.stdout.strip()` needs no test first. A timeout raises

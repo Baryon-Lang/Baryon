@@ -102,7 +102,7 @@ def main():
   |
 3 |     for t in df["names"]:
   |              ----------- the loop goes over `df["names"]` here
-  = note: loop over the indices instead: `for i in range(len(df["names"])):`
+  = note: loop over a copy instead: `for t in df["names"].copy():`
 
 error: `df.names` cannot be changed while a loop goes over it
  --> main.byn:7:9
@@ -113,7 +113,7 @@ error: `df.names` cannot be changed while a loop goes over it
   |
 6 |     for t in df.names:
   |              -------- the loop goes over `df.names` here
-  = note: loop over the indices instead: `for i in range(len(df.names)):`
+  = note: loop over a copy instead: `for t in df.names.copy():`
 
 error: `df["names"]` cannot be changed while a loop goes over it
   --> main.byn:10:9
@@ -124,7 +124,7 @@ error: `df["names"]` cannot be changed while a loop goes over it
    |
  9 |     for t in df["names"]:
    |              ----------- the loop goes over `df["names"]` here
-   = note: loop over the indices instead: `for i in range(len(df["names"])):`"#
+   = note: loop over a copy instead: `for t in df["names"].copy():`"#
     );
 }
 

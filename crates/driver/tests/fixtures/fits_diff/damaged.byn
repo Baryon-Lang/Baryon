@@ -1,0 +1,57 @@
+"""Compares `first.fits` with copies of it that have one card altered."""
+
+import fits
+
+
+def altered(
+    ext: int, start: str, card: str, source: str = "first.fits"
+) -> Raises[None, OSError]:
+    """Writes `damaged.fits`, the file `source` with the card of the HDU `ext` that starts with
+    `start` replaced by `card`."""
+    raw = Array.fromfile(source, u8)
+    seen = -1
+    for at in range(0, len(raw), 80):
+        line = raw[at : at + 80].copy()
+        if (line > u8(126)).any():
+            continue
+        text = ""
+        try:
+            text = line.decode()
+        except ValueError:
+            continue
+        if text.startswith("SIMPLE  =") or text.startswith("XTENSION="):
+            seen += 1
+        if seen == ext and text.startswith(start):
+            raw[at : at + 80] = f"{card:<80}".encode()
+            break
+    raw.tofile("damaged.fits")
+
+
+def compared(what: str, source: str = "first.fits") -> None:
+    """Prints what a comparison of `source` with `damaged.fits` says of the data."""
+    try:
+        found = fits.FITSDiff(source, "damaged.fits", ignore_keywords=["*"])
+        print(what, found.identical)
+    except OSError as error:
+        print(what, error.strerror)
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    altered(1, "PCOUNT", "PCOUNT  =                    2")
+    compared("bytes after the pixels:")
+    altered(5, "TBCOL2", "TBCOL2  =  9223372036854775807")
+    compared("a column far outside the rows:")
+    altered(4, "TDIM6", "TDIM6   = '(999999999,999999999,999999999)'")
+    compared("a cell of 10^27 values:")
+    altered(4, "TUNIT", "THEAP   =                   -1")
+    compared("a heap before the table:")
+    altered(4, "TUNIT", "THEAP   =  9000000000000000000")
+    compared("a heap after the table:")
+    altered(5, "TBCOL2", "TBCOL2  = -9223372036854775808")
+    compared("a column far before the rows:")
+    altered(5, "TFIELDS", "TFIELDS =  9223372036854775807")
+    compared("a table of 2^63 columns:")
+    image = fits.CompImageHDU(Array.zeros((8, 8), i16), compression_type="GZIP_1")
+    image.writeto("packed.fits", overwrite=True)
+    altered(1, "ZNAXIS ", "ZNAXIS  =           4294967296", "packed.fits")
+    compared("a compressed image of 2^32 axes:", "packed.fits")

@@ -13,6 +13,7 @@
 //! | [`Join`](PathMethod::Join) | `baryon_rt_path_join(path, length, other, other_length)` |
 //! | [`Exists`](PathMethod::Exists), [`IsFile`](PathMethod::IsFile), [`IsDirectory`](PathMethod::IsDirectory) | `baryon_rt_path_is(path, length, what)`, `what` 0 to 2 in that order |
 //! | [`ListDirectory`](PathMethod::ListDirectory), [`IterateDirectory`](PathMethod::IterateDirectory) | `baryon_rt_path_list(path, length, joined, out, error)`, `joined` for `iterdir` |
+//! | [`ListEntries`](PathMethod::ListEntries) | `baryon_rt_path_entries(path, length, out, error)` |
 //! | [`Glob`](PathMethod::Glob) | `baryon_rt_path_glob(path, length, pattern, pattern_length, location, out, error)` |
 //! | [`Remove`](PathMethod::Remove) | `baryon_rt_path_remove(path, length, error)` |
 //! | [`Rename`](PathMethod::Rename) | `baryon_rt_path_rename(source, length, destination, destination_length, error)` |
@@ -126,15 +127,15 @@ impl<'db> Function<'_, '_, 'db> {
                 parameters.push(format!("i64 {what}"));
                 ("baryon_rt_path_copy", None)
             }
-            PathMethod::CurrentDirectory => {
+            PathMethod::CurrentDirectory | PathMethod::FileSize | PathMethod::ListEntries => {
                 let (out, _) = self.place(destination)?;
                 parameters.push(format!("ptr {out}"));
-                ("baryon_rt_current_directory", None)
-            }
-            PathMethod::FileSize => {
-                let (out, _) = self.place(destination)?;
-                parameters.push(format!("ptr {out}"));
-                ("baryon_rt_path_size", None)
+                let function = match method {
+                    PathMethod::CurrentDirectory => "baryon_rt_current_directory",
+                    PathMethod::FileSize => "baryon_rt_path_size",
+                    _ => "baryon_rt_path_entries",
+                };
+                (function, None)
             }
             PathMethod::Sort => return Err(wrong()),
         };
