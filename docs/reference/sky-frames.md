@@ -84,7 +84,8 @@ carries one, as AstroPy's `SkyCoord` merges them:
 - **`GeocentricMeanEcliptic`** and **`GeocentricTrueEcliptic`**`(equinox, obstime)`, the GCRS at
   `obstime`, seen from the Earth's centre, turned onto the ecliptic, with `lon` and `lat`.
 - **`PrecessedGeocentric(equinox, obstime)`**, the GCRS turned onto the mean equator of the
-  equinox, with `ra` and `dec`.
+  equinox, with `ra` and `dec`. A position [`get_body`](sky-bodies.md) found from a place keeps
+  that observer, as it does into GCRS.
 
 ```python
 from astrobaryon import units as u
@@ -270,7 +271,8 @@ here a turn leaves it as it was given.
 - Velocities carried into the frames centred on the Sun or the Earth.
 - These six frames at many times at once, as `GCRS` can be: positions that carry different
   times of observation stop the program on the way into one.
-- `obsgeoloc` and `obsgeovel` of `PrecessedGeocentric`, which stay at the Earth's centre.
+- `obsgeoloc=` and `obsgeovel=` of `PrecessedGeocentric`, whose observer is the Earth's centre or
+  that of a position from `get_body`.
 - From ITRS into FK4 given another `obstime`, AstroPy steps through the CIRS at that time, which
   needs the Earth orientation table; here the step goes through the CIRS at the ITRS time, so
   the result can differ from AstroPy's in its last bits, about 10⁻¹³ degrees.

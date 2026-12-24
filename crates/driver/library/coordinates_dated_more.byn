@@ -51,6 +51,7 @@ from astrobaryon_frames_dated import aticq, plus, scaled
 from coordinates_apparent import apparent_from_icrs, apparent_to_icrs, is_apparent
 from coordinates_apparent import move_apparent
 from coordinates_dated import DatedFrame, gcrs_at_time_of, gcrs_frame_in, same_frame
+from coordinates_dated import seen_from
 from coordinates_dated_paths import Held, between, cirs_at_time, distance_in_au, from_icrs
 from coordinates_dated_paths import held_angles, held_at_vector, held_radians, in_unit_of
 from coordinates_dated_paths import is_direction, position_vector, to_icrs
@@ -60,7 +61,7 @@ from coordinates_frames import HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, PRECESSED_FRA
 from coordinates_frames import is_geocentric, is_heliocentric
 from coordinates_frames_more import icrs_to_true_ecliptic
 from coordinates_lengths import LENGTH_AU, LENGTH_KM, LENGTH_KPC, length_factor
-from erfa import ErfaError, Mat3, Vec3, fw2m, ir, pfw06, rxp, s2p, tr, trxp
+from erfa import ErfaError, Mat3, PV, Vec3, fw2m, ir, pfw06, rxp, s2p, tr, trxp
 from math import isnan, nan
 
 
@@ -149,8 +150,15 @@ def more_frame_in(
     return out
 
 
+def observed_from(frame: DatedFrame, observer: PV) -> DatedFrame:
+    """`frame`, one of this module's, seen from `observer`, a coordinate's from
+    `get_body`, when it is `PrecessedGeocentric`, the one of them with an `obsgeoloc`."""
+    return seen_from(frame, observer) if frame.code == PRECESSED_FRAME else frame
+
+
 def gcrs_part(frame: DatedFrame) -> DatedFrame:
-    """The GCRS at the time of `frame`, one of this module's, at the Earth's centre."""
+    """The GCRS at the time of `frame`, one of this module's: seen from the Earth's centre, or
+    for `PrecessedGeocentric` from its observer (`seen_from`)."""
     out = frame
     out.code = GCRS_FRAME
     out.turn = ir()
