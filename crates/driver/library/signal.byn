@@ -32,6 +32,8 @@ from signal_spectra import coherence as coherence, csd as csd, periodogram as pe
 from signal_spectra import spectrogram as spectrogram, welch as welch
 from signal_stft import check_COLA as check_COLA, check_NOLA as check_NOLA, istft as istft
 from signal_stft import stft as stft
+from signal_systems import TransferFunction as TransferFunction, bode as bode
+from signal_systems import freqresp as freqresp, impulse as impulse, lsim as lsim, step as step
 from signal_transfer import normalize as normalize, sos2tf as sos2tf, sos2zpk as sos2zpk
 from signal_transfer import tf2zpk as tf2zpk, zpk2tf as zpk2tf
 from signal_waves import chirp as chirp, gausspulse as gausspulse, sawtooth as sawtooth

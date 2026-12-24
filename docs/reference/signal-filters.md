@@ -80,6 +80,5 @@ about 1,600 lines. What is left is in the last bits of the roots.
 - A bad argument panics with the message that SciPy raises.
 - `freqz` takes one filter at a time, and the design functions take a `list` of two edges where
   SciPy also takes a tuple.
-- Not built: Bessel's filters, `iirnotch`, `iirpeak`, `remez`, `firls`, `group_delay`, and the
-  system classes `lti`, `dlti`, `StateSpace` and `TransferFunction` with their `step` and
-  `impulse`.
+- Not built: Bessel's filters, `iirnotch`, `iirpeak`, `remez`, `firls` and `group_delay`.
+  [Linear systems](linear-systems.md) says which of the system classes are.

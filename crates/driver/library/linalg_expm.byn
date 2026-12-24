@@ -1,0 +1,120 @@
+"""Internal file of `linalg` (decision 0040): `expm`, the exponential of a matrix (roadmap 3.36.7).
+
+The method is scaling and squaring with the Padé approximant of degree 13, of N. J. Higham, "The
+Scaling and Squaring Method for the Matrix Exponential Revisited" (SIAM J. Matrix Anal. Appl. 26,
+2005): `exp(a) == exp(a / 2ˢ) ** 2ˢ`, and a quotient of two polynomials gives the exponential of a
+matrix whose norm is at most `REACH` to the last bits.
+
+Before that, each row is divided and its column multiplied by a power of two that brings their sums
+together. The matrix of a differential equation often holds numbers of very different size, such as
+a frequency beside its square; this takes away most of its norm, and with it the squarings, whose
+rounding errors grow.
+"""
+
+from linalg_common import LinAlgError
+from linalg_eig import balance
+from linalg_factor import solve
+
+# The largest 1-norm for which the approximant is as good as `f64` allows, Higham's θ₁₃.
+REACH: Final = 5.371920351148152
+
+
+def expm(a: Array[f64, 2]) -> Raises[Array[f64, 2], LinAlgError]:
+    """The exponential of a square matrix, as `scipy.linalg.expm`: the sum of `aⁿ / n!`, not the
+    exponential of each entry. `expm(a * t) @ y0` solves `dy/dt == a @ y`.
+
+    Six matrix products, a `solve`, and one more product for each doubling of the norm past 5.4.
+    Panics when `a` is not square; raises `LinAlgError` only for a matrix with entries that are not
+    finite.
+    """
+    n = a.shape[0]
+    assert a.shape[1] == n, "expected a square matrix"
+    sizes = abs(a)
+    powers = balance(sizes, 0, n - 1)
+    halvings = _halvings(_column_norm(sizes))
+    x = a * 0.5**halvings
+    for i in range(n):
+        for j in range(n):
+            if powers[i] != powers[j]:
+                x[i, j] *= 2.0 ** (powers[j] - powers[i])
+    unit = Array.zeros((n, n))
+    for i in range(n):
+        unit[i, i] = 1.0
+    x2 = x @ x
+    x4 = x2 @ x2
+    x6 = x4 @ x2
+    odd = x6 @ (x6 + 16380.0 * x4 + 40840800.0 * x2)
+    odd += 33522128640.0 * x6 + 10559470521600.0 * x4 + 1187353796428800.0 * x2
+    odd = x @ (odd + 32382376266240000.0 * unit)
+    even = x6 @ (182.0 * x6 + 960960.0 * x4 + 1323241920.0 * x2)
+    even += 670442572800.0 * x6 + 129060195264000.0 * x4 + 7771770303897600.0 * x2
+    even += 64764752532480000.0 * unit
+    result = solve(even - odd, even + odd)
+    for _ in range(halvings):
+        result = result @ result
+    for i in range(n):
+        for j in range(n):
+            if powers[i] != powers[j]:
+                result[i, j] *= 2.0 ** (powers[i] - powers[j])
+    return result
+
+
+def expm(a: Array[complex128, 2]) -> Raises[Array[complex128, 2], LinAlgError]:
+    """`expm` of a `complex128` matrix: `expm(-1j * t * h)` moves a quantum state `t` on in time
+    under the Hamiltonian `h`, in units where ħ = 1.
+    """
+    n = a.shape[0]
+    assert a.shape[1] == n, "expected a square matrix"
+    sizes = Array.zeros((n, n))
+    for i in range(n):
+        for j in range(n):
+            sizes[i, j] = abs(a[i, j])
+    powers = balance(sizes, 0, n - 1)
+    halvings = _halvings(_column_norm(sizes))
+    x = a * complex(0.5**halvings, 0.0)
+    for i in range(n):
+        for j in range(n):
+            if powers[i] != powers[j]:
+                x[i, j] *= 2.0 ** (powers[j] - powers[i])
+    unit = Array.zeros((n, n), complex128)
+    for i in range(n):
+        unit[i, i] = 1.0 + 0.0j
+    x2 = x @ x
+    x4 = x2 @ x2
+    x6 = x4 @ x2
+    odd = x6 @ (x6 + 16380.0 * x4 + 40840800.0 * x2)
+    odd += 33522128640.0 * x6 + 10559470521600.0 * x4 + 1187353796428800.0 * x2
+    odd = x @ (odd + 32382376266240000.0 * unit)
+    even = x6 @ (182.0 * x6 + 960960.0 * x4 + 1323241920.0 * x2)
+    even += 670442572800.0 * x6 + 129060195264000.0 * x4 + 7771770303897600.0 * x2
+    even += 64764752532480000.0 * unit
+    result = solve(even - odd, even + odd)
+    for _ in range(halvings):
+        result = result @ result
+    for i in range(n):
+        for j in range(n):
+            if powers[i] != powers[j]:
+                result[i, j] *= 2.0 ** (powers[i] - powers[j])
+    return result
+
+
+def _column_norm(sizes: Array[f64, 2]) -> f64:
+    """The largest sum of a column of `sizes`, the 1-norm of the matrix with entries that large."""
+    largest = 0.0
+    for j in range(sizes.shape[1]):
+        total = 0.0
+        for i in range(sizes.shape[0]):
+            total += sizes[i, j]
+        largest = max(largest, total)
+    return largest
+
+
+def _halvings(norm: f64) -> int:
+    """How often a matrix of this norm is halved to come within `REACH`; none for one that is not
+    finite, whose exponential is not either."""
+    count = 0
+    left = norm
+    while left > REACH and count < 1100:
+        left /= 2.0
+        count += 1
+    return count
