@@ -819,6 +819,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `left.merge(right, on=key)` with one key of numbers is about five times as fast, inner, left or
   right: 10,000,000 rows join 1,000 in 0.14 s on 4 cores, where it took 0.83 s. The rows and their
   order are the same ([Joining](docs/reference/dataframe-operations.md#joining), roadmap 3.13.27).
+- Choosing rows with a mask, `df[mask]` and `dropna()`, and the sums and means of a column with
+  missing values run on every core from 262,144 rows on: a filter of 10,000,000 rows takes 0.03 s
+  on 4 cores, where it took 0.08 s, or 0.13 s when the rows kept follow no pattern. `a[mask]` on an
+  array stays on one core, and takes half the time when the mask follows no pattern
+  ([the benchmark](bench/dataframe/README.md#rows-chosen-on-every-core-2026-12-23), roadmap 3.13.29
+  and 3.13.30).
 
 ### Fixed
 

@@ -68,6 +68,9 @@ pub(crate) struct Builder<'db> {
     /// the array's place in the body, then the parameter that adds into the running chunk's
     /// copy of it (the `accumulate` module). Empty elsewhere.
     pub(crate) accumulated: Vec<(Place, Local)>,
+    /// The mask whose rows are being chosen from each column of a frame, with the array of
+    /// the rows its blocks keep, counted once for them all (the `frame_choice` module).
+    pub(crate) counted: Option<(Place, Local)>,
     /// Inside a `simd` loop that sums or multiplies floats, one entry per such variable: its
     /// local, then the lane the current iteration adds into (the `lanes` module). Empty
     /// elsewhere.
@@ -221,6 +224,7 @@ impl<'db> Builder<'db> {
             exits: Vec::new(),
             diagnostics: Vec::new(),
             accumulated: Vec::new(),
+            counted: None,
             lanes: Vec::new(),
             aliases: BTreeMap::new(),
             initializer: None,
@@ -326,6 +330,7 @@ impl<'db> Builder<'db> {
             exits: Vec::new(),
             diagnostics: Vec::new(),
             accumulated: Vec::new(),
+            counted: None,
             lanes: Vec::new(),
             aliases: BTreeMap::new(),
             initializer: None,
