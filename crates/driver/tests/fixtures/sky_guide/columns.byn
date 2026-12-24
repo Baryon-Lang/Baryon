@@ -1,0 +1,23 @@
+"""Positions and angles read from arrays of texts, as a table's columns hold them."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, Latitude, Longitude, SkyCoord
+
+
+def main() -> Raises[None, ValueError]:
+    """Reads each kind and prints it, then texts that are no angle."""
+    ra = Array(["18:36:56.34", "19:50:47.00", "20:41:25.92"])
+    dec = Array(["+38:47:01.3", "+08:52:06.0", "+45:16:49.2"])
+    stars = SkyCoord(ra, dec, unit=(u.hourangle, u.deg))
+    print(stars)
+    print(stars.separation(stars[0]).degree)
+    print(SkyCoord(ra=ra, dec=dec, unit="hourangle, deg", frame="fk5"))
+    print(SkyCoord(Array(["18h36m56.34s +38d47m01.3s", "0h1m2s -5d"])))
+    print(SkyCoord(Array(["18:36:56.34 +38:47:01.3"]), unit=(u.hourangle, u.deg)))
+    print(Angle(ra, u.hourangle), Longitude(ra, "hourangle").degree, Latitude(dec, u.deg))
+    print(Angle(Array(["10d30m", "-20d"])))
+    for texts in [Array(["95d", "1d"]), Array(["1x", "2d"])]:
+        try:
+            print(Latitude(texts))
+        except ValueError:
+            print("refused")

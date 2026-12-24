@@ -311,6 +311,17 @@ fn everyday_forms_match_astropy() -> io::Result<()> {
     Ok(())
 }
 
+/// Positions and angles read from arrays of texts, a table's columns (roadmap 4.2.18.63).
+#[test]
+fn columns_of_text_are_read_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-columns",
+        include_str!("../fixtures/sky_guide/columns.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/columns.txt"));
+    Ok(())
+}
+
 /// UTC times plus many intervals, and their differences, to the last bit across leap seconds and
 /// the years when UTC drifted (roadmap 4.2.18.62).
 #[test]

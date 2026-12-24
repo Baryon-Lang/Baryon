@@ -2152,6 +2152,49 @@ class SkyCoord[V](Struct, Copy):
         self._moved = False
 
     def __init__(
+        self: SkyCoord[Array[f64, 1]], ra: Array[str, 1], dec: Array[str, 1], *, unit: str = "",
+        frame: str = "icrs", distance: Quantity[Array[f64, 1], u.pc] | None = None,
+        equinox: str | None = None, obstime: Time[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The positions of two columns of text, `SkyCoord(table.ra, table.dec, unit=(u.hourangle,
+        u.deg))`, as two lists make them (roadmap 4.2.18.63). Raises as they do."""
+        lons = [text.copy() for text in ra]
+        lats = [text.copy() for text in dec]
+        made = text_lists_made(lons, lats, units_named(unit), frame, distance, equinox, obstime)
+        self._frame_code = made._frame_code
+        self._equinox1 = made._equinox1
+        self._equinox2 = made._equinox2
+        self._position = held_copy(made._position)
+        self._pm_lon_coslat = made._pm_lon_coslat.copy()
+        self._pm_lat = made._pm_lat.copy()
+        self._radial_velocity_km_s = made._radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self._rows = None
+        self._attributes = made._attributes
+        self._moved = False
+
+    def __init__(
+        self: SkyCoord[Array[f64, 1]], texts: Array[str, 1], *, unit: str = "",
+        frame: str = "icrs", distance: Quantity[Array[f64, 1], u.pc] | None = None,
+        equinox: str | None = None, obstime: Time[f64] | None = None,
+    ) -> Raises[None, ValueError]:
+        """The positions a column writes, each as one text: `SkyCoord(table.coordinates,
+        unit=(u.hourangle, u.deg))` (roadmap 4.2.18.63). Raises as a list of texts does."""
+        given = [text.copy() for text in texts]
+        made = whole_texts_made(given, units_named(unit), frame, distance, equinox, obstime)
+        self._frame_code = made._frame_code
+        self._equinox1 = made._equinox1
+        self._equinox2 = made._equinox2
+        self._position = held_copy(made._position)
+        self._pm_lon_coslat = made._pm_lon_coslat.copy()
+        self._pm_lat = made._pm_lat.copy()
+        self._radial_velocity_km_s = made._radial_velocity_km_s.copy()
+        self.obstime = times_copy(made.obstime)
+        self._rows = None
+        self._attributes = made._attributes
+        self._moved = False
+
+    def __init__(
         self: SkyCoord[Array[f64, 1]], table: Array[f64, 2], *, unit: str, frame: str = "icrs",
         equinox: str | None = None, obstime: Time[f64] | None = None,
     ) -> Raises[None, ValueError]:

@@ -139,6 +139,14 @@ class Latitude[V](Struct):
         self.unit = made.unit.copy()
 
     def __init__(
+        self: Latitude[Array[f64, 1]], texts: Array[str, 1], unit: str = "",
+    ) -> Raises[None, ValueError]:
+        """The latitudes a column of texts writes, as a list's (roadmap 4.2.18.63)."""
+        made = Latitude([text.copy() for text in texts], unit)
+        self.value = made.value.copy()
+        self.unit = made.unit.copy()
+
+    def __init__(
         self: Latitude[Array[f64, 1]], values: Array[f64, 1], unit: str,
     ) -> Raises[None, ValueError]:
         """Many latitudes, `values` in `unit`. Raises `ValueError` for a unit that is not an

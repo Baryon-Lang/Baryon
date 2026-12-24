@@ -1864,6 +1864,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   interferometers, `CYP`, `PCO`, `BON` and the conics `COP`, `COE`, `COD` and `COO`. They raised
   `ValueError` before ([reference](docs/reference/astrobaryon-wcs.md#making-a-system), roadmap
   4.2.18.50).
+- **Positions and angles from a table's columns of text**, as in AstroPy: `SkyCoord(stars.ra,
+  stars.dec, unit=(u.hourangle, u.deg))`, and `Angle`, `Longitude` and `Latitude` of a column. They
+  took lists of texts only
+  ([Arrays of positions](docs/reference/sky-coordinate-arrays.md), roadmap 4.2.18.63).
 - **A `Time` made from a `datetime`**, or from a list of them, as in AstroPy:
   `Time(datetime(2025, 1, 15, 8))`, with or without a `tzinfo`; and `t.to_datetime(timezone)`, the
   time on that zone's clock
