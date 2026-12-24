@@ -74,7 +74,7 @@ def _hashed(key: i64, shift: u64) -> int:
     return int((mixed & u64(0xFFFFFFFF)) >> shift)
 
 
-def _span(keys: Array[i64, 1]) -> tuple[int, int]:
+def key_range(keys: Array[i64, 1]) -> tuple[int, int]:
     """The smallest of `keys` and how many whole numbers there are from it to the largest, or
     the largest `i64` when that is more: `(0, 0)` for no keys. One pass, on every core for many
     keys."""
@@ -175,7 +175,7 @@ def _heads(
 ) -> Array[i64, 1]:
     """For each row of `read`, the first row of `kept` with its key, or -1 when there is none.
     `follows` is given, for each row of `kept`, the next one with the same key, or -1."""
-    low, span = _span(kept)
+    low, span = key_range(kept)
     if span <= 2 * (len(read) + len(kept)) + 1024:
         return _direct(read, kept, low, span, follows)
     return _searched(read, kept, follows)

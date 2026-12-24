@@ -10,11 +10,11 @@
 //! arguments of any such call.
 
 use crate::builder::Builder;
-use crate::frame_groups::{Groups, REDUCTIONS};
+use crate::frame_groups::REDUCTIONS;
 use crate::optional_arrays::{VALIDITY, VALUES};
 use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, Role, SyntaxKind};
-use types::{Column, Primitive, TypeKind};
+use types::{Column, Integer, Primitive, Type, TypeKind};
 
 impl<'db> Builder<'db> {
     /// The call `frame.groupby(...)` inside the call `node`, a reduction of a grouping:
@@ -164,70 +164,154 @@ impl<'db> Builder<'db> {
         })
     }
 
-    /// The key column `key` as whole numbers, when it is one of `i64`, `bool` or `str`: a `bool`
-    /// as 0 or 1, a text as the number `text_codes` gives it. For a column that may hold `None`,
-    /// the rows with none have a number of their own (the library's `gaps_apart`), and the place of
-    /// its validity bitmap comes second. `None` for any other column.
-    pub(crate) fn whole_key(
+    /// The key of each row of a grouping by `keys`, each a key column's place and its column, as
+    /// one column of whole numbers, equal for two rows exactly when their keys are and in the
+    /// order of the keys ([`Builder::whole_key`]). Several columns are folded into one by the
+    /// library's `paired_keys`. `unsorted` says that no reduction needs the rows sorted. The new
+    /// arrays are dropped when the statement ends. `None` after a report.
+    pub(crate) fn group_key(
         &mut self,
-        (key, column): &(Place, &Column<'db>),
+        keys: &[(Place, &Column<'db>)],
+        unsorted: bool,
         node: NodeId,
-    ) -> Option<(Place, Option<Place>)> {
-        let int = self.int_type();
-        let (values, element, bits) = match column.element.kind(self.db) {
-            &TypeKind::Optional(element) => {
-                let bits = key.clone().project(Projection::Field(VALIDITY));
-                let values = key.clone().project(Projection::Field(VALUES));
-                (values, element, Some(bits))
+    ) -> Option<Place> {
+        let mut whole = Vec::with_capacity(keys.len());
+        for (key, column) in keys {
+            whole.push((self.whole_key(key, column, node)?, column.element));
+        }
+        match whole.as_slice() {
+            // Floats, as whole numbers, lie far apart, and so may numbers.
+            [(key, element)] if self.is_far_key(*element, unsorted) => {
+                let positions = self.positions_type();
+                let read = vec![key.clone()];
+                let close = self.frame_call("close_numbers", Vec::new(), read, positions, node)?;
+                self.drop_later(close);
+                Some(Place::from(close))
             }
-            _ => (key.clone(), column.element, None),
-        };
-        let whole = match element.kind(self.db) {
-            TypeKind::Str => self.text_codes(values, node)?,
-            TypeKind::Primitive(Primitive::Bool) => self.converted(values, element, int, node),
-            _ if element == int => values,
-            _ => return None,
-        };
-        let Some(bits) = bits else {
-            return Some((whole, None));
-        };
-        let positions = self.positions_type();
-        let arguments = vec![whole, bits.clone()];
-        let apart = self.frame_call("gaps_apart", Vec::new(), arguments, positions, node)?;
-        self.drop_later(apart);
-        Some((Place::from(apart), Some(bits)))
+            _ => self.folded_keys(whole.into_iter().map(|(key, _)| key).collect(), true, node),
+        }
     }
 
-    /// The groups of the `count` rows of a frame by the whole numbers `key`, for reductions
-    /// that need no sort: the library's `group_firsts` finds the first row of each without
-    /// sorting the rows. With `bits`, the validity bitmap of a key that may hold `None`, the group
-    /// of the rows with no key is left out, as pandas leaves it out.
-    pub(crate) fn first_groups(
+    /// Whether the numbers [`Builder::whole_key`] gives a key of `element`s may lie far apart and
+    /// the reductions then need the library's `close_numbers` of them: floats always, and whole
+    /// numbers when the rows are to be sorted, as the library's passes without a sort see to it
+    /// themselves. `gaps_apart` has done it for a column that may hold `None`.
+    fn is_far_key(&self, element: Type<'db>, unsorted: bool) -> bool {
+        match element.kind(self.db) {
+            TypeKind::Primitive(Primitive::Float(_)) => true,
+            TypeKind::Primitive(Primitive::Integer(_)) => !unsorted,
+            _ => false,
+        }
+    }
+
+    /// Whether a key whose elements are `element`s is one of floats, which may hold `None`.
+    fn is_float_key(&self, element: Type<'db>) -> bool {
+        let element = match element.kind(self.db) {
+            &TypeKind::Optional(element) => element,
+            _ => element,
+        };
+        matches!(
+            element.kind(self.db),
+            TypeKind::Primitive(Primitive::Float(_))
+        )
+    }
+
+    /// One column of whole numbers for the key columns `keys`, which are of `i64`: the library's
+    /// `paired_keys` of the first two, then of that and the third, and so on. With `close` the
+    /// numbers of several columns lie in a range no wider than about the number of rows. `None`
+    /// after a report, or for no keys.
+    pub(crate) fn folded_keys(
         &mut self,
-        count: Local,
-        (key, bits): (Place, Option<Place>),
+        keys: Vec<Place>,
+        close: bool,
         node: NodeId,
-    ) -> Option<Groups> {
+    ) -> Option<Place> {
         let positions = self.positions_type();
-        let read = vec![key.clone()];
-        let mut order = self.frame_call("group_firsts", Vec::new(), read, positions, node)?;
-        self.drop_later(order);
-        if let Some(bits) = bits {
+        let count = keys.len();
+        let mut keys = keys.into_iter();
+        let mut whole = keys.next()?;
+        for (at, key) in keys.enumerate() {
+            let last = self.held_flag(close && at + 2 == count, node);
+            let arguments = vec![whole, key, Place::from(last)];
+            let paired = self.frame_call("paired_keys", Vec::new(), arguments, positions, node)?;
+            self.drop_later(paired);
+            whole = Place::from(paired);
+        }
+        Some(whole)
+    }
+
+    /// The key column `column`, stored at `key`, as whole numbers in the order of its elements and
+    /// equal exactly where they are ([`Builder::key_numbers`]). For a column that may hold `None`
+    /// the rows with none have a number of their own (the library's `gaps_apart`). `None` after a
+    /// report.
+    fn whole_key(&mut self, key: &Place, column: &Column<'db>, node: NodeId) -> Option<Place> {
+        let &TypeKind::Optional(element) = column.element.kind(self.db) else {
+            return self.key_numbers(key.clone(), column.element, node);
+        };
+        let bits = key.clone().project(Projection::Field(VALIDITY));
+        let values = key.clone().project(Projection::Field(VALUES));
+        let whole = self.key_numbers(values, element, node)?;
+        let positions = self.positions_type();
+        let arguments = vec![whole, bits];
+        let apart = self.frame_call("gaps_apart", Vec::new(), arguments, positions, node)?;
+        self.drop_later(apart);
+        Some(Place::from(apart))
+    }
+
+    /// The values at `values`, `element`s, as a column of `i64` in their order and equal exactly
+    /// where they are: numbers of a shorter type and `bool`s converted, a text as the number
+    /// `text_numbers` gives it, and floats and `u64`s as `float_codes` and `unsigned_codes` do. A
+    /// new array is dropped when the statement ends. `None` after a report.
+    pub(crate) fn key_numbers(
+        &mut self,
+        values: Place,
+        element: Type<'db>,
+        node: NodeId,
+    ) -> Option<Place> {
+        let (compared, function) = match element.kind(self.db) {
+            TypeKind::Str => return self.text_codes(values, node),
+            TypeKind::Primitive(Primitive::Integer(Integer::U64)) => (element, "unsigned_codes"),
+            TypeKind::Primitive(Primitive::Float(_)) => (self.float_type(), "float_codes"),
+            TypeKind::Primitive(Primitive::Bool | Primitive::Integer(_)) => {
+                return Some(self.converted(values, element, self.int_type(), node));
+            }
+            _ => {
+                self.unsupported(node, "a key of this type");
+                return None;
+            }
+        };
+        let column = self.converted(values, element, compared, node);
+        let positions = self.positions_type();
+        let numbers = self.frame_call(function, Vec::new(), vec![column], positions, node)?;
+        self.drop_later(numbers);
+        Some(Place::from(numbers))
+    }
+
+    /// The rows `order` without those whose key in the column `key`, a place and its column, is
+    /// `None` or NaN: they belong to no group, as in pandas. The array is dropped when the
+    /// statement ends. `None` after a report.
+    pub(crate) fn keyed_rows(
+        &mut self,
+        order: Local,
+        (key, column): &(Place, &Column<'db>),
+        node: NodeId,
+    ) -> Option<Local> {
+        let positions = self.positions_type();
+        let (mut order, mut values, mut element) = (order, key.clone(), column.element);
+        if let &TypeKind::Optional(inner) = element.kind(self.db) {
+            let bits = values.clone().project(Projection::Field(VALIDITY));
             let read = vec![bits, Place::from(order)];
             order = self.frame_call("present_rows", Vec::new(), read, positions, node)?;
             self.drop_later(order);
+            values = values.project(Projection::Field(VALUES));
+            element = inner;
         }
-        let read = vec![key.clone(), Place::from(order)];
-        let starts = self.frame_call("run_starts", Vec::new(), read, positions, node)?;
-        self.drop_later(starts);
-        Some(Groups {
-            order,
-            starts,
-            count,
-            gaps: false,
-            key: Some(key),
-            firsts: true,
-        })
+        if self.is_float_key(element) {
+            let read = vec![values, Place::from(order)];
+            order = self.frame_call("kept_rows", vec![element], read, positions, node)?;
+            self.drop_later(order);
+        }
+        Some(order)
     }
 
     /// A local that holds `flag`, for a library function that takes it borrowed.

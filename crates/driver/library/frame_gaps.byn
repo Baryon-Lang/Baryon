@@ -16,8 +16,10 @@ put a value in the place of each `None` that those passes treat as they should:
 """
 
 from frame_groups import SHORT
+from frame_keys import close_numbers
+from frame_lookup import key_range
 from frame_missing import group_bits, group_present_integers, present_rows, present_starts
-from frame_sums import KeySpan, key_span, taken_slots
+from frame_sums import KeySpan, far_firsts, key_span, taken_slots
 from math import nan
 
 
@@ -90,10 +92,14 @@ def _unused(
 
 def gaps_apart(keys: Array[i64, 1], bits: Array[u8, 1]) -> Array[i64, 1]:
     """A copy of `keys` with one number that is no key where the validity bitmap `bits` says `None`:
-    a `groupby` makes one group of those rows. Cost: two passes, in parallel when the column is
-    long."""
+    a `groupby` makes one group of those rows. Keys that lie far apart are given the numbers of
+    `close_numbers` of `<std>/frame_keys.byn`. Cost: three passes, in parallel when the column is
+    long, and what `close_numbers` costs."""
     nothing: Array[i64, 1] = Array.zeros(0, dtype=i64)
-    return _replaced(keys, bits, _unused(keys, bits, nothing, bits))
+    apart = _replaced(keys, bits, _unused(keys, bits, nothing, bits))
+    if key_range(apart)[1] > len(apart) + 1024:
+        return close_numbers(apart)
+    return apart
 
 
 def joined_gaps(
@@ -115,6 +121,8 @@ def keyed_present_integers(
     and 0 for a group with none. Cost: one pass over the rows more than that function's, and a copy
     of the key column."""
     span = key_span(key)
+    if far_firsts(key, order, span):
+        return keyed_present_integers(column, bits, close_numbers(key), order, starts, how)
     if not span.dense:
         rows = present_rows(bits, order)
         return group_present_integers(column, rows, present_starts(bits, order, starts), how)
@@ -137,6 +145,8 @@ def groups_with_value(
     for that. Cost: the rows are read only until every group has been found to have a value, which
     is after a few for each group unless one has none."""
     span = key_span(key)
+    if far_firsts(key, order, span):
+        return groups_with_value(bits, close_numbers(key), order, starts)
     if not span.dense:
         return group_bits(present_starts(bits, order, starts))
     found = Array.fill((span.width,), True)

@@ -176,6 +176,7 @@ mod frame_groups;
 mod frame_info;
 mod frame_join_keys;
 mod frame_joins;
+mod frame_keys;
 mod frame_lists;
 mod frame_lookup;
 mod frame_middles;

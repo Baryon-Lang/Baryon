@@ -14,7 +14,8 @@ number of cores, and neither result depends on the order of the values.
 """
 
 from frame_groups import SHORT
-from frame_sums import key_parts, key_span
+from frame_keys import close_numbers
+from frame_sums import far_firsts, key_parts, key_span
 from math import inf, nan
 
 
@@ -306,6 +307,8 @@ def group_medians(
     starts in it, and last where it ends; or, when `firsts` is True, they are what `group_firsts`
     of `<std>/frame_sums.byn` and `run_starts` give for the one key column `key`, which is read
     only then. The groups of a long frame are reduced in parallel."""
+    if firsts and far_firsts(key, order, key_span(key)):
+        return group_medians(column, close_numbers(key), order, starts, firsts)
     groups = len(starts) - 1
     result = Array.zeros(groups)
     gathered = _gathered(column, key, firsts, 0.0)
@@ -326,6 +329,8 @@ def different_floats(
 ) -> Array[i64, 1]:
     """How many different values each group holds in `column`, NaN left out, as pandas's `nunique`
     leaves it out. The arguments are those of `group_medians`."""
+    if firsts and far_firsts(key, order, key_span(key)):
+        return different_floats(column, close_numbers(key), order, starts, firsts)
     groups = len(starts) - 1
     result = Array.zeros(groups, i64)
     gathered = _gathered(column, key, firsts, 0.0)
@@ -347,6 +352,8 @@ def different_integers(
     firsts: bool,
 ) -> Array[i64, 1]:
     """`different_floats` for a column of whole numbers."""
+    if firsts and far_firsts(key, order, key_span(key)):
+        return different_integers(column, close_numbers(key), order, starts, firsts)
     groups = len(starts) - 1
     result = Array.zeros(groups, i64)
     gathered = _gathered(column, key, firsts, 0)

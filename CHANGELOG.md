@@ -179,6 +179,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
   shape that no aperture can hold gives a warning and is listed in `regions.skipped`
   ([reference](docs/reference/regions.md), roadmap 4.7.35). `SegmentationImage.to_regions` gives the
   outlines of the detected sources, to look at in DS9.
+- `groupby` and `merge` by several columns, by text or by floats, and outer joins, no longer sort the
+  rows, and give the same results. On one core a million rows add up by two texts in 42 ms, from 401
+  in 0.5.0, by an integer and a text in 28 ms, from 283, and join on a text in 32 ms, from 401;
+  four cores halve most of that. `drop_duplicates`, `value_counts`, `unique` and `nunique` are
+  faster on such columns too (roadmap 3.13.45).
 - `groupby` and `merge` of columns that may hold `None` are faster, with the same results: a million
   rows add up by group in 2.7 ms on four cores, from 14, and join on such a key of numbers in 14 ms,
   from 60 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.44).

@@ -45,7 +45,7 @@ impl<'db> Builder<'db> {
     /// The place of a new array holding how many different values each group of `groups`
     /// holds in `read`, a column's place and its column: the `nunique` of `agg`. A `None`
     /// leaves its group first, as for any reduction of a column that may hold `None`, and
-    /// the library skips a NaN. Text is counted by the whole numbers `text_codes` gives it, a
+    /// the library skips a NaN. Text is counted by the whole numbers `text_numbers` gives it, a
     /// `bool` as 0 or 1, a `u64` by its number among the column's sorted values
     /// ([`Builder::key_ids`]), and any other column as `f64` or `i64`, which tell the values of
     /// every shorter type apart. Cost: a few passes over the rows, on every core, and a copy of
@@ -80,10 +80,10 @@ impl<'db> Builder<'db> {
             _ => ("different_integers", int),
         };
         let values = match element.kind(self.db) {
-            TypeKind::Str => self.text_codes(values, node)?,
+            TypeKind::Str => self.text_numbers(values, false, node)?,
             // No signed number tells every `u64` apart, so the values are numbered by a sort.
             TypeKind::Primitive(Primitive::Integer(Integer::U64)) => {
-                Place::from(self.key_ids(&[(values, element)], node)?)
+                self.key_ids(&[(values, element)], node)?
             }
             _ => self.converted(values, element, through, node),
         };

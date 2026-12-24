@@ -8,8 +8,8 @@
 //! The cost is `n log n` comparisons for each column sorted by, and one copy of the frame.
 //!
 //! A column of `str` is sorted by integers that stand for its text, which the library's
-//! `text_codes` gives (`<std>/frame_joins.byn`): one more sort of that column, comparing
-//! text, and one array of `n` integers.
+//! `text_numbers` gives (`<std>/frame_keys.byn`): a few passes over that column, a sort of its
+//! different texts, and two arrays of `n` integers.
 //!
 //! A column that may hold `None` is sorted by the values that are there, and its rows that
 //! hold `None` come last in both directions, in the order they had (decision 0045): the row
@@ -197,8 +197,7 @@ impl<'db> Builder<'db> {
     /// the sort `sort_values` uses, on one column that is the array. Cost: about `n`
     /// steps, on every core for a long array of floats, or `n log n` comparisons
     /// (`<std>/frame_order.byn`), and up to six arrays of `n` numbers. A text array is
-    /// put in the order of Python's `<` on `str`, at the cost of one more sort, by
-    /// `text_codes`. An array with
+    /// put in the order of Python's `<` on `str` by [`Builder::text_codes`]. An array with
     /// missing values has the positions of its `None`s last, after any NaN, in the order
     /// they stand in, as a column of `sort_values` has: three more arrays of positions.
     pub(crate) fn array_argsort(&mut self, place: Place, array: NodeId, node: NodeId) {

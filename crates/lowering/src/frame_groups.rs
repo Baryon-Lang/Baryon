@@ -3,19 +3,16 @@
 //! each group: the key columns, then one column for each argument of `agg`.
 //!
 //! The work is Baryon code in the standard library's `<std>/frames.byn` (decision 0038).
-//! The rows are sorted by the keys with the stable sort `sort_values` uses, so the rows of a
-//! group are next to each other and the groups come out in the keys' order; then each
-//! reduction is one pass over one column. The library reduces `f64` and `i64` columns only,
-//! so a column of another number type is converted here first, and the result converted
-//! back where pandas keeps the column's type. Cost for `n` rows: `n log n` comparisons for
-//! each key column, and one pass for each new column. One key that is sorted as whole
-//! numbers takes shorter ways, with the same results (roadmap 3.13.21): the library's
-//! `run_starts` finds where each group starts without reading every row, and its
-//! `keyed_sums` sums floats in one pass over the rows as they are stored, on every core. When
-//! no reduction needs the rows of a group in order, they are not sorted either
-//! ([`Builder::needs_no_sort`], roadmap 3.13.28, 3.13.31, 3.13.33 and 3.13.44). A key of `str` is
-//! grouped by the integers the library's `text_codes` gives for its text, and copied with
-//! `text_taken`; a column of `str` reduced by `agg` is read as those integers too. A row whose
+//! The keys, whatever their types and however many, become one column of whole numbers
+//! ([`Builder::group_key`], roadmap 3.13.45), and each reduction is one pass over one column that
+//! takes each row to its key's place, on every core. Only when a reduction needs the rows of a
+//! group next to each other ([`Builder::needs_no_sort`], roadmap 3.13.28, 3.13.31, 3.13.33 and
+//! 3.13.44) are the rows sorted by those numbers first. The groups come out in the keys' order. The
+//! library reduces `f64` and `i64` columns only, so a column of another number type is converted
+//! here first, and the result converted back where pandas keeps the column's type. Cost for `n`
+//! rows: a few passes for the keys, a sort of the different keys when they are texts, floats or
+//! far apart, and one pass for each new column. A column of `str` reduced by `agg` is read as the
+//! integers the library's `text_numbers` gives for its text. A row whose
 //! key is `None` is in no group, and a column that may hold `None` is reduced by the values that are there
 //! ([`Builder::group_optional`]).
 
@@ -45,10 +42,9 @@ pub(crate) struct Groups {
     /// may once its `None`s are left out. The library's `group_integers` reads the first
     /// row of every group, so such groups go through `group_present_integers`.
     pub(crate) gaps: bool,
-    /// The key column's place when the rows are grouped by one column of whole numbers:
-    /// the library's `keyed_sums` reads it to sum each group in one pass over the rows
-    /// (roadmap 3.13.21). `None` for several keys, a key of floats, or groups made from
-    /// other groups.
+    /// The place of the column of whole numbers that stands for the keys: the library's
+    /// `keyed_sums` reads it to sum each group in one pass over the rows (roadmap 3.13.21).
+    /// `None` for groups made from other groups.
     pub(crate) key: Option<Place>,
     /// Whether `order` holds only the first row of each group, which is all that the library's
     /// `frame_sums.byn` needs of it (roadmap 3.13.28).
@@ -141,10 +137,9 @@ impl<'db> Builder<'db> {
     }
 
     /// The `count` rows of a frame sorted into groups by `keys`, each a key column's place
-    /// and its column: rows with a missing key left out, the rest sorted by the keys, the
-    /// last key first, and the start of each group found. When `unsorted` says that no
-    /// reduction needs the rows in order, one key of whole numbers is not sorted: the library's
-    /// `group_firsts` finds the first row of each group.
+    /// and its column: rows with a missing key left out, the rest sorted by the keys, and the
+    /// start of each group found. When `unsorted` says that no reduction needs the rows in order,
+    /// they are not sorted: the library's `group_firsts` finds the first row of each group.
     pub(crate) fn groups(
         &mut self,
         count: Local,
@@ -153,92 +148,37 @@ impl<'db> Builder<'db> {
         node: NodeId,
     ) -> Option<Groups> {
         let positions = self.positions_type();
-        let boolean = self.boolean_type();
-        if let (true, [key]) = (unsorted, keys)
-            && let Some(key) = self.whole_key(key, node)
-        {
-            return self.first_groups(count, key, node);
-        }
-        let start = vec![Place::from(count)];
-        let mut order = self.frame_call("row_positions", Vec::new(), start, positions, node)?;
+        let key = self.group_key(keys, unsorted, node)?;
+        let mut order = if unsorted {
+            let read = vec![key.clone()];
+            self.frame_call("group_firsts", Vec::new(), read, positions, node)?
+        } else {
+            let start = vec![Place::from(count)];
+            self.frame_call("row_positions", Vec::new(), start, positions, node)?
+        };
         self.drop_later(order);
-        // A `bool` key is sorted and compared as the integers 0 and 1, and a key of `str`
-        // as the integers that stand for its text.
-        let int = self.int_type();
-        let mut sorted: Vec<(Place, Type<'db>)> = Vec::with_capacity(keys.len());
-        for (key, column) in keys {
-            sorted.push(match column.element.kind(self.db) {
-                // A row whose key is `None` belongs to no group, as in pandas, so it leaves
-                // `order` here and the key is then compared by its values alone.
-                &TypeKind::Optional(element) => {
-                    let bits = key.clone().project(Projection::Field(VALIDITY));
-                    let arguments = vec![bits, Place::from(order)];
-                    order =
-                        self.frame_call("present_rows", Vec::new(), arguments, positions, node)?;
-                    self.drop_later(order);
-                    let values = key.clone().project(Projection::Field(VALUES));
-                    match element.kind(self.db) {
-                        TypeKind::Primitive(Primitive::Bool) => {
-                            (self.converted(values, element, int, node), int)
-                        }
-                        TypeKind::Str => (self.text_codes(values, node)?, int),
-                        _ => (values, element),
-                    }
-                }
-                TypeKind::Str => (self.text_codes(key.clone(), node)?, int),
-                TypeKind::Primitive(Primitive::Bool) => {
-                    (self.converted(key.clone(), column.element, int, node), int)
-                }
-                _ => (key.clone(), column.element),
-            });
+        for key in keys {
+            order = self.keyed_rows(order, key, node)?;
         }
-        let rising = self.held_flag(true, node);
-        for key in &sorted {
-            if matches!(
-                key.1.kind(self.db),
-                TypeKind::Primitive(Primitive::Float(_))
-            ) {
-                let arguments = vec![key.0.clone(), Place::from(order)];
-                let kept = self.frame_call("kept_rows", vec![key.1], arguments, positions, node)?;
-                self.drop_later(kept);
-                order = kept;
-            }
-        }
-        for key in sorted.iter().rev() {
-            let arguments = vec![key.0.clone(), Place::from(order), Place::from(rising)];
-            order = self.frame_call("ordered", vec![key.1], arguments, positions, node)?;
+        if !unsorted {
+            let int = self.int_type();
+            let rising = Place::from(self.held_flag(true, node));
+            let arguments = vec![key.clone(), Place::from(order), rising];
+            order = self.frame_call("ordered", vec![int], arguments, positions, node)?;
             self.drop_later(order);
         }
-        // One key of whole numbers: the sorted rows of one value lie together, so the
-        // library finds where each run ends without reading every row.
-        let key = match sorted.as_slice() {
-            [(key, ty)] if *ty == int => Some(key.clone()),
-            _ => None,
-        };
-        let starts = if let Some(key) = &key {
-            let arguments = vec![key.clone(), Place::from(order)];
-            self.frame_call("run_starts", Vec::new(), arguments, positions, node)?
-        } else {
-            let flags = self.array_of(boolean);
-            let unmarked = vec![Place::from(order)];
-            let mut marks = self.frame_call("no_marks", Vec::new(), unmarked, flags, node)?;
-            self.drop_later(marks);
-            for key in &sorted {
-                let arguments = vec![key.0.clone(), Place::from(order), Place::from(marks)];
-                marks = self.frame_call("group_marks", vec![key.1], arguments, flags, node)?;
-                self.drop_later(marks);
-            }
-            let marks = vec![Place::from(marks)];
-            self.frame_call("group_starts", Vec::new(), marks, positions, node)?
-        };
+        // The rows of one key lie together, so the library finds where each run ends without
+        // reading every row.
+        let arguments = vec![key.clone(), Place::from(order)];
+        let starts = self.frame_call("run_starts", Vec::new(), arguments, positions, node)?;
         self.drop_later(starts);
         Some(Groups {
             order,
             starts,
             count,
             gaps: false,
-            key,
-            firsts: false,
+            key: Some(key),
+            firsts: unsorted,
         })
     }
 
@@ -370,7 +310,7 @@ impl<'db> Builder<'db> {
     /// size of each group, which `group_integers` gives for any column, here the rows'
     /// positions. For the others the library's `group_rows` picks one row of each group, which
     /// `text_taken` copies for texts and `taken` for times: `min` (1) and `max` (2) by the whole
-    /// numbers that `text_codes` gives a column of texts and `ranked` one of times, `first` (3)
+    /// numbers that `text_numbers` gives a column of texts and `ranked` one of times, `first` (3)
     /// and `last` (4) by the groups alone. Cost: one pass and the copy, and for `min` and `max`
     /// a sort of the column.
     pub(crate) fn group_text(

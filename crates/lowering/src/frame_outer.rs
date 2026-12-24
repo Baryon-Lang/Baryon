@@ -10,7 +10,9 @@
 //! ([`Builder::either_key`]).
 
 use crate::builder::Builder;
+use crate::frame_joins::text_parts;
 use crate::optional_arrays::{VALIDITY, VALUES};
+use crate::text_arrays::{BYTES, OFFSETS};
 use mir::{Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue};
 use syntax::{NodeId, SyntaxKind};
 use types::{Column, Integer, Primitive, Type, TypeKind};
@@ -90,7 +92,7 @@ impl<'db> Builder<'db> {
 
     /// The elements of the values at `values`, `element`s, at the positions `rows`, with
     /// `filler`, or the element type's own when it is `None`, where a position is -1: the
-    /// library's `taken_gaps`, or `text_taken_gaps` for text. The caller owns the new values.
+    /// library's `taken_gaps`, or `text_taken` for text. The caller owns the new values.
     /// `None` after a report.
     fn taken_gaps(
         &mut self,
@@ -101,8 +103,18 @@ impl<'db> Builder<'db> {
     ) -> Option<Local> {
         let returns = self.values_type(element);
         if matches!(element.kind(self.db), TypeKind::Str) {
-            let arguments = vec![values, rows.clone()];
-            return self.frame_call("text_taken_gaps", Vec::new(), arguments, returns, node);
+            let positions = self.positions_type();
+            let count = self.text_array_length(&values, node);
+            let count = Place::from(self.held(self.int_type(), count, node));
+            let parts =
+                [BYTES, OFFSETS].map(|part| values.clone().project(Projection::Field(part)));
+            let ended = self.frame_call("with_empty", Vec::new(), parts.to_vec(), returns, node)?;
+            self.drop_later(ended);
+            let arguments = vec![rows.clone(), count];
+            let rows = self.frame_call("rows_or", Vec::new(), arguments, positions, node)?;
+            self.drop_later(rows);
+            let arguments = vec![Place::from(ended), Place::from(rows)];
+            return self.frame_call("text_taken", Vec::new(), arguments, returns, node);
         }
         let filler = Operand::Constant(filler.or_else(|| self.filler(element))?);
         let filler = Place::from(self.held(element, filler, node));
@@ -147,7 +159,7 @@ impl<'db> Builder<'db> {
     /// The key column `column` of an outer join, from the key's column in each frame,
     /// `sides` with the left frame's first, and the positions `rows` of the pairs in each:
     /// the left frame's key where a pair has a left row and the right frame's where it has
-    /// none (the library's `either`, `text_either` for text, and `either_bits` for the
+    /// none (the library's `either`, `text_taken` for text, and `either_bits` for the
     /// validity bitmap of a key that may hold `None`). The caller owns it. `None` after a
     /// report.
     pub(crate) fn either_key(
@@ -159,11 +171,11 @@ impl<'db> Builder<'db> {
     ) -> Option<Operand<'db>> {
         let [left, right] = sides;
         let &TypeKind::Optional(element) = column.element.kind(self.db) else {
-            let values = self.either_values([left, right], column.element, rows, node)?;
+            let values = self.either_values(&[left, right], column.element, rows, node)?;
             return Some(Operand::Move(Place::from(values)));
         };
         let values = [&left, &right].map(|side| side.clone().project(Projection::Field(VALUES)));
-        let values = self.either_values(values, element, rows, node)?;
+        let values = self.either_values(&values, element, rows, node)?;
         let arguments = vec![
             left.project(Projection::Field(VALIDITY)),
             right.project(Projection::Field(VALIDITY)),
@@ -179,17 +191,27 @@ impl<'db> Builder<'db> {
     /// frame, `sides`, at the positions `rows`. The caller owns them. `None` after a report.
     fn either_values(
         &mut self,
-        sides: [Place; 2],
+        sides: &[Place; 2],
         element: Type<'db>,
         rows: &[Place; 2],
         node: NodeId,
     ) -> Option<Local> {
         let returns = self.values_type(element);
-        let [left, right] = sides;
-        let mut arguments = vec![left, right, rows[0].clone(), rows[1].clone()];
         if matches!(element.kind(self.db), TypeKind::Str) {
-            return self.frame_call("text_either", Vec::new(), arguments, returns, node);
+            let positions = self.positions_type();
+            let count = self.text_array_length(&sides[0], node);
+            let count = Place::from(self.held(self.int_type(), count, node));
+            let arguments = text_parts(sides);
+            let both = self.frame_call("joined_texts", Vec::new(), arguments, returns, node)?;
+            self.drop_later(both);
+            let arguments = vec![rows[0].clone(), rows[1].clone(), count];
+            let rows = self.frame_call("either_rows", Vec::new(), arguments, positions, node)?;
+            self.drop_later(rows);
+            let arguments = vec![Place::from(both), Place::from(rows)];
+            return self.frame_call("text_taken", Vec::new(), arguments, returns, node);
         }
+        let mut arguments = sides.to_vec();
+        arguments.extend(rows.iter().cloned());
         let filler = Operand::Constant(self.filler(element)?);
         arguments.push(Place::from(self.held(element, filler, node)));
         self.frame_call("either", vec![element], arguments, returns, node)

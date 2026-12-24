@@ -8,13 +8,33 @@ hold -1 for the frame that has no row for it, and the columns taken from that fr
 there:
 
 - `outer_pairs` lists the pairs of an outer join, whose rows follow the sorted keys.
-- `taken_gaps` and `text_taken_gaps` take a column's elements at the rows of the pairs, with
-  a filler where the row is -1, and `gap_bits` gives the validity bitmap that marks those
-  as `None`. `taken_gap_bits` does so for a column that already may hold `None`.
-- `either`, `text_either` and `either_bits` give a key column of an outer join, whose value
-  comes from the left frame where the pair has a left row and from the right frame where it
-  has none.
+- `taken_gaps` takes a column's elements at the rows of the pairs, with a filler where the row is
+  -1, and `gap_bits` gives the validity bitmap that marks those as `None`. `taken_gap_bits` does so
+  for a column that already may hold `None`. A column of text is taken by compiled code at the rows
+  `rows_or` gives, from the column that `with_empty` ends in an empty text.
+- `either` and `either_bits` give a key column of an outer join, whose value comes from the left
+  frame where the pair has a left row and from the right frame where it has none. `either_rows`
+  gives the rows by which compiled code takes a key of text.
 """
+
+from frame_lookup import SHORT
+
+
+def _held(ids: Array[i64, 1], groups: int) -> tuple[Array[i64, 1], Array[i64, 1]]:
+    """Where the rows of each of `groups` keys start among the rows sorted by key, with where they
+    end last, and those rows. `ids` holds the number of each row's key. Cost: two passes over the
+    rows."""
+    starts = Array.zeros(groups + 1, dtype=i64)
+    for number in ids:
+        starts[number + 1] += 1
+    for group in range(groups):
+        starts[group + 1] += starts[group]
+    filled = starts.copy()
+    rows = Array.zeros(len(ids), dtype=i64)
+    for row in range(len(ids)):
+        rows[filled[ids[row]]] = row
+        filled[ids[row]] += 1
+    return (starts, rows)
 
 
 def outer_pairs(
@@ -27,58 +47,52 @@ def outer_pairs(
     The order is pandas's: the keys in sorted order, and for one key the left frame's rows,
     then for each the right frame's.
 
-    Cost: three passes over the rows and four lists of the number of rows or of keys.
+    Cost: four passes over the rows, and arrays of the number of rows, of keys and of pairs.
     """
     total = len(ids)
     groups = 0
-    for at in range(total):
-        groups = max(groups, ids[at] + 1)
-    # Where each key's rows start among the left rows, and among the right rows, sorted by
-    # key.
-    left_starts = [0 for group in range(groups + 1)]
-    right_starts = [0 for group in range(groups + 1)]
-    for at in range(total):
-        if at < left_count:
-            left_starts[ids[at] + 1] += 1
-        else:
-            right_starts[ids[at] + 1] += 1
+    for number in ids:
+        groups = max(groups, number + 1)
+    left_starts, left_rows = _held(ids[:left_count], groups)
+    right_starts, right_rows = _held(ids[left_count:], groups)
+    # Where the pairs of each key start.
+    pairs = Array.zeros(groups + 1, dtype=i64)
     for group in range(groups):
-        left_starts[group + 1] += left_starts[group]
-        right_starts[group + 1] += right_starts[group]
-    left_filled = [start for start in left_starts]
-    right_filled = [start for start in right_starts]
-    left_rows = [0 for at in range(left_count)]
-    right_rows = [0 for at in range(left_count, total)]
-    for at in range(total):
-        group = ids[at]
-        if at < left_count:
-            left_rows[left_filled[group]] = at
-            left_filled[group] += 1
-        else:
-            right_rows[right_filled[group]] = at - left_count
-            right_filled[group] += 1
-    lefts: list[int] = []
-    rights: list[int] = []
+        ours = left_starts[group + 1] - left_starts[group]
+        theirs = right_starts[group + 1] - right_starts[group]
+        found = ours * theirs if ours > 0 and theirs > 0 else ours + theirs
+        pairs[group + 1] = pairs[group] + found
+    lefts = Array.fill((pairs[groups],), -1)
+    rights = Array.fill((pairs[groups],), -1)
     for group in range(groups):
+        at = pairs[group]
+        low = right_starts[group]
+        high = right_starts[group + 1]
         for slot in range(left_starts[group], left_starts[group + 1]):
-            for other in range(right_starts[group], right_starts[group + 1]):
-                lefts.append(left_rows[slot])
-                rights.append(right_rows[other])
-            if right_starts[group] == right_starts[group + 1]:
-                lefts.append(left_rows[slot])
-                rights.append(-1)
+            lefts[at] = left_rows[slot]
+            for other in range(low, high):
+                lefts[at] = left_rows[slot]
+                rights[at] = right_rows[other]
+                at += 1
+            if low == high:
+                at += 1
         if left_starts[group] == left_starts[group + 1]:
-            for other in range(right_starts[group], right_starts[group + 1]):
-                lefts.append(-1)
-                rights.append(right_rows[other])
-    return (Array(lefts), Array(rights))
+            for other in range(low, high):
+                rights[at] = right_rows[other]
+                at += 1
+    return (lefts, rights)
 
 
 def taken_gaps[T: Copy](column: Array[T, 1], rows: Array[i64, 1], filler: T) -> Array[T, 1]:
     """The elements of `column` at `rows`, in that order, with `filler` where a row is -1.
-    Cost: one pass and the new array."""
+    Cost: one pass, on every core for many rows, and the new array."""
     result = Array.fill((len(rows),), filler)
-    for at in range(len(rows)):
+    if len(rows) < SHORT:
+        for at in range(len(rows)):
+            if rows[at] >= 0:
+                result[at] = column[rows[at]]
+        return result
+    for at in prange(len(rows)):
         if rows[at] >= 0:
             result[at] = column[rows[at]]
     return result
@@ -90,30 +104,69 @@ def no_rows(count: int) -> Array[i64, 1]:
     return Array.fill((count,), -1)
 
 
-def text_taken_gaps(column: Array[str, 1], rows: Array[i64, 1]) -> Array[str, 1]:
-    """`taken_gaps` for a column of `str`, with an empty text where a row is -1. Cost: one
-    copy of each element taken, in a list, before the array is built from the list."""
-    return Array([column[rows[at]].copy() if rows[at] >= 0 else "" for at in range(len(rows))])
+def with_empty(data: Array[u8, 1], offsets: Array[i64, 1]) -> tuple[Array[u8, 1], Array[i64, 1]]:
+    """A column of text, given as the two arrays that store it, with an empty text after its last:
+    what a row that is not there reads. Cost: a copy of the column."""
+    longer = Array.zeros(len(offsets) + 1, dtype=i64)
+    longer[: len(offsets)] = offsets
+    longer[len(offsets)] = offsets[len(offsets) - 1]
+    return (data.copy(), longer)
+
+
+def rows_or(rows: Array[i64, 1], other: int) -> Array[i64, 1]:
+    """`rows` with `other` in place of each -1. One pass, on every core for many rows."""
+    if len(rows) < SHORT:
+        return Array([row if row >= 0 else other for row in rows])
+    result = Array.zeros(len(rows), dtype=i64)
+    for at in prange(len(rows)):
+        result[at] = rows[at] if rows[at] >= 0 else other
+    return result
+
+
+def _gap_byte(rows: Array[i64, 1], byte: int) -> u8:
+    """Byte `byte` of what `gap_bits` gives."""
+    bits = 0
+    for at in range(8 * byte, min(8 * byte + 8, len(rows))):
+        bits |= (1 if rows[at] >= 0 else 0) << (at & 7)
+    return u8(bits)
 
 
 def gap_bits(rows: Array[i64, 1]) -> Array[u8, 1]:
     """The validity bitmap of a column taken at `rows` from a column that holds no `None`:
     bit `at` is 1 where `rows[at]` is a row and 0 where it is -1."""
-    bits = Array.fill(((len(rows) + 7) // 8,), u8(0))
-    for at in range(len(rows)):
-        if rows[at] >= 0:
-            bits[at // 8] = bits[at // 8] | (u8(1) << u8(at % 8))
+    bits = Array.zeros((len(rows) + 7) // 8, dtype=u8)
+    if len(rows) < SHORT:
+        for byte in range(len(bits)):
+            bits[byte] = _gap_byte(rows, byte)
+        return bits
+    for byte in prange(len(bits)):
+        bits[byte] = _gap_byte(rows, byte)
     return bits
+
+
+def _bit(bits: Array[u8, 1], row: int) -> int:
+    """1 where the validity bitmap `bits` says that row `row` has a value, and 0 where not."""
+    return (int(bits[row >> 3]) >> (row & 7)) & 1
+
+
+def _taken_byte(bits: Array[u8, 1], rows: Array[i64, 1], byte: int) -> u8:
+    """Byte `byte` of what `taken_gap_bits` gives."""
+    found = 0
+    for at in range(8 * byte, min(8 * byte + 8, len(rows))):
+        found |= (_bit(bits, rows[at]) if rows[at] >= 0 else 0) << (at & 7)
+    return u8(found)
 
 
 def taken_gap_bits(bits: Array[u8, 1], rows: Array[i64, 1]) -> Array[u8, 1]:
     """`gap_bits` for a column that may hold `None`, whose validity bitmap is `bits`: bit
     `at` is 1 where `rows[at]` is a row whose element is there."""
-    result = Array.fill(((len(rows) + 7) // 8,), u8(0))
-    for at in range(len(rows)):
-        row = rows[at]
-        if row >= 0 and ((bits[row // 8] >> u8(row % 8)) & u8(1)) == u8(1):
-            result[at // 8] = result[at // 8] | (u8(1) << u8(at % 8))
+    result = Array.zeros((len(rows) + 7) // 8, dtype=u8)
+    if len(rows) < SHORT:
+        for byte in range(len(result)):
+            result[byte] = _taken_byte(bits, rows, byte)
+        return result
+    for byte in prange(len(result)):
+        result[byte] = _taken_byte(bits, rows, byte)
     return result
 
 
@@ -126,25 +179,46 @@ def either[T: Copy](
 ) -> Array[T, 1]:
     """A key column of an outer join: for each pair, the left frame's key where the pair has
     a left row, and the right frame's where it has none. Every pair has one of the two.
-    Cost: one pass and the new array."""
+    Cost: one pass, on every core for many pairs, and the new array."""
     result = Array.fill((len(left_rows),), filler)
-    for at in range(len(left_rows)):
-        if left_rows[at] >= 0:
-            result[at] = left[left_rows[at]]
-        else:
-            result[at] = right[right_rows[at]]
+    if len(left_rows) < SHORT:
+        for at in range(len(left_rows)):
+            row = left_rows[at]
+            result[at] = left[row] if row >= 0 else right[right_rows[at]]
+        return result
+    for at in prange(len(left_rows)):
+        row = left_rows[at]
+        result[at] = left[row] if row >= 0 else right[right_rows[at]]
     return result
 
 
-def text_either(
-    left: Array[str, 1], right: Array[str, 1], left_rows: Array[i64, 1], right_rows: Array[i64, 1]
-) -> Array[str, 1]:
-    """`either` for a key of `str`. Cost: one copy of each key, in a list, before the array
-    is built from the list."""
-    return Array([
-        left[left_rows[at]].copy() if left_rows[at] >= 0 else right[right_rows[at]].copy()
-        for at in range(len(left_rows))
-    ])
+def either_rows(
+    left_rows: Array[i64, 1], right_rows: Array[i64, 1], left_count: int
+) -> Array[i64, 1]:
+    """The rows that `either` reads, among the left frame's `left_count` rows and then the right
+    frame's: a key of `str` is taken by them from the two columns end to end. One pass, on
+    every core for many pairs."""
+    count = len(left_rows)
+    result = Array.zeros(count, dtype=i64)
+    if count < SHORT:
+        for at in range(count):
+            result[at] = left_rows[at] if left_rows[at] >= 0 else left_count + right_rows[at]
+        return result
+    for at in prange(count):
+        result[at] = left_rows[at] if left_rows[at] >= 0 else left_count + right_rows[at]
+    return result
+
+
+def _either_byte(
+    left: Array[u8, 1], right: Array[u8, 1], left_rows: Array[i64, 1], right_rows: Array[i64, 1],
+    byte: int,
+) -> u8:
+    """Byte `byte` of what `either_bits` gives."""
+    found = 0
+    for at in range(8 * byte, min(8 * byte + 8, len(left_rows))):
+        row = left_rows[at]
+        found |= (_bit(left, row) if row >= 0 else _bit(right, right_rows[at])) << (at & 7)
+    return u8(found)
 
 
 def either_bits(
@@ -153,15 +227,11 @@ def either_bits(
     """The validity bitmap of a key column of an outer join whose key may hold `None`: bit
     `at` is the bit of the left frame's key where the pair has a left row, and of the right
     frame's where it has none. `left` and `right` are the two keys' bitmaps."""
-    result = Array.fill(((len(left_rows) + 7) // 8,), u8(0))
-    for at in range(len(left_rows)):
-        row = left_rows[at]
-        there = False
-        if row >= 0:
-            there = ((left[row // 8] >> u8(row % 8)) & u8(1)) == u8(1)
-        else:
-            row = right_rows[at]
-            there = ((right[row // 8] >> u8(row % 8)) & u8(1)) == u8(1)
-        if there:
-            result[at // 8] = result[at // 8] | (u8(1) << u8(at % 8))
+    result = Array.zeros((len(left_rows) + 7) // 8, dtype=u8)
+    if len(left_rows) < SHORT:
+        for byte in range(len(result)):
+            result[byte] = _either_byte(left, right, left_rows, right_rows, byte)
+        return result
+    for byte in prange(len(result)):
+        result[byte] = _either_byte(left, right, left_rows, right_rows, byte)
     return result

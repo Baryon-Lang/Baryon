@@ -125,7 +125,59 @@ Half the time went to sorting the rows by key, which a sum does not need, and al
 core. Now one pass finds the first row of each key and one pass for each new column adds each row
 to its key's sum, both in up to 64 parts in parallel. The parts follow from the rows and the keys,
 not from the cores, and each sum is the exact sum of its values rounded once, so every machine
-gives the same bits. Several keys or a key of floats still sort, on one core.
+gives the same bits. Several keys, a key of floats and joins on them came later
+([below](#several-keys-text-and-floats-without-a-sort-2026-12-24)).
+
+### Several keys, text and floats without a sort, 2026-12-24
+
+Roadmap 3.13.45, on a machine with 4 cores, against Baryon 0.5.0 and pandas 3.1.2 without and with
+pyarrow 27. A million rows; the joined frame has one to four rows for each key. Milliseconds, the
+fastest over three rounds taken in turns.
+
+With 100 different keys in the first column:
+
+| | 0.5.0, 1 core | Now, 1 core | Now, 4 cores | pandas | pandas, pyarrow |
+| --- | --- | --- | --- | --- | --- |
+| `sum` by two integers | 31.0 | 6.0 | 3.0 | 24.2 | 34.9 |
+| `sum` by an integer and a text | 283 | 27.7 | 13.4 | 59.9 | 38.7 |
+| `sum` by two texts | 401 | 41.9 | 19.3 | 92.4 | 49.5 |
+| `sum` by a float | 55.6 | 10.2 | 8.4 | 11.1 | 16.5 |
+| `sum` by a text | 219 | 21.7 | 10.0 | 45.9 | 18.4 |
+| Inner `merge` on a text | 401 | 32.1 | 21.9 | 51.1 | 71.2 |
+| Inner `merge` on two integers | 56.4 | 17.3 | 17.6 | 15.3 | 15.5 |
+| Left `merge` on two integers | 79.0 | 19.2 | 16.4 | 9.1 | 12.1 |
+| Inner `merge` on an integer and a text | 712 | 110 | 84.6 | 168 | 110 |
+| Outer `merge` on an integer | 64.0 | 26.5 | 21.7 | 25.5 | 27.0 |
+| Outer `merge` on a float | 96.5 | 38.8 | 31.4 | 23.9 | 25.3 |
+| Outer `merge` on a text | 489 | 74.9 | 64.7 | 81.1 | 92.2 |
+
+With 100,000:
+
+| | 0.5.0, 1 core | Now, 1 core | Now, 4 cores | pandas | pandas, pyarrow |
+| --- | --- | --- | --- | --- | --- |
+| `sum` by two integers | 77.4 | 59.6 | 60.9 | 93.1 | 109 |
+| `sum` by an integer and a text | 364 | 84.7 | 65.9 | 185 | 107 |
+| `sum` by two texts | 713 | 144 | 120 | 232 | 126 |
+| `sum` by a float | 51.1 | 46.6 | 41.1 | 41.4 | 55.8 |
+| `sum` by a text | 346 | 66.5 | 41.0 | 128 | 64.9 |
+| Inner `merge` on a text | 568 | 58.4 | 45.0 | 128 | 108 |
+| Inner `merge` on two integers | 106 | 39.1 | 32.4 | 42.0 | 41.5 |
+| Left `merge` on two integers | 155 | 35.2 | 26.3 | 34.6 | 33.6 |
+| Inner `merge` on an integer and a text | 1045 | 232 | 158 | 369 | 206 |
+| Outer `merge` on an integer | 84.0 | 58.6 | 36.4 | 64.4 | 53.7 |
+| Outer `merge` on a float | 93.3 | 81.1 | 76.0 | 80.9 | 74.1 |
+| Outer `merge` on a text | 708 | 122 | 102 | 272 | 198 |
+
+The rows were sorted once for each key column, text by comparing it. Now a hash table numbers the
+different keys, each row gets one number for its whole key, and the passes for one key of whole
+numbers do the rest. pandas stays ahead in joins on two integers and in outer joins on floats with
+few keys. A left join there shares the left frame's columns with its result until one is changed,
+where Baryon copies them, and the numbers of a key of several columns are made on one core in part.
+
+A single key of whole numbers far apart, such as long identifiers, goes the same way when at most
+one row in 64 brings a new one: a `sum` over 100 of them takes 16 ms on one core, from 88, and 10 on
+four, against 12 for pandas. With more it still sorts the rows: 69 ms, from 78, for 100,000 of them,
+and 30 on four cores, against 59.
 
 ### Columns that may hold `None` without a sort, 2026-12-24
 

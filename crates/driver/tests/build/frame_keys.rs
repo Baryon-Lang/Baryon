@@ -1,0 +1,220 @@
+//! `groupby`, `merge`, `drop_duplicates` and `value_counts` by keys that the library numbers with a
+//! hash table (roadmap 3.13.45), built and run: several columns, text, floats, and whole numbers
+//! far apart. Each program counts by a `dict` too and compares.
+
+use super::{baryon_build, package, panic_report, stderr};
+use std::io;
+use std::process::Command;
+
+/// Groups, joins and counts by three key columns at once and by each alone. `total` of a group is
+/// compared with a `dict`'s, by the key as text, and each group with the one before it, for the
+/// order of the keys. The texts have a common beginning, or are longer than eight bytes, or hold a
+/// zero byte; the whole numbers reach both ends of `i64`; and the floats hold NaN and both zeros.
+const PROGRAM: &str = r#"
+from math import nan
+
+
+class Row(Struct):
+    number: i64
+    name: str
+    level: f64
+    part: i64 | None
+    row: i64
+
+
+class Side(Struct):
+    number: i64
+    name: str
+    level: f64
+    part: i64 | None
+    other: i64
+
+
+def number(at: int) -> i64:
+    if at % 11 == 0:
+        return 9223372036854775807
+    if at % 11 == 1:
+        return -9223372036854775807 - 1
+    return (at % 11 - 5) * 1000000000003
+
+
+def name(at: int) -> str:
+    kinds = ["", "a", "a\0", "b", "a name of many bytes", "a name of many bytes, longer", "é"]
+    return kinds[at % 7].copy()
+
+
+def level(at: int) -> f64:
+    kinds = [0.0, -0.0, nan, 1.5, -2.5, 1.0e300]
+    return kinds[at % 6]
+
+
+def rows(count: int) -> DataFrame[Row]:
+    return DataFrame({
+        "number": Array([number(at * 7919 // 5) for at in range(count)]),
+        "name": Array([name(at * 104729 // 3) for at in range(count)]),
+        "level": Array([level(at * 31 // 2) for at in range(count)]),
+        "part": Array([None if at % 4 == 3 else at * 17 % 5 for at in range(count)]),
+        "row": Array([at for at in range(count)]),
+    })
+
+
+def side(count: int) -> DataFrame[Side]:
+    return DataFrame({
+        "number": Array([number(at * 5) for at in range(count)]),
+        "name": Array([name(at * 3) for at in range(count)]),
+        "level": Array([level(at) for at in range(count)]),
+        "part": Array([None if at % 3 == 2 else at % 7 for at in range(count)]),
+        "other": Array([at for at in range(count)]),
+    })
+
+
+def text(number: i64, name: str, level: f64) -> str:
+    return f"{number}|{name}|{level + 0.0}"
+
+
+def grouped(df: DataFrame[Row]):
+    totals: dict[str, i64] = {}
+    for at in range(len(df)):
+        if df.level[at] == df.level[at]:
+            key = text(df.number[at], df.name[at], df.level[at])
+            totals[key.copy()] = totals.get(key, 0) + df.row[at]
+    found = df.groupby(["number", "name", "level"]).agg(total=("row", "sum"), middle=("row", "median"))
+    assert len(found) == len(totals)
+    for at in range(len(found)):
+        assert found.total[at] == totals[text(found.number[at], found.name[at], found.level[at])]
+        if at > 0:
+            rises = found.number[at] > found.number[at - 1]
+            if found.number[at] == found.number[at - 1]:
+                rises = found.name[at] > found.name[at - 1]
+                if found.name[at] == found.name[at - 1]:
+                    rises = found.level[at] > found.level[at - 1]
+            assert rises
+    print(len(found), end=" ")
+
+
+def joined(df: DataFrame[Row], other: DataFrame[Side]):
+    partners: dict[str, i64] = {}
+    for at in range(len(other)):
+        key = text(other.number[at], other.name[at], other.level[at])
+        partners[key.copy()] = partners.get(key, 0) + 1
+    pairs = 0
+    alone = 0
+    for at in range(len(df)):
+        count = partners.get(text(df.number[at], df.name[at], df.level[at]), 0)
+        pairs += count
+        alone += 1 if count == 0 else 0
+    keys = other[["number", "name", "level", "other"]]
+    inner = df.merge(keys, on=["number", "name", "level"])
+    assert len(inner) == pairs
+    for at in range(len(inner)):
+        assert inner.name[at] == other.name[inner.other[at]]
+        assert inner.number[at] == other.number[inner.other[at]]
+        assert inner.number[at] == df.number[inner.row[at]]
+        assert at == 0 or inner.row[at] >= inner.row[at - 1]
+    left = df.merge(keys, on=["number", "name", "level"], how="left")
+    assert len(left) == pairs + alone and left.other.count() == pairs
+    outer = df.merge(keys, on=["number", "name", "level"], how="outer")
+    assert outer.row.count() == pairs + alone
+    for at in range(1, len(outer)):
+        assert outer.number[at] >= outer.number[at - 1]
+    print(pairs, alone, len(outer), end=" ")
+
+
+def alone(df: DataFrame[Row], other: DataFrame[Side]):
+    print(df.groupby("number").agg(n=("row", "size")).n, end=" ")
+    print(df.groupby("name").agg(n=("row", "count")).n, end=" ")
+    print(df.groupby("level").agg(n=("row", "count")).n, end=" ")
+    print(df.groupby("part").agg(n=("row", "count")).n)
+    by_name = df[["name", "row"]].merge(other[["name", "other"]], on="name", how="outer")
+    by_level = df[["level", "row"]].merge(other[["level", "other"]], on="level", how="outer")
+    by_part = df[["part", "row"]].merge(other[["part", "other"]], on="part", how="outer")
+    print(len(by_name), len(by_level), len(by_part), by_part.part.count(), end=" ")
+    print(len(df.drop_duplicates(subset=["name", "level"])), end=" ")
+    print(df.number.nunique(), df.level.nunique(), df.name.nunique(), end=" ")
+    print(df.value_counts("name")["count"])
+
+
+def main():
+    for count in [0, 1, 40, 700, 60000]:
+        df = rows(count)
+        other = side(min(count, 90))
+        grouped(df)
+        joined(df, other)
+        alone(df, other)
+"#;
+
+/// Two texts of a long column that differ in one byte alone, at each place of texts of 1 to 40
+/// bytes, are two groups, in the order of their bytes.
+const NEAR_TEXTS: &str = r#"
+class Row(Struct):
+    name: str
+    n: i64
+
+
+def main():
+    for size in [1, 7, 8, 9, 16, 17, 40]:
+        names: list[str] = []
+        for at in range(200):
+            place = at % (size + 1)
+            text = ""
+            for byte in range(size):
+                text += "b" if byte == place else "a"
+            names.append(text)
+        df: DataFrame[Row] = DataFrame({"name": Array(names), "n": Array.arange(0, 200, 1)})
+        found = df.groupby("name").agg(first=("n", "first"), n=("n", "size"))
+        print(size, len(found), found["first"][: min(3, len(found))])
+"#;
+
+/// What [`NEAR_TEXTS`] prints: the length, the number of groups, and the first row of the first
+/// groups.
+const NEAR_TEXTS_PRINTED: &str = r"
+1 2 [1 0]
+7 8 [7 6 5]
+8 9 [8 7 6]
+9 10 [9 8 7]
+16 17 [16 15 14]
+17 18 [17 16 15]
+40 41 [40 39 38]
+";
+
+/// What [`PROGRAM`] prints, for 0, 1, 40, 700 and 60,000 rows.
+const PRINTED: &str = r"
+0 0 0 0 [] [] [] []
+0 0 0 0 0 0 0 0 []
+1 1 0 1 [1] [1] [1] [1]
+1 1 1 1 1 1 1 1 [1]
+34 6 34 74 [4 5 5 5 5 5 5 5 1] [6 6 6 6 5 6 5] [ 7 14  7  6] [6 6 6 6 6]
+228 365 257 127 31 9 4 7 [6 6 6 6 6 5 5]
+249 180 525 723 [60 60 64 65 65 65 65 65 65 65 61] [101 100 101 100  99 100  99] [117 234 117 116] [105 105 105 105 105]
+9000 14010 9886 4636 35 11 4 7 [101 101 100 100 100  99  99]
+308 15582 44936 60518 [5454 5455 5455 5455 5455 5455 5455 5455 5455 5455 5451] [8573 8572 8571 8571 8571 8571 8571] [10000 20000 10000 10000] [9000 9000 9000 9000 9000]
+771429 1200000 846016 396016 35 11 4 7 [8573 8572 8571 8571 8571 8571 8571]
+";
+
+/// Builds and runs `program` in a package named `name`, and gives what it prints.
+fn printed(name: &str, program: &str) -> io::Result<String> {
+    let directory = package(name, &[("main.byn", program)])?;
+    let (output, executable) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let run = Command::new(&executable).output()?;
+    assert_eq!(run.status.code(), Some(0), "{}", panic_report(&run));
+    Ok(String::from_utf8_lossy(&run.stdout).into_owned())
+}
+
+#[test]
+fn keys_of_every_kind_group_and_join() -> io::Result<()> {
+    assert_eq!(
+        printed("frame_keys", PROGRAM)?,
+        PRINTED.trim_start_matches('\n')
+    );
+    Ok(())
+}
+
+#[test]
+fn texts_that_differ_in_one_byte_are_different_keys() -> io::Result<()> {
+    assert_eq!(
+        printed("frame_keys_near", NEAR_TEXTS)?,
+        NEAR_TEXTS_PRINTED.trim_start_matches('\n')
+    );
+    Ok(())
+}

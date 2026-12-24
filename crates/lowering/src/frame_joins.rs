@@ -3,12 +3,11 @@
 //!
 //! The work is Baryon code in the standard library (decision 0038). `matched_rows` of
 //! `<std>/frame_lookup.byn` looks each row's key up among the other frame's (roadmap 3.13.27),
-//! for a key given as one integer for each row. One key of numbers is that by itself. Any other
-//! key goes through `<std>/frame_joins.byn` first: the key columns of the two frames are put end
-//! to end and sorted together, and each row gets the number of its key. Lowering calls the
-//! generic functions once for each key column and copies each column of the result with `taken`,
+//! for a key given as one integer for each row. One key of numbers is that by itself. For any other
+//! key the key columns of the two frames are put end to end, and `<std>/frame_keys.byn` makes them
+//! one column of whole numbers (roadmap 3.13.45). Each column of the result is copied with `taken`,
 //! or whole when the result has each of its rows once. Both frames are borrowed.
-//! A key of `str` is joined on the integers the library's `text_codes` gives for the text of
+//! A key of `str` is joined on the integers the library's `text_numbers` gives for the text of
 //! the two columns end to end, and a column of `str` is copied with `text_taken`. A key that
 //! may hold `None` is joined as two columns ([`Builder::optional_keys`]), or, when it is the only
 //! key and one of numbers, with one number in place of each `None`, and a column that
@@ -24,10 +23,8 @@ use crate::builder::Builder;
 use crate::frame_outer::Join;
 use crate::frames::erase;
 use crate::optional_arrays::{VALIDITY, VALUES};
-use mir::{
-    BinaryOperator, Constant, ConstantValue, Local, Operand, Place, Projection, Rvalue,
-    TerminatorKind,
-};
+use crate::text_arrays::{BYTES, OFFSETS};
+use mir::{BinaryOperator, Constant, Local, Operand, Place, Projection, Rvalue, TerminatorKind};
 use syntax::{NodeId, SyntaxKind};
 use types::{Column, Integer, Primitive, Type, TypeKind};
 
@@ -190,10 +187,11 @@ impl<'db> Builder<'db> {
         &mut self,
         sides: [Place; 2],
         element: Type<'db>,
+        sort: bool,
         key: NodeId,
     ) -> Option<Vec<(Place, Type<'db>)>> {
         let &TypeKind::Optional(inner) = element.kind(self.db) else {
-            return Some(vec![self.joined_key(sides, element, key)?]);
+            return Some(vec![self.joined_key(sides, element, sort, key)?]);
         };
         if matches!(inner.kind(self.db), TypeKind::Str) {
             // Text is numbered over both frames at once, so the flags are made apart from
@@ -206,8 +204,8 @@ impl<'db> Builder<'db> {
             let values = [left, right].map(|side| side.project(Projection::Field(VALUES)));
             let int = self.int_type();
             return Some(vec![
-                self.joined_key(flags, int, key)?,
-                self.joined_key(values, inner, key)?,
+                self.joined_key(flags, int, sort, key)?,
+                self.joined_key(values, inner, sort, key)?,
             ]);
         }
         let [left, right] = sides;
@@ -215,28 +213,30 @@ impl<'db> Builder<'db> {
         let right = self.optional_keys(&right, inner, key)?;
         let mut keys = Vec::with_capacity(2);
         for ((left_key, compared), (right_key, _)) in left.into_iter().zip(right) {
-            keys.push(self.joined_key([left_key, right_key], compared, key)?);
+            keys.push(self.joined_key([left_key, right_key], compared, sort, key)?);
         }
         Some(keys)
     }
 
     /// The key column of the two frames end to end, `sides` with the left frame's first,
     /// whose elements are `element`, as a column the library's sort takes, and its element
-    /// type: a key of `str` as the integers for its text (`text_joined`, then `text_codes`),
+    /// type: a key of `str` as the integers for its text (`joined_texts`, then `text_numbers`),
     /// a key of `bool` as the integers 0 and 1, and any other as it is. The new arrays are
     /// dropped when the statement ends. `None` after an error is reported.
     fn joined_key(
         &mut self,
         sides: [Place; 2],
         element: Type<'db>,
+        sort: bool,
         key: NodeId,
     ) -> Option<(Place, Type<'db>)> {
         let int = self.int_type();
         if matches!(element.kind(self.db), TypeKind::Str) {
             let text = erase(self.db, Type::new(self.db, TypeKind::TextArray));
-            let both = self.frame_call("text_joined", Vec::new(), sides.to_vec(), text, key)?;
+            let both =
+                self.frame_call("joined_texts", Vec::new(), text_parts(&sides), text, key)?;
             self.drop_later(both);
-            let codes = self.text_codes(Place::from(both), key)?;
+            let codes = self.text_numbers(Place::from(both), sort, key)?;
             return Some((codes, int));
         }
         let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
@@ -277,11 +277,22 @@ impl<'db> Builder<'db> {
             return Some(self.both_rows(rows));
         }
         // Each key column of the two frames end to end, a `bool` key as the integers 0 and 1.
+        let sort = kind == Join::Outer;
         let mut joined = Vec::with_capacity(keys.len());
         for (sides, element, key) in keys {
-            joined.extend(self.joined_keys(sides, element, key)?);
+            joined.extend(self.joined_keys(sides, element, sort, key)?);
         }
-        let ids = Place::from(self.key_ids(&joined, node)?);
+        // Only an outer join needs its keys' order, or numbers close together: the others look them
+        // up.
+        let ids = if sort {
+            self.key_ids(&joined, node)?
+        } else {
+            let mut numbers = Vec::with_capacity(joined.len());
+            for (values, element) in joined {
+                numbers.push(self.key_numbers(values, element, node)?);
+            }
+            self.folded_keys(numbers, false, node)?
+        };
         let left_count = Place::from(left_count);
         let (function, arguments) = match kind {
             Join::Outer => ("outer_pairs", vec![ids, left_count]),
@@ -348,57 +359,22 @@ impl<'db> Builder<'db> {
 
     /// A number for each row of `keys`, columns of one length each with its element type:
     /// the same number for two rows exactly when every column holds the same value in both,
-    /// two NaN counting as the same. The rows are sorted by the columns, the last first,
-    /// and numbered where the sorted values change. One column of integers is numbered by
-    /// `integer_ids`, without a sort when they are close together. `None` after an error is
-    /// reported.
-    pub(crate) fn key_ids(&mut self, keys: &[(Place, Type<'db>)], node: NodeId) -> Option<Local> {
-        let (first, _) = keys.first()?;
-        let int = self.int_type();
-        let boolean = self.boolean_type();
+    /// two NaN counting as the same. The numbers are in the order of the keys and start at 0, in a
+    /// range no wider than about the number of rows ([`Builder::key_numbers`], the library's
+    /// `close_numbers` and `paired_keys`). `None` after an error is reported.
+    pub(crate) fn key_ids(&mut self, keys: &[(Place, Type<'db>)], node: NodeId) -> Option<Place> {
         let positions = self.positions_type();
-        // One column of whole numbers needs no sort when they are close together.
-        if let [(key, element)] = keys
-            && self.sorted_as(*element) == int
-        {
-            let key = self.converted(key.clone(), *element, int, node);
-            let ids = self.frame_call("integer_ids", Vec::new(), vec![key], positions, node)?;
+        if let [(key, element)] = keys {
+            let key = self.key_numbers(key.clone(), *element, node)?;
+            let ids = self.frame_call("close_numbers", Vec::new(), vec![key], positions, node)?;
             self.drop_later(ids);
-            return Some(ids);
+            return Some(Place::from(ids));
         }
-        let total = self.temporary(int, node);
-        self.assign(Place::from(total), Rvalue::Length(first.clone(), 0), node);
-        let rising = Operand::Constant(Constant {
-            ty: boolean,
-            value: ConstantValue::Bool(true),
-        });
-        let rising = self.held(boolean, rising, node);
-        let call = |builder: &mut Self,
-                    function: &str,
-                    element: Option<Type<'db>>,
-                    arguments: Vec<Place>,
-                    returns: Type<'db>| {
-            let type_arguments = element.into_iter().collect();
-            let result = builder.frame_call(function, type_arguments, arguments, returns, node)?;
-            builder.drop_later(result);
-            Some(result)
-        };
-        let all = vec![Place::from(total)];
-        let mut order = call(self, "row_positions", None, all, positions)?;
-        for (key, element) in keys.iter().rev() {
-            let arguments = vec![key.clone(), Place::from(order), Place::from(rising)];
-            let next = call(self, "ordered", Some(*element), arguments, positions)?;
-            order = next;
-        }
-        let flags = self.array_of(boolean);
-        let mut marks = call(self, "no_marks", None, vec![Place::from(order)], flags)?;
+        let mut numbers = Vec::with_capacity(keys.len());
         for (key, element) in keys {
-            let arguments = vec![key.clone(), Place::from(order), Place::from(marks)];
-            let next = call(self, "key_marks", Some(*element), arguments, flags)?;
-            marks = next;
+            numbers.push(self.key_numbers(key.clone(), *element, node)?);
         }
-        let arguments = vec![Place::from(order), Place::from(marks)];
-        call(self, "group_ids", None, arguments, positions)
+        self.folded_keys(numbers, true, node)
     }
 
     /// The value the call `node` gives its keyword argument `name`, if it writes one.
@@ -416,4 +392,14 @@ impl<'db> Builder<'db> {
             .child(argument, syntax::Role::Name)
             .map(|name| self.text_of(name))
     }
+}
+
+/// The bytes and the offsets of each of two columns of text, `sides`, in turn: what the library's
+/// functions that copy texts read.
+pub(crate) fn text_parts(sides: &[Place; 2]) -> Vec<Place> {
+    let part = |side: &Place, part: u32| side.clone().project(Projection::Field(part));
+    sides
+        .iter()
+        .flat_map(|side| [part(side, BYTES), part(side, OFFSETS)])
+        .collect()
 }

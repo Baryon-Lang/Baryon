@@ -58,10 +58,9 @@ print(trades.sort_values(["price", "volume"], ascending=[False, True]))
   apart. It is `"first"` or `"last"`, written out.
 - **A column of `str` is sorted by code point**, the order of Python's `<` on `str`, as in
   pandas: `"Zed"` comes before `"apple"`, and the empty text comes first. The text is
-  turned into whole numbers in that order first. In a table of 256 rows or more where at most one
-  row in 32 brings a new text, as in a column of names, that costs one pass over the column, which
-  finds the distinct texts, and a sort of those alone; otherwise it costs a sort of the whole
-  column, comparing text. Either way it makes one array of `n` integers or two.
+  turned into whole numbers in that order first: a few passes over the column, most of them on
+  every core, find the distinct texts with a hash table, and only those are sorted. It makes two
+  arrays of `n` integers and the table.
 - **The result is a new frame**, and the frame sorted stays as it was. To keep only the
   sorted rows, assign the result back: `trades = trades.sort_values("price")`.
 - **Rows are numbered again from 0**, since a frame has no row index. pandas would print each
@@ -159,17 +158,16 @@ With five trades of the symbols 7, 3, 7, 3 and 9, this prints:
   already, and a complex column can be neither a key nor a value.
 - **The result is a new frame**, with no struct for its rows until it meets one, as for
   [`assign`](dataframes.md#choosing-and-changing-columns).
-- **Cost:** for `n` rows, a sort for each key column, which costs what it does in
-  [`sort_values`](#sorting), then one pass over a column for each argument of `agg`. A
-  column that is not `f64` or `i64` is converted to one of them first, which copies it.
-  A `sum` or a `mean` of floats by one key that is not a float reads the rows once in the
-  order they are stored when the keys lie close together, which whole numbers counted from
-  a small base, `bool`s and text do. When the one key is such a whole number, `bool` or text,
-  whether or not it may be `None`, and no reduction is the `min`, `max`, `first` or `last` of text or
-  the `nunique` of a column of whole numbers, `bool`s or text that may hold `None`, the rows are not
-  sorted at all, and every core reads a part of them. A column that may hold `None` is copied once
-  more; the digits do not depend on how many cores there are. A `median` or a `nunique`
-  also copies its column, to put the values of each group side by side.
+- **Cost:** for `n` rows, a few passes over each key column, which make the keys one column of whole
+  numbers, then one pass over a column for each argument of `agg`, on every core. Only the different
+  keys are sorted, not the rows, whatever the keys are and however many columns they take. Three
+  things cost a sort of the `n` rows more: the `min`, `max`, `first` or `last` of a column of text,
+  the `nunique` of a column of whole numbers, `bool`s or text that may hold `None`, and one key of
+  whole numbers that lie far apart, such as long identifiers, when more than one row in 64 brings a
+  new one. A column that is not `f64` or `i64` is converted to one of them first, which copies it,
+  and one that may hold `None` is copied once more. A `median` or a `nunique` also copies its column,
+  to put the values of each group side by side. The digits do not depend on how many cores there
+  are.
 - **Sums of floats are correctly rounded**: they use `math.fsum`, which loses nothing to
   the order of the values. pandas's sums are compensated but not exact, so a last digit can
   differ; so can that of `var` and `std` of an `f32` column, which are worked out in `f64`
@@ -257,7 +255,8 @@ largest = trades.sort_values("price", ascending=False).groupby("symbol").head(2)
 
 `largest` has the two highest-priced rows of each symbol. `n` is 5 when left out, and a negative
 `n` leaves out that many rows of each group: `head(-1)` is every row but the group's last. A row
-whose key is missing is in no group. Cost: the grouping's sort, then one pass over the rows.
+whose key is missing is in no group. Cost: a sort of the rows by the
+numbers that stand for their keys, then one pass over them.
 
 ## Reducing every column
 
@@ -347,8 +346,8 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
 - **`None` joins `None`** in a key that
   [may hold `None`](missing-values.md#in-a-dataframe), and no number.
 - **A key of `str` joins texts that are exactly equal**: `"IBM"` and `"ibm"` are no
-  partners. It costs one copy of the key's text from both frames, put in order as for a
-  [sort](#sorting).
+  partners. It costs one copy of the key's text from both frames, whose distinct texts are found
+  with a hash table.
 - **Both frames are read, not taken**, and the result is a new frame, with no struct for
   its rows until it meets one.
 - **This is the inner join**, which `how="inner"` also names: a row with no partner is
@@ -359,8 +358,10 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
   core for the lookups, and one copy of each column of the result. One key of numbers is looked
   up as it is, straight by value when the keys are whole numbers in a range not much wider than
   `n`, and through a hash of them otherwise. A key of numbers that may hold `None` is copied first,
-  with a number that is no key in place of each `None`. A key of `str`, several keys and `how="outer"` first sort the `n` rows by each key column. The result is the same on
-  any number of cores.
+  with a number that is no key in place of each `None`. A key of `str`, several keys and
+  `how="outer"` first copy the key columns of the two frames end to end and make them one column of
+  whole numbers in a few passes, and `how="outer"` sorts the different keys. The result is the same
+  on any number of cores.
 
 ### Left, right and outer joins
 
@@ -441,8 +442,9 @@ With four trades of the symbols 7, 3, 7 and 5, this prints the first trade of ea
 - **`keep` is written out**, as `"first"`, `"last"` or `False`; anything else is a compile
   error, where pandas raises `ValueError`. pandas's `inplace=` and `ignore_index=` are not
   built.
-- **Cost:** for `n` rows, a sort of `n` row positions for each column compared, then one
-  pass and one copy of the rows kept.
+- **Cost:** for `n` rows, a few passes over each column compared, which number the different rows
+  with a hash table, then one pass and one copy of the rows kept. Several columns, or one of numbers
+  far apart, of which more than a quarter of the rows are different cost a sort of the rows.
 
 ## Counting values
 
@@ -487,8 +489,8 @@ With four trades of the symbols 7, 3, 7 and 5, this prints:
   `dropna=False` a column that may hold `None` and holds a NaN too has a row for each,
   where pandas, which has one missing value, has one row
   ([Missing values in a DataFrame](missing-values-in-frames.md)).
-- **Cost:** for `n` rows, a sort of `n` row positions for each column counted by, one more
-  sort for a column of `str`, then one pass and a sort of the distinct values by count.
+- **Cost:** for `n` rows, what [`drop_duplicates`](#rows-that-repeat) costs for the columns
+  counted by, then one pass and a sort of the distinct values by count.
 
 ## Describing columns
 
