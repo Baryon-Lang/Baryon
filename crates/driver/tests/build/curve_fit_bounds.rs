@@ -20,6 +20,18 @@ fn bounded_fits_match_scipy() -> io::Result<()> {
     )
 }
 
+/// `bounds=` with models written as `f(x, a, b)`, of one to six parameters, with and without a first
+/// guess and `sigma`. `exp` and `sin` differ from `NumPy`'s in the last bit.
+#[test]
+fn bounded_models_of_separate_parameters_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "bounded-models",
+        include_str!("../fixtures/scipy/bounded_models.byn"),
+        include_str!("../fixtures/scipy/bounded_models.txt"),
+        1e-4,
+    )
+}
+
 /// Too few calls and a model that is not finite at the start raise, with `SciPy`'s messages.
 #[test]
 fn a_bounded_fit_that_fails_raises() -> io::Result<()> {
