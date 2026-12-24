@@ -20,7 +20,9 @@ by `repr`:
 - `sky_regular`: `ra dec n radius theta`, arcseconds and degrees; the offsets, then the six
   measures;
 - `sky_circle`, `sky_ellipse`, `sky_rectangle`: `ra dec`, the sizes in arcseconds, the angle in
-  degrees, and the corner count for the round ones; the offsets of `to_polygon`.
+  degrees, and the corner count for the round ones; the offsets of `to_polygon`;
+- `teeth`: `x y teeth width`; the exact weights of `to_mask` of the polygon of `comb`, whose sides
+  cross one pixel many times.
 
 It is recorded with Baryon's correctly rounded functions in place of the C library's:
 `../rounded/README.md` gives the variables to set (roadmap 3.31.3).
@@ -39,6 +41,9 @@ from photutils.aperture import (
 
 METHODS = [("exact", 5), ("center", 5), ("subpixel", 4)]
 CASES = 12  # of each kind
+# The teeth of each comb and how many pixels wide they are together: from a few in each column of
+# pixels to 100 in one.
+COMBS = [(3, 6.0), (8, 6.0), (8, 1.0), (20, 1.0), (50, 1.0), (100, 1.0)]
 
 
 def floats(*values):
@@ -62,6 +67,21 @@ def star(rng, number, size):
     radii = size * rng.uniform(0.4, 1.0, count)
     corners = np.column_stack([radii * np.cos(turns), radii * np.sin(turns)])
     return corners[::-1] if number % 2 else corners
+
+
+def comb(teeth, width):
+    """A comb about the origin, its `teeth` pointing down and `width` wide together."""
+    corners = [(-3.0 + width * k / (2 * teeth), 2.3 if k % 2 == 0 else -2.1)
+               for k in range(2 * teeth)]
+    return np.array(corners + [(3.0, 3.5), (-3.5, 3.5)])
+
+
+def tooth_cases():
+    """The lines of the kind `teeth`."""
+    for teeth, width in COMBS:
+        x, y = 10.37, 9.81
+        mask = PolygonAperture((x, y), comb(teeth, width)).to_mask(method="exact")
+        yield "teeth", floats(x, y, teeth, width), floats(mask.data)
 
 
 def pixel_cases(rng, number):
@@ -131,6 +151,7 @@ def main():
     rng = np.random.default_rng(20261229)
     lines = [" | ".join(case) for number in range(CASES)
              for cases in (pixel_cases, sky_cases) for case in cases(rng, number)]
+    lines += [" | ".join(case) for case in tooth_cases()]
     text = "\n".join(lines) + "\n"
     (Path(__file__).parent / "polygons.txt").write_text(text, encoding="ascii")
 

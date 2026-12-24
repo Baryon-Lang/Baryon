@@ -51,6 +51,7 @@ The run takes about two minutes. It writes a 130 MB image in a temporary directo
 | `catalog_all` | The same with thirteen measurements read: those three, orientations, eccentricities, perimeters, Gini coefficients, extremes, sums, half-light radii, and quadratic and windowed centroids |
 | `apertures` | 100,000 circles of 4 pixels, exact overlap |
 | `rectangles` | 100,000 rectangles 9 by 5 pixels turned half a radian, exact overlap |
+| `polygons` | 100,000 regular polygons of 16 corners, 4 pixels from the centre, exact overlap |
 | `psf_alone` | `PSFPhotometry` of 1,000 stars, each fitted by itself |
 | `psf_groups` | The same, with stars within 10 pixels of each other fitted together |
 
@@ -69,15 +70,17 @@ deblend           0.158     0.118     0.228      1.3  agree
 catalog           0.429     0.339     0.780      1.3  agree
 catalog_all       0.839     0.395     1.013      2.1  agree
 apertures         0.395     0.116     0.398      3.4  agree
-rectangles        0.443     0.192     0.696      2.3  agree
+rectangles        0.361     0.129     0.470      2.8  agree
+polygons          0.509     0.180     0.647      2.8  agree
 psf_alone         1.963     0.149     0.185     13.1  agree
 psf_groups        1.954     0.160     0.188     12.2  agree
 ```
 
 The machine is shared, so a case can move by 20% from run to run, and Photutils' fits by half.
 `catalog` and `catalog_all` were timed with the faster `SourceCatalog` of roadmap 4.7.21, and
-`apertures` with the photometry of 4.7.24, on 2026-12-23, and `rectangles` that evening with the
-clipping of 4.7.50, which took 1.8 s on one core and 0.55 on four before. On 2 and
+`apertures` with the photometry of 4.7.24, on 2026-12-23, and `rectangles` and `polygons` that night
+with the clipping of 4.7.60. Before it `polygons` took 2.59 s on one core and 0.66 on four, and
+before 4.7.50 `rectangles` took 1.8 and 0.55. On 2 and
 3 cores Baryon takes 0.523 and 0.356 s for `catalog`, 0.564 and 0.454 s for `catalog_all`;
 Photutils runs on one core.
 
@@ -95,6 +98,22 @@ What they say:
   measures a source's property when it is first read; Baryon measures them all when the catalog is
   made, on every core. So on one core Baryon takes 1.8 times as long for three properties and 1.2
   times for thirteen, and on four cores it is 1.3 and 2.1 times faster.
+
+### Polygons by their corners
+
+20,000 regular polygons 4 pixels from the centre, in milliseconds, before and after roadmap 4.7.60,
+which clips each edge pixel in one pass over the corners with no memory asked for:
+
+| Corners | Photutils | Before, 1 core | After, 1 core | Before, 4 cores | After, 4 cores |
+| --- | --- | --- | --- | --- | --- |
+| 6 | 55 | 101 | 93 | 28 | 24 |
+| 7 | 61 | 349 | 99 | 109 | 27 |
+| 12 | 75 | 431 | 116 | 119 | 30 |
+| 50 | 225 | 809 | 284 | 213 | 74 |
+| 500 | 2,412 | 4,110 | 2,801 | 1,095 | 738 |
+
+The weights are the same to the last bit before and after. With more than 128 corners the few left
+in a pixel's column are kept in lists, since there are often too many for the fixed arrays.
 
 ### Why one core is slower
 
