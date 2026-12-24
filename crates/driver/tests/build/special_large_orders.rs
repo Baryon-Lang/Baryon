@@ -1,7 +1,7 @@
 //! `special` at orders and degrees in the hundreds and thousands, where the value fits an `f64`
 //! but a part of it does not (roadmap 1.9.2150 and 1.9.2152): `struve`, `modstruve` and
-//! `sph_harm_y`; and `struve` where its method for them begins (1.9.2240). Each true value is mpmath's at 40 digits or more; each test fails without its
-//! fix.
+//! `sph_harm_y`; and `struve` where its method for them begins (1.9.2240). Each true value is
+//! mpmath's at 40 digits or more; each test fails without its fix.
 
 use super::special_sweep::matches;
 use std::io;
@@ -47,9 +47,10 @@ def main():
 
 /// `struve` from below its order to above it, at a whole number and a half and just beside one
 /// (issue #3207). The expansion of Kᵥ ends there, and its sum was taken for H, without the Yᵥ that
-/// belongs to it: line one was 2,000,000 times too large and line four was 0.936.
+/// belongs to it: line one was 2,000,000 times too large and line four was 0.936. In the last three
+/// lines the sum settled past its middle term, where it has lost Yᵥ too, up to 1.5e-8 of H.
 #[test]
-fn struve_across_the_change_of_method_at_half_orders() -> io::Result<()> {
+fn struve_across_the_change_of_method() -> io::Result<()> {
     let program = "\
 from special import struve
 
@@ -68,6 +69,9 @@ def main():
     print(struve(20.5, 20.4))
     print(struve(39.5, 39.4))
     print(struve(60.5, 60.4))
+    print(struve(69.5, 69.49865263706826))
+    print(struve(75.72196560272853, 75.72090325168003))
+    print(struve(92.0, 91.99857091502031))
 ";
     matches(
         "special-large-orders-struve-half",
@@ -86,6 +90,9 @@ def main():
             (12.403_852_534_397_789, 1e-14),
             (2_015.105_918_315_055, 1e-14),
             (807_863.982_034_959_2, 1e-14),
+            (12_200_437.194_562_597, 1e-13),
+            (75_373_929.791_114_99, 1e-13),
+            (9_108_477_744.819_977, 1e-13),
         ],
     )
 }
