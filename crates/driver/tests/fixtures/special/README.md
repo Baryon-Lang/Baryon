@@ -3362,15 +3362,14 @@ open("faddeeva.txt", "w").write("\n".join(lines) + "\n")
 Some functions are a ratio of fitted polynomials rather than a series (roadmap 3.18.17): one
 rational function costs a dozen multiplications, where a series or an iteration costs many
 more. This script, run with mpmath 1.4, prints the coefficients of each, lowest power first,
-exactly as the library holds them: `_centre`, `_near_tail` and `_far_tail` in
-`special_ndtri.byn`, `_k_fitted` and `_e_fitted` in `special_elliptic.byn`, the four
+exactly as the library holds them: `_k_fitted` and `_e_fitted` in `special_elliptic.byn`, the four
 `_hankel_` functions in `special_bessel_jy.byn` and `_erfcx_far` in `special_error.byn`. The
 tests in `error_functions.txt`, `elliptic_functions.txt` and `bessel_functions.txt` check the
 result.
 
 From roadmap 3.18.37 on, the fits are of a small correction to a term that is exact, and come from
 two functions the script defines on the way, `polynomial` and `ratio`; `_zeta_right` in
-`special_zeta.byn` is the first of them.
+`special_zeta.byn`, and `_centre`, `_near_tail` and `_far_tail` in `special_ndtri.byn`.
 
 ```python
 
@@ -3399,27 +3398,6 @@ def fit(function, points, variable, numerator, denominator, steps):
 def chebyshev(low, high, n):
     """`n` Chebyshev points on [low, high], which spread the error evenly."""
     return [(low + high) / 2 + (high - low) / 2 * mp.cos(mp.pi * (i + 0.5) / n) for i in range(n)]
-
-
-def quantile(p):
-    """The normal quantile Φ⁻¹(p), at 420 digits so 1 − 2p keeps the smallest `p`."""
-    with mp.workdps(420):
-        value = -mp.sqrt(2) * mp.erfinv(1 - 2 * mp.mpf(p))
-    return +value
-
-
-mp.mp.dps = 90
-def centre(s):
-    """x / q at s = 0.180625 − q², for p = ½ + q."""
-    q = mp.sqrt(mp.mpf(0.180625) - s)
-    return quantile(mp.mpf(0.5) + q) / q
-def tail(t):
-    """−x at t = √(−log p)."""
-    return -quantile(mp.exp(-t * t))
-print("_centre", fit(centre, chebyshev(0, mp.mpf(0.425) ** 2, 400), lambda s: s, 7, 7, 8))
-near = chebyshev(mp.mpf(1.6094), 5, 400)
-print("_near_tail", fit(tail, near, lambda t: t - mp.mpf(1.6), 8, 8, 8))
-print("_far_tail", fit(tail, chebyshev(5, mp.mpf(27.3), 400), lambda t: t - 5, 7, 7, 8))
 
 
 def fit_logarithmic(function, points, degree):
@@ -3549,4 +3527,37 @@ def fourth_root(x):
     return mp.root(mp.zeta(x) - 1, 4)
 show("_zeta_right", polynomial(without_pole, 0, 5, 17), polynomial(without_pole, 5, 12, 17),
      polynomial(fourth_root, 12, 24, 17), polynomial(fourth_root, 24, 54, 14))
+
+
+mp.mp.dps = 50
+SLOPE = mp.sqrt(2 * mp.pi)  # x / q at q = 0, for p = ½ + q
+def upper(p):
+    """The x above 0 with 1 − Φ(x) = p, by Newton's method on the logarithm of 1 − Φ."""
+    if p == 0.5:
+        return mp.mpf(0)
+    x = mp.sqrt(-2 * mp.log(2 * p))
+    while True:
+        tail = mp.erfc(x / mp.sqrt(2))
+        step = mp.log(tail / (2 * p)) * tail * mp.exp(x * x / 2) / mp.sqrt(2 / mp.pi)
+        x += step
+        if abs(step) < mp.mpf(10) ** -45 * max(1, x):
+            return x
+def centre(square):
+    """(x/q − √(2π)) / q² at q² = `square`."""
+    if square < mp.mpf(10) ** -14:
+        return SLOPE**3 / 6
+    q = mp.sqrt(square)
+    return (upper(mp.mpf(0.5) - q) / q - SLOPE) / square
+def short(r):
+    """r − |x| at r = √(−2 log p)."""
+    return r - upper(mp.exp(-r * r / 2))
+widest = mp.mpf(0.2025)
+show("_centre", *ratio(lambda s: centre(max(widest - s, 0)),
+                       lambda s: (widest - s) / (SLOPE + (widest - s) * centre(max(widest - s, 0))),
+                       0, widest, 8))
+for name, start, low, high, less in (("_near_tail", 2.75, "2.44", 8, 0.75),
+                                     ("_far_tail", 8, 8, "38.61", 0)):
+    show(name, *ratio(lambda u: short(u + start) - less,
+                      lambda u: 1 / (u + start - short(u + start)),
+                      mp.mpf(low) - start, mp.mpf(high) - start, 7))
 ```
