@@ -35,6 +35,8 @@ that those were wrong. In these calls it gives what 3.2.0 gives, so 3.1.1 prints
 | The `gini` of a `SourceCatalog` with a `detection_catalog` | The detection image's | That of the catalog's own image |
 | A source wholly masked in this image alone, in `make_kron_apertures(kron_params)`, `make_circular_apertures` and `make_cutouts` with a `detection_catalog` | `None` | The detection catalog's aperture, and the cutout |
 | Isophotes, in every call of `photutils.isophote` | Errors too small, centres half a pixel off with `"nearest_neighbor"`, fits that end early, and more | [What changed, row by row](photutils-isophote.md#what-changed-from-photutils-311) |
+| The `moments` and `moments_central` of a source or an aperture without one good pixel, all of them masked, NaN, infinite or off the image | 0 | NaN. The centroid and shape of a source are NaN too, also where `convolved_data` is finite |
+| Errors of 0 or NaN under stars that `PSFPhotometry` does not fit, as a group with too few pixels | `ValueError` | The stars have flag 256 and the others are fitted |
 | A box of `Background2D` with exactly `exclude_percentile` percent of its pixels masked | Left out for some percentages, such as 41 | Always used |
 
 What 3.2.0 adds, renames or decides differently comes after 1.0.0 (roadmap 4.7.66): there a source
