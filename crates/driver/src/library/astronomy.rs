@@ -147,6 +147,7 @@ pub(super) const ASTRONOMY: &[(&str, &str)] = library! {
     "astrobaryon_table_votable_binary",
     "astrobaryon_table_votable_cells",
     "astrobaryon_table_votable_file",
+    "astrobaryon_table_votable_objects",
     "astrobaryon_table_votable_write",
     "astrobaryon_time_arithmetic",
     "astrobaryon_time_choices",
