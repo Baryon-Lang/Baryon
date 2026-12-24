@@ -250,7 +250,8 @@ AstroPy's `Unit(text)` reads it, with every name of AstroPy's unit registry, fro
 | `u.def_unit("furlong", 201.168 * u.m)` | `def_unit("furlong", 201.168 * u.m)`, at module level, as `Quantity` |
 | `u.Quantity(5.0, u.km)` | `5.0 * u.km` |
 | `u.Unit("km / s")`, units parsed from text | Not yet: units are known when the program is compiled (roadmap 4.2.3) |
-| `q.si`, `q.cgs`, `q.decompose()` | Not yet (roadmap 3.35.1) |
+| `q.si`, `q.cgs`, `q.decompose()`, `unit.to_string("latex")`, `f"{q:latex}"` | The same ([Functions of quantities](quantity-functions.md)) |
+| `np.sin(30 * u.deg)`, `np.exp(-h * nu / (k_B * T))`, `np.sqrt(area)` | `math.sin(30 * u.deg)` and so on, for one value or an array |
 | `q.to(u.GHz, equivalencies=u.spectral())` and AstroPy's other equivalencies | The same, checked when the program runs ([Equivalencies](#equivalencies)) |
 | `u.allclose(a, b)`, `u.isclose(a, b, atol=0.1 * u.lyr)` | The same; other kinds of unit are a compile error ([Comparing within a tolerance](#comparing-within-a-tolerance)) |
 | `u.percent`, `u.one`, `u.dimensionless_unscaled` | The same |

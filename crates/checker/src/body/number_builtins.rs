@@ -90,6 +90,10 @@ impl<'db> Body<'db> {
         (left, right): (NodeId, NodeId),
     ) -> Type<'db> {
         let types = self.operands((left, right), None);
+        let sides = ((left, types.0), (right, types.1));
+        if let Some(ty) = self.quantity_operator_as_call(node, name, sides) {
+            return ty;
+        }
         let mut valid = true;
         for (argument, ty) in [(left, types.0), (right, types.1)] {
             valid &= !self.maybe_none(argument, ty) && self.is_plain_number(name, argument, ty);
