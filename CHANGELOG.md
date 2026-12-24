@@ -961,13 +961,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   roadmap 4.2.15.8).
 - **scikit-image's tutorials in Baryon.** The new module
   [`images.analysis`](docs/reference/image-analysis.md) finds and measures things in pictures with
-  97 of scikit-image's names and its results: thresholds, Canny's edges, labels, the watershed,
-  superpixels, spots, lines, circles, peaks, corners, contours, skeletons and `regionprops`, and
-  `resize`, `rotate`, `warp`, `denoise_tv_chambolle`, `denoise_wavelet`, `denoise_nl_means`,
-  `structural_similarity`, `ransac`, `equalize_adapthist`, `match_histograms`, `reconstruction`,
-  `phase_cross_correlation` and `estimate_transform`. A guide, [Coming from
+  101 of scikit-image's names and its results: thresholds, Canny's edges, labels, the watershed,
+  superpixels, spots, lines, circles, peaks, corners, textures, contours, skeletons
+  and `regionprops`, and `resize`, `rotate`, `warp`, `denoise_tv_chambolle`, `denoise_wavelet`,
+  `denoise_nl_means`, `structural_similarity`, `ransac`, `equalize_adapthist`, `match_histograms`,
+  `reconstruction`, `phase_cross_correlation` and `estimate_transform`. A guide, [Coming from
   scikit-image](docs/guide/coming-from-scikit-image.md), does its tutorials' jobs (roadmap 4.8.42 to
-  4.8.44, 4.8.46, 4.8.47 and 4.8.49 to 4.8.54). The minimum, maximum and grey morphology of
+  4.8.44, 4.8.46, 4.8.47 and 4.8.49 to 4.8.55). The minimum, maximum and grey morphology of
   `ndimage` over a footprint that is not a square use every core and take several pixels at a time,
   with the same results.
 - **A FITS viewer** among the example programs, [`fits_viewer.byn`](docs/examples/fits_viewer.byn):

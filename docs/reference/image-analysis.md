@@ -175,6 +175,43 @@ circle at row 55, column 95, radius 10
 The three that find spots, and the votes, are `ValueError`s when they would take more than 8 GB: ten
 sizes of a picture of 100 million pixels do. Shrink the picture, or ask for fewer sizes or radii.
 
+## Textures
+
+| Function | Gives |
+| --- | --- |
+| `graycomatrix(image, distances, angles, levels=256, symmetric=False, normed=False)` | How often each two levels lie a step apart: `[i, j, d, a]` counts the pixels of level `i` with one of level `j` at `distances[d]` pixels in the direction `angles[a]`, 0 to the right and a quarter turn down. Shares that add up to 1 with `normed=True` |
+| `graycoprops(P, prop="contrast")` | One number for each step of that: `"contrast"`, `"dissimilarity"`, `"homogeneity"`, `"ASM"`, `"energy"`, `"entropy"`, `"mean"`, `"variance"`, `"std"` or `"correlation"` |
+| `local_binary_pattern(image, P, R, method="default")` | For each pixel, which of `P` neighbours at radius `R` are at least as bright as it. A histogram of `method="uniform"` is a good measure of a texture; the others are `"ror"`, `"nri_uniform"` and `"var"` |
+| `hog(image, orientations=9, pixels_per_cell=(8, 8), cells_per_block=(3, 3), block_norm="L2-Hys", visualize=False, transform_sqrt=False)` | How strong the edges along each direction are in each cell of the picture, a list of numbers that tells shapes apart. With `visualize=True` also a picture of them |
+
+```python
+from images.analysis import graycomatrix, graycoprops, local_binary_pattern
+
+
+def main() -> Raises[None, ValueError]:
+    stripes: Array[u8, 2] = Array.zeros((32, 32), u8)
+    checks: Array[u8, 2] = Array.zeros((32, 32), u8)
+    for i in range(32):
+        for j in range(32):
+            stripes[i, j] = u8(200 * (j // 2 % 2))
+            checks[i, j] = u8(200 * ((i // 2 + j // 2) % 2))
+    for name, image in [("stripes", stripes), ("checks", checks)]:
+        steps = graycomatrix(image, distances=[2], angles=[0.0, 1.5708], symmetric=True, normed=True)
+        contrast = graycoprops(steps, "contrast")
+        print(f"{name}: contrast across {contrast[0, 0]:.0f}, down {contrast[0, 1]:.0f}")
+        patterns = local_binary_pattern(image, P=8, R=1.0, method="uniform")
+        print(f"  {Array([(patterns == f64(k)).sum() for k in range(10)])}")
+```
+
+It prints:
+
+```text
+stripes: contrast across 40000, down 0
+  [  0   0   0  32   0 480   0   0 512   0]
+checks: contrast across 40000, down 40000
+  [  0   0   0 512   0   0   0   0 512   0]
+```
+
 ## Lines and circles through points
 
 `ransac` lays a line or a circle through points of which some are wrong. It tries it through a few
@@ -369,7 +406,7 @@ It prints:
 | scikit-image | Here, all from `images.analysis` |
 | --- | --- |
 | `from skimage.filters import ...` | `apply_hysteresis_threshold`, `difference_of_gaussians`, `gaussian`, `prewitt`, `roberts`, `scharr`, `sobel` and the `threshold_` functions. `sobel_h` and the like are `sobel(image, axis=0)`. `median` is `ndimage.median_filter`, `laplace` `ndimage.laplace`, `unsharp_mask` that of `images.filters` |
-| `from skimage.feature import ...` | `canny`, `blob_dog`, `blob_doh`, `blob_log`, `corner_harris`, `corner_peaks`, `peak_local_max`, `structure_tensor` |
+| `from skimage.feature import ...` | `canny`, `blob_dog`, `blob_doh`, `blob_log`, `corner_harris`, `corner_peaks`, `graycomatrix`, `graycoprops`, `hog`, `local_binary_pattern`, `peak_local_max`, `structure_tensor` |
 | `from skimage.measure import ...` | `CircleModel`, `LineModelND`, `find_contours`, `label`, `ransac`, `regionprops` |
 | `from skimage.segmentation import ...` | `clear_border`, `expand_labels`, `find_boundaries`, `mark_boundaries`, `slic`, `watershed` |
 | `from skimage.morphology import ...` | `black_tophat`, `closing`, `convex_hull_image`, `diamond`, `dilation`, `disk`, `erosion`, `footprint_rectangle`, `opening`, `reconstruction`, `remove_small_holes`, `remove_small_objects`, `skeletonize`, `white_tophat`. `binary_opening` and the like are the plain ones on a mask |
@@ -441,6 +478,14 @@ It prints:
 - **`ransac` and `probabilistic_hough_line`** give the same on every run, and exactly what scikit-image
   gives with `rng=0`. scikit-image without `rng` gives something else each time; pass another number
   for another order.
+- **`graycomatrix`** takes whole numbers with 256 `levels` unless told otherwise; scikit-image wants
+  `levels` for all but bytes. Write a list of angles with a point in each number, `[0.0, 0.785]`.
+- **`local_binary_pattern`** takes up to 52 neighbours, so that its patterns are exact. scikit-image's
+  `"default"` and `"ror"` go wrong above 31.
+- **`hog`** adds up its votes in double precision and scikit-image in single, so they differ by about 1
+  part in 10^7. An edge that lies on the border between two directions, such as one of 45 degrees with
+  8 `orientations`, may vote for the other one, and in a colour picture two channels that are equally
+  strong give the first. The numbers come as one list, without `feature_vector=False`.
 - **`rgb2lab` and `lab2rgb`** know the light D65 at 2 degrees only, scikit-image's own default, and
   `lab2rgb` gives no warning for colours outside sRGB.
 - **Two axes only** for the functions not said to take colours. scikit-image also takes stacks.
@@ -462,6 +507,7 @@ levels, 5 classes are 170 million. `phase_cross_correlation` makes three Fourier
 `max_num_iter` times. `denoise_nl_means` compares
 each pixel with `(2 * patch_distance + 1) ** 2` others. `match_histograms`
 sorts pictures of floats, on one core. `blob_log` and `blob_dog` blur the picture for each size and
-hold every result at once. `hough_line` counts each pixel of the mask for each angle, and
+hold every result at once. `local_binary_pattern` blends `P` neighbours for each pixel, and
+`graycomatrix` passes over the picture once for each step. `hough_line` counts each pixel of the mask for each angle, and
 `hough_circle` for each pixel of each circle. `ransac` measures every point for each try, and
 `probabilistic_hough_line` counts like `hough_line` but on one core.
