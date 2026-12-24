@@ -115,8 +115,7 @@ def main() -> Raises[None, OSError]:
     assert_eq!(String::from_utf8_lossy(&run.stdout), "True 13 data.txt\n");
     assert_eq!(
         String::from_utf8_lossy(&run.stderr),
-        "error: OSError(kind=ErrorKind.OTHER, errno=13, strerror='Permission denied', \
-         filename='data.txt')\n"
+        "error: OSError: [Errno 13] Permission denied: 'data.txt'\n"
     );
 }
 

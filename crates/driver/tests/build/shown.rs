@@ -37,6 +37,43 @@ fn a_class_is_written_as_its_methods_say() -> io::Result<()> {
     Ok(())
 }
 
+/// Every built-in error is written as Python 3.14 writes it, a class of the program by its
+/// `__str__`, its `message` or its fields, and inside another value as its `repr`. The report of
+/// one that ends `main` names the class and the text, or every field when the text leaves one out.
+#[test]
+fn an_error_is_written_as_its_message() -> io::Result<()> {
+    let directory = package(
+        "shown-errors",
+        &[("main.byn", include_str!("../fixtures/shown/errors.byn"))],
+    )?;
+    let (output, program) = baryon_build(&directory)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let ran = program_command(&program).output()?;
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        include_str!("../fixtures/shown/errors.expected")
+    );
+    for (word, report) in [
+        ("value", "ValueError: no good"),
+        ("empty", "ValueError"),
+        ("key", "KeyError: 'x'"),
+        (
+            "file",
+            "OSError: [Errno 2] No such file or directory: 'x.txt'",
+        ),
+        ("end", "EOFError"),
+        ("bad", "Bad(message='own', code=3)"),
+        ("told", "Told: code 4"),
+        ("bare", "Bare()"),
+        ("plain", "Plain: the end"),
+    ] {
+        let ran = program_command(&program).arg(word).output()?;
+        assert_eq!(stderr(&ran), format!("error: {report}\n"));
+        assert_eq!(ran.status.code(), Some(1));
+    }
+    Ok(())
+}
+
 /// `__format__` gets the specification of the f-string that writes the value, computed ones too.
 #[test]
 fn a_specification_goes_to_the_class_s_format() -> io::Result<()> {

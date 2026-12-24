@@ -226,7 +226,7 @@ def main():
 ```text
 $ baryon run believing
 [0.2, 0.3, 0.5]
-panic: assertion failed: total > 0.0, "the weights must not add up to zero"
+panic: assertion failed: the weights must not add up to zero
   --> main.byn:4:5
 backtrace, most recent call last:
   ...

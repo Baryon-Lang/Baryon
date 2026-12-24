@@ -279,7 +279,7 @@ fn calls_behind_a_test_give_the_same_results_in_both_builds() -> io::Result<()> 
     let printed = printed("eight-lanes-tests", BEHIND_A_TEST)?;
     assert!(printed.starts_with("0.0 0.0 0.0\n"), "{printed}");
     assert!(printed.contains("\n-0.0 0.0 10.0\n"), "{printed}");
-    assert!(printed.contains("'too far'"), "{printed}");
+    assert!(printed.contains("\ntoo far\n"), "{printed}");
     Ok(())
 }
 
@@ -401,7 +401,7 @@ def main() -> None:
 fn helpers_give_the_same_results_in_both_builds() -> io::Result<()> {
     let printed = printed("eight-lanes-helpers", HELPERS)?;
     assert!(printed.starts_with("0 0.0 0.0\n"), "{printed}");
-    assert!(printed.contains("'too far'"), "{printed}");
+    assert!(printed.contains("\ntoo far\n"), "{printed}");
     Ok(())
 }
 
