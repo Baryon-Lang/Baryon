@@ -1,0 +1,307 @@
+"""The hypergeometric distribution of the `stats` module, `scipy.stats.hypergeom` (roadmap 3.23.4).
+
+The functions above the class are the standard distribution, with `loc` 0; the class shifts them.
+An internal file: a program imports `hypergeom` from `stats`.
+"""
+
+from math import exp, inf, nan, sqrt
+from random import Generator
+
+from stats_densities import binomial_logarithm
+from stats_draws import open_uniforms
+
+
+def _valid(M: int, n: int, N: int) -> bool:
+    """Whether the numbers describe a hypergeometric distribution."""
+    return M > 0 and 0 <= n and n <= M and 0 <= N and N <= M
+
+
+def _least(M: int, n: int, N: int) -> f64:
+    """The least number of marked things a draw can hold."""
+    return f64(max(0, N - (M - n)))
+
+
+def _most(M: int, n: int, N: int) -> f64:
+    """The greatest number of marked things a draw can hold."""
+    return f64(min(n, N))
+
+
+@elementwise
+def _logpmf(k: f64, M: int, n: int, N: int) -> f64:
+    """The logarithm of the probability of `k` marked things. Three binomial probabilities make it,
+    with the part of the things that is drawn as their chance, so the large terms cancel by hand."""
+    if not _valid(M, n, N):
+        return nan
+    if k < _least(M, n, N) or k > _most(M, n, N):
+        return -inf
+    chance = f64(N) / f64(M)
+    rest = f64(M - N) / f64(M)
+    marked = binomial_logarithm(k, f64(n), chance, rest)
+    plain = binomial_logarithm(f64(N) - k, f64(M - n), chance, rest)
+    return marked + plain - binomial_logarithm(f64(N), f64(M), chance, rest)
+
+
+@elementwise
+def _pmf(k: f64, M: int, n: int, N: int) -> f64:
+    """The probability of `k` marked things."""
+    return exp(_logpmf(k, M, n, N))
+
+
+def _below(k: f64, M: int, n: int, N: int) -> f64:
+    """The probability of at most `k`, summed from `k` down until a term adds nothing. For a `k`
+    below the most likely number, where the terms fall."""
+    term = 1.0
+    total = 1.0
+    at = k
+    least = _least(M, n, N)
+    while at > least and term > 1.0e-17 * total:
+        term *= at * (f64(M - n - N) + at) / ((f64(n) - at + 1.0) * (f64(N) - at + 1.0))
+        total += term
+        at -= 1.0
+    return total * _pmf(k, M, n, N)
+
+
+@elementwise
+def _cdf(k: f64, M: int, n: int, N: int) -> f64:
+    """The probability of at most `k` marked things: the shorter tail is summed."""
+    if not _valid(M, n, N):
+        return nan
+    if k < _least(M, n, N):
+        return 0.0
+    if k >= _most(M, n, N):
+        return 1.0
+    if k * f64(M) <= f64(n) * f64(N):
+        return _below(k, M, n, N)
+    # More than `k` marked among those drawn is fewer than `N - k` that are not.
+    return 1.0 - _below(f64(N) - k - 1.0, M, M - n, N)
+
+
+@elementwise
+def _sf(k: f64, M: int, n: int, N: int) -> f64:
+    """The probability of more than `k` marked things."""
+    return _cdf(f64(N) - k - 1.0, M, M - n, N)
+
+
+@elementwise
+def _ppf(q: f64, M: int, n: int, N: int) -> f64:
+    """The smallest number whose `_cdf` is at least `q`, by halving the range."""
+    if not (_valid(M, n, N) and q >= 0.0 and q <= 1.0):
+        return nan
+    low = _least(M, n, N) - 1.0
+    high = _most(M, n, N)
+    if q == 0.0 or q == 1.0:
+        return low if q == 0.0 else high
+    while high - low > 1.0:
+        middle = (low + high) // 2.0
+        if _cdf(middle, M, n, N) >= q:
+            high = middle
+        else:
+            low = middle
+    return high
+
+
+@elementwise
+def _isf(q: f64, M: int, n: int, N: int) -> f64:
+    """The smallest number whose `_sf` is at most `q`, by halving the range."""
+    if not (_valid(M, n, N) and q >= 0.0 and q <= 1.0):
+        return nan
+    low = _least(M, n, N) - 1.0
+    high = _most(M, n, N)
+    if q == 0.0 or q == 1.0:
+        return low if q == 1.0 else high
+    while high - low > 1.0:
+        middle = (low + high) // 2.0
+        if _sf(middle, M, n, N) <= q:
+            high = middle
+        else:
+            low = middle
+    return high
+
+
+def _mean(M: int, n: int, N: int) -> f64:
+    """The mean of the standard distribution."""
+    return f64(n) * (f64(N) / f64(M)) if _valid(M, n, N) else nan
+
+
+def _variance(M: int, n: int, N: int) -> f64:
+    """The variance of the standard distribution; NaN for a single thing, as in SciPy."""
+    if not _valid(M, n, N) or M == 1:
+        return nan
+    part = f64(n) / f64(M)
+    return f64(N) * part * (1.0 - part) * (f64(M - N) / f64(M - 1))
+
+
+class hypergeom(Struct, Copy):
+    """The hypergeometric distribution: how many marked things are among `N` drawn at once from
+    `M` things of which `n` are marked, none of them put back.
+
+    `hypergeom(M, n, N)` fixes the parameters, and its methods take what is left,
+    `hypergeom(M, n, N).cdf(k)`. Each method can also be called on the class with the parameters
+    after its own argument, as in SciPy: `hypergeom.cdf(k, M, n, N)`. A number gives a number and an
+    array gives an array, element by element. A parameter outside its range gives NaN.
+    """
+
+    M: int
+    """How many things there are, 1 or more."""
+    n: int
+    """How many of them are marked, from 0 to `M`."""
+    N: int
+    """How many are drawn, from 0 to `M`."""
+    loc: int = 0
+    """What is added to each value."""
+
+    def pmf(self, k: int) -> f64:
+        """The probability of the value `k`, as `scipy.stats.hypergeom.pmf`."""
+        return _pmf(f64(k - self.loc), self.M, self.n, self.N)
+
+    def pmf(self, k: Array[int, 1]) -> Array[f64, 1]:
+        """`pmf` of each element of `k`."""
+        return _pmf((k - self.loc).astype(f64), self.M, self.n, self.N)
+
+    def pmf(k: int, M: int, n: int, N: int, loc: int = 0) -> f64:
+        """`pmf` with the parameters given in the call: `hypergeom.pmf(k, M, n, N, loc)`."""
+        return _pmf(f64(k - loc), M, n, N)
+
+    def pmf(k: Array[int, 1], M: int, n: int, N: int, loc: int = 0) -> Array[f64, 1]:
+        """`pmf` of each element of `k`, with the parameters given in the call."""
+        return _pmf((k - loc).astype(f64), M, n, N)
+
+    def logpmf(self, k: int) -> f64:
+        """The natural logarithm of `pmf(k)`, as `scipy.stats.hypergeom.logpmf`."""
+        return _logpmf(f64(k - self.loc), self.M, self.n, self.N)
+
+    def logpmf(self, k: Array[int, 1]) -> Array[f64, 1]:
+        """`logpmf` of each element of `k`."""
+        return _logpmf((k - self.loc).astype(f64), self.M, self.n, self.N)
+
+    def logpmf(k: int, M: int, n: int, N: int, loc: int = 0) -> f64:
+        """`logpmf` with the parameters given in the call: `hypergeom.logpmf(k, M, n, N, loc)`."""
+        return _logpmf(f64(k - loc), M, n, N)
+
+    def logpmf(k: Array[int, 1], M: int, n: int, N: int, loc: int = 0) -> Array[f64, 1]:
+        """`logpmf` of each element of `k`, with the parameters given in the call."""
+        return _logpmf((k - loc).astype(f64), M, n, N)
+
+    def cdf(self, k: int) -> f64:
+        """The probability of a value of at most `k`, as `scipy.stats.hypergeom.cdf`."""
+        return _cdf(f64(k - self.loc), self.M, self.n, self.N)
+
+    def cdf(self, k: Array[int, 1]) -> Array[f64, 1]:
+        """`cdf` of each element of `k`."""
+        return _cdf((k - self.loc).astype(f64), self.M, self.n, self.N)
+
+    def cdf(k: int, M: int, n: int, N: int, loc: int = 0) -> f64:
+        """`cdf` with the parameters given in the call: `hypergeom.cdf(k, M, n, N, loc)`."""
+        return _cdf(f64(k - loc), M, n, N)
+
+    def cdf(k: Array[int, 1], M: int, n: int, N: int, loc: int = 0) -> Array[f64, 1]:
+        """`cdf` of each element of `k`, with the parameters given in the call."""
+        return _cdf((k - loc).astype(f64), M, n, N)
+
+    def sf(self, k: int) -> f64:
+        """The probability of a value above `k`, as `scipy.stats.hypergeom.sf`."""
+        return _sf(f64(k - self.loc), self.M, self.n, self.N)
+
+    def sf(self, k: Array[int, 1]) -> Array[f64, 1]:
+        """`sf` of each element of `k`."""
+        return _sf((k - self.loc).astype(f64), self.M, self.n, self.N)
+
+    def sf(k: int, M: int, n: int, N: int, loc: int = 0) -> f64:
+        """`sf` with the parameters given in the call: `hypergeom.sf(k, M, n, N, loc)`."""
+        return _sf(f64(k - loc), M, n, N)
+
+    def sf(k: Array[int, 1], M: int, n: int, N: int, loc: int = 0) -> Array[f64, 1]:
+        """`sf` of each element of `k`, with the parameters given in the call."""
+        return _sf((k - loc).astype(f64), M, n, N)
+
+    def ppf(self, q: f64) -> f64:
+        """The smallest value whose `cdf` is at least `q`, as `scipy.stats.hypergeom.ppf`."""
+        return _ppf(q, self.M, self.n, self.N) + f64(self.loc)
+
+    def ppf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`ppf` of each element of `q`."""
+        return _ppf(q, self.M, self.n, self.N) + f64(self.loc)
+
+    def ppf(q: f64, M: int, n: int, N: int, loc: int = 0) -> f64:
+        """`ppf` with the parameters given in the call: `hypergeom.ppf(q, M, n, N, loc)`."""
+        return _ppf(q, M, n, N) + f64(loc)
+
+    def ppf(q: Array[f64, 1], M: int, n: int, N: int, loc: int = 0) -> Array[f64, 1]:
+        """`ppf` of each element of `q`, with the parameters given in the call."""
+        return _ppf(q, M, n, N) + f64(loc)
+
+    def isf(self, q: f64) -> f64:
+        """The smallest value whose `sf` is at most `q`, as `scipy.stats.hypergeom.isf`."""
+        return _isf(q, self.M, self.n, self.N) + f64(self.loc)
+
+    def isf(self, q: Array[f64, 1]) -> Array[f64, 1]:
+        """`isf` of each element of `q`."""
+        return _isf(q, self.M, self.n, self.N) + f64(self.loc)
+
+    def isf(q: f64, M: int, n: int, N: int, loc: int = 0) -> f64:
+        """`isf` with the parameters given in the call: `hypergeom.isf(q, M, n, N, loc)`."""
+        return _isf(q, M, n, N) + f64(loc)
+
+    def isf(q: Array[f64, 1], M: int, n: int, N: int, loc: int = 0) -> Array[f64, 1]:
+        """`isf` of each element of `q`, with the parameters given in the call."""
+        return _isf(q, M, n, N) + f64(loc)
+
+    def mean(self) -> f64:
+        """The mean, as `scipy.stats.hypergeom.mean`."""
+        return _mean(self.M, self.n, self.N) + f64(self.loc)
+
+    def mean(M: int, n: int, N: int, loc: int = 0) -> f64:
+        """The mean with the parameters given in the call."""
+        return hypergeom(M, n, N, loc).mean()
+
+    def var(self) -> f64:
+        """The variance, as `scipy.stats.hypergeom.var`."""
+        return _variance(self.M, self.n, self.N)
+
+    def var(M: int, n: int, N: int, loc: int = 0) -> f64:
+        """The variance with the parameters given in the call."""
+        return hypergeom(M, n, N, loc).var()
+
+    def std(self) -> f64:
+        """The standard deviation, as `scipy.stats.hypergeom.std`."""
+        return sqrt(self.var())
+
+    def std(M: int, n: int, N: int, loc: int = 0) -> f64:
+        """The standard deviation with the parameters given in the call."""
+        return hypergeom(M, n, N, loc).std()
+
+    def median(self) -> f64:
+        """The median, as `scipy.stats.hypergeom.median`."""
+        return self.ppf(0.5)
+
+    def median(M: int, n: int, N: int, loc: int = 0) -> f64:
+        """The median with the parameters given in the call."""
+        return hypergeom(M, n, N, loc).median()
+
+    def stats(self) -> tuple[f64, f64]:
+        """The mean and the variance, as `scipy.stats.hypergeom.stats` gives by default."""
+        return (self.mean(), self.var())
+
+    def stats(M: int, n: int, N: int, loc: int = 0) -> tuple[f64, f64]:
+        """The mean and the variance with the parameters given in the call."""
+        return hypergeom(M, n, N, loc).stats()
+
+    def interval(self, confidence: f64) -> tuple[f64, f64]:
+        """The two ends of the range about the median that holds a value with probability
+        `confidence`, with the same chance on each side."""
+        return (self.ppf((1.0 - confidence) / 2.0), self.ppf((1.0 + confidence) / 2.0))
+
+    def interval(confidence: f64, M: int, n: int, N: int, loc: int = 0) -> tuple[f64, f64]:
+        """`interval` with the parameters given in the call."""
+        return hypergeom(M, n, N, loc).interval(confidence)
+
+    def rvs(self, size: int, random_state: InOut[Generator]) -> Array[int, 1]:
+        """`size` values drawn at random: `ppf` of each number the generator `random_state` draws.
+        """
+        return self.ppf(open_uniforms(size, random_state)).astype(int)
+
+    def rvs(
+        M: int, n: int, N: int, loc: int = 0, *, size: int, random_state: InOut[Generator]
+    ) -> Array[int, 1]:
+        """`rvs` with the parameters given in the call."""
+        return hypergeom(M, n, N, loc).rvs(size, random_state)

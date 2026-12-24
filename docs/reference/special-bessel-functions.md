@@ -14,6 +14,8 @@ and complex argument, and the Airy, Kelvin and Struve functions.
 | `i0e(x)`, `i1e(x)` | Iₙ(x) e^−\|x\|, finite where Iₙ overflows | `scipy.special.i0e`, `i1e` |
 | `k0(x)`, `k1(x)`, `kn(n, x)` | Modified Bessel functions of the second kind, Kₙ(x), for x > 0 | `scipy.special.k0`, `k1`, `kn` |
 | `k0e(x)`, `k1e(x)` | Kₙ(x) eˣ, finite where Kₙ underflows | `scipy.special.k0e`, `k1e` |
+| `jn_zeros(n, nt)`, `yn_zeros(n, nt)` | The first `nt` zeros above 0 of Jₙ and Yₙ, an array | `scipy.special.jn_zeros`, `yn_zeros` |
+| `jnp_zeros(n, nt)`, `ynp_zeros(n, nt)` | The same of their derivatives | `scipy.special.jnp_zeros`, `ynp_zeros` |
 
 The order `n` of `jn`, `yn` and `kn` is an `int`. The Bessel functions of any real order,
 `jv`, `yv`, `iv` and `kv`, are in [the next section](#bessel-functions-of-real-order).
@@ -45,6 +47,9 @@ How each is computed:
 - **K₀ and K₁** up to 1 are their logarithm times I₀ or I₁ plus a rest, each a fitted polynomial
   in x². Above 1, √x eˣ Kₙ(x) is 1.25 plus a fitted ratio of polynomials in 1/x, small because the
   limit far out is √(π/2) = 1.2533 (roadmap 3.18.47).
+
+- **The zeros** are found one after another: a walk in steps of 1, which no two of them fit into,
+  and then Newton's method. A thousand zeros take about 7 ms (roadmap 3.23.4).
 
 ### Accuracy near zeros
 

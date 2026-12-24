@@ -1780,6 +1780,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `interpolate.bisplrep` with `bisplev`, `SmoothBivariateSpline` and `LSQBivariateSpline`: a smooth
   surface near readings at scattered points ([reference](docs/reference/smooth-surfaces.md), roadmap
   3.21.11).
+- `stats.truncnorm`, a normal distribution cut off at two ends, and `stats.hypergeom`;
+  `special.jn_zeros`, `yn_zeros`, `jnp_zeros` and `ynp_zeros`; and `ifft`, `ifft2`, `fftn` and
+  `ifftn` of real arrays (roadmap 3.23.4).
 
 ### Fixed
 
