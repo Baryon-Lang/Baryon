@@ -90,6 +90,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - Faster: leap seconds. `erfa.dat` takes 11 ns where it took 28 in 0.5.0, since the table is read
   in place and no longer written out by each call. Reading many UTC times from text takes 13%
   less time than in 0.5.0 on one core (roadmap 4.2.14.17).
+- **A very long function builds many times faster**: a `main` of 1,200 lines with thousands of sky
+  positions took 290 s in a debug build of the compiler and takes 27, and the program is the same
+  byte for byte. Each move and drop was looked up among all the values of the function
+  (roadmap 2.47).
 
 ### What may need a change in your program
 
