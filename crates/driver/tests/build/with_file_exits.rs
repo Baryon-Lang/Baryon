@@ -5,6 +5,7 @@
 //! `break` or a caught error read back empty until the function ended.
 
 use super::{BARYON, build_runtime, package, stderr};
+use std::io;
 use std::process::Command;
 
 /// Each way out of a `with` block that writes a file, each followed by reading the file back.
@@ -82,9 +83,9 @@ fn valgrind() -> Option<Command> {
 
 /// Builds `program` as the package `name` in a debug and a release build, runs each on a file of
 /// its own, under Valgrind where it can run, and compares what it prints with `expected`.
-fn prints_in_both(name: &str, program: &str, expected: &str) {
+fn prints_in_both(name: &str, program: &str, expected: &str) -> io::Result<()> {
     build_runtime();
-    let directory = package(name, &[("main.byn", program)]).unwrap();
+    let directory = package(name, &[("main.byn", program)])?;
     for (mode, name) in [(&[][..], "debug"), (&["--release"][..], "release")] {
         let executable = directory.join(name);
         let output = Command::new(BARYON)
@@ -92,30 +93,29 @@ fn prints_in_both(name: &str, program: &str, expected: &str) {
             .args(mode)
             .arg(directory.join("package"))
             .arg(&executable)
-            .output()
-            .unwrap();
+            .output()?;
         assert!(output.status.success(), "{}", stderr(&output));
         let file = directory.join(format!("{name}.txt"));
         let ran = match valgrind() {
             Some(mut valgrind) => valgrind.arg(&executable).arg(&file).output(),
             None => Command::new(&executable).arg(&file).output(),
-        }
-        .unwrap();
+        }?;
         assert_eq!(stderr(&ran), "", "{name}");
         assert!(ran.status.success(), "{name}");
         assert_eq!(String::from_utf8_lossy(&ran.stdout), expected, "{name}");
     }
+    Ok(())
 }
 
 /// Each file reads back what was written before its block was left, in a debug and a release
 /// build, with no invalid read and no leak, as Python prints.
 #[test]
-fn a_with_file_is_closed_on_every_way_out() {
+fn a_with_file_is_closed_on_every_way_out() -> io::Result<()> {
     prints_in_both(
         "with_file_exits",
         EXITS,
         "break0\ncontinue0\nstopped at 2\nerror0\n1 returned1\n",
-    );
+    )
 }
 
 /// `with` over several files, and over files and context managers together (roadmap 1.7.131).
@@ -188,11 +188,11 @@ def main() -> None:
 /// Every file of one `with` is open in its block and closed on every way out of it, the last
 /// first, also when a later one cannot be opened.
 #[test]
-fn a_with_statement_opens_several_files() {
+fn a_with_statement_opens_several_files() -> io::Result<()> {
     prints_in_both(
         "with_several_files",
         SEVERAL,
         "-2 ['ONE', 'TWO']\n2 ['ONE', 'TWO']\nin a\nin b\nb # x ['ONE', 'TWO']\nout b\nout a\n\
          in c\nout c\nnot there\n# x ONE\nin c\nout c\nnot there\nin c\nout c\nnot there\n0\n",
-    );
+    )
 }
