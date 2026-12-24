@@ -11,7 +11,9 @@
 //!    `<std>/frame_parquet_whole.byn` or `<std>/frame_parquet_text.byn` named after the type
 //!    of its field, `parquet_f64` or `parquet_optional_str`, decodes it. Each gives the
 //!    column as the frame stores it, a text array as its two buffers and a column that may
-//!    hold `None` with its validity bitmap, so nothing is put together here.
+//!    hold `None` with its validity bitmap, so nothing is put together here. They share a
+//!    list, empty at first, of the columns that `<std>/frame_parquet_ahead.byn` has decoded
+//!    on the other cores before their turn.
 //! 3. The columns move into the frame's tuple.
 //!
 //! Every call can fail, so each has the error edge of the `read_parquet` call. A column
@@ -173,7 +175,8 @@ impl Builder<'_> {
     /// which the checker took from the context.
     ///
     /// Cost at run time: the library reads the file's metadata, then for each column of the
-    /// frame only that column's bytes, one row group at a time. A column of the file that the
+    /// frame only that column's bytes, one row group at a time. Up to eight columns are read
+    /// and decoded at once, and wait in memory for their turn. A column of the file that the
     /// frame's type does not name is never read.
     pub(crate) fn frame_read_parquet(&mut self, place: Place, path: NodeId, node: NodeId) {
         let ty = self.ty(node);
@@ -204,6 +207,13 @@ impl Builder<'_> {
         }
         self.drop_later(plan);
         let plan = Place::from(plan);
+        let Some(column) = self.library_class("frame_parquet_pages", "Column") else {
+            return self.unsupported(node, "a Parquet file without the standard library");
+        };
+        let ahead = self.temporary(list(column), node);
+        self.drop_later(ahead);
+        let empty = Rvalue::Aggregate(list(column), Vec::new());
+        self.assign(Place::from(ahead), empty, node);
         // The columns are owning temporaries of this scope while a later one may fail, and
         // the frame's once none can.
         self.enter();
@@ -228,7 +238,8 @@ impl Builder<'_> {
             let label = Operand::Constant(name(&column.name));
             let label = Place::from(self.held(text, label, node));
             let given = [plan.clone(), position, path.clone(), label];
-            let given = given.into_iter().map(Argument::Borrow).collect();
+            let mut given: Vec<_> = given.into_iter().map(Argument::Borrow).collect();
+            given.push(Argument::InOut(Place::from(ahead)));
             let stored = erase(self.db, column.array(self.db));
             let values = self.temporary(stored, node);
             if !self.csv_call(&function, given, Place::from(values), node) {

@@ -1,0 +1,64 @@
+"""Parquet files: several columns decoded at once, on every core (roadmap 3.14.10, decision
+0045).
+
+`DataFrame.read_parquet` reads the columns of a frame one after the other, each through the
+function for the type of its field, and most of the time goes into decoding the pages. The
+columns do not depend on each other, so the first call here decodes the next eight in a
+parallel loop, and the calls for the other seven take theirs from the list. A program cannot
+import this file.
+
+A column that cannot be decoded ahead raises nothing then: it is decoded again when its turn
+comes, and raises there. So a file with several faults gives the same error on any number of
+cores, the error of the first faulty column of the frame.
+
+The cost is memory: up to eight decoded columns wait beside the frame, where decoding one at
+a time holds one. pandas holds the whole table twice at this point. On a machine with one
+core the wait also costs time, 10 to 20 percent, since the columns no longer fit its caches.
+"""
+
+from frame_parquet_pages import Column, parquet_column
+
+
+def _group() -> int:
+    """The most columns decoded at once, which bounds the memory they hold."""
+    return 8
+
+
+def _small() -> int:
+    """The rows under which a column is decoded by itself: handing work to other cores
+    costs more than so few rows take."""
+    return 4096
+
+
+def _nothing() -> Column:
+    """The mark for a column that is not decoded: -1 values present."""
+    return Column(Array.zeros(0, u8), Array.zeros(0, i64), Array.zeros(0, u8), -1)
+
+
+def _attempt(plan: list[int], column: int, path: str) -> Column:
+    """Column `column` decoded, or the mark of `_nothing` when that raises an error."""
+    try:
+        return parquet_column(plan, column, path, "")
+    except (OSError, ValueError):
+        return _nothing()
+
+
+def parquet_next(
+    plan: list[int], column: int, path: str, name: str, ahead: InOut[list[Column]]
+) -> Raises[Column, OSError | ValueError]:
+    """Column `column` of the columns that `plan` plans, as `parquet_column` gives it and
+    with its errors, where `name` is the column's name for a message.
+
+    `ahead` holds the columns that are decoded already, the next one last, and starts empty.
+    The caller asks for the columns in order, each once, and passes the same list."""
+    if len(ahead) == 0 and plan[0] >= _small():
+        count = min(_group(), plan[2] - column)
+        if count > 1:
+            ahead = [_nothing() for _ in range(count)]
+            for place in prange(count):
+                ahead[place] = _attempt(plan, column + count - 1 - place, path)
+    if len(ahead) > 0:
+        found = ahead.pop()
+        if found.present >= 0:
+            return found
+    return parquet_column(plan, column, path, name)
