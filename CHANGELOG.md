@@ -1988,6 +1988,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([Laying plots out](docs/reference/plot-layout.md), roadmap 3.15.14).
 - A tick at the very end of an axis is drawn when rounding puts it a hair outside, and a legend names
   what `bar` and `errorbar` drew after the lines, both as matplotlib does (roadmap 3.15.14).
+- `Array.eye`, `identity`, `zeros_like` and `ones_like` make arrays of `bool`, `Array.sign` takes
+  every integer type, and `Array.tile` with a negative count is an error, as in NumPy
+  ([NumPy's functions of arrays](docs/reference/numpy-functions.md), roadmap 1.14.52).
 
 ### Fixed
 
