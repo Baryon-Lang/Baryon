@@ -1702,8 +1702,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([The header of a compressed image](docs/reference/fits-compressed.md#the-header-of-a-compressed-image),
   [#2830](https://github.com/Baryon-Lang/Baryon/issues/2830), found by Claude, roadmap 4.2.19.26).
 - `sigma_clipped_stats` with an infinite `mask_value` masks that infinity alone, where it masked
-  every value and gave NaN, and `astrobaryon.stats.histogram` counts the values beside a NaN edge as NumPy
-  does, which the rules `"scott"` and `"freedman"` give for data with a NaN (roadmap 4.2.9.10).
+  every value and gave NaN, and `astrobaryon.stats.histogram` counts the values beside a NaN edge
+  as NumPy does, which the rules `"scott"` and `"freedman"` give for data with a NaN (roadmap
+  4.2.9.10).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
