@@ -1310,7 +1310,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   before. So is a method that is stricter than its trait's, and a function used as a value that
   needs an argument by name
   ([reference](docs/reference/function-types.md#parameters-passed-only-by-position-or-only-by-name),
-  issue #2707, roadmap 1.9.2168).
+  [decision 0117](docs/decisions/0117-parameters-passed-in-one-way.md), issue #2707, roadmap
+  1.9.2168).
 - **`@` of two `f32` or `f64` matrices is 4 to 22 times faster**, with the same bits as before: in
   cache blocks, in the widest vector registers of the processor it runs on, and on every core.
   Two 1000 × 1000 matrices take 45 ms on one core and 13 ms on four, from 277 ms
