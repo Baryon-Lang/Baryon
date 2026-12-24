@@ -661,6 +661,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Changed
 
+- **FITS images read on every core.** `hdu.data`, `fits.getdata` and the rows of `hdu.section[...]`
+  go from the file into the array in one step: on 4 cores a 256 MB image takes 40 ms, from 90, and
+  2,000 of its 8,000 rows 12 ms, from 48
+  ([reference](docs/reference/data-files.md#reading-a-part-of-an-image), roadmap 4.2.19.15).
 - **A class that defines `__str__` or `__repr__` prints as they say**, where `print` wrote its fields
   whatever the class defined. One that takes more than `self`, may raise or returns anything but a
   `str` is a compile error (roadmap 4.2.18.22).
