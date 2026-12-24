@@ -18,6 +18,7 @@
 use super::Body;
 use super::calls::Arguments;
 use super::relations;
+use crate::declare::example_type;
 use crate::outline::{Base, Kind, outline};
 use database::{Definition, File};
 use syntax::{NodeId, Role, SyntaxKind};
@@ -191,8 +192,8 @@ impl<'db> Body<'db> {
             return true;
         }
         let Some((_, declared, ty)) = self.initialized_field(target) else {
-            self.expression(value, None);
-            self.missing_field(target);
+            let found = self.expression(value, None);
+            self.missing_field(target, Some((value, found)));
             return true;
         };
         let found = self.expression(value, Some(ty));
@@ -210,7 +211,7 @@ impl<'db> Body<'db> {
             return None;
         }
         let Some((name, declared, ty)) = self.initialized_field(node) else {
-            return Some(self.missing_field(node));
+            return Some(self.missing_field(node, None));
         };
         if !self.state.assigned.contains(&declared) {
             let message = format!("`self.{name}` is read before `__init__` sets it");
@@ -224,20 +225,28 @@ impl<'db> Body<'db> {
         Some(ty)
     }
 
-    /// `self.name` inside `__init__` where the struct has no field `name`.
-    fn missing_field(&mut self, node: NodeId) -> Type<'db> {
+    /// `self.name` inside `__init__` where the struct has no field `name`, given the `value` set,
+    /// if any: the expression and its type, which the note's declaration takes when it is known.
+    fn missing_field(&mut self, node: NodeId, value: Option<(NodeId, Type<'db>)>) -> Type<'db> {
         let attribute = self.tree.child(node, Role::Attribute).unwrap_or(node);
         let name = self.tree.text(attribute, self.text);
         let class = self.show(self.signature.returns);
         let message = format!("`{class}` has no field `{name}`");
-        self.lowerer.error(
-            attribute,
-            &message,
-            "not a field",
-            Some(
-                "`__init__` sets the fields the class declares, and uses `self` only through them",
-            ),
-        )
+        let example = match value {
+            Some((_, ty))
+                if !relations::is_unknown(self.db, ty)
+                    && !matches!(ty.kind(self.db), TypeKind::None) =>
+            {
+                self.show(ty)
+            }
+            value => example_type(self.tree, value.map(|(node, _)| node), name).to_owned(),
+        };
+        let hint = format!(
+            "the class declares its fields above `__init__`, each on a line with its type: \
+             `{name}: {example}`"
+        );
+        self.lowerer
+            .error(attribute, &message, "not a field", Some(&hint))
     }
 
     /// The name `node` read as a value: an error for `self` inside `__init__`, otherwise the

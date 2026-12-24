@@ -230,7 +230,7 @@ impl<'db> Body<'db> {
 /// What to write instead of `module.member`, a function Python programmers reach for first and
 /// Baryon does another way: `random`'s functions on a generator nobody named, pyplot's functions
 /// on the current axes, `csv`'s writers, Pillow's other modules and `AstroPy`'s tables. `None` for any other member.
-fn python_member_note(module: &str, member: &str) -> Option<String> {
+pub(crate) fn python_member_note(module: &str, member: &str) -> Option<String> {
     match (module, member) {
         (
             "random",
@@ -248,6 +248,15 @@ fn python_member_note(module: &str, member: &str) -> Option<String> {
              the next number from 0 up to 1"
                 .to_owned(),
         ),
+        ("argparse", "ArgumentParser") => Some(
+            "the arguments are the fields of a class, `class Options(Struct, Fields):` with \
+             `path: str` and `lines: int = 10`, and `options = argparse.parse_args(Options)` reads \
+             them"
+                .to_owned(),
+        ),
+        ("re", "error") => {
+            Some("it is `re.PatternError` here, and only `re.try_compile` raises it".to_owned())
+        }
         ("byplot", _) => crate::matplotlib_names::module_note(member),
         ("csv", "writer" | "DictWriter") => Some(
             "write each row's text: `f.write(\",\".join(cells) + \"\\n\")`, or a whole table with \
