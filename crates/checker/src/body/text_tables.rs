@@ -4,9 +4,10 @@
 //! Both are written in Baryon, in the standard library's `<std>/arrays.byn` (decision 0038), so
 //! each call here is checked as a call of the library function that fits, and lowered as any
 //! call of a function is. `loadtxt` picks its function by the rank the context needs: a table,
-//! `Array[f64, 2]`, unless the context needs a rank-1 array. `savetxt` picks its function by
-//! the rank of the array it writes. `NumPy` has the array second, but each library function takes
-//! it first, so the array is checked here and passed as the call's receiver.
+//! `Array[f64, 2]`, unless the context needs a rank-1 array or `usecols` names one column.
+//! `savetxt` picks its function by the rank of the array it writes, and by whether `fmt` is left
+//! out, a `str` or a list. `NumPy` has the array second, but each library function takes it
+//! first, so the array is checked here and passed as the call's receiver.
 //!
 //! The first version reads and writes `f64` only, and every keyword `NumPy` has that is not
 //! built yet is an error that names it, never silently ignored.
@@ -14,13 +15,12 @@
 use super::Body;
 use super::calls::Arguments;
 use super::exclusive::Passed;
-use syntax::NodeId;
-use types::{Callee, Declaration, Float, Item, Primitive, Type, TypeKind};
+use syntax::{NodeId, Role, SyntaxKind};
+use types::{Callee, Declaration, Float, Integer, Item, Primitive, Type, TypeKind};
 
 /// `NumPy`'s keywords of `loadtxt` that the first version does not take.
-const LOADTXT_LATER: [&str; 7] = [
+const LOADTXT_LATER: [&str; 6] = [
     "converters",
-    "usecols",
     "unpack",
     "ndmin",
     "encoding",
@@ -29,7 +29,20 @@ const LOADTXT_LATER: [&str; 7] = [
 ];
 
 /// `NumPy`'s keywords of `savetxt` that the first version does not take.
-const SAVETXT_LATER: [&str; 2] = ["fmt", "encoding"];
+const SAVETXT_LATER: [&str; 1] = ["encoding"];
+
+/// How many columns the `usecols` of a call of `Array.loadtxt` names, as far as the call shows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Columns {
+    /// One, as a whole number.
+    One,
+    /// One, as a list or tuple written out.
+    ListOfOne,
+    /// Any number of them, as a list.
+    List,
+    /// All of the file's, since `usecols` is left out.
+    All,
+}
 
 impl<'db> Body<'db> {
     /// `Array.loadtxt(fname)`, with an optional `dtype` by position or keyword and the rest of
@@ -82,11 +95,20 @@ impl<'db> Body<'db> {
                 &problem.2,
             );
         }
-        let vector = matches!(
-            expected.map(|ty| ty.kind(self.db)),
-            Some(TypeKind::Array { rank: 1, .. })
-        );
-        let function = if vector { "loadtxt_vector" } else { "loadtxt" };
+        let early = self.early_usecols(arguments, &keywords);
+        let columns = self.named_columns(arguments);
+        let vector = match expected.map(|ty| ty.kind(self.db)) {
+            Some(TypeKind::Array { rank, .. }) => *rank == 1,
+            _ => matches!(columns, Columns::One | Columns::ListOfOne),
+        };
+        let function = match (columns, vector) {
+            (Columns::One, true) => "loadtxt_column_vector",
+            (Columns::One, false) => "loadtxt_column",
+            (Columns::ListOfOne | Columns::List, true) => "loadtxt_columns_vector",
+            (Columns::ListOfOne | Columns::List, false) => "loadtxt_columns",
+            (Columns::All, true) => "loadtxt_vector",
+            (Columns::All, false) => "loadtxt",
+        };
         let Some((file, name)) = self.library_function("arrays", function) else {
             return self.table_error(
                 node,
@@ -102,7 +124,90 @@ impl<'db> Body<'db> {
             positional: arguments.positional.iter().copied().take(1).collect(),
             keywords,
         };
-        self.call_item(node, "Array.loadtxt", file, name, &given)
+        let ty = self.call_item(node, "Array.loadtxt", file, name, &given);
+        self.forget_early(&early);
+        ty
+    }
+
+    /// Checks the `usecols` of `arguments` and every argument written before it, in the order
+    /// they are written, since its type decides which function reads the file. A tuple stands
+    /// for a list, and so does an array, `range(3)` or any other value a list is made of. Gives
+    /// the arguments checked.
+    fn early_usecols(
+        &mut self,
+        arguments: &Arguments,
+        keywords: &[(NodeId, NodeId)],
+    ) -> Vec<NodeId> {
+        let Some(usecols) = self.keyword_value(arguments, "usecols") else {
+            return Vec::new();
+        };
+        let early = self.written_before(arguments, keywords, usecols);
+        self.list_written(usecols);
+        self.listed.insert(usecols);
+        self.iterables.insert(usecols);
+        let int = Type::new(
+            self.db,
+            TypeKind::Primitive(Primitive::Integer(Integer::I64)),
+        );
+        let written = matches!(
+            self.tree.kind(usecols),
+            SyntaxKind::List | SyntaxKind::Tuple
+        );
+        self.check_early(
+            usecols,
+            written.then(|| Type::new(self.db, TypeKind::List(int))),
+        );
+        early.into_iter().chain([usecols]).collect()
+    }
+
+    /// How many columns the checked `usecols` of `arguments` names, as far as the call shows: one
+    /// for a whole number and for a list or tuple of one, which `NumPy` squeezes to rank 1.
+    fn named_columns(&self, arguments: &Arguments) -> Columns {
+        let Some(usecols) = self.keyword_value(arguments, "usecols") else {
+            return Columns::All;
+        };
+        let listed = matches!(
+            self.tree.kind(usecols),
+            SyntaxKind::List | SyntaxKind::Tuple
+        );
+        match self.typed.expression(usecols).map(|ty| ty.kind(self.db)) {
+            Some(TypeKind::Primitive(Primitive::Integer(_))) => Columns::One,
+            _ if listed && self.tree.children_with(usecols, Role::Item).count() == 1 => {
+                Columns::ListOfOne
+            }
+            _ => Columns::List,
+        }
+    }
+
+    /// Checks the arguments written before `node`, in the order they are written, ahead of the
+    /// call, which computes them first though `node` decides what is called. Gives them.
+    fn written_before(
+        &mut self,
+        arguments: &Arguments,
+        keywords: &[(NodeId, NodeId)],
+        node: NodeId,
+    ) -> Vec<NodeId> {
+        let start = self.tree.span(node).start();
+        let fname = arguments.positional.first().copied();
+        let mut early: Vec<NodeId> = fname
+            .into_iter()
+            .chain(keywords.iter().map(|&(_, value)| value))
+            .filter(|&value| self.tree.span(value).start() < start)
+            .collect();
+        early.sort_by_key(|&value| self.tree.span(value).start());
+        for &value in &early {
+            let text = (Some(value) == fname).then(|| Type::new(self.db, TypeKind::Str));
+            self.check_early(value, text);
+        }
+        early
+    }
+
+    /// Reads the tuple `node` as a list where it is written out, so `usecols=(0, 2)` and
+    /// `fmt=("%d", "%.3f")` work as in `NumPy`.
+    fn list_written(&mut self, node: NodeId) {
+        if self.tree.kind(node) == SyntaxKind::Tuple {
+            self.listed_tuples.insert(node);
+        }
     }
 
     /// `Array.savetxt(fname, X)`, with `X` by position or keyword and the rest of its
@@ -147,18 +252,10 @@ impl<'db> Body<'db> {
         // What is written before the array is checked first, as the call computes it first,
         // though the array decides which function writes it: the file name (roadmap
         // 1.9.1145) and any keyword, `delimiter=` or `header=` (roadmap 1.9.1173).
-        let start = self.tree.span(array).start();
-        let fname = arguments.positional.first().copied();
-        let mut early: Vec<NodeId> = fname
-            .into_iter()
-            .chain(keywords.iter().map(|&(_, value)| value))
-            .filter(|&value| self.tree.span(value).start() < start)
-            .collect();
-        early.sort_by_key(|&value| self.tree.span(value).start());
-        for &value in &early {
-            let text = (Some(value) == fname).then(|| Type::new(self.db, TypeKind::Str));
-            self.check_early(value, text);
+        if let Some(fmt) = self.keyword_value(arguments, "fmt") {
+            self.list_written(fmt);
         }
+        let early = self.written_before(arguments, &keywords, array);
         let ty = self.savetxt_of(node, arguments, array, keywords);
         self.forget_early(&early);
         ty
@@ -196,7 +293,15 @@ impl<'db> Body<'db> {
                 .lowerer
                 .error(array, &message, "cannot be written as a table", Some(hint));
         }
-        let Some((file, name)) = self.library_function("arrays", function) else {
+        let early = self.early_fmt(arguments, &keywords);
+        let (module, function) = match (self.fmt_is_list(arguments), function) {
+            (None, _) => ("arrays", function),
+            (Some(true), "savetxt") => ("arrays_formats", "savetxt_formats"),
+            (Some(true), _) => ("arrays_formats", "savetxt_formats_vector"),
+            (Some(false), "savetxt") => ("arrays_formats", "savetxt_format"),
+            (Some(false), _) => ("arrays_formats", "savetxt_format_vector"),
+        };
+        let Some((file, name)) = self.library_function(module, function) else {
             self.untyped_rest(arguments, array);
             return self.lowerer.error(
                 node,
@@ -221,14 +326,36 @@ impl<'db> Body<'db> {
             positional: arguments.positional.iter().copied().take(1).collect(),
             keywords,
         };
-        self.check_call(
+        let ty = self.check_call(
             node,
             "Array.savetxt",
             &signature,
             Some(receiver),
             Callee::Function(item),
             &given,
-        )
+        );
+        self.forget_early(&early);
+        ty
+    }
+
+    /// Checks the `fmt` of `arguments`, and every argument written before it, in the order they
+    /// are written, since its type decides which function writes the file. Gives them.
+    fn early_fmt(&mut self, arguments: &Arguments, keywords: &[(NodeId, NodeId)]) -> Vec<NodeId> {
+        let Some(fmt) = self.keyword_value(arguments, "fmt") else {
+            return Vec::new();
+        };
+        let early = self.written_before(arguments, keywords, fmt);
+        self.list_written(fmt);
+        self.check_early(fmt, None);
+        early.into_iter().chain([fmt]).collect()
+    }
+
+    /// Whether the checked `fmt` of `arguments` is a list of formats rather than one; `None` when
+    /// it is left out.
+    fn fmt_is_list(&self, arguments: &Arguments) -> Option<bool> {
+        let fmt = self.keyword_value(arguments, "fmt")?;
+        let ty = self.typed.expression(fmt).map(|ty| ty.kind(self.db));
+        Some(matches!(ty, Some(TypeKind::List(_))))
     }
 
     /// Whether `ty` is `f64`, the one element type text tables read and write so far.
