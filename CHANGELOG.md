@@ -1022,6 +1022,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **A class that defines `__str__` or `__repr__` prints as they say**, where `print` wrote its fields
   whatever the class defined. One that takes more than `self`, may raise or returns anything but a
   `str` is a compile error (roadmap 4.2.18.22).
+- `RadialProfile` and the curves of growth are 2.5 times as fast in a large image, with the same
+  results: 300 profiles in a 2048 by 2048 image take 1.7 s, where they took 4.3 s
+  ([Profiles](docs/reference/photutils-profiles.md), roadmap 4.7.58).
 
 ### Fixed
 
