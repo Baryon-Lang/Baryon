@@ -1,0 +1,163 @@
+"""Pieces of lines for the `images.analysis` module (roadmap 4.8.54): scikit-image 0.26.0's
+`probabilistic_hough_line`.
+
+Internal to the standard library: `images.analysis` re-exports the public names. scikit-image is
+copyright (c) 2009-2022 the scikit-image team, under the BSD 3-clause license; the full notice is
+in `THIRD-PARTY-NOTICES.md`.
+"""
+
+from math import ceil, cos, isfinite, pi, sin, sqrt
+
+from images_analysis_levels import check_room
+from random import default_rng
+
+# The most pieces one call gives, scikit-image's own limit.
+_MOST_PIECES: Final = 32768
+
+# How many bits of a place across a line are for the part between two pixels.
+_SHIFT: Final = 16
+
+
+class _Walk(Struct):
+    """A walk along a line from one of its pixels, a whole pixel a step along one axis and a part
+    of one across it, held as a whole number of 65,536ths."""
+
+    x: int
+    y: int
+    step_x: int
+    step_y: int
+    across: bool  # whether it goes a column a step, so that `y` is the one with parts
+
+    def column(self, steps: int) -> int:
+        """The column after `steps` steps, which may be below 0 for the other way."""
+        x = self.x + steps * self.step_x
+        return x if self.across else x >> _SHIFT
+
+    def row(self, steps: int) -> int:
+        """The row after `steps` steps."""
+        y = self.y + steps * self.step_y
+        return y >> _SHIFT if self.across else y
+
+
+def _nearest(value: f64) -> int:
+    """The nearest whole number, halves away from 0."""
+    return int(value + 0.5) if value > 0.0 else int(value - 0.5)
+
+
+def _walk_from(x: int, y: int, across: f64, up: f64) -> _Walk:
+    """The walk through a pixel along the line whose shortest way from the corner has the cosine
+    `across` and the sine `up`."""
+    whole = f64(1 << _SHIFT)
+    half = 1 << (_SHIFT - 1)
+    if abs(up) > abs(across):
+        step = 1 if -up > 0.0 else -1
+        return _Walk(x, (y << _SHIFT) + half, step, _nearest(across * whole / abs(up)), True)
+    step = 1 if across > 0.0 else -1
+    return _Walk((x << _SHIFT) + half, y, _nearest(-up * whole / abs(across)), step, False)
+
+
+def _last_step(mask: Array[bool, 2], walk: _Walk, way: int, line_gap: int) -> int:
+    """How many steps along a walk, forward for a `way` of 1 and back for -1, its last True pixel
+    is, with at most `line_gap` pixels between two of them."""
+    rows, columns = mask.shape
+    steps, last, gap = 0, 0, 0
+    while True:
+        row, column = walk.row(way * steps), walk.column(way * steps)
+        if row < 0 or row >= rows or column < 0 or column >= columns:
+            return last
+        gap += 1
+        if mask[row, column]:
+            gap = 0
+            last = steps
+        elif gap > line_gap:
+            return last
+        steps += 1
+
+
+def probabilistic_hough_line(
+    image: Array[bool, 2], threshold: int = 10, line_length: int = 50, line_gap: int = 10,
+    theta: Array[f64, 1] | None = None, rng: int = 0,
+) -> Raises[list[tuple[tuple[int, int], tuple[int, int]]], ValueError]:
+    """The straight pieces in the True pixels of `image`, such as those of `canny`: the two ends of
+    each, a column and then a row. Pixels are taken in a random order until enough of them,
+    `threshold`, are on one line; then that line is followed both ways, over gaps of up to
+    `line_gap` pixels, and its pixels are taken out. Pieces shorter than `line_length` rows and
+    columns are left out. `theta` gives the angles of the lines looked for, as in `hough_line`.
+
+    `rng` is the seed of the order, so a program finds the same pieces on every run, those that
+    scikit-image finds with the same number. Gives at most 32,768 pieces. Cost: one vote for each
+    pixel and angle, on one core.
+
+    Raises `ValueError` for a seed below 0, an angle that is not a finite number, and for so many
+    angles that the votes would take more than 8 GB."""
+    if theta is None:
+        return _pieces(
+            image, threshold, line_length, line_gap,
+            Array.linspace(-pi / 2.0, pi / 2.0, 180, endpoint=False), rng,
+        )
+    return _pieces(image, threshold, line_length, line_gap, theta, rng)
+
+
+def _pieces(
+    image: Array[bool, 2], threshold: int, line_length: int, line_gap: int,
+    angles: Array[f64, 1], seed: int,
+) -> Raises[list[tuple[tuple[int, int], tuple[int, int]]], ValueError]:
+    """What `probabilistic_hough_line` gives for these angles."""
+    rows, columns = image.shape
+    count = len(angles)
+    farthest = int(ceil(sqrt(f64(rows * rows + columns * columns))))
+    check_room(count, 2 * farthest + 1, f"the votes for {count} angles")
+    across, up = Array.zeros(count), Array.zeros(count)
+    for k in range(count):
+        if not isfinite(angles[k]):
+            raise ValueError(f"theta must hold finite angles, not {angles[k]}")
+        across[k] = cos(angles[k])
+        up[k] = sin(angles[k])
+    left = image.copy()
+    down, along = image.nonzero()
+    order = Array.arange(len(down))
+    generator = default_rng(seed)
+    generator.shuffle(order)
+    votes: Array[int, 2] = Array.zeros((2 * farthest + 1, count), int)
+    found: list[tuple[tuple[int, int], tuple[int, int]]] = []
+    for turn in range(len(order) - 1, -1, -1):
+        x, y = along[order[turn]], down[order[turn]]
+        if not left[y, x]:
+            continue
+        most, best = threshold - 1, -1
+        for k in range(count):
+            place = _nearest(across[k] * f64(x) + up[k] * f64(y)) + farthest
+            votes[place, k] += 1
+            if votes[place, k] > most:
+                most = votes[place, k]
+                best = k
+        if best < 0:
+            continue
+        walk = _walk_from(x, y, across[best], up[best])
+        ahead = _last_step(left, walk, 1, line_gap)
+        behind = _last_step(left, walk, -1, line_gap)
+        first = (walk.column(ahead), walk.row(ahead))
+        last = (walk.column(-behind), walk.row(-behind))
+        if abs(last[1] - first[1]) < line_length and abs(last[0] - first[0]) < line_length:
+            continue
+        for steps in range(-behind, ahead + 1):
+            row, column = walk.row(steps), walk.column(steps)
+            if left[row, column]:
+                left[row, column] = False
+                for k in range(count):
+                    place = _nearest(across[k] * f64(column) + up[k] * f64(row)) + farthest
+                    votes[place, k] -= 1
+        found.append((first, last))
+        if len(found) >= _MOST_PIECES:
+            break
+    return found
+
+
+def probabilistic_hough_line(
+    image: Array[u8, 2], threshold: int = 10, line_length: int = 50, line_gap: int = 10,
+    theta: Array[f64, 1] | None = None, rng: int = 0,
+) -> Raises[list[tuple[tuple[int, int], tuple[int, int]]], ValueError]:
+    """The same for a picture of bytes, each pixel above 0 counting."""
+    return probabilistic_hough_line(
+        image != u8(0), threshold, line_length, line_gap, theta, rng,
+    )

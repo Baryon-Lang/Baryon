@@ -1,0 +1,33 @@
+0 ValueError(message='`min_samples` must be in range (0, 5]')
+1 ValueError(message='`min_samples` must be in range (0, 5]')
+2 ValueError(message='`min_samples` must be in range (0, 0]')
+3 ValueError(message='`residual_threshold` must not be below zero')
+4 ValueError(message='`residual_threshold` must not be below zero')
+5 ValueError(message='`max_trials` must not be below zero')
+6 ValueError(message='`stop_probability` must be in range [0, 1]')
+7 ValueError(message='expected non-negative integer')
+8 ValueError(message='initial_inliers has 2 values for 5 points; give one each')
+9 ValueError(message='no point is near enough to any shape tried; raise residual_threshold')
+10 ValueError(message='no sample of the points settles a shape')
+11 ValueError(message='no point is near enough to any shape tried; raise residual_threshold')
+12 ValueError(message='no sample of the points settles a shape')
+13 ValueError(message='no sample of the points settles a shape')
+14 ValueError(message='no sample of the points settles a shape')
+15 ValueError(message='LineModelND: the points do not settle a line')
+16 ValueError(message='LineModelND: the points do not settle a line')
+17 ValueError(message='Direction vector should be same length as origin point.')
+18 ValueError(message='Line parallel to axis 0')
+19 ValueError(message='axis must be from 0 to 1, not 2')
+20 ValueError(message='the line is still to be laid: call estimate first')
+21 ValueError(message='CircleModel: the points do not settle a circle')
+22 ValueError(message='CircleModel: the points do not settle a circle')
+23 ValueError(message='CircleModel: the points do not settle a circle')
+24 ValueError(message='expected non-negative integer')
+25 ValueError(message='theta must hold finite angles, not inf')
+[ True  True  True  True  True]
+True
+[ True  True False  True  True]
+(0, 2)
+0 12
+0
+0
