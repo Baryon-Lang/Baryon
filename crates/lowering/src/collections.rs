@@ -342,7 +342,8 @@ impl<'db> Builder<'db> {
                     self.bind_element(part, at, item);
                 }
             }
-            (SyntaxKind::Tuple, &TypeKind::List(element)) => {
+            (SyntaxKind::Tuple, _) if self.counted_element(ty).is_some() => {
+                let element = self.counted_element(ty).unwrap_or(ty);
                 let parts: Vec<NodeId> = self.tree.children_with(target, Role::Item).collect();
                 self.check_unpacked_length(target, &place, ty, parts.len());
                 for (position, part) in (0u64..).zip(parts) {
