@@ -17,7 +17,8 @@ card 203).
 """
 
 import fits
-from math import isnan
+from fits_card_format import card_printable
+from math import isfinite, isnan
 
 from astrobaryon_wcs_axes import axes_of
 from astrobaryon_wcs_prm import Wcsprm, celestial_axes, linear_matrix, normalized
@@ -70,12 +71,13 @@ def wcs_header(given: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Heade
     """The header cards of the system `given` with the distortion `sip`, as AstroPy's
     `WCS.to_header(relax)` writes them: with `relax`, the SIP cards too, and `-SIP` after
     each celestial `CTYPEi`; without it, neither. Raises `ValueError` for a system that cannot
-    be set up, as `WCS` does."""
+    be set up, as `WCS` does, and for a number or text no card can hold."""
     ready = setup(given) if given.naxis == 2 else axes_of(given).sky
     prm = normalized(given)
     lng, lat = celestial_axes(prm)
     header = fits.Header()
     header["WCSAXES"] = (prm.naxis, "Number of world coordinate axes")
+    _check_written(prm, sip if relax else None)
     for i in range(prm.naxis):
         header[f"CRPIX{i + 1}"] = (prm.crpix[i], "Reference pixel, counted from 1")
     cd = prm.has_cd()
@@ -151,6 +153,36 @@ def wcs_header(given: Wcsprm, sip: Sip | None, relax: bool) -> Raises[fits.Heade
     if relax:
         _write_sips(header, sip)
     return header
+
+
+def _check_written(prm: Wcsprm, sip: Sip | None) -> Raises[None, ValueError]:
+    """Raises `ValueError` unless every number of `prm` and `sip` is finite and every text is
+    printable ASCII: a header from damaged bytes can give others, which stop a program that puts
+    them in a card."""
+    numbers = [prm.latpole, prm.restfrq, prm.restwav] + [value for _, _, value in prm.pv]
+    numbers = numbers + [value for _, _, value in prm._tpv]
+    given = [prm.lonpole, prm.equinox, prm.mjdobs]  # NaN when a header does not give them
+    numbers = numbers + [value for value in given if not isnan(value)]
+    matrix = linear_matrix(prm)
+    has_cd = prm.has_cd()
+    for i in range(prm.naxis):
+        numbers = numbers + [prm.crpix[i], prm.crval[i], 1.0 if has_cd else prm.cdelt[i]]
+        for j in range(prm.naxis):
+            numbers.append(matrix[i, j])
+    if sip is not None:
+        numbers = numbers + [_finite(sip.a), _finite(sip.b), _finite(sip.ap), _finite(sip.bp)]
+    for number in numbers:
+        if not isfinite(number):
+            raise ValueError("a system with a number that is not finite cannot be written")
+    others = [prm.dateobs.copy(), prm.radesys.copy(), prm.specsys.copy()]
+    for text in prm.ctype + prm.cunit + others:
+        if not card_printable(text):
+            raise ValueError(f"a header cannot hold {text!r}: a card is printable ASCII")
+
+
+def _finite(coefficients: Array[f64, 2] | None) -> f64:
+    """0, or NaN for a polynomial with a coefficient that is not finite."""
+    return 0.0 if coefficients is None else (coefficients * 0.0).sum()
 
 
 def _write_sips(header: InOut[fits.Header], sip: Sip | None):
