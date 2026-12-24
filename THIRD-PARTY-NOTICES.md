@@ -120,6 +120,22 @@ license. All are part of SciPy, under the BSD 3-clause license whose text is giv
 | [`crates/driver/library/photutils_missing.byn`](crates/driver/library/photutils_missing.byn) | `_estimate_gradients_2d_global` and `_clough_tocher_2d_single`, from `interpolate/_interpnd.pyx` |
 | [`crates/driver/tests/fixtures/ndimage/`](crates/driver/tests/fixtures/ndimage/) and [`crates/driver/tests/fixtures/spatial/`](crates/driver/tests/fixtures/spatial/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
 
+## SciPy's stats
+
+The exact distribution of Kendall's tau, `_kendall_p_exact` of SciPy 1.18.1's
+`scipy/stats/_mstats_basic.py`, and the choice between methods and the Pelz-Good series of its
+`scipy/stats/_ksstats.py`, and the steps and constants of `shapiro` from its
+`scipy/stats/_ansari_swilk_statistics.pyx`, ported to Baryon for the `stats` module (roadmap
+3.23.2). They are part of SciPy, under the BSD 3-clause license whose text is given under
+[SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/stats_kendall.byn`](crates/driver/library/stats_kendall.byn) | `exact_pvalue`, from `_kendall_p_exact` |
+| [`crates/driver/library/stats_kolmogorov.byn`](crates/driver/library/stats_kolmogorov.byn) | `two_sided` and `_pelz_good`, from `_select_and_clip_prob`, `_kolmogn` and `_kolmogn_PelzGood` |
+| [`crates/driver/library/stats_normality.byn`](crates/driver/library/stats_normality.byn) | `shapiro`, from `swilk` |
+| [`crates/driver/tests/fixtures/scipy/`](crates/driver/tests/fixtures/scipy/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
+
 ## SciPy's signal
 
 The Lomb-Scargle sums of SciPy 1.18.1's `scipy/signal/_spectral_py.py` `lombscargle`, which

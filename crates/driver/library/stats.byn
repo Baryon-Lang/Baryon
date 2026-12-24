@@ -1,7 +1,8 @@
 """The `stats` module: statistics written in Baryon (decision 0042), with NumPy's names.
 
 Each function rounds where NumPy's does, so a result has NumPy's bits. The mean, variance and
-standard deviation are array methods, `a.mean()`, `a.var()` and `a.std()`, as in NumPy.
+standard deviation are array methods, `a.mean()`, `a.var()` and `a.std()`, as in NumPy. The
+distributions and tests, each in a file of its own, have `scipy.stats`' names (roadmap 3.23).
 """
 
 from math import isfinite, nan, sqrt, trunc
@@ -9,14 +10,30 @@ from math import isfinite, nan, sqrt, trunc
 from stats_beta import beta as beta
 from stats_binom import binom as binom
 from stats_chi2 import chi2 as chi2
+from stats_correlation import kendalltau as kendalltau, linregress as linregress
+from stats_correlation import pearsonr as pearsonr, rankdata as rankdata, spearmanr as spearmanr
 from stats_expon import expon as expon
 from stats_f import f as f
 from stats_gamma import gamma as gamma
+from stats_groups import bartlett as bartlett, f_oneway as f_oneway, fligner as fligner
+from stats_groups import friedmanchisquare as friedmanchisquare, kruskal as kruskal
+from stats_groups import levene as levene
+from stats_ks import ks_1samp as ks_1samp, ks_2samp as ks_2samp, kstest as kstest
 from stats_lognorm import lognorm as lognorm
 from stats_norm import norm as norm
+from stats_normality import jarque_bera as jarque_bera, kurtosistest as kurtosistest
+from stats_normality import normaltest as normaltest, shapiro as shapiro, skewtest as skewtest
 from stats_poisson import poisson as poisson
+from stats_ranks import mannwhitneyu as mannwhitneyu, wilcoxon as wilcoxon
 from stats_select import unmoved_median, unmoved_quantile
+from stats_shape import describe as describe, gmean as gmean, hmean as hmean, iqr as iqr
+from stats_shape import kurtosis as kurtosis, mode as mode, moment as moment, sem as sem
+from stats_shape import skew as skew, trim_mean as trim_mean, zscore as zscore
 from stats_t import t as t
+from stats_tables import chi2_contingency as chi2_contingency, chisquare as chisquare
+from stats_tables import fisher_exact as fisher_exact
+from stats_ttest import ttest_1samp as ttest_1samp, ttest_ind as ttest_ind
+from stats_ttest import ttest_ind_from_stats as ttest_ind_from_stats, ttest_rel as ttest_rel
 from stats_uniform import uniform as uniform
 from stats_weibull_min import weibull_min as weibull_min
 

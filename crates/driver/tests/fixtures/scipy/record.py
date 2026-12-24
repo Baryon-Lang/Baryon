@@ -11,8 +11,8 @@ What a program needs besides is under its name in `PREPARE`.
 """
 
 import importlib
+import random
 import sys
-import types
 from pathlib import Path
 
 import numpy as np
@@ -61,9 +61,7 @@ PREPARE = {"distributions": draw_by_inverse}
 def record(name):
     """Runs `<name>.byn` as Python and writes what it prints to `<name>.txt`."""
     PREPARE.get(name, lambda: None)()
-    random = types.ModuleType("random")
     random.default_rng = np.random.default_rng
-    sys.modules["random"] = random
     for module in ("stats", "signal", "optimize", "integrate", "fft"):
         sys.modules[module] = importlib.import_module(f"scipy.{module}")
     lines = []
