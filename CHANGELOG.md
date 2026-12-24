@@ -32,6 +32,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   as `exp` does, with the same bits: 2.2 nanoseconds a number instead of 4.4 on a 2.3 GHz Xeon. The
   magnitudes of a million fluxes, `-2.5 * log10(flux) + 25.0`, take 2.6 ms, where they took 4.9
   ([In loops](docs/reference/array-functions.md#in-loops), roadmap 1.13.44).
+- Faster: `a.sum()` and `a.dot(b)` of floats, with the same bits: a thousand `f64`s add up in 0.15
+  microseconds on a 2.3 GHz Xeon, where they took 0.25, and their dot product takes 0.26, where it
+  took 0.48. `mean`, `var` and `std` gain with them
+  ([The order `sum` adds in](docs/reference/array-methods.md#the-order-sum-adds-in), roadmap 2.54).
 - **Sixteen more functions of `special` are fitted formulas now**, all but `zetac`, `kl_div` and
   `shichi` faster than SciPy's: `erfinv`, `erfcinv` and `dawsn` are 40 times faster than in 0.5.0,
   `k0`, `k1`, `k0e`, `k1e` and `sici` 20 to 50 times, `wofz`, `kn`, `fresnel`, `spherical_yn` and
