@@ -473,6 +473,7 @@ mod text_columns;
 mod text_methods;
 mod text_searches;
 mod text_stores;
+mod tuple_reductions;
 mod unions;
 mod unit_equivalencies;
 mod unit_names;

@@ -37,14 +37,14 @@ def main():
     print(sum((True, False, True)), sum((1 + 2j, 3 - 1j)), [sum(p) for p in [(1, 2), (3, 4)]])
     print(any((False, True)), all((False, True)), any({False}), all({True: 0, False: 1}))
     empty: set[int] = set()
-    print(sum(empty))
+    print(sum(empty), sum((1e100, 1.0, -1e100)), sum((0.1, 0.2), 0.3))
 ";
     let expected = "\
 6 0.6 1.1 6.5
 21 21.5 10 3
 2 (4+1j) [3, 7]
 True False False False
-0
+0 1.0 0.6
 ";
     prints("iterables-tuples", program, expected)
 }
