@@ -1052,6 +1052,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- `linalg.norm` of an empty array with a negative `ord` that asks for the smallest value, such as
+  `norm(m, -2)` of a matrix with no rows, panics, where NumPy raises; it gave 0 or `inf`
+  ([#2858](https://github.com/Baryon-Lang/Baryon/issues/2858), found by Claude, roadmap 1.9.2197).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

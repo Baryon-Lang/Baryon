@@ -393,6 +393,9 @@ prints
   past the second with `axis 2 is out of bounds for array of dimension 2`, where NumPy raises
   `ValueError`.
 - An infinite entry gives `inf` and a NaN gives NaN. A vector without entries has length 0.
+- An empty array has no smallest value, so `-inf` of an empty vector, and -1, -2 or `-inf` of a
+  matrix with nothing to choose from, panics, as `min()` of an empty array does. NumPy raises
+  `ValueError`.
 - Cost: one pass, about 1.3 ms for a million `f64`s on one core.
 
 Differences from NumPy: the length of `[3e200, 4e200]` is `5e200` and that of `[3e-200, 4e-200]`
