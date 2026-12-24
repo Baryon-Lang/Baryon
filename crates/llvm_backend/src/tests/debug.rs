@@ -25,7 +25,7 @@ fn instructions_carry_their_source_location() {
         module.finish(),
         format!(
             "\
-define double @scale(double %a1, double %a2) uwtable !dbg !3 {{
+define double @scale(double %a1, double %a2) uwtable \"probe-stack\"=\"inline-asm\" !dbg !3 {{
 start:
   br label %bb0
 bb0:
@@ -33,14 +33,16 @@ bb0:
   ret double %t0, !dbg {location}
 }}
 
-define i32 @main() uwtable !dbg !4 {{
+define i32 @main() uwtable \"probe-stack\"=\"inline-asm\" !dbg !4 {{
 start:
+  call void @baryon_rt_start(), !dbg !DILocation(line: 0, scope: !4)
   call void @scale(), !dbg !DILocation(line: 0, scope: !4)
   call void @baryon_rt_flush(), !dbg !DILocation(line: 0, scope: !4)
   ret i32 0, !dbg !DILocation(line: 0, scope: !4)
 }}
 
 declare void @baryon_rt_flush() nounwind
+declare void @baryon_rt_start() nounwind
 
 !llvm.dbg.cu = !{{!0}}
 !llvm.module.flags = !{{!1, !2}}

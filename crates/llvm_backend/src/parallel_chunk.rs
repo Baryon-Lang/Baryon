@@ -11,7 +11,7 @@
 //! twice as long as the same loop with `range` (roadmap 1.13.32).
 
 use crate::accumulate;
-use crate::debug::UNWIND_TABLE;
+use crate::debug::FRAME;
 use crate::literal::global;
 use std::fmt::Write as _;
 
@@ -48,7 +48,7 @@ impl Debug {
     fn written(debug: Option<&Self>) -> [String; 2] {
         debug.map_or_else(Default::default, |debug| {
             [
-                format!(" {UNWIND_TABLE} !dbg {}", debug.scope),
+                format!(" {FRAME} !dbg {}", debug.scope),
                 format!(", !dbg {}", debug.location),
             ]
         })
