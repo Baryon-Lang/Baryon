@@ -231,6 +231,34 @@ bb0:
     );
 }
 
+/// A `Fixed` array of more than 256 numbers is stored one number at a time and returned through a
+/// pointer: a value of the whole array for each number, or one returned in registers, took
+/// `clang` minutes (issue #2708).
+#[test]
+fn a_long_fixed_array_stays_in_memory() {
+    let database = Database::default();
+    let types = Types::new(&database);
+    let long = Type::new(
+        &database,
+        TypeKind::Fixed {
+            element: types.f64,
+            shape: types::Shape::new(vec![257]).unwrap(),
+        },
+    );
+    let mut filled = body(long, &[(types.f64, Mode::Borrow)], Vec::new());
+    let value = Operand::Copy(Place::from(Local::new(1)));
+    filled.blocks[0].statements = vec![assign(
+        Local::RETURN,
+        Rvalue::Aggregate(long, vec![value; 257]),
+    )];
+    let text = super::module(&database, &[("filled", filled)]);
+    assert!(text.contains("define void @filled(ptr noalias"), "{text}");
+    assert_eq!(text.matches("store double %a1, ptr ").count(), 257);
+    assert!(text.contains(", i64 2056, i1 false)"), "{text}");
+    assert!(!text.contains("insertvalue"), "{text}");
+    assert!(!text.contains("load [257 x double]"), "{text}");
+}
+
 /// `def corner(i: i64, j: i64) -> f64: m = Mat2(1.0, 2.0, 3.0, 4.0); return m[i, j]`: a `Fixed`
 /// array is nested LLVM arrays, built element by element in row-major order and indexed in
 /// place with one `getelementptr`.
