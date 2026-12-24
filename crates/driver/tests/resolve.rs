@@ -268,7 +268,7 @@ fn a_plain_import_in_a_standard_file_is_not_reexported() {
     let standard = "import linalg\nfrom linalg import sqrt\n\n\ndef main():\n    label: str = sqrt(4.0)\n    other: str = linalg.sqrt(4.0)\n    print(label, other)\n";
     assert_eq!(
         check_one(standard),
-        "error: `linalg.sqrt` is not in Baryon yet\n --> main.byn:2:20\n  |\n2 | from linalg import sqrt\n  |                    ^^^^ not defined there\n  = note: `linalg` has `LinAlgError`, `cholesky`, `det`, `eig`, `eigh`, `eigvals`, `eigvalsh`, `inv`, `lu_factor`, `lu_solve`, `norm`, `qr`, `solve`, `svd` and `svdvals`\n\nerror: `linalg.sqrt` is not in Baryon yet\n --> main.byn:7:18\n  |\n7 |     other: str = linalg.sqrt(4.0)\n  |                  ^^^^^^^^^^^^^^^^ not built\n  = note: the language reference lists what `linalg` has; the roadmap's Ideas table is the place to ask for more"
+        "error: `linalg.sqrt` is not in Baryon yet\n --> main.byn:2:20\n  |\n2 | from linalg import sqrt\n  |                    ^^^^ not defined there\n  = note: the language reference lists what `linalg` has; the roadmap's Ideas table is the place to ask for more\n\nerror: `linalg.sqrt` is not in Baryon yet\n --> main.byn:7:18\n  |\n7 |     other: str = linalg.sqrt(4.0)\n  |                  ^^^^^^^^^^^^^^^^ not built\n  = note: the language reference lists what `linalg` has; the roadmap's Ideas table is the place to ask for more"
     );
 }
 
