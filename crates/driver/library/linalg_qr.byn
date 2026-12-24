@@ -43,7 +43,7 @@ def qr[T: Float](a: Array[T, 2]) -> tuple[Array[T, 2], Array[T, 2]]:
         end = n if stop == k else stop
         _factor_panel(work, tau, sums, first, stop, end)
         if end < n:
-            v, t = _gathered(work, tau, first, stop)
+            v, t = gathered(work, tau, first, stop)
             work[first:, stop:] -= v @ (t.T @ (v.T @ work[first:, stop:]))
     r = Array.zeros((k, n), T)
     for row in range(k):
@@ -55,7 +55,7 @@ def qr[T: Float](a: Array[T, 2]) -> tuple[Array[T, 2], Array[T, 2]]:
     for i in range(k):
         q[i, i] = 1.0
     for first in range((k - 1) // PANEL * PANEL, -1, -PANEL):
-        v, t = _gathered(work, tau, first, min(first + PANEL, k))
+        v, t = gathered(work, tau, first, min(first + PANEL, k))
         q[first:, first:] -= v @ (t @ (v.T @ q[first:, first:]))
     return q, r
 
@@ -120,7 +120,7 @@ def _orthogonal[T: Float](
     return q
 
 
-def _gathered[T: Float](
+def gathered[T: Float](
     work: Array[T, 2], tau: Array[T, 1], first: int, stop: int,
 ) -> tuple[Array[T, 2], Array[T, 2]]:
     """The reflections `first` to `stop` as one, `I - v @ t @ vᵀ`: `v` holds their vectors as
