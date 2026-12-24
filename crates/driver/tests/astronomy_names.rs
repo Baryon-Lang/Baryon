@@ -135,6 +135,7 @@ fn figures_and_colour_bars_have_another_form() {
         "fig.axes[0].colorbar(picture)",
         "fig.axes[0].set(xlabel=\"x\")",
         "fig.colorbar(picture)",
+        "ax.set_xticklabels([\"a\", \"b\"])",
     ];
     assert_eq!(
         notes(PLOTS, &body),
@@ -144,6 +145,7 @@ fn figures_and_colour_bars_have_another_form() {
             "`ax.colorbar(label=\"counts\")` shows the last image drawn on the axes, so it needs no picture",
             "write a call for each: `ax.set_xlabel(\"time\")`, `ax.set_ylabel(\"flux\")` and `ax.set_title(\"M31\")`",
             "the axes draw it, for their last image: `fig.axes[0].colorbar(label=\"counts\")`",
+            "give the labels with the ticks, `ax.set_xticks(places, names)`, or leave the numbers out with `ax.tick_params(labelbottom=False, labelleft=False)`",
         ]
     );
 }
