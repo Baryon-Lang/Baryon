@@ -122,24 +122,14 @@ $ baryon run joined
 
 ## Change the colours
 
-`point` takes the name of a function, not a table of 256 numbers. For arithmetic on every pixel the
-array is the shortest way, and the compiler turns it into one fast loop. It is also where
-`numpy.asarray(photo)` goes: `photo.to_array(u8)`.
+`point` takes a function, a `lambda` or the name of one defined with `def`, not a table of 256
+numbers. For arithmetic on every pixel the array is the shortest way, and the compiler turns it into
+one fast loop. It is also where `numpy.asarray(photo)` goes: `photo.to_array(u8)`.
 
 File `colors/main.byn`:
 
 ```python
 from images import Image, ImageEnhance, ImageFilter
-
-
-def darker(value: int) -> f64:
-    """Seven tenths of a sample."""
-    return value * 0.7
-
-
-def is_red(value: int) -> int:
-    """White for a strong sample, black for another."""
-    return 255 if value > 100 else 0
 
 
 def main() -> Raises[None, OSError | ValueError]:
@@ -151,8 +141,8 @@ def main() -> Raises[None, OSError | ValueError]:
 
     # Darken what is not red: a mask from one channel, and a paste through it.
     r, g, b = photo.split()
-    mask = r.point(is_red)
-    result = photo.point(darker)
+    mask = r.point(lambda v: 255 if v > 100 else 0)
+    result = photo.point(lambda v: v * 0.7)
     result.paste(photo, None, mask)
     print(result.getpixel((0, 0)), result.getpixel((60, 40)))
 
@@ -203,7 +193,7 @@ The compiler knows Pillow's names. Where one is missing here, its error says wha
 | --- | --- |
 | `Image.Transpose.ROTATE_90`, `Image.Resampling.LANCZOS` | `from images import Transpose, Resampling`, then the same without `Image.` |
 | `numpy.asarray(image)` | `image.to_array(u8)`, always height by width by channels |
-| `image.point(lambda v: v * 2)` | `image.point(doubled)`, a function defined with `def` |
+| `image.point(lambda v: v > 100 and 255)` | `image.point(lambda v: 255 if v > 100 else 0)`: the function gives a number |
 | `image.load()[x, y]`, `image.getpixel((x, y))` | `image.getpixel((x, y))`, a list of numbers, one of grey too |
 | `ImageDraw.Draw(image).line(...)` | `image.line(...)`, and `rectangle`, `ellipse`, `arc`, `chord`, `pieslice`, `polygon` and [`text`](../reference/image-text.md#writing-on-a-picture) |
 | Smooth edges, curves | [`images.paths`](../reference/image-paths.md) |
