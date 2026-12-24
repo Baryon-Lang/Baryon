@@ -423,6 +423,7 @@ impl<'db> Body<'db> {
         let rank = match base.kind(self.db) {
             TypeKind::Array { rank, .. } => *rank as usize,
             TypeKind::Fixed { shape, .. } => shape.rank(),
+            TypeKind::TextArray | TypeKind::OptionalArray(_) => 1,
             _ => return None,
         };
         let int = Type::new(

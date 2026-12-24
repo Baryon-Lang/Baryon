@@ -90,7 +90,7 @@ error: the method `tobytes` is not built for an array of `str` yet
    |
 13 |     names = Array(["a", "b"]).tobytes()
    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^ an array of `str`
-   = note: an array of `str` has `len`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60"#
+   = note: an array of `str` has `len`, `shape`, `size`, `ndim`, indexing, slices, masks, comparisons, `in`, `for` loops, `print`, `str` and the methods `copy`, `unique`, `nunique`, `isin`, `argsort`, `min` and `max`; the rest is roadmap idea I.60"#
     );
 }
 

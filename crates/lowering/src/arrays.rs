@@ -393,7 +393,7 @@ impl<'db> Builder<'db> {
             && self
                 .tree
                 .child(node, Role::Value)
-                .is_some_and(|value| self.rank(self.ty(value)) > 0)
+                .is_some_and(|value| self.dimensions(value) > 0)
             && self
                 .tree
                 .child(node, Role::Attribute)
@@ -413,14 +413,19 @@ impl<'db> Builder<'db> {
             return;
         };
         let ty = self.ty(value);
-        let array = self.borrow(value);
         if self.text_of(name) == "ndim" {
-            let rank = Constant::integer(self.int_type(), i128::from(self.rank(ty)));
+            self.borrow(value);
+            let rank = Constant::integer(self.int_type(), i128::from(self.dimensions(value)));
             return self.assign(place, Rvalue::Use(Operand::Constant(rank)), node);
         }
-        let lengths: Vec<Operand<'db>> = (0..self.rank(ty))
-            .map(|dimension| self.length(&array, ty, dimension, node))
-            .collect();
+        let lengths = if self.is_plain_array(value) {
+            let array = self.borrow(value);
+            (0..self.rank(ty))
+                .map(|dimension| self.length(&array, ty, dimension, node))
+                .collect()
+        } else {
+            vec![self.counted(value, node)]
+        };
         if self.text_of(name) == "shape" {
             return self.assign(place, Rvalue::Aggregate(self.ty(node), lengths), node);
         }
@@ -456,7 +461,7 @@ impl<'db> Builder<'db> {
             return;
         };
         let ty = self.ty(value);
-        let rank = i128::from(self.rank(ty));
+        let rank = i128::from(self.dimensions(value));
         let Some(position) = self.constant_integer(index) else {
             return self.unsupported(node, "`shape` indices that are not constants");
         };
@@ -464,9 +469,35 @@ impl<'db> Builder<'db> {
         let Some(dimension) = u32::try_from(dimension).ok().filter(|_| dimension < rank) else {
             return self.unsupported(node, "`shape` indices out of range");
         };
+        if !self.is_plain_array(value) {
+            return self.len(place, value, node);
+        }
         let array = self.borrow(value);
         let length = self.length(&array, ty, dimension, node);
         self.assign(place, Rvalue::Use(length), node);
+    }
+
+    /// Whether the array `value` holds its lengths itself, as every array does but one of
+    /// `str` and one with missing values, whose one length [`Self::len`] works out.
+    fn is_plain_array(&self, value: NodeId) -> bool {
+        !self.is_text_array(value) && self.optional_array_element(value).is_none()
+    }
+
+    /// The number of dimensions of the array `value`, one for an array of `str` or one with
+    /// missing values, or 0 when it is not an array.
+    fn dimensions(&self, value: NodeId) -> u32 {
+        if self.is_plain_array(value) {
+            self.rank(self.ty(value))
+        } else {
+            1
+        }
+    }
+
+    /// `len(value)` in a temporary.
+    fn counted(&mut self, value: NodeId, node: NodeId) -> Operand<'db> {
+        let count = self.temporary(self.int_type(), node);
+        self.len(Place::from(count), value, node);
+        Operand::Copy(Place::from(count))
     }
 
     /// `len(a)`: the length of an array's first dimension, a list's number of elements, or a

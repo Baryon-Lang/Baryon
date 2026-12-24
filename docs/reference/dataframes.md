@@ -440,6 +440,47 @@ have their own page:
 `shape` and `columns` are the frame's own attributes. A column with one of those names is still
 reached as `df["shape"]`, as in pandas.
 
+## `info`
+
+`df.info()` prints what a frame holds, as pandas does: how many rows, and for each column its name,
+how many values are there and its type. Look at it first after reading a file:
+
+```python
+class Passenger(Struct):
+    name: str
+    age: f64 | None
+    cabin: str | None
+    fare: f64
+
+def main():
+    passengers: DataFrame[Passenger] = DataFrame({
+        "name": ["Braund", "Cumings", "Heikkinen"],
+        "age": [22.0, 38.0, None],
+        "cabin": [None, "C85", None],
+        "fare": [7.25, 71.2833, 7.925],
+    })
+    passengers.info()
+```
+
+```text
+DataFrame: 3 rows
+Data columns (total 4 columns):
+ #   Column  Non-Null Count  Dtype
+---  ------  --------------  -----
+ 0   name    3 non-null      str
+ 1   age     2 non-null      f64 | None
+ 2   cabin   1 non-null      str | None
+ 3   fare    3 non-null      f64
+dtypes: f64(1), f64 | None(1), str(1), str | None(1)
+```
+
+- **The types are Baryon's**, as the struct writes them, where pandas has `float64` and `object`.
+- **`None` and NaN are both missing**, as in pandas, so a column's count leaves out both.
+- **It takes no arguments** and returns nothing. pandas's lines for the index and for the memory
+  are left out: a frame has no index, and a column of numbers takes the size of its type for each
+  row.
+- **Cost:** one pass over each column that may hold `None` or NaN.
+
 ## `copy`
 
 `df.copy()` is a new frame with a copy of every column. It costs one pass over the frame's

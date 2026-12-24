@@ -147,6 +147,7 @@ mod frame_group_methods;
 mod frame_group_sums;
 mod frame_group_unsorted;
 mod frame_groups;
+mod frame_info;
 mod frame_join_keys;
 mod frame_joins;
 mod frame_lists;

@@ -11,6 +11,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Added
 
+- **`df.info()`** prints each column of a frame, its type and how many of its values are there, as
+  pandas does ([`info`](docs/reference/dataframes.md#info)), and columns of text or with missing
+  values have `shape`, `size` and `ndim` (roadmap 3.13.39).
 - **`names.str.lower()`** and pandas's other names for work on a whole column of text: `upper`,
   `strip`, `replace`, `contains`, `startswith`, `len`, `split(",").str.get(0)` and more, missing
   values included. `df["sex"].replace({"male": "M"})` replaces whole elements, of numbers too

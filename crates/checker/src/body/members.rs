@@ -153,14 +153,18 @@ impl<'db> Body<'db> {
         }
     }
 
-    /// Reports the attribute `name` of `base`, an array of text or of optional elements, whose
-    /// attributes are not built yet, and returns the unknown type; `None` for any other type.
+    /// Reports the attribute `name` of `base`, an array of text or of optional elements, which
+    /// have `shape`, `size` and `ndim` alone, and returns the unknown type; `None` for one of
+    /// those three and for any other type.
     fn unbuilt_array_attribute(
         &mut self,
         node: NodeId,
         base: Type<'db>,
         name: &str,
     ) -> Option<Type<'db>> {
+        if matches!(name, "shape" | "size" | "ndim") {
+            return None;
+        }
         let what = format!("`{name}`");
         if self.is_text_array(base) {
             return Some(self.text_array_unbuilt(node, &what));
