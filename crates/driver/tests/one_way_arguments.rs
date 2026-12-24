@@ -544,6 +544,34 @@ def main() -> Raises[None, OSError]:
   |
 7 |     ax.scatter(t, t, c="crimson")
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
-  = note: `c` takes an array, a number to color each marker by; for one color, write `color="crimson"`"#
+  = note: `c` takes an array of values; for one color, write `color="crimson"`"#
+    );
+}
+
+/// A program's own `c` may be anything, so the note about colors is for an array alone.
+#[test]
+fn a_text_given_as_another_c_is_not_told_color() {
+    let program = r#"
+class Shelf(Struct):
+    size: int
+
+    def put(self, x: int, *, c: int) -> int:
+        return x + c
+
+    def put(self, x: int, *, color: str) -> int:
+        return x + len(color)
+
+
+def main() -> None:
+    print(Shelf(3).put(1, c="red"))
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: no overload of `put` takes these arguments
+  --> main.byn:12:11
+   |
+12 |     print(Shelf(3).put(1, c="red"))
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: the overloads are `def put(self, x: int, *, c: int) -> int`, `def put(self, x: int, *, color: str) -> int`"#
     );
 }

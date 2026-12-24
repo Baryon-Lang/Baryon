@@ -24,21 +24,27 @@ impl<'db> Body<'db> {
         candidates: &[Candidate<'db>],
         arguments: &Arguments,
     ) -> Option<String> {
-        let has = |name: &str| {
+        let types = |name: &'static str| {
             candidates
                 .iter()
                 .flat_map(|candidate| &candidate.parameters)
-                .any(|parameter| parameter.name == name)
+                .filter(move |parameter| parameter.name == name)
+                .map(|parameter| match parameter.ty.kind(self.db) {
+                    TypeKind::Optional(inner) => inner.kind(self.db),
+                    kind => kind,
+                })
         };
+        let is_values = |kind: &TypeKind<'db>| matches!(kind, TypeKind::Array { rank: 1, .. });
         let &(_, value) = arguments
             .keywords
             .iter()
             .find(|&&(name, _)| self.tree.text(name, self.text) == "c")?;
         let is_text = matches!(self.typed.expression(value)?.kind(self.db), TypeKind::Str);
-        (is_text && has("c") && has("color")).then(|| {
+        let values = types("c").count() > 0 && types("c").all(is_values);
+        let one_color = types("color").any(|kind| matches!(kind, TypeKind::Str));
+        (is_text && values && one_color).then(|| {
             format!(
-                "`c` takes an array, a number to color each marker by; for one color, write \
-                 `color={}`",
+                "`c` takes an array of values; for one color, write `color={}`",
                 self.quoted(value)
             )
         })
