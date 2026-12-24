@@ -11,7 +11,7 @@ is copyright (c) 2011-2026, Photutils Developers, under the BSD 3-clause license
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from photutils_clipping import corners_from, corners_pixel_overlap
+from photutils_clipping import polygon_pixel_overlap
 
 # A rectangle's parameters, as `rect_block` lays them out from `at` in a shape's parameters:
 # half width, half height, the bounding box's half extents, then the four corners' x and y.
@@ -110,8 +110,11 @@ def rect_frac(
         return 0.0
     if axrot <= half_width - margin and ayrot <= half_height - margin:
         return 1.0
-    corners = corners_from(params, at + CORNER_X, 4)
-    return corners_pixel_overlap(pxmin, pymin, pxmax, pymax, corners) / (dx * dy)
+    corner_y = at + CORNER_X + 4
+    area = polygon_pixel_overlap(
+        pxmin, pymin, pxmax, pymax, params[at + CORNER_X:corner_y], params[corner_y:corner_y + 4],
+    )
+    return area / (dx * dy)
 
 
 def rect_pixel_frac(
