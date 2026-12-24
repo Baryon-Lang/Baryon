@@ -25,7 +25,7 @@ def main() -> Raises[None, ValueError]:
 
     # The pointings of a dither, and a guide star by direction and distance.
     dither = target.spherical_offsets_by(
-        Array([0.0, 10.0, -10.0]) * u.arcsec, Array([0.0, 5.0, 5.0]) * u.arcsec,
+        [0.0, 10.0, -10.0] * u.arcsec, [0.0, 5.0, 5.0] * u.arcsec,
     )
     print(dither.ra.degree, dither.dec.degree)
     guide = target.directional_offset_by(45.0 * u.deg, 3.0 * u.arcmin)

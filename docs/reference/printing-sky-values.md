@@ -20,12 +20,12 @@ def main() -> Raises[None, OSError | ValueError | IERSRangeError]:
     t = Time("2026-01-10 21:00:00")
     print(c.transform_to(AltAz(obstime=t, location=site)))
     print(t, "|", f"{t!r}")
-    print(t + Array([0.0, 6.0]) * u.hour)
+    print(t + [0.0, 6.0] * u.hour)
     d = Distance(770.0 * u.kpc)
     print(d, "|", f"{d!r} | {d:.2f}")
     a = Angle(10.5 * u.deg)
     print(a, "|", f"{a} | {a:.3f}")
-    print(SkyCoord(ra=Array([10.0, 20.5]) * u.deg, dec=Array([41.0, -5.25]) * u.deg))
+    print(SkyCoord(ra=[10.0, 20.5] * u.deg, dec=[41.0, -5.25] * u.deg))
 ```
 
 prints, as the same program with AstroPy 8.0.3 does:
