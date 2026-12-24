@@ -931,6 +931,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - F-strings with a width, a sign, grouping or `.6g`, such as `f"{i:6d}"` and `f"{x:10.3f}"`, take
   half to a third of the time they took, and `f"{n}"` of a whole number makes no temporary text
   (roadmap 1.13.40).
+- **`concat` of frames with other columns**: `join="outer"` keeps every column, with `None` where a
+  frame lacks one, `join="inner"` keeps the columns all have, and `axis=1` puts frames side by side.
+  A left, right or outer join of a frame with units works, and leaves NaN
+  ([Stacking frames](docs/reference/dataframe-operations.md#stacking-frames-with-other-columns),
+  roadmap 4.2.6.20).
 
 ### Changed
 
