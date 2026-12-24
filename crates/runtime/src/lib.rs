@@ -38,7 +38,7 @@
 //! | [`baryon_rt_dot_f64`], [`baryon_rt_dot_f32`] | Add the products of two float arrays' elements in the same order, for `a.dot(b)` |
 //! | [`baryon_rt_dot_strided_f64`], [`baryon_rt_dot_strided_f32`] | The same for two rank-1 `Array`s that may be views, each with its stride |
 //! | [`baryon_rt_sin_f64`], [`baryon_rt_cos_f64`], [`baryon_rt_tan_f64`], [`baryon_rt_asin_f64`], [`baryon_rt_acos_f64`], [`baryon_rt_atan_f64`], [`baryon_rt_atan2_f64`], [`baryon_rt_exp_f64`], [`baryon_rt_log_f64`], [`baryon_rt_log2_f64`], [`baryon_rt_log10_f64`], [`baryon_rt_pow_f64`], [`baryon_rt_sinh_f64`], [`baryon_rt_cosh_f64`], [`baryon_rt_tanh_f64`], [`baryon_rt_cbrt_f64`], [`baryon_rt_hypot_f64`] | The `math` functions, each correctly rounded: the float nearest the exact value, on every platform |
-//! | [`baryon_rt_exp_f64x8`], [`baryon_rt_sin_f64x8`], [`baryon_rt_cos_f64x8`], [`baryon_rt_sin_and_cos_f64x8`], [`baryon_rt_pow_f64x8`], [`baryon_rt_atan_f64x8`], [`baryon_rt_atan2_f64x8`], [`baryon_rt_hypot_f64x8`] | The same of eight numbers at once, with the same bits, for a loop the compiler vectorizes |
+//! | [`baryon_rt_exp_f64x8`], [`baryon_rt_sin_f64x8`], [`baryon_rt_cos_f64x8`], [`baryon_rt_sin_and_cos_f64x8`], [`baryon_rt_pow_f64x8`], [`baryon_rt_asin_f64x8`], [`baryon_rt_atan_f64x8`], [`baryon_rt_atan2_f64x8`], [`baryon_rt_hypot_f64x8`] | The same of eight numbers at once, with the same bits, for a loop the compiler vectorizes |
 //! | [`baryon_rt_sin_f32`], [`baryon_rt_cos_f32`], [`baryon_rt_tan_f32`], [`baryon_rt_asin_f32`], [`baryon_rt_acos_f32`], [`baryon_rt_atan_f32`], [`baryon_rt_atan2_f32`], [`baryon_rt_exp_f32`], [`baryon_rt_log_f32`], [`baryon_rt_log2_f32`], [`baryon_rt_log10_f32`], [`baryon_rt_pow_f32`], [`baryon_rt_sinh_f32`], [`baryon_rt_cosh_f32`], [`baryon_rt_tanh_f32`], [`baryon_rt_cbrt_f32`], [`baryon_rt_hypot_f32`] | The same for an `f32` |
 //! | [`baryon_rt_sin_and_cos_f64`] | The sine and the cosine of one angle, for less than the price of both |
 //! | [`baryon_rt_print_complex128`], [`baryon_rt_print_complex64`] | Print a complex number as Python's `repr` writes it, such as `(1+2j)` |
@@ -150,14 +150,14 @@ pub use abi::{
     baryon_rt_acos_f64, baryon_rt_allocate, baryon_rt_allocate_array,
     baryon_rt_allocate_zeroed_array, baryon_rt_argument, baryon_rt_argument_count,
     baryon_rt_array_decode, baryon_rt_array_from_file, baryon_rt_array_load, baryon_rt_array_save,
-    baryon_rt_array_to_file, baryon_rt_asin_f32, baryon_rt_asin_f64, baryon_rt_atan_f32,
-    baryon_rt_atan_f64, baryon_rt_atan_f64x8, baryon_rt_atan2_f32, baryon_rt_atan2_f64,
-    baryon_rt_atan2_f64x8, baryon_rt_cbrt_f32, baryon_rt_cbrt_f64, baryon_rt_chunk_count,
-    baryon_rt_cos_f32, baryon_rt_cos_f64, baryon_rt_cos_f64x8, baryon_rt_cosh_f32,
-    baryon_rt_cosh_f64, baryon_rt_current_directory, baryon_rt_deallocate, baryon_rt_dict_copy,
-    baryon_rt_dict_find, baryon_rt_dict_free, baryon_rt_dict_insert, baryon_rt_dict_last,
-    baryon_rt_dict_length, baryon_rt_dict_next, baryon_rt_dict_remove, baryon_rt_dot_f32,
-    baryon_rt_dot_f64, baryon_rt_dot_strided_f32, baryon_rt_dot_strided_f64,
+    baryon_rt_array_to_file, baryon_rt_asin_f32, baryon_rt_asin_f64, baryon_rt_asin_f64x8,
+    baryon_rt_atan_f32, baryon_rt_atan_f64, baryon_rt_atan_f64x8, baryon_rt_atan2_f32,
+    baryon_rt_atan2_f64, baryon_rt_atan2_f64x8, baryon_rt_cbrt_f32, baryon_rt_cbrt_f64,
+    baryon_rt_chunk_count, baryon_rt_cos_f32, baryon_rt_cos_f64, baryon_rt_cos_f64x8,
+    baryon_rt_cosh_f32, baryon_rt_cosh_f64, baryon_rt_current_directory, baryon_rt_deallocate,
+    baryon_rt_dict_copy, baryon_rt_dict_find, baryon_rt_dict_free, baryon_rt_dict_insert,
+    baryon_rt_dict_last, baryon_rt_dict_length, baryon_rt_dict_next, baryon_rt_dict_remove,
+    baryon_rt_dot_f32, baryon_rt_dot_f64, baryon_rt_dot_strided_f32, baryon_rt_dot_strided_f64,
     baryon_rt_environment_entries, baryon_rt_environment_get, baryon_rt_exit, baryon_rt_exp_f32,
     baryon_rt_exp_f64, baryon_rt_exp_f64x8, baryon_rt_file_close, baryon_rt_file_drop,
     baryon_rt_file_flush, baryon_rt_file_open, baryon_rt_file_print, baryon_rt_file_read,

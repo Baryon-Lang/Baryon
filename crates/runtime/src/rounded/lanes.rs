@@ -1,7 +1,6 @@
-//! `exp`, `sin`, `cos`, the last two together, `pow`, `atan`, `atan2` and `hypot` of
-//! eight numbers at once,
-//! for loops the compiler vectorizes (roadmap 1.13.26, 1.13.28, 1.13.31 and 1.13.42). Every result
-//! has the bits of the function of one number.
+//! `exp`, `sin`, `cos`, the last two together, `pow`, `asin`, `atan`, `atan2` and `hypot` of eight
+//! numbers at once, for loops the compiler vectorizes (roadmap 1.13.26, 1.13.28, 1.13.31, 1.13.42
+//! and 4.7.48). Every result has the bits of the function of one number.
 //!
 //! # How the bits are kept
 //!
@@ -34,6 +33,7 @@
 //! processor can call these. Through memory, four small stores read back as two wide loads would
 //! cost more than the arithmetic.
 
+mod arcsine_steps;
 #[cfg(target_arch = "x86_64")]
 mod avx2;
 #[cfg(target_arch = "aarch64")]
@@ -43,7 +43,7 @@ mod steps;
 #[cfg(test)]
 mod tests;
 
-use super::inverse_tables::ARCTANGENTS as FEWER;
+use super::inverse_tables::{ARCSINES as ROWS, ARCTANGENTS as FEWER};
 use super::pair::Pair;
 
 /// The numbers in one call.
@@ -60,6 +60,22 @@ static ARCTANGENTS: [Pair; 128] = {
     while index < FEWER.len() {
         table[index] = FEWER[index];
         index += 1;
+    }
+    table
+};
+
+/// The polynomials of the arcsine's table, turned: entry `k` holds for each row its coefficients
+/// `2 * k` and `2 * k + 1`, in a table whose length is a power of two.
+static ARCSINES: [[Pair; 16]; 6] = {
+    let mut table = [[Pair::from_bits(0, 0); 16]; 6];
+    let mut place = 0;
+    while place < 6 * ROWS.len() {
+        let (pair, row) = (place / ROWS.len(), place % ROWS.len());
+        table[pair][row] = Pair {
+            high: ROWS[row][2 * pair],
+            low: ROWS[row][2 * pair + 1],
+        };
+        place += 1;
     }
     table
 };
@@ -177,6 +193,11 @@ lanes_function! {
 lanes_function! {
     /// [`cos`](super::cos) of eight numbers, written to `results`: the same bits.
     cos -> f64, cosines, super::cos
+}
+
+lanes_function! {
+    /// [`asin`](super::asin) of eight numbers, written to `results`: the same bits.
+    asin -> f64, arcsines, super::asin
 }
 
 lanes_function! {

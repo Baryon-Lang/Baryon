@@ -18,7 +18,7 @@ from astrobaryon_stats_clip import SigmaClip
 from photutils_apcutout import Pictures, covered
 from photutils_apmeasure import resolved_labels
 from photutils_apsegment import method_code
-from photutils_apstats import SumStats, ValueStats, sum_stats, value_stats
+from photutils_apstats import SumStats, ValueStats, aperture_stats
 from photutils_photometry import NO_OVERLAP, NON_FINITE_ERROR, Method, Shape
 from photutils_photometry import box_bounds, named_method
 from photutils_segmimage import SegmentationImage
@@ -85,10 +85,7 @@ def _reduced(
 ) -> Raises[tuple[Measured, Pictures], ValueError]:
     """`measure` after its checks: `code` is the `photutils_apsegment` code of the masking by
     `segmentation`, for the source `labels` of each position."""
-    values = value_stats(
-        data, mask, positions, shape, backgrounds, clip, segmentation, code, labels,
-    )
-    summed = sum_stats(
+    values, summed = aperture_stats(
         data, error, mask, positions, shape, backgrounds, how.use_exact, how.subpixels, clip,
         segmentation, code, labels,
     )

@@ -334,7 +334,7 @@ the [study](../design/correctly-rounded-maths-study.md).
 
 ### In loops
 
-A loop that takes `exp`, `sin`, `cos`, `atan`, `atan2`, `hypot` or a power (`x ** y` or
+A loop that takes `exp`, `sin`, `cos`, `asin`, `atan`, `atan2`, `hypot` or a power (`x ** y` or
 `math.pow`) of an `f64`, and calls nothing but mathematical functions, runs eight iterations at a
 time in a release build (`baryon build --release`), over `range` or `prange`:
 
@@ -353,9 +353,9 @@ def gaussian(x: Array[f64, 1], center: f64, width: f64) -> Array[f64, 1]:
 Nothing needs to be asked for, `simd` included, and no result shows it: the eight results have the
 bits of eight calls, and a sum still adds in the order of the loop. On one core of a 2.3 GHz Xeon
 an `exp` takes 1.5 nanoseconds in such a loop and 4.3 outside one, a `sin` or a `cos` 1.8 and 5.0,
-both of one angle 3.2 and 7.8, a power 7.5 and 13 to 19, an `atan` 3.9 and 11, an `atan2` 4.2 and
-13, and a `hypot` 1.8 and 5.9. On an x86-64 processor without AVX2 and fused multiply-add, those
-from before 2013, the loop takes as long as the calls.
+both of one angle 3.2 and 7.8, a power 7.5 and 13 to 19, an `asin` 4.7 and 8 to 10, an `atan` 3.9
+and 11, an `atan2` 4.2 and 13, and a `hypot` 1.8 and 5.9. On an x86-64 processor without AVX2 and
+fused multiply-add, those from before 2013, the loop takes as long as the calls.
 
 A loop that makes such a call only behind a test, `if r < cutoff: total += math.exp(-r)`, makes it
 only for the elements that pass. It makes eight at a time where the loop calls nothing but

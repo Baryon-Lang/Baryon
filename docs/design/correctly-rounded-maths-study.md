@@ -180,6 +180,8 @@ values on the same kind of processor:
 | `atan2(y, x)` | 12.7 to 14.3 | 4.2 to 4.5 |
 | `hypot(y, x)` | 5.7 to 6.1 | 1.8 to 2.2 |
 
+Row 4.7.48 adds `asin`: 4.3 to 5.1 nanoseconds eight at a time and 7.4 to 10.5 one at a time.
+
 ## What it buys and what it costs
 
 | | Today | Correctly rounded |
