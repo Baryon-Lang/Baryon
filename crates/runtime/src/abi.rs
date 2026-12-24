@@ -11,6 +11,7 @@ mod array_files;
 mod blas;
 mod clock;
 mod complex;
+mod datetime_iso;
 mod dict;
 mod files;
 mod fits;
@@ -63,6 +64,7 @@ pub use complex::{
     baryon_rt_power_complex64, baryon_rt_power_complex128, baryon_rt_print_complex64,
     baryon_rt_print_complex128,
 };
+pub use datetime_iso::{DatedText, baryon_rt_datetime_iso_letter};
 pub use dict::{
     baryon_rt_dict_copy, baryon_rt_dict_find, baryon_rt_dict_free, baryon_rt_dict_insert,
     baryon_rt_dict_last, baryon_rt_dict_length, baryon_rt_dict_next, baryon_rt_dict_remove,

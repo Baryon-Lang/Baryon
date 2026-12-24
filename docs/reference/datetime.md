@@ -71,6 +71,14 @@ second time with `fold=1`, as Python does, and `timestamp()` reads the mark, so 
 the same moment. `datetime(2026, 11, 1, 1, 30, fold=1)` and `replace(fold=1)` set it; `==` does not
 look at it.
 
+## Reading many dates
+
+`datetime.fromisoformat` reads 80,000 lines such as `2026-12-24T05:06:07` in about 4 ms with
+`--release`, where CPython 3.14 takes 10: that form, a date alone, a fraction of a second, and `Z` or
+`+02:00` after it are read where they stand. Any other ISO 8601 form, `20261224T0506` for one, takes
+about six times as long, and so does text that is no date. For a log file it is the fastest way to a
+`datetime`.
+
 ## Sorting, and dates as keys
 
 A `dict` and `sorted` take numbers, text and tuples of them, not yet a struct. Give them the date's
