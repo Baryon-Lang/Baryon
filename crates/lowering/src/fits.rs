@@ -222,7 +222,8 @@ impl<'db> Builder<'db> {
     /// checker recorded at it. A `NetCDF`
     /// `ds.variables[name]` is one too, and `var[:]` and the target of `var[:] = values`, each
     /// a built-in call (decision 0047), as are an HDF5 dataset's `dset[...]` and the target of
-    /// `f.attrs[name] = values` of an array (decision 0052).
+    /// `f.attrs[name] = values` of an array (decision 0052), and `Array.load(path)["x"]` of a
+    /// `.npz` archive (decision 0043).
     pub(crate) fn is_library_access(&self, node: NodeId) -> bool {
         matches!(
             self.tree.kind(node),
@@ -243,6 +244,7 @@ impl<'db> Builder<'db> {
                             | "netCDF4.write"
                             | "h5by.read"
                             | "h5by.set_array"
+                            | "Array.load[...]"
                             | "Unit.physical_type"
                             | "Unit.equals"
                             | "Unit.differs"

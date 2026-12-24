@@ -86,3 +86,66 @@ error: `Array.load` can fail with `OSError`, which is not handled here
    = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`"#
     );
 }
+
+/// An archive's path with no array named, which `NumPy` would open, shows the form that names
+/// one, and `savez` refuses what it cannot write, two arrays of one name and pickled objects.
+#[test]
+fn what_an_npz_archive_needs_is_explained() {
+    let program = r#"
+def main() -> Raises[None, OSError]:
+    data = Array.load("run.npz")
+    x = Array.zeros(3)
+    Array.savez("run.npz", x, arr_0=x)
+    Array.savez_compressed("run.npz", x=x, y=[1.0])
+    Array.savez("run.npz", x=x, allow_pickle=False)
+    Array.savez()
+
+
+def careless() -> Raises[None, OSError]:
+    x = Array.load("run.npz")["x"]
+"#;
+    assert_eq!(
+        check_one(program),
+        r#"error: a `.npz` archive holds several arrays, so the program names the one it reads
+ --> main.byn:2:12
+  |
+2 |     data = Array.load("run.npz")
+  |            ^^^^^^^^^^^^^^^^^^^^^ which array?
+  = note: for example `x = Array.load("run.npz")["x"]`; arrays saved without a name are called `arr_0`, `arr_1` and so on
+
+error: two arrays are called `arr_0`
+ --> main.byn:4:31
+  |
+4 |     Array.savez("run.npz", x, arr_0=x)
+  |                               ^^^^^ wrong arguments
+  = note: for example `Array.savez("run.npz", x=x, y=y)`
+
+error: `Array.savez_compressed` writes an `Array` of numbers, `bool`s or complex numbers, found `list[f64]`
+ --> main.byn:5:46
+  |
+5 |     Array.savez_compressed("run.npz", x=x, y=[1.0])
+  |                                              ^^^^^ cannot be saved
+  = note: make an array first, such as `Array(values)` of a list
+
+error: `Array.savez` does not take `allow_pickle`
+ --> main.byn:6:33
+  |
+6 |     Array.savez("run.npz", x=x, allow_pickle=False)
+  |                                 ^^^^^^^^^^^^ wrong arguments
+  = note: for example `Array.savez("run.npz", x=x, y=y)`
+
+error: `Array.savez` needs the file to write
+ --> main.byn:7:5
+  |
+7 |     Array.savez()
+  |     ^^^^^^^^^^^^^ wrong arguments
+  = note: for example `Array.savez("run.npz", x=x, y=y)`
+
+error: reading an array of an archive can fail with `KeyError`, which is not handled here
+  --> main.byn:11:9
+   |
+11 |     x = Array.load("run.npz")["x"]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^ can fail with `KeyError`
+   = note: catch it with `try:` and `except KeyError:`, or let it pass on by declaring `-> Raises[None, OSError | KeyError]`"#
+    );
+}
