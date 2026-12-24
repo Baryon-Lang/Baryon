@@ -11,10 +11,9 @@ use types::{Integer, Primitive, Type, TypeKind};
 
 /// What an array with missing values can do, for messages.
 const BUILT: &str = "an array with missing values has `len`, `print`, `values[i]`, which gives a \
-                     `T | None` and for numbers and `bool`s can be assigned, `for` loops, slices, \
-                     masks and arrays of positions, the methods `isna`, `notna`, `dropna`, \
-                     `fillna`, `copy`, `argsort`, `unique`, `nunique`, `count` and, for numbers, \
-                     `sum`, `min`, `max`, `mean`, `var` and `std`, for `bool`s `sum`, `any` and \
+                     `T | None` and can be assigned, `for` loops, slices, masks and arrays of \
+                     positions, the methods `isna`, `notna`, `dropna`, `fillna`, `copy`, \
+                     `argsort`, `unique`, `nunique`, `count` and, for numbers, `sum`, `min`, `max`, `mean`, `var` and `std`, for `bool`s `sum`, `any` and \
                      `all`, for text `min` and `max`, the comparisons, and for numbers `+`, `-`, \
                      `*`, `/`, `//`, `%` and `**`, for whole numbers `&`, `|`, `^` and `~`; the \
                      rest comes with roadmap item 3.24";

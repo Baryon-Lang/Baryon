@@ -103,8 +103,9 @@ This prints `alpha`, then `delta`.
 
 ## Setting elements
 
-The elements a mask, positions or a slice choose are set together. Each takes the one text given, or
-its own from an array or a list with as many texts as there are elements chosen, as in NumPy:
+One element is set by its position, and those a mask, positions or a slice choose are set together.
+Each of them takes the one text given, or its own from an array or a list with as many texts as
+there are elements chosen, as in NumPy:
 
 ```python
 def main():
@@ -126,11 +127,30 @@ This prints `['vega' 'unknown' 'rigel' 'unknown']`, then
 - **The text is copied**, so a variable given stays usable.
 - **An array that may hold `None`** takes `None` as well: `names[names == "?"] = None`. It takes one
   value for all the elements chosen, not an array.
+- **One element** is set as in a list: `names[0] = "Vega"`, or `names[0] = names[0] + "!"`. `+=` on
+  an element, several targets in one statement and an element passed as `InOut` are errors.
 - **A column of a frame** is set the same way: `stars.name[stars.name == "?"] = "unknown"`.
 - **A mask of another length, a position outside the array, or another number of texts** stops the
   program before anything changes.
-- **Cost:** the whole array is written once more, whether one element is chosen or all: about 8 ms
-  for a million short texts.
+- **Cost:** for the elements a mask, positions or a slice choose, the whole array is written once
+  more, whether they are one or all: about 8 ms for a million short texts.
+- **Cost of one element:** the new text alone when it has as many bytes as the old one. The texts
+  lie end to end, so a text of another length moves all the others: about 1.5 ms in an array of a
+  million.
+
+**Do not set every element of a large array one at a time.** Each of `n` steps then moves up to `n`
+texts: a loop over 10,000 takes 0.07 s and over 100,000 it takes 8 s, and over a million it would
+take a quarter of an hour. Choose the elements with a mask, or fill a list and build the array from
+it, which takes one pass:
+
+```python
+def main():
+    names = Array(["vega", "rigel", "deneb"])
+    names = Array([name.upper() for name in names])
+    print(names)
+```
+
+This prints `['VEGA' 'RIGEL' 'DENEB']`.
 
 ## Comparisons and `in`
 
@@ -335,10 +355,8 @@ IBM
 
 Each of these is a compile error, and roadmap idea I.60 unless it says otherwise:
 
-- **Assigning one element**, `names[0] = "beta"` or `names[0] += "!"`, or passing one as `InOut`.
-  The elements lie end to end, so a new length for one moves all that follow, and a loop over a
-  million of them would take hours. [Set all that a mask chooses](#setting-elements), or build a new
-  array from a list. This limit may be lifted later.
+- **Changing an element in place**, `names[0] += "!"`, or passing one as `InOut`. Give it its whole
+  text, `names[0] = names[0] + "!"` ([Setting elements](#setting-elements)).
 - **Arithmetic operators**: `names + other`.
 - **Methods and attributes** other than `copy`, `unique`, `nunique`, `argsort`, `min` and
   `max`: `shape`, `size` and the rest.

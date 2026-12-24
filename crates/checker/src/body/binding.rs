@@ -83,10 +83,7 @@ impl<'db> Body<'db> {
                 return;
             }
             self.change(target);
-            if (!self.is_chosen_text(target) && self.array_element_unassignable(target))
-                || self.frame_attribute_assigned(target)
-                || self.device_slice_assigned(target, held)
-            {
+            if self.frame_attribute_assigned(target) || self.device_slice_assigned(target, held) {
                 self.expression(value, None);
                 return;
             }
@@ -97,6 +94,12 @@ impl<'db> Body<'db> {
             self.assigned_complex_part(target);
             self.assigned_state_element(target);
             self.assigned_module_member(target);
+            if self.is_text_array_target(target) && !self.is_chosen_text(target) {
+                // The array takes a copy of the text, so a variable given stays usable.
+                let ty = self.expression(value, Some(held));
+                self.expect(value, held, ty, "the elements hold");
+                return;
+            }
             // A slice takes a number for every element, `a[1:n] = 0.0` (reference, "Slices").
             // So do the elements an array chooses, `a[a < 0.0] = 0.0` (roadmap 3.13.1).
             let chosen = self.is_selection(target) || self.is_chosen_text(target);
@@ -315,8 +318,8 @@ impl<'db> Body<'db> {
             self.expression(value, None);
             return;
         }
-        // `words[0] += "!"` writes an element as `words[0] = ...` does, which an array of text
-        // cannot hold yet (roadmap 1.9.892, Neon's issue #1350).
+        // `words[0] += "!"` on an array of text is not built (roadmap 1.9.892, Neon's issue
+        // #1350).
         if self.array_element_unassignable(target) {
             self.expression(value, None);
             return;

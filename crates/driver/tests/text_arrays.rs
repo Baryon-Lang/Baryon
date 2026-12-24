@@ -34,7 +34,7 @@ def uses(other: Array[str, 1], counts: Array[i64, 1]):
     names = Array(["a", "b"])
     grid: Array[str, 2] = Array(["a"])
     wrong: Array[str, 1] = Array([1.0])
-    names[0] = "q"
+    names[0] += "q"
     kept = names[0]
     part = names[Array([1.5])]
     both = names[0, 1]
@@ -94,12 +94,12 @@ error: list items must share one type, found `str` and `f64`
 9 |     wrong: Array[str, 1] = Array([1.0])
   |                                   ^^^ a different type
 
-error: an element of an array of `str` cannot be assigned
+error: elements of an array of `str` can only be set by a plain `=`
   --> main.byn:10:5
    |
-10 |     names[0] = "q"
-   |     ^^^^^^^^ assigned here
-   = note: the elements are stored end to end, so changing one would move all that follow; set all that a mask chooses at once, `names[names == "old"] = "new"`, or build a new array from a list, `Array(words)`
+10 |     names[0] += "q"
+   |     ^^^^^^^^ changed here
+   = note: give each its whole text in a statement of its own, `names[0] = names[0] + "!"` or `names[mask] = "x"`
 
 error: a value cannot be moved out of an element
   --> main.byn:11:12
@@ -242,25 +242,25 @@ fn an_element_cannot_be_changed_in_place() {
     assert_eq!(
         check_one(program),
         "\
-error: an element of an array of `str` cannot be assigned
+error: elements of an array of `str` can only be set by a plain `=`
  --> main.byn:3:5
   |
 3 |     words[0] += \"!\"
-  |     ^^^^^^^^ assigned here
-  = note: the elements are stored end to end, so changing one would move all that follow; set all that a mask chooses at once, `names[names == \"old\"] = \"new\"`, or build a new array from a list, `Array(words)`
+  |     ^^^^^^^^ changed here
+  = note: give each its whole text in a statement of its own, `names[0] = names[0] + \"!\"` or `names[mask] = \"x\"`
 
-error: an element of an array of `str` cannot be assigned
+error: elements of an array of `str` can only be set by a plain `=`
  --> main.byn:5:5
   |
 5 |     gaps[0] += \"b\"
-  |     ^^^^^^^ assigned here
-  = note: the elements are stored end to end, so changing one would move all that follow; set all that a mask chooses at once, `names[names == \"old\"] = \"new\"`, or build a new array from a list, `Array(words)`
+  |     ^^^^^^^ changed here
+  = note: give each its whole text in a statement of its own, `names[0] = names[0] + \"!\"` or `names[mask] = \"x\"`
 
-error: elements of an array of `str` cannot be changed in place
+error: elements of an array of `str` can only be set by a plain `=`
  --> main.byn:6:5
   |
 6 |     words[words == \"world\"] += \"!\"
-  |     ^^^^^^^^^^^^^^^^^^^^^^^ assigned here
-  = note: give the elements a mask chooses one new text, `names[mask] = \"x\"`, or build a new array from a list, `Array(words)`"
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ changed here
+  = note: give each its whole text in a statement of its own, `names[0] = names[0] + \"!\"` or `names[mask] = \"x\"`"
     );
 }
