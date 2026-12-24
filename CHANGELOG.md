@@ -1750,6 +1750,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   AstroPy does. It used the header's other system, which is only near to it, and gave places up to
   0.6 arcseconds away in a cutout of 3 arcminutes
   ([#2862](https://github.com/Baryon-Lang/Baryon/issues/2862), found by Claude, roadmap 1.9.2198).
+- A text or an array of bytes gets the memory that freed large arrays keep before the program ends
+  with "out of memory"; only arrays of numbers did
+  ([#2875](https://github.com/Baryon-Lang/Baryon/issues/2875), found by Claude, roadmap 1.9.2199).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
