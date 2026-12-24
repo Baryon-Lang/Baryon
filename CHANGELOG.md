@@ -1288,6 +1288,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   `stft` and `lombscargle`, `find_peaks`, smoothing with `savgol_filter` and `medfilt`, `resample`,
   `hilbert`, `convolve`, `correlate` and test waves
   ([reference](docs/reference/signal-spectra.md), roadmap 3.36.3).
+- How a linear system answers, in `signal`: `TransferFunction` with `step`, `impulse`, `lsim`,
+  `bode` and `freqresp`, as in `scipy.signal`; and `linalg.expm`, the exponential of a matrix
+  ([reference](docs/reference/linear-systems.md), roadmap 3.36.7).
 - The calls in the examples of Photutils' own descriptions: `fit_fwhm(data, fit_shape=7)`, a
   `border_size` of one number, `centroid_func=CentroidQuadratic(fit_boxsize=3)`, lists of flags, and
   `ShepardIDWInterpolator` along a line

@@ -1,0 +1,249 @@
+"""Linear systems in continuous time: `TransferFunction`, `step`, `impulse`, `bode`, `freqresp` and
+`lsim` (roadmap 3.36.7). An internal file: a program imports from `signal`.
+
+A filter, a control loop or a driven oscillator is a differential equation with constant
+coefficients. The transfer function `num(s) / den(s)` holds them, and the matrix exponential solves
+the equation from one time to the next without an error of its own, whatever the step.
+
+The steps follow SciPy 1.18's `_ltisys.py` and `_lti_conversion.py`, whose license is in
+THIRD-PARTY-NOTICES.md.
+"""
+
+from linalg import LinAlgError, expm
+from math import atan2, inf, log10, nan, pi
+from signal_response import freqs
+from signal_transfer import normalize, roots_of
+
+
+class TransferFunction(Struct):
+    """A linear system given by its transfer function, the polynomials `num` and `den` of `s`,
+    highest power first, as `scipy.signal.TransferFunction(num, den)`.
+
+    `TransferFunction(Array([1.0]), Array([1.0, 0.5, 4.0]))` is `y'' + 0.5 y' + 4 y = u`: a mass on
+    a spring, with a little friction, that the force `u` drives.
+    """
+
+    # The numerator, highest power first, divided by the first coefficient of the denominator.
+    num: Array[f64, 1]
+    # The denominator, whose first coefficient is 1.
+    den: Array[f64, 1]
+
+    def __init__(self, num: Array[f64, 1], den: Array[f64, 1]):
+        """Divides both by the first coefficient of `den` that is not 0. Panics when there is none,
+        and when `num` has a higher power of `s` than `den`, which no system can follow."""
+        top, bottom = normalize(num, den)
+        assert len(top) <= len(bottom), "Improper transfer function. `num` is longer than `den`."
+        self.num = top
+        self.den = bottom
+
+    @property
+    def poles(self) -> Array[complex128, 1]:
+        """The roots of the denominator. The system is stable when all have a negative real part."""
+        return Array(roots_of(self.den))
+
+    @property
+    def zeros(self) -> Array[complex128, 1]:
+        """The roots of the numerator."""
+        return Array(roots_of(self.num))
+
+    def step(
+        self, X0: Array[f64, 1] | None = None, T: Array[f64, 1] | None = None, N: int = 100
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`step(self, X0, T, N)`."""
+        return step(self, X0, T, N)
+
+    def impulse(
+        self, X0: Array[f64, 1] | None = None, T: Array[f64, 1] | None = None, N: int = 100
+    ) -> tuple[Array[f64, 1], Array[f64, 1]]:
+        """`impulse(self, X0, T, N)`."""
+        return impulse(self, X0, T, N)
+
+    def output(
+        self, U: Array[f64, 1], T: Array[f64, 1], X0: Array[f64, 1] | None = None
+    ) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 2]]:
+        """`lsim(self, U, T, X0)`."""
+        return lsim(self, U, T, X0)
+
+    def bode(
+        self, w: Array[f64, 1] | None = None, n: int = 100
+    ) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+        """`bode(self, w, n)`."""
+        return bode(self, w, n)
+
+    def freqresp(
+        self, w: Array[f64, 1] | None = None, n: int = 10000
+    ) -> tuple[Array[f64, 1], Array[complex128, 1]]:
+        """`freqresp(self, w, n)`."""
+        return freqresp(self, w, n)
+
+
+def step(
+    system: TransferFunction,
+    X0: Array[f64, 1] | None = None,
+    T: Array[f64, 1] | None = None,
+    N: int = 100,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The times and the output of `system` when its input goes from 0 to 1 at time 0, as
+    `scipy.signal.step`. The times are `T`, evenly spaced, or `N` of them up to seven times the
+    slowest decay. `X0` is the state at time 0, all 0 when it is not given. Panics as `lsim`."""
+    times = _response_times(system, N) if T is None else T.copy()
+    _, y, _ = lsim(system, Array.ones(len(times)), times, X0, interp=False)
+    return times, y
+
+
+def impulse(
+    system: TransferFunction,
+    X0: Array[f64, 1] | None = None,
+    T: Array[f64, 1] | None = None,
+    N: int = 100,
+) -> tuple[Array[f64, 1], Array[f64, 1]]:
+    """The times and the output of `system` after a blow of size 1 at time 0, as
+    `scipy.signal.impulse`: the output of any input is that input convolved with this one. `X0`, `T`
+    and `N` are as in `step`. Panics as `lsim`."""
+    times = _response_times(system, N) if T is None else T.copy()
+    # The blow puts the first state at 1.
+    start = Array.zeros(_states(system))
+    if len(system.den) > 1:
+        start[0] = 1.0
+    if X0 is not None:
+        start += X0
+    _, y, _ = lsim(system, Array.zeros(len(times)), times, start, interp=False)
+    return times, y
+
+
+def lsim(
+    system: TransferFunction,
+    U: Array[f64, 1],
+    T: Array[f64, 1],
+    X0: Array[f64, 1] | None = None,
+    interp: bool = True,
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 2]]:
+    """The output of `system` for the input `U` at the evenly spaced times `T`, as
+    `scipy.signal.lsim`: the times, the output at each, and the states, one row for each time.
+
+    Between two times the input goes in a straight line, or stays at the first of the two when
+    `interp` is `False`; for such an input the result is exact but for rounding, however far apart
+    the times are. The states of a system with the denominator `sⁿ + …` are the derivatives of order
+    n − 1 down to 0 of the solution of `den(d/dt) x = u`; `X0` holds them at time 0, all 0 when it
+    is not given. If `T` begins after 0, the system runs without input until then.
+
+    One matrix exponential, and `n²` multiply-adds for each time. Panics when `U` has not one value
+    for each time, and when the times are not evenly spaced or begin before 0.
+    """
+    count = len(T)
+    assert count > 0, "T must hold a time"
+    assert len(U) == count, "U must have the same number of rows as elements in T."
+    assert T[0] >= 0.0, "Initial time must be nonnegative"
+    n = _states(system)
+    motion = _companion(system)
+    state = Array.zeros(n) if X0 is None else X0.copy()
+    assert len(state) == n, "X0 must have one value for each power of s below the highest"
+    if T[0] > 0.0:
+        state = _exponential(motion * T[0]) @ state
+    gap = T[1] - T[0] if count > 1 else 0.0
+    for i in range(1, count):
+        assert abs(T[i] - T[i - 1] - gap) <= 1e-8 + 1e-5 * abs(gap), (
+            "Time steps are not equally spaced."
+        )
+    # The input and its change over a step are two more states: `d/dt [x, u, du]` with the time
+    # counted in steps. The first state feels the input.
+    longer = Array.zeros((n + 2, n + 2))
+    longer[:n, :n] = motion * gap
+    if len(system.den) > 1:
+        longer[0, n] = gap
+    longer[n, n + 1] = 1.0
+    moves = _exponential(longer)
+    # The output is a sum of the states, and of the input when `num` is as long as `den`.
+    weights = Array.zeros(n)
+    top = Array.zeros(len(system.den))
+    top[len(system.den) - len(system.num) :] = system.num
+    for i in range(len(system.den) - 1):
+        weights[i] = top[i + 1] - top[0] * system.den[i + 1]
+    states = Array.zeros((count, n))
+    y = Array.zeros(count)
+    for i in range(count):
+        if i > 0:
+            before = state.copy()
+            change = U[i] - U[i - 1] if interp else 0.0
+            for row in range(n):
+                total = moves[row, n] * U[i - 1] + moves[row, n + 1] * change
+                for column in range(n):
+                    total += moves[row, column] * before[column]
+                state[row] = total
+        total = top[0] * U[i]
+        for column in range(n):
+            states[i, column] = state[column]
+            total += weights[column] * state[column]
+        y[i] = total
+    return T.copy(), y, states
+
+
+def freqresp(
+    system: TransferFunction, w: Array[f64, 1] | None = None, n: int = 10000
+) -> tuple[Array[f64, 1], Array[complex128, 1]]:
+    """The angular frequencies and what `system` does to a wave of each, a complex factor, as
+    `scipy.signal.freqresp`: at `w`, or at `n` frequencies that span the zeros and poles."""
+    if w is None:
+        return freqs(system.num, system.den, n)
+    return freqs(system.num, system.den, w)
+
+
+def bode(
+    system: TransferFunction, w: Array[f64, 1] | None = None, n: int = 100
+) -> tuple[Array[f64, 1], Array[f64, 1], Array[f64, 1]]:
+    """The angular frequencies, how much `system` passes of each in decibels, and by how many
+    degrees it moves its phase on, as `scipy.signal.bode`, for a Bode plot. The phase does not jump
+    by a turn. `w` and `n` are as in `freqresp`."""
+    angular, response = freqresp(system, w, n)
+    magnitude = Array.zeros(len(angular))
+    phase = Array.zeros(len(angular))
+    before = 0.0
+    turns = 0.0
+    for i in range(len(angular)):
+        value = response[i]
+        magnitude[i] = 20.0 * log10(abs(value))
+        angle = atan2(value.imag, value.real)
+        if i > 0 and angle - before > pi:
+            turns -= 1.0
+        elif i > 0 and angle - before < -pi:
+            turns += 1.0
+        before = angle
+        phase[i] = (angle + 2.0 * pi * turns) * 180.0 / pi
+    return angular, magnitude, phase
+
+
+def _states(system: TransferFunction) -> int:
+    """The number of states, the highest power of `s`; one that rests for a system of none."""
+    return max(len(system.den) - 1, 1)
+
+
+def _companion(system: TransferFunction) -> Array[f64, 2]:
+    """The matrix `a` of the states without input, `dx/dt == a @ x`: the controller canonical form
+    of SciPy's `tf2ss`."""
+    n = _states(system)
+    a = Array.zeros((n, n))
+    for j in range(len(system.den) - 1):
+        a[0, j] = -system.den[j + 1]
+    for i in range(1, n):
+        a[i, i - 1] = 1.0
+    return a
+
+
+def _exponential(a: Array[f64, 2]) -> Array[f64, 2]:
+    """`expm(a)`. Its equations are singular only when a coefficient or a time is not a number, and
+    then the result is not one either."""
+    try:
+        return expm(a)
+    except LinAlgError:
+        return Array.fill(a.shape, nan)
+
+
+def _response_times(system: TransferFunction, count: int) -> Array[f64, 1]:
+    """`count` times from 0 to seven times the longest time a part of the response takes to fall to
+    1/e, or to 7 when a part never does."""
+    slowest = 0.0 if len(system.den) == 1 else inf
+    for pole in roots_of(system.den):
+        slowest = min(slowest, abs(pole.real))
+    if slowest == 0.0:
+        slowest = 1.0
+    return Array.linspace(0.0, 7.0 / slowest, count)

@@ -405,8 +405,9 @@ AstroPy's `scipy` method calls, ported to Baryon with their weights and their fl
 squared sums, for `astrobaryon.timeseries` (roadmap 4.2.9.2); and the design of filters, the
 windows, the ways to run a filter, the spectra, the peaks and the test waves of its
 `_filter_design.py`, `_fir_filter_design.py`, `_signaltools.py`, `_spectral_py.py`,
-`_peak_finding.py`, `_peak_finding_utils.pyx`, `_waveforms.py` and `windows/_windows.py`, for the `signal` module (roadmap 3.36). They are part
-of SciPy, under the BSD 3-clause license whose text is given under
+`_peak_finding.py`, `_peak_finding_utils.pyx`, `_waveforms.py`, `_ltisys.py`,
+`_lti_conversion.py` and `windows/_windows.py`, for the `signal` module (roadmap 3.36). They are
+part of SciPy, under the BSD 3-clause license whose text is given under
 [SciPy's FITPACK in C](#scipys-fitpack-in-c) above.
 
 | File | Holds |
@@ -429,6 +430,7 @@ of SciPy, under the BSD 3-clause license whose text is given under
 | [`crates/driver/library/signal_stft.byn`](crates/driver/library/signal_stft.byn) | `stft`, `istft`, `check_COLA` and `check_NOLA`, from `_spectral_py.py` |
 | [`crates/driver/library/signal_lombscargle.byn`](crates/driver/library/signal_lombscargle.byn) | `lombscargle` with weights and a floating mean, from `_spectral_py.py` |
 | [`crates/driver/library/signal_resampling.byn`](crates/driver/library/signal_resampling.byn) | `resample`, `resample_poly`, `decimate` and `hilbert`, from `_signaltools.py` |
+| [`crates/driver/library/signal_systems.byn`](crates/driver/library/signal_systems.byn) | `TransferFunction`, `step`, `impulse` and `lsim`, from `_ltisys.py` and `_lti_conversion.py` |
 | [`crates/driver/library/signal_waves.byn`](crates/driver/library/signal_waves.byn) | The test waves, from `_waveforms.py` |
 
 ## SciPy's integrate (solve_ivp)

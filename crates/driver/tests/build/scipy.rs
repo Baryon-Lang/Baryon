@@ -562,3 +562,23 @@ fn special_functions_take_arrays() -> io::Result<()> {
         1e-7,
     )
 }
+
+/// Step, impulse, driven and frequency responses of five systems, and matrix exponentials.
+#[test]
+fn linear_systems_match_scipy() -> io::Result<()> {
+    matches_scipy(
+        "linear-systems",
+        include_str!("../fixtures/scipy/linear_systems.byn"),
+        include_str!("../fixtures/scipy/linear_systems.txt"),
+        1e-10,
+    )
+}
+
+/// The program of the page on linear systems prints what the page shows.
+#[test]
+fn the_systems_page_s_example_runs() -> io::Result<()> {
+    page_example_runs(
+        "systems-page",
+        include_str!("../../../../docs/reference/linear-systems.md"),
+    )
+}

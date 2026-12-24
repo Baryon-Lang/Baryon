@@ -1,0 +1,65 @@
+"""`TransferFunction`, `step`, `impulse`, `lsim`, `bode` and `freqresp` of `signal` and `expm` of
+`linalg` (roadmap 3.36.7). `record.py` records SciPy's lines."""
+
+from linalg import LinAlgError, expm
+from math import cos, pi, sin
+from signal import TransferFunction, bode, freqresp, impulse, lsim, step
+
+
+def show(name: str, values: Array[f64, 1]):
+    """Every seventh value, moved off 0."""
+    print(name, " ".join([f"{value + 10.0:.11f}" for value in values[::7]]))
+
+
+def respond(name: str, system: TransferFunction):
+    """All the ways to ask one system."""
+    print(name, len(system.poles), len(system.zeros), system.num, system.den)
+    t, y = step(system)
+    show("t", t)
+    show("step", y)
+    t, y = impulse(system)
+    show("impulse", y)
+    later = Array.linspace(0.5, 6.0, 80)
+    t, y = system.step(T=later)
+    show("later", y)
+    t, y = system.impulse(N=30)
+    show("fewer", y)
+    drive = sin(3.0 * later) + 0.2
+    t, y, x = lsim(system, drive, later)
+    show("driven", y)
+    t, y, x = lsim(system, drive, later, interp=False)
+    show("held", y)
+    w, magnitude, phase = bode(system)
+    show("w", w)
+    show("decibels", magnitude)
+    show("degrees", phase)
+    w, response = freqresp(system, w=Array([0.0, 0.1, 1.0, 30.0]))
+    for value in response:
+        print(f"{value.real + 10.0:.11f} {value.imag + 10.0:.11f}")
+
+
+def exponentials() -> Raises[None, LinAlgError]:
+    """The exponential of a rotation, of large, small and nilpotent matrices, and of a state."""
+    print(expm(Array([[0.0, -pi / 3.0], [pi / 3.0, 0.0]])) + 3.0)
+    print(expm(Array([[1.0, 2.0, 0.5], [0.0, -30.0, 4.0], [2.0, 1.0, 1.5]])))
+    print(expm(Array([[1e-9, 2e-9], [3e-9, -1e-9]])) + 3.0)
+    print(expm(Array([[0.0, 7.0, 2.0], [0.0, 0.0, 5.0], [0.0, 0.0, 0.0]])))
+    hamiltonian = Array([[1.0 + 0j, 0.5 - 0.2j], [0.5 + 0.2j, -1.0 + 0j]])
+    moved = expm(hamiltonian * -20.0j)
+    for i in range(2):
+        for j in range(2):
+            print(f"{moved[i, j].real + 3.0:.11f} {moved[i, j].imag + 3.0:.11f}")
+
+
+def main() -> Raises[None, LinAlgError]:
+    respond("spring", TransferFunction(Array([1.0]), Array([1.0, 0.5, 4.0])))
+    respond("lag", TransferFunction(Array([3.0]), Array([2.0, 1.0])))
+    respond("lead", TransferFunction(Array([1.0, 3.0, 2.0]), Array([1.0, 6.0, 30.0])))
+    respond("four", TransferFunction(Array([2.0, 1.0]), Array([1.0, 2.0, 6.0, 4.0, 5.0])))
+    respond("whole", TransferFunction(Array([1.0]), Array([1.0, 0.0])))
+    spring = TransferFunction(Array([1.0]), Array([1.0, 0.5, 4.0]))
+    t = Array.linspace(0.0, 9.0, 40)
+    _, y, x = lsim(spring, cos(t), t, X0=Array([0.3, -1.0]))
+    show("moving", y)
+    show("speed", x[:, 0].copy())
+    exponentials()

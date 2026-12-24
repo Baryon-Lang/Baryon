@@ -127,7 +127,7 @@ def _eigen_parts[T: Float](
     h = a.copy()
     power = scaling_power(h, 458, 39)
     if power > 0:
-        # Large entries are brought down only as far as `_balance`'s sums of 2n of them need until
+        # Large entries are brought down only as far as `balance`'s sums of 2n of them need until
         # it has run: any further, and the small ones they are balanced with became 0 (roadmap
         # 1.9.2085 and 1.9.2109).
         room = 2
@@ -136,7 +136,7 @@ def _eigen_parts[T: Float](
         power = max(power + room - (127 if epsilon(h[0, 0]) > 1e-10 else 1023), 0)
     _divide_by_power(h, power)
     swaps, low, high = _isolate(h)
-    powers = _balance(h, low, high)
+    powers = balance(h, low, high)
     rest = scaling_power(h, 458, 39)
     _divide_by_power(h, rest)
     power += rest
@@ -260,7 +260,7 @@ def _swap_back[T: Float](v: InOut[Array[T, 2]], swaps: Array[int, 1], low: int, 
             v[i, k], v[swaps[i], k] = v[swaps[i], k], v[i, k]
 
 
-def _balance[T: Float](a: InOut[Array[T, 2]], low: int, high: int) -> Array[int, 1]:
+def balance[T: Float](a: InOut[Array[T, 2]], low: int, high: int) -> Array[int, 1]:
     """Scales the rows and columns `low` to `high` of `a` by powers of two, `a = d⁻¹ a d`, until
     each row and its column have about the same size within that block, and returns the exponents
     of `d`'s diagonal, which can pass `T`'s range: the scaling of EISPACK's `balanc`, after

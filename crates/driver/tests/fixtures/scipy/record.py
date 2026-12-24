@@ -214,6 +214,14 @@ def take_numpys_histogram():
     stats.histogram = np.histogram
 
 
+def name_linear_algebra():
+    """Gives `linalg` its error, and lets `math`'s functions take an array."""
+    from scipy import linalg
+
+    linalg.LinAlgError = np.linalg.LinAlgError
+    take_arrays_in_math()
+
+
 PREPARE = {
     "histograms": take_numpys_histogram,
     "distributions": draw_by_inverse,
@@ -223,6 +231,7 @@ PREPARE = {
     "programs": take_bounds_as_a_pair,
     "searches": take_searches_as_keywords,
     "resampling": seed_the_samplers,
+    "linear_systems": name_linear_algebra,
     "roots": take_options_as_keywords,
     "guide_integrate": name_the_error_of_quad,
     "guide_linalg": take_the_lower_triangle,
