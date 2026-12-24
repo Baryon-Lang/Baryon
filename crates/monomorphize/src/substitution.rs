@@ -147,6 +147,7 @@ impl<'db> Substitution<'_, 'db> {
                 item,
                 type_arguments,
                 callable,
+                captures,
             } => {
                 if type_arguments.is_empty() {
                     return ty;
@@ -155,6 +156,7 @@ impl<'db> Substitution<'_, 'db> {
                     item: *item,
                     type_arguments: list(type_arguments),
                     callable: self.ty(*callable),
+                    captures: list(captures),
                 }
             }
         };

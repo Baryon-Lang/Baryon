@@ -182,6 +182,7 @@ impl<'db> Body<'db> {
                 item: Item::new(self.db, self.lowerer.package, file, name),
                 type_arguments,
                 callable,
+                captures: Vec::new(),
             },
         );
         self.typed.expressions.insert(Key(value), ty);
