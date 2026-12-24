@@ -45,6 +45,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   and all but `stdtrit` and `kolmogi` are level with SciPy's or faster. Last bits differ from 0.5.0's
   ([How each is computed](docs/reference/special-gamma-functions.md#incomplete-gamma-and-beta-functions),
   roadmap 3.18.48).
+- `betaincinv`, `betainccinv`, `fdtri` and `kolmogi` are up to 10 times as fast where a step of the
+  search landed on the answer, as for shapes of 3,000 and 60,000. Such results move by up to 7 units
+  in the last place, on average closer to the exact ones (roadmap 3.18.53).
 - Faster: photometry in circles and rings, with the same digits, since the arcs of an aperture's
   edge pixels are worked out eight at a time. On one core `aperture_photometry` of 100,000 circles
   of 4 pixels takes 0.21 s instead of 0.30, where Photutils takes 0.33. `ApertureStats` takes a
