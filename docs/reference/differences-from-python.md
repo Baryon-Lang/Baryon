@@ -147,7 +147,7 @@ library modules that keep a Python module's name.
 `lambda` and nested functions, generators and `yield`, `async`, `global` and `nonlocal`, `del`
 other than `del d[k]`, `*args` in a definition, `*` on anything but a tuple in a call, `**kwargs`,
 star assignment, `:=`, generator expressions but in
-[`sum`, `any` and `all`](built-in-functions.md#generators-in-sum-any-and-all), `try` with
+[the calls that go over one once](built-in-functions.md#generators), `try` with
 `else`, `raise ... from`, `with` other than `with unsafe:`, files and
 [context managers](syntax.md#with-and-context-managers), decorators other than `@test`, `@bench`,
 `@layout("C")`, [`@deprecated`](warnings.md#deprecations) and

@@ -254,3 +254,37 @@ def main():
     )
     .unwrap();
 }
+
+/// `list`, `sorted`, `min`, `max` and `join` take a generator, whose values they list first
+/// (roadmap 1.7.121.1). A generator inside a generator, and one inside a `sum`'s, keep their
+/// own loops.
+#[test]
+fn generators_given_to_calls_that_list_their_values() {
+    let program = r#"
+def main():
+    ns = [3, 1, 2]
+    words = ["bb", "a", "ccc"]
+    print(", ".join(str(n) for n in ns), "".join(c for c in "abc" if c != "b"))
+    print(sorted(n * 2 for n in ns), sorted((n * 2 for n in ns), reverse=True))
+    print(list(n for n in ns if n > 1), list(list(x + 1 for x in row) for row in [[1, 2], [3]]))
+    print(max(n * n for n in ns), min(abs(n - 2) for n in ns), max((len(w) for w in words)))
+    print(sorted(w.upper() for w in words), sum(max(x for x in row) for row in [[1, 2], [3, 4]]))
+    print("-".join(sorted(str(n) for n in ns)), any(max(m + n for m in ns) > 5 for n in ns))
+    try:
+        print(max(int(w) for w in ["1", "x"]))
+    except ValueError:
+        print("not a number")
+"#;
+    prints(
+        "built-ins-listed-generators",
+        program,
+        "3, 1, 2 ac\n\
+         [2, 4, 6] [6, 4, 2]\n\
+         [3, 2] [[2, 3], [4]]\n\
+         9 0 3\n\
+         ['A', 'BB', 'CCC'] 6\n\
+         1-2-3 True\n\
+         not a number\n",
+    )
+    .unwrap();
+}
