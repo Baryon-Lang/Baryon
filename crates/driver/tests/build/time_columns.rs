@@ -351,7 +351,7 @@ def main() -> Raises[None, OSError | ValueError]:
     except ValueError as error:
         print(error.message)
     try:
-        plain: DataFrame[Entry] = Table.read("log.csv")
+        plain: DataFrame[Entry] = Table.read("log.txt")
         print(plain)
     except ValueError as error:
         print(error.message)
@@ -373,7 +373,7 @@ const GROUPED_PRINTED: &str = r"[3 2 0 4 5 1] 3 1
 0 tt
 Input values did not match the format class iso:
 ValueError: Time soon does not match iso format
-log.csv: a CSV file says nothing of units; read it with `DataFrame.read_csv`, then add them
+log.txt: the file's name does not say its format; end it in .ecsv, .csv, .fits or .vot, or give `format=`
 ";
 
 /// `min`, `max`, `sort` and the reductions of `agg` choose times by all the digits they hold, as

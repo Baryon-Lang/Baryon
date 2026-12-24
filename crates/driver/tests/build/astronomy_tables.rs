@@ -335,8 +335,8 @@ def main() -> Raises[None, OSError | ValueError]:
 
 /// What [`ERRORS`] prints.
 const REPORTED: &str = r#"spaces: read [ 1 -3] [2000.   nan] pc
-plain: bad.ecsv: not an ECSV file, whose first line is '# %ECSV' and a version; `DataFrame.read_csv` reads a CSV file
-empty: bad.ecsv: not an ECSV file, whose first line is '# %ECSV' and a version; `DataFrame.read_csv` reads a CSV file
+plain: bad.ecsv: not an ECSV file, whose first line is '# %ECSV' and a version; `format="csv"` reads a CSV file
+empty: bad.ecsv: not an ECSV file, whose first line is '# %ECSV' and a version; `format="csv"` reads a CSV file
 yaml: bad.ecsv: the header cannot be read: line 3 of the header is not YAML this reads: it ends where a value is missing
 no list: bad.ecsv: the header does not list the columns, as `datatype`
 no unit: bad.ecsv: the column 'd' has no unit, and its field is a quantity in 'pc'; declare the field as a plain number to read it
@@ -353,11 +353,11 @@ number: column 'd', row 2: could not read 'two' as f64
 quote: bad.ecsv: a quote opened in row 1 is never closed
 delimiter: bad.ecsv: only a space or a comma may separate the fields of ECSV
 no file: No such file or directory absent.ecsv
-ending: stars.txt: the file's name does not say its format; end it in .ecsv, .fits or .vot, or give `format=`
-format: bad.ecsv: `Table` has no format 'ascii.latex' yet; it has 'ascii.ecsv', 'fits', 'votable', 'ascii.ipac', 'ascii.cds', 'ascii.mrt', 'ascii.fixed_width', 'ascii.fixed_width_two_line' and 'ascii.fixed_width_no_header'
+ending: stars.txt: the file's name does not say its format; end it in .ecsv, .csv, .fits or .vot, or give `format=`
+format: bad.ecsv: `Table` has no format 'ascii.latex' yet; it has 'ascii.ecsv', 'csv', 'fits', 'votable', 'ascii.ipac', 'ascii.cds', 'ascii.mrt', 'ascii.fixed_width', 'ascii.fixed_width_two_line' and 'ascii.fixed_width_no_header'
 True File bad.ecsv already exists. If you mean to replace it then use the argument "overwrite=True".
 new.ecsv: two columns would be named 'd'
-new.txt: the file's name does not say its format; end it in .ecsv, .fits or .vot, or give `format=`
+new.txt: the file's name does not say its format; end it in .ecsv, .csv, .fits or .vot, or give `format=`
 "#;
 
 /// Each error says what is wrong and where; blank lines, notes and runs of spaces are read.
@@ -437,7 +437,7 @@ comments = [first, second]
 
 
 table: DataFrame[Row] = Table.read("empty.ecsv", format="ascii.ecsv", columns={"B_V": "B-V"})]
-catalog.txt: the file's name does not say its format; end it in .ecsv, .fits or .vot, or give `format=`
+catalog.txt: the file's name does not say its format; end it in .ecsv, .csv, .fits or .vot, or give `format=`
 No such file or directory none.ecsv
 "#;
 
