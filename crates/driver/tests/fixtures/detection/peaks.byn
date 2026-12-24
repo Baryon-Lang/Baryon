@@ -133,20 +133,20 @@ def _found(
         if case.square:
             return find_peaks(
                 data, thresholds, box_size=case.box[0], footprint=footprint, mask=mask,
-                border_width=case.border, n_peaks=n_peaks, min_separation=case.separation,
+                border=case.border, n_peaks=n_peaks, min_separation=case.separation,
             )
         return find_peaks(
             data, thresholds, box_size=case.box, footprint=footprint, mask=mask,
-            border_width=case.border, n_peaks=n_peaks, min_separation=case.separation,
+            border=case.border, n_peaks=n_peaks, min_separation=case.separation,
         )
     if case.square:
         return find_peaks(
             data, threshold, box_size=case.box[0], footprint=footprint, mask=mask,
-            border_width=case.border, n_peaks=n_peaks, min_separation=case.separation,
+            border=case.border, n_peaks=n_peaks, min_separation=case.separation,
         )
     return find_peaks(
         data, threshold, box_size=case.box, footprint=footprint, mask=mask,
-        border_width=case.border, n_peaks=n_peaks, min_separation=case.separation,
+        border=case.border, n_peaks=n_peaks, min_separation=case.separation,
     )
 
 

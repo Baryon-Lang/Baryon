@@ -14,16 +14,16 @@ from linalg import LinAlgError
 from photutils.isophote import Ellipse, EllipseGeometry
 
 
-def isophotes(sma: f64, eps: f64, step: f64) -> Raises[None, ValueError]:
+def isophotes(sma: f64, ellipticity: f64, step: f64) -> Raises[None, ValueError]:
     image = Array.zeros((32, 32))
     for r in range(32):
         for c in range(32):
             dy = f64(r) - 16.0
             dx = f64(c) - 16.0
             image[r, c] = 100.0 / (1.0 + 0.1 * (dx * dx + dy * dy))
-    ellipse = Ellipse(image, EllipseGeometry(16.0, 16.0, sma, eps, 0.0))
+    ellipse = Ellipse(image, EllipseGeometry(16.0, 16.0, sma, ellipticity, 0.0 * u.rad))
     try:
-        found = ellipse.fit_image(step=step, linear=False, maxsma=10.0)
+        found = ellipse.fit_image(step=step, linear_growth=False, max_sma=10.0)
         print(len(found.isophotes))
     except ValueError as error:
         print(error.message)

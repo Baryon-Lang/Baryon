@@ -252,13 +252,13 @@ for a negative label.
 | `relabel_consecutive(start_label=1)` | Number the labels `start_label` and on, keeping their order |
 | `keep_label(label, relabel=False)`, `keep_labels(labels, relabel=False)` | Remove every other label |
 | `remove_label(label, relabel=False)`, `remove_labels(labels, relabel=False)` | Remove these labels |
-| `remove_border_labels(border_width, partial_overlap=True, relabel=False)` | Remove each label with a pixel within `border_width` of the edge, or with `partial_overlap=False` only those wholly inside that border |
+| `remove_border_labels(border, partial_overlap=True, relabel=False)` | Remove each label with a pixel within `border` of the edge, or with `partial_overlap=False` only those wholly inside that border |
 | `remove_masked_labels(mask, partial_overlap=True, relabel=False)` | Remove each label with a pixel under `mask`, or only those wholly under it |
 | `make_source_mask()`, `make_source_mask(size=s)`, `make_source_mask(size=(rows, columns))`, `make_source_mask(footprint=f)` | True on every labelled pixel, or on every pixel a box of that size, or the footprint reflected, centred on it covers a labelled pixel. `f` is a mask, or whole numbers whose nonzero ones count, such as `circular_footprint(5)` |
 
 The edits raise `ValueError` with Photutils' messages: for a label the image lacks, naming
 every one once and in order (`labels [4, 8] are invalid`), a negative `new_label`, a
-`start_label` below 1, a mask of another shape, a `border_width` below 1 or not smaller than half
+`start_label` below 1, a mask of another shape, a `border` below 1 or not smaller than half
 the image along either axis, and a mask size below 1 or an empty footprint.
 
 ### Segments and outlines
@@ -338,10 +338,10 @@ and `scale`, which place a vertex `v` at `scale * (v + 0.5) - 0.5 - origin`, for
 `lw` and `alpha`: unfilled with a white edge 1 point wide by default, as Photutils draws them.
 `facecolor="none"` leaves a patch unfilled; a filled patch leaves its holes empty.
 
-`make_cmap(background_color="#000000ff", seed=None)` gives a table of `max_label + 1` random
+`make_cmap(background_color="#000000ff", rng=None)` gives a table of `max_label + 1` random
 colours, rows of red, green, blue and alpha, so that label `n` is shown in row `n`; the first
 row, the background's, is `background_color`, or the random colour with None. `cmap` is
-`make_cmap(seed=0)`, until `reset_cmap(seed=None)` draws other colours, which it keeps until the
+`make_cmap(rng=0)`, until `reset_cmap(rng=None)` draws other colours, which it keeps until the
 labels are edited. All are None for an image with no labels. `make_cmap` raises `ValueError`
 with matplotlib's message for a colour that is not one.
 
@@ -418,7 +418,7 @@ it drops.
 | `segm.plot_patches(ax=ax, edgecolor="white", lw=2)` | `segm.plot_patches(ax, edgecolor="w", lw=2.0)` | `ax` is needed, as `byplot` has no current axes; the patch takes `edgecolor`, `facecolor`, `lw` and `alpha`, colours by `byplot`'s names |
 | `segm.to_patches()`, `segm.get_patch(1)` | `byplot` patches | The same vertices; the rings of a label in several pieces in the order of their first pixel |
 | `segm.imshow(ax=ax)`, `im, cbar_info = segm.imshow_map(ax=ax)` | `segm.imshow(ax)`, `bar = segm.imshow_map(ax)` | `ax` is needed; `bar` is the ticks and labels alone, as `byplot` has no image or colorbar objects; no `cbar_labelsize`, `figsize` or `dpi`, and one `alpha` for the whole image |
-| `segm.cmap`, `segm.make_cmap(seed=0)` | A table of RGBA rows | `byplot`'s `imshow` takes the table as `cmap`; a seed gives Photutils' colours |
+| `segm.cmap`, `segm.make_cmap(rng=0)` | A table of RGBA rows | `byplot`'s `imshow` takes the table as `cmap`; a seed gives Photutils' colours |
 | `segm[10:50, 20:80]` | The same | A `ValueError` when no pixel is left; `segm[0]` is a compile error, and Photutils' `TypeError` |
 | `segm.to_regions(edgecolor="red")` | `segm.to_regions(settings={"color": "red"})` | DS9's settings, not matplotlib's; the label is `region.text`, where Photutils has `region.meta["label"]` |
 | `segm.to_regions(group=True)` | `segm.get_regions(labels)` | A list with the `Regions` of each label, one or several long, where Photutils gives a lone region for a label in one piece |
@@ -431,35 +431,33 @@ what Baryon has for it.
 ## Validation
 
 `crates/driver/tests/build/segmentation.rs` checks the module against 160 cases that
-`tests/fixtures/segmentation/record.py` recorded with Photutils 3.1.1, on images of 4 to 20
-pixels a side with one to six stars on a noisy sky, some with NaN or infinite pixels and some
-masked: 40 thresholds with Photutils' clipper, no clipper or clippers of other settings, some
-with a background or error given; 50 detections with a threshold number or a sloping threshold
-image, 1 to 8 pixels and either connectivity; and 70 edits of segmentation images whose labels
-are renumbered at random, up to 1000, ten of each kind of edit. Every threshold has Photutils'
-bits, and every segmentation image, with its labels, areas, slices and missing labels, and
-every source mask is Photutils'. A second test checks `deblend_sources` against 82 more
-recorded cases: blended stars, 8 to 40 pixels a side, on skies above and below 0, some with NaN
-pixels, deblended at 1 to 40 levels in every mode with either contrast method and contrasts from
-0 to 1, for every label or some, relabelled or not, and two images of noise that fall back to the
-linear mode; every result is Photutils', label for label, and so is its deblending record, its
-deblended labels, both maps, its flags and its `info`, as made and again after two of its labels
-are merged. A third test checks 20 kernels of
+`tests/fixtures/segmentation/record.py` recorded with Photutils 3.1.1, on images of 4 to 20 pixels a
+side with one to six stars on a noisy sky, some with NaN or infinite pixels and some masked: 40
+thresholds with Photutils' clipper, no clipper or clippers of other settings, some with a background
+or error given; 50 detections with a threshold number or a sloping threshold image, 1 to 8 pixels
+and either connectivity; and 70 edits of segmentation images whose labels are renumbered at random,
+up to 1000, ten of each kind of edit. Every threshold has Photutils' bits, and every segmentation
+image, with its labels, areas, slices and missing labels, and every source mask is Photutils'. A
+second test checks `deblend_sources` against 82 more recorded cases: blended stars, 8 to 40 pixels a
+side, on skies above and below 0, some with NaN pixels, deblended at 1 to 40 levels in every mode
+with either contrast method and contrasts from 0 to 1, for every label or some, relabelled or not,
+and two images of noise that fall back to the linear mode; every result is Photutils', label for
+label, and so is its deblending record, its deblended labels, both maps, its flags and its `info`,
+as made and again after two of its labels are merged. A third test checks 20 kernels of
 `make_2dgaussian_kernel` in every mode, each to the last bit, and 20 calls of `SourceFinder` on
-blended stars with and without deblending, masks and either connectivity, each Photutils' label
-for label. A fourth test checks `AperturePhotometry`'s segmentation masking against 80
-recorded calls, sixteen of each `mask_method`, on deblended blends with NaN pixels, four
-aperture shapes, every pixel method, some masks and error images: every flux, error and area
-has Photutils' bits and every flag is Photutils'. A fifth test checks every error message, and
-the page's four examples run and print what the page shows. `tests/build/segments.rs` checks
-`Segment` and the outlines against 120 label images Photutils 3.1.1 recorded with rasterio 1.5.2
-(GDAL 3.12.2) and Shapely 2.2.0: random labels on every pixel, which make holes, pixels touching
-at a corner and labels in many pieces, drawn rectangles and rings with islands in their holes,
-and labels up to 100000. Every area, box and cutout is Photutils', and every ring of
-`get_polygon` and of `polygons` is vertex for vertex, and every patch's vertices are Photutils'
-to the last bit; only the order of a label's pieces is sorted.
+blended stars with and without deblending, masks and either connectivity, each Photutils' label for
+label. A fourth test checks `AperturePhotometry`'s segmentation masking against 80 recorded calls,
+sixteen of each `mask_method`, on deblended blends with NaN pixels, four aperture shapes, every
+pixel method, some masks and error images: every flux, error and area has Photutils' bits and every
+flag is Photutils'. A fifth test checks every error message, and the page's four examples run and
+print what the page shows. `tests/build/segments.rs` checks `Segment` and the outlines against 120
+label images Photutils 3.1.1 recorded with rasterio 1.5.2 (GDAL 3.12.2) and Shapely 2.2.0: random
+labels on every pixel, which make holes, pixels touching at a corner and labels in many pieces,
+drawn rectangles and rings with islands in their holes, and labels up to 100000. Every area, box and
+cutout is Photutils', and every ring of `get_polygon` and of `polygons` is vertex for vertex, and
+every patch's vertices are Photutils' to the last bit; only the order of a label's pieces is sorted.
 `tests/build/segment_regions.rs` checks the regions of a label image with holes, several pieces and
-pixels that touch at a corner against Photutils' with `regions` 0.13. `tests/build/segment_images.rs`
-checks `imshow` and `imshow_map` against 36 drawings Photutils 3.1.1 made with matplotlib 3.11.2,
-in tables of colours and a named colormap at six opacities: every pixel has matplotlib's bytes,
-and every colorbar has Photutils' ticks and labels.
+pixels that touch at a corner against Photutils' with `regions` 0.13.
+`tests/build/segment_images.rs` checks `imshow` and `imshow_map` against 36 drawings Photutils 3.1.1
+made with matplotlib 3.11.2, in tables of colours and a named colormap at six opacities: every pixel
+has matplotlib's bytes, and every colorbar has Photutils' ticks and labels.

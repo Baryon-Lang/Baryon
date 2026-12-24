@@ -136,18 +136,37 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **The errors of isophotes grow, and the isophotes move a little.** `photutils.isophote` gives the
   numbers of Photutils 3.2.0 instead of 3.1.1's, which were wrong. Neighbouring samples along an
   ellipse read some of the same pixels, and 0.5.0 counted them as independent, so the errors of
-  the default `integrmode="bilinear"` were about 20% too small, and more for ellipses a few pixels
-  across. With `"nearest_neighbor"` the centres were half a pixel off. Fits also reach farther out,
+  the default `integration_mode="bilinear"` were about 20% too small, and more for ellipses a few
+  pixels across. With `"nearest_neighbor"` the centres were half a pixel off. Fits also reach farther out,
   so a list may have more isophotes. What else to look for in a program:
 
   - `stop_code` is no longer -1; an ellipse that diverged has 5.
   - A mistake in the arguments of `fit_image` raises `ValueError`, never `IndexError`.
-  - `fix_center`, `fix_pa`, `fix_eps` and `linear` hold for one `fit_image`, not for the next too.
-  - `EllipseSample(x0=0.0)` means 0, not the image's centre.
+  - `fix_center`, `fix_orientation`, `fix_ellipticity` and `linear_growth` hold for one `fit_image`,
+    not for the next too.
+  - `EllipseSample(x_center=0.0)` means 0, not the image's centre.
   - `find_center` has a default `threshold` of 1.0, not 0.1.
 
   All changes are [on the page](docs/reference/photutils-isophote.md#what-changed-from-photutils-311)
   (roadmap 4.7.65).
+- **Isophotes have the names of Photutils 3.2.0**, which renamed most of them and will drop the old
+  ones in 4.0. An old name is an error that shows the new one. The numbers are the same, except that
+  a position angle, `pa`, is now `orientation`, an angle with a unit instead of a number of radians
+  ([old and new names](docs/reference/photutils-isophote.md#names-since-050), roadmap 1.14.56).
+
+  ```python
+  start = EllipseGeometry(x0=60.0, y0=60.0, sma=10.0, eps=0.2, pa=0.5)       # 0.5.0
+  start = EllipseGeometry(x_center=60.0, y_center=60.0, sma=10.0, ellipticity=0.2,
+                          orientation=0.5 * u.rad)                           # now
+  rings = Ellipse(image, start).fit_image(sma0=10.0, maxsma=40.0)            # 0.5.0
+  rings = Ellipse(image, start).fit_image(sma_start=10.0, max_sma=40.0)      # now
+  print(rings.intens, rings.eps, rings.pa)                                   # 0.5.0
+  print(rings.intensity, rings.ellipticity, rings.orientation.to(u.rad))     # now
+  ```
+- **`rng=` instead of `seed=`** in `make_random_cmap`, `ImageDepth`, `SourceGrouper`'s `plot` and a
+  `SegmentationImage`'s `make_cmap` and `reset_cmap`, and **`border=` instead of `border_width=`**
+  in `find_peaks` and `remove_border_labels`: Photutils 3.2.0's names. The old ones are errors that
+  show the new (roadmap 1.14.56).
 - **`WCS` gives wavelengths, frequencies and velocities in metres, hertz and metres per second**
   whatever the header's `CUNITi`, as AstroPy does. Before, an axis in `Angstrom` came in angstroms,
   so a program that maps one now gets other numbers and no error, and `w.wcs.crval`, `cdelt` and
