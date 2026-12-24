@@ -309,7 +309,7 @@ area integrators; an ellipse of semimajor axis `a` takes about `2 pi a` samples,
 | `EllipseSample(np.ma.masked_array(data, mask=m), sma)` | `EllipseSample(data, sma, mask=m)` | A mask is its own argument |
 | `EllipseSample(data, sma, integrmode="spline")` | `ValueError` when made | Photutils raises `KeyError` when sampling |
 | `coeffs, cov = fit_first_and_second_harmonics(phi, values)` | `fit = fit_first_and_second_harmonics(phi, values)`, then `fit.coefficients`, `fit.covariance` | A struct, not a pair; `RuntimeError` also where SciPy raises `TypeError` for too few samples and NumPy `ValueError` for arrays of two lengths |
-| `sample.values[0]` | `sample.values[0, :]` | One index per dimension |
+| `sample.values[0]` | The same | None |
 | `geometry.fix` | A `list[bool]` | Not an array |
 | `Ellipse(np.ma.masked_array(data, mask=m))` | `Ellipse(data, mask=m)` | A mask is its own argument |
 | `Ellipse(data, geometry=g)` | The same | Baryon copies `g`; Photutils' `fit_image` changes the caller's `g` |
