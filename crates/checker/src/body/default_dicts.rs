@@ -4,9 +4,11 @@
 //! Most of it is a class of the library. Three things a class cannot say are here:
 //!
 //! - `defaultdict(list)` names a built-in type as what makes a value, so `list` there stands for
-//!   the empty value of the values' type: `[]`, `{}`, `0`, `0.0`, `""` or `False`.
+//!   the empty value of the values' type: `[]`, `{}`, `set()`, `0`, `0.0`, `""` or
+//!   `False`.
 //! - Its type arguments come from the context, `groups: defaultdict[str, list[int]] =
-//!   defaultdict(list)`, since nothing in the call says what the keys are.
+//!   defaultdict(list)`, since nothing in the call says what the keys are, unless the call
+//!   writes them, `defaultdict[str, list[int]](list)`.
 //! - `d[key]` adds the missing key, so it changes `d` though it is written as a read: a
 //!   read-only parameter cannot be indexed, and a loop over `d` cannot index it either. The value
 //!   stays where it is, so a statement may still name several, `d["a"] + d["b"]`: each is found
@@ -73,6 +75,7 @@ impl<'db> Body<'db> {
         }
         let makes = match value.kind(self.db) {
             TypeKind::List(_) => name == "list",
+            TypeKind::Dict { .. } if value.set_item(self.db).is_some() => name == "set",
             TypeKind::Dict { .. } => name == "dict",
             TypeKind::Str => name == "str",
             TypeKind::Primitive(Primitive::Integer(_)) => name == "int",
@@ -107,6 +110,7 @@ impl<'db> Body<'db> {
         let value = match written {
             "list" => "list[int]",
             "dict" => "dict[str, int]",
+            "set" => "set[str]",
             "str" | "float" | "bool" => written,
             _ => "int",
         };
