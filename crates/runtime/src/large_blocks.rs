@@ -39,6 +39,9 @@
 //! The price is memory for an array of zeros of such a size that a program writes only in part:
 //! each write brings in 2 MiB where it brought in 4 KiB, as in arrays of every other size.
 //!
+//! An array of zeros is written to once in each of its small pages when it is made
+//! (`large_blocks/zeros.rs`), so that threads that add into it do not wait for each other.
+//!
 //! An array of single bytes is left where the system puts it, and only asks for its pages: a text is
 //! one, and a text the runtime built, or that `text += piece` grew with the system's `realloc`
 //! (roadmap 1.13.37), lies in a block of its own that `place` never saw.
@@ -56,18 +59,24 @@
 mod kept;
 #[cfg(target_os = "linux")]
 mod limits;
+#[cfg(target_os = "linux")]
+mod zeros;
 
 use std::alloc::Layout;
 use std::ptr::NonNull;
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) use elsewhere::{allocate, apart, deallocate, freed, plain, raise, release, whole};
+pub(crate) use elsewhere::{
+    allocate, apart, deallocate, freed, plain, raise, release, touch, whole,
+};
 #[cfg(target_os = "linux")]
 pub(crate) use kept::release;
 #[cfg(target_os = "linux")]
 pub(crate) use limits::{apart, freed, raise};
 #[cfg(target_os = "linux")]
 pub(crate) use linux::{allocate, deallocate, plain, whole};
+#[cfg(target_os = "linux")]
+pub(crate) use zeros::touch;
 
 /// The size from which an allocation calls [`raise`]: 16 KiB, so that a loop over eight or more
 /// arrays of that size, or over four of 100 by 100 `f64`, keeps their memory. The `memory` module
@@ -108,9 +117,12 @@ mod linux {
     /// A line of the cache, the alignment of every array placed here.
     pub(super) const LINE: usize = 64;
 
+    /// The smallest page of Linux, the one of x86-64. `madvise` takes no address inside one.
+    pub(super) const PAGE: usize = 4096;
+
     /// The power of two that divides the size of an array with small pages: 1 MiB. A 512 by 256
     /// array of `f64` is the smallest that has it.
-    const SCATTERED: usize = 1 << 20;
+    pub(super) const SCATTERED: usize = 1 << 20;
 
     /// The longest array that has large pages whatever divides its size: 32 MiB, a 2048 by 2048
     /// image of `f64` (roadmap 2.46).
@@ -264,8 +276,6 @@ mod linux {
         }
         /// `MADV_HUGEPAGE`, the same on every architecture Baryon builds for.
         const HUGE_PAGES: i32 = 14;
-        /// The smallest page `madvise` takes an address on.
-        const PAGE: usize = 4096;
         let skipped = block.addr().next_multiple_of(PAGE) - block.addr();
         // SAFETY: the range starts at the first page boundary in the block, less than a page in,
         // and ends with the block, so it lies inside memory just allocated. The advice changes
@@ -312,6 +322,14 @@ mod elsewhere {
     pub(crate) fn plain(block: *mut u8, _: Layout) -> *mut u8 {
         block
     }
+
+    /// Nothing: the system chose the pages.
+    ///
+    /// # Safety
+    ///
+    /// None is needed; the signature is that of Linux.
+    #[allow(unsafe_code, reason = "has the signature of the Linux function")]
+    pub(crate) unsafe fn touch(_: NonNull<u8>, _: usize) {}
 
     /// Never called, since `whole` gives no block.
     ///

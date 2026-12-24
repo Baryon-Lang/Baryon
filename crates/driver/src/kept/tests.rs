@@ -4,6 +4,7 @@
 use super::*;
 use crate::BuildOptions;
 use driver::Profile;
+use std::collections::HashSet;
 
 /// An empty cache folder for the test `name`.
 fn cache(name: &str) -> PathBuf {
@@ -275,4 +276,16 @@ fn a_program_with_blas_is_always_built() {
         ..options(Profile::Debug)
     };
     assert!(Inputs::gather(Path::new("/sim"), &[], blas).is_none());
+}
+
+/// Tests run at once in one process, and a Mac's clock counts microseconds.
+#[test]
+fn threads_give_different_names_at_the_same_time() {
+    let names = || -> HashSet<String> { (0..20_000).map(|_| new_name("probe")).collect() };
+    let made: Vec<HashSet<String>> = thread::scope(|scope| {
+        let threads = [names; 4].map(|names| scope.spawn(names));
+        threads.map(|thread| thread.join().unwrap()).into()
+    });
+    let all: HashSet<&String> = made.iter().flatten().collect();
+    assert_eq!(all.len(), made.iter().map(HashSet::len).sum::<usize>());
 }

@@ -24,12 +24,37 @@ const WRITTEN_NUMBERS: usize = 32;
 impl<'db> Builder<'db> {
     /// The number a unit read as a value is in the compiled program, when `node` is one: the
     /// constant one, whatever the expression, `u.km`, `u.km / u.s` or `distance.unit`. The
-    /// unit is known from the type alone, so nothing of the expression is computed.
-    pub(crate) fn unit_constant(&self, node: NodeId) -> Option<Operand<'db>> {
+    /// unit is known from the type alone, so only the [calls](Self::unit_calls) in the
+    /// expression are computed.
+    pub(crate) fn unit_constant(&mut self, node: NodeId) -> Option<Operand<'db>> {
         match self.typed.expression(node)?.kind(self.db) {
-            TypeKind::Unit(_) => Some(Operand::Constant(float_constant(self.ty(node), 1.0))),
+            TypeKind::Unit(_) => {
+                self.unit_calls(node);
+                Some(Operand::Constant(float_constant(self.ty(node), 1.0)))
+            }
             _ => None,
         }
+    }
+
+    /// Runs the calls in `node`, a unit whose type already tells what it is, where they have not
+    /// run yet: `items.pop().unit` still takes the last item, and `read(path).unit` may raise
+    /// (issue #3184). Their values are dropped at the end of the statement. A unit with no call
+    /// in it, such as `u.km` or `distance.unit`, costs nothing.
+    ///
+    /// A conditional, `a().unit if near else b().unit`, is computed whole, so only the branch
+    /// taken runs, and a unit computed early already is not computed again.
+    pub(crate) fn unit_calls(&mut self, node: NodeId) {
+        if self.is_evaluated(node) {
+            return;
+        }
+        if self.tree.kind(node) == SyntaxKind::Conditional {
+            let ty = self.ty(node);
+            let whole = self.temporary(ty, node);
+            return self.conditional(&Place::from(whole), ty, node);
+        }
+        let parts: Vec<NodeId> = self.tree.children(node).collect();
+        let evaluated = self.evaluate_in_order(&parts);
+        self.forget_evaluated(&evaluated);
     }
 
     /// The list of `node` when it is a list times or divided by a unit, `[1, 2] * u.deg`, which

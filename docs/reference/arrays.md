@@ -83,9 +83,13 @@ memory that none uses goes back to the system. The block of such an array is 2,5
 the array, so that a loop never reads and writes at the same place of two pages at once, which makes
 a processor wait.
 
-`Array.zeros` of more than 2.5 MiB always asks the system for new memory, which it clears only where
-the program writes. A smaller one is filled with zeros at once, since several threads that first
-write its small pages would wait for each other.
+`Array.zeros` of up to 2.5 MiB is filled with zeros at once. A longer one asks the system for new
+memory, whose large pages are cleared only where the program writes. Its small pages are cleared
+when it is made, on every core, since threads that add into them, as `a[i, j] += x` in a `prange`
+loop does, would wait for each other. Small pages are those at the two ends of an array, up to 4 MiB
+together, and all those of an array of less than 4 MiB or of the long ones above, such as 4096 by
+4096 `f64`, which takes 9 ms on four cores. Where Linux is set to give no large pages, every page is
+small.
 
 A new array is contiguous. A view (a slice) has an offset and a stride per dimension, which is how a
 view can skip elements or pick a column without copying.
@@ -150,8 +154,9 @@ For an array with missing values write `Array[f64 | None, 1]` itself.
 
 `Array.zeros` of numbers or `bool`s costs no pass over a large array: the operating system hands out
 memory that already holds zeros, and each part takes real memory only when the program first touches
-it. So start from `zeros`, not `ones` or `fill`, when a loop is about to write every element, above
-all a [`prange`](parallel-loops.md) loop, whose cores then share that first touch too.
+it, but for the parts that [Layout](#layout) says are cleared at once. So start from `zeros`, not
+`ones` or `fill`, when a loop is about to write every element, above all a
+[`prange`](parallel-loops.md) loop, whose cores then share that first touch too.
 
 A [union](structs.md#unions-of-structs) has no zero or one either, so `Array.zeros` and
 `Array.ones` of a union are errors: no member is picked to stand for the union. Name the members

@@ -2296,16 +2296,21 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A call in SciPy's own order, `ndimage.map_coordinates(image, places, None, 3)`, is told which
   arguments go by name, and `ax.scatter(x, y, c="crimson")` is told to write `color="crimson"`
   (roadmap 1.7.150).
+- `Array.zeros` of more than 32 MiB whose size 1 MiB divides, as one of 4096 by 4096 numbers, has
+  its memory cleared when it is made, on every core, so that a `prange` loop that adds into it,
+  `result[i, j] += x`, does not wait for the system: 0.020 s on four cores, 0.042 in 0.5.0
+  ([Layout](docs/reference/arrays.md#layout), roadmap 2.58).
+- Smaller arrays from `Array.zeros` too, of 2.5 MiB or more: the first `prange` loop that adds into
+  one takes 0.5 ms for 640 by 640 numbers on four cores, 0.8 in 0.5.0, and 4.9 for 2048 by 2048, 8.9
+  in 0.5.0. The same holds on a Linux that is set to give no large pages (roadmap 2.59).
+- `a.copy()` of more than about 100 MB, as of an 8192 by 8192 array of `f64`, is as fast as in
+  0.5.0: 0.15 s where it took 0.22 since that change (roadmap 2.60).
 
 ### Fixed
 
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).
-- A call in the unit given to `.to(...)`, `.to_value(...)` or `Quantity(value, unit)` runs:
-  `q.to(items.pop().unit)` takes the last item and `q.to(measure(x).unit)` may raise. The call was
-  skipped without a word ([#3194](https://github.com/Baryon-Lang/Baryon/issues/3194), found by
-  Claude, roadmap 1.9.2239).
 - A list that holds only `None`, `[None, None]`, builds and prints, as does a struct, a tuple or a
   dict whose type argument is `None`; the build stopped inside the compiler
   ([#2286](https://github.com/Baryon-Lang/Baryon/issues/2286), found by Neon, roadmap 1.9.1434).
@@ -2666,6 +2671,14 @@ Changes merged since 0.5.0. They become the notes of the next release.
   single form does: `percentile(x, [2, 50, 97.5])` was an error, and `[2.5, 50, 97.5]` was not
   ([#3151](https://github.com/Baryon-Lang/Baryon/issues/3151), found by Claude, roadmap
   1.9.2231).
+- A call runs when only the `.unit` of its result is read: `items.pop().unit` takes the last item
+  and `measure(x).unit` may raise, in `print` and an f-string too. Development builds after 0.5.0
+  skipped the call ([#3184](https://github.com/Baryon-Lang/Baryon/issues/3184), found by Claude,
+  roadmap 3.13.57).
+- A call in the unit given to `.to(...)`, `.to_value(...)` or `Quantity(value, unit)` runs:
+  `q.to(items.pop().unit)` takes the last item and `q.to(measure(x).unit)` may raise. The call was
+  skipped without a word ([#3194](https://github.com/Baryon-Lang/Baryon/issues/3194), found by
+  Claude, roadmap 1.9.2239).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

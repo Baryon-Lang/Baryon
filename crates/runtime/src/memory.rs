@@ -130,8 +130,8 @@ fn allocate_large(layout: Layout) -> *mut u8 {
 /// Pages the system hands out empty are filled by the threads that first write them, and with pages
 /// of 4 KiB those threads wait for each other in the system: measuring the sources of a 512 by 512
 /// image, whose arrays have 2 MiB, took 73 ms on four cores with `calloc` and takes 40 with the
-/// zeros written here (roadmap 2.49). A larger array gains from a `prange` loop that fills it on
-/// every core. For the smallest blocks `calloc` is slower too, by about 8 ns, since glibc's does
+/// zeros written here (roadmap 2.49). A larger array gains from having its pages cleared on every
+/// core. For the smallest blocks `calloc` is slower too, by about 8 ns, since glibc's does
 /// not use the blocks that `malloc` keeps at hand for each thread.
 const WRITTEN_ZEROS: usize = large_blocks::KEPT;
 
@@ -141,7 +141,7 @@ const WRITTEN_ZEROS: usize = large_blocks::KEPT;
 ///
 /// Cost: one pass over the memory below [`WRITTEN_ZEROS`] bytes. The system allocator maps a larger
 /// request as fresh pages, which the operating system zeroes as each is first touched, so that
-/// costs no pass.
+/// costs no pass over its large pages. `large_blocks::touch` has it clear the small ones at once.
 ///
 /// # Errors
 ///
@@ -187,7 +187,14 @@ fn allocate_zeroed_large(layout: Layout) -> Result<NonNull<u8>, Failure<'static>
         ),
     };
     match NonNull::new(pointer) {
-        Some(pointer) => Ok(pointer),
+        Some(pointer) => {
+            // SAFETY: the allocation holds `layout.size()` zeros and nothing else refers to it.
+            #[allow(unsafe_code, reason = "writes into the new block")]
+            unsafe {
+                large_blocks::touch(pointer, layout.size());
+            }
+            Ok(pointer)
+        }
         None => again(layout.size(), || allocate_zeroed_large(layout)),
     }
 }
