@@ -36,6 +36,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `raise ValueError`, the class alone, raises the error built with no arguments, and the built-in
   errors that hold a message may leave it out
   ([Errors](docs/reference/errors.md#functions-that-can-fail), roadmap 1.7.121.3).
+- `if __name__ == "__main__": main()` may end a file, as in Python
+  ([Source files](docs/reference/syntax.md#source-files), roadmap 1.7.121.5).
 - `float("nan")`, `float("inf")` and `int("42")`,
   [a literal that writes a number](docs/reference/types.md#indexing-slicing-and-methods), need no `try`
   and can be `Final` constants (roadmap 1.7.121.6).

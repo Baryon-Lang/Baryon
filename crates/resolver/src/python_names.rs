@@ -160,6 +160,11 @@ pub(crate) fn built_in_note(name: &str) -> Option<String> {
         "plt" => "import it first: `import byplot as plt`",
         "Series" => "a column is an array: `Array([1.0, 2.0])`",
         "read_csv" => "write `DataFrame.read_csv(path)`",
+        "__name__" => {
+            "a program always starts at `main`, so nothing needs to ask: `if __name__ == \
+             \"__main__\": main()` is accepted as a file's last lines, in only that shape. Put \
+             other code in `main`, which ends with `sys.exit(status)` to give a status"
+        }
         "exit" | "quit" => "write `sys.exit()`, after `import sys`",
         _ => return None,
     };
