@@ -28,4 +28,6 @@ def main() -> Raises[None, OSError | StopIteration]:
     spaced = ["a;  'b;c'; d", " x;y"]
     for row in csv.reader(spaced, delimiter=";", quotechar="'", skipinitialspace=True):
         print(row)
+    columns = ["  1   2.5 \n", "a  'b  c'  d", "   ", "\n"]
+    print([r for r in csv.reader(columns, delimiter=" ", quotechar="'", skipinitialspace=True)])
     print([r for r in csv.reader(["1,2", "3,4"])])

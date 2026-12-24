@@ -38,9 +38,13 @@ class Reader(Struct):
         if line == "":
             return []
         cells = line.split(self._delimiter)
-        if self._skipinitialspace:
-            return [cell.lstrip(" ") for cell in cells]
-        return cells
+        if not self._skipinitialspace:
+            return cells
+        if self._delimiter == " ":
+            # Every space at the start of a cell is skipped, so a run of them is one delimiter.
+            last = len(cells) - 1
+            return [cell.copy() for i, cell in enumerate(cells) if len(cell) > 0 or i == last]
+        return [cell.lstrip(" ") for cell in cells]
 
 
 def _quoted_row(rows: InOut[Reader]) -> list[str]:
@@ -52,6 +56,8 @@ def _quoted_row(rows: InOut[Reader]) -> list[str]:
     row: list[str] = []
     cell = ""
     inside = False
+    # Whether the delimiter is a space, and spaces at the start of a cell are skipped.
+    spaced = rows._skipinitialspace and rows._delimiter == " "
     # Whether the cell so far had quotes around it, and whether they closed just now.
     quoted = False
     closed = False
@@ -73,7 +79,9 @@ def _quoted_row(rows: InOut[Reader]) -> list[str]:
             closed = False
             text = piece.rstrip("\r\n") if last else piece.copy()
             for j, part in enumerate(text.split(rows._delimiter)):
-                if j > 0:
+                # A space that starts a cell is skipped, and is then no delimiter.
+                skipped = spaced and len(cell) == 0 and not quoted
+                if j > 0 and not skipped:
                     row.append(cell)
                     cell = ""
                     quoted = False
