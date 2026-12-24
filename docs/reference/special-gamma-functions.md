@@ -201,15 +201,18 @@ def main():
 How each is computed:
 
 - **P and Q** share a prefix xᵃ e⁻ˣ / Γ(a). Below x = a + 1, P is the series
-  Σ xⁿ / ((a + 1)⋯(a + n)) times the prefix; above, Q is Legendre's continued fraction,
-  evaluated by Lentz's method. The other is 1 minus the one computed. For `a` below 1 and `x`
+  Σ xⁿ / ((a + 1)⋯(a + n)) times the prefix, four terms to a division; above, Q is Legendre's
+  continued fraction, whose convergents are carried as numerator and denominator so that only the
+  last step divides (roadmap 3.18.42). The other is 1 minus the one computed. For `a` below 1
+  and `x`
   below 2, where P is near 1, both come from a series in which 1 − P has no cancellation.
   From a = 1e7 up, where the series and the fraction would need several √a steps near the
   mean, both come from Temme's uniform expansion (DLMF 8.12.3), ½ erfc(η √(a/2)) plus
   e^(−aη²/2)/√(2πa) (c₀(η) + c₁(η)/a), whose next term is below 1e-16 of the last.
-- **Iₓ(a, b)** is the continued fraction of Abramowitz and Stegun 26.5.8 times the prefix
-  xᵃ (1 − x)ᵇ / (a B(a, b)), below the mean (a + 1)/(a + b + 2); above it, the same fraction of
-  the mirrored shapes gives the complement. For a shape below 1 with `x` close to its own end,
+- **Iₓ(a, b)** is the continued fraction of DiDonato and Morris (Algorithm 708, equation 9), carried
+  the same way, times the prefix xᵃ (1 − x)ᵇ / B(a, b), below the mean
+  (a + 1)/(a + b + 2); above it, the same fraction of the mirrored shapes
+  gives the complement. For a shape below 1 with `x` close to its own end,
   where the value is near 1, a power series in `x` gives both the value and its complement.
   With one shape from 1e6 and the other below 2e-3 times it, its square at most 100 times it,
   the value is near Q(b, u) with u = −(a + (b − 1)/2) log x, for `a` the large shape: past

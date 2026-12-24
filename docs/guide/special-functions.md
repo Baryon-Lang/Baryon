@@ -217,9 +217,9 @@ means SciPy was faster.
 | `jv(2.5, x)` | 0 to 100 | 2.00 | 3.24 | 0.6 |
 | `kv(1.3, x)` | 0.01 to 50 | 1.21 | 2.69 | 0.5 |
 | `airy(x)` | −20 to 20 | 6.85 | 9.00 | 0.8 |
-| `gammainc(3.7, x)` | 0 to 20 | 1.56 | 0.93 | 1.7 |
-| `betainc(2.5, 3.5, x)` | 0 to 1 | 3.46 | 2.70 | 1.3 |
-| `stdtr(5.0, x)` | −10 to 10 | 3.07 | 1.61 | 1.9 |
+| `gammainc(3.7, x)` | 0 to 20 | 0.90 | 0.93 | 1.0 |
+| `betainc(2.5, 3.5, x)` | 0 to 1 | 1.53 | 2.70 | 0.6 |
+| `stdtr(5.0, x)` | −10 to 10 | 1.37 | 1.61 | 0.9 |
 | `ellipk(m)` | −10 to 1 | 0.23 | 0.19 | 1.2 |
 | `ellipe(m)` | −10 to 1 | 0.23 | 0.19 | 1.2 |
 | `expi(x)` | −50 to 50 | 1.46 | 2.48 | 0.6 |
@@ -249,6 +249,7 @@ calls; the first six rows were measured on another machine.
 | `gamma`, `gammaln`, `digamma` | 0.21, 0.21, 0.20 | 0.15, 0.11, 0.09 | Fitted formulas in place of series and logarithms |
 | `kv`, `j0` | 3.45, 0.36 | 1.21, 0.27 | `kv` no longer finds I on the way; `j0` is a fitted polynomial below 5 |
 | `erf`, `erfc` | 0.23, 0.23 | 0.11, 0.18 | Fitted polynomials in place of an exponential, and one division fewer |
+| `gammainc`, `betainc`, `stdtr` | 1.56, 3.46, 3.07 | 0.90, 1.53, 1.37 | Continued fractions that divide only at the last step |
 
 [`bench/special`](../../bench/special/README.md) holds both programs, to run on your own machine.
 
