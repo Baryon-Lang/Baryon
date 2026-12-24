@@ -172,7 +172,8 @@ impl<'db> Builder<'db> {
     }
 
     /// `array.between(left, right, inclusive=...)`, the call `node`, of an array of `element`s: a
-    /// mask. Numbers are compared as `f64`s unless all three are whole.
+    /// mask. Whole numbers are compared as they are when all three are of one type, or as `i64`s,
+    /// and others as `f64`s.
     fn between(&mut self, array: NodeId, element: Type<'db>, node: NodeId) -> Option<Local> {
         let low = self.walk_given(node, 0, "left")?;
         let high = self.walk_given(node, 1, "right")?;
@@ -190,14 +191,19 @@ impl<'db> Builder<'db> {
             read = vec![self.borrow(array), self.borrow(low), self.borrow(high)];
             ("texts_between", Vec::new())
         } else {
-            let whole = [element, self.ty(low), self.ty(high)]
-                .into_iter()
-                .all(|ty| is_whole(self, ty))
+            let types = [element, self.ty(low), self.ty(high)];
+            let whole = types.into_iter().all(|ty| is_whole(self, ty))
                 && matches!(self.ty(array).kind(self.db), TypeKind::Array { .. });
-            let through = if whole { int } else { self.float_type() };
+            // Numbers of one type stay in it: a `u64` may be past the largest `i64`.
+            let one_type = types.into_iter().all(|ty| ty == element);
+            let through = match (whole, one_type) {
+                (true, true) => element,
+                (true, false) => int,
+                (false, _) => self.float_type(),
+            };
             let values = if whole {
                 let source = self.borrow(array);
-                self.converted(source, element, int, node)
+                self.converted(source, element, through, node)
             } else {
                 self.floats_of(array, node)?
             };
@@ -396,7 +402,7 @@ impl<'db> Builder<'db> {
         for key in keys {
             order = self.keyed_rows(order, key, node)?;
         }
-        let key = self.group_key(keys, false, node)?;
+        let (key, _) = self.group_key(keys, false, node)?;
         let read = vec![key, Place::from(order), rising];
         let order = self.frame_call("ordered", vec![int], read, positions, node)?;
         self.drop_later(order);

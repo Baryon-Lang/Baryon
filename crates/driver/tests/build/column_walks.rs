@@ -191,3 +191,62 @@ fn a_window_too_short_for_its_values_panics() {
     let message = "min_periods 3 must be <= window 2";
     assert!(stderr(&ran).contains(message), "{}", stderr(&ran));
 }
+
+/// Classes of the program's own with methods of the names that a frame's or a column's chains
+/// have. What stands before the first dot takes its argument, so checking it twice would report
+/// `names` as moved.
+const OWN_METHODS: &str = r#"
+class Runs(Struct):
+    size: int
+
+    def sum(self) -> int:
+        return self.size
+
+    def rank(self) -> int:
+        return -self.size
+
+    def agg(self, how: str) -> str:
+        return f"{how} of {self.size}"
+
+    def head(self, n: int) -> int:
+        return self.size + n
+
+
+class Track(Struct):
+    names: list[str]
+
+    def rolling(self, n: int) -> Array[f64, 1]:
+        return Array([f64(len(name) * n) for name in self.names])
+
+    def groupby(self, n: int) -> Runs:
+        return Runs(len(self.names) * n)
+
+
+def make(names: Owned[list[str]]) -> Track:
+    return Track(names)
+
+
+def main():
+    a = ["one", "three"]
+    print(make(a).rolling(3).mean())
+    b = ["one", "three"]
+    print(make(b).groupby(3).sum())
+    c = ["one", "three"]
+    print(make(c).groupby(3).rank())
+    d = ["one", "three"]
+    print(make(d).groupby(3).agg("sum"))
+    e = ["one", "three"]
+    print(make(e).groupby(3).head(2))
+    most = u64(9223372036854775807) * u64(2)
+    large = Array([u64(5), most])
+    print(large.between(1, 9), large.between(u64(6), most))
+"#;
+
+#[test]
+fn a_class_may_have_methods_of_the_same_names() {
+    let (printed, _) = run("column_own_methods", OWN_METHODS, &[], &[]).unwrap();
+    assert_eq!(
+        printed,
+        "12.0\n6\n-6\nsum of 6\n8\n[ True False] [False  True]\n"
+    );
+}

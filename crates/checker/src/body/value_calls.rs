@@ -7,7 +7,7 @@
 use super::calls::Arguments;
 use super::{Body, relations};
 use crate::passing::one_way;
-use syntax::NodeId;
+use syntax::{NodeId, Role, SyntaxKind};
 use types::{Callee, Mode, Parameter, Signature, Type, TypeKind};
 
 impl<'db> Body<'db> {
@@ -24,11 +24,31 @@ impl<'db> Body<'db> {
         if let Some(table) = self.fits_from_columns(node, function, arguments) {
             return table;
         }
+        // The forms of a chain check what stands before it first, and the call is a method of a
+        // type of the program's own when that is no frame or column: it is not checked again then.
+        let receiver = self.chain_receiver(function);
         let grouped = self.grouped_call(node, function, arguments);
         let known = grouped
             .or_else(|| self.text_column_call(node, function, arguments))
             .or_else(|| self.window_call(node, function, arguments));
-        known.unwrap_or_else(|| self.method_call(node, function, arguments, expected))
+        let found = known.unwrap_or_else(|| self.method_call(node, function, arguments, expected));
+        self.forget_early(receiver.as_slice());
+        found
+    }
+
+    /// The expression a chain of two calls starts from, when `function` is the callee of the
+    /// second: `df` for `df.groupby("key").sum`, `df.groupby("key")["a"].sum` and
+    /// `df.groupby("key").a.sum`, and `a` for `a.rolling(3).mean`. `None` for any other callee.
+    fn chain_receiver(&self, function: NodeId) -> Option<NodeId> {
+        let value = self.tree.child(function, Role::Value)?;
+        let call = match self.tree.kind(value) {
+            SyntaxKind::Subscript | SyntaxKind::Attribute => self.tree.child(value, Role::Value)?,
+            _ => value,
+        };
+        let first = (self.tree.kind(call) == SyntaxKind::Call)
+            .then(|| self.tree.child(call, Role::Function))?
+            .filter(|&first| self.tree.kind(first) == SyntaxKind::Attribute)?;
+        self.tree.child(first, Role::Value)
     }
 
     /// A call to a value, such as a `Callable` parameter or a struct with `__call__`. `node` is

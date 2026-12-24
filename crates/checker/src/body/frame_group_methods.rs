@@ -120,7 +120,7 @@ impl<'db> Body<'db> {
         (frame, grouping, chosen): (NodeId, NodeId, Chosen),
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
-        let base = self.expression(frame, None);
+        let base = self.check_early(frame, None);
         let TypeKind::DataFrame { columns, .. } = base.kind(self.db) else {
             return None;
         };

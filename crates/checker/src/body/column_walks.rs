@@ -164,7 +164,7 @@ impl<'db> Body<'db> {
             return None;
         }
         let array = self.tree.child(rolling, Role::Value)?;
-        let base = self.expression(array, None);
+        let base = self.check_early(array, None);
         let (&TypeKind::Array { element, rank: 1 } | &TypeKind::OptionalArray(element)) =
             base.kind(self.db)
         else {
@@ -212,7 +212,7 @@ impl<'db> Body<'db> {
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
         let (frame, grouping, chosen) = self.grouped_method(function, &GROUP_WALKS)?;
-        let base = self.expression(frame, None);
+        let base = self.check_early(frame, None);
         if !matches!(base.kind(self.db), TypeKind::DataFrame { .. }) {
             return None;
         }

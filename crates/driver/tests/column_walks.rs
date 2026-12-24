@@ -224,3 +224,12 @@ error: expected `i64`, found `Array[f64, 1]`
 fn walks_of_a_column_are_typed_and_checked() {
     assert_eq!(check_one(PROGRAM), EXPECTED);
 }
+
+#[test]
+fn a_mistake_before_a_chain_is_one_error() {
+    let found = check_one("def f(m: Array[f64, 2]) -> None:\n    a = m[1].groupby(2).sum()\n");
+    assert_eq!(found.matches("error:").count(), 1, "{found}");
+    let found =
+        check_one("def f(m: Array[f64, 1]) -> None:\n    a = (m + \"b\").rolling(2).sum()\n");
+    assert_eq!(found.matches("error:").count(), 1, "{found}");
+}

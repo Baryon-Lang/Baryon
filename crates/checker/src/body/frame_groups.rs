@@ -53,7 +53,7 @@ impl<'db> Body<'db> {
         frame: NodeId,
         arguments: &Arguments,
     ) -> Option<Type<'db>> {
-        let base = self.expression(frame, None);
+        let base = self.check_early(frame, None);
         let TypeKind::DataFrame { .. } = base.kind(self.db) else {
             return None;
         };
