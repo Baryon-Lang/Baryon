@@ -518,7 +518,7 @@ def change(xss: InOut[list[list[int]]]):
     let body = lowered.lines().find(|line| line.starts_with("body0:"));
     assert_eq!(
         body,
-        Some("body0: fn(_1: Owned[i64], _2: InOut[list[list[i64]]]) -> None {"),
+        Some("body0: fn(_1: Owned[i64], _2: InOut[list[list[i64]]], _3: Owned[i64]) -> None {"),
         "{lowered}"
     );
 }
