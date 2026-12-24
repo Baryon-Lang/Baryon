@@ -1568,6 +1568,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   unit that is not an angle now raises `ValueError` when the header is read
   ([#2788](https://github.com/Baryon-Lang/Baryon/issues/2788), found by Claude, roadmap
   4.2.19.25).
+- A sum of quantities in two units, inside an expression that calls a function, converts its right
+  side once: `(heights() + 3.0 * u.km) / second()` multiplied it by 1000 twice
+  ([#2800](https://github.com/Baryon-Lang/Baryon/issues/2800), found by Claude, roadmap 1.9.2192).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
