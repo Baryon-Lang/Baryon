@@ -12,9 +12,10 @@ from math import atan2, cos, hypot, nan, pi, sin
 
 from astrobaryon_wcs_project import SIN, TAN, distance, height, is_zenithal
 from astrobaryon_wcs_shapes import to_native, to_plane
-from astrobaryon_wcs_sip import Sip, distorted
+from astrobaryon_wcs_sip import Sip
 from astrobaryon_wcs_sphere import Pole, beside, celestial, native_of, wrapped
 from astrobaryon_wcs_steps import Setup, to_offsets, to_world
+from astrobaryon_wcs_tables import Tables, moved
 from astrobaryon_wcs_tpv import bent, unbent
 from astrobaryon_wcs_trig import R2D, atan2d, cosd, sind
 
@@ -242,6 +243,7 @@ def _joined(blocks: Owned[Array[f64, 2]], count: int) -> Array[f64, 1]:
 def _world_block(
     ready: Setup,
     sip: Sip | None,
+    tables: Tables | None,
     x: Array[f64, 1],
     y: Array[f64, 1],
     shift: f64,
@@ -253,24 +255,25 @@ def _world_block(
     for k in range(first.shape[0]):
         u = x[start + k] + shift
         v = y[start + k] + shift
-        if sip is not None:
-            u, v = distorted(sip, u, v)
+        if sip is not None or tables is not None:
+            u, v = moved(sip, tables, u, v)
         first[k] = u
         second[k] = v
     _worlds(ready, first, second)
 
 
 def worlds_of(
-    ready: Setup, sip: Sip | None, x: Array[f64, 1], y: Array[f64, 1], shift: f64,
+    ready: Setup, sip: Sip | None, tables: Tables | None, x: Array[f64, 1], y: Array[f64, 1],
+    shift: f64,
 ) -> tuple[Array[f64, 1], Array[f64, 1]]:
     """The world coordinates in axis order of the pixels `(x, y)`, which `shift` turns 1-based,
-    moved first by the distortion `sip` when there is one. Cost: one pass over the points, on
+    moved first by the distortions `sip` and `tables` if any. Cost: one pass over the points, on
     every core for `MANY` blocks or more."""
     n = x.shape[0]
     if n <= BLOCK:
         lng = Array.zeros(n)
         lat = Array.zeros(n)
-        _world_block(ready, sip, x, y, shift, 0, lng, lat)
+        _world_block(ready, sip, tables, x, y, shift, 0, lng, lat)
         return (lng, lat)
     count = (n + BLOCK - 1) // BLOCK
     first = Array.zeros((count, BLOCK))
@@ -279,12 +282,16 @@ def worlds_of(
         for block in range(count):
             start = block * BLOCK
             size = min(BLOCK, n - start)
-            _world_block(ready, sip, x, y, shift, start, first[block, :size], second[block, :size])
+            _world_block(
+                ready, sip, tables, x, y, shift, start, first[block, :size], second[block, :size],
+            )
     else:
         for block in prange(count):
             start = block * BLOCK
             size = min(BLOCK, n - start)
-            _world_block(ready, sip, x, y, shift, start, first[block, :size], second[block, :size])
+            _world_block(
+                ready, sip, tables, x, y, shift, start, first[block, :size], second[block, :size],
+            )
     return (_joined(first, n), _joined(second, n))
 
 
