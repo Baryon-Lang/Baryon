@@ -255,33 +255,25 @@ fn(_1: tuple[i64, bool]) -> i64 {
     );
 }
 
-/// Capturing a value that owns memory from a subject the function owns would move part of
-/// the subject, which is not built yet. From a read-only parameter, the capture borrows its
-/// part instead and is built (roadmap 1.9.50).
+/// Capturing a value that owns memory names its part of the subject in place, whether the
+/// subject is the function's own or its caller's (decision 0032, roadmap 1.7.63).
 #[test]
-fn captures_of_owning_values_are_not_lowered_yet() {
+fn captures_of_owning_values_name_their_part_in_place() {
     let program = r"
 def first(names: Owned[tuple[str, i64]]) -> i64:
     match names:
         case (name, count):
-            return count
+            return len(name) + count
 ";
-    assert_eq!(
-        lower(program, &["first"]),
-        r"error: lowering does not handle moving a captured value out of its subject yet
- --> main.byn:3:15
-  |
-3 |         case (name, count):
-  |               ^^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"
-    );
+    let body = lower(program, &["first"]);
+    assert!(body.contains("_1.0"), "{body}");
+    assert!(!body.contains("move _1"), "{body}");
 }
 
-/// `match` on a `str`, or on a tuple holding one, is an error that names `match` and points
-/// at the case; the backend stopped on the `str` with a message that named neither (roadmap
-/// 1.9.258).
+/// A string literal in a pattern is compared with the text it stands for, in place, a whole
+/// subject and an item of a tuple alike (roadmap 1.7.63).
 #[test]
-fn match_on_text_is_an_error_that_names_it() {
+fn text_patterns_compare_in_place() {
     let program = r#"
 def code(s: str) -> i64:
     match s:
@@ -297,24 +289,10 @@ def pair(p: tuple[i64, str]) -> i64:
         case _:
             return 0
 "#;
-    assert_eq!(
-        lower(program, &["code"]),
-        r#"error: lowering does not handle `match` on `str` yet
- --> main.byn:3:14
-  |
-3 |         case "a":
-  |              ^^^ not lowered yet
-  = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"#
-    );
-    assert_eq!(
-        lower(program, &["pair"]),
-        r#"error: lowering does not handle `match` on `str` yet
-  --> main.byn:10:18
-   |
-10 |         case (1, "a"):
-   |                  ^^^ not lowered yet
-   = note: the compiler lowers more of the language as roadmap item 1.9.3 continues"#
-    );
+    let whole = lower(program, &["code"]);
+    assert!(whole.contains("call str comparison(_1, _3)"), "{whole}");
+    let item = lower(program, &["pair"]);
+    assert!(item.contains("call str comparison(_1.1, "), "{item}");
 }
 
 /// A case on a union reads the member it holds, switches to the next case unless it is the one

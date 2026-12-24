@@ -10,13 +10,13 @@ and `--run` for `watch`.
 | --- | --- |
 | [`baryon check <directory>`](#baryon-check) | Reports every error and warning in the package |
 | [`baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>`](#baryon-build) | Compiles the package into the executable `output` |
-| [`baryon run [--release] [--blas] [--timings] [-W <filter>] <directory>`](#baryon-run) | Builds the package and runs it |
+| [`baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]`](#baryon-run) | Builds the package and runs it with the arguments after `--` |
 | [`baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory>`](#baryon-test) | Builds and runs every `@test` function, or those whose name contains `text` |
 | [`baryon watch [--release] [--blas] [--run] <directory> <output>`](#baryon-watch) | Builds the package, then rebuilds it each time a file is saved |
 | [`baryon doc <directory> <output>`](#baryon-doc) | Writes the package's documentation as Markdown |
 | [`baryon lsp`](#baryon-lsp) | Runs the language server an editor talks to |
 | `baryon --version` | Prints the release, such as `baryon 0.5.0`; put it in a bug report |
-| `baryon --help` | Prints the usage line |
+| `baryon --help` | Lists every command and option, with a line on each |
 
 ## Installing
 
@@ -47,7 +47,8 @@ the opaque pointers the backend emits. `check`, `doc` and `lsp` do not need it.
   can find it, and links with the system linker otherwise.
 - **Which `clang` runs:** `clang` if it is 15 or newer, and otherwise the newest of `clang-30`
   down to `clang-15` that `baryon` finds, the names distributions give versions installed side
-  by side. So on Ubuntu 22.04, whose `clang` is 14, `sudo apt install clang-15` is enough.
+  by side. So on Ubuntu 22.04 and Debian 12, whose `clang` is 14, `sudo apt install clang-15` is
+  enough.
 - **With no new enough `clang`,** `build` says which version it found and how to install one.
 
 Only a build with [`--blas`](#matrix-products-through-blas) needs a BLAS library. macOS has one,
@@ -66,8 +67,8 @@ A program starts at the function `main` in the file `main.byn` at the package's 
 
 The directory is a path, relative to where the command is typed or absolute. Inside the package's
 own directory it is `.`, as in `baryon run .`. A file is not accepted: `baryon run main.byn`
-stops with `baryon: main.byn: Not a directory`. Every command reads the files as they are on
-disk, so save an edit in your editor before running one.
+stops with ``baryon: main.byn is a file; name the folder that holds it instead: `.` ``. Every
+command reads the files as they are on disk, so save an edit in your editor before running one.
 
 ## Exit status
 
@@ -81,11 +82,42 @@ Every command uses the same exit statuses for its own outcome:
 
 `baryon run` is the exception: once the program starts, it exits with the program's own status, as
 described under [`baryon run`](#baryon-run). `baryon --version` and `baryon --help` print to
-standard output and exit with 0. Called with no arguments or wrong ones, `baryon` prints the usage
-line to standard error and exits with 2:
+standard output and exit with 0. A command called wrongly prints how to call it to standard error
+and exits with 2:
 
 ```text
-baryon: usage: baryon check <directory> | baryon build [--release] [--blas] [--timings] [-W error] <directory> <output> | baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> | baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory> | baryon watch [--release] [--blas] [--run] <directory> <output> | baryon doc <directory> <output> | baryon lsp
+baryon: usage: baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]
+```
+
+Called with no arguments, `baryon` prints what `baryon --help` does, there:
+
+```text
+usage: baryon check <directory>
+       baryon build [--release] [--blas] [--timings] [-W error] <directory> <output>
+       baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]
+       baryon test [--release] [--blas] [--timings] [-W <filter>] [-k <text>] <directory>
+       baryon watch [--release] [--blas] [--run] <directory> <output>
+       baryon doc <directory> <output>
+       baryon lsp
+
+  check        report a program's errors without building it
+  build        compile a program into the executable <output>
+  run          build a program and run it
+  test         run a program's @test functions
+  watch        build a program again each time one of its files is saved
+  doc          write a program's documentation as Markdown
+  lsp          serve an editor
+
+<directory> is the folder that holds main.byn; inside it, write a dot: baryon run .
+
+  --release    optimize the program: slower to build, faster to run
+  --blas       multiply matrices with the system's BLAS library
+  --timings    print how long each stage of the build took
+  --run        run the program after each build
+  -W <filter>  add a warnings filter, as Python's -W does
+  -k <text>    run only the tests whose name contains <text>
+  <argument>   everything after -- goes to the program, as its sys.argv[1:]
+  --version    print the release
 ```
 
 ## `baryon check`
@@ -239,7 +271,7 @@ Running the executable runs `main`. It exits with:
 ## `baryon run`
 
 ```text
-baryon run [--release] [--blas] [--timings] [-W <filter>] <directory>
+baryon run [--release] [--blas] [--timings] [-W <filter>] <directory> [-- <argument>...]
 ```
 
 Builds the package as `build` does, into a scratch directory, runs it with the terminal's standard
@@ -252,6 +284,30 @@ nothing of its own on success, so the program's output is all you see:
 $ baryon run hello
 hello, world
 ```
+
+### Arguments for the program
+
+Everything after `--` goes to the program, which reads it in
+[`sys.argv`](files-and-processes.md#command-line-arguments). If `tool` holds this program,
+
+```python
+import sys
+
+
+def main():
+    print(sys.argv[1:])
+```
+
+then the same words arrive as when the built program is started with them:
+
+```text
+$ baryon run tool -- 1 2 "two words" --release
+['1', '2', 'two words', '--release']
+```
+
+`baryon` reads no option after `--`, so the `--release` above is the program's. Options for `baryon`
+go before it, `baryon run --release tool -- 1 2`. The `--` is always needed: `baryon run tool 1 2`
+prints the usage line and exits with 2.
 
 ### Warnings filters
 

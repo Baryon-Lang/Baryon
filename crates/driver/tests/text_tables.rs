@@ -110,14 +110,14 @@ error: `Array.loadtxt` can fail with `OSError`, which is not handled here
    |
 14 |     table = Array.loadtxt("t.txt")
    |             ^^^^^^^^^^^^^^^^^^^^^^ can fail with `OSError`
-   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError]`
+   = note: catch it with `try:` and `except OSError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`
 
 error: `Array.loadtxt` can fail with `ValueError`, which is not handled here
   --> main.byn:14:13
    |
 14 |     table = Array.loadtxt("t.txt")
    |             ^^^^^^^^^^^^^^^^^^^^^^ can fail with `ValueError`
-   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, ValueError]`"##
+   = note: catch it with `try:` and `except ValueError:`, or let it pass on by declaring `-> Raises[None, OSError | ValueError]`"##
     );
 }
 

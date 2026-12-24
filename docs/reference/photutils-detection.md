@@ -4,7 +4,7 @@
 Photutils 3.1.1's module of the same name (roadmap 4.7.8). Every name and argument is Photutils',
 every peak it finds is Photutils' pixel with Photutils' value on every platform, and every star it
 measures has Photutils' numbers to the last bit. `find_peaks`, `DAOStarFinder`, `IRAFStarFinder`
-and `StarFinder` are built; what is not yet is listed under [Not built yet](#not-built-yet).
+and `StarFinder` are built.
 
 ```python
 from photutils.datasets import make_4gaussians_image
@@ -113,6 +113,52 @@ def main() -> Raises[None, RuntimeError | ValueError]:
 
 It raises `ValueError` also for an even `box_size`, an `error` not of `data`'s shape, and a peak
 whose whole footprint is masked.
+
+### A position beside each peak
+
+With `wcs`, a [world coordinate system](astrobaryon-wcs.md) of the image, `find_peaks` also says
+where each peak is on the sky. It returns a `DataFrame[SkyPeak]`, the same rows with the column
+`skycoord_peak`, a [column of positions](astrobaryon-table.md#columns-of-positions) that
+transforms, matches and is saved like any other:
+
+```python
+from math import exp
+
+from astrobaryon.wcs import WCS
+from photutils.detection import find_peaks
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    image: Array[f64, 2] = Array.zeros((40, 60))
+    for y in range(40):
+        for x in range(60):
+            first = (float(x) - 20.3) ** 2 + (float(y) - 14.8) ** 2
+            second = (float(x) - 41.6) ** 2 + (float(y) - 27.45) ** 2
+            image[y, x] = 90.0 * exp(-first / 8.0) + 50.0 * exp(-second / 8.0)
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+    w.wcs.crpix = Array([30.5, 20.5])
+    w.wcs.crval = Array([10.68, 41.27])
+    w.wcs.cdelt = Array([-0.001, 0.001])
+    peaks = find_peaks(image, 10.0, box_size=11, wcs=w)
+    if peaks is not None:
+        for peak in peaks.itertuples():
+            place = peak.skycoord_peak
+            print(f"{peak.x_peak} {peak.y_peak} {place.ra.degree:.6f} {place.dec.degree:.6f}")
+```
+
+```text
+20 15 10.692639 41.265499
+42 27 10.663367 41.277499
+```
+
+- **The frame** is the one `wcs` names: ICRS, FK5 or Galactic. The position is that of the pixel's
+  centre, through the distortion where the system has one.
+- **With a `centroid_func`** too, the frame is a `DataFrame[CentroidedSkyPeak]`, and also has
+  `skycoord_centroid`, the position of the centroid.
+- **A position is NaN** for a peak outside the projection, and for a centroid that failed.
+
+It raises `ValueError` also for a `wcs` without celestial axes, or in a frame that is not built.
 
 ### Cost
 
@@ -299,7 +345,7 @@ every core.
 | `border_width=(ny, nx)` | Not taken | One number for both axes |
 | Equal peak values cut by `n_peaks` | Largest first, equal values in reverse row order | Photutils orders equal values as NumPy's default sort leaves them, which can differ; the values, and which pixels have them, are the same |
 | `centroid_func=centroid_2dg, error=error` | The same | A `DataFrame[CentroidedPeak]`. `centroid_quadratic` goes in a function of your own; `error=` only with a `centroid_func` that takes it, where Photutils ignores it; a square `box_size` only, or a `footprint` |
-| `wcs=`, the `skycoord_peak` column | Not yet built | `w.pixel_to_world(x, y)` of the `x_peak` and `y_peak` columns gives the same positions, which [a frame can hold](astrobaryon-table.md#columns-of-positions) |
+| `find_peaks(data, 5.0, wcs=w)` | The same | A `DataFrame[SkyPeak]`, or a `DataFrame[CentroidedSkyPeak]` with a `centroid_func`; axes that are not on the sky raise `ValueError` with a message that says so |
 | `Quantity` data and threshold | Not taken | Plain numbers, in `data`'s units |
 | `NoDetectionsWarning` when nothing is found | The same, from `photutils.utils` | `None` is returned, as in Photutils |
 | `DAOStarFinder(5.0, 3.0, sharpness_range=(0.3, 0.9))` | The same | None: the same stars and measures, to the bit |
@@ -354,6 +400,7 @@ Gaussians of random widths, flat boxes and Gaussians with negative wings; thresh
 images, separations, borders, `n_brightest`, `peak_max` and masks; 26 cases with no stars and 11
 Photutils refuses. Its moments are the same matrix products, taken the same way.
 
-## Not built yet
-
-- `find_peaks`' `wcs`.
+`peaks_with_positions_match_photutils` runs every form of the call with `wcs=` on one image and four
+systems, in ICRS, FK5 and Galactic, one with its axes the other way round and one whose corners are
+off the sky, against what `tests/fixtures/detection/record_sky.py` recorded: the same peaks to the
+bit, and positions equal to 11 decimals of a degree.

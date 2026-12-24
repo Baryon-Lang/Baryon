@@ -63,9 +63,11 @@ fn render(backtrace: &str) -> String {
 }
 
 /// Each frame of `backtrace` that is the program's, in order: its location is in a `.byn` file,
-/// or it has none and its function is named as the backend names one.
+/// or it has none and its function is named as the backend names one. The functions that run
+/// a chunk of a `prange` loop are left out: the compiler made them, and the loop's body follows.
 fn frames(backtrace: &str) -> Vec<Frame<'_>> {
     let mut frames = Vec::new();
+    let mut called = "";
     let mut lines = backtrace.lines().map(str::trim).peekable();
     while let Some(line) = lines.next() {
         let function = match line.split_once(": ") {
@@ -76,9 +78,12 @@ fn frames(backtrace: &str) -> Vec<Frame<'_>> {
             Some(location) => source(location.trim_start_matches("at ")),
             None => is_compiled(function).then_some(UNKNOWN),
         };
-        if let Some(location) = location {
+        if let Some(location) = location
+            && !runs_chunk(function, called)
+        {
             frames.push(Frame { function, location });
         }
+        called = function;
     }
     frames
 }
@@ -99,6 +104,25 @@ fn source(location: &str) -> Option<&str> {
 /// and its name: `main.pick`. Rust's names have `::` and C's have no dot.
 fn is_compiled(function: &str) -> bool {
     function.contains('.') && !function.contains("::")
+}
+
+/// Whether `function` is one the compiler made to run a chunk of a `prange` loop, where `called` is
+/// the function it called: `main.fill.chunk0`, or the `main.fill.loop0` that it may leave the
+/// iterations to, both above the body, `main.fill.body0`. A function of the program that is named
+/// `chunk0` calls no such body.
+fn runs_chunk(function: &str, called: &str) -> bool {
+    let above = |maker: &str, made: &[&str]| {
+        function
+            .rsplit_once(maker)
+            .zip(called.rsplit_once('.'))
+            .is_some_and(|((owner, number), (of, name))| {
+                owner == of
+                    && made
+                        .iter()
+                        .any(|kind| name.strip_prefix(kind) == Some(number))
+            })
+    };
+    above(".loop", &["body"]) || above(".chunk", &["body", "loop"])
 }
 
 #[cfg(test)]
@@ -166,6 +190,33 @@ mod tests {
             "backtrace, most recent call last:\n  \
              main.main at an unknown line\n  \
              main.total at /heat/main.byn:7:12\n"
+        );
+    }
+
+    /// The functions that run a chunk of a `prange` loop are not the programmer's, but one named as
+    /// they are is.
+    #[test]
+    fn the_chunk_of_a_parallel_loop_is_left_out() {
+        let text = "   0: main.many.body0
+             at /heat/main.byn:4:27
+   1: main.many.loop0
+             at /heat/main.byn:3:14
+   2: main.many.chunk0
+             at /heat/main.byn:3:14
+   3: main.few.body12
+             at /heat/main.byn:9:5
+   4: main.few.chunk12
+             at /heat/main.byn:8:5
+   5: main.chunk0
+             at /heat/main.byn:12:5
+   6: main.loop1
+             at /heat/main.byn:14:5
+";
+        assert_eq!(
+            render(text),
+            "backtrace, most recent call last:\n  main.loop1 at /heat/main.byn:14:5\n  \
+             main.chunk0 at /heat/main.byn:12:5\n  main.few.body12 at /heat/main.byn:9:5\n  \
+             main.many.body0 at /heat/main.byn:4:27\n"
         );
     }
 

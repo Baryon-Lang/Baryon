@@ -1,0 +1,75 @@
+"""`images.fills` (roadmap 4.8.16.4): gradients of every shape and spread, patterns, and what they
+refuse. The colours were compared with those of Chromium and NumPy; see `gimp/sources.md`."""
+
+from math import inf, nan
+
+from images import Image
+from images.fills import Gradient, Shape, Spread, fill, tiled
+from images.selections import Selection
+
+
+def main() -> Raises[None, ValueError]:
+    print("gradients")
+    shapes = [
+        ("linear", Shape.LINEAR), ("radial", Shape.RADIAL), ("square", Shape.SQUARE),
+        ("conic", Shape.CONIC), ("spiral", Shape.SPIRAL),
+    ]
+    for name, shape in shapes:
+        for spread in [Spread.PAD, Spread.REFLECT, Spread.REPEAT]:
+            greys = [(0.0, "black"), (0.4, "#646464"), (0.4, "#969696"), (1.0, "white")]
+            made = Gradient(greys, (8.0, 6.0), (12.0, 9.0), shape, spread).render((24, 12))
+            print(name, made.convert("L").to_array(u8)[4, ::3, 0])
+    stops = [(0.0, "red"), (0.5, "#0000ff00"), (1.0, "#00ff00")]
+    clear = Gradient(stops, (0.0, 0.5), (4.0, 0.5))
+    print(clear.render((4, 1)).convert("RGBA").to_array(u8)[0, :, :])
+    print(Gradient([(0.5, "teal")], (0.0, 0.0), (1.0, 0.0)).render((2, 1)).to_array(f32)[0, :, :])
+    print("far away")
+    places = [
+        ((-1e160, 0.0), (0.0, 0.0)), ((1e300, 0.0), (0.0, 0.0)), ((-3.0, 0.0), (-3.0, 1e-300)),
+        ((0.5, 1e160), (0.5, 1e160 + 1e145)),
+    ]
+    for start, end in places:
+        for shape in [Shape.LINEAR, Shape.SPIRAL]:
+            for spread in [Spread.REFLECT, Spread.REPEAT]:
+                far = Gradient([(0.0, "black"), (1.0, "white")], start, end, shape, spread)
+                print(far.render((2, 1)).convert("L").to_array(u8)[0, :, 0], end=" ")
+        print()
+
+    print("patterns")
+    small: Array[u16, 2] = Array.zeros((2, 3), u16)
+    for column in range(3):
+        small[0, column], small[1, column] = u16(1 + column), u16(4 + column)
+    tile = Image.fromarray(small)
+    print(tiled(tile, (7, 3)).to_array(u16)[:, :, 0])
+    least = -9223372036854775807 - 1
+    print(tiled(tile, (3, 1), (least, least)).to_array(u16)[:, :, 0])
+    print(tiled(tile, (7, 3), (-1, 5)).to_array(u16)[:, :, 0], tiled(tile, (7, 3)).mode)
+    blank: Array[u8, 2] = Array.zeros((3, 7), u8)
+    paper = Image.fromarray(blank)
+    middle = Selection.rectangle((7, 3), (1.0, 1.0, 3.5, 2.0))
+    print(fill(paper, "white", middle).to_array(u8)[:, :, 0])
+
+    print("what is refused")
+    refuse(Gradient([], (0.0, 0.0), (1.0, 0.0)))
+    refuse(Gradient([(1.5, "red")], (0.0, 0.0), (1.0, 0.0)))
+    refuse(Gradient([(nan, "red")], (0.0, 0.0), (1.0, 0.0)))
+    refuse(Gradient([(0.5, "red"), (0.2, "blue")], (0.0, 0.0), (1.0, 0.0)))
+    refuse(Gradient([(0.5, "no colour")], (0.0, 0.0), (1.0, 0.0)))
+    refuse(Gradient([(0.5, "red")], (2.0, 3.0), (2.0, 3.0)))
+    refuse(Gradient([(0.5, "red")], (inf, 3.0), (2.0, 3.0)))
+    try:
+        print(tiled(tile, (0, 5)).size)
+    except ValueError as error:
+        print(error)
+    try:
+        print(fill(paper, tile).size)
+    except ValueError as error:
+        print(error)
+
+
+def refuse(gradient: Gradient) -> None:
+    """Print why `gradient` cannot be drawn."""
+    try:
+        print(gradient.render((2, 2)).size)
+    except ValueError as error:
+        print(error)

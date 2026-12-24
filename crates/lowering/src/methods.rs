@@ -85,7 +85,20 @@ impl<'db> Builder<'db> {
     }
 
     /// `a.copy()` on an `Array`, into `place`: a new array with `a`'s lengths and elements.
+    ///
+    /// Numbers in two or more dimensions are copied by the backend, all at once where they lie
+    /// next to each other. A loop for each dimension is several times as slow when the last one
+    /// is short, as the three channels of a photograph are. In one dimension the loop is as fast,
+    /// and an expression can take it in.
     pub(crate) fn array_copy(&mut self, place: Place, array: NodeId, node: NodeId) {
+        let ty = self.ty(array);
+        let plain = matches!(
+            self.element(ty).kind(self.db),
+            TypeKind::Primitive(_) | TypeKind::Parameter { .. }
+        );
+        if plain && self.rank(ty) > 1 && !place.is_view() {
+            return self.built_copy(place, array, node);
+        }
         let source = self.borrow(array);
         let tree = Elementwise::Leaf(Operand::Copy(source));
         self.assign(place, Rvalue::Elementwise(Box::new(tree)), node);

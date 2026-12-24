@@ -1,0 +1,30 @@
+"""Reads the files of `gif.txt` and `gif_damaged.txt`, GIF, which `record_gif.py` writes (roadmap
+4.8.19.8).
+"""
+
+from checks import check_damaged, check_hurt, check_pictures, picture
+from gif_read import gif_parts, read_gif
+
+
+def main() -> Raises[None, OSError | ValueError]:
+    check_pictures("gif.txt", told)
+    check_damaged("gif_damaged.txt", told)
+    check_hurt("gif.txt", told)
+
+
+def told(data: Array[u8, 1]) -> Raises[str, OSError]:
+    """What is seen when the last picture in `data` has its turn, in short, where it is not larger
+    than a million pixels."""
+    file = gif_parts(data)
+    shown = read_gif(data, file, len(file.parts) - 1, 1000000)
+    if len(shown.palette) == 0:
+        return picture(shown.pixels)
+    rows, columns, _ = shown.pixels.shape
+    channels = shown.palette.shape[1]
+    colors: Array[u8, 3] = Array.zeros((rows, columns, channels), u8)
+    for row in range(rows):
+        for column in range(columns):
+            index = int(shown.pixels[row, column, 0])
+            for channel in range(channels):
+                colors[row, column, channel] = shown.palette[index, channel]
+    return picture(colors)

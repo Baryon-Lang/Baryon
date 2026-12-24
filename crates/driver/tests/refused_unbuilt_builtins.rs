@@ -70,13 +70,7 @@ def main() -> Raises[None, OSError]:
 #[test]
 fn built_in_calls_that_no_stage_builds_are_errors() {
     let cases = [
-        ("print(list(xs))", "`list` of `list[i64]` is not built yet"),
-        ("print(list(\"abc\"))", "`list` of `str` is not built yet"),
         ("print(list(f))", "`list` of `File` is not built yet"),
-        (
-            "print(list(pair))",
-            "`list` of `tuple[i64, i64]` is not built yet",
-        ),
         (
             "print(list(grid))",
             "`list` of `Array[f64, 2]` is not built yet",
@@ -97,13 +91,7 @@ fn built_in_calls_that_no_stage_builds_are_errors() {
             "print(dict(pairs))",
             "`dict` of `list[tuple[i64, i64]]` is not built yet",
         ),
-        ("print(str(5))", "`str` of `i64` is not built yet"),
-        ("print(str(xs))", "`str` of `list[i64]` is not built yet"),
-        ("print(str(Row(1)))", "`str` of `Row` is not built yet"),
-        (
-            "print(str(maybe))",
-            "`str` of `i64 | None` is not built yet",
-        ),
+        ("print(str(f))", "`str` of `File` is not built yet"),
         ("print(bool(5))", "`bool` of `i64` is not built yet"),
         ("print(bool(xs))", "`bool` of `list[i64]` is not built yet"),
         ("print(min(f))", "`min` of `File` is not built yet"),
@@ -138,8 +126,10 @@ fn built_in_calls_that_no_stage_builds_are_errors() {
 fn built_in_calls_that_build_pass_the_check() {
     let statements = [
         "print(str(\"a\"), str(Path(\"a\")), str(Array(names)))",
+        "print(str(5), str(xs), str(Row(1)), str(maybe))",
         "print(bool(xs[0] > 1), min(xs), max(xs), min(grid[0, :]))",
         "print(sorted(xs), sorted(names), sorted([2.5, 1.5]))",
+        "print(list(xs), list(\"abc\"), list(pair), list(d), sorted(pairs))",
         "print(1, file=f)",
         "print(sorted(xs, reverse=True), min(names))",
         "print(len(xs), len(d), len(\"abc\"), len(df), len(grid))",
@@ -172,7 +162,7 @@ fn the_reports_say_what_to_write_instead() {
     let program = "\
 def main() -> Raises[None, OSError]:
     xs = [2, 1]
-    print(list(xs), tuple(xs), str(xs[0]), bool(xs[0]))
+    print(list(xs), tuple(xs), bool(xs[0]))
     with open(\"a.txt\") as f:
         print(list(f))
     for row in Array([[1.0, 2.0]]):
@@ -181,32 +171,18 @@ def main() -> Raises[None, OSError]:
     assert_eq!(
         check_one(program),
         "\
-error: `list` of `list[i64]` is not built yet
- --> main.byn:3:16
-  |
-3 |     print(list(xs), tuple(xs), str(xs[0]), bool(xs[0]))
-  |                ^^ not built yet
-  = note: copy it: `xs.copy()`
-
 error: `tuple` of `list[i64]` is not built yet
  --> main.byn:3:27
   |
-3 |     print(list(xs), tuple(xs), str(xs[0]), bool(xs[0]))
+3 |     print(list(xs), tuple(xs), bool(xs[0]))
   |                           ^^ not built yet
   = note: a tuple's length is part of its type, so write its items, `(a, b)`, or keep a list
 
-error: `str` of `i64` is not built yet
- --> main.byn:3:36
-  |
-3 |     print(list(xs), tuple(xs), str(xs[0]), bool(xs[0]))
-  |                                    ^^^^^ not built yet
-  = note: write it as text: `f\"{x}\"`
-
 error: `bool` of `i64` is not built yet
- --> main.byn:3:49
+ --> main.byn:3:37
   |
-3 |     print(list(xs), tuple(xs), str(xs[0]), bool(xs[0]))
-  |                                                 ^^^^^ not built yet
+3 |     print(list(xs), tuple(xs), bool(xs[0]))
+  |                                     ^^^^^ not built yet
   = note: write the test: `x != 0` for a number, or `len(xs) > 0` for a list
 
 error: `list` of `File` is not built yet
@@ -225,8 +201,8 @@ error: a loop over an array of rank 2 or more is not built yet
     );
 }
 
-/// `str` of a type parameter's value is refused under every bound, with the f-string that builds,
-/// and `sum` of a `Float` one's values takes a start of that type only (roadmap 1.7.32).
+/// `str` of a type parameter's value builds under every bound, as an f-string does (roadmap
+/// 1.7.68), and `sum` of a `Float` one's values takes a start of that type only (roadmap 1.7.32).
 #[test]
 fn a_type_parameter_value_is_refused_with_what_builds() {
     let found = check_one(
@@ -246,13 +222,6 @@ def main():
     assert_eq!(
         found,
         "\
-error: `str` of `T` is not built yet
- --> main.byn:2:16
-  |
-2 |     return str(value)
-  |                ^^^^^ not built yet
-  = note: write it as text: `f\"{x}\"`
-
 error: `sum` of `T` values starts from a `T`, found `i64`
  --> main.byn:6:24
   |
