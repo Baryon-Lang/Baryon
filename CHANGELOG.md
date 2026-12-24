@@ -1025,6 +1025,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
 ### Fixed
 
+- `WCS(header)` reads celestial axes in arcseconds, arcminutes, milliarcseconds, radians or turns in
+  degrees, as AstroPy does. Before, `w.pixel_scale_matrix`, `proj_plane_pixel_scales(w)` and
+  `w.wcs.cdelt` were in the header's unit, 3,600 times AstroPy's for arcseconds, and mapping a
+  point raised. A program that divided by 3,600 itself no longer should. A celestial axis in a
+  unit that is not an angle now raises `ValueError` when the header is read
+  ([#2788](https://github.com/Baryon-Lang/Baryon/issues/2788), found by Claude, roadmap
+  4.2.19.25).
 - A tuple or list of whole-number literals fits an overload that takes floats, as it fits a function
   with one form: `CircularAperture((30, 40), r=3)` was "no overload takes these arguments"
   ([#2401](https://github.com/Baryon-Lang/Baryon/issues/2401), found by Claude, roadmap 1.9.2160).

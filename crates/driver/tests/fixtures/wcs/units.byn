@@ -28,4 +28,4 @@ def main() -> Raises[None, OSError | KeyError | ValueError]:
         try:
             WCS(header)
         except ValueError as error:
-            print(error)
+            print(error.message)

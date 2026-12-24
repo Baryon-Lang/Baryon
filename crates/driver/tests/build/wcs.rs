@@ -89,11 +89,8 @@ fn angles_are_read_in_degrees() -> io::Result<()> {
     let program = include_str!("../fixtures/wcs/units.byn");
     let printed = fixture_output("astrobaryon-wcs-units", program, &["units.fits"])?;
     let expected = include_str!("../fixtures/wcs/units.txt");
-    let refused = ["m", "Arcsec", "hour"].map(|unit| {
-        format!(
-            "ValueError(message=\"CUNIT2: a celestial axis needs an angle, not '{unit}'\")\n"
-        )
-    });
+    let refused = ["m", "Arcsec", "hour"]
+        .map(|unit| format!("CUNIT2: a celestial axis needs an angle, not '{unit}'\n"));
     assert_eq!(printed, format!("{expected}{}", refused.concat()));
     Ok(())
 }
