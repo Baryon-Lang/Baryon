@@ -283,6 +283,15 @@ impl<'a> Importer<'a> {
         if (module, member) == ("enum", "Enum") {
             return Definition::Builtin("Enum");
         }
+        // AstroPy's module gives these two, which Baryon builds in, so a program written with
+        // `u.Quantity` compiles unchanged (roadmap 3.35.3).
+        if module == "astrobaryon.units" {
+            match member {
+                "Quantity" => return Definition::Builtin("Quantity"),
+                "def_unit" => return Definition::Builtin("def_unit"),
+                _ => {}
+            }
+        }
         // `import os` brings `os.path` with it, as in Python (roadmap 1.7.92), and `import images`
         // its modules.
         if let Some(found) = self.library_at(module, member, depth) {

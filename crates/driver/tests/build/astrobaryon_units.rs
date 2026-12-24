@@ -3,7 +3,8 @@
 //! units, and conversions between random pairs of units of one kind. The program and the text
 //! `AstroPy` prints for it were written by `tests/fixtures/astrobaryon_units/record.py`, which
 //! also writes the table. Units are scales multiplied together, with no maths library, so every
-//! number is `AstroPy`'s to the last bit on every platform.
+//! number is `AstroPy`'s to the last bit on every platform. The imperial units
+//! (roadmap 3.35.3) are checked the same way.
 
 use super::examples::prints;
 
@@ -15,6 +16,29 @@ fn every_unit_prints_and_converts_as_astropy() {
         "astrobaryon-units-table",
         include_str!("../fixtures/astrobaryon_units/table.byn"),
         include_str!("../fixtures/astrobaryon_units/table.expected"),
+    )
+    .unwrap();
+}
+
+/// The 59 names of `astrobaryon.units.imperial` print and convert as `AstroPy`'s do.
+#[test]
+fn every_imperial_unit_prints_and_converts_as_astropy() {
+    prints(
+        "astrobaryon-units-imperial",
+        include_str!("../fixtures/astrobaryon_units/imperial.byn"),
+        include_str!("../fixtures/astrobaryon_units/imperial.expected"),
+    )
+    .unwrap();
+}
+
+/// `u.Quantity(value, unit)`, `u.def_unit` inside a function, and temperatures between kelvins
+/// and degrees Celsius, Fahrenheit and Rankine print what `AstroPy` prints.
+#[test]
+fn quantities_and_units_written_as_astropy_writes_them_print_the_same() {
+    prints(
+        "astrobaryon-units-written-forms",
+        include_str!("../fixtures/astrobaryon_units/written_forms.byn"),
+        include_str!("../fixtures/astrobaryon_units/written_forms.expected"),
     )
     .unwrap();
 }

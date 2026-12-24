@@ -135,9 +135,24 @@ so is any specification on a quantity that stores an array, as on an array. A
 `Quantity[u.pc] | None` prints the same way when it holds a quantity, `1.5 pc`, and `None` when it
 holds none.
 
+### Making one with `Quantity`
+
+`Quantity(value, unit)`, AstroPy's `u.Quantity(value, unit)`, is another way to write
+`value * unit`, and a way to convert:
+
+```python
+print(u.Quantity(5.0, u.km))                    # 5.0 km, as 5.0 * u.km
+print(u.Quantity(Array([1, 2]), unit=u.m))      # [1. 2.] m: whole numbers become floats
+print(u.Quantity(3.0 * u.km, u.m))              # 3000.0 m, as (3.0 * u.km).to(u.m)
+```
+
+An array is copied. With no unit, a number has the unit one, and a quantity keeps its own. Units
+are part of the type, so text such as `"15 m / s"` is a compile error, and so is a list: make it
+an `Array`.
+
 ## Defining units
 
-A unit is a module-level constant made by `def_unit`:
+A unit is made by `def_unit`, most often as a module-level constant:
 
 ```python
 m: Final = def_unit("m")                        # a base unit: the name alone
@@ -150,6 +165,17 @@ knot: Final = def_unit("knot", 1852.0 * m / h)
 The base units are the ones AstroPy treats as irreducible: the SI base units `m`, `s`, `kg`,
 `A`, `K`, `mol` and `cd`, the radian `rad`, and its counting and detector units. A number may
 scale a unit only inside `def_unit`; anywhere else a number times a unit is a quantity.
+
+A function may define units for itself, one from another:
+
+```python
+def main():
+    kmph = def_unit("kmph", u.km / u.h)
+    print((10.0 * u.m / u.s).to(kmph))          # 36.0 kmph
+```
+
+The unit is still known when the program is compiled, so its scale is made of numbers and
+constants, never of a variable that holds a number.
 
 ## Constants with units
 
@@ -176,14 +202,14 @@ units as u`. A program defines its own units only for what the table does not ho
 constants, `G`, `c`, `M_sun` and the 34 others, are the module `astrobaryon.constants`
 ([AstroPy's constants](astrobaryon-constants.md)): `from astrobaryon import constants as const`.
 
-`Quantity` and `def_unit` are provisional names the compiler provides. AstroPy spells them
-`u.Quantity` and `u.def_unit`; the library will export both names once a library module can
-re-export a name the compiler provides.
+The compiler provides `Quantity` and `def_unit`, so they need no import. `u.Quantity` and
+`u.def_unit`, as AstroPy spells them, are the same two names, and so are
+`from astrobaryon.units import Quantity` and `def_unit`.
 
 ## Not built yet
 
 Each of these is a compile error that says so, never a number without its unit
-(roadmap 3.35.3):
+(roadmap 3.35.7):
 
 - a unit of a new kind, `def_unit("smoot")` with no definition;
 - the array method `prod`, whose unit depends on how many elements there are, and what

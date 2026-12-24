@@ -62,6 +62,8 @@ impl<'db> Body<'db> {
                 ty
             }
             Some(Definition::Builtin("set")) => self.set_call(node, &arguments, expected),
+            Some(Definition::Builtin("Quantity")) => self.quantity_call(node, &arguments),
+            Some(Definition::Builtin("def_unit")) => self.unit_defined_here(node, &arguments),
             Some(Definition::Builtin("next")) => self.next_call(node, &arguments),
             Some(Definition::Builtin(builtin)) => self.builtin(node, builtin, &arguments),
             Some(Definition::Standard {
