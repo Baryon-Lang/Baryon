@@ -18,6 +18,8 @@ use database::{Db, File, Package};
 use diagnostics::Diagnostic;
 use mir::Body;
 use source::{FileId, SourceFile, Sources};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use types::{Declaration, Item, Mode, Nominal, TypeDb, TypeKind, TypedBody};
 
 /// A function and the type arguments it is compiled at, interned so a query can take it.
@@ -414,7 +416,21 @@ pub(super) fn declared<'db>(
     db: &'db dyn TypeDb,
     package: Package,
 ) -> impl Fn(&Nominal<'db>) -> types::Declared<'db> {
-    move |nominal| checker::declared(db, package, nominal)
+    remembered(move |nominal: &Nominal<'db>| checker::declared(db, package, nominal))
+}
+
+/// `answer`, asked once for each struct or enum: the passes and the backend ask about the same few
+/// types at every statement that touches one, and working an answer out reads the whole class.
+fn remembered<'db, T: Clone>(answer: impl Fn(&Nominal<'db>) -> T) -> impl Fn(&Nominal<'db>) -> T {
+    let known: RefCell<HashMap<Nominal<'db>, T>> = RefCell::default();
+    move |nominal| {
+        let found = known.borrow().get(nominal).cloned();
+        found.unwrap_or_else(|| {
+            let answer = answer(nominal);
+            known.borrow_mut().insert(nominal.clone(), answer.clone());
+            answer
+        })
+    }
 }
 
 /// The `__del__` a drop of each struct of `package` calls first, when its class has one
@@ -424,7 +440,7 @@ pub(super) fn destructors<'db>(
     db: &'db dyn TypeDb,
     package: Package,
 ) -> impl Fn(&Nominal<'db>) -> Option<llvm_backend::Destructor<'db>> {
-    move |nominal| {
+    remembered(move |nominal: &Nominal<'db>| {
         let (item, fallible) = checker::destructor(db, package, nominal)?;
         let errors = match &db.declaration(item).declaration {
             Declaration::Function(signature) if fallible => match signature.returns.kind(db) {
@@ -438,7 +454,7 @@ pub(super) fn destructors<'db>(
             class: names(db, package)(nominal).class,
             errors,
         })
-    }
+    })
 }
 
 /// The symbol of the `copy` method of each struct of `package` whose class defines one, which a
