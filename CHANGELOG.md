@@ -110,6 +110,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   in the system's memory allocator; a text that has room for the piece now takes it without asking.
   Adding a letter in a `prange` loop takes 3 ns where it took 19, and on one core 10 where it took
   13. The `Time.isot` of 100,000 times takes 0.037 s on four cores, 0.071 in 0.5.0 (roadmap 2.50).
+- **A program that stops says what to do.** After the backtrace comes a line such as `note: the indices
+  go from 0 to 2`, or that `d.get(key)` gives `None` for a missing key. It covers indices, slices,
+  shapes, keys, integer overflow, conversions, division by zero and negative powers (roadmap
+  0.8.38, [#3065](https://github.com/Baryon-Lang/Baryon/pull/3065)).
+- Quotes and dashes copied from a web page or a word processor, a program saved as rich text, and a
+  file called `main.byn.txt` get an error that says what they are and what to do. `baryon run --help`
+  explains `baryon run` (roadmap 0.8.38, [#3065](https://github.com/Baryon-Lang/Baryon/pull/3065)).
 
 ### What may need a change in your program
 
