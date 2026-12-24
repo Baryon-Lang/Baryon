@@ -12,6 +12,7 @@ use types::{
 };
 
 /// The arguments of one call, as written.
+#[derive(Clone)]
 pub(super) struct Arguments {
     /// The positional arguments, in order.
     pub(super) positional: Vec<NodeId>,

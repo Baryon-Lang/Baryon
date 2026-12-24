@@ -12,7 +12,8 @@ use types::{Callee, Mode, Parameter, Signature, Type, TypeKind};
 
 impl<'db> Body<'db> {
     /// The call of an attribute that names no item, `function`: a class method of `fits`, a
-    /// reduction of a grouping, or else a method of the value before the dot.
+    /// reduction of a grouping, work on a column of text, or else a method of the value before the
+    /// dot.
     pub(super) fn attribute_call(
         &mut self,
         node: NodeId,
@@ -24,7 +25,8 @@ impl<'db> Body<'db> {
             return table;
         }
         let grouped = self.grouped_call(node, function, arguments);
-        grouped.unwrap_or_else(|| self.method_call(node, function, arguments, expected))
+        let known = grouped.or_else(|| self.text_column_call(node, function, arguments));
+        known.unwrap_or_else(|| self.method_call(node, function, arguments, expected))
     }
 
     /// A call to a value, such as a `Callable` parameter or a struct with `__call__`. `node` is

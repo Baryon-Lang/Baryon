@@ -196,6 +196,7 @@ mod swaps;
 mod table_files;
 mod text;
 mod text_arrays;
+mod text_columns;
 mod text_tables;
 mod unbuilt_builtins;
 mod unhandled;
