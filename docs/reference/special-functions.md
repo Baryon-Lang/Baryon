@@ -68,14 +68,14 @@ outside it.
 | `jv`, `yv`, `iv`, `kv`, `hankel1`, `hankel2` and their scaled forms of a `complex128`, each part | 16 ULP of the larger of \|f(z)\| and \|z f′(z)\| | 4 ULP | 21 ULP at `kv(-0.5, -3.87 - 0.48j)` |
 | `gammainc`, `gammaincc` | 16 ULP for each unit of the result's logarithm, over `a` below 1 | 465 ULP at a result of 4e-146 | 1,441 ULP; 0 at `gammaincc(401.5, 1695.6)`, where the true value is 8.7e-314 |
 | `gammaincinv`, `gammainccinv` | The same | 8 ULP | 109 ULP |
-| `betainc`, `betaincc` | 32 ULP for each unit of the result's logarithm, over `a` below 1 | 369 ULP at a result of 1e-237 | 566 ULP for `betainc`; `betaincc` within 1 ULP |
+| `betainc`, `betaincc` | 32 ULP for each unit of the result's logarithm, over `a` below 1 | 372 ULP at a result of 1e-237 | 566 ULP for `betainc`; `betaincc` within 1 ULP |
 | `betaincinv`, `betainccinv` | The same | 37 ULP at `a` = 0.03 | 1,303 ULP at `betaincinv(280.7, 0.67, 4.5e-144)` |
-| `bdtr`, `bdtrc`, `nbdtr`, `nbdtrc` | 32 ULP for each unit of the result's logarithm | 1,185 ULP at a result of 3e-202 | 16,462 ULP at a result of 0.0037 |
+| `bdtr`, `bdtrc`, `nbdtr`, `nbdtrc` | 32 ULP for each unit of the result's logarithm | 1,189 ULP at a result of 3e-202 | 16,462 ULP at a result of 0.0037 |
 | `bdtri`, `nbdtri` | The same | 4 ULP | 3e16 ULP: `bdtri(45, 852, 7.4e-22)` gives 0.9999999999999999 where the answer is 0.159 |
-| `pdtr`, `pdtrc`, `chdtr`, `chdtrc`, `gdtr`, `gdtrc` | The same | 1,102 ULP at a result of 1e-297 | 6,633 ULP; 0 at `pdtr(510, 1902.5)`, where the true value is 1.7e-315 |
+| `pdtr`, `pdtrc`, `chdtr`, `chdtrc`, `gdtr`, `gdtrc` | The same | 1,099 ULP at a result of 1e-297 | 6,633 ULP; 0 at `pdtr(510, 1902.5)`, where the true value is 1.7e-315 |
 | `pdtri`, `chdtri` | The same | 9 ULP | 25 ULP |
-| `fdtr`, `fdtrc`, `fdtri` | The same | 136 ULP at a result of 1e-35 | 298 ULP |
-| `stdtr`, `stdtrit` | The same | 642 ULP at a result of 2e-116 | 320 ULP for `stdtrit`, 190 for `stdtr` |
+| `fdtr`, `fdtrc`, `fdtri` | The same | 138 ULP at a result of 1e-35 | 298 ULP |
+| `stdtr`, `stdtrit` | The same | 657 ULP at a result of 2e-116 | 320 ULP for `stdtrit`, 190 for `stdtr` |
 | `kolmogorov`, `kolmogi` | The same | 395 ULP at a result of 3e-224 | 1 ULP |
 | `smirnov`, `smirnovi` | The same | 179 ULP for `smirnovi` at p = 0.9977, where `d` depends on 1 − p | 1 ULP |
 | `owens_t` | The same | 34 ULP at a result of 5e-24 | 1 ULP |
@@ -187,6 +187,7 @@ for those working on the library. A panic inside a function names the file it is
 | `special_hyp2f1_ends` | Where `hyp2f1`'s series ends and what it leaves out past a pole of c, its values at x = ±∞, a power times a value, the ratio of two near gamma functions, and the product of two such ratios' factors next to poles |
 | `special_hyp2f1_series` | `hyp2f1`'s series in `f64` and in double-double, and its parameters as exact sums |
 | `special_parabolic` | `pbdv`, `pbvv` and `pbwa` |
+| `special_incomplete_fractions` | The continued fractions of the incomplete gamma and beta functions |
 | `special_incomplete_gamma` | `gammainc`, `gammaincc`, `gammaincinv` and `gammainccinv` |
 | `special_incomplete_beta` | `betainc`, `betaincc`, `betaincinv` and `betainccinv` |
 | `special_distributions` | `bdtr`, `bdtrc`, `bdtri`, `nbdtr`, `nbdtrc`, `nbdtri`, `pdtr`, `pdtrc`, `pdtri`, `chdtr`, `chdtrc`, `chdtri`, `fdtr`, `fdtrc`, `fdtri`, `gdtr`, `gdtrc`, `stdtr` and `stdtrit` |

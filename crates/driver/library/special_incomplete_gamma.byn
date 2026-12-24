@@ -8,6 +8,7 @@ from math import exp, expm1, inf, isfinite, isinf, isnan, log, log1p, nan, pi, p
 from special_gamma import stirling, gamma, gammaln
 from special_gamma_fitted import rgamma_near_one, rgamma_near_two
 from special_error import erfc
+from special_incomplete_fractions import gamma_fraction
 from special_ndtri import ndtri
 
 _EULER: Final = 0.5772156649015329  # Euler's constant γ
@@ -61,12 +62,19 @@ def _gamma_prefix(a: f64, x: f64) -> f64:
 
 def _gamma_lower_series(a: f64, x: f64) -> f64:
     """P(a, x) for `x` below a + 1, by the series xᵃ e⁻ˣ / Γ(a + 1) Σ xⁿ / ((a + 1) ⋯ (a + n)),
-    whose terms are all positive. It needs about √a terms near x = a."""
+    whose terms are all positive. It needs about √a terms near x = a, and takes them four at a
+    time over their common denominator, so four terms cost one division."""
+    square = x * x
+    cube = square * x
     term = 1.0
     total = 1.0
-    for n in range(1, 1000000):
-        term *= x / (a + n)
-        total += term
+    for n in range(1, 1000000, 4):
+        second = a + (n + 1)
+        third = a + (n + 2)
+        fourth = a + (n + 3)
+        step = term * x / ((a + n) * second * (third * fourth))
+        total += step * ((second + x) * (third * fourth) + (square * fourth + cube))
+        term = step * cube
         if term <= 1.0e-17 * total:
             break
     prefix = _gamma_prefix(a, x)
@@ -76,30 +84,13 @@ def _gamma_lower_series(a: f64, x: f64) -> f64:
     return prefix / a * total
 
 
-def _gamma_upper_fraction(a: f64, x: f64) -> f64:
-    """Q(a, x) for `x` from a + 1 up, by Legendre's continued fraction
-    xᵃ e⁻ˣ / Γ(a) · 1 / (x + 1 − a − 1(1 − a) / (x + 3 − a − 2(2 − a) / (x + 5 − a − ⋯))),
-    evaluated forwards by Lentz's method until a step changes nothing."""
-    tiny = 1.0e-300
-    b = x + 1.0 - a
-    c = 1.0 / tiny
-    d = 1.0 / b
-    value = d
-    for i in range(1, 1000000):
-        numerator = -i * (i - a)
-        b += 2.0
-        d = numerator * d + b
-        if abs(d) < tiny:
-            d = tiny
-        c = b + numerator / c
-        if abs(c) < tiny:
-            c = tiny
-        d = 1.0 / d
-        change = d * c
-        value *= change
-        if abs(change - 1.0) <= 1.0e-16:
-            break
-    return _gamma_prefix(a, x) * value
+def _gamma_upper(a: f64, x: f64) -> f64:
+    """Q(a, x) for `x` from a + 1 up: `gamma_fraction` times xᵃ e⁻ˣ / Γ(a), and 0 without the
+    fraction where that factor is 0."""
+    prefix = _gamma_prefix(a, x)
+    if prefix == 0.0:
+        return 0.0
+    return prefix * gamma_fraction(a, x)
 
 
 def _gamma_small_parts(a: f64, x: f64) -> tuple[f64, f64]:
@@ -203,7 +194,7 @@ def gamma_parts(a: f64, x: f64) -> tuple[f64, f64]:
     if x < a + 1.0:
         lower = _gamma_lower_series(a, x)
         return (lower, 1.0 - lower)
-    upper = _gamma_upper_fraction(a, x)
+    upper = _gamma_upper(a, x)
     return (1.0 - upper, upper)
 
 
