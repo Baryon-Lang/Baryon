@@ -111,6 +111,22 @@ Changes merged since 0.5.0. They become the notes of the next release.
 
   All changes are [on the page](docs/reference/photutils-isophote.md#what-changed-from-photutils-311)
   (roadmap 4.7.65).
+- **`WCS` gives wavelengths, frequencies and velocities in metres, hertz and metres per second**
+  whatever the header's `CUNITi`, as AstroPy does. Before, an axis in `Angstrom` came in angstroms,
+  so a program that maps one now gets other numbers and no error, and `w.wcs.crval`, `cdelt` and
+  `cunit` are in the new unit too (roadmap 4.2.18.49).
+
+  ```python
+  wavelength, row = w.pixel_to_world_values(x, y)
+  angstroms = wavelength         # 0.5.0, for a header with CUNIT1 = 'Angstrom'
+  angstroms = wavelength * 1e10  # now: it is in metres
+  ```
+- `WCS(header)` has every axis the header's cards describe, as in AstroPy, where it had `NAXIS` of
+  them: an image with a leftover `CTYPE3` has three. `WCS(header, naxis=2)` or
+  `WCS(header).celestial` is the image's (roadmap 4.2.18.51).
+- `WCS(header)` raises `ValueError` for a header with a lookup-table distortion, `CPDIS1`, as in
+  AstroPy, where it left the distortion out: images of the Hubble Space Telescope's ACS and WFC3
+  cameras have one (roadmap 4.2.18.51).
 
 ### Added
 
@@ -1821,6 +1837,26 @@ Changes merged since 0.5.0. They become the notes of the next release.
   each beside its AstroPy version: a night's frames calibrated and stacked, a varying star, a
   catalog match, an observing plan, a color-magnitude diagram, a color picture, a fitted line, a
   folded period, a table with units and a cutout (roadmap 4.2.19.36).
+- **`WCS` reads spectral cubes and radio images**, headers of 3 or more axes: `w.celestial`,
+  `w.sub([1, 2])` or `WCS(header, naxis=2)` gives the image's system. Solar images, whose axes are
+  in arcseconds, are read too. All raised `ValueError` before
+  ([reference](docs/reference/astrobaryon-wcs.md#cubes-and-radio-images), roadmap 4.2.18.48).
+- **13 more map projections in `WCS`**: Mollweide `MOL`, `SFL`, `PAR` and HEALPix's `HPX` for maps
+  of the whole sky, `ZPN` of the VISTA and UKIRT cameras, the slant `SIN` and `NCP` of
+  interferometers, `CYP`, `PCO`, `BON` and the conics `COP`, `COE`, `COD` and `COO`. They raised
+  `ValueError` before ([reference](docs/reference/astrobaryon-wcs.md#making-a-system), roadmap
+  4.2.18.50).
+- **`WCS` maps the points of spectra and cubes**: `w.pixel_to_world_values(channel)` for one axis,
+  `(x, y, z)` for three, and arrays with a row for each point for any number; `w.spectral` takes the
+  spectrum's axis out of a cube. Wavelengths, frequencies and velocities come in metres, hertz and
+  metres per second whatever the header's unit, as in AstroPy
+  ([reference](docs/reference/astrobaryon-wcs.md#spectra-and-the-points-of-a-cube), roadmap
+  4.2.18.49).
+- **`WCS` reads the TPV distortion** of DECam, PTF and other survey images solved with SCAMP, under
+  its own name and in older headers as `TAN` with `PVi_5` or higher. It raised `ValueError` before,
+  and `CCDData.read` left `wcs` as None
+  ([reference](docs/reference/astrobaryon-wcs.md#the-distortion-of-survey-cameras), roadmap
+  4.2.18.47).
 
 ### Fixed
 
@@ -2072,6 +2108,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   draws the last isophote, and raises `ValueError` for too few isophotes instead of a panic
   ([#2950](https://github.com/Baryon-Lang/Baryon/issues/2950), found by Claude,
   roadmap 4.7.65).
+- `WCS` turns `RA` and `DEC` axes that name no projection by `CROTA2`, which it left out, and
+  counts them as celestial, as AstroPy does: `pixel_to_world` gives a `SkyCoord`
+  ([#2938](https://github.com/Baryon-Lang/Baryon/issues/2938), found by Claude, roadmap 4.2.18.51).
+- `WCS` no longer leaves out, without a word, the axes a header describes past `NAXIS`
+  ([#2939](https://github.com/Baryon-Lang/Baryon/issues/2939)) and a lookup-table distortion
+  ([#2940](https://github.com/Baryon-Lang/Baryon/issues/2940)), both found by Claude (roadmap
+  4.2.18.51).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 
