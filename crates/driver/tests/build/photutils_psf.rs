@@ -125,7 +125,7 @@ fn psf_photometry_matches_photutils() -> io::Result<()> {
 }
 
 /// A fit finds the same place and the same share of the flux in every unit, from 1e-30 to 1e30,
-/// from a start off the truth, with and without the pixels' errors, and gives the same errors. Near
+/// from starts 0.1 and 0.3 pixels off, with and without the pixels' errors, and gives the same errors. Near
 /// 1e-17 Photutils gives back the start without errors, and errors of 0 with them.
 #[test]
 fn psf_fits_do_not_depend_on_the_image_s_unit() -> io::Result<()> {
@@ -141,9 +141,9 @@ def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
         for j in range(19):
             image[i, j] = star(f64(j), f64(i))
     image[9, 10] += 0.05
-    for unit in [1.0, 1.0e-30, 1.0e-24, 1.0e-17, 1.0e-9, 1.0e17, 1.0e22, 1.0e30]:
-        for given in [True, False]:
-            start = PSFInitParams(Array([9.0]), Array([9.0]), flux=Array([23.0]) * unit)
+    for unit in [1.0, 1.0e-30, 3.3e-28, 1.0e-24, 1.0e-17, 1.0e-9, 1.0e17, 1.0e22, 1.0e30]:
+        for (given, x) in [(True, 9.0), (False, 9.0), (False, 9.2)]:
+            start = PSFInitParams(Array([x]), Array([9.0]), flux=Array([23.0]) * unit)
             photometry = PSFPhotometry(CircularGaussianPRF(fwhm=2.7), (5, 5), aperture_radius=4.0)
             errors: Array[f64, 2] | None = None
             if given:
@@ -157,8 +157,9 @@ def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
     let lines = "\
 9.306009 8.801657 20.083734 0.007104 0.007083 0.084062 0
 9.306009 8.801657 20.083734 0.003214 0.003204 0.038024 0
+9.306009 8.801657 20.083734 0.003214 0.003204 0.038024 0
 ";
-    prints("photutils-psf-unit", program, &lines.repeat(8))
+    prints("photutils-psf-unit", program, &lines.repeat(9))
 }
 
 /// Arguments PSF photometry cannot use raise Photutils' messages, and `SourceGroups` and

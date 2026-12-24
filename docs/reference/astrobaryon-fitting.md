@@ -104,7 +104,7 @@ without converging raises nothing but gives an `AstropyUserWarning`, as in Astro
 one that left points out; a program reads `fit_info.ierr` (1 to 4 for success) or
 `fit_info.success`.
 
-### Data in small units
+### Very small and very large data
 
 A fit gives the same answer whatever the data's unit: a spectrum near 1e-17 erg/s/cm² is fitted as
 well as the same numbers near 1. SciPy's two methods behind `TRFLSQFitter` and `DogBoxLSQFitter` are
@@ -518,6 +518,6 @@ lines of points.
 | `SLSQPLSQFitter`, `JointFitter`, the spline fitters | Not yet | [Every name](astropy-coverage.md#astropymodeling) |
 | A subclass of `Fittable2DModel` with `evaluate` and `fit_deriv` | A struct that names `Fittable2DModel` and has its four methods | Traits, not inheritance (decision 0031); the values come as one array |
 | Parameters and data with units | Not yet | Units on parameters follow roadmap 4.2.3 |
-| `TRFLSQFitter` and `DogBoxLSQFitter` on data far from 1, such as fluxes near 1e-17 | Fitted in a unit of their own | AstroPy gives back the start ([small units](#data-in-small-units)) |
+| `TRFLSQFitter` and `DogBoxLSQFitter` on data far from 1, such as fluxes near 1e-17 | Fitted in a unit of their own | AstroPy gives back the start ([very small data](#very-small-and-very-large-data)) |
 | `IndexError` from `TRFLSQFitter` on no data | `ValueError`, with the same message | The fitters raise no `IndexError`; every bad input is a `ValueError` |
 | `TypeError` from `LevMarLSQFitter` on fewer points than free parameters | `ValueError`, with `SciPy`'s message | Baryon has no `TypeError` |

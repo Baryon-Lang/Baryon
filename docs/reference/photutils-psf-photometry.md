@@ -147,7 +147,8 @@ Reflective, `TRFLSQFitter()`, which fits when none is given. Both come from
 [`astrobaryon.modeling.fitting`](astrobaryon-fitting.md). For stars that are well measured they
 agree to about eight digits, and `LevMarLSQFitter` takes a fifth less time. Keep the default when
 parameters have bounds: `LevMarLSQFitter` only clips a parameter to its bounds, and can stop at one
-although a better place lies inside.
+although a better place lies inside. An image in units of flux, with values near 1e-17, needs no
+scaling ([very small data](astrobaryon-fitting.md#very-small-and-very-large-data)).
 
 A star finder of your own is a struct with the trait `PSFFinder` and its one method,
 `find_centroids(data, mask)`, which returns the stars' `x` and `y`, or `None` for no star. Its
@@ -351,7 +352,7 @@ in units of the group's brightest for this, so the errors are the same share of 
 unit; Photutils gives errors of 0 for the place of a star of flux 1e-17.
 
 The fit itself finds the same place and share of the flux in every unit too
-([data in small units](astrobaryon-fitting.md#data-in-small-units)). Without `error=`, Photutils
+([very small data](astrobaryon-fitting.md#very-small-and-very-large-data)). Without `error=`, Photutils
 gives back the starting places for an image of values near 1e-17, and beyond some 1e-23 or 1e21 it
 does so with errors as well.
 
