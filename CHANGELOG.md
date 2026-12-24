@@ -1561,6 +1561,13 @@ Changes merged since 0.5.0. They become the notes of the next release.
   Ubuntu's `clang` 15, which crashed on it. `baryon build` compiles a file that `clang` 15 or 16
   fails on a second time, without the pass at fault. The results are the same to the bit
   ([#2586](https://github.com/Baryon-Lang/Baryon/issues/2586), found by Neon, roadmap 1.9.1446).
+- `WCS(header)` reads celestial axes in arcseconds, arcminutes, milliarcseconds, radians or turns in
+  degrees, as AstroPy does. Before, `w.pixel_scale_matrix`, `proj_plane_pixel_scales(w)` and
+  `w.wcs.cdelt` were in the header's unit, 3,600 times AstroPy's for arcseconds, and mapping a
+  point raised. A program that divided by 3,600 itself no longer should. A celestial axis in a
+  unit that is not an angle now raises `ValueError` when the header is read
+  ([#2788](https://github.com/Baryon-Lang/Baryon/issues/2788), found by Claude, roadmap
+  4.2.19.25).
 
 ## 0.5.0: AstroBaryon and Photutils-Baryon, warnings, and command-line tools
 

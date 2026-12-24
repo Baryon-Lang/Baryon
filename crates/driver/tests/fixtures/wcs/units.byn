@@ -1,0 +1,31 @@
+"""`astrobaryon.wcs` reads the headers `units.py` wrote, whose axes are in arcseconds and other
+units, and prints what AstroPy 8.0.3 prints in `units.txt` (roadmap 4.2.19.25)."""
+
+import fits
+
+from astrobaryon.wcs import WCS
+from astrobaryon.wcs.utils import proj_plane_pixel_scales
+
+
+def main() -> Raises[None, OSError | KeyError | ValueError]:
+    for hdu in range(1, 23):
+        header = fits.getheader("units.fits", hdu)
+        name: str = header["OBJECT"]
+        w = WCS(header)
+        print(name)
+        print(w.wcs.cunit[0], w.wcs.cunit[1], w.has_celestial)
+        print(f"{w.wcs.crval[0]:.14e} {w.wcs.crval[1]:.14e}")
+        matrix = w.pixel_scale_matrix + 0.0  # so that a zero has no sign
+        print(f"{matrix[0, 0]:.14e} {matrix[0, 1]:.14e} {matrix[1, 0]:.14e} {matrix[1, 1]:.14e}")
+        scales = proj_plane_pixel_scales(w)
+        print(f"{scales[0]:.14e} {scales[1]:.14e}")
+        first, second = w.pixel_to_world_values(4.5, 3.25)
+        print(f"{first:.12f} {second:.12f}")
+
+    header = fits.getheader("units.fits", 1)
+    for unit in ["m", "Arcsec", "hour"]:
+        header["CUNIT2"] = unit
+        try:
+            WCS(header)
+        except ValueError as error:
+            print(error.message)
