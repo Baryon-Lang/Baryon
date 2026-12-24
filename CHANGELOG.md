@@ -2412,6 +2412,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   ([#2939](https://github.com/Baryon-Lang/Baryon/issues/2939)) and a lookup-table distortion
   ([#2940](https://github.com/Baryon-Lang/Baryon/issues/2940)), both found by Claude (roadmap
   4.2.18.51).
+- `read_parquet` of a damaged file whose page is shorter than its levels raises `ValueError`; it
+  ended the program ([#3138](https://github.com/Baryon-Lang/Baryon/issues/3138), found by Claude,
+  roadmap 1.9.2230).
 - `moments` and `moments_central` of a source or an aperture without one good pixel are NaN, as in
   Photutils 3.2.0, not 0, and such a source has no centroid or shape where `convolved_data` is finite
   ([#3036](https://github.com/Baryon-Lang/Baryon/issues/3036), found by Claude, roadmap 4.7.72).

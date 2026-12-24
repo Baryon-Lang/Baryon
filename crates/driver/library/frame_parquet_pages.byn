@@ -364,7 +364,7 @@ def parquet_column(
                 # The repetition levels of a flat column say nothing, but some writers
                 # store a few bytes of them, which are passed over.
                 first = body + head[6]
-                if head[6] < 0 or levels < 0 or head[6] + levels > packed:
+                if head[6] < 0 or levels < 0 or head[6] + levels > min(packed, size):
                     raise ValueError(damaged)
                 if optional:
                     if not parquet_runs_hold(data, first, first + levels, 1, values):
