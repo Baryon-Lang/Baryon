@@ -80,6 +80,7 @@ impl<'db> Body<'db> {
         for (index, argument) in passed.iter().enumerate() {
             match argument.mode {
                 Mode::InOut if marked && index == 0 => {}
+                Mode::InOut if self.tuple_item_lent(argument.node) => {}
                 Mode::InOut => {
                     // A narrowed variable stays narrowed: the exact-type rule
                     // (`changed_exactly`) lets it through only where the parameter has the

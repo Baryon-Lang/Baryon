@@ -77,6 +77,10 @@ impl<'db> Body<'db> {
                 self.expression(value, None);
                 return;
             }
+            if self.unchanging_assigned(target) {
+                self.expression(value, None);
+                return;
+            }
             self.change(target);
             if self.frame_attribute_assigned(target) || self.device_slice_assigned(target, held) {
                 self.expression(value, None);
@@ -303,7 +307,7 @@ impl<'db> Body<'db> {
         if self.is_class_item(target) || self.is_class_element(target) {
             return self.class_item_augmented(statement, (target, current), value);
         }
-        if self.property_changed(target) {
+        if self.property_changed(target) || self.unchanging_assigned(target) {
             self.expression(value, None);
             return;
         }
@@ -545,6 +549,7 @@ impl<'db> Body<'db> {
         if self.property_changed(target)
             || self.unit_part_changed(target, held)
             || self.shared_part_target(target)
+            || self.unchanging_assigned(target)
         {
             return;
         }
