@@ -54,15 +54,15 @@ def wrong_choice(
     for one in chosen:
         other = listed[places[k]]
         home = other.icrs
-        a = one.position
-        b = other.position
+        a = one._position
+        b = other._position
         if a.lon != b.lon or a.lat != b.lat or a.unit_code != b.unit_code:
             wrong += 1
         if back.ra.degree[k] != home.ra.degree or back[k].dec.degree != home.dec.degree:
             wrong += 1
         if not same(one.distance.value, other.distance.value):
             wrong += 1
-        if not same(chosen.pm_lat[k], many.pm_lat[places[k]]):
+        if not same(chosen._pm_lat[k], many._pm_lat[places[k]]):
             wrong += 1
         if not same(chosen._radial_velocity_km_s[k], many._radial_velocity_km_s[places[k]]):
             wrong += 1

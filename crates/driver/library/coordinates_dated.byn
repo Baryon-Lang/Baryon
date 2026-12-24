@@ -394,3 +394,8 @@ def frame_with(
         return _observed_at(obstime, when, frame.place, frame.air, frame.code, pole)
     except ErfaError as error:
         raise ValueError(error.message)
+
+
+def earth_location(place: Site) -> EarthLocation:
+    """The place a frame is seen from as a program reads it, an `EarthLocation` in metres."""
+    return EarthLocation(place.x * u.m, place.y * u.m, place.z * u.m)

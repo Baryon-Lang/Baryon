@@ -140,3 +140,15 @@ fn a_frame_by_itself_prints_as_in_astropy() -> io::Result<()> {
     assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/frames.txt"));
     Ok(())
 }
+
+/// The time and place a frame gives, defaults included, and the proper motions named after an
+/// ecliptic frame's angles (roadmap 4.2.18.39).
+#[test]
+fn a_frame_gives_its_attributes_as_in_astropy() -> io::Result<()> {
+    let ran = printed(
+        "sky-guide-attributes",
+        include_str!("../fixtures/sky_guide/attributes.byn"),
+    )?;
+    assert_as_astropy(&ran, include_str!("../fixtures/sky_guide/attributes.txt"));
+    Ok(())
+}

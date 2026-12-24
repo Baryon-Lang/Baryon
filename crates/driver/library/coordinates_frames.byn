@@ -13,7 +13,7 @@ frame a program defines itself waits for dynamic dispatch (roadmap 3.5).
 """
 
 from astrobaryon.time import Time
-from coordinates_frames_shown import equinox_text, frame_alone
+from coordinates_frames_shown import frame_alone
 from coordinates_sky_parts import equinox_time
 from astrobaryon_frames import J2000_TT1, J2000_TT2
 from coordinates_frames_more import B1950_TT1, B1950_TT2
@@ -256,7 +256,7 @@ class FK5(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        return frame_alone("FK5", [equinox_text(self._equinox1, self._equinox2)])
+        return frame_alone("FK5", [f"equinox={self.equinox}"])
 
 
 class BarycentricMeanEcliptic(Struct, Copy):
@@ -296,8 +296,7 @@ class BarycentricMeanEcliptic(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        equinox = equinox_text(self._equinox1, self._equinox2)
-        return frame_alone("BarycentricMeanEcliptic", [equinox])
+        return frame_alone("BarycentricMeanEcliptic", [f"equinox={self.equinox}"])
 
 
 class Supergalactic(Struct, Copy):
@@ -351,5 +350,4 @@ class BarycentricTrueEcliptic(Struct, Copy):
 
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
-        equinox = equinox_text(self._equinox1, self._equinox2)
-        return frame_alone("BarycentricTrueEcliptic", [equinox])
+        return frame_alone("BarycentricTrueEcliptic", [f"equinox={self.equinox}"])

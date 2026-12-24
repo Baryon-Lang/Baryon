@@ -288,7 +288,7 @@ def offsets_by(origin: SkyCoord, offsets: Array[f64, 2]) -> Raises[list[SkyCoord
         if out_lon < 0.0:
             out_lon += 360.0
         corner = origin
-        corner.position = held_degrees(
+        corner._position = held_degrees(
             out_lon, atan2(out_z, hypot(out_x, out_y)) * RADIANS_TO_DEGREES, None,
         )
         moved.append(corner)
@@ -331,8 +331,8 @@ def _rotation(origin: SkyCoord) -> Raises[Array[f64, 2], ValueError]:
 
 def _radians(coordinate: SkyCoord) -> Raises[tuple[f64, f64], ValueError]:
     """`coordinate`'s longitude and latitude in its own frame, radians."""
-    unit = unit_name(coordinate.position.unit_code)
+    unit = unit_name(coordinate._position.unit_code)
     return (
-        angle_to(coordinate.position.lon, unit, "rad"),
-        angle_to(coordinate.position.lat, unit, "rad"),
+        angle_to(coordinate._position.lon, unit, "rad"),
+        angle_to(coordinate._position.lat, unit, "rad"),
     )

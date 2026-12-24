@@ -9,7 +9,6 @@ AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause l
 notice is in `THIRD-PARTY-NOTICES.md`.
 """
 
-from astrobaryon.time import Time
 from astrobaryon_frames_dated import Site
 from coordinates_dated import Air
 from coordinates_frames import (
@@ -19,7 +18,6 @@ from coordinates_frames import (
     TETE_FRAME, TRUE_ECLIPTIC_FRAME,
 )
 from coordinates_galactocentric import Centre, merged_centre
-from coordinates_sky_parts import equinox_time
 from shown_numbers import shown_number
 
 
@@ -29,28 +27,6 @@ def frame_alone(name: str, attributes: list[str]) -> str:
     if len(attributes) == 0:
         return f"<{name} Frame>"
     return f"<{name} Frame (" + ", ".join(attributes) + ")>"
-
-
-def equinox_text(equinox1: f64, equinox2: f64) -> str:
-    """The attribute `equinox`, a two-part TT Julian date."""
-    return f"equinox={equinox_time(equinox1, equinox2)}"
-
-
-def obstime_text(obstime: Time[f64] | None) -> str:
-    """The attribute `obstime` of a frame whose default is J2000."""
-    return "obstime=J2000.000" if obstime is None else f"obstime={obstime}"
-
-
-def fk4_alone(name: str, equinox1: f64, equinox2: f64, obstime: Time[f64] | None) -> str:
-    """`FK4` or `FK4NoETerms`, whose time is its equinox when none was given."""
-    equinox = equinox_time(equinox1, equinox2)
-    seen = f"{equinox}" if obstime is None else f"{obstime}"
-    return frame_alone(name, [f"equinox={equinox}", f"obstime={seen}"])
-
-
-def ecliptic_alone(name: str, equinox1: f64, equinox2: f64, obstime: Time[f64] | None) -> str:
-    """An ecliptic frame centred on the Sun or the Earth, with an equinox and a time."""
-    return frame_alone(name, [equinox_text(equinox1, equinox2), obstime_text(obstime)])
 
 
 def vector_text(x: f64, y: f64, z: f64) -> str:

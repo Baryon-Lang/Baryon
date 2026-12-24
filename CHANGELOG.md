@@ -1460,14 +1460,20 @@ Changes merged since 0.5.0. They become the notes of the next release.
   release build too, with the same bits: about 4 nanoseconds an arctangent instead of 11 to 13, and
   1.8 a hypotenuse instead of 6 ([In loops](docs/reference/array-functions.md#in-loops), roadmap
   1.13.42).
-- **Fields of the sky and time classes that no page named are private**: the two-part equinoxes and
-  `has_equinox` of the frames and of `SkyCoord`, its `frame_code` and `radial_velocity_km_s`, and the
-  `scale_code` and `format_code` of `Time` and `TimeDelta` now start with `_`. Read `c.equinox`,
-  `c.frame_name`, `c.radial_velocity`, `t.scale` and `t.format` (roadmap 4.2.18.36).
+- **Fields of the sky and time classes that no page named are private**: the two-part equinoxes
+  and `has_equinox` of the frames and of `SkyCoord`, its `frame_code`, `radial_velocity_km_s`,
+  `position`, `rows`, `attributes` and `moved`, the `frame` and `rows` of the frames of a time,
+  and the `scale_code` and `format_code` of `Time` and `TimeDelta` now start with `_`. Read
+  `c.equinox`, `c.frame_name`, `c.radial_velocity`, `t.scale` and `t.format` (roadmap 4.2.18.36,
+  4.2.18.39).
 - **A frame class given a position says what to write**: `ICRS(ra=ra, dec=dec)`, which AstroPy
   takes, was refused for having no parameter `ra`. The error now writes the line that holds the
   position, `SkyCoord(ra=ra, dec=dec, frame="icrs")`, from the program's own arguments (roadmap
   4.2.18.37).
+- **A frame's `obstime` and `location` and a position's `pm_lat` are AstroPy's**: `HCRS().obstime`
+  is J2000, where it was `None`; `AltAz(...).location` is an `EarthLocation`; and `c.pm_lat` and
+  `c.pm_lon_coslat`, in an ecliptic or offset frame, are quantities, where they were plain numbers
+  in every frame (roadmap 4.2.18.39).
 
 ### Fixed
 

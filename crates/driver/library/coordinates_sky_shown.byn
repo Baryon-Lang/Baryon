@@ -50,9 +50,9 @@ def class_name(code: int) -> str:
 
 def _time_text(c: SkyCoord[f64]) -> str:
     """The attribute `obstime` of the frame of `c`. The default is J2000, or the equinox in FK4."""
-    if c.attributes.given & OBSTIME == 0:
+    if c._attributes.given & OBSTIME == 0:
         return f"{c.equinox}" if is_fk4(c._frame_code) else "J2000.000"
-    dated = c.attributes.dated
+    dated = c._attributes.dated
     if dated is not None:
         return f"{dated.obstime}"
     obstime = c.obstime
@@ -64,21 +64,21 @@ def _frame_text(c: SkyCoord[f64], times: str | None) -> str:
     is `obstime` for positions at many times. An offset frame and `Galactocentric` are named
     without theirs, of which a coordinate keeps only the turn they make."""
     code = c._frame_code
-    offset = c.attributes.offset
+    offset = c._attributes.offset
     if code == OFFSET_FRAME and offset is not None:
         return "SkyOffset" + class_name(offset.base)
     parts: list[str] = []
     ecliptic = code in [HELIO_MEAN_FRAME, HELIO_TRUE_FRAME, GEO_MEAN_FRAME, GEO_TRUE_FRAME]
     if frame_has_equinox(code) or ecliptic or code == PRECESSED_FRAME:
         parts.append(f"equinox={c.equinox}")
-    dated = c.attributes.dated
+    dated = c._attributes.dated
     if ecliptic or code in [
         FK4_FRAME, FK4_NO_E_FRAME, HCRS_FRAME, GCRS_FRAME, CIRS_FRAME, ITRS_FRAME, TETE_FRAME,
         TEME_FRAME, ALTAZ_FRAME, HADEC_FRAME, PRECESSED_FRAME,
     ]:
         parts.append(f"obstime={_time_text(c) if times is None else times.copy()}")
     if code == GCRS_FRAME or code == PRECESSED_FRAME:
-        seen = c.attributes.observer
+        seen = c._attributes.observer
         parts.append(f"obsgeoloc={vector_text(seen[0, 0], seen[0, 1], seen[0, 2])} m")
         parts.append(f"obsgeovel={vector_text(seen[1, 0], seen[1, 1], seen[1, 2])} m / s")
     if dated is not None:
@@ -129,7 +129,7 @@ class _Part(Struct):
 def _position(c: SkyCoord[f64], far: bool) -> _Part:
     """The position of `c` as its frame gives it: two angles in degrees, an hour angle in hours,
     and the distance when `far`, or x, y and z."""
-    held = c.position
+    held = c._position
     if is_cartesian(c._frame_code):
         unit = _length_name(held.length_unit) if far else ""
         return _Part(["x", "y", "z"], [unit], [held.x, held.y, held.z])
@@ -154,7 +154,7 @@ def _motion(c: SkyCoord[f64], turning: bool, receding: bool) -> _Part:
     or the velocity along x, y and z in `Galactocentric`. No names for one with none, and for one
     a transform did not carry over."""
     part = _Part([], [], [])
-    if c.moved:
+    if c._moved:
         return part
     if c._frame_code == GALACTOCENTRIC_FRAME:
         if turning and receding:
@@ -166,7 +166,7 @@ def _motion(c: SkyCoord[f64], turning: bool, receding: bool) -> _Part:
         cosine = "coslat" if named[1] == "lat" else f"cos{named[1]}"
         part.names = [f"pm_{named[0]}_{cosine}", f"pm_{named[1]}"]
         part.units = ["mas / yr", "mas / yr"]
-        part.values = [c.pm_lon_coslat, c.pm_lat]
+        part.values = [c._pm_lon_coslat, c._pm_lat]
     if receding:
         part.names.append("radial_velocity")
         part.units.append("km / s")
@@ -201,9 +201,9 @@ def _one_line(part: _Part) -> str:
 def _numbers(c: SkyCoord[f64]) -> str:
     """What follows the frame of the position `c`: the names, units and numbers of the place, and
     those of the motion when there is one."""
-    part = _position(c, not is_direction(c.position))
+    part = _position(c, not is_direction(c._position))
     text = f"{_heading(part)}\n    {_one_line(part)}"
-    turning = not (isnan(c.pm_lon_coslat) and isnan(c.pm_lat))
+    turning = not (isnan(c._pm_lon_coslat) and isnan(c._pm_lat))
     motion = _motion(c, turning, not isnan(c._radial_velocity_km_s))
     if len(motion.names) > 0:
         text += f"\n {_heading(motion)}\n    {_one_line(motion)}"
@@ -257,8 +257,8 @@ def skies_shown(c: SkyCoord[Array[f64, 1]]) -> str:
     count = len(c)
     if count == 0:
         return f"<SkyCoord ({class_name(c._frame_code)}): []>"
-    far = not _all_nan(c.position.distance)
-    turning = not (_all_nan(c.pm_lon_coslat) and _all_nan(c.pm_lat))
+    far = not _all_nan(c._position.distance)
+    turning = not (_all_nan(c._pm_lon_coslat) and _all_nan(c._pm_lat))
     receding = not _all_nan(c._radial_velocity_km_s)
     ones = [c[place] for place in shown_places(count)]
     parts = [_position(one, far) for one in ones]
