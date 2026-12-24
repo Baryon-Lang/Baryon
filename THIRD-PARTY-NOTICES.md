@@ -1824,7 +1824,7 @@ PERFORMANCE OF THIS SOFTWARE.
 ## scikit-image
 
 `images.analysis` follows scikit-image 0.26.0 (roadmap 4.8.42, 4.8.43, 4.8.46, 4.8.47, 4.8.49 to
-4.8.55): the steps of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
+4.8.56): the steps of its functions, their settings and its messages. scikit-image is under the BSD licenses below,
 whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 
 | File | Holds |
@@ -1835,11 +1835,12 @@ whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 | [`crates/driver/library/images_analysis_morphology.byn`](crates/driver/library/images_analysis_morphology.byn) | Footprints, erosion, dilation and what is made of them |
 | [`crates/driver/library/images_analysis_lab.byn`](crates/driver/library/images_analysis_lab.byn) | `rgb2lab` and `lab2rgb` |
 | [`crates/driver/library/images_analysis_labels.byn`](crates/driver/library/images_analysis_labels.byn) | Labels, borders, small objects, `expand_labels` and `find_boundaries` |
-| [`crates/driver/library/images_analysis_regions.byn`](crates/driver/library/images_analysis_regions.byn) | `regionprops` and the properties |
+| [`crates/driver/library/images_analysis_regions.byn`](crates/driver/library/images_analysis_regions.byn) | `regionprops`, `regionprops_table` and the properties |
 | [`crates/driver/library/images_analysis_hull.byn`](crates/driver/library/images_analysis_hull.byn) | The convex hull that `area_convex` counts and `convex_hull_image` fills |
 | [`crates/driver/library/images_analysis_patches.byn`](crates/driver/library/images_analysis_patches.byn) | `denoise_nl_means` |
 | [`crates/driver/library/images_analysis_peaks.byn`](crates/driver/library/images_analysis_peaks.byn) | `peak_local_max` |
 | [`crates/driver/library/images_analysis_contours.byn`](crates/driver/library/images_analysis_contours.byn) | `find_contours` |
+| [`crates/driver/library/images_analysis_background.byn`](crates/driver/library/images_analysis_background.byn) | `rolling_ball` and its kernels |
 | [`crates/driver/library/images_analysis_blobs.byn`](crates/driver/library/images_analysis_blobs.byn) | `blob_log`, `blob_dog` and `blob_doh` |
 | [`crates/driver/library/images_analysis_colors.byn`](crates/driver/library/images_analysis_colors.byn) | `label2rgb` and `mark_boundaries` |
 | [`crates/driver/library/images_analysis_fits.byn`](crates/driver/library/images_analysis_fits.byn) | `ransac`, `LineModelND` and `CircleModel` |
@@ -1848,6 +1849,7 @@ whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 | [`crates/driver/library/images_analysis_segments.byn`](crates/driver/library/images_analysis_segments.byn) | `probabilistic_hough_line` |
 | [`crates/driver/library/images_analysis_corners.byn`](crates/driver/library/images_analysis_corners.byn) | `structure_tensor`, `corner_harris` and `corner_peaks` |
 | [`crates/driver/library/images_analysis_contrast.byn`](crates/driver/library/images_analysis_contrast.byn) | `equalize_adapthist` and `match_histograms` |
+| [`crates/driver/library/images_analysis_polar.byn`](crates/driver/library/images_analysis_polar.byn) | `warp_polar` |
 | [`crates/driver/library/images_analysis_rebuild.byn`](crates/driver/library/images_analysis_rebuild.byn) | The settings and messages of `reconstruction`; its method is our own, after the paper it names |
 | [`crates/driver/library/images_analysis_registration.byn`](crates/driver/library/images_analysis_registration.byn) | `phase_cross_correlation` and `estimate_transform` |
 | [`crates/driver/library/images_analysis_metrics.byn`](crates/driver/library/images_analysis_metrics.byn) | How far apart two pictures are, and `structural_similarity` |
@@ -1857,6 +1859,7 @@ whose copyright lines are those its `LICENSE.txt` gives for the files followed.
 | [`crates/driver/library/images_analysis_sampling.byn`](crates/driver/library/images_analysis_sampling.byn) | The interpolation of `warp` |
 | [`crates/driver/library/images_analysis_skeleton.byn`](crates/driver/library/images_analysis_skeleton.byn) | `skeletonize`, with its table |
 | [`crates/driver/library/images_analysis_superpixels.byn`](crates/driver/library/images_analysis_superpixels.byn) | `slic` |
+| [`crates/driver/library/images_analysis_template.byn`](crates/driver/library/images_analysis_template.byn) | The settings and messages of `match_template`; its sums are our own |
 | [`crates/driver/library/images_analysis_texture.byn`](crates/driver/library/images_analysis_texture.byn) | `graycomatrix`, `graycoprops` and `local_binary_pattern` |
 | [`crates/driver/library/images_analysis_warps.byn`](crates/driver/library/images_analysis_warps.byn) | Transforms, `warp`, `rotate`, `resize` and `rescale` |
 | [`crates/driver/library/images_analysis_wavelets.byn`](crates/driver/library/images_analysis_wavelets.byn) | `denoise_wavelet` and `estimate_sigma` |
