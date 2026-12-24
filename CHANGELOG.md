@@ -779,6 +779,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
   1.7.107).
 - `"{:.2f}".format(x)` and `frozenset(names)`, which Baryon does not have, are errors that show what
   to write instead: an f-string, and a `set` (roadmap 1.7.106).
+- Release builds of programs that use much of the library take a third of the time on four cores,
+  and run as fast: a program that opens, resizes and saves a picture builds in 8 s where it took
+  28, one with nine Photutils measurements in 13 s where it took 40, and one with AstroBaryon's
+  coordinates, times and FITS tables in 8 s where it took 20. Results are the same to the bit, and
+  the machine code does not depend on the machine's cores
+  ([`baryon build`](docs/reference/commands.md#baryon-build), roadmap 2.32).
 
 ### Changed
 

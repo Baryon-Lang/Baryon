@@ -32,16 +32,28 @@ enum Split {
     /// At most this many modules of about equal size, one per core
     /// ([`llvm_backend::Module::finish_parts`]).
     Parts(usize),
+    /// At most this many modules that `clang` can optimize without a slower program
+    /// ([`llvm_backend::Module::finish_optimized_parts`]).
+    OptimizedParts(usize),
     /// Modules an edit changes only where it reaches
     /// ([`llvm_backend::Module::finish_chunks`]).
     Chunks,
 }
 
 impl Split {
+    /// At most `parts` modules, for a program built for `profile`.
+    fn parts(profile: Profile, parts: usize) -> Self {
+        match profile {
+            Profile::Debug => Self::Parts(parts),
+            Profile::Release => Self::OptimizedParts(parts),
+        }
+    }
+
     /// The text of `module`'s modules, split this way.
     fn finish(self, module: llvm_backend::Module<'_, '_>) -> Vec<String> {
         match self {
             Self::Parts(parts) => module.finish_parts(parts),
+            Self::OptimizedParts(parts) => module.finish_optimized_parts(parts),
             Self::Chunks => module.finish_chunks(),
         }
     }
@@ -94,9 +106,11 @@ impl Session {
     }
 
     /// The package as [`compile`](Self::compile) writes it, split into at most `parts` LLVM
-    /// modules that `clang` can compile at once, one per core, and link together (roadmap 2.6,
-    /// [`llvm_backend::Module::finish_parts`]). A small package comes back as one module.
-    /// `baryon` splits only debug builds: `clang` never inlines a call into another module.
+    /// modules that `clang` can compile at once and link together. A small package comes back as
+    /// one module. In a debug build each module holds about 200 KB or more (roadmap 2.6,
+    /// [`llvm_backend::Module::finish_parts`]); in a release build 4 MB or more, with copies of the
+    /// small functions it calls in the others, which `clang` inlines (roadmap 2.32,
+    /// [`llvm_backend::Module::finish_optimized_parts`]).
     ///
     /// ```
     /// use driver::{Profile, Session};
@@ -117,7 +131,7 @@ impl Session {
         profile: Profile,
         parts: usize,
     ) -> Result<Vec<String>, Vec<Diagnostic>> {
-        self.program(root, profile, Program::Main, Split::Parts(parts))
+        self.program(root, profile, Program::Main, Split::parts(profile, parts))
             .map(|(modules, _)| modules)
     }
 
@@ -210,7 +224,7 @@ impl Session {
         profile: Profile,
         parts: usize,
     ) -> Result<(Vec<String>, Vec<String>), Vec<Diagnostic>> {
-        self.program(root, profile, Program::Tests, Split::Parts(parts))
+        self.program(root, profile, Program::Tests, Split::parts(profile, parts))
     }
 
     /// The error for a `main` function outside the package's `main.byn`.
