@@ -589,6 +589,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - A `colorbar` of an image whose values are all the same, such as a blank frame, has ticks and
   keeps its label beside it: the range is a tenth wider on each side, as Matplotlib's is
   ([Images](docs/reference/plotting.md#images), roadmap 1.9.2166).
+- **`z.real`, `z.imag`, `z.conjugate()`, `z.sum()` and `z.mean()` of arrays of complex numbers**, as in
+  `fft(x).real`. The sums have NumPy's bits. `z.real` is a new array, so changing it is an error
+  ([Parts of a complex array](docs/reference/array-functions.md#parts-of-a-complex-array),
+  roadmap 3.10.14).
 
 ### Changed
 
