@@ -7,7 +7,7 @@ The checker sends each call to the function here; a program cannot import this f
 
 import warnings
 
-from linalg import LinAlgError, svd
+from linalg import LinAlgError, eigvals, inv, svd
 from math import copysign, isfinite, sqrt
 
 
@@ -76,6 +76,45 @@ def polyfit(
     return result / scales
 
 
+def polyfit_cov(
+    x: Array[f64, 1],
+    y: Array[f64, 1],
+    deg: int,
+    rcond: f64 | None = None,
+    w: Array[f64, 1] | None = None,
+) -> Raises[tuple[Array[f64, 1], Array[f64, 2]], LinAlgError]:
+    """`Array.polyfit(x, y, deg, cov=True)`: the coefficients, and their covariance matrix, whose
+    diagonal holds the square of the standard error of each. As in NumPy the matrix is scaled so
+    that the points scatter about the curve as much as their weights say on average.
+
+    Needs more points than coefficients, and panics otherwise, where NumPy raises `ValueError`.
+    Raises `LinAlgError` as `polyfit` does. Costs about twice as much as `polyfit`."""
+    count = len(x)
+    terms = deg + 1
+    found = polyfit(x, y, deg, rcond, w)
+    assert count > terms, (
+        "the number of data points must exceed order to scale the covariance matrix"
+    )
+    powers = Array.ones((terms, count))
+    for k in range(deg - 1, -1, -1):
+        powers[k, :] = powers[k + 1, :] * x
+    missed = y - polyval(found, x)
+    if w is not None:
+        missed *= w
+        for k in range(terms):
+            powers[k, :] *= w
+    lengths = Array.zeros(terms)
+    for k in range(terms):
+        lengths[k] = sqrt(powers[k, :].dot(powers[k, :]))
+        powers[k, :] /= lengths[k]
+    spread = missed.dot(missed) / f64(count - terms)
+    covariance = inv(powers @ powers.T)
+    for i in range(terms):
+        for j in range(terms):
+            covariance[i, j] = covariance[i, j] / (lengths[i] * lengths[j]) * spread
+    return (found, covariance)
+
+
 def _triangular(table: InOut[Array[f64, 2]], terms: int) -> None:
     """Reduces the first `terms` rows of `table`, the columns of a least-squares problem, to a
     triangle by Householder reflections, and applies each to the row after them, the measured
@@ -114,3 +153,32 @@ def polyval(p: Array[f64, 1], x: f64) -> f64:
     for coefficient in p:
         value = value * x + coefficient
     return value
+
+
+def roots(p: Array[f64, 1]) -> Raises[Array[complex128, 1], LinAlgError]:
+    """`Array.roots(p)`: the numbers at which the polynomial with the coefficients `p`, highest
+    power first, is 0, as `numpy.roots` finds them: the eigenvalues of the polynomial's companion
+    matrix, then a 0 for each coefficient of 0 at the end. They are complex numbers, also when all are real,
+    where NumPy then gives floats; `.real` gives those. Their order can differ from NumPy's, as the
+    order of `linalg.eigvals` can. None for a polynomial that is a number.
+
+    Raises `LinAlgError` for a coefficient that is infinite or NaN. Cost: about `10 * len(p)**3`.
+    """
+    first = 0
+    last = len(p) - 1
+    while last >= 0 and p[last] == 0.0:
+        last -= 1
+    if last < 0:
+        return Array.zeros(0, complex128)
+    while p[first] == 0.0:
+        first += 1
+    degree = last - first
+    found = Array.zeros(degree + len(p) - 1 - last, complex128)
+    if degree > 0:
+        companion = Array.zeros((degree, degree))
+        for j in range(degree):
+            companion[0, j] = -p[first + 1 + j] / p[first]
+        for i in range(1, degree):
+            companion[i, i - 1] = 1.0
+        found[:degree] = eigvals(companion)
+    return found
