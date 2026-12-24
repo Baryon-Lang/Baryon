@@ -675,6 +675,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   4.2.18.14 and 4.2.18.17).
 - **`LSRK`, `LSRD` and `LSR`**, the local standards of rest of radio astronomy
   ([reference](docs/reference/sky-frames.md#at-rest-among-the-stars), roadmap 4.2.18.15).
+- **`HeliocentricEclipticIAU76`**, the frame in which JPL Horizons and the Minor Planet Center give
+  orbits, and **`GalacticLSR`**, `LSR` with Galactic axes
+  ([reference](docs/reference/sky-frames.md), roadmap 4.2.18.46).
 - **FITS files changed in place**, as AstroPy changes them: `fits.append(name, image, header)`,
   `fits.update(name, image, header, "SCI")`, `hdu.data = image`, `hdul.insert(1, hdu)`,
   `hdul["SCI"] = hdu`, `del hdul[2]`, and `header.update(other)`, which adds the cards of a

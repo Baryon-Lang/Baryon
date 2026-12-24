@@ -3,9 +3,10 @@
 `HeliocentricTrueEcliptic`, the same turned onto an equinox's ecliptic; `GeocentricMeanEcliptic`
 and `GeocentricTrueEcliptic`, the GCRS turned onto it; and `PrecessedGeocentric`, the GCRS
 turned onto an equinox's mean equator. Each has an `obstime`, J2000 TT unless given, and all but
-HCRS an equinox, J2000 unless given. A coordinate transformed to a frame given neither keeps its
-own when it carries one, as AstroPy's `SkyCoord` merges them. The frames themselves are made by
-`coordinates_dated_more`; these classes hold what the program gave.
+HCRS and `HeliocentricEclipticIAU76` an equinox, J2000 unless given. A
+coordinate transformed to a frame given neither keeps its own when it carries one, as AstroPy's
+`SkyCoord` merges them. The frames themselves are made by `coordinates_dated_more`; these classes
+hold what the program gave.
 
     from astrobaryon.coordinates import HeliocentricTrueEcliptic, SkyCoord
 
@@ -60,6 +61,33 @@ class HCRS(Struct, Copy):
     def __repr__(self) -> str:
         """What `print` writes, AstroPy's text for the frame by itself."""
         return frame_alone("HCRS", [f"obstime={self.obstime}"])
+
+
+class HeliocentricEclipticIAU76(Struct, Copy):
+    """AstroPy's `HeliocentricEclipticIAU76` frame (roadmap 4.2.18.46): the ecliptic of J2000 by
+    the obliquity of the IAU 1980 model, centred on the Sun at `obstime`, the axes in which JPL
+    Horizons and the Minor Planet Center give orbits: `HeliocentricEclipticIAU76(obstime=night)`.
+    It has no equinox to choose. Only a position with a distance can reach or leave it."""
+
+    _obstime: Time[f64] | None  # the time of observation, `None` for the default
+
+    def __init__(self, obstime: Time[f64] | None = None):
+        """The frame at `obstime`, or at the coordinate's own or J2000 TT when `None`."""
+        self._obstime = obstime
+
+    @property
+    def obstime(self) -> Time[f64]:
+        """The time given, or AstroPy's default for the frame, J2000, a `Time` in TT."""
+        return observed_time(self._obstime)
+
+    @property
+    def name(self) -> str:
+        """The frame's name, `"heliocentriceclipticiau76"`."""
+        return "heliocentriceclipticiau76"
+
+    def __repr__(self) -> str:
+        """What `print` writes, AstroPy's text for the frame by itself."""
+        return frame_alone("HeliocentricEclipticIAU76", [f"obstime={self.obstime}"])
 
 
 class HeliocentricMeanEcliptic(Struct, Copy):
