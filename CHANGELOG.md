@@ -40,9 +40,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
   place near |x| = 7.8, now keeps to its 16
   ([How each is computed](docs/reference/special-gamma-functions.md#the-error-functions), roadmap
   3.18.47).
-- `betainc` and what is built on it, such as the beta, F and t distributions, is 4 to 27 times as fast
-  near the mean with both shapes from 100 up, by Temme's expansion with coefficients of our own; its
-  results move by at most 7e-16 (roadmap 3.18.50).
+- `betainc` and what is built on it, such as the beta, F and t distributions, is 4 to 27 times as
+  fast near the mean with both shapes from 100 up, by Temme's expansion with coefficients of our
+  own; its results move by at most 7e-16 (roadmap 3.18.50).
 - **The inverse functions of `special` reach their answer in fewer steps**: `stdtrit` is 10 times
   faster, `betaincinv` 4, and `gammaincinv`, `gammainccinv`, `chdtri`, `fdtri` and `kolmogi` 3 to 4,
   and all but `stdtrit` and `kolmogi` are level with SciPy's or faster. Last bits differ from 0.5.0's
