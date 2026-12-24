@@ -15,7 +15,8 @@ cores and every run.
 NumPy calls LAPACK, which adds in its own order, so the last bits of a result can differ from
 NumPy's; the tests compare to 12 significant digits.
 
-Every `linalg` function takes `f64` or `f32` matrices and computes in that type: an `f32` matrix
+Every `linalg` function but `lstsq`, `pinv` and `matrix_rank`, which take `f64` alone, takes `f64` or
+`f32` matrices and computes in that type: an `f32` matrix
 gives an `f32` result, at half the memory and with about seven significant digits, as NumPy's
 `float32` does, and `eig` of an `f32` matrix gives `complex64`. Most functions are
 [generic](generics.md#generics) over `T: Float`; the rest have one overload for each type
