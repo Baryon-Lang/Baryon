@@ -777,6 +777,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   its paths sorted, where Python gives the system's order
   ([Finding files](docs/reference/files-and-processes.md#finding-files-by-a-pattern), roadmap
   1.7.107).
+- `"{:.2f}".format(x)` and `frozenset(names)`, which Baryon does not have, are errors that show what
+  to write instead: an f-string, and a `set` (roadmap 1.7.106).
 
 ### Changed
 
