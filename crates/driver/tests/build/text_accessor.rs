@@ -147,3 +147,30 @@ Rothes, the Countess. of
 ";
     prints("a_column_of_text_makes_new_columns", program, expected)
 }
+
+/// `split` takes its separator as written, which pandas 3.1.2 does with `regex=False` or for
+/// one character, and a mask of a column with gaps has them too.
+#[test]
+fn a_separator_is_no_pattern_and_a_mask_keeps_its_gaps() -> io::Result<()> {
+    let program = "\
+def main():
+    print(\"split\")
+    a = Array([\"Mr. Owen B\", \"x. y. z\", \"Dr No\", \"a||b||c\", \"a.b\"])
+    bars = \"||\"
+    print(a.str.split(\". \", regex=False).str.get(0), a.str.split(pat=bars, regex=False).str.get(1))
+    print(a.str.split(\"|\").str.get(2), a.str.split(\".\").str.get(1), a.str.split(\"r N\").str.get(0))
+    c = Array([\"Mr. Owen B\", None, \"x\"])
+    print(c[~c.str.contains(\"x\")], c[~c.str.contains(\"x\").fillna(False)])
+";
+    let expected = "\
+split
+['Mr' 'x' 'Dr No' 'a||b||c' 'a.b'] [None None None 'b' None]
+[None None None 'b' None] [' Owen B' ' y' None None 'b'] ['Mr. Owen B' 'x. y. z' 'D' 'a||b||c' 'a.b']
+['Mr. Owen B'] ['Mr. Owen B' None]
+";
+    prints(
+        "a_separator_is_no_pattern_and_a_mask_keeps_its_gaps",
+        program,
+        expected,
+    )
+}

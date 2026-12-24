@@ -37,6 +37,17 @@ enum Gives {
     Whole,
 }
 
+/// How pandas reads the text a method looks for when the call has no `regex=`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reads {
+    /// As it is written: `replace`.
+    Written,
+    /// As a pattern: `contains` and `count`.
+    Pattern,
+    /// As a pattern when it is longer than one character: `split`.
+    LongPattern,
+}
+
 impl<'db> Body<'db> {
     /// The type of the call `node` of `function` with `arguments` when it is
     /// `names.str.method(...)` on an array of text. `None` for any other call.
@@ -105,10 +116,12 @@ impl<'db> Body<'db> {
                 ("get", None) => ("get", &[("i", whole)], Gives::TextOrNone),
                 _ => return Some(self.unbuilt_text_method(node, &name, arguments)),
             };
-        // `replace` takes its text as it is unless `regex=True` says otherwise; `contains` and
-        // `count` read a pattern.
-        let pattern = matches!(recorded, "contains" | "count");
-        if (pattern || recorded == "replace") && !self.taken_as_written(&mut called, pattern) {
+        let reads = match recorded {
+            "contains" | "count" => Some(Reads::Pattern),
+            "replace" => Some(Reads::Written),
+            _ => None,
+        };
+        if reads.is_some_and(|reads| !self.taken_as_written(&mut called, reads)) {
             return Some(self.lowerer.unknown());
         }
         let signature = Signature {
@@ -170,9 +183,9 @@ impl<'db> Body<'db> {
     }
 
     /// Takes `regex=` out of `arguments`, whose first is the text a method looks for. False after
-    /// reporting `regex=True`, or for a method that reads a `pattern` in pandas, a text that is
+    /// reporting `regex=True`, or for a method that `reads` a pattern in pandas, a text that is
     /// not written out, or has a character with a meaning in a pattern, with no `regex=False`.
-    fn taken_as_written(&mut self, arguments: &mut Arguments, pattern: bool) -> bool {
+    fn taken_as_written(&mut self, arguments: &mut Arguments, reads: Reads) -> bool {
         let named = |name: &str, keyword: NodeId| self.tree.text(keyword, self.text) == name;
         let regex = arguments
             .keywords
@@ -200,13 +213,12 @@ impl<'db> Body<'db> {
             let found = keywords.find(|&&(keyword, _)| named("pat", keyword));
             found.map(|&(_, value)| value)
         });
-        let Some(looked) = looked.filter(|_| pattern) else {
+        let Some(looked) = looked.filter(|_| reads != Reads::Written) else {
             return true;
         };
-        if self
-            .literal_text(looked)
-            .is_some_and(|text| !text.contains(SPECIAL))
-        {
+        if self.literal_text(looked).is_some_and(|text| {
+            !text.contains(SPECIAL) || reads == Reads::LongPattern && text.chars().count() == 1
+        }) {
             return true;
         }
         self.untyped(arguments);
@@ -220,12 +232,17 @@ impl<'db> Body<'db> {
     }
 
     /// The separator of the call `split`, `names.str.split(...)` with `arguments`: `None`
-    /// for one that splits at spaces, and `Err` after reporting any argument but one text.
+    /// for one that splits at spaces, and `Err` after reporting any argument but one text and
+    /// `regex=False`.
     fn split_separator(
         &mut self,
         split: NodeId,
         arguments: &Arguments,
     ) -> Result<Option<NodeId>, ()> {
+        let mut arguments = arguments.clone();
+        if !self.taken_as_written(&mut arguments, Reads::LongPattern) {
+            return Err(());
+        }
         match (
             arguments.positional.as_slice(),
             arguments.keywords.as_slice(),
@@ -237,7 +254,7 @@ impl<'db> Body<'db> {
             }
             _ => {}
         }
-        self.untyped(arguments);
+        self.untyped(&arguments);
         self.lowerer.error(
             split,
             "`split` of an array of text takes the text to split at, or nothing",
