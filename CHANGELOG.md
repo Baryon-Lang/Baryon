@@ -215,6 +215,8 @@ Changes merged since 0.5.0. They become the notes of the next release.
   measured; the numbers stay plain, and `phot.flux * u.electron` makes a quantity
   ([reference](docs/reference/photutils-aperture.md#images-that-carry-their-own-mask-and-errors),
   roadmap 4.7.32).
+- `centroid_sources(data, 120.0, 88.0)` takes single numbers for the place of one source, as
+  Photutils' does ([reference](docs/reference/photutils-centroids.md#the-centroids), roadmap 4.7.67).
 - `CentroidQuadratic` takes a box of other rows than columns, `fit_boxsize=(5, 7)`, as Photutils'
   does ([reference](docs/reference/photutils-centroids.md#for-photutils-users), roadmap 4.7.45).
 - A table of any columns of a Photutils-Baryon catalogue, with units:
