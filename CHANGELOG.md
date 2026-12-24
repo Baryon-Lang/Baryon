@@ -899,6 +899,11 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **`DogBoxLSQFitter` and `LMLSQFitter`** fit models by SciPy's `least_squares` as AstroPy's do, and
   `FittingWithOutlierRemoval` takes them; `AstropyDeprecationWarning` is there to filter
   ([reference](docs/reference/astrobaryon-fitting.md#the-fitters), roadmap 4.2.19.14).
+- **A unit can be given by itself**, as AstroPy's programs do: `Angle(1.0, u.deg)`,
+  `Distance(8.2, u.kpc)`, `CCDData(image, unit=u.adu)` and
+  `SkyCoord("00 42 44 +41 16 09", unit=(u.hourangle, u.deg))`. The names, `"deg"` and
+  `"hourangle,deg"`, work as before
+  ([reference](docs/reference/angles-and-locations.md), roadmap 4.2.18.28).
 
 ### Changed
 
@@ -1274,15 +1279,15 @@ Changes merged since 0.5.0. They become the notes of the next release.
   cache blocks, in the widest vector registers of the processor it runs on, and on every core.
   Two 1000 × 1000 matrices take 45 ms on one core and 13 ms on four, from 277 ms
   ([The matrix product](docs/reference/array-methods.md#the-matrix-product), roadmap 3.10.15).
+- **FITS images read on every core.** `hdu.data`, `fits.getdata` and the rows of `hdu.section[...]`
+  go from the file into the array in one step: on 4 cores a 256 MB image takes 40 ms, from 90, and
+  2,000 of its 8,000 rows 12 ms, from 48
+  ([reference](docs/reference/data-files.md#reading-a-part-of-an-image), roadmap 4.2.19.15).
 - `BoxLeastSquares`' `"fast"` method is faster than AstroPy's compiled C, with the same answers to
   the bit: one star's light curve from a TESS sector takes 1.82 s on one core against 3.16 s, where
   Baryon was 1.25 times slower, and 1.93 s against 3.63 with `objective="snr"`
   ([BLS cost](docs/reference/astrobaryon-bls.md#cost), roadmap 4.2.14.9, 4.2.14.11 and
   4.2.14.12).
-- **FITS images read on every core.** `hdu.data`, `fits.getdata` and the rows of `hdu.section[...]`
-  go from the file into the array in one step: on 4 cores a 256 MB image takes 40 ms, from 90, and
-  2,000 of its 8,000 rows 12 ms, from 48
-  ([reference](docs/reference/data-files.md#reading-a-part-of-an-image), roadmap 4.2.19.15).
 
 ### Fixed
 
