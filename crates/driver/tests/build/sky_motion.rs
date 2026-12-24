@@ -62,7 +62,7 @@ fn velocities_that_cannot_be_carried_stop_the_program() -> io::Result<()> {
     let refused = [
         (
             "SkyCoord(ra=1.0 * u.deg, dec=2.0 * u.deg).lsrk",
-            "a direction cannot move to or from a local standard of rest: give it a distance",
+            "a direction cannot enter or leave a local standard of rest: give it a distance",
         ),
         (
             "SkyCoord(ra=1.0 * u.deg, dec=2.0 * u.deg, distance=3.0 * u.pc, \
@@ -71,7 +71,7 @@ fn velocities_that_cannot_be_carried_stop_the_program() -> io::Result<()> {
         ),
         (
             "SkyCoord(ra=Array([1.0]) * u.deg, dec=Array([2.0]) * u.deg).lsr",
-            "a direction cannot move to or from a local standard of rest: give it a distance",
+            "a direction cannot enter or leave a local standard of rest: give it a distance",
         ),
         (
             "SkyCoord(ra=Array([1.0]) * u.deg, dec=Array([2.0]) * u.deg, \
@@ -80,20 +80,28 @@ fn velocities_that_cannot_be_carried_stop_the_program() -> io::Result<()> {
         ),
         (
             "SkyCoord(ra=1.0 * u.deg, dec=2.0 * u.deg, \
-             radial_velocity=4.0 * u.km / u.s).fk4.radial_velocity",
+             radial_velocity=4.0 * u.km / u.s).transform_to(SEEN).radial_velocity",
             "radial velocities are not carried through this transform yet",
         ),
         (
             "SkyCoord(ra=Array([1.0]) * u.deg, dec=Array([2.0]) * u.deg, \
              pm_ra_cosdec=Array([3.0]) * (u.mas / u.yr), \
-             pm_dec=Array([4.0]) * (u.mas / u.yr)).fk4.pm_dec",
+             pm_dec=Array([4.0]) * (u.mas / u.yr)).transform_to(SEEN).pm_dec",
             "proper motions are not carried through this transform yet",
         ),
     ];
     for (index, (expression, message)) in refused.iter().enumerate() {
+        let expression = expression.replace("SEEN", "GCRS(obstime=Time(\"2026-01-01\"))");
         let program = format!(
-            "from astrobaryon import units as u\nfrom astrobaryon.coordinates import SkyCoord\n\n\n\
-             def main() -> Raises[None, ValueError]:\n    moved = {expression}\n    print(\"no\")\n"
+            "from astrobaryon import units as u\n\
+             from astrobaryon.coordinates import GCRS, SkyCoord\n\
+             from astrobaryon.time import Time\n\n\n\
+             def main() -> Raises[None, ValueError | OSError | IERSRangeError]:\n    \
+             moved = {expression}\n    print(\"no\")\n"
+        )
+        .replace(
+            "import Time\n",
+            "import Time\nfrom astrobaryon.utils.iers import IERSRangeError\n",
         );
         let name = format!("sky-motion-refused-{index}");
         let directory = package(&name, &[("main.byn", &program)])?;

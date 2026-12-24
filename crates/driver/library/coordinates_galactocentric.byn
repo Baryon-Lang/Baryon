@@ -12,7 +12,7 @@ parameter set: the centre at right ascension 266.4051° and declination −28.93
 ICRS axes turned to point x at the centre and rolled to put z on the Galactic pole, then tilted
 by the Sun's height, and the offset of the Sun from the centre along the tilted x axis. The
 transforms that use them are in `coordinates_dated_more`. The Sun's velocity, `galcen_v_sun`,
-moves only velocities, which these frames do not carry yet.
+is AstroPy's default, and moves only velocities.
 
 AstroPy is copyright (c) 2011-2026, Astropy Developers, under the BSD 3-clause license; the full
 notice is in `THIRD-PARTY-NOTICES.md`.
@@ -21,9 +21,10 @@ notice is in `THIRD-PARTY-NOTICES.md`.
 from astrobaryon.time import Time
 from astrobaryon_frames import DEG_TO_RAD, J2000_TT1, J2000_TT2, matmul, rotation_matrix_radians
 from coordinates_dated import DatedFrame, gcrs_frame_in
+from coordinates_frame_paths import BOOST, FrameStep, ROTATE
 from coordinates_frames import GALACTOCENTRIC_FRAME
 from coordinates_lengths import LENGTH_KPC
-from erfa import Vec3, rxp
+from erfa import Vec3, rxp, tr
 from math import asin, isnan
 
 CENTRE_RA: Final = 266.4051  # the Galactic centre's ICRS right ascension, degrees, Reid 2004
@@ -31,6 +32,9 @@ CENTRE_DEC: Final = -28.936175  # its ICRS declination, degrees
 CENTRE_DISTANCE: Final = 8.122  # the Sun's distance from the centre, kpc, GRAVITY 2018
 SUN_HEIGHT: Final = 20.8  # the Sun's height above the Galactic plane, pc, Bennett 2019
 ROLL0: Final = 58.5986320306  # the roll, degrees, that puts z on the Galactic pole, `_ROLL0`
+SUN_VX: Final = 12.9  # the Sun's velocity in the frame, `galcen_v_sun`, km/s, Drimmel 2018
+SUN_VY: Final = 245.6
+SUN_VZ: Final = 7.78
 PC_PER_KPC: Final = 0.001  # AstroPy's factor making pc over kpc a plain number
 
 GIVEN_COORD: Final = 1  # `galcen_coord` was given
@@ -116,3 +120,17 @@ def centre_frame(centre: Centre) -> DatedFrame:
     frame.offset = rxp(tilt, Vec3(d * 1.0, d * 0.0, d * 0.0))
     frame.offset_unit = LENGTH_KPC
     return frame
+
+
+def into_centre(frame: DatedFrame) -> list[FrameStep]:
+    """What happens to a velocity on the way from ICRS into the Galactocentric `frame`: turned to
+    its axes, with the Sun's velocity there added."""
+    sun = Vec3(SUN_VX, SUN_VY, SUN_VZ)
+    return [FrameStep(ROTATE, frame.turn, Vec3.zeros()), FrameStep(BOOST, frame.turn, sun)]
+
+
+def out_of_centre(frame: DatedFrame) -> list[FrameStep]:
+    """`into_centre` undone."""
+    sun = Vec3(-SUN_VX, -SUN_VY, -SUN_VZ)
+    back = tr(frame.turn)
+    return [FrameStep(BOOST, back, sun), FrameStep(ROTATE, back, Vec3.zeros())]

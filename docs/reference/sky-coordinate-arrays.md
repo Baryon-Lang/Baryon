@@ -24,7 +24,7 @@ def main() -> Raises[None, ValueError]:
   and gives their range otherwise; arrays of different lengths raise AstroPy's `Input
   parameters lon and lat cannot be broadcast` and its other broadcast messages. A keyword of
   another frame, such as `ra` in `"galactic"`, and a negative distance are refused as for one
-  position. `obstime` holds a time for each position, or one for all; another count raises
+  position. `obstime` holds a time for each position, or is one `Time` for all; another count raises
   NumPy's `shape mismatch` message where the positions are made, where AstroPy raises it only
   in the first transform that reads the times. Two `Angle`s of arrays, `SkyCoord(Angle(ras,
   "hourangle"), Angle(decs, "deg"))`, and the angles of other positions, `SkyCoord(c.ra, c.dec)`
@@ -65,6 +65,9 @@ times = Time(Array([2460700.5, 2460700.6, 2460700.7]), format="jd")
 night = stars.transform_to(AltAz(obstime=times, location=site, table=table))
 print(night.alt.degree)   # each star at its own time
 ```
+
+**One position at many times** is one star through a night: `star.transform_to(night)`, with the
+frame of `times` above, gives a position for each time, as AstroPy does.
 
 A transform into a frame with a time gives the positions its time, a frame of one time the same
 one for each, so a later frame that is given none takes it, as AstroPy's does. A `CIRS`, `ITRS`
@@ -121,7 +124,7 @@ pairs = stars.separation(seen_again)           # star i of one set and star i of
 - **Every angle has the bits that the two positions alone give**, AstroPy's: 240 pairs in ICRS, FK5,
   FK4, the galactic, supergalactic, heliocentric, geocentric and Galactocentric frames, `GCRS` and
   `AltAz` match AstroPy 8.0.3's to the last bit, the same point and opposite points among them.
-- An `Angle` is not compared with a quantity yet: compare its `degree`, `hour` or `radian`.
+- **The angles compare with a quantity**: `stars[apart < 1.0 * u.deg]` is the same cone search.
 
 One center against 1,000,000 positions takes 0.03 s on 4 cores with `baryon build --release`, where
 AstroPy takes 0.10 s on the same machine. To find the neighbors of many positions,

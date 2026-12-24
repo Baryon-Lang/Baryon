@@ -28,7 +28,7 @@ from astrobaryon_time_scales import along, steps
 from coordinates_dated import DatedFrame
 from coordinates_dated_many import HeldMany
 from coordinates_dated_paths import Held
-from coordinates_dated_rows import Rows
+from coordinates_dated_rows import Rows, row_observer, seen_from_a_place
 from coordinates_dated_times import step
 from coordinates_frames import GCRS_FRAME, ITRS_FRAME
 from erfa import PV, Vec3, apco, apcs, bpn2xy, era00, ErfaError, fairhead, pnm06a, s06
@@ -267,6 +267,10 @@ def rows_interpolated(
         support_of(rows.utc1, rows.utc2, "utc", resolution, oriented) if in_utc
         else support_of(obstime.jd1, obstime.jd2, obstime.scale, resolution, oriented)
     )
+    sited = seen_from_a_place(frame)
+    assert sited or not isnan(observer[0, 0]), (
+        "positions `get_body` found from a place at many times cannot move to another GCRS frame"
+    )
     shared = Scales(fairhead(), steps("utc", "tt"), steps("utc", "ut1"))
     out_lon = Array.zeros(n)
     out_lat = Array.zeros(n)
@@ -280,7 +284,8 @@ def rows_interpolated(
         x = _mjd(rows.utc1[i], rows.utc2[i]) if in_utc else _mjd(obstime.jd1[i], obstime.jd2[i])
         try:
             when = _row_instant(rows, i, oriented, shared)
-            moved = step(h, i, kind, _frame_at(frame, when, x, support, observer))
+            seen = row_observer(frame.place, rows, i) if sited else observer
+            moved = step(h, i, kind, _frame_at(frame, when, x, support, seen))
             out_lon[i] = moved.lon
             out_lat[i] = moved.lat
             out_distance[i] = moved.distance

@@ -100,7 +100,7 @@ of these projections of paper II:
 
 | Method | Does |
 | --- | --- |
-| `pixel_to_world(x, y)` | The position of 0-based pixels as a `SkyCoord` in the system's frame |
+| `pixel_to_world(x, y)` | The position of a 0-based pixel as a `SkyCoord` in the system's frame, or of arrays of them as one `SkyCoord` of many, NaN for a pixel off the sky |
 | `world_to_pixel(coordinate)` | The 0-based pixel of a `SkyCoord` in any frame |
 | `pixel_to_world_values(x, y)` | World coordinates of 0-based pixels, in axis order, degrees |
 | `world_to_pixel_values(first, second)` | 0-based pixels of world coordinates |
@@ -216,6 +216,10 @@ methods do.
 - `sip_degree` fits SIP polynomials of that degree too, which take at least as many stars as they
   have terms: 6 for degree 2 and 10 for degree 3.
 
+Three stars that are not in a line fix a system; give more to average their errors. One star alone,
+stars all in one row or column of pixels, and a pixel or position that is NaN, infinite or past 2⁵³
+raise `ValueError`, with AstroPy's message where it has one.
+
 The arrays go into the pair `(x, y)` and are gone after the call; pass copies, as above, to keep
 them.
 
@@ -330,7 +334,7 @@ def main() -> Raises[None, KeyError | ValueError]:
 | `all_world2pix(world, origin)` on an N by 2 array | `all_world2pix(first, second, origin)` | Two arrays, as everywhere here |
 | `NoConvergence`'s `best_solution`, `accuracy` (N by 2) | `best_solution_x` and `_y`, `accuracy_x` and `_y` | Two arrays each; `slow_conv` and `divergent` empty lists where AstroPy gives None |
 | The paper IV lookup tables, `cpdis1`, `det2im1` | Not built | `has_distortion` means SIP alone |
-| `w.pixel_to_world(x_array, y_array)` | The same | A list of `SkyCoord`s, not one `SkyCoord` of many |
+| `w.pixel_to_world(x_array, y_array)` | The same | None; `.each()` gives a list |
 | `w.world_to_pixel(c)`, `pixel_to_skycoord`, `skycoord_to_pixel` | The same | One `SkyCoord`, one of many or a list; frames ITRS and planetary not built |
 | `w.pixel_to_world(...)` without celestial axes | `ValueError` | AstroPy gives plain numbers; `pixel_to_world_values` does that here |
 | A CAR, CEA, MER or AIT map centred within 0.01 degrees of the south pole | The right longitudes | wcslib loses digits there: 7e-8 degrees at 1e-4 from the pole, 90 degrees at 1e-7 |

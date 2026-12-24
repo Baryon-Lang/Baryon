@@ -263,15 +263,15 @@ here a turn leaves it as it was given.
 
 ## Not built yet
 
-- Velocities carried through FK4's E-terms or into the frames centred on the Sun or the Earth.
+- Velocities carried into the frames centred on the Sun or the Earth.
 - These six frames at many times at once, as `GCRS` can be: positions that carry different
   times of observation stop the program on the way into one.
 - `obsgeoloc` and `obsgeovel` of `PrecessedGeocentric`, which stay at the Earth's centre.
 - From ITRS into FK4 given another `obstime`, AstroPy steps through the CIRS at that time, which
   needs the Earth orientation table; here the step goes through the CIRS at the ITRS time, so
   the result can differ from AstroPy's in its last bits, about 10⁻¹³ degrees.
-- Velocities into Galactocentric, and with them its `galcen_v_sun`, the Sun's velocity, which
-  moves only velocities.
+- Another `galcen_v_sun` than AstroPy's default, the Sun's velocity in the Galaxy, which moves only
+  [velocities](sky-velocities.md).
 - A coordinate made in Galactocentric by name, which stops the program; give `SkyCoord` x, y and z
   and `frame=Galactocentric()` instead.
 - AstroPy's `galactocentric_frame_defaults`, which switches to the `"pre-v4.0"` parameter set.

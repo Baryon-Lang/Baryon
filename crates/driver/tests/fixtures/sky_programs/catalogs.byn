@@ -1,0 +1,147 @@
+"""Arrays of angles chosen and compared, positions made from and written as text, equinoxes from
+times and the positions of pixels, for `tests/build/sky_programs.rs`; `catalogs.py` prints the same
+with AstroPy."""
+
+from astrobaryon import units as u
+from astrobaryon.coordinates import Angle, Distance, FK4, FK5, Latitude, Longitude, SkyCoord
+from astrobaryon.time import Time
+from astrobaryon.wcs import WCS
+
+
+def numbers(name: str, values: Array[f64, 1]) -> None:
+    """`values` on one line."""
+    line = name.copy()
+    for value in values:
+        line += f" {value}"
+    print(line)
+
+
+def flags(name: str, values: Array[bool, 1]) -> None:
+    """The `bool`s `values` as 0 and 1."""
+    line = name.copy()
+    for value in values:
+        line += " 1" if value else " 0"
+    print(line)
+
+def angles() -> Raises[None, ValueError]:
+    """Many of `Angle`: parts of them, their units and comparisons."""
+    some = Angle(Array([10.5, -20.25, 0.001, 370.0]) * u.deg)
+    print("angle", len(some), some[1].degree, some[-1].degree)
+    numbers("range", some[1:3].degree)
+    numbers("mask", some[some > 5.0 * u.deg].degree)
+    numbers("places", some[Array([3, 0])].degree)
+    numbers("arcmin", some.arcmin)
+    numbers("arcsec", some.to(u.arcsec).value)
+    numbers("radians", some.to_value(u.rad))
+    print("one", some[0].arcmin, some[0].arcsec, some[0].to_value(u.mas))
+    flags("below", some < 600.0 * u.arcmin)
+    flags("at most", some <= 10.5 * u.deg)
+    flags("above", some > 0.001 * u.deg)
+    flags("at least", some >= 0.001 * u.deg)
+    flags("one", Array([
+        some[0] < 11.0 * u.deg, some[0] > 11.0 * u.deg, some[0] <= 10.5 * u.deg,
+        some[0] >= 10.5 * u.deg,
+    ]))
+
+
+def latitudes() -> Raises[None, ValueError]:
+    """Many of `Latitude`: parts of them, their units and comparisons."""
+    some = Latitude(Array([10.5, -20.25, 0.001, 89.0]) * u.deg)
+    print("latitude", len(some), some[1].degree, some[-1].degree)
+    numbers("range", some[1:3].degree)
+    numbers("mask", some[some > 5.0 * u.deg].degree)
+    numbers("places", some[Array([3, 0])].degree)
+    numbers("arcmin", some.arcmin)
+    numbers("arcsec", some.to(u.arcsec).value)
+    numbers("radians", some.to_value(u.rad))
+    print("one", some[0].arcmin, some[0].arcsec, some[0].to_value(u.mas))
+    flags("below", some < 600.0 * u.arcmin)
+    flags("at most", some <= 10.5 * u.deg)
+    flags("above", some > 0.001 * u.deg)
+    flags("at least", some >= 0.001 * u.deg)
+    flags("one", Array([
+        some[0] < 11.0 * u.deg, some[0] > 11.0 * u.deg, some[0] <= 10.5 * u.deg,
+        some[0] >= 10.5 * u.deg,
+    ]))
+
+
+def longitudes() -> Raises[None, ValueError]:
+    """Many of `Longitude`: parts of them, their units and comparisons."""
+    some = Longitude(Array([10.5, -20.25, 0.001, 370.0]) * u.deg)
+    print("longitude", len(some), some[1].degree, some[-1].degree)
+    numbers("range", some[1:3].degree)
+    numbers("mask", some[some > 5.0 * u.deg].degree)
+    numbers("places", some[Array([3, 0])].degree)
+    numbers("arcmin", some.arcmin)
+    numbers("arcsec", some.to(u.arcsec).value)
+    numbers("radians", some.to_value(u.rad))
+    print("one", some[0].arcmin, some[0].arcsec, some[0].to_value(u.mas))
+    flags("below", some < 600.0 * u.arcmin)
+    flags("at most", some <= 10.5 * u.deg)
+    flags("above", some > 0.001 * u.deg)
+    flags("at least", some >= 0.001 * u.deg)
+    flags("one", Array([
+        some[0] < 11.0 * u.deg, some[0] > 11.0 * u.deg, some[0] <= 10.5 * u.deg,
+        some[0] >= 10.5 * u.deg,
+    ]))
+
+
+def positions() -> Raises[None, ValueError]:
+    """Positions in and out of text, at another time and another equinox."""
+    star = SkyCoord("17h57m48.49803s", "+04d41m36.2072s", pm_ra_cosdec=-802.803 * u.mas / u.yr,
+                    pm_dec=10362.542 * u.mas / u.yr, radial_velocity=-110.51 * u.km / u.s,
+                    distance=Distance(parallax=548.31 * u.mas), obstime=Time("J2000"))
+    numbers("text", Array([
+        star.ra.degree, star.dec.degree, star.distance.value, star.pm_ra_cosdec.value,
+        star.pm_dec.value, star.radial_velocity.value,
+    ]))
+    field = SkyCoord(ra=Array([10.0, 200.0, 359.99]) * u.deg, dec=Array([-5.0, 60.25, 0.0]) * u.deg)
+    print(field[0].to_string())
+    print(field[1].to_string("hmsdms"))
+    print(field[1].to_string("dms"))
+    print(field[0].to_string("hmsdms", sep=":", precision=1))
+    print(field[0].to_string("decimal", precision=3))
+    print(field[1].to_string("hmsdms", sep=" ", precision=0, pad=False))
+    print(star.to_string("hmsdms"))
+    print(star.galactic.to_string("dms", precision=2))
+    for text in field.to_string("hmsdms"):
+        print(text)
+    for text in field.to_string():
+        print(text)
+    for text in field.galactic.to_string("dms", precision=1):
+        print(text)
+    many = SkyCoord(ra=Array([10.0, 200.0]) * u.deg, dec=Array([-5.0, 60.25]) * u.deg,
+                    pm_ra_cosdec=Array([100.0, -50.0]) * (u.mas / u.yr),
+                    pm_dec=Array([20.0, 3000.0]) * (u.mas / u.yr),
+                    obstime=Time(2016.0, format="jyear"))
+    later = many.apply_space_motion(new_obstime=Time("2026-06-01"))
+    numbers("later", Array.concatenate([later.ra.degree, later.dec.degree]))
+    when = Time("2026-12-24 05:00:00")
+    numbers("equinox", many.transform_to(FK5(equinox=when)).ra.degree)
+    numbers("equinox", many.transform_to(FK4(equinox=Time("B1975"))).ra.degree)
+    far = Distance(Array([10.0, 2.5]), "kpc")
+    given = Distance(parallax=548.31 * u.mas)
+    numbers("parallax", Array([given.parallax.value, far.parallax.value[0], far.parallax.value[1]]))
+    numbers("light years", far.to_value(u.lyr))
+
+
+def pixels() -> Raises[None, ValueError]:
+    """The positions of an image's pixels, one of them off the sky."""
+    w = WCS(naxis=2)
+    w.wcs.ctype = ["GLON-SIN", "GLAT-SIN"]
+    w.wcs.cdelt = Array([-10.0, 10.0])
+    w.wcs.crpix = Array([1.0, 1.0])
+    seen = w.pixel_to_world(Array([0.0, 2.0, 20.0]), Array([0.0, 1.0, 0.0]))
+    numbers("pixels", Array.concatenate([seen.l.degree, seen.b.degree]))
+    numbers("pixel", Array([w.pixel_to_world(2, 1).l.degree]))
+
+
+def main() -> Raises[None, ValueError]:
+    """Prints every section."""
+    angles()
+    latitudes()
+    longitudes()
+    pair = Angle(Array([10.5, 370.0]) * u.deg)
+    flags("angles", Array([pair[0] < pair[1], pair[0] > pair[1]]))
+    positions()
+    pixels()
