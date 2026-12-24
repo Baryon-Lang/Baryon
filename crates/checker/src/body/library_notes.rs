@@ -113,7 +113,7 @@ impl<'db> Body<'db> {
             matches!(found, Lookup::Found { .. })
         };
         if self.module_of(nominal.file)?.starts_with("photutils")
-            && let Some(note) = photutils_names::renamed_note(wanted, has)
+            && let Some(note) = photutils_names::renamed_value_note(wanted, has)
         {
             return Some(note);
         }

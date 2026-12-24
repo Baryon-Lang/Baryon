@@ -194,7 +194,7 @@ filled from its neighbours takes in all that tie for the last place.
 | `EllipseFitter` | Mapped | Inside [`fit_image`](photutils-isophote.md#ellipse-and-fit_image) and `fit_isophote`; not public |
 | `EllipseGeometry` | Mapped | [`EllipseGeometry`](photutils-isophote.md#ellipsegeometry); `fix` is a list |
 | `EllipseSample` | Mapped | [`EllipseSample`](photutils-isophote.md#ellipsesample); a mask is its own argument |
-| `INTEGRATORS` | Not provided | A dictionary from the integrators' names to Photutils' internal classes: [`integrmode`](photutils-isophote.md#ellipsesample) takes the names |
+| `INTEGRATORS` | Not provided | A dictionary from the integrators' names to Photutils' internal classes: [`integration_mode`](photutils-isophote.md#ellipsesample) takes the names |
 | `Isophote` | Mapped | [`Isophote`](photutils-isophote.md#isophote-and-isophotelist); made by the fit only; no `sample`; `to_table` gives the main columns as a `DataFrame` |
 | `IsophoteList` | Mapped | [`IsophoteList`](photutils-isophote.md#isophote-and-isophotelist), used as a list; `to_table` gives the main columns as a `DataFrame` |
 | `MEAN` | Mapped | [`MEAN`](photutils-isophote.md#ellipsesample), an integrator's name |

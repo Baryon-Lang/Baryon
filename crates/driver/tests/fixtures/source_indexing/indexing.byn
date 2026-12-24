@@ -5,6 +5,7 @@ import warnings
 from math import exp
 
 from astrobaryon.stats import SigmaClip
+from astrobaryon import units as u
 from photutils.aperture import ApertureStats, CircularAperture
 from photutils.isophote import Ellipse, EllipseGeometry, Isophote, IsophoteList
 from photutils.psf import EPSFStar, EPSFStars
@@ -77,12 +78,14 @@ def isophotes() -> Raises[None, ValueError | IndexError]:
         for j in range(60):
             far = (f64(j) - 30.0)**2 + 4.0 * (f64(i) - 30.0)**2
             galaxy[i, j] = 1000.0 * exp(-far / 300.0)
-    found = Ellipse(galaxy, EllipseGeometry(30.0, 30.0, 10.0, 0.4, 0.0)).fit_image(maxsma=20.0)
+    found = Ellipse(galaxy, EllipseGeometry(30.0, 30.0, 10.0, 0.4, 0.0 * u.rad)).fit_image(
+        max_sma=20.0,
+    )
     print("isophotes", len(found))
-    show("one", Array([found[12].sma, found[12].intens, found[-1].sma, found[-1].intens]))
+    show("one", Array([found[12].sma, found[12].intensity, found[-1].sma, found[-1].intensity]))
     show("slice", found[3:20:4].sma)
     both = found[-2:] + found[:2]
-    show("both", both.intens)
+    show("both", both.intensity)
     both.extend(found[7:9])
     both.insert(1, only(found[5:6]))
     both.insert(-1, only(found[6:7]))

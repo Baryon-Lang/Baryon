@@ -19,7 +19,7 @@ from photutils_labels import (
 from photutils_masks import BoundingBox, boxes_of
 from photutils_outline import Outline, outline
 from photutils_segmedit import (
-    border, checked_stats, consecutive_numbers, cut_out, grown_mask, label_mapping,
+    border_pixels, checked_stats, consecutive_numbers, cut_out, grown_mask, label_mapping,
     labels_outside, masked_labels, refuse_missing, runs_from, warn_no_labels,
 )
 from photutils_segment import Segment, make_segment
@@ -217,7 +217,7 @@ class SegmentationImage(Struct):
         return found
 
     def make_cmap(
-        self, background_color: str | None = "#000000ff", seed: int | None = None,
+        self, background_color: str | None = "#000000ff", rng: int | None = None,
     ) -> Raises[Array[f64, 2] | None, ValueError]:
         """A table of `max_label + 1` random colours, rows of red, green, blue and alpha, so
         that label `n` is shown in row `n`, the first replaced by `background_color` unless it
@@ -225,25 +225,25 @@ class SegmentationImage(Struct):
         one."""
         if len(self._stats.labels) == 0:
             return None
-        return segment_cmap(self.max_label + 1, background_color, seed)
+        return segment_cmap(self.max_label + 1, background_color, rng)
 
     @property
     def cmap(self) -> Array[f64, 2] | None:
         """The colours `imshow` shows the labels in, a black background and random colours:
-        those `reset_cmap` drew last, or `make_cmap(seed=0)`; an edit of the labels returns to
+        those `reset_cmap` drew last, or `make_cmap(rng=0)`; an edit of the labels returns to
         those. None for an image with no labels."""
         drawn = copied_table(self._cmap)
         if drawn is not None:
             return drawn
         try:
-            return self.make_cmap(seed=0)
+            return self.make_cmap(rng=0)
         except ValueError:
             return None
 
-    def reset_cmap(self: InOut[Self], seed: int | None = None) -> None:
-        """Draws new random colours for `cmap`, from the system's entropy without a `seed`."""
+    def reset_cmap(self: InOut[Self], rng: int | None = None) -> None:
+        """Draws new random colours for `cmap`, from the system's entropy without `rng`, a seed."""
         try:
-            self._cmap = self.make_cmap(seed=seed)
+            self._cmap = self.make_cmap(rng=rng)
         except ValueError:
             self._cmap = None
 
@@ -508,14 +508,14 @@ class SegmentationImage(Struct):
         self.reassign_labels(masked_labels(self._data, mask, partial_overlap), 0, relabel)
 
     def remove_border_labels(
-        self: InOut[Self], border_width: int, partial_overlap: bool = True,
+        self: InOut[Self], border: int, partial_overlap: bool = True,
         relabel: bool = False,
     ) -> Raises[None, ValueError]:
-        """Removes every label within `border_width` pixels of the image's edge, or with
+        """Removes every label within `border` pixels of the image's edge, or with
         `partial_overlap` False only those wholly inside that border, as
         `remove_masked_labels`. Raises Photutils' `ValueError` for a width below 1 or not
         smaller than half the image along either axis."""
-        mask = border(self._data.shape[0], self._data.shape[1], border_width)
+        mask = border_pixels(self._data.shape[0], self._data.shape[1], border)
         self.remove_masked_labels(mask, partial_overlap, relabel)
 
     def make_source_mask(self) -> Array[bool, 2]:

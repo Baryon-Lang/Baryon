@@ -12,7 +12,7 @@ def main() -> Raises[None, ValueError]:
         for j in range(40):
             image[i, j] = f64((7 * i + 3 * j) % 11)
     for mode in [NEAREST_NEIGHBOR, BILINEAR, MEAN, MEDIAN]:
-        sample = EllipseSample(image, 14.0, astep=0.3, eps=0.25, integrmode=mode)
+        sample = EllipseSample(image, 14.0, step=0.3, ellipticity=0.25, integration_mode=mode)
         sample.update()
-        print(mode, sample.total_points, sample.mean)
+        print(mode, sample.n_total, sample.intensity)
     print(" ".join(IsophoteList(isophotes=[]).get_names()))
