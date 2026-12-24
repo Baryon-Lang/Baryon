@@ -3,8 +3,9 @@ AstroPy 8.0.3's `astropy/io/fits/hdu/image.py`. `fits` re-exports `Section`; a p
 import this file.
 
 The compiler turns `section[1000:1100, ::4]` into a call of `section_held`, which gives a FITS file
-in memory of the pixels picked, and reads that as it reads `hdu.data`: one place converts pixels,
-with their `BSCALE`, `BZERO` and `BLANK`. The compiler makes the positions of the subscript into
+in memory of the pixels picked, or for whole rows its header and where they lie in the file, and
+reads that as it reads `hdu.data`: one place converts pixels, with their `BSCALE`, `BZERO` and
+`BLANK`. The compiler makes the positions of the subscript into
 whole numbers, four for each: 0 and an index; 1 and a slice's start, stop and step, the least `int`
 for one left out; or 2 for `...`.
 
@@ -53,14 +54,25 @@ class _Axis(Struct):
     turned: bool  # whether the program asked for them from the last down
 
 
+class Cut(Struct):
+    """The pixels picked, as the compiler reads them."""
+
+    # A FITS file in memory; or a header, then text: the bytes of a run of pixels, how far one run
+    # starts after the last, and the path of the file they are in, parted by spaces.
+    held: Array[u8, 1]
+    place: int  # 0, or below it how many bytes into the pixels' file they start
+
+
 def section_held(
     section: Section, rank: int, words: list[int]
-) -> Raises[Array[u8, 1], OSError | IndexError]:
+) -> Raises[Cut, OSError | IndexError]:
     """The compiler's call for `section[...]` where an array of `rank` axes is needed: a FITS file
-    in memory whose image is the pixels that `words` picks, laid out as the module says. Raises
-    `IndexError` for an index past the end of its axis and for more positions than axes, and
-    `OSError` with the kind `INVALID_DATA` for an HDU without an image, one that the file cuts
-    short, or a part of another rank.
+    in memory whose image is the pixels that `words` picks, laid out as the module says; for runs
+    of the file that lie evenly spaced, such as rows cut by one slice, only its header and where
+    they lie, which the runtime reads into the result on every core. Raises `IndexError` for an
+    index past the end of its axis and for more positions than axes, and `OSError` with the kind
+    `INVALID_DATA` for an HDU without an image, one that the file cuts short, or a part of
+    another rank.
 
     Cost: the headers up to the HDU, then the rows picked, a few megabytes at a time; a compressed
     image is decoded whole."""
@@ -69,7 +81,7 @@ def section_held(
 
 def _cut(
     hdu: HDU, rank: int, words: list[int]
-) -> Raises[Array[u8, 1], OSError | IndexError]:
+) -> Raises[Cut, OSError | IndexError]:
     """`section_held` of the image `hdu`."""
     path = hdu._place.path.copy() if hdu._place.path != "" else "the HDU"
     cards = [card.copy() for card in hdu._place.layout]
@@ -202,7 +214,7 @@ def _bound(given: int, length: int, low: int, high: int) -> int:
 def _pixels(
     head: Array[u8, 1], picked: tuple[list[_Axis], list[int], int], path: str, start: int,
     held: Array[u8, 1],
-) -> Raises[Array[u8, 1], OSError]:
+) -> Raises[Cut, OSError]:
     """The header `head`, then the bytes of the pixels that `picked` picks of an image, in the
     result's order: the axes, the image's lengths and the bytes of a pixel. They come from `held`,
     the whole image, or when `path` names a file from the image that starts `start` bytes in."""
@@ -222,18 +234,17 @@ def _pixels(
         rows *= axes[axis].count
     room = len(head)
     if rows * row == 0:
-        return head.copy()
+        return Cut(head.copy(), 0)
     # The bytes from the first pixel of a row to past its last.
     reach = ((along.count - 1) * along.step + 1) * unit
     first = along.start * unit
-    if path != "" and depth == 0 and reach == row and not along.turned and start + first >= room:
-        # One run of the file: it is read in place, after as many bytes before it as the header
-        # takes, which the header then replaces.
-        whole = Array.fromfile(path, u8, count=room + row, offset=start + first - room)
-        if len(whole) < room + row:
-            raise damaged(path, "the file ends inside the FITS image")
-        whole[0:room] = head
-        return whole
+    if path != "" and reach == row and not along.turned:
+        begin, _ = _row_at(axes, lengths, [0 for _ in range(depth)], unit)
+        pitch = _pitch(axes, depth, lengths, unit, row)
+        if pitch > 0:
+            # Runs evenly spaced in the file, which the runtime reads straight into the result.
+            told = f"{row} {pitch} {path}".encode()
+            return Cut(Array.concatenate([head, told]), -(start + begin + first))
     out: Array[u8, 1] = Array.zeros(room + rows * row, u8)
     out[0:room] = head
     window = held[0:0].copy()
@@ -257,7 +268,22 @@ def _pixels(
         else:
             _copied(out, put, window, source, along, unit)
         _advance(at, axes)
-    return out
+    return Cut(out, 0)
+
+
+def _pitch(axes: list[_Axis], depth: int, lengths: list[int], unit: int, row: int) -> int:
+    """How many bytes after a row of `row` bytes the next one starts, when the first `depth` axes,
+    those before the row's, pick rows evenly spaced and in order: at most one of them picks several
+    positions. 0 when they are not."""
+    pitch = 0
+    size = unit
+    for axis in range(depth - 1, -1, -1):
+        size *= lengths[axis + 1]
+        if axes[axis].count > 1:
+            if pitch > 0 or axes[axis].turned:
+                return 0
+            pitch = axes[axis].step * size
+    return max(pitch, row)
 
 
 def _copied(
