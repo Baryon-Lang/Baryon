@@ -198,7 +198,7 @@ pub const BUILTINS: [&str; 78] = [
 /// `window` is roadmap 4.6.6's windows, mouse and keyboard, and `gui` 4.6.10's controls.
 /// `os.path` is roadmap 1.7.92's questions about paths, `csv` roadmap 1.7.93's reader of CSV
 /// files by row and `collections` roadmap 1.7.94's `Counter`, all with Python's names.
-pub const STANDARD_MODULES: [&str; 97] = [
+pub const STANDARD_MODULES: [&str; 98] = [
     "math",
     "random",
     "sys",
@@ -286,6 +286,7 @@ pub const STANDARD_MODULES: [&str; 97] = [
     "photutils.psf_matching",
     "photutils.utils",
     "photutils.isophote",
+    "ccdproc",
     "regions",
     "argparse",
     "enum",
