@@ -1,0 +1,21 @@
+"""Calls of `units.allclose` and `units.isclose` that the compiler refuses."""
+
+from astrobaryon import units as u
+
+
+def main():
+    """Units of other kinds, plain numbers beside quantities, and values that are neither."""
+    a = 1.0 * u.km
+    many = Array([1.0, 2.0]) * u.km
+    print(u.allclose(a, 1.0 * u.s))
+    print(u.allclose(a, 1000.0))
+    print(u.isclose(1000.0, a))
+    print(u.isclose(a, a, atol=0.1))
+    print(u.isclose(a, a, atol=0.1 * u.s))
+    print(u.isclose(a, a, rtol=0.1 * u.m))
+    print(u.isclose(a, many))
+    print(u.isclose(a, u.km))
+    print(u.isclose(a, "1 km"))
+    print(u.isclose(a))
+    print(u.isclose(a, a, tolerance=0.1))
+    print(u.isclose(1.0, u.km))
