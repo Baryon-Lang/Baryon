@@ -119,7 +119,7 @@ Whatever is written reads back as the same tree: a name or a character XML canno
 
 | Python | Baryon | Why |
 | --- | --- | --- |
-| `root[0]`, `len(root)`, `for child in root` | `root.children[0]`, `len(root.children)`, `for child in root.children` | A struct cannot define indexing yet |
+| `root[0]`, `len(root)`, `for child in root` | `root.children[0]`, `len(root.children)`, `for child in root.children` | The children are a field, a list like any other |
 | `tree.getroot()` | `tree.root` | A method cannot give back a borrow of a field |
 | `findtext` takes `[...]`, `..` and `{*}` in a path | It stops the program | Not built yet |
 | `find`, `findall`, `iter`, `SubElement` | `findtext`, or a loop over `children`; build an element, then append it | They would give copies, and a change to a copy would not reach the tree |

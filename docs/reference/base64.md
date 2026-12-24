@@ -231,7 +231,7 @@ array the size of `s`.
 | A bad text raises `binascii.Error` | It raises `ValueError` with the same message, and there is no `binascii.Error` to catch by name | `binascii.Error` is a subclass of `ValueError`, and Baryon has no error subclasses |
 | An `altchars` of another length than two, or a `map01` of another length than one, fails an `assert`, raising `AssertionError` | It panics | A wrong `altchars` or `map01` is a mistake in the program, not in its data |
 | The functions take and give `bytes`; the decoders and `map01` also take an ASCII `str` | They take and give `Array[u8, 1]`; a `str` goes through `text.encode()` first | Baryon has no `bytes` type yet |
-| `a85decode`'s `ignorechars` defaults to `b' \t\n\r\v'` | It defaults to `None`, which stands for those five bytes | A parameter's default cannot be an array yet |
+| `a85decode`'s `ignorechars` defaults to `b' \t\n\r\v'` | It defaults to `None`, which stands for those five bytes | A default that is an array would be made again at each call |
 | The module also has `encodebytes`, `decodebytes` and the file functions `encode` and `decode` | Not built yet | Rows 3.29.1 to 3.29.3 cover the encodings themselves |
 
 Python before 3.13 stopped reading at the first padding that ends a group when `validate` was
