@@ -2028,6 +2028,12 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - **A `lambda` may read a variable that holds a function**: `each(xs, lambda x: -f(x))`, where `f`
   is a parameter of the function around it. The call of `f` is direct
   ([reference](docs/reference/function-types.md#a-lambda), roadmap 1.7.136).
+- **More of Pillow in `images`** (preview): `image.reduce(2)`, `Image.composite`,
+  `Image.alpha_composite`, `getextrema`, `getcolors`, `convert("RGB", matrix)`,
+  `rotate(30, fillcolor="white")` and `ImageStat.Stat(image)`, with Pillow's results exactly in 8
+  bits. `line`, `rectangle`, `ellipse` and `paste` take a colour as numbers too, `fill=255` on a grey
+  picture and `fill=(255, 0, 0)` on one in colour
+  ([Pillow's filters and tools](docs/reference/image-pillow.md#measures-of-a-picture)).
 
 ### Fixed
 

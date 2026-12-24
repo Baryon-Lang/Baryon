@@ -1,5 +1,6 @@
-//! `images.ImageFilter`, `images.ImageOps`, `images.ImageEnhance` and `images.ImageChops` (roadmap
-//! 4.8.39), and the methods of `Image` that go with them (4.8.38).
+//! `images.ImageFilter`, `images.ImageOps`, `images.ImageEnhance`, `images.ImageChops` and
+//! `images.ImageStat` (roadmap 4.8.39 and 4.8.59), and the methods of `Image` that go with them
+//! (4.8.38 and 4.8.59).
 
 use super::images::{page_holds, printed};
 use std::io;
@@ -14,6 +15,33 @@ fn filters_and_tools_are_pillows() -> io::Result<()> {
         &[],
     )?;
     assert_eq!(found, include_str!("../fixtures/images/pillow.txt"));
+    Ok(())
+}
+
+/// The methods that everyday scripts use, `ImageStat` and shapes in colours of numbers give Pillow's
+/// results on pictures of noise.
+#[test]
+fn everyday_methods_are_pillows() -> io::Result<()> {
+    let found = printed(
+        "images-pillow-methods",
+        include_str!("../fixtures/images/pillow_methods.byn"),
+        &[],
+    )?;
+    let expected = include_str!("../fixtures/images/pillow_methods.txt");
+    assert_eq!(found, expected);
+    Ok(())
+}
+
+/// The same methods work on 16 bits, floats and palettes, and refuse what makes no sense.
+#[test]
+fn everyday_methods_take_every_depth_and_refuse_mistakes() -> io::Result<()> {
+    let found = printed(
+        "images-pillow-methods-deep",
+        include_str!("../fixtures/images/pillow_methods_deep.byn"),
+        &[],
+    )?;
+    let expected = include_str!("../fixtures/images/pillow_methods_deep.txt");
+    assert_eq!(found, expected);
     Ok(())
 }
 
@@ -48,7 +76,7 @@ fn the_pillow_page_prints_what_it_says() -> io::Result<()> {
     page_holds(
         "image-pillow",
         include_str!("../../../../docs/reference/image-pillow.md"),
-        3,
+        4,
     )
 }
 
