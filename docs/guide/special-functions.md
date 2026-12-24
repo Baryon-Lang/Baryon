@@ -207,9 +207,9 @@ means SciPy was faster.
 
 | Function | Arguments | Baryon (s) | SciPy (s) | Baryon / SciPy |
 | --- | --- | --- | --- | --- |
-| `gamma(x)` | 0.1 to 20 | 0.21 | 0.14 | 1.5 |
-| `gammaln(x)` | 0.1 to 100 | 0.21 | 0.12 | 1.7 |
-| `digamma(x)` | 0.1 to 100 | 0.20 | 0.12 | 1.6 |
+| `gamma(x)` | 0.1 to 20 | 0.15 | 0.14 | 1.1 |
+| `gammaln(x)` | 0.1 to 100 | 0.11 | 0.12 | 0.9 |
+| `digamma(x)` | 0.1 to 100 | 0.09 | 0.12 | 0.8 |
 | `erf(x)` | −5 to 5 | 0.23 | 0.14 | 1.7 |
 | `erfc(x)` | −5 to 25 | 0.23 | 0.13 | 1.8 |
 | `ndtri(p)` | 0 to 1 | 0.12 | 0.15 | 0.8 |
@@ -246,6 +246,7 @@ calls; the first six rows were measured on another machine.
 | `hyp2f1` | 13.5 | 5.98 | Below 0, tries Pfaff's transformation first |
 | `zeta` | 2.13 | 0.12 | Four fitted polynomials in place of a sum of powers |
 | `ndtri` | 0.59 | 0.12 | Fitted formulas that need no refining step |
+| `gamma`, `gammaln`, `digamma` | 0.21, 0.21, 0.20 | 0.15, 0.11, 0.09 | Fitted formulas in place of series and logarithms |
 
 [`bench/special`](../../bench/special/README.md) holds both programs, to run on your own machine.
 

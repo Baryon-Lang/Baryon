@@ -3369,7 +3369,9 @@ result.
 
 From roadmap 3.18.37 on, the fits are of a small correction to a term that is exact, and come from
 two functions the script defines on the way, `polynomial` and `ratio`; `_zeta_right` in
-`special_zeta.byn`, and `_centre`, `_near_tail` and `_far_tail` in `special_ndtri.byn`.
+`special_zeta.byn`, followed by `_centre`, `_near_tail` and `_far_tail` in `special_ndtri.byn`. The
+functions of `special_gamma_fitted.byn` are fitted there too, with `stirling` and `_gamma_large` in
+`special_gamma.byn`; `gamma_family.txt` checks them.
 
 ```python
 
@@ -3560,4 +3562,44 @@ for name, start, low, high, less in (("_near_tail", 2.75, "2.44", 8, 0.75),
     show(name, *ratio(lambda u: short(u + start) - less,
                       lambda u: 1 / (u + start - short(u + start)),
                       mp.mpf(low) - start, mp.mpf(high) - start, 7))
+
+
+mp.mp.dps = 50
+TINY = mp.mpf(10) ** -20
+near_one = lambda p: (mp.rgamma(1 + p) - 1) / p if abs(p) > TINY else mp.euler
+near_two = lambda p: (mp.rgamma(2 + p) - 1) / p if abs(p) > TINY else mp.euler - 1
+show("rgamma_near_one", polynomial(near_one, -0.5, 0.5, 14, 0))
+show("rgamma_near_two", polynomial(near_two, -0.5, 0.5, 14, 0))
+def remainder(w):
+    """x S(x) at w = 1/x², S the remainder of Stirling's formula for log Γ(x)."""
+    if w == 0:
+        return mp.mpf(1) / 12
+    x = 1 / mp.sqrt(w)
+    with mp.workdps(70):
+        return x * (mp.loggamma(x) - ((x - 0.5) * mp.log(x) - x + mp.log(2 * mp.pi) / 2))
+show("stirling", polynomial(remainder, 0, mp.mpf("0.01"), 5, 0))
+grown = lambda v: mp.expm1(v * remainder(v * v)) / v if v else mp.mpf(1) / 12
+show("_gamma_large", polynomial(grown, 0, mp.mpf(1) / 24, 6, 0))
+def between_zeros(x):
+    """log Γ(x) / ((x − 1)(x − 2))."""
+    if abs(x - 1) < TINY or abs(x - 2) < TINY:
+        return mp.euler if x < 1.5 else 1 - mp.euler
+    return mp.loggamma(x) / ((x - 1) * (x - 2))
+root = mp.findroot(mp.digamma, 1.46)
+def over_distance(x):
+    """ψ(x) / (x − x₀)."""
+    return mp.digamma(x) / (x - root) if abs(x - root) > TINY else mp.psi(1, x)
+over_x = lambda x: mp.loggamma(x) / x
+# Each is a ratio in x − low of the function less a number near its middle.
+for name, function, less, low, high, degree in (
+        ("gammaln_near_zeros", between_zeros, 0, 0.5, 2.5, 8),
+        ("gammaln_rest_to_10", lambda x: mp.loggamma(x) / (x - 2), 1, 2.5, 10, 8),
+        ("gammaln_rest_to_40", over_x, 2, 10, 40, 8),
+        ("gammaln_rest_to_160", over_x, 4, 40, 160, 8),
+        ("psi_over_distance", over_distance, 0, 1, 3, 6),
+        ("psi_rest_to_8", mp.digamma, 1.5, 3, 8, 7),
+        ("psi_rest_to_32", mp.digamma, 2.75, 8, 32, 8),
+        ("psi_rest_to_128", mp.digamma, 4.25, 32, 128, 8)):
+    show(name, *ratio(lambda u: function(u + low) - less, lambda u: 1 / abs(function(u + low)),
+                      0, high - low, degree))
 ```

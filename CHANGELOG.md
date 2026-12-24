@@ -969,6 +969,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   nearest `f64` to the true value, where it was 1.959963984540054, as SciPy gives
   ([How each is computed](docs/reference/special-gamma-functions.md#the-error-functions), roadmap
   3.18.38).
+- **`special.gammaln` and `special.digamma` are twice as fast**, and now faster than SciPy's, and
+  `gamma` is a third faster. Fitted formulas take the place of series and logarithms, so last bits
+  differ from 0.5.0's, in every function built on them too
+  ([How each is computed](docs/reference/special-gamma-functions.md), roadmap 3.18.39).
 
 ### Fixed
 
