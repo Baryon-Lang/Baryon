@@ -1,6 +1,6 @@
 //! Every name of an isophote class, table or fit setting that `Photutils` 3.2.0 replaced and Baryon
 //! 0.5.0 took, on every value and in every call that had it, is an error whose note has the new one
-//! (roadmap 1.14.56).
+//! (roadmap 1.14.56), and so are the three arguments with names of its own (1.14.58).
 
 use driver::Session;
 
@@ -107,10 +107,13 @@ fn renamed(old: &str, new: &str) -> String {
 /// table, a sample and a geometry: its note.
 fn note(line: &str) -> String {
     let program = format!(
-        r"
+        r#"
 from astrobaryon import units as u
+from astrobaryon.modeling.models import Gaussian2D
+from photutils.datasets import make_model_image, params_table_to_models
 from photutils.detection import find_peaks
-from photutils.isophote import Ellipse, EllipseGeometry, EllipseSample
+from photutils.isophote import Ellipse, EllipseGeometry, EllipseSample, IsophoteList
+from photutils.psf import EPSFStar, EPSFStars
 from photutils.segmentation import SegmentationImage
 from photutils.utils import ImageDepth, make_random_cmap
 
@@ -123,8 +126,9 @@ def main() -> Raises[None, ValueError | OSError]:
     isolist = ellipse.fit_image()
     table = isolist.to_table()
     segments = SegmentationImage(Array.zeros((9, 9), i64))
+    sources = {{"x_mean": Array([4.0]), "y_mean": Array([4.0])}}
     {line}
-"
+"#
     );
     let mut session = Session::new();
     if let Err(error) = session.add_file("main.byn", &program) {
@@ -197,6 +201,32 @@ fn an_old_argument_shows_the_new_one() {
     ];
     for (call, new) in calls {
         assert_eq!(note(call), renamed("", new));
+    }
+}
+
+/// The three arguments that 0.5.0 called by names `Photutils` never had (roadmap 1.14.58).
+#[test]
+fn an_argument_has_photutils_name() {
+    let calls = [
+        (
+            "print(len(IsophoteList(isophotes=isolist.isophotes)))",
+            "iso_list",
+        ),
+        (
+            "print(EPSFStars(stars=[EPSFStar(image)]).n_stars)",
+            "stars_list",
+        ),
+        (
+            "print(len(params_table_to_models(params=sources, model=Gaussian2D())))",
+            "params_table",
+        ),
+        (
+            "print(make_model_image((9, 9), Gaussian2D(), params=sources))",
+            "params_table",
+        ),
+    ];
+    for (call, name) in calls {
+        assert_eq!(note(call), format!("write `{name}`, its name in Photutils"));
     }
 }
 
