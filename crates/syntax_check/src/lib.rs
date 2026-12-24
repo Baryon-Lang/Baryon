@@ -15,8 +15,8 @@
 //!
 //! - Statements: star targets `a, *rest = e`, functions nested in functions, `del` of anything
 //!   but one subscript, `global`, `nonlocal`, `async`, the `type` statement, `from m import *`,
-//!   bare `except:`, `except*`, `try` with `else`, a jump out of `finally`, `raise ... from`, and
-//!   `with` other than `with unsafe:`.
+//!   bare `except:`, `except*`, a jump out of `finally`, `raise ... from`, and `with` other than
+//!   `with unsafe:`.
 //! - Expressions: `lambda`, `await`, `yield`, set literals and comprehensions,
 //!   generator expressions but as the first argument of `sum`, `any` or `all`, `:=`, `*` and
 //!   `**` unpacking, `is` with anything but `None`, and a keyword given twice in one call.

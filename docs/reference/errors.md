@@ -158,6 +158,30 @@ the same rules as a call.
 The editor marks every call that can fail, because the source alone does not show which calls may
 return early.
 
+## Code for when nothing failed
+
+An `else` block after the `except` clauses runs when the `try` body finished with no error:
+
+```python
+def doubled(text: str) -> str:
+    try:
+        number = int(text)
+    except ValueError:
+        return f"{text!r} is not a number"
+    else:
+        return f"twice {text} is {number * 2}"
+
+
+def main():
+    print(doubled("21"))     # twice 21 is 42
+    print(doubled("one"))    # 'one' is not a number
+```
+
+It keeps the `try` body to the one call that may fail. As in Python, the `except` clauses do not
+catch an error raised in `else`: it goes to a `try` further out or to the caller. A `return`,
+`break` or `continue` in the body skips `else`, and `finally` runs after it. What the body assigned
+is known in it. It compiles to what the same lines at the end of the body do.
+
 ## Cleaning up with `finally`
 
 A `finally` block runs when its `try` ends, however it ends:
