@@ -76,7 +76,9 @@ most. A loop that copies a 2048 by 2048 array of `f64` on each pass takes 2.5 ms
 10 without. Arrays of up to 2.5 MiB get the memory of any that were freed before them: a
 loop that makes three arrays of 300 by 300 on each pass, `b = a + 1.0`, `c = b * a` and `d = c - b`,
 takes 45 µs a pass with it and 138 without. Each time a program has freed 64 MiB of
-arrays, the memory that no array uses goes back to the system.
+arrays, the memory that no array uses goes back to the system. Each block is 2,560 bytes longer than
+its array, so that a loop never reads and writes at the same place of two pages at once, which makes
+a processor wait.
 
 `Array.zeros` of more than 2.5 MiB always asks the system for new memory, which it clears only where
 the program writes. A smaller one is filled with zeros at once, since several threads that first

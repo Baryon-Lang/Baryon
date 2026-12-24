@@ -52,6 +52,29 @@ pub(crate) fn raise() {
     }
 }
 
+/// How many bytes the block of an array is longer than the array: about 0.62 of a page of 4 KiB, a
+/// multiple of 64.
+const GAP: usize = 40 * 64;
+
+/// The block to ask glibc for to hold an array of `layout`, of 128 KiB or more: longer by [`GAP`],
+/// so that arrays that follow each other in memory start at different places in their pages.
+///
+/// A processor that reads an address just after a write to one with the same lower 12 bits takes
+/// them for the same, and waits. Two arrays of 64 by 64 by 64 `f64` lay 2 MiB and 16 bytes apart,
+/// so a stencil that writes `out[i]` and then reads `u[i + 2]` waited at every element, and
+/// `docs/examples/heat_equation.byn` took 1.12 times as long. Multiples of 0.62 of a page stay
+/// far from each other for as many arrays as a loop uses. An array of single bytes gets a block of
+/// just its size, since one that grew has it (`memory::resize`).
+pub(crate) fn apart(layout: Layout) -> Layout {
+    if layout.align() == 1 {
+        return layout;
+    }
+    let longer = layout.size().checked_add(GAP);
+    longer
+        .and_then(|size| Layout::from_size_align(size, layout.align()).ok())
+        .unwrap_or(layout)
+}
+
 /// The bytes of arrays freed since the free pages last went back to Linux, by every thread.
 static FREED: AtomicUsize = AtomicUsize::new(0);
 
@@ -83,3 +106,21 @@ fn trim() {
 /// Another C library has no such limits.
 #[cfg(not(target_env = "gnu"))]
 fn trim() {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::memory::array_layout;
+
+    #[test]
+    fn a_block_is_longer_than_its_array_unless_it_holds_single_bytes() {
+        let numbers = array_layout(1, 2 << 20, 8).unwrap();
+        assert_eq!(apart(numbers).size(), (2 << 20) + GAP);
+        assert_eq!(apart(numbers).align(), 8);
+        let text = array_layout(1, 2 << 20, 1).unwrap();
+        assert_eq!(apart(text), text);
+        // One that leaves no room for the gap, which the system refuses by itself.
+        let whole = Layout::from_size_align(isize::MAX.unsigned_abs() & !7, 8).unwrap();
+        assert_eq!(apart(whole), whole);
+    }
+}

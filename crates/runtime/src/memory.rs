@@ -94,7 +94,7 @@ fn allocate_large(layout: Layout) -> *mut u8 {
         Some(whole) => large_blocks::allocate(whole, layout, false),
         // SAFETY: the caller's layout has at least `MAPPED` bytes, so its size is not zero.
         #[allow(unsafe_code, reason = "calls the system allocator")]
-        None => large_blocks::plain(unsafe { System.alloc(layout) }, layout),
+        None => large_blocks::plain(unsafe { System.alloc(large_blocks::apart(layout)) }, layout),
     }
 }
 
@@ -104,9 +104,9 @@ fn allocate_large(layout: Layout) -> *mut u8 {
 /// Pages the system hands out empty are filled by the threads that first write them, and with pages
 /// of 4 KiB those threads wait for each other in the system: measuring the sources of a 512 by 512
 /// image, whose arrays have 2 MiB, took 73 ms on four cores with `calloc` and takes 40 with the
-/// zeros written here (roadmap 2.49). A larger array gains from a `prange` loop that fills it on every
-/// core. For the smallest blocks `calloc` is slower too, by about 8 ns,
-/// since glibc's does not use the blocks that `malloc` keeps at hand for each thread.
+/// zeros written here (roadmap 2.49). A larger array gains from a `prange` loop that fills it on
+/// every core. For the smallest blocks `calloc` is slower too, by about 8 ns, since glibc's does
+/// not use the blocks that `malloc` keeps at hand for each thread.
 const WRITTEN_ZEROS: usize = large_blocks::KEPT;
 
 /// Allocates memory for `layout` with every byte zero, for `Array.zeros` and for memory that is
@@ -137,7 +137,10 @@ pub(crate) fn allocate_zeroed(layout: Layout) -> Result<NonNull<u8>, Failure<'st
         Some(whole) => large_blocks::allocate(whole, layout, true),
         // SAFETY: `GlobalAlloc::alloc_zeroed` requires a layout of non-zero size, checked above.
         #[allow(unsafe_code, reason = "calls the system allocator")]
-        None => large_blocks::plain(unsafe { System.alloc_zeroed(layout) }, layout),
+        None => large_blocks::plain(
+            unsafe { System.alloc_zeroed(large_blocks::apart(layout)) },
+            layout,
+        ),
     };
     NonNull::new(pointer).ok_or(Failure::OutOfMemory {
         bytes: layout.size(),
@@ -180,9 +183,9 @@ unsafe fn deallocate_large(pointer: NonNull<u8>, layout: Layout) {
         unsafe { large_blocks::deallocate(pointer, whole, layout) }
         return;
     }
-    // SAFETY: `allocate` got `pointer` from `System` with this layout, and the caller guarantees
-    // that it has not been freed.
-    unsafe { System.dealloc(pointer.as_ptr(), layout) }
+    // SAFETY: `allocate` got `pointer` from `System` with the layout `apart` gives for this one,
+    // and the caller guarantees that it has not been freed.
+    unsafe { System.dealloc(pointer.as_ptr(), large_blocks::apart(layout)) }
     large_blocks::freed(layout.size());
 }
 

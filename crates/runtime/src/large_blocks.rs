@@ -30,8 +30,8 @@
 //! The blocks of arrays of 32 MiB or more with small pages are kept for the next array of their size
 //! (`large_blocks/kept.rs`), since those pages take longest to fill, unless it is one of zeros.
 //!
-//! Arrays of 128 KiB to 2.5 MiB get the memory of freed ones from glibc, whose limits are raised for
-//! it (`large_blocks/limits.rs`).
+//! Arrays of 128 KiB to 2.5 MiB get the memory of freed ones from glibc, whose limits are raised
+//! for it (`large_blocks/limits.rs`).
 //!
 //! macOS has pages of 16 KiB and offers no choice, so blocks there are the system allocator's own.
 
@@ -44,14 +44,14 @@ use std::alloc::Layout;
 use std::ptr::NonNull;
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) use elsewhere::{allocate, deallocate, freed, plain, raise, whole};
+pub(crate) use elsewhere::{allocate, apart, deallocate, freed, plain, raise, whole};
 #[cfg(target_os = "linux")]
-pub(crate) use limits::{freed, raise};
+pub(crate) use limits::{apart, freed, raise};
 #[cfg(target_os = "linux")]
 pub(crate) use linux::{allocate, deallocate, plain, whole};
 
-/// The size from which glibc asks Linux for a block of its own, until [`raise`] is called.
-/// The `memory` module compares with it before it calls anything here, so a small allocation pays one
+/// The size from which glibc asks Linux for a block of its own, until [`raise`] is called. The
+/// `memory` module compares with it before it calls anything here, so a small allocation pays one
 /// comparison.
 pub(crate) const MAPPED: usize = 128 << 10;
 
@@ -257,6 +257,11 @@ mod elsewhere {
 
     /// Nothing: the limits are glibc's.
     pub(crate) fn raise() {}
+
+    /// The layout itself: every block has pages of its own.
+    pub(crate) fn apart(layout: Layout) -> Layout {
+        layout
+    }
 
     /// Nothing, as for `raise`.
     pub(crate) fn freed(_: usize) {}
