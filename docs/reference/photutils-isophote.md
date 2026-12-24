@@ -63,8 +63,9 @@ pixel, and the innermost ellipses, a pixel or so across, are poorly defined.
 ## `Ellipse` and `fit_image`
 
 `Ellipse(image, geometry=None, threshold=0.1, mask=None)` holds the image and the first
-ellipse, an `EllipseGeometry`; without one, the ellipse about the image's centre of semimajor
-axis 10, ellipticity 0.2 and orientation 90 degrees. `mask` marks pixels to leave out.
+ellipse, an `EllipseGeometry`; without one, the ellipse about the image's middle,
+`((columns - 1) / 2, (rows - 1) / 2)`, of semimajor axis 10, ellipticity 0.2 and orientation 0.
+`mask` marks pixels to leave out.
 
 `ellipse.fit_image(sma_start=None, min_sma=0.0, max_sma=None, step=None, convergence=0.05,
 miniters=10, maxiters=50, min_valid_fraction=0.7, max_gradient_rel_err=0.5, sclip=3.0, n_clip=0,
@@ -408,6 +409,7 @@ Photutils 3.2.0, of December 2026, says that these results of 3.1.1 were wrong. 
 | One isophote with an uncertain gradient ends the fit | Two in a row do, so fits reach farther out |
 | The errors of the intensity, `rms`, `pix_stddev` and `gradient_err` divide by the number of samples | By one less |
 | A faint galaxy often gives an empty list with a warning | It is more often fitted; an image with no galaxy may give isophotes that follow the noise |
+| `Ellipse(image)` without a `geometry` starts half a pixel off the image's middle, at 90 degrees | At the middle, at 0 degrees; a noisy image can give other isophotes |
 | A fixed ellipticity of 0 becomes 0.05 | It stays 0 |
 | `fix_center`, `fix_pa`, `fix_eps` and `linear` stay in force for the next call | They end with the call |
 | A pixel of NaN spoils the isophotes that cross it | It is left out |
