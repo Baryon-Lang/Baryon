@@ -182,6 +182,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   shape that no aperture can hold gives a warning and is listed in `regions.skipped`
   ([reference](docs/reference/regions.md), roadmap 4.7.35). `SegmentationImage.to_regions` gives the
   outlines of the detected sources, to look at in DS9.
+- `optimize.curve_fit`, `optimize.least_squares` with `method="lm"` and `LevMarLSQFitter` are faster
+  on many points, with the same results: three parameters fitted to 100,000 points take 15 ms
+  instead of 22. `Array.diff` of a large array takes four fifths of the time (roadmap 3.20.19 and
+  1.14.50).
 - `stats.median` and `stats.quantile` of large arrays in no order are faster, with the same results:
   16 ms instead of 41 for four million values. `SourceCatalog` with local backgrounds takes 0.45 s
   on one core instead of 0.50 for 2,000 sources

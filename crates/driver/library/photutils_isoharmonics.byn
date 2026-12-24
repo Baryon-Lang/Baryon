@@ -115,7 +115,7 @@ def _cov_x(fit: Trust) -> Array[f64, 2] | None:
     inverse: Array[f64, 2] = Array.zeros((n, n))
     for i in range(n):
         for j in range(i, n):
-            inverse[i, j] = fit.fjac[i, j]
+            inverse[i, j] = fit.columns[j, i]
     for j in range(n):
         if inverse[j, j] == 0.0:
             return None

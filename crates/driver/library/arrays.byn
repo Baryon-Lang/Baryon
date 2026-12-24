@@ -263,13 +263,12 @@ def diff[T: Number](a: Array[T, 1]) -> Array[T, 1]:
     new array one element shorter (roadmap 1.14.9).
 
     An array of one element or none gives an empty array. A difference of whole numbers that
-    does not fit the element type overflows as any arithmetic does (decision 0030).
+    does not fit the element type overflows as any arithmetic does (decision 0030). The whole
+    subtraction writes straight into new memory, which a loop would have to clear first.
     """
-    count = len(a) - 1 if len(a) > 0 else 0
-    result = Array.zeros(count, T)
-    for i in range(count):
-        result[i] = a[i + 1] - a[i]
-    return result
+    if len(a) == 0:
+        return Array.zeros(0, T)
+    return a[1:] - a[:-1]
 
 
 def argmax[T: Number](a: Array[T, 1]) -> int:
