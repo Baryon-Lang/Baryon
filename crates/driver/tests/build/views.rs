@@ -276,3 +276,71 @@ def main() -> None:
     assert_eq!(output, expected);
     Ok(())
 }
+
+/// An array made in the expression that reshapes it is kept in its new shape, in every place a
+/// value is kept, and in a `prange` (decision 0074, amended 2026-12-24): made by a call, by
+/// arithmetic, by a comparison, by a function that copies a borrowed view, with a length of `-1`
+/// and with none; every array line is what `NumPy` 2.5 prints for the same program.
+#[test]
+fn a_new_array_is_kept_in_its_new_shape() -> io::Result<()> {
+    let program = "\
+def table[T: Number](values: Array[T, 1], rows: int) -> Array[T, 2]:
+    return values.copy().reshape(rows, -1)
+
+
+def corners(n: int) -> Array[int, 1]:
+    out = Array.zeros(n, int)
+    for i in prange(n):
+        cells = Array.arange(6 * (i + 1)).reshape(2, -1)
+        out[i] = cells[1, 0]
+    return out
+
+
+def main() -> None:
+    a = Array.arange(15).reshape(3, 5)
+    print(a)
+    b = (a * 2).reshape(5, 3)
+    print(b[4, :], a[2, 4])
+    b[0, 0] = 7
+    c = b[1:3, :].copy().reshape((3, 2))
+    print(c.T.copy(), (c > 9).reshape(-1), (-c).reshape(6))
+    print(table(b[:, 0], 5).shape, table(Array([1.5, 2.5]), 1))
+    print(Array.arange(24).reshape(2, 3, 4)[1, 2, :], Array.zeros(0).reshape(3, 0).shape)
+    print(corners(5))
+";
+    let expected = "\
+[[ 0  1  2  3  4]
+ [ 5  6  7  8  9]
+ [10 11 12 13 14]]
+[24 26 28] 14
+[[ 6 10 14]
+ [ 8 12 16]] [False False  True  True  True  True] [ -6  -8 -10 -12 -14 -16]
+(5, 1) [[1.5 2.5]]
+[20 21 22 23] (3, 0)
+[ 3  6  9 12 15]
+";
+    let (code, output, report) = run("reshaped_new_arrays", program)?;
+    assert_eq!((code, report.as_str()), (Some(0), ""));
+    assert_eq!(output, expected);
+    Ok(())
+}
+
+/// A new array that does not fit its new shape panics with both counts, as a view does.
+#[test]
+fn a_new_array_that_does_not_fit_panics() -> io::Result<()> {
+    let program = "\
+def main() -> None:
+    a = Array.arange(15).reshape(4, 4)
+    print(a)
+";
+    let (code, output, report) = run("reshaped_misfit", program)?;
+    assert_eq!((code, output.as_str()), (Some(101), ""));
+    assert_eq!(
+        report,
+        "\
+panic: cannot reshape an array of size 15 into a shape of 16 elements
+  --> main.byn:2:9
+"
+    );
+    Ok(())
+}
