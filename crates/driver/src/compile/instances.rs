@@ -368,6 +368,7 @@ pub(crate) fn ready<'db>(
         monomorphize::forward_callables(db, &mut body, &|item| callable_positions(db, item));
         monomorphize::trait_calls(db, &mut body, implementation);
         monomorphize::own_copies(&mut body, copy_method);
+        super::sorts::choose(db, &mut body);
     }
     // A local that holds a module-level function, `f = sq`, is called directly in every body,
     // not only in a generic instance, where `instantiate` already did it (roadmap 1.9.43).
