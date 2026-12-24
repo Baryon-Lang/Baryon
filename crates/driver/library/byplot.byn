@@ -26,6 +26,7 @@ from artist import (
 )
 from axes_base import AxesBase, axes_base
 from axes_draw import copied_ticks
+from axes_role import Alone, First, Role, Second
 from cm import get_cmap, listed
 from colorbar import make_colorbar
 from colors import to_hex
@@ -60,9 +61,9 @@ class Axes(Struct):
     legend_loc: str  # where the legend goes, as `legend`'s `loc`; "" for no legend
     images: list[Image]  # every image, in the order drawn
     colorbars: list[Colorbar]  # each colorbar asked for; the last is drawn, for the last image
-    aspect_equal: bool  # whether a unit of x and of y are the same length, as for images
     twins: list[Axes]  # the axes `twinx` and `twiny` attached, in the order attached
-    side: str  # where it is attached to another, `"right"` or `"top"`; "" when it is not
+    aspect_equal: bool  # whether a unit of x and of y are the same length, as for images
+    role: Role  # whether it stands alone, has others attached, or is attached itself
 
     def scatter(
         self: InOut[Self], x: Array[f64, 1], y: Array[f64, 1], s: f64 = 36.0, color: str = "",
@@ -395,13 +396,14 @@ class Axes(Struct):
 
         Panics when `top` has axes attached itself or a colorbar.
         """
-        _attached(top, "top")
+        _attached(top, True)
         if top.ylim is not None:
             self.ylim = top.ylim
         if top.ylog:
             self.ylog = True
         if top.yticks is not None:
             self.yticks = copied_ticks(top.yticks)
+        self.role = First()
         self.twins.append(top)
 
     def twinx(self: InOut[Self], right: Owned[Axes]) -> None:
@@ -427,7 +429,7 @@ class Axes(Struct):
 
         Panics as `twiny` does, and when both have names along x that are not the same names in the
         same order."""
-        _attached(right, "right")
+        _attached(right, False)
         if len(right.categories) > 0:
             same = len(self.categories) == 0 or self.categories == right.categories
             assert same, "twinx needs the same names along x on both axes, in the same order"
@@ -438,6 +440,7 @@ class Axes(Struct):
             self.xlog = True
         if right.xticks is not None:
             self.xticks = copied_ticks(right.xticks)
+        self.role = First()
         self.twins.append(right)
 
     def savefig(
@@ -471,11 +474,12 @@ def axes() -> Axes:
         ax.set_title("empty")
     ```
     """
-    return Axes(axes_base(), "", [], [], False, [], "")
+    return Axes(axes_base(), "", [], [], [], False, Alone())
 
 
-def _attached(twin: InOut[Axes], side: str) -> None:
-    """Marks `twin` as attached along the edge `side` of other axes. Panics when it cannot be."""
+def _attached(twin: InOut[Axes], on_top: bool) -> None:
+    """Marks `twin` as attached to other axes, with its own axis along the top edge when `on_top`
+    and at the right if not. Panics when it cannot be."""
     assert len(twin.twins) == 0, "attach every axes to the first one, not to a second"
     assert len(twin.colorbars) == 0, "a second axes has no colorbar; put it on the first"
-    twin.side = side.copy()
+    twin.role = Second(on_top)

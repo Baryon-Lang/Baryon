@@ -6,9 +6,14 @@ program cannot, so a program's own `axes_draw.byn` is never hidden by it.
 
 `draw_axes` finds the ranges an axes shows, places its box in its cell, and draws everything in it
 through the renderer.
+
+What only a second axis needs is in the `First` and `Second` arms of a `match` on `Axes.role`. The
+compiler leaves an arm out of a program that never makes its struct, and only `twinx` and `twiny`
+make these two, so a program that calls neither does not pay for them.
 """
 
 from artist import Kind, Text, Ticks, View, is_line
+from axes_role import First, Second
 from axis import XAxis, YAxis, names_of
 from backend_bases import RendererBase
 from byplot import Axes
@@ -32,24 +37,38 @@ def shown_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
     if fixed is not None:
         shown = fixed
     else:
-        # Axes attached along the other direction share this one: the range holds their data too.
-        side = "right" if along_x else "top"
-        shared = [k for k in range(len(ax.twins)) if ax.twins[k].side == side]
-        log = ax.xlog if along_x else ax.ylog
-        if len(shared) == 0:
-            shown = autoscale(ax.artists, ax.images, along_x, log)
-        else:
-            artists = ax.artists.copy()
-            images = ax.images.copy()
-            for k in shared:
-                for artist in ax.twins[k].artists:
-                    artists.append(artist.copy())
-                for image in ax.twins[k].images:
-                    images.append(image.copy())
-            shown = autoscale(artists, images, along_x, log)
+        match ax.role:
+            case First():
+                shown = _joint_range(ax, along_x)
+            case _:
+                shown = autoscale(ax.artists, ax.images, along_x, ax.xlog if along_x else ax.ylog)
     if along_x:
         return _holding(shown, ax.xticks)
     return _holding(shown, ax.yticks)
+
+
+def _joint_range(ax: Axes, along_x: bool) -> tuple[f64, f64]:
+    """The range that holds the data of `ax` and of the axes attached to it that share this axis:
+    those attached along the other direction."""
+    artists = ax.artists.copy()
+    images = ax.images.copy()
+    for twin in ax.twins:
+        if _keeps(twin, not along_x):
+            for artist in twin.artists:
+                artists.append(artist.copy())
+            for image in twin.images:
+                images.append(image.copy())
+    return autoscale(artists, images, along_x, ax.xlog if along_x else ax.ylog)
+
+
+def _keeps(ax: Axes, along_x: bool) -> bool:
+    """Whether `ax` draws its own axis in this direction: attached axes draw only the one they do
+    not share, and any others both."""
+    match ax.role:
+        case Second() as second:
+            return second.on_top == along_x
+        case _:
+            return True
 
 
 def _holding(shown: tuple[f64, f64], ticks: Ticks | None) -> tuple[f64, f64]:
@@ -109,22 +128,23 @@ def draw_axes[R: RendererBase](
     y0, y1 = shown_range(ax, False)
     left, top, right, bottom = _box(ax, cell, x0, x1, y0, y1)
     view = View(left, top, right, bottom, x0, x1, y0, y1, ax.xlog, ax.ylog)
-    if len(ax.twins) == 0:
-        _ = _draw_one(ax, view, cell, True, renderer)
-        return
-    # The titles go over an axis along the top, so they wait for it.
-    above = _draw_one(ax, view, cell, False, renderer)
-    for twin in ax.twins:
-        above = min(above, _draw_one(twin, _twin_view(twin, view), cell, False, renderer))
-    _draw_title(ax, view, above, renderer)
-    for twin in ax.twins:
-        _draw_title(twin, view, above, renderer)
+    above = _draw_one(ax, view, cell, renderer)
+    match ax.role:
+        case First():
+            for twin in ax.twins:
+                above = min(above, _draw_one(twin, _twin_view(twin, view), cell, renderer))
+            # The titles go over an axis along the top, so they waited for it.
+            _draw_title(ax, view, above, renderer)
+            for twin in ax.twins:
+                _draw_title(twin, view, above, renderer)
+        case _:
+            pass
 
 
 def _twin_view(twin: Axes, view: View) -> View:
     """How the attached axes `twin` lay their data in the box of `view`, whose axes they are
     attached to: with their own range along the edge they are at, and the shared one across."""
-    if twin.side == "top":
+    if _keeps(twin, True):
         x0, x1 = shown_range(twin, True)
         return View(
             view.left, view.top, view.right, view.bottom, x0, x1, view.y0, view.y1, twin.xlog,
@@ -173,13 +193,13 @@ def _draw_right[R: RendererBase](twin: Axes, view: View, renderer: InOut[R]) -> 
 
 
 def _draw_one[R: RendererBase](
-    ax: Axes, view: View, cell: tuple[f64, f64, f64, f64], titled: bool, renderer: InOut[R]
+    ax: Axes, view: View, cell: tuple[f64, f64, f64, f64], renderer: InOut[R]
 ) -> f64:
     """Draws one axes with its data laid as `view` says: images, bars, markers, filled areas and
     patches, the grid, lines and error bars, the frame, the axes' ticks and labels, the title,
-    text, the legend and the colorbar, in matplotlib's order. The title is left out unless
-    `titled`. Attached axes draw the one axis they do not share. Returns how far up the box and an
-    axis along its top reach, in points."""
+    text, the legend and the colorbar, in matplotlib's order. Axes with others attached, and the
+    attached ones, leave their title to `draw_axes`, and the attached ones draw only the axis they
+    do not share. Returns how far up the box and an axis along its top reach, in points."""
     above = view.top
     left, top, right, bottom = (view.left, view.top, view.right, view.bottom)
     x0, x1, y0, y1 = (view.x0, view.x1, view.y0, view.y1)
@@ -215,14 +235,14 @@ def _draw_one[R: RendererBase](
     yaxis = YAxis(y0, y1, bottom, top, left, view.log_y, copied_ticks(ax.yticks))
     if ax.grid_on:
         gray = "#b0b0b0"  # matplotlib's grid color
-        if ax.side != "right":
+        if _keeps(ax, True):
             for tick in xaxis.get_majorticklocs():
                 if min(x0, x1) <= tick and tick <= max(x0, x1):
                     at = view.to_x(Array([tick]))[0]
                     line = Array([at, at])
                     ends = Array([top, bottom])
                     renderer.draw_path(line, ends, gray, 0.8, [], "projecting", 1.0, True)
-        if ax.side != "top":
+        if _keeps(ax, False):
             for tick in yaxis.get_majorticklocs():
                 if min(y0, y1) <= tick and tick <= max(y0, y1):
                     at = view.to_y(Array([tick]))[0]
@@ -247,24 +267,17 @@ def _draw_one[R: RendererBase](
                 )
     width = right - left
     renderer.draw_rectangle(left, top, width, bottom - top, "none", 1.0, "#000000", 0.8, False)
-    if ax.side == "top":
-        above = _draw_top(ax, view, renderer)
-    elif ax.side == "right":
-        _draw_right(ax, view, renderer)
-    else:
-        below = xaxis.draw(renderer)
-        beside = yaxis.draw(renderer)
-        _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
-        if ax.xlabel != "":
-            baseline = below + LABEL_PAD + height - descent
-            middle = (left + right) / 2.0
-            renderer.draw_text(middle, baseline, ax.xlabel, FONT_SIZE, "middle", False, "#000000")
-        if ax.ylabel != "":
-            across = beside - LABEL_PAD - descent
-            middle = (top + bottom) / 2.0
-            renderer.draw_text(across, middle, ax.ylabel, FONT_SIZE, "middle", True, "#000000")
-    if titled:
-        _draw_title(ax, view, above, renderer)
+    match ax.role:
+        case Second() as second:
+            if second.on_top:
+                above = _draw_top(ax, view, renderer)
+            else:
+                _draw_right(ax, view, renderer)
+        case First():
+            _draw_labelled(ax, view, xaxis, yaxis, renderer)
+        case _:
+            _draw_labelled(ax, view, xaxis, yaxis, renderer)
+            _draw_title(ax, view, above, renderer)
     for text in ax.texts:
         _draw_text(text, view, renderer)
     if ax.legend_loc != "":
@@ -283,6 +296,23 @@ def _draw_one[R: RendererBase](
             renderer,
         )
     return above
+
+
+def _draw_labelled[R: RendererBase](
+    ax: Axes, view: View, xaxis: XAxis, yaxis: YAxis, renderer: InOut[R]
+) -> None:
+    """Draws the x axis along the bottom and the y axis along the left, each with its label."""
+    below = xaxis.draw(renderer)
+    beside = yaxis.draw(renderer)
+    _, height, descent = renderer.get_text_width_height_descent("0", FONT_SIZE)
+    if ax.xlabel != "":
+        baseline = below + LABEL_PAD + height - descent
+        middle = (view.left + view.right) / 2.0
+        renderer.draw_text(middle, baseline, ax.xlabel, FONT_SIZE, "middle", False, "#000000")
+    if ax.ylabel != "":
+        across = beside - LABEL_PAD - descent
+        middle = (view.top + view.bottom) / 2.0
+        renderer.draw_text(across, middle, ax.ylabel, FONT_SIZE, "middle", True, "#000000")
 
 
 def draw_heading[R: RendererBase](

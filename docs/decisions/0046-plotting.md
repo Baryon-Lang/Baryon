@@ -179,3 +179,8 @@ What is drawn is matplotlib's: the shared axis shows the data of both, the own a
 and label on the far edge, the second axes have no background and start the color cycle again, and
 a title and `tight_layout` leave room. [Second axes](../reference/plot-second-axes.md) lists what
 differs.
+
+A program with no second axis does not pay for this. Whether an axes stands alone, has others
+attached or is attached itself is a union of three structs (`axes_role.byn`), and the compiler
+leaves out the arm of a `match` for a struct that the program never makes, so the code that draws a
+second axis is compiled only into programs that call `twinx` or `twiny`.
