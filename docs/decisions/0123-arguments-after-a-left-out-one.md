@@ -15,8 +15,8 @@ their originals found ten such calls that were accepted, and about 70 functions 
 in the same way.
 
 From 1.0.0 on the order of the arguments is part of what a program can rely on
-([decision 0105](0105-what-1-0-0-promises.md)). Adding `axis` later in its right place would then break
-programs that pass the ones after it by position.
+([decision 0105](0105-what-1-0-0-promises.md)). Adding `axis` later in its right place would then
+break programs that pass the ones after it by position.
 
 ## Decision
 

@@ -14,7 +14,8 @@ error being handled, which Python would otherwise print as the implicit `__conte
 In this language an error is a value returned to the caller ([decision 0005](0005-error-handling.md)).
 Each error type is a struct the program declares, so its fields are fixed and visible, and an
 error has no traceback: only a panic prints a backtrace. When `main` ends with an error, the
-program prints the error's type and fields ([Errors](../reference/errors.md)).
+program prints the error's type and fields ([Errors](../reference/errors.md)). (Changed for debug
+builds by the [amendment](#amendment-2026-12-24-a-debug-build-prints-the-calls).)
 
 The checker accepted `raise ... from` and typed its cause, but neither the reference nor a
 decision said what it means, and lowering reported it as not built. Roadmap 1.9.17 asked for it
@@ -52,3 +53,14 @@ Option 1, reject it. The chief designer chose this on 2026-11-10.
 - Option 3 stays open: accepting `from` later breaks no program that builds today, while
   rejecting it after accepting it would. Option 2 would have closed that door.
 - Lowering never sees a `raise` with a cause, so roadmap 1.9.17 needs no lowering for it.
+
+## Amendment 2026-12-24: a debug build prints the calls
+
+When an error that nothing catches ends the program, a debug build now prints the calls it came
+through, each with its file and line, down to the first `raise`, before the line that names the
+error. A release build does not, and its code is the same as before. The chief designer chose this on
+2026-12-24.
+
+The decision stands. An error is still a value with the fields its class declares; the calls are
+kept beside it, and no program can read them. Errors still do not chain, and `raise ... from` is
+still an error.

@@ -124,6 +124,44 @@ fn psf_photometry_matches_photutils() -> io::Result<()> {
     )
 }
 
+/// A fit finds the same place and the same share of the flux in every unit, from 1e-30 to 1e30,
+/// from starts 0.1 and 0.3 pixels off, with and without the pixels' errors, and gives the same errors. Near
+/// 1e-17 Photutils gives back the start without errors, and errors of 0 with them.
+#[test]
+fn psf_fits_do_not_depend_on_the_image_s_unit() -> io::Result<()> {
+    let program = "\
+from astrobaryon.modeling.fitting import NonFiniteValueError
+from photutils.psf import CircularGaussianPRF, PSFInitParams, PSFPhotometry
+
+
+def main() -> Raises[None, RuntimeError | ValueError | NonFiniteValueError]:
+    star = CircularGaussianPRF(flux=20.0, x_0=9.3, y_0=8.8, fwhm=2.7)
+    image: Array[f64, 2] = Array.zeros((18, 19))
+    for i in range(18):
+        for j in range(19):
+            image[i, j] = star(f64(j), f64(i))
+    image[9, 10] += 0.05
+    for unit in [1.0, 1.0e-30, 3.3e-28, 1.0e-24, 1.0e-17, 1.0e-9, 1.0e17, 1.0e22, 1.0e30]:
+        for (given, x) in [(True, 9.0), (False, 9.0), (False, 9.2)]:
+            start = PSFInitParams(Array([x]), Array([9.0]), flux=Array([23.0]) * unit)
+            photometry = PSFPhotometry(CircularGaussianPRF(fwhm=2.7), (5, 5), aperture_radius=4.0)
+            errors: Array[f64, 2] | None = None
+            if given:
+                errors = image * 0.0 + 0.02 * unit
+            found = photometry(image * unit, error=errors, init_params=start)
+            if found is not None:
+                place = f\"{found.x_fit[0]:.6f} {found.y_fit[0]:.6f} {found.flux_fit[0] / unit:.6f}\"
+                sure = f\"{found.x_err[0]:.6f} {found.y_err[0]:.6f} {found.flux_err[0] / unit:.6f}\"
+                print(place, sure, found.flags[0])
+";
+    let lines = "\
+9.306009 8.801657 20.083734 0.007104 0.007083 0.084062 0
+9.306009 8.801657 20.083734 0.003214 0.003204 0.038024 0
+9.306009 8.801657 20.083734 0.003214 0.003204 0.038024 0
+";
+    prints("photutils-psf-unit", program, &lines.repeat(9))
+}
+
 /// Arguments PSF photometry cannot use raise Photutils' messages, and `SourceGroups` and
 /// `decode_psf_flags` give Photutils' groups and names.
 #[test]

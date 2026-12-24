@@ -106,14 +106,23 @@ one that left points out; a program reads `fit_info.ierr` (1 to 4 for success) o
 
 ### Very small and very large data
 
-Scale such data first for `TRFLSQFitter` and `DogBoxLSQFitter`. They stop once the gradient of the
-sum of squares is below 1e-8, whatever the unit of the data, so a line of height 3e-17, a flux in
-erg s⁻¹ cm⁻² Å⁻¹, gives the starting values back and says `success`, in AstroPy too. Heights from
-about 1e-3 to 1e12 fit well; from about 1e16 for `DogBoxLSQFitter` and 1e17 for `TRFLSQFitter` a
-step can be lost to rounding and the fit end at a wrong place, and past 1e150 the squares overflow,
-which raises or gives the starting values back. Fit `flux * 1e17` and divide the amplitude after,
-or give `weights=` of one over the errors, which have the same scale. `LevMarLSQFitter` does not
-depend on the unit.
+A fit gives the same answer whatever the data's unit: a spectrum near 1e-17 erg/s/cm² is fitted as
+well as the same numbers near 1. SciPy's two methods behind `TRFLSQFitter` and `DogBoxLSQFitter` are
+made for numbers near 1. They stop, and report success, once every derivative of the sum of squares
+is below 1e-8, so AstroPy gives back the model it was given for such a spectrum, unless `weights`
+bring the residuals near 1. Past some 1e14 their steps no longer move a place or a width.
+
+Baryon counts data whose largest value, or largest weighted value, is below about 0.008 (2⁻⁷) or
+above about 1e12 (2⁴⁰) in a unit near that value, a power of two, so that nothing is rounded. The
+parameters in the data's unit, such as an amplitude, are counted in it too: those whose derivatives
+come nearer to 1 by it. `fit_info` is in your units again; its `optimality` is then the largest
+derivative of `grad`. Data between those limits are fitted step for step as by SciPy, to the same
+digits.
+
+Give a start in the data's unit all the same. From an amplitude of 1, data near 1e-17 are fitted in
+several rounds, each in the unit of what is left, and each may take `maxiter` calls. For data above
+1e12, a start whose model is below the square root of the largest value is fitted as it is, as in
+AstroPy, and can come back unchanged.
 
 ### What `fit_info` holds
 
@@ -509,5 +518,6 @@ lines of points.
 | `SLSQPLSQFitter`, `JointFitter`, the spline fitters | Not yet | [Every name](astropy-coverage.md#astropymodeling) |
 | A subclass of `Fittable2DModel` with `evaluate` and `fit_deriv` | A struct that names `Fittable2DModel` and has its four methods | Traits, not inheritance (decision 0031); the values come as one array |
 | Parameters and data with units | Not yet | Units on parameters follow roadmap 4.2.3 |
+| `TRFLSQFitter` and `DogBoxLSQFitter` on data far from 1, such as fluxes near 1e-17 | Fitted in a unit of their own | AstroPy gives back the start ([very small data](#very-small-and-very-large-data)) |
 | `IndexError` from `TRFLSQFitter` on no data | `ValueError`, with the same message | The fitters raise no `IndexError`; every bad input is a `ValueError` |
 | `TypeError` from `LevMarLSQFitter` on fewer points than free parameters | `ValueError`, with `SciPy`'s message | Baryon has no `TypeError` |

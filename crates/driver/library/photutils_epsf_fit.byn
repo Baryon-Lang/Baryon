@@ -12,7 +12,7 @@ from math import ceil, floor, isfinite, nan
 
 from astrobaryon.stats import SigmaClip
 from astrobaryon_fitting import DEFAULT_ACC, DEFAULT_EPS, NonFiniteValueError, Points
-from astrobaryon_fitting_runs import Options, trf_2d, untied
+from astrobaryon_fitting_runs import Options, bounded_2d, untied
 from astrobaryon_stats_bounds import Clipping, buffer_bounds, wirth_median
 from astrobaryon_stats_grow import grown
 from photutils_epsf_filters import DEPOSIT_HALF_WIDTH
@@ -192,7 +192,7 @@ def _fitted(
     options = Options(maxiters, DEFAULT_ACC, DEFAULT_EPS, False, len(points.measured))
     try:
         start = model.with_parameters(Array([star.flux, 0.0, 0.0]))
-        best, _ = trf_2d(start, points, options, untied[ImagePSF])
+        best, _ = bounded_2d(start, points, options, untied[ImagePSF], False)
         found.x = x + best.x_0.value
         found.y = y + best.y_0.value
         found.flux = best.flux.value

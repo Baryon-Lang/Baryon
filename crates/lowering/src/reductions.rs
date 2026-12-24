@@ -79,8 +79,11 @@ impl<'db> Builder<'db> {
         (sequence, start): (NodeId, Option<NodeId>),
         node: NodeId,
     ) {
+        if self.tuple_sum(&place, (sequence, start), node) {
+            return;
+        }
         let ty = self
-            .listed_class(sequence, node)
+            .listed_keys((sequence, node))
             .unwrap_or_else(|| self.ty(sequence));
         let element = match ty.kind(self.db) {
             TypeKind::List(element) if self.tree.kind(sequence) == SyntaxKind::Generator => {

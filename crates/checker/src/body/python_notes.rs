@@ -112,6 +112,15 @@ impl<'db> Body<'db> {
                 .to_owned(),
             );
         }
+        let unitless =
+            |unit, plain| matches!(self.quantity_parts(unit), Some((n, _)) if n == plain);
+        if unitless(first, found) || unitless(found, first) {
+            return Some(
+                "a quantity's number alone is its `.value`, and `.to_value(...)` gives it in a \
+                 unit you name"
+                    .to_owned(),
+            );
+        }
         let written = |ty: Type<'db>| {
             matches!(
                 ty.kind(self.db),

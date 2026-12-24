@@ -251,8 +251,13 @@ A rank-1 `Fixed` array unpacks like a tuple of its elements: `x, y, z = up`. So 
 `Array` of numbers, a row, a column or another slice included, `x, y = centroid_com(data)` or
 `x, y = positions[0, :]`: its elements are read and the array stays usable. Its length is checked
 when the line runs, and another length panics with both counts, `too many values to unpack
-(expected 2, got 3)`, where NumPy raises `ValueError`. An array of rank 2 does not unpack into
-its rows, since a name cannot hold a view: write `first = grid[0].copy()`.
+(expected 2, got 3)`, where NumPy raises `ValueError`.
+
+An array of rank 2 or more unpacks into its rows, as in NumPy: `first, second = grid`, and its
+columns with `x, y = grid.T`. Each name gets a copy of its row, since a name cannot hold a view,
+so changing `first` leaves `grid` as it was; in NumPy it changes `grid` too. The cost is one copy
+of the array. It works on a line of its own; as one of several values, `(a, b), n = (grid, 1)`,
+it is a compile error.
 
 ## Shape
 

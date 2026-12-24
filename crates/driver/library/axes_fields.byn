@@ -89,6 +89,13 @@ class AxesFields(Struct):
         self.contour(x, y, Z, Array(levels), colors, cmap, linewidths)
 
     def contour(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
+        levels: list[f64], colors: str = "", cmap: str = "viridis", linewidths: f64 = 1.5,
+    ) -> None:
+        """`contour` on a grid at the levels of a list."""
+        self.contour(x, y, Z, Array(levels), colors, cmap, linewidths)
+
+    def contour(
         self: InOut[Self], Z: Array[f64, 2], levels: list[f64], colors: str = "",
         cmap: str = "viridis", linewidths: f64 = 1.5,
     ) -> None:
@@ -145,6 +152,20 @@ class AxesFields(Struct):
     ) -> None:
         """`contourf` between the levels of a list."""
         self.contourf(x, y, Z, Array(levels), cmap, alpha)
+
+    def contourf(
+        self: InOut[Self], x: Array[f64, 2], y: Array[f64, 2], Z: Array[f64, 2],
+        levels: list[f64], cmap: str = "viridis", alpha: f64 = 1.0,
+    ) -> None:
+        """`contourf` on a grid between the levels of a list."""
+        self.contourf(x, y, Z, Array(levels), cmap, alpha)
+
+    def contourf(
+        self: InOut[Self], Z: Array[f64, 2], levels: list[f64], cmap: str = "viridis",
+        alpha: f64 = 1.0,
+    ) -> None:
+        """`contourf(Z)` between the levels of a list."""
+        self.contourf(Z, Array(levels), cmap, alpha)
 
     def pcolormesh(
         self: InOut[Self], X: Array[f64, 1], Y: Array[f64, 1], C: Array[f64, 2],

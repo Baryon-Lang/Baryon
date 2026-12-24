@@ -359,15 +359,36 @@ impl<'db> Builder<'db> {
     /// `a.argmax()`, `a.argmin()`, `a.cumsum()` or `a.cumprod()`, the method `method`, on a
     /// rank-1 `Array` of numbers or `bool`s, into `place` (roadmap 1.14.9): a call of the
     /// function of that name in `<std>/arrays.byn`, generic over the element type. `bool`s go as
-    /// `i64`s in a new array dropped when the statement ends, so their running sums count.
+    /// `i64`s in a new array dropped when the statement ends, so their running sums count, and
+    /// integers narrower than 64 bits go to `cumsum_wide` and `cumprod_wide`, which add in the type
+    /// `a.sum()` adds them in.
     pub(crate) fn array_walk(&mut self, place: Place, method: &str, array: NodeId, node: NodeId) {
         let (source, returns) = (self.borrow(array), self.ty(node));
         let element = self.element(self.ty(array));
         let flag = matches!(element.kind(self.db), TypeKind::Primitive(Primitive::Bool));
-        let walked = if flag { self.int_type() } else { element };
-        let source = self.converted(source, element, walked, node);
-        let Some(result) = self.frame_call(method, vec![walked], vec![source], returns, node)
-        else {
+        let walked = if flag || matches!(method, "cumsum" | "cumprod") {
+            self.summand(element)
+        } else {
+            element
+        };
+        let narrow = !flag && walked != element;
+        let result = if narrow {
+            let zero = Operand::Constant(self.number_constant(walked, 0));
+            let held = Place::from(self.temporary(walked, node));
+            self.assign(held.clone(), Rvalue::Use(zero), node);
+            let arguments = vec![source, held];
+            self.frame_call(
+                &format!("{method}_wide"),
+                vec![element, walked],
+                arguments,
+                returns,
+                node,
+            )
+        } else {
+            let source = self.converted(source, element, walked, node);
+            self.frame_call(method, vec![walked], vec![source], returns, node)
+        };
+        let Some(result) = result else {
             return;
         };
         let moved = self.take(Place::from(result), returns);

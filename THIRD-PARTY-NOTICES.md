@@ -398,6 +398,18 @@ The exact distribution of Kendall's tau, `_kendall_p_exact` of SciPy 1.18.1's
 | [`crates/driver/library/stats_resampling.byn`](crates/driver/library/stats_resampling.byn) | The order of the draws and the p-values of `permutation_test` and `monte_carlo_test`, from `scipy/stats/_resampling.py` |
 | [`crates/driver/tests/fixtures/scipy/`](crates/driver/tests/fixtures/scipy/) | Results recorded from SciPy 1.18.1, and the programs that check against them |
 
+## SciPy's constants
+
+The names, the values and the sizes of units of SciPy 1.18.1's `scipy/constants/_constants.py`, for
+the `constants` module (roadmap 3.36.6). They are part of SciPy, under the BSD 3-clause license whose
+text is given under [SciPy's FITPACK in C](#scipys-fitpack-in-c) above. The values of physics are the
+CODATA 2022 recommended ones, published by NIST.
+
+| File | Holds |
+| --- | --- |
+| [`crates/driver/library/constants.byn`](crates/driver/library/constants.byn) | The 155 numbers of `scipy.constants` |
+| [`crates/driver/tests/fixtures/constants/`](crates/driver/tests/fixtures/constants/) | The script that writes the module and its page, and the program that checks them |
+
 ## SciPy's signal
 
 The Lomb-Scargle sums of SciPy 1.18.1's `scipy/signal/_spectral_py.py` `lombscargle`, which
@@ -1340,7 +1352,12 @@ The writer follows AstroPy's `compressed.py`, `header.py`, `_tiled_compression.p
 seed from the clock or the first tile's bytes, the gzip fallback and the conversions of unsigned
 and 64-bit numbers. The two choices of the Rice and PLIO coders that the convention leaves open,
 a Rice block's split and the order of PLIO's instructions, were found from the bytes of
-AstroPy's own tiles, again without CFITSIO's code.
+AstroPy's own tiles, again without CFITSIO's code. The transform, the rounding and the bytes of
+`HCOMPRESS_1` (roadmap 4.2.5.4) were worked out from the published description, by R. White, in the
+convention's appendix B, and from test files that AstroPy wrote and read, without consulting
+existing source: of CFITSIO's files for it, only the notices and the first line of one function
+were looked at. An AI model did this work and has very likely seen that source in its training,
+so it is not claimed to be fully independent.
 
 | File | Holds |
 | --- | --- |

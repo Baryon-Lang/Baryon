@@ -344,3 +344,90 @@ def main():
 ";
     assert_eq!(check_one(program), "");
 }
+
+/// A model of `curve_fit` with more parameters than its overloads take is shown the form for any
+/// number, whether it is a function or a `lambda` (roadmap 3.20.18).
+#[test]
+fn a_function_of_too_many_values_is_shown_the_array_form() {
+    let program = r"
+from optimize import curve_fit
+
+
+def seven(
+    x: Array[f64, 1], a: f64, b: f64, c: f64, d: f64, e: f64, g: f64, h: f64
+) -> Array[f64, 1]:
+    return a * x + b
+
+
+def main() -> Raises[None, RuntimeError]:
+    x = Array([1.0, 2.0])
+    curve_fit(seven, x, x)
+    curve_fit(lambda x, a, b, c, d, e, g, h: a * x, x, x)
+";
+    let note = "`f` takes a function of 2 to 7 values, found one of 8; pass more numbers to it as \
+                one array, `Callable[[Array[f64, 1], Array[f64, 1]], Array[f64, 1]]`";
+    assert_eq!(
+        check_one(program),
+        format!(
+            "\
+error: no overload of `curve_fit` takes these arguments
+  --> main.byn:12:5
+   |
+12 |     curve_fit(seven, x, x)
+   |     ^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: {note}
+
+error: no overload of `curve_fit` takes these arguments
+  --> main.byn:13:5
+   |
+13 |     curve_fit(lambda x, a, b, c, d, e, g, h: a * x, x, x)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no overload fits
+   = note: {note}"
+        )
+    );
+}
+
+/// A model of `curve_fit` with one parameter takes its guess and its bounds as numbers. Given in a
+/// list or an array, as most `SciPy` scripts write them, the note shows the number to write, not
+/// that the model should take an array (roadmap 3.20.18). A number that would be refused without
+/// the list too is not shown.
+#[test]
+fn a_guess_in_an_array_for_one_parameter_is_shown_the_number() {
+    let program = r"
+from optimize import curve_fit
+
+
+def line(x: Array[f64, 1], a: f64) -> Array[f64, 1]:
+    return a * x
+
+
+def main() -> Raises[None, RuntimeError | ValueError]:
+    x = Array([1.0, 2.0])
+    guess = Array([1.5])
+    curve_fit(line, x, x, p0=[1.5])
+    curve_fit(line, x, x, p0=Array([1.5]))
+    curve_fit(line, x, x, p0=guess)
+    curve_fit(line, x, x, p0=1.5, bounds=([0.0], [5]))
+    whole = 2
+    curve_fit(line, x, x, p0=[whole])
+";
+    let output = check_one(program);
+    let notes: Vec<&str> = output
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("= note: "))
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            "`p0` takes `Array[f64, 1]` or `f64 | None` or `Array[f64, 1] | None`, found \
+             `list[f64]`; write `1.5`",
+            "with the other arguments, `p0` takes `f64 | None`, found `Array[f64, 1]`; write `1.5`",
+            "with the other arguments, `p0` takes `f64 | None`, found `Array[f64, 1]`",
+            "`bounds` takes `tuple[Array[f64, 1], Array[f64, 1]]` or `tuple[f64, f64]`, found \
+             `tuple[list[f64], list[i64]]`; write `(0.0, 5)`",
+            "`p0` takes `Array[f64, 1]` or `f64 | None` or `Array[f64, 1] | None`, found \
+             `list[i64]`",
+        ],
+        "{output}"
+    );
+}

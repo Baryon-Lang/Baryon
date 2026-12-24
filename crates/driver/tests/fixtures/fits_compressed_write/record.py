@@ -6,9 +6,9 @@
 `quantize_level`, `quantize_method`, `dither_seed`, then what Baryon's file must match:
 
 - `crc <crc32> <bytes>`: the CRC-32 and length of the file AstroPy 8.0.3 writes for it, which
-  Baryon's must equal byte for byte (Rice, PLIO and uncompressed tiles of whole numbers or of
-  floats that every tile quantized, and the 64-bit whole numbers Rice and PLIO narrow to 32
-  bits);
+  Baryon's must equal byte for byte (Rice, PLIO, HCOMPRESS and uncompressed tiles of whole
+  numbers or of floats that every tile quantized, and the 64-bit whole numbers the first three
+  narrow to 32 bits);
 - `exact`: AstroPy's gzip tiles carry the time of writing, so the test reads the file back and
   checks every pixel, NaN for NaN;
 - `quantized`: floats quantized into gzip tiles, or with a tile that did not quantize and fell
@@ -96,6 +96,16 @@ cases = [
     ("quant_tile_f32", floats("f4", (12, 40), 2.0), "RICE_1", (12, 40), 16.0, 1, 5),
     ("quant_tile_f64", floats("f8", (12, 40), 2.0), "RICE_1", (6, 40), 4.0, 2, 9),
     ("quant_plain_f64", floats("f8", (12, 40), 2.0), "GZIP_2", (3, 40), 16.0, -1, 0),
+    ("hcompress_i16", whole("i2", (40, 50), 900), "HCOMPRESS_1", None, 16.0, -1, 0),
+    ("hcompress_last", whole("i2", (35, 9), 30), "HCOMPRESS_1", None, 16.0, -1, 0),
+    ("hcompress_u8", whole("u1", (12, 40), 9), "HCOMPRESS_1", None, 16.0, -1, 0),
+    ("hcompress_flat", np.full((8, 60), 7, "i2"), "HCOMPRESS_1", (8, 60), 16.0, -1, 0),
+    ("hcompress_u32", full, "HCOMPRESS_1", (6, 33), 16.0, -1, 0),
+    ("hcompress_i64", whole("i4", (9, 23), 50).astype("i8"), "HCOMPRESS_1", (5, 9), 16.0, -1, 0),
+    ("hcompress_f32", floats("f4", (12, 40), 2.0), "HCOMPRESS_1", (6, 20), 16.0, 1, 5),
+    ("hcompress_f64", floats("f8", (12, 40), 2.0), "HCOMPRESS_1", None, -0.5, -1, 0),
+    ("hcompress_cube", whole("i4", (12, 40), 900).reshape(3, 8, 20), "HCOMPRESS_1", (1, 8, 20),
+     16.0, -1, 0),
 ]
 hdus = [fits.PrimaryHDU()]
 backs = [fits.PrimaryHDU()]
@@ -115,7 +125,8 @@ for number, (name, data, codec, tile, level, method, seed) in enumerate(cases, s
     if quantized:
         with fits.open("astropy.fits", disable_image_compression=True) as written:
             whole = bool(np.all(written[1].data["ZSCALE"] != 0))
-    if codec in ("RICE_1", "PLIO_1", "NOCOMPRESS") and (data.dtype.kind != "f" or whole):
+    whole_numbers = data.dtype.kind != "f" or whole
+    if codec in ("RICE_1", "PLIO_1", "HCOMPRESS_1", "NOCOMPRESS") and whole_numbers:
         check = f"crc {zlib.crc32(raw)} {len(raw)}"
     elif not quantized:
         check = "exact"

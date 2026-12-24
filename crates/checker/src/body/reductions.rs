@@ -62,6 +62,14 @@ impl<'db> Body<'db> {
             return None;
         }
         let primitive = match element.kind(self.db) {
+            // `sum` adds integers in 64 bits, as `a.sum()` does (decision 0122).
+            TypeKind::Primitive(types::Primitive::Integer(integer)) if name == "sum" => {
+                types::Primitive::Integer(if integer.is_signed() {
+                    types::Integer::I64
+                } else {
+                    types::Integer::U64
+                })
+            }
             TypeKind::Primitive(primitive) if numbers::is_number(*primitive) => *primitive,
             // `sum` counts the `True`s, as Python does, for whom a `bool` is 0 or 1.
             TypeKind::Primitive(types::Primitive::Bool) if name == "sum" => {

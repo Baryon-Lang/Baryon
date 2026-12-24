@@ -109,6 +109,7 @@ mod comparisons;
 mod complex;
 mod complex_arrays;
 mod compressed_edges;
+mod constants;
 mod converted_arguments;
 mod cosmology;
 mod counter;
@@ -133,6 +134,7 @@ mod end_indices;
 mod enums;
 mod erfa;
 mod erfa_tranche_two;
+mod error_calls;
 mod errors;
 mod evaluation_order;
 mod everyday_built_ins;
@@ -260,6 +262,7 @@ mod independent_loops;
 mod inflate;
 mod initializers;
 mod integer_edges;
+mod integer_sums;
 mod integrate;
 mod integrate_multi;
 mod integrate_validation;
@@ -276,6 +279,7 @@ mod jpeg;
 mod jpl_ephemeris;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod kept_memory;
+mod kept_programs;
 mod kernels;
 mod lambdas;
 mod large_fixed;
@@ -310,6 +314,7 @@ mod match_captures;
 mod match_text;
 mod math;
 mod math_values;
+mod matrix_vector;
 mod method_overloads;
 mod minimize;
 mod minimize_nan;
@@ -536,6 +541,7 @@ mod structs;
 mod subprocess;
 mod swaps;
 mod tabbed_names;
+mod table_csv;
 mod table_dimensionless;
 mod table_fits;
 mod table_fits_positions;
@@ -753,5 +759,25 @@ fn panic_report(output: &Output) -> String {
     }
 }
 
-/// The line a panic's backtrace starts with.
+/// The text of standard error [`without_calls`].
+fn error_report(output: &Output) -> String {
+    without_calls(&stderr(output))
+}
+
+/// `text` without the calls an uncaught error left, which a debug build prints before the line that
+/// names it. `error_calls` checks the calls themselves.
+fn without_calls(text: &str) -> String {
+    match text.split_once(BACKTRACE) {
+        Some((before, rest)) => {
+            let calls = rest
+                .split_inclusive('\n')
+                .take_while(|line| line.starts_with("  "));
+            let length: usize = calls.map(str::len).sum();
+            before.to_owned() + &rest[length..]
+        }
+        None => text.to_owned(),
+    }
+}
+
+/// The line a panic's backtrace starts with, and the calls of an uncaught error.
 const BACKTRACE: &str = "backtrace, most recent call last:\n";

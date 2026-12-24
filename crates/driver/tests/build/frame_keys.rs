@@ -254,6 +254,84 @@ const MANY_KEYS_PRINTED: &str = r"
 29700 29701 27000 27001 29700
 ";
 
+/// Groups tables by a float that is often missing and another, and compares each group's first,
+/// last, sum and count with those a dictionary gathers row by row, and prints the tables that
+/// differ. Some keys are zeros of both signs, which are one key, and NaN, which is in no group.
+const MISSING: &str = r#"
+from math import inf, nan
+from random import Random
+
+
+class Row(Struct):
+    a: f64 | None
+    b: f64
+    v: i64
+
+
+def key(i: int, odd: bool) -> f64:
+    """The key numbered `i`: an uncommon one for the first few when `odd`."""
+    uncommon = [0.0, -0.0, nan, inf, -inf, 5e-324]
+    return uncommon[i] if odd and i < 6 else f64(i + 1) / 7.0
+
+
+def name(a: f64, b: f64) -> str:
+    """The text of a pair of keys, the same for both zeros."""
+    return f"{a + 0.0} {b + 0.0}"
+
+
+def differs(rows: int, keys: int, gap: int, odd: bool) -> bool:
+    """Whether a group of a table of `rows` rows is wrong, with `gap` of 9 first keys missing."""
+    random = Random(rows + keys + gap)
+    a: list[f64 | None] = []
+    b: list[f64] = []
+    first: dict[str, int] = {}
+    last: dict[str, int] = {}
+    total: dict[str, int] = {}
+    count: dict[str, int] = {}
+    for i in range(rows):
+        left = key(random.randrange(keys), odd)
+        right = key(random.randrange(keys), odd)
+        missing = random.randrange(9) < gap
+        a.append(None if missing else left)
+        b.append(right)
+        if missing or left != left or right != right:
+            continue
+        pair = name(left, right)
+        if pair not in first:
+            first[pair] = i
+            total[pair] = 0
+            count[pair] = 0
+        last[pair] = i
+        total[pair] += i
+        count[pair] += 1
+    table: DataFrame[Row] = DataFrame({"a": a, "b": b, "v": Array.arange(rows)})
+    found = table.groupby(["a", "b"]).agg(
+        first=("v", "first"), last=("v", "last"), total=("v", "sum"), count=("v", "count")
+    )
+    if len(found) != len(first):
+        return True
+    for i in range(len(found)):
+        kept = found.a[i]
+        if kept is None:
+            return True
+        pair = name(kept, found.b[i])
+        if (
+            pair not in first or found["first"][i] != first[pair] or found["last"][i] != last[pair]
+            or found.total[i] != total[pair] or found["count"][i] != count[pair]
+        ):
+            return True
+    return False
+
+
+def main():
+    for rows, keys in [(1900, 12), (1900, 40), (3000, 30), (4100, 60)]:
+        for gap in [0, 4, 5, 6, 7]:
+            for odd in [False, True]:
+                if differs(rows, keys, gap, odd):
+                    print(rows, keys, gap, odd)
+    print("done")
+"#;
+
 /// Builds and runs `program` in a package named `name`, and gives what it prints.
 fn printed(name: &str, program: &str) -> io::Result<String> {
     let directory = package(name, &[("main.byn", program)])?;
@@ -288,5 +366,14 @@ fn keys_of_many_different_values_group_in_order() -> io::Result<()> {
         printed("frame_keys_many", MANY_KEYS)?,
         MANY_KEYS_PRINTED.trim_start_matches('\n')
     );
+    Ok(())
+}
+
+/// Tables of about 2,000 to 4,000 rows whose first key is often missing give each group its own
+/// first, last, sum and count. Before #3086, 1,900 rows with 12 keys gave nearly every group a wrong
+/// first.
+#[test]
+fn two_float_keys_with_many_missing_group_right() -> io::Result<()> {
+    assert_eq!(printed("frame_keys_missing", MISSING)?, "done\n");
     Ok(())
 }
