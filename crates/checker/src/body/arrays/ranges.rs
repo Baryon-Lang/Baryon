@@ -35,8 +35,19 @@ impl<'db> Body<'db> {
         name: &str,
         arguments: &Arguments,
     ) -> Type<'db> {
-        let callee = format!("Array.{name}");
-        let Some((file, function)) = self.library_function(module, name) else {
+        self.array_library_in(node, (module, name), &format!("Array.{name}"), arguments)
+    }
+
+    /// The call `node` checked as a call of `function` of the library file `<std>/{module}.byn`,
+    /// named `callee` in messages.
+    pub(super) fn array_library_in(
+        &mut self,
+        node: NodeId,
+        (module, function): (&str, &str),
+        callee: &str,
+        arguments: &Arguments,
+    ) -> Type<'db> {
+        let Some((file, function)) = self.library_function(module, function) else {
             self.untyped(arguments);
             let message = format!("`{callee}` is missing from the standard library");
             return self.lowerer.error(
@@ -46,7 +57,7 @@ impl<'db> Body<'db> {
                 Some("the compiler adds the library's files to every package (decision 0038)"),
             );
         };
-        self.call_item(node, &callee, file, function, arguments)
+        self.call_item(node, callee, file, function, arguments)
     }
 
     /// `a.astype(dtype)` on an `Array` of `element`s of the rank `rank`: one type, positional

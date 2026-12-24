@@ -637,6 +637,9 @@ Changes merged since 0.5.0. They become the notes of the next release.
 - `median` and `nunique` in `groupby` use every core and no longer sort the column: for 10 million
   rows in 1,000 groups on 4 cores a `median` takes 0.08 s, from 0.23, and a `nunique` of floats
   0.07 s, from 1.4 ([Grouping](docs/reference/dataframe-operations.md#grouping), roadmap 3.13.33).
+- **`Array.sort(a)`, `a.sort()`, `Array.flip`, `Array.searchsorted` and `Array.unique`**, the last with
+  `return_index=`, `return_inverse=` and `return_counts=`, as in NumPy
+  ([Sorting, searching and distinct elements](docs/reference/array-order.md), roadmap 1.14.29).
 
 ### Changed
 
