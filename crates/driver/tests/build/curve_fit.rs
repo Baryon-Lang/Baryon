@@ -328,7 +328,9 @@ def main() -> Raises[None, RuntimeError | ValueError]:
     two, _ = curve_fit(lambda x, a, b: a * exp(-b * x), x, y, guess)
     same, _ = curve_fit(lambda x, a, b: a * exp(-b * x), x, y, Array(guess))
     print((two == same).all(), guess)
-    four, _ = curve_fit(lambda x, a, b, c, d: a * exp(-b * x) + c + d * x, x, y, [2.0, 1, 0, -0])
+    four, _ = curve_fit(
+        lambda x, a, b, c, d: a * exp(-b * x) + c + d * x, x, y, [2.0, 1, 0, -0]
+    )
     same, _ = curve_fit(
         lambda x, a, b, c, d: a * exp(-b * x) + c + d * x, x, y, Array([2.0, 1.0, 0.0, 0.0])
     )
