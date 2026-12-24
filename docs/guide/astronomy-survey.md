@@ -366,7 +366,7 @@ width, 7.5 pixels here.
 - **Table columns are copied out**, as in `found["x_centroid"].copy()`. A column belongs to its
   table, and the compiler says where the copy is needed if you forget it. [Ownership errors and how
   to fix them](ownership-rules.md) explains the rule.
-- **A list of places** is written as a loop in brackets. `list(zip(x, y))` is not built yet.
+- **A list of places** is written as a loop in brackets, or as `list(zip(x, y))`.
 
 ## 5. Check the answer
 

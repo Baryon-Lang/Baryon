@@ -4,8 +4,8 @@
 source catalog (roadmap 4.7.10). Given an image and a *segmentation image*, an image of labels
 that says which pixels belong to which source (as [`detect_sources`](photutils-segmentation.md)
 makes), it measures each source: its centroid, shape, fluxes, background and quality flags. This
-page describes what it measures, how, what it costs, and what differs from Photutils. What is not
-yet built is listed under [Not built yet](#not-built-yet).
+page describes what it measures, how, what it costs, and what differs from Photutils. What it leaves
+out is listed under [Not provided](#not-provided).
 [Photutils-Baryon coverage](photutils-coverage.md) lists every public name of Photutils and
 what Baryon has for it.
 
