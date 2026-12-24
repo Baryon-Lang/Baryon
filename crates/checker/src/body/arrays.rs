@@ -46,7 +46,7 @@ const ARRAY_METHODS: &str = concat!(
     "`copy`, `astype`, `sum`, `prod`, `min`, `max`, `mean`, `var`, `std`, `dot`, `round`, ",
     "`clip`, `reshape`, `transpose`, `flatten`, `fill`, `argmax`, `argmin`, `cumsum`, `cumprod`, ",
     "`nonzero`, `tofile`, `tobytes` and, for one dimension, `argsort`, `unique`, `nunique` and ",
-    "`sort`"
+    "`sort`, and of floats `isna`, `notna`, `dropna` and `fillna`"
 );
 
 impl<'db> Body<'db> {
@@ -423,8 +423,9 @@ impl<'db> Body<'db> {
     }
 
     /// A method only an `Array` has, `tofile`, `tobytes`, `astype`, `decode`, `clip`,
-    /// `flatten`, `sort`, `nonzero`, `round` with places, or `argmax`, `argmin`, `cumsum` or
-    /// `cumprod` of a matrix or with an axis, or `None` for any other name.
+    /// `flatten`, `sort`, `nonzero`, `round` with places, `argmax`, `argmin`, `cumsum` or
+    /// `cumprod` of a matrix or with an axis or, for a line of floats, a method for missing
+    /// values, or `None` for any other name.
     fn array_only_method(
         &mut self,
         node: NodeId,
@@ -445,6 +446,9 @@ impl<'db> Body<'db> {
                 self.walked_along(node, name, (base, element), arguments)
             }
             "round" if given => self.numpy_method(node, name, (base, element), arguments),
+            "isna" | "notna" | "dropna" | "fillna" => {
+                return self.float_array_missing(node, base, name, arguments);
+            }
             _ => return None,
         })
     }
