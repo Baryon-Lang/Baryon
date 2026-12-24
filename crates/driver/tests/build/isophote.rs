@@ -121,7 +121,7 @@ fn isophote_faults_fixed_in_photutils_3_2_are_not_here() -> io::Result<()> {
          AstropyUserWarning: Input image contains nonfinite values (NaN or inf) that were \
          automatically masked.\n\
          {failed}5 because the ellipse diverged or no meaningful intensity gradient could be \
-         measured. Check the starting ellipse, or try a slightly different sma0.\n\
+         measured. Check the starting ellipse, or try a slightly different sma_start.\n\
          {small}8.0\n\
          {failed}3 because it has too few valid data points or its harmonic fit failed. Check \
          that the starting ellipse is inside the image and that its data are not masked.\n"

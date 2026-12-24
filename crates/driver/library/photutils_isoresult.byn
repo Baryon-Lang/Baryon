@@ -9,33 +9,33 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import cos, nan, sin
 
+from astrobaryon.units import deg as _deg
 from photutils_isogeometry import EllipseGeometry, duplicate
 from photutils_isosample import Sampling
 
-_DEGREES: Final = 57.29577951308232  # NumPy's `rad2deg` factor, 180 / pi
 
 
 class Isophote(Struct):
     """One fitted ellipse, as Photutils' `Isophote`: `fit_image` and `fit_isophote` make
-    them. The geometry is read through `sma`, `eps`, `pa`, `x0` and `y0`; a field is None
-    where Photutils' is None.
+    them. The geometry is read through `sma`, `ellipticity`, `orientation`, `x_center` and
+    `y_center`; a field is None where Photutils' is None.
 
     ```
     isophote = ellipse.fit_isophote(20.0)
-    print(isophote.sma, isophote.intens, isophote.stop_code)
+    print(isophote.sma, isophote.intensity, isophote.stop_code)
     ```
     """
 
     state: Sampling  # the samples the ellipse was measured from, and its geometry
     rms: f64 | None  # the samples' standard deviation; None for the central pixel
-    pix_stddev: f64 | None  # `rms` times the root of the sector area; None for the centre
+    pixel_stddev: f64 | None  # `rms` times the root of the sector area; None for the centre
     gradient_err: f64 | None  # the gradient's error
     gradient_rel_err: f64 | None  # the gradient's error over its size
-    sarea: f64 | None  # the mean area one sample stands for; None for the centre
-    tflux_e: f64 | None  # the flux inside the ellipse; None for the centre
-    tflux_c: f64 | None  # the flux inside the circle of radius `sma`; None for the centre
-    npix_e: int | None  # the unmasked pixels inside the ellipse; None for the centre
-    npix_c: int | None  # the unmasked pixels inside the circle; None for the centre
+    sector_area: f64 | None  # the mean area one sample stands for; None for the centre
+    total_flux_ellipse: f64 | None  # the flux inside the ellipse; None for the centre
+    total_flux_circle: f64 | None  # the flux inside the circle of radius `sma`; None for the centre
+    n_pixels_ellipse: int | None  # the unmasked pixels inside the ellipse; None for the centre
+    n_pixels_circle: int | None  # the unmasked pixels inside the circle; None for the centre
     a3: f64 | None  # the third harmonic's sine amplitude over `sma` and the gradient
     b3: f64 | None  # the third harmonic's cosine amplitude, scaled the same way
     a4: f64 | None  # the fourth harmonic's sine amplitude, scaled the same way
@@ -44,17 +44,17 @@ class Isophote(Struct):
     b3_err: f64 | None  # `b3`'s error
     a4_err: f64 | None  # `a4`'s error
     b4_err: f64 | None  # `b4`'s error
-    intens: f64  # the samples' mean intensity
-    int_err: f64  # its error; NaN for the central pixel
-    grad: f64  # the intensity's change per pixel of semimajor axis
-    x0_err: f64  # the centre's x error, pixels
-    y0_err: f64  # the centre's y error, pixels
-    pa_err: f64  # the position angle's error, radians
-    ellip_err: f64  # the ellipticity's error
+    intensity: f64  # the samples' mean intensity
+    intensity_err: f64  # its error; NaN for the central pixel
+    gradient: f64  # the intensity's change per pixel of semimajor axis
+    x_center_err: f64  # the centre's x error, pixels
+    y_center_err: f64  # the centre's y error, pixels
+    orientation_err: Quantity[_deg]  # the orientation's error
+    ellipticity_err: f64  # the ellipticity's error
     n_iter: int  # the fitter's iterations
     stop_code: int  # why fitting stopped, Photutils' codes 0 to 5
     n_data: int  # the samples kept
-    n_flag: int  # the samples left out: off the image, masked or clipped
+    n_discarded: int  # the samples left out: off the image, masked or clipped
     valid: bool  # whether the fit is usable
     central: bool  # whether this is the central pixel, of semimajor axis 0
 
@@ -64,28 +64,29 @@ class Isophote(Struct):
         return self.state.geometry.sma
 
     @property
-    def eps(self) -> f64:
+    def ellipticity(self) -> f64:
         """The ellipticity; 0 for the central pixel."""
         if self.central:
             return 0.0
-        return self.state.geometry.eps
+        return self.state.geometry.ellipticity
 
     @property
-    def pa(self) -> f64:
-        """The position angle, radians; 0 for the central pixel."""
+    def orientation(self) -> Quantity[_deg]:
+        """The angle of the major axis counterclockwise from the x axis, in degrees; 0 for the
+        central pixel."""
         if self.central:
-            return 0.0
-        return self.state.geometry.pa
+            return 0.0 * _deg
+        return self.state.geometry.orientation
 
     @property
-    def x0(self) -> f64:
+    def x_center(self) -> f64:
         """The centre's x, pixels."""
-        return self.state.geometry.x0
+        return self.state.geometry.x_center
 
     @property
-    def y0(self) -> f64:
+    def y_center(self) -> f64:
         """The centre's y, pixels."""
-        return self.state.geometry.y0
+        return self.state.geometry.y_center
 
     @property
     def geometry(self) -> EllipseGeometry:
@@ -109,12 +110,12 @@ class Isophote(Struct):
         count = len(self.state.points.angles)
         xs: Array[f64, 1] = Array.zeros(count)
         ys: Array[f64, 1] = Array.zeros(count)
-        pa = self.state.geometry.pa
+        pa = self.state.geometry._angle
         for k in range(count):
             radius = self.state.points.radii[k]
             angle = self.state.points.angles[k] + pa
-            xs[k] = radius * cos(angle) + self.state.geometry.x0
-            ys[k] = radius * sin(angle) + self.state.geometry.y0
+            xs[k] = radius * cos(angle) + self.state.geometry.x_center
+            ys[k] = radius * sin(angle) + self.state.geometry.y_center
         return (xs, ys)
 
     def to_table(self) -> DataFrame[IsophoteRow]:
@@ -124,10 +125,10 @@ class Isophote(Struct):
     def fix_geometry(self: InOut[Self], isophote: Isophote) -> None:
         """Gives this isophote `isophote`'s centre, ellipticity and position angle, as
         Photutils' `fix_geometry`; the measured values stay until the next fit."""
-        self.state.geometry.eps = isophote.state.geometry.eps
-        self.state.geometry.pa = isophote.state.geometry.pa
-        self.state.geometry.x0 = isophote.state.geometry.x0
-        self.state.geometry.y0 = isophote.state.geometry.y0
+        self.state.geometry.ellipticity = isophote.state.geometry.ellipticity
+        self.state.geometry._angle = isophote.state.geometry._angle
+        self.state.geometry.x_center = isophote.state.geometry.x_center
+        self.state.geometry.y_center = isophote.state.geometry.y_center
         self.state.geometry._reset_sma_dependent()
 
 
@@ -136,21 +137,21 @@ class IsophoteRow(Struct):
     degrees as plain numbers, and NaN where the isophote has None."""
 
     sma: f64  # the semimajor axis, pixels
-    intens: f64  # the mean intensity
-    intens_err: f64  # its error
+    intensity: f64  # the mean intensity
+    intensity_err: f64  # its error
     ellipticity: f64  # the ellipticity
     ellipticity_err: f64  # its error
-    pa: f64  # the position angle, degrees
-    pa_err: f64  # its error, degrees
-    grad: f64  # the radial gradient
+    orientation: f64  # the major axis from the x axis, counterclockwise, degrees
+    orientation_err: f64  # its error, degrees
+    gradient: f64  # the radial gradient
     gradient_err: f64  # its error
     gradient_rel_err: f64  # its relative error
-    x0: f64  # the centre's x, pixels
-    x0_err: f64  # its error
-    y0: f64  # the centre's y, pixels
-    y0_err: f64  # its error
+    x_center: f64  # the centre's x, pixels
+    x_center_err: f64  # its error
+    y_center: f64  # the centre's y, pixels
+    y_center_err: f64  # its error
     n_data: int  # the samples kept
-    n_flag: int  # the samples left out
+    n_discarded: int  # the samples left out
     n_iter: int  # the fit's iterations
     stop_code: int  # why the fit stopped
 
@@ -158,12 +159,13 @@ class IsophoteRow(Struct):
 def table_row(iso: Isophote) -> IsophoteRow:
     """`iso`'s row of Photutils' main table columns."""
     return IsophoteRow(
-        sma=iso.sma, intens=iso.intens, intens_err=iso.int_err, ellipticity=iso.eps,
-        ellipticity_err=iso.ellip_err, pa=iso.pa * _DEGREES, pa_err=iso.pa_err * _DEGREES,
-        grad=iso.grad, gradient_err=or_nan(iso.gradient_err),
-        gradient_rel_err=or_nan(iso.gradient_rel_err), x0=iso.x0, x0_err=iso.x0_err,
-        y0=iso.y0, y0_err=iso.y0_err, n_data=iso.n_data, n_flag=iso.n_flag, n_iter=iso.n_iter,
-        stop_code=iso.stop_code,
+        sma=iso.sma, intensity=iso.intensity, intensity_err=iso.intensity_err,
+        ellipticity=iso.ellipticity, ellipticity_err=iso.ellipticity_err,
+        orientation=iso.orientation.value, orientation_err=iso.orientation_err.value,
+        gradient=iso.gradient, gradient_err=or_nan(iso.gradient_err),
+        gradient_rel_err=or_nan(iso.gradient_rel_err), x_center=iso.x_center,
+        x_center_err=iso.x_center_err, y_center=iso.y_center, y_center_err=iso.y_center_err,
+        n_data=iso.n_data, n_discarded=iso.n_discarded, n_iter=iso.n_iter, stop_code=iso.stop_code,
     )
 
 

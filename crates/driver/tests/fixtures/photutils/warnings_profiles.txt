@@ -18,7 +18,7 @@ radial_far_out
 isophote_fixed
     AstropyUserWarning: Everything is fixed. Fit not possible.
 isophote_far_off
-    AstropyUserWarning: No meaningful fit was possible. The first isophote (sma=4.0) failed with stop code 5 because the ellipse diverged or no meaningful intensity gradient could be measured. Check the starting ellipse, or try a slightly different sma0.
+    AstropyUserWarning: No meaningful fit was possible. The first isophote (sma=4.0) failed with stop code 5 because the ellipse diverged or no meaningful intensity gradient could be measured. Check the starting ellipse, or try a slightly different sma_start.
 window
     AstropyUserWarning: alpha + beta > 1.0, so the taper extends beyond the maximum radius and is truncated by the array edges.
 window_whole

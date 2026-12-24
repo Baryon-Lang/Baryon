@@ -9,6 +9,7 @@ full notice is in `THIRD-PARTY-NOTICES.md`.
 
 from math import cos, nan, sin, sqrt
 
+from astrobaryon.units import rad as _rad
 from photutils_isogeometry import EllipseGeometry, duplicate, misses, ring, usable
 from photutils_isointegrate import MEDIAN, NEAREST_NEIGHBOR, Points, is_area, no_points
 from photutils_isointegrate import walk, walk_sectors
@@ -29,7 +30,7 @@ class Sampling(Struct):
     points: Points  # the samples, once `extracted`
     sclip: f64  # the clipping limit, in standard deviations
     sector_area: f64  # the mean area one sample stands for, square pixels
-    mean: f64  # the samples' mean, once updated; NaN with no samples
+    intensity: f64  # the samples' mean, once updated; NaN with no samples
     gradient: f64 | None  # the intensity's change per pixel of semimajor axis
     gradient_err: f64 | None  # its error
     gradient_rel_err: f64 | None  # its error over its size
@@ -37,41 +38,43 @@ class Sampling(Struct):
     outer: Points  # the samples of the ellipse farther out that gave the gradient
     outer_sma: f64  # its semimajor axis, pixels
     n_clip: int  # how many passes of sigma clipping
-    total_points: int  # how many samples were tried
-    actual_points: int  # how many are kept
-    integrmode: str  # the integrator: `"bilinear"`, `"nearest_neighbor"`, `"mean"`, `"median"`
+    n_total: int  # how many samples were tried
+    n_valid: int  # how many are kept
+    integration_mode: str  # the integrator's name, such as `"bilinear"`
     extracted: bool  # whether `points` holds the samples
     updated: bool  # whether the mean and gradient are those of `points`
 
 
 def sampling(
-    geometry: Owned[EllipseGeometry], sclip: f64, n_clip: int, integrmode: str,
+    geometry: Owned[EllipseGeometry], sclip: f64, n_clip: int, integration_mode: str,
 ) -> Sampling:
     """A sampling of `geometry`, nothing taken yet."""
     return Sampling(
-        geometry=geometry, points=no_points(), sclip=sclip, sector_area=0.0, mean=nan,
+        geometry=geometry, points=no_points(), sclip=sclip, sector_area=0.0, intensity=nan,
         gradient=None, gradient_err=None, gradient_rel_err=None, reference=None, outer=no_points(),
-        outer_sma=nan, n_clip=n_clip, total_points=0, actual_points=0,
-        integrmode=integrmode.copy(), extracted=False, updated=False,
+        outer_sma=nan, n_clip=n_clip, n_total=0, n_valid=0,
+        integration_mode=integration_mode.copy(), extracted=False, updated=False,
     )
 
 
 def fresh(
-    x0: f64, y0: f64, sma: f64, eps: f64, pa: f64, astep: f64, linear_growth: bool, sclip: f64,
-    n_clip: int, integrmode: str,
+    x_center: f64, y_center: f64, sma: f64, ellipticity: f64, pa: f64, step: f64,
+    linear_growth: bool, sclip: f64, n_clip: int, integration_mode: str,
 ) -> Sampling:
     """A sampling of a new geometry, as Photutils' `EllipseSample` makes one from its
     parameters."""
-    geometry = EllipseGeometry(x0, y0, sma, eps, pa, astep=astep, linear_growth=linear_growth)
-    return sampling(geometry, sclip, n_clip, integrmode)
+    geometry = EllipseGeometry(
+        x_center, y_center, sma, ellipticity, pa * _rad, step=step, linear_growth=linear_growth,
+    )
+    return sampling(geometry, sclip, n_clip, integration_mode)
 
 
 def reads_points(state: Sampling, sma: f64) -> bool:
     """Whether the ellipse of semimajor axis `sma` is read at points: always with a point
     integrator, and with an area integrator where the ring is narrower than 2 pixels."""
-    if not is_area(state.integrmode):
+    if not is_area(state.integration_mode):
         return True
-    inner, outer = ring(sma, state.geometry.astep, state.geometry.linear_growth)
+    inner, outer = ring(sma, state.geometry.step, state.geometry.linear_growth)
     return outer - inner < _NARROW
 
 
@@ -84,24 +87,24 @@ def extract(state: InOut[Sampling], image: Array[f64, 2], mask: Array[bool, 2] |
     state.extracted = True
     state.updated = False
     state.points = no_points()
-    state.total_points = 0
-    state.actual_points = 0
+    state.n_total = 0
+    state.n_valid = 0
     state.sector_area = nan
     if not usable(state.geometry) or misses(state.geometry, image):
         return
     if reads_points(state, state.geometry.sma):
-        interpolated = state.integrmode != NEAREST_NEIGHBOR
+        interpolated = state.integration_mode != NEAREST_NEIGHBOR
         state.sector_area = 2.0 if interpolated else 1.0
-        state.total_points = walk(interpolated, image, mask, state.geometry, state.points)
+        state.n_total = walk(interpolated, image, mask, state.geometry, state.points)
     else:
         tried, area = walk_sectors(
-            state.integrmode == MEDIAN, image, mask, state.geometry, state.points,
+            state.integration_mode == MEDIAN, image, mask, state.geometry, state.points,
         )
-        state.total_points = tried
+        state.n_total = tried
         state.sector_area = area
     if state.n_clip > 0 and len(state.points.angles) > 0:
         state.points = _clipped(state.points, state.sclip, state.n_clip)
-    state.actual_points = len(state.points.angles)
+    state.n_valid = len(state.points.angles)
 
 
 def _clipped(points: Points, sclip: f64, passes: int) -> Points:
@@ -150,11 +153,11 @@ def update(
     state.outer = no_points()
     state.gradient_rel_err = None
     if len(state.points.intensities) == 0:
-        state.mean = nan
+        state.intensity = nan
         state.gradient = nan
         state.gradient_err = nan
         return
-    state.mean = _mean(state.points.intensities)
+    state.intensity = _mean(state.points.intensities)
     gradient, error = _gradient(state, image, mask, _RADIUS)
     reference = gradient + error
     last = state.reference
@@ -193,16 +196,16 @@ def _gradient(
     samples."""
     sma = state.geometry.sma
     outer = fresh(
-        state.geometry.x0, state.geometry.y0, (1.0 + radius) * sma, state.geometry.eps,
-        state.geometry.pa, state.geometry.astep, state.geometry.linear_growth, state.sclip,
-        state.n_clip, state.integrmode,
+        state.geometry.x_center, state.geometry.y_center, (1.0 + radius) * sma,
+        state.geometry.ellipticity, state.geometry._angle, state.geometry.step,
+        state.geometry.linear_growth, state.sclip, state.n_clip, state.integration_mode,
     )
     extract(outer, image, mask)
     state.outer_sma = outer.geometry.sma
     state.outer = outer.points
     if len(state.outer.intensities) == 0:
         return (nan, nan)
-    gradient = (_mean(state.outer.intensities) - state.mean) / sma / radius
+    gradient = (_mean(state.outer.intensities) - state.intensity) / sma / radius
     spread = std(state.points.intensities, 1)
     outer_spread = std(state.outer.intensities, 1)
     count = f64(len(state.points.intensities))
@@ -220,10 +223,10 @@ def weights_of(state: Sampling, points: Points, sma: f64, columns: int) -> Pixel
     xs: Array[f64, 1] = Array.zeros(count)
     ys: Array[f64, 1] = Array.zeros(count)
     for k in range(count):
-        angle = points.angles[k] + state.geometry.pa
-        xs[k] = points.radii[k] * cos(angle) + state.geometry.x0
-        ys[k] = points.radii[k] * sin(angle) + state.geometry.y0
-    return pixel_weights(xs, ys, columns, state.integrmode != NEAREST_NEIGHBOR)
+        angle = points.angles[k] + state.geometry._angle
+        xs[k] = points.radii[k] * cos(angle) + state.geometry.x_center
+        ys[k] = points.radii[k] * sin(angle) + state.geometry.y_center
+    return pixel_weights(xs, ys, columns, state.integration_mode != NEAREST_NEIGHBOR)
 
 
 def _mean(values: list[f64]) -> f64:
@@ -256,11 +259,12 @@ def copied(state: Sampling) -> Sampling:
     """A copy of `state`, its geometry and samples included, as Python's `copy.deepcopy`."""
     return Sampling(
         geometry=duplicate(state.geometry), points=_same_points(state.points), sclip=state.sclip,
-        sector_area=state.sector_area, mean=state.mean, gradient=state.gradient,
+        sector_area=state.sector_area, intensity=state.intensity, gradient=state.gradient,
         gradient_err=state.gradient_err, gradient_rel_err=state.gradient_rel_err,
         reference=state.reference, outer=_same_points(state.outer), outer_sma=state.outer_sma,
-        n_clip=state.n_clip, total_points=state.total_points, actual_points=state.actual_points,
-        integrmode=state.integrmode.copy(), extracted=state.extracted, updated=state.updated,
+        n_clip=state.n_clip, n_total=state.n_total, n_valid=state.n_valid,
+        integration_mode=state.integration_mode.copy(), extracted=state.extracted,
+        updated=state.updated,
     )
 
 
