@@ -1314,6 +1314,10 @@ Changes merged since 0.5.0. They become the notes of the next release.
   sky plot's `CoordinateHelper`, which `grid(...)` sets. The reference now shows
   [a model of your own that is linear](docs/reference/astrobaryon-fitting.md#a-model-linear-in-its-parameters)
   (roadmap 4.2.19.18).
+- **Every unit name is on a page**, [the names of AstroPy's units](docs/reference/astrobaryon-units-names.md),
+  with the prefixes each takes. The daily values of an `IERS_A` table, `ut1_utc_values`, `pm_x` and
+  `pm_y`, and `MJD_ZERO` are private: `table.ut1_utc(...)` and `table.pm_xy(...)` give them
+  (roadmap 4.2.19.19).
 
 ### Fixed
 
