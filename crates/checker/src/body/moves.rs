@@ -175,12 +175,17 @@ impl<'db> Body<'db> {
                 {
                     return true;
                 }
-                // `os.environ["HOME"]` is a new `str`, and an element of an array of text with
-                // missing values is read as a copy, a new `str | None`.
+                // `text[i]` is a new `str` of one character, as in Python: a text holds bytes, so
+                // there is no `str` inside it to move out. `os.environ["HOME"]` is a new `str`,
+                // and an element of an array of text with missing values is read as a copy, a new
+                // `str | None`.
                 let from_copies = self.tree.child(node, Role::Value).is_some_and(|value| {
                     self.is_environ(value)
                         || self.typed.expression(value).is_some_and(|array| {
-                            matches!(array.kind(self.db), TypeKind::OptionalArray(_))
+                            matches!(
+                                array.kind(self.db),
+                                TypeKind::OptionalArray(_) | TypeKind::Str
+                            )
                         })
                 });
                 // A slice of a list is a new list, and of a `str` or a text array a new one of

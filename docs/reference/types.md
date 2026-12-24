@@ -261,6 +261,10 @@ def is_noble(element: str) -> bool:
 would raise `IndexError` or cut the slice short
 ([differences from Python](differences-from-python.md)).
 
+Because each is a new text, it can be kept as it is, with no `.copy()`: `c = text[i]`,
+`kept.append(text[i])` and `return text[2:5]` all work. An element of a `list[str]` or of an array
+of text is part of its owner, so keeping one still takes `words[i].copy()`.
+
 In text that is ASCII alone, `text[i]`, `text[i:j]` and `len(text)` take the same time however long
 the text is and wherever `i` is, and `text[i]` asks for no memory. UTF-8 stores any other character
 in two to four bytes, so in a text that holds one, finding position `i` reads the text from its

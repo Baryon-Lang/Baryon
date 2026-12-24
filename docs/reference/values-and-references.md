@@ -210,6 +210,8 @@ other fields are destroyed when the function returns. In any other case, such as
 list elements at all, and neither can their fields: `first = people[0].name` is an error, because
 the list still owns that `str` and would free it a second time. Copy it instead,
 `first = people[0].name.copy()`, in a comprehension too. Elements of arrays are copy types anyway.
+A character of a text is no such element: `text[i]` makes a new `str`, so `c = text[i]` keeps it
+([Strings](types.md#indexing-slicing-and-methods)).
 
 ```text
 error: a value cannot be moved out of an element
