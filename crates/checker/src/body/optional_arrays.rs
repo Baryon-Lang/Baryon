@@ -176,7 +176,15 @@ impl<'db> Body<'db> {
         types: &[Type<'db>],
     ) -> Option<Type<'db>> {
         let what = format!("`{name}`");
-        let text = ["len", "enumerate", "zip", "reversed", "print", "str"];
+        let text = [
+            "len",
+            "enumerate",
+            "zip",
+            "reversed",
+            "print",
+            "str",
+            "repr",
+        ];
         if !text.contains(&name)
             && let Some(index) = types.iter().position(|&ty| self.is_text_array(ty))
         {
