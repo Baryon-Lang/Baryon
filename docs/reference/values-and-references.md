@@ -243,6 +243,7 @@ two places of one type, each in a list or a struct, written the same on both sid
 may use numbers, variables, fields, elements of other lists, `len` and arithmetic, but call no
 function, since it could give another place the second time. Anything else, such as three elements
 or two values of a `dict`, is the error above.
+
 ### Several targets
 
 `x = y = e` computes `e` once and assigns it to `x`, then to `y`, as in Python (roadmap 1.7.98). A

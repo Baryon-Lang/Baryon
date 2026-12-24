@@ -26,20 +26,16 @@ use types::{Primitive, Type, TypeKind};
 const ASTYPE: &str = "for example `a.astype(f32)` or `a.astype(int)`";
 
 impl<'db> Body<'db> {
-    /// `Array.interp(…)`, `Array.arange(…)`, `Array.linspace(…)`, `Array.diff(…)`,
-    /// `Array.polyfit(…)` or `Array.polyval(…)`, the function `name`, checked as the library's
-    /// function of that name.
+    /// `Array.arange(…)`, `Array.interp(…)`, `Array.indices(…)` and the others of `module`, the
+    /// function `name`, checked as that library file's function of the name.
     pub(super) fn array_library(
         &mut self,
         node: NodeId,
+        module: &str,
         name: &str,
         arguments: &Arguments,
     ) -> Type<'db> {
         let callee = format!("Array.{name}");
-        let module = match name {
-            "polyfit" | "polyval" => "arrays_polynomial",
-            _ => "arrays",
-        };
         let Some((file, function)) = self.library_function(module, name) else {
             self.untyped(arguments);
             let message = format!("`{callee}` is missing from the standard library");

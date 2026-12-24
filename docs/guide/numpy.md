@@ -127,6 +127,8 @@ Everything else, `mean(axis=0)`, broadcasting `readings - hourly`, the compariso
 | `np.array([[1.0, 2.0], [3.0, 4.0]])` | `Array([[1.0, 2.0], [3.0, 4.0]])`, an `Array[f64, 2]` |
 | `np.arange(5)`, `np.arange(0.0, 1.0, 0.25)` | `Array.arange(5)`, `Array.arange(0.0, 1.0, 0.25)` |
 | `np.linspace(0.0, 1.0, 5)` | `Array.linspace(0.0, 1.0, 5)` |
+| `np.indices((3, 4))`, `np.mgrid[:3, :4]` | `Array.indices((3, 4))`, or `Array.indices((3, 4), f64)` for floats ([Grids](../reference/array-ranges.md#grids-of-coordinates)) |
+| `np.meshgrid(x, y)` | `Array.meshgrid(x, y)` |
 | `counts.astype(float)` | `counts.astype(float)` |
 | `np.empty(n)` | `Array.zeros(n)`: there are no uninitialized arrays |
 | `np.loadtxt`, `np.savetxt`, `np.load`, `np.save` | `Array.loadtxt`, `Array.savetxt`, `Array.load`, `Array.save` ([Data files](../reference/data-files.md)) |

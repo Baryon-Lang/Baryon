@@ -2,7 +2,8 @@
 
 NumPy's most used names for making one [array](arrays.md) from numbers or from other arrays,
 under the same names: `Array.arange` and `Array.linspace` make an array of evenly spaced
-numbers, `a.astype(dtype)` converts an array's elements to another number type (roadmap
+numbers, `Array.indices` and `Array.meshgrid` make the [coordinates of a
+grid](#grids-of-coordinates), `a.astype(dtype)` converts an array's elements to another number type (roadmap
 1.14.7), and `Array.concatenate` and `Array.stack` join arrays (roadmap 1.14.9). The other
 ways to make an array are in [Creating arrays](arrays.md#creating-arrays), and the other
 methods in [Methods](array-methods.md#methods).
@@ -45,6 +46,40 @@ def main() -> None:
   float length that is infinite or not a number, and a negative `num`. Neither function has
   a `Raises`.
 - **Cost**: one allocation and one pass.
+
+## Grids of coordinates
+
+`Array.indices` and `Array.meshgrid` are NumPy's `indices` and `meshgrid` for two axes (roadmap
+4.7.52): two arrays that hold the coordinates of every element of an image, so that a formula in
+`x` and `y` makes the whole image.
+
+| Call | Result |
+| --- | --- |
+| `Array.indices((rows, columns))` | the row and the column of each element, two `Array[int, 2]` |
+| `Array.indices((rows, columns), f64)` | the same as numbers of that type |
+| `Array.meshgrid(x, y)` | the `x` and the `y` of each point of the grid of two rank-1 arrays, a row for each `y` |
+| `Array.meshgrid(x, y, indexing="ij")` | the same with a row for each `x` |
+
+```python
+from math import exp
+
+
+def main() -> None:
+    y, x = Array.indices((3, 4), f64)
+    star = exp(-((x - 1.0) ** 2 + (y - 1.0) ** 2) / 2.0)
+    print(star.round(2))
+    # [[0.37 0.61 0.37 0.08]
+    #  [0.61 1.   0.61 0.14]
+    #  [0.37 0.61 0.37 0.08]]
+```
+
+- **`np.mgrid[:rows, :columns]` is `Array.indices((rows, columns))`.** For a grid that starts
+  elsewhere, `np.mgrid[y0:y1, x0:x1]`, add the start to each array: `y + y0` and `x + x0`.
+- **The shape has two axes**, and `meshgrid` takes two arrays of one element type. NumPy takes any
+  number of either.
+- **Another `indexing` panics**, where NumPy raises `ValueError`.
+- **Cost**: two arrays of the grid's size. In a hot loop over a large image, compute from the
+  loop's `i` and `j` instead, which stores nothing.
 
 ## Converting elements
 
