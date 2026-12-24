@@ -1,0 +1,80 @@
+import astrobaryon.units as u
+from astrobaryon.coordinates import Angle
+
+
+class Row(Struct):
+    k: int
+    d: Quantity[u.km]
+
+
+def far(n: int) -> Quantity[u.km]:
+    print("far", n, end=" ")
+    return float(n) * u.km
+
+
+def many(n: int) -> Quantity[Array[f64, 1], u.m]:
+    print("many", n, end=" ")
+    return Array([float(n), 2.0]) * u.m
+
+
+def angle(n: int) -> Angle:
+    print("angle", n, end=" ")
+    return Angle(float(n) * u.deg)
+
+
+def checked(x: f64) -> Raises[Quantity[u.km], ValueError]:
+    if x < 0.0:
+        raise ValueError(f"negative: {x}")
+    return x * u.km
+
+
+def grow(x: InOut[Quantity[u.m]]) -> Quantity[u.km]:
+    x += 1.0 * u.m
+    return 1.0 * u.km
+
+
+def maybe(n: int) -> Quantity[u.m] | None:
+    return (1.0 * u.m).to(far(n).unit)
+
+
+def main():
+    left = [Array([f64(i), 1.0]) * u.km for i in range(6)]
+    print(many(1).to(left.pop().unit))
+    print(len(left))
+    print((many(1) + many(2)).to(left.pop().unit) + many(3))
+    print(len(left))
+    print(many(1).to_value(left.pop().unit))
+    print(len(left))
+    print(angle(2).to(angle(3).to(u.deg).unit))
+    print(angle(2).to_value((1.0 / far(4) * u.km * u.deg).unit))
+    print(u.Quantity(many(4), left.pop().unit))
+    print(len(left))
+    print(u.Quantity(many(4), unit=far(5).unit))
+    print(len(left))
+    print(u.Quantity(Array([1.0, 2.0]), far(6).unit))
+    print(far(7).unit.to(far(8).unit, Array([1.0, 2.0])), far(7).unit.to(far(8).unit, 3))
+    print(maybe(9))
+    x = 5.0 * u.m
+    a = Array([1.0, 2.0]) * u.m
+    b = a.to(far(1).unit)
+    print(a, b)
+    a += (2.0 * u.km).to(far(2).unit)
+    a[int(far(1).value)] = (2.0 * u.km).to(far(3).unit)
+    print(a)
+    for i in range(3):
+        a = a.to((far(i) * 0.001).unit * u.m / u.km)
+    print(a)
+    df = DataFrame([Row(1, 1.0 * u.km), Row(2, 2.0 * u.km)])
+    print(df["d"].to((far(1).unit * u.m) / u.km).sum())
+    try:
+        print(many(1).to(checked(-1.0).unit))
+    except ValueError as error:
+        print(error)
+    try:
+        c = left.pop().to((checked(-1.0) * 2.0).unit)
+        print(c)
+    except ValueError as error:
+        print(error)
+        print(len(left))
+    print(sum([v.to(far(1).unit) for v in many(2)], 0.0 * u.km))
+    print((1.0 * u.m).to(far(1).unit) > (1.0 * u.m).to(far(2).unit))
