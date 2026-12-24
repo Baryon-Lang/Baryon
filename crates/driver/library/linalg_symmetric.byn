@@ -18,11 +18,11 @@ def eigh[T: Float](a: Array[T, 2]) -> Raises[tuple[Array[T, 1], Array[T, 2]], Li
 
     Reads only `a`'s lower triangle, as NumPy does. Householder reduction to a tridiagonal matrix,
     then the implicit QL iteration, EISPACK's `tred2` and `tql2`: about 9n³ multiply-adds, those of
-    the iteration on every core for a matrix of more than 64 rows. Each
-    eigenvector's sign is the algorithm's, as in NumPy, whose signs can differ. A matrix whose
-    largest entry lies outside 2^±458 (2^±39 in `f32`) is first divided by a power of two, as
-    LAPACK's `syevd` scales it, and the eigenvalues multiplied back. Raises `LinAlgError` when the
-    iteration does not converge; panics when `a` is not square.
+    the iteration on every core for a matrix of more than 64 rows. Each eigenvector's sign is the
+    algorithm's, as in NumPy, whose signs can differ. A matrix whose largest entry lies outside
+    2^±458 (2^±39 in `f32`) is first divided by a power of two, as LAPACK's `syevd` scales it, and
+    the eigenvalues multiplied back. Raises `LinAlgError` when the iteration does not converge;
+    panics when `a` is not square.
     """
     return _eigen(a, True)
 
