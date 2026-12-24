@@ -85,13 +85,6 @@ error: `describe` cannot describe the column `d`, which holds `Quantity[f64, pc]
    |           ^^^^^^^^^^^^^^^^ a column with a unit
    = note: its result puts a count and a mean in one column, and a count has no unit; describe the numbers alone, `df.assign(d=df.d.value).describe()`
 
-error: this join would leave gaps in the column `d`, which holds `Quantity[f64, pc]`
-  --> main.byn:23:11
-   |
-23 |     print(kinds.merge(stars, on="kind", how="left"))
-   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a column with a unit cannot hold `None` yet
-   = note: `how="inner"`, the default, keeps only the rows both frames have, so it leaves none
-
 error: `>` cannot compare `Quantity[Array[f64, 1], pc]` and `f64`
   --> main.byn:24:25
    |

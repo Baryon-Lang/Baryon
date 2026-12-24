@@ -345,8 +345,9 @@ With trades of the symbols 7, 3 and 5 and the listings above, this prints:
   order.
 - **A column that already may hold `None`** keeps its type, and a `None` it held looks the
   same as one the join put there.
-- **A column with a [unit](astrobaryon-table.md#columns-with-units)** cannot hold `None`, so a join
-  that would leave gaps in one is a compile error.
+- **A column with a [unit](astrobaryon-table.md#columns-with-units)** has NaN in the rows without a
+  partner and keeps its type, as a missing quantity read from a file is NaN. A column of times or of
+  positions has no value for "missing", so a join that would leave gaps in one is a compile error.
 - **Cost:** as the inner join, and one validity bitmap for each column that may hold `None`.
 
 ## Rows that repeat
@@ -500,12 +501,75 @@ This prints `True`.
 
 - **The frames have one schema**: the same columns, in the same order, of the same types.
   Another schema is a compile error, where pandas would fill the columns a frame lacks
-  with missing values. Bring the frames into one form first, with `df[["a", "b"]]`,
-  `rename` or `assign`.
+  with missing values, so that a misspelled column is found. Bring the frames into one form
+  first, with `df[["a", "b"]]`, `rename` or `assign`, or ask for the
+  [columns to be matched](#stacking-frames-with-other-columns).
 - **The result has the type of the first frame**, so its rows are that frame's struct.
 - **Every frame is read, not taken**, and can be used afterwards.
 - **The rows are numbered anew**, as pandas's `ignore_index=True` does: a frame has no
-  row index to keep.
-- **pandas's other arguments are not built**: `axis=`, `join=`, `keys=` and the rest.
+  row index to keep. `ignore_index=` and `axis=0` may be written, and change nothing.
+- **pandas's `keys=` is not built.** To say which frame a row came from, give each frame a column
+  that says so first, with `assign`.
 - **Cost:** each frame after the first copies the rows stacked so far, so stack many
   frames with care. One frame alone is copied once.
+
+### Stacking frames with other columns
+
+`join="outer"` keeps every column that any of the frames has, and `join="inner"` the columns that all
+of them have. A column is found by its name, wherever it stands in its frame.
+
+```python
+class Optical(Struct):
+    name: str
+    b: f64
+    v: f64
+
+
+class Xray(Struct):
+    name: str
+    lx: f64
+
+
+def main():
+    optical = DataFrame([Optical("M31", 17.0, 16.0), Optical("M82", 16.2, 15.2)])
+    xray = DataFrame([Xray("NGC3516", 42.1), Xray("M82", 45.0)])
+    print(concat([optical, xray], join="outer"))
+    print(concat([optical, xray], join="inner"))
+```
+
+```text
+      name     b     v    lx
+0      M31  17.0  16.0  <NA>
+1      M82  16.2  15.2  <NA>
+2  NGC3516  <NA>  <NA>  42.1
+3      M82  <NA>  <NA>  45.0
+      name
+0      M31
+1      M82
+2  NGC3516
+3      M82
+```
+
+- **What a frame lacks is `None`** in its rows, so such a column may hold `None`, `f64 | None`, and
+  whole numbers stay whole, where pandas turns them into floats. A column with a
+  [unit](astrobaryon-table.md#columns-with-units) has NaN there. A column of times or positions
+  that a frame lacks is a compile error.
+- **The columns stand in the order they first appear**, the first frame's first, as in pandas.
+- **A column that two frames have must hold one type in both.** One of the two may hold `None` where
+  the other does not.
+- **The word is a string literal**, since the result's columns depend on it.
+- **Cost:** as above, and one column made for each that a frame lacks.
+
+### Frames side by side
+
+`concat([first, second], axis=1)` gives a new frame with the columns of `first`, then those of
+`second`: row `i` of the result is row `i` of each.
+
+```python
+print(concat([names, fluxes], axis=1))
+```
+
+The frames must have one number of rows, and the program panics when they do not. No two may share
+a column's name, which is a compile error: `rename` one, or leave it out with `drop`. Rows are put
+together by position alone. To match them by a key, use [`merge`](#joining). Cost: one copy of each
+column.
