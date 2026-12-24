@@ -101,6 +101,7 @@ checks what it prints.
 | [`itertools`](python-modules.md#itertools): `combinations`, `permutations`, `product`, `count`, `cycle`, `repeat`, `chain`, `accumulate`, `pairwise`, `batched`, `islice`, `takewhile`, `dropwhile`, `filterfalse`, `compress`, `starmap`, `zip_longest` and `groupby` | `tee`, `chain.from_iterable`, and more lists than two to four in one call |
 | [`string`](python-modules.md#string): the named sets of characters and `capwords` | `Template`, `Formatter` |
 | [`functools.reduce`](python-modules.md#functools) | `cache`, `lru_cache`, `partial`, `cmp_to_key` |
+| [Whole numbers in `math`](array-functions.md#whole-numbers): `gcd`, `lcm`, `factorial`, `comb`, `perm`, `isqrt` and `prod` | Results past 64 bits |
 
 Integer overflow ([decision 0030](../decisions/0030-integer-overflow.md)): a debug build panics
 on `+`, `-`, `*`, `**`, `+=`, `-=`, `*=`, `**=` and `-x` that overflow, and `--release` wraps. That includes

@@ -16,8 +16,8 @@
 //! The constants `pi`, `e`, `tau`, `inf` and `nan` are `f64`s with Python's values.
 //!
 //! `fsum`, the exactly rounded sum of a sequence, is the `exact_sums` module's, and `isclose` the
-//! `nearness` module's. The functions of integers alone, such as `gcd`, and `prod` are not checked
-//! yet; a call of one stays unchecked.
+//! `nearness` module's. The functions of integers alone, such as `gcd`, and `prod` are functions of
+//! the library's `<std>/math_integers.byn` (roadmap 1.7.122), called as any function is.
 
 use super::Body;
 use super::calls::Arguments;
@@ -25,6 +25,9 @@ use super::numbers;
 use crate::traits::Trait;
 use syntax::NodeId;
 use types::{Float, Integer, Primitive, Type, TypeKind};
+
+/// The functions written in the library's `<std>/math_integers.byn`.
+const INTEGERS: [&str; 7] = ["gcd", "lcm", "factorial", "comb", "perm", "isqrt", "prod"];
 
 impl<'db> Body<'db> {
     /// A call of `math.<member>`, or of `member` imported from `math`. `None` when the member is
@@ -38,6 +41,10 @@ impl<'db> Body<'db> {
         match member {
             "fsum" => return Some(self.fsum(node, arguments)),
             "isclose" => return Some(self.isclose(node, arguments)),
+            name if INTEGERS.contains(&name) => {
+                let (file, function) = self.library_function("math_integers", name)?;
+                return Some(self.call_item(node, name, file, function, arguments));
+            }
             _ => {}
         }
         let (arities, result) = signature(member)?;
